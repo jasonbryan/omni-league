@@ -11,6 +11,7 @@
 - **Amended:** 2026-11-01, by #164: a `signInFailures` row below the threshold expires a day after its last attempt (so an address kept below 5 failures a day never reaches the hard limit, accepted by the owner), a success still deletes the whole row, and an unsafe `returnTo` after sign-in goes to `/app`. See "Amendment: throttle cleanup and return-to default (2026-11-01)" at the end.
 - **Amended:** 2026-11-09, by #599: `signedIn` is also true for a kept session, a stored unexpired token the server has not answered for yet, so "Angular wiring" no longer derives it from the session store alone. See [ADR 0013, "Amendment: a kept session on an offline fresh load (2026-11-09)"](0013-pwa-stack.md#amendment-a-kept-session-on-an-offline-fresh-load-2026-11-09). The token, its storage, and the Better Auth configuration are unchanged.
 - **Amended:** 2026-11-10, by #452: `better-auth` 1.7.18 with `@convex-dev/better-auth` 0.13.0, and the `vitest` override is gone. See "Amendment: better-auth 1.7 and component 0.13 (2026-11-10)" at the end. Where "Packages" or the per-IP limit amendment disagree, this amendment applies.
+- **Amended:** 2026-11-28, by #606: the auth client stops writing the user's name and email to `localStorage`. The raw session token stays in `better-auth_cookie` as this ADR decided, and the Better Auth configuration is unchanged. See [ADR 0013, "Amendment: no name or email in the auth client's storage (2026-11-28)"](0013-pwa-stack.md#amendment-no-name-or-email-in-the-auth-clients-storage-2026-11-28).
 
 ## Context
 

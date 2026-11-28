@@ -103,7 +103,9 @@ jobs:
       # Headless shell only: the Playwright config sets no channel.
       - name: e2e browsers
         timeout-minutes: 16
-        run: npx playwright install --with-deps --only-shell chromium
+        run: |
+          npx playwright install --only-shell chromium
+          node scripts/chromium-launch.mjs
       # No step limit: at the slowest apt mirror rate on record this install needs more than the job's.
       - name: e2e webkit
         if: ${{ env.E2E_WEBKIT == '1' }}
@@ -184,7 +186,9 @@ jobs:
       - name: e2e browsers
         id: browsers
         timeout-minutes: 16
-        run: npx playwright install --with-deps --only-shell chromium
+        run: |
+          npx playwright install --only-shell chromium
+          node scripts/chromium-launch.mjs
       - name: e2e backend
         run: |
           node scripts/e2e-convex.mjs serve > "$RUNNER_TEMP/convex.log" 2>&1 &
