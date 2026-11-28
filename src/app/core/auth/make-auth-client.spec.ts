@@ -29,7 +29,6 @@ const SESSION_ANSWER = {
   user: { id: 'u1', ...MAYA, emailVerified: false },
 };
 
-// The server's own `Set-Better-Auth-Cookie` headers.
 const SESSION_COOKIES = `${TOKEN}=${TOKEN_VALUE}; Max-Age=604800, better-auth.convex_jwt=${JWT}; Max-Age=900`;
 const SIGN_OUT_COOKIES = `${TOKEN}=; Max-Age=0, better-auth.convex_jwt=; Max-Age=0`;
 // The server also expires the session cache and the remember-me cookies, which the client stores as emptied entries.
