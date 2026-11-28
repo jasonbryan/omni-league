@@ -13,7 +13,11 @@ const SHARDS = 16;
 const SHARD_NUMBERS = Array.from({ length: SHARDS }, (_, index) => index + 1);
 const GLOBAL_TIMEOUT_MS = 1_800_000;
 const E2E_OTHER_SETUP_MINUTES = 3;
+const SLOWEST_WITH_DEPS_INSTALL_SECONDS = 737;
+const FALLBACK_SPARE_MINUTES = 3;
 const BROWSERS_TIMEOUT_MINUTES = 16;
+const CHROMIUM_INSTALL =
+  'npx playwright install --only-shell chromium\nnode scripts/chromium-launch.mjs\n';
 const E2E_MARGIN_MINUTES = 2;
 const RESULTS = ['failure', 'cancelled', 'success', 'skipped'];
 
@@ -345,7 +349,7 @@ describe('the e2e-production job', () => {
 
   it('installs Chromium alone under a 16-minute limit, with no retry and nothing to hide a failure', () => {
     const browsers = step('e2e browsers');
-    assert.equal(browsers.run, 'npx playwright install --with-deps --only-shell chromium');
+    assert.equal(browsers.run, CHROMIUM_INSTALL);
     assert.equal(stepTimeout(browsers), BROWSERS_TIMEOUT_MINUTES);
     assert.ok(stepTimeout(browsers) < jobTimeout('e2e-production'));
     assert.doesNotMatch(browsers.block, /continue-on-error/);
@@ -355,6 +359,13 @@ describe('the e2e-production job', () => {
       ['e2e browsers'],
     );
     assert.equal(names[names.indexOf('e2e browsers') + 1], 'e2e backend');
+  });
+
+  it('passes --with-deps to no install step', () => {
+    assert.deepEqual(
+      steps.filter((found) => /--with-deps/.test(found.run ?? '')).map((found) => found.name),
+      [],
+    );
   });
 
   it('checks every run against the expected table, after a failed run too', () => {
@@ -435,7 +446,7 @@ describe('the e2e job', () => {
 
   it('installs Chromium under a 16-minute limit, then WebKit in its own step with no limit of its own', () => {
     const browsers = step('e2e browsers');
-    assert.equal(browsers.run, 'npx playwright install --with-deps --only-shell chromium');
+    assert.equal(browsers.run, CHROMIUM_INSTALL);
     assert.equal(stepTimeout(browsers), BROWSERS_TIMEOUT_MINUTES);
     const webkit = step('e2e webkit');
     assert.equal(names.indexOf('e2e webkit'), names.indexOf('e2e browsers') + 1);
@@ -443,6 +454,22 @@ describe('the e2e job', () => {
     assert.equal(webkit.run, 'npx playwright install --with-deps webkit');
     assert.equal(stepTimeout(webkit), undefined);
     assert.equal(names[names.indexOf('e2e webkit') + 1], 'e2e backend');
+  });
+
+  it('passes --with-deps to no Chromium install, and only WebKit runs apt unconditionally', () => {
+    const withDeps = steps.filter((found) => /--with-deps/.test(found.run ?? ''));
+    assert.deepEqual(
+      withDeps.map((found) => found.name),
+      ['e2e webkit'],
+    );
+  });
+
+  it('sets the Chromium install limit by the fallback-only rule: the slowest with-deps install plus the spare', () => {
+    assert.equal(
+      BROWSERS_TIMEOUT_MINUTES,
+      Math.ceil(SLOWEST_WITH_DEPS_INSTALL_SECONDS / 60) + FALLBACK_SPARE_MINUTES,
+    );
+    assert.equal(stepTimeout(step('e2e browsers')), BROWSERS_TIMEOUT_MINUTES);
   });
 
   it('installs each browser once, with no retry and nothing to hide a failed install', () => {
@@ -1009,5 +1036,132 @@ describe('the sharded nightly in the docs', () => {
     const devCycle = read('docs', 'process', 'dev-cycle.md');
     assert.doesNotMatch(devCycle, /about 25 CI minutes/);
     assert.ok(devCycle.includes(`${measured} runner minutes`), `${measured} runner minutes`);
+  });
+});
+
+describe('the Chromium install without apt in the docs', () => {
+  const root = join(import.meta.dirname, '..');
+  const read = (...path) => readFileSync(join(root, ...path), 'utf8');
+  const ci = read('docs', 'process', 'ci.md');
+  const adr = read('docs', 'decisions', '0009-ci-pipeline.md');
+  const adr5 = read('docs', 'decisions', '0005-e2e-and-accessibility-testing.md');
+  const devCycle = read('docs', 'process', 'dev-cycle.md');
+  const skill = read('.claude', 'skills', 'dev-cycle', 'SKILL.md');
+  const title = 'Chromium installs skip apt';
+  const paragraph = (text, leadIn) =>
+    text.split('\n').find((line) => line.startsWith(leadIn)) ?? '';
+  const section = (text, heading) => {
+    const body = text.split(`\n${heading}\n`)[1] ?? '';
+    return body.split(/^## /m)[0];
+  };
+
+  it('amends the CI pipeline decision in a header line and a section with the finding, options, trade-off, rule, and trigger', () => {
+    assert.match(
+      adr,
+      new RegExp(`^- \\*\\*Amended:\\*\\* 2026-11-25 \\(#868\\).*"Amendment: ${title}`, 'm'),
+    );
+    const amendment = section(adr, `## Amendment: ${title} (2026-11-25)`);
+    assert.ok(amendment, 'the amendment section');
+    for (const needle of [
+      'actions/runs/45325585295',
+      'Playwright Docker image',
+      'fonts-unifont',
+      'font-mono',
+      'Liberation Mono',
+      'Fallback-only rule',
+      '737',
+      'Math.ceil(737 / 60) + 3',
+      '34',
+      '`e2e webkit`',
+      'Revisit trigger',
+      'chromium-launch',
+    ]) {
+      assert.ok(amendment.includes(needle), needle);
+    }
+  });
+
+  it('has a lead-in for the runs after the change in the ADR amendment, and the evidence runs in ci.md', () => {
+    const amendment = section(adr, `## Amendment: ${title} (2026-11-25)`);
+    assert.ok(amendment.includes('**Runs after the change.**'), 'the runs lead-in');
+    assert.ok(amendment.includes('actions/runs/45325585295'), 'the finding run');
+    assert.ok(
+      paragraph(ci, '**Why there is no browser cache.**').includes('actions/runs/42115517094'),
+    );
+  });
+
+  it('points the e2e testing decision at the amendment where its install line says --with-deps', () => {
+    assert.match(
+      adr5,
+      new RegExp(
+        `^- \\*\\*Amended:\\*\\* by #868: .*\`--with-deps\` is dropped for Chromium in CI.*"${title} \\(2026-11-25\\)"`,
+        'm',
+      ),
+    );
+    assert.ok(adr5.includes('npx playwright install --with-deps chromium'));
+  });
+
+  it('names the new command and the launch check in the ci steps paragraph, the e2e browsers row, and the e2e-production intro', () => {
+    const command = 'npx playwright install --only-shell chromium';
+    assert.ok(
+      paragraph(ci, '**Steps of `ci`, in order:**').includes('scripts/chromium-launch.mjs'),
+    );
+    const row = paragraph(ci, '| `e2e browsers`');
+    assert.ok(row.includes(command) && row.includes('scripts/chromium-launch.mjs'), 'row');
+    const intro = paragraph(ci, 'Job `e2e-production` in `e2e.yml`');
+    assert.ok(intro.includes('chromium-launch'), 'intro');
+  });
+
+  it('keeps --with-deps in the workflows and ci.md only for e2e webkit, the fallback, and history', () => {
+    const lines = [
+      ...read('.github', 'workflows', 'e2e.yml').split('\n'),
+      ...read('.github', 'workflows', 'ci.yml').split('\n'),
+      ...ci.split('\n'),
+    ].filter((line) => line.includes('with-deps'));
+    const allowed = /webkit|WebKit|fallback|install-deps|no longer|was |before|dropped|history|apt/;
+    assert.deepEqual(
+      lines.filter((line) => !allowed.test(line)),
+      [],
+    );
+  });
+
+  it('gives the fallback-only rule, its arithmetic, and the revisit trigger in ci.md', () => {
+    const timeouts = paragraph(ci, '**Install step timeouts.**');
+    for (const needle of ['fallback', '737', '16', '#610']) {
+      assert.ok(timeouts.includes(needle), needle);
+    }
+    const cache = paragraph(ci, '**Why there is no browser cache.**');
+    for (const needle of ['apt', 'chromium-launch', 'type:chore', 'Nightly run']) {
+      assert.ok(cache.includes(needle), needle);
+    }
+  });
+
+  it('gives the nightly run a third trigger, Chromium fallback, with its own screen, record check, and act rule', () => {
+    const nightly = section(devCycle, '## Nightly run') || devCycle.split('## Nightly run\n')[1];
+    for (const needle of [
+      'Chromium fallback',
+      'check-runs/$job/annotations',
+      '.title == "chromium-launch"',
+      'ci(e2e): chromium fallback',
+      'Chromium fallback: run <id> ',
+      '**A Chromium fallback ran**',
+      'nightly run <id>',
+    ]) {
+      assert.ok(nightly.includes(needle), needle);
+    }
+    const order = [
+      'The second trigger',
+      'The third trigger is **Chromium fallback**',
+      'The screen skips the Read',
+    ].map((needle) => nightly.indexOf(needle));
+    assert.ok(order.every((index) => index !== -1) && order[0] < order[1] && order[1] < order[2]);
+    assert.match(
+      nightly,
+      /skips the Read when every `e2e` step is 24\.0 minutes or less and the timed-out trigger does not hold/,
+    );
+  });
+
+  it('has the orchestrator skill run the fallback screen and plan the fallback issue', () => {
+    assert.ok(skill.includes('chromium-launch'), 'the screen');
+    assert.ok(skill.includes('ci(e2e): chromium fallback'), 'the planner dispatch');
   });
 });
