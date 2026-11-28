@@ -6,6 +6,7 @@ import { AuthService } from '../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../core/data/convex';
 import { injectCurrentUrl } from './current-url';
 import { SKELETON_CLASSES } from '../ui/skeleton';
+import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { initialsOf } from './initials';
 import { pathWithoutQueryOrTrailingSlash } from './url-path';
 
@@ -96,16 +97,19 @@ export class AccountRow {
     this.auth.convexAuthenticated() ? {} : skipToken,
   );
 
+  private readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.me]);
+
   protected readonly path = ACCOUNT_PATH;
   protected readonly avatar =
     'flex shrink-0 items-center justify-center rounded-full bg-accent font-semibold text-accent-foreground';
 
-  protected readonly state = computed<'loading' | 'ready' | 'failed'>(() => {
+  protected readonly state = computed<'loading' | 'ready' | 'unnamed'>(() => {
+    if (this.offlineWithoutAnswer()) return 'unnamed';
     if (!this.auth.convexAuthenticated()) return 'loading';
-    if (this.me.error()) return 'failed';
+    if (this.me.error()) return 'unnamed';
     const me = this.me.value();
     if (me === undefined) return 'loading';
-    return me === null ? 'failed' : 'ready';
+    return me === null ? 'unnamed' : 'ready';
   });
   protected readonly name = computed(() => this.me.value()?.name ?? '');
   protected readonly email = computed(() => this.me.value()?.email ?? '');

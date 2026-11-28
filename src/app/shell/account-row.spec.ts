@@ -188,6 +188,72 @@ describe('AccountRow', () => {
     });
   });
 
+  describe('offline with no answer from users.me', () => {
+    function setBrowserOnline(online: boolean) {
+      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(online);
+      window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+      TestBed.tick();
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ['a kept session, whose query waits on Convex accepting the token', false],
+      ['a session Convex accepted, whose query has not answered', true],
+    ])(
+      'shows the user icon and "Account settings" in both variants with %s',
+      async (_n, accepted) => {
+        const page = await open('/app', { answered: false });
+        if (accepted) await authenticated();
+        setBrowserOnline(false);
+        await harness.fixture.whenStable();
+
+        const sidebar = row(page).querySelector<HTMLAnchorElement>('a')!;
+        expect(sidebar.getAttribute('href')).toBe('/app/account');
+        expect(squash(sidebar.textContent)).toBe('Account settings');
+        expect(sidebar.querySelector('ng-icon[name="lucideUserRound"]')).not.toBeNull();
+
+        const slim = bar(page).querySelector<HTMLAnchorElement>('a')!;
+        expect(slim.getAttribute('href')).toBe('/app/account');
+        expect(squash(slim.textContent)).toBe('Account settings');
+        expect(slim.querySelector('.sr-only')?.textContent).toBe('Account settings');
+        expect(slim.querySelector('ng-icon[name="lucideUserRound"]')).not.toBeNull();
+
+        for (const host of [row(page), bar(page)]) {
+          expect(host.querySelector('[role="status"]')).toBeNull();
+          expect(host.querySelector('[data-slot="skeleton"]')).toBeNull();
+        }
+      },
+    );
+
+    it('shows the skeleton while online, before online turns false', async () => {
+      const page = await open('/app', { answered: false });
+      expect(row(page).querySelector('[role="status"]')?.textContent).toContain('Loading');
+    });
+
+    it('shows the initials and the name once the connection returns and users.me answers', async () => {
+      const page = await open();
+      await authenticated();
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      expect(squash(row(page).textContent)).toBe('Account settings');
+
+      setBrowserOnline(true);
+      await answer({ name: 'Maya Okafor', email: 'maya@example.com' });
+      expect(squash(row(page).textContent)).toBe('MOAccount settings: Maya Okaformaya@example.com');
+      expect(squash(bar(page).textContent)).toBe('MOAccount settings: Maya Okafor');
+    });
+
+    it('keeps the name offline for a page that loaded online', async () => {
+      const page = await open();
+      await authenticated();
+      await answer({ name: 'Maya Okafor' });
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      expect(squash(row(page).textContent)).toBe('MOAccount settings: Maya Okafor');
+    });
+  });
+
   it("shows the next user's name after the session changes hands, never the first user's", async () => {
     const page = await open();
     await authenticated();

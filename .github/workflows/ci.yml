@@ -127,9 +127,12 @@ jobs:
           tar -xzf actionlint.tar.gz actionlint
           ./actionlint -color
       # build-icons.test.mjs re-renders the icons in Chromium, and skips that check without it.
+      # The launch check fails here, where a missing library would otherwise skip that test.
       - name: chromium
         if: ${{ success() && steps.scope.outputs.app == 'true' }}
-        run: npx playwright install --with-deps --only-shell chromium
+        run: |
+          npx playwright install --only-shell chromium
+          node scripts/chromium-launch.mjs
       # !cancelled(), not success(): it still reports its own failures when an earlier check failed.
       - name: test:scripts
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.checks == 'true' }}

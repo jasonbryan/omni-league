@@ -4,14 +4,15 @@ import { Title } from '@angular/platform-browser';
 import { PageTitle } from '../core/page-title';
 import { ServerErrorView } from '../server-error/server-error-view';
 import { expectBareCard, MESSAGE_CARD_LAYOUT } from '../ui/testing/card';
-import { NotSavedView } from './not-saved-view';
+import { NotSavedView, type NotSavedBody } from './not-saved-view';
 
-function create(responseInit?: ResponseInit) {
+function create(responseInit?: ResponseInit, body?: NotSavedBody) {
   TestBed.configureTestingModule({
     providers: responseInit ? [{ provide: RESPONSE_INIT, useValue: responseInit }] : [],
   });
   const fixture = TestBed.createComponent(NotSavedView);
   fixture.componentRef.setInput('retryHref', '/organizations/gulf-coast-sport-social');
+  if (body) fixture.componentRef.setInput('body', body);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
@@ -30,6 +31,43 @@ describe('NotSavedView', () => {
     );
     expect(host.querySelector('ng-icon[name="lucideWifiOff"]')).not.toBeNull();
     expect(host.querySelector('[role="status"], [role="alert"], [aria-live]')).toBeNull();
+  });
+
+  describe('body', () => {
+    const HEADING = "This page isn't saved on this device";
+    const BODIES: readonly [NotSavedBody, string][] = [
+      [
+        'public',
+        "Pages you open while connected stay available here offline. This one will appear as soon as you're connected, or you can try again.",
+      ],
+      [
+        'signedIn',
+        "Pages from your account are never kept on this device, so this one needs a connection. It will appear as soon as you're connected, or you can try again.",
+      ],
+      [
+        'signedOut',
+        "Registration needs a connection, so this page isn't kept on this device. It will appear as soon as you're connected, or you can try again.",
+      ],
+    ];
+
+    it.each(BODIES)('says the %s body under the same heading and title', (body, expected) => {
+      const host = create(undefined, body);
+      expect(text(host.querySelector('h1'))).toBe(HEADING);
+      expect(text(host.querySelector('p'))).toBe(expected);
+      expect(TestBed.inject(Title).getTitle()).toBe('Not saved on this device | Omni League');
+      expect(TestBed.inject(PageTitle).barText()).toBe('Not saved on this device');
+      expect(host.querySelector('ng-icon[name="lucideWifiOff"]')).not.toBeNull();
+    });
+
+    it.each(BODIES)('links Try again to the given path for the %s body', (body) => {
+      const link = create(undefined, body).querySelector('a');
+      expect(text(link)).toBe('Try again');
+      expect(link?.getAttribute('href')).toBe('/organizations/gulf-coast-sport-social');
+    });
+
+    it('says the public body when none is given', () => {
+      expect(text(create().querySelector('p'))).toBe(BODIES[0][1]);
+    });
   });
 
   it('links Try again to the given path as a plain, enabled link', () => {

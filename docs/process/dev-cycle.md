@@ -260,7 +260,7 @@ Merges continue while a run is in progress; a PR merged during the run belongs t
 
 ## Nightly run
 
-The orchestrator reads the per-leg times of the scheduled `E2E` run, so a leg that nears the 30 minute global timeout gets a plan before it fails a night. The rule is 24.0 minutes of Playwright time, 80% of the global timeout ([CI, Re-shard trigger](ci.md#sharded-runs-measured)). The orchestrator runs the step itself, at every Sync ([skill, step 1](../../.claude/skills/dev-cycle/SKILL.md)), and writes no code. `<id>` below is a run id, and `<n>` a leg number.
+The orchestrator reads the per-leg times of the scheduled `E2E` run, so a leg that nears the 30 minute global timeout gets a plan before it fails a night, and reads its Chromium fallback annotations, so a missing library gets a plan before the slow installs come back. The rule is 24.0 minutes of Playwright time, 80% of the global timeout ([CI, Re-shard trigger](ci.md#sharded-runs-measured)). The orchestrator runs the step itself, at every Sync ([skill, step 1](../../.claude/skills/dev-cycle/SKILL.md)), and writes no code. `<id>` below is a run id, and `<n>` a leg number.
 
 **When.** The step takes the newest completed scheduled run on `main` that has legs. A run still in progress is not read, because its unfinished legs would show as `no report`. One scheduled run starts a day, and the artifacts expire after 7 days (`retention-days: 7` in `e2e.yml`), so the list holds 7 runs:
 
@@ -292,7 +292,16 @@ gh issue list --state all --search "<id> in:title,body,comments" --json title,bo
         | select(startswith("Nightly e2e: ") and contains("actions/runs/<id>") and contains("run error: Timed out waiting"))'
 ```
 
-The screen skips the Read when every `e2e` step is 24.0 minutes or less and the timed-out trigger does not hold. The screen and the trigger check are two API calls, so repeating them at each Sync needs no record.
+The third trigger is **Chromium fallback**: a job of the run ran `npx playwright install-deps` because Chromium lacked a library (`scripts/chromium-launch.mjs`, [CI, Why there is no browser cache](ci.md)). The check reads the check-run annotations of every job of the run, one small API call per job, not the full `--log`. A non-empty output means the trigger holds, and each line is a job's annotation, which names the missing packages or libraries:
+
+```sh
+for job in $(gh run view <id> --json jobs --jq '.jobs[].databaseId'); do
+  gh api "repos/jasonbryan/omni-league/check-runs/$job/annotations" \
+    --jq '.[] | select(.title == "chromium-launch") | .message'
+done
+```
+
+The screen skips the Read when every `e2e` step is 24.0 minutes or less and the timed-out trigger does not hold. The Chromium fallback trigger needs no Read, because the annotation holds the names, so its check runs for every scheduled run that has legs, including a run the sentence above skips. The leg-time screen and the timed-out check are two API calls and the fallback check is one per job, so repeating them at each Sync needs no record.
 
 **Record check.** Each trigger checks its own record before its Read. The leg-time and timed-out triggers share one record, the first line of the `ci(e2e): leg ` issue's title or comments, or of a comment on [#871](https://github.com/jasonbryan/omni-league/issues/871). The check prints the number of the issue that holds the record, and nothing for a run not yet handled; the step stops for the trigger when it prints a number:
 
@@ -303,6 +312,14 @@ gh issue list --state all --search "<id> in:title,comments" --json number,title,
 ```
 
 The filter matches only the records, not any quote of the id, so a plan or a staging note that names a scheduled run does not skip it. #871 stays in the filter because it is the log of reads where every leg was under the line (see Read, under the line). It is a closed issue on purpose: its comments are records for this check, not reopened work, so it stays out of the open issue list that Sync and Choose work read. A later reader takes a comment there as "this run was read and needed no plan".
+
+The Chromium fallback trigger has its own record, separate from the shared record above: an issue whose title starts `ci(e2e): chromium fallback` and either names `nightly run <id>` in its title or has a comment that starts `Chromium fallback: run <id> `. The check prints that issue's number, and nothing for a run not yet handled:
+
+```sh
+gh issue list --state all --search '"ci(e2e): chromium fallback" in:title' --limit 100 --json number,title,comments \
+  --jq '.[] | select((.title | startswith("ci(e2e): chromium fallback"))
+        and ((.title | contains("nightly run <id>")) or any(.comments[]; .body | startswith("Chromium fallback: run <id> ")))) | .number'
+```
 
 **Read.** The step reads only when the screen did not skip it and the record check printed nothing. It downloads the reports of all legs into a new empty directory (about 560 MB for 16 legs), prints each leg's `stats.duration` from `e2e-report-<n>/test-results/results.json` in minutes, and removes the directory. A leg with no report prints `no report`. The leg list is passed as one quoted word, which the script splits itself, so the command runs the same in bash and zsh:
 
@@ -328,10 +345,15 @@ No output means the download failed: the step posts nothing and reads again at t
 - **A leg is over 24.0 minutes** of Playwright time (or of `e2e` step time for a leg with no report).
 - **The timed-out trigger holds.**
 
-On either, the step looks for an open plan issue first: `gh issue list --state open --search '"ci(e2e): leg " in:title' --json number,title --jq '.[] | select(.title | startswith("ci(e2e): leg "))'`.
+On either of these two, the step looks for an open plan issue first: `gh issue list --state open --search '"ci(e2e): leg " in:title' --json number,title --jq '.[] | select(.title | startswith("ci(e2e): leg "))'`.
 
 - With none open, it opens a `type:chore`, `area:infra`, `status:planning` issue titled `ci(e2e): leg <n> of nightly run <id> took <m> min of Playwright time`. `<n>` and `<m>` are the slowest leg and its minutes; a leg that hit the global timeout counts as the slowest. The body links the run and holds every leg's Playwright minutes and `e2e` step minutes in a collapsed Evidence block. The orchestrator then dispatches `planner` on that issue ([skill, step 3](../../.claude/skills/dev-cycle/SKILL.md)), so it does not sit in `status:planning`, which Choose work never picks.
 - With one open, it comments `Nightly leg times: run <id> read, slowest leg <n> at <m> min, over 24` there. That first line is the record for the run.
+
+**A Chromium fallback ran** (the third trigger) acts only when its own record check printed nothing. It looks for an open issue whose title starts `ci(e2e): chromium fallback`: `gh issue list --state open --search '"ci(e2e): chromium fallback" in:title' --json number,title --jq '.[] | select(.title | startswith("ci(e2e): chromium fallback"))'`.
+
+- With none open, it opens a `type:chore`, `area:infra`, `status:planning` issue titled `ci(e2e): chromium fallback in nightly run <id>: <names>`, where `<names>` are the packages or libraries from the annotations. The body links the run and quotes each job's annotation in a collapsed Evidence block. The orchestrator then dispatches `planner` on that issue ([skill, step 3](../../.claude/skills/dev-cycle/SKILL.md)), as for a leg-time issue.
+- With one open, it comments `Chromium fallback: run <id> missing <names>` there. That first line is the record for the run.
 
 **Read, under the line.** When the read finds no leg over 24.0 minutes and the timed-out trigger does not hold, the orchestrator comments one line on #871: `Nightly leg times: run <id> read, slowest leg <n> at <m> min, under 24`. That comment is the record that stops a second download of the same run. It happens only when an `e2e` step is over 24.0 minutes while its Playwright time is not, a gap of the push and the build, so these comments are rare.
 
