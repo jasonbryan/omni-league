@@ -20,10 +20,17 @@ export function keysHoldingPersonalData(
       }
       return [];
     };
+    const decodeBase64Url = (part: string): string => {
+      try {
+        return atob(part.replaceAll('-', '+').replaceAll('_', '/'));
+      } catch {
+        return '';
+      }
+    };
     const isJwtNamingSomeone = (text: string): boolean => {
       const parts = text.split('.');
       if (parts.length !== 3 || !parts.every((part) => /^[A-Za-z0-9_-]+$/.test(part))) return false;
-      const payload = parse(atob(parts[1].replaceAll('-', '+').replaceAll('_', '/')));
+      const payload = parse(decodeBase64Url(parts[1]));
       return (
         typeof payload === 'object' && payload !== null && ('name' in payload || 'email' in payload)
       );

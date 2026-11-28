@@ -20,10 +20,18 @@ function stringsIn(value: unknown): string[] {
   return [];
 }
 
+function decodeBase64Url(part: string): string {
+  try {
+    return atob(part.replaceAll('-', '+').replaceAll('_', '/'));
+  } catch {
+    return '';
+  }
+}
+
 function isJwtNamingSomeone(text: string): boolean {
   const parts = text.split('.');
   if (parts.length !== 3 || !parts.every((part) => BASE64URL.test(part))) return false;
-  const payload = parse(atob(parts[1].replaceAll('-', '+').replaceAll('_', '/')));
+  const payload = parse(decodeBase64Url(parts[1]));
   return (
     typeof payload === 'object' && payload !== null && ('name' in payload || 'email' in payload)
   );

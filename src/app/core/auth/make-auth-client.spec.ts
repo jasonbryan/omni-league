@@ -32,6 +32,8 @@ const SESSION_ANSWER = {
 // The server's own `Set-Better-Auth-Cookie` headers.
 const SESSION_COOKIES = `${TOKEN}=${TOKEN_VALUE}; Max-Age=604800, better-auth.convex_jwt=${JWT}; Max-Age=900`;
 const SIGN_OUT_COOKIES = `${TOKEN}=; Max-Age=0, better-auth.convex_jwt=; Max-Age=0`;
+// The server also expires the session cache and the remember-me cookies, which the client stores as emptied entries.
+const SERVER_SIGN_OUT_COOKIES = `${SIGN_OUT_COOKIES}, better-auth.session_data=; Max-Age=0, better-auth.dont_remember=; Max-Age=0`;
 
 const answer = (body: unknown, cookies?: string) =>
   new Response(JSON.stringify(body), {
@@ -47,6 +49,7 @@ const urlOf = (input: Parameters<typeof fetch>[0]) =>
 
 describe('makeAuthClient', () => {
   let signedIn: boolean;
+  let signOutCookies: string;
   let fetchStub: ReturnType<typeof vi.fn<typeof fetch>>;
 
   async function create() {
@@ -67,11 +70,12 @@ describe('makeAuthClient', () => {
   beforeEach(() => {
     localStorage.clear();
     signedIn = true;
+    signOutCookies = SIGN_OUT_COOKIES;
     fetchStub = vi.fn<typeof fetch>((input) => {
       const url = urlOf(input);
       if (url.endsWith('/sign-out')) {
         signedIn = false;
-        return Promise.resolve(answer({ success: true }, SIGN_OUT_COOKIES));
+        return Promise.resolve(answer({ success: true }, signOutCookies));
       }
       return Promise.resolve(signedIn ? answer(SESSION_ANSWER, SESSION_COOKIES) : answer(null));
     });
@@ -203,6 +207,22 @@ describe('makeAuthClient', () => {
       expect(localStorage.getItem(SESSION_DATA_KEY)).toBeNull();
       expect(personalDataKeys()).toEqual([]);
       unsubscribe();
+    });
+  });
+
+  describe('signing out with no session check afterwards', () => {
+    it('leaves only emptied entries and no personal data, with the cookies the server expires', async () => {
+      signOutCookies = SERVER_SIGN_OUT_COOKIES;
+      const client = await create();
+      await client.getSession();
+      await vi.waitFor(() => expect(Object.keys(storedCookie())).toEqual([TOKEN]));
+
+      await client.signOut();
+
+      expect(Object.values(storedCookie()).map((entry) => entry?.value)).toEqual(['', '', '']);
+      expect(client.getCookie()).not.toContain(TOKEN_VALUE);
+      expect(localStorage.getItem(SESSION_DATA_KEY)).toBeNull();
+      expect(personalDataKeys()).toEqual([]);
     });
   });
 
