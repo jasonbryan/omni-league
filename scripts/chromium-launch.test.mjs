@@ -46,7 +46,6 @@ const SHARED_OBJECT =
   'chrome-headless-shell: error while loading shared libraries: libgbm.so.1: ' +
   'cannot open shared object file: No such file or directory';
 
-/** A browser whose CDP session answers the way Chromium does; `fonts` maps a line to its platform fonts. */
 function fakeBrowser({ fonts = { sans: ['DejaVu Sans'], mono: ['Liberation Mono'] } } = {}) {
   const calls = { closed: 0, html: undefined };
   const nodeIds = { '#sans': 2, '#mono': 3 };
@@ -81,7 +80,6 @@ function fakeBrowser({ fonts = { sans: ['DejaVu Sans'], mono: ['Liberation Mono'
   return { browser, calls };
 }
 
-/** Runs the script with one launch outcome per attempt: a Browser, or an Error to throw. */
 async function runWith(outcomes, { installDepsError } = {}) {
   const out = [];
   const errors = [];

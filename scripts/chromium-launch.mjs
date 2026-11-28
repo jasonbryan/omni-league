@@ -19,12 +19,12 @@ export function escapeAnnotation(message) {
   return message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 }
 
-/** @param {string} text @returns {string[]} the box rows with the box and padding removed */
+/** @param {string} text @returns {string[]} */
 function unboxedLines(text) {
   return text.split('\n').map((line) => line.replace(BOX_CHARACTERS, '').trim());
 }
 
-/** @param {string[]} lines @param {string} heading @returns {string[]} the rows after heading, up to a blank row */
+/** @param {string[]} lines @param {string} heading @returns {string[]} */
 function rowsAfter(lines, heading) {
   const start = lines.indexOf(heading);
   if (start === -1) return [];
@@ -35,8 +35,7 @@ function rowsAfter(lines, heading) {
 
 /**
  * @param {unknown} error
- * @returns {{ kind: 'packages' | 'libraries', names: string[] } | undefined} what a launch error
- *   says is missing, or undefined when the error is not a missing-library error
+ * @returns {{ kind: 'packages' | 'libraries', names: string[] } | undefined}
  */
 export function parseLaunchFailure(error) {
   const message = error instanceof Error ? error.message : '';
@@ -67,11 +66,8 @@ async function platformFont(session, rootNodeId, selector, family) {
   return font.familyName;
 }
 
-/**
- * Opens a page with a sans-serif and a monospace line and returns the platform font of each, so a
- * missing fontconfig family fails here and not in a test.
- * @param {() => Promise<import('@playwright/test').Browser>} launch
- */
+// Launching alone runs no font code, so a family fontconfig cannot resolve would fail a test instead.
+/** @param {() => Promise<import('@playwright/test').Browser>} launch */
 async function checkLaunch(launch) {
   const browser = await launch();
   try {
@@ -110,7 +106,7 @@ function installDepsWithNpx(args) {
  * @param {(args: string[]) => Promise<unknown>} [options.installDeps]
  * @param {(line: string) => void} [options.print]
  * @param {(line: string) => void} [options.printError]
- * @returns {Promise<number>} the exit code
+ * @returns {Promise<number>}
  */
 export async function run({
   launch = () => chromium.launch(),
