@@ -83,6 +83,22 @@ describe('ci workflow step order', () => {
     assert.equal(step?.condition, "${{ success() && steps.scope.outputs.app == 'true' }}");
   });
 
+  it('installs the Chromium headless shell without apt, then checks that it launches', () => {
+    const chromium = /^ {6}- name: chromium\n(?: {8}.*\n)*? {8}run: \|\n((?: {10}.*\n)+)/m.exec(
+      workflow,
+    )?.[1];
+    assert.equal(
+      chromium,
+      '          npx playwright install --only-shell chromium\n          node scripts/chromium-launch.mjs\n',
+    );
+    assert.doesNotMatch(workflow, /playwright install[^\n]*--with-deps/);
+  });
+
+  it('gives the chromium step no limit of its own, so the job limit bounds a fallback', () => {
+    const block = /^ {6}- name: chromium\n((?: {8}.*\n)+)/m.exec(workflow)?.[1] ?? '';
+    assert.doesNotMatch(block, /timeout-minutes/);
+  });
+
   it('skips the ci job for a push and a draft PR only', () => {
     assert.match(
       workflow,

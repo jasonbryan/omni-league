@@ -13,7 +13,7 @@ const ci = !!process.env['CI'];
 const output = runOutput(process.env['E2E_RUN_NAME']);
 
 // No `channel` anywhere: headless Chromium runs the headless shell, which CI installs with
-// `npx playwright install --with-deps --only-shell chromium`.
+// `npx playwright install --only-shell chromium`.
 const projects: PlaywrightTestConfig['projects'] = [
   {
     name: 'chromium-mobile',
