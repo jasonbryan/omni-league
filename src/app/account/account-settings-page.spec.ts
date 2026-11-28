@@ -273,4 +273,90 @@ describe('AccountSettingsPage', () => {
     await harness.fixture.whenStable();
     expectBar(page, 'Account settings');
   });
+
+  describe('offline with no answer from users.me', () => {
+    const LINE = "Your details show when you're connected.";
+
+    function setBrowserOnline(online: boolean) {
+      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(online);
+      window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+      TestBed.tick();
+    }
+    const section = (page: HTMLElement) =>
+      page.querySelector('section[aria-labelledby="account-details-heading"]')!;
+    const squash = (element: Element) => element.textContent?.replace(/\s+/g, ' ').trim();
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ['a kept session, whose query waits on Convex accepting the token', false],
+      ['a session Convex accepted, whose query has not answered', true],
+    ])(
+      'keeps the heading and section and shows the line in place of the skeleton with %s',
+      async (_n, accept) => {
+        const page = await open();
+        if (accept) accepted();
+        setBrowserOnline(false);
+        await harness.fixture.whenStable();
+
+        expect(page.querySelector('h1')?.textContent?.trim()).toBe('Account settings');
+        expect(section(page).querySelector('h2')?.textContent?.trim()).toBe('Your details');
+        const line = section(page).querySelector('p');
+        expect(line && squash(line)).toBe(LINE);
+        expect(line?.className).toContain('text-muted-foreground');
+        expect(line?.querySelector('ng-icon[name="lucideWifiOff"]')).not.toBeNull();
+        expect(page.querySelector('main [data-slot="skeleton"], main [role="status"]')).toBeNull();
+        expect(page.textContent).not.toContain('Loading your account details.');
+        expect(page.querySelector('main [role="alert"]')).toBeNull();
+      },
+    );
+
+    it('keeps Sign out, and pressing it signs out and goes to /', async () => {
+      const page = await open();
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      const button = signOutButton(page)!;
+      expect(button.textContent?.trim()).toBe('Sign out');
+
+      button.click();
+      await settle();
+      expect(auth.signOuts).toBe(1);
+      expect(TestBed.inject(Router).url).toBe('/');
+    });
+
+    it('shows the skeleton while online, before online turns false', async () => {
+      const page = await open();
+      accepted();
+      expect(page.querySelector('main [role="status"]')?.textContent).toContain(
+        'Loading your account details.',
+      );
+      expect(page.textContent).not.toContain(LINE);
+    });
+
+    it('shows the name and email without a reload once the connection returns', async () => {
+      const page = await open();
+      accepted();
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      expect(page.textContent).toContain(LINE);
+
+      setBrowserOnline(true);
+      emitMe({ name: 'Maya Okafor', email: 'maya@example.test' });
+      await harness.fixture.whenStable();
+      expect(page.textContent).not.toContain(LINE);
+      expect(page.textContent).toContain('Maya Okafor');
+      expect(page.textContent).toContain('maya@example.test');
+    });
+
+    it('keeps the details a page that loaded online had', async () => {
+      const page = await open();
+      accepted();
+      emitMe({ name: 'Maya Okafor', email: 'maya@example.test' });
+      await harness.fixture.whenStable();
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      expect(page.textContent).toContain('Maya Okafor');
+      expect(page.textContent).not.toContain(LINE);
+    });
+  });
 });

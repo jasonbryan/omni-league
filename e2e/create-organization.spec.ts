@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expectAccessible } from './support/a11y';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
+import { refuseSocket } from './support/refuse-socket';
 import { otherUser, signUp } from './support/session';
 import { seedTenant } from './support/tenant';
 import { newUser } from './support/users';
@@ -82,6 +83,39 @@ test.describe('create an organization', () => {
     await main.getByRole('link', { name: 'Create an organization' }).click();
     await expect(page).toHaveURL(`${baseURL}/app/organizations/new`);
     await expect(page).toHaveTitle('Create an organization | Omni League');
+  });
+
+  test('opened offline, the form shows with the no-name account row and the Home sidebar without its groups', async ({
+    page,
+    consoleGuard,
+    isMobile,
+  }, testInfo) => {
+    await signUp(page, newUser('OfflineForm'));
+    await refuseSocket(page);
+    await page.goto('/app/organizations/new');
+    await expect
+      .poll(() =>
+        consoleGuard.logMessages.some((message) => message.startsWith('Attempting reconnect')),
+      )
+      .toBe(true);
+    await page.clock.fastForward(5_000);
+
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Create an organization' }),
+    ).toBeVisible();
+    await expect(field(page, 'name')).toBeVisible();
+    await expect(createButton(page)).toBeVisible();
+
+    const accountRow = page.getByRole('link', { name: 'Account settings' });
+    await expect(accountRow).toHaveAttribute('href', '/app/account');
+    await expect(accountRow.locator('ng-icon[name="lucideUserRound"]')).toBeVisible();
+    await expect(page.getByText('Loading your account.')).toHaveCount(0);
+
+    if (isMobile) await page.getByRole('button', { name: 'Open navigation' }).tap();
+    const sidebar = page.getByRole('navigation', { name: 'Your account' });
+    await expect(sidebar.getByRole('link')).toHaveText(['Home', 'Find a program']);
+    await expect(page.getByText('Loading your teams and organizations.')).toHaveCount(0);
+    await screenshot(page, testInfo, 'create-organization-offline');
   });
 
   test(

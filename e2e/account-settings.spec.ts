@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test';
-import { expectAccessible } from './support/a11y';
+import { checkReflow, expectAccessible } from './support/a11y';
 import { tokensSettled } from './support/auth-tokens';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { holdServiceWorkerRegistration } from './support/no-service-worker';
+import { refuseSocket } from './support/refuse-socket';
 import { signUp } from './support/session';
 import { screenshot } from './support/screenshot';
 import { seedTenant } from './support/tenant';
@@ -15,6 +16,11 @@ const LOCAL_ONLY = 'seeds a tenant or a user on the local Convex backend';
 const ACCOUNT_PATH = '/app/account';
 const SIGN_OUT_PATH = '/api/auth/sign-out';
 const TOUCH_TARGET = 44;
+const STORE_KEY = 'better-auth_cookie';
+const SESSION_TOKEN = 'better-auth.session_token';
+const OFFLINE_LINE = "Your details show when you're connected.";
+const SOCKET_WAIT_MS = 5_000;
+const RECONNECT_WAIT_MS = 10_000;
 const NARROWEST_VIEWPORT = { width: 320, height: 640 };
 
 const CONVEX_SOCKET = /\/api\/[^/]+\/sync$/;
@@ -178,6 +184,89 @@ test.describe('account settings', () => {
         ).toBeUndefined();
       });
     }
+  });
+
+  test.describe('offline with no answer from users.me', () => {
+    test.skip(!!remoteBaseUrl, LOCAL_ONLY);
+
+    const storedToken = (page: Page) =>
+      page.evaluate(
+        ([key, token]) => {
+          const parsed = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<
+            string,
+            { value?: string } | null
+          >;
+          return parsed[token]?.value ?? '';
+        },
+        [STORE_KEY, SESSION_TOKEN],
+      );
+
+    async function openOffline(
+      page: Page,
+      consoleGuard: { logMessages: readonly string[] },
+    ): Promise<Awaited<ReturnType<typeof refuseSocket>>> {
+      const socket = await refuseSocket(page);
+      await page.goto(ACCOUNT_PATH);
+      await expect
+        .poll(() =>
+          consoleGuard.logMessages.some((message) => message.startsWith('Attempting reconnect')),
+        )
+        .toBe(true);
+      return socket;
+    }
+
+    test('shows the line in place of the details skeleton, keeps the page and Sign out, and shows the details when the socket returns', async ({
+      page,
+      consoleGuard,
+    }, testInfo) => {
+      const user = newUser('Offline');
+      await signUp(page, user);
+      await expect(page).toHaveURL(`${baseURL}/app`);
+      const socket = await openOffline(page, consoleGuard);
+
+      await expect(page.getByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible();
+      await expect(details(page).getByText('Loading your account details.')).toBeAttached();
+
+      await page.clock.fastForward(SOCKET_WAIT_MS);
+      await expect(details(page).getByRole('heading', { name: 'Your details' })).toBeVisible();
+      await expect(details(page).getByText(OFFLINE_LINE)).toBeVisible();
+      await expect(details(page).locator('ng-icon[name="lucideWifiOff"]')).toBeVisible();
+      await expect(details(page).locator('[data-slot="skeleton"], [hlmSkeleton]')).toHaveCount(0);
+      await expect(page.getByText('Loading your account details.')).toHaveCount(0);
+      await expect(signOutButton(page)).toBeVisible();
+      await expectAccessible(page);
+      await screenshot(page, testInfo, 'account-settings-offline');
+
+      const viewport = page.viewportSize()!;
+      await page.setViewportSize(NARROWEST_VIEWPORT);
+      expect((await checkReflow(page)).passed, 'no horizontal scroll at 320px').toBe(true);
+      await page.setViewportSize(viewport);
+
+      socket.refuse = false;
+      await page.clock.fastForward(RECONNECT_WAIT_MS);
+      await expect(details(page)).toContainText(user.name);
+      await expect(details(page)).toContainText(user.email);
+      await expect(details(page).getByText(OFFLINE_LINE)).toHaveCount(0);
+    });
+
+    test('Sign out removes the stored token and goes to /, and a reload of /app lands on sign-in', async ({
+      page,
+      consoleGuard,
+    }) => {
+      await signUp(page, newUser('OfflineOut'));
+      await expect(page).toHaveURL(`${baseURL}/app`);
+      await openOffline(page, consoleGuard);
+      await page.clock.fastForward(SOCKET_WAIT_MS);
+      await expect(details(page).getByText(OFFLINE_LINE)).toBeVisible();
+      expect(await storedToken(page)).not.toBe('');
+
+      await signOutButton(page).click();
+      await expect(page).toHaveURL(`${baseURL}/`);
+      await expect.poll(() => storedToken(page)).toBe('');
+
+      await page.goto('/app');
+      await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=%2Fapp`);
+    });
   });
 
   test.describe('signed out', VIEWPORT_AGNOSTIC, () => {
