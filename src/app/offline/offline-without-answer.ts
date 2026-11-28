@@ -2,8 +2,6 @@ import { assertInInjectionContext, computed, type Signal } from '@angular/core';
 import { injectOnline, type QueryRef } from '../core/data/convex';
 
 /**
- * True while `online` is false and a listed query has neither a value nor an error.
- *
  * A query skipped with `skipToken` has no answer, whether it waits on auth (a kept session never sets
  * `convexAuthenticated` offline) or on anything else. A caller therefore lists a query that is skipped
  * for another reason (`tournaments.getForCopy` with no `?copyOf=`) only while it waits on it; otherwise a

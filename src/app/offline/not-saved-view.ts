@@ -14,7 +14,6 @@ import { PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmCard } from '../ui/card';
 import { PageTitle } from '../core/page-title';
 
-/** `public`: pages saved while connected. `signedIn`: pages from an account. `signedOut`: a register page with no stored session. */
 export type NotSavedBody = 'public' | 'signedIn' | 'signedOut';
 
 const BODIES: Record<NotSavedBody, string> = {

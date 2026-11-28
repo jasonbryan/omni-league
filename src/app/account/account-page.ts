@@ -7,6 +7,7 @@ import {
   inject,
   untracked,
 } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { seasonPhase } from '../../../convex/lib/registration';
 import { AuthService } from '../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../core/data/convex';
@@ -198,11 +199,12 @@ export class AccountPage {
 
   constructor() {
     const pageTitle = inject(PageTitle);
+    const [routeTitle] = (inject(ActivatedRoute).snapshot.title ?? '').split(' | ');
     let viewShown = false;
     // The view sets its own title, and the route's title is applied only on navigation.
     effect(() => {
       const shown = this.offlineWithoutAnswer();
-      if (viewShown && !shown) pageTitle.set(['Home']);
+      if (viewShown && !shown && routeTitle) pageTitle.set([routeTitle]);
       viewShown = shown;
     });
     inject(DestroyRef).onDestroy(() => {
