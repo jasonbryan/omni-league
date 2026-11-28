@@ -1111,17 +1111,40 @@ describe('the Chromium install without apt in the docs', () => {
     assert.ok(intro.includes('chromium-launch'), 'intro');
   });
 
-  it('keeps --with-deps in the workflows and ci.md only for e2e webkit, the fallback, and history', () => {
+  it('keeps --with-deps in the workflows and ci.md only for the e2e webkit install and two history paragraphs', () => {
     const lines = [
       ...read('.github', 'workflows', 'e2e.yml').split('\n'),
       ...read('.github', 'workflows', 'ci.yml').split('\n'),
       ...ci.split('\n'),
     ].filter((line) => line.includes('with-deps'));
-    const allowed = /webkit|WebKit|fallback|install-deps|no longer|was |before|dropped|history|apt/;
+    const allowed = [
+      /^ {8}run: npx playwright install --with-deps webkit$/,
+      /^\| `e2e webkit` /,
+      /^\*\*Why there is no browser cache\.\*\* /,
+      /^\*\*Install step timeouts\.\*\* /,
+    ];
+    assert.equal(lines.length, 4, lines.map((line) => line.slice(0, 60)).join('\n'));
     assert.deepEqual(
-      lines.filter((line) => !allowed.test(line)),
+      lines.filter((line) => !allowed.some((pattern) => pattern.test(line))),
       [],
     );
+  });
+
+  it('writes the Act comment of the fallback trigger with the start its record check looks for', () => {
+    const nightly = section(devCycle, '## Nightly run');
+    const needle = /startswith\("(Chromium fallback: run <id> )"\)/.exec(nightly)?.[1];
+    assert.ok(needle, 'the record check needle');
+    const comment = /it comments `(Chromium fallback: [^`]*)` there/.exec(nightly)?.[1];
+    assert.ok(comment, 'the Act comment');
+    assert.ok(comment.startsWith(needle), `${comment} does not start with ${needle}`);
+  });
+
+  it('names the flaky tests of the third run and the issue that tracks them in the ADR amendment', () => {
+    const amendment = section(adr, `## Amendment: ${title} (2026-11-25)`);
+    const row = amendment.split('\n').find((line) => line.includes('actions/runs/46193125589)'));
+    assert.ok(row, 'the third run row');
+    assert.match(row, /2 flaky/);
+    assert.ok(row.includes('#888'), 'the tracking issue');
   });
 
   it('gives the fallback-only rule, its arithmetic, and the revisit trigger in ci.md', () => {

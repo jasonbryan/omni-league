@@ -353,7 +353,7 @@ On either of these two, the step looks for an open plan issue first: `gh issue l
 **A Chromium fallback ran** (the third trigger) acts only when its own record check printed nothing. It looks for an open issue whose title starts `ci(e2e): chromium fallback`: `gh issue list --state open --search '"ci(e2e): chromium fallback" in:title' --json number,title --jq '.[] | select(.title | startswith("ci(e2e): chromium fallback"))'`.
 
 - With none open, it opens a `type:chore`, `area:infra`, `status:planning` issue titled `ci(e2e): chromium fallback in nightly run <id>: <names>`, where `<names>` are the packages or libraries from the annotations. The body links the run and quotes each job's annotation in a collapsed Evidence block. The orchestrator then dispatches `planner` on that issue ([skill, step 3](../../.claude/skills/dev-cycle/SKILL.md)), as for a leg-time issue.
-- With one open, it comments `Chromium fallback: run <id>, <names>` there. That first line is the record for the run.
+- With one open, it comments `Chromium fallback: run <id> missing <names>` there. That first line is the record for the run.
 
 **Read, under the line.** When the read finds no leg over 24.0 minutes and the timed-out trigger does not hold, the orchestrator comments one line on #871: `Nightly leg times: run <id> read, slowest leg <n> at <m> min, under 24`. That comment is the record that stops a second download of the same run. It happens only when an `e2e` step is over 24.0 minutes while its Playwright time is not, a gap of the push and the build, so these comments are rare.
 
