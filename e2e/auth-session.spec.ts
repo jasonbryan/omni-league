@@ -4,6 +4,7 @@ import { baseURL, LOCAL_BUILD_ONLY, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { stubNetlifyDrawer } from './support/netlify-drawer';
 import { holdServiceWorkerRegistration } from './support/no-service-worker';
+import { keysHoldingPersonalData } from './support/stored-personal-data';
 import { seedTenant } from './support/tenant';
 import { newUser, type TestUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
@@ -112,6 +113,27 @@ test.describe('auth session store', VIEWPORT_AGNOSTIC, () => {
     await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=%2Fapp`);
     await settle(page);
     expect(seen).toEqual([]);
+  });
+
+  test('a signed-in account leaves no name or email in localStorage, only the session token', async ({
+    page,
+  }) => {
+    const user = newUser('NoPersonalData');
+    const firstTokens = tokensSettled(page);
+    await signUp(page, user);
+    await expect(page).toHaveURL(`${baseURL}${ACCOUNT_PATH}`);
+    await expect(panel(page)).toContainText(user.name);
+    await firstTokens;
+    await settle(page);
+
+    const reloadTokens = tokensSettled(page);
+    await page.reload();
+    await expect(panel(page)).toContainText(user.name);
+    await reloadTokens;
+    await settle(page);
+
+    expect(await keysHoldingPersonalData(page, user)).toEqual([]);
+    expect(await storesSessionToken(page)).toBe(true);
   });
 
   test('an expired stored session token is signed out with no request', async ({ page }) => {
