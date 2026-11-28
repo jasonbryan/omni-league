@@ -115,6 +115,8 @@ describe('AuthService', () => {
       const entry = (value: string, expires: string | null) =>
         JSON.stringify({ [TOKEN]: { value, expires } });
       const HOUR = 60 * 60 * 1000;
+      const SESSION_DATA_KEY = 'better-auth_session_data';
+      const JWT = 'better-auth.convex_jwt';
 
       // Unit tests open no network connection. The real client's session store sends `GET <site>/api/auth/get-session` once subscribed,
       // so `fetch` is stubbed to answer with a `null` session, and the tests count what reaches it.
@@ -175,8 +177,10 @@ describe('AuthService', () => {
       afterEach(() => {
         vi.useRealTimers();
         online.mockRestore();
+        vi.restoreAllMocks();
         vi.unstubAllGlobals();
         localStorage.removeItem(KEY);
+        localStorage.removeItem(SESSION_DATA_KEY);
       });
 
       it('stubs fetch, so the suite makes no real network call', async () => {
@@ -202,6 +206,68 @@ describe('AuthService', () => {
         await expect(auth.fetchToken({ forceRefreshToken: false })).resolves.toBeNull();
         await loaded();
         expect(requests()).toEqual([]);
+      });
+
+      describe('entries an earlier version left', () => {
+        const expires = () => new Date(Date.now() + HOUR).toISOString();
+        const token = () => ({ value: 't', expires: expires() });
+
+        it('with a token and a convex_jwt entry, is kept before any answer, with the token entry as it was', async () => {
+          const tokenEntry = token();
+          localStorage.setItem(SESSION_DATA_KEY, JSON.stringify(SESSION));
+          const { auth } = await configureReal(
+            JSON.stringify({ [TOKEN]: tokenEntry, [JWT]: { value: 'a.b.c', expires: expires() } }),
+            hang,
+          );
+          await expect(auth.isSignedIn()).resolves.toBe(true);
+          expect(auth.signedIn()).toBe(true);
+          expect(localStorage.getItem(SESSION_DATA_KEY)).toBeNull();
+          expect(JSON.parse(localStorage.getItem(KEY) ?? '')).toEqual({ [TOKEN]: tokenEntry });
+        });
+
+        it('with a null entry next to the token, is signed out without a request and leaves the value as it is', async () => {
+          const stored = JSON.stringify({ other: null, [TOKEN]: token() });
+          const { auth, requests } = await configureReal(stored);
+          await expect(auth.isSignedIn()).resolves.toBe(false);
+          await loaded();
+          expect(requests()).toEqual([]);
+          expect(localStorage.getItem(KEY)).toBe(stored);
+        });
+
+        it('with a null entry and a convex_jwt entry, removes only the convex_jwt entry and is signed out without a request', async () => {
+          const tokenEntry = token();
+          const { auth, requests } = await configureReal(
+            JSON.stringify({
+              other: null,
+              [TOKEN]: tokenEntry,
+              [JWT]: { value: 'a.b.c', expires: expires() },
+            }),
+          );
+          await expect(auth.isSignedIn()).resolves.toBe(false);
+          await loaded();
+          expect(requests()).toEqual([]);
+          expect(JSON.parse(localStorage.getItem(KEY) ?? '')).toEqual({
+            other: null,
+            [TOKEN]: tokenEntry,
+          });
+        });
+
+        it('when reading localStorage throws, is signed out and sends no request', async () => {
+          const fetchStub = vi.fn<typeof fetch>(() => Promise.resolve(json(null)));
+          vi.stubGlobal('fetch', fetchStub);
+          vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+            throw new DOMException('denied', 'SecurityError');
+          });
+          TestBed.configureTestingModule({
+            providers: [
+              { provide: AUTH_BASE_URL, useValue: 'https://happy-otter-123.convex.site' },
+            ],
+          });
+          const auth = TestBed.inject(AuthService);
+          await expect(auth.isSignedIn()).resolves.toBe(false);
+          await loaded();
+          expect(fetchStub).not.toHaveBeenCalled();
+        });
       });
 
       describe('classifies the check', () => {
