@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   inject,
   input,
   viewChild,
@@ -12,6 +13,18 @@ import { focusWhenReplacing } from '../core/replaced-focus';
 import { PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmCard } from '../ui/card';
 import { PageTitle } from '../core/page-title';
+
+/** `public`: pages saved while connected. `signedIn`: pages from an account. `signedOut`: a register page with no stored session. */
+export type NotSavedBody = 'public' | 'signedIn' | 'signedOut';
+
+const BODIES: Record<NotSavedBody, string> = {
+  public:
+    "Pages you open while connected stay available here offline. This one will appear as soon as you're connected, or you can try again.",
+  signedIn:
+    "Pages from your account are never kept on this device, so this one needs a connection. It will appear as soon as you're connected, or you can try again.",
+  signedOut:
+    "Registration needs a connection, so this page isn't kept on this device. It will appear as soon as you're connected, or you can try again.",
+};
 
 /**
  * The page's live subscription stays open, so the page replaces this view by itself when the connection returns.
@@ -41,10 +54,7 @@ import { PageTitle } from '../core/page-title';
       >
         This page isn't saved on this device
       </h1>
-      <p class="mt-3 text-balance text-muted-foreground">
-        Pages you open while connected stay available here offline. This one will appear as soon as
-        you're connected, or you can try again.
-      </p>
+      <p class="mt-3 text-balance text-muted-foreground">{{ bodyText() }}</p>
       <!-- A plain link to the same path, as the server-error view's. A full load also restarts a connection stuck in back-off. -->
       <a [href]="retryHref()" data-slot="button" [class]="retryClasses">
         <ng-icon name="lucideRotateCw" data-icon="inline-start" aria-hidden="true" />
@@ -57,6 +67,9 @@ export class NotSavedView {
   /** The page's own path, built from the route (never the current URL, which can carry `?ott=`). */
   readonly retryHref = input.required<string>();
 
+  readonly body = input<NotSavedBody>('public');
+
+  protected readonly bodyText = computed(() => BODIES[this.body()]);
   protected readonly retryClasses = `${PRIMARY_BUTTON} mt-8`;
 
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');

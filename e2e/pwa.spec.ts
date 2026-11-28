@@ -42,6 +42,7 @@ let fieldWifi = false;
 let firstSocketOrigin: string | undefined;
 
 const CONVEX_SOCKET = /\/api\/[^/]+\/sync$/;
+const NOT_SAVED_TITLE = 'Not saved on this device | Omni League';
 
 function socketHttpOrigin(socketUrl: string): string {
   const url = new URL(socketUrl);
@@ -1246,7 +1247,7 @@ test.describe('offline navigation inside the app (production build against the l
     await accountLink.click();
 
     await expect(page).toHaveURL(`${baseURL}/app`);
-    await expect(page).toHaveTitle('Home | Omni League');
+    await expect(page).toHaveTitle(NOT_SAVED_TITLE);
     await expect(page.locator('app-account-page')).toBeAttached();
     await expect(offlineNote(page)).toHaveText(OFFLINE_NOTE);
     const responses = await Promise.all(
@@ -1285,10 +1286,13 @@ test.describe('offline navigation inside the app (production build against the l
     const siteRequests = convexSiteRequests(context);
     await page.reload();
     await expect(page).toHaveURL(`${baseURL}/app`);
-    await expect(page).toHaveTitle('Home | Omni League');
+    await expect(page).toHaveTitle(NOT_SAVED_TITLE);
     await expect(page.locator('app-account-page')).toBeAttached();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(
+      "This page isn't saved on this device",
+    );
     await expect(offlineNote(page)).toHaveText(OFFLINE_NOTE);
-    await expect(page.locator('header p')).toHaveText('Home');
+    await expect(page.locator('header p')).toHaveText('Not saved on this device');
     await expectAccountRowWithoutUser(page, user);
 
     const account = await context.newPage();
@@ -1299,6 +1303,9 @@ test.describe('offline navigation inside the app (production build against the l
     ).toBeVisible();
     await expect(offlineNote(account)).toHaveText(OFFLINE_NOTE);
     await expect(account.locator('header p')).toHaveText('Account settings');
+    await expect(account.getByRole('region', { name: 'Your details' })).toContainText(
+      "Your details show when you're connected.",
+    );
     expect(siteRequests, 'requests to the Convex site while offline').toEqual([]);
 
     await setOffline(context, false);

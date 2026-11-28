@@ -10,6 +10,7 @@ import {
 } from '@ng-icons/lucide';
 import { AuthService } from '../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../core/data/convex';
+import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { adminPath } from '../organizations/admin/admin-path';
 import { tournamentPath } from '../organizations/admin/tournament-path';
 import { teamPath } from '../teams/team-paths';
@@ -131,6 +132,11 @@ export class HomeSidebar {
     this.auth.convexAuthenticated() ? {} : skipToken,
   );
 
+  private readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [
+    this.mine,
+    this.myTeams,
+  ]);
+
   protected readonly homePath = HOME_PATH;
   protected readonly findPath = '/programs';
   protected readonly row = SIDEBAR_ROW;
@@ -144,8 +150,9 @@ export class HomeSidebar {
   );
   protected readonly loading = computed(
     () =>
-      (this.mine.value() === undefined && this.mine.error() === undefined) ||
-      (this.myTeams.value() === undefined && this.myTeams.error() === undefined),
+      !this.offlineWithoutAnswer() &&
+      ((this.mine.value() === undefined && this.mine.error() === undefined) ||
+        (this.myTeams.value() === undefined && this.myTeams.error() === undefined)),
   );
   protected readonly teams = computed(() => {
     const path = pathWithoutQueryOrTrailingSlash(this.url());

@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideLogOut } from '@ng-icons/lucide';
+import { lucideLogOut, lucideWifiOff } from '@ng-icons/lucide';
 import { AuthService } from '../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../core/data/convex';
 import { AdminAlert } from '../organizations/admin/admin-alert';
+import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { Shell } from '../shell';
 import { initialsOf } from '../shell/initials';
 import { OUTLINE_BUTTON } from '../ui/button/button-classes';
@@ -14,7 +15,7 @@ import { HlmSkeleton } from '../ui/skeleton';
 @Component({
   selector: 'app-account-settings-page',
   imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, Shell],
-  providers: [provideIcons({ lucideLogOut })],
+  providers: [provideIcons({ lucideLogOut, lucideWifiOff })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell>
@@ -42,6 +43,14 @@ import { HlmSkeleton } from '../ui/skeleton';
                   >Try again</a
                 >
               </app-admin-alert>
+            } @else if (offlineWithoutAnswer()) {
+              <p class="flex items-start gap-1.5 text-sm text-muted-foreground">
+                <ng-icon
+                  name="lucideWifiOff"
+                  class="mt-0.5 shrink-0 text-base"
+                  aria-hidden="true"
+                />Your details show when you're connected.
+              </p>
             } @else if (loading()) {
               <p role="status" class="sr-only">Loading your account details.</p>
               <div aria-hidden="true" class="flex items-center gap-3">
@@ -93,6 +102,8 @@ export class AccountSettingsPage {
   private readonly me = injectQuery(api.users.me, () =>
     this.auth.convexAuthenticated() ? {} : skipToken,
   );
+
+  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.me]);
 
   private readonly noUserRecord = computed(() => this.me.value() === null);
   protected readonly failed = computed(() => this.me.error() !== undefined || this.noUserRecord());

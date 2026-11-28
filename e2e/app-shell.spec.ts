@@ -3,7 +3,7 @@ import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { axeScan, describeViolations, expectAccessible } from './support/a11y';
+import { axeScan, checkReflow, describeViolations, expectAccessible } from './support/a11y';
 import { TOKEN_PATH, tokensSettled } from './support/auth-tokens';
 import { seedPublishedCamp } from './support/camp';
 import { seedCampRegistration } from './support/camp-registrations';
@@ -12,6 +12,7 @@ import { baseURL, remoteBaseUrl } from './support/env';
 import { failFirstAnswer } from './support/fail-first-answer';
 import { expect, failedRequests, test } from './support/fixtures';
 import { holdQueries } from './support/hold-queries';
+import { refuseSocket } from './support/refuse-socket';
 import { signUp } from './support/session';
 import { screenshot } from './support/screenshot';
 import { dateFromToday, seedSeasons, seedTenant, type Tenant } from './support/tenant';
@@ -689,7 +690,6 @@ test.describe('the app shell', () => {
   });
 
   test.describe('loading and offline', () => {
-    const CONVEX_SOCKET = /\/api\/[^/]+\/sync$/;
     const SEASON_SLUG = 'summer-open';
     const NOTE_Y_BELOW_SLIM_BAR = 56;
     const COLUMN_WIDTH = 256;
@@ -706,17 +706,6 @@ test.describe('the app shell', () => {
         },
       ]);
       return base;
-    }
-
-    /** Playwright has no unroute for WebSocket routes, so the handler switches to passing sockets through. */
-    async function refuseSocket(page: Page) {
-      const socket = { refuse: true };
-      await page.routeWebSocket(CONVEX_SOCKET, (ws) => {
-        if (socket.refuse) void ws.close();
-        else ws.connectToServer();
-      });
-      await page.clock.install();
-      return socket;
     }
 
     async function reconnectLogged(consoleGuard: { logMessages: readonly string[] }) {
@@ -745,6 +734,13 @@ test.describe('the app shell', () => {
       expect(describeViolations(results.violations), `axe violations: ${label}`).toEqual([]);
     }
 
+    async function expectNoNameAccountRow(within: Locator) {
+      const link = within.getByRole('link', { name: 'Account settings' });
+      await expect(link).toHaveAttribute('href', '/app/account');
+      await expect(link.locator('ng-icon[name="lucideUserRound"]')).toBeVisible();
+      await expect(within.getByText('Loading your account.')).toHaveCount(0);
+    }
+
     async function expectSkeletonColumn(page: Page, isMobile: boolean) {
       if (isMobile) {
         await expect(column(page)).toBeHidden();
@@ -755,7 +751,7 @@ test.describe('the app shell', () => {
       await expect(column(page).locator('[data-slot="sidebar-mark-skeleton"]')).toBeVisible();
       await expect(column(page).locator('[data-slot="sidebar-text-skeleton"]')).toHaveCount(2);
       await expect(column(page).locator('[data-slot="sidebar-row-skeleton"]')).toHaveCount(4);
-      await expect(column(page).getByText('Loading your account.')).toBeAttached();
+      await expectNoNameAccountRow(column(page));
       await expect(page.locator('main .bg-sidebar')).toHaveCount(0);
       const outsideColumn = await page
         .locator('main *:visible')
@@ -907,6 +903,73 @@ test.describe('the app shell', () => {
       await context.setOffline(false);
     });
 
+    const NOT_SAVED_HEADING = "This page isn't saved on this device";
+    const SIGNED_IN_BODY =
+      "Pages from your account are never kept on this device, so this one needs a connection. It will appear as soon as you're connected, or you can try again.";
+
+    async function expectOfflineShellParts(within: Locator) {
+      await expectNoNameAccountRow(within);
+      const links = within.getByRole('navigation', { name: 'Your account' }).getByRole('link');
+      await expect(links).toHaveText(['Home', 'Find a program']);
+      await expect(within.getByText('Loading your teams and organizations.')).toHaveCount(0);
+    }
+
+    test('Home opened offline shows the not-saved view with the account row and the Home sidebar, then Home when the socket returns', async ({
+      page,
+      consoleGuard,
+      isMobile,
+    }, testInfo) => {
+      await adminWithSeason(page);
+      const socket = await refuseSocket(page);
+      await page.goto('/app');
+      await reconnectLogged(consoleGuard);
+      const main = page.getByRole('main');
+      await expect(main.getByRole('status')).toHaveText('Loading your teams and registrations.');
+      await expect(main.getByRole('heading', { name: NOT_SAVED_HEADING })).toHaveCount(0);
+
+      await page.clock.fastForward(5_000);
+      await expectNoteBox(page, isMobile);
+      await expect(main.getByRole('heading', { level: 1 })).toHaveText(NOT_SAVED_HEADING);
+      await expect(main.locator('p').first()).toHaveText(SIGNED_IN_BODY);
+      await expect(main.locator('ng-icon[name="lucideWifiOff"]')).toBeVisible();
+      await expect(main.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', '/app');
+      await expect(main.getByRole('status')).toHaveCount(0);
+      await expect(main.locator('[data-slot="skeleton"]')).toHaveCount(0);
+      await expect(page).toHaveTitle('Not saved on this device | Omni League');
+      await expect(page.locator('header p')).toHaveText('Not saved on this device');
+      if (isMobile) {
+        await expect(
+          page.locator('header').getByRole('link', { name: 'Account settings' }),
+        ).toHaveAttribute('href', '/app/account');
+        await tap(page, menuButton(page));
+        await expectOfflineShellParts(dialogOf(page));
+        await expectAxe(page, 'Home offline, the phone sheet');
+        await page.keyboard.press('Escape');
+        await expect(dialogOf(page)).toBeHidden();
+      } else {
+        await expectOfflineShellParts(column(page));
+      }
+      await expectAxe(page, 'Home offline');
+      await screenshot(page, testInfo, 'shell-home-offline-not-saved');
+
+      const viewport = page.viewportSize()!;
+      await page.setViewportSize({ width: 320, height: 640 });
+      expect((await checkReflow(page)).passed, 'no horizontal scroll at 320px').toBe(true);
+      await page.setViewportSize(viewport);
+
+      socket.refuse = false;
+      await page.clock.fastForward(10_000);
+      await expect(homeHeading(page)).toBeVisible();
+      await expect(main.getByRole('heading', { name: NOT_SAVED_HEADING })).toHaveCount(0);
+      await expect(page).toHaveTitle('Home | Omni League');
+      await expect(page.locator('header p')).toHaveText('Home');
+      await expect(note(page).locator('[data-offline-note]')).toBeHidden();
+      if (!isMobile) {
+        await expect(column(page).getByRole('list', { name: 'Your organizations' })).toBeVisible();
+        await expect(column(page).getByRole('link', { name: /^Account settings: / })).toBeVisible();
+      }
+    });
+
     test('the phone sheet shows the same skeleton while the admin area loads offline', async ({
       page,
       consoleGuard,
@@ -924,7 +987,7 @@ test.describe('the app shell', () => {
       await expect(sheet.locator('[data-slot="sidebar-head-skeleton"]')).toBeVisible();
       await expect(sheet.locator('[data-slot="sidebar-mark-skeleton"]')).toBeVisible();
       await expect(sheet.locator('[data-slot="sidebar-row-skeleton"]')).toHaveCount(4);
-      await expect(sheet.getByText('Loading your account.')).toBeAttached();
+      await expectNoNameAccountRow(sheet);
       await expect(
         sheet.getByRole('status').filter({ hasText: 'Loading navigation.' }),
       ).toHaveCount(1);

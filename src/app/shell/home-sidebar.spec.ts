@@ -263,4 +263,75 @@ describe('HomeSidebar', () => {
       expect(page.querySelector('[role="status"]')?.textContent).toContain('Loading');
     });
   });
+
+  describe('offline', () => {
+    function setBrowserOnline(online: boolean) {
+      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(online);
+      window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+      TestBed.tick();
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('leaves the groups and their loading status out while a list has not answered, keeping Home and Find a program', async () => {
+      const page = await open();
+      expect(page.querySelector('[role="status"]')?.textContent).toContain('Loading');
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+
+      expect(page.querySelector('[role="status"]')).toBeNull();
+      expect(page.querySelector('[data-slot="skeleton"]')).toBeNull();
+      expect(page.textContent).not.toContain('Loading your teams and organizations.');
+      expect(links(page)).toEqual([
+        ['Omni League', '/'],
+        ['Home', '/app'],
+        ['Find a program', '/programs'],
+      ]);
+    });
+
+    it('leaves them out for a kept session whose queries wait on Convex accepting the token', async () => {
+      convex = new FakeConvexClient();
+      const auth = new FakeAuthClient();
+      TestBed.configureTestingModule({
+        providers: [
+          provideFakeAuthClient(auth),
+          { provide: CONVEX_CLIENT, useValue: convex },
+          provideRouter([{ path: '**', component: HomeSidebar }]),
+        ],
+      });
+      harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl('/app');
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      const page = harness.fixture.nativeElement as HTMLElement;
+      expect(page.querySelector('[role="status"]')).toBeNull();
+      expect(links(page).map(([name]) => name)).toEqual(['Omni League', 'Home', 'Find a program']);
+    });
+
+    it('shows Your teams and Your organizations when the connection returns and the lists answer', async () => {
+      const page = await open();
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      setBrowserOnline(true);
+      convex.activeSubscriptions
+        .find((s) => s.name === 'organizations:listMine')
+        ?.emit([{ name: 'Gulf Coast', slug: 'gulf-coast', role: 'orgAdmin', leagues: [] }]);
+      convex.activeSubscriptions
+        .find((s) => s.name === 'teams:listMine')
+        ?.emit([{ teamId: 'k1aces', teamName: 'Pair of Aces' }]);
+      await harness.fixture.whenStable();
+
+      expect(page.querySelector('ul[aria-label="Your teams"]')).not.toBeNull();
+      expect(page.querySelector('ul[aria-label="Your organizations"]')).not.toBeNull();
+      expect(page.querySelector('[role="status"]')).toBeNull();
+    });
+
+    it('keeps the groups a page that loaded online had, and shows no loading status', async () => {
+      const page = await open('/app', [], [{ teamId: 'k1aces', teamName: 'Pair of Aces' }]);
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      expect(page.querySelector('ul[aria-label="Your teams"]')).not.toBeNull();
+      expect(page.querySelector('[role="status"]')).toBeNull();
+    });
+  });
 });

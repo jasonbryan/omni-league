@@ -882,6 +882,128 @@ describe('AccountPage', () => {
     });
   });
 
+  describe('offline', () => {
+    const SIGNED_IN_BODY =
+      "Pages from your account are never kept on this device, so this one needs a connection. It will appear as soon as you're connected, or you can try again.";
+
+    function setBrowserOnline(online: boolean) {
+      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(online);
+      window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+      TestBed.tick();
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ['a kept session, whose queries wait on Convex accepting the token', false],
+      ['a session Convex accepted, whose queries have not answered', true],
+    ])('shows the signed-in not-saved view in main with %s', async (_name, accepted) => {
+      await open();
+      if (accepted) accept();
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+
+      expect(text(main().querySelector('h1'))).toBe("This page isn't saved on this device");
+      expect(text(main().querySelector('p'))).toBe(SIGNED_IN_BODY);
+      expect(main().querySelector('ng-icon[name="lucideWifiOff"]')).not.toBeNull();
+      const retry = main().querySelector('a[data-slot="button"]');
+      expect(text(retry)).toBe('Try again');
+      expect(retry?.getAttribute('href')).toBe('/app');
+      expect(
+        main().querySelector('app-home-skeleton, [data-slot="home-skeleton-card"]'),
+      ).toBeNull();
+      expect(main().querySelector('[role="status"], [role="alert"]')).toBeNull();
+      expect(main().querySelectorAll('h1')).toHaveLength(1);
+    });
+
+    it('sets the tab title and the slim bar to "Not saved on this device"', async () => {
+      await open();
+      accept();
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      expect(document.title).toBe('Not saved on this device | Omni League');
+      expect(barTitle()).toBe('Not saved on this device');
+    });
+
+    it('keeps the view title over the route title when the page opens offline', async () => {
+      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+      await open();
+      await harness.fixture.whenStable();
+      TestBed.tick();
+      await harness.fixture.whenStable();
+      expect(main().textContent).toContain("This page isn't saved on this device");
+      expect(document.title).toBe('Not saved on this device | Omni League');
+      expect(barTitle()).toBe('Not saved on this device');
+    });
+
+    it('shows the skeleton while online, before online turns false', async () => {
+      await open();
+      accept();
+      expect(main().querySelector('[data-slot="home-skeleton-card"]')).not.toBeNull();
+      expect(main().textContent).not.toContain("This page isn't saved on this device");
+    });
+
+    it('waits for users.me no longer than the other five: it is not on the list', async () => {
+      await open();
+      accept();
+      for (const subscription of convex.activeSubscriptions) {
+        if (subscription.name !== 'users:me') subscription.emit([]);
+      }
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      expect(main().textContent).not.toContain("This page isn't saved on this device");
+      expect(text(main().querySelector('h1'))).toBe('Hi');
+    });
+
+    it('shows Home, not the view, when the page loaded online and then goes offline', async () => {
+      await show([SAND_SHARKS]);
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      expect(text(main().querySelector('h1'))).toBe('Hi, Tasha');
+      expect(cards()).toHaveLength(1);
+      expect(main().textContent).not.toContain("This page isn't saved on this device");
+      expectBar(page, 'Home');
+    });
+
+    it('is replaced by Home when the connection returns, with the title and the bar back', async () => {
+      await open();
+      accept();
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      expect(main().textContent).toContain("This page isn't saved on this device");
+
+      setBrowserOnline(true);
+      for (const subscription of convex.activeSubscriptions) {
+        const value = subscription.name === 'users:me' ? { name: 'Tasha Greene' } : [];
+        subscription.emit(value);
+      }
+      await harness.fixture.whenStable();
+
+      expect(text(main().querySelector('h1'))).toBe('Hi, Tasha');
+      expect(main().textContent).not.toContain("This page isn't saved on this device");
+      expect(document.title).toBe('Home | Omni League');
+      expect(barTitle()).toBe('Home');
+    });
+
+    it('moves focus to main when the view held focus and Home replaces it', async () => {
+      await open();
+      accept();
+      setBrowserOnline(false);
+      await harness.fixture.whenStable();
+      main().querySelector<HTMLElement>('h1')!.focus();
+
+      setBrowserOnline(true);
+      for (const subscription of convex.activeSubscriptions) {
+        subscription.emit(subscription.name === 'users:me' ? { name: 'Tasha Greene' } : []);
+      }
+      await harness.fixture.whenStable();
+      TestBed.tick();
+      await harness.fixture.whenStable();
+
+      expect(document.activeElement).toBe(main());
+    });
+  });
+
   describe('error', () => {
     it('keeps "Home" in the slim bar beside the failure alert', async () => {
       await open();

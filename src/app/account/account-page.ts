@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   untracked,
 } from '@angular/core';
@@ -10,6 +11,9 @@ import { seasonPhase } from '../../../convex/lib/registration';
 import { AuthService } from '../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../core/data/convex';
 import { injectNow } from '../core/now';
+import { PageTitle } from '../core/page-title';
+import { NotSavedView } from '../offline/not-saved-view';
+import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { Shell } from '../shell';
 import { greeting } from './greeting';
@@ -39,54 +43,59 @@ const HOME_PATH = '/app';
     HomeRunALeague,
     HomeSkeleton,
     HomeTeamCards,
+    NotSavedView,
     Shell,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell>
-      <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-10">
-        <h1 class="text-2xl font-semibold tracking-tight wrap-anywhere md:text-3xl">
-          {{ heading() }}
-        </h1>
-        <p class="mt-1 text-muted-foreground">{{ subtitle() }}</p>
-        @switch (state()) {
-          @case ('loading') {
-            <app-home-skeleton [shape]="skeletonShape" />
+      @if (offlineWithoutAnswer()) {
+        <app-not-saved-view body="signedIn" [retryHref]="homePath" />
+      } @else {
+        <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-10">
+          <h1 class="text-2xl font-semibold tracking-tight wrap-anywhere md:text-3xl">
+            {{ heading() }}
+          </h1>
+          <p class="mt-1 text-muted-foreground">{{ subtitle() }}</p>
+          @switch (state()) {
+            @case ('loading') {
+              <app-home-skeleton [shape]="skeletonShape" />
+            }
+            @case ('failed') {
+              <app-admin-alert
+                class="mt-6 md:mt-8"
+                kind="error"
+                title="Your teams and registrations could not be loaded."
+                description="Check your connection."
+                ><a [href]="homePath">Try again</a></app-admin-alert
+              >
+              <app-home-notifications />
+            }
+            @case ('new') {
+              <app-home-new-user [canRunLeague]="canRunLeague()" />
+              <app-home-notifications />
+            }
+            @default {
+              @if (step(); as step) {
+                <app-home-next-step [step]="step" />
+              }
+              @if (teams().length > 0) {
+                <app-home-team-cards [teams]="teams()" />
+              }
+              @if (freeAgents().length > 0) {
+                <app-home-free-agents [registrations]="freeAgents()" [now]="now()" />
+              }
+              @if (programs().length > 0) {
+                <app-home-programs [cards]="programs()" />
+              }
+              <app-home-notifications />
+              @if (canRunLeague()) {
+                <app-home-run-a-league />
+              }
+            }
           }
-          @case ('failed') {
-            <app-admin-alert
-              class="mt-6 md:mt-8"
-              kind="error"
-              title="Your teams and registrations could not be loaded."
-              description="Check your connection."
-              ><a [href]="homePath">Try again</a></app-admin-alert
-            >
-            <app-home-notifications />
-          }
-          @case ('new') {
-            <app-home-new-user [canRunLeague]="canRunLeague()" />
-            <app-home-notifications />
-          }
-          @default {
-            @if (step(); as step) {
-              <app-home-next-step [step]="step" />
-            }
-            @if (teams().length > 0) {
-              <app-home-team-cards [teams]="teams()" />
-            }
-            @if (freeAgents().length > 0) {
-              <app-home-free-agents [registrations]="freeAgents()" [now]="now()" />
-            }
-            @if (programs().length > 0) {
-              <app-home-programs [cards]="programs()" />
-            }
-            <app-home-notifications />
-            @if (canRunLeague()) {
-              <app-home-run-a-league />
-            }
-          }
-        }
-      </div>
+        </div>
+      }
     </app-shell>
   `,
 })
@@ -115,6 +124,14 @@ export class AccountPage {
   );
 
   protected readonly homePath = HOME_PATH;
+  // `users.me` drives only the greeting, so Home does not wait on it.
+  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [
+    this.mine,
+    this.waiting,
+    this.camps,
+    this.trainings,
+    this.organizations,
+  ]);
   protected readonly heading = computed(() => greeting(this.me.value()?.name));
   protected readonly teams = computed(() => this.mine.value() ?? []);
   protected readonly freeAgents = computed(() =>
@@ -180,6 +197,14 @@ export class AccountPage {
   );
 
   constructor() {
+    const pageTitle = inject(PageTitle);
+    let viewShown = false;
+    // The view sets its own title, and the route's title is applied only on navigation.
+    effect(() => {
+      const shown = this.offlineWithoutAnswer();
+      if (viewShown && !shown) pageTitle.set(['Home']);
+      viewShown = shown;
+    });
     inject(DestroyRef).onDestroy(() => {
       const shape = untracked(this.loadedShape);
       if (shape) this.homeShape.record(shape);
