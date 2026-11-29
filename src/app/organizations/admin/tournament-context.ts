@@ -72,9 +72,6 @@ export class TournamentContext {
     this.auth.convexAuthenticated() ? this.params() : skipToken,
   );
 
-  /** Only the tournament: the panels are sections, and a page whose heading is known stays. */
-  readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.result]);
-
   private readonly frameState = computed<TournamentState>(() => {
     const error = this.result.error();
     if (error) return isForbidden(error) ? 'forbidden' : 'error';
@@ -110,6 +107,11 @@ export class TournamentContext {
       this.waitlistQuery.value() === undefined && this.waitlistQuery.error() === undefined;
     return waiting ? 'loading' : 'ready';
   });
+
+  /** Listed only while the page loads: the waitlist is skipped, not unanswered, once the tournament is refused or unknown. */
+  readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() =>
+    this.state() === 'loading' ? [this.result, this.waitlistQuery] : [],
+  );
 
   readonly tournament = computed<ManagedTournament | null>(() =>
     this.state() === 'ready' ? (this.result.value() ?? null) : null,

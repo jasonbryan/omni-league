@@ -7,6 +7,7 @@ import { seedDoubleTournament, type DoubleProgress } from './support/double-brac
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { gotoHydrated, hydrated } from './support/hydrated';
+import { holdSubscriptions } from './support/hold-queries';
 import { walkOfflineManagementPage } from './support/offline-management-page';
 import { RAW_HTTP } from './support/raw-http';
 import { fetchRawHtml } from './support/raw-html';
@@ -832,6 +833,57 @@ test.describe('Tournament: the management page offline', () => {
     }
     return { tenant, path: `/app${publicPath}` };
   }
+
+  // The seeded tournament is single elimination, so its bracket query subscribes right after the
+  // waitlist. The Home sidebar subscribes to both lists when offline shows it.
+  const HELD_QUERIES = [
+    'waitlist:listForTournament',
+    'tournamentGames:getSetup',
+    'organizations:listMine',
+    'teams:listMine',
+  ];
+  const NOT_SAVED_HEADING = "This page isn't saved on this device";
+  const NOT_SAVED_TITLE = 'Not saved on this device';
+  const SIGNED_IN_BODY =
+    "Pages from your account are never kept on this device, so this one needs a connection. It will appear as soon as you're connected, or you can try again.";
+
+  test('an org admin whose waitlist has not answered sees the loading view while online, the not-saved view once offline, then the tournament when the connection returns and the waitlist answers', async ({
+    page,
+    context,
+    isMobile,
+  }, testInfo) => {
+    const { path } = await openAs(page, 'orgAdmin');
+    const held = await holdSubscriptions(page, HELD_QUERIES);
+    await page.goto(path);
+    const main = page.getByRole('main');
+    await expect(main.getByRole('status')).toHaveText('Loading the tournament.');
+    await expect.poll(() => held.isHolding()).toBe(true);
+
+    await context.setOffline(true);
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(NOT_SAVED_HEADING);
+    await expect(main.locator('p').first()).toHaveText(SIGNED_IN_BODY);
+    await expect(main.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', path);
+    await expect(main.getByRole('status')).toHaveCount(0);
+    await expect(main.locator('[data-slot="skeleton"]')).toHaveCount(0);
+    await expect(page).toHaveTitle(`${NOT_SAVED_TITLE} | Omni League`);
+    await expect(page.locator('header p')).toHaveText(NOT_SAVED_TITLE);
+    if (!isMobile) {
+      await expect(
+        page
+          .locator('div.w-64.bg-sidebar')
+          .getByRole('navigation', { name: 'Your account' })
+          .getByRole('link'),
+      ).toHaveText(['Home', 'Find a program']);
+    }
+    await expectAccessible(page);
+    await screenshot(page, testInfo, 'tournament-waitlist-held-offline-not-saved');
+
+    await context.setOffline(false);
+    await expect(main.getByRole('status')).toHaveText('Loading the tournament.');
+    held.release();
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Gulf Coast Beach Open');
+    await expect(page).toHaveTitle(/^Gulf Coast Beach Open \| /);
+  });
 
   test('an org admin sees the loading view while online, the not-saved view with the Home sidebar once offline, then the tournament when the socket returns', async ({
     page,
