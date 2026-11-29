@@ -81,7 +81,10 @@ async function adminNav(page: Page, tenant: Tenant): Promise<Locator> {
 
 async function openFromSidebar(page: Page, tenant: Tenant, label: string): Promise<void> {
   const nav = await adminNav(page, tenant);
-  await nav.getByRole('link', { name: new RegExp(`^${label}\\d*$`) }).click();
+  await nav
+    .getByRole('link')
+    .filter({ hasText: new RegExp(`^${label}\\d*$`) })
+    .click();
 }
 
 async function expectCurrentInSidebar(page: Page, tenant: Tenant, label: string): Promise<void> {
