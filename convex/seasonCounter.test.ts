@@ -263,6 +263,41 @@ describe('leagues.publishedSeasonCount: seed:demo', () => {
     expect(await counters(t)).toEqual(all);
   });
 
+  test('with a wrong PREVIEW_ORIGIN_PATTERN it writes nothing', async () => {
+    const t = setup();
+    const league = await tenant(t);
+    await t.run(async (ctx) => {
+      await insertSeason(ctx, league, season(1), 'published');
+      await ctx.db.replace('leagues', league._id, {
+        ...leagueRequiredFields(league.sport, league.name),
+        organizationId: league.organizationId,
+        programId: league.programId,
+        name: league.name,
+        slug: league.slug,
+        sport: league.sport,
+        locationIds: league.locationIds,
+        sortName: league.sortName,
+        status: league.status,
+      });
+    });
+    const before = await t.run(async (ctx) => ({
+      leagues: await ctx.db.query('leagues').collect(),
+      seasons: await ctx.db.query('seasons').collect(),
+      organizations: await ctx.db.query('organizations').collect(),
+    }));
+    vi.stubEnv('PREVIEW_ORIGIN_PATTERN', 'https://wrong.example');
+    await expect(t.mutation(internal.seed.insertDemoData, {})).rejects.toThrow(/seed:demo refused/);
+    const after = await t.run(async (ctx) => ({
+      leagues: await ctx.db.query('leagues').collect(),
+      seasons: await ctx.db.query('seasons').collect(),
+      organizations: await ctx.db.query('organizations').collect(),
+    }));
+    expect(after).toEqual(before);
+    expect(await stored(t, league._id)).toBeUndefined();
+  });
+});
+
+describe('leagues.publishedSeasonCount: release backfill', () => {
   test('the release backfill sets the counter of a league without one from a recount of its published seasons, and a second run changes nothing', async () => {
     const t = setup();
     const league = await tenant(t);
@@ -303,38 +338,5 @@ describe('leagues.publishedSeasonCount: seed:demo', () => {
     });
     await t.action(internal.releaseBackfill.run, {});
     expect(await stored(t, league._id)).toBe(5);
-  });
-
-  test('with a wrong PREVIEW_ORIGIN_PATTERN it writes nothing', async () => {
-    const t = setup();
-    const league = await tenant(t);
-    await t.run(async (ctx) => {
-      await insertSeason(ctx, league, season(1), 'published');
-      await ctx.db.replace('leagues', league._id, {
-        ...leagueRequiredFields(league.sport, league.name),
-        organizationId: league.organizationId,
-        programId: league.programId,
-        name: league.name,
-        slug: league.slug,
-        sport: league.sport,
-        locationIds: league.locationIds,
-        sortName: league.sortName,
-        status: league.status,
-      });
-    });
-    const before = await t.run(async (ctx) => ({
-      leagues: await ctx.db.query('leagues').collect(),
-      seasons: await ctx.db.query('seasons').collect(),
-      organizations: await ctx.db.query('organizations').collect(),
-    }));
-    vi.stubEnv('PREVIEW_ORIGIN_PATTERN', 'https://wrong.example');
-    await expect(t.mutation(internal.seed.insertDemoData, {})).rejects.toThrow(/seed:demo refused/);
-    const after = await t.run(async (ctx) => ({
-      leagues: await ctx.db.query('leagues').collect(),
-      seasons: await ctx.db.query('seasons').collect(),
-      organizations: await ctx.db.query('organizations').collect(),
-    }));
-    expect(after).toEqual(before);
-    expect(await stored(t, league._id)).toBeUndefined();
   });
 });

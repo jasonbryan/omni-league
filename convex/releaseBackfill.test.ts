@@ -667,7 +667,7 @@ describe('the release backfill', () => {
 
   test('rebuilds the sport counters and sport location rows of an organization that has the league and location counts, and a second run changes nothing', async () => {
     const t = setup();
-    const organizationId = await t.run(async (ctx) => {
+    const { organizationId, a, b } = await t.run(async (ctx) => {
       const id = await ctx.db.insert('organizations', {
         ...organizationListFields('Mid Club'),
         name: 'Mid Club',
@@ -700,7 +700,7 @@ describe('the release backfill', () => {
           sortName: name.toLowerCase(),
         });
       }
-      return id;
+      return { organizationId: id, a, b };
     });
 
     const first = await t.action(internal.releaseBackfill.run, {});
@@ -714,7 +714,9 @@ describe('the release backfill', () => {
       sportLocationCounts: { soccer: 2, softball: 1 },
     });
     const rows = await t.run((ctx) => ctx.db.query('sportLocations').collect());
-    expect(rows.map((row) => row.leagueCount).sort()).toEqual([1, 1, 2]);
+    expect(rows.map((row) => `${row.sport}/${row.locationId}/${row.leagueCount}`).sort()).toEqual(
+      [`soccer/${a}/2`, `soccer/${b}/1`, `softball/${b}/1`].sort(),
+    );
 
     const before = await snapshot(t);
     const second = await t.action(internal.releaseBackfill.run, {});

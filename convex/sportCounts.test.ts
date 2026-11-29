@@ -3,7 +3,7 @@ import { convexTest } from 'convex-test';
 import { describe, expect, test } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { insertLeague, insertTenant, defaultDivision } from './lib/tenantWrites';
+import { insertLeague, insertLocation, insertTenant, defaultDivision } from './lib/tenantWrites';
 import { PUBLIC_LIST_MAX_PAGE, PUBLIC_LIST_PAGE_SIZE } from './organizations';
 import schema from './schema';
 import { modules, organizationListFields } from './test.setup';
@@ -218,6 +218,56 @@ describe('a league written before the counters existed, then the release backfil
       leagueCount: 3,
       locationCount: 2,
     });
+  });
+
+  test('with leagueCount and locationCount unset, the writers leave both unset, the release backfill sets both from a recount, and the next insertLeague adds 1', async () => {
+    const t = setup();
+    const organizationId = await t.run((ctx) =>
+      ctx.db.insert('organizations', {
+        ...organizationListFields('Bare Club'),
+        name: 'Bare Club',
+        slug: 'bare-club',
+      }),
+    );
+    const counters = () =>
+      t.run(async (ctx) => {
+        const organization = await ctx.db.get('organizations', organizationId);
+        return {
+          leagueCount: organization?.leagueCount,
+          locationCount: organization?.locationCount,
+        };
+      });
+    await t.run(async (ctx) => {
+      await insertLocation(ctx, organizationId, { name: 'Field A', address: 'A address' });
+      await insertLocation(ctx, organizationId, { name: 'Field B', address: 'B address' });
+      await insertLeague(ctx, organizationId, {
+        name: 'One',
+        sport: 'soccer',
+        locations: ['Field A'],
+        division: defaultDivision('soccer'),
+      });
+    });
+    expect(await counters()).toEqual({ leagueCount: undefined, locationCount: undefined });
+
+    await t.action(internal.releaseBackfill.run, {});
+
+    const leagues = await t.run((ctx) => ctx.db.query('leagues').collect());
+    const locations = await t.run((ctx) => ctx.db.query('locations').collect());
+    expect(await counters()).toEqual({
+      leagueCount: leagues.length,
+      locationCount: locations.length,
+    });
+    expect(await counters()).toEqual({ leagueCount: 1, locationCount: 2 });
+
+    await t.run((ctx) =>
+      insertLeague(ctx, organizationId, {
+        name: 'Two',
+        sport: 'soccer',
+        locations: ['Field B'],
+        division: defaultDivision('soccer'),
+      }),
+    );
+    expect(await counters()).toEqual({ leagueCount: 2, locationCount: 2 });
   });
 
   test('a second release backfill changes no counter or row', async () => {
