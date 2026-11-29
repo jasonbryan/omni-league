@@ -151,7 +151,7 @@ export const listPending = query({
         email: invite.email,
         expiresAt: invite.expiresAt,
       })),
-      total: team.pendingInviteCount ?? 0,
+      total: team.pendingInviteCount,
     };
   },
 });

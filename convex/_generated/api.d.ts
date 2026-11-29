@@ -130,7 +130,6 @@ import type * as organizations from "../organizations.js";
 import type * as programEnds from "../programEnds.js";
 import type * as push from "../push.js";
 import type * as pushSend from "../pushSend.js";
-import type * as releaseBackfill from "../releaseBackfill.js";
 import type * as rosterEntries from "../rosterEntries.js";
 import type * as scoreReports from "../scoreReports.js";
 import type * as search from "../search.js";
@@ -279,7 +278,6 @@ declare const fullApi: ApiFromModules<{
   programEnds: typeof programEnds;
   push: typeof push;
   pushSend: typeof pushSend;
-  releaseBackfill: typeof releaseBackfill;
   rosterEntries: typeof rosterEntries;
   scoreReports: typeof scoreReports;
   search: typeof search;

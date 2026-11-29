@@ -49,6 +49,7 @@ async function world(
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
           rosterCount: 2,
+          pendingInviteCount: 0,
           createdAt: registeredAt,
         }),
       ),

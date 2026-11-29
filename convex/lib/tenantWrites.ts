@@ -1119,16 +1119,13 @@ export async function publishSeason(ctx: MutationCtx, season: Doc<'seasons'>): P
   await countPublishedSeason(ctx, season.leagueId);
 }
 
-// Read fresh so a stale `Doc` cannot lose a count. An unset counter is recounted, which already
-// includes this season.
+// Read fresh so a stale `Doc` cannot lose a count.
 async function countPublishedSeason(ctx: MutationCtx, leagueId: Id<'leagues'>): Promise<void> {
   const league = await ctx.db.get('leagues', leagueId);
   if (!league) throw new Error('No league has this id');
-  const count =
-    league.publishedSeasonCount === undefined
-      ? await recountPublishedSeasons(ctx, leagueId)
-      : league.publishedSeasonCount + 1;
-  await ctx.db.patch('leagues', leagueId, { publishedSeasonCount: count });
+  await ctx.db.patch('leagues', leagueId, {
+    publishedSeasonCount: league.publishedSeasonCount + 1,
+  });
 }
 
 export async function seasonSlugTaken(
@@ -1342,19 +1339,6 @@ export async function nextFreeSlug(
     if (!isChoosableSlug(slug)) continue;
     if (!(await leagueSlugTaken(ctx, organizationId, slug))) return slug;
   }
-}
-
-export async function recountPublishedSeasons(
-  ctx: MutationCtx,
-  leagueId: Id<'leagues'>,
-): Promise<number> {
-  const published = await ctx.db
-    .query('seasons')
-    .withIndex('by_leagueId_and_status_and_startDate', (q) =>
-      q.eq('leagueId', leagueId).eq('status', 'published'),
-    )
-    .take(BACKFILL_SCAN_LIMIT);
-  return published.length;
 }
 
 export const BACKFILL_SCAN_LIMIT = 1000;

@@ -63,7 +63,7 @@ export const listForOrganizer = query({
       )
       .take(WAITLIST_READ_LIMIT);
     const rows = await waitlistRows(ctx, waiting);
-    return { rows, waitlistCount: season.waitlistCount ?? rows.length };
+    return { rows, waitlistCount: season.waitlistCount };
   },
 });
 

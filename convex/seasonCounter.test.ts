@@ -13,7 +13,7 @@ import {
   defaultDivision,
 } from './lib/tenantWrites';
 import schema from './schema';
-import { modules, leagueRequiredFields } from './test.setup';
+import { modules } from './test.setup';
 
 function setup() {
   const t = convexTest(schema, modules);
@@ -33,11 +33,9 @@ const season = (n: number): NewSeason => ({
   minimumRosterSize: 7,
 });
 
-async function counters(
-  t: T,
-): Promise<Record<string, { stored: number | undefined; recount: number }>> {
+async function counters(t: T): Promise<Record<string, { stored: number; recount: number }>> {
   return t.run(async (ctx) => {
-    const result: Record<string, { stored: number | undefined; recount: number }> = {};
+    const result: Record<string, { stored: number; recount: number }> = {};
     for (const league of await ctx.db.query('leagues').collect()) {
       const organization = (await ctx.db.get('organizations', league.organizationId))!;
       const published = await ctx.db
@@ -90,10 +88,8 @@ async function tenant(t: T): Promise<Doc<'leagues'>> {
   });
 }
 
-// `t.run` returns a missing value as `null`.
-const stored = async (t: T, id: Id<'leagues'>): Promise<number | undefined> =>
-  (await t.run(async (ctx) => (await ctx.db.get('leagues', id))?.publishedSeasonCount)) ??
-  undefined;
+const stored = async (t: T, id: Id<'leagues'>): Promise<number> =>
+  t.run(async (ctx) => (await ctx.db.get('leagues', id))!.publishedSeasonCount);
 
 beforeEach(() => {
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
@@ -136,42 +132,6 @@ describe('leagues.publishedSeasonCount: the writers', () => {
     await publish();
     await publish();
     expect(await stored(t, league._id)).toBe(1);
-    await expectCountersMatch(t);
-  });
-
-  test('a league without a counter reads as 0, and the writers start it from 0', async () => {
-    const t = setup();
-    const league = await tenant(t);
-    await t.run(async (ctx) => {
-      await ctx.db.replace('leagues', league._id, {
-        ...leagueRequiredFields(league.sport, league.name),
-        organizationId: league.organizationId,
-        programId: league.programId,
-        name: league.name,
-        slug: league.slug,
-        sport: league.sport,
-        locationIds: league.locationIds,
-        sortName: league.sortName,
-        status: league.status,
-      });
-    });
-    expect(await stored(t, league._id)).toBeUndefined();
-
-    const draftId = await t.run(async (ctx) => {
-      const current = (await ctx.db.get('leagues', league._id))!;
-      return insertSeason(ctx, current, season(1));
-    });
-    expect(await stored(t, league._id)).toBeUndefined();
-
-    await t.run(async (ctx) => {
-      await publishSeason(ctx, (await ctx.db.get('seasons', draftId))!);
-    });
-    expect(await stored(t, league._id)).toBe(1);
-    await t.run(async (ctx) => {
-      const current = (await ctx.db.get('leagues', league._id))!;
-      await insertSeason(ctx, current, season(2), 'published');
-    });
-    expect(await stored(t, league._id)).toBe(2);
     await expectCountersMatch(t);
   });
 });
@@ -268,17 +228,6 @@ describe('leagues.publishedSeasonCount: seed:demo', () => {
     const league = await tenant(t);
     await t.run(async (ctx) => {
       await insertSeason(ctx, league, season(1), 'published');
-      await ctx.db.replace('leagues', league._id, {
-        ...leagueRequiredFields(league.sport, league.name),
-        organizationId: league.organizationId,
-        programId: league.programId,
-        name: league.name,
-        slug: league.slug,
-        sport: league.sport,
-        locationIds: league.locationIds,
-        sortName: league.sortName,
-        status: league.status,
-      });
     });
     const before = await t.run(async (ctx) => ({
       leagues: await ctx.db.query('leagues').collect(),
@@ -293,50 +242,5 @@ describe('leagues.publishedSeasonCount: seed:demo', () => {
       organizations: await ctx.db.query('organizations').collect(),
     }));
     expect(after).toEqual(before);
-    expect(await stored(t, league._id)).toBeUndefined();
-  });
-});
-
-describe('leagues.publishedSeasonCount: release backfill', () => {
-  test('the release backfill sets the counter of a league without one from a recount of its published seasons, and a second run changes nothing', async () => {
-    const t = setup();
-    const league = await tenant(t);
-    await t.run(async (ctx) => {
-      await insertSeason(ctx, league, season(1), 'published');
-      await insertSeason(ctx, league, season(2), 'published');
-      await insertSeason(ctx, league, season(3));
-      await ctx.db.replace('leagues', league._id, {
-        ...leagueRequiredFields(league.sport, league.name),
-        organizationId: league.organizationId,
-        programId: league.programId,
-        name: league.name,
-        slug: league.slug,
-        sport: league.sport,
-        locationIds: league.locationIds,
-        sortName: league.sortName,
-        status: league.status,
-      });
-    });
-    expect(await stored(t, league._id)).toBeUndefined();
-
-    const first = await t.action(internal.releaseBackfill.run, {});
-    expect(first.backfilled.leagues).toBeGreaterThanOrEqual(1);
-    expect(await stored(t, league._id)).toBe(2);
-    await expectCountersMatch(t);
-
-    const second = await t.action(internal.releaseBackfill.run, {});
-    expect(Object.values(second.backfilled).every((count) => count === 0)).toBe(true);
-    expect(await stored(t, league._id)).toBe(2);
-  });
-
-  test('the release backfill leaves a counter that is already set alone', async () => {
-    const t = setup();
-    const league = await tenant(t);
-    await t.run(async (ctx) => {
-      await insertSeason(ctx, league, season(1), 'published');
-      await ctx.db.patch('leagues', league._id, { publishedSeasonCount: 5 });
-    });
-    await t.action(internal.releaseBackfill.run, {});
-    expect(await stored(t, league._id)).toBe(5);
   });
 });

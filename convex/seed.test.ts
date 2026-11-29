@@ -436,7 +436,7 @@ describe('seed:demo', () => {
         await ctx.db.delete('seasons', season._id);
         const league = (await ctx.db.get('leagues', season.leagueId))!;
         await ctx.db.patch('leagues', season.leagueId, {
-          publishedSeasonCount: (league.publishedSeasonCount ?? 0) - 1,
+          publishedSeasonCount: league.publishedSeasonCount - 1,
         });
       }
     });

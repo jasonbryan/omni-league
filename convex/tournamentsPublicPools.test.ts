@@ -43,6 +43,7 @@ async function worldWithPools(sport: Sport = 'beachVolleyball', createGames = tr
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
           rosterCount: 2,
+          pendingInviteCount: 0,
           createdAt: registeredAt,
         });
       }),

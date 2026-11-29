@@ -62,7 +62,6 @@ export async function upcomingClassesOf(ctx: Pick<QueryCtx, 'db'>, trainingId: I
   }));
 }
 
-/** Read from the classes, not `lastClassDate`, which a training row written before it existed lacks. */
 export async function hasScheduledClass(
   ctx: Pick<QueryCtx, 'db'>,
   trainingId: Id<'trainings'>,

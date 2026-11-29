@@ -208,12 +208,12 @@ describe('checkSeasonFields and firstSeasonError', () => {
 
 describe('seasonIsFull and seasonHasRoom', () => {
   test.each([
-    [{ teamCount: 2, maxTeams: 2 }, true, false],
-    [{ teamCount: 1, maxTeams: 2 }, false, true],
+    [{ teamCount: 2, maxTeams: 2, waitlistCount: 0 }, true, false],
+    [{ teamCount: 1, maxTeams: 2, waitlistCount: 0 }, false, true],
     [{ teamCount: 2, maxTeams: 3, waitlistCount: 1 }, true, true],
     [{ teamCount: 2, waitlistCount: 1 }, true, true],
-    [{ teamCount: 9 }, false, true],
-    [{}, false, true],
+    [{ teamCount: 9, waitlistCount: 0 }, false, true],
+    [{ teamCount: 0, waitlistCount: 0 }, false, true],
   ])('%o: full %s, room %s', (season, full, room) => {
     expect(seasonIsFull(season)).toBe(full);
     expect(seasonHasRoom(season)).toBe(room);

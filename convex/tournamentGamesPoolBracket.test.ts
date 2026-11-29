@@ -50,6 +50,7 @@ async function world() {
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
           rosterCount: 2,
+          pendingInviteCount: 0,
           createdAt: registeredAt,
         }),
       ),
@@ -263,6 +264,7 @@ describe('tournamentGames.createBracketFromPools', () => {
         sortName: 'elsewhere',
         captainUserId: s.captain.userId,
         rosterCount: 2,
+        pendingInviteCount: 0,
         createdAt: 5,
       }),
     );
@@ -680,6 +682,7 @@ async function playedWorld(teamCount: number, poolCount: number) {
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
           rosterCount: 2,
+          pendingInviteCount: 0,
           createdAt: registeredAt,
         }),
       ),

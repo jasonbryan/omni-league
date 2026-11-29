@@ -195,6 +195,7 @@ const bulkTeams = (s: TournamentWorld, captain: Who, count: number, rosterCount 
           sortName: `bulk ${i}`,
           captainUserId: captain.userId,
           rosterCount,
+          pendingInviteCount: 0,
           createdAt: i,
         }),
       );

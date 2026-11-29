@@ -1478,6 +1478,8 @@ describe('organizations.getAttention', () => {
           minimumRosterSize: 4,
           status: season.status ?? 'draft',
           sport: 'soccer',
+          teamCount: 0,
+          waitlistCount: 0,
         });
       }
     });

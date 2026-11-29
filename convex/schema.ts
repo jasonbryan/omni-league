@@ -111,7 +111,7 @@ export default defineSchema({
     // `name` lowercased: Convex indexes sort case-sensitively.
     sortName: v.string(),
     status: leagueStatusValidator,
-    publishedSeasonCount: v.optional(v.number()),
+    publishedSeasonCount: v.number(),
     /** The league's `programs` row, kept in step by `convex/lib/tenantWrites.ts`. */
     programId: v.id('programs'),
     gender: genderValidator,
@@ -506,14 +506,14 @@ export default defineSchema({
     playersPerSide: v.number(),
     minimumRosterSize: v.number(),
     status: seasonStatusValidator,
-    /** Kept by `convex/lib/rosterWrites.ts`; absent on a season written before teams existed, which has none. */
-    teamCount: v.optional(v.number()),
+    /** Kept by `convex/lib/rosterWrites.ts`. */
+    teamCount: v.number(),
     /** Absent means no limit. */
     maxTeams: v.optional(v.number()),
     /** Absent means no limit; when set it is at least `minimumRosterSize`. */
     maxRosterSize: v.optional(v.number()),
-    /** The `waiting` waitlist entries, kept by `convex/lib/rosterWrites.ts`; absent on a season written before the waitlist existed, which has none. */
-    waitlistCount: v.optional(v.number()),
+    /** The `waiting` waitlist entries, kept by `convex/lib/rosterWrites.ts`. */
+    waitlistCount: v.number(),
     /** The league's sport, which never changes. */
     sport: sportValidator,
   })
@@ -546,8 +546,8 @@ export default defineSchema({
     captainUserId: v.id('users'),
     /** The team's `rostered` entries. */
     rosterCount: v.number(),
-    /** The team's `pending` invites, expired ones included; absent on a team written before invites existed, which has none. */
-    pendingInviteCount: v.optional(v.number()),
+    /** The team's `pending` invites, expired ones included. */
+    pendingInviteCount: v.number(),
     createdAt: v.number(),
     /** A tournament team's place in the bracket, 1 being the top seed; absent until an organizer orders the seeds. */
     seed: v.optional(v.number()),

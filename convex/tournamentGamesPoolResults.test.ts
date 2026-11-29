@@ -52,6 +52,7 @@ async function world(sport: Sport = 'beachVolleyball', setsPerGame?: 1 | 3) {
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
           rosterCount: 2,
+          pendingInviteCount: 0,
           createdAt: registeredAt,
         });
       }),
@@ -258,6 +259,7 @@ describe('a tied pool game', () => {
           sortName: name.toLowerCase(),
           captainUserId: s.captain.userId,
           rosterCount: 2,
+          pendingInviteCount: 0,
           createdAt: registeredAt,
         });
       });
