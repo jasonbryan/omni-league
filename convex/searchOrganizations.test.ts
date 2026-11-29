@@ -10,7 +10,7 @@ import {
   type LeagueSeed,
 } from './lib/tenantWrites';
 import schema from './schema';
-import { modules } from './test.setup';
+import { modules, organizationRequiredFields } from './test.setup';
 
 function setup() {
   return convexTest(schema, modules);
@@ -143,9 +143,9 @@ describe('search:organizations', () => {
       for (let i = 0; i < PUBLIC_LIST_MAX_ROWS + 3; i++) {
         const name = `Club ${String(i).padStart(3, '0')}`;
         await ctx.db.insert('organizations', {
+          ...organizationRequiredFields(name),
           name,
           slug: `club-${i}`,
-          sortName: name.toLowerCase(),
           hasPublishedLeague: true,
           sportLeagueCounts: { soccer: 1 },
         });

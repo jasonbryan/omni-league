@@ -14,7 +14,7 @@ import {
   insertTrainingProgram,
   modules,
   leagueRequiredFields,
-  organizationListFields,
+  organizationRequiredFields,
 } from './test.setup';
 
 type T = ReturnType<typeof setup>;
@@ -24,12 +24,7 @@ function setup() {
 }
 
 const ZERO = {
-  locations: 0,
   leagues: 0,
-  organizations: 0,
-  staffCounts: 0,
-  staffInviteCounts: 0,
-  draftLeagueCounts: 0,
   teamCounts: 0,
   waitlistCounts: 0,
   pendingInviteCounts: 0,
@@ -55,40 +50,45 @@ const SEASON = {
   minimumRosterSize: 6,
 };
 
-async function insertTenantWithoutCounters(
+async function insertTenantWithLegacyLeagues(
   t: T,
   slug: string,
-  shape: { published?: number; draft?: number; unstatused?: number } = {},
+  shape: { published?: number; draft?: number } = {},
 ) {
   return t.run(async (ctx) => {
     const organizationId = await ctx.db.insert('organizations', {
-      ...organizationListFields(`Org ${slug}`),
+      ...organizationRequiredFields(`Org ${slug}`),
       name: `Org ${slug}`,
       slug,
     });
     const locationIds: Id<'locations'>[] = [];
     for (const name of ['Alpha Field', 'Beta Field']) {
       locationIds.push(
-        await ctx.db.insert('locations', { organizationId, name, address: '1 Main St' }),
+        await ctx.db.insert('locations', {
+          organizationId,
+          name,
+          address: '1 Main St',
+          sortName: name.toLowerCase(),
+        }),
       );
     }
     const leagueIds: Id<'leagues'>[] = [];
-    const league = async (name: string, status?: 'draft' | 'published') =>
+    const league = async (name: string, status: 'draft' | 'published') =>
       insertLeagueWithProgram(ctx, {
         ...leagueRequiredFields('soccer', name),
         organizationId,
         name,
+        sortName: name.toLowerCase(),
         slug: name.toLowerCase().replaceAll(' ', '-'),
         sport: 'soccer',
         locationIds,
-        ...(status !== undefined && { status }),
+        status,
       });
     for (let i = 0; i < (shape.published ?? 0); i++) {
       leagueIds.push(await league(`Published ${i}`, 'published'));
     }
     for (let i = 0; i < (shape.draft ?? 0); i++)
       leagueIds.push(await league(`Draft ${i}`, 'draft'));
-    for (let i = 0; i < (shape.unstatused ?? 0); i++) leagueIds.push(await league(`Old ${i}`));
     return { organizationId, locationIds, leagueIds };
   });
 }
@@ -143,47 +143,6 @@ async function insertLegacySeasonWithTeams(
   });
 }
 
-async function insertStaffAndInvites(
-  t: T,
-  organizationId: Id<'organizations'>,
-  shape: { staff: number; pending: number; revoked: number },
-) {
-  await t.run(async (ctx) => {
-    for (let i = 0; i < shape.staff; i++) {
-      const userId = await ctx.db.insert('users', {
-        authUserId: `staff-${organizationId}-${i}`,
-        name: 'S',
-        adultConfirmedAt: 1,
-      });
-      await ctx.db.insert('memberships', {
-        userId,
-        organizationId,
-        role: 'orgAdmin',
-        leagueIds: [],
-      });
-    }
-    const invite = (status: 'pending' | 'revoked', i: number) =>
-      ctx.db.insert('invites', {
-        organizationId,
-        email: `${status}-${i}@example.test`,
-        role: 'leagueOrganizer',
-        leagueIds: [],
-        tokenHash: `${status}-${organizationId}-${i}`,
-        expiresAt: 9_999_999_999_999,
-        status,
-      });
-    for (let i = 0; i < shape.pending; i++) await invite('pending', i);
-    for (let i = 0; i < shape.revoked; i++) await invite('revoked', i);
-  });
-}
-
-async function expectCountersUnset(t: T, organizationId: Id<'organizations'>) {
-  const organization = await t.run((ctx) => ctx.db.get('organizations', organizationId));
-  expect(organization?.leagueCount).toBeUndefined();
-  expect(organization?.locationCount).toBeUndefined();
-  expect(organization?.sportLeagueCounts).toBeUndefined();
-}
-
 async function snapshot(t: T) {
   return t.run(async (ctx) => ({
     organizations: await ctx.db.query('organizations').collect(),
@@ -201,14 +160,9 @@ describe('the release backfill', () => {
     expectTypeOf(api).not.toHaveProperty('releaseBackfill');
   });
 
-  test('sets every counter on rows written before the counters existed', async () => {
+  test('sets the published season count of a league, the counts of a season, and the pending invite count of a team written before they were kept', async () => {
     const t = setup();
-    const tenant = await insertTenantWithoutCounters(t, 'legacy', {
-      published: 2,
-      draft: 1,
-      unstatused: 1,
-    });
-    await insertStaffAndInvites(t, tenant.organizationId, { staff: 3, pending: 2, revoked: 1 });
+    const tenant = await insertTenantWithLegacyLeagues(t, 'legacy', { published: 2, draft: 1 });
     const full = await insertLegacySeasonWithTeams(t, tenant, {
       status: 'published',
       teams: 3,
@@ -220,49 +174,20 @@ describe('the release backfill', () => {
 
     expect(result.backfilled).toEqual({
       ...ZERO,
-      locations: 2,
-      leagues: 4,
-      organizations: 1,
-      staffCounts: 1,
-      staffInviteCounts: 1,
-      draftLeagueCounts: 1,
+      leagues: 3,
       teamCounts: 2,
       waitlistCounts: 2,
       pendingInviteCounts: 3,
     });
     const after = await t.run(async (ctx) => ({
-      organization: (await ctx.db.get('organizations', tenant.organizationId))!,
-      locations: await ctx.db.query('locations').collect(),
       leagues: await ctx.db.query('leagues').collect(),
       season: (await ctx.db.get('seasons', full.seasonId))!,
       teams: await ctx.db.query('teams').collect(),
-      sportLocations: await ctx.db.query('sportLocations').collect(),
     }));
-    expect(after.organization).toMatchObject({
-      leagueCount: 3,
-      draftLeagueCount: 1,
-      locationCount: 2,
-      staffCount: 3,
-      pendingInviteCount: 2,
-      sportLeagueCounts: { soccer: 3 },
-      sportLocationCounts: { soccer: 2 },
-    });
-    expect(after.sportLocations.map((row) => row.leagueCount)).toEqual([3, 3]);
-    expect(after.locations.map((location) => location.sortName).sort()).toEqual([
-      'alpha field',
-      'beta field',
-    ]);
     const [leagueWithSeasons] = tenant.leagueIds;
     const byId = new Map(after.leagues.map((league) => [league._id, league]));
-    expect(byId.get(leagueWithSeasons)).toMatchObject({
-      status: 'published',
-      publishedSeasonCount: 1,
-    });
-    expect(after.leagues.every((league) => league.sortName === league.name.toLowerCase())).toBe(
-      true,
-    );
-    expect(after.leagues.find((league) => league.name === 'Old 0')?.status).toBe('published');
-    expect(after.leagues.find((league) => league.name === 'Draft 0')?.status).toBe('draft');
+    expect(byId.get(leagueWithSeasons)).toMatchObject({ publishedSeasonCount: 1 });
+    expect(after.leagues.filter((league) => league.publishedSeasonCount === 0)).toHaveLength(2);
     expect(after.season).toMatchObject({ teamCount: 3, waitlistCount: 2 });
     expect(after.teams.every((team) => team.pendingInviteCount === 0)).toBe(true);
   });
@@ -606,27 +531,35 @@ describe('the release backfill', () => {
     });
   });
 
-  test('reports no season sport count, because the schema requires the sport', async () => {
+  test('reports only the counts of the fields it still sets on an empty deployment', async () => {
     const t = setup();
 
     const result = await t.action(internal.releaseBackfill.run, {});
 
     expect(result.backfilled).toEqual(ZERO);
-    expect(result.backfilled).not.toHaveProperty('seasonSports');
+    for (const removed of [
+      'locations',
+      'organizations',
+      'staffCounts',
+      'staffInviteCounts',
+      'draftLeagueCounts',
+      'seasonSports',
+    ]) {
+      expect(result.backfilled, removed).not.toHaveProperty(removed);
+    }
   });
 
   test('runs on a deployment that is not a preview or staging one', async () => {
     const t = setup();
-    await insertTenantWithoutCounters(t, 'prod-like', { published: 1 });
+    await insertTenantWithLegacyLeagues(t, 'prod-like', { published: 1 });
     await expect(t.action(internal.releaseBackfill.run, {})).resolves.toMatchObject({
-      backfilled: { organizations: 1 },
+      backfilled: { leagues: 1 },
     });
   });
 
   test('changes nothing on a second run', async () => {
     const t = setup();
-    const tenant = await insertTenantWithoutCounters(t, 'again', { published: 2, draft: 1 });
-    await insertStaffAndInvites(t, tenant.organizationId, { staff: 2, pending: 1, revoked: 0 });
+    const tenant = await insertTenantWithLegacyLeagues(t, 'again', { published: 2, draft: 1 });
     await insertLegacySeasonWithTeams(t, tenant, { status: 'published', teams: 2, waiting: 1 });
     await t.action(internal.releaseBackfill.run, {});
     const before = await snapshot(t);
@@ -637,119 +570,40 @@ describe('the release backfill', () => {
     expect(await snapshot(t)).toEqual(before);
   });
 
-  test('leaves a counter that is already set alone and sets the ones that are not', async () => {
+  test('leaves a published season count that is already set alone', async () => {
     const t = setup();
-    const tenant = await insertTenantWithoutCounters(t, 'partial', { published: 1, draft: 1 });
-    await insertStaffAndInvites(t, tenant.organizationId, { staff: 2, pending: 1, revoked: 0 });
-    await t.run(async (ctx) => {
-      await ctx.db.patch('organizations', tenant.organizationId, {
-        leagueCount: 99,
-        locationCount: 98,
-        sportLeagueCounts: { soccer: 97 },
-        sportLocationCounts: { soccer: 96 },
-        staffCount: 95,
-      });
-    });
+    const { leagueIds } = await insertTenantWithLegacyLeagues(t, 'partial', { published: 2 });
+    await t.run((ctx) => ctx.db.patch('leagues', leagueIds[0], { publishedSeasonCount: 99 }));
 
-    await t.action(internal.releaseBackfill.run, {});
+    const result = await t.action(internal.releaseBackfill.run, {});
 
-    const organization = await t.run((ctx) => ctx.db.get('organizations', tenant.organizationId));
-    expect(organization).toMatchObject({
-      leagueCount: 99,
-      locationCount: 98,
-      sportLeagueCounts: { soccer: 97 },
-      sportLocationCounts: { soccer: 96 },
-      staffCount: 95,
-      draftLeagueCount: 1,
-      pendingInviteCount: 1,
-    });
-  });
-
-  test('rebuilds the sport counters and sport location rows of an organization that has the league and location counts, and a second run changes nothing', async () => {
-    const t = setup();
-    const { organizationId, a, b } = await t.run(async (ctx) => {
-      const id = await ctx.db.insert('organizations', {
-        ...organizationListFields('Mid Club'),
-        name: 'Mid Club',
-        slug: 'mid-club',
-        leagueCount: 3,
-        locationCount: 2,
-      });
-      const [a, b] = await Promise.all(
-        ['Field A', 'Field B'].map((name) =>
-          ctx.db.insert('locations', {
-            organizationId: id,
-            name,
-            address: '1 Road',
-            sortName: name.toLowerCase(),
-          }),
-        ),
-      );
-      for (const [name, sport, locationIds] of [
-        ['One', 'soccer', [a, a]],
-        ['Two', 'soccer', [a, b]],
-        ['Three', 'softball', [b]],
-      ] as const) {
-        await insertLeagueWithProgram(ctx, {
-          ...leagueRequiredFields(sport, name),
-          organizationId: id,
-          name,
-          slug: name.toLowerCase(),
-          sport,
-          locationIds: [...locationIds],
-          sortName: name.toLowerCase(),
-        });
-      }
-      return { organizationId: id, a, b };
-    });
-
-    const first = await t.action(internal.releaseBackfill.run, {});
-
-    expect(first.backfilled.organizations).toBe(1);
-    const organization = await t.run((ctx) => ctx.db.get('organizations', organizationId));
-    expect(organization).toMatchObject({
-      leagueCount: 3,
-      locationCount: 2,
-      sportLeagueCounts: { soccer: 2, softball: 1 },
-      sportLocationCounts: { soccer: 2, softball: 1 },
-    });
-    const rows = await t.run((ctx) => ctx.db.query('sportLocations').collect());
-    expect(rows.map((row) => `${row.sport}/${row.locationId}/${row.leagueCount}`).sort()).toEqual(
-      [`soccer/${a}/2`, `soccer/${b}/1`, `softball/${b}/1`].sort(),
+    expect(result.backfilled.leagues).toBe(1);
+    const leagues = await t.run((ctx) =>
+      Promise.all(leagueIds.map((id) => ctx.db.get('leagues', id))),
     );
-
-    const before = await snapshot(t);
-    const second = await t.action(internal.releaseBackfill.run, {});
-    expect(second.backfilled).toEqual(ZERO);
-    expect(await snapshot(t)).toEqual(before);
+    expect(leagues.map((league) => league?.publishedSeasonCount)).toEqual([99, 0]);
   });
 
   test('picks up where an interrupted run stopped', async () => {
     const t = setup();
-    const tenant = await insertTenantWithoutCounters(t, 'interrupted', { published: 1 });
+    const tenant = await insertTenantWithLegacyLeagues(t, 'interrupted', { published: 1 });
     await insertLegacySeasonWithTeams(t, tenant, { status: 'published', teams: 1, waiting: 0 });
     const firstBatch = await t.mutation(internal.releaseBackfill.backfillBatch, {
-      phase: 'locations',
+      phase: 'leagues',
       cursor: null,
     });
-    expect(firstBatch.backfilled.locations).toBe(2);
+    expect(firstBatch.backfilled.leagues).toBe(1);
 
     const result = await t.action(internal.releaseBackfill.run, {});
 
-    expect(result.backfilled.locations).toBe(0);
-    expect(result.backfilled).toMatchObject({ leagues: 1, organizations: 1, teamCounts: 1 });
+    expect(result.backfilled.leagues).toBe(0);
+    expect(result.backfilled).toMatchObject({ teamCounts: 1 });
   });
 
   describe('batching', () => {
     test('a batch of rows that each recount to the scan limit stays inside the documents one transaction may read', () => {
       const readLimit = 16_384;
-      const tablesCountedPerRow = {
-        organizations: 6,
-        seasons: 2,
-        leagues: 1,
-        locations: 0,
-        teams: 0,
-      };
+      const tablesCountedPerRow = { seasons: 2, leagues: 1, teams: 0 };
       const leagueReadsPerRow = { seasons: 1 };
       for (const [phase, tables] of Object.entries(tablesCountedPerRow)) {
         const leagueReads = leagueReadsPerRow[phase as keyof typeof leagueReadsPerRow] ?? 0;
@@ -762,136 +616,64 @@ describe('the release backfill', () => {
 
     test('a batch handles at most its batch size and returns a cursor for the rest', async () => {
       const t = setup();
-      const count = BATCH_SIZE.organizations + 1;
-      for (let i = 0; i < count; i++)
-        await insertTenantWithoutCounters(t, `many-${i}`, { published: 1 });
+      await insertTenantWithLegacyLeagues(t, 'many', { published: BATCH_SIZE.leagues + 1 });
 
       const first = await t.mutation(internal.releaseBackfill.backfillBatch, {
-        phase: 'organizations',
+        phase: 'leagues',
         cursor: null,
       });
       expect(first.isDone).toBe(false);
-      expect(first.backfilled.organizations).toBe(BATCH_SIZE.organizations);
+      expect(first.backfilled.leagues).toBe(BATCH_SIZE.leagues);
 
       const second = await t.mutation(internal.releaseBackfill.backfillBatch, {
-        phase: 'organizations',
+        phase: 'leagues',
         cursor: first.continueCursor,
       });
-      expect(second.backfilled.organizations).toBe(1);
+      expect(second.backfilled.leagues).toBe(1);
       expect(second.isDone).toBe(true);
     });
 
     test('a run covers more rows than one batch holds, in every phase', async () => {
       const t = setup();
-      const organizations = BATCH_SIZE.organizations * 2 + 1;
-      const tenants = [];
-      for (let i = 0; i < organizations; i++) {
-        tenants.push(await insertTenantWithoutCounters(t, `bulk-${i}`, { published: 1, draft: 1 }));
-      }
-      const first = tenants[0];
+      const leagues = BATCH_SIZE.leagues * 2 + 1;
+      const tenant = await insertTenantWithLegacyLeagues(t, 'bulk', { published: leagues });
       const seasons = BATCH_SIZE.seasons + 1;
       for (let i = 0; i < seasons; i++) {
-        await insertLegacySeasonWithTeams(t, first, { status: 'draft', teams: 1, waiting: 1 });
+        await insertLegacySeasonWithTeams(t, tenant, { status: 'draft', teams: 1, waiting: 1 });
       }
-      await t.run(async (ctx) => {
-        for (let i = 0; i < BATCH_SIZE.locations + 1; i++) {
-          await ctx.db.insert('locations', {
-            organizationId: first.organizationId,
-            name: `Extra ${i}`,
-            address: '2 Main St',
-          });
-        }
-      });
 
       const result = await t.action(internal.releaseBackfill.run, {});
 
-      expect(result.backfilled.organizations).toBe(organizations);
-      expect(result.backfilled.draftLeagueCounts).toBe(organizations);
-      expect(result.backfilled.leagues).toBe(organizations * 2);
-      expect(result.backfilled.locations).toBe(organizations * 2 + BATCH_SIZE.locations + 1);
+      expect(result.backfilled.leagues).toBe(leagues);
       expect(result.backfilled.teamCounts).toBe(seasons);
       expect(result.backfilled.waitlistCounts).toBe(seasons);
       expect(result.backfilled.pendingInviteCounts).toBe(seasons);
       expect(result.batches).toBeGreaterThan(5);
-      const unset = await t.run(async (ctx) => {
-        const rows = await ctx.db.query('organizations').collect();
-        return rows.filter(
-          (organization) =>
-            organization.leagueCount === undefined ||
-            organization.draftLeagueCount === undefined ||
-            organization.staffCount === undefined ||
-            organization.pendingInviteCount === undefined,
-        ).length;
-      });
-      expect(unset).toBe(0);
     });
 
-    test('an organization with as many locations as the scan limit fails the run and keeps its counters unset', async () => {
+    test('a league with as many published seasons as the scan limit fails the run and keeps its count unset', async () => {
       const t = setup();
-      const { organizationId } = await insertTenantWithoutCounters(t, 'many-locations', {
-        published: 1,
-      });
+      const { leagueIds } = await insertTenantWithLegacyLeagues(t, 'big-league', { published: 1 });
       await t.run(async (ctx) => {
+        const league = (await ctx.db.get('leagues', leagueIds[0]))!;
         for (let i = 0; i < BACKFILL_SCAN_LIMIT; i++) {
-          await ctx.db.insert('locations', {
-            organizationId,
-            name: `Field ${i}`,
-            address: '3 Main St',
-          });
-        }
-      });
-
-      await expect(t.action(internal.releaseBackfill.run, {})).rejects.toThrow(
-        /cannot be recounted in one change/,
-      );
-      await expectCountersUnset(t, organizationId);
-    });
-
-    test('an organization with as many leagues as the scan limit fails the run and keeps its counters unset', async () => {
-      const t = setup();
-      const { organizationId } = await insertTenantWithoutCounters(t, 'many-leagues');
-      await t.run(async (ctx) => {
-        for (let i = 0; i < BACKFILL_SCAN_LIMIT; i++) {
-          await insertLeagueWithProgram(ctx, {
-            ...leagueRequiredFields('soccer', `League ${i}`),
-            organizationId,
-            name: `League ${i}`,
-            slug: `league-${i}`,
-            sport: 'soccer',
-            locationIds: [],
+          await ctx.db.insert('seasons', {
+            organizationId: league.organizationId,
+            leagueId: league._id,
+            name: `Season ${i}`,
+            slug: `season-${i}`,
             status: 'published',
-            publishedSeasonCount: 0,
-            sortName: `league ${i}`,
-          });
-        }
-      });
-
-      await expect(t.action(internal.releaseBackfill.run, {})).rejects.toThrow(
-        /cannot be recounted in one change/,
-      );
-      await expectCountersUnset(t, organizationId);
-    });
-
-    test('an organization with as many sport location rows as the scan limit fails the run and keeps its counters unset', async () => {
-      const t = setup();
-      const { organizationId, locationIds } = await insertTenantWithoutCounters(t, 'many-rows', {
-        published: 1,
-      });
-      await t.run(async (ctx) => {
-        for (let i = 0; i < BACKFILL_SCAN_LIMIT; i++) {
-          await ctx.db.insert('sportLocations', {
-            organizationId,
             sport: 'soccer',
-            locationId: locationIds[0],
-            leagueCount: i,
+            teamCount: 0,
+            waitlistCount: 0,
+            ...SEASON,
           });
         }
       });
 
-      await expect(t.action(internal.releaseBackfill.run, {})).rejects.toThrow(
-        /cannot be recounted in one change/,
-      );
-      await expectCountersUnset(t, organizationId);
+      await expect(t.action(internal.releaseBackfill.run, {})).rejects.toThrow(/scan limit/);
+      const league = await t.run((ctx) => ctx.db.get('leagues', leagueIds[0]));
+      expect(league?.publishedSeasonCount).toBeUndefined();
     });
 
     test.each([
@@ -901,7 +683,7 @@ describe('the release backfill', () => {
       'a season with as many $counted as the scan limit fails the run and keeps its counter unset',
       async ({ shape }) => {
         const t = setup();
-        const tenant = await insertTenantWithoutCounters(t, 'big-season', { published: 1 });
+        const tenant = await insertTenantWithLegacyLeagues(t, 'big-season', { published: 1 });
         const { seasonId } = await insertLegacySeasonWithTeams(t, tenant, {
           status: 'draft',
           ...shape,
@@ -913,27 +695,5 @@ describe('the release backfill', () => {
         expect(season?.waitlistCount).toBeUndefined();
       },
     );
-
-    test('an organization at the scan limit fails the run instead of getting a short count', async () => {
-      const t = setup();
-      const { organizationId } = await insertTenantWithoutCounters(t, 'huge');
-      await t.run(async (ctx) => {
-        for (let i = 0; i < BACKFILL_SCAN_LIMIT; i++) {
-          await ctx.db.insert('invites', {
-            organizationId,
-            email: `i${i}@example.test`,
-            role: 'leagueOrganizer',
-            leagueIds: [],
-            tokenHash: `huge-${i}`,
-            expiresAt: 9_999_999_999_999,
-            status: 'pending',
-          });
-        }
-      });
-
-      await expect(t.action(internal.releaseBackfill.run, {})).rejects.toThrow(/scan limit/);
-      const organization = await t.run((ctx) => ctx.db.get('organizations', organizationId));
-      expect(organization?.pendingInviteCount).toBeUndefined();
-    });
   });
 });

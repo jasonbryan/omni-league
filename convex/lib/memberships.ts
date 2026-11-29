@@ -18,7 +18,6 @@ export async function recountMemberships(
   return rows.length;
 }
 
-// Called after the row changed, so an unset counter's recount already includes the change.
 async function changeStaffCount(
   ctx: Pick<MutationCtx, 'db'>,
   organizationId: Id<'organizations'>,
@@ -27,11 +26,9 @@ async function changeStaffCount(
   const organization = await ctx.db.get('organizations', organizationId);
   // A gone organization has no counter, and a throw would roll back the account deletion that reached here.
   if (!organization) return;
-  const staffCount =
-    organization.staffCount === undefined
-      ? await recountMemberships(ctx, organizationId)
-      : Math.max(0, organization.staffCount + change);
-  await ctx.db.patch('organizations', organizationId, { staffCount });
+  await ctx.db.patch('organizations', organizationId, {
+    staffCount: Math.max(0, organization.staffCount + change),
+  });
 }
 
 export async function insertMembership(

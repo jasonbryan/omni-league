@@ -4,7 +4,6 @@ import { query } from './_generated/server';
 import { requireOrgAdmin } from './lib/access';
 import { assignablePrograms, programsOfType } from './lib/assignedPrograms';
 import { authEmailsOf } from './lib/authUsers';
-import { recountMemberships } from './lib/memberships';
 import { roleValidator } from './lib/roles';
 
 export const MEMBERS_LIMIT = 200;
@@ -15,7 +14,7 @@ export const staffCount = query({
   handler: async (ctx, { organizationId }) => {
     await requireOrgAdmin(ctx, organizationId);
     const organization = await ctx.db.get('organizations', organizationId);
-    return organization?.staffCount ?? (await recountMemberships(ctx, organizationId));
+    return organization?.staffCount ?? 0;
   },
 });
 

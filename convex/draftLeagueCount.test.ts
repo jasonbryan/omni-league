@@ -1,12 +1,12 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
 import { describe, expect, test } from 'vitest';
-import { api, internal } from './_generated/api';
+import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { ADMIN_LEAGUES_LIMIT } from './leagues';
 import { insertLeague, insertTenant, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
-import { modules, leagueRequiredFields } from './test.setup';
+import { modules } from './test.setup';
 
 const identity = (authUserId: string) => ({
   subject: authUserId,
@@ -101,9 +101,6 @@ async function expectCountersMatch(s: Setup): Promise<void> {
   }
 }
 
-const unsetCounter = (s: Setup, organizationId: Id<'organizations'>) =>
-  s.t.run((ctx) => ctx.db.patch('organizations', organizationId, { draftLeagueCount: undefined }));
-
 const newLeague = (s: Setup, slug: string) => ({
   organizationId: s.organizationA,
   name: `League ${slug}`,
@@ -163,14 +160,6 @@ describe('leagues.draftCount', () => {
       ADMIN_LEAGUES_LIMIT,
     );
   });
-
-  test('reads a counter that is not set yet from the rows', async () => {
-    const s = await setup();
-    await unsetCounter(s, s.organizationA);
-    expect(
-      await s.asAdminA.query(api.leagues.draftCount, { organizationId: s.organizationA }),
-    ).toBe(1);
-  });
 });
 
 describe('the draft league counter', () => {
@@ -227,63 +216,5 @@ describe('the draft league counter', () => {
       }),
     );
     expect((await storedAndRecount(s, organizationId)).stored).toBe(0);
-  });
-
-  test('a counter that is not set yet is recounted by the next create, which includes it', async () => {
-    const s = await setup();
-    await unsetCounter(s, s.organizationA);
-    await s.asAdminA.mutation(api.leagues.create, newLeague(s, 'one'));
-    expect(await storedAndRecount(s, s.organizationA)).toEqual({ stored: 2, recount: 2 });
-  });
-
-  test('a counter that is not set yet is recounted by the next publish, which excludes it', async () => {
-    const s = await setup();
-    await unsetCounter(s, s.organizationA);
-    await s.asAdminA.mutation(api.leagues.publish, {
-      leagueId: await draftIdOf(s, s.organizationA),
-    });
-    expect(await storedAndRecount(s, s.organizationA)).toEqual({ stored: 0, recount: 0 });
-  });
-
-  test('a league published before the status field existed is not a draft', async () => {
-    const s = await setup();
-    const legacy = await s.t.run(async (ctx) => {
-      const { leagueId } = await insertLeague(ctx, s.organizationA, {
-        name: 'Legacy',
-        sport: 'soccer',
-        locations: [FIELD],
-        division: defaultDivision('soccer'),
-      });
-      const league = (await ctx.db.get('leagues', leagueId))!;
-      await ctx.db.replace('leagues', leagueId, {
-        ...leagueRequiredFields(league.sport, league.name),
-        organizationId: league.organizationId,
-        programId: league.programId,
-        name: league.name,
-        slug: league.slug,
-        sport: league.sport,
-        locationIds: league.locationIds,
-        sortName: league.sortName,
-      });
-      return leagueId;
-    });
-    await s.asAdminA.mutation(api.leagues.publish, { leagueId: legacy });
-    expect(await storedAndRecount(s, s.organizationA)).toEqual({ stored: 1, recount: 1 });
-  });
-});
-
-describe('release backfill of the draft league counter', () => {
-  test('sets a counter that is not set from a recount, counts the organization, and leaves a set one', async () => {
-    const s = await setup();
-    await unsetCounter(s, s.organizationA);
-    await s.t.run((ctx) =>
-      ctx.db.patch('organizations', s.organizationB, { draftLeagueCount: 40 }),
-    );
-    const first = await s.t.action(internal.releaseBackfill.run, {});
-    expect(first.backfilled.draftLeagueCounts).toBe(1);
-    expect((await storedAndRecount(s, s.organizationA)).stored).toBe(1);
-    expect((await storedAndRecount(s, s.organizationB)).stored).toBe(40);
-    const second = await s.t.action(internal.releaseBackfill.run, {});
-    expect(second.backfilled.draftLeagueCounts).toBe(0);
   });
 });

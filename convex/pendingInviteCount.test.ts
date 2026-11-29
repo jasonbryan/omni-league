@@ -131,11 +131,6 @@ async function expectCountersMatch(s: Setup): Promise<void> {
   }
 }
 
-const unsetCounter = (s: Setup, organizationId: Id<'organizations'>) =>
-  s.t.run((ctx) =>
-    ctx.db.patch('organizations', organizationId, { pendingInviteCount: undefined }),
-  );
-
 const fields = (s: Setup, email: string, expiresAt = NOW + INVITE_LIFETIME_MS) => ({
   organizationId: s.organizationA,
   email,
@@ -204,19 +199,6 @@ describe('invites.pendingCount', () => {
     );
     await expect(s.asStranger.query(api.invites.pendingCount, args)).rejects.toThrow(/Not allowed/);
     await expect(s.asAdminB.query(api.invites.pendingCount, args)).rejects.toThrow(/Not allowed/);
-  });
-
-  test('recounts the rows while the counter is not set, and writes nothing', async () => {
-    const s = await setup();
-    await addPending(s, 'one@example.com');
-    await addPending(s, 'two@example.com');
-    await unsetCounter(s, s.organizationA);
-    const before = await s.t.run((ctx) => ctx.db.get('organizations', s.organizationA));
-    expect(
-      await s.asAdminA.query(api.invites.pendingCount, { organizationId: s.organizationA }),
-    ).toBe(2);
-    expect(await s.t.run((ctx) => ctx.db.get('organizations', s.organizationA))).toEqual(before);
-    expect(before?.pendingInviteCount).toBeUndefined();
   });
 });
 
@@ -340,42 +322,6 @@ describe('the pending-invite counter', () => {
     await stays();
   });
 
-  test('is recounted by the next write while it is not set, and the recount includes an inserted invite', async () => {
-    const s = await setup();
-    await addPending(s, 'one@example.com');
-    await addPending(s, 'two@example.com');
-    await unsetCounter(s, s.organizationA);
-    await create(s, 'three@example.com');
-    expect(await storedAndRecount(s, s.organizationA)).toEqual({ stored: 3, recount: 3 });
-  });
-
-  test('is recounted by the next write while it is not set, and the recount leaves out an invite that was revoked', async () => {
-    const s = await setup();
-    const one = await addPending(s, 'one@example.com');
-    await addPending(s, 'two@example.com');
-    await unsetCounter(s, s.organizationA);
-    await revoke(s, one);
-    expect(await storedAndRecount(s, s.organizationA)).toEqual({ stored: 1, recount: 1 });
-  });
-
-  test('is recounted by the next write while it is not set, and the recount leaves out an invite that was accepted', async () => {
-    const s = await setup();
-    const danas = await create(s, 'dana@example.test');
-    await addPending(s, 'two@example.com');
-    await unsetCounter(s, s.organizationA);
-    await s.asDana.mutation(api.invites.accept, { token: danas.token });
-    expect(await storedAndRecount(s, s.organizationA)).toEqual({ stored: 1, recount: 1 });
-  });
-
-  test('is recounted by a restore while it is not set, and the recount includes the restored invite', async () => {
-    const s = await setup();
-    const one = await addPending(s, 'one@example.com');
-    await revoke(s, one);
-    await unsetCounter(s, s.organizationA);
-    await restore(s, one);
-    expect(await storedAndRecount(s, s.organizationA)).toEqual({ stored: 1, recount: 1 });
-  });
-
   test('never goes below 0', async () => {
     const s = await setup();
     const one = await addPending(s, 'one@example.com');
@@ -408,23 +354,6 @@ describe('the pending-invite counter', () => {
     await s.t.run((ctx) => ctx.db.delete('organizations', s.organizationB));
     await s.t.run((ctx) => setInviteStatus(ctx, one, { status: 'revoked', revokedAt: NOW }));
     expect((await s.t.run((ctx) => ctx.db.get('invites', one)))?.status).toBe('revoked');
-  });
-});
-
-describe('release backfill of the pending-invite counter', () => {
-  test('sets a counter that is not set from a recount, counts the organization, and leaves a set one', async () => {
-    const s = await setup();
-    await addPending(s, 'one@example.com');
-    await unsetCounter(s, s.organizationA);
-    await s.t.run((ctx) =>
-      ctx.db.patch('organizations', s.organizationB, { pendingInviteCount: 40 }),
-    );
-    const first = await s.t.action(internal.releaseBackfill.run, {});
-    expect(first.backfilled.staffInviteCounts).toBe(1);
-    expect((await storedAndRecount(s, s.organizationA)).stored).toBe(1);
-    expect((await storedAndRecount(s, s.organizationB)).stored).toBe(40);
-    const second = await s.t.action(internal.releaseBackfill.run, {});
-    expect(second.backfilled.staffInviteCounts).toBe(0);
   });
 });
 

@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { api } from './_generated/api';
 import { insertSeason, insertTenant, type NewSeason, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
-import { modules, setTeamCounts, leagueRequiredFields } from './test.setup';
+import { modules, setTeamCounts } from './test.setup';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -97,32 +97,9 @@ describe('leagues.getPublicPage', () => {
     });
   });
 
-  test('is null for a draft league, a league stored without a status, an unknown league, and an unknown organization', async () => {
+  test('is null for a draft league, an unknown league, and an unknown organization', async () => {
     const t = await setup();
     expect(await get(t, 'org-a', 'draft-league')).toBeNull();
-    await t.run(async (ctx) => {
-      const orgA = (await ctx.db
-        .query('organizations')
-        .withIndex('by_slug', (q) => q.eq('slug', 'org-a'))
-        .unique())!;
-      const league = (await ctx.db
-        .query('leagues')
-        .withIndex('by_organizationId_and_slug', (q) =>
-          q.eq('organizationId', orgA._id).eq('slug', 'coed-7v7'),
-        )
-        .unique())!;
-      await ctx.db.replace('leagues', league._id, {
-        ...leagueRequiredFields(league.sport, league.name),
-        organizationId: league.organizationId,
-        programId: league.programId,
-        name: league.name,
-        slug: league.slug,
-        sport: league.sport,
-        locationIds: league.locationIds,
-        sortName: league.sortName,
-      });
-    });
-    expect(await get(t, 'org-a', 'coed-7v7')).toBeNull();
     expect(await get(t, 'org-a', 'no-such-league')).toBeNull();
     expect(await get(t, 'no-such-org', 'sand-2s')).toBeNull();
     expect(await get(t, 'Not A Slug', 'x')).toBeNull();

@@ -107,14 +107,14 @@ export const getPublicPage = query({
     if (!organization) return null;
     const sports = [];
     for (const key of Object.keys(SPORT_NAMES) as Sport[]) {
-      const leagueCount = organization.sportLeagueCounts?.[key] ?? 0;
+      const leagueCount = organization.sportLeagueCounts[key] ?? 0;
       if (leagueCount < 1) continue;
       sports.push({
         key,
         segment: sportSegment(key),
         name: sportName(key),
         leagueCount,
-        locationCount: organization.sportLocationCounts?.[key] ?? 0,
+        locationCount: organization.sportLocationCounts[key] ?? 0,
       });
     }
     return {
@@ -122,8 +122,8 @@ export const getPublicPage = query({
       slug: organization.slug,
       ...(organization.cityState !== undefined && { cityState: organization.cityState }),
       ...(await logoUrlField(ctx, organization)),
-      leagueCount: organization.leagueCount ?? 0,
-      locationCount: organization.locationCount ?? 0,
+      leagueCount: organization.leagueCount,
+      locationCount: organization.locationCount,
       sportCount: sports.length,
       sports,
     };
@@ -135,7 +135,7 @@ async function locationsThroughPage(
   organization: Doc<'organizations'>,
   requestedPage: number,
 ): Promise<{ read: Doc<'locations'>[]; total: number }> {
-  const total = organization.locationCount ?? 0;
+  const total = organization.locationCount;
   const { page } = pageOf(total, requestedPage);
   const read = await ctx.db
     .query('locations')
@@ -162,7 +162,7 @@ async function sportLocations(
     const location = await ctx.db.get('locations', link.locationId);
     if (location?.organizationId === organization._id) read.push(location);
   }
-  const key = (location: Doc<'locations'>) => location.sortName ?? sortName(location.name);
+  const key = (location: Doc<'locations'>) => location.sortName;
   read.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
   return { read, total: read.length };
 }
@@ -250,8 +250,8 @@ export const listPublicLeagues = query({
     const total =
       matched?.length ??
       (sport === undefined
-        ? (organization.leagueCount ?? 0)
-        : (organization.sportLeagueCounts?.[sport] ?? 0));
+        ? organization.leagueCount
+        : (organization.sportLeagueCounts[sport] ?? 0));
     const { page, pageCount } = pageOf(total, args.page);
     if (pageCount === 0) return EMPTY_LIST;
     const read = matched ?? (await leagues.take(page * PUBLIC_LIST_PAGE_SIZE));
@@ -344,7 +344,7 @@ async function assignedLeagues(
     leagues.push({
       name: league.name,
       slug: league.slug,
-      sortKey: league.sortName ?? sortName(league.name),
+      sortKey: league.sortName,
     });
   }
   leagues.sort((x, y) => (x.sortKey < y.sortKey ? -1 : x.sortKey > y.sortKey ? 1 : 0));

@@ -177,16 +177,6 @@ describe('organizations.listMine: leagues', () => {
     expect(row?.leagues).toEqual([{ name: 'Coed Soccer', slug: 'coed-soccer' }]);
   });
 
-  test('sorts a league stored without a sortName by its lower-cased name', async () => {
-    const { t, as, organizationA, leagueIds } = await setup();
-    await t.run(async (ctx) => {
-      await ctx.db.patch('leagues', leagueIds['coed'], { sortName: undefined });
-    });
-    await assign(t, organizationA, 'leagueOrganizer', [leagueIds['coed'], leagueIds['beach']]);
-    const [row] = await as('organizer').query(api.organizations.listMine, {});
-    expect(row?.leagues.map((league) => league.name)).toEqual(['beach 2s', 'Coed Soccer']);
-  });
-
   test('lists each league once when the assigned ids repeat', async () => {
     const { t, as, organizationA, leagueIds } = await setup();
     await assign(t, organizationA, 'leagueOrganizer', [leagueIds['coed'], leagueIds['coed']]);

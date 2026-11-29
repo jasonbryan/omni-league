@@ -115,7 +115,7 @@ export const organizations = query({
         name: organization.name,
         slug: organization.slug,
         sportNames: (Object.keys(SPORT_NAMES) as Sport[])
-          .filter((sport) => (organization.sportLeagueCounts?.[sport] ?? 0) > 0)
+          .filter((sport) => (organization.sportLeagueCounts[sport] ?? 0) > 0)
           .map(sportName),
         ...(organization.cityState !== undefined && { cityState: organization.cityState }),
         ...(await logoUrlField(ctx, organization)),

@@ -228,15 +228,6 @@ describe('leagues.getOrganizerContext', () => {
     }
   });
 
-  test('reports a league stored without a status as a draft, and hides it from outsiders', async () => {
-    const s = await setup();
-    await s.t.run((ctx) => ctx.db.patch('leagues', s.ids.l, { status: undefined }));
-    expect(await s.as('admin-a').query(api.leagues.getOrganizerContext, L)).toMatchObject({
-      status: 'draft',
-    });
-    expect(await s.as('stranger').query(api.leagues.getOrganizerContext, L)).toBeNull();
-  });
-
   test.each([0, 1, 2, 3])(
     'throws FORBIDDEN for outsider %# on a published league',
     async (index) => {

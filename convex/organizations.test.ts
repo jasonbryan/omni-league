@@ -14,12 +14,7 @@ import {
 import { insertPendingInvite } from './lib/inviteWrites';
 import { PUBLIC_LIST_MAX_PAGE, PUBLIC_LIST_PAGE_SIZE } from './organizations';
 import schema from './schema';
-import {
-  insertLeagueWithProgram,
-  modules,
-  leagueRequiredFields,
-  organizationListFields,
-} from './test.setup';
+import { insertLeagueWithProgram, modules, leagueRequiredFields } from './test.setup';
 import organizationsSource from './organizations.ts?raw';
 
 const BEACH = {
@@ -175,25 +170,6 @@ describe('organizations:getPublicPage', () => {
     expect(await t.query(api.organizations.getPublicPage, { slug: 'empty' })).toEqual({
       name: 'Empty Club',
       slug: 'empty',
-      leagueCount: 0,
-      locationCount: 0,
-      sportCount: 0,
-      sports: [],
-    });
-  });
-
-  test('reads a missing counter as 0 (an organization the backfill has not reached yet)', async () => {
-    const t = setup();
-    await t.run((ctx) =>
-      ctx.db.insert('organizations', {
-        ...organizationListFields('Old Club'),
-        name: 'Old Club',
-        slug: 'old',
-      }),
-    );
-    expect(await t.query(api.organizations.getPublicPage, { slug: 'old' })).toEqual({
-      name: 'Old Club',
-      slug: 'old',
       leagueCount: 0,
       locationCount: 0,
       sportCount: 0,
@@ -1170,48 +1146,6 @@ describe('organizations:getPublicPage sports', () => {
     });
   });
 
-  test('reads missing sport counters as no sports (an organization the backfill has not reached)', async () => {
-    const t = setup();
-    await t.run((ctx) =>
-      ctx.db.insert('organizations', {
-        ...organizationListFields('Old Club'),
-        name: 'Old Club',
-        slug: 'old',
-      }),
-    );
-    expect(await t.query(api.organizations.getPublicPage, { slug: 'old' })).toMatchObject({
-      sportCount: 0,
-      sports: [],
-    });
-  });
-
-  test('a league written to an organization without sport counters leaves them unset and writes no sportLocations row', async () => {
-    const t = setup();
-    const organizationId = await t.run((ctx) =>
-      ctx.db.insert('organizations', {
-        ...organizationListFields('Old Club'),
-        name: 'Old Club',
-        slug: 'old',
-      }),
-    );
-    await t.run(async (ctx) => {
-      await ctx.db.insert('locations', { organizationId, name: 'F', address: 'A' });
-      await insertLeague(ctx, organizationId, {
-        name: 'L',
-        sport: 'soccer',
-        locations: ['F'],
-        division: defaultDivision('soccer'),
-      });
-    });
-    const state = await t.run(async (ctx) => ({
-      organization: await ctx.db.get('organizations', organizationId),
-      rows: await ctx.db.query('sportLocations').collect(),
-    }));
-    expect(state.rows).toEqual([]);
-    expect(state.organization?.sportLeagueCounts).toBeUndefined();
-    expect(state.organization?.sportLocationCounts).toBeUndefined();
-  });
-
   test('the counters follow every insertLeague, and a throwing insert rolls them back with the league', async () => {
     const t = setup();
     const organizationId = await seed(t, {
@@ -1435,27 +1369,6 @@ describe('organizations:listPublicLeagues with a sport', () => {
       pageCount: PUBLIC_LIST_MAX_PAGE,
     });
     expect(await soccer(t, 'mixed', PUBLIC_LIST_MAX_PAGE)).toMatchObject({ page: 40, rows: [] });
-  });
-
-  test('a missing sport counter reads as 0 leagues', async () => {
-    const t = setup();
-    await t.run(async (ctx) => {
-      const organizationId = await ctx.db.insert('organizations', {
-        ...organizationListFields('Old'),
-        name: 'Old',
-        slug: 'old',
-      });
-      await insertLeagueWithProgram(ctx, {
-        ...leagueRequiredFields('soccer', 'L'),
-        organizationId,
-        name: 'L',
-        slug: 'l',
-        sport: 'soccer',
-        locationIds: [],
-        sortName: 'l',
-      });
-    });
-    expect(await soccer(t, 'old', 1)).toEqual({ rows: [], page: 1, pageCount: 0, total: 0 });
   });
 });
 

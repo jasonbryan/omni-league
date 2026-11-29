@@ -20,8 +20,18 @@ export async function setTeamCounts(
   });
 }
 
-export function organizationListFields(name: string) {
-  return { sortName: name.toLowerCase(), hasPublishedLeague: false };
+export function organizationRequiredFields(name: string) {
+  return {
+    sortName: name.toLowerCase(),
+    hasPublishedLeague: false,
+    leagueCount: 0,
+    draftLeagueCount: 0,
+    locationCount: 0,
+    staffCount: 0,
+    pendingInviteCount: 0,
+    sportLeagueCounts: {},
+    sportLocationCounts: {},
+  };
 }
 
 export function leagueRequiredFields(sport: Sport, name: string) {
@@ -90,10 +100,18 @@ export function insertTrainingProgram(
   });
 }
 
+type SeededLeague = Omit<Doc<'leagues'>, '_id' | '_creationTime' | 'programId'>;
+
 export async function insertLeagueWithProgram(
   ctx: Pick<MutationCtx, 'db'>,
-  league: Omit<Doc<'leagues'>, '_id' | '_creationTime' | 'programId'>,
+  input: Omit<SeededLeague, 'status' | 'sortName'> &
+    Partial<Pick<SeededLeague, 'status' | 'sortName'>>,
 ): Promise<Id<'leagues'>> {
+  const league = {
+    ...input,
+    status: input.status ?? 'published',
+    sortName: input.sortName ?? input.name.toLowerCase(),
+  };
   const programId = await ctx.db.insert('programs', {
     organizationId: league.organizationId,
     type: 'league',
@@ -101,7 +119,7 @@ export async function insertLeagueWithProgram(
     sortName: league.name.toLowerCase(),
     slug: league.slug,
     sport: league.sport,
-    status: league.status ?? 'published',
+    status: league.status,
     locationIds: league.locationIds,
     gender: league.gender,
     playersPerSide: league.playersPerSide,

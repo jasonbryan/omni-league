@@ -7,13 +7,7 @@ import type { Id } from './_generated/dataModel';
 import { isChoosableSlug } from './lib/slugs';
 import { insertCustomLevel, insertLeague, insertTenant, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
-import {
-  insertLeagueWithProgram,
-  modules,
-  leagueRequiredFields,
-  organizationListFields,
-  tournamentProgramFields,
-} from './test.setup';
+import { modules, organizationRequiredFields, tournamentProgramFields } from './test.setup';
 
 const identity = (authUserId: string) => ({
   subject: authUserId,
@@ -676,18 +670,6 @@ describe('leagues.create', () => {
     expect(league?.locationIds).toEqual([s.bravo, s.alpha]);
   });
 
-  test('bounds nothing while the location counter is not set yet', async () => {
-    const s = await setup();
-    await s.t.run((ctx) =>
-      ctx.db.patch('organizations', s.organizationA, { locationCount: undefined }),
-    );
-    const { leagueId } = await s.adminA.mutation(api.leagues.create, {
-      ...valid(s),
-      locationIds: [s.bravo, s.alpha],
-    });
-    expect(leagueId).toBeDefined();
-  });
-
   test("refuses another organization's location, alone or among its own", async () => {
     const s = await setup();
     const before = await snapshot(s.t);
@@ -793,7 +775,7 @@ describe('leagues.listForAdmin', () => {
     expect(rows.map((row) => row.name)).toEqual(['Sand 2s']);
     const empty = await s.t.run(async (ctx) => {
       const organizationId = await ctx.db.insert('organizations', {
-        ...organizationListFields('E'),
+        ...organizationRequiredFields('E'),
         name: 'E',
         slug: 'e-org',
       });
@@ -841,25 +823,6 @@ describe('leagues.listForAdmin', () => {
       ['Coed 7v7', 'Coed · 4v4 · Rec'],
       ['Youth Girls', 'Girls · 7v7 · Competitive · U12'],
     ]);
-  });
-
-  test('a league row with no status is listed as a draft, never as published', async () => {
-    const s = await setup();
-    await s.t.run((ctx) =>
-      insertLeagueWithProgram(ctx, {
-        ...leagueRequiredFields('soccer', 'Legacy'),
-        organizationId: s.organizationA,
-        name: 'Legacy',
-        slug: 'legacy',
-        sport: 'soccer',
-        locationIds: [],
-        sortName: 'legacy',
-      }),
-    );
-    const rows = await s.adminA.query(api.leagues.listForAdmin, {
-      organizationId: s.organizationA,
-    });
-    expect(rows.find((row) => row.name === 'Legacy')?.status).toBe('draft');
   });
 
   test('refuses every caller who is not an org admin of the organization', async () => {

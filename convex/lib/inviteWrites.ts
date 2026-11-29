@@ -28,7 +28,6 @@ export async function recountPendingInvites(
   return rows.length;
 }
 
-// Called after the row changed, so an unset counter's recount already includes the change.
 async function changePendingInviteCount(
   ctx: Pick<MutationCtx, 'db'>,
   organizationId: Id<'organizations'>,
@@ -37,11 +36,9 @@ async function changePendingInviteCount(
   const organization = await ctx.db.get('organizations', organizationId);
   // A gone organization has no counter, and a throw would roll back the write that reached here.
   if (!organization) return;
-  const pendingInviteCount =
-    organization.pendingInviteCount === undefined
-      ? await recountPendingInvites(ctx, organizationId)
-      : Math.max(0, organization.pendingInviteCount + change);
-  await ctx.db.patch('organizations', organizationId, { pendingInviteCount });
+  await ctx.db.patch('organizations', organizationId, {
+    pendingInviteCount: Math.max(0, organization.pendingInviteCount + change),
+  });
 }
 
 export async function insertPendingInvite(
