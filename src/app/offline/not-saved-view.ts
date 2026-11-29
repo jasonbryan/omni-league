@@ -14,6 +14,8 @@ import { PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmCard } from '../ui/card';
 import { PageTitle } from '../core/page-title';
 
+export const NOT_SAVED_TITLE_PART = 'Not saved on this device';
+
 export type NotSavedBody = 'public' | 'signedIn' | 'signedOut';
 
 const BODIES: Record<NotSavedBody, string> = {
@@ -75,6 +77,6 @@ export class NotSavedView {
 
   constructor() {
     focusWhenReplacing(() => this.heading().nativeElement);
-    inject(PageTitle).set(['Not saved on this device']);
+    inject(PageTitle).set([NOT_SAVED_TITLE_PART]);
   }
 }

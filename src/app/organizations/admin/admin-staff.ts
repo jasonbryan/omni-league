@@ -42,6 +42,8 @@ import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { AdminContext, bindAdminTitle } from './admin-context';
+import { injectAdminTabOffline } from './admin-tab-offline';
+import { NotSavedView } from '../../offline/not-saved-view';
 import { adminPath } from './admin-path';
 import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON } from './button-classes';
 import { HlmBadge } from '../../ui/badge';
@@ -102,6 +104,7 @@ const ROLE_LABEL: Record<Role, string> = {
 @Component({
   selector: 'app-admin-staff',
   imports: [
+    NotSavedView,
     AdminAlert,
     AdminOfflineAlert,
     HlmBadge,
@@ -124,9 +127,11 @@ const ROLE_LABEL: Record<Role, string> = {
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8' },
+  host: { '[class]': 'offline.hostClass()' },
   template: `
-    @if (organization(); as organization) {
+    @if (offline.shown()) {
+      <app-not-saved-view body="signedIn" [retryHref]="offline.retryHref()" />
+    } @else if (organization(); as organization) {
       <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div class="min-w-0">
           <p class="text-sm font-medium text-muted-foreground">{{ organization.name }}</p>
@@ -586,8 +591,22 @@ export class AdminStaff {
   });
   private readonly undoButton = viewChild<ElementRef<HTMLButtonElement>>('undoButton');
 
+  protected readonly offline = injectAdminTabOffline({
+    section: 'staff',
+    queries: () => [
+      this.memberList,
+      this.pendingList,
+      this.staffCount,
+      this.pendingCount,
+      this.leagueList,
+      this.tournamentList,
+      this.campList,
+      this.trainingList,
+    ],
+  });
+
   constructor() {
-    bindAdminTitle('Staff');
+    bindAdminTitle('Staff', { offline: this.offline.shown });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.undoWindowTimer));
   }
 

@@ -16,6 +16,8 @@ import { isPlainClick } from '../../shell/follow-link';
 import { AddLocationForm } from './add-location-form';
 import { AdminAlert } from './admin-alert';
 import { AdminContext, bindAdminTitle } from './admin-context';
+import { injectAdminTabOffline } from './admin-tab-offline';
+import { NotSavedView } from '../../offline/not-saved-view';
 import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON } from './button-classes';
 import { LocationRow } from './location-row';
@@ -24,12 +26,14 @@ import { HlmSkeleton } from '../../ui/skeleton';
 
 @Component({
   selector: 'app-admin-locations',
-  imports: [AddLocationForm, AdminAlert, HlmCard, HlmSkeleton, LocationRow, NgIcon],
+  imports: [NotSavedView, AddLocationForm, AdminAlert, HlmCard, HlmSkeleton, LocationRow, NgIcon],
   providers: [provideIcons({ lucideCircleAlert, lucideMapPinOff, lucidePlus })],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8' },
+  host: { '[class]': 'offline.hostClass()' },
   template: `
-    @if (organization(); as organization) {
+    @if (offline.shown()) {
+      <app-not-saved-view body="signedIn" [retryHref]="offline.retryHref()" />
+    } @else if (organization(); as organization) {
       <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div class="min-w-0">
           <p class="text-sm font-medium text-muted-foreground">{{ organization.name }}</p>
@@ -162,8 +166,13 @@ export class AdminLocations {
   private readonly rowViews = viewChildren(LocationRow);
   private readonly saving = computed(() => this.rowViews().some((row) => row.saving()));
 
+  protected readonly offline = injectAdminTabOffline({
+    section: 'locations',
+    queries: () => [this.list],
+  });
+
   constructor() {
-    bindAdminTitle('Locations');
+    bindAdminTitle('Locations', { offline: this.offline.shown });
   }
 
   /** Ignored while a save runs, so the form that is saving is not replaced before it shows the outcome. */

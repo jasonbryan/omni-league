@@ -25,6 +25,7 @@ import {
   expectPageAndShellSubscriptions,
   forbiddenError,
 } from './testing/admin-harness';
+import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'tournaments', component: AdminTournaments }]);
 const URL = `/app/organizations/${COASTAL.slug}/tournaments`;
@@ -1037,4 +1038,27 @@ describe('AdminTournaments', () => {
       );
     });
   });
+});
+
+const TOURNAMENT_ANSWERS = { [LIST_TOURNAMENTS]: TOURNAMENTS, [LIST_FOR_ADMIN]: COASTAL_LOCATIONS };
+const TOURNAMENTS_OFFLINE = {
+  routes: ROUTES,
+  current: 'Tournaments',
+  title: 'Tournaments | Coastal Bend Rec Club | Omni League',
+  bar: 'Tournaments',
+  loading: loadingStatus('Loading the'),
+};
+
+describeOfflineTab('AdminTournaments offline', {
+  ...TOURNAMENTS_OFFLINE,
+  url: URL,
+  retryHref: URL,
+  answers: TOURNAMENT_ANSWERS,
+});
+
+describeOfflineTab('AdminTournaments offline at ?copyOf=', {
+  ...TOURNAMENTS_OFFLINE,
+  url: `${URL}?copyOf=spring-open&utm=x`,
+  retryHref: `${URL}?copyOf=spring-open`,
+  answers: { ...TOURNAMENT_ANSWERS, [GET_FOR_COPY]: null },
 });

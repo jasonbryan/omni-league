@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCalendar, lucidePencil, lucideUsers } from '@ng-icons/lucide';
-import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { injectNowAtDeadlines } from '../../core/now-at-deadlines';
 import { leaguePath } from '../league/league-path';
 import { AdminAlert } from './admin-alert';
 import { AdminContext } from './admin-context';
+import { AdminOverviewData } from './admin-overview-data';
 import { adminPath } from './admin-path';
 import {
   attentionCount,
@@ -140,10 +140,7 @@ export class AdminAttention {
 
   protected readonly skeletonRows = [1, 2];
 
-  private readonly query = injectQuery(api.organizations.getAttention, () => {
-    const organization = this.context.organization();
-    return organization ? { organizationId: organization.organizationId } : skipToken;
-  });
+  private readonly query = inject(AdminOverviewData).attention;
 
   protected readonly attention = this.query.value;
   protected readonly failed = computed(() => this.query.error() !== undefined);

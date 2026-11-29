@@ -29,6 +29,8 @@ import { leaguePath } from '../league/league-path';
 import { publicLeaguePath } from '../public-league/public-league-path';
 import { AdminAlert } from './admin-alert';
 import { AdminContext, bindAdminTitle } from './admin-context';
+import { injectAdminTabOffline } from './admin-tab-offline';
+import { NotSavedView } from '../../offline/not-saved-view';
 import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON } from './button-classes';
 import { CreateFormLanding } from './create-form-landing';
@@ -48,6 +50,7 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
 @Component({
   selector: 'app-admin-leagues',
   imports: [
+    NotSavedView,
     AdminAlert,
     HlmBadge,
     HlmCard,
@@ -70,11 +73,13 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class: 'block mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8',
+    '[class]': 'offline.hostClass()',
     '[attr.inert]': 'publishOpen() ? "" : null',
   },
   template: `
-    @if (organization(); as organization) {
+    @if (offline.shown()) {
+      <app-not-saved-view body="signedIn" [retryHref]="offline.retryHref()" />
+    } @else if (organization(); as organization) {
       <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div class="min-w-0">
           <p class="text-sm font-medium text-muted-foreground">{{ organization.name }}</p>
@@ -415,8 +420,13 @@ export class AdminLeagues {
 
   protected readonly skeletonShown = signal(true);
 
+  protected readonly offline = injectAdminTabOffline({
+    section: 'leagues',
+    queries: () => [this.list, this.locationList],
+  });
+
   constructor() {
-    bindAdminTitle('Leagues');
+    bindAdminTitle('Leagues', { offline: this.offline.shown });
     effect(() => this.landOnceItsTargetRenders());
     keepFocusWhenAlertGoes(
       () => this.locationsAlertHost()?.nativeElement,
