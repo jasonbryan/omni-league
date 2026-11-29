@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { NotFoundView } from '../../not-found/not-found-view';
+import { NotSavedView } from '../../offline/not-saved-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { Shell, ShellSidebar } from '../../shell';
 import { AdminContext } from './admin-context';
@@ -18,6 +19,7 @@ import { AdminSidebar } from './admin-sidebar';
     AdminNoAccess,
     AdminSidebar,
     NotFoundView,
+    NotSavedView,
     RouterOutlet,
     ServerErrorView,
     Shell,
@@ -37,7 +39,11 @@ import { AdminSidebar } from './admin-sidebar';
           <router-outlet />
         }
         @case ('loading') {
-          <app-admin-loading />
+          @if (context.offlineWithoutAnswer()) {
+            <app-not-saved-view body="signedIn" [retryHref]="path()" />
+          } @else {
+            <app-admin-loading />
+          }
         }
         @case ('forbidden') {
           <app-admin-no-access />

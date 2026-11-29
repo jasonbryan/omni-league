@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { NotFoundView } from '../../not-found/not-found-view';
+import { NotSavedView } from '../../offline/not-saved-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { Shell, ShellSidebar } from '../../shell';
 import { AdminSidebar } from '../admin/admin-sidebar';
@@ -20,6 +21,7 @@ import { LeagueSidebar } from './league-sidebar';
     LeagueNoAccess,
     LeagueSidebar,
     NotFoundView,
+    NotSavedView,
     ServerErrorView,
     Shell,
     ShellSidebar,
@@ -52,7 +54,11 @@ import { LeagueSidebar } from './league-sidebar';
           <app-league-management />
         }
         @case ('loading') {
-          <app-league-loading />
+          @if (context.offlineWithoutAnswer()) {
+            <app-not-saved-view body="signedIn" [retryHref]="path()" />
+          } @else {
+            <app-league-loading />
+          }
         }
         @case ('forbidden') {
           <app-league-no-access />

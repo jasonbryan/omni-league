@@ -8,6 +8,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
 import type { OrganizerLeague } from '../league/league-context';
 import { PageTitle } from '../../core/page-title';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 
 export type OrganizerSeason = NonNullable<FunctionReturnType<typeof api.seasons.getOrganizerView>>;
 
@@ -78,6 +79,13 @@ export class SeasonContext {
     );
     return waiting ? 'loading' : 'ready';
   });
+
+  /** Listed only while the page loads: the free agents and the waitlist are skipped, not unanswered, once the league or the season is refused or unknown. */
+  readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() =>
+    this.state() === 'loading'
+      ? [this.leagueQuery, this.seasonQuery, this.freeAgentsQuery, this.waitlistQuery]
+      : [],
+  );
 
   readonly league = computed<OrganizerLeague | null>(() =>
     this.state() === 'ready' ? (this.leagueQuery.value() ?? null) : null,

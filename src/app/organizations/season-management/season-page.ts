@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { NotFoundView } from '../../not-found/not-found-view';
+import { NotSavedView } from '../../offline/not-saved-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { Shell, ShellSidebar } from '../../shell';
 import { AdminSidebar } from '../admin/admin-sidebar';
@@ -17,6 +18,7 @@ import { seasonManagementPath } from './season-management-path';
     LeagueNoAccess,
     LeagueSidebar,
     NotFoundView,
+    NotSavedView,
     SeasonLoading,
     SeasonManagement,
     ServerErrorView,
@@ -52,7 +54,11 @@ import { seasonManagementPath } from './season-management-path';
           <app-season-management />
         }
         @case ('loading') {
-          <app-season-loading />
+          @if (context.offlineWithoutAnswer()) {
+            <app-not-saved-view body="signedIn" [retryHref]="path()" />
+          } @else {
+            <app-season-loading />
+          }
         }
         @case ('forbidden') {
           <app-league-no-access />

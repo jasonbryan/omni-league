@@ -280,6 +280,42 @@ describe('Shell', () => {
       expect(column(harness).querySelector('app-account-row')).not.toBeNull();
     });
 
+    describe('while offline', () => {
+      function setBrowserOnline(online: boolean): void {
+        vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(online);
+        window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+        TestBed.tick();
+      }
+
+      afterEach(() => vi.restoreAllMocks());
+
+      it('shows the home sidebar in the column in place of the skeleton, with no item current', async () => {
+        const harness = await render(PendingTestPage);
+        setBrowserOnline(false);
+        await harness.fixture.whenStable();
+        const col = column(harness);
+        expect(col.querySelector('app-home-sidebar')).not.toBeNull();
+        expect(col.querySelector('[data-slot="sidebar-head-skeleton"]')).toBeNull();
+        expect(
+          [...col.querySelectorAll('[role="status"]')].map((status) => status.textContent),
+        ).not.toContain('Loading navigation.');
+        expect(col.querySelector('[aria-current]')).toBeNull();
+        expect(col.querySelector('app-account-row')).not.toBeNull();
+      });
+
+      it('shows the skeleton again for as long as online is true, and the home sidebar once it is false', async () => {
+        const harness = await render(PendingTestPage);
+        expect(column(harness).querySelector('app-home-sidebar')).toBeNull();
+        setBrowserOnline(false);
+        await harness.fixture.whenStable();
+        expect(column(harness).querySelector('app-home-sidebar')).not.toBeNull();
+        setBrowserOnline(true);
+        await harness.fixture.whenStable();
+        expect(column(harness).querySelector('app-home-sidebar')).toBeNull();
+        expect(column(harness).querySelector('[data-slot="sidebar-head-skeleton"]')).not.toBeNull();
+      });
+    });
+
     it('draws the loading skeleton through the skeleton, with the mark rounded-lg, the bars rounded-md, and the account avatar rounded-full', async () => {
       const harness = await render(PendingTestPage);
       expectSkeletonBoxes(column(harness), {
