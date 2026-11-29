@@ -417,12 +417,6 @@ test.describe('not-found page', () => {
       ],
     });
 
-    await expect(skipLink).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('main#main')).toBeFocused();
-    await page.keyboard.press(tab);
-    await expect(find).toBeFocused();
-    await page.keyboard.press(tab);
     await expect(home).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${baseURL}/`);

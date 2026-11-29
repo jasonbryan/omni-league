@@ -4,7 +4,7 @@ import {
   CHIP_CHOICE_LABEL_CLASSES,
   CHIP_CHOICE_WRAPPER_CLASSES,
 } from '../../src/app/ui/chip/chip-classes';
-import { axeScan, checkReflow, expectAccessible, tabWalk } from '../support/a11y';
+import { axeScan, checkReflow, expectAccessible, tabKey, tabWalk } from '../support/a11y';
 import { expect, test } from '../support/fixtures';
 import { inlinedKitCss } from '../support/mockup-kit';
 
@@ -487,5 +487,89 @@ test.describe('axe helper checks', () => {
     await page.setContent(fixture('<h1>Nothing to focus</h1><p>Text only.</p>'));
     expect(await tabWalk(page)).toEqual({ order: [], failures: [] });
     expect((await checkReflow(page)).passed).toBe(true);
+  });
+});
+
+test.describe('Tab walk focus restore', () => {
+  const SKIP_LINK = '<a id="skip" href="#main">Skip to main content</a>';
+  const withSkipLink = (body: string, head = ''): string =>
+    fixture(`${SKIP_LINK}<h1 id="main">Page</h1>${body}`, head);
+
+  test('a focused button is focused again after a passing walk', async ({ page }) => {
+    await page.setContent(withSkipLink('<button id="target" type="button">Target</button>'));
+    await page.locator('#target').focus();
+    const walk = await tabWalk(page);
+    expect(walk.failures).toEqual([]);
+    await expect(page.locator('#target')).toBeFocused();
+    await expect(page.locator('#skip')).not.toBeFocused();
+  });
+
+  test('a focused button is focused again after a failing walk', async ({ page }) => {
+    await page.setContent(
+      withSkipLink(
+        '<button id="target" type="button">Target</button>' +
+          "<script>document.addEventListener('keydown', (e) => { if (e.key === 'Tab') e.preventDefault(); });</script>",
+      ),
+    );
+    await page.locator('#target').focus();
+    const walk = await tabWalk(page);
+    expect(walk.failures).toEqual([expect.stringMatching(/^2\.1\.2 No keyboard trap: /)]);
+    await expect(page.locator('#target')).toBeFocused();
+  });
+
+  test('with nothing focused, the body is active after the walk and the next Tab reaches the skip link', async ({
+    page,
+  }) => {
+    await page.setContent(withSkipLink('<button type="button">Target</button>'));
+    await tabWalk(page);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.keyboard.press(tabKey(page));
+    await expect(page.locator('#skip')).toBeFocused();
+  });
+
+  test('a focused button that removes itself on blur leaves the body active and the next Tab reaches the skip link', async ({
+    page,
+  }) => {
+    await page.setContent(
+      withSkipLink('<button id="target" type="button" onblur="this.remove()">Target</button>'),
+    );
+    await page.locator('#target').focus();
+    await tabWalk(page);
+    await expect(page.locator('#target')).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.keyboard.press(tabKey(page));
+    await expect(page.locator('#skip')).toBeFocused();
+  });
+
+  test('a focused button that disables itself on blur leaves the body active and the next Tab reaches the skip link', async ({
+    page,
+  }) => {
+    await page.setContent(
+      withSkipLink(
+        '<button id="target" type="button" onblur="this.disabled = true">Target</button>',
+      ),
+    );
+    await page.locator('#target').focus();
+    await tabWalk(page);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.keyboard.press(tabKey(page));
+    await expect(page.locator('#skip')).toBeFocused();
+  });
+
+  test('a button far below the viewport is focused again without scrolling the page', async ({
+    page,
+  }) => {
+    await page.setContent(
+      withSkipLink(
+        '<div style="height:2500px"></div><button id="target" type="button">Target</button>' +
+          '<div style="height:600px"></div>',
+      ),
+    );
+    await page.locator('#target').focus();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await tabWalk(page);
+    await expect(page.locator('#target')).toBeFocused();
+    await expect(page.locator('#target')).not.toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
