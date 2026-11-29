@@ -26,6 +26,7 @@ import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { expectBadge } from '../../ui/testing/badge';
 import { expectBar } from '../../shell/testing/bar-title';
 import { expectBareCards } from '../../ui/testing/card';
+import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'staff', component: AdminStaff }]);
 const URL = `/app/organizations/${COASTAL.slug}/staff`;
@@ -239,7 +240,14 @@ describe('AdminStaff', () => {
     await o.flush();
   }
   const main = () => document.querySelector<HTMLElement>('main#main')!;
-  const openFull = () => open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES });
+  async function openFull() {
+    await open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES });
+    for (const sub of o.convex.activeSubscriptions) {
+      if (sub.name === STAFF_COUNT) sub.emit(MEMBERS.length);
+      if (sub.name === PENDING_COUNT) sub.emit(PENDING.length);
+    }
+    await o.flush();
+  }
 
   const input = (id: string) => page.querySelector<HTMLInputElement>(`#${id}`)!;
   const form = () => page.querySelector<HTMLFormElement>('#invite form')!;
@@ -2924,4 +2932,24 @@ describe('AdminStaff', () => {
       expect(undoButton()).toBeUndefined();
     });
   });
+});
+
+describeOfflineTab('AdminStaff offline', {
+  routes: ROUTES,
+  url: URL,
+  current: 'Staff',
+  title: 'Staff | Coastal Bend Rec Club | Omni League',
+  bar: 'Staff',
+  retryHref: URL,
+  loading: loadingStatus('Loading the staff.'),
+  answers: {
+    [LIST_MEMBERS]: MEMBERS,
+    [LIST_PENDING]: PENDING,
+    [STAFF_COUNT]: MEMBERS.length,
+    [PENDING_COUNT]: PENDING.length,
+    [LIST_LEAGUES]: LEAGUES,
+    [LIST_TOURNAMENTS]: [],
+    [LIST_CAMPS]: [],
+    [LIST_TRAINING]: [],
+  },
 });

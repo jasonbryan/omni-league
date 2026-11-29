@@ -29,6 +29,7 @@ import { ERROR_CLASSES } from '../../ui/testing/field-class-literals';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../../ui/testing/form-shapes';
 import { expectBadgeSize } from '../../ui/testing/badge';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
+import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'leagues', component: AdminLeagues }]);
 const URL = `/app/organizations/${COASTAL.slug}/leagues`;
@@ -513,22 +514,23 @@ describe('AdminLeagues', () => {
           expect(document.activeElement).toBe(publish);
         });
 
-        it('offline, the status and skeleton stay and nothing moves focus; on reconnect the form’s arrival focuses Name', async () => {
+        it('offline, the not-saved view replaces the skeleton and takes focus; on reconnect the form replaces it and focus goes to main', async () => {
           await open([], null);
           await pressAsChromium();
           const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
           window.dispatchEvent(new Event('offline'));
           await o.flush();
-          expect(loadingStatus()).toBe('Loading the locations.');
-          expect(skeleton()).not.toBeNull();
-          expect(document.activeElement).toBe(section());
+          expect(page.querySelector('#create-league')).toBeNull();
+          expect(text(page.querySelector('main h1'))).toBe("This page isn't saved on this device");
+          expect(document.activeElement).toBe(page.querySelector('main h1'));
           onLine.mockReturnValue(true);
           window.dispatchEvent(new Event('online'));
           await locationsArrive();
-          expect(document.activeElement).toBe(input('name'));
+          expect(input('name')).not.toBeNull();
+          expect(document.activeElement).toBe(page.querySelector('main'));
         });
 
-        it('offline, a user scroll before reconnect cancels the jump: the form’s arrival moves neither focus nor scroll', async () => {
+        it('offline, a user scroll before reconnect: the form’s arrival does not scroll to the form, and focus goes to main', async () => {
           await open([], null);
           await pressAsChromium();
           const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
@@ -538,8 +540,8 @@ describe('AdminLeagues', () => {
           onLine.mockReturnValue(true);
           window.dispatchEvent(new Event('online'));
           await locationsArrive();
-          expect(document.activeElement).toBe(section());
-          expect(scrolled).toEqual([section()]);
+          expect(document.activeElement).toBe(page.querySelector('main'));
+          expect(scrolled).not.toContain(section());
         });
 
         it('pressed again, the jump still ends on Name', async () => {
@@ -1777,4 +1779,15 @@ describe('AdminLeagues', () => {
       expect(field.querySelector('#slug-availability')?.getAttribute('role')).toBe('status');
     });
   });
+});
+
+describeOfflineTab('AdminLeagues offline', {
+  routes: ROUTES,
+  url: URL,
+  current: 'Leagues',
+  title: 'Leagues | Coastal Bend Rec Club | Omni League',
+  bar: 'Leagues',
+  retryHref: URL,
+  loading: loadingStatus('Loading the leagues.'),
+  answers: { [LIST_LEAGUES]: LEAGUES, [LIST_FOR_ADMIN]: COASTAL_LOCATIONS },
 });

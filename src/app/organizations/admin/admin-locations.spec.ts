@@ -22,6 +22,7 @@ import {
 } from './testing/admin-harness';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../../ui/testing/form-shapes';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
+import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'locations', component: AdminLocations }]);
 const URL = `/app/organizations/${COASTAL.slug}/locations`;
@@ -901,4 +902,15 @@ describe('AdminLocations', () => {
       expect(page.querySelector('#locations-list form')).toBeNull();
     });
   });
+});
+
+describeOfflineTab('AdminLocations offline', {
+  routes: ROUTES,
+  url: URL,
+  current: 'Locations',
+  title: 'Locations | Coastal Bend Rec Club | Omni League',
+  bar: 'Locations',
+  retryHref: URL,
+  loading: loadingStatus('Loading the locations.'),
+  answers: { [LIST_FOR_ADMIN]: COASTAL_LOCATIONS },
 });
