@@ -8,6 +8,7 @@ import { AdminContext, bindAdminTitle } from './admin-context';
 import { injectAdminTabOffline } from './admin-tab-offline';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { AdminOpenSeasons } from './admin-open-seasons';
+import { AdminOverviewData } from './admin-overview-data';
 import { adminPath } from './admin-path';
 import { PRIMARY_BUTTON } from './button-classes';
 import { HlmCard } from '../../ui/card';
@@ -31,7 +32,7 @@ const COUNT_LINK =
     NgIcon,
     RouterLink,
   ],
-  providers: [provideIcons({ lucideArrowRight, lucidePlus })],
+  providers: [AdminOverviewData, provideIcons({ lucideArrowRight, lucidePlus })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class]': 'offline.hostClass()' },
   template: `
@@ -223,9 +224,19 @@ export class AdminOverview {
     return organization ? { organizationId: organization.organizationId } : skipToken;
   }
 
+  private readonly data = inject(AdminOverviewData);
+
+  // The sidebar holds the first four, so offline they answer at once. The panels' queries are the ones that stay open.
   protected readonly offline = injectAdminTabOffline({
     section: '',
-    queries: () => [this.locations, this.published, this.drafts, this.staff],
+    queries: () => [
+      this.locations,
+      this.published,
+      this.drafts,
+      this.staff,
+      this.data.attention,
+      this.data.openSeasons,
+    ],
   });
 
   constructor() {

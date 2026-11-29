@@ -3,12 +3,12 @@ import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronRight } from '@ng-icons/lucide';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
-import { api, injectQuery } from '../../core/data/convex';
 import { injectNow } from '../../core/now';
 import { seasonManagementPath } from '../season-management/season-management-path';
 import { openSeasonsBySoonestDeadline } from '../season-status';
 import { AdminAlert } from './admin-alert';
 import { AdminContext } from './admin-context';
+import { AdminOverviewData } from './admin-overview-data';
 import { adminPath } from './admin-path';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
@@ -86,9 +86,7 @@ export class AdminOpenSeasons {
 
   protected readonly skeletonRows = [1, 2];
 
-  private readonly query = injectQuery(api.seasons.listOpenForOrganization, () => ({
-    orgSlug: this.context.slug(),
-  }));
+  private readonly query = inject(AdminOverviewData).openSeasons;
 
   protected readonly failed = computed(() => this.query.error() !== undefined);
 

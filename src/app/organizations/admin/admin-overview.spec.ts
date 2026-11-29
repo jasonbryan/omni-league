@@ -647,5 +647,11 @@ describeOfflineTab('AdminOverview offline', {
     [PUBLISHED_COUNT]: 1,
     [DRAFT_COUNT]: 0,
     [STAFF_COUNT]: 2,
+    [ATTENTION]: {
+      draftSeasons: { items: [], total: 0, capped: false },
+      leaguesWithoutSeason: { items: [], total: 0, capped: false },
+      pendingInvites: { soonest: [], total: 0, capped: false },
+    },
+    [OPEN_SEASONS]: [],
   },
 });

@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page, Route } from '@playwright/test';
 import { expectAccessible } from './support/a11y';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
@@ -39,6 +39,22 @@ const TABS = (base: string): Tab[] => [
   { label: 'Training', path: `${base}/training` },
   { label: 'Staff', path: `${base}/staff` },
 ];
+
+/**
+ * The auth client asks for the session when the browser reports `online`, and Chromium can fail that
+ * request before the network is back, which the console fixture reports.
+ */
+async function holdSessionChecks(context: BrowserContext): Promise<() => Promise<void>> {
+  const held: Route[] = [];
+  const pattern = '**/api/auth/get-session';
+  await context.route(pattern, (route) => {
+    held.push(route);
+  });
+  return async () => {
+    await context.unroute(pattern);
+    for (const route of held) await route.continue();
+  };
+}
 
 const isDesktop = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 const main = (page: Page) => page.getByRole('main');
@@ -137,6 +153,7 @@ test.describe('admin area tabs opened offline', () => {
     await openFromSidebar(page, tenant, 'Details');
     await expect(main(page).getByRole('heading', { level: 1, name: 'Details' })).toBeVisible();
 
+    const releaseSessionChecks = await holdSessionChecks(context);
     await context.setOffline(true);
     for (const tab of tabs) {
       await openFromSidebar(page, tenant, tab.label);
@@ -149,6 +166,7 @@ test.describe('admin area tabs opened offline', () => {
     await screenshot(page, testInfo, 'admin-tab-offline-not-saved');
 
     await context.setOffline(false);
+    await releaseSessionChecks();
     const last = tabs.at(-1)!;
     await expect(main(page).getByRole('heading', { level: 1, name: last.label })).toBeVisible({
       timeout: RECONNECT_MS,
@@ -171,6 +189,7 @@ test.describe('admin area tabs opened offline', () => {
     await openFromSidebar(page, tenant, 'Details');
     await expect(main(page).getByRole('heading', { level: 1, name: 'Details' })).toBeVisible();
 
+    const releaseSessionChecks = await holdSessionChecks(context);
     await context.setOffline(true);
     await page.goBack();
     await expect(page).toHaveURL(`${baseURL}${tournaments}?copyOf=gulf-coast-beach-open&other=1`);
@@ -182,6 +201,7 @@ test.describe('admin area tabs opened offline', () => {
     );
 
     await context.setOffline(false);
+    await releaseSessionChecks();
     await expect(page.locator('#name')).toHaveValue('Gulf Coast Beach Open', {
       timeout: RECONNECT_MS,
     });
