@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { OPEN_SEASONS_READ_LIMIT } from '../convex/seasons';
 import { OPEN_TOURNAMENTS_READ_LIMIT } from '../convex/tournaments';
 import { PAGE_LOAD_WAIT_MS } from '../src/app/public-layout/page-load-wait-ms';
 import { expectAccessible } from './support/a11y';
@@ -423,6 +422,9 @@ test.describe('the sport view: tournaments', () => {
 test.describe('the sport view: seasons', () => {
   test.skip(remoteBaseUrl !== undefined, NO_SEED);
 
+  // One more than `OPEN_SEASONS_READ_LIMIT`. Importing the limit from `convex/seasons.ts` would put this spec in the own specs of every change to that file.
+  const SEASONS_OVER_READ_LIMIT = 51;
+
   test(
     'lists a sport’s open season under Registration open although another sport has more than the read limit',
     RAW_HTTP,
@@ -446,7 +448,7 @@ test.describe('the sport view: seasons', () => {
       await seedSeasons(
         tenant,
         'thursday-coed-2s',
-        Array.from({ length: OPEN_SEASONS_READ_LIMIT + 1 }, (_, i) =>
+        Array.from({ length: SEASONS_OVER_READ_LIMIT }, (_, i) =>
           season(`Sand Season ${i}`, `sand-season-${i}`, 10 + i),
         ),
       );

@@ -300,7 +300,7 @@ describe('seasons.listOpenForOrganization with more seasons than one read holds'
       t,
       'org-a',
       'coed-7v7',
-      all.map((_, i) => all[(i * 7) % all.length]!),
+      all.map((_, i) => all[(i * 7) % all.length]),
     );
     const rows = await open(t, 'org-a', 'soccer');
     expect(rows).toHaveLength(50);
@@ -331,7 +331,7 @@ describe('seasons.listOpenForOrganization with more seasons than one read holds'
     await add(t, 'org-a', 'coed-7v7', [season('legacy', '2030-01-01')]);
     await t.run(async (ctx) => {
       const [legacy] = await ctx.db.query('seasons').collect();
-      await ctx.db.patch('seasons', legacy!._id, { sport: undefined });
+      await ctx.db.patch('seasons', legacy._id, { sport: undefined });
     });
     expect(await open(t, 'org-a', 'soccer')).toEqual([]);
     expect((await open(t)).map((row) => row.slug)).toEqual(['legacy']);
