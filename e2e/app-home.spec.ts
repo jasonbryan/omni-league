@@ -127,6 +127,9 @@ const makeAdmin = (tenant: Tenant, user: TestUser) =>
 async function openHome(page: Page, greeting: string) {
   await page.goto('/app');
   await expect(homeHeading(page)).toHaveText(greeting);
+  await expect(
+    main(page).getByRole('status').filter({ hasText: 'Loading your teams and registrations.' }),
+  ).toHaveCount(0);
 }
 
 test.describe('/app: a user with teams', () => {
