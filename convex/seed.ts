@@ -82,6 +82,7 @@ import { scoreWinnerSide, type Score, type Sport } from './lib/sports';
 import {
   backfilledValidator,
   backfillAllCampFields,
+  backfillAllSeasonSports,
   backfillAllTrainingFields,
   backfillAllProgramEndFields,
   backfillDraftLeagueCounts,
@@ -1093,6 +1094,7 @@ const resultValidator = v.object({
     teamCounts: v.number(),
     pendingInviteCounts: v.number(),
     waitlistCounts: v.number(),
+    seasonSports: v.number(),
     staffCounts: v.number(),
     staffInviteCounts: v.number(),
     draftLeagueCounts: v.number(),
@@ -1179,6 +1181,7 @@ export const insertDemoData = internalMutation({
       teamCounts: await backfillSeasonTeamCounts(ctx),
       pendingInviteCounts: await backfillTeamPendingInviteCounts(ctx),
       waitlistCounts: await backfillSeasonWaitlistCounts(ctx),
+      seasonSports: await backfillAllSeasonSports(ctx),
       staffCounts: await backfillStaffCounts(ctx),
       staffInviteCounts: await backfillPendingInviteCounts(ctx),
       draftLeagueCounts: await backfillDraftLeagueCounts(ctx),

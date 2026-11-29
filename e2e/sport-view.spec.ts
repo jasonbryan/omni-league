@@ -14,6 +14,7 @@ import { RAW_HTTP } from './support/raw-http';
 import {
   dateFromToday,
   numberedLocations,
+  seedSeasons,
   seedTenant,
   type LeagueSeed,
   type Tenant,
@@ -414,6 +415,50 @@ test.describe('the sport view: tournaments', () => {
       const soccer = await fetchRawHtml(request, `${tenant.path}/sports/soccer`);
       expect(soccer.status).toBe(200);
       expect(namesIn(sectionOf(soccer.html, 'registration-open'))).toEqual(['Late Soccer Cup']);
+    },
+  );
+});
+
+test.describe('the sport view: seasons', () => {
+  test.skip(remoteBaseUrl !== undefined, NO_SEED);
+
+  // One more than `OPEN_SEASONS_READ_LIMIT`. Importing the limit from `convex/seasons.ts` would put this spec in the own specs of every change to that file.
+  const SEASONS_OVER_READ_LIMIT = 51;
+
+  test(
+    'lists a sport’s open season under Registration open although another sport has more than the read limit',
+    RAW_HTTP,
+    async ({ request }) => {
+      const tenant = await seedTenant({
+        name: 'E2E Sport Open Seasons',
+        locations: [BAYSIDE, NORTH_BEACH],
+        leagues: [
+          { name: 'Coed 7v7 Rec', sport: 'soccer', locations: [BAYSIDE.name] },
+          { name: 'Thursday Coed 2s', sport: 'beachVolleyball', locations: [NORTH_BEACH.name] },
+        ],
+      });
+      const season = (name: string, slug: string, closesInDays: number) => ({
+        name,
+        slug,
+        startDate: dateFromToday(90),
+        endDate: dateFromToday(120),
+        registrationDeadline: dateFromToday(closesInDays),
+      });
+      await seedSeasons(tenant, 'coed-7v7-rec', [season('Early Soccer Season', 'early-soccer', 5)]);
+      await seedSeasons(
+        tenant,
+        'thursday-coed-2s',
+        Array.from({ length: SEASONS_OVER_READ_LIMIT }, (_, i) =>
+          season(`Sand Season ${i}`, `sand-season-${i}`, 10 + i),
+        ),
+      );
+
+      const soccer = await fetchRawHtml(request, `${tenant.path}/sports/soccer`);
+      expect(soccer.status).toBe(200);
+      const open = textOf(sectionOf(soccer.html, 'registration-open'));
+      expect(namesIn(sectionOf(soccer.html, 'registration-open'))).toEqual(['Coed 7v7 Rec']);
+      expect(open).toContain('Early Soccer Season');
+      expect(open).not.toContain('Sand Season');
     },
   );
 });
