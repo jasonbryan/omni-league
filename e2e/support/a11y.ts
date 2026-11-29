@@ -87,6 +87,8 @@ interface WalkState {
   elements: Element[];
   unfocused: string[];
   sentinel: HTMLElement;
+  /** The element that had focus before the walk, or `null` when the body (or nothing) had it. */
+  previouslyFocused: HTMLElement | null;
   focusStyle: (el: Element) => string;
 }
 
@@ -172,7 +174,12 @@ function setUpWalk(key: string): string[] {
     return true;
   });
 
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  const active = document.activeElement;
+  const previouslyFocused =
+    active instanceof HTMLElement && active !== document.body && active !== document.documentElement
+      ? active
+      : null;
+  previouslyFocused?.blur();
   const unfocused = elements.map(focusStyle);
   const sentinel = document.createElement('div');
   sentinel.tabIndex = -1;
@@ -182,7 +189,13 @@ function setUpWalk(key: string): string[] {
   document.body.prepend(sentinel);
   window.scrollTo(0, 0);
   sentinel.focus({ preventScroll: true });
-  (window as WalkWindow)[key as typeof WALK_KEY] = { elements, unfocused, sentinel, focusStyle };
+  (window as WalkWindow)[key as typeof WALK_KEY] = {
+    elements,
+    unfocused,
+    sentinel,
+    previouslyFocused,
+    focusStyle,
+  };
   return elements.map(describe);
 }
 
@@ -277,7 +290,16 @@ function resolveExpectedOrder(args: [string, string[]]): number[] {
 
 function tearDownWalk(key: string): void {
   const state = (window as WalkWindow)[key as typeof WALK_KEY];
-  state?.sentinel.remove();
+  if (state) {
+    const { previouslyFocused, sentinel } = state;
+    previouslyFocused?.focus({ preventScroll: true });
+    if (!previouslyFocused || document.activeElement !== previouslyFocused) {
+      // Focusing the sentinel and then removing it moves Chromium's Tab starting point back to the
+      // top of the body, which `blur()` leaves at the walk's last stop.
+      sentinel.focus({ preventScroll: true });
+    }
+    sentinel.remove();
+  }
   delete (window as WalkWindow)[key as typeof WALK_KEY];
 }
 
@@ -306,6 +328,12 @@ function defaultMaxSteps(focusableCount: number, dateFieldCount: number): number
 /**
  * CSS visual reordering is not detected (manual check). A page with no focusable elements passes.
  * Shadow roots and iframe contents are not walked.
+ *
+ * Focus is put back where it was, passing or failing: the element that had it, or the body when the
+ * body had it or the element is gone, and then the next Tab reaches the page's first stop. The page
+ * keeps the scroll position of the walk's last step, because the restore does not scroll. A control
+ * that was focused by a tap or a click shows its focus ring again afterwards, since a script-called
+ * `focus()` after key presses matches `:focus-visible`.
  */
 export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise<TabWalkResult> {
   const domOrder = await page.evaluate(setUpWalk, WALK_KEY);
@@ -442,6 +470,8 @@ export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise
 /**
  * All three are soft assertions, so one run reports every failure. The full axe results, including
  * `incomplete` ("needs review") items for the manual checklist, are attached to the test report.
+ * Focus is put back where it was before the Tab walk, and the page keeps the scroll position of the
+ * walk's last step (see `tabWalk`).
  */
 export async function expectAccessible(
   page: Page,
