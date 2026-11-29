@@ -33,6 +33,8 @@ import { AuthService } from '../core/auth/auth.service';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { api, injectQuery, skipToken } from '../core/data/convex';
 import { NotFoundView } from '../not-found/not-found-view';
+import { NotSavedView } from '../offline/not-saved-view';
+import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { HlmBadge } from '../ui/badge';
 import { organizationPath } from '../organizations/organization-path';
@@ -88,6 +90,7 @@ export interface TeamPageNavigationState {
     HlmSkeleton,
     NgIcon,
     NotFoundView,
+    NotSavedView,
     RemovePlayerDialog,
     RenameMinorForm,
     RouterLink,
@@ -117,358 +120,363 @@ export interface TeamPageNavigationState {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell>
-      @switch (state()) {
-        @case ('not-found') {
-          <app-not-found-view />
-        }
-        @case ('error') {
-          <app-server-error-view [retryHref]="path()" />
-        }
-        @case ('forbidden') {
-          <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-16">
-            <div
-              hlmCard
-              size="bare"
-              class="mx-auto flex max-w-lg flex-col items-center px-6 py-10 text-center md:py-12 ${PANEL}"
-            >
-              <span
-                class="flex size-12 items-center justify-center rounded-xl bg-accent text-accent-foreground"
+      @if (offlineWithoutAnswer()) {
+        <app-not-saved-view body="signedIn" [retryHref]="path()" />
+      } @else {
+        @switch (state()) {
+          @case ('not-found') {
+            <app-not-found-view />
+          }
+          @case ('error') {
+            <app-server-error-view [retryHref]="path()" />
+          }
+          @case ('forbidden') {
+            <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-16">
+              <div
+                hlmCard
+                size="bare"
+                class="mx-auto flex max-w-lg flex-col items-center px-6 py-10 text-center md:py-12 ${PANEL}"
               >
-                <ng-icon name="lucideLock" class="text-2xl" aria-hidden="true" />
-              </span>
-              <h1 class="mt-6 text-2xl font-semibold tracking-tight text-balance md:text-3xl">
-                You can&rsquo;t open this team page
-              </h1>
-              <p class="mt-3 text-balance text-muted-foreground">
-                @if (forbiddenTournamentTeam()) {
-                  Only the players on teams in its tournament and the people who run it can see it.
-                } @else {
-                  Only the players on teams in its season and the league&rsquo;s organizers can see
-                  it.
-                }
-                If you were removed from the team, ask the captain to invite you again.
-              </p>
-              <a routerLink="/app" data-slot="button" [class]="primaryButton + ' mt-8'"
-                ><ng-icon name="lucideArrowLeft" data-icon="inline-start" aria-hidden="true" />Go to
-                your account</a
-              >
-            </div>
-          </div>
-        }
-        @case ('loading') {
-          <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
-            <p role="status" class="sr-only">Loading the team.</p>
-            <div aria-hidden="true" class="flex h-5 items-center pointer-coarse:h-11">
-              <div hlmSkeleton class="rounded-md h-4 w-28"></div>
-            </div>
-            <div aria-hidden="true" class="mt-3">
-              <div hlmSkeleton class="rounded-md h-5 w-12"></div>
-              <div hlmSkeleton class="rounded-md mt-2 h-8 w-56 max-w-full"></div>
-              <div hlmSkeleton class="rounded-md mt-3 h-4 w-72 max-w-full"></div>
-            </div>
-            <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3">
-              <div aria-hidden="true" hlmCard size="bare" class="${PANEL} lg:col-span-2">
-                <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
-                  <div hlmSkeleton class="rounded-md h-5 w-24"></div>
-                </div>
-                <div class="divide-y divide-border">
-                  @for (row of skeletonRows; track row) {
-                    <div class="flex items-start gap-3 px-4 py-3.5 md:px-5">
-                      <div hlmSkeleton class="size-9 shrink-0 rounded-full"></div>
-                      <div class="flex-1">
-                        <div hlmSkeleton class="rounded-md h-5 w-40 max-w-full"></div>
-                        <div hlmSkeleton class="rounded-md mt-2 h-5 w-20"></div>
-                      </div>
-                    </div>
+                <span
+                  class="flex size-12 items-center justify-center rounded-xl bg-accent text-accent-foreground"
+                >
+                  <ng-icon name="lucideLock" class="text-2xl" aria-hidden="true" />
+                </span>
+                <h1 class="mt-6 text-2xl font-semibold tracking-tight text-balance md:text-3xl">
+                  You can&rsquo;t open this team page
+                </h1>
+                <p class="mt-3 text-balance text-muted-foreground">
+                  @if (forbiddenTournamentTeam()) {
+                    Only the players on teams in its tournament and the people who run it can see
+                    it.
+                  } @else {
+                    Only the players on teams in its season and the league&rsquo;s organizers can
+                    see it.
                   }
-                </div>
+                  If you were removed from the team, ask the captain to invite you again.
+                </p>
+                <a routerLink="/app" data-slot="button" [class]="primaryButton + ' mt-8'"
+                  ><ng-icon name="lucideArrowLeft" data-icon="inline-start" aria-hidden="true" />Go
+                  to your account</a
+                >
               </div>
             </div>
-          </div>
-        }
-        @default {
-          @if (team(); as team) {
+          }
+          @case ('loading') {
             <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
-              <a routerLink="/app" [class]="backLink"
-                ><ng-icon name="lucideArrowLeft" class="text-base" aria-hidden="true" />Your
-                account</a
-              >
-              <div class="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-                <div class="min-w-0">
-                  <p class="text-sm font-medium text-muted-foreground">Team</p>
-                  <h1 class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl">
-                    {{ team.name }}
-                  </h1>
-                  <p class="mt-2 text-sm text-muted-foreground">
-                    @if (team.tournament; as tournament) {
-                      <a [routerLink]="tournamentHref()" [class]="inlineLink">{{
-                        tournament.name
-                      }}</a>
-                    } @else {
-                      <a [routerLink]="seasonHref()" [class]="inlineLink">{{ seasonName() }}</a>
-                      &middot;
-                      <a [routerLink]="leagueHref()" [class]="inlineLink">{{ leagueName() }}</a>
-                    }
-                    &middot;
-                    <a [routerLink]="organizationHref()" [class]="inlineLink">{{
-                      team.organization.name
-                    }}</a>
-                  </p>
-                  @if (team.viewerIsCaptain) {
-                    <p class="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground">
-                      <ng-icon
-                        name="lucideCrown"
-                        class="mt-0.5 shrink-0 text-base"
-                        aria-hidden="true"
-                      /><span>{{ captainLine }}</span>
-                    </p>
-                  } @else if (team.viewerCanManage) {
-                    <p class="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground">
-                      <ng-icon
-                        name="lucideShieldCheck"
-                        class="mt-0.5 shrink-0 text-base"
-                        aria-hidden="true"
-                      /><span>{{ organizerLine() }}</span>
-                    </p>
-                  } @else if (viewerNote(); as note) {
-                    <p
-                      data-testid="viewer-note"
-                      class="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground"
-                    >
-                      <ng-icon
-                        [name]="note.icon"
-                        class="mt-0.5 shrink-0 text-base"
-                        aria-hidden="true"
-                      /><span>{{ note.text }}</span>
-                    </p>
-                  }
-                </div>
-                @if (team.viewerCanManage) {
-                  <!-- The fragment link is explicit: a bare #invite would resolve against <base href="/"> to the home page. -->
-                  <a
-                    [href]="path() + '#invite'"
-                    data-slot="button"
-                    [class]="jumpClass"
-                    (click)="jumpToPanel($event)"
-                    ><ng-icon
-                      name="lucideUserPlus"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />Invite players</a
-                  >
-                }
+              <p role="status" class="sr-only">Loading the team.</p>
+              <div aria-hidden="true" class="flex h-5 items-center pointer-coarse:h-11">
+                <div hlmSkeleton class="rounded-md h-4 w-28"></div>
               </div>
-              @if (registered()) {
-                <app-admin-alert
-                  #registeredStatus
-                  kind="success"
-                  [title]="registeredTitle()"
-                  [description]="registeredDescription"
-                  class="mt-4"
-                />
-              }
+              <div aria-hidden="true" class="mt-3">
+                <div hlmSkeleton class="rounded-md h-5 w-12"></div>
+                <div hlmSkeleton class="rounded-md mt-2 h-8 w-56 max-w-full"></div>
+                <div hlmSkeleton class="rounded-md mt-3 h-4 w-72 max-w-full"></div>
+              </div>
               <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3">
-                <div class="flex flex-col gap-4 md:gap-6 lg:col-span-2">
-                  @if (team.tournament && team.viewerIsCaptain && teamIdOf(); as id) {
-                    <app-score-report-panel
-                      [teamId]="id"
-                      [sport]="team.tournament.sport ?? 'beachVolleyball'"
-                      [setsPerGame]="team.tournament.setsPerGame ?? 1"
-                      [gameCount]="team.tournament.reportableGameCount ?? 1"
-                      [reportableGames]="team.tournament.reportableGames"
-                    />
-                  }
-                  <section aria-labelledby="roster-heading" hlmCard size="bare" class="${PANEL}">
-                    <div
-                      class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
-                    >
-                      <h2 id="roster-heading" tabindex="-1" class="font-semibold">Roster</h2>
-                      <p class="text-sm text-muted-foreground tabular-nums">
-                        <span data-testid="roster-count">{{ count().count }}</span>
-                        @if (pendingCount(); as pending) {
-                          &middot; <span data-testid="pending-count">{{ pending }}</span>
-                        }
-                      </p>
-                    </div>
-                    @if (rosterNotice(); as notice) {
-                      <div class="border-b border-border px-4 py-3 md:px-5">
-                        <app-admin-alert
-                          #rosterStatus
-                          kind="success"
-                          [title]="notice.title"
-                          [description]="notice.description"
-                        />
+                <div aria-hidden="true" hlmCard size="bare" class="${PANEL} lg:col-span-2">
+                  <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
+                    <div hlmSkeleton class="rounded-md h-5 w-24"></div>
+                  </div>
+                  <div class="divide-y divide-border">
+                    @for (row of skeletonRows; track row) {
+                      <div class="flex items-start gap-3 px-4 py-3.5 md:px-5">
+                        <div hlmSkeleton class="size-9 shrink-0 rounded-full"></div>
+                        <div class="flex-1">
+                          <div hlmSkeleton class="rounded-md h-5 w-40 max-w-full"></div>
+                          <div hlmSkeleton class="rounded-md mt-2 h-5 w-20"></div>
+                        </div>
                       </div>
                     }
-                    <p
-                      data-testid="roster-note"
-                      class="flex items-start gap-1.5 border-b border-border px-4 py-3 text-sm text-muted-foreground md:px-5"
-                    >
-                      <ng-icon
-                        [name]="count().met || count().full ? 'lucideCircleCheck' : 'lucideInfo'"
-                        class="mt-0.5 shrink-0 text-base"
-                        aria-hidden="true"
-                      /><span>{{ count().note }}</span>
-                    </p>
-                    <ul role="list" class="divide-y divide-border">
-                      @for (player of team.roster; track player.rosterEntryId) {
-                        @if (renaming() === player.rosterEntryId) {
-                          <li class="px-4 py-4 md:px-5">
-                            <app-rename-minor-form
-                              [rosterEntryId]="player.rosterEntryId"
-                              [currentName]="player.name"
-                              (done)="renameDone($event)"
-                            />
-                          </li>
-                        } @else {
-                          <li
-                            class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5"
-                          >
-                            <span
-                              aria-hidden="true"
-                              class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground"
-                              >{{ initials(player.name) }}</span
-                            >
-                            <div class="min-w-0 flex-1">
-                              <h3 class="font-medium break-words">
-                                {{ player.name }}
-                                @if (player.isViewer) {
-                                  <span class="text-sm font-normal text-muted-foreground"
-                                    >(you)</span
-                                  >
-                                }
-                              </h3>
-                              @if (player.isCaptain) {
-                                <p
-                                  class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
-                                >
-                                  <span hlmBadge variant="secondary"
-                                    ><ng-icon
-                                      name="lucideCrown"
-                                      data-icon="inline-start"
-                                      aria-hidden="true"
-                                    />Captain</span
-                                  >
-                                </p>
-                              }
-                              @if (player.minor; as minor) {
-                                <p
-                                  class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
-                                >
-                                  <span hlmBadge variant="outline">Minor</span>
-                                </p>
-                                <p class="mt-1 text-sm text-muted-foreground">
-                                  Guardian: {{ minor.guardianName }}
-                                </p>
-                              }
-                            </div>
-                            @if (player.viewerCanRename || player.viewerCanRemove) {
-                              <div class="flex w-full flex-wrap gap-2 ps-12 sm:w-auto sm:ps-0">
-                                @if (player.viewerCanRename) {
-                                  <button
-                                    type="button"
-                                    data-slot="button"
-                                    [attr.data-rename-entry-id]="player.rosterEntryId"
-                                    [class]="outlineButton"
-                                    (click)="openRename(player.rosterEntryId)"
-                                  >
-                                    <ng-icon
-                                      name="lucidePencil"
-                                      data-icon="inline-start"
-                                      aria-hidden="true"
-                                    />Rename<span class="sr-only"> {{ player.name }}</span>
-                                  </button>
-                                }
-                                @if (player.viewerCanRemove) {
-                                  <button
-                                    type="button"
-                                    aria-haspopup="dialog"
-                                    data-slot="button"
-                                    [attr.data-roster-entry-id]="player.rosterEntryId"
-                                    [class]="destructiveButton"
-                                    (click)="openRemove(player)"
-                                  >
-                                    <ng-icon
-                                      name="lucideUserMinus"
-                                      data-icon="inline-start"
-                                      aria-hidden="true"
-                                    />Remove<span class="sr-only">
-                                      {{ player.name }} from {{ team.name }}</span
-                                    >
-                                  </button>
-                                }
-                              </div>
-                            }
-                          </li>
-                        }
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+          @default {
+            @if (team(); as team) {
+              <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
+                <a routerLink="/app" [class]="backLink"
+                  ><ng-icon name="lucideArrowLeft" class="text-base" aria-hidden="true" />Your
+                  account</a
+                >
+                <div class="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                  <div class="min-w-0">
+                    <p class="text-sm font-medium text-muted-foreground">Team</p>
+                    <h1 class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl">
+                      {{ team.name }}
+                    </h1>
+                    <p class="mt-2 text-sm text-muted-foreground">
+                      @if (team.tournament; as tournament) {
+                        <a [routerLink]="tournamentHref()" [class]="inlineLink">{{
+                          tournament.name
+                        }}</a>
+                      } @else {
+                        <a [routerLink]="seasonHref()" [class]="inlineLink">{{ seasonName() }}</a>
+                        &middot;
+                        <a [routerLink]="leagueHref()" [class]="inlineLink">{{ leagueName() }}</a>
                       }
-                    </ul>
-                  </section>
+                      &middot;
+                      <a [routerLink]="organizationHref()" [class]="inlineLink">{{
+                        team.organization.name
+                      }}</a>
+                    </p>
+                    @if (team.viewerIsCaptain) {
+                      <p class="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground">
+                        <ng-icon
+                          name="lucideCrown"
+                          class="mt-0.5 shrink-0 text-base"
+                          aria-hidden="true"
+                        /><span>{{ captainLine }}</span>
+                      </p>
+                    } @else if (team.viewerCanManage) {
+                      <p class="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground">
+                        <ng-icon
+                          name="lucideShieldCheck"
+                          class="mt-0.5 shrink-0 text-base"
+                          aria-hidden="true"
+                        /><span>{{ organizerLine() }}</span>
+                      </p>
+                    } @else if (viewerNote(); as note) {
+                      <p
+                        data-testid="viewer-note"
+                        class="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground"
+                      >
+                        <ng-icon
+                          [name]="note.icon"
+                          class="mt-0.5 shrink-0 text-base"
+                          aria-hidden="true"
+                        /><span>{{ note.text }}</span>
+                      </p>
+                    }
+                  </div>
                   @if (team.viewerCanManage) {
-                    <app-team-pending-invites
-                      [rows]="pending.value()?.rows"
-                      [total]="pending.value()?.total"
-                      [failed]="pending.error() !== undefined"
-                    />
+                    <!-- The fragment link is explicit: a bare #invite would resolve against <base href="/"> to the home page. -->
+                    <a
+                      [href]="path() + '#invite'"
+                      data-slot="button"
+                      [class]="jumpClass"
+                      (click)="jumpToPanel($event)"
+                      ><ng-icon
+                        name="lucideUserPlus"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />Invite players</a
+                    >
                   }
                 </div>
-                <div class="flex flex-col gap-4 md:gap-6">
-                  @if (fullPanel(); as full) {
-                    <section
-                      #fullSection
-                      [id]="full.id"
-                      aria-labelledby="team-full-heading"
-                      hlmCard
-                      size="bare"
-                      class="${PANEL}"
-                      data-testid="team-full"
-                    >
+                @if (registered()) {
+                  <app-admin-alert
+                    #registeredStatus
+                    kind="success"
+                    [title]="registeredTitle()"
+                    [description]="registeredDescription"
+                    class="mt-4"
+                  />
+                }
+                <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3">
+                  <div class="flex flex-col gap-4 md:gap-6 lg:col-span-2">
+                    @if (team.tournament && team.viewerIsCaptain && teamIdOf(); as id) {
+                      <app-score-report-panel
+                        [teamId]="id"
+                        [sport]="team.tournament.sport ?? 'beachVolleyball'"
+                        [setsPerGame]="team.tournament.setsPerGame ?? 1"
+                        [gameCount]="team.tournament.reportableGameCount ?? 1"
+                        [reportableGames]="team.tournament.reportableGames"
+                      />
+                    }
+                    <section aria-labelledby="roster-heading" hlmCard size="bare" class="${PANEL}">
                       <div
                         class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
                       >
-                        <h2
-                          #fullHeading
-                          id="team-full-heading"
-                          tabindex="-1"
-                          class="rounded-sm font-semibold"
-                        >
-                          {{ full.heading }}
-                        </h2>
-                      </div>
-                      <div class="flex flex-col items-center px-6 py-10 text-center">
-                        <span
-                          class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-                          ><ng-icon name="lucideUsers" class="text-xl" aria-hidden="true"
-                        /></span>
-                        <p class="mt-4 font-medium">The team is full</p>
-                        <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
-                          {{ full.text }}
+                        <h2 id="roster-heading" tabindex="-1" class="font-semibold">Roster</h2>
+                        <p class="text-sm text-muted-foreground tabular-nums">
+                          <span data-testid="roster-count">{{ count().count }}</span>
+                          @if (pendingCount(); as pending) {
+                            &middot; <span data-testid="pending-count">{{ pending }}</span>
+                          }
                         </p>
                       </div>
+                      @if (rosterNotice(); as notice) {
+                        <div class="border-b border-border px-4 py-3 md:px-5">
+                          <app-admin-alert
+                            #rosterStatus
+                            kind="success"
+                            [title]="notice.title"
+                            [description]="notice.description"
+                          />
+                        </div>
+                      }
+                      <p
+                        data-testid="roster-note"
+                        class="flex items-start gap-1.5 border-b border-border px-4 py-3 text-sm text-muted-foreground md:px-5"
+                      >
+                        <ng-icon
+                          [name]="count().met || count().full ? 'lucideCircleCheck' : 'lucideInfo'"
+                          class="mt-0.5 shrink-0 text-base"
+                          aria-hidden="true"
+                        /><span>{{ count().note }}</span>
+                      </p>
+                      <ul role="list" class="divide-y divide-border">
+                        @for (player of team.roster; track player.rosterEntryId) {
+                          @if (renaming() === player.rosterEntryId) {
+                            <li class="px-4 py-4 md:px-5">
+                              <app-rename-minor-form
+                                [rosterEntryId]="player.rosterEntryId"
+                                [currentName]="player.name"
+                                (done)="renameDone($event)"
+                              />
+                            </li>
+                          } @else {
+                            <li
+                              class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5"
+                            >
+                              <span
+                                aria-hidden="true"
+                                class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground"
+                                >{{ initials(player.name) }}</span
+                              >
+                              <div class="min-w-0 flex-1">
+                                <h3 class="font-medium break-words">
+                                  {{ player.name }}
+                                  @if (player.isViewer) {
+                                    <span class="text-sm font-normal text-muted-foreground"
+                                      >(you)</span
+                                    >
+                                  }
+                                </h3>
+                                @if (player.isCaptain) {
+                                  <p
+                                    class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+                                  >
+                                    <span hlmBadge variant="secondary"
+                                      ><ng-icon
+                                        name="lucideCrown"
+                                        data-icon="inline-start"
+                                        aria-hidden="true"
+                                      />Captain</span
+                                    >
+                                  </p>
+                                }
+                                @if (player.minor; as minor) {
+                                  <p
+                                    class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+                                  >
+                                    <span hlmBadge variant="outline">Minor</span>
+                                  </p>
+                                  <p class="mt-1 text-sm text-muted-foreground">
+                                    Guardian: {{ minor.guardianName }}
+                                  </p>
+                                }
+                              </div>
+                              @if (player.viewerCanRename || player.viewerCanRemove) {
+                                <div class="flex w-full flex-wrap gap-2 ps-12 sm:w-auto sm:ps-0">
+                                  @if (player.viewerCanRename) {
+                                    <button
+                                      type="button"
+                                      data-slot="button"
+                                      [attr.data-rename-entry-id]="player.rosterEntryId"
+                                      [class]="outlineButton"
+                                      (click)="openRename(player.rosterEntryId)"
+                                    >
+                                      <ng-icon
+                                        name="lucidePencil"
+                                        data-icon="inline-start"
+                                        aria-hidden="true"
+                                      />Rename<span class="sr-only"> {{ player.name }}</span>
+                                    </button>
+                                  }
+                                  @if (player.viewerCanRemove) {
+                                    <button
+                                      type="button"
+                                      aria-haspopup="dialog"
+                                      data-slot="button"
+                                      [attr.data-roster-entry-id]="player.rosterEntryId"
+                                      [class]="destructiveButton"
+                                      (click)="openRemove(player)"
+                                    >
+                                      <ng-icon
+                                        name="lucideUserMinus"
+                                        data-icon="inline-start"
+                                        aria-hidden="true"
+                                      />Remove<span class="sr-only">
+                                        {{ player.name }} from {{ team.name }}</span
+                                      >
+                                    </button>
+                                  }
+                                </div>
+                              }
+                            </li>
+                          }
+                        }
+                      </ul>
                     </section>
-                  } @else {
-                    @if (team.viewerCanManage && teamIdOf(); as id) {
-                      <app-team-invite-panel [teamId]="id" />
+                    @if (team.viewerCanManage) {
+                      <app-team-pending-invites
+                        [rows]="pending.value()?.rows"
+                        [total]="pending.value()?.total"
+                        [failed]="pending.error() !== undefined"
+                      />
                     }
-                    @if (team.viewerOnTeam && teamIdOf(); as id) {
-                      <app-add-minor-panel [teamId]="id" [teamName]="team.name" />
+                  </div>
+                  <div class="flex flex-col gap-4 md:gap-6">
+                    @if (fullPanel(); as full) {
+                      <section
+                        #fullSection
+                        [id]="full.id"
+                        aria-labelledby="team-full-heading"
+                        hlmCard
+                        size="bare"
+                        class="${PANEL}"
+                        data-testid="team-full"
+                      >
+                        <div
+                          class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
+                        >
+                          <h2
+                            #fullHeading
+                            id="team-full-heading"
+                            tabindex="-1"
+                            class="rounded-sm font-semibold"
+                          >
+                            {{ full.heading }}
+                          </h2>
+                        </div>
+                        <div class="flex flex-col items-center px-6 py-10 text-center">
+                          <span
+                            class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+                            ><ng-icon name="lucideUsers" class="text-xl" aria-hidden="true"
+                          /></span>
+                          <p class="mt-4 font-medium">The team is full</p>
+                          <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
+                            {{ full.text }}
+                          </p>
+                        </div>
+                      </section>
+                    } @else {
+                      @if (team.viewerCanManage && teamIdOf(); as id) {
+                        <app-team-invite-panel [teamId]="id" />
+                      }
+                      @if (team.viewerOnTeam && teamIdOf(); as id) {
+                        <app-add-minor-panel [teamId]="id" [teamName]="team.name" />
+                      }
                     }
-                  }
-                  <app-season-teams-panel
-                    [rows]="seasonTeams.value()?.rows"
-                    [total]="seasonTeams.value()?.total"
-                    [failed]="seasonTeams.error() !== undefined"
-                    [currentTeamId]="teamId()"
-                    [scope]="team.tournament ? 'tournament' : 'season'"
-                  />
+                    <app-season-teams-panel
+                      [rows]="seasonTeams.value()?.rows"
+                      [total]="seasonTeams.value()?.total"
+                      [failed]="seasonTeams.error() !== undefined"
+                      [currentTeamId]="teamId()"
+                      [scope]="team.tournament ? 'tournament' : 'season'"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
-            @if (keepRemoveDialog()) {
-              <app-remove-player-dialog
-                [teamName]="team.name"
-                (dismissed)="removeDismissed($event)"
-              />
+              @if (keepRemoveDialog()) {
+                <app-remove-player-dialog
+                  [teamName]="team.name"
+                  (dismissed)="removeDismissed($event)"
+                />
+              }
             }
           }
         }
@@ -501,6 +509,9 @@ export class TeamPage {
   private readonly query = injectQuery(api.teams.getForMember, () =>
     this.auth.convexAuthenticated() ? { teamId: this.teamId() } : skipToken,
   );
+
+  // The invites and season teams are sections of a ready page, so they never replace it.
+  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.query]);
 
   protected readonly state = computed<TeamState>(() => {
     const error = this.query.error();
