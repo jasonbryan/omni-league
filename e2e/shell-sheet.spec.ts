@@ -215,4 +215,30 @@ test.describe('the phone sheet on the admin area', () => {
       }
     }
   });
+
+  test('closing it with Escape or Close on a tab reached from a sheet link returns focus to Open navigation', async ({
+    page,
+  }) => {
+    await openAdminOverview(page);
+    await activate(page, menuButton(page));
+    await activate(page, dialogOf(page).getByRole('link', { name: 'Locations' }));
+    await expect(page).toHaveURL(/\/locations$/);
+    await expect(
+      page.getByRole('main').getByRole('heading', { level: 1, name: 'Locations' }),
+    ).toBeVisible();
+    await expect(dialogOf(page)).toHaveCount(0);
+
+    const close = dialogOf(page).getByRole('button', { name: 'Close navigation' });
+    const closers: [string, () => Promise<void>][] = [
+      ['Escape', () => page.keyboard.press('Escape')],
+      ['Close', () => activate(page, close)],
+    ];
+    for (const [how, closeSheet] of closers) {
+      await activate(page, menuButton(page));
+      await expect(close, how).toBeFocused();
+      await closeSheet();
+      await expect(dialogOf(page), how).toHaveCount(0);
+      await expect(menuButton(page), how).toBeFocused();
+    }
+  });
 });

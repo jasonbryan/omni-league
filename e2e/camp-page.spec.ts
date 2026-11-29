@@ -5,6 +5,7 @@ import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { gotoHydrated, hydrated } from './support/hydrated';
+import { walkOfflineManagementPage } from './support/offline-management-page';
 import { RAW_HTTP } from './support/raw-http';
 import { fetchRawHtml } from './support/raw-html';
 import { screenshot } from './support/screenshot';
@@ -315,5 +316,25 @@ test.describe('Camps: the management page and Publish', () => {
     await expect(row).toHaveCount(1);
     await expect(row.getByRole('button', { name: /delete/i })).toHaveCount(0);
     await expect(row).toContainText('Required while published');
+  });
+});
+
+test.describe('Camps: the management page offline', () => {
+  test('an org admin sees the loading view while online, the not-saved view with the Home sidebar once offline, then the camp when the socket returns', async ({
+    page,
+    consoleGuard,
+    isMobile,
+  }, testInfo) => {
+    const { tenant, managePath } = await adminOfDraftCamp(page, [week('Week 1', 14)]);
+    await walkOfflineManagementPage(
+      { page, consoleGuard, testInfo, isMobile },
+      {
+        path: managePath,
+        loadingStatus: 'Loading the camp.',
+        loadedHeading: JUNIOR.name,
+        ownNavigation: `${tenant.name} admin`,
+        key: 'camp-admin',
+      },
+    );
   });
 });

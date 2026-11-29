@@ -6,6 +6,7 @@ import { map } from 'rxjs';
 import { isForbidden } from '../../../../convex/lib/forbidden';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 
 export type ManagedTraining = NonNullable<
   FunctionReturnType<typeof api.trainings.getForManagement>
@@ -46,6 +47,9 @@ export class TrainingContext {
   private readonly result = injectQuery(api.trainings.getForManagement, () =>
     this.auth.convexAuthenticated() ? this.params() : skipToken,
   );
+
+  /** Only the program: the classes are a section, and a page whose heading is known stays. */
+  readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.result]);
 
   readonly state = computed<TrainingState>(() => {
     const error = this.result.error();
