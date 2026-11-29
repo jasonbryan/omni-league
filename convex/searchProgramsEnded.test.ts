@@ -86,6 +86,7 @@ async function insertEnded(
       } else if (type === 'camp') {
         await ctx.db.insert('camps', {
           ...typed,
+          sessionCount: 1,
           minimumAge: 9,
           maximumAge: 14,
           lastSessionEndDate: endDate,

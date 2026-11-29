@@ -856,7 +856,7 @@ describe('writes that arrive together', () => {
   async function consistent(s: Setup, sessionId: Id<'campSessions'>) {
     const { entries, registrations, sessions } = await rowsOf(s);
     const session = sessions.find((row) => row._id === sessionId)!;
-    expect(session.waitlistCount ?? 0).toBe(
+    expect(session.waitlistCount).toBe(
       entries.filter((row) => row.sessionId === sessionId && row.status === 'waiting').length,
     );
     expect(session.registeredCount).toBe(

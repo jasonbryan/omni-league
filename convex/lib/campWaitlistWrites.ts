@@ -25,7 +25,7 @@ export async function insertCampWaitlistEntry(
     requestedAt: Date.now(),
   });
   await ctx.db.patch('campSessions', sessionId, {
-    waitlistCount: (session.waitlistCount ?? 0) + 1,
+    waitlistCount: session.waitlistCount + 1,
   });
   return id;
 }
@@ -48,7 +48,7 @@ export async function promoteCampWaitlistEntry(
     registrationId,
   });
   await ctx.db.patch('campSessions', session._id, {
-    waitlistCount: Math.max(0, (session.waitlistCount ?? 0) - 1),
+    waitlistCount: Math.max(0, session.waitlistCount - 1),
   });
   return registrationId;
 }
@@ -92,7 +92,7 @@ export async function deleteUserCampWaitlistEntries(
       const session = await ctx.db.get('campSessions', entry.sessionId);
       if (!session) continue;
       await ctx.db.patch('campSessions', session._id, {
-        waitlistCount: Math.max(0, (session.waitlistCount ?? 0) - 1),
+        waitlistCount: Math.max(0, session.waitlistCount - 1),
       });
     }
     if (batch.length < USER_ENTRIES_BATCH) return;

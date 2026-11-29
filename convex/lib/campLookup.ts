@@ -7,24 +7,6 @@ import { sportName } from './sports';
 
 export const CAMP_SESSIONS_LIMIT = MAX_CAMP_SESSIONS;
 
-export async function recountCampSessions(
-  ctx: Pick<QueryCtx, 'db'>,
-  campId: Id<'camps'>,
-): Promise<number> {
-  const sessions = await ctx.db
-    .query('campSessions')
-    .withIndex('by_campId_and_startDate', (q) => q.eq('campId', campId))
-    .take(CAMP_SESSIONS_LIMIT);
-  return sessions.length;
-}
-
-export async function campSessionTotal(
-  ctx: Pick<QueryCtx, 'db'>,
-  camp: Doc<'camps'>,
-): Promise<number> {
-  return camp.sessionCount ?? (await recountCampSessions(ctx, camp._id));
-}
-
 export async function findCampBySlugs(
   ctx: Pick<QueryCtx, 'db'>,
   organization: Doc<'organizations'>,

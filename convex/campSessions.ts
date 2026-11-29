@@ -9,7 +9,7 @@ import {
   firstCampSessionError,
   type CampSessionInputError,
 } from './lib/campSessionInput';
-import { CAMP_SESSIONS_LIMIT, campSessionTotal, recountCampSessions } from './lib/campLookup';
+import { CAMP_SESSIONS_LIMIT } from './lib/campLookup';
 import { deleteCampSession, insertCampSession } from './lib/tenantWrites';
 
 function refuse(error: CampSessionInputError): never {
@@ -33,7 +33,7 @@ export const add = mutation({
     const { camp } = await requireCampOrganizer(ctx, campId);
     const refusal = firstCampSessionError(checkCampSessionFields(values));
     if (refusal) refuse(refusal);
-    if ((camp.sessionCount ?? (await recountCampSessions(ctx, campId))) >= MAX_CAMP_SESSIONS) {
+    if (camp.sessionCount >= MAX_CAMP_SESSIONS) {
       refuse({
         field: 'name',
         code: 'sessionLimit',
@@ -80,7 +80,7 @@ export const listForCamp = query({
       places: session.places,
       registrationDeadline: session.registrationDeadline,
       registeredCount: session.registeredCount,
-      waitlistCount: session.waitlistCount ?? 0,
+      waitlistCount: session.waitlistCount,
     }));
   },
 });
@@ -112,13 +112,13 @@ export const remove = mutation({
         message: CAMP_SESSION_MESSAGES.hasRegistrations(session.registeredCount),
       });
     }
-    if ((session.waitlistCount ?? 0) > 0) {
+    if (session.waitlistCount > 0) {
       throw new ConvexError({
         code: 'hasWaitlist',
-        message: CAMP_SESSION_MESSAGES.hasWaitlist(session.waitlistCount ?? 0),
+        message: CAMP_SESSION_MESSAGES.hasWaitlist(session.waitlistCount),
       });
     }
-    if (program.status === 'published' && (await campSessionTotal(ctx, camp)) <= 1) {
+    if (program.status === 'published' && camp.sessionCount <= 1) {
       throw new ConvexError({
         code: 'lastSession',
         message: CAMP_SESSION_MESSAGES.lastSession,

@@ -12,7 +12,7 @@ import {
 } from './_generated/server';
 import { ADULT_CONFIRMATION_FIELD, createAuth } from './auth';
 import { authUserIdByEmail } from './lib/authUsers';
-import { CAMP_SESSIONS_LIMIT, campSessionTotal, findCampBySlugs } from './lib/campLookup';
+import { CAMP_SESSIONS_LIMIT, findCampBySlugs } from './lib/campLookup';
 import { SELF_PARTICIPANT } from './lib/individualRegistration';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
@@ -1022,7 +1022,7 @@ async function ensureCampPublished(ctx: MutationCtx, demo: DemoCamp): Promise<vo
   const organization = await organizationBySlug(ctx, demo.organizationSlug);
   if (!organization) return;
   const found = await findCampBySlugs(ctx, organization, demo.slug);
-  if (!found || (await campSessionTotal(ctx, found.camp)) === 0) return;
+  if (!found || found.camp.sessionCount === 0) return;
   await publishCamp(ctx, found.camp);
 }
 

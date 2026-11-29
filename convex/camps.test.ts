@@ -151,6 +151,7 @@ describe('camps.create', () => {
       organizationId: s.organizationA,
       status: 'draft',
       sport: 'beachVolleyball',
+      sessionCount: 0,
       minimumAge: 9,
       maximumAge: 14,
     });
@@ -474,6 +475,9 @@ describe('camps.listForOrganization', () => {
         await ctx.db.insert('camps', {
           programId,
           organizationId: s.organizationA,
+          status: 'published',
+          sport: 'soccer',
+          sessionCount: 0,
           minimumAge: 8,
           maximumAge: 12,
         });
@@ -743,23 +747,6 @@ describe('camps.listPublic', () => {
       ),
     );
   });
-
-  test('does not list a camp written before the status, sport, and last session end were kept, until it is brought up to date', async () => {
-    const s = await setup();
-    await insertDated(s, [{ slug: 'legacy' }]);
-    await s.t.run(async (ctx) => {
-      const [camp] = await ctx.db.query('camps').collect();
-      await ctx.db.patch('camps', camp._id, {
-        status: undefined,
-        sport: undefined,
-        lastSessionEndDate: undefined,
-      });
-    });
-    expect(campSlugs(await listPublic(s))).toEqual([]);
-    expect(
-      await s.t.query(api.camps.getPublicPage, { orgSlug: 'org-a', campSlug: 'legacy' }),
-    ).not.toBeNull();
-  });
 });
 
 describe('camps.listOpenForOrganization', () => {
@@ -981,24 +968,6 @@ describe('the camp’s status, sport, and last session end', () => {
       ...session('Week 2', '2027-07-12', '2027-07-16'),
     });
     expect(await fields(s, campId)).toEqual(['published', 'beachVolleyball', '2027-07-16']);
-  });
-
-  test('are set on a camp written before they were kept by the next session write or publish', async () => {
-    const s = await setup();
-    const { campId } = await s.adminA.mutation(api.camps.create, valid(s));
-    await s.adminA.mutation(api.campSessions.add, {
-      campId,
-      ...session('Week 1', '2027-07-05', '2027-07-09'),
-    });
-    await s.t.run((ctx) =>
-      ctx.db.patch('camps', campId, {
-        status: undefined,
-        sport: undefined,
-        lastSessionEndDate: undefined,
-      }),
-    );
-    await s.adminA.mutation(api.camps.publish, { campId });
-    expect(await fields(s, campId)).toEqual(['published', 'beachVolleyball', '2027-07-09']);
   });
 
   test('stay equal to the program’s status and sport through deleteCampSession', async () => {

@@ -129,7 +129,7 @@ export const listMineForCamp = query({
       .take(CAMP_SESSIONS_LIMIT);
     const held = [];
     for (const session of sessions) {
-      if ((session.waitlistCount ?? 0) === 0) continue;
+      if (session.waitlistCount === 0) continue;
       const waiting = await waitingEntriesOf(ctx, session._id);
       for (const entry of waiting) {
         if (entry.userId !== user._id) continue;

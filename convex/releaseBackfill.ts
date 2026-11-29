@@ -3,33 +3,20 @@ import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { internalAction, internalMutation, type MutationCtx } from './_generated/server';
 import { BACKFILL_TEAM_COUNT_SCAN_LIMIT, recountTeams, recountWaiting } from './lib/rosterWrites';
-import {
-  BACKFILL_SCAN_LIMIT,
-  backfillCampFields,
-  backfillTrainingFields,
-  recountPublishedSeasons,
-} from './lib/tenantWrites';
+import { BACKFILL_SCAN_LIMIT, recountPublishedSeasons } from './lib/tenantWrites';
 
 // Unguarded by environment, unlike `seed:demo`, because it runs on production.
 
-const phaseValidator = v.union(
-  v.literal('leagues'),
-  v.literal('seasons'),
-  v.literal('teams'),
-  v.literal('camps'),
-  v.literal('trainings'),
-);
+const phaseValidator = v.union(v.literal('leagues'), v.literal('seasons'), v.literal('teams'));
 type Phase = Infer<typeof phaseValidator>;
 
-const PHASES: readonly Phase[] = ['leagues', 'seasons', 'teams', 'camps', 'trainings'];
+const PHASES: readonly Phase[] = ['leagues', 'seasons', 'teams'];
 
-// A batch is one transaction, which may read 16,384 documents. A row's recount reads up to `BACKFILL_SCAN_LIMIT - 1` rows of each table it counts: a season two, a league one. A season also reads its league. A camp reads its sessions, at most 200; a training program its classes, at most 52.
+// A batch is one transaction, which may read 16,384 documents. A row's recount reads up to `BACKFILL_SCAN_LIMIT - 1` rows of each table it counts: a season two, a league one. A season also reads its league.
 export const BATCH_SIZE: Record<Phase, number> = {
   leagues: 10,
   seasons: 5,
   teams: 100,
-  camps: 20,
-  trainings: 50,
 };
 
 const backfilledValidator = v.object({
@@ -37,8 +24,6 @@ const backfilledValidator = v.object({
   teamCounts: v.number(),
   waitlistCounts: v.number(),
   pendingInviteCounts: v.number(),
-  campFields: v.number(),
-  trainingFields: v.number(),
 });
 type Backfilled = Infer<typeof backfilledValidator>;
 
@@ -48,8 +33,6 @@ function noneBackfilled(): Backfilled {
     teamCounts: 0,
     waitlistCounts: 0,
     pendingInviteCounts: 0,
-    campFields: 0,
-    trainingFields: 0,
   };
 }
 
@@ -137,22 +120,6 @@ async function backfillPhase(
         // A team stored before team invites existed has none.
         await ctx.db.patch('teams', team._id, { pendingInviteCount: 0 });
         backfilled.pendingInviteCounts++;
-      }
-      return { continueCursor, isDone };
-    }
-    case 'camps': {
-      const { page, continueCursor, isDone } = await ctx.db.query('camps').paginate(paginationOpts);
-      for (const camp of page) {
-        if (await backfillCampFields(ctx, camp)) backfilled.campFields++;
-      }
-      return { continueCursor, isDone };
-    }
-    case 'trainings': {
-      const { page, continueCursor, isDone } = await ctx.db
-        .query('trainings')
-        .paginate(paginationOpts);
-      for (const training of page) {
-        if (await backfillTrainingFields(ctx, training)) backfilled.trainingFields++;
       }
       return { continueCursor, isDone };
     }

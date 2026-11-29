@@ -534,6 +534,8 @@ describe('trainings.listForOrganization', () => {
         await ctx.db.insert('trainings', {
           programId,
           organizationId: s.organizationA,
+          status: 'published',
+          sport: 'soccer',
           coachName: 'Dana Ruiz',
         });
       }

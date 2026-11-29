@@ -13,13 +13,7 @@ import {
   firstCampError,
   type CampInputError,
 } from './lib/campInput';
-import {
-  campDetails,
-  campSessionTotal,
-  findCampBySlugs,
-  publicCampSessions,
-  recountCampSessions,
-} from './lib/campLookup';
+import { campDetails, findCampBySlugs, publicCampSessions } from './lib/campLookup';
 import {
   OPEN_CAMPS_READ_LIMIT,
   OPEN_CAMP_SESSIONS_LIMIT,
@@ -148,7 +142,7 @@ export const listForOrganization = query({
         minimumAge: camp.minimumAge,
         maximumAge: camp.maximumAge,
         status: program.status,
-        sessionCount: camp.sessionCount ?? (await recountCampSessions(ctx, camp._id)),
+        sessionCount: camp.sessionCount,
       });
     }
     return rows;
@@ -199,7 +193,7 @@ export const publish = mutation({
   handler: async (ctx, { campId }) => {
     const { camp, program } = await requireCampOrganizer(ctx, campId);
     if (program.status === 'published') return null;
-    if ((await campSessionTotal(ctx, camp)) === 0) {
+    if (camp.sessionCount === 0) {
       throw new ConvexError({
         code: 'noSessions',
         message: CAMP_PUBLISH_MESSAGES.noSessions,

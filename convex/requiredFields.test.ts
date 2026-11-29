@@ -6,6 +6,7 @@ import { api, internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import {
+  insertCampSession,
   insertDraftCamp,
   insertDraftLeague,
   insertDraftTournament,
@@ -44,6 +45,14 @@ const SEASON = {
   registrationDeadline: '2027-08-25',
 };
 
+const CAMP_SESSION = {
+  name: 'Week 1',
+  startDate: '2027-07-05',
+  endDate: '2027-07-09',
+  places: 20,
+  registrationDeadline: '2027-07-01',
+};
+
 const LEAGUE_FIELDS = [
   'gender',
   'playersPerSide',
@@ -58,6 +67,15 @@ const PROGRAM_FIELDS = [
   'searchText',
   'current',
 ] as const satisfies readonly (keyof Doc<'programs'>)[];
+const CAMP_FIELDS = [
+  'status',
+  'sport',
+  'sessionCount',
+] as const satisfies readonly (keyof Doc<'camps'>)[];
+const CAMP_SESSION_FIELDS = [
+  'waitlistCount',
+] as const satisfies readonly (keyof Doc<'campSessions'>)[];
+const TRAINING_FIELDS = ['status', 'sport'] as const satisfies readonly (keyof Doc<'trainings'>)[];
 const LOCATION_FIELDS = ['sortName'] as const satisfies readonly (keyof Doc<'locations'>)[];
 const ORGANIZATION_FIELDS = [
   'sortName',
@@ -79,6 +97,9 @@ async function everyRow(t: T) {
     locations: await ctx.db.query('locations').collect(),
     sportLocations: await ctx.db.query('sportLocations').collect(),
     programs: await ctx.db.query('programs').collect(),
+    camps: await ctx.db.query('camps').collect(),
+    campSessions: await ctx.db.query('campSessions').collect(),
+    trainings: await ctx.db.query('trainings').collect(),
   }));
 }
 
@@ -121,6 +142,30 @@ async function expectRequiredFields(t: T, rows: { leagues: number; seasons: numb
     for (const field of PROGRAM_FIELDS) {
       expect(program[field], `${program.slug}.${field}`).toBeDefined();
     }
+  }
+  for (const camp of found.camps) {
+    const program = found.programs.find((row) => row._id === camp.programId);
+    for (const field of CAMP_FIELDS) {
+      expect(camp[field], `${program?.slug}.${field}`).toBeDefined();
+    }
+    expect(camp.status, `${program?.slug}.status`).toBe(program?.status);
+    expect(camp.sport, `${program?.slug}.sport`).toBe(program?.sport);
+    expect(camp.sessionCount, `${program?.slug}.sessionCount`).toBe(
+      found.campSessions.filter((session) => session.campId === camp._id).length,
+    );
+  }
+  for (const session of found.campSessions) {
+    for (const field of CAMP_SESSION_FIELDS) {
+      expect(session[field], `${session.name}.${field}`).toBeDefined();
+    }
+  }
+  for (const training of found.trainings) {
+    const program = found.programs.find((row) => row._id === training.programId);
+    for (const field of TRAINING_FIELDS) {
+      expect(training[field], `${program?.slug}.${field}`).toBeDefined();
+    }
+    expect(training.status, `${program?.slug}.status`).toBe(program?.status);
+    expect(training.sport, `${program?.slug}.sport`).toBe(program?.sport);
   }
   for (const location of found.locations) {
     for (const field of LOCATION_FIELDS) {
@@ -293,6 +338,120 @@ describe('the schema', () => {
     });
   });
 
+  describe('a camp, camp session, and training program', () => {
+    async function campProgram(t: T, organizationId: Doc<'organizations'>['_id']) {
+      return t.run((ctx) =>
+        ctx.db.insert('programs', {
+          organizationId,
+          type: 'camp',
+          name: 'Camp',
+          sortName: 'camp',
+          slug: 'camp',
+          sport: 'beachVolleyball',
+          status: 'draft',
+          locationIds: [],
+          searchText: 'camp',
+          current: false,
+          ...COED_4S,
+        }),
+      );
+    }
+
+    async function campRow(t: T, organizationId: Doc<'organizations'>['_id']) {
+      return {
+        programId: await campProgram(t, organizationId),
+        organizationId,
+        minimumAge: 9,
+        maximumAge: 14,
+        status: 'draft' as const,
+        sport: 'beachVolleyball' as const,
+        sessionCount: 0,
+      };
+    }
+
+    async function trainingRow(t: T, organizationId: Doc<'organizations'>['_id']) {
+      const programId = await t.run((ctx) =>
+        ctx.db.insert('programs', {
+          organizationId,
+          type: 'training',
+          name: 'Clinic',
+          sortName: 'clinic',
+          slug: 'clinic',
+          sport: 'beachVolleyball',
+          status: 'draft',
+          locationIds: [],
+          searchText: 'clinic',
+          current: false,
+          ...COED_4S,
+        }),
+      );
+      return {
+        programId,
+        organizationId,
+        coachName: 'Dana Ruiz',
+        status: 'draft' as const,
+        sport: 'beachVolleyball' as const,
+      };
+    }
+
+    test.each(CAMP_FIELDS)('refuses a camp with no %s', async (field) => {
+      const t = setup();
+      const { organizationId } = await withOrganization(t);
+      const row: Record<string, unknown> = await campRow(t, organizationId);
+      delete row[field];
+      await expect(t.run((ctx) => ctx.db.insert('camps', row as Doc<'camps'>))).rejects.toThrow();
+    });
+
+    test.each(CAMP_SESSION_FIELDS)('refuses a camp session with no %s', async (field) => {
+      const t = setup();
+      const { organizationId } = await withOrganization(t);
+      const camp = await campRow(t, organizationId);
+      const campId = await t.run((ctx) => ctx.db.insert('camps', camp));
+      const row: Record<string, unknown> = {
+        campId,
+        organizationId,
+        name: 'Week 1',
+        startDate: '2027-07-05',
+        endDate: '2027-07-09',
+        places: 20,
+        registrationDeadline: '2027-07-01',
+        registeredCount: 0,
+        waitlistCount: 0,
+      };
+      delete row[field];
+      await expect(
+        t.run((ctx) => ctx.db.insert('campSessions', row as Doc<'campSessions'>)),
+      ).rejects.toThrow();
+    });
+
+    test.each(TRAINING_FIELDS)('refuses a training program with no %s', async (field) => {
+      const t = setup();
+      const { organizationId } = await withOrganization(t);
+      const row: Record<string, unknown> = await trainingRow(t, organizationId);
+      delete row[field];
+      await expect(
+        t.run((ctx) => ctx.db.insert('trainings', row as Doc<'trainings'>)),
+      ).rejects.toThrow();
+    });
+
+    test('accepts a camp with no lastSessionEndDate and a training program with no lastClassDate or pattern', async () => {
+      const t = setup();
+      const { organizationId } = await withOrganization(t);
+      const camp = await campRow(t, organizationId);
+      const training = await trainingRow(t, organizationId);
+      expect(camp).not.toHaveProperty('lastSessionEndDate');
+      expect(training).not.toHaveProperty('lastClassDate');
+      expect(training).not.toHaveProperty('pattern');
+      await t.run(async (ctx) => {
+        await ctx.db.insert('camps', camp);
+        await ctx.db.insert('trainings', training);
+      });
+      const found = await everyRow(t);
+      expect(found.camps).toHaveLength(1);
+      expect(found.trainings).toHaveLength(1);
+    });
+  });
+
   test.each(LOCATION_FIELDS)('refuses a location with no %s', async (field) => {
     const t = setup();
     const { organizationId } = await withOrganization(t);
@@ -402,6 +561,57 @@ describe('every writer sets the required fields', () => {
       'training',
     ]);
     await expectRequiredFields(t, { leagues: 0, seasons: 0 });
+    const { camps, trainings } = await everyRow(t);
+    expect(camps.map((camp) => camp.sessionCount)).toEqual([0]);
+    expect(trainings).toHaveLength(1);
+  });
+
+  test('insertCampSession', async () => {
+    const t = setup();
+    const { organizationId, locationId } = await withOrganization(t);
+    await t.run(async (ctx) => {
+      const campId = await insertDraftCamp(ctx, organizationId, {
+        name: 'Junior Camp',
+        slug: 'junior-camp',
+        sport: 'beachVolleyball',
+        locationIds: [locationId],
+        minimumAge: 9,
+        maximumAge: 14,
+      });
+      await insertCampSession(ctx, (await ctx.db.get('camps', campId))!, CAMP_SESSION);
+    });
+    const { campSessions } = await everyRow(t);
+    expect(campSessions.map((session) => session.waitlistCount)).toEqual([0]);
+    await expectRequiredFields(t, { leagues: 0, seasons: 0 });
+  });
+
+  test('camps.create, campSessions.add, and trainings.create', async () => {
+    const t = setup();
+    const { organizationId, locationId } = await withOrganization(t);
+    const admin = t.withIdentity(ADMIN);
+    const { campId } = await admin.mutation(api.camps.create, {
+      organizationId,
+      name: 'Junior Camp',
+      slug: 'junior-camp',
+      sport: 'beachVolleyball',
+      locationIds: [locationId],
+      minimumAge: 9,
+      maximumAge: 14,
+    });
+    await admin.mutation(api.campSessions.add, { campId, ...CAMP_SESSION });
+    await admin.mutation(api.trainings.create, {
+      organizationId,
+      name: 'Serve Clinic',
+      slug: 'serve-clinic',
+      sport: 'beachVolleyball',
+      locationIds: [locationId],
+      coachName: 'Dana Ruiz',
+    });
+    const found = await everyRow(t);
+    expect([found.camps.length, found.campSessions.length, found.trainings.length]).toEqual([
+      1, 1, 1,
+    ]);
+    await expectRequiredFields(t, { leagues: 0, seasons: 0 });
   });
 
   test('leagues.create and seasons.create', async () => {
@@ -450,11 +660,50 @@ describe('every writer sets the required fields', () => {
     await expectRequiredFields(t, { leagues: 3, seasons: 2 });
   });
 
+  test('testing:seedCamp, testing:seedCampSession, and testing:seedTraining', async () => {
+    const t = setup();
+    await t.mutation(internal.testing.seedTenant, {
+      organization: { name: 'E2E Org', slug: 'e2e-org' },
+      locations: [{ name: 'Field', address: '1 Test Road' }],
+      leagues: [],
+    });
+    await t.mutation(internal.testing.seedCamp, {
+      organizationSlug: 'e2e-org',
+      name: 'Junior Camp',
+      slug: 'junior-camp',
+      sport: 'beachVolleyball',
+      locationNames: ['Field'],
+      minimumAge: 9,
+      maximumAge: 14,
+    });
+    await t.mutation(internal.testing.seedCampSession, {
+      organizationSlug: 'e2e-org',
+      campSlug: 'junior-camp',
+      ...CAMP_SESSION,
+    });
+    await t.mutation(internal.testing.seedTraining, {
+      organizationSlug: 'e2e-org',
+      name: 'Serve Clinic',
+      slug: 'serve-clinic',
+      sport: 'beachVolleyball',
+      locationNames: ['Field'],
+      coachName: 'Dana Ruiz',
+    });
+    const found = await everyRow(t);
+    expect([found.camps.length, found.campSessions.length, found.trainings.length]).toEqual([
+      1, 1, 1,
+    ]);
+    await expectRequiredFields(t, { leagues: 0, seasons: 0 });
+  });
+
   test('seed:demo on an empty deployment', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const found = await everyRow(t);
     expect(found.leagues.length).toBeGreaterThan(0);
+    expect(found.camps.length).toBeGreaterThan(0);
+    expect(found.campSessions.length).toBeGreaterThan(0);
+    expect(found.trainings.length).toBeGreaterThan(0);
     await expectRequiredFields(t, {
       leagues: found.leagues.length,
       seasons: found.seasons.length,

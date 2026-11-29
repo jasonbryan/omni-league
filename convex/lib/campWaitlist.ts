@@ -19,9 +19,9 @@ export const CAMP_WAITLIST_MESSAGES = {
 export function campSessionPlacesLeft(session: {
   places: number;
   registeredCount: number;
-  waitlistCount?: number;
+  waitlistCount: number;
 }): number {
-  if ((session.waitlistCount ?? 0) > 0) return 0;
+  if (session.waitlistCount > 0) return 0;
   return Math.max(0, session.places - session.registeredCount);
 }
 
