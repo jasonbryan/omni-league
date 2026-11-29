@@ -188,7 +188,7 @@ export const programs = query({
     const filters = filtersInScope(args, sport);
     const passesDivision = (program: Doc<'programs'>) => narrowedByDivision(program, filters);
     const passesType = (program: Doc<'programs'>) => type === undefined || program.type === type;
-    const kept = scanned.filter((program) => matchesEveryWord(program.searchText ?? '', q));
+    const kept = scanned.filter((program) => matchesEveryWord(program.searchText, q));
     const ofType = kept.filter(passesType);
     const matched = ofType.filter(passesDivision);
     const typeCounts = typeCountsOf(kept.filter(passesDivision), types);
@@ -201,7 +201,7 @@ export const programs = query({
       scanned
         .filter(passesType)
         .filter(passesDivision)
-        .map((program) => program.searchText ?? ''),
+        .map((program) => program.searchText),
       q,
     );
     return suggestions.length === 0

@@ -7,7 +7,6 @@ import {
   BACKFILL_SCAN_LIMIT,
   backfillCampFields,
   backfillTrainingFields,
-  backfillProgramEndFields,
   recountPublishedSeasons,
 } from './lib/tenantWrites';
 
@@ -19,21 +18,18 @@ const phaseValidator = v.union(
   v.literal('teams'),
   v.literal('camps'),
   v.literal('trainings'),
-  v.literal('programs'),
 );
 type Phase = Infer<typeof phaseValidator>;
 
-// Programs run last, because they read the camps' and training programs' last dates.
-const PHASES: readonly Phase[] = ['leagues', 'seasons', 'teams', 'camps', 'trainings', 'programs'];
+const PHASES: readonly Phase[] = ['leagues', 'seasons', 'teams', 'camps', 'trainings'];
 
-// A batch is one transaction, which may read 16,384 documents. A row's recount reads up to `BACKFILL_SCAN_LIMIT - 1` rows of each table it counts: a season two, a league one. A season also reads its league. A camp reads its sessions, at most 200; a training program its classes, at most 52. A program reads its type row.
+// A batch is one transaction, which may read 16,384 documents. A row's recount reads up to `BACKFILL_SCAN_LIMIT - 1` rows of each table it counts: a season two, a league one. A season also reads its league. A camp reads its sessions, at most 200; a training program its classes, at most 52.
 export const BATCH_SIZE: Record<Phase, number> = {
   leagues: 10,
   seasons: 5,
   teams: 100,
   camps: 20,
   trainings: 50,
-  programs: 100,
 };
 
 const backfilledValidator = v.object({
@@ -43,7 +39,6 @@ const backfilledValidator = v.object({
   pendingInviteCounts: v.number(),
   campFields: v.number(),
   trainingFields: v.number(),
-  programFields: v.number(),
 });
 type Backfilled = Infer<typeof backfilledValidator>;
 
@@ -55,7 +50,6 @@ function noneBackfilled(): Backfilled {
     pendingInviteCounts: 0,
     campFields: 0,
     trainingFields: 0,
-    programFields: 0,
   };
 }
 
@@ -159,15 +153,6 @@ async function backfillPhase(
         .paginate(paginationOpts);
       for (const training of page) {
         if (await backfillTrainingFields(ctx, training)) backfilled.trainingFields++;
-      }
-      return { continueCursor, isDone };
-    }
-    case 'programs': {
-      const { page, continueCursor, isDone } = await ctx.db
-        .query('programs')
-        .paginate(paginationOpts);
-      for (const program of page) {
-        if (await backfillProgramEndFields(ctx, program)) backfilled.programFields++;
       }
       return { continueCursor, isDone };
     }
