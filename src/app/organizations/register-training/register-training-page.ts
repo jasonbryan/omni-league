@@ -47,6 +47,9 @@ import { ShownUntilValid } from '../../core/forms/shown-errors';
 import { injectNow } from '../../core/now';
 import { PageTitle } from '../../core/page-title';
 import { NotFoundView } from '../../not-found/not-found-view';
+import { injectRegistrationNotSavedBody } from '../../offline/not-saved-body';
+import { NotSavedView } from '../../offline/not-saved-view';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { Shell } from '../../shell';
 import { MinorNameErrorText } from '../../teams/minor-name-error-text';
@@ -208,6 +211,7 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
     MinorNameErrorText,
     NgIcon,
     NotFoundView,
+    NotSavedView,
     RegisterTrainingCard,
     RegisterSkeleton,
     RouterLink,
@@ -228,223 +232,230 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell>
-      @switch (state()) {
-        @case ('not-found') {
-          <app-not-found-view />
-        }
-        @case ('error') {
-          <app-server-error-view [retryHref]="path()" />
-        }
-        @case ('loading') {
-          <app-register-skeleton subject="training program" />
-        }
-        @default {
-          @if (training(); as training) {
-            <app-register-training-card
-              [training]="training"
-              [trainingHref]="trainingHref()"
-              [classAsked]="classAsked()"
-              [joining]="joining()"
-            >
-              @if (notice(); as notice) {
-                <div class="px-4 pt-5 pb-6 md:px-8 md:pb-8">
-                  <div
-                    #cardAlert
-                    hlmAlert
-                    [attr.role]="refused() ? 'alert' : 'status'"
-                    tabindex="-1"
-                    class="outline-offset-2 focus:outline-2 focus:outline-ring"
-                  >
-                    <ng-icon [name]="notice.icon" aria-hidden="true" />
-                    <div hlmAlertTitle>
-                      <span class="wrap-anywhere">{{ notice.title }}</span>
-                    </div>
-                    <div hlmAlertDescription>
-                      <span class="wrap-anywhere">{{ notice.description }}</span>
-                    </div>
-                  </div>
-                  @if (notice.action; as action) {
-                    <button
-                      type="button"
-                      data-slot="refusal-action"
-                      [class]="primaryButton + ' mt-4 w-full'"
-                      (click)="showForm(action.join)"
+      @if (offlineWithoutAnswer()) {
+        <app-not-saved-view [body]="notSavedBody()" [retryHref]="path()" />
+      } @else {
+        @switch (state()) {
+          @case ('not-found') {
+            <app-not-found-view />
+          }
+          @case ('error') {
+            <app-server-error-view [retryHref]="path()" />
+          }
+          @case ('loading') {
+            <app-register-skeleton subject="training program" />
+          }
+          @default {
+            @if (training(); as training) {
+              <app-register-training-card
+                [training]="training"
+                [trainingHref]="trainingHref()"
+                [classAsked]="classAsked()"
+                [joining]="joining()"
+              >
+                @if (notice(); as notice) {
+                  <div class="px-4 pt-5 pb-6 md:px-8 md:pb-8">
+                    <div
+                      #cardAlert
+                      hlmAlert
+                      [attr.role]="refused() ? 'alert' : 'status'"
+                      tabindex="-1"
+                      class="outline-offset-2 focus:outline-2 focus:outline-ring"
                     >
-                      {{ action.label }}
-                    </button>
-                  }
-                  <a
-                    [routerLink]="trainingHref()"
-                    data-slot="button"
-                    [class]="outlineButton + ' mt-4 w-full'"
-                    ><ng-icon
-                      name="lucideArrowLeft"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />Back to the training page</a
-                  >
-                </div>
-              } @else {
-                <form
-                  appStickyFooterFocus
-                  novalidate
-                  aria-labelledby="register-heading"
-                  class="px-4 pt-5 pb-4 md:px-8 md:pb-8"
-                  (submit)="submit($event)"
-                >
-                  @if (joining()) {
-                    <div hlmAlert role="note" class="mb-5">
-                      <ng-icon name="lucideUsers" aria-hidden="true" />
+                      <ng-icon [name]="notice.icon" aria-hidden="true" />
                       <div hlmAlertTitle>
-                        {{
-                          messages.waitlistNoteTitle(training.seriesWaitlist === true, classAsked())
-                        }}
+                        <span class="wrap-anywhere">{{ notice.title }}</span>
                       </div>
                       <div hlmAlertDescription>
-                        {{ messages.waitlistNoteDescription(classAsked()) }}
+                        <span class="wrap-anywhere">{{ notice.description }}</span>
                       </div>
                     </div>
-                  }
-                  @if (formAlert(); as alert) {
-                    @if (alert === 'offline') {
-                      <app-admin-offline-alert
-                        #formAlertBox
-                        [description]="messages.offlineDescription"
-                        class="mb-5"
-                      />
-                    } @else {
-                      <app-admin-alert
-                        #formAlertBox
-                        kind="error"
-                        [title]="joining() ? messages.joinFailedTitle : messages.failedTitle"
-                        [description]="
-                          joining() ? messages.joinFailedDescription : messages.failedDescription
-                        "
-                        class="mb-5"
-                      />
+                    @if (notice.action; as action) {
+                      <button
+                        type="button"
+                        data-slot="refusal-action"
+                        [class]="primaryButton + ' mt-4 w-full'"
+                        (click)="showForm(action.join)"
+                      >
+                        {{ action.label }}
+                      </button>
                     }
-                  }
-                  <div hlmFieldGroup [class]="clearanceClass">
-                    <fieldset hlmFieldSet id="participant">
-                      <legend hlmFieldLegend id="participant-legend" variant="label">
-                        Who's attending
-                      </legend>
-                      <hlm-radio-group
-                        name="participant"
-                        aria-labelledby="participant-legend"
-                        [value]="attending()"
-                        (valueChange)="choose($event)"
-                      >
-                        @for (option of options(); track option) {
-                          <div hlmField orientation="horizontal">
-                            <hlm-radio [inputId]="'participant-' + option" [value]="option">
-                              <hlm-radio-indicator />
-                            </hlm-radio>
-                            <div hlmFieldContent>
-                              <label hlmFieldLabel [for]="'participant-' + option">{{
-                                attendingLabels[option]
-                              }}</label>
-                            </div>
-                          </div>
-                        }
-                      </hlm-radio-group>
-                    </fieldset>
-                    @if (attending() === 'minor') {
-                      <div
-                        hlmField
-                        [attr.data-matches-spartan-invalid]="child.error() ? 'true' : null"
-                        [attr.data-invalid]="child.error() ? 'true' : null"
-                      >
-                        <label hlmFieldLabel for="minor-name">Child's name</label>
-                        <input
-                          hlmInput
-                          #nameInput
-                          id="minor-name"
-                          type="text"
-                          autocomplete="off"
-                          [formField]="child.fields.name"
-                          (blur)="child.left()"
-                          [attr.aria-describedby]="
-                            child.error()
-                              ? 'minor-name-description minor-name-error'
-                              : 'minor-name-description'
-                          "
-                          [attr.aria-invalid]="child.error() ? 'true' : null"
-                          [attr.data-invalid]="child.error() ? 'true' : null"
-                          [attr.data-matches-spartan-invalid]="child.error() ? 'true' : null"
-                        />
-                        <p hlmFieldDescription id="minor-name-description">
-                          {{ messages.childNameDescription }}
-                        </p>
-                        @if (child.error(); as nameError) {
-                          <div hlmFieldError id="minor-name-error">
-                            <ng-icon
-                              name="lucideCircleAlert"
-                              class="mt-0.5 shrink-0 text-base"
-                              aria-hidden="true"
-                            />
-                            <span class="min-w-0 wrap-anywhere"
-                              ><app-minor-name-error-text [error]="nameError"
-                            /></span>
-                          </div>
-                        }
+                    <a
+                      [routerLink]="trainingHref()"
+                      data-slot="button"
+                      [class]="outlineButton + ' mt-4 w-full'"
+                      ><ng-icon
+                        name="lucideArrowLeft"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />Back to the training page</a
+                    >
+                  </div>
+                } @else {
+                  <form
+                    appStickyFooterFocus
+                    novalidate
+                    aria-labelledby="register-heading"
+                    class="px-4 pt-5 pb-4 md:px-8 md:pb-8"
+                    (submit)="submit($event)"
+                  >
+                    @if (joining()) {
+                      <div hlmAlert role="note" class="mb-5">
+                        <ng-icon name="lucideUsers" aria-hidden="true" />
+                        <div hlmAlertTitle>
+                          {{
+                            messages.waitlistNoteTitle(
+                              training.seriesWaitlist === true,
+                              classAsked()
+                            )
+                          }}
+                        </div>
+                        <div hlmAlertDescription>
+                          {{ messages.waitlistNoteDescription(classAsked()) }}
+                        </div>
                       </div>
                     }
-                    @if (hasAgeRange()) {
-                      <div
-                        hlmField
-                        orientation="horizontal"
-                        [attr.data-matches-spartan-invalid]="error() ? 'true' : null"
-                        [attr.data-invalid]="error() ? 'true' : null"
-                      >
-                        <app-checkbox
-                          controlId="age-confirmed"
-                          [formField]="fields.ageConfirmed"
-                          (touch)="shown.left()"
-                          [describedBy]="error() ? 'age-confirmed-error' : null"
-                          [showInvalid]="!!error()"
+                    @if (formAlert(); as alert) {
+                      @if (alert === 'offline') {
+                        <app-admin-offline-alert
+                          #formAlertBox
+                          [description]="messages.offlineDescription"
+                          class="mb-5"
                         />
-                        <div hlmFieldContent class="min-w-0">
-                          <label hlmFieldLabel for="age-confirmed" class="wrap-anywhere">{{
-                            ageLabel()
-                          }}</label>
-                          @if (error(); as error) {
-                            <div hlmFieldError id="age-confirmed-error">
+                      } @else {
+                        <app-admin-alert
+                          #formAlertBox
+                          kind="error"
+                          [title]="joining() ? messages.joinFailedTitle : messages.failedTitle"
+                          [description]="
+                            joining() ? messages.joinFailedDescription : messages.failedDescription
+                          "
+                          class="mb-5"
+                        />
+                      }
+                    }
+                    <div hlmFieldGroup [class]="clearanceClass">
+                      <fieldset hlmFieldSet id="participant">
+                        <legend hlmFieldLegend id="participant-legend" variant="label">
+                          Who's attending
+                        </legend>
+                        <hlm-radio-group
+                          name="participant"
+                          aria-labelledby="participant-legend"
+                          [value]="attending()"
+                          (valueChange)="choose($event)"
+                        >
+                          @for (option of options(); track option) {
+                            <div hlmField orientation="horizontal">
+                              <hlm-radio [inputId]="'participant-' + option" [value]="option">
+                                <hlm-radio-indicator />
+                              </hlm-radio>
+                              <div hlmFieldContent>
+                                <label hlmFieldLabel [for]="'participant-' + option">{{
+                                  attendingLabels[option]
+                                }}</label>
+                              </div>
+                            </div>
+                          }
+                        </hlm-radio-group>
+                      </fieldset>
+                      @if (attending() === 'minor') {
+                        <div
+                          hlmField
+                          [attr.data-matches-spartan-invalid]="child.error() ? 'true' : null"
+                          [attr.data-invalid]="child.error() ? 'true' : null"
+                        >
+                          <label hlmFieldLabel for="minor-name">Child's name</label>
+                          <input
+                            hlmInput
+                            #nameInput
+                            id="minor-name"
+                            type="text"
+                            autocomplete="off"
+                            [formField]="child.fields.name"
+                            (blur)="child.left()"
+                            [attr.aria-describedby]="
+                              child.error()
+                                ? 'minor-name-description minor-name-error'
+                                : 'minor-name-description'
+                            "
+                            [attr.aria-invalid]="child.error() ? 'true' : null"
+                            [attr.data-invalid]="child.error() ? 'true' : null"
+                            [attr.data-matches-spartan-invalid]="child.error() ? 'true' : null"
+                          />
+                          <p hlmFieldDescription id="minor-name-description">
+                            {{ messages.childNameDescription }}
+                          </p>
+                          @if (child.error(); as nameError) {
+                            <div hlmFieldError id="minor-name-error">
                               <ng-icon
                                 name="lucideCircleAlert"
                                 class="mt-0.5 shrink-0 text-base"
                                 aria-hidden="true"
                               />
-                              <span class="min-w-0 wrap-anywhere">{{ error }}</span>
+                              <span class="min-w-0 wrap-anywhere"
+                                ><app-minor-name-error-text [error]="nameError"
+                              /></span>
                             </div>
                           }
                         </div>
-                      </div>
-                    }
-                  </div>
-                  <div appStickyFooter>
-                    <button
-                      type="submit"
-                      data-slot="button"
-                      [class]="primaryButton + ' w-full'"
-                      [class.opacity-50]="!online() && !submitting()"
-                      [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
-                    >
-                      @if (submitting()) {
-                        <hlm-spinner data-icon="inline-start" />{{
-                          joining() ? 'Joining…' : 'Registering…'
-                        }}
-                      } @else {
-                        {{ joining() ? messages.joinWaitlist : 'Register' }}
                       }
-                    </button>
-                  </div>
-                  <p role="status" class="sr-only">
-                    {{ submitting() ? pendingStatus(training.name) : '' }}
-                  </p>
-                </form>
-              }
-            </app-register-training-card>
+                      @if (hasAgeRange()) {
+                        <div
+                          hlmField
+                          orientation="horizontal"
+                          [attr.data-matches-spartan-invalid]="error() ? 'true' : null"
+                          [attr.data-invalid]="error() ? 'true' : null"
+                        >
+                          <app-checkbox
+                            controlId="age-confirmed"
+                            [formField]="fields.ageConfirmed"
+                            (touch)="shown.left()"
+                            [describedBy]="error() ? 'age-confirmed-error' : null"
+                            [showInvalid]="!!error()"
+                          />
+                          <div hlmFieldContent class="min-w-0">
+                            <label hlmFieldLabel for="age-confirmed" class="wrap-anywhere">{{
+                              ageLabel()
+                            }}</label>
+                            @if (error(); as error) {
+                              <div hlmFieldError id="age-confirmed-error">
+                                <ng-icon
+                                  name="lucideCircleAlert"
+                                  class="mt-0.5 shrink-0 text-base"
+                                  aria-hidden="true"
+                                />
+                                <span class="min-w-0 wrap-anywhere">{{ error }}</span>
+                              </div>
+                            }
+                          </div>
+                        </div>
+                      }
+                    </div>
+                    <div appStickyFooter>
+                      <button
+                        type="submit"
+                        data-slot="button"
+                        [class]="primaryButton + ' w-full'"
+                        [class.opacity-50]="!online() && !submitting()"
+                        [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
+                      >
+                        @if (submitting()) {
+                          <hlm-spinner data-icon="inline-start" />{{
+                            joining() ? 'Joining…' : 'Registering…'
+                          }}
+                        } @else {
+                          {{ joining() ? messages.joinWaitlist : 'Register' }}
+                        }
+                      </button>
+                    </div>
+                    <p role="status" class="sr-only">
+                      {{ submitting() ? pendingStatus(training.name) : '' }}
+                    </p>
+                  </form>
+                }
+              </app-register-training-card>
+            }
           }
         }
       }
@@ -499,6 +510,9 @@ export class RegisterTrainingPage {
     const { orgSlug, trainingSlug, classId } = this.route();
     return { orgSlug, trainingSlug, ...(classId !== undefined && { classId }) };
   });
+
+  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.registration]);
+  protected readonly notSavedBody = injectRegistrationNotSavedBody();
 
   protected readonly training = computed(() => this.registration.value() ?? null);
   protected readonly hasAgeRange = computed(() => {
