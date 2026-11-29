@@ -6,6 +6,7 @@ import { map } from 'rxjs';
 import { isForbidden } from '../../../../convex/lib/forbidden';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 
 export type ManagedTournament = NonNullable<
   FunctionReturnType<typeof api.tournaments.getForManagement>
@@ -70,6 +71,9 @@ export class TournamentContext {
   private readonly result = injectQuery(api.tournaments.getForManagement, () =>
     this.auth.convexAuthenticated() ? this.params() : skipToken,
   );
+
+  /** Only the tournament: the waitlist and the panels are sections, and a page whose heading is known stays. */
+  readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.result]);
 
   private readonly frameState = computed<TournamentState>(() => {
     const error = this.result.error();

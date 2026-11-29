@@ -2,15 +2,19 @@ import type { Browser, Locator, Page, ViewportSize } from '@playwright/test';
 import { axeScan, checkReflow, describeViolations, expectAccessible, tabKey } from './support/a11y';
 import { seedBestOfThree, seedBracket, seedResult, type SeededResult } from './support/bracket';
 import { answerWithClientShell } from './support/client-shell';
+import { convexRun } from './support/convex';
 import { seedDoubleTournament, type DoubleProgress } from './support/double-bracket';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { gotoHydrated, hydrated } from './support/hydrated';
+import { walkOfflineManagementPage } from './support/offline-management-page';
 import { RAW_HTTP } from './support/raw-http';
 import { fetchRawHtml } from './support/raw-html';
 import { screenshot } from './support/screenshot';
+import { signUp } from './support/session';
 import { dateFromToday, seedTenant, type Tenant } from './support/tenant';
 import { seedTournament } from './support/tournament';
+import { newUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
@@ -792,5 +796,76 @@ test.describe('public tournament page: double elimination, layout', () => {
     expect(
       await page.evaluate(() => (window as Window & { e2eShift?: number }).e2eShift),
     ).toBeLessThan(GOOD_SHIFT);
+  });
+});
+
+test.describe('Tournament: the management page offline', () => {
+  async function openAs(page: Page, role: 'orgAdmin' | 'leagueOrganizer') {
+    const user = newUser(role === 'orgAdmin' ? 'Admin' : 'Organizer');
+    await signUp(page, user);
+    const tenant = await seedTenant({
+      name: 'E2E Tournament Offline',
+      locations: [{ name: 'North Beach Sand Courts', address: ADDRESS }],
+    });
+    const publicPath = await seedTournament(tenant, {
+      name: 'Gulf Coast Beach Open',
+      slug: 'gulf-coast-beach-open',
+      locations: ['North Beach Sand Courts'],
+      startDate: dateFromToday(30),
+      endDate: dateFromToday(31),
+      registrationDeadline: OPEN_DEADLINE,
+      status: 'draft',
+    });
+    if (role === 'orgAdmin') {
+      await convexRun('testing:addMembership', {
+        organizationSlug: tenant.slug,
+        email: user.email,
+        role,
+      });
+    } else {
+      await convexRun('testing:addLeagueOrganizer', {
+        organizationSlug: tenant.slug,
+        email: user.email,
+        leagueSlugs: [],
+        tournamentSlugs: ['gulf-coast-beach-open'],
+      });
+    }
+    return { tenant, path: `/app${publicPath}` };
+  }
+
+  test('an org admin sees the loading view while online, the not-saved view with the Home sidebar once offline, then the tournament when the socket returns', async ({
+    page,
+    consoleGuard,
+    isMobile,
+  }, testInfo) => {
+    const { tenant, path } = await openAs(page, 'orgAdmin');
+    await walkOfflineManagementPage(
+      { page, consoleGuard, testInfo, isMobile },
+      {
+        path,
+        loadingStatus: 'Loading the tournament.',
+        loadedHeading: 'Gulf Coast Beach Open',
+        ownNavigation: `${tenant.name} admin`,
+        key: 'tournament-admin',
+      },
+    );
+  });
+
+  test('a league organizer assigned to the tournament sees the same view and Home sidebar, then their own sidebar', async ({
+    page,
+    consoleGuard,
+    isMobile,
+  }, testInfo) => {
+    const { tenant, path } = await openAs(page, 'leagueOrganizer');
+    await walkOfflineManagementPage(
+      { page, consoleGuard, testInfo, isMobile },
+      {
+        path,
+        loadingStatus: 'Loading the tournament.',
+        loadedHeading: 'Gulf Coast Beach Open',
+        ownNavigation: `${tenant.name} tournaments`,
+        key: 'tournament-organizer',
+      },
+    );
   });
 });

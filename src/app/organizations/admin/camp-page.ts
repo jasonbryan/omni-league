@@ -1,14 +1,16 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { NotSavedView } from '../../offline/not-saved-view';
 import { LeagueSidebar } from '../league/league-sidebar';
 import { Shell, ShellSidebar } from '../../shell';
 import { AdminSidebar } from './admin-sidebar';
 import { CampAddSessionLanding } from './camp-add-session-landing';
 import { CampContext } from './camp-context';
 import { CampManagement } from './camp-management';
+import { campPath } from './camp-path';
 
 @Component({
   selector: 'app-camp-page',
-  imports: [AdminSidebar, LeagueSidebar, Shell, ShellSidebar, CampManagement],
+  imports: [AdminSidebar, LeagueSidebar, NotSavedView, Shell, ShellSidebar, CampManagement],
   providers: [CampContext, CampAddSessionLanding],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -28,10 +30,23 @@ import { CampManagement } from './camp-management';
           }
         </ng-template>
       }
-      <app-camp-management />
+      @if (context.offlineWithoutAnswer()) {
+        <app-not-saved-view body="signedIn" [retryHref]="path()" />
+      } @else {
+        <app-camp-management />
+      }
     </app-shell>
   `,
 })
 export class CampPage {
   protected readonly context = inject(CampContext);
+
+  protected readonly path = computed(() =>
+    campPath(this.context.orgSlug(), this.context.campSlug()),
+  );
+
+  constructor() {
+    // Providers are created on first use; the landing must listen from the arrival, not from when the management view renders.
+    inject(CampAddSessionLanding);
+  }
 }

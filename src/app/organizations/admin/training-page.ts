@@ -1,14 +1,16 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { NotSavedView } from '../../offline/not-saved-view';
 import { LeagueSidebar } from '../league/league-sidebar';
 import { Shell, ShellSidebar } from '../../shell';
 import { AdminSidebar } from './admin-sidebar';
 import { TrainingScheduleLanding } from './training-schedule-landing';
 import { TrainingContext } from './training-context';
 import { TrainingManagement } from './training-management';
+import { trainingPath } from './training-path';
 
 @Component({
   selector: 'app-training-page',
-  imports: [AdminSidebar, LeagueSidebar, Shell, ShellSidebar, TrainingManagement],
+  imports: [AdminSidebar, LeagueSidebar, NotSavedView, Shell, ShellSidebar, TrainingManagement],
   providers: [TrainingContext, TrainingScheduleLanding],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -32,10 +34,23 @@ import { TrainingManagement } from './training-management';
           }
         </ng-template>
       }
-      <app-training-management />
+      @if (context.offlineWithoutAnswer()) {
+        <app-not-saved-view body="signedIn" [retryHref]="path()" />
+      } @else {
+        <app-training-management />
+      }
     </app-shell>
   `,
 })
 export class TrainingPage {
   protected readonly context = inject(TrainingContext);
+
+  protected readonly path = computed(() =>
+    trainingPath(this.context.orgSlug(), this.context.trainingSlug()),
+  );
+
+  constructor() {
+    // Providers are created on first use; the landing must listen from the arrival, not from when the management view renders.
+    inject(TrainingScheduleLanding);
+  }
 }

@@ -7,6 +7,7 @@ import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { holdQueries } from './support/hold-queries';
 import { gotoHydrated, hydrated } from './support/hydrated';
+import { walkOfflineManagementPage } from './support/offline-management-page';
 import { RAW_HTTP } from './support/raw-http';
 import { fetchRawHtml } from './support/raw-html';
 import { screenshot } from './support/screenshot';
@@ -452,6 +453,7 @@ async function adminOfDraft(page: Page, scheduled: boolean) {
   const slug = await seedTraining(tenant, program);
   if (scheduled) await seedTrainingClasses(tenant, slug, program.classes);
   return {
+    tenant,
     program,
     publicPath: `${tenant.path}/training/${slug}`,
     managePath: `/app/organizations/${tenant.slug}/training/${slug}`,
@@ -510,5 +512,25 @@ test.describe('Training: the management page and Publish', () => {
     await screenshot(page, testInfo, 'training-publish-needs-classes');
     await expect(stateBadge(page)).toHaveText('Draft');
     expect((await page.request.get(publicPath)).status()).toBe(404);
+  });
+});
+
+test.describe('Training: the management page offline', () => {
+  test('an org admin sees the loading view while online, the not-saved view with the Home sidebar once offline, then the program when the socket returns', async ({
+    page,
+    consoleGuard,
+    isMobile,
+  }, testInfo) => {
+    const { tenant, program, managePath } = await adminOfDraft(page, true);
+    await walkOfflineManagementPage(
+      { page, consoleGuard, testInfo, isMobile },
+      {
+        path: managePath,
+        loadingStatus: 'Loading the training program.',
+        loadedHeading: program.name,
+        ownNavigation: `${tenant.name} admin`,
+        key: 'training-admin',
+      },
+    );
   });
 });
