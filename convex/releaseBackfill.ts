@@ -2,26 +2,19 @@ import { v, type Infer } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { internalAction, internalMutation, type MutationCtx } from './_generated/server';
-import { recountPendingInvites } from './lib/inviteWrites';
-import { recountMemberships } from './lib/memberships';
 import { BACKFILL_TEAM_COUNT_SCAN_LIMIT, recountTeams, recountWaiting } from './lib/rosterWrites';
 import {
   BACKFILL_SCAN_LIMIT,
   backfillCampFields,
   backfillTrainingFields,
   backfillProgramEndFields,
-  backfillOrganizationTenantFields,
-  recountDraftLeagues,
   recountPublishedSeasons,
-  sortName,
 } from './lib/tenantWrites';
 
 // Unguarded by environment, unlike `seed:demo`, because it runs on production.
 
 const phaseValidator = v.union(
-  v.literal('locations'),
   v.literal('leagues'),
-  v.literal('organizations'),
   v.literal('seasons'),
   v.literal('teams'),
   v.literal('camps'),
@@ -30,23 +23,12 @@ const phaseValidator = v.union(
 );
 type Phase = Infer<typeof phaseValidator>;
 
-// Leagues run before organizations, because an organization's counts read them. Programs run last, because they read the camps' and training programs' last dates.
-const PHASES: readonly Phase[] = [
-  'locations',
-  'leagues',
-  'organizations',
-  'seasons',
-  'teams',
-  'camps',
-  'trainings',
-  'programs',
-];
+// Programs run last, because they read the camps' and training programs' last dates.
+const PHASES: readonly Phase[] = ['leagues', 'seasons', 'teams', 'camps', 'trainings', 'programs'];
 
-// A batch is one transaction, which may read 16,384 documents. A row's recount reads up to `BACKFILL_SCAN_LIMIT - 1` rows of each table it counts: an organization six, a season two, a league one. A season also reads its league. A camp reads its sessions, at most 200; a training program its classes, at most 52. A program reads its type row.
+// A batch is one transaction, which may read 16,384 documents. A row's recount reads up to `BACKFILL_SCAN_LIMIT - 1` rows of each table it counts: a season two, a league one. A season also reads its league. A camp reads its sessions, at most 200; a training program its classes, at most 52. A program reads its type row.
 export const BATCH_SIZE: Record<Phase, number> = {
-  locations: 100,
   leagues: 10,
-  organizations: 2,
   seasons: 5,
   teams: 100,
   camps: 20,
@@ -55,12 +37,7 @@ export const BATCH_SIZE: Record<Phase, number> = {
 };
 
 const backfilledValidator = v.object({
-  locations: v.number(),
   leagues: v.number(),
-  organizations: v.number(),
-  staffCounts: v.number(),
-  staffInviteCounts: v.number(),
-  draftLeagueCounts: v.number(),
   teamCounts: v.number(),
   waitlistCounts: v.number(),
   pendingInviteCounts: v.number(),
@@ -72,12 +49,7 @@ type Backfilled = Infer<typeof backfilledValidator>;
 
 function noneBackfilled(): Backfilled {
   return {
-    locations: 0,
     leagues: 0,
-    organizations: 0,
-    staffCounts: 0,
-    staffInviteCounts: 0,
-    draftLeagueCounts: 0,
     teamCounts: 0,
     waitlistCounts: 0,
     pendingInviteCounts: 0,
@@ -95,66 +67,18 @@ function exactCount(counted: number, scanLimit: number, what: string): number {
   return counted;
 }
 
-async function backfillOrganization(
-  ctx: MutationCtx,
-  organization: Doc<'organizations'>,
-  backfilled: Backfilled,
-): Promise<void> {
-  const { _id: organizationId } = organization;
-  if (await backfillOrganizationTenantFields(ctx, organization)) backfilled.organizations++;
-  if (organization.staffCount === undefined) {
-    const staffCount = exactCount(
-      await recountMemberships(ctx, organizationId),
-      BACKFILL_SCAN_LIMIT,
-      `Memberships of organization ${organization.slug}`,
-    );
-    await ctx.db.patch('organizations', organizationId, { staffCount });
-    backfilled.staffCounts++;
-  }
-  if (organization.pendingInviteCount === undefined) {
-    const pendingInviteCount = exactCount(
-      await recountPendingInvites(ctx, organizationId),
-      BACKFILL_SCAN_LIMIT,
-      `Pending invites of organization ${organization.slug}`,
-    );
-    await ctx.db.patch('organizations', organizationId, { pendingInviteCount });
-    backfilled.staffInviteCounts++;
-  }
-  if (organization.draftLeagueCount === undefined) {
-    const draftLeagueCount = exactCount(
-      await recountDraftLeagues(ctx, organizationId),
-      BACKFILL_SCAN_LIMIT,
-      `Draft leagues of organization ${organization.slug}`,
-    );
-    await ctx.db.patch('organizations', organizationId, { draftLeagueCount });
-    backfilled.draftLeagueCounts++;
-  }
-}
-
 async function backfillLeague(
   ctx: MutationCtx,
   league: Doc<'leagues'>,
   backfilled: Backfilled,
 ): Promise<void> {
-  if (
-    league.sortName !== undefined &&
-    league.status !== undefined &&
-    league.publishedSeasonCount !== undefined
-  ) {
-    return;
-  }
-  // A league stored before drafts existed was published.
-  await ctx.db.patch('leagues', league._id, {
-    sortName: league.sortName ?? sortName(league.name),
-    status: league.status ?? 'published',
-    publishedSeasonCount:
-      league.publishedSeasonCount ??
-      exactCount(
-        await recountPublishedSeasons(ctx, league._id),
-        BACKFILL_SCAN_LIMIT,
-        `Published seasons of league ${league.slug}`,
-      ),
-  });
+  if (league.publishedSeasonCount !== undefined) return;
+  const publishedSeasonCount = exactCount(
+    await recountPublishedSeasons(ctx, league._id),
+    BACKFILL_SCAN_LIMIT,
+    `Published seasons of league ${league.slug}`,
+  );
+  await ctx.db.patch('leagues', league._id, { publishedSeasonCount });
   backfilled.leagues++;
 }
 
@@ -198,29 +122,11 @@ async function backfillPhase(
 ): Promise<{ continueCursor: string; isDone: boolean }> {
   const paginationOpts = { numItems: BATCH_SIZE[phase], cursor };
   switch (phase) {
-    case 'locations': {
-      const { page, continueCursor, isDone } = await ctx.db
-        .query('locations')
-        .paginate(paginationOpts);
-      for (const location of page) {
-        if (location.sortName !== undefined) continue;
-        await ctx.db.patch('locations', location._id, { sortName: sortName(location.name) });
-        backfilled.locations++;
-      }
-      return { continueCursor, isDone };
-    }
     case 'leagues': {
       const { page, continueCursor, isDone } = await ctx.db
         .query('leagues')
         .paginate(paginationOpts);
       for (const league of page) await backfillLeague(ctx, league, backfilled);
-      return { continueCursor, isDone };
-    }
-    case 'organizations': {
-      const { page, continueCursor, isDone } = await ctx.db
-        .query('organizations')
-        .paginate(paginationOpts);
-      for (const organization of page) await backfillOrganization(ctx, organization, backfilled);
       return { continueCursor, isDone };
     }
     case 'seasons': {

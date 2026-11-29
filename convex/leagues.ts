@@ -45,7 +45,6 @@ import {
   type LeagueEarlier,
   MAX_DRAFT_SEASONS_UPDATED,
   publishLeague,
-  recountDraftLeagues,
   restoreLeague,
   updateLeague,
   type LeagueDivision,
@@ -98,7 +97,7 @@ export const listForAdmin = query({
         name: league.name,
         slug: league.slug,
         sportName: sportName(league.sport),
-        status: league.status ?? ('draft' as const),
+        status: league.status,
         locationNames: names,
         divisionLabel: label,
       });
@@ -329,7 +328,7 @@ export const draftCount = query({
   handler: async (ctx, { organizationId }) => {
     await requireOrgAdmin(ctx, organizationId);
     const organization = await ctx.db.get('organizations', organizationId);
-    return organization?.draftLeagueCount ?? (await recountDraftLeagues(ctx, organizationId));
+    return organization?.draftLeagueCount ?? 0;
   },
 });
 
@@ -418,7 +417,7 @@ export const getOrganizerContext = query({
       name: league.name,
       slug: league.slug,
       sport: league.sport,
-      status: league.status ?? ('draft' as const),
+      status: league.status,
       locationNames,
       role: access.membership.role,
       organization: { name: organization.name, slug: organization.slug },

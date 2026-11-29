@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
-import { insertDraftLeague, insertLeague, insertSeason, insertTenant } from './lib/tenantWrites';
+import {
+  insertDraftLeague,
+  insertLeague,
+  insertLocation,
+  insertSeason,
+  insertTenant,
+} from './lib/tenantWrites';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -42,15 +48,52 @@ const LEAGUE_FIELDS = [
   'ageGroup',
   'searchText',
   'programId',
+  'sortName',
+  'status',
 ] as const satisfies readonly (keyof Doc<'leagues'>)[];
-const ORGANIZATION_FIELDS = ['sortName', 'hasPublishedLeague'] as const;
+const LOCATION_FIELDS = ['sortName'] as const satisfies readonly (keyof Doc<'locations'>)[];
+const ORGANIZATION_FIELDS = [
+  'sortName',
+  'hasPublishedLeague',
+  'leagueCount',
+  'draftLeagueCount',
+  'locationCount',
+  'staffCount',
+  'pendingInviteCount',
+  'sportLeagueCounts',
+  'sportLocationCounts',
+] as const satisfies readonly (keyof Doc<'organizations'>)[];
 
 async function everyRow(t: T) {
   return t.run(async (ctx) => ({
     leagues: await ctx.db.query('leagues').collect(),
     seasons: await ctx.db.query('seasons').collect(),
     organizations: await ctx.db.query('organizations').collect(),
+    locations: await ctx.db.query('locations').collect(),
+    sportLocations: await ctx.db.query('sportLocations').collect(),
   }));
+}
+
+function recountSportLocations(
+  found: Awaited<ReturnType<typeof everyRow>>,
+  organizationId: string,
+) {
+  const leagueCounts: Record<string, number> = {};
+  const rows = new Map<string, number>();
+  for (const league of found.leagues) {
+    if (league.organizationId !== organizationId || league.status !== 'published') continue;
+    leagueCounts[league.sport] = (leagueCounts[league.sport] ?? 0) + 1;
+    for (const locationId of new Set(league.locationIds)) {
+      const key = `${league.sport}/${locationId}`;
+      rows.set(key, (rows.get(key) ?? 0) + 1);
+    }
+  }
+  const locationCounts: Record<string, number> = {};
+  for (const key of rows.keys()) {
+    const sport = key.split('/')[0];
+    locationCounts[sport] = (locationCounts[sport] ?? 0) + 1;
+  }
+  return { leagueCounts, locationCounts, rows: [...rows].sort() };
 }
 
 async function expectRequiredFields(t: T, rows: { leagues: number; seasons: number }) {
@@ -66,10 +109,33 @@ async function expectRequiredFields(t: T, rows: { leagues: number; seasons: numb
     expect(typeof season.playersPerSide, `${season.slug}.playersPerSide`).toBe('number');
     expect(season, `${season.slug}`).not.toHaveProperty('format');
   }
+  for (const location of found.locations) {
+    for (const field of LOCATION_FIELDS) {
+      expect(location[field], `${location.name}.${field}`).toBeDefined();
+    }
+  }
   for (const organization of found.organizations) {
     for (const field of ORGANIZATION_FIELDS) {
       expect(organization[field], `${organization.slug}.${field}`).toBeDefined();
     }
+    const recount = recountSportLocations(found, organization._id);
+    expect(organization.sportLeagueCounts, `${organization.slug}.sportLeagueCounts`).toEqual(
+      recount.leagueCounts,
+    );
+    expect(organization.sportLocationCounts, `${organization.slug}.sportLocationCounts`).toEqual(
+      recount.locationCounts,
+    );
+    expect(organization.locationCount, `${organization.slug}.locationCount`).toBe(
+      found.locations.filter((location) => location.organizationId === organization._id).length,
+    );
+    expect(organization.leagueCount, `${organization.slug}.leagueCount`).toBe(
+      Object.values(recount.leagueCounts).reduce((sum, count) => sum + count, 0),
+    );
+    const stored = found.sportLocations
+      .filter((row) => row.organizationId === organization._id)
+      .map((row) => [`${row.sport}/${row.locationId}`, row.leagueCount] as const)
+      .sort();
+    expect(stored, `${organization.slug} sportLocations`).toEqual(recount.rows);
   }
 }
 
@@ -109,6 +175,8 @@ describe('the schema', () => {
     return {
       organizationId,
       name: 'League',
+      sortName: 'league',
+      status: 'draft' as const,
       slug: 'league',
       sport: 'beachVolleyball' as const,
       locationIds: [],
@@ -173,6 +241,21 @@ describe('the schema', () => {
     ).rejects.toThrow();
   });
 
+  test.each(LOCATION_FIELDS)('refuses a location with no %s', async (field) => {
+    const t = setup();
+    const { organizationId } = await withOrganization(t);
+    const row: Record<string, unknown> = {
+      organizationId,
+      name: 'Beta Field',
+      address: '2 Beta St',
+      sortName: 'beta field',
+    };
+    delete row[field];
+    await expect(
+      t.run((ctx) => ctx.db.insert('locations', row as Doc<'locations'>)),
+    ).rejects.toThrow();
+  });
+
   test.each(ORGANIZATION_FIELDS)('refuses an organization with no %s', async (field) => {
     const t = setup();
     const row: Record<string, unknown> = {
@@ -180,6 +263,13 @@ describe('the schema', () => {
       slug: 'org',
       sortName: 'org',
       hasPublishedLeague: false,
+      leagueCount: 0,
+      draftLeagueCount: 0,
+      locationCount: 0,
+      staffCount: 0,
+      pendingInviteCount: 0,
+      sportLeagueCounts: {},
+      sportLocationCounts: {},
     };
     delete row[field];
     await expect(
@@ -198,10 +288,11 @@ describe('every writer sets the required fields', () => {
     vi.unstubAllEnvs();
   });
 
-  test('insertLeague, insertDraftLeague, and insertSeason', async () => {
+  test('insertLocation, insertLeague, insertDraftLeague, and insertSeason', async () => {
     const t = setup();
     const { organizationId } = await withOrganization(t);
     await t.run(async (ctx) => {
+      await insertLocation(ctx, organizationId, { name: 'Beta Field', address: '2 Beta St' });
       const published = await insertLeague(ctx, organizationId, {
         name: 'Sand 4s',
         sport: 'beachVolleyball',

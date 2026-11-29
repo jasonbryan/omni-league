@@ -31,13 +31,7 @@ import {
 } from './tournamentEdit';
 import type { SeasonStatus } from './seasonStatus';
 import { isChoosableSlug, isSlug, MAX_SLUG_LENGTH, MIN_SLUG_LENGTH, slugify } from './slugs';
-import {
-  ROSTER_SIZE_INPUT_MAX,
-  sportName,
-  sportValidator,
-  type Sport,
-  type SportCounts,
-} from './sports';
+import { ROSTER_SIZE_INPUT_MAX, sportName, sportValidator, type Sport } from './sports';
 
 export const divisionSeedValidator = v.object({
   gender: genderValidator,
@@ -248,7 +242,6 @@ async function refreshProgramsSearchText(
 
 type Counter = 'leagueCount' | 'locationCount';
 
-// An unset counter stays unset: `releaseBackfill:run` recounts it and skips a set one.
 async function increment(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -259,37 +252,19 @@ async function increment(
     organizationId,
   );
   if (!organization) throw new Error('No organization has this id');
-  const count = organization[counter];
-  if (count === undefined) return;
-  await ctx.db.patch('organizations', organizationId, { [counter]: count + 1 });
-}
-
-export async function recountDraftLeagues(
-  ctx: Pick<QueryCtx, 'db'>,
-  organizationId: Id<'organizations'>,
-): Promise<number> {
-  const drafts = await ctx.db
-    .query('leagues')
-    .withIndex('by_organizationId_and_status_and_sortName', (q) =>
-      q.eq('organizationId', organizationId).eq('status', 'draft'),
-    )
-    .take(BACKFILL_SCAN_LIMIT);
-  return drafts.length;
+  await ctx.db.patch('organizations', organizationId, { [counter]: organization[counter] + 1 });
 }
 
 // Every league that enters or leaves `draft` goes through here, so `organizations.draftLeagueCount` stays equal to their count; a new writer does too.
-// Called after the row changed, so an unset counter's recount already includes the change.
 async function changeDraftLeagueCount(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
   change: 1 | -1,
 ): Promise<void> {
   const organization = await organizationOf(ctx, organizationId);
-  const draftLeagueCount =
-    organization.draftLeagueCount === undefined
-      ? await recountDraftLeagues(ctx, organizationId)
-      : Math.max(0, organization.draftLeagueCount + change);
-  await ctx.db.patch('organizations', organizationId, { draftLeagueCount });
+  await ctx.db.patch('organizations', organizationId, {
+    draftLeagueCount: Math.max(0, organization.draftLeagueCount + change),
+  });
 }
 
 export async function organizationSlugTaken(
@@ -1145,9 +1120,7 @@ export async function publishLeague(ctx: MutationCtx, league: Doc<'leagues'>): P
   });
   await syncProgramOfLeague(ctx, league._id);
   await markHasPublishedLeague(ctx, league.organizationId);
-  if (league.status === 'draft') await changeDraftLeagueCount(ctx, league.organizationId, -1);
-  const wasPublicAndCounted = league.status === undefined;
-  if (wasPublicAndCounted) return;
+  await changeDraftLeagueCount(ctx, league.organizationId, -1);
   await increment(ctx, league.organizationId, 'leagueCount');
   await countLeagueInSport(ctx, league.organizationId, league.sport, league.locationIds);
 }
@@ -1354,8 +1327,7 @@ function programFieldsOfLeague(
     name: league.name,
     sortName: sortName(league.name),
     sport: league.sport,
-    // A league stored before drafts existed was published.
-    status: league.status ?? 'published',
+    status: league.status,
     locationIds: league.locationIds,
     gender: league.gender,
     playersPerSide: league.playersPerSide,
@@ -1379,8 +1351,6 @@ async function syncProgramOfLeague(ctx: MutationCtx, leagueId: Id<'leagues'>): P
   });
 }
 
-// A sport counted here for an organization with unset sport counters would be counted twice by the
-// backfill, which recounts counters and rows together; such an organization is left alone.
 async function countLeagueInSport(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -1390,7 +1360,6 @@ async function countLeagueInSport(
   const organization = await ctx.db.get('organizations', organizationId);
   if (!organization) throw new Error('No organization has this id');
   const { sportLeagueCounts, sportLocationCounts } = organization;
-  if (sportLeagueCounts === undefined || sportLocationCounts === undefined) return;
   let newLocations = 0;
   for (const locationId of new Set(locationIds)) {
     const row = await ctx.db
@@ -1442,66 +1411,3 @@ export async function recountPublishedSeasons(
 }
 
 export const BACKFILL_SCAN_LIMIT = 1000;
-
-/** Throws at the scan limit, because a recount that stops there would be short. */
-export async function backfillOrganizationTenantFields(
-  ctx: MutationCtx,
-  organization: Doc<'organizations'>,
-): Promise<boolean> {
-  const countersSet =
-    organization.leagueCount !== undefined &&
-    organization.locationCount !== undefined &&
-    organization.sportLeagueCounts !== undefined &&
-    organization.sportLocationCounts !== undefined;
-  const organizationId = organization._id;
-  if (countersSet) return false;
-  const locations = await ctx.db
-    .query('locations')
-    .withIndex('by_organizationId_and_name', (q) => q.eq('organizationId', organizationId))
-    .take(BACKFILL_SCAN_LIMIT);
-  const leagues = await ctx.db
-    .query('leagues')
-    .withIndex('by_organizationId_and_name', (q) => q.eq('organizationId', organizationId))
-    .take(BACKFILL_SCAN_LIMIT);
-  if (locations.length >= BACKFILL_SCAN_LIMIT || leagues.length >= BACKFILL_SCAN_LIMIT) {
-    throw new Error(
-      `Organization ${JSON.stringify(organization.slug)} has ${BACKFILL_SCAN_LIMIT} or more locations or leagues, so its counters cannot be recounted in one change`,
-    );
-  }
-  // Recount from no rows, so a row left by an earlier partial run is not counted twice.
-  const existingRows = await ctx.db
-    .query('sportLocations')
-    .withIndex('by_organizationId_and_sport_and_locationId', (q) =>
-      q.eq('organizationId', organizationId),
-    )
-    .take(BACKFILL_SCAN_LIMIT);
-  if (existingRows.length >= BACKFILL_SCAN_LIMIT) {
-    throw new Error(
-      `Organization ${JSON.stringify(organization.slug)} has ${BACKFILL_SCAN_LIMIT} or more sport location rows, so its counters cannot be recounted in one change`,
-    );
-  }
-  for (const row of existingRows) await ctx.db.delete('sportLocations', row._id);
-  const sportLeagueCounts: SportCounts = {};
-  const sportLocationCounts: SportCounts = {};
-  const leaguesPerLocation = new Map<string, number>();
-  for (const league of leagues) {
-    if (league.status !== 'published') continue;
-    sportLeagueCounts[league.sport] = (sportLeagueCounts[league.sport] ?? 0) + 1;
-    for (const locationId of new Set(league.locationIds)) {
-      const key = `${league.sport}/${locationId}`;
-      leaguesPerLocation.set(key, (leaguesPerLocation.get(key) ?? 0) + 1);
-    }
-  }
-  for (const [key, leagueCount] of leaguesPerLocation) {
-    const [sport, locationId] = key.split('/') as [Sport, Id<'locations'>];
-    await ctx.db.insert('sportLocations', { organizationId, sport, locationId, leagueCount });
-    sportLocationCounts[sport] = (sportLocationCounts[sport] ?? 0) + 1;
-  }
-  await ctx.db.patch('organizations', organizationId, {
-    leagueCount: leagues.filter((league) => league.status === 'published').length,
-    locationCount: locations.length,
-    sportLeagueCounts,
-    sportLocationCounts,
-  });
-  return true;
-}

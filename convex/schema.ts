@@ -48,13 +48,13 @@ export default defineSchema({
     name: v.string(),
     slug: v.string(),
     cityState: v.optional(v.string()),
-    leagueCount: v.optional(v.number()),
-    draftLeagueCount: v.optional(v.number()),
-    locationCount: v.optional(v.number()),
-    staffCount: v.optional(v.number()),
-    pendingInviteCount: v.optional(v.number()),
-    sportLeagueCounts: v.optional(sportCountsValidator),
-    sportLocationCounts: v.optional(sportCountsValidator),
+    leagueCount: v.number(),
+    draftLeagueCount: v.number(),
+    locationCount: v.number(),
+    staffCount: v.number(),
+    pendingInviteCount: v.number(),
+    sportLeagueCounts: sportCountsValidator,
+    sportLocationCounts: sportCountsValidator,
     sortName: v.string(),
     hasPublishedLeague: v.boolean(),
     logoStorageId: v.optional(v.id('_storage')),
@@ -97,7 +97,7 @@ export default defineSchema({
     name: v.string(),
     address: v.string(),
     // `name` lowercased: Convex indexes sort case-sensitively.
-    sortName: v.optional(v.string()),
+    sortName: v.string(),
   })
     .index('by_organizationId_and_name', ['organizationId', 'name'])
     .index('by_organizationId_and_sortName', ['organizationId', 'sortName']),
@@ -109,8 +109,8 @@ export default defineSchema({
     sport: sportValidator,
     locationIds: v.array(v.id('locations')),
     // `name` lowercased: Convex indexes sort case-sensitively.
-    sortName: v.optional(v.string()),
-    status: v.optional(leagueStatusValidator),
+    sortName: v.string(),
+    status: leagueStatusValidator,
     publishedSeasonCount: v.optional(v.number()),
     /** The league's `programs` row, kept in step by `convex/lib/tenantWrites.ts`. */
     programId: v.id('programs'),

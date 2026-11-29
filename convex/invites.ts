@@ -25,7 +25,7 @@ import {
   type InviteRevokeError,
 } from './lib/inviteInput';
 import { findUsableInvite } from './lib/inviteLookup';
-import { insertPendingInvite, recountPendingInvites, setInviteStatus } from './lib/inviteWrites';
+import { insertPendingInvite, setInviteStatus } from './lib/inviteWrites';
 import { generateInviteToken, hashInviteToken, timingSafeEqual } from './lib/inviteToken';
 import { insertMembership } from './lib/memberships';
 import { roleValidator, type Role } from './lib/roles';
@@ -262,7 +262,7 @@ export const pendingCount = query({
   handler: async (ctx, { organizationId }) => {
     await requireOrgAdmin(ctx, organizationId);
     const organization = await ctx.db.get('organizations', organizationId);
-    return organization?.pendingInviteCount ?? (await recountPendingInvites(ctx, organizationId));
+    return organization?.pendingInviteCount ?? 0;
   },
 });
 

@@ -25,7 +25,7 @@ import {
   insertLeagueWithProgram,
   modules,
   leagueRequiredFields,
-  organizationListFields,
+  organizationRequiredFields,
 } from './test.setup';
 
 function setup() {
@@ -130,9 +130,9 @@ async function sportStored(t: T) {
     > = {};
     for (const organization of await ctx.db.query('organizations').collect()) {
       result[organization.slug] = {
-        leagues: organization.sportLeagueCounts ?? {},
+        leagues: organization.sportLeagueCounts,
         locations: Object.fromEntries(
-          Object.entries(organization.sportLocationCounts ?? {}).filter(([, n]) => n > 0),
+          Object.entries(organization.sportLocationCounts).filter(([, n]) => n > 0),
         ),
         rows: rows
           .filter((row) => row.organizationId === organization._id)
@@ -150,7 +150,7 @@ async function sportStored(t: T) {
 async function insertRaw(t: T): Promise<void> {
   await t.run(async (ctx) => {
     const organizationId = await ctx.db.insert('organizations', {
-      ...organizationListFields('Old Club'),
+      ...organizationRequiredFields('Old Club'),
       name: 'Old Club',
       slug: 'old-club',
     });
@@ -158,8 +158,14 @@ async function insertRaw(t: T): Promise<void> {
       organizationId,
       name: 'Old Field',
       address: '1 Old Road',
+      sortName: 'old field',
     });
-    await ctx.db.insert('locations', { organizationId, name: 'Other Field', address: '2 Road' });
+    await ctx.db.insert('locations', {
+      organizationId,
+      name: 'Other Field',
+      address: '2 Road',
+      sortName: 'other field',
+    });
     await insertLeagueWithProgram(ctx, {
       ...leagueRequiredFields('softball', 'Beta League'),
       organizationId,

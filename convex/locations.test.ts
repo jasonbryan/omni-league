@@ -6,7 +6,7 @@ import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { insertLocation, insertTenant, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
-import { modules, organizationListFields } from './test.setup';
+import { modules, organizationRequiredFields } from './test.setup';
 
 const identity = (authUserId: string) => ({
   subject: authUserId,
@@ -125,7 +125,7 @@ describe('locations.listForAdmin', () => {
     const s = await setup();
     const empty = await s.t.run((ctx) =>
       ctx.db.insert('organizations', {
-        ...organizationListFields('Empty'),
+        ...organizationRequiredFields('Empty'),
         name: 'Empty',
         slug: 'empty-org',
       }),

@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import { insertSeason, insertTenant, type NewSeason, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
-import { modules, leagueRequiredFields } from './test.setup';
+import { modules } from './test.setup';
 
 const seasonsSource = readFileSync(new URL('./seasons.ts', import.meta.url), 'utf8');
 
@@ -166,26 +166,6 @@ describe('seasons.getPublicPage', () => {
   test('is null for a published season of a draft league', async () => {
     const t = await setup();
     expect(await get(t, 'org-a', 'draft-league', 'summer-2027')).toBeNull();
-  });
-
-  test('is null for a league stored without a status', async () => {
-    const t = await setup();
-    await t.run(async (ctx) => {
-      const league = (await ctx.db.query('leagues').collect()).find(
-        (candidate) => candidate.slug === 'coed-7v7',
-      )!;
-      await ctx.db.replace('leagues', league._id, {
-        ...leagueRequiredFields(league.sport, league.name),
-        organizationId: league.organizationId,
-        programId: league.programId,
-        name: league.name,
-        slug: league.slug,
-        sport: league.sport,
-        locationIds: league.locationIds,
-        sortName: league.sortName,
-      });
-    });
-    expect(await get(t, 'org-a', 'coed-7v7', 'coed-summer')).toBeNull();
   });
 
   test('is null for an unknown season, league, and organization, and for text that is not a slug', async () => {

@@ -2,7 +2,7 @@
 import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
 import { describe, expect, test } from 'vitest';
-import { api, internal } from './_generated/api';
+import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { MEMBERS_LIMIT } from './memberships';
 import { insertMembership } from './lib/memberships';
@@ -76,9 +76,6 @@ async function expectCountersMatch(s: Setup): Promise<void> {
   }
 }
 
-const unsetCounter = (s: Setup, organizationId: Id<'organizations'>) =>
-  s.t.run((ctx) => ctx.db.patch('organizations', organizationId, { staffCount: undefined }));
-
 const addUser = (s: Setup, name: string) =>
   s.t.run((ctx) => ctx.db.insert('users', { authUserId: name, name, adultConfirmedAt: 1 }));
 
@@ -121,14 +118,6 @@ describe('memberships.staffCount', () => {
     const args = { organizationId: s.organizationA };
     expect(await s.asAdminA.query(api.memberships.staffCount, args)).toBe(MEMBERS_LIMIT + 2);
   });
-
-  test('reads a counter that is not set yet from the rows', async () => {
-    const s = await setup();
-    await unsetCounter(s, s.organizationA);
-    expect(
-      await s.asAdminA.query(api.memberships.staffCount, { organizationId: s.organizationA }),
-    ).toBe(2);
-  });
 });
 
 describe('the staff counter', () => {
@@ -164,14 +153,6 @@ describe('the staff counter', () => {
     expect((await storedAndRecount(s, organizationId)).stored).toBe(0);
   });
 
-  test('a counter that is not set yet is recounted by the next write, which includes it', async () => {
-    const s = await setup();
-    await unsetCounter(s, s.organizationA);
-    const newcomer = await addUser(s, 'newcomer');
-    await s.t.run((ctx) => insertMembership(ctx, newcomer, s.organizationA, 'orgAdmin'));
-    expect(await storedAndRecount(s, s.organizationA)).toEqual({ stored: 3, recount: 3 });
-  });
-
   test('deleting a user removes their memberships and the count follows', async () => {
     const s = await setup();
     await s.t.run((ctx) => deleteUserRecord(ctx, 'admin-a'));
@@ -179,19 +160,5 @@ describe('the staff counter', () => {
     expect(rows.map((row) => row.userId)).not.toContain(s.adminA);
     expect(await storedAndRecount(s, s.organizationA)).toEqual({ stored: 1, recount: 1 });
     expect(await storedAndRecount(s, s.organizationB)).toEqual({ stored: 1, recount: 1 });
-  });
-});
-
-describe('release backfill of the staff counter', () => {
-  test('sets a counter that is not set from a recount, counts the organization, and leaves a set one', async () => {
-    const s = await setup();
-    await unsetCounter(s, s.organizationA);
-    await s.t.run((ctx) => ctx.db.patch('organizations', s.organizationB, { staffCount: 40 }));
-    const first = await s.t.action(internal.releaseBackfill.run, {});
-    expect(first.backfilled.staffCounts).toBe(1);
-    expect((await storedAndRecount(s, s.organizationA)).stored).toBe(2);
-    expect((await storedAndRecount(s, s.organizationB)).stored).toBe(40);
-    const second = await s.t.action(internal.releaseBackfill.run, {});
-    expect(second.backfilled.staffCounts).toBe(0);
   });
 });
