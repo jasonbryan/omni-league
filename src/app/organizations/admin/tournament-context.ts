@@ -72,7 +72,7 @@ export class TournamentContext {
     this.auth.convexAuthenticated() ? this.params() : skipToken,
   );
 
-  /** Only the tournament: the waitlist and the panels are sections, and a page whose heading is known stays. */
+  /** Only the tournament: the panels are sections, and a page whose heading is known stays. */
   readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.result]);
 
   private readonly frameState = computed<TournamentState>(() => {

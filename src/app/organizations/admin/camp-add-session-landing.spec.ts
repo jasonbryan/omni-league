@@ -97,6 +97,7 @@ describe('CampAddSessionLanding', () => {
       await open(`${CAMP_URL}#add-session`);
       setBrowserOnline(false);
       await o.flush();
+      expect(main().querySelector('app-not-saved-view')).not.toBeNull();
       expect(landing().pending()).toBe(true);
       setBrowserOnline(true);
       await answer();
