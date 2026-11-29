@@ -150,7 +150,7 @@ describe('AdminArea', () => {
       expectHomeSidebarInColumn(page);
     });
 
-    it('is replaced by the area when the connection returns, with its own sidebar and title', async () => {
+    it('is replaced by the area when the connection returns, with its own sidebar', async () => {
       const { page, flush, acceptToken, subscription } = await openAdmin(ROUTES, OVERVIEW);
       acceptToken();
       setBrowserOnline(false);

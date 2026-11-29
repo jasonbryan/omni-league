@@ -22,7 +22,6 @@ export function expectNotSavedView(page: HTMLElement, retryPath: string): void {
   expect(main.querySelectorAll('h1')).toHaveLength(1);
 }
 
-/** The Home sidebar in the shell's column, with no skeleton and no item marked current. */
 export function expectHomeSidebarInColumn(page: HTMLElement): void {
   const navs = [...page.querySelectorAll('nav')];
   expect(navs.map((nav) => nav.getAttribute('aria-label'))).toEqual(['Your account']);

@@ -758,7 +758,7 @@ test.describe('the app shell', () => {
       await expect(within.getByText('Loading your teams and organizations.')).toHaveCount(0);
     }
 
-    /** The user is not on Home, so no row is current; nothing in the column loads or loops. */
+    /** The user is not on Home, so no row is current. */
     async function expectHomeSidebarNothingCurrent(within: Locator) {
       await expectOfflineShellParts(within);
       await expect(within.getByText('Loading navigation.')).toHaveCount(0);
@@ -883,7 +883,7 @@ test.describe('the app shell', () => {
       await context.setOffline(false);
     }
 
-    test('the admin Overview shows one sidebar skeleton and the note where it sits once loaded', async ({
+    test('the admin Overview shows the sidebar skeleton online, then the not-saved view with the Home sidebar offline, and the note where it sits once loaded', async ({
       page,
       context,
       consoleGuard,
@@ -902,7 +902,7 @@ test.describe('the app shell', () => {
       });
     });
 
-    test('the league management page shows one sidebar skeleton and the note where it sits once loaded', async ({
+    test('the league management page shows the sidebar skeleton online, then the not-saved view with the Home sidebar offline, and the note where it sits once loaded', async ({
       page,
       context,
       consoleGuard,
@@ -919,7 +919,7 @@ test.describe('the app shell', () => {
       });
     });
 
-    test('the season management page shows one sidebar skeleton and the note where it sits once loaded', async ({
+    test('the season management page shows the sidebar skeleton online, then the not-saved view with the Home sidebar offline, and the note where it sits once loaded', async ({
       page,
       context,
       consoleGuard,
