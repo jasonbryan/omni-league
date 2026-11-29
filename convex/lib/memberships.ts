@@ -82,15 +82,3 @@ export async function deleteUserMemberships(
     if (batch.length < USER_MEMBERSHIPS_BATCH) return;
   }
 }
-
-export async function backfillStaffCounts(ctx: Pick<MutationCtx, 'db'>): Promise<number> {
-  let backfilled = 0;
-  for (const organization of await ctx.db.query('organizations').take(BACKFILL_SCAN_LIMIT)) {
-    if (organization.staffCount !== undefined) continue;
-    await ctx.db.patch('organizations', organization._id, {
-      staffCount: await recountMemberships(ctx, organization._id),
-    });
-    backfilled++;
-  }
-  return backfilled;
-}

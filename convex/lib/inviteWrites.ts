@@ -68,15 +68,3 @@ export async function setInviteStatus(
     await changePendingInviteCount(ctx, invite.organizationId, isPending ? 1 : -1);
   }
 }
-
-export async function backfillPendingInviteCounts(ctx: Pick<MutationCtx, 'db'>): Promise<number> {
-  let backfilled = 0;
-  for (const organization of await ctx.db.query('organizations').take(BACKFILL_SCAN_LIMIT)) {
-    if (organization.pendingInviteCount !== undefined) continue;
-    await ctx.db.patch('organizations', organization._id, {
-      pendingInviteCount: await recountPendingInvites(ctx, organization._id),
-    });
-    backfilled++;
-  }
-  return backfilled;
-}

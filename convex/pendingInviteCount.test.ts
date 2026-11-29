@@ -411,7 +411,7 @@ describe('the pending-invite counter', () => {
   });
 });
 
-describe('seed:demo backfill of the pending-invite counter', () => {
+describe('release backfill of the pending-invite counter', () => {
   test('sets a counter that is not set from a recount, counts the organization, and leaves a set one', async () => {
     const s = await setup();
     await addPending(s, 'one@example.com');
@@ -419,11 +419,11 @@ describe('seed:demo backfill of the pending-invite counter', () => {
     await s.t.run((ctx) =>
       ctx.db.patch('organizations', s.organizationB, { pendingInviteCount: 40 }),
     );
-    const first = await s.t.mutation(internal.seed.insertDemoData, {});
+    const first = await s.t.action(internal.releaseBackfill.run, {});
     expect(first.backfilled.staffInviteCounts).toBe(1);
     expect((await storedAndRecount(s, s.organizationA)).stored).toBe(1);
     expect((await storedAndRecount(s, s.organizationB)).stored).toBe(40);
-    const second = await s.t.mutation(internal.seed.insertDemoData, {});
+    const second = await s.t.action(internal.releaseBackfill.run, {});
     expect(second.backfilled.staffInviteCounts).toBe(0);
   });
 });

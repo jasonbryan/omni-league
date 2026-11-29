@@ -1,20 +1,12 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { ADMIN_LEAGUES_LIMIT } from './leagues';
-import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import { insertLeague, insertTenant, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
 import { modules, leagueRequiredFields } from './test.setup';
-
-beforeEach(() => {
-  vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const identity = (authUserId: string) => ({
   subject: authUserId,
@@ -280,18 +272,18 @@ describe('the draft league counter', () => {
   });
 });
 
-describe('seed:demo backfill of the draft league counter', () => {
+describe('release backfill of the draft league counter', () => {
   test('sets a counter that is not set from a recount, counts the organization, and leaves a set one', async () => {
     const s = await setup();
     await unsetCounter(s, s.organizationA);
     await s.t.run((ctx) =>
       ctx.db.patch('organizations', s.organizationB, { draftLeagueCount: 40 }),
     );
-    const first = await s.t.mutation(internal.seed.insertDemoData, {});
+    const first = await s.t.action(internal.releaseBackfill.run, {});
     expect(first.backfilled.draftLeagueCounts).toBe(1);
     expect((await storedAndRecount(s, s.organizationA)).stored).toBe(1);
     expect((await storedAndRecount(s, s.organizationB)).stored).toBe(40);
-    const second = await s.t.mutation(internal.seed.insertDemoData, {});
+    const second = await s.t.action(internal.releaseBackfill.run, {});
     expect(second.backfilled.draftLeagueCounts).toBe(0);
   });
 });

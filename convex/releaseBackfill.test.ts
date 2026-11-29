@@ -665,6 +665,63 @@ describe('the release backfill', () => {
     });
   });
 
+  test('rebuilds the sport counters and sport location rows of an organization that has the league and location counts, and a second run changes nothing', async () => {
+    const t = setup();
+    const organizationId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert('organizations', {
+        ...organizationListFields('Mid Club'),
+        name: 'Mid Club',
+        slug: 'mid-club',
+        leagueCount: 3,
+        locationCount: 2,
+      });
+      const [a, b] = await Promise.all(
+        ['Field A', 'Field B'].map((name) =>
+          ctx.db.insert('locations', {
+            organizationId: id,
+            name,
+            address: '1 Road',
+            sortName: name.toLowerCase(),
+          }),
+        ),
+      );
+      for (const [name, sport, locationIds] of [
+        ['One', 'soccer', [a, a]],
+        ['Two', 'soccer', [a, b]],
+        ['Three', 'softball', [b]],
+      ] as const) {
+        await insertLeagueWithProgram(ctx, {
+          ...leagueRequiredFields(sport, name),
+          organizationId: id,
+          name,
+          slug: name.toLowerCase(),
+          sport,
+          locationIds: [...locationIds],
+          sortName: name.toLowerCase(),
+        });
+      }
+      return id;
+    });
+
+    const first = await t.action(internal.releaseBackfill.run, {});
+
+    expect(first.backfilled.organizations).toBe(1);
+    const organization = await t.run((ctx) => ctx.db.get('organizations', organizationId));
+    expect(organization).toMatchObject({
+      leagueCount: 3,
+      locationCount: 2,
+      sportLeagueCounts: { soccer: 2, softball: 1 },
+      sportLocationCounts: { soccer: 2, softball: 1 },
+    });
+    const rows = await t.run((ctx) => ctx.db.query('sportLocations').collect());
+    expect(rows.map((row) => row.leagueCount).sort()).toEqual([1, 1, 2]);
+
+    const before = await snapshot(t);
+    const second = await t.action(internal.releaseBackfill.run, {});
+    expect(second.backfilled).toEqual(ZERO);
+    expect(await snapshot(t)).toEqual(before);
+  });
+
   test('picks up where an interrupted run stopped', async () => {
     const t = setup();
     const tenant = await insertTenantWithoutCounters(t, 'interrupted', { published: 1 });

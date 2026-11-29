@@ -263,7 +263,7 @@ describe('leagues.publishedSeasonCount: seed:demo', () => {
     expect(await counters(t)).toEqual(all);
   });
 
-  test('the backfill sets the counter of a league without one from a recount of its published seasons, and a second run changes nothing', async () => {
+  test('the release backfill sets the counter of a league without one from a recount of its published seasons, and a second run changes nothing', async () => {
     const t = setup();
     const league = await tenant(t);
     await t.run(async (ctx) => {
@@ -284,37 +284,24 @@ describe('leagues.publishedSeasonCount: seed:demo', () => {
     });
     expect(await stored(t, league._id)).toBeUndefined();
 
-    const first = await t.mutation(internal.seed.insertDemoData, {});
+    const first = await t.action(internal.releaseBackfill.run, {});
     expect(first.backfilled.leagues).toBeGreaterThanOrEqual(1);
     expect(await stored(t, league._id)).toBe(2);
     await expectCountersMatch(t);
 
-    const second = await t.mutation(internal.seed.insertDemoData, {});
-    expect(second.backfilled).toEqual({
-      organizations: 0,
-      locations: 0,
-      leagues: 0,
-      teamCounts: 0,
-      pendingInviteCounts: 0,
-      waitlistCounts: 0,
-      staffCounts: 0,
-      staffInviteCounts: 0,
-      draftLeagueCounts: 0,
-      campFields: 0,
-      trainingFields: 0,
-      programFields: 0,
-    });
+    const second = await t.action(internal.releaseBackfill.run, {});
+    expect(Object.values(second.backfilled).every((count) => count === 0)).toBe(true);
     expect(await stored(t, league._id)).toBe(2);
   });
 
-  test('the backfill leaves a counter that is already set alone', async () => {
+  test('the release backfill leaves a counter that is already set alone', async () => {
     const t = setup();
     const league = await tenant(t);
     await t.run(async (ctx) => {
       await insertSeason(ctx, league, season(1), 'published');
       await ctx.db.patch('leagues', league._id, { publishedSeasonCount: 5 });
     });
-    await t.mutation(internal.seed.insertDemoData, {});
+    await t.action(internal.releaseBackfill.run, {});
     expect(await stored(t, league._id)).toBe(5);
   });
 

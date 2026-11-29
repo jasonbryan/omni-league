@@ -2,11 +2,11 @@
 import { convexTest } from 'convex-test';
 import { ConvexError } from 'convex/values';
 import { describe, expect, test } from 'vitest';
+import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import {
   addRosterEntry,
-  backfillSeasonTeamCounts,
   insertFreeAgent,
   insertPlacedFreeAgent,
   insertTeamWithCaptain,
@@ -233,7 +233,7 @@ describe('rosterWrites, called directly', () => {
     await expectCountersMatchRecount(s);
   });
 
-  test('a season with no team count is recounted when a team registers, and the backfill sets the rest', async () => {
+  test('a season with no team count is recounted when a team registers, and the release backfill sets the rest', async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
       await ctx.db.patch('seasons', s.summer, { teamCount: undefined });
@@ -243,8 +243,8 @@ describe('rosterWrites, called directly', () => {
         captainUserId: s.ana,
       });
     });
-    expect(await s.t.run((ctx) => backfillSeasonTeamCounts(ctx))).toBe(1);
-    expect(await s.t.run((ctx) => backfillSeasonTeamCounts(ctx))).toBe(0);
+    expect((await s.t.action(internal.releaseBackfill.run, {})).backfilled.teamCounts).toBe(1);
+    expect((await s.t.action(internal.releaseBackfill.run, {})).backfilled.teamCounts).toBe(0);
     await expectCountersMatchRecount(s);
   });
 });

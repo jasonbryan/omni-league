@@ -248,7 +248,7 @@ async function refreshProgramsSearchText(
 
 type Counter = 'leagueCount' | 'locationCount';
 
-// An unset counter stays unset: the `seed:demo` backfill recounts it and skips a set one.
+// An unset counter stays unset: `releaseBackfill:run` recounts it and skips a set one.
 async function increment(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -290,18 +290,6 @@ async function changeDraftLeagueCount(
       ? await recountDraftLeagues(ctx, organizationId)
       : Math.max(0, organization.draftLeagueCount + change);
   await ctx.db.patch('organizations', organizationId, { draftLeagueCount });
-}
-
-export async function backfillDraftLeagueCounts(ctx: MutationCtx): Promise<number> {
-  let backfilled = 0;
-  for (const organization of await ctx.db.query('organizations').take(BACKFILL_SCAN_LIMIT)) {
-    if (organization.draftLeagueCount !== undefined) continue;
-    await ctx.db.patch('organizations', organization._id, {
-      draftLeagueCount: await recountDraftLeagues(ctx, organization._id),
-    });
-    backfilled++;
-  }
-  return backfilled;
 }
 
 export async function organizationSlugTaken(
@@ -713,20 +701,6 @@ export async function insertTrainingClasses(
   return dates.length;
 }
 
-// The seed's way to change a scheduled demo program; no organizer function edits the pattern once the classes exist.
-export async function setTrainingSingleRegistration(
-  ctx: MutationCtx,
-  training: Doc<'trainings'>,
-  allowed: boolean,
-): Promise<boolean> {
-  const { pattern } = training;
-  if (pattern === undefined || pattern.allowSingleRegistration === allowed) return false;
-  await ctx.db.patch('trainings', training._id, {
-    pattern: { ...pattern, allowSingleRegistration: allowed },
-  });
-  return true;
-}
-
 // Read again: a caller that schedules classes holds a training row whose fields are already out of date.
 async function refreshTraining(ctx: MutationCtx, trainingId: Id<'trainings'>): Promise<boolean> {
   const training = await ctx.db.get('trainings', trainingId);
@@ -828,22 +802,6 @@ export async function backfillProgramEndFields(
   return syncProgramEnd(ctx, program, await endDateOfProgram(ctx, program));
 }
 
-export async function backfillAllProgramEndFields(ctx: MutationCtx): Promise<number> {
-  let backfilled = 0;
-  for (const program of await ctx.db.query('programs').take(BACKFILL_SCAN_LIMIT)) {
-    if (await backfillProgramEndFields(ctx, program)) backfilled++;
-  }
-  return backfilled;
-}
-
-export async function backfillAllTrainingFields(ctx: MutationCtx): Promise<number> {
-  let backfilled = 0;
-  for (const training of await ctx.db.query('trainings').take(BACKFILL_SCAN_LIMIT)) {
-    if (await backfillTrainingFields(ctx, training)) backfilled++;
-  }
-  return backfilled;
-}
-
 export interface NewCampSession {
   name: string;
   startDate: string;
@@ -936,14 +894,6 @@ export async function backfillCampFields(ctx: MutationCtx, camp: Doc<'camps'>): 
   if (camp.status !== undefined && camp.sport !== undefined) return false;
   await refreshCamp(ctx, camp._id, 0);
   return true;
-}
-
-export async function backfillAllCampFields(ctx: MutationCtx): Promise<number> {
-  let backfilled = 0;
-  for (const camp of await ctx.db.query('camps').take(BACKFILL_SCAN_LIMIT)) {
-    if (await backfillCampFields(ctx, camp)) backfilled++;
-  }
-  return backfilled;
 }
 
 export async function publishTournament(
@@ -1554,42 +1504,4 @@ export async function backfillOrganizationTenantFields(
     sportLocationCounts,
   });
   return true;
-}
-
-export const backfilledValidator = v.object({
-  organizations: v.number(),
-  locations: v.number(),
-  leagues: v.number(),
-});
-
-export async function backfillTenantFields(
-  ctx: MutationCtx,
-): Promise<Infer<typeof backfilledValidator>> {
-  const backfilled = { organizations: 0, locations: 0, leagues: 0 };
-  for (const location of await ctx.db.query('locations').take(BACKFILL_SCAN_LIMIT)) {
-    if (location.sortName !== undefined) continue;
-    await ctx.db.patch('locations', location._id, { sortName: sortName(location.name) });
-    backfilled.locations++;
-  }
-  // Runs before the organization pass, whose recount reads each league's status.
-  for (const league of await ctx.db.query('leagues').take(BACKFILL_SCAN_LIMIT)) {
-    if (
-      league.sortName !== undefined &&
-      league.status !== undefined &&
-      league.publishedSeasonCount !== undefined
-    ) {
-      continue;
-    }
-    await ctx.db.patch('leagues', league._id, {
-      sortName: league.sortName ?? sortName(league.name),
-      status: league.status ?? 'published',
-      publishedSeasonCount:
-        league.publishedSeasonCount ?? (await recountPublishedSeasons(ctx, league._id)),
-    });
-    backfilled.leagues++;
-  }
-  for (const organization of await ctx.db.query('organizations').take(BACKFILL_SCAN_LIMIT)) {
-    if (await backfillOrganizationTenantFields(ctx, organization)) backfilled.organizations++;
-  }
-  return backfilled;
 }

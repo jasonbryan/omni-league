@@ -1,9 +1,8 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import { insertLeague, insertTenant, defaultDivision } from './lib/tenantWrites';
 import { PUBLIC_LIST_MAX_PAGE, PUBLIC_LIST_PAGE_SIZE } from './organizations';
 import schema from './schema';
@@ -14,14 +13,6 @@ function setup() {
 }
 
 type T = ReturnType<typeof setup>;
-
-beforeEach(() => {
-  vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 async function recount(t: T, organizationId: Id<'organizations'>) {
   return t.run(async (ctx) => {
@@ -159,7 +150,7 @@ describe('the sport filter at the page cap with real rows', () => {
   });
 });
 
-describe('a league written before the backfill, then the backfill', () => {
+describe('a league written before the counters existed, then the release backfill', () => {
   async function oldOrganization(t: T) {
     return t.run(async (ctx) => {
       const organizationId = await ctx.db.insert('organizations', {
@@ -182,7 +173,7 @@ describe('a league written before the backfill, then the backfill', () => {
     });
   }
 
-  test('insertLeague on the unbackfilled organization leaves counters unset; the backfill then counts each league and location once', async () => {
+  test('insertLeague on the unbackfilled organization leaves counters unset; the release backfill then counts each league and location once', async () => {
     const t = setup();
     const organizationId = await oldOrganization(t);
     for (const league of [
@@ -213,7 +204,7 @@ describe('a league written before the backfill, then the backfill', () => {
       rows: [],
     });
 
-    const first = await t.mutation(internal.seed.insertDemoData, {});
+    const first = await t.action(internal.releaseBackfill.run, {});
     expect(first.backfilled.organizations).toBe(1);
     const after = await stored(t, organizationId);
     const expected = await recount(t, organizationId);
@@ -229,7 +220,7 @@ describe('a league written before the backfill, then the backfill', () => {
     });
   });
 
-  test('the second seed:demo run backfills nothing and changes no counter or row', async () => {
+  test('a second release backfill changes no counter or row', async () => {
     const t = setup();
     const organizationId = await oldOrganization(t);
     await t.run((ctx) =>
@@ -240,39 +231,14 @@ describe('a league written before the backfill, then the backfill', () => {
         division: defaultDivision('soccer'),
       }),
     );
-    await t.mutation(internal.seed.insertDemoData, {});
+    await t.action(internal.releaseBackfill.run, {});
     const before = await stored(t, organizationId);
-    const second = await t.mutation(internal.seed.insertDemoData, {});
-    expect(second).toEqual({
-      organizations: 0,
-      locations: 0,
-      customLevels: 0,
-      leagues: 0,
-      seasons: 0,
-      tournaments: 0,
-      camps: 0,
-      campSessions: 0,
-      trainings: 0,
-      trainingClasses: 0,
-      backfilled: {
-        organizations: 0,
-        locations: 0,
-        leagues: 0,
-        teamCounts: 0,
-        pendingInviteCounts: 0,
-        waitlistCounts: 0,
-        staffCounts: 0,
-        staffInviteCounts: 0,
-        draftLeagueCounts: 0,
-        campFields: 0,
-        trainingFields: 0,
-        programFields: 0,
-      },
-    });
+    const second = await t.action(internal.releaseBackfill.run, {});
+    expect(Object.values(second.backfilled).every((count) => count === 0)).toBe(true);
     expect(await stored(t, organizationId)).toEqual(before);
   });
 
-  test('after the backfill a new insertLeague counts normally (+1 league, +1 row only when new)', async () => {
+  test('after the release backfill a new insertLeague counts normally (+1 league, +1 row only when new)', async () => {
     const t = setup();
     const organizationId = await oldOrganization(t);
     await t.run((ctx) =>
@@ -283,7 +249,7 @@ describe('a league written before the backfill, then the backfill', () => {
         division: defaultDivision('soccer'),
       }),
     );
-    await t.mutation(internal.seed.insertDemoData, {});
+    await t.action(internal.releaseBackfill.run, {});
     await t.run((ctx) =>
       insertLeague(ctx, organizationId, {
         name: 'Two',
@@ -322,7 +288,7 @@ describe('a league written before the backfill, then the backfill', () => {
         leagueCount: 7,
       });
     });
-    await t.mutation(internal.seed.insertDemoData, {});
+    await t.action(internal.releaseBackfill.run, {});
     const after = await stored(t, organizationId);
     expect(after.rows.map(([, count]) => count)).toEqual([1]);
     expect(after.locationCounts).toEqual({ soccer: 1 });
@@ -340,7 +306,7 @@ describe('a league written before the backfill, then the backfill', () => {
       });
       await ctx.db.patch('organizations', organizationId, { sportLeagueCounts: { soccer: 99 } });
     });
-    const run = await t.mutation(internal.seed.insertDemoData, {});
+    const run = await t.action(internal.releaseBackfill.run, {});
     expect(run.backfilled.organizations).toBe(1);
     const after = await stored(t, organizationId);
     expect(after.leagueCounts).toEqual({ soccer: 1 });
