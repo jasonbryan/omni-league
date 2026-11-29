@@ -7,6 +7,7 @@ import { isForbidden } from '../../../../convex/lib/forbidden';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { PageTitle } from '../../core/page-title';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 
 export type AdminOrganization = NonNullable<
   FunctionReturnType<typeof api.organizations.getAdminContext>
@@ -27,6 +28,8 @@ export class AdminContext {
   private readonly context = injectQuery(api.organizations.getAdminContext, () =>
     this.auth.convexAuthenticated() ? { slug: this.slug() } : skipToken,
   );
+
+  readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.context]);
 
   readonly state = computed<AdminState>(() => {
     const error = this.context.error();

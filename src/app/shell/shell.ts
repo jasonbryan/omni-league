@@ -25,6 +25,7 @@ import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideMenu } from '@ng-icons/lucide';
 import { filter, map } from 'rxjs';
+import { injectOnline } from '../core/data/convex';
 import { PageTitle } from '../core/page-title';
 import { MainFocusRecord } from '../core/replaced-focus';
 import { SKELETON_CLASSES } from '../ui/skeleton';
@@ -98,7 +99,7 @@ export const LOAD_SHELL_SHEET = new InjectionToken<() => Promise<typeof import('
       <div class="min-h-0 flex-1 overflow-y-auto">
         @if (sidebar(); as sidebar) {
           <ng-container [ngTemplateOutlet]="sidebar.template" />
-        } @else if (sidebarPending()) {
+        } @else if (showSkeleton()) {
           <p role="status" class="sr-only">Loading navigation.</p>
           <div aria-hidden="true" class="flex flex-col gap-4">
             <div data-slot="sidebar-head-skeleton" class="flex min-h-11 items-center gap-3 p-2">
@@ -150,8 +151,10 @@ export class Shell {
   private readonly environmentInjector = inject(EnvironmentInjector);
   private readonly injector = inject(Injector);
 
-  /** True while the page waits for the sidebar it will render, so the home sidebar does not show first. */
+  /** True while the page waits for the sidebar it will render, so the home sidebar does not show first. Offline, that sidebar's data may never come, so the home sidebar shows. */
   readonly sidebarPending = input(false);
+  private readonly online = injectOnline();
+  protected readonly showSkeleton = computed(() => this.sidebarPending() && this.online());
 
   protected readonly sidebar = contentChild(ShellSidebar);
   protected readonly title = inject(PageTitle).barText;

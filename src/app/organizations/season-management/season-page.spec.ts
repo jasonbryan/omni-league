@@ -6,6 +6,11 @@ import type { Routes } from '@angular/router';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { Elsewhere, forbiddenError, openAdmin, text } from '../admin/testing/admin-harness';
 import {
+  expectHomeSidebarInColumn,
+  expectNotSavedView,
+  setBrowserOnline,
+} from '../admin/testing/offline-view';
+import {
   COED,
   COED_AS_ORGANIZER,
   GET_ORGANIZER_CONTEXT,
@@ -158,6 +163,114 @@ describe('SeasonPage', () => {
       expect(asked(LIST_FREE_AGENTS).map((s) => s.args)).toEqual([SLUGS]);
       expect(asked(LIST_WAITLIST).map((s) => s.args)).toEqual([SLUGS]);
       expect(text(o.page.querySelector('main [role="status"]'))).toBe('Loading the season.');
+    });
+  });
+
+  describe('offline', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    async function openOffline() {
+      o = await openAdmin(ROUTES, URL);
+      page = o.page;
+      o.acceptToken();
+      setBrowserOnline(false);
+      await o.flush();
+    }
+
+    it('shows the signed-in not-saved view with Try again to the season, in place of the loading view, when no query has answered', async () => {
+      await openOffline();
+      expectNotSavedView(page, URL);
+      expect(page.querySelector('app-season-loading')).toBeNull();
+    });
+
+    it.each([
+      ['the league and the season have not answered', []],
+      ['the season has not answered', [GET_ORGANIZER_CONTEXT]],
+      ['the league has not answered', [GET_VIEW]],
+      ['the free agents and the waitlist have not answered', [GET_ORGANIZER_CONTEXT, GET_VIEW]],
+      ['the waitlist has not answered', [GET_ORGANIZER_CONTEXT, GET_VIEW, LIST_FREE_AGENTS]],
+      ['the free agents have not answered', [GET_ORGANIZER_CONTEXT, GET_VIEW, LIST_WAITLIST]],
+    ])('shows the view while %s', async (_name, answered) => {
+      o = await openAdmin(ROUTES, URL);
+      page = o.page;
+      o.acceptToken();
+      const answers: Record<string, unknown> = {
+        [GET_ORGANIZER_CONTEXT]: COED,
+        [GET_VIEW]: VIEW,
+        [LIST_FREE_AGENTS]: FREE_AGENTS,
+        [LIST_WAITLIST]: NO_WAITLIST,
+      };
+      for (const name of answered) {
+        o.subscription(name)!.emit(answers[name]);
+        await o.flush();
+      }
+      setBrowserOnline(false);
+      await o.flush();
+      expectNotSavedView(page, URL);
+    });
+
+    it('shows the Home sidebar in place of the skeleton, and sets the title and the slim bar', async () => {
+      await openOffline();
+      expectHomeSidebarInColumn(page);
+      expectBar(page, 'Not saved on this device');
+    });
+
+    it('keeps the loading view and the sidebar skeleton while online is still true', async () => {
+      o = await openAdmin(ROUTES, URL);
+      page = o.page;
+      o.acceptToken();
+      expect(page.querySelector('app-season-loading')).not.toBeNull();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(page.querySelector('[data-slot="sidebar-head-skeleton"]')).not.toBeNull();
+    });
+
+    it('is replaced by the season when the connection returns, with its own sidebar and title', async () => {
+      await openOffline();
+      setBrowserOnline(true);
+      o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
+      o.subscription(GET_VIEW)!.emit(VIEW);
+      await o.flush();
+      o.subscription(LIST_WAITLIST)!.emit(NO_WAITLIST);
+      o.subscription(LIST_FREE_AGENTS)!.emit(FREE_AGENTS);
+      await o.flush();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(page.querySelector('main h1'))).toBe(VIEW.name);
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(`${GULF.name} admin`);
+      expect(document.title).toBe(`${VIEW.name} | ${COED.name} | Omni League`);
+    });
+
+    it('moves focus to main when the view held focus and the season replaces it', async () => {
+      await openOffline();
+      page.querySelector<HTMLElement>('main h1')!.focus();
+      setBrowserOnline(true);
+      o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
+      o.subscription(GET_VIEW)!.emit(VIEW);
+      await o.flush();
+      o.subscription(LIST_WAITLIST)!.emit(NO_WAITLIST);
+      o.subscription(LIST_FREE_AGENTS)!.emit(FREE_AGENTS);
+      await o.flush();
+      expect(document.activeElement).toBe(page.querySelector('main'));
+    });
+
+    it('keeps the season and its sidebar when it loaded online and the device then goes offline', async () => {
+      await open(COED, VIEW, FREE_AGENTS);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(page.querySelector('main h1'))).toBe(VIEW.name);
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(`${GULF.name} admin`);
+    });
+
+    it('keeps the no-access view when the league was refused and the device then goes offline', async () => {
+      o = await openAdmin(ROUTES, URL);
+      page = o.page;
+      o.acceptToken();
+      o.subscription(GET_ORGANIZER_CONTEXT)!.fail(forbiddenError());
+      await o.flush();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(page.querySelector('app-league-no-access')).not.toBeNull();
     });
   });
 

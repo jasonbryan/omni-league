@@ -17,6 +17,11 @@ import {
   openAdmin,
   text,
 } from './testing/admin-harness';
+import {
+  expectHomeSidebarInColumn,
+  expectNotSavedView,
+  setBrowserOnline,
+} from './testing/offline-view';
 
 @Component({ template: '<p id="child">child</p>' })
 class Child {}
@@ -100,6 +105,100 @@ describe('AdminArea', () => {
       const { page } = await openAdmin(ROUTES, OVERVIEW);
       const marks = page.querySelectorAll('main .divide-y [aria-hidden="true"].size-9');
       expect(allRadiusClasses(marks)).toEqual([['rounded-lg'], ['rounded-lg'], ['rounded-lg']]);
+    });
+  });
+
+  describe('offline', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows the signed-in not-saved view with Try again to the admin area, in place of the loading view, once online turns false before the context answers', async () => {
+      const { page, flush, acceptToken } = await openAdmin(ROUTES, OVERVIEW);
+      acceptToken();
+      setBrowserOnline(false);
+      await flush();
+      expectNotSavedView(page, OVERVIEW);
+      expect(page.querySelector('app-admin-loading')).toBeNull();
+      expect(page.querySelector('#child')).toBeNull();
+    });
+
+    it('shows the view for a kept session that Convex has not accepted', async () => {
+      const { page, flush } = await openAdmin(ROUTES, `${OVERVIEW}/locations`);
+      setBrowserOnline(false);
+      await flush();
+      expectNotSavedView(page, OVERVIEW);
+    });
+
+    it('keeps the loading view and the sidebar skeleton while online is still true', async () => {
+      const { page, acceptToken } = await openAdmin(ROUTES, OVERVIEW);
+      acceptToken();
+      expect(page.querySelector('app-admin-loading')).not.toBeNull();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(page.querySelector('[data-slot="sidebar-head-skeleton"]')).not.toBeNull();
+    });
+
+    it('sets the tab title and the slim bar to "Not saved on this device"', async () => {
+      const { page, flush } = await openAdmin(ROUTES, OVERVIEW);
+      setBrowserOnline(false);
+      await flush();
+      expectBar(page, 'Not saved on this device');
+    });
+
+    it('shows the Home sidebar in the column, with no skeleton and nothing current', async () => {
+      const { page, flush } = await openAdmin(ROUTES, OVERVIEW);
+      setBrowserOnline(false);
+      await flush();
+      expectHomeSidebarInColumn(page);
+    });
+
+    it('is replaced by the area when the connection returns, with its own sidebar and title', async () => {
+      const { page, flush, acceptToken, subscription } = await openAdmin(ROUTES, OVERVIEW);
+      acceptToken();
+      setBrowserOnline(false);
+      await flush();
+      setBrowserOnline(true);
+      subscription(GET_ADMIN_CONTEXT)!.emit(COASTAL);
+      await flush();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(page.querySelector('main #child')).not.toBeNull();
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(
+        'Coastal Bend Rec Club admin',
+      );
+    });
+
+    it('moves focus to main when the view held focus and the area replaces it', async () => {
+      const { page, flush, acceptToken, subscription } = await openAdmin(ROUTES, OVERVIEW);
+      acceptToken();
+      setBrowserOnline(false);
+      await flush();
+      page.querySelector<HTMLElement>('main h1')!.focus();
+      setBrowserOnline(true);
+      subscription(GET_ADMIN_CONTEXT)!.emit(COASTAL);
+      await flush();
+      expect(document.activeElement).toBe(page.querySelector('main'));
+    });
+
+    it('keeps the area and its sidebar when it loaded online and the device then goes offline', async () => {
+      const { page, flush, acceptToken, subscription } = await openAdmin(ROUTES, OVERVIEW);
+      acceptToken();
+      subscription(GET_ADMIN_CONTEXT)!.emit(COASTAL);
+      await flush();
+      setBrowserOnline(false);
+      await flush();
+      expect(page.querySelector('main #child')).not.toBeNull();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(
+        'Coastal Bend Rec Club admin',
+      );
+    });
+
+    it('keeps the no-access view when the context was refused and the device then goes offline', async () => {
+      const { page, flush, acceptToken, subscription } = await openAdmin(ROUTES, OVERVIEW);
+      acceptToken();
+      subscription(GET_ADMIN_CONTEXT)!.fail(forbiddenError());
+      await flush();
+      setBrowserOnline(false);
+      await flush();
+      expect(text(page.querySelector('h1'))).toBe('You can’t manage this organization');
     });
   });
 
