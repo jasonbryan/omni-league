@@ -29,7 +29,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /**
  * @param {Record<string, string>} files
- * @param {{ workflows?: boolean }} [options] `workflows: false` leaves out `.github/workflows/`
+ * @param {{ workflows?: boolean }} [options]
  */
 function fakeRepo(files, { workflows = true } = {}) {
   const root = mkdtempSync(join(scratch, 'repo-'));
@@ -201,7 +201,7 @@ describe('command line', () => {
   });
 });
 
-describe('scripts the build, e2e, or deploy run are app', () => {
+describe('scripts the build, e2e, deploy, or a workflow runs are app', () => {
   const runByBuild = [
     'scripts/ng-convex.mjs',
     'scripts/edge-bundle.mjs',
