@@ -1564,6 +1564,7 @@ describe('organizations.getAttention', () => {
           playersPerSide: 4,
           minimumRosterSize: 4,
           status: season.status ?? 'draft',
+          sport: 'soccer',
         });
       }
     });

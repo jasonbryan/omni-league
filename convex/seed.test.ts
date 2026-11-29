@@ -56,7 +56,6 @@ const NONE = {
   staffCounts: 0,
   staffInviteCounts: 0,
   draftLeagueCounts: 0,
-  seasonSports: 0,
   campFields: 0,
   trainingFields: 0,
   programFields: 0,
@@ -878,7 +877,6 @@ describe('seed:demo', () => {
         staffCounts: 2,
         staffInviteCounts: 2,
         draftLeagueCounts: 2,
-        seasonSports: 0,
         campFields: 0,
         trainingFields: 0,
         programFields: 0,
@@ -1440,12 +1438,12 @@ describe('seed:demo camps', () => {
     ).toEqual(['Week 1', 'Week 2', 'Week 3', 'Week 4']);
   });
 
-  test("gives every demo season its league's sport on an empty deployment, with nothing to backfill", async () => {
+  test("gives every demo season its league's sport, and reports no season sport backfill", async () => {
     const t = setup();
 
     const first = await t.mutation(internal.seed.insertDemoData, {});
 
-    expect(first.backfilled.seasonSports).toBe(0);
+    expect(first.backfilled).not.toHaveProperty('seasonSports');
     const rows = await t.run(async (ctx) =>
       Promise.all(
         (await ctx.db.query('seasons').collect()).map(async (season) => ({
@@ -1456,25 +1454,6 @@ describe('seed:demo camps', () => {
     );
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((row) => row.season !== undefined && row.season === row.league)).toBe(true);
-  });
-
-  test('sets the sport of seasons written before it was kept, and a second run changes none', async () => {
-    const t = setup();
-    await t.mutation(internal.seed.insertDemoData, {});
-    const seasons = await t.run(async (ctx) => {
-      const rows = await ctx.db.query('seasons').collect();
-      for (const season of rows) await ctx.db.patch('seasons', season._id, { sport: undefined });
-      return rows.length;
-    });
-
-    expect((await t.mutation(internal.seed.insertDemoData, {})).backfilled.seasonSports).toBe(
-      seasons,
-    );
-    expect((await t.mutation(internal.seed.insertDemoData, {})).backfilled.seasonSports).toBe(0);
-    const unset = await t.run(async (ctx) =>
-      (await ctx.db.query('seasons').collect()).filter((season) => season.sport === undefined),
-    );
-    expect(unset).toEqual([]);
   });
 
   test('sets the status, sport, and last session end of camps written before they were kept, and a second run changes none', async () => {
@@ -1998,7 +1977,6 @@ describe('seed:demo backfill against a recount', () => {
       staffCounts: 1,
       staffInviteCounts: 1,
       draftLeagueCounts: 1,
-      seasonSports: 0,
       campFields: 0,
       trainingFields: 0,
       programFields: 0,
