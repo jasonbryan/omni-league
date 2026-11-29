@@ -143,6 +143,8 @@ test.describe('admin area tabs opened offline', () => {
   }, testInfo) => {
     const { tenant, base } = await orgAdmin(page);
     const tabs = TABS(base);
+    // Locations asks only for the location list, which the sidebar's counts already hold, so it has an answer offline.
+    const withoutAnswer = tabs.filter((tab) => tab.label !== 'Locations');
 
     await page.goto(base);
     for (const tab of tabs) {
@@ -155,7 +157,7 @@ test.describe('admin area tabs opened offline', () => {
 
     const releaseSessionChecks = await holdSessionChecks(context);
     await context.setOffline(true);
-    for (const tab of tabs) {
+    for (const tab of withoutAnswer) {
       await openFromSidebar(page, tenant, tab.label);
       await expect(page).toHaveURL(`${baseURL}${tab.path}`);
       await expectNotSavedView(page, tenant, tab.label, tab.path);
@@ -167,7 +169,7 @@ test.describe('admin area tabs opened offline', () => {
 
     await context.setOffline(false);
     await releaseSessionChecks();
-    const last = tabs.at(-1)!;
+    const last = withoutAnswer.at(-1)!;
     await expect(main(page).getByRole('heading', { level: 1, name: last.label })).toBeVisible({
       timeout: RECONNECT_MS,
     });
