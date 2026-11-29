@@ -8,6 +8,12 @@ import { forbiddenError, openAdmin, text } from '../organizations/admin/testing/
 import { expectBareCard, expectBareCards, MESSAGE_CARD_LAYOUT } from '../ui/testing/card';
 import { allRadiusClasses } from '../ui/testing/radius-classes';
 import { expectSkeletonBoxes } from '../ui/testing/skeleton-boxes';
+import {
+  expectNoNotSavedView,
+  expectNotSavedView,
+  setBrowserOnline,
+  SIGNED_IN_BODY,
+} from '../offline/testing/not-saved';
 import { TeamPage } from './team-page';
 import { routerLinkState } from '../ui/testing/router-link-state';
 
@@ -236,6 +242,74 @@ describe('TeamPage', () => {
       expect(o.harness.routeNativeElement!.querySelector('header p')?.classList).toContain(
         'truncate',
       );
+    });
+  });
+
+  describe('offline', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const page = () => o.harness.routeNativeElement!;
+
+    it('shows the skeleton while online, before online turns false', async () => {
+      await open();
+      expect(text(main().querySelector('[role="status"]'))).toBe('Loading the team.');
+      expectNoNotSavedView(page());
+    });
+
+    it('shows the signed-in not-saved view with Try again to the team page when offline with no answer', async () => {
+      await open();
+      setBrowserOnline(false);
+      await o.flush();
+      expectNotSavedView(page(), SIGNED_IN_BODY, '/app/teams/team_sharks');
+    });
+
+    it('shows the view for a kept session whose token Convex has not accepted', async () => {
+      o = await openAdmin(ROUTES, URL);
+      setBrowserOnline(false);
+      await o.flush();
+      expectNotSavedView(page(), SIGNED_IN_BODY, '/app/teams/team_sharks');
+    });
+
+    it('keeps the team when the page loaded online and then goes offline', async () => {
+      await open();
+      await answer(SHARKS);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(main().querySelector('h1'))).toBe('Sand Sharks');
+      expectNoNotSavedView(page());
+      expectBar(page(), 'Sand Sharks');
+    });
+
+    it('is replaced by the team when the connection returns, with its own title and bar', async () => {
+      await open();
+      setBrowserOnline(false);
+      await o.flush();
+      setBrowserOnline(true);
+      await answer(SHARKS);
+      expect(text(main().querySelector('h1'))).toBe('Sand Sharks');
+      expectNoNotSavedView(page());
+      expectBar(page(), 'Sand Sharks');
+    });
+
+    it('moves focus to main when the view held focus and the team replaces it', async () => {
+      await open();
+      setBrowserOnline(false);
+      await o.flush();
+      main().querySelector<HTMLElement>('h1')!.focus();
+      setBrowserOnline(true);
+      await answer(SHARKS);
+      TestBed.tick();
+      await o.flush();
+      expect(document.activeElement).toBe(main());
+    });
+
+    it('leaves a pending-invites or season-teams section to its own row, not the page view', async () => {
+      await open();
+      await answer(SHARKS);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(main().querySelector('h1'))).toBe('Sand Sharks');
+      expectNoNotSavedView(page());
     });
   });
 });
