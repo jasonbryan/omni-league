@@ -740,43 +740,6 @@ export function backfillTrainingFields(
   return refreshTraining(ctx, training._id);
 }
 
-async function endDateOfProgram(
-  ctx: Pick<MutationCtx, 'db'>,
-  program: Doc<'programs'>,
-): Promise<string | undefined> {
-  const programId = program._id;
-  if (program.type === 'tournament') {
-    const tournament = await ctx.db
-      .query('tournaments')
-      .withIndex('by_programId', (q) => q.eq('programId', programId))
-      .unique();
-    return tournament?.endDate;
-  }
-  if (program.type === 'camp') {
-    const camp = await ctx.db
-      .query('camps')
-      .withIndex('by_programId', (q) => q.eq('programId', programId))
-      .unique();
-    return camp?.lastSessionEndDate;
-  }
-  if (program.type === 'training') {
-    const training = await ctx.db
-      .query('trainings')
-      .withIndex('by_programId', (q) => q.eq('programId', programId))
-      .unique();
-    return training?.lastClassDate;
-  }
-  return undefined;
-}
-
-// Recomputed for every row, because a release that did not keep the fields leaves them missing or stale; the camp and training passes run first, so their type rows are current.
-export async function backfillProgramEndFields(
-  ctx: MutationCtx,
-  program: Doc<'programs'>,
-): Promise<boolean> {
-  return syncProgramEnd(ctx, program, await endDateOfProgram(ctx, program));
-}
-
 export interface NewCampSession {
   name: string;
   startDate: string;

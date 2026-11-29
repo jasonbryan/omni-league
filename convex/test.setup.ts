@@ -50,6 +50,7 @@ export function tournamentProgramFields(
     name: slug,
     sortName: slug,
     slug,
+    searchText: slug,
     sport: 'soccer' as const,
     status: 'published' as const,
     locationIds: [],
@@ -126,6 +127,7 @@ export async function insertLeagueWithProgram(
     level: league.level,
     customLevelId: league.customLevelId,
     ageGroup: league.ageGroup,
+    searchText: league.searchText,
     current: true,
   });
   const leagueId = await ctx.db.insert('leagues', { ...league, programId });

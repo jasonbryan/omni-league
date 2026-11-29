@@ -6,7 +6,10 @@ import { api, internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import {
+  insertDraftCamp,
   insertDraftLeague,
+  insertDraftTournament,
+  insertDraftTraining,
   insertLeague,
   insertLocation,
   insertSeason,
@@ -51,6 +54,10 @@ const LEAGUE_FIELDS = [
   'sortName',
   'status',
 ] as const satisfies readonly (keyof Doc<'leagues'>)[];
+const PROGRAM_FIELDS = [
+  'searchText',
+  'current',
+] as const satisfies readonly (keyof Doc<'programs'>)[];
 const LOCATION_FIELDS = ['sortName'] as const satisfies readonly (keyof Doc<'locations'>)[];
 const ORGANIZATION_FIELDS = [
   'sortName',
@@ -71,6 +78,7 @@ async function everyRow(t: T) {
     organizations: await ctx.db.query('organizations').collect(),
     locations: await ctx.db.query('locations').collect(),
     sportLocations: await ctx.db.query('sportLocations').collect(),
+    programs: await ctx.db.query('programs').collect(),
   }));
 }
 
@@ -108,6 +116,11 @@ async function expectRequiredFields(t: T, rows: { leagues: number; seasons: numb
   for (const season of found.seasons) {
     expect(typeof season.playersPerSide, `${season.slug}.playersPerSide`).toBe('number');
     expect(season, `${season.slug}`).not.toHaveProperty('format');
+  }
+  for (const program of found.programs) {
+    for (const field of PROGRAM_FIELDS) {
+      expect(program[field], `${program.slug}.${field}`).toBeDefined();
+    }
   }
   for (const location of found.locations) {
     for (const field of LOCATION_FIELDS) {
@@ -169,6 +182,8 @@ describe('the schema', () => {
         sport: 'beachVolleyball',
         status: 'draft',
         locationIds: [],
+        searchText: 'league',
+        current: false,
         ...COED_4S,
       }),
     );
@@ -241,6 +256,43 @@ describe('the schema', () => {
     ).rejects.toThrow();
   });
 
+  describe('a programs row', () => {
+    function leagueProgram(organizationId: Doc<'organizations'>['_id']): Record<string, unknown> {
+      return {
+        organizationId,
+        type: 'league',
+        name: 'League',
+        sortName: 'league',
+        slug: 'league',
+        sport: 'beachVolleyball',
+        status: 'draft',
+        locationIds: [],
+        searchText: 'league',
+        current: true,
+        ...COED_4S,
+      };
+    }
+
+    test.each(PROGRAM_FIELDS)('is refused with no %s', async (field) => {
+      const t = setup();
+      const { organizationId } = await withOrganization(t);
+      const row = leagueProgram(organizationId);
+      delete row[field];
+      await expect(
+        t.run((ctx) => ctx.db.insert('programs', row as Doc<'programs'>)),
+      ).rejects.toThrow();
+    });
+
+    test('is accepted for a league with no endDate', async () => {
+      const t = setup();
+      const { organizationId } = await withOrganization(t);
+      const row = leagueProgram(organizationId);
+      expect(row).not.toHaveProperty('endDate');
+      await t.run((ctx) => ctx.db.insert('programs', row as Doc<'programs'>));
+      expect(await t.run((ctx) => ctx.db.query('programs').collect())).toHaveLength(1);
+    });
+  });
+
   test.each(LOCATION_FIELDS)('refuses a location with no %s', async (field) => {
     const t = setup();
     const { organizationId } = await withOrganization(t);
@@ -310,6 +362,46 @@ describe('every writer sets the required fields', () => {
       await insertSeason(ctx, league, { ...SEASON, playersPerSide: 4, minimumRosterSize: 4 });
     });
     await expectRequiredFields(t, { leagues: 2, seasons: 1 });
+  });
+
+  test('insertDraftTournament, insertDraftCamp, and insertDraftTraining', async () => {
+    const t = setup();
+    const { organizationId, locationId } = await withOrganization(t);
+    await t.run(async (ctx) => {
+      await insertDraftTournament(ctx, organizationId, {
+        name: 'Summer Open',
+        slug: 'summer-open',
+        sport: 'beachVolleyball',
+        locationIds: [locationId],
+        division: COED_4S,
+        startDate: '2027-06-01',
+        endDate: '2027-06-02',
+        registrationDeadline: '2027-05-25',
+        maximumTeams: 8,
+      });
+      await insertDraftCamp(ctx, organizationId, {
+        name: 'Junior Camp',
+        slug: 'junior-camp',
+        sport: 'beachVolleyball',
+        locationIds: [locationId],
+        minimumAge: 9,
+        maximumAge: 14,
+      });
+      await insertDraftTraining(ctx, organizationId, {
+        name: 'Serve Clinic',
+        slug: 'serve-clinic',
+        sport: 'beachVolleyball',
+        locationIds: [locationId],
+        coachName: 'Dana Ruiz',
+      });
+    });
+    const { programs } = await everyRow(t);
+    expect(programs.map((program) => program.type).sort()).toEqual([
+      'camp',
+      'tournament',
+      'training',
+    ]);
+    await expectRequiredFields(t, { leagues: 0, seasons: 0 });
   });
 
   test('leagues.create and seasons.create', async () => {

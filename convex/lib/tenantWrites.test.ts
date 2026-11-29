@@ -743,7 +743,7 @@ describe('programs.searchText', () => {
         .withIndex('by_organizationId_and_slug', (q) => q.eq('organizationId', organizationId))
         .collect();
       expect(programs).toHaveLength(MAX_PROGRAMS_SEARCH_UPDATED);
-      expect(programs.every((program) => program.searchText?.includes('Omega Field'))).toBe(true);
+      expect(programs.every((program) => program.searchText.includes('Omega Field'))).toBe(true);
     });
   });
 
@@ -763,7 +763,7 @@ describe('programs.searchText', () => {
     await t.run(async (ctx) => {
       expect((await ctx.db.get('locations', alpha._id))!.name).toBe('Alpha Field');
       const programs = await ctx.db.query('programs').collect();
-      expect(programs.every((program) => program.searchText === undefined)).toBe(true);
+      expect(programs.every((program) => program.searchText === program.slug)).toBe(true);
     });
   });
 
@@ -1011,7 +1011,7 @@ describe('programs.searchText', () => {
 
       const programs = await ctx.db.query('programs').collect();
       expect(programs).toHaveLength(MAX_PROGRAMS_SEARCH_UPDATED);
-      expect(programs.every((program) => program.searchText?.includes('Omega Field'))).toBe(true);
+      expect(programs.every((program) => program.searchText.includes('Omega Field'))).toBe(true);
     });
   });
 
@@ -1024,7 +1024,7 @@ describe('programs.searchText', () => {
     await t.run(async (ctx) => {
       expect((await ctx.db.get('locations', alpha._id))!.name).toBe('Alpha Field');
       const programs = await ctx.db.query('programs').collect();
-      expect(programs.every((program) => program.searchText === undefined)).toBe(true);
+      expect(programs.every((program) => program.searchText === program.slug)).toBe(true);
     });
   });
 
@@ -1039,7 +1039,7 @@ describe('programs.searchText', () => {
         'Corpus Christi, TX',
       );
       const programs = await ctx.db.query('programs').collect();
-      expect(programs.every((program) => program.searchText === undefined)).toBe(true);
+      expect(programs.every((program) => program.searchText === program.slug)).toBe(true);
     });
   });
 
