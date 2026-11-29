@@ -38,10 +38,7 @@ const RECONNECT_MS = 10_000;
 interface Target {
   name: string;
   path: string;
-  /** What the slim bar and the tab title start with once the page has loaded. */
-  loaded: string;
-  /** The path Try again points to. */
-  retry: string;
+  loadedTitle: string;
 }
 
 interface Seeded {
@@ -127,32 +124,27 @@ async function seed(): Promise<Seeded> {
     {
       name: REGISTER_PAGES[0],
       path: `${season}/team`,
-      retry: `${season}/team`,
-      loaded: 'Register a team',
+      loadedTitle: 'Register a team',
     },
     {
       name: REGISTER_PAGES[1],
       path: `${season}/free-agent`,
-      retry: `${season}/free-agent`,
-      loaded: 'Register as a free agent',
+      loadedTitle: 'Register as a free agent',
     },
     {
       name: REGISTER_PAGES[2],
       path: `/app${tournamentPath}/register`,
-      retry: `/app${tournamentPath}/register`,
-      loaded: 'Register a team',
+      loadedTitle: 'Register a team',
     },
     {
       name: REGISTER_PAGES[3],
       path: `/app${campPath}/register?session=${sessionId}`,
-      retry: `/app${campPath}/register?session=${sessionId}`,
-      loaded: 'Register for Week 1',
+      loadedTitle: 'Register for Week 1',
     },
     {
       name: REGISTER_PAGES[4],
       path: `/app${trainingPath}/register`,
-      retry: `/app${trainingPath}/register`,
-      loaded: 'Register for a training series',
+      loadedTitle: 'Register for a training series',
     },
   ];
   const team = async (captainEmail: string): Promise<Target> => {
@@ -166,8 +158,7 @@ async function seed(): Promise<Seeded> {
     return {
       name: 'the team page',
       path: `/app/teams/${teamId}`,
-      retry: `/app/teams/${teamId}`,
-      loaded: 'Sand Crabs',
+      loadedTitle: 'Sand Crabs',
     };
   };
   return { tenant, team, registers };
@@ -183,10 +174,13 @@ async function reconnectLogged(consoleGuard: { logMessages: readonly string[] })
     .toBe(true);
 }
 
-async function expectNotSavedView(page: Page, body: string, retry: string) {
+async function expectNotSavedView(page: Page, body: string, retryHref: string) {
   await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(NOT_SAVED_HEADING);
   await expect(main(page).locator('p').first()).toHaveText(body);
-  await expect(main(page).getByRole('link', { name: 'Try again' })).toHaveAttribute('href', retry);
+  await expect(main(page).getByRole('link', { name: 'Try again' })).toHaveAttribute(
+    'href',
+    retryHref,
+  );
   await expect(main(page).getByRole('status')).toHaveCount(0);
   await expect(main(page).locator('[data-slot="skeleton"]')).toHaveCount(0);
   await expect(page).toHaveTitle(`${NOT_SAVED_TITLE} | Omni League`);
@@ -221,7 +215,7 @@ test.describe('the team and register pages offline', () => {
     await expect(main(page).getByRole('heading', { name: NOT_SAVED_HEADING })).toHaveCount(0);
 
     await page.clock.fastForward(SOCKET_WAIT_MS);
-    await expectNotSavedView(page, SIGNED_IN_BODY, target.retry);
+    await expectNotSavedView(page, SIGNED_IN_BODY, target.path);
     await expectAxe(page, 'the team page offline');
     await screenshot(page, testInfo, 'team-offline-not-saved');
     await expectNoHorizontalScroll(page);
@@ -249,7 +243,7 @@ test.describe('the team and register pages offline', () => {
       await expect(main(page).getByRole('heading', { name: NOT_SAVED_HEADING })).toHaveCount(0);
 
       await page.clock.fastForward(SOCKET_WAIT_MS);
-      await expectNotSavedView(page, SIGNED_IN_BODY, target.retry);
+      await expectNotSavedView(page, SIGNED_IN_BODY, target.path);
       await expectAxe(page, `${target.name} offline`);
       if (index === REGISTER_PAGES.length - 1)
         await screenshot(page, testInfo, 'register-offline-not-saved');
@@ -258,8 +252,8 @@ test.describe('the team and register pages offline', () => {
       socket.refuse = false;
       await page.clock.fastForward(RECONNECT_MS);
       await expect(main(page).getByRole('heading', { name: NOT_SAVED_HEADING })).toHaveCount(0);
-      await expect(page).toHaveTitle(new RegExp(`^${target.loaded} \\| `));
-      await expect(page.locator('header p')).toHaveText(target.loaded);
+      await expect(page).toHaveTitle(new RegExp(`^${target.loadedTitle} \\| `));
+      await expect(page.locator('header p')).toHaveText(target.loadedTitle);
     });
   }
 
@@ -274,7 +268,7 @@ test.describe('the team and register pages offline', () => {
       await page.goto(target.path);
       await reconnectLogged(consoleGuard);
       await page.clock.fastForward(SOCKET_WAIT_MS);
-      await expectNotSavedView(page, SIGNED_OUT_BODY, target.retry);
+      await expectNotSavedView(page, SIGNED_OUT_BODY, target.path);
       await expect(page).not.toHaveURL(/\/sign-in/);
       await expectAxe(page, `${target.name} offline, signed out`);
 

@@ -303,9 +303,11 @@ describe('TeamPage', () => {
       expect(document.activeElement).toBe(main());
     });
 
-    it('leaves a pending-invites or season-teams section to its own row, not the page view', async () => {
+    it('keeps the team offline while its pending invites and season teams have not answered', async () => {
       await open();
       await answer(SHARKS);
+      expect(o.subscription('teamInvites:listPending')).toBeDefined();
+      expect(o.subscription('teams:listForSeasonMember')).toBeDefined();
       setBrowserOnline(false);
       await o.flush();
       expect(text(main().querySelector('h1'))).toBe('Sand Sharks');
