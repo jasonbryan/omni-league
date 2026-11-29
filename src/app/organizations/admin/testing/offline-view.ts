@@ -18,9 +18,7 @@ export function expectNotSavedView(page: HTMLElement, retryPath: string): void {
   const retry = main.querySelector('a[data-slot="button"]');
   expect(text(retry)).toBe('Try again');
   expect(retry?.getAttribute('href')).toBe(retryPath);
-  expect(
-    main.querySelector('[role="status"], [role="alert"], [aria-hidden="true"].animate-pulse'),
-  ).toBeNull();
+  expect(main.querySelector('[role="status"], [role="alert"], [data-slot="skeleton"]')).toBeNull();
   expect(main.querySelectorAll('h1')).toHaveLength(1);
 }
 
