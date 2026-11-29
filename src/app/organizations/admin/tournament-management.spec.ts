@@ -12,6 +12,11 @@ import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { TournamentPage } from './tournament-page';
 import {
+  expectHomeSidebarInColumn,
+  expectNotSavedView,
+  setBrowserOnline,
+} from './testing/offline-view';
+import {
   COASTAL,
   Elsewhere,
   expectPageAndShellSubscriptions,
@@ -688,6 +693,99 @@ describe('TournamentManagement', () => {
       expect(text(dialog()!.querySelector('[data-slot="alert"]'))).toContain(
         "You're offline. Nothing was sent.",
       );
+    });
+  });
+
+  describe('offline', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    async function openOffline() {
+      o = await openAdmin(ROUTES, URL);
+      page = o.page;
+      o.acceptToken();
+      setBrowserOnline(false);
+      await o.flush();
+    }
+
+    async function reconnectWith(result: unknown) {
+      setBrowserOnline(true);
+      o.subscription(GET)!.emit(result);
+      await o.flush();
+      o.subscription(LIST_WAITLIST)!.emit(NO_WAITLIST);
+      await o.flush();
+    }
+
+    it('shows the signed-in not-saved view with Try again to the tournament, in place of the loading view, once online turns false before the tournament answers', async () => {
+      await openOffline();
+      expectNotSavedView(page, URL);
+    });
+
+    it('shows the Home sidebar in place of the skeleton, and sets the title and the slim bar', async () => {
+      await openOffline();
+      expectHomeSidebarInColumn(page);
+      expectBar(page, 'Not saved on this device');
+    });
+
+    it('keeps the loading view and the sidebar skeleton while online is still true', async () => {
+      o = await openAdmin(ROUTES, URL);
+      page = o.page;
+      o.acceptToken();
+      await o.flush();
+      expect(text(main().querySelector('[role="status"]'))).toBe('Loading the tournament.');
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(page.querySelector('[data-slot="sidebar-head-skeleton"]')).not.toBeNull();
+    });
+
+    it('is replaced by the tournament when the connection returns, with the admin sidebar and the tournament title', async () => {
+      await openOffline();
+      await reconnectWith(DRAFT);
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(
+        'Coastal Bend Rec Club admin',
+      );
+      expectBar(page, 'Winter Doubles Classic', 'Winter Doubles Classic');
+      expect(document.title).toBe('Winter Doubles Classic | Coastal Bend Rec Club | Omni League');
+    });
+
+    it('moves focus to main when the view held focus and the tournament replaces it', async () => {
+      await openOffline();
+      main().querySelector<HTMLElement>('h1')!.focus();
+      await reconnectWith(DRAFT);
+      expect(document.activeElement).toBe(main());
+    });
+
+    it('shows the same view and Home sidebar to an assigned organizer, then their own sidebar when the connection returns', async () => {
+      await openOffline();
+      expectNotSavedView(page, URL);
+      expectHomeSidebarInColumn(page);
+      await reconnectWith(AS_ORGANIZER);
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(page.querySelector('app-admin-sidebar')).toBeNull();
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(
+        'Coastal Bend Rec Club tournaments',
+      );
+    });
+
+    it('keeps the tournament and its sidebar when it loaded online and the device then goes offline', async () => {
+      await open(DRAFT);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(
+        'Coastal Bend Rec Club admin',
+      );
+    });
+
+    it('keeps the no-access view when the tournament was refused and the device then goes offline', async () => {
+      await open();
+      o.subscription(GET)!.fail(forbiddenError());
+      await o.flush();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(main().querySelector('h1'))).toBe('You can’t manage this tournament');
     });
   });
 

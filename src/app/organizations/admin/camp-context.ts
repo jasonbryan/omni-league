@@ -6,6 +6,7 @@ import { map } from 'rxjs';
 import { isForbidden } from '../../../../convex/lib/forbidden';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 
 export type ManagedCamp = NonNullable<FunctionReturnType<typeof api.camps.getForManagement>>;
 
@@ -42,6 +43,9 @@ export class CampContext {
   private readonly result = injectQuery(api.camps.getForManagement, () =>
     this.auth.convexAuthenticated() ? this.params() : skipToken,
   );
+
+  /** Only the camp: the sessions are a section, and a page whose heading is known stays. */
+  readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.result]);
 
   readonly state = computed<CampState>(() => {
     const error = this.result.error();

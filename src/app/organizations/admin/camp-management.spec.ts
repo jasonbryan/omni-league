@@ -17,6 +17,11 @@ import {
   text,
 } from './testing/admin-harness';
 import {
+  expectHomeSidebarInColumn,
+  expectNotSavedView,
+  setBrowserOnline,
+} from './testing/offline-view';
+import {
   ADD_SESSION,
   AS_ORGANIZER,
   CAMP,
@@ -500,6 +505,99 @@ describe('CampManagement', () => {
         await remove('Week 3');
         expect(sessionsCard().querySelector('[role="alert"]')).toBeNull();
       });
+    });
+  });
+
+  describe('offline', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    async function openOffline() {
+      o = await openAdmin(CAMP_ROUTES, CAMP_URL);
+      page = o.page;
+      o.acceptToken();
+      setBrowserOnline(false);
+      await o.flush();
+    }
+
+    async function reconnectWith(result: unknown) {
+      setBrowserOnline(true);
+      o.subscription(GET_CAMP)!.emit(result);
+      await o.flush();
+    }
+
+    it('shows the signed-in not-saved view with Try again to the camp, in place of the loading view, once online turns false before the camp answers', async () => {
+      await openOffline();
+      expectNotSavedView(page, CAMP_URL);
+    });
+
+    it('shows the Home sidebar in place of the skeleton, and sets the title and the slim bar', async () => {
+      await openOffline();
+      expectHomeSidebarInColumn(page);
+      expectBar(page, 'Not saved on this device');
+    });
+
+    it('keeps the loading view and the sidebar skeleton while online is still true', async () => {
+      o = await openAdmin(CAMP_ROUTES, CAMP_URL);
+      page = o.page;
+      o.acceptToken();
+      await o.flush();
+      expect(text(main().querySelector('[role="status"]'))).toBe('Loading the camp.');
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(page.querySelector('[data-slot="sidebar-head-skeleton"]')).not.toBeNull();
+    });
+
+    it('is replaced by the camp when the connection returns, with the admin sidebar and the camp title', async () => {
+      await openOffline();
+      await reconnectWith(CAMP);
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(main().querySelector('h1'))).toBe('Junior Beach Volleyball Camp');
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(
+        'Coastal Bend Rec Club admin',
+      );
+      expect(document.title).toBe(
+        'Junior Beach Volleyball Camp | Coastal Bend Rec Club | Omni League',
+      );
+      expectBar(page, 'Junior Beach Volleyball Camp');
+    });
+
+    it('moves focus to main when the view held focus and the camp replaces it', async () => {
+      await openOffline();
+      main().querySelector<HTMLElement>('h1')!.focus();
+      await reconnectWith(CAMP);
+      expect(document.activeElement).toBe(main());
+    });
+
+    it('shows the same view and Home sidebar to an assigned organizer, then their own sidebar when the connection returns', async () => {
+      await openOffline();
+      expectNotSavedView(page, CAMP_URL);
+      expectHomeSidebarInColumn(page);
+      await reconnectWith(AS_ORGANIZER);
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(page.querySelector('app-admin-sidebar')).toBeNull();
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(
+        'Coastal Bend Rec Club camps',
+      );
+    });
+
+    it('keeps the camp and its sidebar when it loaded online and the device then goes offline', async () => {
+      await open(CAMP, SESSIONS);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(main().querySelector('h1'))).toBe('Junior Beach Volleyball Camp');
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(
+        'Coastal Bend Rec Club admin',
+      );
+    });
+
+    it('keeps the no-access view when the camp was refused and the device then goes offline', async () => {
+      await open();
+      o.subscription(GET_CAMP)!.fail(forbiddenError());
+      await o.flush();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(main().querySelector('h1'))).toBe('You can’t manage this camp');
     });
   });
 
