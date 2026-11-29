@@ -87,7 +87,6 @@ interface WalkState {
   elements: Element[];
   unfocused: string[];
   sentinel: HTMLElement;
-  /** The element that had focus before the walk, or `null` when the body (or nothing) had it. */
   previouslyFocused: HTMLElement | null;
   focusStyle: (el: Element) => string;
 }
@@ -330,10 +329,10 @@ function defaultMaxSteps(focusableCount: number, dateFieldCount: number): number
  * Shadow roots and iframe contents are not walked.
  *
  * Focus is put back where it was, passing or failing: the element that had it, or the body when the
- * body had it or the element is gone, and then the next Tab reaches the page's first stop. The page
- * keeps the scroll position of the walk's last step, because the restore does not scroll. A control
- * that was focused by a tap or a click shows its focus ring again afterwards, since a script-called
- * `focus()` after key presses matches `:focus-visible`.
+ * body had it or that element is gone or cannot take focus. From the body, the next Tab reaches the
+ * page's first stop. The page keeps the scroll position of the walk's last step, because the
+ * restore does not scroll. A control that was focused by a tap or a click shows its focus ring
+ * again afterwards, since a script-called `focus()` after key presses matches `:focus-visible`.
  */
 export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise<TabWalkResult> {
   const domOrder = await page.evaluate(setUpWalk, WALK_KEY);

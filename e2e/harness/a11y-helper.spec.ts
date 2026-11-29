@@ -541,6 +541,21 @@ test.describe('Tab walk focus restore', () => {
     await expect(page.locator('#skip')).toBeFocused();
   });
 
+  test('a focused button that disables itself on blur leaves the body active and the next Tab reaches the skip link', async ({
+    page,
+  }) => {
+    await page.setContent(
+      withSkipLink(
+        '<button id="target" type="button" onblur="this.disabled = true">Target</button>',
+      ),
+    );
+    await page.locator('#target').focus();
+    await tabWalk(page);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.keyboard.press(tabKey(page));
+    await expect(page.locator('#skip')).toBeFocused();
+  });
+
   test('a button far below the viewport is focused again without scrolling the page', async ({
     page,
   }) => {
