@@ -17,16 +17,16 @@ const TAB_HOST_CLASS = 'block mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8
 export function injectAdminTabOffline(options: {
   readonly section: string;
   readonly queries: () => readonly Pick<QueryRef<unknown>, 'value' | 'error'>[];
-  /** Includes the `?`. */
-  readonly search?: () => string;
+  readonly queryString?: () => string;
 }): AdminTabOffline {
   const context = inject(AdminContext);
   const shown = injectOfflineWithoutAnswer(options.queries);
   return {
     shown,
-    retryHref: computed(
-      () => `${adminPath(context.slug(), options.section)}${options.search?.() ?? ''}`,
-    ),
+    retryHref: computed(() => {
+      const queryString = options.queryString?.() ?? '';
+      return `${adminPath(context.slug(), options.section)}${queryString && `?${queryString}`}`;
+    }),
     hostClass: computed(() => (shown() ? 'block' : TAB_HOST_CLASS)),
   };
 }

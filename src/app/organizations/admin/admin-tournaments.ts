@@ -342,7 +342,7 @@ export class AdminTournaments {
   protected readonly offline = injectAdminTabOffline({
     section: 'tournaments',
     queries: () => [this.list, this.locationList, ...(this.copyOf() === '' ? [] : [this.source])],
-    search: () => (this.copyOf() === '' ? '' : `?copyOf=${encodeURIComponent(this.copyOf())}`),
+    queryString: () => (this.copyOf() === '' ? '' : `copyOf=${encodeURIComponent(this.copyOf())}`),
   });
 
   constructor() {
