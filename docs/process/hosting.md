@@ -154,29 +154,13 @@ Anyone holding the password can sign in to any preview or staging backend as a d
 
 **Every change keeps the seed current (#230).** An issue that adds or changes a table, a field, or a user-visible feature has a Demo data criterion, and its PR updates `convex/seed.ts` to deliver it ([dev cycle](dev-cycle.md), Phases 1, 4, 5, and 6). `convex/seedCoverage.test.ts` runs `seed:demo` on an empty `convex-test` backend, with the Better Auth component registered, throwaway auth variables, and a mocked breach check, and fails when a schema table has no rows and is not in its `SEED_EXCEPTIONS` map (table name to reason), when an exception names no table, or when a second run changes any table's row count or `_id`s. An exception needs a reason the reviewer accepts. It runs in `test:convex`, so `ci` needs no extra step.
 
-## Release backfill
+## First production deploy
 
-Rows that exist on production before the first release that reads a counter need `releaseBackfill:run` (`convex/releaseBackfill.ts`). It is internal, so only `npx convex run` and other Convex functions call it, and it has no preview check. The owner runs it on production once, after the release is deployed, because only the owner holds the production key ([Where secrets live](#where-secrets-live)); the release PR or deploy request lists it as a step.
+The first production deploy validates every stored row against every field `convex/schema.ts` declares without `v.optional`, and a row that lacks one fails `npx convex deploy` with `Schema validation failed`. No function fills a missing field, so the production deployment must hold no rows when that deploy starts.
 
-**Run.** In a terminal at the repository root, the owner enters the production deploy key without echoing it, then runs the function. Without `CONVEX_DEPLOY_KEY` exported, `npx convex run` targets the `.env.local` development deployment and production is not backfilled.
+**Before the first deploy.** The owner checks that the production deployment holds no rows: in the Convex dashboard, on the production deployment, open Data and confirm that no table holds a document. Only the owner holds production access ([Where secrets live](#where-secrets-live)), and the release PR or deploy request lists this check as a step.
 
-```
-read -rs CONVEX_DEPLOY_KEY && export CONVEX_DEPLOY_KEY
-npx convex run releaseBackfill:run
-```
-
-It returns `{ batches, backfilled }`, with `backfilled` holding the number of rows each pass changed: `leagues`, `teamCounts`, `waitlistCounts`, `pendingInviteCounts`. Then `unset CONVEX_DEPLOY_KEY`.
-
-**What it does.** It runs in batches (`BATCH_SIZE`), one transaction each, in this order: league `publishedSeasonCount`; season `teamCount` and `waitlistCount`; team `pendingInviteCount`. It sets only what is unset, so a second run changes nothing and a run that stops partway (network, timeout) is repeated with the same command and continues.
-
-**Check afterwards.**
-
-1. Run the same command again. Every number in `backfilled` is `0`.
-2. In the production dashboard, no `leagues` row lacks `publishedSeasonCount`; no `seasons` row lacks `teamCount` or `waitlistCount`; no `teams` row lacks `pendingInviteCount`.
-
-**Failures.** A recount that reaches its scan limit (`BACKFILL_SCAN_LIMIT`, `BACKFILL_TEAM_COUNT_SCAN_LIMIT`) would store a short count, so the run fails instead and the batch writes nothing. The message `reaches the scan limit` names the row: a league or season has that many rows to count (published seasons, teams, or waiting entries). It stops the run at that row, and repeating it fails the same way. The owner reports it as a bug and does not repeat the run.
-
-The division fields, `searchText`, `leagues.programId`, `leagues.sortName`, `leagues.status`, `seasons.playersPerSide`, `seasons.sport`, `locations.sortName`, `programs.current`, `programs.searchText`, and the organization's `sortName`, `hasPublishedLeague`, `leagueCount`, `locationCount`, `sportLeagueCounts`, `sportLocationCounts`, `staffCount`, `pendingInviteCount`, and `draftLeagueCount`, a camp's `status`, `sport`, and `sessionCount`, a camp session's `waitlistCount`, and a training program's `status` and `sport` are required in the schema (#239, #334, #911, #104, #916, #920), so this function does not set them. A production row that lacks one, or a season that still holds `format`, fails schema validation at `npx convex deploy`, before this function exists on production. Every production row is written by code that sets them, so the first release needs no step for them. If the production deploy fails schema validation on one of these fields, nothing is published; the owner stops the release and reports it, because this backfill cannot repair it. The recovery is to empty every table, which is the state the first release expects, run the no-rows check again (Convex dashboard, production deployment, Data: no table holds a document), and deploy again. Deleting only the row the validation names is not enough: it names one document per failed deploy, and other rows can refer to it.
+**If the deploy fails schema validation.** Nothing is published. The owner stops the release, empties every table, which is the state the first release expects, runs the no-rows check again, and deploys again. Keeping such a row instead needs a new expand, backfill, and contract change for that field, planned at that time.
 
 ## Web Push keys
 

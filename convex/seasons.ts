@@ -239,7 +239,7 @@ export const getOrganizerView = query({
         name: team.name,
         captainName: captain?.name ?? '',
         rosterCount: team.rosterCount,
-        pendingInviteCount: team.pendingInviteCount ?? 0,
+        pendingInviteCount: team.pendingInviteCount,
       });
     }
     return {
@@ -253,7 +253,7 @@ export const getOrganizerView = query({
       formatName: formatLabel(season.playersPerSide),
       minimumRosterSize: season.minimumRosterSize,
       teams: rows,
-      teamCount: season.teamCount ?? 0,
+      teamCount: season.teamCount,
       ...(season.maxTeams !== undefined && { maxTeams: season.maxTeams }),
       ...(season.maxRosterSize !== undefined && { maxRosterSize: season.maxRosterSize }),
       ...(largest && { largestRoster: { name: largest.name, rosterCount: largest.rosterCount } }),
@@ -271,7 +271,7 @@ export const listPublic = query({
     const found = await findLeagueBySlugs(ctx, args);
     if (found?.league.status !== 'published') return EMPTY_LIST;
     const { league } = found;
-    const total = league.publishedSeasonCount ?? 0;
+    const total = league.publishedSeasonCount;
     const { page, pageCount } = pageOf(total, args.page);
     if (pageCount === 0) return EMPTY_LIST;
     const read = await ctx.db

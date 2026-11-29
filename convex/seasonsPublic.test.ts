@@ -7,7 +7,7 @@ import type { Doc } from './_generated/dataModel';
 import { insertSeason, insertTenant, type NewSeason, defaultDivision } from './lib/tenantWrites';
 import { PUBLIC_LIST_MAX_PAGE, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
 import schema from './schema';
-import { modules, setTeamCounts, leagueRequiredFields } from './test.setup';
+import { modules, setTeamCounts } from './test.setup';
 
 const seasonsSource = readFileSync(new URL('./seasons.ts', import.meta.url), 'utf8');
 
@@ -227,30 +227,6 @@ describe('seasons.listPublic', () => {
     const t = await setup();
     await addSeasons(t, 'org-a', 'empty-league', 1, 2, 'draft');
     expect(await list(t, 1, 'org-a', 'empty-league')).toEqual(EMPTY);
-  });
-
-  test('a league with no counter reports a total of 0; once a published season is inserted the counter is 1', async () => {
-    const t = await setup();
-    const league = await leagueOf(t, 'org-a', 'coed-7v7');
-    await t.run(async (ctx) => {
-      await ctx.db.replace('leagues', league._id, {
-        ...leagueRequiredFields(league.sport, league.name),
-        organizationId: league.organizationId,
-        programId: league.programId,
-        name: league.name,
-        slug: league.slug,
-        sport: league.sport,
-        locationIds: league.locationIds,
-        sortName: league.sortName,
-        status: league.status,
-      });
-    });
-    expect((await leagueOf(t, 'org-a', 'coed-7v7')).publishedSeasonCount).toBeUndefined();
-    expect(await list(t, 1)).toEqual(EMPTY);
-
-    await addSeasons(t, 'org-a', 'coed-7v7', 1, 1);
-    expect((await leagueOf(t, 'org-a', 'coed-7v7')).publishedSeasonCount).toBe(1);
-    expect(await list(t, 1)).toMatchObject({ total: 1, pageCount: 1 });
   });
 
   test('is public: an anonymous caller reads it, and no argument names an id', async () => {

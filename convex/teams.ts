@@ -152,7 +152,7 @@ export const listPublic = query({
       return EMPTY_LIST;
     }
     const { season } = found;
-    const total = season.teamCount ?? 0;
+    const total = season.teamCount;
     const { page, pageCount } = pageOf(total, requested);
     if (pageCount === 0) return EMPTY_LIST;
     const read = await ctx.db
@@ -456,7 +456,7 @@ export const listForSeasonMember = query({
         name: row.name,
         isViewerTeam: rosteredTeamIds.has(row._id),
       })),
-      total: season.teamCount ?? teams.length,
+      total: season.teamCount,
     };
   },
 });

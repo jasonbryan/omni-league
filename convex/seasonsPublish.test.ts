@@ -160,7 +160,7 @@ describe('seasons.publish', () => {
       const changed = after.leagues.find((candidate) => candidate._id === league._id);
       expect(changed).toEqual(
         league._id === leagueL
-          ? { ...league, publishedSeasonCount: (league.publishedSeasonCount ?? 0) + 1 }
+          ? { ...league, publishedSeasonCount: league.publishedSeasonCount + 1 }
           : league,
       );
       if (league._id === leagueL) expect(changed?.publishedSeasonCount).toBe(2);

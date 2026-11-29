@@ -16,6 +16,10 @@ import {
   insertSeason,
   insertTenant,
 } from './lib/tenantWrites';
+import {
+  registerTeamOrJoinWaitlist,
+  registerTournamentTeamOrJoinWaitlist,
+} from './lib/rosterWrites';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -62,7 +66,13 @@ const LEAGUE_FIELDS = [
   'programId',
   'sortName',
   'status',
+  'publishedSeasonCount',
 ] as const satisfies readonly (keyof Doc<'leagues'>)[];
+const SEASON_COUNTER_FIELDS = [
+  'teamCount',
+  'waitlistCount',
+] as const satisfies readonly (keyof Doc<'seasons'>)[];
+const TEAM_FIELDS = ['pendingInviteCount'] as const satisfies readonly (keyof Doc<'teams'>)[];
 const PROGRAM_FIELDS = [
   'searchText',
   'current',
@@ -93,6 +103,7 @@ async function everyRow(t: T) {
   return t.run(async (ctx) => ({
     leagues: await ctx.db.query('leagues').collect(),
     seasons: await ctx.db.query('seasons').collect(),
+    teams: await ctx.db.query('teams').collect(),
     organizations: await ctx.db.query('organizations').collect(),
     locations: await ctx.db.query('locations').collect(),
     sportLocations: await ctx.db.query('sportLocations').collect(),
@@ -137,6 +148,14 @@ async function expectRequiredFields(t: T, rows: { leagues: number; seasons: numb
   for (const season of found.seasons) {
     expect(typeof season.playersPerSide, `${season.slug}.playersPerSide`).toBe('number');
     expect(season, `${season.slug}`).not.toHaveProperty('format');
+    for (const field of SEASON_COUNTER_FIELDS) {
+      expect(season[field], `${season.slug}.${field}`).toBeDefined();
+    }
+  }
+  for (const team of found.teams) {
+    for (const field of TEAM_FIELDS) {
+      expect(team[field], `${team.name}.${field}`).toBeDefined();
+    }
   }
   for (const program of found.programs) {
     for (const field of PROGRAM_FIELDS) {
@@ -242,6 +261,7 @@ describe('the schema', () => {
       locationIds: [],
       searchText: 'league',
       programId,
+      publishedSeasonCount: 0,
       ...COED_4S,
     };
   }
@@ -262,22 +282,65 @@ describe('the schema', () => {
     expect(await t.run((ctx) => ctx.db.query('leagues').collect())).toHaveLength(1);
   });
 
-  test.each(['playersPerSide', 'sport'] as const)('refuses a season with no %s', async (field) => {
+  test.each(['playersPerSide', 'sport', ...SEASON_COUNTER_FIELDS] as const)(
+    'refuses a season with no %s',
+    async (field) => {
+      const t = setup();
+      const { organizationId } = await withOrganization(t);
+      const leagueRow = await league(t, organizationId);
+      const leagueId = await t.run((ctx) => ctx.db.insert('leagues', leagueRow));
+      const row: Record<string, unknown> = {
+        organizationId,
+        leagueId,
+        ...SEASON,
+        playersPerSide: 4,
+        minimumRosterSize: 4,
+        status: 'draft',
+        sport: 'beachVolleyball',
+        teamCount: 0,
+        waitlistCount: 0,
+      };
+      delete row[field];
+      await expect(
+        t.run((ctx) => ctx.db.insert('seasons', row as Doc<'seasons'>)),
+      ).rejects.toThrow();
+    },
+  );
+
+  test.each(TEAM_FIELDS)('refuses a team with no %s', async (field) => {
     const t = setup();
     const { organizationId } = await withOrganization(t);
     const leagueRow = await league(t, organizationId);
     const leagueId = await t.run((ctx) => ctx.db.insert('leagues', leagueRow));
+    const seasonId = await t.run((ctx) =>
+      ctx.db.insert('seasons', {
+        organizationId,
+        leagueId,
+        ...SEASON,
+        playersPerSide: 4,
+        minimumRosterSize: 4,
+        status: 'draft',
+        sport: 'beachVolleyball',
+        teamCount: 1,
+        waitlistCount: 0,
+      }),
+    );
+    const captainUserId = await t.run((ctx) =>
+      ctx.db.insert('users', { authUserId: 'captain', name: 'captain', adultConfirmedAt: 1 }),
+    );
     const row: Record<string, unknown> = {
       organizationId,
       leagueId,
-      ...SEASON,
-      playersPerSide: 4,
-      minimumRosterSize: 4,
-      status: 'draft',
-      sport: 'beachVolleyball',
+      seasonId,
+      name: 'Aces',
+      sortName: 'aces',
+      captainUserId,
+      rosterCount: 0,
+      pendingInviteCount: 0,
+      createdAt: 1,
     };
     delete row[field];
-    await expect(t.run((ctx) => ctx.db.insert('seasons', row as Doc<'seasons'>))).rejects.toThrow();
+    await expect(t.run((ctx) => ctx.db.insert('teams', row as Doc<'teams'>))).rejects.toThrow();
   });
 
   test('refuses a season that holds a format', async () => {
@@ -295,6 +358,8 @@ describe('the schema', () => {
           minimumRosterSize: 4,
           status: 'draft',
           sport: 'beachVolleyball',
+          teamCount: 0,
+          waitlistCount: 0,
           format: '4v4',
         } as never),
       ),
@@ -627,6 +692,54 @@ describe('every writer sets the required fields', () => {
       ...COED_4S,
     });
     await admin.mutation(api.seasons.create, { leagueId, ...SEASON });
+    await expectRequiredFields(t, { leagues: 1, seasons: 1 });
+  });
+
+  test('team registration in a season and in a tournament', async () => {
+    const t = setup();
+    const { organizationId, locationId } = await withOrganization(t);
+    await t.run(async (ctx) => {
+      const { leagueId } = await insertLeague(ctx, organizationId, {
+        name: 'Sand 4s',
+        sport: 'beachVolleyball',
+        locations: ['Alpha Field'],
+        division: COED_4S,
+      });
+      const league = (await ctx.db.get('leagues', leagueId))!;
+      const seasonId = await insertSeason(ctx, league, {
+        ...SEASON,
+        playersPerSide: 4,
+        minimumRosterSize: 4,
+      });
+      const tournamentId = await insertDraftTournament(ctx, organizationId, {
+        name: 'Summer Open',
+        slug: 'summer-open',
+        sport: 'beachVolleyball',
+        locationIds: [locationId],
+        division: COED_4S,
+        startDate: '2027-06-01',
+        endDate: '2027-06-02',
+        registrationDeadline: '2027-05-25',
+        maximumTeams: 8,
+      });
+      const captainUserId = await ctx.db.insert('users', {
+        authUserId: 'captain',
+        name: 'captain',
+        adultConfirmedAt: 1,
+      });
+      await registerTeamOrJoinWaitlist(ctx, (await ctx.db.get('seasons', seasonId))!, {
+        name: 'Aces',
+        captainUserId,
+      });
+      await registerTournamentTeamOrJoinWaitlist(
+        ctx,
+        (await ctx.db.get('tournaments', tournamentId))!,
+        { name: 'Aces', captainUserId },
+      );
+    });
+    const found = await everyRow(t);
+    expect(found.teams.map((team) => team.pendingInviteCount)).toEqual([0, 0]);
+    expect(found.seasons.map((season) => season.teamCount)).toEqual([1]);
     await expectRequiredFields(t, { leagues: 1, seasons: 1 });
   });
 

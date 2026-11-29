@@ -37,6 +37,7 @@ function addTeam(s: TournamentWorld, name: string) {
       sortName: name.toLowerCase(),
       captainUserId: s.captain.userId,
       rosterCount: 2,
+      pendingInviteCount: 0,
       createdAt: registeredAt,
     });
   });

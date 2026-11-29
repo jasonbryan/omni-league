@@ -664,7 +664,7 @@ export async function promoteWaitlistEntry(
   });
   await ctx.db.patch('waitlistEntries', entry._id, { promotedTeamId: teamId });
   const after = await currentSeason(ctx, season._id);
-  return { teamId, teamCount: after.teamCount ?? 0, maxTeams: after.maxTeams };
+  return { teamId, teamCount: after.teamCount, maxTeams: after.maxTeams };
 }
 
 /** The registration deadline does not apply: promotion is an organizer's action. */
@@ -1043,7 +1043,7 @@ async function changePendingInviteCount(
   const team = await ctx.db.get('teams', teamId);
   if (!team) throw new Error('No team has this id');
   await ctx.db.patch('teams', teamId, {
-    pendingInviteCount: (team.pendingInviteCount ?? 0) + change,
+    pendingInviteCount: team.pendingInviteCount + change,
   });
 }
 
@@ -1058,13 +1058,10 @@ async function changeRosterCount(
   await ctx.db.patch('teams', teamId, { rosterCount: team.rosterCount + change });
 }
 
-// An unset counter is recounted, which already includes the new team.
 async function countTeam(ctx: MutationCtx, seasonId: Id<'seasons'>): Promise<void> {
   const season = await ctx.db.get('seasons', seasonId);
   if (!season) throw new Error('No season has this id');
-  const teamCount =
-    season.teamCount === undefined ? await recountTeams(ctx, seasonId) : season.teamCount + 1;
-  await ctx.db.patch('seasons', seasonId, { teamCount });
+  await ctx.db.patch('seasons', seasonId, { teamCount: season.teamCount + 1 });
 }
 
 // An unset counter is recounted, which already includes the new team.
@@ -1080,18 +1077,13 @@ async function countTournamentTeam(
   await ctx.db.patch('tournaments', tournamentId, { teamCount });
 }
 
-// An unset counter is recounted, which already includes the change.
 async function changeWaitlistCount(
   ctx: MutationCtx,
   seasonId: Id<'seasons'>,
   change: 1 | -1,
 ): Promise<void> {
   const season = await currentSeason(ctx, seasonId);
-  const waitlistCount =
-    season.waitlistCount === undefined
-      ? await recountWaiting(ctx, seasonId)
-      : season.waitlistCount + change;
-  await ctx.db.patch('seasons', seasonId, { waitlistCount });
+  await ctx.db.patch('seasons', seasonId, { waitlistCount: season.waitlistCount + change });
 }
 
 // An unset counter is recounted, which already includes the change.
@@ -1116,7 +1108,7 @@ export async function setSeasonMaxTeams(
 ): Promise<void> {
   const season = await ctx.db.get('seasons', seasonId);
   if (!season) throw new Error('No season has this id');
-  const teamCount = season.teamCount ?? (await recountTeams(ctx, seasonId));
+  const { teamCount } = season;
   if (maxTeams !== null && maxTeams < teamCount) {
     refuse({
       field: 'maxTeams',
@@ -1156,14 +1148,6 @@ export async function largestRoster(
     .first();
 }
 
-export async function recountTeams(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<number> {
-  const teams = await ctx.db
-    .query('teams')
-    .withIndex('by_seasonId_and_sortName', (q) => q.eq('seasonId', seasonId))
-    .take(BACKFILL_TEAM_COUNT_SCAN_LIMIT);
-  return teams.length;
-}
-
 export async function recountTournamentTeams(
   ctx: ReadCtx,
   tournamentId: Id<'tournaments'>,
@@ -1183,16 +1167,6 @@ export async function recountTournamentWaiting(
     .query('waitlistEntries')
     .withIndex('by_tournamentId_and_status_and_requestedAt', (q) =>
       q.eq('tournamentId', tournamentId).eq('status', 'waiting'),
-    )
-    .take(BACKFILL_TEAM_COUNT_SCAN_LIMIT);
-  return waiting.length;
-}
-
-export async function recountWaiting(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<number> {
-  const waiting = await ctx.db
-    .query('waitlistEntries')
-    .withIndex('by_seasonId_and_status_and_requestedAt', (q) =>
-      q.eq('seasonId', seasonId).eq('status', 'waiting'),
     )
     .take(BACKFILL_TEAM_COUNT_SCAN_LIMIT);
   return waiting.length;
@@ -1265,10 +1239,10 @@ async function deleteUserFreeAgents(ctx: DeletionCtx, userId: Id<'users'>): Prom
   }
 }
 
-// An unset counter stays unset: the next change to it recounts.
 async function lowerWaitlistCount(ctx: DeletionCtx, entry: Doc<'waitlistEntries'>): Promise<void> {
   if (entry.tournamentId !== undefined) {
     const tournament = await ctx.db.get('tournaments', entry.tournamentId);
+    // An unset counter stays unset: the next change to it recounts.
     if (tournament?.waitlistCount === undefined) return;
     await ctx.db.patch('tournaments', tournament._id, {
       waitlistCount: Math.max(0, tournament.waitlistCount - 1),
@@ -1277,7 +1251,7 @@ async function lowerWaitlistCount(ctx: DeletionCtx, entry: Doc<'waitlistEntries'
   }
   if (entry.seasonId === undefined) return;
   const season = await ctx.db.get('seasons', entry.seasonId);
-  if (season?.waitlistCount === undefined) return;
+  if (!season) return;
   await ctx.db.patch('seasons', season._id, {
     waitlistCount: Math.max(0, season.waitlistCount - 1),
   });

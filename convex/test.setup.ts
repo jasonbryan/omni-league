@@ -105,10 +105,11 @@ type SeededLeague = Omit<Doc<'leagues'>, '_id' | '_creationTime' | 'programId'>;
 
 export async function insertLeagueWithProgram(
   ctx: Pick<MutationCtx, 'db'>,
-  input: Omit<SeededLeague, 'status' | 'sortName'> &
-    Partial<Pick<SeededLeague, 'status' | 'sortName'>>,
+  input: Omit<SeededLeague, 'status' | 'sortName' | 'publishedSeasonCount'> &
+    Partial<Pick<SeededLeague, 'status' | 'sortName' | 'publishedSeasonCount'>>,
 ): Promise<Id<'leagues'>> {
   const league = {
+    publishedSeasonCount: 0,
     ...input,
     status: input.status ?? 'published',
     sortName: input.sortName ?? input.name.toLowerCase(),

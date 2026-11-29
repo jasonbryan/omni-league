@@ -45,6 +45,7 @@ function addTeam(
       sortName: name.toLowerCase(),
       captainUserId: s.captain.userId,
       rosterCount,
+      pendingInviteCount: 0,
       createdAt: registeredAt,
     });
   });

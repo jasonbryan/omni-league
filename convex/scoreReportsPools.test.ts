@@ -70,6 +70,7 @@ async function world(sport: Sport = 'beachVolleyball') {
           sortName: `team ${index + 1}`,
           captainUserId: captain.userId,
           rosterCount: 2,
+          pendingInviteCount: 0,
           createdAt: registeredAt,
         }),
       ),
@@ -655,6 +656,7 @@ describe('invalid and competing pool reports', () => {
         sortName: 'team elsewhere',
         captainUserId: w.s.admin.userId,
         rosterCount: 1,
+        pendingInviteCount: 0,
         createdAt: 1,
       }),
     );
@@ -689,6 +691,7 @@ describe('a bracket game in a sport that allows pool ties', () => {
             sortName: `bracket ${index + 1}`,
             captainUserId: captain.userId,
             rosterCount: 2,
+            pendingInviteCount: 0,
             createdAt: 2_000 + index,
           }),
         ),

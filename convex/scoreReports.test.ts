@@ -51,6 +51,7 @@ async function world() {
         sortName: name.toLowerCase(),
         captainUserId: captain.userId,
         rosterCount: 2,
+        pendingInviteCount: 0,
         createdAt,
       }),
     );
@@ -671,6 +672,7 @@ describe('scoreReports.forTeam', () => {
         sortName: 'season team',
         captainUserId: s.captain.userId,
         rosterCount: 2,
+        pendingInviteCount: 0,
         createdAt: 5,
       }),
     );
@@ -695,6 +697,7 @@ describe('scoreReports.forTeam', () => {
         sortName: 'solo',
         captainUserId: s.captain.userId,
         rosterCount: 2,
+        pendingInviteCount: 0,
         createdAt: 1,
       }),
     );

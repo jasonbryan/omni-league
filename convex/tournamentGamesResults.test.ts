@@ -51,6 +51,7 @@ async function world(teamNames: readonly string[] = FIVE) {
           sortName: name.toLowerCase(),
           captainUserId: s.captain.userId,
           rosterCount: 2,
+          pendingInviteCount: 0,
           createdAt: registeredAt,
         }),
       ),

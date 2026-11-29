@@ -7,7 +7,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import { insertSeason, insertTenant, type NewSeason, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
-import { modules, leagueRequiredFields } from './test.setup';
+import { modules } from './test.setup';
 
 function setup() {
   const t = convexTest(schema, modules);
@@ -87,24 +87,7 @@ const recount = (t: T, leagueId: Id<'leagues'>) =>
   );
 
 const counter = async (t: T, leagueId: Id<'leagues'>) =>
-  (await t.run(async (ctx) => (await ctx.db.get('leagues', leagueId))?.publishedSeasonCount)) ??
-  undefined;
-
-async function dropCounter(t: T, row: Doc<'leagues'>): Promise<void> {
-  await t.run(async (ctx) => {
-    await ctx.db.replace('leagues', row._id, {
-      ...leagueRequiredFields(row.sport, row.name),
-      organizationId: row.organizationId,
-      programId: row.programId,
-      name: row.name,
-      slug: row.slug,
-      sport: row.sport,
-      locationIds: row.locationIds,
-      sortName: row.sortName,
-      status: row.status,
-    });
-  });
-}
+  t.run(async (ctx) => (await ctx.db.get('leagues', leagueId))!.publishedSeasonCount);
 
 beforeEach(() => {
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
@@ -192,46 +175,6 @@ describe('publishedSeasonCount under concurrency', () => {
     ]);
     expect(await recount(t, row._id)).toBe(6);
     expect(await counter(t, row._id)).toBe(6);
-  });
-
-  test('concurrent writers on a league without a counter recount, and count the earlier published seasons', async () => {
-    const t = setup();
-    const row = await league(t);
-    const draftIds = await t.run(async (ctx) => {
-      await insertSeason(ctx, row, season(1), 'published');
-      await insertSeason(ctx, row, season(2), 'published');
-      return [await insertSeason(ctx, row, season(3)), await insertSeason(ctx, row, season(4))];
-    });
-    await dropCounter(t, row);
-    expect(await counter(t, row._id)).toBeUndefined();
-    const before = await t.query(api.seasons.listPublic, {
-      orgSlug: 'org-a',
-      leagueSlug: 'coed-7v7',
-      page: 1,
-    });
-    expect(before).toEqual({ rows: [], page: 1, pageCount: 0, total: 0 });
-
-    const a = await admin(t, row.organizationId);
-    await Promise.all(draftIds.map((seasonId) => a.mutation(api.seasons.publish, { seasonId })));
-    expect(await recount(t, row._id)).toBe(4);
-    expect(await counter(t, row._id)).toBe(4);
-  });
-
-  test('a single publish on a league without a counter gives the recount, not 1', async () => {
-    const t = setup();
-    const row = await league(t);
-    const draftId = await t.run(async (ctx) => {
-      await insertSeason(ctx, row, season(1), 'published');
-      await insertSeason(ctx, row, season(2), 'published');
-      await insertSeason(ctx, row, season(3), 'published');
-      return insertSeason(ctx, row, season(4));
-    });
-    await dropCounter(t, row);
-    const a = await admin(t, row.organizationId);
-    await a.mutation(api.seasons.publish, { seasonId: draftId });
-    expect(await counter(t, row._id)).toBe(4);
-    await a.mutation(api.seasons.publish, { seasonId: draftId });
-    expect(await counter(t, row._id)).toBe(4);
   });
 });
 
