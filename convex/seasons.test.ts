@@ -156,6 +156,32 @@ describe('seasons.create', () => {
     expect(season).not.toHaveProperty('format');
   });
 
+  test("stores the league's sport, which a league update and its undo leave as it was", async () => {
+    const s = await setup();
+    const { seasonId } = await s.adminA.mutation(api.seasons.create, {
+      ...fall2026(s),
+      leagueId: s.leagueD,
+    });
+    const sports = () =>
+      s.t.run(async (ctx) => ({
+        league: (await ctx.db.get('leagues', s.leagueD))?.sport,
+        season: (await ctx.db.get('seasons', seasonId))?.sport,
+      }));
+    expect(await sports()).toEqual({ league: 'softball', season: 'softball' });
+
+    const earlier = await s.adminA.mutation(api.leagues.update, {
+      leagueId: s.leagueD,
+      name: 'Draft Softball Renamed',
+      gender: 'coed',
+      playersPerSide: 9,
+      level: 'rec',
+      ageGroup: 'adult',
+    });
+    expect(await sports()).toEqual({ league: 'softball', season: 'softball' });
+    await s.adminA.mutation(api.leagues.undoUpdate, { leagueId: s.leagueD, ...earlier });
+    expect(await sports()).toEqual({ league: 'softball', season: 'softball' });
+  });
+
   test('trims the name', async () => {
     const s = await setup();
     const { seasonId } = await s.adminA.mutation(api.seasons.create, {

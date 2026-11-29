@@ -8,6 +8,7 @@ import { BACKFILL_TEAM_COUNT_SCAN_LIMIT, recountTeams, recountWaiting } from './
 import {
   BACKFILL_SCAN_LIMIT,
   backfillCampFields,
+  backfillSeasonSport,
   backfillTrainingFields,
   backfillProgramEndFields,
   backfillOrganizationTenantFields,
@@ -42,7 +43,7 @@ const PHASES: readonly Phase[] = [
   'programs',
 ];
 
-// A batch is one transaction, which may read 16,384 documents. A row's recount reads up to `BACKFILL_SCAN_LIMIT - 1` rows of each table it counts: an organization six, a season two, a league one. A camp reads its sessions, at most 200; a training program its classes, at most 52. A program reads its type row.
+// A batch is one transaction, which may read 16,384 documents. A row's recount reads up to `BACKFILL_SCAN_LIMIT - 1` rows of each table it counts: an organization six, a season two, a league one. A season also reads its league. A camp reads its sessions, at most 200; a training program its classes, at most 52. A program reads its type row.
 export const BATCH_SIZE: Record<Phase, number> = {
   locations: 100,
   leagues: 10,
@@ -64,6 +65,7 @@ const backfilledValidator = v.object({
   teamCounts: v.number(),
   waitlistCounts: v.number(),
   pendingInviteCounts: v.number(),
+  seasonSports: v.number(),
   campFields: v.number(),
   trainingFields: v.number(),
   programFields: v.number(),
@@ -81,6 +83,7 @@ function noneBackfilled(): Backfilled {
     teamCounts: 0,
     waitlistCounts: 0,
     pendingInviteCounts: 0,
+    seasonSports: 0,
     campFields: 0,
     trainingFields: 0,
     programFields: 0,
@@ -181,6 +184,7 @@ async function backfillSeason(
     await ctx.db.patch('seasons', season._id, { waitlistCount });
     backfilled.waitlistCounts++;
   }
+  if (await backfillSeasonSport(ctx, season)) backfilled.seasonSports++;
 }
 
 const batchResultValidator = v.object({

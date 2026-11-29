@@ -33,6 +33,7 @@ const ZERO = {
   teamCounts: 0,
   waitlistCounts: 0,
   pendingInviteCounts: 0,
+  seasonSports: 0,
   campFields: 0,
   trainingFields: 0,
   programFields: 0,
@@ -228,6 +229,7 @@ describe('the release backfill', () => {
       teamCounts: 2,
       waitlistCounts: 2,
       pendingInviteCounts: 3,
+      seasonSports: 2,
     });
     const after = await t.run(async (ctx) => ({
       organization: (await ctx.db.get('organizations', tenant.organizationId))!,
@@ -262,8 +264,115 @@ describe('the release backfill', () => {
     );
     expect(after.leagues.find((league) => league.name === 'Old 0')?.status).toBe('published');
     expect(after.leagues.find((league) => league.name === 'Draft 0')?.status).toBe('draft');
-    expect(after.season).toMatchObject({ teamCount: 3, waitlistCount: 2 });
+    expect(after.season).toMatchObject({ teamCount: 3, waitlistCount: 2, sport: 'soccer' });
     expect(after.teams.every((team) => team.pendingInviteCount === 0)).toBe(true);
+  });
+
+  describe('the season sport', () => {
+    async function insertTwoSportsWithoutSeasonSport(t: T) {
+      return t.run(async (ctx) => {
+        const organizationId = await insertTenant(ctx, {
+          organization: { name: 'Sports Org', slug: 'sports-org' },
+          locations: [],
+          leagues: [
+            {
+              name: 'Coed 7s',
+              sport: 'soccer',
+              locations: [],
+              division: defaultDivision('soccer'),
+            },
+            {
+              name: 'Slow Pitch',
+              sport: 'softball',
+              locations: [],
+              division: defaultDivision('softball'),
+            },
+          ],
+        });
+        const season = async (leagueSlug: string, slug: string) => {
+          const league = (await ctx.db
+            .query('leagues')
+            .withIndex('by_organizationId_and_slug', (q) =>
+              q.eq('organizationId', organizationId).eq('slug', leagueSlug),
+            )
+            .unique())!;
+          return ctx.db.insert('seasons', {
+            organizationId,
+            leagueId: league._id,
+            name: slug,
+            slug,
+            status: 'published',
+            teamCount: 0,
+            waitlistCount: 0,
+            ...SEASON,
+          });
+        };
+        return {
+          organizationId,
+          soccer: await season('coed-7s', 'soccer-season'),
+          softball: await season('slow-pitch', 'softball-season'),
+          other: await season('slow-pitch', 'other-softball-season'),
+        };
+      });
+    }
+
+    test('sets the sport of each season from its league, counts them, and a second run changes no row', async () => {
+      const t = setup();
+      const ids = await insertTwoSportsWithoutSeasonSport(t);
+      const sports = () =>
+        t.run(async (ctx) => [
+          (await ctx.db.get('seasons', ids.soccer))?.sport,
+          (await ctx.db.get('seasons', ids.softball))?.sport,
+          (await ctx.db.get('seasons', ids.other))?.sport,
+        ]);
+
+      const first = await t.action(internal.releaseBackfill.run, {});
+
+      expect(first.backfilled.seasonSports).toBe(3);
+      expect(await sports()).toEqual(['soccer', 'softball', 'softball']);
+      const rows = await t.run((ctx) => ctx.db.query('seasons').collect());
+      expect((await t.action(internal.releaseBackfill.run, {})).backfilled.seasonSports).toBe(0);
+      expect(await t.run((ctx) => ctx.db.query('seasons').collect())).toEqual(rows);
+    });
+
+    test('leaves a season that already has a sport alone', async () => {
+      const t = setup();
+      const ids = await insertTwoSportsWithoutSeasonSport(t);
+      await t.run((ctx) => ctx.db.patch('seasons', ids.soccer, { sport: 'softball' }));
+
+      const result = await t.action(internal.releaseBackfill.run, {});
+
+      expect(result.backfilled.seasonSports).toBe(2);
+      expect((await t.run((ctx) => ctx.db.get('seasons', ids.soccer)))?.sport).toBe('softball');
+    });
+
+    test('fails and names the season when its league is gone, leaving its sport unset', async () => {
+      const t = setup();
+      const ids = await insertTwoSportsWithoutSeasonSport(t);
+      await t.run(async (ctx) => {
+        const season = (await ctx.db.get('seasons', ids.softball))!;
+        await ctx.db.delete('leagues', season.leagueId);
+      });
+
+      await expect(t.action(internal.releaseBackfill.run, {})).rejects.toThrow(
+        `Season softball-season (${ids.softball}) has no league`,
+      );
+      const seasons = await t.run((ctx) => ctx.db.query('seasons').collect());
+      expect(seasons.every((season) => season.sport === undefined)).toBe(true);
+    });
+
+    test('fills the seasons of several batches', async () => {
+      const t = setup();
+      const tenant = await insertTenantWithoutCounters(t, 'many-seasons', { published: 1 });
+      const count = BATCH_SIZE.seasons * 2 + 1;
+      for (let i = 0; i < count; i++) {
+        await insertLegacySeasonWithTeams(t, tenant, { status: 'draft', teams: 0, waiting: 0 });
+      }
+
+      const result = await t.action(internal.releaseBackfill.run, {});
+
+      expect(result.backfilled.seasonSports).toBe(count);
+    });
   });
 
   test('sets the status, sport, and last session end of a camp written before they were kept, and not a camp that has them', async () => {
@@ -681,9 +790,13 @@ describe('the release backfill', () => {
         locations: 0,
         teams: 0,
       };
+      // A season also reads its league.
+      const otherReadsPerRow = { seasons: 1 };
       for (const [phase, tables] of Object.entries(tablesCountedPerRow)) {
+        const others = otherReadsPerRow[phase as keyof typeof otherReadsPerRow] ?? 0;
         const rowsRead =
-          BATCH_SIZE[phase as keyof typeof BATCH_SIZE] * (1 + tables * (BACKFILL_SCAN_LIMIT - 1));
+          BATCH_SIZE[phase as keyof typeof BATCH_SIZE] *
+          (1 + others + tables * (BACKFILL_SCAN_LIMIT - 1));
         expect(rowsRead, phase).toBeLessThanOrEqual(readLimit);
       }
     });

@@ -2,7 +2,7 @@
 import { convexTest } from 'convex-test';
 import { readFileSync } from 'node:fs';
 import { describe, expect, test, vi } from 'vitest';
-import { api } from './_generated/api';
+import { api, internal } from './_generated/api';
 import { insertSeason, insertTenant, type NewSeason, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
 import { modules, setTeamCounts } from './test.setup';
@@ -277,5 +277,65 @@ describe('seasons.listOpenForOrganization edge cases', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('seasons.listOpenForOrganization with more seasons than one read holds', () => {
+  const deadlineOf = (n: number) =>
+    `2030-${String(1 + Math.floor((n - 1) / 28)).padStart(2, '0')}-${String(1 + ((n - 1) % 28)).padStart(2, '0')}`;
+  const numbered = (prefix: string, from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => season(`${prefix}-${from + i}`, deadlineOf(from + i)));
+
+  test('lists the only season of a sport when the other sports fill the read with later deadlines', async () => {
+    const t = await setup();
+    await add(t, 'org-a', 'coed-7v7', [season('early-soccer', '2030-01-01')]);
+    await add(t, 'org-a', 'slow-pitch', numbered('softball', 2, 51));
+    expect((await open(t, 'org-a', 'soccer')).map((row) => row.slug)).toEqual(['early-soccer']);
+  });
+
+  test("returns a sport's 50 latest deadlines, latest first, whatever order the seasons were created in", async () => {
+    const t = await setup();
+    const all = numbered('soccer', 1, 51);
+    await add(
+      t,
+      'org-a',
+      'coed-7v7',
+      all.map((_, i) => all[(i * 7) % all.length]!),
+    );
+    const rows = await open(t, 'org-a', 'soccer');
+    expect(rows).toHaveLength(50);
+    expect(rows[0]?.slug).toBe('soccer-51');
+    expect(rows[49]?.slug).toBe('soccer-2');
+  });
+
+  test('without a sport, returns the 50 latest deadlines across every sport', async () => {
+    const t = await setup();
+    await add(t, 'org-a', 'coed-7v7', numbered('soccer', 1, 26));
+    await add(t, 'org-a', 'slow-pitch', numbered('softball', 27, 25));
+    const rows = await open(t);
+    expect(rows).toHaveLength(50);
+    expect(rows[0]?.slug).toBe('softball-51');
+    expect(rows[49]?.slug).toBe('soccer-2');
+  });
+
+  test("returns another organization's later season under neither sport", async () => {
+    const t = await setup();
+    await add(t, 'org-a', 'coed-7v7', [season('a-soccer', '2030-01-01')]);
+    await add(t, 'org-b', 'coed-7v7', [season('b-soccer', '2030-03-01')]);
+    expect((await open(t, 'org-a', 'soccer')).map((row) => row.slug)).toEqual(['a-soccer']);
+    expect(await open(t, 'org-a', 'softball')).toEqual([]);
+  });
+
+  test('leaves a season stored without a sport out of the sport read until the release backfill sets it', async () => {
+    const t = await setup();
+    await add(t, 'org-a', 'coed-7v7', [season('legacy', '2030-01-01')]);
+    await t.run(async (ctx) => {
+      const [legacy] = await ctx.db.query('seasons').collect();
+      await ctx.db.patch('seasons', legacy!._id, { sport: undefined });
+    });
+    expect(await open(t, 'org-a', 'soccer')).toEqual([]);
+    expect((await open(t)).map((row) => row.slug)).toEqual(['legacy']);
+    await t.action(internal.releaseBackfill.run, {});
+    expect((await open(t, 'org-a', 'soccer')).map((row) => row.slug)).toEqual(['legacy']);
   });
 });
