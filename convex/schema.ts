@@ -292,11 +292,11 @@ export default defineSchema({
     /** Whole years, `MIN_CAMP_AGE` to `MAX_CAMP_AGE`, with `minimumAge` no higher than `maximumAge`. */
     minimumAge: v.number(),
     maximumAge: v.number(),
-    /** Kept by `insertCampSession` and `deleteCampSession`; absent on a camp that has had no session written since it was created, which readers recount. */
-    sessionCount: v.optional(v.number()),
-    /** The program's `status` and `sport`, kept equal to it by the tenant writers so the date indexes can serve the public lists; absent on a camp written before they were kept, which the public lists leave out until a writer or a backfill sets them. */
-    status: v.optional(programStatusValidator),
-    sport: v.optional(sportValidator),
+    /** Kept by `insertCampSession` and `deleteCampSession`. */
+    sessionCount: v.number(),
+    /** The program's `status` and `sport`, kept equal to it by the tenant writers so the date indexes can serve the public lists. */
+    status: programStatusValidator,
+    sport: sportValidator,
     /** The latest `endDate` of the camp's sessions, `YYYY-MM-DD`; it changes only when a session is added or deleted, never with time. Absent while the camp has no session. */
     lastSessionEndDate: v.optional(v.string()),
   })
@@ -331,8 +331,8 @@ export default defineSchema({
     registrationDeadline: v.string(),
     /** The registrations in the session; a session with any cannot be deleted. */
     registeredCount: v.number(),
-    /** The `waiting` entries in `campWaitlistEntries`, kept by `convex/lib/campWaitlistWrites.ts`; absent on a session written before the waitlist existed, which has none. A session with any takes no new registration. */
-    waitlistCount: v.optional(v.number()),
+    /** The `waiting` entries in `campWaitlistEntries`, kept by `convex/lib/campWaitlistWrites.ts`. A session with any takes no new registration. */
+    waitlistCount: v.number(),
   }).index('by_campId_and_startDate', ['campId', 'startDate']),
 
   // One row per participant in a camp session, written only by `convex/lib/campRegistrationWrites.ts`, which keeps `campSessions.registeredCount`. Deleting the account deletes its rows and frees their places.
@@ -383,8 +383,8 @@ export default defineSchema({
     /** Set once, when the classes are scheduled; `trainingClasses` holds the dated classes it produced. */
     pattern: v.optional(trainingPatternValidator),
     /** The program's `status` and `sport`, kept equal to it by the tenant writers so the date indexes can serve the public lists. */
-    status: v.optional(programStatusValidator),
-    sport: v.optional(sportValidator),
+    status: programStatusValidator,
+    sport: sportValidator,
     /** The latest date of the scheduled classes, `YYYY-MM-DD`; it changes only when classes are scheduled, cancelled, or restored, never with time. Absent while no class is scheduled. */
     lastClassDate: v.optional(v.string()),
   })

@@ -1486,6 +1486,8 @@ describe('seed:demo training classes', () => {
         programId: training.programId,
         organizationId: training.organizationId,
         coachName: training.coachName,
+        status: training.status,
+        sport: training.sport,
       });
     });
     expect((await t.mutation(internal.seed.insertDemoData, {})).trainingClasses).toBe(8);

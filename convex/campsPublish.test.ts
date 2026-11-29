@@ -206,14 +206,6 @@ describe('camps.publish', () => {
     expect(await statusOf(s, s.junior)).toBe('draft');
   });
 
-  test('counts the sessions of a camp whose counter was never written', async () => {
-    const s = await setup();
-    await addSession(s, s.junior);
-    await s.t.run((ctx) => ctx.db.patch('camps', s.junior.campId, { sessionCount: undefined }));
-    await s.adminA.mutation(api.camps.publish, { campId: s.junior.campId });
-    expect(await statusOf(s, s.junior)).toBe('published');
-  });
-
   test('publishing a published camp changes nothing', async () => {
     const s = await setup();
     await addSession(s, s.junior);
@@ -273,16 +265,6 @@ describe('campSessions.remove on a published camp', () => {
       message: CAMP_SESSION_MESSAGES.lastSession,
     });
     expect(await s.t.run((ctx) => ctx.db.get('campSessions', campSessionId))).not.toBeNull();
-  });
-
-  test('refuses the last session of a camp whose counter was never written', async () => {
-    const s = await setup();
-    const campSessionId = await addSession(s, s.junior);
-    await s.adminA.mutation(api.camps.publish, { campId: s.junior.campId });
-    await s.t.run((ctx) => ctx.db.patch('camps', s.junior.campId, { sessionCount: undefined }));
-    expect(
-      (await refusal(s.assignedA.mutation(api.campSessions.remove, { campSessionId }))).code,
-    ).toBe('lastSession');
   });
 
   test('deletes one of two sessions, and then refuses the one that is left', async () => {

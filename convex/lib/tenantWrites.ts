@@ -602,6 +602,7 @@ export async function insertDraftCamp(
     organizationId,
     status: 'draft',
     sport: camp.sport,
+    sessionCount: 0,
     minimumAge: camp.minimumAge,
     maximumAge: camp.maximumAge,
   });
@@ -732,14 +733,6 @@ export async function publishTraining(ctx: MutationCtx, training: Doc<'trainings
   await refreshTraining(ctx, training._id);
 }
 
-// Recomputed for every row, because a write by a release that did not keep the fields leaves them stale on a row that has them.
-export function backfillTrainingFields(
-  ctx: MutationCtx,
-  training: Doc<'trainings'>,
-): Promise<boolean> {
-  return refreshTraining(ctx, training._id);
-}
-
 export interface NewCampSession {
   name: string;
   startDate: string;
@@ -764,6 +757,7 @@ export async function insertCampSession(
     campId: camp._id,
     organizationId: camp.organizationId,
     registeredCount: 0,
+    waitlistCount: 0,
   });
   await refreshCamp(ctx, camp._id, 1);
   return id;
@@ -778,7 +772,6 @@ export async function deleteCampSession(
   await refreshCamp(ctx, session.campId, -1);
 }
 
-// With no counter yet, the sessions read here are the count, so the change is already in them.
 async function refreshCamp(
   ctx: MutationCtx,
   campId: Id<'camps'>,
@@ -795,10 +788,7 @@ async function refreshCamp(
     .query('campSessions')
     .withIndex('by_campId_and_startDate', (q) => q.eq('campId', campId))
     .take(CAMP_SESSIONS_LIMIT);
-  const sessionCount =
-    camp.sessionCount === undefined
-      ? sessions.length
-      : Math.max(0, camp.sessionCount + sessionChange);
+  const sessionCount = Math.max(0, camp.sessionCount + sessionChange);
   const lastSessionEndDate = sessions.reduce<string | undefined>(
     (latest, { endDate }) => (latest === undefined || endDate > latest ? endDate : latest),
     undefined,
@@ -826,12 +816,6 @@ export async function publishCamp(ctx: MutationCtx, camp: Doc<'camps'>): Promise
     await ctx.db.patch('programs', program._id, { status: 'published', searchText });
   }
   await refreshCamp(ctx, camp._id, 0);
-}
-
-export async function backfillCampFields(ctx: MutationCtx, camp: Doc<'camps'>): Promise<boolean> {
-  if (camp.status !== undefined && camp.sport !== undefined) return false;
-  await refreshCamp(ctx, camp._id, 0);
-  return true;
 }
 
 export async function publishTournament(

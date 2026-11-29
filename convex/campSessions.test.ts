@@ -176,6 +176,7 @@ describe('campSessions.add', () => {
         places: 20,
         registrationDeadline: '2027-07-01',
         registeredCount: 0,
+        waitlistCount: 0,
       },
     ]);
   });
@@ -651,8 +652,12 @@ describe('the camp’s sessionCount counter', () => {
         await s.adminA.query(api.camps.listForOrganization, { organizationId: s.organizationA })
       ).map((row) => [row.slug, row.sessionCount]),
     );
-  const uncount = (s: Setup, campId = s.junior.campId) =>
-    s.t.run((ctx) => ctx.db.patch('camps', campId, { sessionCount: undefined }));
+
+  test('is 0 for a new camp', async () => {
+    const s = await setup();
+    expect((await camp(s))?.sessionCount).toBe(0);
+    expect((await camp(s, s.fall.campId))?.sessionCount).toBe(0);
+  });
 
   test('is raised by each add and lowered by each delete, on that camp only', async () => {
     const s = await setup();
@@ -681,29 +686,6 @@ describe('the camp’s sessionCount counter', () => {
     await s.adminA.mutation(api.campSessions.add, valid(s));
     await s.t.run((ctx) => ctx.db.patch('camps', s.junior.campId, { sessionCount: 7 }));
     expect((await listed(s))['junior-beach-volleyball-camp']).toBe(7);
-  });
-
-  test('is recounted for the list when a camp has no counter yet', async () => {
-    const s = await setup();
-    await s.adminA.mutation(api.campSessions.add, valid(s));
-    await s.adminA.mutation(api.campSessions.add, { ...valid(s), name: 'Week 2' });
-    await uncount(s);
-    expect((await camp(s))?.sessionCount).toBeUndefined();
-    expect(await listed(s)).toEqual({
-      'junior-beach-volleyball-camp': 2,
-      'fall-break-camp': 0,
-    });
-  });
-
-  test('is recounted, including the change, by an add or a delete on a camp with no counter', async () => {
-    const s = await setup();
-    const { campSessionId } = await s.adminA.mutation(api.campSessions.add, valid(s));
-    await uncount(s);
-    await s.adminA.mutation(api.campSessions.add, { ...valid(s), name: 'Week 2' });
-    expect((await camp(s))?.sessionCount).toBe(2);
-    await uncount(s);
-    await s.adminA.mutation(api.campSessions.remove, { campSessionId });
-    expect((await camp(s))?.sessionCount).toBe(1);
   });
 });
 
@@ -738,27 +720,6 @@ describe('the limit of sessions in a camp', () => {
     expect(await sessionsInJunior(s)).toHaveLength(1);
   });
 
-  test('counts the rows of a camp with no counter, and refuses at the limit', async () => {
-    const s = await setup();
-    await s.t.run(async (ctx) => {
-      const camp = (await ctx.db.get('camps', s.junior.campId))!;
-      for (let n = 0; n < limit; n++) {
-        await insertCampSession(ctx, camp, {
-          name: `Week ${n + 1}`,
-          startDate: '2027-07-05',
-          endDate: '2027-07-09',
-          places: 20,
-          registrationDeadline: '2027-07-01',
-        });
-      }
-      await ctx.db.patch('camps', camp._id, { sessionCount: undefined });
-    });
-    expect(await refusal(s.adminA.mutation(api.campSessions.add, valid(s)))).toMatchObject({
-      code: 'sessionLimit',
-    });
-    expect(await sessionsInJunior(s)).toHaveLength(limit);
-  });
-
   test('does not limit another camp', async () => {
     const s = await setup();
     await s.t.run((ctx) => ctx.db.patch('camps', s.junior.campId, { sessionCount: limit }));
@@ -787,7 +748,12 @@ describe('insertCampSession', () => {
       });
     });
     expect(await sessionsOf(s)).toMatchObject([
-      { campId: s.junior.campId, organizationId: s.organizationA, registeredCount: 0 },
+      {
+        campId: s.junior.campId,
+        organizationId: s.organizationA,
+        registeredCount: 0,
+        waitlistCount: 0,
+      },
     ]);
   });
 });

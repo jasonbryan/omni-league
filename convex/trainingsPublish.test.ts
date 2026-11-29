@@ -2,7 +2,7 @@
 import { convexTest } from 'convex-test';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { api, internal } from './_generated/api';
+import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { TRAINING_PUBLISH_MESSAGES } from './lib/trainingInput';
 import type { TrainingPattern } from './lib/trainingPattern';
@@ -362,50 +362,6 @@ describe('the training row keeps its status, sport, and last class date', () => 
     const only = await s.t.run(async (ctx) => (await ctx.db.query('trainingClasses').first())!);
     await s.adminA.mutation(api.trainingClasses.cancel, { trainingClassId: only._id });
     expect((await rowOf(s)).lastClassDate).toBeUndefined();
-  });
-});
-
-describe('the backfill of the training row fields', () => {
-  async function staleRow(s: Setup) {
-    await schedule(s, s.tuesday);
-    await s.adminA.mutation(api.trainings.publish, { trainingId: s.tuesday.trainingId });
-    // The release before this one cancels a class without keeping the row's last class date.
-    await s.t.run(async (ctx) => {
-      const last = (await ctx.db.query('trainingClasses').collect()).find(
-        (row) => row.date === '2027-02-16',
-      )!;
-      await ctx.db.patch('trainingClasses', last._id, { status: 'cancelled' });
-    });
-    const lastClassDate = () =>
-      s.t.run(async (ctx) => (await ctx.db.get('trainings', s.tuesday.trainingId))!.lastClassDate);
-    expect(await lastClassDate()).toBe('2027-02-16');
-    return lastClassDate;
-  }
-
-  test('releaseBackfill:run corrects a row that has every field but a stale last class date, and a second run changes nothing', async () => {
-    const s = await setup();
-    const lastClassDate = await staleRow(s);
-    const first = await s.t.action(internal.releaseBackfill.run, {});
-    expect(first.backfilled.trainingFields).toBe(1);
-    expect(await lastClassDate()).toBe('2027-02-09');
-    const before = await snapshot(s.t);
-    const second = await s.t.action(internal.releaseBackfill.run, {});
-    expect(second.backfilled.trainingFields).toBe(0);
-    expect(await snapshot(s.t)).toEqual(before);
-  });
-
-  test('a published program whose classes were all cancelled by that release loses its last class date', async () => {
-    const s = await setup();
-    await schedule(s, s.tuesday);
-    await s.adminA.mutation(api.trainings.publish, { trainingId: s.tuesday.trainingId });
-    await s.t.run(async (ctx) => {
-      for (const row of await ctx.db.query('trainingClasses').collect()) {
-        await ctx.db.patch('trainingClasses', row._id, { status: 'cancelled' });
-      }
-    });
-    await s.t.action(internal.releaseBackfill.run, {});
-    const row = await s.t.run((ctx) => ctx.db.get('trainings', s.tuesday.trainingId));
-    expect(row).not.toHaveProperty('lastClassDate');
   });
 });
 
