@@ -621,8 +621,7 @@ interface RunSeason {
   endDaysFromRun: number;
 }
 
-// Dated from the run, so each new deployment shows one season in progress, one past its deadline and one ended. Insert-only like the rest, so a
-// preview reused across pushes keeps the dates of its first run.
+// Dated from the run, so each new deployment shows one season in progress, one past its deadline and one ended.
 export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -684,7 +683,7 @@ interface DemoTournament {
   status: 'draft' | 'published';
 }
 
-// Dated from the run, so a new deployment shows each tournament ahead of its dates, the published one with registration open. Insert-only like the rest, so a preview reused across pushes keeps the dates of its first run.
+// Dated from the run, so a new deployment shows each tournament ahead of its dates, the published one with registration open.
 export const DEMO_TOURNAMENTS: readonly DemoTournament[] = [
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -955,7 +954,7 @@ async function ensureTraining(ctx: MutationCtx, demo: DemoTraining): Promise<boo
   return true;
 }
 
-/** A program an earlier run made without classes gets them. */
+/** Schedules classes only for a program that has none, so a second run changes nothing. */
 async function ensureTrainingClasses(
   ctx: MutationCtx,
   demo: DemoTraining,
@@ -999,7 +998,7 @@ async function ensureCamp(ctx: MutationCtx, demo: DemoCamp): Promise<boolean> {
   return true;
 }
 
-/** Adds the sessions the camp lacks by name, so a camp an earlier run made without them gets them. */
+/** Adds the sessions the camp lacks by name, so a second run adds none. */
 async function ensureCampSessions(
   ctx: MutationCtx,
   demo: DemoCamp,
@@ -2235,7 +2234,7 @@ async function insertDemoPools(
   await replacePoolGames(ctx, tournament._id, (await poolSetup(ctx, tournament)).pools, []);
 }
 
-/** Entered by the demo admin, and only on pools with no result, so a result an organizer entered on a reused deployment is kept. */
+/** Entered by the demo admin, and only on pools with no result, so a second run changes nothing. */
 async function insertDemoPoolResults(
   ctx: MutationCtx,
   people: readonly { email: string; authUserId: string }[],
@@ -2260,7 +2259,7 @@ async function insertDemoPoolResults(
   }
 }
 
-/** Entered by the demo admin, and only on pools with no result, so a result an organizer entered on a reused deployment is kept. */
+/** Entered by the demo admin, and only on pools with no result, so a second run changes nothing. */
 async function insertDemoHarvestResults(
   ctx: MutationCtx,
   people: readonly { email: string; authUserId: string }[],
@@ -2314,7 +2313,7 @@ async function insertDemoHarvestBracket(ctx: MutationCtx): Promise<void> {
   await replaceBracketFromPools(ctx, tournament, results, DEMO_HARVEST_ADVANCE, []);
 }
 
-/** Entered by the demo admin, and only on a bracket with no result, so a result an organizer entered on a reused deployment is kept. */
+/** Entered by the demo admin, and only on a bracket with no result, so a second run changes nothing. */
 async function insertDemoBracketResults(
   ctx: MutationCtx,
   people: readonly { email: string; authUserId: string }[],
@@ -2341,7 +2340,7 @@ async function insertDemoBracketResults(
   }
 }
 
-/** Only on a game with no result and no report from the team, so a result or report on a reused deployment is kept. */
+/** Only on a game with no result and no report from the team, so a second run changes nothing. */
 async function insertDemoBracketReport(
   ctx: MutationCtx,
   people: readonly { email: string; authUserId: string }[],
