@@ -110,6 +110,7 @@ async function expectCurrentInSidebar(page: Page, tenant: Tenant, label: string)
   if (!isDesktop(page)) {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Navigation' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Open navigation' })).toBeFocused();
   }
 }
 
