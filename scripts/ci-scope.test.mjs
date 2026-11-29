@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { after, describe, it } from 'node:test';
 import {
   APP_TEST_INPUTS,
@@ -27,9 +27,13 @@ const repoRoot = join(import.meta.dirname, '..');
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ci-scope-')));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-/** @param {Record<string, string>} files */
-function fakeRepo(files) {
+/**
+ * @param {Record<string, string>} files
+ * @param {{ workflows?: boolean }} [options] `workflows: false` leaves out `.github/workflows/`
+ */
+function fakeRepo(files, { workflows = true } = {}) {
   const root = mkdtempSync(join(scratch, 'repo-'));
+  if (workflows) mkdirSync(join(root, '.github', 'workflows'), { recursive: true });
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
@@ -245,6 +249,80 @@ describe('scripts the build, e2e, or deploy run are app', () => {
     assert.equal(classify(['scripts/token-contrast.mjs'], { ...pr, appScripts }).scope, 'tooling');
   });
 
+  const runByWorkflows = [
+    'scripts/chromium-launch.mjs',
+    'scripts/e2e-failures.mjs',
+    'scripts/e2e-production-check.mjs',
+  ];
+
+  it('classifies a change to each script a workflow runs as app, and to its test as tooling', () => {
+    const appScripts = deriveAppScripts(repoRoot);
+    for (const script of runByWorkflows) {
+      assert.ok(appScripts.has(script), script);
+      assert.deepEqual(
+        classify([script], { ...pr, appScripts }),
+        { scope: 'app', typecheck: true },
+        script,
+      );
+      const test = script.replace(/\.mjs$/, '.test.mjs');
+      assert.equal(classify([test], { ...pr, appScripts }).scope, 'tooling', test);
+    }
+  });
+
+  it('keeps a workflow other than ci.yml, and scripts no workflow runs, as tooling', () => {
+    const appScripts = deriveAppScripts(repoRoot);
+    for (const file of [
+      '.github/workflows/e2e.yml',
+      'scripts/setup-github.sh',
+      'scripts/token-contrast.mjs',
+    ]) {
+      assert.equal(classify([file], { ...pr, appScripts }).scope, 'tooling', file);
+    }
+  });
+
+  it('finds a script that only a workflow names, and what it imports', () => {
+    const root = fakeRepo({
+      'package.json': '{"scripts":{"a":"node scripts/from-package.mjs"}}',
+      'netlify.toml': '',
+      'angular.json': '{}',
+      'playwright.config.ts': '',
+      'e2e/a.spec.ts': '',
+      '.github/workflows/x.yml': 'steps:\n  - run: node scripts/from-workflow.mjs\n',
+      'scripts/from-package.mjs': '',
+      'scripts/from-workflow.mjs': "import { help } from './helper.mjs';",
+      'scripts/helper.mjs': '',
+      'scripts/unrelated.mjs': '',
+    });
+    assert.deepEqual([...deriveWithoutClassifier(root)].sort(), [
+      'scripts/from-package.mjs',
+      'scripts/from-workflow.mjs',
+      'scripts/helper.mjs',
+    ]);
+  });
+
+  it('derives a script named after the workspace variable, and not one under another directory', () => {
+    const root = fakeRepo({
+      'package.json': '{}',
+      'netlify.toml': '',
+      'angular.json': '{}',
+      'playwright.config.ts': '',
+      'e2e/a.spec.ts': '',
+      '.github/workflows/x.yml': [
+        'steps:',
+        '  - run: node "$GITHUB_WORKSPACE/scripts/a.mjs"',
+        '  - run: node ${GITHUB_WORKSPACE}/scripts/b.mjs',
+        '  - run: node ${{ github.workspace }}/scripts/c.mjs',
+        '  - run: node other/scripts/d.mjs',
+        '',
+      ].join('\n'),
+    });
+    assert.deepEqual([...deriveWithoutClassifier(root)].sort(), [
+      'scripts/a.mjs',
+      'scripts/b.mjs',
+      'scripts/c.mjs',
+    ]);
+  });
+
   it('finds scripts named in package.json, netlify.toml, angular.json, playwright.config.ts, and e2e/', () => {
     const root = fakeRepo({
       'package.json': '{"scripts":{"a":"node scripts/from-package.mjs --x"}}',
@@ -355,6 +433,20 @@ describe('scripts the build, e2e, or deploy run are app', () => {
     assert.deepEqual([...deriveWithoutClassifier(root)], ['scripts/real.mjs']);
   });
 
+  it('throws when there is no .github/workflows directory, so the caller falls back to app', () => {
+    const root = fakeRepo(
+      {
+        'package.json': '{"scripts":{"a":"node scripts/x.mjs"}}',
+        'netlify.toml': '',
+        'angular.json': '{}',
+        'playwright.config.ts': '',
+        'e2e/a.spec.ts': '',
+      },
+      { workflows: false },
+    );
+    assert.throws(() => deriveAppScripts(root));
+  });
+
   it('throws when a reference file is missing or names no script, so the caller falls back to app', () => {
     assert.throws(() => deriveAppScripts(fakeRepo({})));
     const noScripts = fakeRepo({
@@ -373,6 +465,46 @@ describe('scripts the build, e2e, or deploy run are app', () => {
     assert.equal(classify(['docs/a.md'], { event: 'push', base: 'main', appScripts }).scope, 'app');
     assert.equal(classify([], { ...pr, appScripts }).scope, 'app');
     assert.equal(classify(['"scripts/caf\\303\\251.mjs"'], { ...pr, appScripts }).scope, 'app');
+  });
+});
+
+describe('every script a workflow names is derived', () => {
+  const workflowsDir = join(repoRoot, '.github', 'workflows');
+  const namedToday = [
+    'chromium-launch.mjs',
+    'ci-scope.mjs',
+    'clean-previews.mjs',
+    'e2e-convex.mjs',
+    'e2e-failures.mjs',
+    'e2e-production-check.mjs',
+  ];
+
+  /** @param {string} dir @returns {string[]} */
+  function filesBelow(dir) {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? filesBelow(join(dir, entry.name)) : [join(dir, entry.name)],
+    );
+  }
+
+  // Matches file names as plain text, so it does not share the parser's misses.
+  function namedByWorkflows() {
+    const text = filesBelow(workflowsDir)
+      .map((file) => readFileSync(file, 'utf8'))
+      .join('\n');
+    return filesBelow(join(repoRoot, 'scripts'))
+      .map((file) => relative(repoRoot, file).split(sep).join('/'))
+      .filter((path) => !/\.test\.[cm]?[jt]s$/.test(path))
+      .filter((path) => text.includes(path.slice(path.lastIndexOf('/') + 1)));
+  }
+
+  it('names at least the six scripts that the workflows run today', () => {
+    const named = namedByWorkflows().map((path) => path.slice('scripts/'.length));
+    for (const name of namedToday) assert.ok(named.includes(name), name);
+  });
+
+  it('derives each non-test file under scripts/ whose name a workflow contains', () => {
+    const derived = deriveAppScripts(repoRoot);
+    for (const path of namedByWorkflows()) assert.ok(derived.has(path), path);
   });
 });
 
@@ -428,10 +560,34 @@ describe('command line: derived scripts', () => {
     assert.equal(run('scripts/e2e.mjs\nscripts/serve-ssr.mjs\n'), app);
     assert.equal(run('scripts/ci-scope.mjs\n'), app);
     assert.equal(run('.github/workflows/ci.yml\n'), app);
+    assert.equal(run('scripts/chromium-launch.mjs\n'), app);
     assert.equal(
       run('scripts/token-contrast.mjs\n'),
       'scope=tooling\napp=false\nchecks=true\ntypecheck=false\n',
     );
+  });
+
+  it('gives app when the repository has no .github/workflows directory', () => {
+    const root = fakeRepo(
+      {
+        'package.json': '{"scripts":{"a":"node scripts/x.mjs"}}',
+        'netlify.toml': '',
+        'angular.json': '{}',
+        'playwright.config.ts': '',
+        'e2e/a.spec.ts': '',
+      },
+      { workflows: false },
+    );
+    mkdirSync(join(root, 'scripts'));
+    copyFileSync(script, join(root, 'scripts', 'ci-scope.mjs'));
+    const result = spawnSync(process.execPath, [join(root, 'scripts', 'ci-scope.mjs')], {
+      input: 'docs/a.md\n',
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout, app);
+    assert.match(result.stderr, /ci-scope:/);
   });
 
   it('gives app when the script list cannot be derived (no package.json beside the script)', () => {

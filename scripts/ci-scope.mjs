@@ -34,10 +34,11 @@ function isPlainPath(path) {
 }
 
 const REFERENCE_FILES = ['package.json', 'netlify.toml', 'angular.json', 'playwright.config.ts'];
-const REFERENCE_DIRS = ['e2e'];
+const REFERENCE_DIRS = ['e2e', '.github/workflows'];
 const SCRIPT_EXTENSIONS = 'mjs|cjs|js|mts|cts|ts|sh';
+const WORKSPACE_PREFIX = String.raw`(?<=\$GITHUB_WORKSPACE/|\$\{GITHUB_WORKSPACE\}/|\$\{\{\s*github\.workspace\s*\}\}/)`;
 const SCRIPT_PATH = new RegExp(
-  `(?<![\\w/-])(?:\\.{1,2}/)*scripts/([\\w.-]+\\.(?:${SCRIPT_EXTENSIONS}))`,
+  `(?:(?<![\\w/-])|${WORKSPACE_PREFIX})(?:\\.{1,2}/)*scripts/([\\w.-]+\\.(?:${SCRIPT_EXTENSIONS}))`,
   'g',
 );
 const SCRIPT_JOIN = new RegExp(

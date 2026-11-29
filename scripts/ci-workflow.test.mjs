@@ -136,6 +136,7 @@ function runScopeStep(prepare) {
     git('config', 'commit.gpgsign', 'false');
     mkdirSync(join(repo, 'scripts'));
     mkdirSync(join(repo, 'e2e'));
+    mkdirSync(join(repo, '.github', 'workflows'), { recursive: true });
     copyFileSync(join(import.meta.dirname, 'ci-scope.mjs'), join(repo, 'scripts', 'ci-scope.mjs'));
     writeFileSync(join(repo, 'package.json'), '{"scripts":{"build":"node scripts/build.mjs"}}');
     for (const name of ['netlify.toml', 'angular.json', 'playwright.config.ts']) {
