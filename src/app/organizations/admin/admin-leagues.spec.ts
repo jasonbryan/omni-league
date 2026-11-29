@@ -530,7 +530,7 @@ describe('AdminLeagues', () => {
           expect(document.activeElement).toBe(page.querySelector('main'));
         });
 
-        it('offline, a user scroll before reconnect cancels the jump: the form’s arrival moves neither focus nor scroll', async () => {
+        it('offline, a user scroll before reconnect: the form’s arrival does not scroll to the form, and focus goes to main', async () => {
           await open([], null);
           await pressAsChromium();
           const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
