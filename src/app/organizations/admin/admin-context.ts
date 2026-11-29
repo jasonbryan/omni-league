@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject } from '@angular/core';
+import { Injectable, computed, effect, inject, type Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import type { FunctionReturnType } from 'convex/server';
@@ -7,6 +7,7 @@ import { isForbidden } from '../../../../convex/lib/forbidden';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { PageTitle } from '../../core/page-title';
+import { NOT_SAVED_TITLE_PART } from '../../offline/not-saved-view';
 
 export type AdminOrganization = NonNullable<
   FunctionReturnType<typeof api.organizations.getAdminContext>
@@ -41,10 +42,18 @@ export class AdminContext {
   );
 }
 
-export function bindAdminTitle(section: string, options: { bar?: 'organization' } = {}): void {
+export function bindAdminTitle(
+  section: string,
+  options: { bar?: 'organization'; offline?: Signal<boolean> } = {},
+): void {
   const context = inject(AdminContext);
   const pageTitle = inject(PageTitle);
   effect(() => {
+    pageTitle.routeTitles();
+    if (options.offline?.()) {
+      pageTitle.set([NOT_SAVED_TITLE_PART]);
+      return;
+    }
     const organization = context.organization();
     if (!organization) return;
     pageTitle.set([section, organization.name], {

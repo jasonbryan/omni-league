@@ -32,6 +32,8 @@ import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { AdminAlert } from './admin-alert';
 import { AdminContext, bindAdminTitle } from './admin-context';
+import { injectAdminTabOffline } from './admin-tab-offline';
+import { NotSavedView } from '../../offline/not-saved-view';
 import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON } from './button-classes';
 import { campPath } from './camp-path';
@@ -44,7 +46,16 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
 
 @Component({
   selector: 'app-admin-camps',
-  imports: [AdminAlert, CampCreateForm, HlmBadge, HlmCard, HlmSkeleton, NgIcon, RouterLink],
+  imports: [
+    NotSavedView,
+    AdminAlert,
+    CampCreateForm,
+    HlmBadge,
+    HlmCard,
+    HlmSkeleton,
+    NgIcon,
+    RouterLink,
+  ],
   providers: [
     provideIcons({
       lucideCalendarDays,
@@ -58,9 +69,11 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8' },
+  host: { '[class]': 'offline.hostClass()' },
   template: `
-    @if (organization(); as organization) {
+    @if (offline.shown()) {
+      <app-not-saved-view body="signedIn" [retryHref]="offline.retryHref()" />
+    } @else if (organization(); as organization) {
       <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div class="min-w-0">
           <p class="text-sm font-medium text-muted-foreground">{{ organization.name }}</p>
@@ -292,8 +305,13 @@ export class AdminCamps {
 
   protected readonly skeletonShown = signal(true);
 
+  protected readonly offline = injectAdminTabOffline({
+    section: 'camps',
+    queries: () => [this.list, this.locationList],
+  });
+
   constructor() {
-    bindAdminTitle('Camps');
+    bindAdminTitle('Camps', { offline: this.offline.shown });
     effect(() => this.landOnceItsTargetRenders());
     keepFocusWhenAlertGoes(
       () => this.locationsAlertHost()?.nativeElement,

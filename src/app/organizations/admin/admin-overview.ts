@@ -5,6 +5,8 @@ import { lucideArrowRight, lucidePlus } from '@ng-icons/lucide';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { AdminAttention } from './admin-attention';
 import { AdminContext, bindAdminTitle } from './admin-context';
+import { injectAdminTabOffline } from './admin-tab-offline';
+import { NotSavedView } from '../../offline/not-saved-view';
 import { AdminOpenSeasons } from './admin-open-seasons';
 import { adminPath } from './admin-path';
 import { PRIMARY_BUTTON } from './button-classes';
@@ -20,12 +22,22 @@ const COUNT_LINK =
  */
 @Component({
   selector: 'app-admin-overview',
-  imports: [AdminAttention, AdminOpenSeasons, HlmCard, HlmSkeleton, NgIcon, RouterLink],
+  imports: [
+    NotSavedView,
+    AdminAttention,
+    AdminOpenSeasons,
+    HlmCard,
+    HlmSkeleton,
+    NgIcon,
+    RouterLink,
+  ],
   providers: [provideIcons({ lucideArrowRight, lucidePlus })],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8' },
+  host: { '[class]': 'offline.hostClass()' },
   template: `
-    @if (organization(); as organization) {
+    @if (offline.shown()) {
+      <app-not-saved-view body="signedIn" [retryHref]="offline.retryHref()" />
+    } @else if (organization(); as organization) {
       <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div class="min-w-0">
           <h1 class="text-2xl font-semibold tracking-tight text-balance md:text-3xl">Overview</h1>
@@ -211,7 +223,12 @@ export class AdminOverview {
     return organization ? { organizationId: organization.organizationId } : skipToken;
   }
 
+  protected readonly offline = injectAdminTabOffline({
+    section: '',
+    queries: () => [this.locations, this.published, this.drafts, this.staff],
+  });
+
   constructor() {
-    bindAdminTitle('Overview', { bar: 'organization' });
+    bindAdminTitle('Overview', { bar: 'organization', offline: this.offline.shown });
   }
 }

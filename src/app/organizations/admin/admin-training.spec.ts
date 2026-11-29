@@ -26,6 +26,7 @@ import {
   expectPageAndShellSubscriptions,
   forbiddenError,
 } from './testing/admin-harness';
+import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'training', component: AdminTraining }]);
 const URL = `/app/organizations/${COASTAL.slug}/training`;
@@ -884,4 +885,15 @@ describe('AdminTraining', () => {
       });
     });
   });
+});
+
+describeOfflineTab('AdminTraining offline', {
+  routes: ROUTES,
+  url: URL,
+  current: 'Training',
+  title: 'Training | Coastal Bend Rec Club | Omni League',
+  bar: 'Training',
+  retryHref: URL,
+  loading: loadingStatus('Loading the training programs.'),
+  answers: { [LIST_TRAINING]: TRAINING, [LIST_FOR_ADMIN]: COASTAL_LOCATIONS },
 });

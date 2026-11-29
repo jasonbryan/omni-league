@@ -14,6 +14,7 @@ import {
   openAdmin,
   text,
 } from './testing/admin-harness';
+import { setBrowserOnline } from './testing/offline-tab';
 import { expectStickyFooterWithFocusFix } from './testing/sticky-footer-check';
 import { expectBareCard } from '../../ui/testing/card';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../../ui/testing/form-shapes';
@@ -419,6 +420,22 @@ describe('AdminDetails', () => {
       );
       expect(document.activeElement).toBe(failure());
       expect(input('cityState').value).toBe('Austin, TX');
+    });
+  });
+
+  describe('offline', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows the form from the area when the tab opens offline, with no not-saved view', async () => {
+      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+      await open('Corpus Christi, TX');
+      setBrowserOnline(false);
+      await o.flush();
+      const main = page.querySelector('main')!;
+      expect(text(main.querySelector('h1'))).toBe('Details');
+      expect(input('name').value).toBe(COASTAL.name);
+      expect(main.textContent).not.toContain("This page isn't saved on this device");
+      expect(document.title).toBe('Details | Coastal Bend Rec Club | Omni League');
     });
   });
 });

@@ -10,12 +10,14 @@ import { AdminOverview } from './admin-overview';
 import {
   adminRoutes,
   COASTAL,
+  COASTAL_LOCATIONS,
   GET_ADMIN_CONTEXT,
   LIST_FOR_ADMIN,
   openAdmin,
   text,
   expectPageAndShellSubscriptions,
 } from './testing/admin-harness';
+import { describeOfflineTab } from './testing/offline-tab';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: '', component: AdminOverview }]);
 const URL = `/app/organizations/${COASTAL.slug}`;
@@ -629,4 +631,21 @@ describe('AdminOverview', () => {
       ]);
     });
   });
+});
+
+describeOfflineTab('AdminOverview offline', {
+  routes: ROUTES,
+  url: URL,
+  current: 'Overview',
+  title: 'Overview | Coastal Bend Rec Club | Omni League',
+  bar: 'Coastal Bend Rec Club',
+  retryHref: URL,
+  loading: (main) =>
+    main.querySelector('[data-slot="overview-counts"] [data-slot*="skeleton"]') !== null,
+  answers: {
+    [LIST_FOR_ADMIN]: COASTAL_LOCATIONS,
+    [PUBLISHED_COUNT]: 1,
+    [DRAFT_COUNT]: 0,
+    [STAFF_COUNT]: 2,
+  },
 });
