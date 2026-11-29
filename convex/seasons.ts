@@ -344,22 +344,18 @@ export const listOpenForOrganization = query({
     const organization = await findOrganizationBySlug(ctx, orgSlug);
     if (!organization) return [];
     const filters = scopedFilters(organization.sportLeagueCounts, sport, requested);
-    const seasons =
+    const seasonsQuery = ctx.db.query('seasons');
+    const indexed =
       sport === undefined
-        ? await ctx.db
-            .query('seasons')
-            .withIndex('by_organizationId_and_status_and_registrationDeadline', (q) =>
-              q.eq('organizationId', organization._id).eq('status', 'published'),
-            )
-            .order('desc')
-            .take(OPEN_SEASONS_READ_LIMIT)
-        : await ctx.db
-            .query('seasons')
-            .withIndex('by_organizationId_and_sport_and_status_and_registrationDeadline', (q) =>
+        ? seasonsQuery.withIndex('by_organizationId_and_status_and_registrationDeadline', (q) =>
+            q.eq('organizationId', organization._id).eq('status', 'published'),
+          )
+        : seasonsQuery.withIndex(
+            'by_organizationId_and_sport_and_status_and_registrationDeadline',
+            (q) =>
               q.eq('organizationId', organization._id).eq('sport', sport).eq('status', 'published'),
-            )
-            .order('desc')
-            .take(OPEN_SEASONS_READ_LIMIT);
+          );
+    const seasons = await indexed.order('desc').take(OPEN_SEASONS_READ_LIMIT);
     const leagues = new Map<Id<'leagues'>, PublicOpenSeasons[number]['league'] | null>();
     const cards: PublicOpenSeasons = [];
     for (const season of seasons) {

@@ -790,13 +790,12 @@ describe('the release backfill', () => {
         locations: 0,
         teams: 0,
       };
-      // A season also reads its league.
-      const otherReadsPerRow = { seasons: 1 };
+      const leagueReadsPerRow = { seasons: 1 };
       for (const [phase, tables] of Object.entries(tablesCountedPerRow)) {
-        const others = otherReadsPerRow[phase as keyof typeof otherReadsPerRow] ?? 0;
+        const leagueReads = leagueReadsPerRow[phase as keyof typeof leagueReadsPerRow] ?? 0;
         const rowsRead =
           BATCH_SIZE[phase as keyof typeof BATCH_SIZE] *
-          (1 + others + tables * (BACKFILL_SCAN_LIMIT - 1));
+          (1 + leagueReads + tables * (BACKFILL_SCAN_LIMIT - 1));
         expect(rowsRead, phase).toBeLessThanOrEqual(readLimit);
       }
     });
