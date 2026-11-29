@@ -767,6 +767,123 @@ describe('TournamentManagement', () => {
       );
     });
 
+    describe('once the tournament has answered and the waitlist has not', () => {
+      type Answer = NonNullable<ReturnType<Opened['subscription']>>;
+
+      async function openWaitlistHeld(result: unknown = DRAFT) {
+        o = await openAdmin(ROUTES, URL);
+        page = o.page;
+        o.acceptToken();
+        await o.flush();
+        o.subscription(GET)!.emit(result);
+        await o.flush();
+        setBrowserOnline(false);
+        await o.flush();
+      }
+
+      async function reconnectAndAnswerWaitlist() {
+        setBrowserOnline(true);
+        o.subscription(LIST_WAITLIST)!.emit(NO_WAITLIST);
+        await o.flush();
+      }
+
+      it('shows the signed-in not-saved view with Try again to the tournament, in place of the loading view', async () => {
+        await openWaitlistHeld();
+        expectNotSavedView(page, URL);
+        expect(o.subscription(LIST_WAITLIST)).toBeDefined();
+      });
+
+      it('shows the Home sidebar in place of the skeleton, and sets the title and the slim bar', async () => {
+        await openWaitlistHeld();
+        expectHomeSidebarInColumn(page);
+        expectBar(page, 'Not saved on this device');
+        expect(document.title).toBe('Not saved on this device | Omni League');
+      });
+
+      it('shows the same view and Home sidebar to an assigned organizer', async () => {
+        await openWaitlistHeld(AS_ORGANIZER);
+        expectNotSavedView(page, URL);
+        expectHomeSidebarInColumn(page);
+      });
+
+      it('keeps the loading view while online is still true', async () => {
+        o = await openAdmin(ROUTES, URL);
+        page = o.page;
+        o.acceptToken();
+        await o.flush();
+        o.subscription(GET)!.emit(DRAFT);
+        await o.flush();
+        expect(text(main().querySelector('[role="status"]'))).toBe('Loading the tournament.');
+        expect(page.querySelector('app-not-saved-view')).toBeNull();
+      });
+
+      it('is replaced by the tournament when the connection returns and the waitlist answers, with its own title, slim bar, and sidebar', async () => {
+        await openWaitlistHeld();
+        await reconnectAndAnswerWaitlist();
+        expect(page.querySelector('app-not-saved-view')).toBeNull();
+        expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
+        expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(
+          'Coastal Bend Rec Club admin',
+        );
+        expectBar(page, 'Winter Doubles Classic', 'Winter Doubles Classic');
+        expect(document.title).toBe('Winter Doubles Classic | Coastal Bend Rec Club | Omni League');
+      });
+
+      it('moves focus to main when the view held focus and the waitlist answers', async () => {
+        await openWaitlistHeld();
+        main().querySelector<HTMLElement>('h1')!.focus();
+        await reconnectAndAnswerWaitlist();
+        expect(document.activeElement).toBe(main());
+      });
+
+      it.each([
+        [
+          'forbidden',
+          (answer: Answer) => answer.fail(forbiddenError()),
+          'You can’t manage this tournament',
+        ],
+        ['unknown', (answer: Answer) => answer.emit(null), 'Page not found'],
+        [
+          'failed',
+          (answer: Answer) => answer.fail(new Error('Server Error: secret')),
+          'This page is temporarily unavailable',
+        ],
+      ])(
+        'shows the %s view and not the not-saved view when the tournament is refused offline',
+        async (_name, answer, heading) => {
+          o = await openAdmin(ROUTES, URL);
+          page = o.page;
+          o.acceptToken();
+          await o.flush();
+          answer(o.subscription(GET)!);
+          await o.flush();
+          setBrowserOnline(false);
+          await o.flush();
+          expect(page.querySelector('app-not-saved-view')).toBeNull();
+          expect(text(main().querySelector('h1'))).toBe(heading);
+          expect(o.subscription(LIST_WAITLIST)).toBeUndefined();
+        },
+      );
+
+      it('keeps the page with the Waitlist panel error alert when the list failed and the device then goes offline', async () => {
+        o = await openAdmin(ROUTES, URL);
+        page = o.page;
+        o.acceptToken();
+        await o.flush();
+        o.subscription(GET)!.emit(DRAFT);
+        await o.flush();
+        o.subscription(LIST_WAITLIST)!.fail(new Error('network'));
+        await o.flush();
+        setBrowserOnline(false);
+        await o.flush();
+        expect(page.querySelector('app-not-saved-view')).toBeNull();
+        expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
+        expect(text(page.querySelector('#waitlist [role="alert"]'))).toContain(
+          'The waitlist could not be loaded.',
+        );
+      });
+    });
+
     it('keeps the tournament and its sidebar when it loaded online and the device then goes offline', async () => {
       await open(DRAFT);
       setBrowserOnline(false);
