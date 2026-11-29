@@ -9,7 +9,7 @@ export function isSlug(value: string): boolean {
   return value.length >= MIN_SLUG_LENGTH && value.length <= MAX_SLUG_LENGTH && SLUG.test(value);
 }
 
-// Reserved, so a user-created organization never receives demo rows on a reused preview.
+// Reserved because `seed:demo` finds its organizations by slug, so it never writes demo rows into one a user created.
 export const DEMO_ORGANIZATION_SLUGS: readonly string[] = [
   'gulf-coast-sport-social',
   'port-aransas-beach-volleyball-club',

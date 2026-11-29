@@ -17,6 +17,8 @@ Applies to everything under `convex/`. Once the project is scaffolded, read `con
 - `convex/schema.ts` defines every table with validators.
 - Queries read through indexes (`withIndex`); `.filter()` on large tables is a bug.
 - Changes that affect existing data ship with the PR template's Migration section filled in. Schema changes run one PR at a time (see the dev cycle).
+  - The Migration section covers production only. Every preview and staging build creates a new Convex deployment, so a schema change never meets stored rows there, and a plan needs no preview or staging backfill, reset, or recovery step. For staging, see the row "Each PR's Migration section covers staging's stored data" in the [ADR 0010 2026-10-14 amendment](../decisions/0010-hosting-and-deployment.md#amendment-staging-resets-to-the-demo-data-on-every-merge-2026-10-14) ("A Migration section still covers production"). For previews, see [ADR 0010 item 6](../decisions/0010-hosting-and-deployment.md#6-per-pr-preview-flow).
+  - A developer's own backend is outside the Migration section: the `npx convex dev` local backend, whose state is in `.convex/` ([README](../../README.md#run-the-convex-backend)), or an agent's own dev deployment (see Environments). Both keep rows across pushes. When its push fails schema validation, clear it. For the local backend, stop it, then delete `convex_local_backend.sqlite3*` and `convex_local_storage/` under `.convex/local/default/`, as `scripts/e2e-convex.mjs push` does in `.convex-e2e/`. For a cloud dev deployment, clear its tables. To keep the rows instead, run `npx convex run releaseBackfill:run` while the field is still optional. The e2e backend needs neither: `push` deletes its data, and `setup` runs `testing:reset`.
 
 ## Environments
 

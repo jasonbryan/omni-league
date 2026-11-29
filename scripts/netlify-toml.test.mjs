@@ -81,7 +81,7 @@ describe('netlify.toml demo seed', () => {
     assert.match(command('deploy-preview'), /--preview-create \\"pr-\$REVIEW_ID\\"/);
   });
 
-  it('no context passes --preview-run (it seeds only a newly created preview)', () => {
+  it('no context passes --preview-run (it would seed before the deploy environment check)', () => {
     const lines = toml
       .split('\n')
       .filter((line) => !line.trimStart().startsWith('#') && /--preview-run/.test(line));
