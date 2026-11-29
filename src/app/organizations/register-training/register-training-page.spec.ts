@@ -13,6 +13,13 @@ import { expectAlertClasses, expectAlertSlots } from '../../ui/testing/alert';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { RegisterTrainingPage } from './register-training-page';
 
+import {
+  expectNoNotSavedView,
+  expectNotSavedView,
+  setBrowserOnline,
+  SIGNED_IN_BODY,
+  SIGNED_OUT_BODY,
+} from '../../offline/testing/not-saved';
 @Component({ template: 'elsewhere' })
 class Elsewhere {}
 
@@ -78,7 +85,7 @@ describe('RegisterTrainingPage', () => {
   let harness: RouterTestingHarness;
   let page: HTMLElement;
 
-  async function open({ signedIn = true, now = BEFORE, query = '' } = {}) {
+  async function open({ signedIn = true, now = BEFORE, query = '', accepted = true } = {}) {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.parse(now));
     convex = new FakeConvexClient();
@@ -104,7 +111,7 @@ describe('RegisterTrainingPage', () => {
     harness = await RouterTestingHarness.create(`${PATH}${query}`);
     page = harness.routeNativeElement!;
     await flush();
-    if (signedIn) {
+    if (signedIn && accepted) {
       TestBed.inject(AuthService).onChange(true);
       TestBed.tick();
     }
@@ -1202,6 +1209,78 @@ describe('RegisterTrainingPage', () => {
       registration()!.fail(new Error('Server Error: secret'));
       await flush();
       expectBar(page, 'Temporarily unavailable');
+    });
+  });
+
+  describe('offline', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows the skeleton while online, before online turns false', async () => {
+      await open();
+      expect(text(page.querySelector('main [role="status"]'))).toContain('Loading');
+      expectNoNotSavedView(page);
+    });
+
+    it('shows the signed-in not-saved view with Try again to its own path when offline with no answer', async () => {
+      await open();
+      setBrowserOnline(false);
+      await flush();
+      expectNotSavedView(page, SIGNED_IN_BODY, PATH);
+    });
+
+    it('shows the view for a kept session whose token Convex has not accepted', async () => {
+      await open({ accepted: false });
+      setBrowserOnline(false);
+      await flush();
+      expectNotSavedView(page, SIGNED_IN_BODY, PATH);
+    });
+
+    it('shows the signed-out body, and does not send the visitor to sign in, when no session is stored', async () => {
+      await open({ signedIn: false });
+      setBrowserOnline(false);
+      await flush();
+      expectNotSavedView(page, SIGNED_OUT_BODY, PATH);
+      expect(TestBed.inject(Router).url).not.toContain('sign-in');
+    });
+
+    it('keeps the form when the page loaded online and then goes offline', async () => {
+      await open();
+      await answer(OPEN);
+      setBrowserOnline(false);
+      await flush();
+      expect(page.querySelector('main form')).not.toBeNull();
+      expectNoNotSavedView(page);
+      expectBar(page, 'Register for a training series');
+    });
+
+    it('is replaced by the page when the connection returns, with its own title and bar', async () => {
+      await open();
+      setBrowserOnline(false);
+      await flush();
+      setBrowserOnline(true);
+      await answer(OPEN);
+      expect(page.querySelector('main form')).not.toBeNull();
+      expectNoNotSavedView(page);
+      expectBar(page, 'Register for a training series');
+    });
+
+    it('moves focus to main when the view held focus and the page replaces it', async () => {
+      await open();
+      setBrowserOnline(false);
+      await flush();
+      page.querySelector<HTMLElement>('main h1')!.focus();
+      setBrowserOnline(true);
+      await answer(OPEN);
+      TestBed.tick();
+      await flush();
+      expect(document.activeElement).toBe(page.querySelector('main'));
+    });
+
+    it('keeps ?class= in Try again, and no other query string', async () => {
+      await open({ query: `?class=${CLASS_ID}&utm=1#top` });
+      setBrowserOnline(false);
+      await flush();
+      expectNotSavedView(page, SIGNED_IN_BODY, CLASS_PATH);
     });
   });
 });

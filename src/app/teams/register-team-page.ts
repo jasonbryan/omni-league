@@ -40,6 +40,9 @@ import {
 import { ShownUntilValid } from '../core/forms/shown-errors';
 import { injectNow } from '../core/now';
 import { NotFoundView } from '../not-found/not-found-view';
+import { injectRegistrationNotSavedBody } from '../offline/not-saved-body';
+import { NotSavedView } from '../offline/not-saved-view';
+import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { publicSeasonPath } from '../organizations/public-league/public-league-path';
@@ -126,6 +129,7 @@ function nameRefusalOf(data: Record<string, unknown>): NameRefusal | null {
     HlmSpinner,
     NgIcon,
     NotFoundView,
+    NotSavedView,
     RegisterCard,
     RegisterSkeleton,
     RouterLink,
@@ -146,113 +150,91 @@ function nameRefusalOf(data: Record<string, unknown>): NameRefusal | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell>
-      @switch (state()) {
-        @case ('not-found') {
-          <app-not-found-view />
-        }
-        @case ('error') {
-          <app-server-error-view [retryHref]="path()" />
-        }
-        @case ('loading') {
-          <app-register-skeleton [withNameField]="true" />
-        }
-        @default {
-          @if (season(); as season) {
-            <app-register-card
-              [season]="season"
-              kicker="Register a team"
-              [seasonHref]="seasonHref()"
-            >
-              @switch (state()) {
-                @case ('on-team') {
-                  @if (season.team; as team) {
+      @if (offlineWithoutAnswer()) {
+        <app-not-saved-view [body]="notSavedBody()" [retryHref]="path()" />
+      } @else {
+        @switch (state()) {
+          @case ('not-found') {
+            <app-not-found-view />
+          }
+          @case ('error') {
+            <app-server-error-view [retryHref]="path()" />
+          }
+          @case ('loading') {
+            <app-register-skeleton [withNameField]="true" />
+          }
+          @default {
+            @if (season(); as season) {
+              <app-register-card
+                [season]="season"
+                kicker="Register a team"
+                [seasonHref]="seasonHref()"
+              >
+                @switch (state()) {
+                  @case ('on-team') {
+                    @if (season.team; as team) {
+                      <div
+                        #cardAlert
+                        hlmAlert
+                        [attr.role]="refused() ? 'alert' : 'status'"
+                        tabindex="-1"
+                      >
+                        <ng-icon name="lucideUsers" aria-hidden="true" />
+                        <div hlmAlertTitle>
+                          {{ messages.onTeamTitle(team.name) }}
+                        </div>
+                        <div hlmAlertDescription>
+                          {{ messages.onTeamDescription }}
+                        </div>
+                      </div>
+                      <a
+                        [routerLink]="teamHref(team.teamId)"
+                        data-slot="button"
+                        [class]="primaryButton + ' mt-4 w-full'"
+                        >Go to {{ team.name
+                        }}<ng-icon
+                          name="lucideArrowRight"
+                          data-icon="inline-end"
+                          aria-hidden="true"
+                      /></a>
+                    }
+                  }
+                  @case ('waiting') {
                     <div
                       #cardAlert
                       hlmAlert
                       [attr.role]="refused() ? 'alert' : 'status'"
                       tabindex="-1"
                     >
-                      <ng-icon name="lucideUsers" aria-hidden="true" />
+                      <ng-icon name="lucideHourglass" aria-hidden="true" />
                       <div hlmAlertTitle>
-                        {{ messages.onTeamTitle(team.name) }}
+                        {{ messages.waitingTitle }}
                       </div>
                       <div hlmAlertDescription>
-                        {{ messages.onTeamDescription }}
+                        {{ messages.waitingDescription }}
                       </div>
                     </div>
                     <a
-                      [routerLink]="teamHref(team.teamId)"
+                      [routerLink]="freeAgentHref()"
                       data-slot="button"
                       [class]="primaryButton + ' mt-4 w-full'"
-                      >Go to {{ team.name
+                      >{{ messages.waitingLink
                       }}<ng-icon name="lucideArrowRight" data-icon="inline-end" aria-hidden="true"
                     /></a>
                   }
-                }
-                @case ('waiting') {
-                  <div
-                    #cardAlert
-                    hlmAlert
-                    [attr.role]="refused() ? 'alert' : 'status'"
-                    tabindex="-1"
-                  >
-                    <ng-icon name="lucideHourglass" aria-hidden="true" />
-                    <div hlmAlertTitle>
-                      {{ messages.waitingTitle }}
-                    </div>
-                    <div hlmAlertDescription>
-                      {{ messages.waitingDescription }}
-                    </div>
-                  </div>
-                  <a
-                    [routerLink]="freeAgentHref()"
-                    data-slot="button"
-                    [class]="primaryButton + ' mt-4 w-full'"
-                    >{{ messages.waitingLink
-                    }}<ng-icon name="lucideArrowRight" data-icon="inline-end" aria-hidden="true"
-                  /></a>
-                }
-                @case ('closed') {
-                  <div
-                    #cardAlert
-                    hlmAlert
-                    [attr.role]="refused() ? 'alert' : 'status'"
-                    tabindex="-1"
-                  >
-                    <ng-icon name="lucideCalendarX" aria-hidden="true" />
-                    <div hlmAlertTitle>
-                      {{ messages.closedTitle }}
-                    </div>
-                    <div hlmAlertDescription>
-                      {{ closedLine() }}
-                    </div>
-                  </div>
-                  <a
-                    [routerLink]="seasonHref()"
-                    data-slot="button"
-                    [class]="outlineButton + ' mt-4 w-full'"
-                    ><ng-icon
-                      name="lucideArrowLeft"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />Back to the season page</a
-                  >
-                }
-                @case ('waitlisted') {
-                  @if (waitlistPlace(); as place) {
+                  @case ('closed') {
                     <div
                       #cardAlert
                       hlmAlert
                       [attr.role]="refused() ? 'alert' : 'status'"
                       tabindex="-1"
-                      class="outline-offset-2 focus:outline-2 focus:outline-ring"
                     >
-                      <ng-icon name="lucideListOrdered" aria-hidden="true" />
+                      <ng-icon name="lucideCalendarX" aria-hidden="true" />
                       <div hlmAlertTitle>
-                        {{ messages.waitlistedTitle(place.teamName, place.position) }}
+                        {{ messages.closedTitle }}
                       </div>
                       <div hlmAlertDescription>
-                        {{ messages.waitlistedDescription(place.position) }}
+                        {{ closedLine() }}
                       </div>
                     </div>
                     <a
@@ -266,107 +248,136 @@ function nameRefusalOf(data: Record<string, unknown>): NameRefusal | null {
                       />Back to the season page</a
                     >
                   }
-                }
-                @default {
-                  <form novalidate aria-labelledby="register-heading" (submit)="submit($event)">
-                    @if (formAlert(); as alert) {
-                      @if (alert === 'offline') {
-                        <app-admin-offline-alert
-                          #formAlertBox
-                          [description]="messages.offlineDescription"
-                          class="mb-5"
-                        />
-                      } @else {
-                        <app-admin-alert
-                          #formAlertBox
-                          kind="error"
-                          [title]="messages.failedTitle"
-                          [description]="messages.failedDescription"
-                          class="mb-5"
-                        />
-                      }
-                    }
-                    @if (joinsWaitlist()) {
-                      <div hlmAlert role="note">
+                  @case ('waitlisted') {
+                    @if (waitlistPlace(); as place) {
+                      <div
+                        #cardAlert
+                        hlmAlert
+                        [attr.role]="refused() ? 'alert' : 'status'"
+                        tabindex="-1"
+                        class="outline-offset-2 focus:outline-2 focus:outline-ring"
+                      >
                         <ng-icon name="lucideListOrdered" aria-hidden="true" />
                         <div hlmAlertTitle>
-                          {{ messages.waitlistTitle }}
+                          {{ messages.waitlistedTitle(place.teamName, place.position) }}
                         </div>
                         <div hlmAlertDescription>
-                          {{ messages.waitlistDescription }}
+                          {{ messages.waitlistedDescription(place.position) }}
                         </div>
                       </div>
-                    } @else {
-                      <p class="text-sm text-muted-foreground">
-                        You&rsquo;ll be the captain and the team&rsquo;s first player.
-                      </p>
-                    }
-                    <div hlmFieldGroup class="mt-5">
-                      <div
-                        hlmField
-                        [attr.data-matches-spartan-invalid]="error() ? 'true' : null"
-                        [attr.data-invalid]="error() ? 'true' : null"
+                      <a
+                        [routerLink]="seasonHref()"
+                        data-slot="button"
+                        [class]="outlineButton + ' mt-4 w-full'"
+                        ><ng-icon
+                          name="lucideArrowLeft"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />Back to the season page</a
                       >
-                        <label hlmFieldLabel for="team-name">Team name</label>
-                        <input
-                          #nameInput
-                          hlmInput
-                          id="team-name"
-                          type="text"
-                          autocomplete="off"
-                          [formField]="fields.name"
-                          (blur)="shown.left()"
-                          [attr.aria-describedby]="
-                            error()
-                              ? 'team-name-description team-name-error'
-                              : 'team-name-description'
-                          "
-                          [attr.aria-invalid]="error() ? 'true' : null"
-                          [attr.data-invalid]="error() ? 'true' : null"
-                          [attr.data-matches-spartan-invalid]="error() ? 'true' : null"
-                        />
-                        <p hlmFieldDescription id="team-name-description">
-                          @if (joinsWaitlist()) {
-                            Up to {{ maxLength }} characters. Organizers see it while your team
-                            waits; it is not public until the team has a place.
-                          } @else {
-                            Up to {{ maxLength }} characters. Other teams in the season see it.
-                          }
-                        </p>
-                        @if (error(); as error) {
-                          <div hlmFieldError id="team-name-error">
-                            <ng-icon
-                              name="lucideCircleAlert"
-                              class="mt-0.5 shrink-0 text-base"
-                              aria-hidden="true"
-                            />
-                            <span>{{ error }}</span>
-                          </div>
+                    }
+                  }
+                  @default {
+                    <form novalidate aria-labelledby="register-heading" (submit)="submit($event)">
+                      @if (formAlert(); as alert) {
+                        @if (alert === 'offline') {
+                          <app-admin-offline-alert
+                            #formAlertBox
+                            [description]="messages.offlineDescription"
+                            class="mb-5"
+                          />
+                        } @else {
+                          <app-admin-alert
+                            #formAlertBox
+                            kind="error"
+                            [title]="messages.failedTitle"
+                            [description]="messages.failedDescription"
+                            class="mb-5"
+                          />
                         }
-                      </div>
-                    </div>
-                    <button
-                      type="submit"
-                      data-slot="button"
-                      [class]="primaryButton + ' mt-6 w-full'"
-                      [class.opacity-50]="!online() && !submitting()"
-                      [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
-                    >
-                      @if (submitting()) {
-                        <hlm-spinner data-icon="inline-start" />{{
-                          joinsWaitlist() ? 'Joining the waitlist…' : 'Registering team…'
-                        }}
-                      } @else {
-                        {{ joinsWaitlist() ? 'Join the waitlist' : 'Register team' }}
                       }
-                    </button>
-                    <p role="status" class="sr-only">
-                      {{ submittingStatus() }}
-                    </p>
-                  </form>
+                      @if (joinsWaitlist()) {
+                        <div hlmAlert role="note">
+                          <ng-icon name="lucideListOrdered" aria-hidden="true" />
+                          <div hlmAlertTitle>
+                            {{ messages.waitlistTitle }}
+                          </div>
+                          <div hlmAlertDescription>
+                            {{ messages.waitlistDescription }}
+                          </div>
+                        </div>
+                      } @else {
+                        <p class="text-sm text-muted-foreground">
+                          You&rsquo;ll be the captain and the team&rsquo;s first player.
+                        </p>
+                      }
+                      <div hlmFieldGroup class="mt-5">
+                        <div
+                          hlmField
+                          [attr.data-matches-spartan-invalid]="error() ? 'true' : null"
+                          [attr.data-invalid]="error() ? 'true' : null"
+                        >
+                          <label hlmFieldLabel for="team-name">Team name</label>
+                          <input
+                            #nameInput
+                            hlmInput
+                            id="team-name"
+                            type="text"
+                            autocomplete="off"
+                            [formField]="fields.name"
+                            (blur)="shown.left()"
+                            [attr.aria-describedby]="
+                              error()
+                                ? 'team-name-description team-name-error'
+                                : 'team-name-description'
+                            "
+                            [attr.aria-invalid]="error() ? 'true' : null"
+                            [attr.data-invalid]="error() ? 'true' : null"
+                            [attr.data-matches-spartan-invalid]="error() ? 'true' : null"
+                          />
+                          <p hlmFieldDescription id="team-name-description">
+                            @if (joinsWaitlist()) {
+                              Up to {{ maxLength }} characters. Organizers see it while your team
+                              waits; it is not public until the team has a place.
+                            } @else {
+                              Up to {{ maxLength }} characters. Other teams in the season see it.
+                            }
+                          </p>
+                          @if (error(); as error) {
+                            <div hlmFieldError id="team-name-error">
+                              <ng-icon
+                                name="lucideCircleAlert"
+                                class="mt-0.5 shrink-0 text-base"
+                                aria-hidden="true"
+                              />
+                              <span>{{ error }}</span>
+                            </div>
+                          }
+                        </div>
+                      </div>
+                      <button
+                        type="submit"
+                        data-slot="button"
+                        [class]="primaryButton + ' mt-6 w-full'"
+                        [class.opacity-50]="!online() && !submitting()"
+                        [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
+                      >
+                        @if (submitting()) {
+                          <hlm-spinner data-icon="inline-start" />{{
+                            joinsWaitlist() ? 'Joining the waitlist…' : 'Registering team…'
+                          }}
+                        } @else {
+                          {{ joinsWaitlist() ? 'Join the waitlist' : 'Register team' }}
+                        }
+                      </button>
+                      <p role="status" class="sr-only">
+                        {{ submittingStatus() }}
+                      </p>
+                    </form>
+                  }
                 }
-              }
-            </app-register-card>
+              </app-register-card>
+            }
           }
         }
       }
@@ -421,6 +432,9 @@ export class RegisterTeamPage {
     if (this.auth.signedIn() && !this.auth.convexAuthenticated()) return skipToken;
     return this.slugs();
   });
+
+  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.registration]);
+  protected readonly notSavedBody = injectRegistrationNotSavedBody();
 
   protected readonly season = computed(() => this.registration.value() ?? null);
 

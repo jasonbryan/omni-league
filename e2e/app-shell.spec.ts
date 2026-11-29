@@ -741,6 +741,43 @@ test.describe('the app shell', () => {
       await expect(within.getByText('Loading your account.')).toHaveCount(0);
     }
 
+    /** Online, the account row is still waiting for the session, as the sidebar skeleton is. */
+    async function expectLoadingAccountRow(within: Locator) {
+      await expect(within.getByText('Loading your account.')).toHaveCount(1);
+      await expect(within.getByRole('link', { name: 'Account settings' })).toHaveCount(0);
+    }
+
+    const NOT_SAVED_HEADING = "This page isn't saved on this device";
+    const SIGNED_IN_BODY =
+      "Pages from your account are never kept on this device, so this one needs a connection. It will appear as soon as you're connected, or you can try again.";
+
+    async function expectOfflineShellParts(within: Locator) {
+      await expectNoNameAccountRow(within);
+      const links = within.getByRole('navigation', { name: 'Your account' }).getByRole('link');
+      await expect(links).toHaveText(['Home', 'Find a program']);
+      await expect(within.getByText('Loading your teams and organizations.')).toHaveCount(0);
+    }
+
+    /** The user is not on Home, so no row is current. */
+    async function expectHomeSidebarNothingCurrent(within: Locator) {
+      await expectOfflineShellParts(within);
+      await expect(within.getByText('Loading navigation.')).toHaveCount(0);
+      await expect(within.locator('[data-slot="sidebar-head-skeleton"]')).toHaveCount(0);
+      await expect(within.locator('[aria-current]')).toHaveCount(0);
+    }
+
+    async function expectNotSavedView(page: Page, path: string) {
+      const main = page.getByRole('main');
+      await expect(main.getByRole('heading', { level: 1 })).toHaveText(NOT_SAVED_HEADING);
+      await expect(main.locator('p').first()).toHaveText(SIGNED_IN_BODY);
+      await expect(main.locator('ng-icon[name="lucideWifiOff"]')).toBeVisible();
+      await expect(main.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', path);
+      await expect(main.getByRole('status')).toHaveCount(0);
+      await expect(main.locator('[data-slot="skeleton"]')).toHaveCount(0);
+      await expect(page).toHaveTitle('Not saved on this device | Omni League');
+      await expect(page.locator('header p')).toHaveText('Not saved on this device');
+    }
+
     async function expectSkeletonColumn(page: Page, isMobile: boolean) {
       if (isMobile) {
         await expect(column(page)).toBeHidden();
@@ -751,7 +788,7 @@ test.describe('the app shell', () => {
       await expect(column(page).locator('[data-slot="sidebar-mark-skeleton"]')).toBeVisible();
       await expect(column(page).locator('[data-slot="sidebar-text-skeleton"]')).toHaveCount(2);
       await expect(column(page).locator('[data-slot="sidebar-row-skeleton"]')).toHaveCount(4);
-      await expectNoNameAccountRow(column(page));
+      await expectLoadingAccountRow(column(page));
       await expect(page.locator('main .bg-sidebar')).toHaveCount(0);
       const outsideColumn = await page
         .locator('main *:visible')
@@ -789,8 +826,12 @@ test.describe('the app shell', () => {
       const socket = await refuseSocket(page);
       await page.goto(url);
       await reconnectLogged(consoleGuard);
-      await page.clock.fastForward(5_000);
-      await expectNoteBox(page, isMobile);
+
+      // `online` is still true here, so the page shows its loading view, and the boxes recorded are the ones the loaded page must keep.
+      await expect(page.getByRole('main').getByRole('status')).toHaveCount(1);
+      await expect(
+        page.getByRole('main').getByRole('heading', { name: NOT_SAVED_HEADING }),
+      ).toHaveCount(0);
       await expectSkeletonColumn(page, isMobile);
       // The column is hidden below 1024px, so its status is out of the accessibility tree until the sheet opens.
       await expect(page.getByRole('status').filter({ hasText: 'Loading navigation.' })).toHaveCount(
@@ -800,13 +841,28 @@ test.describe('the app shell', () => {
         ? null
         : await column(page).locator('[data-slot="sidebar-head-skeleton"]').boundingBox();
       const hostBox = host ? await page.locator(host).boundingBox() : null;
+
+      await page.clock.fastForward(5_000);
+      await expectNoteBox(page, isMobile);
+      await expectNotSavedView(page, url);
+      if (!isMobile) await expectHomeSidebarNothingCurrent(column(page));
       await expectAxe(page, `${key} loading and offline`);
       await screenshot(page, testInfo, `shell-loading-offline-${key}`);
+      const viewport = page.viewportSize()!;
+      await page.setViewportSize({ width: 320, height: 640 });
+      expect((await checkReflow(page)).passed, `no horizontal scroll at 320px: ${key}`).toBe(true);
+      await page.setViewportSize(viewport);
 
       socket.refuse = false;
       await page.clock.fastForward(10_000);
       await expect(page.getByRole('heading', { level: 1, name: loadedHeading })).toBeVisible();
       await expect(note(page).locator('[data-offline-note]')).toBeHidden();
+      await expect(
+        page.getByRole('main').getByRole('heading', { name: NOT_SAVED_HEADING }),
+      ).toHaveCount(0);
+      if (!isMobile) {
+        await expect(column(page).getByRole('navigation', { name: 'Your account' })).toHaveCount(0);
+      }
       if (!isMobile && headLink) {
         const loadedHead = await page.locator(headLink).first().boundingBox();
         expect(Math.abs(loadedHead!.y - skeletonHead!.y)).toBeLessThanOrEqual(2);
@@ -827,7 +883,7 @@ test.describe('the app shell', () => {
       await context.setOffline(false);
     }
 
-    test('the admin Overview shows one sidebar skeleton and the note where it sits once loaded', async ({
+    test('the admin Overview shows the sidebar skeleton online, then the not-saved view with the Home sidebar offline, and the note where it sits once loaded', async ({
       page,
       context,
       consoleGuard,
@@ -846,7 +902,7 @@ test.describe('the app shell', () => {
       });
     });
 
-    test('the league management page shows one sidebar skeleton and the note where it sits once loaded', async ({
+    test('the league management page shows the sidebar skeleton online, then the not-saved view with the Home sidebar offline, and the note where it sits once loaded', async ({
       page,
       context,
       consoleGuard,
@@ -863,7 +919,7 @@ test.describe('the app shell', () => {
       });
     });
 
-    test('the season management page shows one sidebar skeleton and the note where it sits once loaded', async ({
+    test('the season management page shows the sidebar skeleton online, then the not-saved view with the Home sidebar offline, and the note where it sits once loaded', async ({
       page,
       context,
       consoleGuard,
@@ -902,17 +958,6 @@ test.describe('the app shell', () => {
       await expectNoteBox(page, isMobile);
       await context.setOffline(false);
     });
-
-    const NOT_SAVED_HEADING = "This page isn't saved on this device";
-    const SIGNED_IN_BODY =
-      "Pages from your account are never kept on this device, so this one needs a connection. It will appear as soon as you're connected, or you can try again.";
-
-    async function expectOfflineShellParts(within: Locator) {
-      await expectNoNameAccountRow(within);
-      const links = within.getByRole('navigation', { name: 'Your account' }).getByRole('link');
-      await expect(links).toHaveText(['Home', 'Find a program']);
-      await expect(within.getByText('Loading your teams and organizations.')).toHaveCount(0);
-    }
 
     test('Home opened offline shows the not-saved view with the account row and the Home sidebar, then Home when the socket returns', async ({
       page,
@@ -970,7 +1015,7 @@ test.describe('the app shell', () => {
       }
     });
 
-    test('the phone sheet shows the same skeleton while the admin area loads offline', async ({
+    test('the phone sheet shows the sidebar skeleton while the admin area loads online, and the Home sidebar once offline', async ({
       page,
       consoleGuard,
       isMobile,
@@ -980,17 +1025,23 @@ test.describe('the app shell', () => {
       await refuseSocket(page);
       await page.goto(base);
       await reconnectLogged(consoleGuard);
-      await page.clock.fastForward(5_000);
-      await expectNoteBox(page, isMobile);
       await tap(page, menuButton(page));
       const sheet = dialogOf(page);
       await expect(sheet.locator('[data-slot="sidebar-head-skeleton"]')).toBeVisible();
       await expect(sheet.locator('[data-slot="sidebar-mark-skeleton"]')).toBeVisible();
       await expect(sheet.locator('[data-slot="sidebar-row-skeleton"]')).toHaveCount(4);
-      await expectNoNameAccountRow(sheet);
+      await expectLoadingAccountRow(sheet);
       await expect(
         sheet.getByRole('status').filter({ hasText: 'Loading navigation.' }),
       ).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+
+      await page.clock.fastForward(5_000);
+      await expectNoteBox(page, isMobile);
+      await expectNotSavedView(page, base);
+      await tap(page, menuButton(page));
+      await expectHomeSidebarNothingCurrent(dialogOf(page));
       await expectAxe(page, 'the phone sheet while loading and offline');
     });
   });

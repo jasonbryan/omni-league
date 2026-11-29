@@ -7,6 +7,7 @@ import { isForbidden } from '../../../../convex/lib/forbidden';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { PageTitle } from '../../core/page-title';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 
 export type OrganizerLeague = NonNullable<
   FunctionReturnType<typeof api.leagues.getOrganizerContext>
@@ -38,6 +39,8 @@ export class LeagueContext {
   private readonly context = injectQuery(api.leagues.getOrganizerContext, () =>
     this.auth.convexAuthenticated() ? this.params() : skipToken,
   );
+
+  readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.context]);
 
   readonly state = computed<LeagueState>(() => {
     const error = this.context.error();

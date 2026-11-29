@@ -6,6 +6,11 @@ import * as shellSheet from '../../shell/shell-sheet';
 import { OUTLINE_BUTTON } from '../admin/button-classes';
 import { forbiddenError, ME, openAdmin, text } from '../admin/testing/admin-harness';
 import {
+  expectHomeSidebarInColumn,
+  expectNotSavedView,
+  setBrowserOnline,
+} from '../admin/testing/offline-view';
+import {
   COED,
   COED_AS_ORGANIZER,
   GET_ORGANIZER_CONTEXT,
@@ -86,6 +91,75 @@ describe('LeaguePage', () => {
         [ME, {}],
         [ME, {}],
       ]);
+    });
+  });
+
+  describe('offline', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows the signed-in not-saved view with Try again to the league, in place of the loading view, once online turns false before the context answers', async () => {
+      o = await openAdmin(LEAGUE_ROUTES, LEAGUE_URL);
+      page = o.page;
+      o.acceptToken();
+      setBrowserOnline(false);
+      await o.flush();
+      expectNotSavedView(page, LEAGUE_URL);
+      expect(page.querySelector('app-league-loading')).toBeNull();
+    });
+
+    it('shows the Home sidebar in place of the skeleton, and sets the title and the slim bar', async () => {
+      o = await openAdmin(LEAGUE_ROUTES, LEAGUE_URL);
+      page = o.page;
+      setBrowserOnline(false);
+      await o.flush();
+      expectHomeSidebarInColumn(page);
+      expectBar(page, 'Not saved on this device');
+    });
+
+    it('keeps the loading view and the sidebar skeleton while online is still true', async () => {
+      o = await openAdmin(LEAGUE_ROUTES, LEAGUE_URL);
+      page = o.page;
+      o.acceptToken();
+      expect(page.querySelector('app-league-loading')).not.toBeNull();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(page.querySelector('[data-slot="sidebar-head-skeleton"]')).not.toBeNull();
+    });
+
+    it('is replaced by the league when the connection returns, with its own sidebar and title', async () => {
+      o = await openAdmin(LEAGUE_ROUTES, LEAGUE_URL);
+      page = o.page;
+      o.acceptToken();
+      setBrowserOnline(false);
+      await o.flush();
+      setBrowserOnline(true);
+      o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
+      await o.flush();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(page.querySelector('main h1'))).toBe(COED.name);
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(`${GULF.name} admin`);
+      expect(document.title).toBe(`${COED.name} | ${GULF.name} | Omni League`);
+    });
+
+    it('moves focus to main when the view held focus and the league replaces it', async () => {
+      o = await openAdmin(LEAGUE_ROUTES, LEAGUE_URL);
+      page = o.page;
+      o.acceptToken();
+      setBrowserOnline(false);
+      await o.flush();
+      page.querySelector<HTMLElement>('main h1')!.focus();
+      setBrowserOnline(true);
+      o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
+      await o.flush();
+      expect(document.activeElement).toBe(page.querySelector('main'));
+    });
+
+    it('keeps the league and its sidebar when it loaded online and the device then goes offline', async () => {
+      await open(COED, SEASONS);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(page.querySelector('main h1'))).toBe(COED.name);
+      expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(`${GULF.name} admin`);
     });
   });
 
