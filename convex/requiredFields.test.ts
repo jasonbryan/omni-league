@@ -134,7 +134,7 @@ describe('the schema', () => {
     expect(await t.run((ctx) => ctx.db.query('leagues').collect())).toHaveLength(1);
   });
 
-  test.each(['playersPerSide'] as const)('refuses a season with no %s', async (field) => {
+  test.each(['playersPerSide', 'sport'] as const)('refuses a season with no %s', async (field) => {
     const t = setup();
     const { organizationId } = await withOrganization(t);
     const leagueRow = await league(t, organizationId);
@@ -146,6 +146,7 @@ describe('the schema', () => {
       playersPerSide: 4,
       minimumRosterSize: 4,
       status: 'draft',
+      sport: 'beachVolleyball',
     };
     delete row[field];
     await expect(t.run((ctx) => ctx.db.insert('seasons', row as Doc<'seasons'>))).rejects.toThrow();
@@ -165,6 +166,7 @@ describe('the schema', () => {
           playersPerSide: 4,
           minimumRosterSize: 4,
           status: 'draft',
+          sport: 'beachVolleyball',
           format: '4v4',
         } as never),
       ),
@@ -304,7 +306,6 @@ describe('every writer sets the required fields', () => {
       staffCounts: 0,
       staffInviteCounts: 0,
       draftLeagueCounts: 0,
-      seasonSports: 0,
       campFields: 0,
       trainingFields: 0,
       programFields: 0,

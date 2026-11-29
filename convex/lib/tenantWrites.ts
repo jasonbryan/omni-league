@@ -1243,26 +1243,6 @@ export async function insertSeason(
   return seasonId;
 }
 
-/** Throws when the league is gone, which no app writer causes, so the run stops at the row. */
-export async function backfillSeasonSport(
-  ctx: MutationCtx,
-  season: Doc<'seasons'>,
-): Promise<boolean> {
-  if (season.sport !== undefined) return false;
-  const league = await ctx.db.get('leagues', season.leagueId);
-  if (!league) throw new Error(`Season ${season.slug} (${season._id}) has no league`);
-  await ctx.db.patch('seasons', season._id, { sport: league.sport });
-  return true;
-}
-
-export async function backfillAllSeasonSports(ctx: MutationCtx): Promise<number> {
-  let backfilled = 0;
-  for (const season of await ctx.db.query('seasons').take(BACKFILL_SCAN_LIMIT)) {
-    if (await backfillSeasonSport(ctx, season)) backfilled++;
-  }
-  return backfilled;
-}
-
 export async function publishSeason(ctx: MutationCtx, season: Doc<'seasons'>): Promise<void> {
   if (season.status === 'published') return;
   await ctx.db.patch('seasons', season._id, { status: 'published' });

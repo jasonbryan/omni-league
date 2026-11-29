@@ -8,7 +8,6 @@ import { BACKFILL_TEAM_COUNT_SCAN_LIMIT, recountTeams, recountWaiting } from './
 import {
   BACKFILL_SCAN_LIMIT,
   backfillCampFields,
-  backfillSeasonSport,
   backfillTrainingFields,
   backfillProgramEndFields,
   backfillOrganizationTenantFields,
@@ -65,7 +64,6 @@ const backfilledValidator = v.object({
   teamCounts: v.number(),
   waitlistCounts: v.number(),
   pendingInviteCounts: v.number(),
-  seasonSports: v.number(),
   campFields: v.number(),
   trainingFields: v.number(),
   programFields: v.number(),
@@ -83,7 +81,6 @@ function noneBackfilled(): Backfilled {
     teamCounts: 0,
     waitlistCounts: 0,
     pendingInviteCounts: 0,
-    seasonSports: 0,
     campFields: 0,
     trainingFields: 0,
     programFields: 0,
@@ -184,7 +181,6 @@ async function backfillSeason(
     await ctx.db.patch('seasons', season._id, { waitlistCount });
     backfilled.waitlistCounts++;
   }
-  if (await backfillSeasonSport(ctx, season)) backfilled.seasonSports++;
 }
 
 const batchResultValidator = v.object({

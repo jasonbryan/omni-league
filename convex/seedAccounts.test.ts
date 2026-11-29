@@ -313,7 +313,6 @@ const NO_BACKFILL = {
   staffCounts: 0,
   staffInviteCounts: 0,
   draftLeagueCounts: 0,
-  seasonSports: 0,
   campFields: 0,
   trainingFields: 0,
   programFields: 0,
