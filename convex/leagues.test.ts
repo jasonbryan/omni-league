@@ -5,13 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { isChoosableSlug } from './lib/slugs';
-import {
-  backfillTenantFields,
-  insertCustomLevel,
-  insertLeague,
-  insertTenant,
-  defaultDivision,
-} from './lib/tenantWrites';
+import { insertCustomLevel, insertLeague, insertTenant, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
 import {
   insertLeagueWithProgram,
@@ -1006,62 +1000,6 @@ describe('tenantWrites league slugs and status', () => {
       ['Draft Seed', 'draft'],
       ['Published Seed', 'published'],
     ]);
-  });
-
-  test('the backfill sets published on a league without a status, and recounts only published leagues', async () => {
-    const t = convexTest(schema, modules);
-    const ids = await t.run(async (ctx) => {
-      const organizationId = await ctx.db.insert('organizations', {
-        ...organizationListFields('Old'),
-        name: 'Old',
-        slug: 'old-org',
-      });
-      const locationId = await ctx.db.insert('locations', {
-        organizationId,
-        name: 'Field',
-        address: '1 Road',
-        sortName: 'field',
-      });
-      const legacy = await insertLeagueWithProgram(ctx, {
-        ...leagueRequiredFields('soccer', 'Legacy'),
-        organizationId,
-        name: 'Legacy',
-        slug: 'legacy',
-        sport: 'soccer',
-        locationIds: [locationId],
-        sortName: 'legacy',
-      });
-      await insertLeagueWithProgram(ctx, {
-        ...leagueRequiredFields('soccer', 'Fresh Draft'),
-        organizationId,
-        name: 'Fresh Draft',
-        slug: 'fresh-draft',
-        sport: 'soccer',
-        locationIds: [locationId],
-        sortName: 'fresh draft',
-        status: 'draft',
-      });
-      return { organizationId, legacy };
-    });
-    const backfilled = await t.run((ctx) => backfillTenantFields(ctx));
-    expect(backfilled).toEqual({ organizations: 1, locations: 0, leagues: 2 });
-    await t.run(async (ctx) => {
-      expect((await ctx.db.get('leagues', ids.legacy))?.status).toBe('published');
-      const organization = await ctx.db.get('organizations', ids.organizationId);
-      expect(organization).toMatchObject({
-        leagueCount: 1,
-        locationCount: 1,
-        sportLeagueCounts: { soccer: 1 },
-        sportLocationCounts: { soccer: 1 },
-      });
-      const rows = await ctx.db.query('sportLocations').collect();
-      expect(rows.map((row) => row.leagueCount)).toEqual([1]);
-    });
-    expect(await t.run((ctx) => backfillTenantFields(ctx))).toEqual({
-      organizations: 0,
-      locations: 0,
-      leagues: 0,
-    });
   });
 });
 

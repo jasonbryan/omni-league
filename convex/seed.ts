@@ -18,8 +18,8 @@ import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
 import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
 import { INVITE_LIFETIME_MS } from './lib/inviteInput';
-import { backfillPendingInviteCounts, insertPendingInvite } from './lib/inviteWrites';
-import { backfillStaffCounts, insertMembership } from './lib/memberships';
+import { insertPendingInvite } from './lib/inviteWrites';
+import { insertMembership } from './lib/memberships';
 import { verifyPassword } from './lib/password';
 import type { Gender, StandardLevel } from './lib/divisions';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
@@ -33,14 +33,11 @@ import { insertTrainingWaitlistEntry } from './lib/trainingWaitlistWrites';
 import { WEEKDAY_NAMES, weekdayOf } from './lib/trainingPattern';
 import type { Role } from './lib/roles';
 import {
-  backfillSeasonTeamCounts,
-  backfillSeasonWaitlistCounts,
   acceptTeamInvite,
   addMinorEntry,
   addRosterEntry,
   adultEntryInSeason,
   adultEntryInTournament,
-  backfillTeamPendingInviteCounts,
   freeAgentInSeason,
   insertFreeAgent,
   insertPlacedFreeAgent,
@@ -80,12 +77,6 @@ import { DEMO_LOGO_ORGANIZATION_SLUG, demoLogoBytes } from './seedAssets';
 import type { SeasonStatus } from './lib/seasonStatus';
 import { scoreWinnerSide, type Score, type Sport } from './lib/sports';
 import {
-  backfilledValidator,
-  backfillAllCampFields,
-  backfillAllTrainingFields,
-  backfillAllProgramEndFields,
-  backfillDraftLeagueCounts,
-  backfillTenantFields,
   findCustomLevel,
   insertCustomLevel,
   insertLeague,
@@ -97,7 +88,6 @@ import {
   insertDraftTournament,
   publishCamp,
   publishTraining,
-  setTrainingSingleRegistration,
   publishTournament,
   insertSeason,
   insertTenant,
@@ -964,10 +954,7 @@ async function ensureTrainingClasses(
   if (!organization) return 0;
   const found = await findTrainingBySlugs(ctx, organization, demo.slug);
   if (!found) return 0;
-  if (found.training.pattern !== undefined) {
-    await setTrainingSingleRegistration(ctx, found.training, demo.classes.allowSingleRegistration);
-    return 0;
-  }
+  if (found.training.pattern !== undefined) return 0;
   const earliest = addCalendarDays(today, demo.classes.firstDaysFromRun);
   const firstDate = addCalendarDays(earliest, (demo.classes.weekday - weekdayOf(earliest) + 7) % 7);
   return insertTrainingClasses(ctx, found.training, {
@@ -1087,18 +1074,6 @@ const resultValidator = v.object({
   campSessions: v.number(),
   trainings: v.number(),
   trainingClasses: v.number(),
-  backfilled: v.object({
-    ...backfilledValidator.fields,
-    teamCounts: v.number(),
-    pendingInviteCounts: v.number(),
-    waitlistCounts: v.number(),
-    staffCounts: v.number(),
-    staffInviteCounts: v.number(),
-    draftLeagueCounts: v.number(),
-    campFields: v.number(),
-    trainingFields: v.number(),
-    programFields: v.number(),
-  }),
 });
 
 // Refuses to write on production, even when run from the dashboard or the CLI.
@@ -1173,18 +1148,6 @@ export const insertDemoData = internalMutation({
       trainings: 0,
       trainingClasses: 0,
     };
-    const backfilled = {
-      ...(await backfillTenantFields(ctx)),
-      teamCounts: await backfillSeasonTeamCounts(ctx),
-      pendingInviteCounts: await backfillTeamPendingInviteCounts(ctx),
-      waitlistCounts: await backfillSeasonWaitlistCounts(ctx),
-      staffCounts: await backfillStaffCounts(ctx),
-      staffInviteCounts: await backfillPendingInviteCounts(ctx),
-      draftLeagueCounts: await backfillDraftLeagueCounts(ctx),
-      campFields: await backfillAllCampFields(ctx),
-      trainingFields: await backfillAllTrainingFields(ctx),
-      programFields: await backfillAllProgramEndFields(ctx),
-    };
     for (const tenant of DEMO) {
       const organization = await ensureOrganization(ctx, tenant);
       const organizationId = organization.id;
@@ -1247,7 +1210,7 @@ export const insertDemoData = internalMutation({
       inserted.trainingClasses += await ensureTrainingClasses(ctx, demo, today);
       await ensureTrainingPublished(ctx, demo);
     }
-    return { ...inserted, backfilled };
+    return inserted;
   },
 });
 

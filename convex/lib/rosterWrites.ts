@@ -1198,39 +1198,6 @@ export async function recountWaiting(ctx: ReadCtx, seasonId: Id<'seasons'>): Pro
   return waiting.length;
 }
 
-export async function backfillSeasonWaitlistCounts(ctx: MutationCtx): Promise<number> {
-  let backfilled = 0;
-  for (const season of await ctx.db.query('seasons').take(BACKFILL_TEAM_COUNT_SCAN_LIMIT)) {
-    if (season.waitlistCount !== undefined) continue;
-    await ctx.db.patch('seasons', season._id, {
-      waitlistCount: await recountWaiting(ctx, season._id),
-    });
-    backfilled++;
-  }
-  return backfilled;
-}
-
-export async function backfillSeasonTeamCounts(ctx: MutationCtx): Promise<number> {
-  let backfilled = 0;
-  for (const season of await ctx.db.query('seasons').take(BACKFILL_TEAM_COUNT_SCAN_LIMIT)) {
-    if (season.teamCount !== undefined) continue;
-    await ctx.db.patch('seasons', season._id, { teamCount: await recountTeams(ctx, season._id) });
-    backfilled++;
-  }
-  return backfilled;
-}
-
-/** A team written before invites existed has none, so its count is 0. */
-export async function backfillTeamPendingInviteCounts(ctx: MutationCtx): Promise<number> {
-  let backfilled = 0;
-  for (const team of await ctx.db.query('teams').take(BACKFILL_TEAM_COUNT_SCAN_LIMIT)) {
-    if (team.pendingInviteCount !== undefined) continue;
-    await ctx.db.patch('teams', team._id, { pendingInviteCount: 0 });
-    backfilled++;
-  }
-  return backfilled;
-}
-
 const USER_ROWS_BATCH = 100;
 
 type DeletionCtx = Pick<MutationCtx, 'db'>;

@@ -1,23 +1,15 @@
 /// <reference types="vite/client" />
 import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { MEMBERS_LIMIT } from './memberships';
-import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import { insertMembership } from './lib/memberships';
 import { insertTenant } from './lib/tenantWrites';
 import { deleteUserRecord } from './lib/users';
 import schema from './schema';
 import { modules } from './test.setup';
-
-beforeEach(() => {
-  vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 const identity = (authUserId: string) => ({
   subject: authUserId,
@@ -190,16 +182,16 @@ describe('the staff counter', () => {
   });
 });
 
-describe('seed:demo backfill of the staff counter', () => {
+describe('release backfill of the staff counter', () => {
   test('sets a counter that is not set from a recount, counts the organization, and leaves a set one', async () => {
     const s = await setup();
     await unsetCounter(s, s.organizationA);
     await s.t.run((ctx) => ctx.db.patch('organizations', s.organizationB, { staffCount: 40 }));
-    const first = await s.t.mutation(internal.seed.insertDemoData, {});
+    const first = await s.t.action(internal.releaseBackfill.run, {});
     expect(first.backfilled.staffCounts).toBe(1);
     expect((await storedAndRecount(s, s.organizationA)).stored).toBe(2);
     expect((await storedAndRecount(s, s.organizationB)).stored).toBe(40);
-    const second = await s.t.mutation(internal.seed.insertDemoData, {});
+    const second = await s.t.action(internal.releaseBackfill.run, {});
     expect(second.backfilled.staffCounts).toBe(0);
   });
 });

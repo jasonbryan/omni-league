@@ -277,38 +277,4 @@ describe('every writer sets the required fields', () => {
       seasons: found.seasons.length,
     });
   });
-
-  test('seed:demo returns the inserted counts and only the counters still optional, with no updated', async () => {
-    const t = setup();
-    const result = await t.mutation(internal.seed.insertDemoData, {});
-    expect(Object.keys(result).sort()).toEqual(
-      [
-        'backfilled',
-        'campSessions',
-        'camps',
-        'customLevels',
-        'leagues',
-        'locations',
-        'organizations',
-        'seasons',
-        'tournaments',
-        'trainingClasses',
-        'trainings',
-      ].sort(),
-    );
-    expect(result.backfilled).toEqual({
-      organizations: 0,
-      locations: 0,
-      leagues: 0,
-      teamCounts: 0,
-      pendingInviteCounts: 0,
-      waitlistCounts: 0,
-      staffCounts: 0,
-      staffInviteCounts: 0,
-      draftLeagueCounts: 0,
-      campFields: 0,
-      trainingFields: 0,
-      programFields: 0,
-    });
-  });
 });

@@ -303,20 +303,6 @@ const DATA = {
   trainings: 2,
   trainingClasses: 12,
 };
-const NO_BACKFILL = {
-  organizations: 0,
-  locations: 0,
-  leagues: 0,
-  teamCounts: 0,
-  pendingInviteCounts: 0,
-  waitlistCounts: 0,
-  staffCounts: 0,
-  staffInviteCounts: 0,
-  draftLeagueCounts: 0,
-  campFields: 0,
-  trainingFields: 0,
-  programFields: 0,
-};
 
 describe('seed:demo accounts: a new deployment', () => {
   test(
@@ -327,7 +313,6 @@ describe('seed:demo accounts: a new deployment', () => {
       expect(result).toEqual({
         ...DATA,
         logos: 1,
-        backfilled: NO_BACKFILL,
         memberships: 5,
         invites: 1,
         teams: 40,
@@ -1323,7 +1308,6 @@ describe('seed:demo accounts: a second run', () => {
         trainings: 0,
         trainingClasses: 0,
         logos: 0,
-        backfilled: NO_BACKFILL,
         memberships: 0,
         invites: 0,
         teams: 0,
@@ -1454,7 +1438,6 @@ describe('seed:demo accounts: the password', () => {
       expect(result).toEqual({
         ...DATA,
         logos: 1,
-        backfilled: NO_BACKFILL,
         memberships: 0,
         invites: 1,
         teams: 0,

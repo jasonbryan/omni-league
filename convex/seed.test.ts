@@ -46,20 +46,6 @@ const ROWS = {
   trainings: 2,
   trainingClasses: 12,
 };
-const NONE = {
-  organizations: 0,
-  locations: 0,
-  leagues: 0,
-  teamCounts: 0,
-  pendingInviteCounts: 0,
-  waitlistCounts: 0,
-  staffCounts: 0,
-  staffInviteCounts: 0,
-  draftLeagueCounts: 0,
-  campFields: 0,
-  trainingFields: 0,
-  programFields: 0,
-};
 const NO_ROWS = {
   organizations: 0,
   locations: 0,
@@ -72,7 +58,6 @@ const NO_ROWS = {
   trainings: 0,
   trainingClasses: 0,
 };
-const FULL = { ...ROWS, backfilled: NONE };
 
 async function counts(t: T) {
   return t.run(async (ctx) => ({
@@ -211,7 +196,7 @@ afterEach(() => {
 describe('seed:demo', () => {
   test('on an empty deployment, creates every demo organization and returns the inserted counts', async () => {
     const t = setup();
-    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(FULL);
+    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(ROWS);
     expect(await counts(t)).toEqual(ROWS);
   });
 
@@ -382,7 +367,6 @@ describe('seed:demo', () => {
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
       ...NO_ROWS,
       seasons: 1,
-      backfilled: NONE,
     });
     const after = await t.run((ctx) => ctx.db.query('seasons').collect());
     expect(after).toHaveLength(8);
@@ -412,7 +396,6 @@ describe('seed:demo', () => {
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
       ...NO_ROWS,
       seasons: 3,
-      backfilled: NONE,
     });
     const after = await t.run((ctx) => ctx.db.query('seasons').collect());
     expect(after).toHaveLength(8);
@@ -429,7 +412,6 @@ describe('seed:demo', () => {
     const settled = await snapshot(t);
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
       ...NO_ROWS,
-      backfilled: NONE,
     });
     expect(await snapshot(t)).toEqual(settled);
   });
@@ -639,7 +621,6 @@ describe('seed:demo', () => {
     const before = await snapshot(t);
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
       ...NO_ROWS,
-      backfilled: NONE,
     });
     expect(await snapshot(t)).toEqual(before);
   });
@@ -700,7 +681,6 @@ describe('seed:demo', () => {
       campSessions: ROWS.campSessions,
       trainings: ROWS.trainings,
       trainingClasses: ROWS.trainingClasses,
-      backfilled: NONE,
     });
 
     const after = await snapshot(t);
@@ -817,10 +797,7 @@ describe('seed:demo', () => {
     );
     const before = await snapshot(t);
 
-    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
-      ...ROWS,
-      backfilled: NONE,
-    });
+    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(ROWS);
 
     const after = await snapshot(t);
     expect(after.organizations[0]).toEqual(before.organizations[0]);
@@ -840,220 +817,26 @@ describe('seed:demo', () => {
     });
   });
 
-  test('backfills sortName and the counters on rows written before they existed, once', async () => {
-    const t = setup();
-    await insertRaw(t);
-    await t.run(async (ctx) => {
-      const organizationId = await ctx.db.insert('organizations', {
-        ...organizationListFields('Lakeshore Sand League'),
-        name: 'Lakeshore Sand League',
-        slug: 'lakeshore-sand-league',
-      });
-      await ctx.db.insert('locations', {
-        organizationId,
-        name: 'Driftwood Beach Courts',
-        address: '2600 Driftwood Shore Dr, Chicago, IL 60614',
-      });
-    });
-
-    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
-      organizations: ROWS.organizations - 1,
-      locations: ROWS.locations - 1,
-      customLevels: ROWS.customLevels,
-      leagues: ROWS.leagues,
-      seasons: ROWS.seasons,
-      tournaments: ROWS.tournaments,
-      camps: ROWS.camps,
-      campSessions: ROWS.campSessions,
-      trainings: ROWS.trainings,
-      trainingClasses: ROWS.trainingClasses,
-      backfilled: {
-        organizations: 2,
-        locations: 3,
-        leagues: 2,
-        teamCounts: 0,
-        pendingInviteCounts: 0,
-        waitlistCounts: 0,
-        staffCounts: 2,
-        staffInviteCounts: 2,
-        draftLeagueCounts: 2,
-        campFields: 0,
-        trainingFields: 0,
-        programFields: 0,
-      },
-    });
-
-    const { organizations, locations, leagues } = await snapshot(t);
-    for (const row of [...locations, ...leagues]) {
-      expect(row.sortName, row.name).toBe(row.name.toLowerCase());
-    }
-    for (const organization of organizations) {
-      expect([organization.slug, organization.leagueCount, organization.locationCount]).toEqual([
-        organization.slug,
-        leagues.filter((league) => league.organizationId === organization._id).length,
-        locations.filter((location) => location.organizationId === organization._id).length,
-      ]);
-    }
-    const stored = await sportStored(t);
-    expect(stored).toEqual(await sportRecount(t));
-    expect(stored['old-club']).toEqual({
-      leagues: { soccer: 1, softball: 1 },
-      locations: { soccer: 1 },
-      rows: ['soccer:Old Field:1'],
-    });
-    expect(
-      (await t.query(api.organizations.getPublicPage, { slug: 'old-club' }))?.sports.map(
-        ({ key, leagueCount, locationCount }) => [key, leagueCount, locationCount],
-      ),
-    ).toEqual([
-      ['soccer', 1, 1],
-      ['softball', 1, 0],
-    ]);
-    expect(
-      await t.query(api.organizations.listPublicLeagues, {
-        slug: 'old-club',
-        page: 1,
-        sport: 'softball',
-      }),
-    ).toEqual({
-      rows: [
-        {
-          name: 'Beta League',
-          slug: 'beta-league',
-          sportName: 'Softball',
-          locationNames: [],
-          divisionLabel: 'Coed · 9v9 · Rec',
-          seasons: [],
-        },
-      ],
-      page: 1,
-      pageCount: 1,
-      total: 1,
-    });
-    expect(
-      await t.query(api.organizations.listPublicLeagues, { slug: 'old-club', page: 1 }),
-    ).toEqual({
-      rows: [
-        {
-          name: 'alpha League',
-          slug: 'alpha-league',
-          sportName: 'Soccer',
-          locationNames: ['Old Field'],
-          divisionLabel: 'Coed · 4v4 · Rec',
-          seasons: [],
-        },
-        {
-          name: 'Beta League',
-          slug: 'beta-league',
-          sportName: 'Softball',
-          locationNames: [],
-          divisionLabel: 'Coed · 9v9 · Rec',
-          seasons: [],
-        },
-      ],
-      page: 1,
-      pageCount: 1,
-      total: 2,
-    });
-
-    const before = await snapshot(t);
-    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
-      ...NO_ROWS,
-      backfilled: NONE,
-    });
-    expect(await snapshot(t)).toEqual(before);
-  });
-
-  test('backfills only the sport counters and sportLocations rows on an organization that has the league and location counts, once', async () => {
-    const t = setup();
-    await t.run(async (ctx) => {
-      const organizationId = await ctx.db.insert('organizations', {
-        ...organizationListFields('Mid Club'),
-        name: 'Mid Club',
-        slug: 'mid-club',
-        leagueCount: 3,
-        locationCount: 2,
-      });
-      const a = await ctx.db.insert('locations', {
-        organizationId,
-        name: 'Field A',
-        address: '1 A Road',
-        sortName: 'field a',
-      });
-      const b = await ctx.db.insert('locations', {
-        organizationId,
-        name: 'Field B',
-        address: '2 B Road',
-        sortName: 'field b',
-      });
-      for (const [name, sport, locationIds] of [
-        ['One', 'soccer', [a, a]],
-        ['Two', 'soccer', [a, b]],
-        ['Three', 'softball', [b]],
-      ] as const) {
-        await insertLeagueWithProgram(ctx, {
-          ...leagueRequiredFields(sport, name),
-          organizationId,
-          name,
-          slug: name.toLowerCase(),
-          sport,
-          locationIds: [...locationIds],
-          sortName: name.toLowerCase(),
-        });
-      }
-    });
-
-    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
-      ...ROWS,
-      backfilled: {
-        ...NONE,
-        organizations: 1,
-        leagues: 3,
-        staffCounts: 1,
-        staffInviteCounts: 1,
-        draftLeagueCounts: 1,
-      },
-    });
-    expect((await sportStored(t))['mid-club']).toEqual({
-      leagues: { soccer: 2, softball: 1 },
-      locations: { soccer: 2, softball: 1 },
-      rows: ['soccer:Field A:2', 'soccer:Field B:1', 'softball:Field B:1'],
-    });
-    expect(await sportStored(t)).toEqual(await sportRecount(t));
-
-    const before = await snapshot(t);
-    const rowsBefore = await t.run((ctx) => ctx.db.query('sportLocations').collect());
-    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
-      ...NO_ROWS,
-      backfilled: NONE,
-    });
-    expect(await snapshot(t)).toEqual(before);
-    expect(await t.run((ctx) => ctx.db.query('sportLocations').collect())).toEqual(rowsBefore);
-  });
-
   test.each([
     ['unset', undefined],
     ['empty', ''],
     ['another string', '^https://.*\\.netlify\\.app$'],
     ['the pattern with a trailing space', `${PREVIEW_ORIGIN_PATTERN} `],
-  ])(
-    'throws, writes nothing, and backfills nothing when PREVIEW_ORIGIN_PATTERN is %s',
-    async (_, value) => {
-      vi.stubEnv('PREVIEW_ORIGIN_PATTERN', value);
-      const t = setup();
-      await insertRaw(t);
-      const before = await snapshot(t);
-      await expect(t.mutation(internal.seed.insertDemoData, {})).rejects.toThrow(
-        /PREVIEW_ORIGIN_PATTERN/,
-      );
-      expect(await snapshot(t)).toEqual(before);
-    },
-  );
+  ])('throws and writes nothing when PREVIEW_ORIGIN_PATTERN is %s', async (_, value) => {
+    vi.stubEnv('PREVIEW_ORIGIN_PATTERN', value);
+    const t = setup();
+    await insertRaw(t);
+    const before = await snapshot(t);
+    await expect(t.mutation(internal.seed.insertDemoData, {})).rejects.toThrow(
+      /PREVIEW_ORIGIN_PATTERN/,
+    );
+    expect(await snapshot(t)).toEqual(before);
+  });
 
   test('runs without IS_TEST (previews and staging never set it)', async () => {
     vi.stubEnv('IS_TEST', undefined);
     const t = setup();
-    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(FULL);
+    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(ROWS);
   });
 
   test('every export is an internal function, so no client can call it', () => {
@@ -1438,12 +1221,11 @@ describe('seed:demo camps', () => {
     ).toEqual(['Week 1', 'Week 2', 'Week 3', 'Week 4']);
   });
 
-  test("gives every demo season its league's sport, and reports no season sport backfill", async () => {
+  test("gives every demo season its league's sport", async () => {
     const t = setup();
 
-    const first = await t.mutation(internal.seed.insertDemoData, {});
+    await t.mutation(internal.seed.insertDemoData, {});
 
-    expect(first.backfilled).not.toHaveProperty('seasonSports');
     const rows = await t.run(async (ctx) =>
       Promise.all(
         (await ctx.db.query('seasons').collect()).map(async (season) => ({
@@ -1454,25 +1236,6 @@ describe('seed:demo camps', () => {
     );
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((row) => row.season !== undefined && row.season === row.league)).toBe(true);
-  });
-
-  test('sets the status, sport, and last session end of camps written before they were kept, and a second run changes none', async () => {
-    const t = setup();
-    await t.mutation(internal.seed.insertDemoData, {});
-    await t.run(async (ctx) => {
-      for (const camp of await ctx.db.query('camps').collect()) {
-        await ctx.db.patch('camps', camp._id, {
-          status: undefined,
-          sport: undefined,
-          lastSessionEndDate: undefined,
-        });
-      }
-    });
-    const args = { organizationSlug: 'gulf-coast-sport-social', page: 1 };
-    expect((await t.query(api.camps.listPublic, args)).rows).toEqual([]);
-    expect((await t.mutation(internal.seed.insertDemoData, {})).backfilled.campFields).toBe(3);
-    expect((await t.query(api.camps.listPublic, args)).rows).toHaveLength(2);
-    expect((await t.mutation(internal.seed.insertDemoData, {})).backfilled.campFields).toBe(0);
   });
 
   test('adds only the camp whose web address is free where a program holds the other', async () => {
@@ -1549,7 +1312,7 @@ describe('seed:demo training', () => {
     }
   });
 
-  test('publishes a Tuesday Serving Clinic an earlier run left as a draft, and a second run changes nothing', async () => {
+  test('publishes the Tuesday Serving Clinic when it is a draft with classes, and a second run changes nothing', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     await t.run(async (ctx) => {
@@ -1585,39 +1348,6 @@ describe('seed:demo training', () => {
     expect(found.rows.map((row) => [row.type, row.name])).toEqual([
       ['training', 'Tuesday Serving Clinic'],
     ]);
-  });
-
-  test('sets the status, sport, and last class date of training rows written before they were kept, and a second run changes none', async () => {
-    const t = setup();
-    await t.mutation(internal.seed.insertDemoData, {});
-    await t.run(async (ctx) => {
-      for (const training of await ctx.db.query('trainings').collect()) {
-        await ctx.db.patch('trainings', training._id, {
-          status: undefined,
-          sport: undefined,
-          lastClassDate: undefined,
-        });
-      }
-    });
-    const args = { organizationSlug: 'gulf-coast-sport-social', page: 1 };
-    expect((await t.query(api.trainings.listPublic, args)).rows).toEqual([]);
-    expect((await t.mutation(internal.seed.insertDemoData, {})).backfilled.trainingFields).toBe(2);
-    expect((await t.query(api.trainings.listPublic, args)).rows).toHaveLength(2);
-    expect((await t.mutation(internal.seed.insertDemoData, {})).backfilled.trainingFields).toBe(0);
-  });
-
-  test('corrects the last class date of a row that has every field, after a release that cancelled a class without keeping it, and a second run changes none', async () => {
-    const t = setup();
-    await t.mutation(internal.seed.insertDemoData, {});
-    const before = (await trainingRows(t)).trainings[0].lastClassDate;
-    await t.run(async (ctx) => {
-      const rows = await ctx.db.query('trainingClasses').collect();
-      const last = rows.sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-      await ctx.db.patch('trainingClasses', last._id, { status: 'cancelled' });
-    });
-    expect((await t.mutation(internal.seed.insertDemoData, {})).backfilled.trainingFields).toBe(1);
-    expect((await trainingRows(t)).trainings[0].lastClassDate).not.toBe(before);
-    expect((await t.mutation(internal.seed.insertDemoData, {})).backfilled.trainingFields).toBe(0);
   });
 
   test('adds none where a program already holds the web address', async () => {
@@ -1738,26 +1468,7 @@ describe('seed:demo training classes', () => {
     expect(checkTrainingPattern(training.pattern!, today)).toEqual({});
   });
 
-  test('lets the Tuesday Serving Clinic take a single class, also when an earlier run scheduled it without that', async () => {
-    const t = setup();
-    await t.mutation(internal.seed.insertDemoData, {});
-    const pattern = () =>
-      t.run(
-        async (ctx) => (await ctx.db.query('trainings').first())!.pattern!.allowSingleRegistration,
-      );
-    expect(await pattern()).toBe(true);
-    await t.run(async (ctx) => {
-      const training = (await ctx.db.query('trainings').first())!;
-      await ctx.db.patch('trainings', training._id, {
-        pattern: { ...training.pattern!, allowSingleRegistration: false },
-      });
-    });
-    expect(await pattern()).toBe(false);
-    expect((await t.mutation(internal.seed.insertDemoData, {})).trainingClasses).toBe(0);
-    expect(await pattern()).toBe(true);
-  });
-
-  test('gives classes to a training program an earlier run made without them', async () => {
+  test('gives classes to the Tuesday Serving Clinic when it has none', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     await t.run(async (ctx) => {
@@ -1878,7 +1589,7 @@ describe('seed:demo camp sessions', () => {
     );
   });
 
-  test('publishes a Junior Beach Volleyball Camp that an earlier run left as a draft', async () => {
+  test('publishes the Junior Beach Volleyball Camp when it is a draft with sessions', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     await t.run(async (ctx) => {
@@ -1903,7 +1614,7 @@ describe('seed:demo camp sessions', () => {
     expect(await t.run((ctx) => ctx.db.query('campSessions').collect())).toHaveLength(5);
   });
 
-  test('adds the sessions to a camp an earlier run made without them, and only the ones it lacks', async () => {
+  test('adds only the camp sessions a camp lacks, by name', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const { rows } = await sessionsOfJunior(t);
@@ -1920,226 +1631,6 @@ describe('seed:demo camp sessions', () => {
     ]);
   });
 });
-
-describe('seed:demo backfill against a recount', () => {
-  async function expectCountersMatchRecount(t: T) {
-    const { organizations, locations, leagues } = await snapshot(t);
-    for (const organization of organizations) {
-      expect([organization.slug, organization.leagueCount, organization.locationCount]).toEqual([
-        organization.slug,
-        leagues.filter((league) => league.organizationId === organization._id).length,
-        locations.filter((location) => location.organizationId === organization._id).length,
-      ]);
-    }
-    for (const organization of organizations) {
-      expect([organization.slug, organization.draftLeagueCount]).toEqual([
-        organization.slug,
-        leagues.filter(
-          (league) => league.organizationId === organization._id && league.status === 'draft',
-        ).length,
-      ]);
-    }
-    for (const row of [...locations, ...leagues]) {
-      expect(row.sortName, row.name).toBe(row.name.toLowerCase());
-    }
-  }
-
-  test('rows added by the writers to an organization without counters are counted by the backfill', async () => {
-    vi.stubEnv('IS_TEST', 'true');
-    const t = setup();
-    await insertRaw(t);
-    await t.run(async (ctx) => {
-      const old = await ctx.db
-        .query('organizations')
-        .withIndex('by_slug', (q) => q.eq('slug', 'old-club'))
-        .unique();
-      if (!old) throw new Error('fixture: old-club is missing');
-      await insertLocation(ctx, old._id, { name: 'New Field', address: '3 New Road' });
-    });
-    await t.mutation(internal.testing.addLeague, {
-      organizationSlug: 'old-club',
-      name: 'Gamma League',
-      sport: 'soccer',
-      locations: ['New Field'],
-    });
-    // The writers leave an unset counter unset, so the backfill recounts it.
-    const old = (await snapshot(t)).organizations.find((o) => o.slug === 'old-club');
-    expect([old?.leagueCount, old?.locationCount]).toEqual([undefined, undefined]);
-
-    const result = await t.mutation(internal.seed.insertDemoData, {});
-    expect(result.backfilled).toEqual({
-      organizations: 1,
-      locations: 2,
-      leagues: 2,
-      teamCounts: 0,
-      pendingInviteCounts: 0,
-      waitlistCounts: 0,
-      staffCounts: 1,
-      staffInviteCounts: 1,
-      draftLeagueCounts: 1,
-      campFields: 0,
-      trainingFields: 0,
-      programFields: 0,
-    });
-    await expectCountersMatchRecount(t);
-    expect(await t.query(api.organizations.getPublicPage, { slug: 'old-club' })).toMatchObject({
-      leagueCount: 3,
-      locationCount: 3,
-      sportCount: 2,
-    });
-  });
-
-  test('an organization with only one counter set is recounted for both', async () => {
-    const t = setup();
-    await insertRaw(t);
-    await t.run(async (ctx) => {
-      const old = await ctx.db
-        .query('organizations')
-        .withIndex('by_slug', (q) => q.eq('slug', 'old-club'))
-        .unique();
-      if (!old) throw new Error('fixture: old-club is missing');
-      await ctx.db.patch('organizations', old._id, { leagueCount: 99 });
-    });
-    const result = await t.mutation(internal.seed.insertDemoData, {});
-    expect(result.backfilled.organizations).toBe(1);
-    await expectCountersMatchRecount(t);
-  });
-
-  test('three runs after mixed writes keep every counter equal to a recount', async () => {
-    vi.stubEnv('IS_TEST', 'true');
-    const t = setup();
-    await insertRaw(t);
-    await t.mutation(internal.seed.insertDemoData, {});
-    await t.mutation(internal.testing.addLeague, {
-      organizationSlug: 'gulf-coast-sport-social',
-      name: 'Extra Gulf League',
-      sport: 'soccer',
-      locations: ['Bayside Athletic Complex'],
-    });
-    for (let run = 0; run < 3; run++) {
-      await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
-        ...NO_ROWS,
-        backfilled: NONE,
-      });
-      await expectCountersMatchRecount(t);
-    }
-    expect(
-      await t.query(api.organizations.getPublicPage, { slug: 'gulf-coast-sport-social' }),
-    ).toMatchObject({ leagueCount: 6, locationCount: 3, sportCount: 3 });
-  });
-});
-
-describe('seed:demo and league status', () => {
-  test('a legacy league without a status becomes published before the recount, a draft stays out of it, and a second run changes nothing', async () => {
-    const t = setup();
-    await t.run(async (ctx) => {
-      const bare = await ctx.db.insert('organizations', {
-        ...organizationListFields('Bare Club'),
-        name: 'Bare Club',
-        slug: 'bare-club',
-      });
-      const field = await ctx.db.insert('locations', {
-        organizationId: bare,
-        name: 'Bare Field',
-        address: '1 Road',
-      });
-      await insertLeagueWithProgram(ctx, {
-        ...leagueRequiredFields('soccer', 'Legacy One'),
-        organizationId: bare,
-        name: 'Legacy One',
-        slug: 'legacy-one',
-        sport: 'soccer',
-        locationIds: [field],
-      });
-      await insertLeagueWithProgram(ctx, {
-        ...leagueRequiredFields('softball', 'Legacy Draft'),
-        organizationId: bare,
-        name: 'Legacy Draft',
-        slug: 'legacy-draft',
-        sport: 'softball',
-        locationIds: [field],
-        status: 'draft',
-      });
-      const counted = await ctx.db.insert('organizations', {
-        ...organizationListFields('Counted Club'),
-        name: 'Counted Club',
-        slug: 'counted-club',
-        leagueCount: 1,
-        locationCount: 1,
-        sportLeagueCounts: { soccer: 1 },
-        sportLocationCounts: { soccer: 1 },
-      });
-      const cf = await ctx.db.insert('locations', {
-        organizationId: counted,
-        name: 'Counted Field',
-        address: '2 Road',
-        sortName: 'counted field',
-      });
-      await insertLeagueWithProgram(ctx, {
-        ...leagueRequiredFields('soccer', 'Counted League'),
-        organizationId: counted,
-        name: 'Counted League',
-        slug: 'counted-league',
-        sport: 'soccer',
-        locationIds: [cf],
-        sortName: 'counted league',
-      });
-      await ctx.db.insert('sportLocations', {
-        organizationId: counted,
-        sport: 'soccer',
-        locationId: cf,
-        leagueCount: 1,
-      });
-    });
-
-    const first = await t.mutation(internal.seed.insertDemoData, {});
-    expect(first.backfilled.leagues).toBe(3);
-    const statuses = await t.run(async (ctx) =>
-      Object.fromEntries((await ctx.db.query('leagues').collect()).map((l) => [l.slug, l.status])),
-    );
-    expect(statuses).toMatchObject({
-      'legacy-one': 'published',
-      'legacy-draft': 'draft',
-      'counted-league': 'published',
-    });
-    const bare = await t.query(api.organizations.getPublicPage, { slug: 'bare-club' });
-    expect(bare).toMatchObject({ leagueCount: 1, sportCount: 1 });
-    expect(bare?.sports.map((sport) => sport.key)).toEqual(['soccer']);
-    expect(
-      await t.query(api.organizations.listPublicLeagues, { slug: 'bare-club', page: 1 }),
-    ).toMatchObject({
-      rows: [{ name: 'Legacy One' }],
-      total: 1,
-    });
-    expect(await t.query(api.organizations.getPublicPage, { slug: 'counted-club' })).toMatchObject({
-      leagueCount: 1,
-    });
-    await expectCountersMatchRecountPublished(t);
-
-    const before = await snapshot(t);
-    const rowsBefore = await t.run((ctx) => ctx.db.query('sportLocations').collect());
-    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
-      ...NO_ROWS,
-      backfilled: NONE,
-    });
-    expect(await snapshot(t)).toEqual(before);
-    expect(await t.run((ctx) => ctx.db.query('sportLocations').collect())).toEqual(rowsBefore);
-  });
-});
-
-async function expectCountersMatchRecountPublished(t: T) {
-  await t.run(async (ctx) => {
-    for (const organization of await ctx.db.query('organizations').collect()) {
-      const published = (await ctx.db.query('leagues').collect()).filter(
-        (l) => l.organizationId === organization._id && l.status === 'published',
-      );
-      expect(organization.leagueCount, organization.slug).toBe(published.length);
-      const perSport: Record<string, number> = {};
-      for (const l of published) perSport[l.sport] = (perSport[l.sport] ?? 0) + 1;
-      expect(organization.sportLeagueCounts ?? {}, organization.slug).toEqual(perSport);
-    }
-  });
-}
 
 describe('seed:demo seasons dated from the run', () => {
   const seasonsOf = (t: T, slug: string) =>
@@ -2235,18 +1726,12 @@ describe('seed:demo seasons dated from the run', () => {
     expect(overThirty?.seasons).toEqual([]);
   });
 
-  test('is insert-only: a later run changes no date, so staging keeps the phases of its first run', async () => {
+  test('is insert-only: a later run changes no date of the dated demo seasons', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const first = await seasonsOf(t, 'current-season');
     vi.setSystemTime(RUN + 90 * 24 * 60 * 60 * 1000);
-    // The programs whose last day has passed in the 90 days stop being current.
-    const second = await t.mutation(internal.seed.insertDemoData, {});
-    expect(second.backfilled.programFields).toBeGreaterThan(0);
-    expect(second).toEqual({
-      ...NO_ROWS,
-      backfilled: { ...NONE, programFields: second.backfilled.programFields },
-    });
+    await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(NO_ROWS);
     expect(await seasonsOf(t, 'current-season')).toEqual(first);
   });
 });
