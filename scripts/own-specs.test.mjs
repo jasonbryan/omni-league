@@ -835,6 +835,7 @@ describe('ownSpecs: the copy of HEAD', () => {
         'netlify.toml': '',
         'angular.json': '',
         'playwright.config.ts': '',
+        '.github/workflows/ci.yml': '',
         'e2e/smoke.spec.ts': 'test();',
         'scripts/tracked.mjs': 'a',
         'scripts/other.mjs': 'a',
@@ -1708,6 +1709,8 @@ describe('npm run e2e:own entry point', () => {
         `export async function runE2e(args) { writeFileSync(${JSON.stringify(join(dir, 'ran.json'))}, JSON.stringify(args)); return ${STUB_EXIT_CODE}; }\n`,
     );
     mkdirSync(join(dir, 'e2e'));
+    mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
+    writeFileSync(join(dir, '.github', 'workflows', 'ci.yml'), '');
     writeFileSync(join(dir, 'e2e', 'smoke.spec.ts'), 'test();');
     writeFileSync(
       join(dir, 'package.json'),

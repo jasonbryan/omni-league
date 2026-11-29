@@ -1,4 +1,5 @@
 import { forbiddenError, openAdmin } from './testing/admin-harness';
+import { setBrowserOnline } from './testing/offline-view';
 import { CampAddSessionLanding } from './camp-add-session-landing';
 import {
   AS_ORGANIZER,
@@ -25,6 +26,7 @@ describe('CampAddSessionLanding', () => {
     Element.prototype.scrollIntoView = scrolled;
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
     else delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
@@ -89,6 +91,17 @@ describe('CampAddSessionLanding', () => {
       await answer({ ...CAMP, minimumAge: 10 });
       expect(scrolled).not.toHaveBeenCalled();
       expect(document.activeElement).not.toBe(name());
+    });
+
+    it('waits through the not-saved view, then lands on the form once the connection and the camp return', async () => {
+      await open(`${CAMP_URL}#add-session`);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(main().querySelector('app-not-saved-view')).not.toBeNull();
+      expect(landing().pending()).toBe(true);
+      setBrowserOnline(true);
+      await answer();
+      expectLanded();
     });
 
     it('lands for an assigned league organizer too', async () => {
