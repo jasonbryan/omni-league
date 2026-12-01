@@ -33,6 +33,7 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { injectNow } from '../../core/now';
+import { OfflineLine } from '../../offline/offline-line';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
@@ -113,6 +114,7 @@ interface MoveTarget {
     HlmSpinner,
     MousePressKeepsFocus,
     NgIcon,
+    OfflineLine,
   ],
   providers: [
     provideIcons({
@@ -180,6 +182,11 @@ interface MoveTarget {
             }
           </div>
           <p role="status" class="sr-only">Loading the pools.</p>
+        }
+        @case ('offline') {
+          <div class="px-4 py-4 md:px-5">
+            <app-offline-line text="The pools show when you're connected." />
+          </div>
         }
         @case ('error') {
           <div class="px-4 py-4 md:px-5">

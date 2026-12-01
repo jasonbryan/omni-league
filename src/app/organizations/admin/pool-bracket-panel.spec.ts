@@ -4,6 +4,7 @@ import type { Routes } from '@angular/router';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { TournamentPage } from './tournament-page';
+import { setBrowserOnline } from './testing/offline-view';
 import { COASTAL, Elsewhere, openAdmin, text } from './testing/admin-harness';
 
 const ROUTES: Routes = [
@@ -185,6 +186,67 @@ describe('PoolBracketPanel', () => {
       const retry = [...panel().querySelectorAll('a')].find((a) => text(a) === 'Try again')!;
       expect(retry.getAttribute('href')).toBe(URL);
       expect(createButton()).toBeNull();
+    });
+  });
+
+  describe('offline', () => {
+    const LINE = "The bracket shows when you're connected.";
+    const line = () => text(panel().querySelector('[data-slot="offline-line"]'));
+
+    it('keeps the heading and shows the line in place of the skeleton, with no status, action, or waiting reason', async () => {
+      await open();
+      await goOffline();
+      expect(text(panel().querySelector('h2'))).toBe('Bracket');
+      expect(line()).toBe(LINE);
+      expect(panel().querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+      expect(panel().querySelector('[role="status"]')).toBeNull();
+      expect(panel().textContent).not.toContain('Loading the bracket.');
+      expect(panel().querySelector('[data-slot="create-reason"]')).toBeNull();
+      expect(createButton()).toBeNull();
+      expect(panel().querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('leaves the rest of the page as it shows online', async () => {
+      await open();
+      await goOffline();
+      expect(text(page.querySelector('h1'))).toBe('Winter Doubles Classic');
+      expect(page.querySelector('#waitlist')).not.toBeNull();
+      expect(page.querySelector('#edit-details')).not.toBeNull();
+    });
+
+    it('shows the skeleton while online is still true', async () => {
+      await open();
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(text(panel().querySelector('[role="status"]'))).toBe('Loading the bracket.');
+    });
+
+    it('shows the bracket panel when the connection returns and the answer arrives, without moving focus', async () => {
+      await open();
+      await goOffline();
+      const edit = page.querySelector<HTMLElement>('#edit-details input')!;
+      edit.focus();
+      setBrowserOnline(true);
+      o.subscription(POOL_BRACKET)!.emit(setupOf({ gamesWithoutResult: 3, ranked: [] }));
+      await o.flush();
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(reason()).toBe('3 pool games still need a confirmed result.');
+      expect(document.activeElement).toBe(edit);
+    });
+
+    it('keeps the content of an answer that arrived online', async () => {
+      await open(setupOf({ gamesWithoutResult: 3, ranked: [] }));
+      await goOffline();
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(reason()).toBe('3 pool games still need a confirmed result.');
+    });
+
+    it('shows the error alert, not the line, when the query failed', async () => {
+      await open();
+      o.subscription(POOL_BRACKET)!.fail(new Error('Server Error: secret'));
+      await o.flush();
+      await goOffline();
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(text(alerts()[0])).toContain('The bracket could not be loaded.');
     });
   });
 

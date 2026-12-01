@@ -3,6 +3,7 @@ import { ConvexError } from 'convex/values';
 import type { Routes } from '@angular/router';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { TournamentPage } from './tournament-page';
+import { setBrowserOnline } from './testing/offline-view';
 import { COASTAL, Elsewhere, openAdmin, text } from './testing/admin-harness';
 
 const ROUTES: Routes = [
@@ -221,6 +222,69 @@ describe('PoolsPanel', () => {
       expect(panel().textContent).not.toContain('secret');
       const retry = [...panel().querySelectorAll('a')].find((a) => text(a) === 'Try again')!;
       expect(retry.getAttribute('href')).toBe(URL);
+    });
+  });
+
+  describe('offline', () => {
+    const LINE = "The pools show when you're connected.";
+    const line = () => text(panel().querySelector('[data-slot="offline-line"]'));
+
+    it('keeps the heading and shows the line in place of the skeleton, with no status, count, action, or empty state', async () => {
+      await open(CLOSED);
+      await goOffline();
+      expect(text(panel().querySelector('h2'))).toBe('Pools');
+      expect(line()).toBe(LINE);
+      expect(panel().querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+      expect(panel().querySelector('[role="status"]')).toBeNull();
+      expect(panel().textContent).not.toContain('Loading the pools.');
+      expect(panel().querySelector('[data-slot="team-count"]')).toBeNull();
+      expect(panel().querySelector('[data-slot="empty"]')).toBeNull();
+      expect(panel().textContent).not.toContain('No confirmed teams yet');
+      expect(splitButton()).toBeNull();
+      expect(panel().querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('leaves the rest of the page as it shows online', async () => {
+      await open(CLOSED);
+      await goOffline();
+      expect(text(page.querySelector('h1'))).toBe('Winter Doubles Classic');
+      expect(page.querySelector('#waitlist')).not.toBeNull();
+      expect(page.querySelector('#edit-details')).not.toBeNull();
+    });
+
+    it('shows the skeleton while online is still true', async () => {
+      await open(CLOSED);
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(text(panel().querySelector('[role="status"]'))).toBe('Loading the pools.');
+    });
+
+    it('shows the pools when the connection returns and the answer arrives, without moving focus', async () => {
+      await open(CLOSED);
+      await goOffline();
+      const edit = page.querySelector<HTMLElement>('#edit-details input')!;
+      edit.focus();
+      setBrowserOnline(true);
+      o.subscription(POOLS)!.emit(unsplit(12));
+      await o.flush();
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(splitButton()).not.toBeNull();
+      expect(document.activeElement).toBe(edit);
+    });
+
+    it('keeps the pools of an answer that arrived online', async () => {
+      await open(CLOSED, unsplit(12));
+      await goOffline();
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(splitButton()).not.toBeNull();
+    });
+
+    it('shows the error alert, not the line, when the query failed', async () => {
+      await open(CLOSED);
+      o.subscription(POOLS)!.fail(new Error('Server Error: secret'));
+      await o.flush();
+      await goOffline();
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(text(alerts()[0])).toContain('The pools could not be loaded.');
     });
   });
 

@@ -10,6 +10,7 @@ import { expectBareCards } from '../../ui/testing/card';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
+import { TournamentContext } from './tournament-context';
 import { TournamentPage } from './tournament-page';
 import {
   expectHomeSidebarInColumn,
@@ -40,6 +41,8 @@ const URL = `${BASE}/winter-doubles-classic`;
 const GET = 'tournaments:getForManagement';
 const LIST_WAITLIST = 'waitlist:listForTournament';
 const BRACKET_SETUP = 'tournamentGames:getSetup';
+const GET_POOLS = 'tournamentGames:getPools';
+const GET_POOL_BRACKET = 'tournamentGames:getPoolBracket';
 const PUBLISH = 'tournaments:publish';
 const LIST_MINE = 'organizations:listMine';
 const ARGS = { orgSlug: COASTAL.slug, tournamentSlug: 'winter-doubles-classic' };
@@ -85,6 +88,27 @@ const DRAFT = {
 };
 const PUBLISHED = { ...DRAFT, status: 'published' };
 const AS_ORGANIZER = { ...DRAFT, role: 'leagueOrganizer' };
+const POOLS_TOURNAMENT = { ...PUBLISHED, structure: 'pools', poolGamesCreated: false };
+const POOLS_ANSWER = {
+  confirmedCount: 0,
+  unconfirmedCount: 0,
+  pools: [],
+  seeds: [],
+  unassigned: [],
+  gamesCreated: false,
+  gamesCurrent: false,
+  hasResult: false,
+};
+const POOL_BRACKET_ANSWER = {
+  poolCount: 2,
+  smallestPool: 3,
+  gamesCreated: true,
+  gamesWithoutResult: 3,
+  ranked: [],
+  bracketSeeds: [],
+  bracket: null,
+};
+const SEEDS_ANSWER = { seeds: [], unconfirmedCount: 0, bracket: null };
 
 describe('TournamentManagement', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
@@ -903,6 +927,123 @@ describe('TournamentManagement', () => {
       await o.flush();
       expect(page.querySelector('app-not-saved-view')).toBeNull();
       expect(text(main().querySelector('h1'))).toBe('You can’t manage this tournament');
+    });
+
+    describe('once the page is ready and a panel has not answered', () => {
+      const SEEDS_LINE = "The seeds and bracket show when you're connected.";
+      const POOLS_LINE = "The pools show when you're connected.";
+      const BRACKET_LINE = "The bracket shows when you're connected.";
+      const lineIn = (id: string) => text(page.querySelector(`#${id} [data-slot="offline-line"]`));
+      const skeletonIn = (id: string) => page.querySelector(`#${id} [data-slot="skeleton"]`);
+      const context = () => o.harness.routeDebugElement!.injector.get(TournamentContext);
+
+      async function openReady(result: unknown) {
+        await open(result);
+        setBrowserOnline(false);
+        await o.flush();
+      }
+
+      it('shows the Seeds and bracket line for an elimination tournament, and the page keeps its content', async () => {
+        await openReady(PUBLISHED);
+        expect(lineIn('bracket')).toBe(SEEDS_LINE);
+        expect(skeletonIn('bracket')).toBeNull();
+        expect(page.querySelector('app-not-saved-view')).toBeNull();
+        expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
+        expect(page.querySelector('#waitlist')).not.toBeNull();
+        expect(page.querySelector('#edit-details')).not.toBeNull();
+        expect(page.querySelector('#pools')).toBeNull();
+        expect(page.querySelector('#pool-bracket')).toBeNull();
+      });
+
+      it('shows the same line to an assigned organizer', async () => {
+        await openReady({ ...AS_ORGANIZER, status: 'published' });
+        expect(lineIn('bracket')).toBe(SEEDS_LINE);
+      });
+
+      it('shows the skeletons while online is still true', async () => {
+        await open(PUBLISHED);
+        expect(lineIn('bracket')).toBeUndefined();
+        expect(skeletonIn('bracket')).not.toBeNull();
+      });
+
+      it('shows the Pools and Bracket lines for a Pools, then bracket tournament, each following its own query', async () => {
+        await openReady(POOLS_TOURNAMENT);
+        expect(lineIn('pools')).toBe(POOLS_LINE);
+        expect(lineIn('pool-bracket')).toBe(BRACKET_LINE);
+        expect(page.querySelector('#bracket')).toBeNull();
+      });
+
+      it('shows the Pools line beside the Bracket content when only the pools are unanswered', async () => {
+        await open(POOLS_TOURNAMENT);
+        o.subscription(GET_POOL_BRACKET)!.emit(POOL_BRACKET_ANSWER);
+        await o.flush();
+        setBrowserOnline(false);
+        await o.flush();
+        expect(lineIn('pools')).toBe(POOLS_LINE);
+        expect(lineIn('pool-bracket')).toBeUndefined();
+        expect(text(page.querySelector('#pool-bracket [data-slot="create-reason"]'))).toBe(
+          '3 pool games still need a confirmed result.',
+        );
+      });
+
+      it('shows the Bracket line beside the Pools content when only the bracket is unanswered', async () => {
+        await open(POOLS_TOURNAMENT);
+        o.subscription(GET_POOLS)!.emit(POOLS_ANSWER);
+        await o.flush();
+        setBrowserOnline(false);
+        await o.flush();
+        expect(lineIn('pool-bracket')).toBe(BRACKET_LINE);
+        expect(lineIn('pools')).toBeUndefined();
+        expect(page.querySelector('#pools [data-slot="empty"]')).not.toBeNull();
+      });
+
+      it('leaves the Bracket view loading, not offline, for a Pools, then bracket tournament', async () => {
+        await openReady(POOLS_TOURNAMENT);
+        expect(context().pools()).toEqual({ status: 'offline' });
+        expect(context().poolBracket()).toEqual({ status: 'offline' });
+        expect(context().bracket()).toEqual({ status: 'loading' });
+      });
+
+      it('leaves the Pools and Pools bracket views loading, not offline, for an elimination tournament', async () => {
+        await openReady(PUBLISHED);
+        expect(context().bracket()).toEqual({ status: 'offline' });
+        expect(context().pools()).toEqual({ status: 'loading' });
+        expect(context().poolBracket()).toEqual({ status: 'loading' });
+      });
+
+      it('shows the error alert, not the line, when the query failed', async () => {
+        await open(PUBLISHED);
+        o.subscription(BRACKET_SETUP)!.fail(new Error('Server Error: secret'));
+        await o.flush();
+        setBrowserOnline(false);
+        await o.flush();
+        expect(lineIn('bracket')).toBeUndefined();
+        expect(text(page.querySelector('#bracket [role="alert"]'))).toContain(
+          'The seeds could not be loaded.',
+        );
+      });
+
+      it('shows the content of an answer that arrived online', async () => {
+        await open(PUBLISHED);
+        o.subscription(BRACKET_SETUP)!.emit(SEEDS_ANSWER);
+        await o.flush();
+        setBrowserOnline(false);
+        await o.flush();
+        expect(lineIn('bracket')).toBeUndefined();
+        expect(page.querySelector('#bracket [data-slot="empty"]')).not.toBeNull();
+      });
+
+      it('shows the content when the connection returns and the answers arrive', async () => {
+        await openReady(POOLS_TOURNAMENT);
+        setBrowserOnline(true);
+        o.subscription(GET_POOLS)!.emit(POOLS_ANSWER);
+        o.subscription(GET_POOL_BRACKET)!.emit(POOL_BRACKET_ANSWER);
+        await o.flush();
+        expect(lineIn('pools')).toBeUndefined();
+        expect(lineIn('pool-bracket')).toBeUndefined();
+        expect(page.querySelector('#pools [data-slot="empty"]')).not.toBeNull();
+        expect(page.querySelector('#pool-bracket [data-slot="create-reason"]')).not.toBeNull();
+      });
     });
   });
 
