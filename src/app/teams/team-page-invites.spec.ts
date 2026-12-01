@@ -85,7 +85,6 @@ describe('TeamPage: invites', () => {
     vi.setSystemTime(NOW);
   });
   afterEach(() => {
-    // Restored first: a spy made on a faked timer would otherwise put the fake back.
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
