@@ -1643,6 +1643,25 @@ describe('tournaments.listOpenForOrganization', () => {
     ]);
   });
 
+  test('marks a tournament with room as full while a team waits, and as not full once none waits', async () => {
+    const s = await setup();
+    await insertDated(s, [{ slug: 'waiting', startInDays: 10 }]);
+    const setWaitlistCount = (waitlistCount: number) =>
+      s.t.run(async (ctx) => {
+        const [tournament] = await ctx.db.query('tournaments').collect();
+        await ctx.db.patch('tournaments', tournament._id, {
+          teamCount: tournament.maximumTeams - 1,
+          waitlistCount,
+        });
+      });
+    await setWaitlistCount(1);
+    expect((await listOpen(s)).map(({ isFull }) => isFull)).toEqual([true]);
+    expect((await listPublic(s)).rows.map(({ isFull }) => isFull)).toEqual([true]);
+    await setWaitlistCount(0);
+    expect((await listOpen(s)).map(({ isFull }) => isFull)).toEqual([false]);
+    expect((await listPublic(s)).rows.map(({ isFull }) => isFull)).toEqual([false]);
+  });
+
   test('gives every caller the same answer', async () => {
     const s = await setup();
     await insertDated(s, [{ slug: 'open', startInDays: 10 }]);

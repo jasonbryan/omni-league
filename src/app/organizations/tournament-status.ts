@@ -37,15 +37,17 @@ export function tournamentStatus(
 ): TournamentStatusLine {
   const phase = seasonPhase(tournament, nowMs);
   const full = isOpenAndFull(phase, tournament);
-  const registrationOpen = phase === 'registrationOpen' && !full;
+  const registrationOpen = phase === 'registrationOpen';
   const dates = seasonDates(tournament.startDate, tournament.endDate);
   return {
     badge: full ? FULL_BADGE_TEXT : BADGE_TEXT[phase],
-    badgeVariant: registrationOpen ? 'secondary' : full ? 'outline' : 'muted',
+    badgeVariant: full ? 'outline' : registrationOpen ? 'secondary' : 'muted',
     registrationOpen,
-    text: registrationOpen
-      ? `${dates} · closes ${closesText(tournament.registrationDeadline)}`
-      : dates,
+    text: !registrationOpen
+      ? dates
+      : full
+        ? `${dates} · waitlist open`
+        : `${dates} · closes ${closesText(tournament.registrationDeadline)}`,
   };
 }
 
