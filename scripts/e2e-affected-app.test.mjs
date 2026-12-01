@@ -561,12 +561,27 @@ describe('the training page specs', () => {
 });
 
 describe('the public program shared files', () => {
+  const PAGE_SPECS = [
+    'tournament-page',
+    'cache-key',
+    'camp-page',
+    'camp-registration',
+    'training-page',
+    'training-registration',
+    'training-registration-race',
+  ];
+
   for (const file of ['public-program-names', 'public-program-path', 'public-program-skeleton']) {
-    it(`runs the tournament, camp, and training page specs for ${file}`, () => {
-      const specs = specsFor([`src/app/organizations/public-program/${file}.ts`]);
-      for (const spec of ['tournament-page', 'camp-page', 'training-page']) {
-        assert.ok(specs.includes(specFile(spec)), `${file}: ${spec}`);
-      }
+    it(`selects exactly the tournament, camp, and training page specs for ${file}`, () => {
+      const selection = selectSpecs([`src/app/organizations/public-program/${file}.ts`], {
+        ...pr,
+        root: repoRoot,
+        sessionSpecs,
+        warn: () => {},
+        narrow: true,
+      });
+
+      assert.deepEqual(selection.specs, withAlways(...PAGE_SPECS.map(specFile)));
     });
   }
 });

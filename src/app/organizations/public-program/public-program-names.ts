@@ -7,7 +7,6 @@ interface Named {
   name: string;
 }
 
-/** The history state a link writes: the organization, and the program under its type's key. */
 export type PublicProgramNames = { organization: Named } & Partial<
   Record<PublicProgramType, Named>
 >;
