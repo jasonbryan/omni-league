@@ -22,6 +22,7 @@ import { api, ConvexOfflineError, injectMutation, injectOnline } from '../core/d
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { formatDay } from '../organizations/admin/format-day';
+import { OfflineLine } from '../offline/offline-line';
 import { DESTRUCTIVE_BUTTON } from '../ui/button/button-classes';
 import { HlmCard } from '../ui/card';
 import { HlmSkeleton } from '../ui/skeleton';
@@ -39,7 +40,7 @@ const PANEL = 'overflow-hidden';
 /** Revoke acts at once, with no confirmation; the status above the list takes focus, because the button that had it is gone. */
 @Component({
   selector: 'app-team-pending-invites',
-  imports: [AdminAlert, AdminOfflineAlert, HlmCard, HlmSkeleton, NgIcon],
+  imports: [AdminAlert, AdminOfflineAlert, HlmCard, HlmSkeleton, NgIcon, OfflineLine],
   providers: [
     provideIcons({ lucideBan, lucideClock, lucideClockAlert, lucideMail, lucideMailCheck }),
   ],
@@ -90,6 +91,10 @@ const PANEL = 'overflow-hidden';
             title="The pending invites could not be loaded."
             description="Check your connection and try again."
           />
+        </div>
+      } @else if (offline()) {
+        <div class="px-4 py-4 md:px-5">
+          <app-offline-line text="The pending invites show when you're connected." />
         </div>
       } @else if (shownRows(); as rows) {
         @if (rows.length > 0) {
@@ -179,6 +184,7 @@ export class TeamPendingInvites {
   readonly rows = input<readonly PendingInviteRow[] | undefined>();
   readonly total = input<number | undefined>();
   readonly failed = input(false);
+  readonly offline = input(false);
 
   protected readonly online = injectOnline();
   protected readonly destructiveButton = DESTRUCTIVE_BUTTON;

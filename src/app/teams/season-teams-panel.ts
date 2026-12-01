@@ -4,6 +4,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronRight } from '@ng-icons/lucide';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { AdminAlert } from '../organizations/admin/admin-alert';
+import { OfflineLine } from '../offline/offline-line';
 import { HlmBadge } from '../ui/badge';
 import { teamPath } from './team-paths';
 import { HlmCard } from '../ui/card';
@@ -24,7 +25,7 @@ export function seasonTeamsCount(shown: number, total: number): string {
 
 @Component({
   selector: 'app-season-teams-panel',
-  imports: [AdminAlert, HlmBadge, HlmCard, HlmSkeleton, NgIcon, RouterLink],
+  imports: [AdminAlert, HlmBadge, HlmCard, HlmSkeleton, NgIcon, OfflineLine, RouterLink],
   providers: [provideIcons({ lucideChevronRight })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -47,6 +48,10 @@ export function seasonTeamsCount(shown: number, total: number): string {
             [title]="'The ' + scope() + '’s teams could not be loaded.'"
             description="Check your connection and try again."
           />
+        </div>
+      } @else if (offline()) {
+        <div class="px-4 py-4 md:px-5">
+          <app-offline-line [text]="offlineText()" />
         </div>
       } @else if (rows(); as rows) {
         <ul role="list" class="divide-y divide-border">
@@ -89,10 +94,14 @@ export class SeasonTeamsPanel {
   readonly rows = input<readonly SeasonTeamRow[] | undefined>();
   readonly total = input<number | undefined>();
   readonly failed = input(false);
+  readonly offline = input(false);
   readonly currentTeamId = input.required<string>();
   readonly scope = input<'season' | 'tournament'>('season');
 
   protected readonly placeholders = [1, 2, 3];
+  protected readonly offlineText = computed(
+    () => `The teams in this ${this.scope()} show when you're connected.`,
+  );
   protected readonly href = teamPath;
 
   protected readonly count = computed(() => {
