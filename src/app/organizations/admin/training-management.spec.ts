@@ -29,6 +29,7 @@ import {
   GET_TRAINING,
   LIST_CLASSES,
   LIST_MINE,
+  PUBLISHED_TRAINING,
   RESTORE_CLASS,
   SCHEDULED_TRAINING,
   SCHEDULE_CLASSES,
@@ -615,6 +616,120 @@ describe('TrainingManagement', () => {
       expect(status().querySelector('[tabindex="-1"]')).toBe(document.activeElement);
       expect(page.querySelector('#schedule')).toBeNull();
       expect(items()).toHaveLength(8);
+    });
+  });
+
+  describe('the classes offline', () => {
+    const LINE = "The classes show when you're connected.";
+    afterEach(() => vi.restoreAllMocks());
+
+    const line = () => classesCard().querySelector<HTMLElement>('[data-slot="offline-line"]');
+    const goOffline = async () => {
+      setBrowserOnline(false);
+      await o.flush();
+    };
+    const reconnect = async () => {
+      setBrowserOnline(true);
+      await o.flush();
+    };
+
+    it('keeps the heading and shows the line in place of the skeleton and the loading status, with the details and the publish controls as they are online', async () => {
+      await open(TRAINING);
+      await goOffline();
+      expect(text(line())).toBe(LINE);
+      expect(line()!.closest('div')!.className).toBe('px-4 py-4 md:px-5');
+      expect(text(classesCard().querySelector('h2'))).toBe('Classes');
+      expect(classesCard().querySelector('[role="status"]:not([data-slot])')).toBeNull();
+      expect(classesCard().querySelector('[data-slot="skeleton"]')).toBeNull();
+      expect(classesCard().querySelector('#classes-list')).toBeNull();
+      expect(text(main().querySelector('h1'))).toBe('Tuesday Serving Clinic');
+      expect(page.querySelector('#details')).not.toBeNull();
+      const publish = [...main().querySelectorAll('button')].find((b) =>
+        text(b)?.startsWith('Publish'),
+      );
+      expect(publish).toBeDefined();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+    });
+
+    it('leaves out Schedule classes and the Waitlist, because both depend on the classes', async () => {
+      await open(PUBLISHED_TRAINING);
+      await goOffline();
+      expect(line()).not.toBeNull();
+      expect(page.querySelector('#schedule')).toBeNull();
+      expect(page.textContent).not.toContain('Loading the schedule.');
+      expect(page.querySelector('app-training-waitlist')).toBeNull();
+    });
+
+    it('shows the skeleton, the loading status, and the schedule skeleton, and no line, while online', async () => {
+      await open(TRAINING);
+      expect(line()).toBeNull();
+      expect(text(classesCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
+        'Loading the classes.',
+      );
+      expect(text(page.querySelector('#schedule [role="status"]'))).toBe('Loading the schedule.');
+    });
+
+    it('shows the line to an assigned organizer too', async () => {
+      await open(AS_ORGANIZER);
+      await goOffline();
+      expect(text(line())).toBe(LINE);
+      expect(page.querySelector('#schedule')).toBeNull();
+    });
+
+    it('takes no focus when it appears, and leaves focus where it was', async () => {
+      await open(TRAINING);
+      const heading = main().querySelector<HTMLElement>('h1')!;
+      heading.tabIndex = -1;
+      heading.focus();
+      await goOffline();
+      expect(line()).not.toBeNull();
+      expect(document.activeElement).toBe(heading);
+    });
+
+    it('keeps the rows of classes that answered online, and the Waitlist with them', async () => {
+      await open(PUBLISHED_TRAINING, CLASSES);
+      await goOffline();
+      expect(line()).toBeNull();
+      expect(items()).toHaveLength(CLASSES.length);
+      expect(page.querySelector('app-training-waitlist')).not.toBeNull();
+    });
+
+    it('shows the error alert, not the line, when the query failed', async () => {
+      await open(TRAINING);
+      o.subscription(LIST_CLASSES)!.fail(new Error('Server Error: secret'));
+      await o.flush();
+      await goOffline();
+      expect(line()).toBeNull();
+      expect(text(classesCard().querySelector('[data-slot="alert-title"]'))).toBe(
+        'The classes could not be loaded.',
+      );
+      expect(page.querySelector('#schedule')).toBeNull();
+    });
+
+    it('shows the rows without a reload when the connection returns and the classes answer', async () => {
+      await open(TRAINING);
+      await goOffline();
+      await reconnect();
+      expect(line()).toBeNull();
+      expect(text(classesCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
+        'Loading the classes.',
+      );
+      o.subscription(LIST_CLASSES)!.emit(CLASSES);
+      await o.flush();
+      expect(items()).toHaveLength(CLASSES.length);
+      expect(page.querySelector('#schedule')).toBeNull();
+    });
+
+    it('brings Schedule classes back for a program with no classes when the connection returns', async () => {
+      await open(TRAINING);
+      await goOffline();
+      expect(page.querySelector('#schedule')).toBeNull();
+      await reconnect();
+      o.subscription(LIST_CLASSES)!.emit([]);
+      await o.flush();
+      expect(line()).toBeNull();
+      expect(text(classesCard())).toContain('No classes yet');
+      expect(page.querySelector('#schedule form')).not.toBeNull();
     });
   });
 

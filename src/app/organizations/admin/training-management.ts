@@ -53,6 +53,7 @@ import {
 import { PageTitle } from '../../core/page-title';
 import { isPlainClick } from '../../shell/follow-link';
 import { NotFoundView } from '../../not-found/not-found-view';
+import { OfflineLine } from '../../offline/offline-line';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
@@ -89,6 +90,7 @@ type Outcome =
     HlmBadge,
     HlmCard,
     HlmSkeleton,
+    OfflineLine,
     NgIcon,
     NotFoundView,
     PlacesEditor,
@@ -355,6 +357,11 @@ type Outcome =
                     />
                   </div>
                 }
+                @case ('offline') {
+                  <div class="px-4 py-4 md:px-5">
+                    <app-offline-line text="The classes show when you're connected." />
+                  </div>
+                }
                 @case ('ready') {
                   @if (rows().length > 0) {
                     @if (firstUpcomingPlaces(); as firstUpcomingPlaces) {
@@ -568,7 +575,7 @@ type Outcome =
                 [waitlistCount]="training.waitlistCount ?? 0"
               />
             }
-            @if (scheduling() !== 'no') {
+            @if (scheduling() === 'form' || scheduling() === 'loading') {
               <section
                 #scheduleSection
                 id="schedule"
@@ -712,9 +719,10 @@ export class TrainingManagement {
       ? publicTrainingNames({ organization: training.organization, training })
       : undefined;
   });
-  protected readonly scheduling = computed<'form' | 'loading' | 'no'>(() => {
+  protected readonly scheduling = computed<'form' | 'loading' | 'offline' | 'no'>(() => {
     const view = this.classes();
     if (view.status === 'error') return 'no';
+    if (view.status === 'offline') return 'offline';
     if (view.status === 'loading') return 'loading';
     return view.classes.length === 0 ? 'form' : 'no';
   });
@@ -838,7 +846,9 @@ export class TrainingManagement {
     const state = this.state();
     if (state === 'loading') return;
     // The form is a skeleton until the classes answer, and gone if there are some.
-    if (state === 'ready' && this.scheduling() === 'loading') return;
+    if (state === 'ready' && (this.scheduling() === 'loading' || this.scheduling() === 'offline')) {
+      return;
+    }
     this.landing.settle();
     if (state !== 'ready') return;
     afterNextRender(
