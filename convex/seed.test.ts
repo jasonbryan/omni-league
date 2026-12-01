@@ -41,8 +41,8 @@ const ROWS = {
   leagues: 46,
   seasons: 8,
   tournaments: 7,
-  camps: 3,
-  campSessions: 5,
+  camps: 4,
+  campSessions: 6,
   trainings: 2,
   trainingClasses: 12,
 };
@@ -1177,12 +1177,12 @@ describe('seed:demo camps', () => {
     });
   }
 
-  test('adds the published Junior Beach Volleyball Camp, ages 9 to 14, the published Adult Beach Skills Camp, ages 18 to 99, and the draft Fall Break Camp to Gulf Coast Sport & Social, and a second run adds none', async () => {
+  test('adds the published Junior Beach Volleyball Camp, ages 9 to 14, the published Adult Beach Skills Camp and Beach Defense Camp, ages 18 to 99, and the draft Fall Break Camp to Gulf Coast Sport & Social, and a second run adds none', async () => {
     const t = setup();
-    expect((await t.mutation(internal.seed.insertDemoData, {})).camps).toBe(3);
+    expect((await t.mutation(internal.seed.insertDemoData, {})).camps).toBe(4);
     expect((await t.mutation(internal.seed.insertDemoData, {})).camps).toBe(0);
     const { organizationId, location, camps, programs } = await campRows(t);
-    expect(camps).toHaveLength(3);
+    expect(camps).toHaveLength(4);
     const byName = (name: string) => {
       const program = programs.find((row) => row.name === name)!;
       return { program, camp: camps.find((row) => row.programId === program._id)! };
@@ -1207,6 +1207,16 @@ describe('seed:demo camps', () => {
       locationIds: [location],
     });
     expect(adult.camp).toMatchObject({ organizationId, minimumAge: 18, maximumAge: 99 });
+    const defense = byName('Beach Defense Camp');
+    expect(defense.program).toMatchObject({
+      organizationId,
+      type: 'camp',
+      slug: 'beach-defense-camp',
+      sport: 'beachVolleyball',
+      status: 'published',
+      locationIds: [location],
+    });
+    expect(defense.camp).toMatchObject({ organizationId, minimumAge: 18, maximumAge: 99 });
     const fall = byName('Fall Break Camp');
     expect(fall.program).toMatchObject({ type: 'camp', status: 'draft', slug: 'fall-break-camp' });
     expect(fall.camp.minimumAge).toBeLessThanOrEqual(fall.camp.maximumAge);
@@ -1217,9 +1227,10 @@ describe('seed:demo camps', () => {
     await t.mutation(internal.seed.insertDemoData, {});
     const args = { organizationSlug: 'gulf-coast-sport-social' };
     const listed = await t.query(api.camps.listPublic, { ...args, page: 1 });
-    expect(listed.rows.map((row) => row.name).sort()).toEqual([
+    expect(listed.rows.map((row) => row.name)).toEqual([
       'Adult Beach Skills Camp',
       'Junior Beach Volleyball Camp',
+      'Beach Defense Camp',
     ]);
     const open = await t.query(api.camps.listOpenForOrganization, args);
     expect(
@@ -1260,9 +1271,9 @@ describe('seed:demo camps', () => {
         ],
       });
     });
-    expect((await t.mutation(internal.seed.insertDemoData, {})).camps).toBe(2);
+    expect((await t.mutation(internal.seed.insertDemoData, {})).camps).toBe(3);
     const { camps } = await campRows(t);
-    expect(camps).toHaveLength(2);
+    expect(camps).toHaveLength(3);
   });
 });
 
@@ -1513,7 +1524,7 @@ describe('seed:demo camp sessions', () => {
 
   test('gives the Junior Beach Volleyball Camp 4 sessions, Week 1 to Week 4, 9 AM to 12 PM, 20 places each but Week 4 with 1, dated from the run', async () => {
     const t = setup();
-    expect((await t.mutation(internal.seed.insertDemoData, {})).campSessions).toBe(5);
+    expect((await t.mutation(internal.seed.insertDemoData, {})).campSessions).toBe(6);
     const { camp, rows } = await sessionsOfJunior(t);
     expect(rows.map((row) => row.name)).toEqual(['Week 1', 'Week 2', 'Week 3', 'Week 4']);
     expect(camp.sessionCount).toBe(4);
@@ -1575,6 +1586,41 @@ describe('seed:demo camp sessions', () => {
     expect(registrationIsOpen(week[0], Date.now())).toBe(true);
   });
 
+  test('gives the Beach Defense Camp one session, Week 1, with 1 place, 9 AM to 12 PM, starting 40 days after the run and closing 37 days after it, and lists its card', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    const week = await t.run(async (ctx) => {
+      const program = (await ctx.db.query('programs').collect()).find(
+        (row) => row.slug === 'beach-defense-camp',
+      )!;
+      const camp = (await ctx.db
+        .query('camps')
+        .withIndex('by_programId', (q) => q.eq('programId', program._id))
+        .unique())!;
+      return ctx.db
+        .query('campSessions')
+        .withIndex('by_campId_and_startDate', (q) => q.eq('campId', camp._id))
+        .collect();
+    });
+    const today = dateAtUtcMinus12(Date.now());
+    expect(week).toHaveLength(1);
+    expect(week[0]).toMatchObject({
+      name: 'Week 1',
+      places: 1,
+      registeredCount: 0,
+      dailyStartTime: '09:00',
+      dailyEndTime: '12:00',
+      startDate: addCalendarDays(today, 40),
+      endDate: addCalendarDays(today, 44),
+      registrationDeadline: addCalendarDays(today, 37),
+    });
+    expect(registrationIsOpen(week[0], Date.now())).toBe(true);
+    const open = await t.query(api.camps.listOpenForOrganization, {
+      organizationSlug: 'gulf-coast-sport-social',
+    });
+    expect(open.find((card) => card.slug === 'beach-defense-camp')?.placesLeft).toBe(1);
+  });
+
   test('publishes the Junior Beach Volleyball Camp with registration open for all 4 sessions, and leaves the Fall Break Camp a draft', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
@@ -1619,7 +1665,7 @@ describe('seed:demo camp sessions', () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     expect((await t.mutation(internal.seed.insertDemoData, {})).campSessions).toBe(0);
-    expect(await t.run((ctx) => ctx.db.query('campSessions').collect())).toHaveLength(5);
+    expect(await t.run((ctx) => ctx.db.query('campSessions').collect())).toHaveLength(6);
   });
 
   test('adds only the camp sessions a camp lacks, by name', async () => {
