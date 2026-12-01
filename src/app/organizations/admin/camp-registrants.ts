@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, injectQuery } from '../../core/data/convex';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 import { RegistrantsList } from './registrants-list';
 
 @Component({
@@ -11,6 +12,7 @@ import { RegistrantsList } from './registrants-list';
   template: `<app-registrants-list
     [rows]="result.value()"
     [failed]="failed()"
+    [offline]="offline()"
     [subject]="sessionName()"
     [retryHref]="retryHref()"
     [registeredCount]="registeredCount()"
@@ -25,5 +27,6 @@ export class CampRegistrants {
   protected readonly result = injectQuery(api.campRegistrations.listForSession, () => ({
     sessionId: this.sessionId(),
   }));
+  protected readonly offline = injectOfflineWithoutAnswer(() => [this.result]);
   protected readonly failed = computed(() => this.result.error() !== undefined);
 }

@@ -15,7 +15,7 @@ import { baseURL, remoteBaseUrl } from './support/env';
 import { failFirstAnswer } from './support/fail-first-answer';
 import { failMutation } from './support/fail-mutation';
 import { expect, test } from './support/fixtures';
-import { holdQueries } from './support/hold-queries';
+import { holdQueries, holdSubscriptions } from './support/hold-queries';
 import { closeNavigationSheet } from './support/navigation-sheet';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
@@ -996,6 +996,8 @@ const ADULT_CAMP = { name: 'Adult Beach Skills Camp', slug: 'adult-beach-skills-
 const MAYA = { kind: 'minor', minorName: 'Maya R.' } as const;
 const registered = (name: string) => ({ name: new RegExp(`registered in ${name}$`) });
 const DAY_TEXT = /[A-Z][a-z]{2} \d{1,2}, \d{4}/;
+const REGISTRANTS_LINE = "The registrants show when you're connected.";
+const WAITLIST_LINE = "The waitlist shows when you're connected.";
 
 test.describe('Camp sessions: who registered', () => {
   const registrantsOf = (page: Page) => sessionRows(page).first().locator('app-camp-registrants');
@@ -1247,7 +1249,7 @@ test.describe('Camp sessions: who registered', () => {
     await expectAccessible(page);
   });
 
-  test('opened offline, the list says it will load when connected', async ({
+  test('a session row opened offline shows both lines, with no status, and keeps the row open', async ({
     page,
     context,
   }, testInfo) => {
@@ -1256,12 +1258,65 @@ test.describe('Camp sessions: who registered', () => {
     await expect(sessionRows(page)).toHaveCount(1);
     await context.setOffline(true);
     await openList(page);
-    await expect(registrantsOf(page).getByRole('status')).toHaveText(
-      "You're offline. The registrants will load when you’re connected.",
+    const waitlist = sessionRows(page).first().locator('app-camp-waitlist');
+    await expect(registrantsOf(page).locator('[data-slot="offline-line"]')).toHaveText(
+      REGISTRANTS_LINE,
     );
+    await expect(waitlist.getByRole('heading', { level: 4, name: 'Waitlist' })).toBeVisible();
+    await expect(waitlist.locator('[data-slot="offline-line"]')).toHaveText(WAITLIST_LINE);
+    await expect(registrantsOf(page).getByRole('status')).toHaveCount(0);
+    await expect(waitlist.getByRole('status').filter({ hasText: /\S/ })).toHaveCount(0);
+    await expect(
+      sessionRows(page).first().getByRole('button', registered('Week 1')),
+    ).toHaveAttribute('aria-expanded', 'true');
     await screenshot(page, testInfo, 'camp-registrants-offline');
     await expectAccessible(page);
     await context.setOffline(false);
+  });
+
+  test('a session row whose lists have not answered shows both lines when the connection drops, then both lists when it returns', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const { tenant, camp } = await sessionWith(page, 1);
+    const guardian = await seedUser(newUser('Guardian'));
+    const player = await seedUser(newUser('Player'));
+    await seedCampRegistration(tenant, JUNIOR.slug, 'Week 1', guardian, MAYA);
+    await seedCampWaitlistEntry(tenant, JUNIOR.slug, 'Week 1', player, { kind: 'self' });
+    const held = await holdSubscriptions(page, [
+      'campRegistrations:listForSession',
+      'campWaitlist:listForSession',
+    ]);
+    await page.goto(camp);
+    const toggle = sessionRows(page)
+      .first()
+      .getByRole('button', { name: /registered( \(\d+ waiting\))? in Week 1$/ });
+    await toggle.click();
+    await expect.poll(() => held.isHolding()).toBe(true);
+    const waitlist = sessionRows(page).first().locator('app-camp-waitlist');
+    await expect(registrantsOf(page).getByRole('status')).toHaveText('Loading the registrants.');
+    await expect(waitlist.getByRole('status').filter({ hasText: /\S/ })).toHaveText(
+      'Loading the waitlist.',
+    );
+
+    await context.setOffline(true);
+    await expect(registrantsOf(page).locator('[data-slot="offline-line"]')).toHaveText(
+      REGISTRANTS_LINE,
+    );
+    await expect(waitlist.getByRole('heading', { level: 4, name: 'Waitlist' })).toBeVisible();
+    await expect(waitlist.locator('[data-slot="offline-line"]')).toHaveText(WAITLIST_LINE);
+    await expect(registrantsOf(page).getByRole('status')).toHaveCount(0);
+    await expect(waitlist.getByRole('status').filter({ hasText: /\S/ })).toHaveCount(0);
+    await expect(sessionRows(page).first().locator('[data-slot="skeleton"]')).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await screenshot(page, testInfo, 'camp-lists-offline-lines');
+    await expectAccessible(page);
+
+    await context.setOffline(false);
+    held.release();
+    await expect(registrantsOf(page).locator('tbody tr')).toHaveCount(1);
+    await expect(waitlist.getByRole('listitem')).toHaveCount(1);
+    await expect(sessionRows(page).first().locator('[data-slot="offline-line"]')).toHaveCount(0);
   });
 });
 

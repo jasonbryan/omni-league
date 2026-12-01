@@ -19,11 +19,11 @@ import {
   api,
   ConvexOfflineError,
   injectMutation,
-  injectOfflineCause,
   injectOnline,
   injectQuery,
-  offlineLead,
 } from '../../core/data/convex';
+import { OfflineLine } from '../../offline/offline-line';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
@@ -62,7 +62,7 @@ function refusalMessage(error: unknown): string | null {
 /** Promote acts at once, with no confirmation: it only gives the person the place they waited for, and the result says what happened. */
 @Component({
   selector: 'app-camp-waitlist',
-  imports: [AdminAlert, AdminOfflineAlert, HlmSkeleton, HlmSpinner, NgIcon],
+  imports: [AdminAlert, AdminOfflineAlert, HlmSkeleton, HlmSpinner, NgIcon, OfflineLine],
   providers: [provideIcons({ lucideCalendarDays, lucideCircleArrowUp, lucideMail })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -155,10 +155,8 @@ function refusalMessage(error: unknown): string | null {
       } @else {
         <p data-slot="waitlist-empty" class="py-2 text-muted-foreground">{{ noOneWaiting }}</p>
       }
-    } @else if (!online()) {
-      <p role="status" data-slot="waitlist-offline" class="py-2 text-muted-foreground">
-        {{ offlineText() }}
-      </p>
+    } @else if (offline()) {
+      <app-offline-line class="py-2" text="The waitlist shows when you're connected." />
     } @else {
       <p role="status" class="sr-only">Loading the waitlist.</p>
       <div aria-hidden="true" class="divide-y divide-border">
@@ -181,7 +179,6 @@ export class CampWaitlist {
 
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly cause = injectOfflineCause();
   private readonly list = injectQuery(api.campWaitlist.listForSession, () => ({
     sessionId: this.sessionId(),
   }));
@@ -198,9 +195,7 @@ export class CampWaitlist {
   protected readonly rows = this.list.value;
   protected readonly failed = computed(() => this.list.error() !== undefined);
   protected readonly hasFreePlace = computed(() => this.freePlaces() > 0);
-  protected readonly offlineText = computed(
-    () => `${offlineLead(this.cause())} The waitlist will load when you’re connected.`,
-  );
+  protected readonly offline = injectOfflineWithoutAnswer(() => [this.list]);
 
   protected readonly promoting = signal<EntryId | null>(null);
   protected readonly result = signal<Result | null>(null);

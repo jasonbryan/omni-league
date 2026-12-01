@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { injectOfflineCause, injectOnline, offlineLead } from '../../core/data/convex';
+import { OfflineLine } from '../../offline/offline-line';
 import { HlmBadge } from '../../ui/badge';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmTableImports } from '../../ui/table';
@@ -18,7 +18,7 @@ export interface RegistrantRow {
 
 @Component({
   selector: 'app-registrants-list',
-  imports: [AdminAlert, HlmBadge, HlmSkeleton, HlmTableImports],
+  imports: [AdminAlert, HlmBadge, HlmSkeleton, HlmTableImports, OfflineLine],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -88,10 +88,8 @@ export interface RegistrantRow {
           {{ noRegistrants }}
         </p>
       }
-    } @else if (!online()) {
-      <p role="status" data-slot="registrants-offline" class="py-2 text-muted-foreground">
-        {{ offlineText() }}
-      </p>
+    } @else if (offline()) {
+      <app-offline-line class="py-2" text="The registrants show when you're connected." />
     } @else {
       <p role="status" class="sr-only">Loading the registrants.</p>
       @if (skeletonRows().length === 0) {
@@ -137,23 +135,18 @@ export class RegistrantsList {
   /** `undefined` until the list answers. */
   readonly rows = input.required<readonly RegistrantRow[] | undefined>();
   readonly failed = input.required<boolean>();
+  readonly offline = input(false);
   readonly subject = input.required<string>();
   readonly retryHref = input.required<string>();
   readonly showKind = input(false);
   /** So the skeleton takes the room the rows will. */
   readonly registeredCount = input.required<number>();
 
-  private readonly cause = injectOfflineCause();
-
-  protected readonly online = injectOnline();
   protected readonly skeletonRows = computed(() =>
     Array.from({ length: this.registeredCount() }, (_, index) => index),
   );
   protected readonly day = formatDay;
   protected readonly noRegistrants = NO_REGISTRANTS_YET;
-  protected readonly offlineText = computed(
-    () => `${offlineLead(this.cause())} The registrants will load when you’re connected.`,
-  );
 
   protected guardianLine(guardian: { name: string; email: string }): string {
     return guardian.email === '' ? guardian.name : `${guardian.name}, ${guardian.email}`;

@@ -694,6 +694,19 @@ describe('TrainingManagement', () => {
       expect(page.querySelector('app-training-waitlist')).not.toBeNull();
     });
 
+    it('shows the Classes rows and the Waitlist line together when the waitlist has not answered', async () => {
+      await open({ ...PUBLISHED_TRAINING, waitlistCount: 2 }, CLASSES);
+      await goOffline();
+      const waitlist = page.querySelector<HTMLElement>('app-training-waitlist')!;
+      expect(items()).toHaveLength(CLASSES.length);
+      expect(text(waitlist.querySelector('h2'))).toBe('Waitlist');
+      expect(text(waitlist.querySelector('[data-slot="waitlist-count"]'))).toBe('2 waiting');
+      expect(text(waitlist.querySelector('[data-slot="offline-line"]'))).toBe(
+        "The waitlist shows when you're connected.",
+      );
+      expect(page.querySelector('#details')).not.toBeNull();
+    });
+
     it('shows the error alert, not the line, when the query failed', async () => {
       await open(TRAINING);
       o.subscription(LIST_CLASSES)!.fail(new Error('Server Error: secret'));
