@@ -43,7 +43,7 @@ import { InviteOfflineAlert } from '../invites/invite-offline-alert';
 import { TeamInviteTokenStore } from '../invites/invite-token-store';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../organizations/admin/button-classes';
 import { formatDay } from '../organizations/admin/format-day';
-import { publicTournamentPath } from '../organizations/public-tournament/public-tournament-path';
+import { publicProgramPath } from '../organizations/public-program/public-program-path';
 import { PageLoadStatus } from '../public-layout/page-load-status';
 import { injectPageLoadWait } from '../public-layout/page-load-wait';
 import { PublicLayout } from '../public-layout/public-layout';
@@ -713,7 +713,11 @@ export class JoinTeamPage {
               value: invite.tournamentName,
               ...(invite.organizationSlug &&
                 invite.tournamentSlug && {
-                  href: publicTournamentPath(invite.organizationSlug, invite.tournamentSlug),
+                  href: publicProgramPath(
+                    'tournament',
+                    invite.organizationSlug,
+                    invite.tournamentSlug,
+                  ),
                 }),
             },
           ];

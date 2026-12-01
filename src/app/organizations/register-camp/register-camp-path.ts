@@ -1,7 +1,7 @@
-import { publicCampPath } from '../public-camp/public-camp-path';
+import { publicProgramPath } from '../public-program/public-program-path';
 
 /** Built from the slugs and the session id, never copied from the current URL, which can carry other parameters or a fragment. */
 export function registerCampPath(orgSlug: string, campSlug: string, sessionId?: string): string {
-  const base = `/app${publicCampPath(orgSlug, campSlug)}/register`;
+  const base = `/app${publicProgramPath('camp', orgSlug, campSlug)}/register`;
   return sessionId === undefined ? base : `${base}?session=${encodeURIComponent(sessionId)}`;
 }

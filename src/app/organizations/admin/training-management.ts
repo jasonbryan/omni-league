@@ -60,8 +60,8 @@ import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
-import { publicTrainingNames } from '../public-training/public-training-names';
-import { publicTrainingPath } from '../public-training/public-training-path';
+import { publicProgramNames } from '../public-program/public-program-names';
+import { publicProgramPath } from '../public-program/public-program-path';
 import { PublishTrainingDialog, type PublishTrainingOutcome } from './publish-training-dialog';
 import { TRAINING_PUBLISH_MESSAGES } from '../../../../convex/lib/trainingInput';
 import { PlacesEditor, type PlacesRule, type PlacesSave } from './places-editor';
@@ -712,13 +712,11 @@ export class TrainingManagement {
   });
   protected readonly publicPath = computed(() => {
     const training = this.training();
-    return training ? publicTrainingPath(training.organization.slug, training.slug) : '';
+    return training ? publicProgramPath('training', training.organization.slug, training.slug) : '';
   });
   protected readonly names = computed(() => {
     const training = this.training();
-    return training
-      ? publicTrainingNames({ organization: training.organization, training })
-      : undefined;
+    return training ? publicProgramNames('training', training.organization, training) : undefined;
   });
   protected readonly scheduling = computed<'form' | 'loading' | 'offline' | 'no'>(() => {
     const view = this.classes();

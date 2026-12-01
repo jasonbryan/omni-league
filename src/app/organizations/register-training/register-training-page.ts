@@ -66,7 +66,7 @@ import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { StickyFooter, STICKY_FOOTER_CLEARANCE } from '../admin/sticky-footer';
 import { StickyFooterFocus } from '../admin/sticky-footer-focus';
-import { publicTrainingPath } from '../public-training/public-training-path';
+import { publicProgramPath } from '../public-program/public-program-path';
 import { RegisterTrainingCard } from './register-training-card';
 import { CLASS_QUERY, registerTrainingPath } from './register-training-path';
 import {
@@ -497,7 +497,7 @@ export class RegisterTrainingPage {
   });
   protected readonly trainingHref = computed(() => {
     const { orgSlug, trainingSlug } = this.route();
-    return publicTrainingPath(orgSlug, trainingSlug);
+    return publicProgramPath('training', orgSlug, trainingSlug);
   });
 
   private readonly tokenKnown = signal(false);

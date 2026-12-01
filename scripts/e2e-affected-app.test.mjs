@@ -536,11 +536,10 @@ describe('the training page specs', () => {
     }
   });
 
-  it('runs the training page spec for the public training page, its path, and its status', () => {
+  it('runs the training page spec for the public training page and its content', () => {
     for (const file of [
       'src/app/organizations/public-training/public-training-content.ts',
       'src/app/organizations/public-training/public-training-page.ts',
-      'src/app/organizations/public-training/public-training-path.ts',
     ]) {
       assert.ok(specsFor([file]).includes(specFile('training-page')), file);
     }
@@ -559,6 +558,17 @@ describe('the training page specs', () => {
       assert.ok(specsFor([file]).includes(specFile('training-page')), file);
     }
   });
+});
+
+describe('the public program shared files', () => {
+  for (const file of ['public-program-names', 'public-program-path', 'public-program-skeleton']) {
+    it(`runs the tournament, camp, and training page specs for ${file}`, () => {
+      const specs = specsFor([`src/app/organizations/public-program/${file}.ts`]);
+      for (const spec of ['tournament-page', 'camp-page', 'training-page']) {
+        assert.ok(specs.includes(specFile(spec)), `${file}: ${spec}`);
+      }
+    });
+  }
 });
 
 describe('the training registration race spec', () => {

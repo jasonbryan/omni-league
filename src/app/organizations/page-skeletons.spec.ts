@@ -8,15 +8,13 @@ import {
   OrganizationRowsSkeleton,
   OrganizationSkeleton,
 } from './organization-skeleton';
-import { PublicCampSkeleton } from './public-camp/public-camp-skeleton';
 import { PublicLeagueSkeleton } from './public-league/public-league-skeleton';
+import { PublicProgramSkeleton } from './public-program/public-program-skeleton';
 import type { PublicPageNames } from './public-league/public-page-names';
 import { REGISTRATION_CARD_CLASS } from './public-league/public-season-header-classes';
 import { registrationCard, registrationLines } from './public-season/public-season-registration';
 import { PublicSeasonSkeleton } from './public-season/public-season-skeleton';
 import { SUMMER_2027 } from './public-season/testing/season-data';
-import { PublicTournamentSkeleton } from './public-tournament/public-tournament-skeleton';
-import { PublicTrainingSkeleton } from './public-training/public-training-skeleton';
 
 const SEASON_NAMES: PublicPageNames = {
   organization: { slug: 'gulf-coast-sport-social', name: 'Gulf Coast Sport & Social' },
@@ -51,9 +49,9 @@ const ROWS = '[data-testid="skeleton-breadcrumb-row"]';
 const rowCount = (root: Element) => root.querySelectorAll(ROWS).length;
 
 const PROGRAMS = {
-  tournament: { skeleton: PublicTournamentSkeleton, inputs: {} },
-  camp: { skeleton: PublicCampSkeleton, inputs: {} },
-  training: { skeleton: PublicTrainingSkeleton, inputs: {} },
+  tournament: { skeleton: PublicProgramSkeleton, inputs: { type: 'tournament' } },
+  camp: { skeleton: PublicProgramSkeleton, inputs: { type: 'camp' } },
+  training: { skeleton: PublicProgramSkeleton, inputs: { type: 'training' } },
 };
 
 const create = (skeleton: Type<unknown>, inputs: Record<string, unknown> = {}) => {

@@ -13,9 +13,9 @@ import { PublicLayout } from '../../public-layout/public-layout';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { seasonDates } from '../league/season-dates';
 import { PublicTournamentContent } from './public-tournament-content';
-import { readPublicTournamentNames } from './public-tournament-names';
-import { publicTournamentPath } from './public-tournament-path';
-import { PublicTournamentSkeleton } from './public-tournament-skeleton';
+import { readPublicProgramNames } from '../public-program/public-program-names';
+import { publicProgramPath } from '../public-program/public-program-path';
+import { PublicProgramSkeleton } from '../public-program/public-program-skeleton';
 
 @Component({
   selector: 'app-public-tournament-page',
@@ -25,7 +25,7 @@ import { PublicTournamentSkeleton } from './public-tournament-skeleton';
     PageLoadStatus,
     PublicLayout,
     PublicTournamentContent,
-    PublicTournamentSkeleton,
+    PublicProgramSkeleton,
     ServerErrorView,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,7 +44,7 @@ import { PublicTournamentSkeleton } from './public-tournament-skeleton';
       } @else if (state() === 'not-saved') {
         <app-not-saved-view [retryHref]="retryHref()" />
       } @else {
-        <app-public-tournament-skeleton [names]="names()" />
+        <app-public-program-skeleton type="tournament" [names]="names()" />
       }
       <app-page-load-status [stalled]="stalled()" />
     </app-public-layout>
@@ -63,9 +63,9 @@ export class PublicTournamentPage {
   private readonly arrivedState = inject(Router).currentNavigation()?.extras.state;
 
   protected readonly names = computed(() =>
-    readPublicTournamentNames(this.arrivedState, {
+    readPublicProgramNames('tournament', this.arrivedState, {
       orgSlug: this.orgSlug(),
-      tournamentSlug: this.tournamentSlug(),
+      slug: this.tournamentSlug(),
     }),
   );
 
@@ -77,7 +77,7 @@ export class PublicTournamentPage {
   protected readonly now = injectNow();
 
   protected readonly retryHref = computed(() =>
-    publicTournamentPath(this.orgSlug(), this.tournamentSlug()),
+    publicProgramPath('tournament', this.orgSlug(), this.tournamentSlug()),
   );
 
   protected readonly tournament = computed(() =>
@@ -113,7 +113,7 @@ export class PublicTournamentPage {
         ogTitle: title,
         ogDescription: `${seasonDates(tournament.startDate, tournament.endDate)}. ${tournament.sportName} · ${tournament.divisionLabel}. Up to ${tournament.maximumTeams} teams.`,
         ogType: 'website',
-        path: publicTournamentPath(tournament.organization.slug, tournament.slug),
+        path: publicProgramPath('tournament', tournament.organization.slug, tournament.slug),
       };
     });
   }
