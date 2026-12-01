@@ -2,9 +2,11 @@ import type { Page } from '@playwright/test';
 import { PAGE_LOAD_WAIT_MS } from '../src/app/public-layout/page-load-wait-ms';
 import { tabWalk } from './support/a11y';
 import { answerWithClientShell } from './support/client-shell';
+import { documentRequests } from './support/early-submit';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { holdQueries, holdSubscriptions } from './support/hold-queries';
+import { gotoHydrated } from './support/hydrated';
 import { signUp } from './support/session';
 import { dateFromToday, seedSeasons, seedTenant, type Tenant } from './support/tenant';
 import { newUser } from './support/users';
@@ -220,16 +222,19 @@ test.describe('a hard load of a public page', () => {
 
   test('by client-side navigation still shows the loading state when signed in', async ({
     page,
+    consoleGuard,
   }) => {
     const tenant = await tenantWithSeason();
     await signUp(page, newUser());
     const held = await holdQueries(page, ['leagues:getPublicPage', 'seasons:listPublic']);
-    await page.goto(tenant.path);
+    await gotoHydrated(page, consoleGuard, tenant.path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
+    const requests = documentRequests(page);
     await page.locator(`main a[href="${tenant.path}/leagues/alpha-league"]`).click();
     await expect.poll(() => held.isHolding()).toBe(true);
     await expect(page).toHaveURL(`${baseURL}${tenant.path}/leagues/alpha-league`);
+    expect(requests, 'document requests after the click').toEqual([]);
     await expect(page.getByTestId('league-skeleton')).toBeVisible();
     await expect(page.getByRole('contentinfo')).toBeHidden();
 
