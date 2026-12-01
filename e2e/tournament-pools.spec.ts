@@ -1486,6 +1486,7 @@ test.describe('Tournaments: bracket from pools', () => {
     await expect(page.getByRole('alertdialog', { name: 'Recreate the bracket?' })).toBeVisible();
     await expectNoSidewaysScroll(page);
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('alertdialog', { name: 'Recreate the bracket?' })).toHaveCount(0);
     await page.setViewportSize(projectViewport);
     await expectAccessible(page);
   });

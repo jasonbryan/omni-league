@@ -5,6 +5,7 @@ import { expectBadges, SIGNED_IN_BADGE_HEIGHT } from './support/badges';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { holdMutations } from './support/hold-mutations';
+import { closeNavigationSheet } from './support/navigation-sheet';
 import { screenshot } from './support/screenshot';
 import { seedAccountsInCalls } from './support/seed-accounts';
 import { seedBatch, type SeedBatch } from './support/seed-batch';
@@ -469,7 +470,7 @@ test.describe('Season management: an assigned league organizer', () => {
     }
     const nav = page.getByRole('navigation', { name: `${tenant.name} leagues` }).last();
     await expect(nav.getByRole('link', { name: LEAGUE })).toHaveAttribute('aria-current', 'true');
-    if (page.viewportSize()!.width < 1024) await page.keyboard.press('Escape');
+    if (page.viewportSize()!.width < 1024) await closeNavigationSheet(page);
     await expectAccessible(page);
     await screenshot(page, testInfo, '134-season-organizer');
   });
