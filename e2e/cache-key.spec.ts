@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
+import { cameFromNetlify } from './support/netlify-host';
 import { rawGet } from './support/raw-get';
 import { seedTenantWithCamps } from './support/camp';
 import { seedPublishedTraining } from './support/training';
@@ -71,7 +72,10 @@ test.describe('query strings and the CDN', () => {
         expect(response.status, path).toBe(200);
         expect(response.body, path).toContain('<app-root></app-root>');
         expect(response.body, path).not.toContain('ng-server-context');
-        expect(response.headers['cache-control'], path).toBe('public, max-age=0, must-revalidate');
+        // Netlify removes the spaces after the commas.
+        expect(response.headers['cache-control']?.replace(/\s+/g, ''), path).toBe(
+          'public,max-age=0,must-revalidate',
+        );
         expect(response.headers['referrer-policy'], path).toBe(
           path === '/invites/accept' || path === '/teams/join' ? 'no-referrer' : undefined,
         );
@@ -112,7 +116,20 @@ test.describe('query strings and the CDN', () => {
       }
 
       const redirect = `/${unique}/x`;
+      const normalized = `${unique}//`;
       const first = await rawGet(`${redirect}?token=${a}`);
+      // Netlify merges the repeated slashes before the handler, so both paths get the stored 404 of the collapsed path.
+      if (cameFromNetlify(first)) {
+        for (const path of [redirect, normalized]) {
+          for (const query of [`?token=${a}`, `?token=${a}`, `?token=${b}`, '']) {
+            const response = await rawGet(`${path}${query}`);
+            expect(response.status, `${path}${query}`).toBe(404);
+            expect(response.location, `${path}${query}`).toBeUndefined();
+            expect(response.body, `${path}${query}`).not.toContain(a);
+          }
+        }
+        return;
+      }
       expect(first.status).toBe(301);
       expect(first.headers['cache-control']).toBe('no-store');
       expect(first.location).toBe(`${unique}/x?token=${a}`);
@@ -123,7 +140,6 @@ test.describe('query strings and the CDN', () => {
       }
 
       // The router normalizes `/x//` to `/x/`, and the engine redirects there.
-      const normalized = `${unique}//`;
       for (const query of [`?token=${a}`, `?token=${a}`, `?token=${b}`, '']) {
         const response = await rawGet(`${normalized}${query}`);
         expect(response.status, query).toBe(302);
