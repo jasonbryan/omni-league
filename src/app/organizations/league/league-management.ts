@@ -34,7 +34,6 @@ import { OUTLINE_BUTTON } from '../admin/button-classes';
 import { HlmBadge } from '../../ui/badge';
 import { ROW_TITLE_LINK } from '../admin/link-classes';
 import { publicSeasonPath } from '../public-league/public-league-path';
-import { LeagueBreadcrumb } from './league-breadcrumb';
 import { LeagueContext } from './league-context';
 import { LeagueDetailsForm } from './league-details-form';
 import { LeagueLanding, type LandingTarget } from './league-landing';
@@ -45,6 +44,7 @@ import { PublishSeasonDialog, type PublishSeasonOutcome } from './publish-season
 import { SeasonCreateForm, type CreatedSeason, type SeasonShown } from './season-create-form';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
+import { ProgramBreadcrumb } from '../admin/program-breadcrumb';
 
 interface PublishedSeason {
   seasonId: Id<'seasons'>;
@@ -59,11 +59,11 @@ interface PublishedSeason {
 @Component({
   selector: 'app-league-management',
   imports: [
+    ProgramBreadcrumb,
     AdminAlert,
     HlmBadge,
     HlmCard,
     HlmSkeleton,
-    LeagueBreadcrumb,
     LeagueDetailsForm,
     NgIcon,
     PublishSeasonDialog,
@@ -92,7 +92,14 @@ interface PublishedSeason {
     @if (league(); as league) {
       <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div class="min-w-0">
-          <app-league-breadcrumb [league]="league" />
+          <app-program-breadcrumb
+            programType="league"
+            [role]="league.role"
+            [organizationName]="league.organization.name"
+            [organizationSlug]="league.organization.slug"
+            [name]="league.name"
+            [slug]="league.slug"
+          />
           <h1 class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl">
             {{ league.name }}
           </h1>

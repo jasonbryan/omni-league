@@ -58,9 +58,7 @@ import { publicCampPath } from '../public-camp/public-camp-path';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { ADD_SESSION_FRAGMENT, CampAddSessionLanding } from './camp-add-session-landing';
-import { CampBreadcrumb } from './camp-breadcrumb';
 import { CampContext, type CampSessionRow } from './camp-context';
-import { CampNoAccess } from './camp-no-access';
 import { CampRegistrants } from './camp-registrants';
 import { CampWaitlist } from './camp-waitlist';
 import { campPath } from './camp-path';
@@ -69,6 +67,8 @@ import { PlacesEditor, type PlacesSave } from './places-editor';
 import { PublishCampDialog, type PublishCampOutcome } from './publish-camp-dialog';
 import { injectSectionJump } from './section-jump';
 import { PageTitle } from '../../core/page-title';
+import { ProgramBreadcrumb } from './program-breadcrumb';
+import { ProgramNoAccess } from './program-no-access';
 
 const DELETE_FAILED = 'Check your connection and try again.';
 const RESTORE_FAILED = 'could not be restored. Try again.';
@@ -78,9 +78,9 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
 @Component({
   selector: 'app-camp-management',
   imports: [
+    ProgramBreadcrumb,
+    ProgramNoAccess,
     AdminAlert,
-    CampBreadcrumb,
-    CampNoAccess,
     CampRegistrants,
     CampWaitlist,
     CampSessionForm,
@@ -120,7 +120,8 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
       @case ('ready') {
         @if (camp(); as camp) {
           <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
-            <app-camp-breadcrumb
+            <app-program-breadcrumb
+              programType="camp"
               [role]="camp.role"
               [organizationName]="camp.organization.name"
               [organizationSlug]="camp.organization.slug"
@@ -531,7 +532,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
         </div>
       }
       @case ('forbidden') {
-        <app-camp-no-access />
+        <app-program-no-access programType="camp" />
       }
       @case ('not-found') {
         <app-not-found-view />

@@ -469,15 +469,24 @@ describe('the admin area specs', () => {
   });
 });
 
+describe('the shared program page files', () => {
+  it('runs the league, season, camp, and training page specs for the breadcrumb and the no-access view', () => {
+    for (const name of ['program-breadcrumb', 'program-no-access']) {
+      const specs = specsFor([`src/app/organizations/admin/${name}.ts`]);
+      for (const spec of ['league-management', 'season-management', 'camp-page', 'training-page']) {
+        assert.ok(specs.includes(specFile(spec)), `${name}: ${spec}`);
+      }
+    }
+  });
+});
+
 describe('the admin camp page specs', () => {
   const CAMP_PAGE_FILES = [
     'camp-add-session-landing',
-    'camp-breadcrumb',
     'camp-context',
     'camp-create-form',
     'camp-form',
     'camp-management',
-    'camp-no-access',
     'camp-page',
     'camp-path',
     'camp-registrants',
@@ -505,12 +514,10 @@ describe('the admin camp page specs', () => {
 
 describe('the training page specs', () => {
   const TRAINING_ADMIN_FILES = [
-    'training-breadcrumb',
     'training-context',
     'training-create-form',
     'training-form',
     'training-management',
-    'training-no-access',
     'training-page',
     'training-path',
     'training-registrants',

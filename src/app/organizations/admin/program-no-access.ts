@@ -1,13 +1,21 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideArrowLeft, lucideLock } from '@ng-icons/lucide';
+import type { ProgramType } from '../../../../convex/lib/programs';
+import { PageTitle } from '../../core/page-title';
 import { HlmCard } from '../../ui/card';
 import { PRIMARY_BUTTON } from './button-classes';
-import { PageTitle } from '../../core/page-title';
+
+const NOUNS: Record<ProgramType, string> = {
+  league: 'league',
+  tournament: 'tournament',
+  camp: 'camp',
+  training: 'training program',
+};
 
 @Component({
-  selector: 'app-training-no-access',
+  selector: 'app-program-no-access',
   imports: [HlmCard, NgIcon, RouterLink],
   providers: [provideIcons({ lucideArrowLeft, lucideLock })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,7 +32,7 @@ import { PageTitle } from '../../core/page-title';
         <ng-icon name="lucideLock" class="text-2xl" aria-hidden="true" />
       </span>
       <h1 class="mt-6 text-2xl font-semibold tracking-tight text-balance md:text-3xl">
-        You can’t manage this training program
+        You can’t manage this {{ noun() }}
       </h1>
       <p class="mt-3 text-balance text-muted-foreground">
         Only org admins and the league organizers assigned to it can open it. If you should have
@@ -37,8 +45,11 @@ import { PageTitle } from '../../core/page-title';
     </div>
   `,
 })
-export class TrainingNoAccess {
+export class ProgramNoAccess {
+  readonly programType = input.required<ProgramType>();
+
   protected readonly primaryButton = PRIMARY_BUTTON;
+  protected readonly noun = computed(() => NOUNS[this.programType()]);
 
   constructor() {
     inject(PageTitle).set(['No access']);

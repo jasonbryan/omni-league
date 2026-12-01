@@ -66,14 +66,14 @@ import { PublishTrainingDialog, type PublishTrainingOutcome } from './publish-tr
 import { TRAINING_PUBLISH_MESSAGES } from '../../../../convex/lib/trainingInput';
 import { PlacesEditor, type PlacesRule, type PlacesSave } from './places-editor';
 import { injectSectionJump } from './section-jump';
-import { TrainingBreadcrumb } from './training-breadcrumb';
 import { TrainingContext, type TrainingClassRow } from './training-context';
-import { TrainingNoAccess } from './training-no-access';
 import { trainingPath } from './training-path';
 import { TrainingRegistrants } from './training-registrants';
 import { TrainingWaitlist } from './training-waitlist';
 import { SCHEDULE_FRAGMENT, TrainingScheduleLanding } from './training-schedule-landing';
 import { TrainingScheduleForm } from './training-schedule-form';
+import { ProgramBreadcrumb } from './program-breadcrumb';
+import { ProgramNoAccess } from './program-no-access';
 
 const CANCEL_FAILED = 'Check your connection and try again.';
 const RESTORE_FAILED = 'could not be restored. Try again.';
@@ -86,6 +86,8 @@ type Outcome =
 @Component({
   selector: 'app-training-management',
   imports: [
+    ProgramBreadcrumb,
+    ProgramNoAccess,
     AdminAlert,
     HlmBadge,
     HlmCard,
@@ -97,8 +99,6 @@ type Outcome =
     PublishTrainingDialog,
     RouterLink,
     ServerErrorView,
-    TrainingBreadcrumb,
-    TrainingNoAccess,
     TrainingRegistrants,
     TrainingScheduleForm,
     TrainingWaitlist,
@@ -130,7 +130,8 @@ type Outcome =
       @case ('ready') {
         @if (training(); as training) {
           <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
-            <app-training-breadcrumb
+            <app-program-breadcrumb
+              programType="training"
               [role]="training.role"
               [organizationName]="training.organization.name"
               [organizationSlug]="training.organization.slug"
@@ -640,7 +641,7 @@ type Outcome =
         </div>
       }
       @case ('forbidden') {
-        <app-training-no-access />
+        <app-program-no-access programType="training" />
       }
       @case ('not-found') {
         <app-not-found-view />
