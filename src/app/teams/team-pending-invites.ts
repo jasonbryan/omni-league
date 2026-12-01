@@ -22,6 +22,8 @@ import { api, ConvexOfflineError, injectMutation, injectOnline } from '../core/d
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { formatDay } from '../organizations/admin/format-day';
+import { CAP_NOTE } from '../organizations/admin/note-classes';
+import { injectNowAtDeadlines } from '../core/now-at-deadlines';
 import { OfflineLine } from '../offline/offline-line';
 import { DESTRUCTIVE_BUTTON } from '../ui/button/button-classes';
 import { HlmCard } from '../ui/card';
@@ -148,6 +150,9 @@ const PANEL = 'overflow-hidden';
               </li>
             }
           </ul>
+          @if (capNote(); as note) {
+            <p [class]="capNoteClasses">{{ note }}</p>
+          }
         } @else {
           <div class="flex flex-col items-center px-6 py-10 text-center">
             <span
@@ -191,11 +196,22 @@ export class TeamPendingInvites {
   protected readonly placeholders = [1, 2];
   protected readonly day = formatDay;
 
+  private readonly now = injectNowAtDeadlines(() => this.rows()?.map((row) => row.expiresAt) ?? []);
+
   protected readonly shownRows = computed(() => {
     const rows = this.rows();
     if (rows === undefined) return undefined;
-    const now = Date.now();
+    const now = this.now();
     return rows.map((row) => ({ ...row, expired: row.expiresAt <= now }));
+  });
+
+  protected readonly capNoteClasses = CAP_NOTE;
+  protected readonly capNote = computed(() => {
+    const shown = this.rows()?.length ?? 0;
+    const total = this.total();
+    return total !== undefined && shown > 0 && total > shown
+      ? `Showing the first ${shown} of ${total} pending invites.`
+      : null;
   });
 
   protected readonly notice = signal<Notice | null>(null);
