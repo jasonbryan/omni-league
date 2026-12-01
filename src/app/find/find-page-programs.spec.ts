@@ -156,7 +156,10 @@ describe('Find a program rows', () => {
     const badge = full.querySelector('p:last-of-type [data-slot="badge"]');
     expect(text(badge)).toBe('Full');
     expectBadge(badge, 'outline', 'fit');
-    expect(text(full)).toContain('waitlist open');
+    expect(text(full.querySelector('p:last-of-type'))).toBe(
+      'FullJul 10 – Jul 11, 2027 · waitlist open',
+    );
+    expect(text(full)).not.toContain('closes');
     expect(full.querySelector('a[href$="#registration"]')).toBeNull();
   });
 
