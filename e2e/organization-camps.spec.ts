@@ -16,6 +16,7 @@ import { failFirstAnswer } from './support/fail-first-answer';
 import { failMutation } from './support/fail-mutation';
 import { expect, test } from './support/fixtures';
 import { holdQueries } from './support/hold-queries';
+import { closeNavigationSheet } from './support/navigation-sheet';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
 import { dateFromToday, seedTenant, type TenantSeed } from './support/tenant';
@@ -1404,7 +1405,7 @@ test.describe('who may open a camp’s page', () => {
       'page',
     );
     await expect(nav.getByRole('link', { name: FALL.name })).toHaveCount(0);
-    if (isMobile) await page.keyboard.press('Escape');
+    if (isMobile) await closeNavigationSheet(page);
     await screenshot(page, testInfo, 'camp-organizer');
     await expectAccessible(page);
 
