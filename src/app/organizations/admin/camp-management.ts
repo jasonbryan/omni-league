@@ -47,6 +47,7 @@ import {
 } from '../../core/data/convex';
 import { isPlainClick } from '../../shell/follow-link';
 import { NotFoundView } from '../../not-found/not-found-view';
+import { OfflineLine } from '../../offline/offline-line';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
@@ -86,6 +87,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
     HlmBadge,
     HlmCard,
     HlmSkeleton,
+    OfflineLine,
     NgIcon,
     NotFoundView,
     PlacesEditor,
@@ -299,6 +301,11 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                       title="The sessions could not be loaded."
                       description="Check your connection and try again."
                     />
+                  </div>
+                }
+                @case ('offline') {
+                  <div class="px-4 py-4 md:px-5">
+                    <app-offline-line text="The sessions show when you're connected." />
                   </div>
                 }
                 @case ('ready') {

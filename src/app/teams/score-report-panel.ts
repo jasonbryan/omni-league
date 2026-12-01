@@ -8,6 +8,8 @@ import { scoreKindOf, type Sport } from '../../../convex/lib/sports';
 import { api, injectQuery } from '../core/data/convex';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { pointsLabel } from '../organizations/admin/game-result-text';
+import { OfflineLine } from '../offline/offline-line';
+import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { HlmCard } from '../ui/card';
 import { HlmSkeleton } from '../ui/skeleton';
 import { ScoreReportForm } from './score-report-form';
@@ -38,7 +40,15 @@ const BLANK_GAME: SkeletonGame = { label: 'Game', boxLabels: ['Name', 'Name'], r
 
 @Component({
   selector: 'app-score-report-panel',
-  imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, NgTemplateOutlet, ScoreReportForm],
+  imports: [
+    AdminAlert,
+    HlmCard,
+    HlmSkeleton,
+    NgIcon,
+    NgTemplateOutlet,
+    OfflineLine,
+    ScoreReportForm,
+  ],
   providers: [provideIcons({ lucideClipboardCheck })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -95,6 +105,10 @@ const BLANK_GAME: SkeletonGame = { label: 'Game', boxLabels: ['Name', 'Name'], r
               </div>
             </div>
           }
+        } @else if (offline()) {
+          <div class="px-4 py-4 md:px-5">
+            <app-offline-line text="The games to report show when you're connected." />
+          </div>
         } @else {
           <p role="status" class="sr-only">Loading the game.</p>
           @for (game of skeletonGames(); track $index) {
@@ -206,6 +220,7 @@ export class ScoreReportPanel {
   protected readonly query = injectQuery(api.scoreReports.forTeam, () => ({
     teamId: this.teamId(),
   }));
+  protected readonly offline = injectOfflineWithoutAnswer(() => [this.query]);
   protected readonly boxes = [0, 1];
   private readonly shape = computed(() => {
     const answered = this.query.value();

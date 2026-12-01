@@ -15,6 +15,7 @@ export type CampSessionRow = FunctionReturnType<typeof api.campSessions.listForC
 export type SessionsView =
   | { status: 'loading' }
   | { status: 'error' }
+  | { status: 'offline' }
   | { status: 'ready'; sessions: readonly CampSessionRow[] };
 
 export type CampState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
@@ -64,9 +65,15 @@ export class CampContext {
     return camp ? { campId: camp.campId } : skipToken;
   });
 
+  // Listed only once the camp has answered, so the skipped query never turns the section into a line.
+  private readonly sessionsOffline = injectOfflineWithoutAnswer(() =>
+    this.camp() ? [this.sessionsQuery] : [],
+  );
+
   readonly sessions = computed<SessionsView>(() => {
     if (this.sessionsQuery.error()) return { status: 'error' };
     const sessions = this.sessionsQuery.value();
-    return sessions === undefined ? { status: 'loading' } : { status: 'ready', sessions };
+    if (sessions !== undefined) return { status: 'ready', sessions };
+    return this.sessionsOffline() ? { status: 'offline' } : { status: 'loading' };
   });
 }

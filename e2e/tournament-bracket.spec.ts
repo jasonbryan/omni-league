@@ -4,7 +4,7 @@ import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { holdMutations } from './support/hold-mutations';
-import { holdQueries } from './support/hold-queries';
+import { holdQueries, holdSubscriptions } from './support/hold-queries';
 import { expectLinkHeights, pointerOf } from './support/link-heights';
 import { BRACKET_MESSAGES } from '../convex/lib/bracket';
 import { MAX_TEAM_NAME_LENGTH } from '../convex/lib/teamInput';
@@ -1647,6 +1647,56 @@ test.describe('Tournaments: the Roster card while the Report score panel loads',
       });
     });
   }
+});
+
+test.describe('Tournaments: the team page offline', () => {
+  // The Home sidebar subscribes at load, before the team answers, and the page asks these three only after it does.
+  const HELD = ['scoreReports:forTeam', 'teamInvites:listPending', 'teams:listForSeasonMember'];
+
+  test('a captain whose Report score, pending invites, and teams have not answered sees three lines offline, then the form and both lists when the connection returns', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withReportWorld(page, browser, {}, async (world) => {
+      const { crabs } = world;
+      const held = await holdSubscriptions(crabs, HELD);
+      await crabs.goto(world.teamPath('Sand Crabs'));
+      const pending = crabs.locator('section[aria-labelledby="pending-heading"]');
+      const teams = crabs.locator('section[aria-labelledby="season-teams-heading"]');
+      await expect(crabs.getByRole('heading', { level: 2, name: 'Roster' })).toBeVisible();
+      await expect.poll(() => held.isHolding()).toBe(true);
+      await expect(reportPanel(crabs).getByRole('status')).toHaveText('Loading the game.');
+
+      await crabs.context().setOffline(true);
+      await expect(reportPanel(crabs).getByRole('heading', { name: 'Report score' })).toBeVisible();
+      await expect(reportPanel(crabs).locator('[data-slot="offline-line"]')).toHaveText(
+        "The games to report show when you're connected.",
+      );
+      await expect(pending.getByRole('heading', { name: 'Pending invites' })).toBeVisible();
+      await expect(pending.locator('[data-slot="offline-line"]')).toHaveText(
+        "The pending invites show when you're connected.",
+      );
+      await expect(teams.getByRole('heading', { name: 'Teams in this tournament' })).toBeVisible();
+      await expect(teams.locator('[data-slot="offline-line"]')).toHaveText(
+        "The teams in this tournament show when you're connected.",
+      );
+      await expect(reportPanel(crabs).getByRole('status')).toHaveCount(0);
+      await expect(pending.getByRole('status')).toHaveCount(0);
+      await expect(teams.getByRole('status')).toHaveCount(0);
+      await expect(crabs.getByRole('main').locator('[data-slot="skeleton"]')).toHaveCount(0);
+      await expect(reportPanel(crabs).locator('[data-slot="skeleton-block"]')).toHaveCount(0);
+      await expect(crabs.getByRole('heading', { level: 2, name: 'Roster' })).toBeVisible();
+      await screenshot(crabs, testInfo, 'team-page-sections-offline-lines');
+      await expectAccessible(crabs);
+
+      await crabs.context().setOffline(false);
+      held.release();
+      await expect(reportBox(crabs, 'Sand Crabs')).toBeVisible();
+      await expect(pending.getByText('No pending invites')).toBeVisible();
+      await expect(teams.getByRole('link', { name: /^Sand Crabs/ })).toBeVisible();
+      await expect(crabs.getByRole('main').locator('[data-slot="offline-line"]')).toHaveCount(0);
+    });
+  });
 });
 
 const SIX = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'];

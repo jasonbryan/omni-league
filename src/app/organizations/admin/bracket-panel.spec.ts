@@ -4,6 +4,7 @@ import type { Routes } from '@angular/router';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { TournamentPage } from './tournament-page';
+import { setBrowserOnline } from './testing/offline-view';
 import { COASTAL, Elsewhere, openAdmin, text } from './testing/admin-harness';
 
 const ROUTES: Routes = [
@@ -212,6 +213,78 @@ describe('BracketPanel', () => {
       const retry = [...panel().querySelectorAll('a')].find((a) => text(a) === 'Try again')!;
       expect(retry.getAttribute('href')).toBe(URL);
       expect(createButton()).toBeNull();
+    });
+  });
+
+  describe('offline', () => {
+    const LINE = "The seeds and bracket show when you're connected.";
+    const line = () => text(panel().querySelector('[data-slot="offline-line"]'));
+
+    it('keeps the heading and shows the line in place of the skeleton, with no status, count, action, or empty state', async () => {
+      await open(OPEN);
+      await goOffline();
+      expect(text(panel().querySelector('h2'))).toBe('Seeds and bracket');
+      expect(line()).toBe(LINE);
+      expect(panel().querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+      expect(panel().querySelector('[role="status"]')).toBeNull();
+      expect(panel().textContent).not.toContain('Loading the seeds.');
+      expect(panel().querySelector('[data-slot="seed-count"]')).toBeNull();
+      expect(panel().querySelector('[data-slot="empty"]')).toBeNull();
+      expect(panel().textContent).not.toContain('No confirmed teams yet');
+      expect(createButton()).toBeNull();
+      expect(panel().querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('leaves the rest of the page as it shows online', async () => {
+      await open(OPEN);
+      await goOffline();
+      expect(text(page.querySelector('h1'))).toBe('Winter Doubles Classic');
+      expect(page.querySelector('#waitlist')).not.toBeNull();
+      expect(page.querySelector('#edit-details')).not.toBeNull();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+    });
+
+    it('takes no focus when it appears', async () => {
+      await open(OPEN);
+      const edit = page.querySelector<HTMLElement>('#edit-details input')!;
+      edit.focus();
+      await goOffline();
+      expect(document.activeElement).toBe(edit);
+    });
+
+    it('shows the skeleton while online is still true', async () => {
+      await open(OPEN);
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(text(panel().querySelector('[role="status"]'))).toBe('Loading the seeds.');
+    });
+
+    it('shows the seeds when the connection returns and the answer arrives, without moving focus', async () => {
+      await open(OPEN);
+      await goOffline();
+      const edit = page.querySelector<HTMLElement>('#edit-details input')!;
+      edit.focus();
+      setBrowserOnline(true);
+      o.subscription(SETUP)!.emit(setupOf(THREE));
+      await o.flush();
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(names()).toEqual(THREE);
+      expect(document.activeElement).toBe(edit);
+    });
+
+    it('keeps the seeds of an answer that arrived online', async () => {
+      await open(OPEN, setupOf(THREE));
+      await goOffline();
+      expect(names()).toEqual(THREE);
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+    });
+
+    it('shows the error alert, not the line, when the query failed', async () => {
+      await open(OPEN);
+      o.subscription(SETUP)!.fail(new Error('Server Error: secret'));
+      await o.flush();
+      await goOffline();
+      expect(panel().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(text(alerts()[0])).toContain('The seeds could not be loaded.');
     });
   });
 

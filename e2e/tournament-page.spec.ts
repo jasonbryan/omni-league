@@ -885,6 +885,48 @@ test.describe('Tournament: the management page offline', () => {
     await expect(page).toHaveTitle(/^Gulf Coast Beach Open \| /);
   });
 
+  // The page turns ready once the waitlist answers, and only then does AdminSidebar subscribe its four counts on the held socket.
+  const HELD_SEEDS_QUERIES = [
+    'tournamentGames:getSetup',
+    'leagues:publishedCount',
+    'leagues:draftCount',
+    'locations:listForAdmin',
+    'memberships:staffCount',
+  ];
+  const SEEDS_LINE = "The seeds and bracket show when you're connected.";
+
+  test('an org admin whose seeds have not answered sees the line in the Seeds and bracket panel offline, then the seeds when the connection returns', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const { path } = await openAs(page, 'orgAdmin');
+    const held = await holdSubscriptions(page, HELD_SEEDS_QUERIES);
+    await page.goto(path);
+    const main = page.getByRole('main');
+    const bracket = main.locator('#bracket');
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Gulf Coast Beach Open');
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await expect(bracket.getByRole('status')).toHaveText('Loading the seeds.');
+
+    await context.setOffline(true);
+    await expect(bracket.getByRole('heading', { name: 'Seeds and bracket' })).toBeVisible();
+    await expect(bracket.locator('[data-slot="offline-line"]')).toHaveText(SEEDS_LINE);
+    await expect(bracket.getByRole('status')).toHaveCount(0);
+    await expect(bracket.locator('[data-slot="skeleton"]')).toHaveCount(0);
+    await expect(bracket.getByText('No confirmed teams yet')).toHaveCount(0);
+    await expect(bracket.locator('#create-bracket')).toHaveCount(0);
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Gulf Coast Beach Open');
+    await expect(main.getByRole('heading', { name: 'Edit details' })).toBeVisible();
+    await expect(main.getByRole('heading', { name: NOT_SAVED_HEADING })).toHaveCount(0);
+    await expectAccessible(page);
+    await screenshot(page, testInfo, 'tournament-seeds-offline-line');
+
+    await context.setOffline(false);
+    held.release();
+    await expect(bracket.getByText('No confirmed teams yet')).toBeVisible();
+    await expect(main.locator('[data-slot="offline-line"]')).toHaveCount(0);
+  });
+
   test('an org admin sees the loading view while online, the not-saved view with the Home sidebar once offline, then the tournament when the socket returns', async ({
     page,
     consoleGuard,
