@@ -36,7 +36,7 @@ import { formatDay } from '../admin/format-day';
 import { ROW_TITLE_LINK } from '../admin/link-classes';
 import { CAP_NOTE } from '../admin/note-classes';
 import { WaitlistPanel } from '../admin/waitlist-panel';
-import { CRUMB_LINK, LEAGUE_CRUMB_LINK, NAME_CRUMB } from '../league/league-breadcrumb';
+import { CRUMB_LINK, LEAGUE_CRUMB_LINK, NAME_CRUMB } from '../admin/program-breadcrumb';
 import { leaguePath } from '../league/league-path';
 import { seasonDates } from '../league/season-dates';
 import { PlaceFreeAgentDialog, type PlaceFreeAgentOutcome } from './place-free-agent-dialog';

@@ -463,7 +463,7 @@ describe('LeaguePage', () => {
 
     it('draws the message in a bare helm card', async () => {
       await forbidden();
-      expectBareCards(page.querySelector('app-league-no-access')!, [MESSAGE_CARD_LAYOUT]);
+      expectBareCards(page.querySelector('app-program-no-access')!, [MESSAGE_CARD_LAYOUT]);
     });
 
     it('sets the page title', async () => {
@@ -683,7 +683,7 @@ describe('LeaguePage', () => {
       await openPending(url('details'));
       o.subscription(GET_ORGANIZER_CONTEXT)!.fail(forbiddenError());
       await o.flush();
-      expect(page.querySelector('app-league-no-access')).not.toBeNull();
+      expect(page.querySelector('app-program-no-access')).not.toBeNull();
       expect(document.activeElement).toBe(document.body);
     });
   });

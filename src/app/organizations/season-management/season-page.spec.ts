@@ -270,7 +270,7 @@ describe('SeasonPage', () => {
       setBrowserOnline(false);
       await o.flush();
       expect(page.querySelector('app-not-saved-view')).toBeNull();
-      expect(page.querySelector('app-league-no-access')).not.toBeNull();
+      expect(page.querySelector('app-program-no-access')).not.toBeNull();
     });
   });
 

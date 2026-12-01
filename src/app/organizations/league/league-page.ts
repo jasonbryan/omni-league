@@ -8,17 +8,17 @@ import { LeagueContext } from './league-context';
 import { LeagueLanding } from './league-landing';
 import { LeagueLoading } from './league-loading';
 import { LeagueManagement } from './league-management';
-import { LeagueNoAccess } from './league-no-access';
 import { leaguePath } from './league-path';
 import { LeagueSidebar } from './league-sidebar';
+import { ProgramNoAccess } from '../admin/program-no-access';
 
 @Component({
   selector: 'app-league-page',
   imports: [
+    ProgramNoAccess,
     AdminSidebar,
     LeagueLoading,
     LeagueManagement,
-    LeagueNoAccess,
     LeagueSidebar,
     NotFoundView,
     NotSavedView,
@@ -61,7 +61,7 @@ import { LeagueSidebar } from './league-sidebar';
           }
         }
         @case ('forbidden') {
-          <app-league-no-access />
+          <app-program-no-access programType="league" />
         }
         @case ('not-found') {
           <app-not-found-view />
