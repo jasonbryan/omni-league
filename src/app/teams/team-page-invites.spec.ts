@@ -4,6 +4,7 @@ import { INVITE_MESSAGES } from '../../../convex/lib/inviteInput';
 import { TEAM_INVITE_MESSAGES } from '../../../convex/lib/teamInviteInput';
 import { ConvexOfflineError } from '../core/data/convex';
 import { openAdmin, text } from '../organizations/admin/testing/admin-harness';
+import { CAP_NOTE } from '../organizations/admin/note-classes';
 import { expectBareCard } from '../ui/testing/card';
 import { allRadiusClasses } from '../ui/testing/radius-classes';
 import { expectSkeletonBoxes } from '../ui/testing/skeleton-boxes';
@@ -76,18 +77,28 @@ const PENDING = {
 describe('TeamPage: invites', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
+  let timeoutsFaked: boolean;
 
   beforeEach(() => {
+    timeoutsFaked = false;
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
   });
   afterEach(() => {
-    vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   async function open(team: object = SHARKS, pending: object | null = PENDING, url = URL) {
     o = await openAdmin(ROUTES, url);
+    if (timeoutsFaked) {
+      // The harness flush waits on a real setTimeout, which a faked one never fires.
+      o.flush = async () => {
+        await o.harness.fixture.whenStable();
+        await vi.advanceTimersByTimeAsync(0);
+        await o.harness.fixture.whenStable();
+      };
+    }
     o.acceptToken();
     await o.flush();
     o.subscription(GET)!.emit(team);
@@ -512,6 +523,129 @@ describe('TeamPage: invites', () => {
     });
   });
 
+  describe('the pending list while the page stays open', () => {
+    const HOUR = 60 * 60 * 1000;
+    const ahead = (expiresAt: number) => ({
+      rows: [
+        { inviteId: 'ti_devon', email: 'devon.park@example.com', expiresAt },
+        { inviteId: 'ti_kai', email: 'kai.nakamura@example.com', expiresAt: NOW + 13 * DAY },
+      ],
+      total: 2,
+    });
+    const firstRow = () => text(pendingRows()[0]);
+    const secondRow = () => text(pendingRows()[1]);
+
+    describe('with the timers faked', () => {
+      beforeEach(() => {
+        timeoutsFaked = true;
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+        vi.setSystemTime(NOW);
+      });
+
+      async function hoursPass(hours: number) {
+        await vi.advanceTimersByTimeAsync(hours * HOUR);
+        await o.flush();
+      }
+
+      it('an invite that expires turns to "Expired <date>" with the clock-alert icon, the hint, and no reload', async () => {
+        await open(SHARKS, ahead(NOW + HOUR));
+        expect(firstRow()).toContain('Expires Oct 11, 2026');
+        await hoursPass(1);
+        expect(firstRow()).toContain('Expired Oct 11, 2026');
+        expect(firstRow()).not.toContain('Expires');
+        expect(firstRow()).toContain('Revoke it to invite this address again.');
+        const mark = pendingRows()[0].querySelector('ng-icon[name="lucideClockAlert"]')!;
+        expect(mark.parentElement!.classList.contains('text-destructive')).toBe(true);
+        expect(pendingRows()[0].querySelector('ng-icon[name="lucideClock"]')).toBeNull();
+        expect(o.convex.calls).toEqual([]);
+      });
+
+      it('leaves the other rows unchanged', async () => {
+        await open(SHARKS, ahead(NOW + HOUR));
+        const before = secondRow();
+        await hoursPass(1);
+        expect(secondRow()).toBe(before);
+        expect(secondRow()).toContain('Expires Oct 24, 2026');
+      });
+
+      it('keeps focus where it was and shows no status or alert', async () => {
+        await open(SHARKS, ahead(NOW + HOUR));
+        email().focus();
+        await hoursPass(1);
+        expect(firstRow()).toContain('Expired');
+        expect(document.activeElement).toBe(email());
+        expect(
+          pendingSection()!.querySelector('[data-slot="alert"], [role="status"], [role="alert"]'),
+        ).toBeNull();
+      });
+    });
+
+    describe('a hidden tab', () => {
+      it('reads Expired once the tab becomes visible after the expiry', async () => {
+        await open(SHARKS, ahead(NOW + HOUR));
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        vi.setSystemTime(NOW + 2 * HOUR);
+        document.dispatchEvent(new Event('visibilitychange'));
+        await o.flush();
+        expect(firstRow()).toContain('Expires Oct 11, 2026');
+        visibility.mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await o.flush();
+        expect(firstRow()).toContain('Expired Oct 11, 2026');
+        expect(secondRow()).toContain('Expires');
+      });
+    });
+  });
+
+  describe('the cap note', () => {
+    const invites = (count: number) =>
+      Array.from({ length: count }, (_, n) => ({
+        inviteId: `ti_${n}`,
+        email: `invitee-${String(n + 1).padStart(3, '0')}@example.test`,
+        expiresAt: NOW + 13 * DAY,
+      }));
+    const note = () => pendingSection()!.querySelector<HTMLElement>('p.border-t');
+    const count = () => text(pendingSection()!.querySelector('h2 + p'));
+
+    it('says the list is cut short when the total is past the rows, and the header count stays the total', async () => {
+      await open(SHARKS, { rows: invites(200), total: 201 });
+      expect(pendingRows()).toHaveLength(200);
+      expect(text(note())).toBe('Showing the first 200 of 201 pending invites.');
+      expect(note()!.tagName).toBe('P');
+      expect(sorted(note()!.className)).toEqual(sorted(CAP_NOTE));
+      expect(count()).toBe('201');
+    });
+
+    it('ends the card, after the list', async () => {
+      await open(SHARKS, { rows: invites(200), total: 201 });
+      const card = pendingSection()!;
+      expect(card.lastElementChild).toBe(note());
+      expect(note()!.previousElementSibling).toBe(card.querySelector('#pending-list'));
+    });
+
+    it.each([
+      ['2 of 2', 2, 2],
+      ['200 of 200', 200, 200],
+      ['an empty list', 0, 0],
+    ])('shows no note for %s', async (_title, shown, total) => {
+      await open(SHARKS, { rows: invites(shown), total });
+      expect(note()).toBeNull();
+      expect(pendingSection()!.textContent).not.toContain('Showing the first');
+    });
+
+    it('drops the note when a revoke brings the total to the rows shown', async () => {
+      await open(SHARKS, { rows: invites(200), total: 201 });
+      expect(note()).not.toBeNull();
+      pendingRows()[0].querySelector<HTMLButtonElement>('button')!.click();
+      await o.flush();
+      o.convex.calls[0].resolve(null);
+      o.subscription(LIST_PENDING)!.emit({ rows: invites(200), total: 200 });
+      await o.flush();
+      expect(note()).toBeNull();
+      expect(pendingRows()).toHaveLength(200);
+    });
+  });
+
   describe('Revoke', () => {
     const revokeButton = (n: number) =>
       pendingRows()[n].querySelector<HTMLButtonElement>('button')!;
@@ -545,6 +679,85 @@ describe('TeamPage: invites', () => {
         'The invite could not be revoked. Check your connection and try again.',
       );
       expect(pendingRows()).toHaveLength(2);
+    });
+
+    describe('offline', () => {
+      const OFFLINE_TEXT =
+        "You're offline. Nothing was sent. The invite is unchanged. Try again when you're connected.";
+      const list = () => pendingSection()!.querySelector('#pending-list')!;
+
+      async function goOffline() {
+        vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+        window.dispatchEvent(new Event('offline'));
+        TestBed.tick();
+        await o.harness.fixture.whenStable();
+      }
+
+      async function comeOnline() {
+        vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+        window.dispatchEvent(new Event('online'));
+        TestBed.tick();
+        await o.harness.fixture.whenStable();
+      }
+
+      it('marks each Revoke aria-disabled and dimmed', async () => {
+        await open();
+        await goOffline();
+        for (const n of [0, 1]) {
+          expect(revokeButton(n).getAttribute('aria-disabled')).toBe('true');
+          expect(revokeButton(n).classList.contains('opacity-50')).toBe(true);
+          expect(revokeButton(n).hasAttribute('disabled')).toBe(false);
+        }
+      });
+
+      it('a press sends nothing, shows the offline alert above the list with focus, and keeps every row', async () => {
+        await open();
+        await goOffline();
+        revokeButton(1).click();
+        await o.flush();
+        expect(o.convex.calls).toEqual([]);
+        expect(statusBox()?.getAttribute('role')).toBe('alert');
+        expect(text(statusBox())).toBe(OFFLINE_TEXT);
+        expect(document.activeElement).toBe(statusBox());
+        expect(
+          statusBox()!.compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(pendingRows()).toHaveLength(2);
+      });
+
+      it('a ConvexOfflineError at call time shows the same alert with focus, and the row stays', async () => {
+        await open();
+        revokeButton(0).click();
+        await o.flush();
+        o.convex.calls[0].reject(new ConvexOfflineError());
+        await o.flush();
+        expect(statusBox()?.getAttribute('role')).toBe('alert');
+        expect(text(statusBox())).toBe(OFFLINE_TEXT);
+        expect(document.activeElement).toBe(statusBox());
+        expect(pendingRows()).toHaveLength(2);
+      });
+
+      it('clears the alert when Revoke is pressed again online, and the revoke runs with its success status', async () => {
+        await open();
+        await goOffline();
+        revokeButton(1).click();
+        await o.flush();
+        expect(statusBox()?.getAttribute('role')).toBe('alert');
+        await comeOnline();
+        expect(revokeButton(1).getAttribute('aria-disabled')).toBeNull();
+        revokeButton(1).click();
+        await o.flush();
+        expect(calls()).toEqual([[REVOKE, { inviteId: 'ti_kai' }]]);
+        expect(statusBox()).toBeNull();
+        o.convex.calls[0].resolve(null);
+        o.subscription(LIST_PENDING)!.emit({ rows: [PENDING.rows[0]], total: 1 });
+        await o.flush();
+        expect(statusBox()?.getAttribute('role')).toBe('status');
+        expect(text(statusBox())).toBe(
+          'Invite to kai.nakamura@example.com revoked. Its link no longer works. You can invite this address again.',
+        );
+        expect(document.activeElement).toBe(statusBox());
+      });
     });
   });
 });
