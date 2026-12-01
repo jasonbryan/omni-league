@@ -275,7 +275,9 @@ test.describe('team invites: while the page is open', () => {
     await expect(devon).toContainText('Expired');
     await expect(devon).toContainText('Revoke it to invite this address again.');
     await expect(kai).toContainText('Expires');
-    await expect(page.getByRole('status')).toHaveCount(0);
+    const panel = page.locator('section[aria-labelledby="pending-heading"]');
+    await expect(panel.getByRole('status')).toHaveCount(0);
+    await expect(panel.getByRole('alert')).toHaveCount(0);
     await expectAccessible(page);
     await screenshot(page, testInfo, '509-invite-expired-while-open');
   });
