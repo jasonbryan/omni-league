@@ -34,28 +34,33 @@ export function nextCampSession(
   return sessions.find((session) => session.endDate >= today) ?? sessions.at(-1);
 }
 
-/** The row shows the earliest session open for registration with room, so a full or closed next session does not hide the Register link of a later one; with none open it shows the next. */
+/** The row shows the earliest session open for registration with room, then the earliest open one, then the next, so a full, in-progress, or closed next session does not hide the Register link of a later open one. */
 export function shownCampSession(
   sessions: readonly CampSession[],
   nowMs: number,
 ): CampSession | undefined {
   return (
     sessions.find((session) => registrationIsOpen(session, nowMs) && session.placesLeft > 0) ??
+    sessions.find((session) => registrationIsOpen(session, nowMs)) ??
     nextCampSession(sessions, nowMs)
   );
 }
 
-/** The status of the camp's session, as a season's: its places only add Full once registration is open. */
+/** The status of the camp's session, as a season's: its places only add Full once registration is open, and a full session keeps its Register link for the waitlist. */
 export function campStatus(next: CampSession, nowMs: number): CampStatusLine {
   const phase = seasonPhase(next, nowMs);
-  const full = phase === 'registrationOpen' && next.placesLeft === 0;
-  const registrationOpen = phase === 'registrationOpen' && !full;
+  const registrationOpen = phase === 'registrationOpen';
+  const full = registrationOpen && next.placesLeft === 0;
   const dates = seasonDates(next.startDate, next.endDate);
   return {
     badge: full ? FULL_BADGE_TEXT : BADGE_TEXT[phase],
-    badgeVariant: registrationOpen ? 'secondary' : full ? 'outline' : 'muted',
+    badgeVariant: full ? 'outline' : registrationOpen ? 'secondary' : 'muted',
     registrationOpen,
-    text: registrationOpen ? `${dates} · closes ${closesText(next.registrationDeadline)}` : dates,
+    text: !registrationOpen
+      ? dates
+      : full
+        ? `${dates} · waitlist open`
+        : `${dates} · closes ${closesText(next.registrationDeadline)}`,
   };
 }
 

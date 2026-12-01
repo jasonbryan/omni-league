@@ -615,7 +615,7 @@ describe('camps.listPublic', () => {
     expect(campSlugs(await listPublic(s))).toEqual(['ends-today', 'upcoming']);
   });
 
-  test('keeps a camp whose next session is full in the list with all its unended sessions, so the page can show a later open one, and gives the full one no open card', async () => {
+  test('keeps a camp whose next session is full in the list with all its unended sessions, so the page can show a later open one, and gives the full one an open card', async () => {
     const s = await setup();
     await insertDated(s, [
       {
@@ -642,7 +642,7 @@ describe('camps.listPublic', () => {
       (await s.t.query(api.camps.listOpenForOrganization, { organizationSlug: 'org-a' })).map(
         (card) => card.sessionName,
       ),
-    ).toEqual(['Week 2']);
+    ).toEqual(['Week 1', 'Week 2']);
   });
 
   test('lists the camp whose last session ends soonest first', async () => {
@@ -792,7 +792,7 @@ describe('camps.listOpenForOrganization', () => {
     }
   });
 
-  test('leaves out a draft, a session whose deadline has passed, one that has started, and one with no place left, and keeps one whose deadline is today', async () => {
+  test('leaves out a draft, a session whose deadline has passed, and one that has started, and keeps a full one and one whose deadline is today', async () => {
     const s = await setup();
     await insertDated(s, [
       { slug: 'draft', status: 'draft' },
@@ -813,7 +813,9 @@ describe('camps.listOpenForOrganization', () => {
       );
       await ctx.db.patch('campSessions', full!._id, { registeredCount: 5 });
     });
-    expect(await cards(s)).toEqual(['mixed/Deadline today', 'mixed/Open']);
+    expect(await cards(s)).toEqual(['mixed/Deadline today', 'mixed/Full', 'mixed/Open']);
+    const full = (await listOpen(s)).find((card) => card.sessionName === 'Full');
+    expect(full?.placesLeft).toBe(0);
   });
 
   test('lists the soonest deadline first, and only the organization’s own camps, narrowed to a sport', async () => {

@@ -580,6 +580,25 @@ describe('Find a program camps', () => {
     );
   });
 
+  it('shows a camp whose only open session is full as Full with waitlist open, and no Register link', async () => {
+    const harness = await open('/programs?q=junior');
+    const [week1] = JUNIOR_CAMP_ROW.sessions;
+    subscription(SEARCH).emit({
+      ...CAMP_SEARCH,
+      rows: [{ ...JUNIOR_CAMP_ROW, sessions: [{ ...week1, placesLeft: 0 }] }],
+    });
+    await settle(harness);
+    const camp = rows(harness)[0];
+    const status = camp.querySelector('p:last-of-type [data-slot="badge"]');
+    expect(text(status)).toBe('Full');
+    expectBadge(status, 'outline', 'fit');
+    expect(text(camp.querySelector('p:last-of-type'))).toBe(
+      'FullJul 5 – Jul 9, 2027 · waitlist open',
+    );
+    expect(text(camp)).not.toContain('closes');
+    expect(camp.querySelector('a[href$="#sessions"]')).toBeNull();
+  });
+
   it('moves to the next session as the page’s clock passes, with no new answer', async () => {
     const harness = await open('/programs?q=junior');
     subscription(SEARCH).emit(CAMP_SEARCH);

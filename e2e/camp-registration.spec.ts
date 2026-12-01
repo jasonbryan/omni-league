@@ -6,6 +6,7 @@ import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { holdQueries } from './support/hold-queries';
+import { gotoHydrated } from './support/hydrated';
 import {
   CAMP_ROWS,
   expectNoLineClippedOrSpilled,
@@ -1319,5 +1320,68 @@ test.describe('a child whose name has no break in it', () => {
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     await expectAccessible(page);
     await screenshot(page, testInfo, 'camp-waitlist-register-long-name-duplicate');
+  });
+});
+
+test.describe('a camp whose only session is full, on the organization page', () => {
+  const DEFENSE = {
+    name: 'Beach Defense Camp',
+    slug: 'beach-defense-camp',
+    locations: [PLACE],
+    minimumAge: 18,
+    maximumAge: 99,
+  };
+
+  async function seedFullCamp() {
+    const tenant = await seedTenant({
+      name: 'E2E Full Camp',
+      locations: [{ name: PLACE, address: '3500 Sandcourt Ln, Corpus Christi, TX 78402' }],
+    });
+    const camp = await seedPublishedCamp(tenant, {
+      ...DEFENSE,
+      sessions: [{ ...week('Week 1', 40, 37, 1), registeredCount: 1 }],
+    });
+    return { tenant, camp };
+  }
+
+  test('the row and the card read Full and waitlist open with a Register link that reaches Join the waitlist signed out, and the page hydrates once', async ({
+    page,
+    consoleGuard,
+  }, testInfo) => {
+    const { tenant, camp } = await seedFullCamp();
+    await gotoHydrated(page, consoleGuard, tenant.path);
+    expect(consoleGuard.hydrationCount(page)).toBe(1);
+
+    const campRow = page
+      .locator('#camps li')
+      .filter({ has: page.getByRole('heading', { name: DEFENSE.name }) });
+    await expect(campRow).toContainText('Full');
+    await expect(campRow).toContainText('waitlist open');
+    await expect(campRow).not.toContainText('Registration open');
+    const rowRegister = campRow.getByRole('link', { name: `Register for ${DEFENSE.name}` });
+    await expect(rowRegister).toHaveAttribute('href', `${camp}#sessions`);
+
+    const card = page.locator('#registration-open > ul > li');
+    await expect(card).toHaveCount(1);
+    await expect(card.locator('[data-slot="badge"]')).toHaveText(['Beach volleyball', 'Full']);
+    await expect(card).toContainText('Ages 18 to 99, no places left');
+    await expect(card).toContainText('Waitlist open · closes');
+    const cardRegister = card.getByRole('link', { name: `Register for ${DEFENSE.name}, Week 1` });
+    await expect(cardRegister).toHaveAttribute('href', `${camp}#sessions`);
+
+    const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    if (touch) {
+      expect((await rowRegister.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    await expectAccessible(page);
+    await screenshot(page, testInfo, '936-organization-full');
+    expect(consoleGuard.hydrationCount(page)).toBe(1);
+
+    await rowRegister.click();
+    await expect(page).toHaveURL(`${baseURL}${camp}#sessions`);
+    await expect(row(page, 'Week 1')).toContainText('Full');
+    await expect(
+      row(page, 'Week 1').getByRole('link', { name: 'Join the waitlist for Week 1' }),
+    ).toBeVisible();
   });
 });

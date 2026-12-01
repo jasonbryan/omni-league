@@ -839,6 +839,17 @@ export const DEMO_CAMPS: readonly DemoCamp[] = [
   },
   {
     organizationSlug: 'gulf-coast-sport-social',
+    name: 'Beach Defense Camp',
+    slug: 'beach-defense-camp',
+    sport: 'beachVolleyball',
+    locations: ['North Beach Sand Courts'],
+    minimumAge: 18,
+    maximumAge: 99,
+    sessions: [{ name: 'Week 1', startDaysFromRun: 40, ...WEEK_OF_MORNINGS, places: 1 }],
+    published: true,
+  },
+  {
+    organizationSlug: 'gulf-coast-sport-social',
     name: 'Fall Break Camp',
     slug: 'fall-break-camp',
     sport: 'beachVolleyball',
@@ -1715,7 +1726,8 @@ const DEMO_MINOR = {
 
 /**
  * Each account holds a place in one session, so the camp page reads "You're registered" for player@ and "Maya R. is registered" for
- * guardian@. Inserted once: any registration of the account in the session means it was.
+ * guardian@. maya.chen@ takes the only place of Beach Defense Camp, so its organization page row reads Full. Inserted once: any
+ * registration of the account in the session means it was.
  */
 const DEMO_CAMP_REGISTRATIONS = {
   player: {
@@ -1732,9 +1744,16 @@ const DEMO_CAMP_REGISTRATIONS = {
     email: `guardian@${DEMO_ACCOUNT_DOMAIN}`,
     participant: { kind: 'minor', minorName: 'Maya R.' },
   },
+  mayaChen: {
+    organizationSlug: 'gulf-coast-sport-social',
+    campSlug: 'beach-defense-camp',
+    sessionName: 'Week 1',
+    email: `maya.chen@${DEMO_ACCOUNT_DOMAIN}`,
+    participant: SELF_PARTICIPANT,
+  },
 } as const;
 
-const CAMP_REGISTRATION_ACCOUNTS = ['player', 'guardian'] as const;
+const CAMP_REGISTRATION_ACCOUNTS = ['player', 'guardian', 'mayaChen'] as const;
 
 /**
  * Week 4 of the Junior Beach Volleyball Camp has one place, held by guardian@'s child "Sam R.", so the session reads Full and
@@ -1748,7 +1767,11 @@ const DEMO_CAMP_WAITLIST = {
   waiting: { kind: 'minor', minorName: 'Maya R.' },
 } as const;
 
-const demoCampRegistrationValidator = v.union(v.literal('player'), v.literal('guardian'));
+const demoCampRegistrationValidator = v.union(
+  v.literal('player'),
+  v.literal('guardian'),
+  v.literal('mayaChen'),
+);
 
 /** player@ holds a place in every class of the Tuesday Serving Clinic series. Inserted once: any registration of the account in the series means it was. */
 const DEMO_TRAINING_REGISTRATION = {

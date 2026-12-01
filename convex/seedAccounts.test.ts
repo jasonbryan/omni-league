@@ -298,8 +298,8 @@ const DATA = {
   leagues: 46,
   seasons: 8,
   tournaments: 7,
-  camps: 3,
-  campSessions: 5,
+  camps: 4,
+  campSessions: 6,
   trainings: 2,
   trainingClasses: 12,
 };
@@ -318,7 +318,7 @@ describe('seed:demo accounts: a new deployment', () => {
         teams: 40,
         teamInvites: 4,
         freeAgents: 6,
-        campRegistrations: 2,
+        campRegistrations: 3,
         campWaitlistEntries: 1,
         trainingRegistrations: 2,
         trainingWaitlistEntries: 2,
@@ -454,6 +454,7 @@ describe('seed:demo accounts: a new deployment', () => {
           .sort(),
       ).toEqual([
         ['Adult Beach Skills Camp', 'published', 18, 99],
+        ['Beach Defense Camp', 'published', 18, 99],
         ['Fall Break Camp', 'draft', 10, 16],
         ['Junior Beach Volleyball Camp', 'published', 9, 14],
       ]);
@@ -1001,17 +1002,17 @@ describe('seed:demo accounts: camp registration', () => {
   const JUNIOR_CAMP = { orgSlug: GULF_COAST, campSlug: 'junior-beach-volleyball-camp' };
 
   test(
-    'player@ holds one place in Week 1 of the Adult Beach Skills Camp and guardian@ holds Maya R. in Week 1 of the Junior Beach Volleyball Camp, each listed for that account only, and a rerun adds none',
+    'player@ holds one place in Week 1 of the Adult Beach Skills Camp, guardian@ holds Maya R. in Week 1 of the Junior Beach Volleyball Camp, and maya.chen@ holds the one place of the Beach Defense Camp, each listed for that account only, and a rerun adds none',
     async () => {
       const t = setup();
-      expect((await run(t)).campRegistrations).toBe(2);
+      expect((await run(t)).campRegistrations).toBe(3);
       const { rows, sessions, users } = await t.run(async (ctx) => ({
         rows: await ctx.db.query('campRegistrations').collect(),
         sessions: await ctx.db.query('campSessions').collect(),
         users: await ctx.db.query('users').collect(),
       }));
-      // Sam R., who holds the one place of Week 4, is the third.
-      expect(rows).toHaveLength(3);
+      // Sam R., who holds the one place of Week 4, is the fourth.
+      expect(rows).toHaveLength(4);
 
       const week = sessions.find((session) => session.places === 12)!;
       expect(week).toMatchObject({ name: 'Week 1', registeredCount: 1 });
@@ -1056,8 +1057,22 @@ describe('seed:demo accounts: camp registration', () => {
         [],
       );
 
+      const defense = sessions.find(
+        (session) => session.places === 1 && session.name === 'Week 1',
+      )!;
+      expect(defense).toMatchObject({ registeredCount: 1, waitlistCount: 0 });
+      expect(rows.find((row) => row.sessionId === defense._id)).toMatchObject({
+        participant: { kind: 'self' },
+        participantKey: 'self',
+        userId: users.find((user) => user.name === 'Maya Chen')!._id,
+      });
+      const full = (
+        await t.query(api.camps.listOpenForOrganization, { organizationSlug: GULF_COAST })
+      ).find((card) => card.slug === 'beach-defense-camp');
+      expect(full?.placesLeft).toBe(0);
+
       expect((await run(t)).campRegistrations).toBe(0);
-      expect(await t.run((ctx) => ctx.db.query('campRegistrations').collect())).toHaveLength(3);
+      expect(await t.run((ctx) => ctx.db.query('campRegistrations').collect())).toHaveLength(4);
     },
     TIMEOUT,
   );
