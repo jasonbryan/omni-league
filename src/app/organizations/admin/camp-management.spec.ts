@@ -508,6 +508,106 @@ describe('CampManagement', () => {
     });
   });
 
+  describe('the sessions offline', () => {
+    const LINE = "The sessions show when you're connected.";
+    afterEach(() => vi.restoreAllMocks());
+
+    const line = () => sessionsCard().querySelector<HTMLElement>('[data-slot="offline-line"]');
+    const goOffline = async () => {
+      setBrowserOnline(false);
+      await o.flush();
+    };
+    const reconnect = async () => {
+      setBrowserOnline(true);
+      await o.flush();
+    };
+
+    it('keeps the heading and shows the line in place of the skeleton and the loading status, with the rest of the page as it is online', async () => {
+      await open(CAMP);
+      await goOffline();
+      expect(text(line())).toBe(LINE);
+      expect(line()!.closest('div')!.className).toBe('px-4 py-4 md:px-5');
+      expect(text(sessionsCard().querySelector('h2'))).toBe('Sessions');
+      expect(sessionsCard().querySelector('[role="status"]:not([data-slot])')).toBeNull();
+      expect(sessionsCard().querySelector('[data-slot="skeleton"]')).toBeNull();
+      expect(sessionsCard().querySelector('#sessions-list')).toBeNull();
+      expect(text(main().querySelector('h1'))).toBe('Junior Beach Volleyball Camp');
+      expect(page.querySelector('#details')).not.toBeNull();
+      expect(page.querySelector('#add-session form')).not.toBeNull();
+      const publish = [...main().querySelectorAll('button')].find((b) =>
+        text(b)?.startsWith('Publish'),
+      );
+      expect(publish?.getAttribute('aria-disabled')).toBeNull();
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+    });
+
+    it('shows the skeleton and the loading status, and no line, while online', async () => {
+      await open(CAMP);
+      expect(line()).toBeNull();
+      expect(text(sessionsCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
+        'Loading the sessions.',
+      );
+      expect(sessionsCard().querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    });
+
+    it('shows the line to an assigned organizer too', async () => {
+      await open(AS_ORGANIZER);
+      await goOffline();
+      expect(text(line())).toBe(LINE);
+      expect(page.querySelector('#add-session form')).not.toBeNull();
+    });
+
+    it('takes no focus when it appears, and leaves focus where it was', async () => {
+      await open(CAMP);
+      const name = page.querySelector<HTMLInputElement>('#add-session #name')!;
+      name.focus();
+      await goOffline();
+      expect(line()).not.toBeNull();
+      expect(document.activeElement).toBe(name);
+    });
+
+    it('keeps the rows of sessions that answered online', async () => {
+      await open(CAMP, SESSIONS);
+      await goOffline();
+      expect(line()).toBeNull();
+      expect(items()).toHaveLength(SESSIONS.length);
+    });
+
+    it('shows the error alert, not the line, when the query failed', async () => {
+      await open(CAMP);
+      o.subscription(LIST_SESSIONS)!.fail(new Error('Server Error: secret'));
+      await o.flush();
+      await goOffline();
+      expect(line()).toBeNull();
+      expect(text(sessionsCard().querySelector('[data-slot="alert-title"]'))).toBe(
+        'The sessions could not be loaded.',
+      );
+    });
+
+    it('shows the rows without a reload when the connection returns and the sessions answer, and the line goes', async () => {
+      await open(CAMP);
+      await goOffline();
+      await reconnect();
+      expect(line()).toBeNull();
+      expect(text(sessionsCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
+        'Loading the sessions.',
+      );
+      o.subscription(LIST_SESSIONS)!.emit(SESSIONS);
+      await o.flush();
+      expect(items()).toHaveLength(SESSIONS.length);
+    });
+
+    it('shows the empty state when the sessions answer with none after the connection returns', async () => {
+      await open(CAMP);
+      await goOffline();
+      await reconnect();
+      o.subscription(LIST_SESSIONS)!.emit([]);
+      await o.flush();
+      expect(line()).toBeNull();
+      expect(text(sessionsCard())).toContain('No sessions yet');
+    });
+  });
+
   describe('offline', () => {
     afterEach(() => vi.restoreAllMocks());
 

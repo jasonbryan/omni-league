@@ -4,6 +4,7 @@ import { seedCamp, seedCampSession, seedPublishedCamp, type CampSessionSeed } fr
 import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
+import { holdSubscriptions } from './support/hold-queries';
 import { gotoHydrated, hydrated } from './support/hydrated';
 import { walkOfflineManagementPage } from './support/offline-management-page';
 import { RAW_HTTP } from './support/raw-http';
@@ -336,5 +337,57 @@ test.describe('Camps: the management page offline', () => {
         key: 'camp-admin',
       },
     );
+  });
+});
+
+// AdminSidebar subscribes its four counts when the camp answers, at the same time as the sessions.
+const HELD_SESSION_QUERIES = [
+  'campSessions:listForCamp',
+  'leagues:publishedCount',
+  'leagues:draftCount',
+  'locations:listForAdmin',
+  'memberships:staffCount',
+];
+const SESSIONS_LINE = "The sessions show when you're connected.";
+
+test.describe('Camps: the sessions offline', () => {
+  test('an org admin whose sessions have not answered sees the line in place of the skeleton, with the rest of the page, then the sessions when the connection returns', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const { managePath } = await adminOfDraftCamp(page, [week('Week 1', 14)]);
+    const held = await holdSubscriptions(page, HELD_SESSION_QUERIES);
+    await page.goto(managePath);
+    const sessions = page.locator('#sessions');
+    await expect(main(page).getByRole('heading', { level: 1, name: JUNIOR.name })).toBeVisible();
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await expect(sessions.getByText('Loading the sessions.')).toBeAttached();
+    await expect(sessions.locator('[data-slot="offline-line"]')).toHaveCount(0);
+
+    await context.setOffline(true);
+    await expect(sessions.locator('[data-slot="offline-line"]')).toHaveText(SESSIONS_LINE);
+    await expect(sessions.getByRole('heading', { level: 2, name: 'Sessions' })).toBeVisible();
+    await expect(sessions.getByText('Loading the sessions.')).toHaveCount(0);
+    await expect(sessions.locator('[data-slot="skeleton"]')).toHaveCount(0);
+    await expect(sessions.locator(':focus')).toHaveCount(0);
+    await expect(main(page).getByRole('heading', { level: 1, name: JUNIOR.name })).toBeVisible();
+    await expect(page.locator('#details')).toBeVisible();
+    await expect(publishButton(page)).toBeVisible();
+    await expect(
+      page.locator('#add-session').getByRole('heading', { name: 'Add a session' }),
+    ).toBeVisible();
+    await expect(page.locator('#add-session form')).toBeVisible();
+    await expect(
+      main(page).getByRole('heading', { name: "This page isn't saved on this device" }),
+    ).toHaveCount(0);
+    expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
+    expect((await checkReflow(page)).passed, 'no horizontal scroll at 320px').toBe(true);
+    await screenshot(page, testInfo, 'camp-sessions-offline-line');
+
+    await context.setOffline(false);
+    held.release();
+    await expect(sessions.locator('#sessions-list > li')).toHaveCount(1);
+    await expect(sessions.locator('#sessions-list > li')).toContainText('Week 1');
+    await expect(sessions.locator('[data-slot="offline-line"]')).toHaveCount(0);
   });
 });

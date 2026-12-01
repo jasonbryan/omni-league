@@ -104,6 +104,15 @@ describe('CampAddSessionLanding', () => {
       expectLanded();
     });
 
+    it('lands on the form while the sessions show the offline line, without waiting for them', async () => {
+      await open(`${CAMP_URL}#add-session`);
+      setBrowserOnline(false);
+      o.subscription(GET_CAMP)!.emit(CAMP);
+      await o.flush();
+      expect(main().querySelector('#sessions [data-slot="offline-line"]')).not.toBeNull();
+      expectLanded();
+    });
+
     it('lands for an assigned league organizer too', async () => {
       await open(`${CAMP_URL}#add-session`);
       await answer(AS_ORGANIZER);
