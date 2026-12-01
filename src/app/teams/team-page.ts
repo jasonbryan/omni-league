@@ -416,6 +416,7 @@ export interface TeamPageNavigationState {
                         [rows]="pending.value()?.rows"
                         [total]="pending.value()?.total"
                         [failed]="pending.error() !== undefined"
+                        [offline]="pendingOffline()"
                       />
                     }
                   </div>
@@ -465,6 +466,7 @@ export interface TeamPageNavigationState {
                       [rows]="seasonTeams.value()?.rows"
                       [total]="seasonTeams.value()?.total"
                       [failed]="seasonTeams.error() !== undefined"
+                      [offline]="seasonTeamsOffline()"
                       [currentTeamId]="teamId()"
                       [scope]="team.tournament ? 'tournament' : 'season'"
                     />
@@ -545,6 +547,14 @@ export class TeamPage {
     const id = this.teamIdOf();
     return id ? { teamId: id } : skipToken;
   });
+
+  // Listed only while each query is asked, so a skipped one never turns its section into a line.
+  protected readonly pendingOffline = injectOfflineWithoutAnswer(() =>
+    this.teamIdOf() && this.team()?.viewerCanManage ? [this.pending] : [],
+  );
+  protected readonly seasonTeamsOffline = injectOfflineWithoutAnswer(() =>
+    this.teamIdOf() ? [this.seasonTeams] : [],
+  );
 
   protected readonly viewerNote = computed(() => {
     const team = this.team();
