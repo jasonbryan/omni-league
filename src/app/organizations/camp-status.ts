@@ -34,7 +34,7 @@ export function nextCampSession(
   return sessions.find((session) => session.endDate >= today) ?? sessions.at(-1);
 }
 
-/** The row shows the earliest session open for registration with room, then the earliest open one, then the next, so a full, in-progress, or closed next session does not hide the Register link of a later open one. */
+/** A full, in-progress, or closed next session must not hide the Register link of a later open one, and a session with room comes before a waitlist. */
 export function shownCampSession(
   sessions: readonly CampSession[],
   nowMs: number,
@@ -46,7 +46,7 @@ export function shownCampSession(
   );
 }
 
-/** The status of the camp's session, as a season's: its places only add Full once registration is open, and a full session keeps its Register link for the waitlist. */
+/** Follows the season status, and a full session keeps its Register link because the camp page offers the waitlist there. */
 export function campStatus(next: CampSession, nowMs: number): CampStatusLine {
   const phase = seasonPhase(next, nowMs);
   const registrationOpen = phase === 'registrationOpen';
