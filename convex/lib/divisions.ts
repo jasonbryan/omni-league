@@ -185,8 +185,8 @@ const WORD_BEFORE = "(?<![\\p{L}\\p{N}'])";
 const WORD_AFTER = "(?![\\p{L}\\p{N}'])";
 
 const GENDER_WORDS: readonly (readonly [Gender, RegExp])[] = [
-  ['womens', new RegExp(`${WORD_BEFORE}(?:women's|womens|women|ladies)${WORD_AFTER}`, 'iu')],
-  ['mens', new RegExp(`${WORD_BEFORE}(?:men's|mens|men)${WORD_AFTER}`, 'iu')],
+  ['womens', new RegExp(`${WORD_BEFORE}(?:women's|womens'?|women|ladies'?)${WORD_AFTER}`, 'iu')],
+  ['mens', new RegExp(`${WORD_BEFORE}(?:men's|mens'?|men)${WORD_AFTER}`, 'iu')],
   ['coed', new RegExp(`${WORD_BEFORE}(?:co-ed|coed)${WORD_AFTER}`, 'iu')],
 ];
 

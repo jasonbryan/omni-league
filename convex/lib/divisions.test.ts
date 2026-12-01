@@ -260,6 +260,18 @@ describe('deriveDivisionFromName', () => {
     ["Women's 4s", 'beachVolleyball', { gender: 'womens', playersPerSide: 4 }],
     ["Men's 4s", 'beachVolleyball', { gender: 'mens', playersPerSide: 4 }],
     ['MEN 4S', 'beachVolleyball', { gender: 'mens', playersPerSide: 4 }],
+    ["Ladies' Night 2s", 'beachVolleyball', { gender: 'womens', playersPerSide: 2 }],
+    ["Ladies' Night 2s", 'soccer', { gender: 'womens' }],
+    ['Ladies’ Night 2s', 'beachVolleyball', { gender: 'womens', playersPerSide: 2 }],
+    ["LADIES' 4S", 'beachVolleyball', { gender: 'womens', playersPerSide: 4 }],
+    ["ladies'", 'soccer', { gender: 'womens' }],
+    ['Ladies Night', 'soccer', { gender: 'womens' }],
+    ['LADIES', 'soccer', { gender: 'womens' }],
+    ["Ladies' Rec 7v7", 'soccer', { gender: 'womens', playersPerSide: 7, level: 'rec' }],
+    ["Womens' 4s", 'beachVolleyball', { gender: 'womens', playersPerSide: 4 }],
+    ["Mens' 4s", 'beachVolleyball', { gender: 'mens', playersPerSide: 4 }],
+    ["Policemens' 4s", 'beachVolleyball', { playersPerSide: 4 }],
+    ["'Ladies' Night", 'soccer', {}],
   ];
 
   test.each(rows)('%j (%s)', (name, sport, expected) => {
@@ -327,6 +339,12 @@ describe('deriveDivisionFromName', () => {
     expect(deriveDivisionFromName('Superladies 4s', 'beachVolleyball')).toStrictEqual({
       playersPerSide: 4,
     });
+    expect(deriveDivisionFromName('Ladiesman 4s', 'beachVolleyball')).toStrictEqual({
+      playersPerSide: 4,
+    });
+    expect(deriveDivisionFromName("Superladies' 4s", 'beachVolleyball')).toStrictEqual({
+      playersPerSide: 4,
+    });
   });
 
   test('takes the first level in the name', () => {
@@ -361,6 +379,8 @@ describe('deriveDivisionFromName', () => {
 
   test('takes the earliest gender and the first format in range', () => {
     expect(deriveDivisionFromName("Women's and Men's 4s", 'beachVolleyball').gender).toBe('womens');
+    expect(deriveDivisionFromName("Men and Ladies' 4s", 'beachVolleyball').gender).toBe('mens');
+    expect(deriveDivisionFromName("Ladies' and Men's 4s", 'beachVolleyball').gender).toBe('womens');
     expect(deriveDivisionFromName('Coed 12s 7s', 'soccer').playersPerSide).toBe(7);
   });
 
