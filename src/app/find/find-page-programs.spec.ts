@@ -139,7 +139,7 @@ describe('Find a program rows', () => {
     });
   });
 
-  it('shows Registration closed after the deadline, and Full for a tournament at its maximum teams', async () => {
+  it('shows Registration closed after the deadline, and Full with waitlist open for a full tournament', async () => {
     const harness = await open('/programs?q=beach');
     subscription(SEARCH).emit({
       ...MIXED,
@@ -156,6 +156,11 @@ describe('Find a program rows', () => {
     const badge = full.querySelector('p:last-of-type [data-slot="badge"]');
     expect(text(badge)).toBe('Full');
     expectBadge(badge, 'outline', 'fit');
+    expect(text(full.querySelector('p:last-of-type'))).toBe(
+      'FullJul 10 – Jul 11, 2027 · waitlist open',
+    );
+    expect(text(full)).not.toContain('closes');
+    expect(full.querySelector('a[href$="#registration"]')).toBeNull();
   });
 
   it('keeps a league row as before: its division, season status, and league page link', async () => {

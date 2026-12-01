@@ -225,6 +225,26 @@ describe('search.programs', () => {
     expect(tournament?.type === 'tournament' && tournament.isFull).toBe(true);
   });
 
+  test('a tournament row with room is full while a team waits, and not once none waits', async () => {
+    const { t } = await setup();
+    const setWaitlistCount = (waitlistCount: number) =>
+      t.run(async (ctx) => {
+        const tournament = (await ctx.db.query('tournaments').collect())[0];
+        await ctx.db.patch('tournaments', tournament._id, {
+          teamCount: tournament.maximumTeams - 1,
+          waitlistCount,
+        });
+      });
+    const isFull = async () =>
+      (await search(t, 'beach')).rows.flatMap((row) =>
+        row.type === 'tournament' ? [row.isFull] : [],
+      );
+    await setWaitlistCount(1);
+    expect(await isFull()).toEqual([true]);
+    await setWaitlistCount(0);
+    expect(await isFull()).toEqual([false]);
+  });
+
   test('a sport filter reads only that sport', async () => {
     const { t, gulf } = await setup();
     await publishedTournament(t, gulf, {

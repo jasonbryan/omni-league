@@ -50,7 +50,7 @@ async function seed(): Promise<Seeded> {
     ...common,
     name: 'Tiny Open',
     slug: FULL,
-    registrationDeadline: dateFromToday(20),
+    registrationDeadline: dateFromToday(25),
     maximumTeams: 2,
   });
   const closed = await seedTournament(tenant, {
@@ -225,33 +225,55 @@ test.describe('register a team for a tournament', () => {
     await expect(teamName(page)).toHaveCount(0);
   });
 
-  test('full: the organization page shows Full on the row and the open card, with no Register link, and Registration open for a tournament with room', async ({
+  test('full: the organization page shows Full and waitlist open on the row and the open card, each with a Register link, and the link reaches the waitlist', async ({
     page,
   }, testInfo) => {
-    const { tenant } = await seed();
+    const { tenant, paths } = await seed();
     await seedTeam(tenant, FULL, 'One', await seedUser(newUser('One')));
     await seedTeam(tenant, FULL, 'Two', await seedUser(newUser('Two')));
     await page.goto(tenant.path);
     const row = (name: string) =>
       page.locator('#tournaments li').filter({ has: page.getByRole('heading', { name }) });
     await expect(row('Tiny Open')).toContainText('Full');
+    await expect(row('Tiny Open')).toContainText('waitlist open');
     await expect(row('Tiny Open')).not.toContainText('Registration open');
-    await expect(row('Tiny Open').getByRole('link', { name: /^Register/ })).toHaveCount(0);
+    const rowRegister = row('Tiny Open').getByRole('link', { name: 'Register for Tiny Open' });
+    await expect(rowRegister).toHaveAttribute('href', `${paths.full}#registration`);
     await expect(row('Gulf Coast Beach Open')).toContainText('Registration open');
     await expect(
       row('Gulf Coast Beach Open').getByRole('link', {
         name: 'Register for Gulf Coast Beach Open',
       }),
     ).toBeVisible();
-    const card = (name: string) =>
-      page.locator('#registration-open li').filter({ has: page.getByRole('heading', { name }) });
-    await expect(card('Tiny Open')).toContainText('Full');
-    await expect(card('Tiny Open').getByRole('link', { name: /^Register/ })).toHaveCount(0);
+    const cards = page.locator('#registration-open > ul > li');
+    const openCard = (name: string) => cards.filter({ has: page.getByRole('heading', { name }) });
+    await expect(cards.getByRole('heading', { level: 3 })).toHaveText([
+      'Gulf Coast Beach Open',
+      'Tiny Open',
+    ]);
+    await expect(openCard('Tiny Open').locator('[data-slot="badge"]')).toHaveText([/\S/, 'Full']);
+    await expect(openCard('Tiny Open')).toContainText('Waitlist open · closes');
     await expect(
-      card('Gulf Coast Beach Open').getByRole('link', { name: /^Register/ }),
+      openCard('Tiny Open').getByRole('link', { name: 'Register for Tiny Open' }),
     ).toBeVisible();
+    await expect(openCard('Gulf Coast Beach Open')).toContainText('Closes');
+    await expect(openCard('Gulf Coast Beach Open')).not.toContainText('Full');
+    await expect(
+      openCard('Gulf Coast Beach Open').getByRole('link', {
+        name: 'Register for Gulf Coast Beach Open',
+      }),
+    ).toBeVisible();
+    const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    if (touch) {
+      expect((await rowRegister.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
     await expectAccessible(page);
-    await screenshot(page, testInfo, '340-organization-full');
+    await screenshot(page, testInfo, '724-organization-full');
+
+    await rowRegister.click();
+    await expect(page).toHaveURL(`${baseURL}${paths.full}#registration`);
+    await expect(card(page).locator('p').first()).toHaveText('Full');
+    await expect(card(page).getByRole('link', { name: 'Join the waitlist' })).toBeVisible();
   });
 
   test('already on a team: says so with a link to it and no form, also after the deadline', async ({
