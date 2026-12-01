@@ -58,7 +58,7 @@ export type TournamentState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 
 /**
  * The query waits until Convex has accepted the token, so its first answer is the caller's own. The waitlist is asked only once the
  * tournament has answered, so a refused caller or an unknown web address never reaches it, and the page stays on its skeleton until both answer.
- * The seeds and bracket (or, for Pools, then bracket, the pools) are asked at the same time, but the page does not wait for them: their panel shows its own skeleton, or its offline line while offline.
+ * The seeds and bracket (or, for Pools, then bracket, the pools) are asked at the same time, but the page does not wait for them.
  */
 @Injectable()
 export class TournamentContext {
@@ -113,7 +113,7 @@ export class TournamentContext {
     this.playsPools() ? this.params() : skipToken,
   );
 
-  // Each panel lists only its own query while it is asked, so the skipped ones never read as offline.
+  // A skipped query never answers, so each one is listed only while it is asked.
   private readonly bracketOffline = injectOfflineWithoutAnswer(() =>
     this.playsBracket() ? [this.bracketQuery] : [],
   );
