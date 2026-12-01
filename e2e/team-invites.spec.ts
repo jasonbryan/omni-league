@@ -5,7 +5,7 @@ import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { signUp } from './support/session';
 import { screenshot } from './support/screenshot';
-import { seedBatch, type SeedBatch } from './support/seed-batch';
+import { seedBatch, type BatchTeam, type SeedBatch } from './support/seed-batch';
 import { expectOnScreen } from './support/sticky-footer';
 import { dateFromToday, newTenant, type Tenant } from './support/tenant';
 import { newUser, seedUser, type TestUser } from './support/users';
@@ -25,6 +25,7 @@ const SEASON_DATES = {
 
 async function seedTeam(
   captain: TestUser,
+  invites?: BatchTeam['invites'],
   ...extra: SeedBatch[]
 ): Promise<{ tenant: Tenant; teamId: string; teamIds: string[] }> {
   const { tenant, args } = newTenant({
@@ -49,6 +50,7 @@ async function seedTeam(
           seasonSlug: SEASON,
           name: 'Sand Sharks',
           captainEmail: captain.email,
+          invites,
         },
       ],
     },
@@ -250,6 +252,72 @@ test.describe('team invites', () => {
   });
 });
 
+test.describe('team invites: while the page is open', () => {
+  const MINUTE = 60 * 1000;
+
+  test('an invite that expires while the page is open turns to Expired with no reload', async ({
+    page,
+  }, testInfo) => {
+    const captain = newUser('Captain');
+    await signUp(page, captain);
+    const { teamId } = await seedTeam(captain, [
+      { email: 'devon@example.com', expiresAt: Date.now() + 10 * MINUTE },
+      { email: 'kai@example.com', expiresAt: Date.now() + 14 * DAY },
+    ]);
+    await page.clock.install();
+    await openTeam(page, teamId);
+    const devon = pendingList(page).locator('li', { hasText: 'devon@example.com' });
+    const kai = pendingList(page).locator('li', { hasText: 'kai@example.com' });
+    await expect(devon).toContainText('Expires');
+    await expect(devon).not.toContainText('Expired');
+
+    await page.clock.fastForward(11 * MINUTE);
+    await expect(devon).toContainText('Expired');
+    await expect(devon).toContainText('Revoke it to invite this address again.');
+    await expect(kai).toContainText('Expires');
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await expectAccessible(page);
+    await screenshot(page, testInfo, '509-invite-expired-while-open');
+  });
+});
+
+test.describe('team invites: past 200', () => {
+  const COUNT = 201;
+  const address = (n: number) => `capped-${String(n).padStart(3, '0')}@example.test`;
+  const note = (page: Page) =>
+    page.getByText('Showing the first 200 of 201 pending invites.', { exact: true });
+
+  test('201 pending invites list 200 and say so; revoking one drops the note', async ({
+    page,
+  }, testInfo) => {
+    test.slow(); // a 201-invite seed and an axe Tab walk over about 210 tab stops
+    const captain = newUser('Captain');
+    await signUp(page, captain);
+    const expiresAt = Date.now() + 14 * DAY;
+    const { teamId } = await seedTeam(
+      captain,
+      Array.from({ length: COUNT }, (_, index) => ({ email: address(index + 1), expiresAt })),
+    );
+    await openTeam(page, teamId);
+    await expect(pendingList(page).locator(':scope > li')).toHaveCount(200);
+    await expect(pendingList(page).locator('li h3').first()).toHaveText(address(1));
+    await expect(note(page)).toBeVisible();
+    await expect(page.getByTestId('pending-count')).toHaveText('201 pending invites');
+    await expect(page.locator('#pending-heading + p')).toHaveText('201');
+    await expectAccessible(page);
+    await screenshot(page, testInfo, '509-pending-invites-capped');
+    await page.setViewportSize({ width: 320, height: 900 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    await revokeButton(page, address(1)).click();
+    await expect(page.getByText(`Invite to ${address(1)} revoked.`)).toBeVisible();
+    await expect(pendingList(page).locator(':scope > li')).toHaveCount(200);
+    await expect(note(page)).toHaveCount(0);
+  });
+});
+
 test.describe('team invites: refusals', () => {
   test.use({ expectedConvexErrors: ['teamInvites:create'] });
 
@@ -300,7 +368,7 @@ test.describe('team invites: a full team', () => {
     accounts: TestUser[],
   ): Promise<string> {
     const other = newUser('Player');
-    const { teamIds } = await seedTeam(captain, {
+    const { teamIds } = await seedTeam(captain, undefined, {
       accounts: [...accounts, other],
       seasons: [
         {
