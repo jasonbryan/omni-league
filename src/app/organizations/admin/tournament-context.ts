@@ -30,26 +30,35 @@ export type ResultGameView = Pick<
   Partial<Pick<BracketGameView, 'locked' | 'lockedBy' | 'reports'>>;
 
 export type BracketView =
-  { status: 'loading' } | { status: 'error' } | { status: 'ready'; setup: BracketSetup };
+  | { status: 'loading' }
+  | { status: 'offline' }
+  | { status: 'error' }
+  | { status: 'ready'; setup: BracketSetup };
 
 export type PoolsSetup = NonNullable<FunctionReturnType<typeof api.tournamentGames.getPools>>;
 
 export type PoolsView =
-  { status: 'loading' } | { status: 'error' } | { status: 'ready'; setup: PoolsSetup };
+  | { status: 'loading' }
+  | { status: 'offline' }
+  | { status: 'error' }
+  | { status: 'ready'; setup: PoolsSetup };
 
 export type PoolBracketSetup = NonNullable<
   FunctionReturnType<typeof api.tournamentGames.getPoolBracket>
 >;
 
 export type PoolBracketView =
-  { status: 'loading' } | { status: 'error' } | { status: 'ready'; setup: PoolBracketSetup };
+  | { status: 'loading' }
+  | { status: 'offline' }
+  | { status: 'error' }
+  | { status: 'ready'; setup: PoolBracketSetup };
 
 export type TournamentState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
 
 /**
  * The query waits until Convex has accepted the token, so its first answer is the caller's own. The waitlist is asked only once the
  * tournament has answered, so a refused caller or an unknown web address never reaches it, and the page stays on its skeleton until both answer.
- * The seeds and bracket (or, for Pools, then bracket, the pools) are asked at the same time, but the page does not wait for them: their panel shows its own skeleton.
+ * The seeds and bracket (or, for Pools, then bracket, the pools) are asked at the same time, but the page does not wait for them: their panel shows its own skeleton, or its offline line while offline.
  */
 @Injectable()
 export class TournamentContext {
@@ -88,8 +97,12 @@ export class TournamentContext {
     () => this.frameState() === 'ready' && this.result.value()?.structure === 'pools',
   );
 
+  private readonly playsBracket = computed(
+    () => this.frameState() === 'ready' && !this.playsPools(),
+  );
+
   private readonly bracketQuery = injectQuery(api.tournamentGames.getSetup, () =>
-    this.frameState() === 'ready' && !this.playsPools() ? this.params() : skipToken,
+    this.playsBracket() ? this.params() : skipToken,
   );
 
   private readonly poolsQuery = injectQuery(api.tournamentGames.getPools, () =>
@@ -98,6 +111,17 @@ export class TournamentContext {
 
   private readonly poolBracketQuery = injectQuery(api.tournamentGames.getPoolBracket, () =>
     this.playsPools() ? this.params() : skipToken,
+  );
+
+  // Each panel lists only its own query while it is asked, so the skipped ones never read as offline.
+  private readonly bracketOffline = injectOfflineWithoutAnswer(() =>
+    this.playsBracket() ? [this.bracketQuery] : [],
+  );
+  private readonly poolsOffline = injectOfflineWithoutAnswer(() =>
+    this.playsPools() ? [this.poolsQuery] : [],
+  );
+  private readonly poolBracketOffline = injectOfflineWithoutAnswer(() =>
+    this.playsPools() ? [this.poolBracketQuery] : [],
   );
 
   readonly state = computed<TournamentState>(() => {
@@ -126,20 +150,23 @@ export class TournamentContext {
     if (this.state() !== 'ready') return { status: 'loading' };
     const setup = this.bracketQuery.value();
     if (this.bracketQuery.error() || setup === null) return { status: 'error' };
-    return setup === undefined ? { status: 'loading' } : { status: 'ready', setup };
+    if (setup === undefined) return { status: this.bracketOffline() ? 'offline' : 'loading' };
+    return { status: 'ready', setup };
   });
 
   readonly pools = computed<PoolsView>(() => {
     if (this.state() !== 'ready') return { status: 'loading' };
     const setup = this.poolsQuery.value();
     if (this.poolsQuery.error() || setup === null) return { status: 'error' };
-    return setup === undefined ? { status: 'loading' } : { status: 'ready', setup };
+    if (setup === undefined) return { status: this.poolsOffline() ? 'offline' : 'loading' };
+    return { status: 'ready', setup };
   });
 
   readonly poolBracket = computed<PoolBracketView>(() => {
     if (this.state() !== 'ready') return { status: 'loading' };
     const setup = this.poolBracketQuery.value();
     if (this.poolBracketQuery.error() || setup === null) return { status: 'error' };
-    return setup === undefined ? { status: 'loading' } : { status: 'ready', setup };
+    if (setup === undefined) return { status: this.poolBracketOffline() ? 'offline' : 'loading' };
+    return { status: 'ready', setup };
   });
 }

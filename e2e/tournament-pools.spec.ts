@@ -4,7 +4,7 @@ import { chipLabel, chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
-import { holdQueries } from './support/hold-queries';
+import { holdQueries, holdSubscriptions } from './support/hold-queries';
 import {
   seedPoolBracket,
   seedPoolPlay,
@@ -386,6 +386,56 @@ test.describe('Tournaments: pools', () => {
     await expect(createButton(page)).not.toHaveAttribute('aria-disabled', /.*/, {
       timeout: 20_000,
     });
+  });
+
+  // The page turns ready once the waitlist answers, and only then does AdminSidebar subscribe its four counts on the held socket.
+  const HELD_PANEL_QUERIES = [
+    'tournamentGames:getPools',
+    'tournamentGames:getPoolBracket',
+    'leagues:publishedCount',
+    'leagues:draftCount',
+    'locations:listForAdmin',
+    'memberships:staffCount',
+  ];
+
+  test('offline, the Pools and Bracket panels that have not answered show their lines and the page keeps its content, then both panels fill in when the connection returns', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const { managePath } = await adminOf(page, { teams: full(TWELVE) });
+    const held = await holdSubscriptions(page, HELD_PANEL_QUERIES);
+    await page.goto(managePath);
+    const main = page.getByRole('main');
+    const bracket = page.locator('#pool-bracket');
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Fall Pool Play Open');
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await expect(panel(page).getByRole('status')).toHaveText('Loading the pools.');
+    await expect(bracket.getByRole('status')).toHaveText('Loading the bracket.');
+
+    await context.setOffline(true);
+    await expect(panel(page).getByRole('heading', { name: 'Pools' })).toBeVisible();
+    await expect(panel(page).locator('[data-slot="offline-line"]')).toHaveText(
+      "The pools show when you're connected.",
+    );
+    await expect(bracket.getByRole('heading', { name: 'Bracket' })).toBeVisible();
+    await expect(bracket.locator('[data-slot="offline-line"]')).toHaveText(
+      "The bracket shows when you're connected.",
+    );
+    await expect(panel(page).getByRole('status')).toHaveCount(0);
+    await expect(bracket.getByRole('status')).toHaveCount(0);
+    await expect(main.locator('[data-slot="skeleton"]')).toHaveCount(0);
+    await expect(panel(page).getByText('No confirmed teams yet')).toHaveCount(0);
+    await expect(splitButton(page)).toHaveCount(0);
+    await expect(page.locator('#bracket')).toHaveCount(0);
+    await expect(main.getByRole('heading', { name: 'Edit details' })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, testInfo, 'pools-and-bracket-offline-lines');
+
+    await context.setOffline(false);
+    held.release();
+    await expect(splitButton(page)).toBeVisible();
+    await expect(bracket.locator('[data-slot="create-reason"]')).toBeVisible();
+    await expect(main.locator('[data-slot="offline-line"]')).toHaveCount(0);
   });
 
   test('the split, the games, and the confirmation do not scroll sideways at 320px', async ({

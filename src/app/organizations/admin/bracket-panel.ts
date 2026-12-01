@@ -24,6 +24,7 @@ import { registrationIsOpen } from '../../../../convex/lib/registration';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { injectNow } from '../../core/now';
+import { OfflineLine } from '../../offline/offline-line';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
@@ -80,6 +81,7 @@ interface SeedRow {
     HlmSkeleton,
     HlmSpinner,
     NgIcon,
+    OfflineLine,
   ],
   providers: [
     provideIcons({
@@ -132,6 +134,11 @@ interface SeedRow {
             }
           </div>
           <p role="status" class="sr-only">Loading the seeds.</p>
+        }
+        @case ('offline') {
+          <div class="px-4 py-4 md:px-5">
+            <app-offline-line text="The seeds and bracket show when you're connected." />
+          </div>
         }
         @case ('error') {
           <div class="px-4 py-4 md:px-5">
