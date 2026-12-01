@@ -23,11 +23,11 @@ import {
   api,
   ConvexOfflineError,
   injectMutation,
-  injectOfflineCause,
   injectOnline,
   injectQuery,
-  offlineLead,
 } from '../../core/data/convex';
+import { OfflineLine } from '../../offline/offline-line';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
@@ -108,6 +108,7 @@ function refusalMessage(error: unknown): string | null {
     HlmSpinner,
     HlmTableImports,
     NgIcon,
+    OfflineLine,
   ],
   providers: [provideIcons({ lucideCircleArrowUp })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -257,10 +258,8 @@ function refusalMessage(error: unknown): string | null {
               {{ noOneWaiting }}
             </p>
           }
-        } @else if (!online()) {
-          <p role="status" data-slot="waitlist-offline" class="py-2 text-muted-foreground">
-            {{ offlineText() }}
-          </p>
+        } @else if (offline()) {
+          <app-offline-line class="py-2" text="The waitlist shows when you're connected." />
         } @else {
           <p role="status" class="sr-only">Loading the waitlist.</p>
           @if (waitingCount() === 0) {
@@ -318,7 +317,6 @@ export class TrainingWaitlist {
 
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly cause = injectOfflineCause();
   private readonly list = injectQuery(api.trainingWaitlist.listForTraining, () => ({
     trainingId: this.trainingId(),
   }));
@@ -337,9 +335,7 @@ export class TrainingWaitlist {
   protected readonly skeletonRows = computed(() =>
     Array.from({ length: this.waitlistCount() }, (_, index) => index),
   );
-  protected readonly offlineText = computed(
-    () => `${offlineLead(this.cause())} The waitlist will load when you’re connected.`,
-  );
+  protected readonly offline = injectOfflineWithoutAnswer(() => [this.list]);
 
   protected readonly promoting = signal<EntryId | null>(null);
   protected readonly result = signal<Result | null>(null);

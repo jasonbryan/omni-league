@@ -4,6 +4,7 @@ import { CAMP_WAITLIST_MESSAGES } from '../../../../convex/lib/campWaitlist';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { NO_ONE_WAITING } from './camp-waitlist';
 import { openAdmin, text } from './testing/admin-harness';
+import { setBrowserOnline } from './testing/offline-view';
 import {
   CAMP,
   CAMP_ROUTES,
@@ -136,16 +137,88 @@ describe('CampManagement waitlist', () => {
       expect(page.textContent).not.toContain('secret');
       expect(alert.querySelector<HTMLAnchorElement>('a')?.getAttribute('href')).toBe(CAMP_URL);
     });
+  });
 
-    it('offline with no list yet: says so instead of loading for ever', async () => {
-      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
-      window.dispatchEvent(new Event('offline'));
-      TestBed.tick();
-      await o.harness.fixture.whenStable();
-      expect(text(panel()!.querySelector('[role="status"]'))).toBe(
-        "You're offline. The waitlist will load when you’re connected.",
+  describe('offline', () => {
+    const LINE = "The waitlist shows when you're connected.";
+    afterEach(() => vi.restoreAllMocks());
+
+    const line = () => panel()!.querySelector<HTMLElement>('[data-slot="offline-line"]');
+    const goOffline = async () => {
+      setBrowserOnline(false);
+      await o.flush();
+    };
+
+    beforeEach(() => open([FULL, WEEK2]));
+
+    it('keeps the Waitlist heading and shows the line, with no status, in place of the skeleton and the loading status', async () => {
+      await openList();
+      await goOffline();
+      expect(text(panel()!.querySelector('h4'))).toBe('Waitlist');
+      expect(text(line())).toBe(LINE);
+      expect(line()!.querySelector('ng-icon[name="lucideWifiOff"]')).not.toBeNull();
+      expect(
+        [...panel()!.querySelectorAll('[role="status"]')].map((status) => text(status)),
+      ).toEqual(['']);
+      expect(panel()!.querySelector('[data-slot="skeleton"]')).toBeNull();
+      expect(panel()!.querySelector('[data-slot="waitlist-offline"]')).toBeNull();
+      expect(panel()!.textContent).not.toContain("You're offline.");
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('shows the skeleton and the loading status, and no line, while online', async () => {
+      await openList();
+      expect(line()).toBeNull();
+      expect(text(panel()!.querySelector('[role="status"]'))).toBe('Loading the waitlist.');
+    });
+
+    it('keeps the rows of a list that answered online', async () => {
+      await openList();
+      asked()[0].emit([MAYA, PAT]);
+      await o.flush();
+      await goOffline();
+      expect(line()).toBeNull();
+      expect(rows()).toHaveLength(2);
+    });
+
+    it('shows the error alert, not the line, when the query failed', async () => {
+      await openList();
+      asked()[0].fail(new Error('Server Error: secret'));
+      await o.flush();
+      await goOffline();
+      expect(line()).toBeNull();
+      expect(text(panel()!.querySelector('[data-slot="alert-title"]'))).toBe(
+        'The waitlist could not be loaded.',
       );
-      vi.restoreAllMocks();
+    });
+
+    it('takes no focus when it appears, and leaves focus where it was', async () => {
+      await openList();
+      toggle().focus();
+      await goOffline();
+      expect(line()).not.toBeNull();
+      expect(document.activeElement).toBe(toggle());
+    });
+
+    it('shows the rows without a reload when the connection returns and the list answers', async () => {
+      await openList();
+      await goOffline();
+      setBrowserOnline(true);
+      await o.flush();
+      expect(line()).toBeNull();
+      asked()[0].emit([MAYA, PAT]);
+      await o.flush();
+      expect(rows()).toHaveLength(2);
+    });
+
+    it('shows the empty state when the connection returns and no one waits', async () => {
+      await openList();
+      await goOffline();
+      setBrowserOnline(true);
+      await o.flush();
+      asked()[0].emit([]);
+      await o.flush();
+      expect(text(panel()!.querySelector('[data-slot="waitlist-empty"]'))).toBe(NO_ONE_WAITING);
     });
   });
 

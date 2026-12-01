@@ -9,7 +9,7 @@ import { baseURL, remoteBaseUrl } from './support/env';
 import { failFirstAnswer } from './support/fail-first-answer';
 import { failMutation } from './support/fail-mutation';
 import { expect, test } from './support/fixtures';
-import { holdQueries } from './support/hold-queries';
+import { holdQueries, holdSubscriptions } from './support/hold-queries';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
 import { dateFromToday, seedTenant, type TenantSeed } from './support/tenant';
@@ -29,6 +29,8 @@ const LEAGUES: NonNullable<TenantSeed['leagues']> = [
   { name: 'Sand 4s', sport: 'beachVolleyball', locations: [PELICAN] },
 ];
 const DAY = 24 * 60 * 60 * 1000;
+const REGISTRANTS_LINE = "The registrants show when you're connected.";
+const WAITLIST_LINE = "The waitlist shows when you're connected.";
 
 type Role = 'orgAdmin' | 'leagueOrganizer';
 
@@ -1244,7 +1246,7 @@ test.describe('Training: who registered', () => {
     await expectAccessible(page);
   });
 
-  test('opened offline, the list says it will load when connected', async ({
+  test('a class row opened offline shows the registrants line, with no status', async ({
     page,
     context,
   }, testInfo) => {
@@ -1253,12 +1255,42 @@ test.describe('Training: who registered', () => {
     await expect(classRows(page)).toHaveCount(3);
     await context.setOffline(true);
     await toggleOf(classRows(page).first()).click();
-    await expect(registrantsOf(classRows(page).first()).getByRole('status')).toHaveText(
-      "You're offline. The registrants will load when you’re connected.",
-    );
+    const list = registrantsOf(classRows(page).first());
+    await expect(list.locator('[data-slot="offline-line"]')).toHaveText(REGISTRANTS_LINE);
+    await expect(list.getByRole('status')).toHaveCount(0);
+    await expect(toggleOf(classRows(page).first())).toHaveAttribute('aria-expanded', 'true');
     await screenshot(page, testInfo, 'training-registrants-offline');
     await expectAccessible(page);
     await context.setOffline(false);
+  });
+
+  test('a class row whose list has not answered shows the line when the connection drops, then the list when it returns', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const { tenant, path } = await classesWith(page);
+    const player = await seedUser(newUser('Player'));
+    await seedTrainingRegistration(tenant, SERVING.slug, player, SELF);
+    const held = await holdSubscriptions(page, ['trainingRegistrations:listForClass']);
+    await page.goto(path);
+    await expect(classRows(page)).toHaveCount(3);
+    await toggleOf(classRows(page).first()).click();
+    await expect.poll(() => held.isHolding()).toBe(true);
+    const list = registrantsOf(classRows(page).first());
+    await expect(list.getByRole('status')).toHaveText('Loading the registrants.');
+
+    await context.setOffline(true);
+    await expect(list.locator('[data-slot="offline-line"]')).toHaveText(REGISTRANTS_LINE);
+    await expect(list.getByRole('status')).toHaveCount(0);
+    await expect(list.locator('[data-slot="skeleton"]')).toHaveCount(0);
+    await expect(toggleOf(classRows(page).first())).toHaveAttribute('aria-expanded', 'true');
+    await screenshot(page, testInfo, 'training-registrants-offline-line');
+    await expectAccessible(page);
+
+    await context.setOffline(false);
+    held.release();
+    await expect(list.locator('tbody tr')).toContainText(player.name);
+    await expect(list.locator('[data-slot="offline-line"]')).toHaveCount(0);
   });
 
   test('a long name and a long guardian email stay inside the list at 320px, and the row above does not move', async ({
@@ -1418,6 +1450,39 @@ test.describe('Training: the series waitlist', () => {
     );
     await screenshot(page, testInfo, '365-waitlist-empty');
     await expectAccessible(page);
+  });
+
+  test('a Waitlist whose list has not answered keeps its count and shows the line when the connection drops, then the rows when it returns', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const { tenant, path } = await waitingProgram(page, 1);
+    const player = await seedUser(newUser('Player'));
+    const guardian = await seedUser(newUser('Guardian'));
+    await seedTrainingWaitlistEntry(tenant, SERVING.slug, player, SELF);
+    await seedTrainingWaitlistEntry(tenant, SERVING.slug, guardian, MAYA);
+    const held = await holdSubscriptions(page, [LIST]);
+    await page.goto(path);
+    await expect(classRows(page)).toHaveCount(3);
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await expect(panel(page).getByRole('status').filter({ hasText: /\S/ })).toHaveText(
+      'Loading the waitlist.',
+    );
+
+    await context.setOffline(true);
+    await expect(panel(page).getByRole('heading', { level: 2, name: 'Waitlist' })).toBeVisible();
+    await expect(panel(page).locator('[data-slot="waitlist-count"]')).toHaveText('2 waiting');
+    await expect(panel(page).locator('[data-slot="offline-line"]')).toHaveText(WAITLIST_LINE);
+    await expect(panel(page).getByRole('status').filter({ hasText: /\S/ })).toHaveCount(0);
+    await expect(panel(page).locator('[data-slot="skeleton"]')).toHaveCount(0);
+    await expect(classRows(page)).toHaveCount(3);
+    await screenshot(page, testInfo, 'training-waitlist-offline-line');
+    await expectAccessible(page);
+
+    await context.setOffline(false);
+    held.release();
+    await expect(waitingRows(page)).toHaveCount(2);
+    await expect(panel(page).locator('[data-slot="offline-line"]')).toHaveCount(0);
   });
 
   test('a draft program has no waitlist section', async ({ page }) => {

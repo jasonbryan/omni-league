@@ -1,7 +1,7 @@
-import { TestBed } from '@angular/core/testing';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { NO_REGISTRANTS_YET } from './registrants-list';
 import { openAdmin, text } from './testing/admin-harness';
+import { setBrowserOnline } from './testing/offline-view';
 import {
   CAMP,
   CAMP_ROUTES,
@@ -144,15 +144,83 @@ describe('CampManagement registrants', () => {
     expect(retry.getAttribute('href')).toBe(CAMP_URL);
   });
 
-  it('offline with no list yet: says so instead of loading for ever', async () => {
-    await open();
-    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
-    window.dispatchEvent(new Event('offline'));
-    TestBed.tick();
-    await o.harness.fixture.whenStable();
-    expect(text(panel('Week 1')!.querySelector('[role="status"]'))).toBe(
-      "You're offline. The registrants will load when you’re connected.",
-    );
+  describe('offline', () => {
+    const LINE = "The registrants show when you're connected.";
+    afterEach(() => vi.restoreAllMocks());
+
+    const line = () => panel('Week 1')!.querySelector<HTMLElement>('[data-slot="offline-line"]');
+    const goOffline = async () => {
+      setBrowserOnline(false);
+      await o.flush();
+    };
+
+    it('shows the line, with no status, in place of the skeleton and the loading status, and keeps the row open', async () => {
+      await open();
+      await goOffline();
+      expect(text(line())).toBe(LINE);
+      expect(line()!.querySelector('ng-icon[name="lucideWifiOff"]')).not.toBeNull();
+      expect(panel('Week 1')!.querySelector('[role="status"], [data-slot="skeleton"]')).toBeNull();
+      expect(panel('Week 1')!.querySelector('[data-slot="registrants-offline"]')).toBeNull();
+      expect(panel('Week 1')!.textContent).not.toContain("You're offline.");
+      expect(toggle('Week 1').getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('shows the skeleton and the loading status, and no line, while online', async () => {
+      await open();
+      expect(line()).toBeNull();
+      expect(text(panel('Week 1')!.querySelector('[role="status"]'))).toBe(
+        'Loading the registrants.',
+      );
+    });
+
+    it('keeps the rows of a list that answered online', async () => {
+      await open();
+      registrantsAsked()[0].emit([MAYA]);
+      await o.flush();
+      await goOffline();
+      expect(line()).toBeNull();
+      expect(panel('Week 1')!.querySelectorAll('tbody tr')).toHaveLength(1);
+    });
+
+    it('shows the error alert, not the line, when the query failed', async () => {
+      await open();
+      registrantsAsked()[0].fail(new Error('Server Error: secret'));
+      await o.flush();
+      await goOffline();
+      expect(line()).toBeNull();
+      expect(text(panel('Week 1')!.querySelector('[data-slot="alert-title"]'))).toBe(
+        'The registrants could not be loaded.',
+      );
+    });
+
+    it('takes no focus when it appears, and leaves focus where it was', async () => {
+      await open();
+      toggle('Week 1').focus();
+      await goOffline();
+      expect(line()).not.toBeNull();
+      expect(document.activeElement).toBe(toggle('Week 1'));
+    });
+
+    it('shows the rows without a reload when the connection returns and the list answers', async () => {
+      await open();
+      await goOffline();
+      setBrowserOnline(true);
+      await o.flush();
+      expect(line()).toBeNull();
+      registrantsAsked()[0].emit([MAYA, PAT]);
+      await o.flush();
+      expect(panel('Week 1')!.querySelectorAll('tbody tr')).toHaveLength(2);
+    });
+
+    it('shows the empty state when the connection returns and no one has registered', async () => {
+      await open();
+      await goOffline();
+      setBrowserOnline(true);
+      await o.flush();
+      registrantsAsked()[0].emit([]);
+      await o.flush();
+      expect(text(panel('Week 1'))).toBe(NO_REGISTRANTS_YET);
+    });
   });
 
   it('closes on the second press and stops asking', async () => {

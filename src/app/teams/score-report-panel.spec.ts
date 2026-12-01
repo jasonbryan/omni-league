@@ -5,6 +5,7 @@ import type { Id } from '../../../convex/_generated/dataModel';
 import type { Score, Sport } from '../../../convex/lib/sports';
 import { ConvexOfflineError } from '../core/data/convex';
 import { openAdmin, text } from '../organizations/admin/testing/admin-harness';
+import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 import { ScoreReportPanel, type ReportableGames } from './score-report-panel';
 
@@ -342,6 +343,94 @@ describe('ScoreReportPanel', () => {
       expect(calls()).toEqual([]);
       expect(text(alertOf())).toContain('Your scores are still here.');
       expect(input('a1').value).toBe('21');
+    });
+  });
+
+  describe('offline with no answer', () => {
+    const LINE = "The games to report show when you're connected.";
+    const line = () => section()!.querySelector<HTMLElement>('[data-slot="offline-line"]');
+    const goOffline = async () => {
+      setBrowserOnline(false);
+      await o.flush();
+    };
+
+    it('keeps the heading and shows the line in place of the skeleton blocks and the loading status', async () => {
+      await open();
+      await goOffline();
+      expect(text(section()!.querySelector('h2'))).toBe('Report score');
+      expect(text(line())).toBe(LINE);
+      expect(line()!.querySelector('ng-icon[name="lucideWifiOff"]')).not.toBeNull();
+      expect(line()!.closest('div')!.className).toBe('px-4 py-4 md:px-5');
+      expect(section()!.querySelector('[data-slot="skeleton-block"]')).toBeNull();
+      expect(section()!.querySelector('[data-slot="skeleton"]')).toBeNull();
+      expect(section()!.querySelector('[role="status"]')).toBeNull();
+      expect(page.textContent).not.toContain('Loading the game.');
+      expect(form()).toBeNull();
+    });
+
+    it('shows the skeleton and the loading status, and no line, while online', async () => {
+      await open();
+      expect(line()).toBeNull();
+      expect(section()!.querySelector('[data-slot="skeleton-block"]')).not.toBeNull();
+      expect(text(section()!.querySelector('[role="status"]'))).toBe('Loading the game.');
+    });
+
+    it('shows the error alert, not the line, when the query failed', async () => {
+      await open();
+      o.subscription(FOR_TEAM)!.fail(new Error('Server Error: secret'));
+      await o.flush();
+      await goOffline();
+      expect(text(alertOf())).toBe(
+        'The game could not be loaded. Check your connection and reload the page.',
+      );
+      expect(page.querySelector('[data-slot="offline-line"]')).toBeNull();
+    });
+
+    it('keeps the forms of a game that answered online', async () => {
+      await open(answer());
+      await type('a1', '21');
+      await goOffline();
+      expect(line()).toBeNull();
+      expect(form()).not.toBeNull();
+      expect(input('a1').value).toBe('21');
+    });
+
+    it('takes no focus when it appears, and leaves focus where it was', async () => {
+      await open();
+      const outside = document.createElement('button');
+      page.append(outside);
+      outside.focus();
+      await goOffline();
+      expect(line()).not.toBeNull();
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it('shows the forms without a reload when the connection returns and the game answers, with focus unchanged', async () => {
+      await open();
+      const outside = document.createElement('button');
+      page.append(outside);
+      outside.focus();
+      await goOffline();
+      setBrowserOnline(true);
+      await o.flush();
+      expect(line()).toBeNull();
+      expect(text(section()!.querySelector('[role="status"]'))).toBe('Loading the game.');
+      o.subscription(FOR_TEAM)!.emit(answer());
+      await o.flush();
+      expect(form()).not.toBeNull();
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it('shows the empty state when the connection returns and the team has no game', async () => {
+      await open();
+      await goOffline();
+      setBrowserOnline(true);
+      await o.flush();
+      o.subscription(FOR_TEAM)!.emit(answer(null));
+      await o.flush();
+      expect(text(section()!.querySelector('[data-slot="empty"] p'))).toBe(
+        'No game to report right now.',
+      );
     });
   });
 
