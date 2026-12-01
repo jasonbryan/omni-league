@@ -8,6 +8,7 @@ import {
   OrganizationRowsSkeleton,
   OrganizationSkeleton,
 } from './organization-skeleton';
+import { PublicCampSkeleton } from './public-camp/public-camp-skeleton';
 import { PublicLeagueSkeleton } from './public-league/public-league-skeleton';
 import type { PublicPageNames } from './public-league/public-page-names';
 import { REGISTRATION_CARD_CLASS } from './public-league/public-season-header-classes';
@@ -15,6 +16,7 @@ import { registrationCard, registrationLines } from './public-season/public-seas
 import { PublicSeasonSkeleton } from './public-season/public-season-skeleton';
 import { SUMMER_2027 } from './public-season/testing/season-data';
 import { PublicTournamentSkeleton } from './public-tournament/public-tournament-skeleton';
+import { PublicTrainingSkeleton } from './public-training/public-training-skeleton';
 
 const SEASON_NAMES: PublicPageNames = {
   organization: { slug: 'gulf-coast-sport-social', name: 'Gulf Coast Sport & Social' },
@@ -48,6 +50,20 @@ const AFTER_DEADLINE = Date.parse('2027-05-30T00:00:00Z');
 const ROWS = '[data-testid="skeleton-breadcrumb-row"]';
 const rowCount = (root: Element) => root.querySelectorAll(ROWS).length;
 
+const PROGRAMS = {
+  tournament: { skeleton: PublicTournamentSkeleton, inputs: {} },
+  camp: { skeleton: PublicCampSkeleton, inputs: {} },
+  training: { skeleton: PublicTrainingSkeleton, inputs: {} },
+};
+
+const create = (skeleton: Type<unknown>, inputs: Record<string, unknown> = {}) => {
+  const fixture = TestBed.createComponent(skeleton);
+  for (const [name, value] of Object.entries(inputs)) {
+    fixture.componentRef.setInput(name, value);
+  }
+  return fixture;
+};
+
 describe('page skeletons', () => {
   describe('skeleton elements', () => {
     type Tally = Record<string, number>;
@@ -74,7 +90,19 @@ describe('page skeletons', () => {
         {},
         { 'rounded-md': 16, 'rounded-full': 2, 'rounded-lg': 4 },
       ],
-      ['tournament', PublicTournamentSkeleton, {}, { 'rounded-md': 14, 'rounded-lg': 4 }],
+      [
+        'tournament',
+        PROGRAMS.tournament.skeleton,
+        PROGRAMS.tournament.inputs,
+        { 'rounded-md': 14, 'rounded-lg': 4 },
+      ],
+      ['camp', PROGRAMS.camp.skeleton, PROGRAMS.camp.inputs, { 'rounded-md': 18, 'rounded-lg': 2 }],
+      [
+        'training',
+        PROGRAMS.training.skeleton,
+        PROGRAMS.training.inputs,
+        { 'rounded-md': 20, 'rounded-lg': 3 },
+      ],
       [
         'season given names',
         PublicSeasonSkeleton,
@@ -134,15 +162,17 @@ describe('page skeletons', () => {
     );
   });
 
-  it.each<[string, Type<unknown>]>([
-    ['organization', OrganizationSkeleton],
-    ['league', PublicLeagueSkeleton],
-    ['season', PublicSeasonSkeleton],
-    ['tournament', PublicTournamentSkeleton],
+  it.each<[string, Type<unknown>, Record<string, unknown>]>([
+    ['organization', OrganizationSkeleton, {}],
+    ['league', PublicLeagueSkeleton, {}],
+    ['season', PublicSeasonSkeleton, {}],
+    ['tournament', PROGRAMS.tournament.skeleton, PROGRAMS.tournament.inputs],
+    ['camp', PROGRAMS.camp.skeleton, PROGRAMS.camp.inputs],
+    ['training', PROGRAMS.training.skeleton, PROGRAMS.training.inputs],
   ])(
     'the %s skeleton marks the page as loading, so the layout leaves out its footer',
-    (_, skeleton) => {
-      const fixture = TestBed.createComponent(skeleton);
+    (_, skeleton, inputs) => {
+      const fixture = create(skeleton, inputs);
 
       expect((fixture.nativeElement as HTMLElement).hasAttribute('data-page-loading')).toBe(true);
     },
@@ -178,7 +208,7 @@ describe('page skeletons', () => {
 
   describe('tournament card', () => {
     it('the tournament skeleton draws its registration card as a bare helm card', () => {
-      const fixture = TestBed.createComponent(PublicTournamentSkeleton);
+      const fixture = create(PROGRAMS.tournament.skeleton, PROGRAMS.tournament.inputs);
       fixture.detectChanges();
       const cards = (fixture.nativeElement as HTMLElement).querySelectorAll('[data-slot="card"]');
       expect(cards).toHaveLength(1);
@@ -187,20 +217,22 @@ describe('page skeletons', () => {
   });
 
   describe('breadcrumb rows', () => {
-    const rowsOf = (skeleton: Type<unknown>) => {
-      const fixture = TestBed.createComponent(skeleton);
+    const rowsOf = (skeleton: Type<unknown>, inputs: Record<string, unknown> = {}) => {
+      const fixture = create(skeleton, inputs);
       fixture.detectChanges();
       return [...(fixture.nativeElement as HTMLElement).querySelectorAll(ROWS)];
     };
 
-    it.each<[string, Type<unknown>, number]>([
-      ['league', PublicLeagueSkeleton, 1],
-      ['season', PublicSeasonSkeleton, 2],
-      ['tournament', PublicTournamentSkeleton, 1],
+    it.each<[string, Type<unknown>, Record<string, unknown>, number]>([
+      ['league', PublicLeagueSkeleton, {}, 1],
+      ['season', PublicSeasonSkeleton, {}, 2],
+      ['tournament', PROGRAMS.tournament.skeleton, PROGRAMS.tournament.inputs, 1],
+      ['camp', PROGRAMS.camp.skeleton, PROGRAMS.camp.inputs, 1],
+      ['training', PROGRAMS.training.skeleton, PROGRAMS.training.inputs, 1],
     ])(
       'the %s skeleton sets each row by the pointer and not by the width, as the breadcrumb link does',
-      (_, skeleton, count) => {
-        const rows = rowsOf(skeleton);
+      (_, skeleton, inputs, count) => {
+        const rows = rowsOf(skeleton, inputs);
 
         expect(rows).toHaveLength(count);
         for (const row of rows) {
@@ -454,6 +486,214 @@ describe('page skeletons', () => {
 
     it('draws the closed bars when the page gives no clock', () => {
       expect(bars(skeleton(OPEN_NAMES))).toEqual(CLOSED_BARS);
+    });
+  });
+
+  describe('program skeleton elements', () => {
+    type Element5 = [
+      tag: string,
+      classes: string,
+      testId: string,
+      ariaHidden: string,
+      text: string,
+    ];
+    const BOX = 'bg-muted motion-safe:animate-pulse block rounded-md';
+    const CRUMB = 'inline-flex items-center rounded-md font-medium pointer-coarse:min-h-11';
+    const WRAPPER = 'mx-auto w-full max-w-6xl px-4 pt-4 pb-6 md:px-8 md:pt-8 md:pb-10';
+    const bar = (classes: string): Element5 => ['span', `${BOX} ${classes}`, '', 'true', ''];
+    const plain = (tag: string, classes: string): Element5 => [tag, classes, '', '', ''];
+    const FACT: Element5[] = [
+      plain('div', 'flex gap-4 py-4'),
+      [
+        'span',
+        'bg-muted motion-safe:animate-pulse block size-10 shrink-0 rounded-lg',
+        '',
+        'true',
+        '',
+      ],
+      plain('div', 'flex-1 space-y-2'),
+      bar('h-4 w-20'),
+      bar('h-5 w-40'),
+    ];
+    const ROW: Element5[] = [
+      plain('div', 'px-4 py-4 md:px-5'),
+      bar('h-5 w-24'),
+      bar('mt-2 h-4 w-48 max-w-full'),
+      bar('mt-1.5 h-4 w-32'),
+    ];
+    const SUBTITLE = bar('mt-1 h-6 w-3/5 md:h-7 md:w-1/3');
+
+    const header = (
+      type: string,
+      loading: string,
+      firstLine: string,
+      crumb: string,
+      named: boolean,
+    ): Element5[] => [
+      ['host', 'block', `${type}-skeleton`, '', ''],
+      ['p', 'sr-only', '', '', loading],
+      plain('div', WRAPPER),
+      ...(named
+        ? [
+            [
+              'ol',
+              'flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground',
+              'skeleton-breadcrumb',
+              'true',
+              '',
+            ] as Element5,
+            plain('li', ''),
+            ['span', CRUMB, '', '', 'Gulf Coast Sport & Social'] as Element5,
+            plain('li', ''),
+            ['ng-icon', 'translate-y-0.5 text-sm', '', 'true', ''] as Element5,
+            plain('svg', ''),
+            plain('path', ''),
+            plain('li', ''),
+            ['span', CRUMB, '', '', crumb] as Element5,
+            [
+              'p',
+              'mt-4 text-3xl font-semibold tracking-tight text-balance md:mt-6 md:text-5xl',
+              'skeleton-heading',
+              'true',
+              'Program Name',
+            ] as Element5,
+          ]
+        : [
+            [
+              'div',
+              'flex h-5 items-center pointer-coarse:h-11',
+              'skeleton-breadcrumb-row',
+              '',
+              '',
+            ] as Element5,
+            bar('h-4 w-64 md:h-5'),
+            [
+              'span',
+              `${BOX} mt-4 h-9 w-4/5 md:mt-6 md:h-12 md:w-1/2`,
+              'skeleton-heading',
+              'true',
+              '',
+            ] as Element5,
+          ]),
+      bar(`mt-2 h-6 ${firstLine} md:mt-3 md:h-7`),
+      SUBTITLE,
+    ];
+    const TOURNAMENT_BODY: Element5[] = [
+      plain('div', 'border-t border-border'),
+      plain('div', 'mx-auto grid w-full max-w-6xl gap-x-12 px-4 md:px-8 lg:grid-cols-3'),
+      plain('div', 'pt-2 lg:col-start-3 lg:row-start-1 lg:pt-10'),
+      plain(
+        'div',
+        'p-5 md:p-6 bg-card group/card ring-1 ring-foreground/10 rounded-xl shadow-xs text-card-foreground',
+      ),
+      bar('h-7 w-full'),
+      bar('mt-2 h-5 w-2/3'),
+      plain('div', 'py-8 md:py-10 lg:col-span-2 lg:row-start-1'),
+      plain('div', 'grid sm:grid-cols-2 sm:gap-x-8'),
+      ...FACT,
+      ...FACT,
+      ...FACT,
+      ...FACT,
+    ];
+    const listBody = (facts: Element5[][]): Element5[] => [
+      plain('div', 'border-t border-border'),
+      plain('div', 'mx-auto grid w-full max-w-6xl gap-x-12 px-4 md:px-8 lg:grid-cols-3'),
+      plain('div', 'py-8 md:py-10 lg:col-span-2 lg:row-start-1'),
+      [
+        'div',
+        'overflow-hidden bg-card group/card ring-1 ring-foreground/10 rounded-xl shadow-xs text-card-foreground',
+        '',
+        'true',
+        '',
+      ],
+      plain('div', 'border-b border-border px-4 py-3 md:px-5'),
+      bar('h-5 w-24'),
+      plain('div', 'divide-y divide-border'),
+      ...ROW,
+      ...ROW,
+      ...ROW,
+      plain('div', 'pb-6 md:pb-10 lg:col-start-3 lg:row-start-1 lg:pt-10'),
+      ...facts.flat(),
+    ];
+
+    const NAMES = {
+      organization: { slug: 'gulf-coast-sport-social', name: 'Gulf Coast Sport & Social' },
+      program: { slug: 'program-slug', name: 'Program Name' },
+    };
+    const own = (element: Element) =>
+      [...element.childNodes]
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.textContent ?? '')
+        .join('')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const elementsOf = (host: HTMLElement): Element5[] =>
+      [host, ...host.querySelectorAll('*')].map((element, index) => [
+        index === 0 ? 'host' : element.tagName.toLowerCase(),
+        element.getAttribute('class') ?? '',
+        element.getAttribute('data-testid') ?? '',
+        element.getAttribute('aria-hidden') ?? '',
+        own(element),
+      ]);
+
+    it.each<[string, keyof typeof PROGRAMS, boolean, Element5[]]>([
+      [
+        'tournament',
+        'tournament',
+        false,
+        [
+          ...header('tournament', 'Loading the tournament.', 'w-40', 'Tournaments', false),
+          ...TOURNAMENT_BODY,
+        ],
+      ],
+      [
+        'tournament given names',
+        'tournament',
+        true,
+        [
+          ...header('tournament', 'Loading the tournament.', 'w-40', 'Tournaments', true),
+          ...TOURNAMENT_BODY,
+        ],
+      ],
+      [
+        'camp',
+        'camp',
+        false,
+        [...header('camp', 'Loading the camp.', 'w-32', 'Camps', false), ...listBody([FACT, FACT])],
+      ],
+      [
+        'camp given names',
+        'camp',
+        true,
+        [...header('camp', 'Loading the camp.', 'w-32', 'Camps', true), ...listBody([FACT, FACT])],
+      ],
+      [
+        'training',
+        'training',
+        false,
+        [
+          ...header('training', 'Loading the training program.', 'w-32', 'Training', false),
+          ...listBody([FACT, FACT, FACT]),
+        ],
+      ],
+      [
+        'training given names',
+        'training',
+        true,
+        [
+          ...header('training', 'Loading the training program.', 'w-32', 'Training', true),
+          ...listBody([FACT, FACT, FACT]),
+        ],
+      ],
+    ])('the %s skeleton lists these elements, in this order', (_, program, named, expected) => {
+      const { skeleton, inputs } = PROGRAMS[program];
+      const names = named
+        ? { organization: NAMES.organization, [program]: NAMES.program }
+        : undefined;
+      const fixture = create(skeleton, { ...inputs, names });
+      fixture.detectChanges();
+
+      expect(elementsOf(fixture.nativeElement as HTMLElement)).toEqual(expected);
     });
   });
 });
