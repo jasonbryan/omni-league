@@ -27,6 +27,7 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { focusLeftGroup } from '../../core/forms/shown-errors';
 import { injectNow } from '../../core/now';
+import { OfflineLine } from '../../offline/offline-line';
 import { Checkbox } from '../../ui/checkbox';
 import { HlmCard } from '../../ui/card';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
@@ -106,6 +107,7 @@ function sameIds(first: readonly string[], second: readonly string[]): boolean {
     HlmSkeleton,
     HlmSpinner,
     NgIcon,
+    OfflineLine,
   ],
   providers: [
     provideIcons({
@@ -159,6 +161,11 @@ function sameIds(first: readonly string[], second: readonly string[]): boolean {
             }
           </div>
           <p role="status" class="sr-only">Loading the bracket.</p>
+        }
+        @case ('offline') {
+          <div class="px-4 py-4 md:px-5">
+            <app-offline-line text="The bracket shows when you're connected." />
+          </div>
         }
         @case ('error') {
           <div class="px-4 py-4 md:px-5">
