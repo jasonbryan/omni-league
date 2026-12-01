@@ -303,6 +303,7 @@ describe('AccountSettingsPage', () => {
         expect(section(page).querySelector('h2')?.textContent?.trim()).toBe('Your details');
         const line = section(page).querySelector('p');
         expect(line && squash(line)).toBe(LINE);
+        expect(line?.matches('app-offline-line > p[data-slot="offline-line"]')).toBe(true);
         expect(line?.className).toContain('text-muted-foreground');
         expect(line?.querySelector('ng-icon[name="lucideWifiOff"]')).not.toBeNull();
         expect(page.querySelector('main [data-slot="skeleton"], main [role="status"]')).toBeNull();

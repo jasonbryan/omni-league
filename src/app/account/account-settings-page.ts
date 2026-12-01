@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideLogOut, lucideWifiOff } from '@ng-icons/lucide';
+import { lucideLogOut } from '@ng-icons/lucide';
 import { AuthService } from '../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../core/data/convex';
 import { AdminAlert } from '../organizations/admin/admin-alert';
+import { OfflineLine } from '../offline/offline-line';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { Shell } from '../shell';
 import { initialsOf } from '../shell/initials';
@@ -14,8 +15,8 @@ import { HlmSkeleton } from '../ui/skeleton';
 
 @Component({
   selector: 'app-account-settings-page',
-  imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, Shell],
-  providers: [provideIcons({ lucideLogOut, lucideWifiOff })],
+  imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, OfflineLine, Shell],
+  providers: [provideIcons({ lucideLogOut })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell>
@@ -44,13 +45,7 @@ import { HlmSkeleton } from '../ui/skeleton';
                 >
               </app-admin-alert>
             } @else if (offlineWithoutAnswer()) {
-              <p class="flex items-start gap-1.5 text-sm text-muted-foreground">
-                <ng-icon
-                  name="lucideWifiOff"
-                  class="mt-0.5 shrink-0 text-base"
-                  aria-hidden="true"
-                />Your details show when you're connected.
-              </p>
+              <app-offline-line text="Your details show when you're connected." />
             } @else if (loading()) {
               <p role="status" class="sr-only">Loading your account details.</p>
               <div aria-hidden="true" class="flex items-center gap-3">

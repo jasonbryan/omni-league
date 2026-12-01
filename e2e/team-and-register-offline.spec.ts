@@ -5,6 +5,7 @@ import { seedPublishedCamp } from './support/camp';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
+import { holdSubscriptions } from './support/hold-queries';
 import { refuseSocket } from './support/refuse-socket';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
@@ -32,6 +33,10 @@ const REGISTER_PAGES = [
   'the camp registration page',
   'the training registration page',
 ] as const;
+// The Home sidebar subscribes at load, before the team answers, and a season team mounts no Report score panel.
+const HELD_TEAM_QUERIES = ['teamInvites:listPending', 'teams:listForSeasonMember'];
+const PENDING_LINE = "The pending invites show when you're connected.";
+const SEASON_TEAMS_LINE = "The teams in this season show when you're connected.";
 const SOCKET_WAIT_MS = 5_000;
 const RECONNECT_MS = 10_000;
 
@@ -226,6 +231,44 @@ test.describe('the team and register pages offline', () => {
     await expect(main(page).getByRole('heading', { name: NOT_SAVED_HEADING })).toHaveCount(0);
     await expect(page).toHaveTitle('Sand Crabs | Omni League');
     await expect(page.locator('header p')).toHaveText('Sand Crabs');
+  });
+
+  test('a captain whose pending invites and season teams have not answered sees both lines offline, then the lists when the connection returns', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const { team } = await seed();
+    const captain = newUser('Captain');
+    await signUp(page, captain);
+    const target = await team(captain.email);
+    const held = await holdSubscriptions(page, HELD_TEAM_QUERIES);
+    await page.goto(target.path);
+    const pending = main(page).locator('section[aria-labelledby="pending-heading"]');
+    const teams = main(page).locator('section[aria-labelledby="season-teams-heading"]');
+    await expect(main(page).getByRole('heading', { level: 2, name: 'Roster' })).toBeVisible();
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await expect(pending.getByRole('status')).toHaveText('Loading the pending invites.');
+    await expect(teams.getByRole('status')).toHaveText('Loading the season’s teams.');
+
+    await context.setOffline(true);
+    await expect(pending.getByRole('heading', { name: 'Pending invites' })).toBeVisible();
+    await expect(pending.locator('[data-slot="offline-line"]')).toHaveText(PENDING_LINE);
+    await expect(teams.getByRole('heading', { name: 'Teams in this season' })).toBeVisible();
+    await expect(teams.locator('[data-slot="offline-line"]')).toHaveText(SEASON_TEAMS_LINE);
+    await expect(pending.getByRole('status')).toHaveCount(0);
+    await expect(teams.getByRole('status')).toHaveCount(0);
+    await expect(main(page).locator('[data-slot="skeleton"]')).toHaveCount(0);
+    await expect(main(page).getByRole('heading', { level: 1, name: 'Sand Crabs' })).toBeVisible();
+    await expect(main(page).getByRole('heading', { name: NOT_SAVED_HEADING })).toHaveCount(0);
+    await expectAxe(page, 'the team page with both lines');
+    await screenshot(page, testInfo, 'team-sections-offline-lines');
+    await expectNoHorizontalScroll(page);
+
+    await context.setOffline(false);
+    held.release();
+    await expect(pending.getByText('No pending invites')).toBeVisible();
+    await expect(teams.getByRole('link', { name: 'Sand Crabs' })).toBeVisible();
+    await expect(main(page).locator('[data-slot="offline-line"]')).toHaveCount(0);
   });
 
   for (const [index, name] of REGISTER_PAGES.entries()) {

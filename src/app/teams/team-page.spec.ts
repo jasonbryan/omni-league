@@ -314,4 +314,196 @@ describe('TeamPage', () => {
       expectNoNotSavedView(page());
     });
   });
+  describe('sections offline', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const PENDING_QUERY = 'teamInvites:listPending';
+    const TEAMS_QUERY = 'teams:listForSeasonMember';
+    const PENDING_LINE = "The pending invites show when you're connected.";
+    const SEASON_LINE = "The teams in this season show when you're connected.";
+    const TOURNAMENT_LINE = "The teams in this tournament show when you're connected.";
+    const INVITES = {
+      rows: [
+        { inviteId: 'ti_devon', email: 'devon.park@example.com', expiresAt: Date.now() + 1e9 },
+      ],
+      total: 1,
+    };
+    const TEAMS = {
+      rows: [{ teamId: 'team_sharks', name: 'Sand Sharks', isViewerTeam: true }],
+      total: 1,
+    };
+    const SHARKS_TOURNAMENT = {
+      ...SHARKS,
+      league: undefined,
+      season: undefined,
+      tournament: { name: 'Gulf Coast Beach Open', slug: 'gulf-coast-beach-open' },
+    };
+    const MEMBER = { ...SHARKS, viewerIsCaptain: false, viewerCanManage: false };
+
+    const pendingSection = () => main().querySelector('section[aria-labelledby="pending-heading"]');
+    const teamsSection = () =>
+      main().querySelector('section[aria-labelledby="season-teams-heading"]');
+    const line = (section: Element | null) => section?.querySelector('[data-slot="offline-line"]');
+    const offlineWithTeam = async (team: unknown = SHARKS, url = URL) => {
+      await open(url);
+      await answer(team);
+      setBrowserOnline(false);
+      await o.flush();
+    };
+
+    it('shows both lines under their headings in place of the skeletons and the loading statuses', async () => {
+      await offlineWithTeam();
+
+      expect(text(pendingSection()?.querySelector('h2'))).toBe('Pending invites');
+      expect(text(line(pendingSection()))).toBe(PENDING_LINE);
+      expect(text(teamsSection()?.querySelector('h2'))).toBe('Teams in this season');
+      expect(text(line(teamsSection()))).toBe(SEASON_LINE);
+      for (const section of [pendingSection(), teamsSection()]) {
+        expect(section?.querySelector('[data-slot="skeleton"], [role="status"]')).toBeNull();
+        expect(section?.querySelector('[role="alert"]')).toBeNull();
+        expect(line(section)?.querySelector('ng-icon[name="lucideWifiOff"]')).not.toBeNull();
+      }
+      expect(main().textContent).not.toContain('Loading the pending invites.');
+      expect(main().textContent).not.toContain('Loading the season’s teams.');
+    });
+
+    it('shows no count beside either heading nor a pending-invites count by the roster', async () => {
+      await offlineWithTeam();
+      expect(main().querySelector('[data-testid="pending-count"]')).toBeNull();
+      expect(main().querySelector('[data-testid="season-teams-count"]')).toBeNull();
+      expect(pendingSection()?.querySelector('h2 + p')).toBeNull();
+    });
+
+    it('keeps the heading, the roster, the captain line, the invite panel, and Add a minor', async () => {
+      await offlineWithTeam({ ...SHARKS, viewerOnTeam: true });
+      expect(text(main().querySelector('h1'))).toBe('Sand Sharks');
+      expect(rosterRows()).toEqual([['TG', 'Tasha Greene (you)', 'Captain']]);
+      expect(main().textContent).toContain(
+        'You’re the captain. You invite players and manage the roster.',
+      );
+      expect(main().querySelector('#invite')).not.toBeNull();
+      expect(main().querySelector('app-add-minor-panel')).not.toBeNull();
+    });
+
+    it('names the tournament for a tournament team', async () => {
+      await offlineWithTeam(SHARKS_TOURNAMENT);
+      expect(text(teamsSection()?.querySelector('h2'))).toBe('Teams in this tournament');
+      expect(text(line(teamsSection()))).toBe(TOURNAMENT_LINE);
+      expect(main().textContent).not.toContain('Loading the tournament’s teams.');
+    });
+
+    it('shows only the teams line to a member who cannot manage the team', async () => {
+      await offlineWithTeam(MEMBER);
+      expect(o.subscription(PENDING_QUERY)).toBeUndefined();
+      expect(pendingSection()).toBeNull();
+      expect(text(line(teamsSection()))).toBe(SEASON_LINE);
+      expect(main().querySelectorAll('[data-slot="offline-line"]')).toHaveLength(1);
+      expect(text(main().querySelector('[data-testid="viewer-note"]'))).toBe(
+        'You’re on this team. Tasha Greene is the captain.',
+      );
+    });
+
+    it('shows the skeletons and loading statuses while online', async () => {
+      await open();
+      await answer(SHARKS);
+      expect(text(pendingSection()?.querySelector('[role="status"]'))).toBe(
+        'Loading the pending invites.',
+      );
+      expect(text(teamsSection()?.querySelector('[role="status"]'))).toBe(
+        'Loading the season’s teams.',
+      );
+      expect(main().querySelector('[data-slot="offline-line"]')).toBeNull();
+    });
+
+    it('shows a failed list as its error alert, not the line', async () => {
+      await open();
+      await answer(SHARKS);
+      o.subscription(PENDING_QUERY)!.fail(new Error('boom'));
+      o.subscription(TEAMS_QUERY)!.fail(new Error('boom'));
+      await o.flush();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(pendingSection()?.querySelector('[role="alert"]'))).toContain(
+        'The pending invites could not be loaded.',
+      );
+      expect(text(teamsSection()?.querySelector('[role="alert"]'))).toContain(
+        'The season’s teams could not be loaded.',
+      );
+      expect(main().querySelector('[data-slot="offline-line"]')).toBeNull();
+    });
+
+    it('keeps the rows of lists that answered online, with no line', async () => {
+      await open();
+      await answer(SHARKS);
+      o.subscription(PENDING_QUERY)!.emit(INVITES);
+      o.subscription(TEAMS_QUERY)!.emit(TEAMS);
+      await o.flush();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(pendingSection()?.querySelector('h3'))).toBe('devon.park@example.com');
+      expect(text(teamsSection()?.querySelector('a'))).toContain('Sand Sharks');
+      expect(main().querySelector('[data-slot="offline-line"]')).toBeNull();
+    });
+
+    it('shows only the list that has not answered as a line', async () => {
+      await open();
+      await answer(SHARKS);
+      o.subscription(TEAMS_QUERY)!.emit(TEAMS);
+      await o.flush();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(line(pendingSection()))).toBe(PENDING_LINE);
+      expect(line(teamsSection())).toBeNull();
+      expect(text(teamsSection()?.querySelector('a'))).toContain('Sand Sharks');
+    });
+
+    it('takes no focus when the lines appear, and shows the rows without a reload when the connection returns, with focus unchanged', async () => {
+      await open();
+      await answer(SHARKS);
+      const heading = main().querySelector<HTMLElement>('#roster-heading')!;
+      heading.focus();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(document.activeElement).toBe(heading);
+
+      setBrowserOnline(true);
+      o.subscription(PENDING_QUERY)!.emit({ rows: [], total: 0 });
+      o.subscription(TEAMS_QUERY)!.emit(TEAMS);
+      await o.flush();
+
+      expect(main().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(text(pendingSection()?.querySelector('p.font-medium'))).toBe('No pending invites');
+      expect(text(teamsSection()?.querySelector('a'))).toContain('Sand Sharks');
+      expect(document.activeElement).toBe(heading);
+    });
+
+    describe('opened at #invite', () => {
+      const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+      let scrolled: ReturnType<typeof vi.fn<() => void>>;
+
+      beforeEach(() => {
+        // jsdom has no scrollIntoView.
+        scrolled = vi.fn<() => void>();
+        Element.prototype.scrollIntoView = scrolled;
+      });
+      afterEach(() => {
+        if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+        else delete (Element.prototype as Partial<Element>).scrollIntoView;
+      });
+
+      it('waits while the Pending invites line shows, then lands on the invite form once the invites answer', async () => {
+        await offlineWithTeam(SHARKS, `${URL}#invite`);
+        expect(line(pendingSection())).not.toBeNull();
+        expect(scrolled).not.toHaveBeenCalled();
+        expect(main().contains(document.activeElement)).toBe(false);
+
+        setBrowserOnline(true);
+        o.subscription(PENDING_QUERY)!.emit({ rows: [], total: 0 });
+        await o.flush();
+        const email = main().querySelector<HTMLInputElement>('#email')!;
+        expect(scrolled.mock.contexts).toEqual([email.closest('section')]);
+        expect(document.activeElement).toBe(email);
+      });
+    });
+  });
 });
