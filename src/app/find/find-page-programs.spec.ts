@@ -599,6 +599,41 @@ describe('Find a program camps', () => {
     expect(camp.querySelector('a[href$="#sessions"]')).toBeNull();
   });
 
+  it('shows Registration closed or In progress, never Full, for a full session past its deadline or under way', async () => {
+    const [week1] = JUNIOR_CAMP_ROW.sessions;
+    const expected = [
+      ['2027-07-02', 'Registration closed'],
+      ['2027-07-07', 'In progress'],
+    ];
+    for (const [date, badge] of expected) {
+      TestBed.resetTestingModule();
+      vi.setSystemTime(at(date));
+      const harness = await open('/programs?q=junior');
+      subscription(SEARCH).emit({
+        ...CAMP_SEARCH,
+        rows: [{ ...JUNIOR_CAMP_ROW, sessions: [{ ...week1, placesLeft: 0 }] }],
+      });
+      await settle(harness);
+      expect(text(rows(harness)[0].querySelector('p:last-of-type')), date).toBe(
+        `${badge}Jul 5 – Jul 9, 2027`,
+      );
+    }
+  });
+
+  it('shows a later open full session as Full while the first session is in progress', async () => {
+    vi.setSystemTime(at('2027-07-07'));
+    const harness = await open('/programs?q=junior');
+    const [week1, week2] = JUNIOR_CAMP_ROW.sessions;
+    subscription(SEARCH).emit({
+      ...CAMP_SEARCH,
+      rows: [{ ...JUNIOR_CAMP_ROW, sessions: [week1, { ...week2, placesLeft: 0 }] }],
+    });
+    await settle(harness);
+    expect(text(rows(harness)[0].querySelector('p:last-of-type'))).toBe(
+      'FullJul 12 – Jul 16, 2027 · waitlist open',
+    );
+  });
+
   it('moves to the next session as the page’s clock passes, with no new answer', async () => {
     const harness = await open('/programs?q=junior');
     subscription(SEARCH).emit(CAMP_SEARCH);
