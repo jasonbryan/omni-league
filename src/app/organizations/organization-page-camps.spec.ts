@@ -251,13 +251,49 @@ describe('the Camps section', () => {
       expect(register?.className).toContain('pointer-coarse:min-h-11');
     });
 
-    it('shows Full with no Register link when the next session has no place left', async () => {
+    it('shows Full and waitlist open, with the Register link, when the next session has no place left', async () => {
       await emit(harness, {
         ...queryResults(withCamps([])),
         [CAMPS]: listPage([{ ...JUNIOR, sessions: [{ ...JUNIOR.sessions[0], placesLeft: 0 }] }], 1),
       });
       const row = rows(harness)[0];
-      expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Full');
+      expectBadge(row.querySelector('[data-slot="badge"]'), 'outline', 'fit');
+      expect([...(row.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
+        'Full',
+        'Jul 5 – Jul 9, 2027 · waitlist open',
+        'Register for Junior Beach Volleyball Camp',
+      ]);
+      expect(row.querySelector('a[href$="#sessions"]')?.getAttribute('href')).toBe(
+        `${JUNIOR_PATH}#sessions`,
+      );
+      expect(text(row)).not.toContain('Registration open');
+    });
+
+    it('shows Registration closed, not Full, with no Register link, for a full session whose deadline has passed', async () => {
+      vi.setSystemTime(at('2027-07-02'));
+      await emit(harness, {
+        ...queryResults(withCamps([])),
+        [CAMPS]: listPage([{ ...JUNIOR, sessions: [{ ...JUNIOR.sessions[0], placesLeft: 0 }] }], 1),
+      });
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+      await settle(harness);
+      const row = rows(harness)[0];
+      expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Registration closed');
+      expect(text(row)).not.toContain('Full');
+      expect(row.querySelector('a[href$="#sessions"]')).toBeNull();
+    });
+
+    it('shows In progress, not Full, with no Register link, for a full session under way', async () => {
+      vi.setSystemTime(at('2027-07-07'));
+      await emit(harness, {
+        ...queryResults(withCamps([])),
+        [CAMPS]: listPage([{ ...JUNIOR, sessions: [{ ...JUNIOR.sessions[0], placesLeft: 0 }] }], 1),
+      });
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+      await settle(harness);
+      const row = rows(harness)[0];
+      expect(text(row.querySelector('[data-slot="badge"]'))).toBe('In progress');
+      expect(text(row)).not.toContain('Full');
       expect(row.querySelector('a[href$="#sessions"]')).toBeNull();
     });
 
@@ -337,7 +373,7 @@ describe('the Camps section', () => {
       expect(row.querySelector('a[href$="#sessions"]')).not.toBeNull();
     });
 
-    it('is the next session, with its own status, when no session is open', async () => {
+    it('is the earliest open session, as Full with its Register link, when every open session is full', async () => {
       const harness = await open();
       await emit(
         harness,
@@ -352,7 +388,37 @@ describe('the Camps section', () => {
       );
       const row = rows(harness)[0];
       expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Full');
-      expect(text(row.querySelector('p:last-of-type'))).toContain('Jul 5 – Jul 9, 2027');
+      expect(text(row.querySelector('p:last-of-type'))).toContain(
+        'Jul 5 – Jul 9, 2027 · waitlist open',
+      );
+      expect(row.querySelector('a[href$="#sessions"]')).not.toBeNull();
+    });
+
+    it('is a later session open and full, with its Register link, while the next is in progress or closed', async () => {
+      const week2Full = { ...JUNIOR.sessions[1], placesLeft: 0 };
+      for (const date of ['2027-07-02', '2027-07-07']) {
+        TestBed.resetTestingModule();
+        vi.setSystemTime(at(date));
+        const harness = await open();
+        await emit(
+          harness,
+          queryResults(withCamps([{ ...JUNIOR, sessions: [JUNIOR.sessions[0], week2Full] }])),
+        );
+        const row = rows(harness)[0];
+        expect(text(row.querySelector('[data-slot="badge"]')), date).toBe('Full');
+        expect(text(row.querySelector('p:last-of-type')), date).toContain(
+          'Jul 19 – Jul 23, 2027 · waitlist open',
+        );
+        expect(row.querySelector('a[href$="#sessions"]'), date).not.toBeNull();
+      }
+    });
+
+    it('is the next session, with its own status, when no session is open', async () => {
+      vi.setSystemTime(at('2027-07-02'));
+      const harness = await open();
+      await emit(harness, queryResults(withCamps([{ ...JUNIOR, sessions: [JUNIOR.sessions[0]] }])));
+      const row = rows(harness)[0];
+      expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Registration closed');
       expect(row.querySelector('a[href$="#sessions"]')).toBeNull();
     });
 
@@ -433,6 +499,27 @@ describe('the Camps section', () => {
       expect(rows(harness).map((row) => text(row.querySelector('h3')))).toEqual([
         'Junior Beach Volleyball Camp',
       ]);
+    });
+
+    it('reads a full camp as Full and waitlist open, with its Register link, as on the organization page', async () => {
+      const harness = await open(`${ORG}/sports/beach-volleyball`);
+      await emit(
+        harness,
+        pagedResults(
+          withCamps([{ ...JUNIOR, sessions: [{ ...JUNIOR.sessions[0], placesLeft: 0 }] }]),
+          {},
+          'beach-volleyball',
+        ),
+      );
+      const row = rows(harness)[0];
+      expect([...(row.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
+        'Full',
+        'Jul 5 – Jul 9, 2027 · waitlist open',
+        'Register for Junior Beach Volleyball Camp',
+      ]);
+      expect(row.querySelector('a[href$="#sessions"]')?.getAttribute('href')).toBe(
+        `${JUNIOR_PATH}#sessions`,
+      );
     });
 
     it('shows no section for a sport with no upcoming camp', async () => {
@@ -562,6 +649,58 @@ describe('the Registration open section with camp sessions', () => {
       `${JUNIOR_PATH}#sessions`,
     ]);
     expect(text(links[1])).toBe('Register for Junior Beach Volleyball Camp, Week 2');
+  });
+
+  it('draws a full open session with the Full badge, no places left, the waitlist closing line, and the Register button', async () => {
+    const harness = await open();
+    await emit(harness, queryResults(withCamps([JUNIOR], [{ ...WEEK_2, placesLeft: 0 }])));
+    const card = cards(harness)[0];
+    const badges = [...card.querySelectorAll('[data-slot="badge"]')];
+    expect(badges.map(text)).toEqual(['Beach volleyball', 'Full']);
+    expectBadge(badges[1], 'outline', 'fit');
+    expect([...card.querySelectorAll('ul li')].map(text)).toEqual([
+      'Jul 12 – Jul 16, 2027',
+      'Ages 9 to 14, no places left',
+      'North Beach Sand Courts',
+    ]);
+    expect(text(card.querySelector('p.text-sm.text-muted-foreground:not(h3 + p)'))).toBe(
+      'Waitlist open · closes Jul 8',
+    );
+    const links = [...card.querySelectorAll('a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      JUNIOR_PATH,
+      `${JUNIOR_PATH}#sessions`,
+    ]);
+    expect(text(links[1])).toBe('Register for Junior Beach Volleyball Camp, Week 2');
+  });
+
+  it('lists a full and an open session together, soonest deadline first, with only the full one marked Full', async () => {
+    const harness = await open();
+    await emit(
+      harness,
+      queryResults(withCamps([JUNIOR], [OPEN_SESSION, { ...WEEK_2, placesLeft: 0 }])),
+    );
+    expect(cards(harness).map((card) => text(card.querySelector('h3 + p')))).toEqual([
+      'Week 1',
+      'Week 2',
+    ]);
+    expect(
+      cards(harness).map((card) => card.querySelectorAll('[data-slot="badge"]').length),
+    ).toEqual([1, 2]);
+    expect(
+      cards(harness).map((card) =>
+        text(card.querySelector('p.text-sm.text-muted-foreground:not(h3 + p)')),
+      ),
+    ).toEqual(['Closes Jul 1', 'Waitlist open · closes Jul 8']);
+  });
+
+  it('lists the card and keeps the hero link when the only open session is full', async () => {
+    const harness = await open();
+    await emit(harness, queryResults(withCamps([JUNIOR], [{ ...OPEN_SESSION, placesLeft: 0 }])));
+    expect(cards(harness)).toHaveLength(1);
+    expect(text(host(harness).querySelector('main a[href$="#registration-open"]'))).toBe(
+      'Register for a camp',
+    );
   });
 
   it('leaves out a session whose deadline has passed at the viewer’s time', async () => {

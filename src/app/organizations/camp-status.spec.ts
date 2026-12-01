@@ -78,7 +78,7 @@ describe('shownCampSession', () => {
     expect(shown(sessions, '2027-07-02')).toBe('Week 3');
   });
 
-  it('keeps the next session when no session is open with room', () => {
+  it('shows the earliest open session when every open one is full, and the next when none is open', () => {
     expect(
       shown(
         [
@@ -90,6 +90,17 @@ describe('shownCampSession', () => {
     ).toBe('Week 1');
     expect(shown([WEEK_1, WEEK_2], '2027-07-09')).toBe('Week 1');
     expect(shown([WEEK_1, WEEK_2], '2027-07-10')).toBe('Week 2');
+  });
+
+  it('shows a later open full session while the next session is in progress or closed', () => {
+    const sessions = [WEEK_1, { ...WEEK_2, placesLeft: 0 }];
+    expect(shown(sessions, '2027-07-06')).toBe('Week 2');
+    expect(shown(sessions, '2027-07-02')).toBe('Week 2');
+  });
+
+  it('shows a later open session with room before an earlier open full one', () => {
+    const sessions = [{ ...WEEK_1, placesLeft: 0 }, WEEK_2];
+    expect(shown(sessions, '2027-06-20')).toBe('Week 2');
   });
 
   it('follows the page’s clock with the same sessions', () => {
@@ -114,12 +125,12 @@ describe('campStatus', () => {
     });
   });
 
-  it('is Full with no Register link while registration is open and no place is left', () => {
+  it('is Full with the dates, waitlist open, and a Register link while registration is open and no place is left', () => {
     expect(campStatus({ ...NEXT, placesLeft: 0 }, at('2027-06-20'))).toEqual({
       badge: 'Full',
       badgeVariant: 'outline',
-      registrationOpen: false,
-      text: 'Jul 5 – Jul 9, 2027',
+      registrationOpen: true,
+      text: 'Jul 5 – Jul 9, 2027 · waitlist open',
     });
   });
 
@@ -131,10 +142,16 @@ describe('campStatus', () => {
     });
   });
 
-  it('is In progress on the days of the session', () => {
+  it('is In progress on the days of the session, not Full', () => {
     expect(campStatus(NEXT, at('2027-07-07'))).toMatchObject({
       badge: 'In progress',
       registrationOpen: false,
+    });
+    expect(campStatus({ ...NEXT, placesLeft: 0 }, at('2027-07-07'))).toEqual({
+      badge: 'In progress',
+      badgeVariant: 'muted',
+      registrationOpen: false,
+      text: 'Jul 5 – Jul 9, 2027',
     });
   });
 });

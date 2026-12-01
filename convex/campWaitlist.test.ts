@@ -553,10 +553,10 @@ describe('a session with a waiting entry counts as full', () => {
       organizationSlug: 'org-a',
     });
     expect(
-      open.some(
+      open.find(
         (card) => card.slug === 'junior-beach-volleyball-camp' && card.sessionName === 'Full',
-      ),
-    ).toBe(false);
+      )?.placesLeft,
+    ).toBe(0);
   });
 });
 

@@ -67,10 +67,27 @@ describe('seed:demo and Find a program', () => {
     });
     expect(result.rows.map((row) => row.name)).toEqual([
       'Adult Beach Skills Camp',
+      'Beach Defense Camp',
       'Junior Beach Volleyball Camp',
     ]);
-    expect(result.total).toBe(2);
-    expect(result.typeCounts).toContainEqual({ type: 'camp', count: 2 });
+    expect(result.total).toBe(3);
+    expect(result.typeCounts).toContainEqual({ type: 'camp', count: 3 });
+  });
+
+  test('finds the demo camp Beach Defense Camp by a search for defense, with its one session and one place', async () => {
+    const t = convexTest(schema, modules);
+    await t.mutation(internal.seed.insertDemoData, {});
+    const result = await t.query(api.search.programs, { q: 'defense', withCamps: true });
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({
+      type: 'camp',
+      name: 'Beach Defense Camp',
+      minimumAge: 18,
+      maximumAge: 99,
+    });
+    expect(result.rows[0].type === 'camp' && result.rows[0].sessions).toMatchObject([
+      { name: 'Week 1', placesLeft: 1 },
+    ]);
   });
 
   test('sets current on every demo program, and its end date from the tournament, camp, or training program', async () => {

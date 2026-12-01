@@ -596,6 +596,24 @@ describe('search.programs and camps', () => {
     expect(result.typeCounts).toEqual([{ type: 'camp', count: 1 }]);
   });
 
+  test('a camp session with room reads 0 places left while someone waits, and its places again once none waits', async () => {
+    const { t, gulf } = await setup();
+    await insertCamp(t, gulf);
+    const setWaitlistCount = (waitlistCount: number) =>
+      t.run(async (ctx) => {
+        const session = (await ctx.db.query('campSessions').collect())[0];
+        await ctx.db.patch('campSessions', session._id, { waitlistCount });
+      });
+    const placesLeft = async () =>
+      (await searchWithCamps(t, 'junior')).rows.flatMap((row) =>
+        row.type === 'camp' ? row.sessions.map((session) => session.placesLeft) : [],
+      );
+    await setWaitlistCount(1);
+    expect(await placesLeft()).toEqual([0]);
+    await setWaitlistCount(0);
+    expect(await placesLeft()).toEqual([20]);
+  });
+
   test('finds a camp by its sport name, its organization, its location, and its City, state', async () => {
     const { t, gulf } = await setup();
     await insertCamp(t, gulf);

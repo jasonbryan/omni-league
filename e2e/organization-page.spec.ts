@@ -2341,7 +2341,7 @@ test.describe('organization page: Camps, raw server HTML', () => {
   );
 
   test(
-    'a camp whose only session has a place free but someone waiting reads Full, and one with a later open session shows that session',
+    'a camp whose only session has a place free but someone waiting reads Full and waitlist open with its Register link, and one with a later open session shows that session',
     RAW_HTTP,
     async ({ request }, testInfo) => {
       test.skip(!isDesktop(testInfo), 'raw HTML does not depend on the viewport');
@@ -2359,14 +2359,19 @@ test.describe('organization page: Camps, raw server HTML', () => {
       const rows = sectionWithId(html, 'camps').split('<li').slice(1);
       const waitingRow = plainText(rows.find((row) => row.includes('Waiting Week Camp')) ?? '');
       expect(waitingRow).toContain('Full');
-      expect(waitingRow).not.toContain('Register for Waiting Week Camp');
+      expect(waitingRow).toContain('waitlist open');
+      expect(waitingRow).toContain('Register for Waiting Week Camp');
       const laterRow = plainText(
         rows.find((row) => row.includes('Later After Waiting Camp')) ?? '',
       );
       expect(laterRow).toMatch(monthDayPattern(20));
       expect(laterRow).not.toContain('Full');
       expect(laterRow).toContain('Register for Later After Waiting Camp');
-      expect(titlesIn(sectionOf(html))).toEqual(['Later After Waiting Camp']);
+      expect(titlesIn(sectionOf(html))).toEqual([
+        'Later After Waiting Camp',
+        'Waiting Week Camp',
+        'Later After Waiting Camp',
+      ]);
     },
   );
 

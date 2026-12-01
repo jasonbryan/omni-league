@@ -104,6 +104,11 @@ function sectionShown(rowCount: number, paging: ListPaging | undefined): boolean
   return rowCount > 0 || ((paging?.page ?? 1) > 1 && (paging?.total ?? 0) > LIST_PAGE_SIZE);
 }
 
+function placesLeftText(placesLeft: number): string {
+  if (placesLeft === 0) return 'no places left';
+  return `${placesLeft} ${placesLeft === 1 ? 'place' : 'places'} left`;
+}
+
 function rowId(
   list: 'league' | 'location' | 'tournament' | 'camp' | 'training',
   paging: ListPaging | undefined,
@@ -1008,6 +1013,7 @@ export class OrganizationOverview {
   private readonly openCampCards = computed(() =>
     this.openCamps()?.map((session) => {
       const href = publicCampPath(this.page().slug, session.slug);
+      const full = session.placesLeft === 0;
       return {
         kind: 'camp' as const,
         key: `${href}#${session.startDate}#${session.sessionName}`,
@@ -1020,11 +1026,11 @@ export class OrganizationOverview {
         registerFor: `for ${session.name}, ${session.sessionName}`,
         deadline: session.registrationDeadline,
         dates: seasonDates(session.startDate, session.endDate),
-        teams: `${campAgesLabel(session.minimumAge, session.maximumAge)}, ${session.placesLeft} ${session.placesLeft === 1 ? 'place' : 'places'} left`,
+        teams: `${campAgesLabel(session.minimumAge, session.maximumAge)}, ${placesLeftText(session.placesLeft)}`,
         where: session.locationNames.join(', '),
         closes: closesText(session.registrationDeadline),
-        full: false,
-        closesLabel: 'Closes',
+        full,
+        closesLabel: full ? 'Waitlist open · closes' : 'Closes',
       };
     }),
   );
