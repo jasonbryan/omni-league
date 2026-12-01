@@ -5,6 +5,7 @@ import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { holdQueries } from './support/hold-queries';
+import { closeNavigationSheet } from './support/navigation-sheet';
 import { screenshot } from './support/screenshot';
 import { otherUser, signUp } from './support/session';
 import {
@@ -403,7 +404,7 @@ test.describe('League management: an assigned league organizer', () => {
       'aria-current',
       'page',
     );
-    if (page.viewportSize()!.width < 1024) await page.keyboard.press('Escape');
+    if (page.viewportSize()!.width < 1024) await closeNavigationSheet(page);
     await screenshot(page, testInfo, '125-league-organizer');
 
     await fillFall2026(page);
