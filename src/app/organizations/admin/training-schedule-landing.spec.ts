@@ -1,4 +1,5 @@
 import { forbiddenError, openAdmin } from './testing/admin-harness';
+import { setBrowserOnline } from './testing/offline-view';
 import { TrainingScheduleLanding } from './training-schedule-landing';
 import {
   CLASSES,
@@ -76,6 +77,55 @@ describe('TrainingScheduleLanding', () => {
       expect(landing().pending()).toBe(false);
       expect(scrolled).not.toHaveBeenCalled();
       expect(main().querySelector('#schedule')).toBeNull();
+    });
+
+    describe('while the Classes section shows the offline line', () => {
+      afterEach(() => vi.restoreAllMocks());
+
+      async function openAtScheduleOffline() {
+        await open(`${TRAINING_URL}#schedule`);
+        setBrowserOnline(false);
+        o.subscription(GET_TRAINING)!.emit(TRAINING);
+        await o.flush();
+        expect(main().querySelector('#classes [data-slot="offline-line"]')).not.toBeNull();
+      }
+
+      it('waits, then lands on the form once the classes answer with none after the connection returns', async () => {
+        await openAtScheduleOffline();
+        expect(landing().pending()).toBe(true);
+        expect(scrolled).not.toHaveBeenCalled();
+        setBrowserOnline(true);
+        await o.flush();
+        expect(landing().pending()).toBe(true);
+        o.subscription(LIST_CLASSES)!.emit([]);
+        await o.flush();
+        expect(landing().pending()).toBe(false);
+        expect(scrolled.mock.contexts as Element[]).toEqual([main().querySelector('#schedule')]);
+        expect(document.activeElement).toBe(firstChip());
+      });
+
+      it('settles with no jump when the classes answer with some', async () => {
+        await openAtScheduleOffline();
+        setBrowserOnline(true);
+        await o.flush();
+        o.subscription(LIST_CLASSES)!.emit(CLASSES);
+        await o.flush();
+        expect(landing().pending()).toBe(false);
+        expect(scrolled).not.toHaveBeenCalled();
+        expect(main().querySelector('#schedule')).toBeNull();
+      });
+
+      it('does not land after the user has scrolled since', async () => {
+        await openAtScheduleOffline();
+        document.body.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+        expect(landing().pending()).toBe(false);
+        setBrowserOnline(true);
+        await o.flush();
+        o.subscription(LIST_CLASSES)!.emit([]);
+        await o.flush();
+        expect(scrolled).not.toHaveBeenCalled();
+        expect(document.activeElement).not.toBe(firstChip());
+      });
     });
 
     it.each([

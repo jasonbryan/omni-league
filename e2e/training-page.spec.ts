@@ -5,7 +5,7 @@ import { answerWithClientShell } from './support/client-shell';
 import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
-import { holdQueries } from './support/hold-queries';
+import { holdQueries, holdSubscriptions } from './support/hold-queries';
 import { gotoHydrated, hydrated } from './support/hydrated';
 import { walkOfflineManagementPage } from './support/offline-management-page';
 import { RAW_HTTP } from './support/raw-http';
@@ -532,5 +532,79 @@ test.describe('Training: the management page offline', () => {
         key: 'training-admin',
       },
     );
+  });
+});
+
+// AdminSidebar subscribes its four counts when the program answers, at the same time as the classes.
+const HELD_CLASS_QUERIES = [
+  'trainingClasses:listForTraining',
+  'leagues:publishedCount',
+  'leagues:draftCount',
+  'locations:listForAdmin',
+  'memberships:staffCount',
+];
+const CLASSES_LINE = "The classes show when you're connected.";
+
+test.describe('Training: the classes offline', () => {
+  test('an org admin whose classes have not answered sees the line in place of the skeleton, with no Schedule classes, then the classes when the connection returns', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const { program, managePath } = await adminOfDraft(page, true);
+    const held = await holdSubscriptions(page, HELD_CLASS_QUERIES);
+    await page.goto(managePath);
+    const classesSection = page.locator('#classes');
+    await expect(main(page).getByRole('heading', { level: 1, name: program.name })).toBeVisible();
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await expect(classesSection.getByText('Loading the classes.')).toBeAttached();
+    await expect(page.locator('#schedule').getByText('Loading the schedule.')).toBeAttached();
+
+    await context.setOffline(true);
+    await expect(classesSection.locator('[data-slot="offline-line"]')).toHaveText(CLASSES_LINE);
+    await expect(classesSection.getByRole('heading', { level: 2, name: 'Classes' })).toBeVisible();
+    await expect(classesSection.getByText('Loading the classes.')).toHaveCount(0);
+    await expect(classesSection.locator('[data-slot="skeleton"]')).toHaveCount(0);
+    await expect(classesSection.locator(':focus')).toHaveCount(0);
+    await expect(page.locator('#schedule')).toHaveCount(0);
+    await expect(main(page).getByRole('heading', { name: 'Waitlist' })).toHaveCount(0);
+    await expect(main(page).getByRole('heading', { level: 1, name: program.name })).toBeVisible();
+    await expect(page.locator('#details')).toBeVisible();
+    await expect(publishButton(page)).toBeVisible();
+    expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
+    expect((await checkReflow(page)).passed, 'no horizontal scroll at 320px').toBe(true);
+    await screenshot(page, testInfo, 'training-classes-offline-line');
+
+    await context.setOffline(false);
+    held.release();
+    await expect(classesSection.locator('#classes-list > li')).toHaveCount(program.classes.weeks);
+    await expect(classesSection.locator('[data-slot="offline-line"]')).toHaveCount(0);
+    await expect(page.locator('#schedule')).toHaveCount(0);
+  });
+
+  test('a program with no classes, opened at #schedule, lands on Schedule classes once the connection returns and the classes answer', async ({
+    page,
+    context,
+  }) => {
+    const { program, managePath } = await adminOfDraft(page, false);
+    const held = await holdSubscriptions(page, HELD_CLASS_QUERIES);
+    await page.goto(`${managePath}#schedule`);
+    const classesSection = page.locator('#classes');
+    await expect(main(page).getByRole('heading', { level: 1, name: program.name })).toBeVisible();
+    await expect.poll(() => held.isHolding()).toBe(true);
+
+    await context.setOffline(true);
+    await expect(classesSection.locator('[data-slot="offline-line"]')).toHaveText(CLASSES_LINE);
+    await expect(page.locator('#schedule')).toHaveCount(0);
+    await expect(page.locator('#schedule form')).toHaveCount(0);
+
+    await context.setOffline(false);
+    held.release();
+    await expect(classesSection.getByText('No classes yet')).toBeVisible();
+    await expect(
+      page.locator('#schedule').getByRole('heading', { name: 'Schedule classes' }),
+    ).toBeVisible();
+    await expect(page.locator('#schedule')).toBeInViewport();
+    await expect(page.locator('#schedule #weekday input').first()).toBeFocused();
+    await expect(classesSection.locator('[data-slot="offline-line"]')).toHaveCount(0);
   });
 });

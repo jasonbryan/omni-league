@@ -19,6 +19,7 @@ export type TrainingClassRow = FunctionReturnType<
 export type ClassesView =
   | { status: 'loading' }
   | { status: 'error' }
+  | { status: 'offline' }
   | { status: 'ready'; classes: readonly TrainingClassRow[] };
 
 export type TrainingState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
@@ -68,9 +69,15 @@ export class TrainingContext {
     return training ? { trainingId: training.trainingId } : skipToken;
   });
 
+  // Listed only once the program has answered, so the skipped query never turns the section into a line.
+  private readonly classesOffline = injectOfflineWithoutAnswer(() =>
+    this.training() ? [this.classesQuery] : [],
+  );
+
   readonly classes = computed<ClassesView>(() => {
     if (this.classesQuery.error()) return { status: 'error' };
     const classes = this.classesQuery.value();
-    return classes === undefined ? { status: 'loading' } : { status: 'ready', classes };
+    if (classes !== undefined) return { status: 'ready', classes };
+    return this.classesOffline() ? { status: 'offline' } : { status: 'loading' };
   });
 }
