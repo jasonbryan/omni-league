@@ -9,6 +9,7 @@ import { freezeOrganizations } from './support/freeze-organizations';
 import { documentRequests, gotoUnhydrated, holdDocument, settle } from './support/early-submit';
 import { holdQueries } from './support/hold-queries';
 import { gotoHydrated, hydrated } from './support/hydrated';
+import { interLoaded } from './support/inter-loaded';
 import { RAW_HTTP } from './support/raw-http';
 import { rawGet } from './support/raw-get';
 import { fetchRawHtml } from './support/raw-html';
@@ -1962,6 +1963,7 @@ test.describe('find a program: type chips in the browser', () => {
     const chips = page.getByRole('navigation', { name: 'Program type' }).getByRole('link');
     const positions = async () =>
       Promise.all((await chips.all()).map(async (chip) => (await chip.boundingBox())?.x));
+    await interLoaded(page);
     const before = await positions();
     expect(before).toHaveLength(3);
 
@@ -1993,6 +1995,7 @@ test.describe('find a program: type chips in the browser', () => {
       sports: (await page.getByRole('navigation', { name: 'Sport' }).boundingBox())?.y,
       results: (await page.locator('#results-heading').boundingBox())?.y,
     });
+    await interLoaded(page);
     const before = await top();
     held.release();
     await expect(rowNames(page)).toHaveCount(3);
@@ -2183,6 +2186,7 @@ for (const width of [320, 360, 1280]) {
       await submit(page, id);
       await expect.poll(() => held.isHolding()).toBe(true);
       await expect(page.getByTestId('find-skeleton')).toBeVisible();
+      await interLoaded(page);
       const loading = await programsFrame(page);
       const skeletonRows = await page
         .getByTestId('find-skeleton')
@@ -2277,6 +2281,7 @@ for (const width of [320, 360, 1280]) {
         });
         await gotoHydrated(page, consoleGuard, url(id));
         await expect(rowNames(page)).toHaveCount(3);
+        await interLoaded(page);
         const before = await programsFrame(page);
         expect(before.typeChips).toHaveLength(3);
 
@@ -2325,6 +2330,7 @@ for (const width of [320, 360, 1280]) {
       });
       const serverPage = await bare.newPage();
       await serverPage.goto(`${baseURL}${path}`);
+      await interLoaded(serverPage);
       await expect(rowNames(serverPage)).toHaveCount(3);
       const server = await programsFrame(serverPage);
       const serverTypes = await typeNav(serverPage).getByRole('link').allTextContents();
@@ -2332,6 +2338,7 @@ for (const width of [320, 360, 1280]) {
       await bare.close();
 
       await gotoHydrated(page, consoleGuard, path);
+      await interLoaded(page);
       await expect(rowNames(page)).toHaveCount(3);
       expect(await programsFrame(page)).toEqual(server);
       expect(await typeNav(page).getByRole('link').allTextContents()).toEqual(serverTypes);
@@ -2433,6 +2440,7 @@ for (const width of [320, 360, 1280]) {
         await submit(page, id);
         await expect.poll(() => held.isHolding()).toBe(true);
         await expect(page.getByTestId('find-skeleton')).toBeVisible();
+        await interLoaded(page);
         const loading = await programsFrame(page);
 
         held.release();
@@ -2464,6 +2472,7 @@ for (const width of [320, 360, 1280]) {
       });
       await gotoHydrated(page, consoleGuard, url(id));
       await expect(rowNames(page)).toHaveCount(4);
+      await interLoaded(page);
       const before = await programsFrame(page);
       expect(before.typeChips).toHaveLength(4);
 
