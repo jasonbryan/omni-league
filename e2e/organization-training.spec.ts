@@ -10,6 +10,7 @@ import { failFirstAnswer } from './support/fail-first-answer';
 import { failMutation } from './support/fail-mutation';
 import { expect, test } from './support/fixtures';
 import { holdQueries, holdSubscriptions } from './support/hold-queries';
+import { interLoaded } from './support/inter-loaded';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
 import { dateFromToday, seedTenant, type TenantSeed } from './support/tenant';
@@ -1311,6 +1312,7 @@ test.describe('Training: who registered', () => {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto(path);
     const first = classRows(page).first();
+    await interLoaded(page);
     const before = {
       date: await box(first.locator('[data-slot="class-date"]')),
       toggle: await box(toggleOf(first)),

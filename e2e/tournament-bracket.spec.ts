@@ -5,6 +5,7 @@ import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { holdMutations } from './support/hold-mutations';
 import { holdQueries, holdSubscriptions } from './support/hold-queries';
+import { interLoaded } from './support/inter-loaded';
 import { expectLinkHeights, pointerOf } from './support/link-heights';
 import { BRACKET_MESSAGES } from '../convex/lib/bracket';
 import { MAX_TEAM_NAME_LENGTH } from '../convex/lib/teamInput';
@@ -1620,6 +1621,7 @@ test.describe('Tournaments: the Roster card while the Report score panel loads',
         await crabs.goto(world.teamPath('Sand Crabs'));
         await expect(reportPanel(crabs).getByRole('status')).toHaveText('Loading the game.');
         await expect.poll(() => held.isHolding()).toBe(true);
+        await interLoaded(crabs);
         const skeleton = await rosterTop(crabs);
         held.release();
         await expect(reportBox(crabs, 'Sand Crabs')).toBeVisible();
