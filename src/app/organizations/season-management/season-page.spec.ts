@@ -673,6 +673,21 @@ describe('SeasonPage', () => {
       expect(document.activeElement).toBe(placeButton(1));
     });
 
+    it('Cancel after the last waiting free agent was placed elsewhere closes it, sends nothing, and moves focus to the Free agents heading', async () => {
+      await open(COED, VIEW, { rows: [freeAgent(0)], hasMore: false });
+      placeButton(0).click();
+      await o.flush();
+      o.subscription(LIST_FREE_AGENTS)!.emit({ rows: [], hasMore: false });
+      await o.flush();
+      expect(freeAgentRows()).toEqual([]);
+      expect(dialog()).not.toBeNull();
+      dialogButton('Cancel').click();
+      await o.flush();
+      expect(dialog()).toBeNull();
+      expect(calls()).toEqual([]);
+      expect(document.activeElement).toBe(page.querySelector('#free-agents-heading'));
+    });
+
     it('Escape closes it the same way', async () => {
       await openDialog(1);
       document.activeElement!.dispatchEvent(
