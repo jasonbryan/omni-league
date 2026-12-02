@@ -1,4 +1,4 @@
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 import { axeScan, describeViolations, expectAccessible } from './support/a11y';
 import { chipLabel, chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
@@ -1123,5 +1123,351 @@ test.describe('Tournaments: editing the details', () => {
     await page.goto(`/app/organizations/${tenant.slug}/tournaments/kick-off-cup`);
     await expect(field(page, 'maximum-teams')).toBeVisible();
     await expect(editForm(page).getByText('Sets per game')).toHaveCount(0);
+  });
+});
+
+test.describe('Tournaments: the teams on the management page', () => {
+  const SLUG = 'gulf-coast-beach-open';
+  const TEAMS_QUERY = 'teams:listForTournamentOrganizer';
+  const A_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+  const section = (page: Page) => page.locator('section[aria-labelledby="teams-heading"]');
+  const teamRows = (page: Page) => section(page).locator('#teams-list > li');
+  const teamCount = (page: Page) => section(page).locator('[data-slot="team-count"]');
+  const box = (locator: Locator) =>
+    locator.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x: x + window.scrollX, y: y + window.scrollY, width, height };
+    });
+
+  interface RosterSeed {
+    name: string;
+    players?: number;
+  }
+
+  async function managed(
+    page: Page,
+    { status = 'published', teams = [] }: { status?: 'draft' | 'published'; teams?: RosterSeed[] },
+  ) {
+    const { tenant } = await memberOf(page, 'orgAdmin');
+    await seedTournament(tenant, {
+      name: 'Gulf Coast Beach Open',
+      slug: SLUG,
+      locations: [PELICAN],
+      division: { gender: 'coed', playersPerSide: 2, level: 'open', ageGroup: 'adult' },
+      startDate: dateFromToday(40),
+      endDate: dateFromToday(41),
+      registrationDeadline: dateFromToday(30),
+      maximumTeams: 16,
+      status,
+    });
+    const teamIds = await seedRosters(tenant, teams);
+    return {
+      tenant,
+      teamIds,
+      managePath: `/app/organizations/${tenant.slug}/tournaments/${SLUG}`,
+    };
+  }
+
+  async function seedRosters(tenant: { slug: string }, teams: RosterSeed[]): Promise<string[]> {
+    if (teams.length === 0) return [];
+    const { teamIds } = (await convexRun('testing:seedTournamentRosters', {
+      organizationSlug: tenant.slug,
+      tournamentSlug: SLUG,
+      teams,
+    })) as { teamIds: string[] };
+    return teamIds;
+  }
+
+  test('lists every registered team in name order, confirmed or not, each linked to its roster', async ({
+    page,
+  }, testInfo) => {
+    const { managePath, teamIds } = await managed(page, {
+      teams: [
+        { name: 'Sunrise Setters', players: 1 },
+        { name: 'Sand Crabs', players: 2 },
+        { name: 'Net Results', players: 1 },
+        { name: 'Dig Dynasty', players: 1 },
+      ],
+    });
+    await convexRun('testing:addTeamInvite', {
+      teamId: teamIds[0],
+      email: newUser('Invitee').email,
+      expiresAt: Date.now() + A_WEEK_MS,
+    });
+    await page.goto(managePath);
+
+    await expect(teamCount(page)).toHaveText('4 of 16 teams');
+    const headings = (await main(page).locator('h2').allTextContents()).map((heading) =>
+      heading.trim(),
+    );
+    expect(headings.slice(0, 5)).toEqual([
+      'Details',
+      'Teams',
+      'Waitlist',
+      'Seeds and bracket',
+      'Edit details',
+    ]);
+    await expect(teamRows(page).locator('h3')).toHaveText([
+      'Dig Dynasty',
+      'Net Results',
+      'Sand Crabs',
+      'Sunrise Setters',
+    ]);
+    const idOf = { 'Sunrise Setters': teamIds[0], 'Sand Crabs': teamIds[1] };
+    await expect(teamRows(page).nth(3).locator('h3 a')).toHaveAttribute(
+      'href',
+      `/app/teams/${idOf['Sunrise Setters']}`,
+    );
+    await expect(teamRows(page).nth(2).locator('h3 a')).toHaveAttribute(
+      'href',
+      `/app/teams/${idOf['Sand Crabs']}`,
+    );
+    await expect(teamRows(page).first()).toContainText('Captain: Dig Dynasty 1');
+    await expect(teamRows(page).locator('[data-slot="roster"]')).toHaveText([
+      '1 of 2 players · 1 more needed',
+      '1 of 2 players · 1 more needed',
+      '2 of 2 players',
+      '1 of 2 players · 1 more needed',
+    ]);
+    await expect(teamRows(page).locator('[data-slot="invites"]')).toHaveText('1 pending invite');
+    await expect(section(page).locator('[data-slot="badge"]')).toHaveText([
+      'Below minimum',
+      'Below minimum',
+      'Below minimum',
+    ]);
+    await expect(teamRows(page).nth(2).locator('[data-slot="badge"]')).toHaveCount(0);
+    await screenshot(page, testInfo, 'tournament-teams');
+    await expectAccessible(page);
+
+    await teamRows(page).nth(2).getByRole('link', { name: 'Sand Crabs' }).click();
+    await expect(page).toHaveURL(`/app/teams/${idOf['Sand Crabs']}`);
+    await expect(main(page).getByRole('heading', { level: 1, name: 'Sand Crabs' })).toBeVisible();
+  });
+
+  for (const [status, words] of [
+    ['published', 'Teams appear here when captains register them.'],
+    ['draft', 'Teams can register once the tournament is published.'],
+  ] as const) {
+    test(`a ${status} tournament with no teams says so, with no count`, async ({
+      page,
+    }, testInfo) => {
+      const { managePath } = await managed(page, { status });
+      await page.goto(managePath);
+      await expect(section(page)).toContainText('No teams yet');
+      await expect(section(page)).toContainText(words);
+      await expect(teamCount(page)).toHaveCount(0);
+      await screenshot(page, testInfo, `tournament-teams-empty-${status}`);
+      await expectAccessible(page);
+    });
+  }
+
+  test('a team that registers while the page is open joins the list in name order, and a roster change updates its line', async ({
+    page,
+  }) => {
+    const { tenant, managePath, teamIds } = await managed(page, {
+      teams: [
+        { name: 'Net Results', players: 1 },
+        { name: 'Sand Crabs', players: 1 },
+      ],
+    });
+    await page.goto(managePath);
+    await expect(teamRows(page).locator('h3')).toHaveText(['Net Results', 'Sand Crabs']);
+
+    await seedRosters(tenant, [{ name: 'Dig Dynasty', players: 1 }]);
+    await expect(teamRows(page).locator('h3')).toHaveText([
+      'Dig Dynasty',
+      'Net Results',
+      'Sand Crabs',
+    ]);
+    await expect(teamCount(page)).toHaveText('3 of 16 teams');
+
+    const teammate = await seedUser(newUser('Teammate'));
+    await convexRun('testing:addToTeam', { teamId: teamIds[1], email: teammate.email });
+    const crabs = teamRows(page).nth(2);
+    await expect(crabs.locator('[data-slot="roster"]')).toHaveText('2 of 2 players');
+    await expect(crabs.locator('[data-slot="badge"]')).toHaveCount(0);
+  });
+
+  test('moving from one tournament to another lists the teams of the one opened, and never those of the one left', async ({
+    page,
+  }) => {
+    const { tenant, managePath } = await managed(page, {
+      teams: [
+        { name: 'Net Results', players: 1 },
+        { name: 'Sand Crabs', players: 2 },
+      ],
+    });
+    const second = await seedTournament(tenant, {
+      name: 'Gulf Coast King of the Beach',
+      slug: 'gulf-coast-king',
+      locations: [PELICAN],
+      startDate: dateFromToday(50),
+      endDate: dateFromToday(51),
+      registrationDeadline: dateFromToday(45),
+      maximumTeams: 8,
+    });
+    const draft = await seedTournament(tenant, {
+      name: 'Gulf Coast Draft Open',
+      slug: 'gulf-coast-draft',
+      locations: [PELICAN],
+      startDate: dateFromToday(60),
+      endDate: dateFromToday(61),
+      registrationDeadline: dateFromToday(55),
+      maximumTeams: 8,
+      status: 'draft',
+    });
+    await convexRun('testing:seedTournamentRosters', {
+      organizationSlug: tenant.slug,
+      tournamentSlug: 'gulf-coast-king',
+      teams: [{ name: 'Dig Dynasty', players: 1 }],
+    });
+    const goInTab = (path: string) =>
+      page.evaluate((target) => {
+        history.pushState(null, '', target);
+        dispatchEvent(new PopStateEvent('popstate'));
+      }, path);
+    const heading = (name: string) => main(page).getByRole('heading', { level: 1, name });
+
+    await page.goto(managePath);
+    await expect(teamRows(page).locator('h3')).toHaveText(['Net Results', 'Sand Crabs']);
+    await expect(teamCount(page)).toHaveText('2 of 16 teams');
+
+    // Records any paint where a team of the tournament left sits under the address of the one opened.
+    await page.evaluate(() => {
+      const leaks: string[] = [];
+      Object.assign(window, { leaks });
+      new MutationObserver(() => {
+        const text = document.querySelector('#teams')?.textContent ?? '';
+        if (
+          !location.pathname.endsWith('/gulf-coast-beach-open') &&
+          /Net Results|Sand Crabs/.test(text)
+        )
+          leaks.push(`${location.pathname}: ${text}`);
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+
+    await goInTab(`/app${second}`);
+    await expect(heading('Gulf Coast King of the Beach')).toBeVisible();
+    await expect(teamRows(page).locator('h3')).toHaveText(['Dig Dynasty']);
+    await expect(teamCount(page)).toHaveText('1 of 8 teams');
+
+    await goInTab(`/app${draft}`);
+    await expect(heading('Gulf Coast Draft Open')).toBeVisible();
+    await expect(section(page)).toContainText('No teams yet');
+    await expect(section(page)).toContainText(
+      'Teams can register once the tournament is published.',
+    );
+    await expect(teamRows(page)).toHaveCount(0);
+    await expect(teamCount(page)).toHaveCount(0);
+
+    await goInTab(managePath);
+    await expect(teamRows(page).locator('h3')).toHaveText(['Net Results', 'Sand Crabs']);
+    await expect(teamCount(page)).toHaveText('2 of 16 teams');
+    expect(await page.evaluate(() => (window as unknown as { leaks: string[] }).leaks)).toEqual([]);
+  });
+
+  test('the full page answers while the teams are held', async ({ page }) => {
+    const held = await holdQueries(page, [TEAMS_QUERY]);
+    const { managePath } = await managed(page, {
+      teams: [{ name: 'Net Results', players: 1 }],
+    });
+    await page.goto(managePath);
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await expect(section(page).getByRole('status')).toHaveText('Loading the teams.');
+    await expect(
+      main(page).getByRole('heading', { level: 1, name: 'Gulf Coast Beach Open' }),
+    ).toBeVisible();
+    await expect(page.locator('#waitlist')).toBeVisible();
+    await expect(page.locator('#edit-details')).toBeVisible();
+    held.release();
+    await expect(teamRows(page)).toHaveCount(1);
+  });
+
+  test.describe('the section keeps its height when the answer arrives', () => {
+    async function measured(page: Page, managePath: string) {
+      const held = await holdQueries(page, [TEAMS_QUERY], { watchFromStart: false });
+      await page.goto(managePath);
+      await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible();
+      held.watchNewSubscriptions();
+      await page.reload();
+      await expect.poll(() => held.isHolding()).toBe(true);
+      await expect(section(page).getByRole('status')).toHaveText('Loading the teams.');
+      const measure = async () => ({
+        section: await box(section(page)),
+        next: await box(page.locator('#waitlist')),
+      });
+      const loading = await measure();
+      held.release();
+      await expect(section(page).getByRole('status')).toHaveCount(0);
+      return { loading, loaded: await measure() };
+    }
+
+    test('with teams that have no pending invite, the rows take the room of the skeleton rows', async ({
+      page,
+    }, testInfo) => {
+      const { managePath } = await managed(page, {
+        teams: [
+          { name: 'Dig Dynasty', players: 1 },
+          { name: 'Net Results', players: 2 },
+          { name: 'Sand Crabs', players: 1 },
+        ],
+      });
+      const { loading, loaded } = await measured(page, managePath);
+      expect(Math.abs(loaded.section.height - loading.section.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(loaded.next.y - loading.next.y)).toBeLessThanOrEqual(1);
+      expect(loaded.section.y).toBe(loading.section.y);
+      await screenshot(page, testInfo, 'tournament-teams-loaded');
+    });
+
+    for (const status of ['published', 'draft'] as const) {
+      test(`with no teams in a ${status} tournament, the empty state takes the room of the loading view`, async ({
+        page,
+      }) => {
+        const { managePath } = await managed(page, { status });
+        const { loading, loaded } = await measured(page, managePath);
+        expect(Math.abs(loaded.section.height - loading.section.height)).toBeLessThanOrEqual(1);
+        expect(Math.abs(loaded.next.y - loading.next.y)).toBeLessThanOrEqual(1);
+      });
+    }
+  });
+
+  test.describe('a failed answer', () => {
+    test('shows its own error with Try again, and the rest of the page shows', async ({
+      page,
+    }, testInfo) => {
+      const { managePath } = await managed(page, { teams: [{ name: 'Net Results', players: 1 }] });
+      await failFirstAnswer(page, TEAMS_QUERY);
+      await page.goto(managePath);
+      await expect(section(page).getByRole('alert')).toContainText(
+        'The teams could not be loaded.',
+      );
+      await expect(section(page).getByRole('link', { name: 'Try again' })).toHaveAttribute(
+        'href',
+        managePath,
+      );
+      await expect(page.locator('#waitlist')).toBeVisible();
+      await expect(page.locator('#edit-details')).toBeVisible();
+      await screenshot(page, testInfo, 'tournament-teams-error');
+      await expectAccessible(page);
+    });
+  });
+
+  test('offline before the first answer, the section says the teams show when connected', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const { managePath } = await managed(page, { teams: [{ name: 'Net Results', players: 1 }] });
+    const held = await holdQueries(page, [TEAMS_QUERY]);
+    await page.goto(managePath);
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await context.setOffline(true);
+    await expect(section(page).locator('[data-slot="offline-line"]')).toHaveText(
+      "The teams show when you're connected.",
+    );
+    await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Gulf Coast Beach Open');
+    await screenshot(page, testInfo, 'tournament-teams-offline');
+    await expectAccessible(page);
+    await context.setOffline(false);
   });
 });
