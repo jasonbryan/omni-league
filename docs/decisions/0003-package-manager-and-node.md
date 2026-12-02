@@ -7,6 +7,7 @@
 - **Amended:** 2026-10-08 (#47): minimum release age is 3 days (was 1), equal to every Dependabot npm cooldown window (default, patch, minor, and major are all 3 days). See "Amendment: minimum release age (2026-10-08)" at the end. Where the sections above disagree with the amendment, the amendment applies.
 - **Amended:** 2026-11-10 (#452): the `better-auth` `overrides` entry is gone, because `better-auth` 1.7.18 accepts Vitest 5 and `@convex-dev/better-auth` 0.13.0 accepts 1.7; `package.json` has no `overrides`. The auth packages still add no install script.
 - **Amended:** 2026-12-01 (#930): one `overrides` entry, `"@convex-dev/eslint-plugin": { "minimatch": "^11.0.1" }`, recorded in [ADR 0014](0014-minimatch-override.md). The 2026-11-10 line's "`package.json` has no `overrides`" no longer holds once the #930 PR merges.
+- **Amended:** 2026-12-01 (#952): a second `overrides` entry, `"convex": { "ws": "^8.23.0" }`, recorded in [ADR 0015](0015-ws-override.md).
 
 ## Context
 
@@ -205,12 +206,13 @@ With all five denied, the system ran `ng build`, `ng test` (Vitest), and an esbu
 ### npm `overrides`
 
 - **Policy:** an `overrides` entry in `package.json` is allowed only when it is recorded in the ADR that needs it, with the conflict it resolves and the condition for removing it. No other overrides.
-- **Current entry (ADR 0008):** `"overrides": { "better-auth": { "vitest": "$vitest" } }`.
+- **Former entry (ADR 0008, removed by #452):** `"overrides": { "better-auth": { "vitest": "$vitest" } }`.
   - **Conflict:** `better-auth` 1.6.x declares an optional peer `vitest ^2 || ^3 || ^4`, and ADR 0004 uses `vitest` 5.0.3, so `npm install` fails with `ERESOLVE` (`peerOptional vitest@"^2.0.0 || ^3.0.0 || ^4.0.0" from better-auth@1.6.33`). Reproduced on 2026-10-07 without the entry; with it, resolution succeeds and the lockfile has a single `vitest@5.0.3`.
   - **Effect:** `$vitest` points the peer at the root `vitest` devDependency, so no second Vitest is installed and the version stays under ADR 0004's control.
   - **Added by:** the first PR that installs `better-auth` (the sign-in feature), not #10.
   - **Removed when:** `@convex-dev/better-auth` accepts `better-auth` 1.7, which accepts Vitest 5. That bump is a minor one and needs no gate (ADR 0008).
 - **Entry from [ADR 0014](0014-minimatch-override.md) (#930):** `"overrides": { "@convex-dev/eslint-plugin": { "minimatch": "^11.0.1" } }`. ADR 0014 records its conflict, its effect, and when it is removed: once a `@convex-dev/eslint-plugin` release depends on `@typescript-eslint` ≥ 8.73.0.
+- **Entry from [ADR 0015](0015-ws-override.md) (#952):** `"overrides": { "convex": { "ws": "^8.23.0" } }`. ADR 0015 records its conflict, its effect, and when it is removed: once a `convex` release depends on `ws` ≥ 8.23.0.
 - `npm ci` honours `overrides` from `package.json` and the lockfile, so CI (#12) needs no flag. `--legacy-peer-deps` and `--force` are not used.
 
 The repository's own scripts (for example a root `prepare`) are not covered by `allowScripts`. ADR 0002 adds none.
