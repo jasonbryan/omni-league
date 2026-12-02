@@ -977,6 +977,18 @@ describe('TrainingManagement', () => {
       expect(asked()).toHaveLength(10);
     });
 
+    it('a cancelled class that still holds registrations does not count toward the 10', async () => {
+      const cancelled = trainingClass({
+        trainingClassId: 'tc_cancelled',
+        date: '2027-01-05',
+        status: 'cancelled',
+        registeredCount: 2,
+      });
+      await open(PUBLISHED_TRAINING, [cancelled, ...many(10)]);
+      expect(states()).toEqual([null, ...Array<string>(10).fill('true')]);
+      expect(asked()).toHaveLength(10);
+    });
+
     it('a count change after the first answer opens nothing and does not reopen a list that was closed', async () => {
       await open(PUBLISHED_TRAINING, [
         FIRST,
