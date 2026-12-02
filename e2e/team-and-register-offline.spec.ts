@@ -48,7 +48,7 @@ interface Target {
 
 interface Seeded {
   tenant: Tenant;
-  team: (captainEmail: string) => Promise<Target>;
+  team: (captainEmail: string, pendingInviteEmail?: string) => Promise<Target>;
   registers: Target[];
 }
 
@@ -152,7 +152,7 @@ async function seed(): Promise<Seeded> {
       loadedTitle: 'Register for a training series',
     },
   ];
-  const team = async (captainEmail: string): Promise<Target> => {
+  const team = async (captainEmail: string, pendingInviteEmail?: string): Promise<Target> => {
     const { teamId } = (await convexRun('testing:seedTeam', {
       organizationSlug: tenant.slug,
       leagueSlug: LEAGUE_SLUG,
@@ -160,6 +160,13 @@ async function seed(): Promise<Seeded> {
       name: 'Sand Crabs',
       captainEmail,
     })) as { teamId: string };
+    if (pendingInviteEmail) {
+      await convexRun('testing:addTeamInvite', {
+        teamId,
+        email: pendingInviteEmail,
+        expiresAt: Date.now() + 14 * 24 * 60 * 60 * 1000,
+      });
+    }
     return {
       name: 'the team page',
       path: `/app/teams/${teamId}`,
@@ -269,6 +276,40 @@ test.describe('the team and register pages offline', () => {
     await expect(pending.getByText('No pending invites')).toBeVisible();
     await expect(teams.getByRole('link', { name: 'Sand Crabs' })).toBeVisible();
     await expect(main(page).locator('[data-slot="offline-line"]')).toHaveCount(0);
+  });
+
+  test('a captain who presses Revoke offline sees the offline alert with focus, and the invite stays', async ({
+    page,
+    context,
+  }, testInfo) => {
+    const { team } = await seed();
+    const captain = newUser('Captain');
+    await signUp(page, captain);
+    const target = await team(captain.email, 'devon@example.com');
+    await page.goto(target.path);
+    const pending = main(page).locator('section[aria-labelledby="pending-heading"]');
+    const revoke = pending.getByRole('button', { name: 'Revoke the invite to devon@example.com' });
+    await expect(revoke).toBeVisible();
+
+    await context.setOffline(true);
+    await expect(revoke).toHaveAttribute('aria-disabled', 'true');
+    await revoke.click({ force: true });
+    const alert = pending.getByRole('alert');
+    await expect(alert).toHaveText(
+      "You're offline. Nothing was sent. The invite is unchanged. Try again when you're connected.",
+    );
+    await expect(alert).toBeFocused();
+    await expect(pending.locator('#pending-list > li')).toHaveCount(1);
+    await expectAxe(page, 'the team page after Revoke pressed offline');
+    await screenshot(page, testInfo, '509-revoke-offline');
+    await expectNoHorizontalScroll(page);
+
+    await context.setOffline(false);
+    await expect(revoke).not.toHaveAttribute('aria-disabled', 'true');
+    await revoke.click();
+    await expect(pending.getByRole('status')).toContainText('Invite to devon@example.com revoked.');
+    await expect(pending.getByRole('alert')).toHaveCount(0);
+    await expect(pending.getByText('No pending invites')).toBeVisible();
   });
 
   for (const [index, name] of REGISTER_PAGES.entries()) {

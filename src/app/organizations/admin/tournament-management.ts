@@ -29,8 +29,8 @@ import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
-import { publicTournamentNames } from '../public-tournament/public-tournament-names';
-import { publicTournamentPath } from '../public-tournament/public-tournament-path';
+import { publicProgramNames } from '../public-program/public-program-names';
+import { publicProgramPath } from '../public-program/public-program-path';
 import { AdminAlert } from './admin-alert';
 import { adminPath } from './admin-path';
 import { BracketPanel } from './bracket-panel';
@@ -41,18 +41,20 @@ import {
   PublishTournamentDialog,
   type PublishTournamentOutcome,
 } from './publish-tournament-dialog';
-import { TournamentBreadcrumb } from './tournament-breadcrumb';
 import { TournamentDetailsForm } from './tournament-details-form';
 import { TournamentEditLanding } from './tournament-edit-landing';
 import { TournamentContext } from './tournament-context';
-import { TournamentNoAccess } from './tournament-no-access';
 import { tournamentPath } from './tournament-path';
 import { WaitlistPanel } from './waitlist-panel';
 import { PageTitle } from '../../core/page-title';
+import { ProgramBreadcrumb } from './program-breadcrumb';
+import { ProgramNoAccess } from './program-no-access';
 
 @Component({
   selector: 'app-tournament-management',
   imports: [
+    ProgramBreadcrumb,
+    ProgramNoAccess,
     AdminAlert,
     BracketPanel,
     HlmBadge,
@@ -65,9 +67,7 @@ import { PageTitle } from '../../core/page-title';
     PublishTournamentDialog,
     RouterLink,
     ServerErrorView,
-    TournamentBreadcrumb,
     TournamentDetailsForm,
-    TournamentNoAccess,
     WaitlistPanel,
   ],
   providers: [
@@ -91,7 +91,8 @@ import { PageTitle } from '../../core/page-title';
           <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
             <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
               <div class="min-w-0">
-                <app-tournament-breadcrumb
+                <app-program-breadcrumb
+                  programType="tournament"
                   [role]="tournament.role"
                   [organizationName]="tournament.organization.name"
                   [organizationSlug]="tournament.organization.slug"
@@ -319,7 +320,7 @@ import { PageTitle } from '../../core/page-title';
         </div>
       }
       @case ('forbidden') {
-        <app-tournament-no-access />
+        <app-program-no-access programType="tournament" />
       }
       @case ('not-found') {
         <app-not-found-view />
@@ -356,7 +357,9 @@ export class TournamentManagement {
   });
   protected readonly publicPath = computed(() => {
     const tournament = this.tournament();
-    return tournament ? publicTournamentPath(tournament.organization.slug, tournament.slug) : '';
+    return tournament
+      ? publicProgramPath('tournament', tournament.organization.slug, tournament.slug)
+      : '';
   });
   protected readonly copyPath = computed(() => {
     const tournament = this.tournament();
@@ -365,7 +368,7 @@ export class TournamentManagement {
   protected readonly names = computed(() => {
     const tournament = this.tournament();
     return tournament
-      ? publicTournamentNames({ organization: tournament.organization, tournament })
+      ? publicProgramNames('tournament', tournament.organization, tournament)
       : undefined;
   });
   protected readonly retryHref = computed(() =>

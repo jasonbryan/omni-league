@@ -2,6 +2,7 @@ import { expectAccessible, tabKey } from './support/a11y';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { hydrated } from './support/hydrated';
+import { cameFromNetlify } from './support/netlify-host';
 import { rawGet } from './support/raw-get';
 import { RAW_HTTP } from './support/raw-http';
 import { fetchRawHtml } from './support/raw-html';
@@ -73,7 +74,7 @@ test.describe('not-found page', () => {
   // Angular throws NG05702 for a request path starting with `//`, so the server redirects to the
   // path with one leading slash (src/server-redirect.ts), which stays on this site.
   test(
-    'a path starting with // or /\\ redirects to the same path with one leading slash',
+    'a path starting with // or /\\ stays on this site: a redirect to one leading slash, or the not-found page',
     RAW_HTTP,
     async ({ request }) => {
       for (const [path, location] of [
@@ -82,9 +83,10 @@ test.describe('not-found page', () => {
         ['/x/..//evil.com', '/evil.com'],
       ]) {
         const response = await rawGet(path);
-        // Netlify sends `/\` on as `/%5C`, one path segment, which gets the rendered 404.
-        if (remoteBaseUrl && path.startsWith('/\\')) {
+        // Netlify merges `//` before the handler and sends `/\` on as `/%5C`, one path segment, so both get the rendered 404.
+        if (cameFromNetlify(response)) {
           expect(response.status, path).toBe(404);
+          expect(response.location, path).toBeUndefined();
           expect(response.body, path).toMatch(NOT_FOUND_H1);
           continue;
         }
@@ -190,6 +192,12 @@ test.describe('not-found page', () => {
       ];
       for (const [path, location] of redirects) {
         const response = await rawGet(path);
+        if (cameFromNetlify(response)) {
+          expect(response.status, path).toBe(404);
+          expect(response.location, path).toBeUndefined();
+          expect(response.body, path).toMatch(NOT_FOUND_H1);
+          continue;
+        }
         expect(response.status, path).toBe(301);
         expect(response.location, path).toBe(location);
       }
@@ -256,7 +264,7 @@ test.describe('not-found page', () => {
   // The engine's redirect for a normalized URL is a 302 that no shared cache stores, its Location
   // stays on this site, and the target renders the not-found page itself.
   test(
-    'a normalized unknown path gets a no-store 302 to a page that renders the 404',
+    'a normalized unknown path ends on a page that renders the 404, by a no-store 302 or directly',
     RAW_HTTP,
     async () => {
       for (const [path, location] of [
@@ -265,6 +273,18 @@ test.describe('not-found page', () => {
         ['/x/)', '/x/'],
       ]) {
         const response = await rawGet(path);
+        // Netlify merges the repeated slashes before the handler, so the collapsed path gets the stored 404.
+        if (path.includes('//') && cameFromNetlify(response)) {
+          expect(response.status, path).toBe(404);
+          expect(response.location, path).toBeUndefined();
+          expect(response.headers['cache-control']?.replace(/\s+/g, ''), path).toBe(
+            PUBLIC_PAGE_CACHE.replace(/\s+/g, ''),
+          );
+          expect(response.headers['netlify-vary'], path).toBe('query');
+          expect(response.body.match(NOT_FOUND_H1), path).toHaveLength(1);
+          expect(response.body, path).not.toContain('token=');
+          continue;
+        }
         expect(response.status, path).toBe(302);
         expect(response.headers['cache-control'], path).toBe('no-store');
         expect(response.headers['netlify-vary'], path).toBe('query');

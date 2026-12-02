@@ -22,12 +22,12 @@ describe('tournamentStatus', () => {
     expect(tournamentStatus(DATES, at('2027-05-01')).registrationOpen).toBe(true);
   });
 
-  it('is Full with no Register link while registration is open and the tournament is full', () => {
+  it('is Full with a Register link and the waitlist open while registration is open and the tournament is full', () => {
     expect(tournamentStatus({ ...DATES, isFull: true }, at('2027-05-01'))).toEqual({
       badge: 'Full',
       badgeVariant: 'outline',
-      registrationOpen: false,
-      text: 'May 15 – May 16, 2027',
+      registrationOpen: true,
+      text: 'May 15 – May 16, 2027 · waitlist open',
     });
   });
 
@@ -35,6 +35,15 @@ describe('tournamentStatus', () => {
     expect(tournamentStatus({ ...DATES, isFull: true }, at('2027-05-09'))).toMatchObject({
       badge: 'Registration closed',
       registrationOpen: false,
+    });
+  });
+
+  it('is In progress, not Full, on the days of a full tournament', () => {
+    expect(tournamentStatus({ ...DATES, isFull: true }, at('2027-05-15'))).toEqual({
+      badge: 'In progress',
+      badgeVariant: 'muted',
+      registrationOpen: false,
+      text: 'May 15 – May 16, 2027',
     });
   });
 });

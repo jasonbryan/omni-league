@@ -139,7 +139,7 @@ describe('Find a program rows', () => {
     });
   });
 
-  it('shows Registration closed after the deadline, and Full for a tournament at its maximum teams', async () => {
+  it('shows Registration closed after the deadline, and Full with waitlist open for a full tournament', async () => {
     const harness = await open('/programs?q=beach');
     subscription(SEARCH).emit({
       ...MIXED,
@@ -156,6 +156,11 @@ describe('Find a program rows', () => {
     const badge = full.querySelector('p:last-of-type [data-slot="badge"]');
     expect(text(badge)).toBe('Full');
     expectBadge(badge, 'outline', 'fit');
+    expect(text(full.querySelector('p:last-of-type'))).toBe(
+      'FullJul 10 – Jul 11, 2027 · waitlist open',
+    );
+    expect(text(full)).not.toContain('closes');
+    expect(full.querySelector('a[href$="#registration"]')).toBeNull();
   });
 
   it('keeps a league row as before: its division, season status, and league page link', async () => {
@@ -572,6 +577,60 @@ describe('Find a program camps', () => {
     await settle(harness);
     expect(text(rows(harness)[0].querySelector('p:last-of-type'))).toBe(
       'Registration openJul 12 – Jul 16, 2027 · closes Jul 8',
+    );
+  });
+
+  it('shows a camp whose only open session is full as Full with waitlist open, and no Register link', async () => {
+    const harness = await open('/programs?q=junior');
+    const [week1] = JUNIOR_CAMP_ROW.sessions;
+    subscription(SEARCH).emit({
+      ...CAMP_SEARCH,
+      rows: [{ ...JUNIOR_CAMP_ROW, sessions: [{ ...week1, placesLeft: 0 }] }],
+    });
+    await settle(harness);
+    const camp = rows(harness)[0];
+    const status = camp.querySelector('p:last-of-type [data-slot="badge"]');
+    expect(text(status)).toBe('Full');
+    expectBadge(status, 'outline', 'fit');
+    expect(text(camp.querySelector('p:last-of-type'))).toBe(
+      'FullJul 5 – Jul 9, 2027 · waitlist open',
+    );
+    expect(text(camp)).not.toContain('closes');
+    expect(camp.querySelector('a[href$="#sessions"]')).toBeNull();
+  });
+
+  it('shows Registration closed or In progress, never Full, for a full session past its deadline or under way', async () => {
+    const [week1] = JUNIOR_CAMP_ROW.sessions;
+    const expected = [
+      ['2027-07-02', 'Registration closed'],
+      ['2027-07-07', 'In progress'],
+    ];
+    for (const [date, badge] of expected) {
+      TestBed.resetTestingModule();
+      vi.setSystemTime(at(date));
+      const harness = await open('/programs?q=junior');
+      subscription(SEARCH).emit({
+        ...CAMP_SEARCH,
+        rows: [{ ...JUNIOR_CAMP_ROW, sessions: [{ ...week1, placesLeft: 0 }] }],
+      });
+      await settle(harness);
+      expect(text(rows(harness)[0].querySelector('p:last-of-type')), date).toBe(
+        `${badge}Jul 5 – Jul 9, 2027`,
+      );
+    }
+  });
+
+  it('shows a later open full session as Full while the first session is in progress', async () => {
+    vi.setSystemTime(at('2027-07-07'));
+    const harness = await open('/programs?q=junior');
+    const [week1, week2] = JUNIOR_CAMP_ROW.sessions;
+    subscription(SEARCH).emit({
+      ...CAMP_SEARCH,
+      rows: [{ ...JUNIOR_CAMP_ROW, sessions: [week1, { ...week2, placesLeft: 0 }] }],
+    });
+    await settle(harness);
+    expect(text(rows(harness)[0].querySelector('p:last-of-type'))).toBe(
+      'FullJul 12 – Jul 16, 2027 · waitlist open',
     );
   });
 

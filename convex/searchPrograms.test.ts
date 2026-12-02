@@ -225,6 +225,26 @@ describe('search.programs', () => {
     expect(tournament?.type === 'tournament' && tournament.isFull).toBe(true);
   });
 
+  test('a tournament row with room is full while a team waits, and not once none waits', async () => {
+    const { t } = await setup();
+    const setWaitlistCount = (waitlistCount: number) =>
+      t.run(async (ctx) => {
+        const tournament = (await ctx.db.query('tournaments').collect())[0];
+        await ctx.db.patch('tournaments', tournament._id, {
+          teamCount: tournament.maximumTeams - 1,
+          waitlistCount,
+        });
+      });
+    const isFull = async () =>
+      (await search(t, 'beach')).rows.flatMap((row) =>
+        row.type === 'tournament' ? [row.isFull] : [],
+      );
+    await setWaitlistCount(1);
+    expect(await isFull()).toEqual([true]);
+    await setWaitlistCount(0);
+    expect(await isFull()).toEqual([false]);
+  });
+
   test('a sport filter reads only that sport', async () => {
     const { t, gulf } = await setup();
     await publishedTournament(t, gulf, {
@@ -574,6 +594,24 @@ describe('search.programs and camps', () => {
       },
     ]);
     expect(result.typeCounts).toEqual([{ type: 'camp', count: 1 }]);
+  });
+
+  test('a camp session with room reads 0 places left while someone waits, and its places again once none waits', async () => {
+    const { t, gulf } = await setup();
+    await insertCamp(t, gulf);
+    const setWaitlistCount = (waitlistCount: number) =>
+      t.run(async (ctx) => {
+        const session = (await ctx.db.query('campSessions').collect())[0];
+        await ctx.db.patch('campSessions', session._id, { waitlistCount });
+      });
+    const placesLeft = async () =>
+      (await searchWithCamps(t, 'junior')).rows.flatMap((row) =>
+        row.type === 'camp' ? row.sessions.map((session) => session.placesLeft) : [],
+      );
+    await setWaitlistCount(1);
+    expect(await placesLeft()).toEqual([0]);
+    await setWaitlistCount(0);
+    expect(await placesLeft()).toEqual([20]);
   });
 
   test('finds a camp by its sport name, its organization, its location, and its City, state', async () => {

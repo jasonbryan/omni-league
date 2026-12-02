@@ -254,17 +254,41 @@ describe('the Tournaments section', () => {
       expect(register?.className).toContain('pointer-coarse:min-h-11');
     });
 
-    it('shows Full in place of Registration open, with no Register link, for a full tournament', async () => {
+    it('shows Full and waitlist open in place of Registration open, with the Register link, for a full tournament', async () => {
       await emit(harness, queryResults(withTournaments([{ ...BEACH_OPEN, isFull: true }])));
       const row = rows(harness)[0];
       expectBadge(row.querySelector('[data-slot="badge"]'), 'outline', 'fit');
       expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Full');
       expect([...(row.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
         'Full',
-        'May 15 – May 16, 2027',
+        'May 15 – May 16, 2027 · waitlist open',
+        'Register for Gulf Coast Beach Open',
       ]);
-      expect(row.querySelector('a[href$="#registration"]')).toBeNull();
+      expect(row.querySelector('a[href$="#registration"]')?.getAttribute('href')).toBe(
+        '/organizations/gulf-coast-sport-social/tournaments/gulf-coast-beach-open#registration',
+      );
       expect(text(row)).not.toContain('Registration open');
+    });
+
+    it('shows no Full and no Register link for a full tournament whose deadline has passed', async () => {
+      await emit(
+        harness,
+        queryResults(
+          withTournaments([{ ...BEACH_OPEN, registrationDeadline: '2027-03-30', isFull: true }]),
+        ),
+      );
+      const row = rows(harness)[0];
+      expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Registration closed');
+      expect(text(row)).not.toContain('Full');
+      expect(row.querySelector('a[href$="#registration"]')).toBeNull();
+    });
+
+    it('shows In progress with no Full and no Register link for a full tournament under way', async () => {
+      await emit(harness, queryResults(withTournaments([{ ...IN_PROGRESS, isFull: true }])));
+      const row = rows(harness)[0];
+      expect(text(row.querySelector('[data-slot="badge"]'))).toBe('In progress');
+      expect(text(row)).not.toContain('Full');
+      expect(row.querySelector('a[href$="#registration"]')).toBeNull();
     });
 
     it('shows Registration closed with no Register link after the deadline', () => {
@@ -613,21 +637,95 @@ describe('the Registration open section with tournaments', () => {
     expect(text(links[1])).toBe('Register for Gulf Coast Beach Open');
   });
 
-  it('draws a full open tournament with a Full badge and no Register link', async () => {
+  it('draws a full open tournament with a Full badge, the waitlist closing line, and the Register button', async () => {
     const harness = await open();
     await emit(
       harness,
       queryResults(withTournaments([BEACH_OPEN], [{ ...OPEN_ROW, isFull: true }])),
     );
     const card = cards(harness)[0];
-    expect([...card.querySelectorAll('[data-slot="badge"]')].map(text)).toEqual([
-      'Beach volleyball',
-      'Full',
-    ]);
+    const badges = [...card.querySelectorAll('[data-slot="badge"]')];
+    expect(badges.map(text)).toEqual(['Beach volleyball', 'Full']);
+    expectBadge(badges[1], 'outline', 'fit');
+    expect(text(card.querySelector('p.text-sm.text-muted-foreground:not(h3 + p)'))).toBe(
+      'Waitlist open · closes May 8',
+    );
+    const href = '/organizations/gulf-coast-sport-social/tournaments/gulf-coast-beach-open';
     expect([...card.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
-      '/organizations/gulf-coast-sport-social/tournaments/gulf-coast-beach-open',
+      href,
+      `${href}#registration`,
     ]);
-    expect(text(card)).not.toContain('Register');
+    expect(text(card.querySelector('a[href$="#registration"]'))).toBe(
+      'Register for Gulf Coast Beach Open',
+    );
+  });
+
+  it('lists a full open tournament and one with room together, soonest deadline first, each with its Register link', async () => {
+    const harness = await open();
+    const full = {
+      ...OPEN_ROW,
+      name: 'Full Cup',
+      slug: 'full-cup',
+      registrationDeadline: '2027-05-01',
+      isFull: true,
+    };
+    await emit(
+      harness,
+      queryResults(
+        withTournaments(
+          [
+            { ...BEACH_OPEN, registrationDeadline: '2027-05-08' },
+            { ...BEACH_OPEN, ...full },
+          ],
+          [OPEN_ROW, full],
+        ),
+      ),
+    );
+    expect(cards(harness).map((card) => text(card.querySelector('h3')))).toEqual([
+      'Full Cup',
+      'Gulf Coast Beach Open',
+    ]);
+    expect(
+      cards(harness).map((card) => card.querySelectorAll('[data-slot="badge"]').length),
+    ).toEqual([2, 1]);
+    expect(
+      cards(harness).map((card) =>
+        text(card.querySelector('p.text-sm.text-muted-foreground:not(h3 + p)')),
+      ),
+    ).toEqual(['Waitlist open · closes May 1', 'Closes May 8']);
+    expect(
+      cards(harness).map((card) => text(card.querySelector('a[href$="#registration"]'))),
+    ).toEqual(['Register for Full Cup', 'Register for Gulf Coast Beach Open']);
+    expect(rows(harness).map((row) => text(row.querySelector('a[href$="#registration"]')))).toEqual(
+      ['Register for Gulf Coast Beach Open', 'Register for Full Cup'],
+    );
+  });
+
+  it('lists the card and keeps the hero link when the only open tournament is full', async () => {
+    const harness = await open();
+    await emit(
+      harness,
+      queryResults(
+        withTournaments([{ ...BEACH_OPEN, isFull: true }], [{ ...OPEN_ROW, isFull: true }]),
+      ),
+    );
+    expect(cards(harness)).toHaveLength(1);
+    const hero = host(harness).querySelector('main a[href$="#registration-open"]');
+    expect(text(hero)).toBe('Register for a tournament');
+  });
+
+  it('lists no card for a full tournament whose registration has closed', async () => {
+    const harness = await open();
+    await emit(
+      harness,
+      queryResults(
+        withTournaments(
+          [{ ...BEACH_OPEN, registrationDeadline: '2027-03-30', isFull: true }],
+          [{ ...OPEN_ROW, registrationDeadline: '2027-03-30', isFull: true }],
+        ),
+      ),
+    );
+    expect(cards(harness)).toHaveLength(0);
   });
 
   it('draws a tournament with room, and a saved copy with no `isFull`, with the Register link', async () => {

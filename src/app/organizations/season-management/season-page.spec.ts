@@ -270,7 +270,7 @@ describe('SeasonPage', () => {
       setBrowserOnline(false);
       await o.flush();
       expect(page.querySelector('app-not-saved-view')).toBeNull();
-      expect(page.querySelector('app-league-no-access')).not.toBeNull();
+      expect(page.querySelector('app-program-no-access')).not.toBeNull();
     });
   });
 
@@ -671,6 +671,21 @@ describe('SeasonPage', () => {
       expect(dialog()).toBeNull();
       expect(calls()).toEqual([]);
       expect(document.activeElement).toBe(placeButton(1));
+    });
+
+    it('Cancel after the last waiting free agent was placed elsewhere closes it, sends nothing, and moves focus to the Free agents heading', async () => {
+      await open(COED, VIEW, { rows: [freeAgent(0)], hasMore: false });
+      placeButton(0).click();
+      await o.flush();
+      o.subscription(LIST_FREE_AGENTS)!.emit({ rows: [], hasMore: false });
+      await o.flush();
+      expect(freeAgentRows()).toEqual([]);
+      expect(dialog()).not.toBeNull();
+      dialogButton('Cancel').click();
+      await o.flush();
+      expect(dialog()).toBeNull();
+      expect(calls()).toEqual([]);
+      expect(document.activeElement).toBe(page.querySelector('#free-agents-heading'));
     });
 
     it('Escape closes it the same way', async () => {

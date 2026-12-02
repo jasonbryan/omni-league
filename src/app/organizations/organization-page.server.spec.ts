@@ -527,6 +527,83 @@ describe('Registration open on the server', () => {
       'Register for a season',
     );
   });
+
+  it('puts Full and the open waitlist in the raw HTML of a full tournament’s row and card', async () => {
+    const tournament = {
+      name: 'Gulf Coast Beach Open',
+      slug: 'gulf-coast-beach-open',
+      sportName: 'Beach volleyball',
+      divisionLabel: 'Coed · 2v2 · Open',
+      locationNames: ['North Beach Sand Courts'],
+      startDate: '2027-06-05',
+      endDate: '2027-06-06',
+      registrationDeadline: '2027-05-29',
+      isFull: true,
+    };
+    const results = queryResults({
+      ...GULF_COAST,
+      tournaments: [tournament],
+      openTournaments: [{ ...tournament, minimumRosterSize: 2 }],
+    });
+    const { body } = await render('/organizations/gulf-coast-sport-social', (query) =>
+      Promise.resolve(results[query]),
+    );
+    const row = body.querySelector('#tournament-1 p:last-of-type');
+    expect([...(row?.children ?? [])].map(text)).toEqual([
+      'Full',
+      'Jun 5 – Jun 6, 2027 · waitlist open',
+      'Register for Gulf Coast Beach Open',
+    ]);
+    const card = body.querySelector('#registration-open > ul > li');
+    expect([...(card?.querySelectorAll('[data-slot="badge"]') ?? [])].map(text)).toEqual([
+      'Beach volleyball',
+      'Full',
+    ]);
+    expect(text(card)).toContain('Waitlist open · closes May 29');
+    expect(text(body.querySelector('main a[href$="#registration-open"]'))).toBe(
+      'Register for a tournament',
+    );
+  });
+
+  it('puts Full, the open waitlist, and the Register link in the raw HTML of a full camp’s row and card', async () => {
+    const week = {
+      startDate: '2027-06-07',
+      endDate: '2027-06-11',
+      registrationDeadline: '2027-06-04',
+      placesLeft: 0,
+    };
+    const camp = {
+      name: 'Beach Defense Camp',
+      slug: 'beach-defense-camp',
+      sportName: 'Beach volleyball',
+      minimumAge: 18,
+      maximumAge: 99,
+      locationNames: ['North Beach Sand Courts'],
+    };
+    const results = queryResults({
+      ...GULF_COAST,
+      camps: [
+        { ...camp, lastSessionEndDate: week.endDate, sessions: [{ ...week, name: 'Week 1' }] },
+      ],
+      openCamps: [{ ...camp, ...week, sessionName: 'Week 1' }],
+    });
+    const { body } = await render('/organizations/gulf-coast-sport-social', (query) =>
+      Promise.resolve(results[query]),
+    );
+    const row = body.querySelector('#camp-1 p:last-of-type');
+    expect([...(row?.children ?? [])].map(text)).toEqual([
+      'Full',
+      'Jun 7 – Jun 11, 2027 · waitlist open',
+      'Register for Beach Defense Camp',
+    ]);
+    const card = body.querySelector('#registration-open > ul > li');
+    expect([...(card?.querySelectorAll('[data-slot="badge"]') ?? [])].map(text)).toEqual([
+      'Beach volleyball',
+      'Full',
+    ]);
+    expect(text(card)).toContain('Waitlist open · closes Jun 4');
+    expect(text(card)).toContain('Ages 18 to 99, no places left');
+  });
 });
 
 describe('sport view server render', () => {

@@ -52,11 +52,9 @@ import { campStatus, shownCampSession, upcomingCamps } from './camp-status';
 import { pagingWithoutDropped, type ListPaging } from './list-paging';
 import { trainingAgesLabel } from '../../../convex/lib/trainingInput';
 import { trainingPatternText } from '../../../convex/lib/trainingPattern';
-import { publicTrainingNames } from './public-training/public-training-names';
-import { publicTrainingPath } from './public-training/public-training-path';
+import { publicProgramNames } from './public-program/public-program-names';
+import { publicProgramPath } from './public-program/public-program-path';
 import { trainingStatusLine, upcomingTrainings } from './training-status';
-import { publicCampNames } from './public-camp/public-camp-names';
-import { publicCampPath } from './public-camp/public-camp-path';
 import { OpenSeasonsSkeleton, OrganizationRowsSkeleton } from './organization-skeleton';
 import { PageControl } from './page-control';
 import { LeagueFilters } from './league-filters';
@@ -84,8 +82,6 @@ import { publicPageNames } from './public-league/public-page-names';
 import { closesText, compare, FULL_BADGE_TEXT, leagueSeasonStatus } from './season-status';
 import { hasSportChoice, SportChips } from './sport-chips';
 import { sportsCommaList, sportsInSentence } from './sport-list';
-import { publicTournamentNames } from './public-tournament/public-tournament-names';
-import { publicTournamentPath } from './public-tournament/public-tournament-path';
 import { tournamentStatus, upcomingTournaments } from './tournament-status';
 
 function plural(count: number, noun: string): string {
@@ -102,6 +98,11 @@ const LOCATIONS_ROW_SPAN: Readonly<Record<number, string>> = {
 /** A page left with no row after a date change still shows its section, for the way back to the pages before it. */
 function sectionShown(rowCount: number, paging: ListPaging | undefined): boolean {
   return rowCount > 0 || ((paging?.page ?? 1) > 1 && (paging?.total ?? 0) > LIST_PAGE_SIZE);
+}
+
+function placesLeftText(placesLeft: number): string {
+  if (placesLeft === 0) return 'no places left';
+  return `${placesLeft} ${placesLeft === 1 ? 'place' : 'places'} left`;
 }
 
 function rowId(
@@ -309,16 +310,14 @@ function rowId(
                             {{ card.closesLabel }}
                             <span class="font-medium text-foreground">{{ card.closes }}</span>
                           </p>
-                          @if (card.canRegister) {
-                            <a
-                              [routerLink]="card.href"
-                              [state]="card.names"
-                              [fragment]="card.fragment"
-                              data-slot="button"
-                              [class]="registerButton"
-                              >Register<span class="sr-only"> {{ card.registerFor }}</span></a
-                            >
-                          }
+                          <a
+                            [routerLink]="card.href"
+                            [state]="card.names"
+                            [fragment]="card.fragment"
+                            data-slot="button"
+                            [class]="registerButton"
+                            >Register<span class="sr-only"> {{ card.registerFor }}</span></a
+                          >
                         </div>
                       </div>
                     </li>
@@ -982,7 +981,6 @@ export class OrganizationOverview {
       where: season.league.locationNames.join(', '),
       closes: closesText(season.registrationDeadline),
       full: season.isFull === true,
-      canRegister: true,
       closesLabel: season.isFull === true ? 'Waitlist open · closes' : 'Closes',
     })),
   );
@@ -990,10 +988,10 @@ export class OrganizationOverview {
   private readonly openTournamentCards = computed(() =>
     this.openTournaments()?.map((tournament) => ({
       kind: 'tournament' as const,
-      key: publicTournamentPath(this.page().slug, tournament.slug),
+      key: publicProgramPath('tournament', this.page().slug, tournament.slug),
       fragment: 'registration',
-      href: publicTournamentPath(this.page().slug, tournament.slug),
-      names: publicTournamentNames({ organization: this.page(), tournament }),
+      href: publicProgramPath('tournament', this.page().slug, tournament.slug),
+      names: publicProgramNames('tournament', this.page(), tournament),
       sportName: tournament.sportName,
       title: tournament.name,
       subtitle: 'Tournament',
@@ -1004,32 +1002,31 @@ export class OrganizationOverview {
       where: tournament.locationNames.join(', '),
       closes: closesText(tournament.registrationDeadline),
       full: tournament.isFull === true,
-      canRegister: tournament.isFull !== true,
-      closesLabel: 'Closes',
+      closesLabel: tournament.isFull === true ? 'Waitlist open · closes' : 'Closes',
     })),
   );
 
   private readonly openCampCards = computed(() =>
     this.openCamps()?.map((session) => {
-      const href = publicCampPath(this.page().slug, session.slug);
+      const href = publicProgramPath('camp', this.page().slug, session.slug);
+      const full = session.placesLeft === 0;
       return {
         kind: 'camp' as const,
         key: `${href}#${session.startDate}#${session.sessionName}`,
         fragment: 'sessions',
         href,
-        names: publicCampNames({ organization: this.page(), camp: session }),
+        names: publicProgramNames('camp', this.page(), session),
         sportName: session.sportName,
         title: session.name,
         subtitle: session.sessionName,
         registerFor: `for ${session.name}, ${session.sessionName}`,
         deadline: session.registrationDeadline,
         dates: seasonDates(session.startDate, session.endDate),
-        teams: `${campAgesLabel(session.minimumAge, session.maximumAge)}, ${session.placesLeft} ${session.placesLeft === 1 ? 'place' : 'places'} left`,
+        teams: `${campAgesLabel(session.minimumAge, session.maximumAge)}, ${placesLeftText(session.placesLeft)}`,
         where: session.locationNames.join(', '),
         closes: closesText(session.registrationDeadline),
-        full: false,
-        canRegister: true,
-        closesLabel: 'Closes',
+        full,
+        closesLabel: full ? 'Waitlist open · closes' : 'Closes',
       };
     }),
   );
@@ -1101,8 +1098,8 @@ export class OrganizationOverview {
     this.upcomingCampRows().map((camp, i) => ({
       id: rowId('camp', this.campPaging(), i),
       name: camp.name,
-      href: publicCampPath(this.page().slug, camp.slug),
-      names: publicCampNames({ organization: this.page(), camp }),
+      href: publicProgramPath('camp', this.page().slug, camp.slug),
+      names: publicProgramNames('camp', this.page(), camp),
       ages: campAgesLabel(camp.minimumAge, camp.maximumAge),
       where: [camp.sportName, camp.locationNames.join(', ')].filter(Boolean).join(' · '),
       status: campStatus(
@@ -1138,8 +1135,8 @@ export class OrganizationOverview {
       return {
         id: rowId('training', this.trainingPaging(), i),
         name: program.name,
-        href: publicTrainingPath(this.page().slug, program.slug),
-        names: publicTrainingNames({ organization: this.page(), training: program }),
+        href: publicProgramPath('training', this.page().slug, program.slug),
+        names: publicProgramNames('training', this.page(), program),
         pattern: trainingPatternText(program),
         who: [`Coach ${program.coachName}`, ...ages].join(' · '),
         where: [program.sportName, program.locationNames.join(', ')].filter(Boolean).join(' · '),
@@ -1152,8 +1149,8 @@ export class OrganizationOverview {
     this.upcoming().map((tournament, i) => ({
       id: rowId('tournament', this.tournamentPaging(), i),
       name: tournament.name,
-      href: publicTournamentPath(this.page().slug, tournament.slug),
-      names: publicTournamentNames({ organization: this.page(), tournament }),
+      href: publicProgramPath('tournament', this.page().slug, tournament.slug),
+      names: publicProgramNames('tournament', this.page(), tournament),
       divisionLabel: tournament.divisionLabel,
       where: [tournament.sportName, tournament.locationNames.join(', ')]
         .filter(Boolean)

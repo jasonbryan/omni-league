@@ -206,6 +206,19 @@ describe('AdminLeagues: the Division group', () => {
       );
     });
 
+    it("reads Ladies' in the name as Women", async () => {
+      await open();
+      await choose('sport-beachVolleyball');
+      await type('name', "Ladies' Night 2s");
+      await leave('name');
+      expect(group('gender').checked).toEqual(['Women']);
+      expect(group('format').checked).toEqual(['2v2']);
+      expect(group('level').checked).toEqual(['Rec']);
+      expect(status()).toBe(
+        'Gender and format were filled in from the name. Change any that are wrong.',
+      );
+    });
+
     it('keeps a gender chosen by hand, fills the rest, and names only those in the status', async () => {
       await open();
       await choose('sport-beachVolleyball');

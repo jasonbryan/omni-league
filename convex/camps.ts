@@ -274,9 +274,7 @@ export const listOpenForOrganization = query({
       const row = await publicCampRow(ctx, organization, camp, program);
       for (const session of await sessionsOf(ctx, camp._id)) {
         const { placesLeft, ...dates } = sessionRow(session);
-        if (session.startDate <= from || session.registrationDeadline < from || placesLeft === 0) {
-          continue;
-        }
+        if (session.startDate <= from || session.registrationDeadline < from) continue;
         cards.push({ ...row, sessionName: session.name, ...dates, placesLeft });
       }
     }

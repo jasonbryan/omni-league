@@ -4,18 +4,18 @@ import { NotSavedView } from '../../offline/not-saved-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { Shell, ShellSidebar } from '../../shell';
 import { AdminSidebar } from '../admin/admin-sidebar';
-import { LeagueNoAccess } from '../league/league-no-access';
 import { LeagueSidebar } from '../league/league-sidebar';
 import { SeasonContext } from './season-context';
 import { SeasonLoading } from './season-loading';
 import { SeasonManagement } from './season-management';
 import { seasonManagementPath } from './season-management-path';
+import { ProgramNoAccess } from '../admin/program-no-access';
 
 @Component({
   selector: 'app-season-page',
   imports: [
+    ProgramNoAccess,
     AdminSidebar,
-    LeagueNoAccess,
     LeagueSidebar,
     NotFoundView,
     NotSavedView,
@@ -61,7 +61,7 @@ import { seasonManagementPath } from './season-management-path';
           }
         }
         @case ('forbidden') {
-          <app-league-no-access />
+          <app-program-no-access programType="league" />
         }
         @case ('not-found') {
           <app-not-found-view />

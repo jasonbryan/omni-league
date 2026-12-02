@@ -136,6 +136,7 @@ async function setup() {
       'p4',
       'fa-first',
       'fa-second',
+      'fa-third',
       'fa-placed',
     ]) {
       users[name] = await person(ctx, name);
@@ -349,6 +350,41 @@ describe('freeAgents.listForOrganizer', () => {
     });
     const result = await freeAgents(s, 'admin-a');
     expect(result?.rows.map((row) => row.name)).toEqual(['Name fa-first']);
+  });
+
+  test('lists a free agent whose placement was removed in their original place, with the date they registered', async () => {
+    const s = await setup();
+    const { sharks } = await populate(s);
+    await addFreeAgent(s, 'fa-first', '2030-05-02T10:00:00Z');
+    await addFreeAgent(s, 'fa-second', '2030-05-03T10:00:00Z');
+    await addFreeAgent(s, 'fa-third', '2030-05-04T10:00:00Z');
+    const before = await freeAgents(s, 'admin-a');
+    const second = before!.rows[1];
+    expect(second.name).toBe('Name fa-second');
+
+    await s.as('admin-a').mutation(api.freeAgents.place, {
+      freeAgentId: second.freeAgentId,
+      teamId: sharks._id,
+    });
+    expect((await freeAgents(s, 'admin-a'))?.rows.map((row) => row.name)).toEqual([
+      'Name fa-first',
+      'Name fa-third',
+    ]);
+
+    const entry = await s.t.run(async (ctx) =>
+      (await ctx.db.query('rosterEntries').collect()).find(
+        (row) => row.teamId === sharks._id && row.userId === s.users['fa-second']._id,
+      ),
+    );
+    await s.as('admin-a').mutation(api.rosterEntries.remove, { rosterEntryId: entry!._id });
+    const after = await freeAgents(s, 'admin-a');
+    expect(after?.rows.map((row) => row.name)).toEqual([
+      'Name fa-first',
+      'Name fa-second',
+      'Name fa-third',
+    ]);
+    expect(after?.rows[1].registeredAt).toBe(Date.parse('2030-05-03T10:00:00Z'));
+    expect(after?.rows[1].registeredAt).toBe(second.registeredAt);
   });
 
   test(`reads ${ORGANIZER_FREE_AGENTS_LIMIT + 1} rows and returns ${ORGANIZER_FREE_AGENTS_LIMIT}, with hasMore`, async () => {

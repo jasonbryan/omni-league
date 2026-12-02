@@ -11,7 +11,11 @@ import {
 } from '../core/data/convex/testing/fake-convex-client';
 import { PlainTestPage } from '../shell/testing/test-pages';
 import { OrganizationPage } from './organization-page';
-import type { PublicOrganizationPage } from './organization-path';
+import type {
+  PublicOpenTournamentRows,
+  PublicOrganizationPage,
+  PublicTournamentRows,
+} from './organization-path';
 import {
   GULF_COAST,
   listPage,
@@ -643,5 +647,51 @@ describe('focus after a page change whose query fails on the sport view', () => 
     const heading = host(harness).querySelector('main h1');
     expect(text(heading)).toBe('This page is temporarily unavailable');
     expect(document.activeElement).toBe(heading);
+  });
+});
+
+describe('the sport view with a full open tournament', () => {
+  const FULL_TOURNAMENT: PublicTournamentRows[number] = {
+    name: 'Gulf Coast Beach Open',
+    slug: 'gulf-coast-beach-open',
+    sportName: 'Beach volleyball',
+    divisionLabel: 'Coed · 2v2 · Open',
+    locationNames: ['North Beach Sand Courts'],
+    startDate: '2027-05-15',
+    endDate: '2027-05-16',
+    registrationDeadline: '2027-05-08',
+    isFull: true,
+  };
+  const OPEN_ROW: PublicOpenTournamentRows[number] = { ...FULL_TOURNAMENT, minimumRosterSize: 2 };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    // 18:00 UTC is 06:00 on that date at UTC-12.
+    vi.setSystemTime(Date.parse('2027-04-01T18:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads Full and waitlist open on the row, with the Register link', async () => {
+    const harness = await open(`${ORG}/sports/beach-volleyball`);
+    emit(
+      sportQueryResults(
+        { ...GULF_COAST, tournaments: [FULL_TOURNAMENT], openTournaments: [OPEN_ROW] },
+        'beach-volleyball',
+      ),
+    );
+    await settle(harness);
+    const row = host(harness).querySelector('#tournaments > ul > li');
+    expect(text(row?.querySelector('[data-slot="badge"]'))).toBe('Full');
+    expect([...(row?.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
+      'Full',
+      'May 15 – May 16, 2027 · waitlist open',
+      'Register for Gulf Coast Beach Open',
+    ]);
+    expect(row?.querySelector('a[href$="#registration"]')?.getAttribute('href')).toBe(
+      `${ORG}/tournaments/gulf-coast-beach-open#registration`,
+    );
   });
 });

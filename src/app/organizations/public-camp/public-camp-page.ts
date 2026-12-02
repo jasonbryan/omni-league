@@ -15,9 +15,9 @@ import { PublicLayout } from '../../public-layout/public-layout';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { seasonDates } from '../league/season-dates';
 import { PublicCampContent } from './public-camp-content';
-import { readPublicCampNames } from './public-camp-names';
-import { publicCampPath } from './public-camp-path';
-import { PublicCampSkeleton } from './public-camp-skeleton';
+import { readPublicProgramNames } from '../public-program/public-program-names';
+import { publicProgramPath } from '../public-program/public-program-path';
+import { PublicProgramSkeleton } from '../public-program/public-program-skeleton';
 import type { PublicCampData } from './public-camp-view';
 
 function description(camp: PublicCampData): string {
@@ -37,7 +37,7 @@ function description(camp: PublicCampData): string {
     NotSavedView,
     PageLoadStatus,
     PublicCampContent,
-    PublicCampSkeleton,
+    PublicProgramSkeleton,
     PublicLayout,
     ServerErrorView,
   ],
@@ -60,7 +60,7 @@ function description(camp: PublicCampData): string {
       } @else if (state() === 'not-saved') {
         <app-not-saved-view [retryHref]="retryHref()" />
       } @else {
-        <app-public-camp-skeleton [names]="names()" />
+        <app-public-program-skeleton type="camp" [names]="names()" />
       }
       <app-page-load-status [stalled]="stalled()" />
     </app-public-layout>
@@ -79,9 +79,9 @@ export class PublicCampPage {
   private readonly arrivedState = inject(Router).currentNavigation()?.extras.state;
 
   protected readonly names = computed(() =>
-    readPublicCampNames(this.arrivedState, {
+    readPublicProgramNames('camp', this.arrivedState, {
       orgSlug: this.orgSlug(),
-      campSlug: this.campSlug(),
+      slug: this.campSlug(),
     }),
   );
 
@@ -124,7 +124,9 @@ export class PublicCampPage {
   private readonly online = injectOnline();
   protected readonly now = injectNow();
 
-  protected readonly retryHref = computed(() => publicCampPath(this.orgSlug(), this.campSlug()));
+  protected readonly retryHref = computed(() =>
+    publicProgramPath('camp', this.orgSlug(), this.campSlug()),
+  );
 
   protected readonly camp = computed(() =>
     this.result.error() === undefined ? (this.result.value() ?? undefined) : undefined,
@@ -159,7 +161,7 @@ export class PublicCampPage {
         ogTitle: title,
         ogDescription: description(camp),
         ogType: 'website',
-        path: publicCampPath(camp.organization.slug, camp.slug),
+        path: publicProgramPath('camp', camp.organization.slug, camp.slug),
       };
     });
   }

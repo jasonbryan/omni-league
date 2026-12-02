@@ -74,38 +74,7 @@ function openSeasonRows(orgSlug: string, nowMs: number): OpenSeasonRow[] {
   return openSeasonsBySoonestDeadline(rows, nowMs);
 }
 
-export function campSessionKey(campSlug: string, sessionName: string): string {
-  return `${campSlug}/${sessionName}`;
-}
-
-export type PublicQuery = (name: string, args: Record<string, unknown>) => Promise<unknown>;
-
-/**
- * The demo camp sessions that have no place left on the backend under test: with the demo accounts, guardian@'s child takes the one
- * place of Week 4, which Registration open then leaves out. `query` reaches that backend.
- */
-export async function filledDemoCampSessions(
-  orgSlug: string,
-  query: PublicQuery,
-): Promise<Set<string>> {
-  const filled = new Set<string>();
-  for (const camp of DEMO_CAMPS) {
-    if (camp.organizationSlug !== orgSlug || camp.published !== true) continue;
-    const page = (await query('camps:getPublicPage', { orgSlug, campSlug: camp.slug })) as {
-      sessions: { name: string; placesLeft: number }[];
-    } | null;
-    for (const session of page?.sessions ?? []) {
-      if (session.placesLeft === 0) filled.add(campSessionKey(camp.slug, session.name));
-    }
-  }
-  return filled;
-}
-
-export function expectedRegistrationOpenCards(
-  orgSlug: string,
-  nowMs: number,
-  filledCampSessions: ReadonlySet<string> = new Set(),
-): ExpectedOpenCard[] {
+export function expectedRegistrationOpenCards(orgSlug: string, nowMs: number): ExpectedOpenCard[] {
   const today = dateAtUtcMinus12(nowMs);
   const cards = openSeasonRows(orgSlug, nowMs).map((row) => ({
     deadline: row.registrationDeadline,
@@ -125,7 +94,6 @@ export function expectedRegistrationOpenCards(
       const start = addCalendarDays(today, session.startDaysFromRun);
       const deadline = addCalendarDays(start, -session.deadlineDaysBeforeStart);
       if (today > deadline || today >= start) continue;
-      if (filledCampSessions.has(campSessionKey(camp.slug, session.name))) continue;
       cards.push({ deadline, title: camp.name, subtitle: session.name });
     }
   }
