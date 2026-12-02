@@ -4,6 +4,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import { addRosterEntry } from './lib/rosterWrites';
+import { findOrganizationBySlug } from './lib/seasonLookup';
+import { findTournamentBySlugs } from './lib/tournamentLookup';
 import {
   OPEN_NOW,
   TOURNAMENT_SLUGS,
@@ -127,14 +129,45 @@ describe('teams.listForTournamentOrganizer', () => {
     });
   });
 
+  test('reads at most 128 teams, in name order, however many rows the tournament holds', async () => {
+    const { s } = await registered();
+    const tournamentId = await s.t.run(async (ctx) => {
+      const organization = (await findOrganizationBySlug(ctx, 'org-a'))!;
+      return (await findTournamentBySlugs(ctx, organization, 'draft-open'))!.tournament._id;
+    });
+    await s.t.run(async (ctx) => {
+      const { organizationId } = (await ctx.db.get('tournaments', tournamentId))!;
+      for (let i = 0; i < 130; i++) {
+        const name = `Team ${String(i).padStart(3, '0')}`;
+        await ctx.db.insert('teams', {
+          organizationId,
+          tournamentId,
+          name,
+          sortName: name.toLowerCase(),
+          captainUserId: s.captain.userId,
+          rosterCount: 1,
+          pendingInviteCount: 0,
+          createdAt: 0,
+        });
+      }
+    });
+    const answer = (await list(s, s.admin, { ...TOURNAMENT_SLUGS, tournamentSlug: 'draft-open' }))!;
+    expect(answer.rows).toHaveLength(128);
+    expect([answer.rows[0].name, answer.rows[127].name]).toEqual(['Team 000', 'Team 127']);
+  });
+
   // These keep the access check of `waitlist.listForTournament` on the new query.
-  test.each(['foreignAdmin', 'otherOrganizer', 'leagueOrganizer', 'stranger', 'captain'] as const)(
-    'refuses %s',
-    async (who) => {
-      const { s } = await registered();
-      expect(await list(s, s[who]).catch(refusalOf)).toEqual({ code: FORBIDDEN_CODE });
-    },
-  );
+  test.each([
+    'foreignAdmin',
+    'otherOrganizer',
+    'leagueOrganizer',
+    'stranger',
+    'captain',
+    'player',
+  ] as const)('refuses %s', async (who) => {
+    const { s } = await registered();
+    expect(await list(s, s[who]).catch(refusalOf)).toEqual({ code: FORBIDDEN_CODE });
+  });
 
   test('refuses a signed-out caller', async () => {
     const { s } = await registered();

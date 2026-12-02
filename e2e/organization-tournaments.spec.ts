@@ -1289,6 +1289,84 @@ test.describe('Tournaments: the teams on the management page', () => {
     await expect(crabs.locator('[data-slot="badge"]')).toHaveCount(0);
   });
 
+  test('moving from one tournament to another lists the teams of the one opened, and never those of the one left', async ({
+    page,
+  }) => {
+    const { tenant, managePath } = await managed(page, {
+      teams: [
+        { name: 'Net Results', players: 1 },
+        { name: 'Sand Crabs', players: 2 },
+      ],
+    });
+    const second = await seedTournament(tenant, {
+      name: 'Gulf Coast King of the Beach',
+      slug: 'gulf-coast-king',
+      locations: [PELICAN],
+      startDate: dateFromToday(50),
+      endDate: dateFromToday(51),
+      registrationDeadline: dateFromToday(45),
+      maximumTeams: 8,
+    });
+    const draft = await seedTournament(tenant, {
+      name: 'Gulf Coast Draft Open',
+      slug: 'gulf-coast-draft',
+      locations: [PELICAN],
+      startDate: dateFromToday(60),
+      endDate: dateFromToday(61),
+      registrationDeadline: dateFromToday(55),
+      maximumTeams: 8,
+      status: 'draft',
+    });
+    await convexRun('testing:seedTournamentRosters', {
+      organizationSlug: tenant.slug,
+      tournamentSlug: 'gulf-coast-king',
+      teams: [{ name: 'Dig Dynasty', players: 1 }],
+    });
+    const goInTab = (path: string) =>
+      page.evaluate((target) => {
+        history.pushState(null, '', target);
+        dispatchEvent(new PopStateEvent('popstate'));
+      }, path);
+    const heading = (name: string) => main(page).getByRole('heading', { level: 1, name });
+
+    await page.goto(managePath);
+    await expect(teamRows(page).locator('h3')).toHaveText(['Net Results', 'Sand Crabs']);
+    await expect(teamCount(page)).toHaveText('2 of 16 teams');
+
+    // Records any paint where a team of the tournament left sits under the address of the one opened.
+    await page.evaluate(() => {
+      const leaks: string[] = [];
+      Object.assign(window, { leaks });
+      new MutationObserver(() => {
+        const text = document.querySelector('#teams')?.textContent ?? '';
+        if (
+          !location.pathname.endsWith('/gulf-coast-beach-open') &&
+          /Net Results|Sand Crabs/.test(text)
+        )
+          leaks.push(`${location.pathname}: ${text}`);
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+
+    await goInTab(`/app${second}`);
+    await expect(heading('Gulf Coast King of the Beach')).toBeVisible();
+    await expect(teamRows(page).locator('h3')).toHaveText(['Dig Dynasty']);
+    await expect(teamCount(page)).toHaveText('1 of 8 teams');
+
+    await goInTab(`/app${draft}`);
+    await expect(heading('Gulf Coast Draft Open')).toBeVisible();
+    await expect(section(page)).toContainText('No teams yet');
+    await expect(section(page)).toContainText(
+      'Teams can register once the tournament is published.',
+    );
+    await expect(teamRows(page)).toHaveCount(0);
+    await expect(teamCount(page)).toHaveCount(0);
+
+    await goInTab(managePath);
+    await expect(teamRows(page).locator('h3')).toHaveText(['Net Results', 'Sand Crabs']);
+    await expect(teamCount(page)).toHaveText('2 of 16 teams');
+    expect(await page.evaluate(() => (window as unknown as { leaks: string[] }).leaks)).toEqual([]);
+  });
+
   test('the full page answers while the teams are held', async ({ page }) => {
     const held = await holdQueries(page, [TEAMS_QUERY]);
     const { managePath } = await managed(page, {
