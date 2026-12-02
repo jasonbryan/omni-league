@@ -2,8 +2,7 @@ import type { FunctionReturnType } from 'convex/server';
 import type { api } from '../../../convex/_generated/api';
 import { campSessionTimes } from '../../../convex/lib/campSessionInput';
 import { dateAtUtcMinus12 } from '../../../convex/lib/registration';
-import { publicCampPath } from '../organizations/public-camp/public-camp-path';
-import { publicTrainingPath } from '../organizations/public-training/public-training-path';
+import { publicProgramPath } from '../organizations/public-program/public-program-path';
 import { seasonRange } from './season-range';
 
 export type HomeCampRow = FunctionReturnType<typeof api.campRegistrations.listMine>[number];
@@ -41,7 +40,7 @@ function campCard(row: HomeCampRow): HomeProgramCard {
   return {
     key: `camp:${row.rowId}`,
     title: row.campName,
-    path: publicCampPath(row.organizationSlug, row.campSlug),
+    path: publicProgramPath('camp', row.organizationSlug, row.campSlug),
     detail: `${row.organizationName} · ${row.sessionName}`,
     whenLabel: 'Dates',
     when: seasonRange(row.startDate, row.endDate),
@@ -58,7 +57,7 @@ function trainingCard(row: HomeTrainingRow, next: UpcomingClass): HomeProgramCar
   return {
     key: `training:${row.rowId}`,
     title: row.trainingName,
-    path: publicTrainingPath(row.organizationSlug, row.trainingSlug),
+    path: publicProgramPath('training', row.organizationSlug, row.trainingSlug),
     detail: `${row.organizationName} · ${detail}`,
     whenLabel,
     when: seasonRange(next.date, next.date),

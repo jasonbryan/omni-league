@@ -52,11 +52,9 @@ import { campStatus, shownCampSession, upcomingCamps } from './camp-status';
 import { pagingWithoutDropped, type ListPaging } from './list-paging';
 import { trainingAgesLabel } from '../../../convex/lib/trainingInput';
 import { trainingPatternText } from '../../../convex/lib/trainingPattern';
-import { publicTrainingNames } from './public-training/public-training-names';
-import { publicTrainingPath } from './public-training/public-training-path';
+import { publicProgramNames } from './public-program/public-program-names';
+import { publicProgramPath } from './public-program/public-program-path';
 import { trainingStatusLine, upcomingTrainings } from './training-status';
-import { publicCampNames } from './public-camp/public-camp-names';
-import { publicCampPath } from './public-camp/public-camp-path';
 import { OpenSeasonsSkeleton, OrganizationRowsSkeleton } from './organization-skeleton';
 import { PageControl } from './page-control';
 import { LeagueFilters } from './league-filters';
@@ -84,8 +82,6 @@ import { publicPageNames } from './public-league/public-page-names';
 import { closesText, compare, FULL_BADGE_TEXT, leagueSeasonStatus } from './season-status';
 import { hasSportChoice, SportChips } from './sport-chips';
 import { sportsCommaList, sportsInSentence } from './sport-list';
-import { publicTournamentNames } from './public-tournament/public-tournament-names';
-import { publicTournamentPath } from './public-tournament/public-tournament-path';
 import { tournamentStatus, upcomingTournaments } from './tournament-status';
 
 function plural(count: number, noun: string): string {
@@ -992,10 +988,10 @@ export class OrganizationOverview {
   private readonly openTournamentCards = computed(() =>
     this.openTournaments()?.map((tournament) => ({
       kind: 'tournament' as const,
-      key: publicTournamentPath(this.page().slug, tournament.slug),
+      key: publicProgramPath('tournament', this.page().slug, tournament.slug),
       fragment: 'registration',
-      href: publicTournamentPath(this.page().slug, tournament.slug),
-      names: publicTournamentNames({ organization: this.page(), tournament }),
+      href: publicProgramPath('tournament', this.page().slug, tournament.slug),
+      names: publicProgramNames('tournament', this.page(), tournament),
       sportName: tournament.sportName,
       title: tournament.name,
       subtitle: 'Tournament',
@@ -1012,14 +1008,14 @@ export class OrganizationOverview {
 
   private readonly openCampCards = computed(() =>
     this.openCamps()?.map((session) => {
-      const href = publicCampPath(this.page().slug, session.slug);
+      const href = publicProgramPath('camp', this.page().slug, session.slug);
       const full = session.placesLeft === 0;
       return {
         kind: 'camp' as const,
         key: `${href}#${session.startDate}#${session.sessionName}`,
         fragment: 'sessions',
         href,
-        names: publicCampNames({ organization: this.page(), camp: session }),
+        names: publicProgramNames('camp', this.page(), session),
         sportName: session.sportName,
         title: session.name,
         subtitle: session.sessionName,
@@ -1102,8 +1098,8 @@ export class OrganizationOverview {
     this.upcomingCampRows().map((camp, i) => ({
       id: rowId('camp', this.campPaging(), i),
       name: camp.name,
-      href: publicCampPath(this.page().slug, camp.slug),
-      names: publicCampNames({ organization: this.page(), camp }),
+      href: publicProgramPath('camp', this.page().slug, camp.slug),
+      names: publicProgramNames('camp', this.page(), camp),
       ages: campAgesLabel(camp.minimumAge, camp.maximumAge),
       where: [camp.sportName, camp.locationNames.join(', ')].filter(Boolean).join(' · '),
       status: campStatus(
@@ -1139,8 +1135,8 @@ export class OrganizationOverview {
       return {
         id: rowId('training', this.trainingPaging(), i),
         name: program.name,
-        href: publicTrainingPath(this.page().slug, program.slug),
-        names: publicTrainingNames({ organization: this.page(), training: program }),
+        href: publicProgramPath('training', this.page().slug, program.slug),
+        names: publicProgramNames('training', this.page(), program),
         pattern: trainingPatternText(program),
         who: [`Coach ${program.coachName}`, ...ages].join(' · '),
         where: [program.sportName, program.locationNames.join(', ')].filter(Boolean).join(' · '),
@@ -1153,8 +1149,8 @@ export class OrganizationOverview {
     this.upcoming().map((tournament, i) => ({
       id: rowId('tournament', this.tournamentPaging(), i),
       name: tournament.name,
-      href: publicTournamentPath(this.page().slug, tournament.slug),
-      names: publicTournamentNames({ organization: this.page(), tournament }),
+      href: publicProgramPath('tournament', this.page().slug, tournament.slug),
+      names: publicProgramNames('tournament', this.page(), tournament),
       divisionLabel: tournament.divisionLabel,
       where: [tournament.sportName, tournament.locationNames.join(', ')]
         .filter(Boolean)

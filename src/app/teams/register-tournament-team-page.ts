@@ -44,7 +44,7 @@ import { NotSavedView } from '../offline/not-saved-view';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
-import { publicTournamentPath } from '../organizations/public-tournament/public-tournament-path';
+import { publicProgramPath } from '../organizations/public-program/public-program-path';
 import { ServerErrorView } from '../server-error/server-error-view';
 import { Shell } from '../shell';
 import { HlmAlertImports } from '../ui/alert';
@@ -376,7 +376,7 @@ export class RegisterTournamentTeamPage {
   });
   protected readonly tournamentHref = computed(() => {
     const { orgSlug, tournamentSlug } = this.slugs();
-    return publicTournamentPath(orgSlug, tournamentSlug);
+    return publicProgramPath('tournament', orgSlug, tournamentSlug);
   });
 
   private readonly sessionKnown = signal(false);

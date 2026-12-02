@@ -915,6 +915,12 @@ export const AREAS = [
     specs: [...SEASON_PAGE, ...TEAM_REGISTRATION],
   },
   {
+    // Without it these files select the specs of every importer, over the own-spec cap.
+    name: 'public program shared files',
+    test: inDir('src/app/organizations/public-program/'),
+    specs: [...TOURNAMENT_PAGE, ...CAMP_PAGE, ...TRAINING_PAGE],
+  },
+  {
     name: 'public tournament page',
     test: inDir('src/app/organizations/public-tournament/'),
     specs: TOURNAMENT_PAGE,

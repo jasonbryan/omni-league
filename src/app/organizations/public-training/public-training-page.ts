@@ -15,9 +15,9 @@ import { injectPageLoadWait } from '../../public-layout/page-load-wait';
 import { PublicLayout } from '../../public-layout/public-layout';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { PublicTrainingContent } from './public-training-content';
-import { readPublicTrainingNames } from './public-training-names';
-import { publicTrainingPath } from './public-training-path';
-import { PublicTrainingSkeleton } from './public-training-skeleton';
+import { readPublicProgramNames } from '../public-program/public-program-names';
+import { publicProgramPath } from '../public-program/public-program-path';
+import { PublicProgramSkeleton } from '../public-program/public-program-skeleton';
 import type { PublicTrainingData } from './public-training-view';
 
 function description(training: PublicTrainingData): string {
@@ -36,7 +36,7 @@ function description(training: PublicTrainingData): string {
     PageLoadStatus,
     PublicLayout,
     PublicTrainingContent,
-    PublicTrainingSkeleton,
+    PublicProgramSkeleton,
     ServerErrorView,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -60,7 +60,7 @@ function description(training: PublicTrainingData): string {
       } @else if (state() === 'not-saved') {
         <app-not-saved-view [retryHref]="retryHref()" />
       } @else {
-        <app-public-training-skeleton [names]="names()" />
+        <app-public-program-skeleton type="training" [names]="names()" />
       }
       <app-page-load-status [stalled]="stalled()" />
     </app-public-layout>
@@ -79,9 +79,9 @@ export class PublicTrainingPage {
   private readonly arrivedState = inject(Router).currentNavigation()?.extras.state;
 
   protected readonly names = computed(() =>
-    readPublicTrainingNames(this.arrivedState, {
+    readPublicProgramNames('training', this.arrivedState, {
       orgSlug: this.orgSlug(),
-      trainingSlug: this.trainingSlug(),
+      slug: this.trainingSlug(),
     }),
   );
 
@@ -131,7 +131,7 @@ export class PublicTrainingPage {
   protected readonly now = injectNow();
 
   protected readonly retryHref = computed(() =>
-    publicTrainingPath(this.orgSlug(), this.trainingSlug()),
+    publicProgramPath('training', this.orgSlug(), this.trainingSlug()),
   );
 
   protected readonly training = computed(() =>
@@ -167,7 +167,7 @@ export class PublicTrainingPage {
         ogTitle: title,
         ogDescription: description(training),
         ogType: 'website',
-        path: publicTrainingPath(training.organization.slug, training.slug),
+        path: publicProgramPath('training', training.organization.slug, training.slug),
       };
     });
   }

@@ -63,7 +63,7 @@ import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { StickyFooter, STICKY_FOOTER_CLEARANCE } from '../admin/sticky-footer';
 import { StickyFooterFocus } from '../admin/sticky-footer-focus';
-import { publicCampPath } from '../public-camp/public-camp-path';
+import { publicProgramPath } from '../public-program/public-program-path';
 import { RegisterCampCard } from './register-camp-card';
 import { registerCampPath } from './register-camp-path';
 import {
@@ -432,7 +432,7 @@ export class RegisterCampPage {
   });
   protected readonly campHref = computed(() => {
     const { orgSlug, campSlug } = this.route();
-    return publicCampPath(orgSlug, campSlug);
+    return publicProgramPath('camp', orgSlug, campSlug);
   });
 
   private readonly sessionKnown = signal(false);
