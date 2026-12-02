@@ -512,7 +512,10 @@ describe('CampManagement', () => {
     const LINE = "The sessions show when you're connected.";
     afterEach(() => vi.restoreAllMocks());
 
-    const line = () => sessionsCard().querySelector<HTMLElement>('[data-slot="offline-line"]');
+    const line = () =>
+      [...sessionsCard().querySelectorAll<HTMLElement>('[data-slot="offline-line"]')].find(
+        (found) => !found.closest('#sessions-list'),
+      ) ?? null;
     const goOffline = async () => {
       setBrowserOnline(false);
       await o.flush();
@@ -731,6 +734,216 @@ describe('CampManagement', () => {
       expect(TestBed.inject(Title).getTitle()).toBe(
         'Junior Beach Volleyball Camp | Coastal Bend Rec Club | Omni League',
       );
+    });
+  });
+
+  describe('the registrants and waitlist open on load', () => {
+    const LIST_REGISTRANTS = 'campRegistrations:listForSession';
+    const LIST_WAITING = 'campWaitlist:listForSession';
+    const MAYA = {
+      registrationId: 'cr_maya',
+      name: 'Maya R.',
+      guardian: { name: 'Demo Guardian', email: 'guardian@example.test' },
+      registeredAt: Date.UTC(2026, 10, 1, 18),
+    };
+    const PAT_WAITING = {
+      campWaitlistEntryId: 'cw_pat',
+      name: 'Pat Player',
+      requestedAt: Date.UTC(2026, 10, 3, 18),
+    };
+
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 15, 12, 0, 0) }));
+    afterEach(() => vi.useRealTimers());
+
+    const toggle = (name: string) =>
+      items()
+        .find((li) => text(li.querySelector('h3')) === name)!
+        .querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    const expanded = () =>
+      items().map((li) => [
+        text(li.querySelector('h3')),
+        li.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded'),
+      ]);
+    const sameSession = (args: unknown, sessionId: string) =>
+      (args as { sessionId: string }).sessionId === sessionId;
+    const asked = (name: string, sessionId: string) =>
+      o.convex.activeSubscriptions.find((s) => s.name === name && sameSession(s.args, sessionId))!;
+    const listed = (name: string, sessionId: string) =>
+      o.convex.activeSubscriptions.some((s) => s.name === name && sameSession(s.args, sessionId));
+    const registrantRows = (li: HTMLElement) =>
+      [...li.querySelectorAll('app-camp-registrants tbody tr th')].map(text);
+
+    const WEEK1 = session({ registeredCount: 1 });
+    const WEEK2 = session({ campSessionId: 'cs_week2', name: 'Week 2' });
+    const WEEK3 = session({
+      campSessionId: 'cs_week3',
+      name: 'Week 3',
+      places: 1,
+      registeredCount: 1,
+      waitlistCount: 1,
+    });
+    const many = (count: number, change: Record<string, unknown> = {}) =>
+      Array.from({ length: count }, (_, index) =>
+        session({
+          campSessionId: `cs_${index + 1}`,
+          name: `Session ${index + 1}`,
+          registeredCount: 1,
+          ...change,
+        }),
+      );
+
+    it('shows the registrants of the first and last sessions, the minor with the guardian, and the last session’s waitlist, with no press', async () => {
+      await open(CAMP, [WEEK1, WEEK2, WEEK3]);
+      asked(LIST_REGISTRANTS, 'cs_week1').emit([MAYA]);
+      asked(LIST_REGISTRANTS, 'cs_week3').emit([
+        { ...MAYA, registrationId: 'cr_lee', name: 'Lee' },
+      ]);
+      asked(LIST_WAITING, 'cs_week3').emit([PAT_WAITING]);
+      await o.flush();
+      expect(expanded()).toEqual([
+        ['Week 1', 'true'],
+        ['Week 2', 'false'],
+        ['Week 3', 'true'],
+      ]);
+      expect(registrantRows(items()[0])).toEqual([
+        'Maya R. Guardian: Demo Guardian, guardian@example.test',
+      ]);
+      expect(registrantRows(items()[2])).toEqual([
+        'Lee Guardian: Demo Guardian, guardian@example.test',
+      ]);
+      expect(text(items()[2].querySelector('app-camp-waitlist ol > li p'))).toBe('Pat Player');
+      expect(items()[1].querySelector('app-camp-registrants, app-camp-waitlist')).toBeNull();
+    });
+
+    it('a press closes an opened list and removes it, and a second press reopens it', async () => {
+      await open(CAMP, [WEEK1, WEEK2]);
+      expect(toggle('Week 1').getAttribute('aria-expanded')).toBe('true');
+      toggle('Week 1').click();
+      await o.flush();
+      expect(toggle('Week 1').getAttribute('aria-expanded')).toBe('false');
+      expect(items()[0].querySelector('app-camp-registrants, app-camp-waitlist')).toBeNull();
+      expect(listed(LIST_REGISTRANTS, 'cs_week1')).toBe(false);
+      toggle('Week 1').click();
+      await o.flush();
+      expect(toggle('Week 1').getAttribute('aria-expanded')).toBe('true');
+      expect(items()[0].querySelector('app-camp-registrants')).not.toBeNull();
+    });
+
+    it('a closed row opens with a press', async () => {
+      await open(CAMP, [WEEK2]);
+      toggle('Week 2').click();
+      await o.flush();
+      expect(expanded()).toEqual([['Week 2', 'true']]);
+    });
+
+    it('opens a session with only a waiting entry', async () => {
+      await open(CAMP, [session({ places: 1, waitlistCount: 1 }), WEEK2]);
+      expect(expanded()).toEqual([
+        ['Week 1', 'true'],
+        ['Week 2', 'false'],
+      ]);
+    });
+
+    it('opens a session that ends today', async () => {
+      await open(CAMP, [
+        session({
+          campSessionId: 'cs_today',
+          name: 'Today',
+          endDate: '2026-11-15',
+          registeredCount: 1,
+        }),
+      ]);
+      expect(expanded()).toEqual([['Today', 'true']]);
+    });
+
+    it('leaves an ended session and a session with no one registered or waiting closed', async () => {
+      await open(CAMP, [
+        session({
+          campSessionId: 'cs_ended',
+          name: 'Ended',
+          endDate: '2026-11-14',
+          registeredCount: 1,
+        }),
+        session({ campSessionId: 'cs_empty', name: 'Empty' }),
+      ]);
+      expect(expanded()).toEqual([
+        ['Ended', 'false'],
+        ['Empty', 'false'],
+      ]);
+      expect(listed(LIST_REGISTRANTS, 'cs_ended')).toBe(false);
+      expect(listed(LIST_REGISTRANTS, 'cs_empty')).toBe(false);
+    });
+
+    it('opens the first 10 rows that have not ended and leaves the 11th closed, an ended row not counting toward the 10', async () => {
+      const ended = session({
+        campSessionId: 'cs_ended',
+        name: 'Ended',
+        endDate: '2026-11-14',
+        registeredCount: 1,
+      });
+      await open(CAMP, [ended, ...many(11)]);
+      expect(expanded().map(([, state]) => state)).toEqual([
+        'false',
+        ...Array<string>(10).fill('true'),
+        'false',
+      ]);
+      expect(o.convex.activeSubscriptions.filter((s) => s.name === LIST_REGISTRANTS)).toHaveLength(
+        10,
+      );
+      expect(o.convex.activeSubscriptions.filter((s) => s.name === LIST_WAITING)).toHaveLength(10);
+    });
+
+    it('a count change after the first answer opens nothing and does not reopen a list that was closed', async () => {
+      await open(CAMP, [WEEK1, WEEK2]);
+      toggle('Week 1').click();
+      await o.flush();
+      o.subscription(LIST_SESSIONS)!.emit([
+        { ...WEEK1, registeredCount: 2 },
+        { ...WEEK2, registeredCount: 1 },
+      ]);
+      await o.flush();
+      expect(expanded()).toEqual([
+        ['Week 1', 'false'],
+        ['Week 2', 'false'],
+      ]);
+    });
+
+    it('keeps a row closed that gains its first registrant after an empty first answer', async () => {
+      await open(CAMP, []);
+      o.subscription(LIST_SESSIONS)!.emit([WEEK1]);
+      await o.flush();
+      expect(expanded()).toEqual([['Week 1', 'false']]);
+    });
+
+    it('opens the rows of another camp when the page moves from one camp to another', async () => {
+      await open(CAMP, [WEEK1]);
+      expect(expanded()).toEqual([['Week 1', 'true']]);
+      await o.harness.navigateByUrl(`${CAMPS_BASE}/fall-break-camp`);
+      await o.flush();
+      o.subscription(GET_CAMP)!.emit({
+        ...CAMP,
+        campId: 'cp_fall',
+        name: 'Fall Break Camp',
+        slug: 'fall-break-camp',
+      });
+      await o.flush();
+      o.subscription(LIST_SESSIONS)!.emit([
+        session({ campSessionId: 'cs_fall', name: 'Fall Week', registeredCount: 1 }),
+      ]);
+      await o.flush();
+      expect(expanded()).toEqual([['Fall Week', 'true']]);
+    });
+
+    it('an opened list still updates live', async () => {
+      await open(CAMP, [WEEK1]);
+      asked(LIST_REGISTRANTS, 'cs_week1').emit([MAYA]);
+      await o.flush();
+      asked(LIST_REGISTRANTS, 'cs_week1').emit([
+        MAYA,
+        { ...MAYA, registrationId: 'cr_2', name: 'Lee' },
+      ]);
+      await o.flush();
+      expect(registrantRows(items()[0])).toHaveLength(2);
     });
   });
 });

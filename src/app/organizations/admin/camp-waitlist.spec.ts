@@ -16,6 +16,8 @@ import {
 } from './testing/camp-harness';
 
 const LIST_WAITING = 'campWaitlist:listForSession';
+
+const ENDED = { endDate: '2020-01-08' };
 const PROMOTE = 'campWaitlist:promote';
 
 const MAYA = {
@@ -46,8 +48,13 @@ describe('CampManagement waitlist', () => {
     await o.flush();
   }
 
-  const FULL = session({ places: 2, registeredCount: 2, waitlistCount: 2 });
-  const WEEK2 = session({ campSessionId: 'cs_week2', name: 'Week 2', registeredCount: 0 });
+  const FULL = session({ ...ENDED, places: 2, registeredCount: 2, waitlistCount: 2 });
+  const WEEK2 = session({
+    ...ENDED,
+    campSessionId: 'cs_week2',
+    name: 'Week 2',
+    registeredCount: 0,
+  });
 
   const items = () => [...page.querySelectorAll<HTMLElement>('#sessions-list > li')];
   const item = (name: string) => items().find((li) => text(li.querySelector('h3')) === name)!;
@@ -82,7 +89,7 @@ describe('CampManagement waitlist', () => {
 
     it('hides Delete while someone waits, even with no registrations', async () => {
       TestBed.resetTestingModule();
-      await open([session({ registeredCount: 0, waitlistCount: 1 })]);
+      await open([session({ ...ENDED, registeredCount: 0, waitlistCount: 1 })]);
       expect(
         [...item('Week 1').querySelectorAll('button')].map((button) => text(button)),
       ).not.toContain('Delete Week 1');
@@ -124,7 +131,7 @@ describe('CampManagement waitlist', () => {
 
     it('loading: a skeleton and a polite status until the list arrives', () => {
       expect(text(panel()!.querySelector('[role="status"]'))).toBe('Loading the waitlist.');
-      expectSkeletonBoxes(panel()!, { 'rounded-md': 4 });
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 5 });
     });
 
     it('error: an alert that never carries the error message, with a Try again link', async () => {
@@ -136,6 +143,35 @@ describe('CampManagement waitlist', () => {
       );
       expect(page.textContent).not.toContain('secret');
       expect(alert.querySelector<HTMLAnchorElement>('a')?.getAttribute('href')).toBe(CAMP_URL);
+    });
+  });
+
+  describe('the loading skeleton', () => {
+    const showList = async (name: string) => {
+      if (toggle(name).getAttribute('aria-expanded') === 'false') await openList(name);
+    };
+    const skeletonRows = () => panel()!.querySelectorAll('.divide-y > div');
+
+    it('draws a row for each person waiting, and the note about no free place, so the rows below do not move when the list answers', async () => {
+      await open([session({ places: 1, registeredCount: 1, waitlistCount: 3 })]);
+      await showList('Week 1');
+      expect(text(panel()!.querySelector('[role="status"]'))).toBe('Loading the waitlist.');
+      expect(skeletonRows()).toHaveLength(3);
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 7 });
+    });
+
+    it('draws the Promote button on the first row when a place is free', async () => {
+      await open([session({ places: 3, registeredCount: 1, waitlistCount: 2 })]);
+      await showList('Week 1');
+      expect(skeletonRows()).toHaveLength(2);
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 5 });
+    });
+
+    it('draws one line the height of the empty text when no one is waiting', async () => {
+      await open([session({ registeredCount: 1 })]);
+      await showList('Week 1');
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 1 });
+      expect(panel()!.querySelector('[data-slot="skeleton"]')!.classList).toContain('h-lh');
     });
   });
 
@@ -223,7 +259,7 @@ describe('CampManagement waitlist', () => {
   });
 
   describe('promoting', () => {
-    const withPlace = session({ places: 3, registeredCount: 2, waitlistCount: 2 });
+    const withPlace = session({ ...ENDED, places: 3, registeredCount: 2, waitlistCount: 2 });
 
     async function openWith(row: unknown) {
       await open([row]);

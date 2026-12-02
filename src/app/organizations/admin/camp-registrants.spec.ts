@@ -13,6 +13,8 @@ import {
 
 const LIST_REGISTRANTS = 'campRegistrations:listForSession';
 
+const ENDED = { endDate: '2020-01-08' };
+
 const MAYA = {
   registrationId: 'cr_maya',
   name: 'Maya R.',
@@ -38,8 +40,8 @@ describe('CampManagement registrants', () => {
     o.subscription(GET_CAMP)!.emit(CAMP);
     await o.flush();
     o.subscription(LIST_SESSIONS)!.emit([
-      session({ registeredCount: 2, places: 20 }),
-      session({ campSessionId: 'cs_week2', name: 'Week 2', registeredCount: 0 }),
+      session({ ...ENDED, registeredCount: 2, places: 20 }),
+      session({ ...ENDED, campSessionId: 'cs_week2', name: 'Week 2', registeredCount: 0 }),
     ]);
     await o.flush();
   });

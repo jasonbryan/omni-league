@@ -1032,8 +1032,6 @@ test.describe('Camp sessions: who registered', () => {
     await page.goto(camp);
     const toggle = sessionRows(page).first().getByRole('button', registered('Week 1'));
     await expect(toggle).toHaveText('1 of 20 registered in Week 1');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const row = registrantsOf(page).getByRole('row', { name: /Maya R\./ });
     await expect(row.getByRole('rowheader')).toContainText('Maya R.');
@@ -1041,11 +1039,15 @@ test.describe('Camp sessions: who registered', () => {
       `Guardian: ${guardian.name}, ${guardian.email}`,
     );
     await expect(row.getByRole('cell')).toHaveText(DAY_TEXT);
-    await expect(toggle).toBeFocused();
     await screenshot(page, testInfo, 'camp-registrants');
     await expectAccessible(page);
     await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeFocused();
     await expect(registrantsOf(page)).toHaveCount(0);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(row).toBeVisible();
   });
 
   test('an adult shows with no guardian line, beside a minor, sorted by name', async ({
@@ -1068,7 +1070,7 @@ test.describe('Camp sessions: who registered', () => {
     await seedCampRegistration(admin.tenant, ADULT_CAMP.slug, 'Week 1', player, { kind: 'self' });
     await seedCampRegistration(admin.tenant, ADULT_CAMP.slug, 'Week 1', guardian, MAYA);
     await page.goto(campPage(admin.tenant, ADULT_CAMP.slug));
-    await openList(page);
+    await expect(registrantsOf(page)).toBeVisible();
     const rows = registrantsOf(page).locator('tbody tr');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0).getByRole('rowheader')).toHaveText(player.name);
@@ -1090,7 +1092,7 @@ test.describe('Camp sessions: who registered', () => {
     });
     await seedCampRegistration(tenant, JUNIOR.slug, 'Week 1', guardian, MAYA);
     await page.goto(camp);
-    await openList(page);
+    await expect(registrantsOf(page)).toBeVisible();
     await expect(registrantsOf(page)).toContainText(guardian.email);
     await page.setViewportSize({ width: 320, height: 800 });
     const page320 = await page.evaluate(() => ({
@@ -1113,7 +1115,7 @@ test.describe('Camp sessions: who registered', () => {
       minorName: unbroken,
     });
     await page.goto(camp);
-    await openList(page);
+    await expect(registrantsOf(page)).toBeVisible();
     await page.setViewportSize({ width: 320, height: 800 });
     const region = registrantsOf(page).getByRole('region', { name: 'Registrants of Week 1' });
     await expect(region).toContainText(unbroken);
@@ -1181,24 +1183,77 @@ test.describe('Camp sessions: who registered', () => {
         { kind: 'self' },
       );
     }
-    const held = await holdQueries(page, ['campRegistrations:listForSession'], {
-      watchFromStart: false,
-    });
+    const held = await holdQueries(page, [
+      'campRegistrations:listForSession',
+      'campWaitlist:listForSession',
+    ]);
     await page.goto(campPage(admin.tenant, ADULT_CAMP.slug));
-    await expect(sessionRows(page)).toHaveCount(1);
-    held.watchNewSubscriptions();
-    await openList(page);
     await expect.poll(() => held.isHolding()).toBe(true);
     await expect(registrantsOf(page).locator('tbody tr')).toHaveCount(2);
     const waitlist = sessionRows(page).first().locator('app-camp-waitlist');
     const loading = { panel: await boxOf(registrantsOf(page)), waitlist: await boxOf(waitlist) };
     held.release();
     await expect(registrantsOf(page).getByRole('region')).toBeVisible();
+    await expect(waitlist).toContainText('No one is waiting.');
     const loaded = { panel: await boxOf(registrantsOf(page)), waitlist: await boxOf(waitlist) };
     expect(loaded.panel.y).toBe(loading.panel.y);
     expect(Math.abs(loaded.panel.height - loading.panel.height)).toBeLessThanOrEqual(1);
     expect(Math.abs(loaded.waitlist.y - loading.waitlist.y)).toBeLessThanOrEqual(1);
   });
+
+  for (const { places, case: label } of [
+    { places: 1, case: 'no place free' },
+    { places: 3, case: 'a place free for the first person waiting' },
+  ]) {
+    test(`the lists opened on load take the room of their skeletons with ${label}: the session below does not move`, async ({
+      page,
+    }) => {
+      const admin = await memberOf(page, 'orgAdmin');
+      await seedCamp(admin.tenant, {
+        ...ADULT_CAMP,
+        locations: [PELICAN],
+        minimumAge: 14,
+        maximumAge: 99,
+      });
+      await seedCampSession(admin.tenant, ADULT_CAMP.slug, {
+        name: 'Week 1',
+        startDate: WEEK_1.start,
+        endDate: WEEK_1.end,
+        places,
+      });
+      await seedCampSession(admin.tenant, ADULT_CAMP.slug, {
+        name: 'Week 2',
+        startDate: WEEK_2.start,
+        endDate: WEEK_2.end,
+      });
+      const names = ['Player', 'Waiting', 'Waiting'];
+      const [registered, ...waiting] = await Promise.all(names.map((n) => seedUser(newUser(n))));
+      await seedCampRegistration(admin.tenant, ADULT_CAMP.slug, 'Week 1', registered, {
+        kind: 'self',
+      });
+      for (const user of waiting) {
+        await seedCampWaitlistEntry(admin.tenant, ADULT_CAMP.slug, 'Week 1', user, {
+          kind: 'self',
+        });
+      }
+      const held = await holdQueries(page, [
+        'campRegistrations:listForSession',
+        'campWaitlist:listForSession',
+      ]);
+      await page.goto(campPage(admin.tenant, ADULT_CAMP.slug));
+      await expect(sessionRows(page)).toHaveCount(2);
+      await expect.poll(() => held.isHolding()).toBe(true);
+      const below = sessionRows(page).nth(1);
+      const loading = await boxOf(below);
+      held.release();
+      await expect(registrantsOf(page).getByRole('region')).toBeVisible();
+      await expect(
+        sessionRows(page).first().locator('app-camp-waitlist').getByRole('listitem'),
+      ).toHaveCount(2);
+      const loaded = await boxOf(below);
+      expect(Math.abs(loaded.y - loading.y)).toBeLessThanOrEqual(1);
+    });
+  }
 
   const MANY = 201;
 
@@ -1213,13 +1268,8 @@ test.describe('Camp sessions: who registered', () => {
       minorName: `Child ${String(index).padStart(3, '0')}`,
     }));
     await seedCampRegistrations(tenant, JUNIOR.slug, 'Week 1', guardian, participants);
-    const held = await holdQueries(page, ['campRegistrations:listForSession'], {
-      watchFromStart: false,
-    });
+    const held = await holdQueries(page, ['campRegistrations:listForSession']);
     await page.goto(camp);
-    await expect(sessionRows(page)).toHaveCount(1);
-    held.watchNewSubscriptions();
-    await openList(page);
     await expect.poll(() => held.isHolding()).toBe(true);
     await expect(registrantsOf(page).locator('tbody tr')).toHaveCount(MANY);
     const waitlist = sessionRows(page).first().locator('app-camp-waitlist');
@@ -1291,7 +1341,7 @@ test.describe('Camp sessions: who registered', () => {
     const toggle = sessionRows(page)
       .first()
       .getByRole('button', { name: /registered( \(\d+ waiting\))? in Week 1$/ });
-    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect.poll(() => held.isHolding()).toBe(true);
     const waitlist = sessionRows(page).first().locator('app-camp-waitlist');
     await expect(registrantsOf(page).getByRole('status')).toHaveText('Loading the registrants.');
@@ -1575,7 +1625,7 @@ test.describe('Camp sessions: the waitlist', () => {
         .first()
         .getByRole('button', { name: /^Delete/ }),
     ).toHaveCount(0);
-    await waitingToggle(page).click();
+    await expect(waitingToggle(page)).toHaveAttribute('aria-expanded', 'true');
     const rows = waitlistOf(page).getByRole('listitem');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText('Maya R.');
@@ -1593,7 +1643,7 @@ test.describe('Camp sessions: the waitlist', () => {
   }, testInfo) => {
     const { camp } = await fullWithTwoWaiting(page);
     await page.goto(camp);
-    await waitingToggle(page).click();
+    await expect(waitlistOf(page)).toBeVisible();
     await placesField(page).fill('2');
     await savePlaces(page).click();
     await expect(waitingToggle(page)).toHaveText('1 of 2 registered (2 waiting) in Week 1');
@@ -1649,7 +1699,6 @@ test.describe('Camp sessions: the waitlist', () => {
       minorName: unbroken,
     });
     await page.goto(admin.camp);
-    await waitingToggle(page).click();
     await expect(waitlistOf(page)).toContainText(unbroken);
     await page.setViewportSize({ width: 320, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

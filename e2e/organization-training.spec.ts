@@ -1013,10 +1013,8 @@ test.describe('Training: who registered', () => {
     const [first, second] = [classRows(page).nth(0), classRows(page).nth(1)];
     await expect(toggleOf(first)).toHaveText(/^2 of 12 registered in /);
     await expect(toggleOf(second)).toHaveText(/^1 of 12 registered in /);
-    await expect(toggleOf(first)).toHaveAttribute('aria-expanded', 'false');
-
-    await toggleOf(first).click();
     await expect(toggleOf(first)).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggleOf(second)).toHaveAttribute('aria-expanded', 'true');
     const rows = registrantsOf(first).locator('tbody tr');
     await expect(rows).toHaveCount(2);
     const maya = rows.filter({ hasText: 'Maya R.' });
@@ -1028,17 +1026,21 @@ test.describe('Training: who registered', () => {
     await expect(series.locator('[data-slot="registrant-kind"]')).toHaveText('Series');
     await expect(series).not.toContainText('Guardian');
     await expect(maya.getByRole('cell').last()).toHaveText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
-    await expect(toggleOf(first)).toBeFocused();
     await screenshot(page, testInfo, 'training-registrants');
     await expectAccessible(page);
 
-    await toggleOf(second).click();
     const secondRows = registrantsOf(second).locator('tbody tr');
     await expect(secondRows).toHaveCount(1);
     await expect(secondRows.locator('[data-slot="registrant-kind"]')).toHaveText('Series');
     await expect(secondRows).toContainText(player.name);
     await toggleOf(first).click();
+    await expect(toggleOf(first)).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggleOf(first)).toBeFocused();
     await expect(registrantsOf(first)).toHaveCount(0);
+    await expect(secondRows).toHaveCount(1);
+    await toggleOf(first).click();
+    await expect(toggleOf(first)).toHaveAttribute('aria-expanded', 'true');
+    await expect(rows).toHaveCount(2);
   });
 
   test('a class no one registered for says so', async ({ page }, testInfo) => {
@@ -1076,12 +1078,10 @@ test.describe('Training: who registered', () => {
         minor === undefined ? SELF : { kind: 'minor', minorName: minor },
       );
     }
-    const held = await holdQueries(page, [LIST], { watchFromStart: false });
+    const held = await holdQueries(page, [LIST]);
     await page.goto(path);
     await expect(classRows(page)).toHaveCount(3);
-    held.watchNewSubscriptions();
     const first = classRows(page).first();
-    await toggleOf(first).click();
     await expect.poll(() => held.isHolding()).toBe(true);
     await expect(registrantsOf(first).locator('tbody tr')).toHaveCount(who.length);
     const measure = async () => ({
@@ -1157,7 +1157,7 @@ test.describe('Training: who registered', () => {
     await page.goto(path);
     const first = classRows(page).first();
     await expect(toggleOf(first)).toHaveText(/^12 of 5 registered in /);
-    await toggleOf(first).click();
+    await expect(toggleOf(first)).toHaveAttribute('aria-expanded', 'true');
     await expect(registrantsOf(first).locator('tbody tr')).toHaveCount(12);
     await expect(registrantsOf(first).locator('tbody tr').first()).toContainText('Child 01');
     await expect(registrantsOf(first).locator('tbody tr').last()).toContainText('Child 12');
@@ -1275,7 +1275,6 @@ test.describe('Training: who registered', () => {
     const held = await holdSubscriptions(page, ['trainingRegistrations:listForClass']);
     await page.goto(path);
     await expect(classRows(page)).toHaveCount(3);
-    await toggleOf(classRows(page).first()).click();
     await expect.poll(() => held.isHolding()).toBe(true);
     const list = registrantsOf(classRows(page).first());
     await expect(list.getByRole('status')).toHaveText('Loading the registrants.');
@@ -1317,7 +1316,6 @@ test.describe('Training: who registered', () => {
       date: await box(first.locator('[data-slot="class-date"]')),
       toggle: await box(toggleOf(first)),
     };
-    await toggleOf(first).click();
     const region = registrantsOf(first).getByRole('region', {
       name: /^Registrants of /,
     });
@@ -1351,7 +1349,6 @@ test.describe('Training: who registered', () => {
     const player = await seedUser(newUser('Player'));
     await seedTrainingRegistration(tenant, SERVING.slug, player, SELF);
     await page.goto(path);
-    await toggleOf(classRows(page).first()).click();
     await expect(registrantsOf(classRows(page).first()).locator('tbody tr')).toContainText(
       player.name,
     );
@@ -1367,6 +1364,11 @@ test.describe('Training: the series waitlist', () => {
   const panel = (page: Page) => page.locator('app-training-waitlist');
   const listRegion = (page: Page) => panel(page).getByRole('region', { name: /^Waitlist of / });
   const waitingRows = (page: Page) => panel(page).locator('tbody tr');
+  const REGISTRANTS_LIST = 'trainingRegistrations:listForClass';
+  // The three classes open their registrants on load, and each list's skeleton differs from its rows by under a pixel.
+  const OPENED_LISTS = 3;
+  const registrantRegions = (page: Page) =>
+    page.locator('app-training-registrants').getByRole('region');
   const promoteButton = (page: Page) => panel(page).getByRole('button', { name: /^Promote/ });
   const box = (locator: Locator) =>
     locator.evaluate((element) => {
@@ -1628,7 +1630,7 @@ test.describe('Training: the series waitlist', () => {
           'week' in person ? classDate(person.week) : undefined,
         );
       }
-      const held = await holdQueries(page, [LIST]);
+      const held = await holdQueries(page, [LIST, REGISTRANTS_LIST]);
       await page.goto(path);
       await expect.poll(() => held.isHolding()).toBe(true);
       await expect(classRows(page)).toHaveCount(3);
@@ -1645,13 +1647,21 @@ test.describe('Training: the series waitlist', () => {
       held.release();
       await expect(listRegion(page)).toBeVisible();
       await expect(panel(page)).toContainText(guardian.email);
+      await expect(registrantRegions(page)).toHaveCount(3);
       await expectClassDaysVisible(page, 3);
       const loaded = await measure();
-      expect(loaded.classes).toEqual(loading.classes);
-      expect(loaded.heading.y).toBe(loading.heading.y);
-      expect(Math.abs(loaded.section.y - loading.section.y)).toBeLessThanOrEqual(1);
+      expect(loaded.classes).toMatchObject({
+        x: loading.classes.x,
+        y: loading.classes.y,
+        width: loading.classes.width,
+      });
+      expect(Math.abs(loaded.classes.height - loading.classes.height)).toBeLessThanOrEqual(
+        OPENED_LISTS,
+      );
+      expect(Math.abs(loaded.heading.y - loading.heading.y)).toBeLessThanOrEqual(OPENED_LISTS);
+      expect(Math.abs(loaded.section.y - loading.section.y)).toBeLessThanOrEqual(OPENED_LISTS);
       expect(Math.abs(loaded.section.height - loading.section.height)).toBeLessThanOrEqual(1);
-      expect(Math.abs(loaded.page - loading.page)).toBeLessThanOrEqual(1);
+      expect(Math.abs(loaded.page - loading.page)).toBeLessThanOrEqual(OPENED_LISTS);
       const region = listRegion(page);
       const sizes = await region.evaluate((element) => ({
         pageScroll: document.documentElement.scrollWidth,
@@ -1760,15 +1770,16 @@ test.describe('Training: the series waitlist', () => {
     page,
   }) => {
     const { path } = await waitingProgram(page, 1);
-    const held = await holdQueries(page, [LIST]);
+    const held = await holdQueries(page, [LIST, REGISTRANTS_LIST]);
     await page.goto(path);
     await expect.poll(() => held.isHolding()).toBe(true);
     await expect(classRows(page)).toHaveCount(3);
     const loading = await box(panel(page).locator('section'));
     held.release();
     await expect(panel(page).locator('[data-slot="waitlist-empty"]')).toBeVisible();
+    await expect(registrantRegions(page)).toHaveCount(3);
     const loaded = await box(panel(page).locator('section'));
     expect(Math.abs(loaded.height - loading.height)).toBeLessThanOrEqual(1);
-    expect(Math.abs(loaded.y - loading.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(loaded.y - loading.y)).toBeLessThanOrEqual(OPENED_LISTS);
   });
 });
