@@ -25,7 +25,6 @@ const nextFrames = (): Promise<void> =>
     });
   });
 
-/** Where the page scrolls and how tall it is; a page locked against scrolling reports no height. */
 interface PageExtent {
   coarsePointer: boolean;
   scrollX: number;
@@ -46,10 +45,8 @@ function measurePage(): PageExtent {
 }
 
 /**
- * The whole page as a PNG, with animations stopped at a fixed frame. On a Chromium touch project
- * the viewport grows to the page and a viewport capture is taken: a full-page capture there turns
- * touch emulation off, so the page would draw pointer-fine sizes and hover fills a phone never
- * shows. The two frames after each resize let handlers such as CDK `reposition` move popups first.
+ * A full-page capture in Chromium turns touch emulation off, so the page would draw pointer-fine
+ * sizes and hover fills. The two frames let resize handlers such as CDK `reposition` move popups.
  */
 export async function capturePage(page: Page): Promise<Buffer> {
   const viewport = page.viewportSize();

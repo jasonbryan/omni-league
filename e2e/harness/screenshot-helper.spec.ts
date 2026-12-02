@@ -9,7 +9,6 @@ interface Decoded {
   width: number;
   height: number;
   pixels: Rgb[];
-  /** The rows, top to bottom, where the pixel at the searched `x` is exactly the searched colour. */
   rows: number[];
 }
 
@@ -130,7 +129,6 @@ test.describe('the screenshot helper on a touch page', () => {
     };
   }
 
-  /** Captures through `screenshot()`, checks the page is as it was, and returns the file's PNG. */
   async function captured(
     page: Page,
     testInfo: Parameters<typeof screenshot>[1],
