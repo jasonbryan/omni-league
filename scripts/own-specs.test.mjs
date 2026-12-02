@@ -452,6 +452,17 @@ describe('ownSpecs: the tiers on the real repo', () => {
     'league/season-form',
   ].map((name) => `${ORGANIZATIONS}/${name}.ts`);
   const PR_SHELL_FILES = ['src/app/shell/shell.ts', 'src/app/account/account-page.ts'];
+  const PR_TOURNAMENT_TEAMS_FILES = [
+    'convex/teams.ts',
+    'convex/teamsTournamentOrganizer.test.ts',
+    'docs/glossary.md',
+    'e2e/organization-tournaments.spec.ts',
+    `${ADMIN}/tournament-context.ts`,
+    `${ADMIN}/tournament-management.spec.ts`,
+    `${ADMIN}/tournament-management.ts`,
+    `${ADMIN}/tournament-teams.spec.ts`,
+    `${ADMIN}/tournament-teams.ts`,
+  ];
 
   function replay(files) {
     const lines = [];
@@ -489,6 +500,22 @@ describe('ownSpecs: the tiers on the real repo', () => {
         'organization-details',
         'navigation-focus',
         'organization-leagues-publish',
+      ],
+      20,
+    );
+  });
+
+  it('lists the specs that open the tournament management page for the files of the tournament teams list', () => {
+    assertReplay(
+      PR_TOURNAMENT_TEAMS_FILES,
+      [
+        'tournament-page',
+        'tournament-bracket',
+        'tournament-pools',
+        'organization-tournaments',
+        'tournament-registration',
+        'accept-invite',
+        'app-shell',
       ],
       20,
     );
