@@ -16,7 +16,6 @@ export interface OpenRows<Row> {
 
 /** Called in an injection context. */
 export function openRows<Row>(options: {
-  /** The program the rows belong to, `null` until it is known. */
   key: Signal<string | null>;
   rows: Signal<readonly Row[] | null>;
   id: (row: Row) => string;
