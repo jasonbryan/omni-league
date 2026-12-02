@@ -14,7 +14,7 @@ import { IP_LIMIT_MAX, IP_LIMIT_WINDOW_SECONDS } from './lib/ipRateLimit';
 import { hashPassword, verifyPassword } from './lib/password';
 import { throttleKey, tooManyAttemptsMessage } from './lib/signInThrottle';
 import { checkUserName } from './lib/userName';
-import { deleteUserRecord, insertUserRecord } from './lib/users';
+import { deleteUserRecord, insertUserRecord, renameUserRecord } from './lib/users';
 
 export const ADULT_CONFIRMATION_FIELD = 'adultConfirmed';
 
@@ -37,6 +37,11 @@ export const authComponent = createClient<DataModel>(components.betterAuth, {
       // Runs inside the component's create mutation, so a throw here also undoes the auth user.
       onCreate: async (ctx, authUser) => {
         await insertUserRecord(ctx, { authUserId: authUser._id, name: authUser.name });
+      },
+      // Runs inside the component's update mutation, so the two names change together.
+      onUpdate: async (ctx, newUser, oldUser) => {
+        if (newUser.name === oldUser.name) return;
+        await renameUserRecord(ctx, { authUserId: newUser._id, name: newUser.name });
       },
       onDelete: async (ctx, authUser) => {
         await deleteUserRecord(ctx, authUser._id);
@@ -129,6 +134,12 @@ async function beginSignIn(ctx: GenericCtx<DataModel>, body: unknown): Promise<v
   }
 }
 
+// A name that is not a string counts as empty, which `checkUserName` refuses.
+function nameField(fields: Record<string, unknown>): string {
+  const name = fields['name'];
+  return typeof name === 'string' ? name : '';
+}
+
 function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
   return createAuthMiddleware((ctx) => {
     if (!configured) {
@@ -137,12 +148,18 @@ function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
       return Promise.reject(APIError.from('SERVICE_UNAVAILABLE', AUTH_NOT_CONFIGURED));
     }
     if (ctx.path === '/sign-in/email') return beginSignIn(fnCtx, ctx.body);
-    if (ctx.path !== '/sign-up/email') return Promise.resolve();
     const body: unknown = ctx.body;
     const fields =
       typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
-    const name = typeof fields['name'] === 'string' ? fields['name'] : '';
-    if (!checkUserName(name).ok) {
+    if (ctx.path === '/update-user') {
+      // An update without a name key leaves the name alone; `{ name: null }` has the key.
+      if ('name' in fields && !checkUserName(nameField(fields)).ok) {
+        return Promise.reject(APIError.from('BAD_REQUEST', NAME_INVALID));
+      }
+      return Promise.resolve();
+    }
+    if (ctx.path !== '/sign-up/email') return Promise.resolve();
+    if (!checkUserName(nameField(fields)).ok) {
       return Promise.reject(APIError.from('BAD_REQUEST', NAME_INVALID));
     }
     // Better Auth ignores this field itself.
@@ -217,6 +234,16 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
         // context), so the name is trimmed here, before the `user.onCreate` trigger copies it.
         create: {
           before: (user) => Promise.resolve({ data: { ...user, name: user.name.trim() } }),
+        },
+        // `/update-user` passes `name: undefined` when the body has no name key, so `undefined` is
+        // absent here and `'name' in data` would refuse every image-only update.
+        update: {
+          before: (data) => {
+            if (data.name === undefined) return Promise.resolve({ data });
+            const checked = checkUserName(typeof data.name === 'string' ? data.name : '');
+            if (!checked.ok) return Promise.reject(APIError.from('BAD_REQUEST', NAME_INVALID));
+            return Promise.resolve({ data: { ...data, name: checked.name } });
+          },
         },
       },
     },

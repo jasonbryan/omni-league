@@ -17,6 +17,17 @@ export async function insertUserRecord(
   await ctx.db.insert('users', { authUserId, name, adultConfirmedAt: Date.now() });
 }
 
+export async function renameUserRecord(
+  ctx: Pick<MutationCtx, 'db'>,
+  { authUserId, name }: { authUserId: string; name: string },
+): Promise<void> {
+  const user = await ctx.db
+    .query('users')
+    .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
+    .unique();
+  if (user && user.name !== name) await ctx.db.patch('users', user._id, { name });
+}
+
 export async function deleteUserRecord(
   ctx: Pick<MutationCtx, 'db'>,
   authUserId: string,
