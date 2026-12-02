@@ -366,8 +366,15 @@ describe('deriveDivisionFromName', () => {
   });
 
   test('does not read an age group number as a format', () => {
-    expect(deriveDivisionFromName('U10 Girls 7s', 'soccer')).toStrictEqual({ playersPerSide: 7 });
-    expect(deriveDivisionFromName('U10 Girls', 'soccer')).toStrictEqual({});
+    expect(deriveDivisionFromName('U10 Girls 7s', 'soccer')).toStrictEqual({
+      gender: 'womens',
+      playersPerSide: 7,
+      ageGroup: 'u10',
+    });
+    expect(deriveDivisionFromName('U10 Girls', 'soccer')).toStrictEqual({
+      gender: 'womens',
+      ageGroup: 'u10',
+    });
   });
 
   test('never reads Women as Men', () => {
@@ -391,10 +398,105 @@ describe('deriveDivisionFromName', () => {
     });
   });
 
-  test('does not derive an age group', () => {
+  test('reads a youth age group but not an adult bracket', () => {
     expect(deriveDivisionFromName("Men's Over-30 U10 4s", 'beachVolleyball')).toStrictEqual({
       gender: 'mens',
       playersPerSide: 4,
+      ageGroup: 'u10',
+    });
+    expect(deriveDivisionFromName("Men's Over-30 4s", 'beachVolleyball')).toStrictEqual({
+      gender: 'mens',
+      playersPerSide: 4,
+    });
+    expect(deriveDivisionFromName('40+ Coed 6s', 'beachVolleyball')).toStrictEqual({
+      gender: 'coed',
+      playersPerSide: 6,
+    });
+  });
+
+  describe('boys, girls, co-rec, and youth age groups', () => {
+    const youthRows: [string, Sport, Derived][] = [
+      ['U10 Girls 7v7', 'soccer', { gender: 'womens', playersPerSide: 7, ageGroup: 'u10' }],
+      ['U12 Boys Fall Rec', 'soccer', { gender: 'mens', level: 'rec', ageGroup: 'u12' }],
+      ['u10 boys', 'soccer', { gender: 'mens', ageGroup: 'u10' }],
+      ['U19 Girls 11v11', 'soccer', { gender: 'womens', playersPerSide: 11, ageGroup: 'u19' }],
+      ['U6 Coed 4v4', 'soccer', { gender: 'coed', playersPerSide: 4, ageGroup: 'u6' }],
+      ['U14 Girls 2s', 'beachVolleyball', { gender: 'womens', playersPerSide: 2, ageGroup: 'u14' }],
+      ['U12 Boys 10s', 'softball', { gender: 'mens', playersPerSide: 10, ageGroup: 'u12' }],
+      ['Under 10s', 'soccer', { ageGroup: 'u10' }],
+      ['Under 10s 7v7', 'soccer', { playersPerSide: 7, ageGroup: 'u10' }],
+      ['Under-10s Girls', 'soccer', { gender: 'womens', ageGroup: 'u10' }],
+      ['Under 10', 'soccer', { ageGroup: 'u10' }],
+      ["Under 10's", 'soccer', { ageGroup: 'u10' }],
+      ['U-10s', 'soccer', { ageGroup: 'u10' }],
+      ['U9/U10 Coed 6v6', 'soccer', { gender: 'coed', playersPerSide: 6, ageGroup: 'u9' }],
+      ['Under 5s', 'soccer', {}],
+      ['U5 Coed 5v5', 'soccer', { gender: 'coed', playersPerSide: 5 }],
+      ["U21 Men's 11v11", 'soccer', { gender: 'mens', playersPerSide: 11 }],
+      ['U 10 Girls', 'soccer', { gender: 'womens', ageGroup: 'u10' }],
+      ['U 10s', 'soccer', { ageGroup: 'u10' }],
+      ['Under  10s', 'soccer', { ageGroup: 'u10' }],
+      ['U - 10s', 'soccer', { ageGroup: 'u10' }],
+      ['U10G', 'soccer', {}],
+      ['Under10s', 'soccer', {}],
+      ['Undertow 4s', 'beachVolleyball', { playersPerSide: 4 }],
+      ['Under the Lights 7v7', 'soccer', { playersPerSide: 7 }],
+      ['Thunder 10s', 'softball', { playersPerSide: 10 }],
+    ];
+
+    const genderRows: [string, Sport, Derived][] = [
+      ["Men's Over-30 11v11", 'soccer', { gender: 'mens', playersPerSide: 11 }],
+      ['Boys 7s', 'soccer', { gender: 'mens', playersPerSide: 7 }],
+      ['Girls Night 2s', 'beachVolleyball', { gender: 'womens', playersPerSide: 2 }],
+      ["Girls' 4s", 'beachVolleyball', { gender: 'womens', playersPerSide: 4 }],
+      ['Boy’s 4s', 'beachVolleyball', { gender: 'mens', playersPerSide: 4 }],
+      ["Girl's 4s", 'beachVolleyball', { gender: 'womens', playersPerSide: 4 }],
+      ['Girls and Men 4s', 'beachVolleyball', { gender: 'womens', playersPerSide: 4 }],
+      ['Boysenberry 4s', 'beachVolleyball', { playersPerSide: 4 }],
+      ['Playgirls 4s', 'beachVolleyball', { playersPerSide: 4 }],
+      ['Girl 4s', 'beachVolleyball', { playersPerSide: 4 }],
+      ['Boy 4s', 'beachVolleyball', { playersPerSide: 4 }],
+    ];
+
+    const coRecRows: [string, Sport, Derived][] = [
+      ['Co-Rec', 'soccer', { gender: 'coed', level: 'rec' }],
+      ['Co-Rec 6s', 'beachVolleyball', { gender: 'coed', playersPerSide: 6, level: 'rec' }],
+      ['CoRec 7v7', 'soccer', { gender: 'coed', playersPerSide: 7, level: 'rec' }],
+      ['CO-REC 10s', 'softball', { gender: 'coed', playersPerSide: 10, level: 'rec' }],
+      [
+        'Co-Rec Competitive 7v7',
+        'soccer',
+        { gender: 'coed', playersPerSide: 7, level: 'competitive' },
+      ],
+      [
+        'Competitive Co-Rec 7v7',
+        'soccer',
+        { gender: 'coed', playersPerSide: 7, level: 'competitive' },
+      ],
+      ['Co-Rec BB 4s', 'beachVolleyball', { gender: 'coed', playersPerSide: 4, level: 'bb' }],
+      ['Co-Rec A 4s', 'beachVolleyball', { gender: 'coed', playersPerSide: 4, level: 'a' }],
+      ['Co Rec 6s', 'beachVolleyball', { playersPerSide: 6, level: 'rec' }],
+      ['Co-Rec Men 4s', 'beachVolleyball', { gender: 'coed', playersPerSide: 4, level: 'rec' }],
+      ['Under 10s Co-Rec', 'soccer', { gender: 'coed', level: 'rec', ageGroup: 'u10' }],
+      ['Corecs 4s', 'beachVolleyball', { playersPerSide: 4 }],
+      ['Co-Rec Intermediate Competitive', 'soccer', { gender: 'coed', level: 'intermediate' }],
+    ];
+
+    test.each([...youthRows, ...genderRows, ...coRecRows])('%j (%s)', (name, sport, expected) => {
+      expect(deriveDivisionFromName(name, sport)).toStrictEqual(expected);
+    });
+
+    test('fills only an age group the list offers', () => {
+      expect(deriveDivisionFromName('U5 Coed', 'soccer').ageGroup).toBeUndefined();
+      expect(deriveDivisionFromName('U20 Coed', 'soccer').ageGroup).toBeUndefined();
+      expect(deriveDivisionFromName('U07', 'soccer').ageGroup).toBeUndefined();
+      expect(deriveDivisionFromName('U6', 'soccer').ageGroup).toBe('u6');
+      expect(deriveDivisionFromName('U19', 'soccer').ageGroup).toBe('u19');
+    });
+
+    test('takes the first age group word that names an offered group', () => {
+      expect(deriveDivisionFromName('Under 5s U12', 'soccer').ageGroup).toBe('u12');
+      expect(deriveDivisionFromName('U12 U10', 'soccer').ageGroup).toBe('u12');
     });
   });
 

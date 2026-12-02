@@ -3,7 +3,7 @@ import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
-import { formatLabel } from './lib/divisions';
+import { deriveDivisionFromName, formatLabel, isYouth } from './lib/divisions';
 import { leagueDivisionLabel } from './lib/leagueDivision';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import {
@@ -1927,5 +1927,51 @@ describe('seed:demo divisions on an empty deployment', () => {
       '7v7',
     ]);
     for (const row of seasons) expect(row).not.toHaveProperty('format');
+  });
+});
+
+describe('seed:demo names read as their divisions', () => {
+  const DERIVED_FIELDS = ['gender', 'playersPerSide', 'level', 'ageGroup'] as const;
+  const named = [
+    ...seed.DEMO.flatMap((tenant) =>
+      tenant.leagues.map((league) => ({
+        name: league.name,
+        sport: league.sport,
+        division: league.division,
+      })),
+    ),
+    ...seed.DEMO_TOURNAMENTS.map(({ name, sport, division }) => ({ name, sport, division })),
+  ];
+
+  test('covers every demo league and tournament', () => {
+    expect(named).toHaveLength(ROWS.leagues + ROWS.tournaments);
+  });
+
+  test('every value deriveDivisionFromName reads from a demo name equals the stored one', () => {
+    for (const { name, sport, division } of named) {
+      const derived = deriveDivisionFromName(name, sport);
+      for (const field of DERIVED_FIELDS) {
+        if (derived[field] === undefined) continue;
+        expect({ name, field, value: division?.[field] }).toEqual({
+          name,
+          field,
+          value: derived[field],
+        });
+      }
+    }
+  });
+
+  test('reads the age group of each youth demo league from its name', () => {
+    const youth = named.filter(
+      ({ division }) => division !== undefined && isYouth(division.ageGroup),
+    );
+    expect(youth.map(({ name }) => name).sort()).toEqual([
+      'U10 Girls Fall Rec',
+      'U10 Girls Select',
+      'U12 Boys Fall Rec',
+    ]);
+    for (const { name, sport, division } of youth) {
+      expect(deriveDivisionFromName(name, sport).ageGroup, name).toBe(division?.ageGroup);
+    }
   });
 });
