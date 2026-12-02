@@ -380,12 +380,15 @@ test.describe('Season management: placing a free agent, while the placement is h
     const dialog = placeDialog(page);
     await dialog.getByRole('radio', { name: 'Dig Deep' }).check();
     held.hold();
-    await dialog.getByRole('button', { name: 'Place on team' }).click();
-    const placing = dialog.getByRole('button', { name: 'Placing…' });
-    await expect(placing).toHaveAttribute('aria-disabled', 'true');
-    expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
-    await screenshot(page, testInfo, '135-placing');
-    held.release();
+    try {
+      await dialog.getByRole('button', { name: 'Place on team' }).click();
+      const placing = dialog.getByRole('button', { name: 'Placing…' });
+      await expect(placing).toHaveAttribute('aria-disabled', 'true');
+      expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
+      await screenshot(page, testInfo, '135-placing');
+    } finally {
+      held.release();
+    }
     await expect(dialog).toHaveCount(0);
   });
 });
