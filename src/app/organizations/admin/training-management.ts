@@ -735,6 +735,7 @@ export class TrainingManagement {
   );
 
   private readonly openClasses = openRows<TrainingClassRow>({
+    key: computed(() => this.training()?.trainingId ?? null),
     rows: computed(() => {
       const view = this.classes();
       return view.status === 'ready' ? view.classes : null;

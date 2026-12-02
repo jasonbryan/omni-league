@@ -597,6 +597,7 @@ export class CampManagement {
   );
 
   private readonly openSessions = openRows<CampSessionRow>({
+    key: computed(() => this.camp()?.campId ?? null),
     rows: computed(() => {
       const view = this.sessions();
       return view.status === 'ready' ? view.sessions : null;

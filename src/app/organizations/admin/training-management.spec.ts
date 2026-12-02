@@ -950,7 +950,7 @@ describe('TrainingManagement', () => {
       expect(states()).toEqual(['true']);
     });
 
-    it('leaves a class with no one registered, a cancelled class, a past class, and a class with only a waitlist count closed (regression guard)', async () => {
+    it('leaves a class with no one registered, a cancelled class, a past class, and a class with only a waitlist count closed', async () => {
       await open(PUBLISHED_TRAINING, [
         trainingClass({ trainingClassId: 'tc_empty', date: '2027-01-05' }),
         trainingClass({
@@ -992,11 +992,30 @@ describe('TrainingManagement', () => {
       expect(states()).toEqual(['false', 'false']);
     });
 
-    it('keeps a row closed that gains its first registrant after an empty first answer (regression guard)', async () => {
+    it('keeps a row closed that gains its first registrant after an empty first answer', async () => {
       await open(PUBLISHED_TRAINING, []);
       o.subscription(LIST_CLASSES)!.emit([FIRST]);
       await o.flush();
       expect(states()).toEqual(['false']);
+    });
+
+    it('opens the classes of another program when the page moves from one program to another', async () => {
+      await open(PUBLISHED_TRAINING, [FIRST]);
+      expect(states()).toEqual(['true']);
+      await o.harness.navigateByUrl(`${TRAINING_BASE}/drop-in-clinic`);
+      await o.flush();
+      o.subscription(GET_TRAINING)!.emit({
+        ...PUBLISHED_TRAINING,
+        trainingId: 'tr_dropin',
+        name: 'Drop-in Clinic',
+        slug: 'drop-in-clinic',
+      });
+      await o.flush();
+      o.subscription(LIST_CLASSES)!.emit([
+        trainingClass({ trainingClassId: 'tc_dropin', date: '2027-01-12', registeredCount: 1 }),
+      ]);
+      await o.flush();
+      expect(expanded()).toEqual([['Tue, Jan 12, 2027', 'true']]);
     });
 
     it('an opened list still updates live', async () => {

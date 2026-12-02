@@ -172,7 +172,7 @@ function refusalMessage(error: unknown): string | null {
                 <div hlmSkeleton class="h-lh w-40 max-w-full rounded-md"></div>
                 <div hlmSkeleton class="mt-1 h-5 w-56 max-w-full rounded-md"></div>
                 @if (first && hasFreePlace()) {
-                  <div hlmSkeleton class="mt-3 h-9 w-28 rounded-md"></div>
+                  <div hlmSkeleton class="mt-3 h-9 w-28 rounded-md pointer-coarse:h-11"></div>
                 }
               </div>
             }

@@ -829,7 +829,7 @@ describe('CampManagement', () => {
       expect(items()[0].querySelector('app-camp-registrants')).not.toBeNull();
     });
 
-    it('a closed row opens with a press (regression guard)', async () => {
+    it('a closed row opens with a press', async () => {
       await open(CAMP, [WEEK2]);
       toggle('Week 2').click();
       await o.flush();
@@ -856,7 +856,7 @@ describe('CampManagement', () => {
       expect(expanded()).toEqual([['Today', 'true']]);
     });
 
-    it('leaves an ended session and a session with no one registered or waiting closed (regression guard)', async () => {
+    it('leaves an ended session and a session with no one registered or waiting closed', async () => {
       await open(CAMP, [
         session({
           campSessionId: 'cs_ended',
@@ -908,11 +908,30 @@ describe('CampManagement', () => {
       ]);
     });
 
-    it('keeps a row closed that gains its first registrant after an empty first answer (regression guard)', async () => {
+    it('keeps a row closed that gains its first registrant after an empty first answer', async () => {
       await open(CAMP, []);
       o.subscription(LIST_SESSIONS)!.emit([WEEK1]);
       await o.flush();
       expect(expanded()).toEqual([['Week 1', 'false']]);
+    });
+
+    it('opens the rows of another camp when the page moves from one camp to another', async () => {
+      await open(CAMP, [WEEK1]);
+      expect(expanded()).toEqual([['Week 1', 'true']]);
+      await o.harness.navigateByUrl(`${CAMPS_BASE}/fall-break-camp`);
+      await o.flush();
+      o.subscription(GET_CAMP)!.emit({
+        ...CAMP,
+        campId: 'cp_fall',
+        name: 'Fall Break Camp',
+        slug: 'fall-break-camp',
+      });
+      await o.flush();
+      o.subscription(LIST_SESSIONS)!.emit([
+        session({ campSessionId: 'cs_fall', name: 'Fall Week', registeredCount: 1 }),
+      ]);
+      await o.flush();
+      expect(expanded()).toEqual([['Fall Week', 'true']]);
     });
 
     it('an opened list still updates live', async () => {

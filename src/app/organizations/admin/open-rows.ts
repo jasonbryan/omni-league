@@ -5,6 +5,7 @@ export const OPEN_ON_LOAD_LIMIT = 10;
 
 interface Opened {
   readonly chosen: boolean;
+  readonly key: string | null;
   readonly ids: ReadonlySet<string>;
 }
 
@@ -15,18 +16,24 @@ export interface OpenRows<Row> {
 
 /** Called in an injection context. */
 export function openRows<Row>(options: {
+  /** The program the rows belong to, `null` until it is known. */
+  key: Signal<string | null>;
   rows: Signal<readonly Row[] | null>;
   id: (row: Row) => string;
   opensOnLoad: (row: Row) => boolean;
 }): OpenRows<Row> {
-  const { rows, id, opensOnLoad } = options;
-  const opened = linkedSignal<readonly Row[] | null, Opened>({
-    source: rows,
-    computation: (answer, previous) => {
-      if (previous?.value.chosen) return previous.value;
-      if (answer === null) return { chosen: false, ids: new Set() };
+  const { key, rows, id, opensOnLoad } = options;
+  const opened = linkedSignal<{ key: string | null; answer: readonly Row[] | null }, Opened>({
+    source: () => ({ key: key(), answer: rows() }),
+    computation: ({ key: program, answer }, previous) => {
+      if (program !== null && previous?.value.chosen && previous.value.key === program) {
+        return previous.value;
+      }
+      if (program === null || answer === null) {
+        return { chosen: false, key: program, ids: new Set() };
+      }
       const ids = answer.filter(opensOnLoad).slice(0, OPEN_ON_LOAD_LIMIT).map(id);
-      return { chosen: true, ids: new Set(ids) };
+      return { chosen: true, key: program, ids: new Set(ids) };
     },
   });
   // A linkedSignal computes when read, and an empty first answer renders no row to read it.
@@ -36,10 +43,10 @@ export function openRows<Row>(options: {
   return {
     isOpen: (row) => opened().ids.has(id(row)),
     toggle: (row) =>
-      opened.update(({ chosen, ids }) => {
-        const next = new Set(ids);
+      opened.update((current) => {
+        const next = new Set(current.ids);
         if (!next.delete(id(row))) next.add(id(row));
-        return { chosen, ids: next };
+        return { ...current, ids: next };
       }),
   };
 }

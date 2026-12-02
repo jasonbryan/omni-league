@@ -1201,54 +1201,59 @@ test.describe('Camp sessions: who registered', () => {
     expect(Math.abs(loaded.waitlist.y - loading.waitlist.y)).toBeLessThanOrEqual(1);
   });
 
-  test('the lists opened on load take the room of their skeletons: the session below does not move', async ({
-    page,
-  }) => {
-    const admin = await memberOf(page, 'orgAdmin');
-    await seedCamp(admin.tenant, {
-      ...ADULT_CAMP,
-      locations: [PELICAN],
-      minimumAge: 14,
-      maximumAge: 99,
-    });
-    await seedCampSession(admin.tenant, ADULT_CAMP.slug, {
-      name: 'Week 1',
-      startDate: WEEK_1.start,
-      endDate: WEEK_1.end,
-      places: 1,
-    });
-    await seedCampSession(admin.tenant, ADULT_CAMP.slug, {
-      name: 'Week 2',
-      startDate: WEEK_2.start,
-      endDate: WEEK_2.end,
-    });
-    const names = ['Player', 'Waiting', 'Waiting'];
-    const [registered, ...waiting] = await Promise.all(names.map((n) => seedUser(newUser(n))));
-    await seedCampRegistration(admin.tenant, ADULT_CAMP.slug, 'Week 1', registered, {
-      kind: 'self',
-    });
-    for (const user of waiting) {
-      await seedCampWaitlistEntry(admin.tenant, ADULT_CAMP.slug, 'Week 1', user, {
+  for (const { places, case: label } of [
+    { places: 1, case: 'no place free' },
+    { places: 3, case: 'a place free for the first person waiting' },
+  ]) {
+    test(`the lists opened on load take the room of their skeletons with ${label}: the session below does not move`, async ({
+      page,
+    }) => {
+      const admin = await memberOf(page, 'orgAdmin');
+      await seedCamp(admin.tenant, {
+        ...ADULT_CAMP,
+        locations: [PELICAN],
+        minimumAge: 14,
+        maximumAge: 99,
+      });
+      await seedCampSession(admin.tenant, ADULT_CAMP.slug, {
+        name: 'Week 1',
+        startDate: WEEK_1.start,
+        endDate: WEEK_1.end,
+        places,
+      });
+      await seedCampSession(admin.tenant, ADULT_CAMP.slug, {
+        name: 'Week 2',
+        startDate: WEEK_2.start,
+        endDate: WEEK_2.end,
+      });
+      const names = ['Player', 'Waiting', 'Waiting'];
+      const [registered, ...waiting] = await Promise.all(names.map((n) => seedUser(newUser(n))));
+      await seedCampRegistration(admin.tenant, ADULT_CAMP.slug, 'Week 1', registered, {
         kind: 'self',
       });
-    }
-    const held = await holdQueries(page, [
-      'campRegistrations:listForSession',
-      'campWaitlist:listForSession',
-    ]);
-    await page.goto(campPage(admin.tenant, ADULT_CAMP.slug));
-    await expect(sessionRows(page)).toHaveCount(2);
-    await expect.poll(() => held.isHolding()).toBe(true);
-    const below = sessionRows(page).nth(1);
-    const loading = await boxOf(below);
-    held.release();
-    await expect(registrantsOf(page).getByRole('region')).toBeVisible();
-    await expect(
-      sessionRows(page).first().locator('app-camp-waitlist').getByRole('listitem'),
-    ).toHaveCount(2);
-    const loaded = await boxOf(below);
-    expect(Math.abs(loaded.y - loading.y)).toBeLessThanOrEqual(1);
-  });
+      for (const user of waiting) {
+        await seedCampWaitlistEntry(admin.tenant, ADULT_CAMP.slug, 'Week 1', user, {
+          kind: 'self',
+        });
+      }
+      const held = await holdQueries(page, [
+        'campRegistrations:listForSession',
+        'campWaitlist:listForSession',
+      ]);
+      await page.goto(campPage(admin.tenant, ADULT_CAMP.slug));
+      await expect(sessionRows(page)).toHaveCount(2);
+      await expect.poll(() => held.isHolding()).toBe(true);
+      const below = sessionRows(page).nth(1);
+      const loading = await boxOf(below);
+      held.release();
+      await expect(registrantsOf(page).getByRole('region')).toBeVisible();
+      await expect(
+        sessionRows(page).first().locator('app-camp-waitlist').getByRole('listitem'),
+      ).toHaveCount(2);
+      const loaded = await boxOf(below);
+      expect(Math.abs(loaded.y - loading.y)).toBeLessThanOrEqual(1);
+    });
+  }
 
   const MANY = 201;
 
