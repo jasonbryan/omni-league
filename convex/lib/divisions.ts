@@ -176,6 +176,7 @@ export interface DerivedDivision {
   gender?: Gender;
   playersPerSide?: number;
   level?: StandardLevel;
+  ageGroup?: AgeGroup;
 }
 
 // iOS types this character for the apostrophe.
@@ -184,11 +185,26 @@ const TYPOGRAPHIC_APOSTROPHE = '\u2019';
 const WORD_BEFORE = "(?<![\\p{L}\\p{N}'])";
 const WORD_AFTER = "(?![\\p{L}\\p{N}'])";
 
+const CO_REC = `${WORD_BEFORE}(?:co-rec|corec)${WORD_AFTER}`;
+
 const GENDER_WORDS: readonly (readonly [Gender, RegExp])[] = [
-  ['womens', new RegExp(`${WORD_BEFORE}(?:women's|womens'?|women|ladies'?)${WORD_AFTER}`, 'iu')],
-  ['mens', new RegExp(`${WORD_BEFORE}(?:men's|mens'?|men)${WORD_AFTER}`, 'iu')],
-  ['coed', new RegExp(`${WORD_BEFORE}(?:co-ed|coed)${WORD_AFTER}`, 'iu')],
+  [
+    'womens',
+    new RegExp(
+      `${WORD_BEFORE}(?:women's|womens'?|women|ladies'?|girl's|girls'?)${WORD_AFTER}`,
+      'iu',
+    ),
+  ],
+  ['mens', new RegExp(`${WORD_BEFORE}(?:men's|mens'?|men|boy's|boys'?)${WORD_AFTER}`, 'iu')],
+  ['coed', new RegExp(`${WORD_BEFORE}(?:co-ed|coed)${WORD_AFTER}|${CO_REC}`, 'iu')],
 ];
+
+const CO_REC_WORDS = new RegExp(CO_REC, 'giu');
+
+const AGE_GROUP_WORDS = new RegExp(
+  `${WORD_BEFORE}(?:u[\\s-]*|under[\\s-]+)(\\d{1,2})(?:'?s)?(?![\\p{L}\\p{N}])`,
+  'giu',
+);
 
 const FORMAT_WORDS = /(?<![\p{L}\p{N}])(\d{1,2})(?:\s*v\s*(\d{1,2})|'?s)(?![\p{L}\p{N}])/giu;
 
@@ -212,7 +228,16 @@ export function deriveDivisionFromName(name: string, sport: Sport): DerivedDivis
     }
   }
 
+  const ageGroupWords = [...text.matchAll(AGE_GROUP_WORDS)];
+  const ageGroup = ageGroupWords
+    .map((match) => `u${match[1]}`)
+    .find((key) => AGE_GROUPS.some((group) => group.key === key));
+  if (ageGroup !== undefined) derived.ageGroup = ageGroup as AgeGroup;
+
+  const insideAgeGroupWord = (index: number) =>
+    ageGroupWords.some((word) => index >= word.index && index < word.index + word[0].length);
   for (const match of text.matchAll(FORMAT_WORDS)) {
+    if (insideAgeGroupWord(match.index)) continue;
     const count = Number(match[1]);
     const other = match[2];
     if (other !== undefined && Number(other) !== count) continue;
@@ -222,19 +247,27 @@ export function deriveDivisionFromName(name: string, sport: Sport): DerivedDivis
     }
   }
 
-  const words = (text.match(/[\p{L}\p{N}']+/gu) ?? []).map((word) => word.replace(/^'+|'+$/g, ''));
+  const coRecWords = [...text.matchAll(CO_REC_WORDS)];
+  const insideCoRec = (index: number) =>
+    coRecWords.some((word) => index >= word.index && index < word.index + word[0].length);
+  const words = [...text.matchAll(/[\p{L}\p{N}']+/gu)].map((word) => ({
+    text: word[0].replace(/^'+|'+$/g, ''),
+    index: word.index,
+  }));
   const levels = LEVELS_BY_SPORT[sport];
   for (const [position, word] of words.entries()) {
+    if (insideCoRec(word.index)) continue;
     const level = levels.find((candidate) =>
       CASE_INSENSITIVE_LEVELS.has(candidate)
-        ? word.toLowerCase() === candidate
-        : word === candidate.toUpperCase(),
+        ? word.text.toLowerCase() === candidate
+        : word.text === candidate.toUpperCase(),
     );
     const isArticle = level === 'a' && position === 0;
     if (level === undefined || isArticle) continue;
     derived.level = level;
     break;
   }
+  if (derived.level === undefined && coRecWords.length > 0) derived.level = 'rec';
 
   return derived;
 }

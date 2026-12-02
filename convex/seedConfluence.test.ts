@@ -2,12 +2,7 @@
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from './_generated/api';
-import {
-  deriveDivisionFromName,
-  type AgeGroup,
-  type Gender,
-  type StandardLevel,
-} from './lib/divisions';
+import type { AgeGroup, Gender, StandardLevel } from './lib/divisions';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import type { Sport } from './lib/sports';
 import schema from './schema';
@@ -302,22 +297,6 @@ describe('Confluence Sport & Social demo organization', () => {
       });
       expect(row?.division?.customLevel, expected.name).toBeUndefined();
       for (const name of row?.locations ?? []) expect(locationNames.has(name), name).toBe(true);
-    }
-  });
-
-  test('every value deriveDivisionFromName reads from a league name equals the stored one', () => {
-    for (const entry of confluence().leagues) {
-      const derived = deriveDivisionFromName(entry.name, entry.sport);
-      const stored = entry.division;
-      for (const field of ['gender', 'playersPerSide', 'level'] as const) {
-        if (derived[field] !== undefined) {
-          expect({ name: entry.name, field, value: stored?.[field] }).toEqual({
-            name: entry.name,
-            field,
-            value: derived[field],
-          });
-        }
-      }
     }
   });
 

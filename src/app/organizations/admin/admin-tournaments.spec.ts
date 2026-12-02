@@ -610,6 +610,44 @@ describe('AdminTournaments', () => {
     });
   });
 
+  describe('filling the division from the name', () => {
+    const divisionStatus = () =>
+      text(form().querySelector('fieldset [role="status"]:not(.sr-only)'));
+
+    it('chooses Coed, 2v2, Rec, and U14 from Co-Rec U14 2s, and names all four in the status', async () => {
+      await open([]);
+      await choose('sport-beachVolleyball');
+      await type('name', 'Co-Rec U14 2s');
+      await leave('name');
+      expect(input('gender-coed').checked).toBe(true);
+      expect(input('format-2').checked).toBe(true);
+      expect(input('level-rec').checked).toBe(true);
+      expect(page.querySelector<HTMLSelectElement>('#age-group')!.value).toBe('u14');
+      expect(divisionStatus()).toBe(
+        'Gender, format, level, and age group were filled in from the name. Change any that are wrong.',
+      );
+    });
+
+    it('sends the age group the name filled', async () => {
+      await open([]);
+      await choose('sport-beachVolleyball');
+      location(1).click();
+      await type('name', 'Co-Rec U14 2s');
+      await leave('name');
+      await type('start-date', '2027-01-16');
+      await type('end-date', '2027-01-17');
+      await type('registration-deadline', '2027-01-09');
+      await type('maximum-teams', '16');
+      await submit();
+      expect(o.convex.calls.find((c) => c.name === CREATE)!.args).toMatchObject({
+        gender: 'coed',
+        playersPerSide: 2,
+        level: 'rec',
+        ageGroup: 'u14',
+      });
+    });
+  });
+
   describe('copying a tournament', () => {
     const COPY_URL = `${URL}?copyOf=winter-doubles-classic#create-tournament`;
     const COPY = {

@@ -88,6 +88,55 @@ describe('LeagueDivision', () => {
       expect(division.filledFromName()).toEqual(['gender', 'format']);
     });
 
+    it('fills the age group with gender and format from a youth name', () => {
+      const division = new LeagueDivision();
+      division.fillFromName('U10 Girls 7v7', 'soccer');
+      expect([
+        division.gender(),
+        division.playersPerSide(),
+        division.level(),
+        division.ageGroup(),
+      ]).toEqual(['womens', 7, 'rec', 'u10']);
+      expect(division.filledFromName()).toEqual(['gender', 'format', 'ageGroup']);
+    });
+
+    it('never replaces an age group the organizer chose by hand', () => {
+      const division = new LeagueDivision();
+      division.setAgeGroup('u15');
+      division.fillFromName('U12 Girls', 'soccer');
+      expect(division.ageGroup()).toBe('u15');
+      expect(division.filledFromName()).toEqual(['gender']);
+    });
+
+    it('returns a filled age group to Adult when the edited name no longer states it', () => {
+      const division = new LeagueDivision();
+      division.fillFromName('U10 Girls', 'soccer');
+      division.fillFromName('Girls', 'soccer');
+      expect(division.ageGroup()).toBe('adult');
+      expect(division.filledFromName()).toEqual(['gender']);
+    });
+
+    it('keeps an age group chosen by hand when the edited name no longer states it', () => {
+      const division = new LeagueDivision();
+      division.fillFromName('U10 Girls', 'soccer');
+      division.setAgeGroup('u14');
+      division.fillFromName('Girls', 'soccer');
+      expect(division.ageGroup()).toBe('u14');
+    });
+
+    it('stops counting an age group as filled once the organizer chooses it', () => {
+      const division = new LeagueDivision();
+      division.fillFromName('U10 Girls', 'soccer');
+      division.setAgeGroup('u10');
+      expect(division.filledFromName()).toEqual(['gender']);
+    });
+
+    it('fills another level word over the Rec that Co-Rec gives', () => {
+      const division = new LeagueDivision();
+      division.fillFromName('Co-Rec Competitive 7v7', 'soccer');
+      expect([division.gender(), division.level()]).toEqual(['coed', 'competitive']);
+    });
+
     it('does nothing before a sport is chosen', () => {
       const division = new LeagueDivision();
       division.fillFromName(NAME, null);
@@ -296,6 +345,32 @@ describe('LeagueDivision: a custom level', () => {
       division.fillFromName('Women 6s BB', 'beachVolleyball');
       expect([division.level(), division.customLevelId()]).toEqual(['a', GOLD.customLevelId]);
       expect(division.filledFromName()).toEqual(['gender', 'format']);
+    });
+
+    it('says nothing about an age group the renamed league still states', () => {
+      const division = new LeagueDivision();
+      division.load({
+        gender: 'womens',
+        playersPerSide: 7,
+        level: 'rec',
+        ageGroup: 'u10',
+      });
+      division.fillFromName('U10 Girls Select 2', 'soccer');
+      expect(division.filledFromName()).toEqual([]);
+      expect(division.ageGroup()).toBe('u10');
+    });
+
+    it('fills the age group when the renamed name states another one', () => {
+      const division = new LeagueDivision();
+      division.load({
+        gender: 'womens',
+        playersPerSide: 7,
+        level: 'rec',
+        ageGroup: 'u10',
+      });
+      division.fillFromName('U12 Girls Fall Rec', 'soccer');
+      expect(division.ageGroup()).toBe('u12');
+      expect(division.filledFromName()).toEqual(['ageGroup']);
     });
 
     it('says nothing about a choice the name states as it already is', () => {
@@ -597,6 +672,14 @@ describe('LeagueDivision: notes on a field another organizer changed', () => {
       expect(shown(division)).toEqual({ format: { kind: 'rename', value: '6v6' } });
     });
 
+    it('keeps an age group another organizer saved, and notes that the name did not change it', () => {
+      const division = loaded();
+      division.takeSavedByOthers({ ...SAVED, ageGroup: 'u10' });
+      division.fillFromName('Sunday U12 Coed 4s', 'beachVolleyball');
+      expect(division.ageGroup()).toBe('u10');
+      expect(division.notes.ageGroup()).toEqual({ kind: 'rename', value: 'U10' });
+    });
+
     it('notes nothing when the name states what the loaded league already is', () => {
       const division = loaded();
       division.fillFromName('Sunday Coed 4s', 'beachVolleyball');
@@ -609,6 +692,18 @@ describe('filledFromNameMessage', () => {
   it('names what was filled, as the mockup words it for all three', () => {
     expect(filledFromNameMessage(['gender', 'format', 'level'])).toBe(
       'Gender, format, and level were filled in from the name. Change any that are wrong.',
+    );
+  });
+
+  it('names the age group in words, last in field order', () => {
+    expect(filledFromNameMessage(['gender', 'format', 'level', 'ageGroup'])).toBe(
+      'Gender, format, level, and age group were filled in from the name. Change any that are wrong.',
+    );
+    expect(filledFromNameMessage(['gender', 'format', 'ageGroup'])).toBe(
+      'Gender, format, and age group were filled in from the name. Change any that are wrong.',
+    );
+    expect(filledFromNameMessage(['ageGroup'])).toBe(
+      'Age group was filled in from the name. Change any that are wrong.',
     );
   });
 

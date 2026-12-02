@@ -206,6 +206,42 @@ describe('AdminLeagues: the Division group', () => {
       );
     });
 
+    it('chooses Women, 7v7, and U10 from a youth name, and names the age group in the status', async () => {
+      await open();
+      await choose('sport-soccer');
+      await type('name', 'U10 Girls 7v7');
+      await leave('name');
+      expect(group('gender').checked).toEqual(['Women']);
+      expect(group('format').checked).toEqual(['7v7']);
+      expect(group('level').checked).toEqual(['Rec']);
+      expect(ageGroup().value).toBe('u10');
+      expect(status()).toBe(
+        'Gender, format, and age group were filled in from the name. Change any that are wrong.',
+      );
+    });
+
+    it('reads Under 10s as the U10 age group and not as a format', async () => {
+      await open();
+      await choose('sport-soccer');
+      await type('name', 'Under 10s');
+      await leave('name');
+      expect(group('format').checked).toEqual([]);
+      expect(ageGroup().value).toBe('u10');
+      expect(status()).toBe('Age group was filled in from the name. Change any that are wrong.');
+    });
+
+    it('keeps an age group chosen from the list when the name states another', async () => {
+      await open();
+      await choose('sport-soccer');
+      ageGroup().value = 'u15';
+      ageGroup().dispatchEvent(new Event('change'));
+      await settle();
+      await type('name', 'U10 Girls');
+      await leave('name');
+      expect(ageGroup().value).toBe('u15');
+      expect(status()).toBe('Gender was filled in from the name. Change any that are wrong.');
+    });
+
     it("reads Ladies' in the name as Women", async () => {
       await open();
       await choose('sport-beachVolleyball');

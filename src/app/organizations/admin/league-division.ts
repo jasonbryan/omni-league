@@ -15,11 +15,11 @@ import {
 import type { Sport } from '../../../../convex/lib/sports';
 import type { FieldNote } from './field-note';
 
-export type DivisionChoice = 'gender' | 'format' | 'level';
+export type DivisionChoice = 'gender' | 'format' | 'level' | 'ageGroup';
 
 export type DivisionDetail = 'gender' | 'format' | 'level' | 'ageGroup' | 'minimumRosterSize';
 
-const CHOICES: readonly DivisionChoice[] = ['gender', 'format', 'level'];
+const CHOICES: readonly DivisionChoice[] = ['gender', 'format', 'level', 'ageGroup'];
 const DETAILS: readonly DivisionDetail[] = [
   'gender',
   'format',
@@ -31,6 +31,13 @@ const DETAIL_CHOICE: Partial<Record<DivisionDetail, DivisionChoice>> = {
   gender: 'gender',
   format: 'format',
   level: 'level',
+  ageGroup: 'ageGroup',
+};
+const CHOICE_WORDS: Readonly<Record<DivisionChoice, string>> = {
+  gender: 'gender',
+  format: 'format',
+  level: 'level',
+  ageGroup: 'age group',
 };
 const DEFAULT_GENDER: Gender = 'coed';
 const DEFAULT_LEVEL: StandardLevel = 'rec';
@@ -198,6 +205,7 @@ export class LeagueDivision {
 
   setAgeGroup(ageGroup: AgeGroup): void {
     this.ageGroup.set(ageGroup);
+    this.choseByHand('ageGroup');
   }
 
   setMinimumText(text: string): void {
@@ -262,7 +270,7 @@ export class LeagueDivision {
 
   fillFromName(name: string, sport: Sport | null): void {
     if (sport === null) return;
-    const { gender, playersPerSide, level } = deriveDivisionFromName(name, sport);
+    const { gender, playersPerSide, level, ageGroup } = deriveDivisionFromName(name, sport);
     this.fillOrReset('gender', gender, this.gender(), DEFAULT_GENDER, (value) =>
       this.gender.set(value),
     );
@@ -270,6 +278,9 @@ export class LeagueDivision {
       this.playersPerSide.set(value),
     );
     this.fillOrReset('level', level, this.level(), DEFAULT_LEVEL, (value) => this.level.set(value));
+    this.fillOrReset('ageGroup', ageGroup, this.ageGroup(), DEFAULT_AGE_GROUP, (value) =>
+      this.ageGroup.set(value),
+    );
   }
 
   clear(): void {
@@ -388,7 +399,7 @@ function withoutChoice(
 
 export function filledFromNameMessage(choices: readonly DivisionChoice[]): string | null {
   if (choices.length === 0) return null;
-  const rest = [...choices];
+  const rest = choices.map((choice) => CHOICE_WORDS[choice]);
   const last = rest.pop()!;
   const oxfordComma = rest.length > 1 ? ',' : '';
   const list = rest.length === 0 ? last : `${rest.join(', ')}${oxfordComma} and ${last}`;
