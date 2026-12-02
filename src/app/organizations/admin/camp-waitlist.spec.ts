@@ -131,7 +131,7 @@ describe('CampManagement waitlist', () => {
 
     it('loading: a skeleton and a polite status until the list arrives', () => {
       expect(text(panel()!.querySelector('[role="status"]'))).toBe('Loading the waitlist.');
-      expectSkeletonBoxes(panel()!, { 'rounded-md': 4 });
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 5 });
     });
 
     it('error: an alert that never carries the error message, with a Try again link', async () => {
