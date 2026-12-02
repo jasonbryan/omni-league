@@ -43,6 +43,7 @@ import {
 } from './publish-tournament-dialog';
 import { TournamentDetailsForm } from './tournament-details-form';
 import { TournamentEditLanding } from './tournament-edit-landing';
+import { TournamentTeams } from './tournament-teams';
 import { TournamentContext } from './tournament-context';
 import { tournamentPath } from './tournament-path';
 import { WaitlistPanel } from './waitlist-panel';
@@ -68,6 +69,7 @@ import { ProgramNoAccess } from './program-no-access';
     RouterLink,
     ServerErrorView,
     TournamentDetailsForm,
+    TournamentTeams,
     WaitlistPanel,
   ],
   providers: [
@@ -248,6 +250,12 @@ import { ProgramNoAccess } from './program-no-access';
                 }
               </dl>
             </section>
+            <app-tournament-teams
+              class="mt-4 max-w-2xl md:mt-6"
+              [tournament]="tournament"
+              [view]="teams()"
+              [retryHref]="retryHref()"
+            />
             <app-waitlist-panel
               class="mt-4 max-w-2xl md:mt-6"
               subject="tournament"
@@ -344,6 +352,7 @@ export class TournamentManagement {
   protected readonly state = this.context.state;
   protected readonly tournament = this.context.tournament;
   protected readonly waitlist = this.context.waitlist;
+  protected readonly teams = this.context.teams;
   protected readonly bracket = this.context.bracket;
   protected readonly pools = this.context.pools;
   protected readonly poolBracket = this.context.poolBracket;

@@ -4,7 +4,9 @@ import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/s
 import {
   canManageTeam,
   canManageTournamentTeam,
+  requireProgramOrganizerOrForbidden,
   requireSeasonMemberOrOrganizer,
+  requireStaffOrForbidden,
   requireTournamentTeamMemberOrAdmin,
   requireUser,
   type TeamReader,
@@ -35,6 +37,7 @@ import {
 import { reportableGameViewsOfTeam } from './lib/scoreReports';
 import { scoreValidator, sportValidator } from './lib/sports';
 import { bracketExists } from './lib/tournamentBracket';
+import { MAX_MAXIMUM_TEAMS } from './lib/tournamentInput';
 import { findTournamentBySlugs, tournamentSlugsValidator } from './lib/tournamentLookup';
 import { getCurrentUser } from './lib/users';
 
@@ -457,6 +460,54 @@ export const listForSeasonMember = query({
         isViewerTeam: rosteredTeamIds.has(row._id),
       })),
       total: season.teamCount,
+    };
+  },
+});
+
+const tournamentOrganizerTeamsValidator = v.object({
+  rows: v.array(
+    v.object({
+      teamId: v.id('teams'),
+      name: v.string(),
+      captainName: v.string(),
+      rosterCount: v.number(),
+      pendingInviteCount: v.number(),
+    }),
+  ),
+  teamCount: v.number(),
+});
+
+export const listForTournamentOrganizer = query({
+  args: tournamentSlugsValidator.fields,
+  returns: v.union(v.null(), tournamentOrganizerTeamsValidator),
+  handler: async (ctx, { orgSlug, tournamentSlug }) => {
+    const organization = await findOrganizationBySlug(ctx, orgSlug);
+    // Null for any caller: the public page already shows whether the organization exists.
+    if (!organization) return null;
+    const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
+    if (!found) {
+      // Only staff learn that a web address is unused.
+      await requireStaffOrForbidden(ctx, organization._id);
+      return null;
+    }
+    await requireProgramOrganizerOrForbidden(ctx, found.program);
+    const { tournament } = found;
+    const teams = await ctx.db
+      .query('teams')
+      .withIndex('by_tournamentId_and_sortName', (q) => q.eq('tournamentId', tournament._id))
+      .take(MAX_MAXIMUM_TEAMS);
+    const captains = await Promise.all(
+      teams.map((team) => ctx.db.get('users', team.captainUserId)),
+    );
+    return {
+      rows: teams.map((team, index) => ({
+        teamId: team._id,
+        name: team.name,
+        captainName: captains[index]?.name ?? '',
+        rosterCount: team.rosterCount,
+        pendingInviteCount: team.pendingInviteCount,
+      })),
+      teamCount: tournament.teamCount ?? teams.length,
     };
   },
 });
