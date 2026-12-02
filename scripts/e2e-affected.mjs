@@ -862,7 +862,32 @@ export const AREAS = [
       'pools-panel',
       'pool-text',
     ]),
-    specs: ['tournament-bracket', 'tournament-pools', 'organization-tournaments'],
+    specs: [
+      'tournament-bracket',
+      'tournament-pools',
+      'organization-tournaments',
+      'tournament-page',
+    ],
+  },
+  {
+    // tournament-page.spec.ts drives the admin tournament page, which the admin area's specs leave out.
+    name: 'admin tournament page',
+    test: named('src/app/organizations/admin/', [
+      'tournament-page',
+      'tournament-management',
+      'tournament-context',
+      'tournament-teams',
+    ]),
+    specs: [
+      'organization-tournaments',
+      'tournament-bracket',
+      'tournament-pools',
+      'tournament-page',
+      'tournament-registration',
+      'accept-invite',
+      'app-shell',
+      'after-sign-in',
+    ],
   },
   {
     // camp-page.spec.ts drives the admin camp page, which the admin area's specs leave out.

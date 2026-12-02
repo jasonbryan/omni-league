@@ -838,14 +838,16 @@ test.describe('Tournament: the management page offline', () => {
     return { tenant, path: `/app${publicPath}` };
   }
 
-  // The seeded tournament is single elimination, so its bracket query subscribes right after the
-  // waitlist. The Home sidebar subscribes to both lists when offline shows it.
+  // The teams query subscribes with the waitlist, and the seeded tournament is single elimination, so
+  // its bracket query subscribes right after. The Home sidebar subscribes to both lists when offline shows it.
   const HELD_QUERIES = [
     'waitlist:listForTournament',
+    'teams:listForTournamentOrganizer',
     'tournamentGames:getSetup',
     'organizations:listMine',
     'teams:listMine',
   ];
+  const DRAFT_TEAMS_TEXT = 'Teams can register once the tournament is published.';
   const NOT_SAVED_HEADING = "This page isn't saved on this device";
   const NOT_SAVED_TITLE = 'Not saved on this device';
   const SIGNED_IN_BODY =
@@ -887,6 +889,8 @@ test.describe('Tournament: the management page offline', () => {
     held.release();
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Gulf Coast Beach Open');
     await expect(page).toHaveTitle(/^Gulf Coast Beach Open \| /);
+    await expect(main.locator('#teams').getByText(DRAFT_TEAMS_TEXT)).toBeVisible();
+    await expect(main.locator('#teams [data-slot="offline-line"]')).toHaveCount(0);
   });
 
   // The page turns ready once the waitlist answers, and only then does AdminSidebar subscribe its four counts on the held socket.
@@ -911,10 +915,14 @@ test.describe('Tournament: the management page offline', () => {
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Gulf Coast Beach Open');
     await expect.poll(() => held.isHolding()).toBe(true);
     await expect(bracket.getByRole('status')).toHaveText('Loading the seeds.');
+    const teams = main.locator('#teams');
+    await expect(teams.getByText(DRAFT_TEAMS_TEXT)).toBeVisible();
 
     await context.setOffline(true);
     await expect(bracket.getByRole('heading', { name: 'Seeds and bracket' })).toBeVisible();
     await expect(bracket.locator('[data-slot="offline-line"]')).toHaveText(SEEDS_LINE);
+    await expect(teams.getByText(DRAFT_TEAMS_TEXT)).toBeVisible();
+    await expect(teams.locator('[data-slot="offline-line"]')).toHaveCount(0);
     await expect(bracket.getByRole('status')).toHaveCount(0);
     await expect(bracket.locator('[data-slot="skeleton"]')).toHaveCount(0);
     await expect(bracket.getByText('No confirmed teams yet')).toHaveCount(0);

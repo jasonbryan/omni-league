@@ -512,6 +512,29 @@ describe('the admin camp page specs', () => {
   });
 });
 
+describe('the admin tournament page specs', () => {
+  const TOURNAMENT_PAGE_FILES = [
+    'tournament-context',
+    'tournament-management',
+    'tournament-page',
+    'tournament-teams',
+  ];
+
+  it('runs the tournament page spec for every file of the admin tournament page', () => {
+    for (const name of TOURNAMENT_PAGE_FILES) {
+      const specs = specsFor([`src/app/organizations/admin/${name}.ts`]);
+      assert.ok(specs.includes(specFile('tournament-page')), name);
+    }
+  });
+
+  it('runs the tournament page spec for the bracket and pools panels', () => {
+    for (const name of ['bracket-panel', 'pools-panel']) {
+      const specs = specsFor([`src/app/organizations/admin/${name}.ts`]);
+      assert.ok(specs.includes(specFile('tournament-page')), name);
+    }
+  });
+});
+
 describe('the training page specs', () => {
   const TRAINING_ADMIN_FILES = [
     'training-context',
