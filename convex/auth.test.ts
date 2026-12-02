@@ -2,10 +2,15 @@
 import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { components } from './_generated/api';
+import { api, components } from './_generated/api';
 import type { GenericCtx } from '@convex-dev/better-auth';
 import type { DataModel } from './_generated/dataModel';
-import { ADULT_CONFIRMATION_REQUIRED, PASSWORD_COMPROMISED_MESSAGE, createAuth } from './auth';
+import {
+  ADULT_CONFIRMATION_REQUIRED,
+  NAME_INVALID,
+  PASSWORD_COMPROMISED_MESSAGE,
+  createAuth,
+} from './auth';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import schema from './schema';
 import { modules } from './test.setup';
@@ -847,5 +852,223 @@ describe('name bounds and refusal, edge cases', () => {
         expect(rows).toEqual([[], [], []]);
       },
     );
+  });
+});
+
+describe('update-user name bounds', () => {
+  const EMAIL = 'ada.lovelace@example.com';
+
+  async function signedIn(t: T) {
+    const { status, headers } = await signUp(t, { ...valid(EMAIL), name: 'Ada Lovelace' });
+    expect(status).toBe(200);
+    const cookie = /better-auth\.session_token=[^;]+/.exec(headers.get('set-cookie') ?? '')?.[0];
+    expect(cookie).toBeDefined();
+    return cookie ?? '';
+  }
+
+  async function updateUser(t: T, body: unknown, cookie: string | null) {
+    const response = await t.fetch('/api/auth/update-user', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: SITE_URL,
+        ...(cookie === null ? {} : { cookie }),
+      },
+      body: JSON.stringify(body),
+    });
+    const text = await response.text();
+    return {
+      status: response.status,
+      json: text ? (JSON.parse(text) as Record<string, unknown>) : {},
+    };
+  }
+
+  async function names(t: T) {
+    const { authUsers, users } = await stored(t);
+    return { auth: authUsers.map((user) => user['name']), app: users.map((user) => user.name) };
+  }
+
+  const UNCHANGED = { auth: ['Ada Lovelace'], app: ['Ada Lovelace'] };
+
+  test(
+    'a padded name is 200 and stored trimmed in both tables, and users.me returns it',
+    async () => {
+      const t = setup();
+      const cookie = await signedIn(t);
+      const { status, json } = await updateUser(t, { name: '  Ada Lovelace  ' }, cookie);
+      expect(status, JSON.stringify(json)).toBe(200);
+      expect(await names(t)).toEqual({ auth: ['Ada Lovelace'], app: ['Ada Lovelace'] });
+      const { authUsers } = await stored(t);
+      const subject = String(authUsers[0]?.['_id']);
+      const me = await t.withIdentity({ subject }).query(api.users.me, {});
+      expect(me).toEqual({ name: 'Ada Lovelace' });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a new name replaces the old one in both tables and users.me',
+    async () => {
+      const t = setup();
+      const cookie = await signedIn(t);
+      expect((await updateUser(t, { name: ' Ada King ' }, cookie)).status).toBe(200);
+      expect(await names(t)).toEqual({ auth: ['Ada King'], app: ['Ada King'] });
+      const subject = String((await stored(t)).authUsers[0]?.['_id']);
+      expect(await t.withIdentity({ subject }).query(api.users.me, {})).toEqual({
+        name: 'Ada King',
+      });
+    },
+    TIMEOUT,
+  );
+
+  test.each([
+    ['empty', ''],
+    ['spaces only', '   '],
+    ['tabs and newlines only', '\t\n\r '],
+    ['no-break and ideographic spaces only', ' 　'],
+    ['101 characters', 'x'.repeat(101)],
+    ['101 characters after trimming', `  ${'x'.repeat(101)}  `],
+    ['51 emoji', '\u{1F3D0}'.repeat(51)],
+    ['101 accented letters', 'é'.repeat(101)],
+    ['null', null],
+    ['a number', 123],
+    ['a boolean', true],
+    ['an array', ['Ada']],
+    ['an object', { first: 'Ada' }],
+  ])(
+    'a name that is %s is 400 NAME_INVALID and changes neither table',
+    async (_, name) => {
+      const t = setup();
+      const cookie = await signedIn(t);
+      const { status, json } = await updateUser(t, { name }, cookie);
+      expect(status, JSON.stringify(json)).toBe(400);
+      expect(json).toMatchObject(NAME_INVALID);
+      expect(await names(t)).toEqual(UNCHANGED);
+    },
+    TIMEOUT,
+  );
+
+  test.each([
+    ['100 characters with surrounding spaces', `  ${'x'.repeat(100)}  `, 'x'.repeat(100)],
+    ['50 emoji', '\u{1F3D0}'.repeat(50), '\u{1F3D0}'.repeat(50)],
+    ['100 accented letters', 'é'.repeat(100), 'é'.repeat(100)],
+    ['inner whitespace', ' \tAda  King\n ', 'Ada  King'],
+  ])(
+    'a name of %s is accepted and stored trimmed',
+    async (_, name, expected) => {
+      const t = setup();
+      const cookie = await signedIn(t);
+      const { status, json } = await updateUser(t, { name }, cookie);
+      expect(status, JSON.stringify(json)).toBe(200);
+      expect(await names(t)).toEqual({ auth: [expected], app: [expected] });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a body with only an image is 200 and leaves the name in both tables',
+    async () => {
+      const t = setup();
+      const cookie = await signedIn(t);
+      const { status, json } = await updateUser(t, { image: 'https://example.test/a.png' }, cookie);
+      expect(status, JSON.stringify(json)).toBe(200);
+      expect(await names(t)).toEqual(UNCHANGED);
+      expect((await stored(t)).authUsers[0]?.['image']).toBe('https://example.test/a.png');
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'with no session, a valid name is 401 and an invalid name is 400 NAME_INVALID, and neither table changes',
+    async () => {
+      const t = setup();
+      await signedIn(t);
+      const valid = await updateUser(t, { name: 'Grace Hopper' }, null);
+      expect(valid.status).toBe(401);
+      const invalid = await updateUser(t, { name: '   ' }, null);
+      expect(invalid.status).toBe(400);
+      expect(invalid.json).toMatchObject(NAME_INVALID);
+      expect(await names(t)).toEqual(UNCHANGED);
+    },
+    TIMEOUT,
+  );
+
+  describe('internal adapter', () => {
+    async function rename(t: T, id: string, data: Record<string, unknown>) {
+      return t.run(async (ctx) => {
+        try {
+          const context = await createAuth(ctx).$context;
+          await context.internalAdapter.updateUser(id, data);
+          return null;
+        } catch (caught) {
+          // An APIError is not a Convex value, so it cannot leave `t.run` as it is.
+          const { statusCode, body } = caught as { statusCode: number; body: unknown };
+          return { statusCode, body };
+        }
+      });
+    }
+
+    test(
+      'a padded name is stored trimmed',
+      async () => {
+        const t = setup();
+        await signedIn(t);
+        const id = String((await stored(t)).authUsers[0]?.['_id']);
+        expect(await rename(t, id, { name: '  Grace Hopper  ' })).toBeNull();
+        expect(await names(t)).toEqual({ auth: ['Grace Hopper'], app: ['Grace Hopper'] });
+      },
+      TIMEOUT,
+    );
+
+    test(
+      'a name that fails checkUserName is refused and not stored',
+      async () => {
+        const t = setup();
+        await signedIn(t);
+        const id = String((await stored(t)).authUsers[0]?.['_id']);
+        for (const name of ['   ', 'x'.repeat(101), 7]) {
+          const error = await rename(t, id, { name });
+          expect(error?.statusCode).toBe(400);
+          expect(error?.body).toMatchObject(NAME_INVALID);
+        }
+        expect(await names(t)).toEqual(UNCHANGED);
+      },
+      TIMEOUT,
+    );
+
+    test(
+      'a write without a name passes untouched',
+      async () => {
+        const t = setup();
+        await signedIn(t);
+        const id = String((await stored(t)).authUsers[0]?.['_id']);
+        expect(await rename(t, id, { emailVerified: true })).toBeNull();
+        expect((await stored(t)).authUsers[0]?.['emailVerified']).toBe(true);
+        expect(await names(t)).toEqual(UNCHANGED);
+      },
+      TIMEOUT,
+    );
+
+    test('a component user with no users row is renamed and no users row is created', async () => {
+      const t = setup();
+      const now = Date.now();
+      const id = await t.run(async (ctx) => {
+        const created = (await ctx.runMutation(components.betterAuth.adapter.create, {
+          input: {
+            model: 'user',
+            data: {
+              name: 'No Row',
+              email: 'no.row@example.test',
+              emailVerified: false,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        } as never)) as { _id: string };
+        return created._id;
+      });
+      expect(await rename(t, id, { name: '  Renamed  ' })).toBeNull();
+      expect(await names(t)).toEqual({ auth: ['Renamed'], app: [] });
+    });
   });
 });
