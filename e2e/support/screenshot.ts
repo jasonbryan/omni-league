@@ -16,6 +16,63 @@ export function screenshotFile(
   return join(rootDir, 'screenshots', `${name}-${width}${browser}.png`);
 }
 
+const nextFrames = (): Promise<void> =>
+  new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+  });
+
+interface PageExtent {
+  coarsePointer: boolean;
+  scrollX: number;
+  scrollY: number;
+  scrollHeight: number;
+}
+
+function measurePage(): PageExtent {
+  const root = getComputedStyle(document.documentElement).overflowY;
+  const viewportOverflow = root === 'visible' ? getComputedStyle(document.body).overflowY : root;
+  const locked = viewportOverflow === 'hidden' || viewportOverflow === 'clip';
+  return {
+    coarsePointer: matchMedia('(pointer: coarse)').matches,
+    scrollX: window.scrollX,
+    scrollY: window.scrollY,
+    scrollHeight: locked ? 0 : document.documentElement.scrollHeight,
+  };
+}
+
+/**
+ * A full-page capture in Chromium turns touch emulation off, so the page would draw pointer-fine
+ * sizes and hover fills. The two frames let resize handlers such as CDK `reposition` move popups.
+ */
+export async function capturePage(page: Page): Promise<Buffer> {
+  const viewport = page.viewportSize();
+  const chromium = page.context().browser()?.browserType().name() === 'chromium';
+  const extent = viewport && chromium ? await page.evaluate(measurePage) : undefined;
+  if (!viewport || !extent?.coarsePointer) {
+    return page.screenshot({ fullPage: true, animations: 'disabled' });
+  }
+  const height = Math.max(viewport.height, extent.scrollHeight);
+  if (height === viewport.height) return page.screenshot({ animations: 'disabled' });
+  await page.setViewportSize({ width: viewport.width, height });
+  try {
+    await page.evaluate(nextFrames);
+    return await page.screenshot({ animations: 'disabled' });
+  } finally {
+    await page.setViewportSize(viewport);
+    await page.evaluate(
+      ({ x, y }) => {
+        window.scrollTo(x, y);
+      },
+      { x: extent.scrollX, y: extent.scrollY },
+    );
+    await page.evaluate(nextFrames);
+  }
+}
+
 /**
  * Give each test its own `name` (add the role or case to a name a loop reuses): two tests that run
  * on different workers and share a name still write one file, and the last one wins. The write goes
@@ -30,7 +87,7 @@ export async function screenshot(page: Page, testInfo: TestInfo, name: string): 
     width,
     testInfo.project.use.browserName ?? 'chromium',
   );
-  const png = await page.screenshot({ fullPage: true, animations: 'disabled' });
+  const png = await capturePage(page);
   await mkdir(dirname(file), { recursive: true });
   const temporary = `${file}.${String(testInfo.workerIndex)}.tmp`;
   await writeFile(temporary, png);

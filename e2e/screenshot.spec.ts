@@ -1,9 +1,11 @@
 // Writes e2e/screenshots/<route-slug>-<width>.png (gitignored; uploaded by CI as e2e-report) for
 // each route in E2E_SCREENSHOT_ROUTES, comma-separated, default "/". Run with `npm run
 // e2e:screenshots`.
-import { join } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
+import { capturePage } from './support/screenshot';
 import { hydrated } from './support/hydrated';
 
 const routes = (process.env['E2E_SCREENSHOT_ROUTES'] ?? '/')
@@ -42,7 +44,9 @@ test.describe('screenshots', () => {
       await page.evaluate(() => document.fonts.ready);
       const width = page.viewportSize()?.width ?? 0;
       const path = join(testInfo.config.rootDir, 'screenshots', `${routeSlug(route)}-${width}.png`);
-      const png = await page.screenshot({ path, fullPage: true });
+      const png = await capturePage(page);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, png);
       await testInfo.attach(`${routeSlug(route)}-${width}.png`, {
         body: png,
         contentType: 'image/png',
