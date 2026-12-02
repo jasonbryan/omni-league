@@ -99,6 +99,9 @@
   "overrides": {
     "@convex-dev/eslint-plugin": {
       "minimatch": "^11.0.1"
+    },
+    "convex": {
+      "ws": "^8.23.0"
     }
   }
 }
