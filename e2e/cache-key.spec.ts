@@ -437,10 +437,10 @@ test.describe('query strings and the CDN', () => {
     'the season page: no query string value reaches the response, and every query string gets the same page',
     RAW_HTTP,
     async () => {
-      // On a preview the demo league has the published season `summer-2027`; locally the test seeds
+      // On a preview the demo league has the published season `upcoming-season`; locally the test seeds
       // one.
       let path =
-        '/organizations/gulf-coast-sport-social/leagues/sunday-reverse-coed-4s/seasons/summer-2027';
+        '/organizations/gulf-coast-sport-social/leagues/sunday-reverse-coed-4s/seasons/upcoming-season';
       if (remoteBaseUrl === undefined) {
         const tenant = await seedTenant({
           name: 'E2E Cache Key Season',
