@@ -1364,6 +1364,8 @@ test.describe('Training: the series waitlist', () => {
   const panel = (page: Page) => page.locator('app-training-waitlist');
   const listRegion = (page: Page) => panel(page).getByRole('region', { name: /^Waitlist of / });
   const waitingRows = (page: Page) => panel(page).locator('tbody tr');
+  const registrantRegions = (page: Page) =>
+    page.locator('app-training-registrants').getByRole('region');
   const promoteButton = (page: Page) => panel(page).getByRole('button', { name: /^Promote/ });
   const box = (locator: Locator) =>
     locator.evaluate((element) => {
@@ -1629,6 +1631,7 @@ test.describe('Training: the series waitlist', () => {
       await page.goto(path);
       await expect.poll(() => held.isHolding()).toBe(true);
       await expect(classRows(page)).toHaveCount(3);
+      await expect(registrantRegions(page)).toHaveCount(3);
       await expect(waitingRows(page)).toHaveCount(WAITING_PEOPLE.length);
       const measure = async () => ({
         classes: await box(page.locator('#classes')),
@@ -1761,6 +1764,7 @@ test.describe('Training: the series waitlist', () => {
     await page.goto(path);
     await expect.poll(() => held.isHolding()).toBe(true);
     await expect(classRows(page)).toHaveCount(3);
+    await expect(registrantRegions(page)).toHaveCount(3);
     const loading = await box(panel(page).locator('section'));
     held.release();
     await expect(panel(page).locator('[data-slot="waitlist-empty"]')).toBeVisible();

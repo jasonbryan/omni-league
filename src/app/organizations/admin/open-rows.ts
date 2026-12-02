@@ -13,10 +13,6 @@ export interface OpenRows<Row> {
   toggle(row: Row): void;
 }
 
-/**
- * The rows that open on load are chosen once, from the first answer; after that only a press changes a row.
- * `rows` is `null` until that answer arrives.
- */
 /** Called in an injection context. */
 export function openRows<Row>(options: {
   rows: Signal<readonly Row[] | null>;
