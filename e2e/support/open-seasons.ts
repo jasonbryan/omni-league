@@ -1,13 +1,7 @@
 import { addCalendarDays, dateAtUtcMinus12 } from '../../convex/lib/registration';
 import { slugify } from '../../convex/lib/slugs';
 import { sportName } from '../../convex/lib/sports';
-import {
-  DEMO,
-  DEMO_CAMPS,
-  DEMO_RUN_SEASONS,
-  DEMO_SEASONS,
-  DEMO_TOURNAMENTS,
-} from '../../convex/seed';
+import { DEMO, DEMO_CAMPS, DEMO_RUN_SEASONS, DEMO_TOURNAMENTS } from '../../convex/seed';
 import type { PublicOpenSeasonRows } from '../../src/app/organizations/organization-path';
 import { compare, openSeasonsBySoonestDeadline } from '../../src/app/organizations/season-status';
 
@@ -24,16 +18,21 @@ type SeasonFields = Pick<
 
 /**
  * The Registration open cards that `seed:demo` gives an organization's page at `nowMs`, in page
- * order. The run seasons are dated from `nowMs`, as if the seed ran on the same day.
+ * order. Every demo season is dated from `runMs`, the time the seed ran, which is `nowMs` unless a
+ * kept deployment was seeded earlier.
  */
-export function expectedOpenCards(orgSlug: string, nowMs: number): ExpectedOpenCard[] {
-  return openSeasonRows(orgSlug, nowMs).map((row) => ({
+export function expectedOpenCards(
+  orgSlug: string,
+  nowMs: number,
+  runMs = nowMs,
+): ExpectedOpenCard[] {
+  return openSeasonRows(orgSlug, nowMs, runMs).map((row) => ({
     title: row.league.name,
     subtitle: row.name,
   }));
 }
 
-function openSeasonRows(orgSlug: string, nowMs: number): OpenSeasonRow[] {
+function openSeasonRows(orgSlug: string, nowMs: number, runMs: number): OpenSeasonRow[] {
   const tenant = DEMO.find((t) => t.organization.slug === orgSlug);
   if (tenant === undefined) throw new Error(`No demo organization has the slug ${orgSlug}`);
   const publishedLeagues = new Map(
@@ -55,13 +54,9 @@ function openSeasonRows(orgSlug: string, nowMs: number): OpenSeasonRow[] {
       },
     });
   };
-  for (const { organizationSlug, leagueSlug, season, status } of DEMO_SEASONS) {
-    if (organizationSlug !== orgSlug || status !== 'published') continue;
-    addRow(leagueSlug, season);
-  }
-  const today = dateAtUtcMinus12(nowMs);
+  const today = dateAtUtcMinus12(runMs);
   for (const run of DEMO_RUN_SEASONS) {
-    if (run.organizationSlug !== orgSlug) continue;
+    if (run.organizationSlug !== orgSlug || (run.status ?? 'published') !== 'published') continue;
     addRow(run.leagueSlug, {
       name: run.name,
       slug: run.slug,
@@ -74,16 +69,21 @@ function openSeasonRows(orgSlug: string, nowMs: number): OpenSeasonRow[] {
   return openSeasonsBySoonestDeadline(rows, nowMs);
 }
 
-export function expectedRegistrationOpenCards(orgSlug: string, nowMs: number): ExpectedOpenCard[] {
+export function expectedRegistrationOpenCards(
+  orgSlug: string,
+  nowMs: number,
+  runMs = nowMs,
+): ExpectedOpenCard[] {
   const today = dateAtUtcMinus12(nowMs);
-  const cards = openSeasonRows(orgSlug, nowMs).map((row) => ({
+  const runToday = dateAtUtcMinus12(runMs);
+  const cards = openSeasonRows(orgSlug, nowMs, runMs).map((row) => ({
     deadline: row.registrationDeadline,
     title: row.league.name,
     subtitle: row.name,
   }));
   for (const tournament of DEMO_TOURNAMENTS) {
-    const deadline = addCalendarDays(today, tournament.deadlineDaysFromRun);
-    const start = addCalendarDays(today, tournament.startDaysFromRun);
+    const deadline = addCalendarDays(runToday, tournament.deadlineDaysFromRun);
+    const start = addCalendarDays(runToday, tournament.startDaysFromRun);
     if (tournament.organizationSlug !== orgSlug || tournament.status !== 'published') continue;
     if (today > deadline || today >= start) continue;
     cards.push({ deadline, title: tournament.name, subtitle: 'Tournament' });
@@ -91,7 +91,7 @@ export function expectedRegistrationOpenCards(orgSlug: string, nowMs: number): E
   for (const camp of DEMO_CAMPS) {
     if (camp.organizationSlug !== orgSlug || camp.published !== true) continue;
     for (const session of camp.sessions) {
-      const start = addCalendarDays(today, session.startDaysFromRun);
+      const start = addCalendarDays(runToday, session.startDaysFromRun);
       const deadline = addCalendarDays(start, -session.deadlineDaysBeforeStart);
       if (today > deadline || today >= start) continue;
       cards.push({ deadline, title: camp.name, subtitle: session.name });
