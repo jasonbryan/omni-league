@@ -7,6 +7,7 @@ import { seedDoubleTournament, type DoubleProgress } from './support/double-brac
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { gotoHydrated, hydrated } from './support/hydrated';
+import { interLoaded } from './support/inter-loaded';
 import { holdSubscriptions } from './support/hold-queries';
 import { walkOfflineManagementPage } from './support/offline-management-page';
 import { RAW_HTTP } from './support/raw-http';
@@ -749,6 +750,7 @@ async function serverRenderedBoxes(browser: Browser, path: string, viewport: Vie
   try {
     const serverPage = await bare.newPage();
     await serverPage.goto(`${baseURL}${path}`);
+    await interLoaded(serverPage);
     return await bracketBoxes(serverPage);
   } finally {
     await bare.close();
@@ -764,6 +766,7 @@ test.describe('public tournament page: double elimination, layout', () => {
     const path = await seedDoubleTournament({ progress: 'deciding' });
     const server = await serverRenderedBoxes(browser, path, page.viewportSize()!);
     await gotoHydrated(page, consoleGuard, path);
+    await interLoaded(page);
     expect(server.length).toBeGreaterThan(20);
     expect(await bracketBoxes(page)).toEqual(server);
   });
@@ -792,6 +795,7 @@ test.describe('public tournament page: double elimination, layout', () => {
     await page.goto(path, { waitUntil: 'networkidle' });
     await expect(page.getByTestId('tournament-skeleton')).toHaveCount(0);
     await expect(page.locator('section#bracket h3')).toHaveCount(3);
+    await interLoaded(page);
     expect(await bracketBoxes(page)).toEqual(server);
     await page.waitForTimeout(SETTLE_AFTER_LOAD_MS);
     expect(

@@ -458,6 +458,47 @@ describe('LeagueDetailsForm', () => {
       );
     });
 
+    it('fills the age group from a renamed youth league, says so, and sends it', async () => {
+      await open({
+        ...COED,
+        name: 'U10 Girls Fall Rec',
+        slug: 'u10-girls-fall-rec',
+        division: {
+          gender: 'womens',
+          playersPerSide: 7,
+          level: 'rec',
+          ageGroup: 'u10',
+          label: 'Girls · 7v7 · Rec · U10',
+        },
+      });
+      await typeName('U12 Girls Fall Rec');
+      await leaveName();
+      expect(page.querySelector<HTMLSelectElement>('#details-age-group')!.value).toBe('u12');
+      expect(text(section().querySelector('fieldset [role="status"]'))).toBe(
+        'Age group was filled in from the name. Change any that are wrong.',
+      );
+      await submit();
+      expect(o.convex.calls[0].args).toMatchObject({ name: 'U12 Girls Fall Rec', ageGroup: 'u12' });
+    });
+
+    it('leaves the age group alone when the renamed name still states it', async () => {
+      await open({
+        ...COED,
+        name: 'U10 Girls Fall Rec',
+        division: {
+          gender: 'womens',
+          playersPerSide: 7,
+          level: 'rec',
+          ageGroup: 'u10',
+          label: 'Girls · 7v7 · Rec · U10',
+        },
+      });
+      await typeName('U10 Girls Select 2');
+      await leaveName();
+      expect(page.querySelector<HTMLSelectElement>('#details-age-group')!.value).toBe('u10');
+      expect(text(section().querySelector('fieldset [role="status"]'))).toBe('');
+    });
+
     it('leaves the division alone when the name states what the league already is', async () => {
       await open();
       await typeName('Coed 4s BB on Sunday');

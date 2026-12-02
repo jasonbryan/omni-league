@@ -185,7 +185,7 @@ async function appRows(t: T) {
 async function demoTeams(t: T) {
   return t.run(async (ctx) => {
     const season = (await ctx.db.query('seasons').collect()).find(
-      (row) => row.slug === 'summer-2027' && row.minimumRosterSize === 4,
+      (row) => row.slug === 'upcoming-season' && row.minimumRosterSize === 4,
     );
     if (!season) throw new Error('demo season missing');
     const users = await ctx.db.query('users').collect();
@@ -556,7 +556,7 @@ describe('seed:demo accounts: a new deployment', () => {
 
 describe('seed:demo accounts: the demo teams', () => {
   test(
-    'puts four teams in sunday-reverse-coed-4s / summer-2027, Sand Sharks captained by captain@ with player@ joined by invite',
+    'puts four teams in sunday-reverse-coed-4s / upcoming-season, Sand Sharks captained by captain@ with player@ joined by invite',
     async () => {
       const t = setup();
       await run(t);
@@ -601,7 +601,7 @@ describe('seed:demo accounts: the demo teams', () => {
       const slugs = {
         orgSlug: GULF_COAST,
         leagueSlug: 'sunday-reverse-coed-4s',
-        seasonSlug: 'summer-2027',
+        seasonSlug: 'upcoming-season',
       };
       const registration = await captain.query(api.seasons.getForRegistration, slugs);
       expect(registration?.team).toMatchObject({
@@ -812,7 +812,7 @@ describe('seed:demo accounts: the demo teams', () => {
       const registration = await captain.query(api.seasons.getForRegistration, {
         orgSlug: GULF_COAST,
         leagueSlug: 'sunday-reverse-coed-4s',
-        seasonSlug: 'summer-2027',
+        seasonSlug: 'upcoming-season',
       });
       const teamId = registration?.team?.teamId;
       if (!teamId) throw new Error('Sand Sharks missing');
@@ -962,28 +962,28 @@ describe('seed:demo accounts: the demo free agents', () => {
   }
 
   test(
-    'three fictional free agents wait in sunday-reverse-coed-4s / summer-2027, one is placed there, and player@ waits in coed-7v7-rec / summer-2027 and in its ended past-season, once',
+    'three fictional free agents wait in sunday-reverse-coed-4s / upcoming-season, one is placed there, and player@ waits in coed-7v7-rec / upcoming-season and in its ended past-season, once',
     async () => {
       const t = setup();
       await run(t);
       const expected = [
-        [`lena.ortiz@${DOMAIN}`, 'sunday-reverse-coed-4s/summer-2027', 'waiting'],
-        [PLACED_FREE_AGENT, 'sunday-reverse-coed-4s/summer-2027', 'placed'],
-        [EMAILS.player, 'coed-7v7-rec/summer-2027', 'waiting'],
+        [`lena.ortiz@${DOMAIN}`, 'sunday-reverse-coed-4s/upcoming-season', 'waiting'],
+        [PLACED_FREE_AGENT, 'sunday-reverse-coed-4s/upcoming-season', 'placed'],
+        [EMAILS.player, 'coed-7v7-rec/upcoming-season', 'waiting'],
         [EMAILS.player, 'coed-7v7-rec/past-season', 'waiting'],
-        [`sam.okoye@${DOMAIN}`, 'sunday-reverse-coed-4s/summer-2027', 'waiting'],
-        [`theo.grant@${DOMAIN}`, 'sunday-reverse-coed-4s/summer-2027', 'waiting'],
+        [`sam.okoye@${DOMAIN}`, 'sunday-reverse-coed-4s/upcoming-season', 'waiting'],
+        [`theo.grant@${DOMAIN}`, 'sunday-reverse-coed-4s/upcoming-season', 'waiting'],
       ];
       expect(await demoFreeAgents(t)).toEqual(expected);
       const player = await as(t, EMAILS.player);
       const registration = await player.query(api.seasons.getForRegistration, {
         orgSlug: GULF_COAST,
         leagueSlug: 'coed-7v7-rec',
-        seasonSlug: 'summer-2027',
+        seasonSlug: 'upcoming-season',
       });
       expect(registration).toMatchObject({ team: null, freeAgent: { status: 'waiting' } });
       const mine = await player.query(api.freeAgents.listMine, {});
-      expect(mine.map((row) => row.seasonName).sort()).toEqual(['Past season', 'Summer 2027']);
+      expect(mine.map((row) => row.seasonName).sort()).toEqual(['Past season', 'Upcoming season']);
       for (const email of [...FICTIONAL_FREE_AGENTS, PLACED_FREE_AGENT]) {
         expect((await signIn(t, email)).status).toBe(401);
       }

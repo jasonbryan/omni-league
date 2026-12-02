@@ -520,86 +520,6 @@ const DEMO_CUSTOM_LEVELS: readonly {
   },
 ];
 
-// Insert-only: a published season under the slug of an existing draft would never be inserted, so
-// the published seasons have slugs of their own.
-export const DEMO_SEASONS: readonly {
-  organizationSlug: string;
-  leagueSlug: string;
-  season: NewSeason;
-  status?: SeasonStatus;
-}[] = [
-  {
-    organizationSlug: 'gulf-coast-sport-social',
-    leagueSlug: 'sunday-reverse-coed-4s',
-    season: {
-      name: 'Fall 2027',
-      slug: 'fall-2027',
-      startDate: '2027-09-12',
-      endDate: '2027-11-14',
-      registrationDeadline: '2027-08-29',
-      playersPerSide: 4,
-      minimumRosterSize: 4,
-    },
-  },
-  {
-    organizationSlug: 'gulf-coast-sport-social',
-    leagueSlug: 'coed-7v7-rec',
-    season: {
-      name: 'Fall 2027',
-      slug: 'fall-2027',
-      startDate: '2027-09-08',
-      endDate: '2027-11-10',
-      registrationDeadline: '2027-08-25',
-      playersPerSide: 7,
-      minimumRosterSize: 7,
-    },
-  },
-  {
-    organizationSlug: 'gulf-coast-sport-social',
-    leagueSlug: 'sunday-reverse-coed-4s',
-    season: {
-      name: 'Summer 2027',
-      slug: 'summer-2027',
-      startDate: '2027-06-06',
-      endDate: '2027-08-29',
-      registrationDeadline: '2027-05-23',
-      playersPerSide: 4,
-      minimumRosterSize: 4,
-      maxRosterSize: 6,
-    },
-    status: 'published',
-  },
-  {
-    organizationSlug: 'gulf-coast-sport-social',
-    leagueSlug: 'coed-7v7-rec',
-    season: {
-      name: 'Summer 2027',
-      slug: 'summer-2027',
-      startDate: '2027-06-02',
-      endDate: '2027-08-25',
-      registrationDeadline: '2027-05-19',
-      playersPerSide: 7,
-      minimumRosterSize: 7,
-    },
-    status: 'published',
-  },
-  {
-    organizationSlug: 'gulf-coast-sport-social',
-    leagueSlug: 'thursday-night-coed-2s',
-    season: {
-      name: 'Summer 2027',
-      slug: 'summer-2027',
-      startDate: '2027-06-03',
-      endDate: '2027-08-26',
-      registrationDeadline: '2027-05-20',
-      playersPerSide: 2,
-      minimumRosterSize: 2,
-      maxTeams: 2,
-    },
-    status: 'published',
-  },
-];
-
 interface RunSeason {
   organizationSlug: string;
   leagueSlug: string;
@@ -609,10 +529,68 @@ interface RunSeason {
   deadlineDaysFromRun: number;
   startDaysFromRun: number;
   endDaysFromRun: number;
+  status?: SeasonStatus;
+  maxRosterSize?: number;
+  maxTeams?: number;
 }
 
-// Dated from the run, so each new deployment shows one season in progress, one past its deadline and one ended.
+// Dated from the run, so each new deployment shows three seasons with registration open, one in
+// progress, one past its deadline and one ended, and two drafts after the open ones.
 export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
+  {
+    organizationSlug: 'gulf-coast-sport-social',
+    leagueSlug: 'sunday-reverse-coed-4s',
+    name: 'Later season',
+    slug: 'later-season',
+    playersPerSide: 4,
+    deadlineDaysFromRun: 179,
+    startDaysFromRun: 193,
+    endDaysFromRun: 256,
+    status: 'draft',
+  },
+  {
+    organizationSlug: 'gulf-coast-sport-social',
+    leagueSlug: 'coed-7v7-rec',
+    name: 'Later season',
+    slug: 'later-season',
+    playersPerSide: 7,
+    deadlineDaysFromRun: 175,
+    startDaysFromRun: 189,
+    endDaysFromRun: 252,
+    status: 'draft',
+  },
+  {
+    organizationSlug: 'gulf-coast-sport-social',
+    leagueSlug: 'sunday-reverse-coed-4s',
+    name: 'Upcoming season',
+    slug: 'upcoming-season',
+    playersPerSide: 4,
+    deadlineDaysFromRun: 81,
+    startDaysFromRun: 95,
+    endDaysFromRun: 179,
+    maxRosterSize: 6,
+  },
+  {
+    organizationSlug: 'gulf-coast-sport-social',
+    leagueSlug: 'coed-7v7-rec',
+    name: 'Upcoming season',
+    slug: 'upcoming-season',
+    playersPerSide: 7,
+    deadlineDaysFromRun: 77,
+    startDaysFromRun: 91,
+    endDaysFromRun: 175,
+  },
+  {
+    organizationSlug: 'gulf-coast-sport-social',
+    leagueSlug: 'thursday-night-coed-2s',
+    name: 'Upcoming season',
+    slug: 'upcoming-season',
+    playersPerSide: 2,
+    deadlineDaysFromRun: 78,
+    startDaysFromRun: 92,
+    endDaysFromRun: 176,
+    maxTeams: 2,
+  },
   {
     organizationSlug: 'gulf-coast-sport-social',
     leagueSlug: 'sunday-reverse-coed-4s',
@@ -654,6 +632,8 @@ function runSeason(demo: RunSeason, today: string): NewSeason {
     registrationDeadline: addCalendarDays(today, demo.deadlineDaysFromRun),
     playersPerSide: demo.playersPerSide,
     minimumRosterSize: demo.playersPerSide,
+    ...(demo.maxRosterSize !== undefined && { maxRosterSize: demo.maxRosterSize }),
+    ...(demo.maxTeams !== undefined && { maxTeams: demo.maxTeams }),
   };
 }
 
@@ -1189,23 +1169,16 @@ export const insertDemoData = internalMutation({
       }
     }
 
-    // A league is missing when a slug collision gave it another slug.
-    for (const { organizationSlug, leagueSlug, season, status } of DEMO_SEASONS) {
-      const found = await findLeagueBySlugs(ctx, { orgSlug: organizationSlug, leagueSlug });
-      if (!found) continue;
-      if (await seasonSlugTaken(ctx, found.league._id, season.slug)) continue;
-      await insertSeason(ctx, found.league, season, status);
-      inserted.seasons++;
-    }
     const today = dateAtUtcMinus12(Date.now());
     for (const demo of DEMO_RUN_SEASONS) {
+      // A league is missing when a slug collision gave it another slug.
       const found = await findLeagueBySlugs(ctx, {
         orgSlug: demo.organizationSlug,
         leagueSlug: demo.leagueSlug,
       });
       if (!found) continue;
       if (await seasonSlugTaken(ctx, found.league._id, demo.slug)) continue;
-      await insertSeason(ctx, found.league, runSeason(demo, today), 'published');
+      await insertSeason(ctx, found.league, runSeason(demo, today), demo.status ?? 'published');
       inserted.seasons++;
     }
     for (const demo of DEMO_TOURNAMENTS) {
@@ -1291,7 +1264,7 @@ const ACCOUNT_KEYS = ['admin', 'organizer', 'player', 'captain', 'guardian'] as 
 export const DEMO_TEAM_SEASON = {
   orgSlug: 'gulf-coast-sport-social',
   leagueSlug: 'sunday-reverse-coed-4s',
-  seasonSlug: 'summer-2027',
+  seasonSlug: 'upcoming-season',
 } as const;
 
 export const DEMO_TOURNAMENT = {
@@ -1375,7 +1348,7 @@ export const DEMO_FREE_AGENTS: readonly {
     season: {
       orgSlug: 'gulf-coast-sport-social',
       leagueSlug: 'coed-7v7-rec',
-      seasonSlug: 'summer-2027',
+      seasonSlug: 'upcoming-season',
     },
   },
   {
@@ -1392,7 +1365,7 @@ export const DEMO_FREE_AGENTS: readonly {
 export const DEMO_FULL_SEASON = {
   orgSlug: 'gulf-coast-sport-social',
   leagueSlug: 'thursday-night-coed-2s',
-  seasonSlug: 'summer-2027',
+  seasonSlug: 'upcoming-season',
 } as const;
 
 /** Each team is inserted by name in `DEMO_FULL_SEASON`, once its captain's account exists. */

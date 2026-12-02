@@ -3,7 +3,7 @@ import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
-import { formatLabel } from './lib/divisions';
+import { deriveDivisionFromName, formatLabel, isYouth } from './lib/divisions';
 import { leagueDivisionLabel } from './lib/leagueDivision';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import {
@@ -206,7 +206,7 @@ describe('seed:demo', () => {
     expect(await counts(t)).toEqual(ROWS);
   });
 
-  test('adds the two demo draft seasons and the six published ones of Gulf Coast Sport & Social, as seasons.create would take them', async () => {
+  test('adds the two Later draft seasons and the six published ones of Gulf Coast Sport & Social, as seasons.create would take them', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const rows = await t.run(async (ctx) => {
@@ -239,67 +239,79 @@ describe('seed:demo', () => {
         endDate: season.endDate,
         registrationDeadline: season.registrationDeadline,
         status: season.status,
+        maxTeams: season.maxTeams,
+        maxRosterSize: season.maxRosterSize,
       })),
     ).toEqual([
       {
         organization: 'gulf-coast-sport-social',
         league: 'sunday-reverse-coed-4s',
-        name: 'Fall 2027',
-        slug: 'fall-2027',
+        name: 'Later season',
+        slug: 'later-season',
         playersPerSide: 4,
         minimumRosterSize: 4,
-        startDate: '2027-09-12',
-        endDate: '2027-11-14',
-        registrationDeadline: '2027-08-29',
+        startDate: '2027-05-08',
+        endDate: '2027-07-10',
+        registrationDeadline: '2027-04-24',
         status: 'draft',
+        maxTeams: undefined,
+        maxRosterSize: undefined,
       },
       {
         organization: 'gulf-coast-sport-social',
         league: 'coed-7v7-rec',
-        name: 'Fall 2027',
-        slug: 'fall-2027',
+        name: 'Later season',
+        slug: 'later-season',
         playersPerSide: 7,
         minimumRosterSize: 7,
-        startDate: '2027-09-08',
-        endDate: '2027-11-10',
-        registrationDeadline: '2027-08-25',
+        startDate: '2027-05-04',
+        endDate: '2027-07-06',
+        registrationDeadline: '2027-04-20',
         status: 'draft',
+        maxTeams: undefined,
+        maxRosterSize: undefined,
       },
       {
         organization: 'gulf-coast-sport-social',
         league: 'sunday-reverse-coed-4s',
-        name: 'Summer 2027',
-        slug: 'summer-2027',
+        name: 'Upcoming season',
+        slug: 'upcoming-season',
         playersPerSide: 4,
         minimumRosterSize: 4,
-        startDate: '2027-06-06',
-        endDate: '2027-08-29',
-        registrationDeadline: '2027-05-23',
+        startDate: '2027-01-30',
+        endDate: '2027-04-24',
+        registrationDeadline: '2027-01-16',
         status: 'published',
+        maxTeams: undefined,
+        maxRosterSize: 6,
       },
       {
         organization: 'gulf-coast-sport-social',
         league: 'coed-7v7-rec',
-        name: 'Summer 2027',
-        slug: 'summer-2027',
+        name: 'Upcoming season',
+        slug: 'upcoming-season',
         playersPerSide: 7,
         minimumRosterSize: 7,
-        startDate: '2027-06-02',
-        endDate: '2027-08-25',
-        registrationDeadline: '2027-05-19',
+        startDate: '2027-01-26',
+        endDate: '2027-04-20',
+        registrationDeadline: '2027-01-12',
         status: 'published',
+        maxTeams: undefined,
+        maxRosterSize: undefined,
       },
       {
         organization: 'gulf-coast-sport-social',
         league: 'thursday-night-coed-2s',
-        name: 'Summer 2027',
-        slug: 'summer-2027',
+        name: 'Upcoming season',
+        slug: 'upcoming-season',
         playersPerSide: 2,
         minimumRosterSize: 2,
-        startDate: '2027-06-03',
-        endDate: '2027-08-26',
-        registrationDeadline: '2027-05-20',
+        startDate: '2027-01-27',
+        endDate: '2027-04-21',
+        registrationDeadline: '2027-01-13',
         status: 'published',
+        maxTeams: 2,
+        maxRosterSize: undefined,
       },
       {
         organization: 'gulf-coast-sport-social',
@@ -312,6 +324,8 @@ describe('seed:demo', () => {
         endDate: '2026-12-22',
         registrationDeadline: '2026-10-06',
         status: 'published',
+        maxTeams: undefined,
+        maxRosterSize: undefined,
       },
       {
         organization: 'gulf-coast-sport-social',
@@ -324,6 +338,8 @@ describe('seed:demo', () => {
         endDate: '2027-01-24',
         registrationDeadline: '2026-10-25',
         status: 'published',
+        maxTeams: undefined,
+        maxRosterSize: undefined,
       },
       {
         organization: 'gulf-coast-sport-social',
@@ -336,6 +352,8 @@ describe('seed:demo', () => {
         endDate: '2026-10-20',
         registrationDeadline: '2026-08-18',
         status: 'published',
+        maxTeams: undefined,
+        maxRosterSize: undefined,
       },
     ]);
     for (const { leagueDivision, season } of rows) {
@@ -363,9 +381,9 @@ describe('seed:demo', () => {
     await t.mutation(internal.seed.insertDemoData, {});
     await t.run(async (ctx) => {
       const seasons = await ctx.db.query('seasons').collect();
-      const coed = seasons.find((s) => s.slug === 'fall-2027' && s.playersPerSide === 7)!;
+      const coed = seasons.find((s) => s.slug === 'later-season' && s.playersPerSide === 7)!;
       await ctx.db.patch('seasons', coed._id, { status: 'published', minimumRosterSize: 9 });
-      const other = seasons.find((s) => s.slug === 'fall-2027' && s.playersPerSide === 4)!;
+      const other = seasons.find((s) => s.slug === 'later-season' && s.playersPerSide === 4)!;
       await ctx.db.delete('seasons', other._id);
     });
     const before = await t.run((ctx) => ctx.db.query('seasons').collect());
@@ -378,22 +396,22 @@ describe('seed:demo', () => {
     expect(after).toHaveLength(8);
     for (const season of before) expect(after).toContainEqual(season);
     expect(
-      after.find((season) => season.slug === 'fall-2027' && season.playersPerSide === 7),
+      after.find((season) => season.slug === 'later-season' && season.playersPerSide === 7),
     ).toMatchObject({ status: 'published', minimumRosterSize: 9 });
   });
 
-  test('on a deployment where the draft seasons were already seeded, inserts the three published summer-2027 seasons, leaves the fall-2027 drafts unchanged, and a second run inserts nothing', async () => {
+  test('on a deployment where the draft seasons were already seeded, inserts the three published upcoming-season seasons, leaves the later-season drafts unchanged, and a second run inserts nothing', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     await t.run(async (ctx) => {
       for (const season of await ctx.db.query('seasons').collect()) {
-        if (season.slug === 'summer-2027') await ctx.db.delete('seasons', season._id);
+        if (season.slug === 'upcoming-season') await ctx.db.delete('seasons', season._id);
       }
     });
     const drafts = await t.run((ctx) => ctx.db.query('seasons').collect());
     expect(drafts.map((season) => [season.slug, season.status])).toEqual([
-      ['fall-2027', 'draft'],
-      ['fall-2027', 'draft'],
+      ['later-season', 'draft'],
+      ['later-season', 'draft'],
       ['current-season', 'published'],
       ['next-season', 'published'],
       ['past-season', 'published'],
@@ -406,13 +424,13 @@ describe('seed:demo', () => {
     const after = await t.run((ctx) => ctx.db.query('seasons').collect());
     expect(after).toHaveLength(8);
     for (const draft of drafts) expect(after).toContainEqual(draft);
-    const summers = after.filter((season) => season.slug === 'summer-2027');
+    const upcoming = after.filter((season) => season.slug === 'upcoming-season');
     expect(
-      summers.map((season) => [season.name, season.status, season.playersPerSide]).sort(),
+      upcoming.map((season) => [season.name, season.status, season.playersPerSide]).sort(),
     ).toEqual([
-      ['Summer 2027', 'published', 2],
-      ['Summer 2027', 'published', 4],
-      ['Summer 2027', 'published', 7],
+      ['Upcoming season', 'published', 2],
+      ['Upcoming season', 'published', 4],
+      ['Upcoming season', 'published', 7],
     ]);
 
     const settled = await snapshot(t);
@@ -432,7 +450,7 @@ describe('seed:demo', () => {
     // Deleting the seasons directly bypasses the writers: reset the counters with them.
     await t.run(async (ctx) => {
       for (const season of await ctx.db.query('seasons').collect()) {
-        if (season.slug !== 'summer-2027') continue;
+        if (season.slug !== 'upcoming-season') continue;
         await ctx.db.delete('seasons', season._id);
         const league = (await ctx.db.get('leagues', season.leagueId))!;
         await ctx.db.patch('leagues', season.leagueId, {
@@ -848,7 +866,6 @@ describe('seed:demo', () => {
   test('every export is an internal function, so no client can call it', () => {
     const {
       DEMO,
-      DEMO_SEASONS,
       DEMO_RUN_SEASONS,
       DEMO_TOURNAMENTS,
       DEMO_CAMPS,
@@ -878,7 +895,6 @@ describe('seed:demo', () => {
       ...functions
     } = seed;
     expect(Array.isArray(DEMO)).toBe(true);
-    expect(Array.isArray(DEMO_SEASONS)).toBe(true);
     expect(Array.isArray(DEMO_RUN_SEASONS)).toBe(true);
     expect(Array.isArray(DEMO_TOURNAMENTS)).toBe(true);
     expect(Array.isArray(DEMO_CAMPS)).toBe(true);
@@ -890,7 +906,8 @@ describe('seed:demo', () => {
       'guardian',
     ]);
     expect(DEMO_ACCOUNT_DOMAIN).toBe('demo.omni-league.test');
-    expect(DEMO_TEAM_SEASON.seasonSlug).toBe('summer-2027');
+    expect(DEMO_TEAM_SEASON.seasonSlug).toBe('upcoming-season');
+    expect(DEMO_FULL_SEASON.seasonSlug).toBe('upcoming-season');
     expect(DEMO_CAPTAINS).toHaveLength(3);
     expect(DEMO_TEAMS).toHaveLength(4);
     expect(DEMO_TOURNAMENT.tournamentSlug).toBe('gulf-coast-beach-open');
@@ -1698,38 +1715,81 @@ describe('seed:demo seasons dated from the run', () => {
       return found;
     });
 
-  test('puts one demo season in progress, one with registration closed and one ended, whenever it runs', async () => {
-    for (const run of [RUN, Date.UTC(2027, 2, 3, 18), Date.UTC(2028, 1, 29, 18)]) {
+  const RUNS = ['2026-10-27', '2027-03-03', '2027-06-15', '2028-02-29'].map(
+    (date) => [date, Date.parse(`${date}T18:00:00Z`)] as const,
+  );
+  const GULF_COAST = 'gulf-coast-sport-social';
+  const OPEN_LEAGUES = ['coed-7v7-rec', 'thursday-night-coed-2s', 'sunday-reverse-coed-4s'];
+
+  const openSeasons = async (t: T, run: number) => {
+    const published = await t.query(api.seasons.listOpenForOrganization, { orgSlug: GULF_COAST });
+    return published.filter((season) => registrationIsOpen(season, run));
+  };
+
+  describe.each(RUNS)('a run at 18:00 UTC on %s', (_date, run) => {
+    beforeEach(() => {
       vi.setSystemTime(run);
+    });
+
+    test('leaves exactly one season open for registration in each of the three open leagues, whatever the addresses', async () => {
+      const t = setup();
+      await t.mutation(internal.seed.insertDemoData, {});
+      const open = await openSeasons(t, run);
+      expect(open.map((season) => season.league.slug).sort()).toEqual([...OPEN_LEAGUES].sort());
+    });
+
+    test('opens exactly the three Upcoming seasons', async () => {
+      const t = setup();
+      await t.mutation(internal.seed.insertDemoData, {});
+      const open = await openSeasons(t, run);
+      expect(open.map((season) => [season.league.slug, season.slug])).toEqual([
+        ['sunday-reverse-coed-4s', 'upcoming-season'],
+        ['thursday-night-coed-2s', 'upcoming-season'],
+        ['coed-7v7-rec', 'upcoming-season'],
+      ]);
+    });
+
+    test('puts one demo season in progress, one with registration closed, one ended, and three open', async () => {
       const t = setup();
       await t.mutation(internal.seed.insertDemoData, {});
       const [current] = await seasonsOf(t, 'current-season');
       const [next] = await seasonsOf(t, 'next-season');
       const [past] = await seasonsOf(t, 'past-season');
-      expect(current?.league, String(run)).toBe('sunday-reverse-coed-4s');
-      expect(seasonPhase(current.season, run), String(run)).toBe('inProgress');
-      expect(next?.league, String(run)).toBe('coed-7v7-rec');
-      expect(seasonPhase(next.season, run), String(run)).toBe('registrationClosed');
-      expect(past?.league, String(run)).toBe('coed-7v7-rec');
-      expect(seasonPhase(past.season, run), String(run)).toBe('ended');
+      expect(current?.league).toBe('sunday-reverse-coed-4s');
+      expect(seasonPhase(current.season, run)).toBe('inProgress');
+      expect(next?.league).toBe('coed-7v7-rec');
+      expect(seasonPhase(next.season, run)).toBe('registrationClosed');
+      expect(past?.league).toBe('coed-7v7-rec');
+      expect(seasonPhase(past.season, run)).toBe('ended');
       expect(current?.season.status).toBe('published');
       expect(next?.season.status).toBe('published');
       expect(past?.season.status).toBe('published');
-    }
-  });
 
-  test('keeps the Summer 2027 seasons of the three leagues open for registration beside them', async () => {
-    const t = setup();
-    await t.mutation(internal.seed.insertDemoData, {});
-    const published = await t.query(api.seasons.listOpenForOrganization, {
-      orgSlug: 'gulf-coast-sport-social',
+      const upcoming = await seasonsOf(t, 'upcoming-season');
+      expect(upcoming.map((found) => found.league).sort()).toEqual([...OPEN_LEAGUES].sort());
+      for (const { league, season } of upcoming) {
+        expect(season.status, league).toBe('published');
+        expect(seasonPhase(season, run), league).toBe('registrationOpen');
+      }
     });
-    const open = published.filter((season) => registrationIsOpen(season, RUN));
-    expect(open.map((season) => [season.league.slug, season.slug])).toEqual([
-      ['sunday-reverse-coed-4s', 'summer-2027'],
-      ['thursday-night-coed-2s', 'summer-2027'],
-      ['coed-7v7-rec', 'summer-2027'],
-    ]);
+
+    test('keeps both Later seasons drafts, with a deadline after the run and a start after the Upcoming season of their league', async () => {
+      const t = setup();
+      await t.mutation(internal.seed.insertDemoData, {});
+      const upcoming = await seasonsOf(t, 'upcoming-season');
+      const later = await seasonsOf(t, 'later-season');
+      expect(later.map((found) => found.league).sort()).toEqual([
+        'coed-7v7-rec',
+        'sunday-reverse-coed-4s',
+      ]);
+      const today = dateAtUtcMinus12(run);
+      for (const { league, season } of later) {
+        const sibling = upcoming.find((found) => found.league === league)!.season;
+        expect(season.status, league).toBe('draft');
+        expect(season.registrationDeadline > today, league).toBe(true);
+        expect(season.startDate > sibling.endDate, league).toBe(true);
+      }
+    });
   });
 
   test('gives the closed demo season a later open season of its league to link to, and the open one its address and division', async () => {
@@ -1741,12 +1801,15 @@ describe('seed:demo seasons dated from the run', () => {
       seasonSlug: 'next-season',
     });
     const upcoming = closed?.league.upcomingSeasons ?? [];
-    expect(upcoming.map((season) => season.slug)).toContain('summer-2027');
+    expect(upcoming.map((season) => season.slug)).toContain('upcoming-season');
     const next = upcoming.find(
       (season) => season.slug !== 'next-season' && registrationIsOpen(season, RUN),
     );
-    expect(next?.slug).toBe('summer-2027');
-    const open = await t.query(api.seasons.getPublicPage, { ...slugs, seasonSlug: 'summer-2027' });
+    expect(next?.slug).toBe('upcoming-season');
+    const open = await t.query(api.seasons.getPublicPage, {
+      ...slugs,
+      seasonSlug: 'upcoming-season',
+    });
     expect(open?.league.locations?.[0]?.address).toMatch(/Corpus Christi/);
     expect(open?.league.divisionLabel).toBe('Coed · 7v7 · Rec');
   });
@@ -1761,7 +1824,7 @@ describe('seed:demo seasons dated from the run', () => {
     });
     const phases = (sunday?.seasons ?? []).map((season) => [season.slug, seasonPhase(season, RUN)]);
     expect(phases).toEqual([
-      ['summer-2027', 'registrationOpen'],
+      ['upcoming-season', 'registrationOpen'],
       ['current-season', 'inProgress'],
     ]);
     const coed = await t.query(api.leagues.getPublicPage, {
@@ -1769,7 +1832,7 @@ describe('seed:demo seasons dated from the run', () => {
       leagueSlug: 'coed-7v7-rec',
     });
     expect(coed?.seasons?.map((season) => [season.slug, seasonPhase(season, RUN)])).toEqual([
-      ['summer-2027', 'registrationOpen'],
+      ['upcoming-season', 'registrationOpen'],
       ['next-season', 'registrationClosed'],
       ['past-season', 'ended'],
     ]);
@@ -1780,13 +1843,14 @@ describe('seed:demo seasons dated from the run', () => {
     expect(overThirty?.seasons).toEqual([]);
   });
 
-  test('is insert-only: a later run changes no date of the dated demo seasons', async () => {
+  test('is insert-only: a run 90 days later changes no field of the eight demo seasons', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
-    const first = await seasonsOf(t, 'current-season');
+    const first = await t.run((ctx) => ctx.db.query('seasons').collect());
+    expect(first).toHaveLength(8);
     vi.setSystemTime(RUN + 90 * 24 * 60 * 60 * 1000);
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(NO_ROWS);
-    expect(await seasonsOf(t, 'current-season')).toEqual(first);
+    expect(await t.run((ctx) => ctx.db.query('seasons').collect())).toEqual(first);
   });
 });
 
@@ -1927,5 +1991,51 @@ describe('seed:demo divisions on an empty deployment', () => {
       '7v7',
     ]);
     for (const row of seasons) expect(row).not.toHaveProperty('format');
+  });
+});
+
+describe('seed:demo names read as their divisions', () => {
+  const DERIVED_FIELDS = ['gender', 'playersPerSide', 'level', 'ageGroup'] as const;
+  const named = [
+    ...seed.DEMO.flatMap((tenant) =>
+      tenant.leagues.map((league) => ({
+        name: league.name,
+        sport: league.sport,
+        division: league.division,
+      })),
+    ),
+    ...seed.DEMO_TOURNAMENTS.map(({ name, sport, division }) => ({ name, sport, division })),
+  ];
+
+  test('covers every demo league and tournament', () => {
+    expect(named).toHaveLength(ROWS.leagues + ROWS.tournaments);
+  });
+
+  test('every value deriveDivisionFromName reads from a demo name equals the stored one', () => {
+    for (const { name, sport, division } of named) {
+      const derived = deriveDivisionFromName(name, sport);
+      for (const field of DERIVED_FIELDS) {
+        if (derived[field] === undefined) continue;
+        expect({ name, field, value: division?.[field] }).toEqual({
+          name,
+          field,
+          value: derived[field],
+        });
+      }
+    }
+  });
+
+  test('reads the age group of each youth demo league from its name', () => {
+    const youth = named.filter(
+      ({ division }) => division !== undefined && isYouth(division.ageGroup),
+    );
+    expect(youth.map(({ name }) => name).sort()).toEqual([
+      'U10 Girls Fall Rec',
+      'U10 Girls Select',
+      'U12 Boys Fall Rec',
+    ]);
+    for (const { name, sport, division } of youth) {
+      expect(deriveDivisionFromName(name, sport).ageGroup, name).toBe(division?.ageGroup);
+    }
   });
 });
