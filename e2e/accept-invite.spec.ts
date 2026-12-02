@@ -6,6 +6,7 @@ import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
+import { interLoaded } from './support/inter-loaded';
 import { signUp } from './support/session';
 import { dateFromToday, seedTenant, type Tenant } from './support/tenant';
 import { seedTournament } from './support/tournament';
@@ -322,6 +323,7 @@ test.describe('Accept invite: while the invite is checked', () => {
     await expect(page.getByRole('contentinfo')).toBeHidden();
     await screenshot(page, testInfo, '212-checking');
     await expectAccessible(page);
+    await interLoaded(page);
     const before = await skeleton.boundingBox();
 
     release();
