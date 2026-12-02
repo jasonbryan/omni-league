@@ -156,7 +156,6 @@ describe('teams.listForTournamentOrganizer', () => {
     expect([answer.rows[0].name, answer.rows[127].name]).toEqual(['Team 000', 'Team 127']);
   });
 
-  // These keep the access check of `waitlist.listForTournament` on the new query.
   test.each([
     'foreignAdmin',
     'otherOrganizer',
