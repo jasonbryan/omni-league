@@ -134,7 +134,6 @@ async function beginSignIn(ctx: GenericCtx<DataModel>, body: unknown): Promise<v
   }
 }
 
-// A name that is not a string counts as empty, which `checkUserName` refuses.
 function nameField(fields: Record<string, unknown>): string {
   const name = fields['name'];
   return typeof name === 'string' ? name : '';
@@ -152,7 +151,6 @@ function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
     const fields =
       typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
     if (ctx.path === '/update-user') {
-      // An update without a name key leaves the name alone; `{ name: null }` has the key.
       if ('name' in fields && !checkUserName(nameField(fields)).ok) {
         return Promise.reject(APIError.from('BAD_REQUEST', NAME_INVALID));
       }
