@@ -206,7 +206,7 @@ With all five denied, the system ran `ng build`, `ng test` (Vitest), and an esbu
 ### npm `overrides`
 
 - **Policy:** an `overrides` entry in `package.json` is allowed only when it is recorded in the ADR that needs it, with the conflict it resolves and the condition for removing it. No other overrides.
-- **Current entry (ADR 0008):** `"overrides": { "better-auth": { "vitest": "$vitest" } }`.
+- **Former entry (ADR 0008, removed by #452):** `"overrides": { "better-auth": { "vitest": "$vitest" } }`.
   - **Conflict:** `better-auth` 1.6.x declares an optional peer `vitest ^2 || ^3 || ^4`, and ADR 0004 uses `vitest` 5.0.3, so `npm install` fails with `ERESOLVE` (`peerOptional vitest@"^2.0.0 || ^3.0.0 || ^4.0.0" from better-auth@1.6.33`). Reproduced on 2026-10-07 without the entry; with it, resolution succeeds and the lockfile has a single `vitest@5.0.3`.
   - **Effect:** `$vitest` points the peer at the root `vitest` devDependency, so no second Vitest is installed and the version stays under ADR 0004's control.
   - **Added by:** the first PR that installs `better-auth` (the sign-in feature), not #10.

@@ -9,7 +9,7 @@
 
 Dependabot alert 28 ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), CVE-2026-140009, high) covers `ws` `>= 8.0.0, < 8.23.0`. A peer that floods Ping frames while it stops reading makes `ws` queue automatic Pongs until the process runs out of memory. The fix is 8.23.0.
 
-On main (098b4fe8), `ws` 8.21.0 is installed once, in runtime scope, and only `convex` depends on it. Every `convex` release pins it exactly, so no lockfile update reaches the fix:
+On main (098b4fe8), `ws` 8.21.0 is installed once, in runtime scope, and only `convex` depends on it. Every `convex` release from 1.49.0 to 1.51.0 pins it exactly, so no lockfile update reaches the fix:
 
 | `convex`                            | `ws` dependency |
 | ----------------------------------- | --------------- |
@@ -22,7 +22,7 @@ Where `ws` runs in this repository:
 
 - **The Convex CLI.** `dist/cli.bundle.cjs` requires `ws` twice: in `subscribe()` (`src/cli/lib/run.ts:441`) and in the hidden `network-test` command. `subscribe()` backs `runSystemQuery`, so `convex env list` and `env get`, `convex run --watch`, and the system queries in `convex dev` and `convex deploy` open a socket. The CLI passes no `ws` options (`new this.webSocketConstructor(this.uri)`, `src/browser/sync/web_socket_manager.ts:362`), so `ws`'s defaults apply. The peer is always a Convex deployment: cloud dev, a preview, or the e2e local backend.
 - **Not the app.** The browser client uses the browser's `WebSocket`. On the server, `convex-client.ts` creates no `ConvexClient`, and SSR reads through `ConvexHttpClient` over HTTP.
-- **An inlined copy, out of reach.** The `node` entry of `convex/browser` (`dist/*/browser/simple_client-node.js`) bundles its own copy of `ws` 8.21.0 at Convex's build time. No override changes it, and neither Dependabot nor `npm audit` sees it. The app never loads it. `scripts/edge-bundle.mjs` fails the SSR build on `createRequire`, which that file contains. The specs that build a real `ConvexClient` inject a fake socket.
+- **An inlined copy, out of reach.** The `node` entry of `convex/browser` (`dist/*/browser/simple_client-node.js`) bundles its own copy of `ws` 8.21.0 at Convex's build time. No override changes it, and neither Dependabot nor `npm audit` sees it. The app never loads it. The browser build has no `node` condition, so it resolves the `import` entry (`dist/esm/browser/index.js`), which uses the browser's `WebSocket`. On the server, `scripts/edge-bundle.mjs` fails the SSR build on `createRequire`, which that file contains. The specs that build a real `ConvexClient` inject a fake socket.
 
 Constraints:
 
@@ -95,7 +95,7 @@ Option A. It is the narrowest change that clears the alert. The CLI drives `ws` 
 - `package.json` has two `overrides` entries, and ADR 0003's "npm `overrides`" section points here.
 - Dependabot alert 28 closes as fixed after the #952 PR merges. `npm audit` loses its six high entries and still lists `cross-spawn` (GHSA-ghv9-86vm-4v8m), which #932 tracks.
 - A later `ws` 8.x fix inside `^8.23.0` arrives through a lockfile update, with no gate. A fix that needs `ws` 9 changes this entry and needs a new gate.
-- Each `convex` upgrade PR checks `convex`'s `ws` dependency against the removal condition in its review.
+- Each PR that moves `convex`, including a Dependabot group PR such as #941, runs `npm view convex@<version> dependencies.ws` in its review and checks the result against the removal condition.
 
 ## Test evidence (2026-12-01, a scratch worktree of main 098b4fe8)
 
