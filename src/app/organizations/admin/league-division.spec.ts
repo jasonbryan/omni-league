@@ -131,7 +131,7 @@ describe('LeagueDivision', () => {
       expect(division.filledFromName()).toEqual(['gender']);
     });
 
-    it('fills Level over the default only when the name states one', () => {
+    it('fills another level word over the Rec that Co-Rec gives', () => {
       const division = new LeagueDivision();
       division.fillFromName('Co-Rec Competitive 7v7', 'soccer');
       expect([division.gender(), division.level()]).toEqual(['coed', 'competitive']);
