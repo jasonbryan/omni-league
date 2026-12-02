@@ -889,7 +889,7 @@ test.describe('Tournament: the management page offline', () => {
     held.release();
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Gulf Coast Beach Open');
     await expect(page).toHaveTitle(/^Gulf Coast Beach Open \| /);
-    await expect(main.locator('#teams')).toContainText(DRAFT_TEAMS_TEXT);
+    await expect(main.locator('#teams').getByText(DRAFT_TEAMS_TEXT)).toBeVisible();
     await expect(main.locator('#teams [data-slot="offline-line"]')).toHaveCount(0);
   });
 
@@ -916,13 +916,13 @@ test.describe('Tournament: the management page offline', () => {
     await expect.poll(() => held.isHolding()).toBe(true);
     await expect(bracket.getByRole('status')).toHaveText('Loading the seeds.');
     const teams = main.locator('#teams');
-    await expect(teams).toContainText(DRAFT_TEAMS_TEXT);
+    await expect(teams.getByText(DRAFT_TEAMS_TEXT)).toBeVisible();
 
     await context.setOffline(true);
-    await expect(teams).toContainText(DRAFT_TEAMS_TEXT);
-    await expect(teams.locator('[data-slot="offline-line"]')).toHaveCount(0);
     await expect(bracket.getByRole('heading', { name: 'Seeds and bracket' })).toBeVisible();
     await expect(bracket.locator('[data-slot="offline-line"]')).toHaveText(SEEDS_LINE);
+    await expect(teams.getByText(DRAFT_TEAMS_TEXT)).toBeVisible();
+    await expect(teams.locator('[data-slot="offline-line"]')).toHaveCount(0);
     await expect(bracket.getByRole('status')).toHaveCount(0);
     await expect(bracket.locator('[data-slot="skeleton"]')).toHaveCount(0);
     await expect(bracket.getByText('No confirmed teams yet')).toHaveCount(0);
