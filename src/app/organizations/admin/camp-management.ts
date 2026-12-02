@@ -53,8 +53,8 @@ import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
-import { publicCampNames } from '../public-camp/public-camp-names';
-import { publicCampPath } from '../public-camp/public-camp-path';
+import { publicProgramNames } from '../public-program/public-program-names';
+import { publicProgramPath } from '../public-program/public-program-path';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { ADD_SESSION_FRAGMENT, CampAddSessionLanding } from './camp-add-session-landing';
@@ -583,11 +583,11 @@ export class CampManagement {
   });
   protected readonly publicPath = computed(() => {
     const camp = this.camp();
-    return camp ? publicCampPath(camp.organization.slug, camp.slug) : '';
+    return camp ? publicProgramPath('camp', camp.organization.slug, camp.slug) : '';
   });
   protected readonly names = computed(() => {
     const camp = this.camp();
-    return camp ? publicCampNames({ organization: camp.organization, camp }) : undefined;
+    return camp ? publicProgramNames('camp', camp.organization, camp) : undefined;
   });
   protected readonly retryHref = computed(() =>
     campPath(this.context.orgSlug(), this.context.campSlug()),

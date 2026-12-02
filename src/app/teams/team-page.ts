@@ -42,7 +42,7 @@ import {
   publicLeaguePath,
   publicSeasonPath,
 } from '../organizations/public-league/public-league-path';
-import { publicTournamentPath } from '../organizations/public-tournament/public-tournament-path';
+import { publicProgramPath } from '../organizations/public-program/public-program-path';
 import { ServerErrorView } from '../server-error/server-error-view';
 import { Shell } from '../shell';
 import { isPlainClick } from '../shell/follow-link';
@@ -645,7 +645,7 @@ export class TeamPage {
   protected readonly tournamentHref = computed(() => {
     const team = this.team();
     return team?.tournament
-      ? publicTournamentPath(team.organization.slug, team.tournament.slug)
+      ? publicProgramPath('tournament', team.organization.slug, team.tournament.slug)
       : '/';
   });
   protected readonly organizationHref = computed(() => {

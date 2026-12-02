@@ -29,8 +29,8 @@ import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
-import { publicTournamentNames } from '../public-tournament/public-tournament-names';
-import { publicTournamentPath } from '../public-tournament/public-tournament-path';
+import { publicProgramNames } from '../public-program/public-program-names';
+import { publicProgramPath } from '../public-program/public-program-path';
 import { AdminAlert } from './admin-alert';
 import { adminPath } from './admin-path';
 import { BracketPanel } from './bracket-panel';
@@ -357,7 +357,9 @@ export class TournamentManagement {
   });
   protected readonly publicPath = computed(() => {
     const tournament = this.tournament();
-    return tournament ? publicTournamentPath(tournament.organization.slug, tournament.slug) : '';
+    return tournament
+      ? publicProgramPath('tournament', tournament.organization.slug, tournament.slug)
+      : '';
   });
   protected readonly copyPath = computed(() => {
     const tournament = this.tournament();
@@ -366,7 +368,7 @@ export class TournamentManagement {
   protected readonly names = computed(() => {
     const tournament = this.tournament();
     return tournament
-      ? publicTournamentNames({ organization: tournament.organization, tournament })
+      ? publicProgramNames('tournament', tournament.organization, tournament)
       : undefined;
   });
   protected readonly retryHref = computed(() =>

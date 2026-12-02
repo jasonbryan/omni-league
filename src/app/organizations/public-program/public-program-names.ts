@@ -1,21 +1,24 @@
-export interface PublicTournamentNames {
-  organization: { slug: string; name: string };
-  tournament: { slug: string; name: string };
-}
+import type { ProgramType } from '../../../../convex/lib/programs';
+
+export type PublicProgramType = Extract<ProgramType, 'tournament' | 'camp' | 'training'>;
 
 interface Named {
   slug: string;
   name: string;
 }
 
-export function publicTournamentNames(source: {
-  organization: Named;
-  tournament: Named;
-}): PublicTournamentNames {
-  const { organization, tournament } = source;
+export type PublicProgramNames = { organization: Named } & Partial<
+  Record<PublicProgramType, Named>
+>;
+
+export function publicProgramNames(
+  type: PublicProgramType,
+  organization: Named,
+  program: Named,
+): PublicProgramNames {
   return {
     organization: { slug: organization.slug, name: organization.name },
-    tournament: { slug: tournament.slug, name: tournament.name },
+    [type]: { slug: program.slug, name: program.name },
   };
 }
 
@@ -33,15 +36,16 @@ function readNamed(value: unknown): Named | undefined {
  * Navigation state is whatever the history entry holds, so the names are used only when each field is
  * text and the slugs are the route's: a stale or edited entry falls back to the plain skeleton.
  */
-export function readPublicTournamentNames(
+export function readPublicProgramNames(
+  type: PublicProgramType,
   state: unknown,
-  route: { orgSlug: string; tournamentSlug: string },
-): PublicTournamentNames | undefined {
+  route: { orgSlug: string; slug: string },
+): PublicProgramNames | undefined {
   if (typeof state !== 'object' || state === null) return undefined;
-  const { organization, tournament } = state as Record<string, unknown>;
+  const { organization, [type]: program } = state as Record<string, unknown>;
   const org = readNamed(organization);
-  const named = readNamed(tournament);
+  const named = readNamed(program);
   if (!org || !named) return undefined;
-  if (org.slug !== route.orgSlug || named.slug !== route.tournamentSlug) return undefined;
-  return publicTournamentNames({ organization: org, tournament: named });
+  if (org.slug !== route.orgSlug || named.slug !== route.slug) return undefined;
+  return publicProgramNames(type, org, named);
 }

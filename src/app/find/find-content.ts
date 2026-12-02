@@ -35,16 +35,12 @@ import { hiddenDraftInputs } from '../organizations/filter-draft';
 import { noMatchSentence, removalSuggestions } from '../organizations/no-match-suggestions';
 import { OrganizationMark } from '../organizations/organization-mark';
 import { PageControl } from '../organizations/page-control';
-import { publicCampNames } from '../organizations/public-camp/public-camp-names';
-import { publicCampPath } from '../organizations/public-camp/public-camp-path';
+import { publicProgramNames } from '../organizations/public-program/public-program-names';
+import { publicProgramPath } from '../organizations/public-program/public-program-path';
 import { publicLeaguePath } from '../organizations/public-league/public-league-path';
 import { publicPageNames } from '../organizations/public-league/public-page-names';
-import { publicTournamentNames } from '../organizations/public-tournament/public-tournament-names';
-import { publicTournamentPath } from '../organizations/public-tournament/public-tournament-path';
 import { campStatus, shownCampSession, upcomingCamps } from '../organizations/camp-status';
 import { trainingStatusLine, upcomingTrainings } from '../organizations/training-status';
-import { publicTrainingNames } from '../organizations/public-training/public-training-names';
-import { publicTrainingPath } from '../organizations/public-training/public-training-path';
 import { trainingPatternText } from '../../../convex/lib/trainingPattern';
 import { leagueSeasonStatus } from '../organizations/season-status';
 import { tournamentStatus, upcomingTournaments } from '../organizations/tournament-status';
@@ -522,8 +518,8 @@ export class FindContent {
         return {
           ...shared,
           detail: campAgesLabel(camp.minimumAge, camp.maximumAge),
-          href: publicCampPath(camp.organization.slug, camp.slug),
-          names: publicCampNames({ organization: camp.organization, camp }),
+          href: publicProgramPath('camp', camp.organization.slug, camp.slug),
+          names: publicProgramNames('camp', camp.organization, camp),
           status: campStatus(
             shownCampSession(camp.sessions, this.now()) ?? camp.sessions[0],
             this.now(),
@@ -537,8 +533,8 @@ export class FindContent {
         return {
           ...shared,
           detail: trainingPatternText(training),
-          href: publicTrainingPath(training.organization.slug, training.slug),
-          names: publicTrainingNames({ organization: training.organization, training }),
+          href: publicProgramPath('training', training.organization.slug, training.slug),
+          names: publicProgramNames('training', training.organization, training),
           status: trainingStatusLine(training, this.now()),
         };
       }
@@ -557,8 +553,8 @@ export class FindContent {
       return {
         ...shared,
         detail: tournament.divisionLabel,
-        href: publicTournamentPath(tournament.organization.slug, tournament.slug),
-        names: publicTournamentNames({ organization: tournament.organization, tournament }),
+        href: publicProgramPath('tournament', tournament.organization.slug, tournament.slug),
+        names: publicProgramNames('tournament', tournament.organization, tournament),
         status: tournamentStatus(tournament, this.now()),
       };
     }),
