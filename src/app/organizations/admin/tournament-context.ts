@@ -16,6 +16,16 @@ export type TournamentWaitlist = NonNullable<
   FunctionReturnType<typeof api.waitlist.listForTournament>
 >;
 
+export type TournamentTeamsAnswer = NonNullable<
+  FunctionReturnType<typeof api.teams.listForTournamentOrganizer>
+>;
+
+export type TeamsView =
+  | { status: 'loading' }
+  | { status: 'offline' }
+  | { status: 'error' }
+  | { status: 'ready'; teams: TournamentTeamsAnswer };
+
 export type BracketSetup = NonNullable<FunctionReturnType<typeof api.tournamentGames.getSetup>>;
 
 export type BracketGameView = NonNullable<
@@ -58,7 +68,7 @@ export type TournamentState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 
 /**
  * The query waits until Convex has accepted the token, so its first answer is the caller's own. The waitlist is asked only once the
  * tournament has answered, so a refused caller or an unknown web address never reaches it, and the page stays on its skeleton until both answer.
- * The seeds and bracket (or, for Pools, then bracket, the pools) are asked at the same time, but the page does not wait for them.
+ * The teams, and the seeds and bracket (or, for Pools, then bracket, the pools) are asked at the same time, but the page does not wait for them.
  */
 @Injectable()
 export class TournamentContext {
@@ -93,6 +103,10 @@ export class TournamentContext {
     this.frameState() === 'ready' ? this.params() : skipToken,
   );
 
+  private readonly teamsQuery = injectQuery(api.teams.listForTournamentOrganizer, () =>
+    this.frameState() === 'ready' ? this.params() : skipToken,
+  );
+
   private readonly playsPools = computed(
     () => this.frameState() === 'ready' && this.result.value()?.structure === 'pools',
   );
@@ -114,6 +128,9 @@ export class TournamentContext {
   );
 
   // A skipped query never answers, so each one is listed only while it is asked.
+  private readonly teamsOffline = injectOfflineWithoutAnswer(() =>
+    this.frameState() === 'ready' ? [this.teamsQuery] : [],
+  );
   private readonly bracketOffline = injectOfflineWithoutAnswer(() =>
     this.playsBracket() ? [this.bracketQuery] : [],
   );
@@ -145,6 +162,14 @@ export class TournamentContext {
   readonly waitlist = computed<TournamentWaitlist | null>(() =>
     this.state() === 'ready' ? (this.waitlistQuery.value() ?? null) : null,
   );
+
+  readonly teams = computed<TeamsView>(() => {
+    if (this.state() !== 'ready') return { status: 'loading' };
+    const teams = this.teamsQuery.value();
+    if (this.teamsQuery.error() || teams === null) return { status: 'error' };
+    if (teams === undefined) return { status: this.teamsOffline() ? 'offline' : 'loading' };
+    return { status: 'ready', teams };
+  });
 
   readonly bracket = computed<BracketView>(() => {
     if (this.state() !== 'ready') return { status: 'loading' };

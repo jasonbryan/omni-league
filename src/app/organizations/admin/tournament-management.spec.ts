@@ -40,6 +40,7 @@ const BASE = `/app/organizations/${COASTAL.slug}/tournaments`;
 const URL = `${BASE}/winter-doubles-classic`;
 const GET = 'tournaments:getForManagement';
 const LIST_WAITLIST = 'waitlist:listForTournament';
+const LIST_TEAMS = 'teams:listForTournamentOrganizer';
 const BRACKET_SETUP = 'tournamentGames:getSetup';
 const GET_POOLS = 'tournamentGames:getPools';
 const GET_POOL_BRACKET = 'tournamentGames:getPoolBracket';
@@ -48,6 +49,24 @@ const LIST_MINE = 'organizations:listMine';
 const ARGS = { orgSlug: COASTAL.slug, tournamentSlug: 'winter-doubles-classic' };
 const tokens = (value: string) => value.split(' ').sort();
 const NO_WAITLIST = { rows: [], waitlistCount: 0 };
+const NO_TEAMS = { rows: [], teamCount: 0 };
+const team = (i: number, name: string, more: object = {}) => ({
+  teamId: `tm_${i}`,
+  name,
+  captainName: `Captain ${i}`,
+  rosterCount: 1,
+  pendingInviteCount: 0,
+  ...more,
+});
+const FOUR_TEAMS = {
+  rows: [
+    team(0, 'Dig Dynasty'),
+    team(1, 'Net Results'),
+    team(2, 'Sand Crabs', { rosterCount: 2 }),
+    team(3, 'Sunrise Setters', { pendingInviteCount: 1 }),
+  ],
+  teamCount: 4,
+};
 const waiting = (i: number, teamName: string) => ({
   waitlistEntryId: `wl_${i}`,
   teamName,
@@ -179,6 +198,7 @@ describe('TournamentManagement', () => {
       expectPageAndShellSubscriptions(o.convex, [
         [GET, ARGS],
         [LIST_WAITLIST, ARGS],
+        [LIST_TEAMS, ARGS],
         [BRACKET_SETUP, ARGS],
       ]);
       const nav = page.querySelector('nav[aria-label="Coastal Bend Rec Club admin"]')!;
@@ -251,7 +271,7 @@ describe('TournamentManagement', () => {
       expect(page.querySelector('app-admin-sidebar')).toBeNull();
       expect(o.subscription(LIST_MINE)?.args).toEqual({});
       expect(o.convex.activeSubscriptions.map((s) => s.name).sort()).toEqual(
-        [GET, LIST_WAITLIST, BRACKET_SETUP, LIST_MINE, 'users:me', 'users:me'].sort(),
+        [GET, LIST_WAITLIST, LIST_TEAMS, BRACKET_SETUP, LIST_MINE, 'users:me', 'users:me'].sort(),
       );
       o.subscription(LIST_MINE)!.emit([
         {
@@ -334,6 +354,7 @@ describe('TournamentManagement', () => {
       ]);
       expectBareCards(main(), [
         'mt-6 max-w-2xl overflow-hidden',
+        'overflow-hidden',
         'overflow-hidden',
         'overflow-hidden',
         'mt-4 max-w-2xl overflow-clip md:mt-6',
@@ -460,11 +481,12 @@ describe('TournamentManagement', () => {
       );
     });
 
-    it('is an h2 section between the details and the bracket', async () => {
+    it('is an h2 section between the teams and the bracket', async () => {
       await open(FULL, URL, WAITLIST);
       const headings = [...main().querySelectorAll('section > div > h2, section > h2')].map(text);
-      expect(headings.slice(0, 4)).toEqual([
+      expect(headings.slice(0, 5)).toEqual([
         'Details',
+        'Teams',
         'Waitlist',
         'Seeds and bracket',
         'Edit details',
@@ -554,6 +576,173 @@ describe('TournamentManagement', () => {
         'The waitlist could not be loaded.',
       );
       expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
+    });
+  });
+
+  describe('the teams', () => {
+    const section = () => page.querySelector<HTMLElement>('#teams')!;
+    const rows = () => [...section().querySelectorAll<HTMLElement>('#teams-list > li')];
+    const teamCount = () => section().querySelector('[data-slot="team-count"]');
+    const FULL = { ...PUBLISHED, maximumTeams: 4, teamCount: 4 };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    async function answerTeams(answer: unknown) {
+      o.subscription(LIST_TEAMS)!.emit(answer);
+      await o.flush();
+    }
+
+    it('asks only once the tournament has answered, with the route’s slugs, and the page shows while the teams load', async () => {
+      o = await openAdmin(ROUTES, URL);
+      page = o.page;
+      o.acceptToken();
+      await o.flush();
+      expect(o.subscription(LIST_TEAMS)).toBeUndefined();
+      o.subscription(GET)!.emit({ ...PUBLISHED, teamCount: 4 });
+      await o.flush();
+      expect(o.subscription(LIST_TEAMS)!.args).toEqual(ARGS);
+      o.subscription(LIST_WAITLIST)!.emit(NO_WAITLIST);
+      await o.flush();
+      expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
+      expect(text(section().querySelector('[role="status"]'))).toBe('Loading the teams.');
+      expect(section().querySelectorAll('[data-slot="teams-skeleton-row"]')).toHaveLength(4);
+      expect(page.querySelector('#waitlist')).not.toBeNull();
+      expect(page.querySelector('#edit-details')).not.toBeNull();
+    });
+
+    it('is not asked for a refused caller', async () => {
+      await open();
+      o.subscription(GET)!.fail(forbiddenError());
+      await o.flush();
+      expect(o.subscription(LIST_TEAMS)).toBeUndefined();
+    });
+
+    it('is not asked for an unknown web address', async () => {
+      await open(null);
+      expect(o.subscription(LIST_TEAMS)).toBeUndefined();
+    });
+
+    it('is a section between Details and the Waitlist, with the count, and each team a link to its page', async () => {
+      await open({ ...PUBLISHED, teamCount: 4 });
+      await answerTeams(FOUR_TEAMS);
+      const ids = [...main().querySelectorAll('section')].map(
+        (el) => el.id || el.getAttribute('aria-labelledby'),
+      );
+      expect(ids.slice(0, 3)).toEqual(['details-heading', 'teams', 'waitlist']);
+      expect(text(teamCount())).toBe('4 of 16 teams');
+      expect(rows().map((row) => text(row.querySelector('h3 a')))).toEqual([
+        'Dig Dynasty',
+        'Net Results',
+        'Sand Crabs',
+        'Sunrise Setters',
+      ]);
+      expect(rows().map((row) => row.querySelector('h3 a')?.getAttribute('href'))).toEqual([
+        '/app/teams/tm_0',
+        '/app/teams/tm_1',
+        '/app/teams/tm_2',
+        '/app/teams/tm_3',
+      ]);
+      expect(rows().map((row) => text(row.querySelector('[data-slot="roster"]')))).toEqual([
+        '1 of 2 players · 1 more needed',
+        '1 of 2 players · 1 more needed',
+        '2 of 2 players',
+        '1 of 2 players · 1 more needed',
+      ]);
+      expect(rows().map((row) => text(row.querySelector('[data-slot="badge"]')) ?? null)).toEqual([
+        'Below minimum',
+        'Below minimum',
+        null,
+        'Below minimum',
+      ]);
+      expect(text(rows()[3].querySelector('[data-slot="invites"]'))).toBe('1 pending invite');
+    });
+
+    it('lists a full tournament’s teams while the Waitlist lists the team that waits', async () => {
+      await open(FULL, URL, WAITLIST);
+      await answerTeams(FOUR_TEAMS);
+      expect(text(teamCount())).toBe('4 of 4 teams');
+      expect(rows()).toHaveLength(4);
+      expect(page.querySelectorAll('#waitlist-list > li')).toHaveLength(2);
+    });
+
+    it('says teams appear when captains register them, for a published tournament with none', async () => {
+      await open(PUBLISHED);
+      await answerTeams(NO_TEAMS);
+      expect([...section().querySelectorAll('p')].map(text)).toEqual([
+        'No teams yet',
+        'Teams appear here when captains register them.',
+      ]);
+      expect(teamCount()).toBeNull();
+    });
+
+    it('says teams can register once a draft is published, for a draft with none', async () => {
+      await open(DRAFT);
+      await answerTeams(NO_TEAMS);
+      expect([...section().querySelectorAll('p')].map(text)).toEqual([
+        'No teams yet',
+        'Teams can register once the tournament is published.',
+      ]);
+      expect(teamCount()).toBeNull();
+    });
+
+    it('adds a team that registers, and updates a roster, in name order with no reload', async () => {
+      await open({ ...PUBLISHED, teamCount: 4 });
+      await answerTeams(FOUR_TEAMS);
+      await answerTeams({
+        rows: [
+          FOUR_TEAMS.rows[0],
+          FOUR_TEAMS.rows[1],
+          team(4, 'Pelican Posse'),
+          team(2, 'Sand Crabs', { rosterCount: 3, pendingInviteCount: 0 }),
+          FOUR_TEAMS.rows[3],
+        ].sort((a, b) => a.name.localeCompare(b.name)),
+        teamCount: 5,
+      });
+      expect(text(teamCount())).toBe('5 of 16 teams');
+      expect(rows().map((row) => text(row.querySelector('h3 a')))).toEqual([
+        'Dig Dynasty',
+        'Net Results',
+        'Pelican Posse',
+        'Sand Crabs',
+        'Sunrise Setters',
+      ]);
+      expect(text(rows()[3].querySelector('[data-slot="roster"]'))).toBe('3 players · minimum 2');
+      expect(rows()[3].querySelector('[data-slot="badge"]')).toBeNull();
+    });
+
+    it('a failed answer shows its own error with Try again, and the rest of the page stays', async () => {
+      await open(PUBLISHED);
+      o.subscription(LIST_TEAMS)!.fail(new Error('Server Error: secret'));
+      await o.flush();
+      expect(text(section().querySelector('[role="alert"]'))).toContain(
+        'The teams could not be loaded.',
+      );
+      expect(section().textContent).not.toContain('secret');
+      expect(section().querySelector('a')?.getAttribute('href')).toBe(URL);
+      expect(page.querySelector('app-server-error-view')).toBeNull();
+      expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
+      expect(page.querySelector('#waitlist')).not.toBeNull();
+    });
+
+    it('offline before the first answer shows the line in place of the skeleton, and the page stays', async () => {
+      await open({ ...PUBLISHED, teamCount: 4 });
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(section().querySelector('[data-slot="offline-line"]'))).toBe(
+        "The teams show when you're connected.",
+      );
+      expect(section().querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+      expect(page.querySelector('app-not-saved-view')).toBeNull();
+      expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
+    });
+
+    it('keeps the teams of an answer that arrived online when the device goes offline', async () => {
+      await open({ ...PUBLISHED, teamCount: 4 });
+      await answerTeams(FOUR_TEAMS);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(section().querySelector('[data-slot="offline-line"]')).toBeNull();
+      expect(rows()).toHaveLength(4);
     });
   });
 
