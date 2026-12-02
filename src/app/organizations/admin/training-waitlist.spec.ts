@@ -50,7 +50,7 @@ describe('TrainingManagement waitlist', () => {
   let page: HTMLElement;
 
   async function open(training: unknown = { ...PUBLISHED_TRAINING, waitlistCount: 2 }) {
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 15, 12, 0, 0) });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 1, 1, 12, 0, 0) });
     o = await openAdmin(TRAINING_ROUTES, TRAINING_URL);
     page = o.page;
     o.acceptToken();

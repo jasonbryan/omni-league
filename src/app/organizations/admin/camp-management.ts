@@ -62,10 +62,12 @@ import { CampContext, type CampSessionRow } from './camp-context';
 import { CampRegistrants } from './camp-registrants';
 import { CampWaitlist } from './camp-waitlist';
 import { campPath } from './camp-path';
+import { openRows } from './open-rows';
 import { CampSessionForm } from './camp-session-form';
 import { PlacesEditor, type PlacesSave } from './places-editor';
 import { PublishCampDialog, type PublishCampOutcome } from './publish-camp-dialog';
 import { injectSectionJump } from './section-jump';
+import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
 import { PageTitle } from '../../core/page-title';
 import { ProgramBreadcrumb } from './program-breadcrumb';
 import { ProgramNoAccess } from './program-no-access';
@@ -440,6 +442,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                                 [sessionId]="row.campSessionId"
                                 [sessionName]="row.name"
                                 [freePlaces]="row.places - row.registeredCount"
+                                [waitlistCount]="row.waitlistCount"
                                 [retryHref]="retryHref()"
                               />
                             </div>
@@ -593,11 +596,20 @@ export class CampManagement {
     campPath(this.context.orgSlug(), this.context.campSlug()),
   );
 
+  private readonly openSessions = openRows<CampSessionRow>({
+    rows: computed(() => {
+      const view = this.sessions();
+      return view.status === 'ready' ? view.sessions : null;
+    }),
+    id: (row) => row.campSessionId,
+    opensOnLoad: (row) =>
+      row.endDate >= dateAtUtcMinus12(Date.now()) && row.registeredCount + row.waitlistCount > 0,
+  });
+
   protected readonly deleting = signal<string | null>(null);
   protected readonly undoing = signal(false);
   protected readonly undoNote = signal<string | null>(null);
   protected readonly outcome = signal<Outcome | null>(null);
-  private readonly openSessions = signal<ReadonlySet<string>>(new Set());
   protected readonly failure = signal<{ title: string; description: string } | null>(null);
 
   private readonly publishButton = viewChild<ElementRef<HTMLButtonElement>>('publishButton');
@@ -633,7 +645,7 @@ export class CampManagement {
   };
 
   protected isOpen(row: CampSessionRow): boolean {
-    return this.openSessions().has(row.campSessionId);
+    return this.openSessions.isOpen(row);
   }
 
   protected registrantsId(row: CampSessionRow): string {
@@ -641,11 +653,7 @@ export class CampManagement {
   }
 
   protected toggleRegistrants(row: CampSessionRow): void {
-    this.openSessions.update((open) => {
-      const next = new Set(open);
-      if (!next.delete(row.campSessionId)) next.add(row.campSessionId);
-      return next;
-    });
+    this.openSessions.toggle(row);
   }
 
   protected keepsCampPublished(sessionCount: number): boolean {

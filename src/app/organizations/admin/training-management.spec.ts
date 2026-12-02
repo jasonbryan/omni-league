@@ -623,7 +623,10 @@ describe('TrainingManagement', () => {
     const LINE = "The classes show when you're connected.";
     afterEach(() => vi.restoreAllMocks());
 
-    const line = () => classesCard().querySelector<HTMLElement>('[data-slot="offline-line"]');
+    const line = () =>
+      [...classesCard().querySelectorAll<HTMLElement>('[data-slot="offline-line"]')].find(
+        (found) => !found.closest('#classes-list'),
+      ) ?? null;
     const goOffline = async () => {
       setBrowserOnline(false);
       await o.flush();
@@ -867,6 +870,145 @@ describe('TrainingManagement', () => {
       expect(TestBed.inject(Title).getTitle()).toBe(
         'Tuesday Serving Clinic | Coastal Bend Rec Club | Omni League',
       );
+    });
+  });
+
+  describe('the registrants open on load', () => {
+    const LIST_REGISTRANTS = 'trainingRegistrations:listForClass';
+    const SERIES_REGISTRANT = {
+      registrationId: 'tr_demo',
+      name: 'Demo Player',
+      kind: 'series',
+      registeredAt: Date.UTC(2026, 10, 1, 18),
+    };
+
+    const toggle = (date: string) =>
+      items()
+        .find((li) => text(li.querySelector('[data-slot="class-date"]')) === date)!
+        .querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    const expanded = () =>
+      items().map((li) => [
+        text(li.querySelector('[data-slot="class-date"]')),
+        li.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') ?? null,
+      ]);
+    const states = () => expanded().map(([, state]) => state);
+    const asked = () => o.convex.activeSubscriptions.filter((s) => s.name === LIST_REGISTRANTS);
+
+    const FIRST = trainingClass({ registeredCount: 1 });
+    const SECOND = trainingClass({
+      trainingClassId: 'tc_2',
+      date: '2027-01-12',
+      registeredCount: 1,
+    });
+    const many = (count: number, change: Record<string, unknown> = {}) =>
+      Array.from({ length: count }, (_, index) =>
+        trainingClass({
+          trainingClassId: `tc_${index + 1}`,
+          date: `2027-02-${String(index + 1).padStart(2, '0')}`,
+          registeredCount: 1,
+          ...change,
+        }),
+      );
+
+    it('shows each upcoming class’s series registrant, marked Series, with no press', async () => {
+      await open(PUBLISHED_TRAINING, [FIRST, SECOND]);
+      expect(asked().map((s) => s.args)).toEqual([
+        { trainingClassId: 'tc_1' },
+        { trainingClassId: 'tc_2' },
+      ]);
+      for (const subscription of asked()) subscription.emit([SERIES_REGISTRANT]);
+      await o.flush();
+      expect(states()).toEqual(['true', 'true']);
+      expect(
+        items().map((li) => [
+          text(li.querySelector('app-training-registrants tbody th')),
+          text(li.querySelector('app-training-registrants [data-slot="registrant-kind"]')),
+        ]),
+      ).toEqual([
+        ['Demo Player', 'Series'],
+        ['Demo Player', 'Series'],
+      ]);
+    });
+
+    it('a press closes an opened list and removes it, and a second press reopens it', async () => {
+      await open(PUBLISHED_TRAINING, [FIRST]);
+      toggle('Tue, Jan 5, 2027').click();
+      await o.flush();
+      expect(states()).toEqual(['false']);
+      expect(items()[0].querySelector('app-training-registrants')).toBeNull();
+      expect(asked()).toEqual([]);
+      toggle('Tue, Jan 5, 2027').click();
+      await o.flush();
+      expect(states()).toEqual(['true']);
+      expect(items()[0].querySelector('app-training-registrants')).not.toBeNull();
+    });
+
+    it('opens a class that is today', async () => {
+      await open(PUBLISHED_TRAINING, [
+        trainingClass({ trainingClassId: 'tc_today', date: '2026-11-15', registeredCount: 1 }),
+      ]);
+      expect(states()).toEqual(['true']);
+    });
+
+    it('leaves a class with no one registered, a cancelled class, a past class, and a class with only a waitlist count closed (regression guard)', async () => {
+      await open(PUBLISHED_TRAINING, [
+        trainingClass({ trainingClassId: 'tc_empty', date: '2027-01-05' }),
+        trainingClass({
+          trainingClassId: 'tc_cancelled',
+          date: '2027-01-12',
+          status: 'cancelled',
+          registeredCount: 2,
+        }),
+        trainingClass({ trainingClassId: 'tc_past', date: '2026-11-14', registeredCount: 2 }),
+        trainingClass({ trainingClassId: 'tc_waiting', date: '2027-01-26', waitlistCount: 3 }),
+      ]);
+      expect(states()).toEqual(['false', null, 'false', 'false']);
+      expect(asked()).toEqual([]);
+    });
+
+    it('opens the first 10 qualifying classes and leaves the 11th closed, a past class not counting toward the 10', async () => {
+      const past = trainingClass({
+        trainingClassId: 'tc_past',
+        date: '2026-11-14',
+        registeredCount: 1,
+      });
+      await open(PUBLISHED_TRAINING, [past, ...many(11)]);
+      expect(states()).toEqual(['false', ...Array<string>(10).fill('true'), 'false']);
+      expect(asked()).toHaveLength(10);
+    });
+
+    it('a count change after the first answer opens nothing and does not reopen a list that was closed', async () => {
+      await open(PUBLISHED_TRAINING, [
+        FIRST,
+        trainingClass({ trainingClassId: 'tc_2', date: '2027-01-12' }),
+      ]);
+      toggle('Tue, Jan 5, 2027').click();
+      await o.flush();
+      o.subscription(LIST_CLASSES)!.emit([
+        { ...FIRST, registeredCount: 2 },
+        { ...SECOND, registeredCount: 1 },
+      ]);
+      await o.flush();
+      expect(states()).toEqual(['false', 'false']);
+    });
+
+    it('keeps a row closed that gains its first registrant after an empty first answer (regression guard)', async () => {
+      await open(PUBLISHED_TRAINING, []);
+      o.subscription(LIST_CLASSES)!.emit([FIRST]);
+      await o.flush();
+      expect(states()).toEqual(['false']);
+    });
+
+    it('an opened list still updates live', async () => {
+      await open(PUBLISHED_TRAINING, [FIRST]);
+      asked()[0].emit([SERIES_REGISTRANT]);
+      await o.flush();
+      asked()[0].emit([
+        SERIES_REGISTRANT,
+        { ...SERIES_REGISTRANT, registrationId: 'tr_2', name: 'Lee' },
+      ]);
+      await o.flush();
+      expect(items()[0].querySelectorAll('app-training-registrants tbody tr')).toHaveLength(2);
     });
   });
 });

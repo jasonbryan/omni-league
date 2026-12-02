@@ -34,8 +34,6 @@ import { formatDay } from './format-day';
 
 export const NO_ONE_WAITING = 'No one is waiting.';
 
-const SKELETON_ROWS = [1, 2];
-
 const LINE = 'flex items-start gap-1.5 text-sm text-muted-foreground';
 const LINE_ICON = 'mt-0.5 shrink-0 text-base';
 
@@ -159,14 +157,28 @@ function refusalMessage(error: unknown): string | null {
       <app-offline-line class="py-2" text="The waitlist shows when you're connected." />
     } @else {
       <p role="status" class="sr-only">Loading the waitlist.</p>
-      <div aria-hidden="true" class="divide-y divide-border">
-        @for (row of skeletonRows; track row) {
-          <div class="py-3">
-            <div hlmSkeleton class="h-4 w-40 max-w-full rounded-md"></div>
-            <div hlmSkeleton class="mt-2 h-3.5 w-56 max-w-full rounded-md"></div>
+      @if (skeletonRows().length === 0) {
+        <div aria-hidden="true" class="py-2">
+          <div hlmSkeleton class="h-lh w-40 max-w-full rounded-md"></div>
+        </div>
+      } @else {
+        <div aria-hidden="true">
+          @if (!hasFreePlace()) {
+            <div hlmSkeleton class="mb-2 h-5 w-64 max-w-full rounded-md"></div>
+          }
+          <div class="divide-y divide-border">
+            @for (row of skeletonRows(); track row; let first = $first) {
+              <div class="py-3">
+                <div hlmSkeleton class="h-lh w-40 max-w-full rounded-md"></div>
+                <div hlmSkeleton class="mt-1 h-5 w-56 max-w-full rounded-md"></div>
+                @if (first && hasFreePlace()) {
+                  <div hlmSkeleton class="mt-3 h-9 w-28 rounded-md"></div>
+                }
+              </div>
+            }
           </div>
-        }
-      </div>
+        </div>
+      }
     }
     <p role="status" class="sr-only">{{ promoting() ? 'Giving the place.' : '' }}</p>
   `,
@@ -175,6 +187,8 @@ export class CampWaitlist {
   readonly sessionId = input.required<Id<'campSessions'>>();
   readonly sessionName = input.required<string>();
   readonly freePlaces = input.required<number>();
+  /** So the skeleton takes the room the rows will. */
+  readonly waitlistCount = input.required<number>();
   readonly retryHref = input.required<string>();
 
   private readonly injector = inject(Injector);
@@ -188,7 +202,9 @@ export class CampWaitlist {
   protected readonly line = LINE;
   protected readonly lineIcon = LINE_ICON;
   protected readonly outlineButton = OUTLINE_BUTTON;
-  protected readonly skeletonRows = SKELETON_ROWS;
+  protected readonly skeletonRows = computed(() =>
+    Array.from({ length: this.waitlistCount() }, (_, index) => index),
+  );
   protected readonly day = formatDay;
   protected readonly noOneWaiting = NO_ONE_WAITING;
   protected readonly noFreePlace = CAMP_WAITLIST_MESSAGES.noFreePlace;

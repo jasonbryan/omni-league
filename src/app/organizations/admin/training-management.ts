@@ -64,6 +64,7 @@ import { publicProgramNames } from '../public-program/public-program-names';
 import { publicProgramPath } from '../public-program/public-program-path';
 import { PublishTrainingDialog, type PublishTrainingOutcome } from './publish-training-dialog';
 import { TRAINING_PUBLISH_MESSAGES } from '../../../../convex/lib/trainingInput';
+import { openRows } from './open-rows';
 import { PlacesEditor, type PlacesRule, type PlacesSave } from './places-editor';
 import { injectSectionJump } from './section-jump';
 import { TrainingContext, type TrainingClassRow } from './training-context';
@@ -733,6 +734,18 @@ export class TrainingManagement {
     trainingPath(this.context.orgSlug(), this.context.trainingSlug()),
   );
 
+  private readonly openClasses = openRows<TrainingClassRow>({
+    rows: computed(() => {
+      const view = this.classes();
+      return view.status === 'ready' ? view.classes : null;
+    }),
+    id: (row) => row.trainingClassId,
+    opensOnLoad: (row) =>
+      row.status === 'scheduled' &&
+      row.date >= dateAtUtcMinus12(Date.now()) &&
+      row.registeredCount > 0,
+  });
+
   protected readonly published = signal(false);
   protected readonly publishOpen = computed(() => this.publishDialog()?.isOpen() ?? false);
   protected readonly working = signal<string | null>(null);
@@ -740,7 +753,6 @@ export class TrainingManagement {
   protected readonly outcome = signal<Outcome | null>(null);
   protected readonly failure = signal<{ title: string; description: string } | null>(null);
 
-  private readonly openClasses = signal<ReadonlySet<string>>(new Set());
   private readonly publishButton = viewChild<ElementRef<HTMLButtonElement>>('publishButton');
   private readonly publishDialog = viewChild(PublishTrainingDialog);
   private readonly publishedNotice = viewChild<AdminAlert>('publishedNotice');
@@ -801,7 +813,7 @@ export class TrainingManagement {
   }
 
   protected isOpen(row: TrainingClassRow): boolean {
-    return this.openClasses().has(row.trainingClassId);
+    return this.openClasses.isOpen(row);
   }
 
   protected registrantsId(row: TrainingClassRow): string {
@@ -809,11 +821,7 @@ export class TrainingManagement {
   }
 
   protected toggleRegistrants(row: TrainingClassRow): void {
-    this.openClasses.update((open) => {
-      const next = new Set(open);
-      if (!next.delete(row.trainingClassId)) next.add(row.trainingClassId);
-      return next;
-    });
+    this.openClasses.toggle(row);
   }
 
   protected dateOf(row: { date: string }): string {
