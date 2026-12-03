@@ -8,6 +8,8 @@ const TOOLING_DIRS = ['.github/', 'scripts/'];
 const CODE_FILE = /\.[cm]?[jt]s$/;
 const TYPESCRIPT_FILE = /\.[cm]?ts$/;
 const ROOT_MARKDOWN = /^[^/]+\.md$/;
+const MOCKUP_DIR = 'design/mockups/';
+const HTML_TOKEN = /[\w.-]+\.html/g;
 
 // A PR's own copy of the classifier decides its scope, so a change to one of these runs every check.
 const CI_FILES = ['.github/workflows/ci.yml', 'scripts/ci-scope.mjs', 'scripts/e2e-affected.mjs'];
@@ -98,12 +100,27 @@ export function deriveAppScripts(root) {
 }
 
 /**
+ * Every `*.html` token in a file under `e2e/`, so a mockup a spec names counts whether or not it still exists.
+ * @param {string} root
+ * @returns {Set<string>}
+ */
+export function deriveReadMockups(root) {
+  const tokens = new Set();
+  for (const file of filesBelow(join(root, 'e2e'), 'e2e')) {
+    for (const match of readFileSync(join(root, file), 'utf8').matchAll(HTML_TOKEN))
+      tokens.add(match[0]);
+  }
+  return tokens;
+}
+
+/**
  * @param {string[] | undefined} files
- * @param {{ event?: string, base?: string, appScripts?: Iterable<string> }} [context]
+ * @param {{ event?: string, base?: string, appScripts?: Iterable<string>, readMockups?: Iterable<string> }} [context]
  * @returns {{ scope: 'docs' | 'tooling' | 'app', typecheck: boolean }}
  */
-export function classify(files, { event, base, appScripts = [] } = {}) {
+export function classify(files, { event, base, appScripts = [], readMockups = [] } = {}) {
   const appOnly = new Set(appScripts);
+  const readTokens = [...readMockups];
   const everything = { scope: 'app', typecheck: true };
   if (event !== 'pull_request' || base === 'production') return everything;
   if (!Array.isArray(files) || files.length === 0) return everything;
@@ -118,9 +135,12 @@ export function classify(files, { event, base, appScripts = [] } = {}) {
     if (!inDocDir && !inToolingDir && !rootMarkdown) return everything;
     if (appOnly.has(file) || CI_FILES.includes(file) || APP_TEST_INPUTS.includes(file))
       return everything;
-    const toolingInput = TOOLING_TEST_INPUTS.some((input) =>
-      input.endsWith('/') ? file.startsWith(input) : file === input,
-    );
+    const toolingInput =
+      TOOLING_TEST_INPUTS.some((input) =>
+        input.endsWith('/') ? file.startsWith(input) : file === input,
+      ) ||
+      (file.startsWith(MOCKUP_DIR) &&
+        readTokens.some((token) => token.includes(file.slice(MOCKUP_DIR.length))));
     if (inToolingDir || toolingInput || CODE_FILE.test(file)) docsOnly = false;
     if (TYPESCRIPT_FILE.test(file)) typecheck = true;
   }
@@ -141,13 +161,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const context = { event: process.env.GITHUB_EVENT_NAME, base: process.env.GITHUB_BASE_REF };
   /** @type {Iterable<string> | undefined} */
   let appScripts;
+  /** @type {Iterable<string> | undefined} */
+  let readMockups;
   try {
-    appScripts = deriveAppScripts(join(import.meta.dirname, '..'));
+    const root = join(import.meta.dirname, '..');
+    appScripts = deriveAppScripts(root);
+    readMockups = deriveReadMockups(root);
   } catch (error) {
     process.stderr.write(`ci-scope: ${error instanceof Error ? error.message : error}\n`);
   }
-  const result = appScripts
-    ? classify(files, { ...context, appScripts })
-    : classify(undefined, context);
+  const result =
+    appScripts && readMockups
+      ? classify(files, { ...context, appScripts, readMockups })
+      : classify(undefined, context);
   process.stdout.write(formatOutputs(result));
 }
