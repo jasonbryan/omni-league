@@ -235,22 +235,19 @@ test.describe('the screenshot helper on a touch page', () => {
   });
 
   test.describe('control: a full-page capture, the fault the helper avoids', () => {
-    test('draws the hover fill', async ({ page }) => {
-      await page.setContent(HOVER_PAGE);
-      await page.mouse.move(HOVER_POINTER.x, HOVER_POINTER.y);
+    test('draws the sticky bar at the scroll position', async ({ page }) => {
+      await page.setContent(STICKY_PAGE);
+      await scrollTo(page, 0, 1200);
       const png = await page.screenshot({ fullPage: true });
-      const { pixels } = await decode(page, png, [{ x: 10, y: 30 }], {
-        x: 10,
-        colour: HOVER_FILL,
-      });
-      expect(pixels).toEqual([HOVER_FILL]);
+      const { rows } = await decode(page, png, [], { x: 10, colour: BAR_FILL });
+      expect(rows[0]).toBe(1200);
     });
 
-    test('draws the 20px height', async ({ page }) => {
-      await page.setContent(TALL_PAGE);
+    test('draws a page locked against scrolling at the document height', async ({ page }) => {
+      await page.setContent(LOCKED_PAGE);
       const png = await page.screenshot({ fullPage: true });
-      const { rows } = await decode(page, png, [], { x: 10, colour: PLAIN_FILL });
-      expect(rows).toHaveLength(20);
+      const { height } = await decode(page, png, [], { x: 0, colour: PLAIN_FILL });
+      expect(height).toBe(2000);
     });
   });
 });

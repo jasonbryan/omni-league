@@ -45,8 +45,9 @@ function measurePage(): PageExtent {
 }
 
 /**
- * A full-page capture in Chromium turns touch emulation off, so the page would draw pointer-fine
- * sizes and hover fills. The two frames let resize handlers such as CDK `reposition` move popups.
+ * A full-page capture in Chromium draws a sticky bar at the scroll position and a locked page at
+ * the document height, so a touch page is captured as one viewport resized to the document. The two
+ * frames let resize handlers such as CDK `reposition` move popups.
  */
 export async function capturePage(page: Page): Promise<Buffer> {
   const viewport = page.viewportSize();
