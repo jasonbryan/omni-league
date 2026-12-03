@@ -440,6 +440,27 @@ test.describe('the screenshot helper on a scrolled pointer-fine page', () => {
     ).toEqual([]);
   });
 
+  test('an offline page stays offline through the capture', async ({ page, context }, testInfo) => {
+    await hoverB(page);
+    await page.evaluate(() => {
+      const events: string[] = [];
+      for (const type of ['online', 'offline']) {
+        addEventListener(type, () => events.push(type));
+      }
+      Object.assign(window, { connectionEvents: events });
+    });
+    await context.setOffline(true);
+    await capture(page, testInfo, 'harness-desktop-offline');
+    await capture(page, testInfo, 'harness-desktop-offline');
+    await page.evaluate(nextFrames);
+    expect(
+      await page.evaluate(() => ({
+        onLine: navigator.onLine,
+        events: (window as unknown as { connectionEvents: string[] }).connectionEvents,
+      })),
+    ).toEqual({ onLine: false, events: ['offline'] });
+  });
+
   test('a page at the top is captured without scrolling', async ({ page }, testInfo) => {
     await page.setContent(HOVER_BUTTONS_PAGE);
     const scrolls = await countScrollEvents(page);

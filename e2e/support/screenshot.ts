@@ -1,4 +1,4 @@
-import type { ElementHandle, Page, TestInfo } from '@playwright/test';
+import type { CDPSession, ElementHandle, Page, TestInfo } from '@playwright/test';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -132,13 +132,24 @@ function restorePage({ pointerOff, x, y, awaitHover, timeout }: Restore): Promis
   return hoverBack;
 }
 
+// Chromium fires `online` in an offline page when a CDP session detaches, so a page keeps its one.
+const cdpSessions = new WeakMap<Page, CDPSession>();
+
+async function cdpSession(page: Page): Promise<CDPSession> {
+  const existing = cdpSessions.get(page);
+  if (existing) return existing;
+  const session = await page.context().newCDPSession(page);
+  cdpSessions.set(page, session);
+  return session;
+}
+
 /**
  * A full-page capture in Chromium draws a sticky element at the scroll offset, and a scroll to the
  * top would move `:hover` to what is under the pointer there. The hovered elements get `mouseleave`
  * during the capture and `mouseenter` after it.
  */
 async function captureFromTop(page: Page, extent: PageExtent): Promise<Buffer> {
-  const session = await page.context().newCDPSession(page);
+  const session = await cdpSession(page);
   const hovered: number[] = [];
   let pointerOff: ElementHandle | undefined;
   try {
@@ -169,7 +180,8 @@ async function captureFromTop(page: Page, extent: PageExtent): Promise<Buffer> {
     for (const nodeId of hovered) {
       await session.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
     }
-    await session.detach();
+    await session.send('CSS.disable');
+    await session.send('DOM.disable');
   }
 }
 
