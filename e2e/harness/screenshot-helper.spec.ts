@@ -78,11 +78,16 @@ const sidebarPage = (main: string, style: string): string =>
       '.main{position:relative;flex:1;height:2000px}' +
       style,
   );
-const HOVER_BUTTONS_PAGE = sidebarPage(
-  '<button id="a" type="button"></button><button id="b" type="button"></button>',
+const HOVER_BUTTONS =
+  '<button id="a" type="button"></button><button id="b" type="button"></button>';
+const HOVER_BUTTONS_STYLE =
   '.main button{position:absolute;left:50px;width:200px;height:40px;border:0;padding:0;' +
-    `background:rgb(${PLAIN_FILL.join(',')})}#a{top:300px}#b{top:900px}` +
-    `@media (hover: hover){.main button:hover{background:rgb(${HOVER_FILL.join(',')})}}`,
+  `background:rgb(${PLAIN_FILL.join(',')})}#a{top:300px}#b{top:900px}` +
+  `@media (hover: hover){.main button:hover{background:rgb(${HOVER_FILL.join(',')})}}`;
+const HOVER_BUTTONS_PAGE = sidebarPage(HOVER_BUTTONS, HOVER_BUTTONS_STYLE);
+const TRANSITION_BUTTONS_PAGE = sidebarPage(
+  HOVER_BUTTONS,
+  `${HOVER_BUTTONS_STYLE}.main button{transition:background-color 60s linear}`,
 );
 const GROUP_HOVER_PAGE = sidebarPage(
   '<div class="group"><div class="child"></div></div>',
@@ -326,8 +331,8 @@ test.describe('the screenshot helper on a scrolled pointer-fine page', () => {
   const hovered = (page: Page, selector: string): Promise<boolean | undefined> =>
     page.evaluate((target) => document.querySelector(target)?.matches(':hover'), selector);
 
-  async function hoverB(page: Page): Promise<void> {
-    await page.setContent(HOVER_BUTTONS_PAGE);
+  async function hoverB(page: Page, content = HOVER_BUTTONS_PAGE): Promise<void> {
+    await page.setContent(content);
     await scrollTo(page, 0, 600);
     await page.locator('#b').hover();
     await expect.poll(() => hovered(page, '#b')).toBe(true);
@@ -410,6 +415,29 @@ test.describe('the screenshot helper on a scrolled pointer-fine page', () => {
     expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0, 600]);
     expect([await hovered(page, '#b'), await hovered(page, '#a')]).toEqual([true, false]);
     expect(await page.evaluate(() => document.documentElement.outerHTML)).toBe(html);
+  });
+
+  test('a hovered button with a colour transition starts no transition during the capture', async ({
+    page,
+  }, testInfo) => {
+    await hoverB(page, TRANSITION_BUTTONS_PAGE);
+    const transitions = await page.evaluate(() => {
+      for (const animation of document.getAnimations()) animation.finish();
+      const started: string[] = [];
+      addEventListener('transitionrun', (event) => {
+        started.push((event.target as Element).id);
+      });
+      Object.assign(window, { transitionsStarted: started });
+      return started.length;
+    });
+    expect(transitions).toBe(0);
+    await capture(page, testInfo, 'harness-desktop-transition');
+    await page.evaluate(nextFrames);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { transitionsStarted: string[] }).transitionsStarted,
+      ),
+    ).toEqual([]);
   });
 
   test('a page at the top is captured without scrolling', async ({ page }, testInfo) => {

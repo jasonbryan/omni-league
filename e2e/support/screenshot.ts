@@ -99,6 +99,39 @@ async function scrollPage(page: Page, x: number, y: number): Promise<void> {
   );
 }
 
+/** Long enough for Chromium's hover update after a scroll, which waits for a frame or a timer. */
+const HOVER_RETURN_TIMEOUT_MS = 1000;
+
+interface Restore {
+  pointerOff: Node | undefined;
+  x: number;
+  y: number;
+  awaitHover: boolean;
+  timeout: number;
+}
+
+/**
+ * The style goes and the page scrolls back in one task, so the next hover update hit-tests at the
+ * restored offset. The caller keeps `:hover` forced until that update's `mouseover`, or a hovered
+ * element would replay its colour transition while the test reads it.
+ */
+function restorePage({ pointerOff, x, y, awaitHover, timeout }: Restore): Promise<void> {
+  const hoverBack = awaitHover
+    ? new Promise<void>((resolve) => {
+        const done = (): void => {
+          removeEventListener('mouseover', done, true);
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(done, timeout);
+        addEventListener('mouseover', done, true);
+      })
+    : Promise.resolve();
+  pointerOff?.parentNode?.removeChild(pointerOff);
+  window.scrollTo({ left: x, top: y, behavior: 'instant' });
+  return hoverBack;
+}
+
 /**
  * A full-page capture in Chromium draws a sticky element at the scroll offset, and a scroll to the
  * top would move `:hover` to what is under the pointer there. The hovered elements get `mouseleave`
@@ -125,14 +158,17 @@ async function captureFromTop(page: Page, extent: PageExtent): Promise<Buffer> {
     await page.evaluate(nextFrames);
     return await page.screenshot({ fullPage: true, animations: 'disabled' });
   } finally {
+    await page.evaluate(restorePage, {
+      pointerOff,
+      x: extent.scrollX,
+      y: extent.scrollY,
+      awaitHover: hovered.length > 0,
+      timeout: HOVER_RETURN_TIMEOUT_MS,
+    });
+    await page.evaluate(nextFrames);
     for (const nodeId of hovered) {
       await session.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
     }
-    await pointerOff?.evaluate((style) => {
-      style.parentNode?.removeChild(style);
-    });
-    await scrollPage(page, extent.scrollX, extent.scrollY);
-    await page.evaluate(nextFrames);
     await session.detach();
   }
 }
