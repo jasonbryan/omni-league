@@ -52,8 +52,7 @@ export interface HeldQueries {
   socketsOpened: () => number;
 }
 
-// The Convex client accepts a Transition only if it starts at the client's current version
-// (convex/dist/esm/browser/sync/remote_query_set.js), so each one passed on starts where the last ended.
+// Convex accepts a Transition only at the client's current version (remote_query_set.js).
 function inFirstAnswerOrder(order: AnswerOrder) {
   const orderedPaths = order.flat();
   const udfPaths = new Map<number, string>();
@@ -96,8 +95,7 @@ function inFirstAnswerOrder(order: AnswerOrder) {
   };
 }
 
-// Without splitHeldAnswers, frames after a held answer are kept too, because Convex applies
-// transitions in order.
+// Without splitHeldAnswers, later frames are kept too: Convex applies transitions in order.
 export async function holdQueries(
   page: Page,
   udfPaths: readonly string[],
