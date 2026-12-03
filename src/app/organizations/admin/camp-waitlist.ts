@@ -11,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCalendarDays, lucideCircleArrowUp, lucideMail } from '@ng-icons/lucide';
+import { lucideCircleArrowUp } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { CAMP_WAITLIST_MESSAGES, type CampWaitlistCode } from '../../../../convex/lib/campWaitlist';
@@ -26,6 +26,7 @@ import { OfflineLine } from '../../offline/offline-line';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
+import { HlmTableImports } from '../../ui/table';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
@@ -33,9 +34,6 @@ import { OUTLINE_BUTTON } from './button-classes';
 import { formatDay } from './format-day';
 
 export const NO_ONE_WAITING = 'No one is waiting.';
-
-const LINE = 'flex items-start gap-1.5 text-sm text-muted-foreground';
-const LINE_ICON = 'mt-0.5 shrink-0 text-base';
 
 type Result =
   | { kind: 'promoted'; text: AlertText }
@@ -60,8 +58,16 @@ function refusalMessage(error: unknown): string | null {
 /** Promote acts at once, with no confirmation: it only gives the person the place they waited for, and the result says what happened. */
 @Component({
   selector: 'app-camp-waitlist',
-  imports: [AdminAlert, AdminOfflineAlert, HlmSkeleton, HlmSpinner, NgIcon, OfflineLine],
-  providers: [provideIcons({ lucideCalendarDays, lucideCircleArrowUp, lucideMail })],
+  imports: [
+    AdminAlert,
+    AdminOfflineAlert,
+    HlmSkeleton,
+    HlmSpinner,
+    HlmTableImports,
+    NgIcon,
+    OfflineLine,
+  ],
+  providers: [provideIcons({ lucideCircleArrowUp })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -98,58 +104,78 @@ function refusalMessage(error: unknown): string | null {
             {{ noFreePlace }}
           </p>
         }
-        <ol role="list" class="divide-y divide-border">
-          @for (row of rows; track row.campWaitlistEntryId; let first = $first) {
-            <li class="flex items-start gap-3 py-3">
-              <span
-                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-semibold tabular-nums"
-                ><span class="sr-only">Position </span>{{ $index + 1 }}</span
-              >
-              <div class="min-w-0 flex-1">
-                <p class="font-medium wrap-anywhere">{{ row.name }}</p>
-                <div class="mt-1 flex flex-col gap-1">
-                  @if (row.guardian; as guardian) {
-                    <p data-slot="waitlist-guardian" [class]="line">
-                      <ng-icon name="lucideMail" [class]="lineIcon" aria-hidden="true" /><span
-                        class="wrap-anywhere"
+        <div hlmTableContainer [attr.aria-label]="'Waitlist of ' + sessionName()">
+          <table hlmTable>
+            <caption hlmCaption class="sr-only">
+              Waitlist of
+              {{
+                sessionName()
+              }}
+            </caption>
+            <thead hlmTHead>
+              <tr hlmTr>
+                <th hlmTh scope="col" class="text-start whitespace-nowrap">Position</th>
+                <th hlmTh scope="col" class="text-start">Name</th>
+                <th hlmTh scope="col" class="text-end whitespace-nowrap">Joined</th>
+                @if (hasFreePlace()) {
+                  <th hlmTh scope="col" class="sticky end-0 bg-card text-end">
+                    <span class="sr-only">Promote</span>
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody hlmTBody>
+              @for (
+                row of rows;
+                track row.campWaitlistEntryId;
+                let first = $first;
+                let index = $index
+              ) {
+                <tr hlmTr>
+                  <td hlmTd class="tabular-nums">{{ index + 1 }}</td>
+                  <th hlmTh scope="row" class="text-start whitespace-nowrap">
+                    {{ row.name }}
+                    @if (row.guardian; as guardian) {
+                      <span
+                        data-slot="waitlist-guardian"
+                        class="block text-xs font-normal text-muted-foreground"
                         >Guardian: {{ guardianLine(guardian) }}</span
                       >
-                    </p>
-                  }
-                  <p [class]="line">
-                    <ng-icon name="lucideCalendarDays" [class]="lineIcon" aria-hidden="true" /><span
-                      >Joined {{ day(row.requestedAt) }}</span
-                    >
-                  </p>
-                </div>
-                @if (first && hasFreePlace()) {
-                  <div class="mt-3">
-                    <button
-                      type="button"
-                      data-slot="button"
-                      [class]="outlineButton"
-                      [class.opacity-50]="!online() && promoting() === null"
-                      [attr.aria-disabled]="promoting() !== null || !online() ? 'true' : null"
-                      (click)="promote(row)"
-                    >
-                      @if (promoting() === row.campWaitlistEntryId) {
-                        <hlm-spinner data-icon="inline-start" />Promoting…<span class="sr-only">
-                          {{ row.name }}</span
+                    }
+                  </th>
+                  <td hlmTd class="text-end whitespace-nowrap">{{ day(row.requestedAt) }}</td>
+                  @if (hasFreePlace()) {
+                    <td hlmTd class="sticky end-0 bg-card text-end">
+                      @if (first) {
+                        <button
+                          type="button"
+                          data-slot="button"
+                          [class]="promoteButtonClasses"
+                          [class.opacity-50]="!online() && promoting() === null"
+                          [attr.aria-disabled]="promoting() !== null || !online() ? 'true' : null"
+                          (click)="promote(row)"
                         >
-                      } @else {
-                        <ng-icon
-                          name="lucideCircleArrowUp"
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />Promote<span class="sr-only"> {{ row.name }}</span>
+                          @if (promoting() === row.campWaitlistEntryId) {
+                            <hlm-spinner data-icon="inline-start" /><span class="max-sm:sr-only"
+                              >Promoting…</span
+                            ><span class="sr-only"> {{ row.name }}</span>
+                          } @else {
+                            <ng-icon
+                              name="lucideCircleArrowUp"
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            /><span class="max-sm:sr-only">Promote</span
+                            ><span class="sr-only"> {{ row.name }}</span>
+                          }
+                        </button>
                       }
-                    </button>
-                  </div>
-                }
-              </div>
-            </li>
-          }
-        </ol>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       } @else {
         <p data-slot="waitlist-empty" class="py-2 text-muted-foreground">{{ noOneWaiting }}</p>
       }
@@ -162,21 +188,51 @@ function refusalMessage(error: unknown): string | null {
           <div hlmSkeleton class="h-lh w-40 max-w-full rounded-md"></div>
         </div>
       } @else {
+        @if (!hasFreePlace()) {
+          <p aria-hidden="true" class="mb-2 text-sm text-muted-foreground">{{ noFreePlace }}</p>
+        }
         <div aria-hidden="true">
-          @if (!hasFreePlace()) {
-            <div hlmSkeleton class="mb-2 h-5 w-64 max-w-full rounded-md"></div>
-          }
-          <div class="divide-y divide-border">
-            @for (row of skeletonRows(); track row; let first = $first) {
-              <div class="py-3">
-                <div hlmSkeleton class="h-lh w-40 max-w-full rounded-md"></div>
-                <div hlmSkeleton class="mt-1 h-5 w-56 max-w-full rounded-md"></div>
-                @if (first && hasFreePlace()) {
-                  <div hlmSkeleton class="mt-3 h-9 w-28 rounded-md pointer-coarse:h-11"></div>
+          <table hlmTable>
+            <caption hlmCaption class="sr-only">
+              Waitlist of
+              {{
+                sessionName()
+              }}
+            </caption>
+            <thead hlmTHead>
+              <tr hlmTr>
+                <th hlmTh scope="col" class="text-start whitespace-nowrap">Position</th>
+                <th hlmTh scope="col" class="text-start">Name</th>
+                <th hlmTh scope="col" class="text-end whitespace-nowrap">Joined</th>
+                @if (hasFreePlace()) {
+                  <th hlmTh scope="col" class="text-end"></th>
                 }
-              </div>
-            }
-          </div>
+              </tr>
+            </thead>
+            <tbody hlmTBody>
+              @for (row of skeletonRows(); track row; let first = $first) {
+                <tr hlmTr>
+                  <td hlmTd><div hlmSkeleton class="h-4 w-4 rounded-md"></div></td>
+                  <th hlmTh scope="row">
+                    <div hlmSkeleton class="h-4 w-full max-w-40 rounded-md"></div>
+                  </th>
+                  <td hlmTd class="text-end">
+                    <div hlmSkeleton class="ms-auto h-4 w-20 rounded-md"></div>
+                  </td>
+                  @if (hasFreePlace()) {
+                    <td hlmTd class="text-end">
+                      @if (first) {
+                        <div
+                          hlmSkeleton
+                          class="ms-auto h-9 w-11 rounded-lg pointer-coarse:h-11 sm:w-24"
+                        ></div>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
         </div>
       }
     }
@@ -199,9 +255,8 @@ export class CampWaitlist {
   private readonly promoteEntry = injectMutation(api.campWaitlist.promote);
 
   protected readonly online = injectOnline();
-  protected readonly line = LINE;
-  protected readonly lineIcon = LINE_ICON;
-  protected readonly outlineButton = OUTLINE_BUTTON;
+  // Icon only below `sm`, so the pinned button leaves the name in view on a phone.
+  protected readonly promoteButtonClasses = `${OUTLINE_BUTTON} max-sm:w-11 max-sm:justify-center max-sm:gap-0 max-sm:px-0 max-sm:has-data-[icon=inline-start]:ps-0`;
   protected readonly skeletonRows = computed(() =>
     Array.from({ length: this.waitlistCount() }, (_, index) => index),
   );

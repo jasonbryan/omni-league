@@ -811,7 +811,7 @@ describe('CampManagement', () => {
       expect(registrantRows(items()[2])).toEqual([
         'Lee Guardian: Demo Guardian, guardian@example.test',
       ]);
-      expect(text(items()[2].querySelector('app-camp-waitlist ol > li p'))).toBe('Pat Player');
+      expect(text(items()[2].querySelector('app-camp-waitlist tbody th'))).toBe('Pat Player');
       expect(items()[1].querySelector('app-camp-registrants, app-camp-waitlist')).toBeNull();
     });
 
