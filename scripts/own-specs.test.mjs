@@ -521,6 +521,34 @@ describe('ownSpecs: the tiers on the real repo', () => {
     );
   });
 
+  it('lists the specs that hold or read the admin sidebar counts for admin-counts.ts alone', () => {
+    const lines = assertReplay(
+      [`${ADMIN}/admin-counts.ts`],
+      [
+        'tournament-page',
+        'tournament-pools',
+        'camp-page',
+        'training-page',
+        'organization-admin',
+        'organization-staff',
+        'organization-admin-offline',
+      ],
+      20,
+    );
+    assert.ok(
+      lines.includes(`e2e:own: ${ADMIN}/admin-counts.ts: own rule, 9 specs`),
+      lines.join('\n'),
+    );
+  });
+
+  it('keeps the admin rule for admin-sidebar.ts alone', () => {
+    const { lines } = replay([`${ADMIN}/admin-sidebar.ts`]);
+    assert.ok(
+      lines.includes(`e2e:own: ${ADMIN}/admin-sidebar.ts: own rule, 18 specs`),
+      lines.join('\n'),
+    );
+  });
+
   it('keeps the public page specs for the seven public page files', () => {
     assertReplay(
       PR_PUBLIC_PAGE_FILES,
