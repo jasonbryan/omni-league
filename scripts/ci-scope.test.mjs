@@ -18,6 +18,7 @@ import {
   TOOLING_TEST_INPUTS,
   classify,
   deriveAppScripts,
+  deriveReadMockups,
   formatOutputs,
 } from './ci-scope.mjs';
 
@@ -601,6 +602,126 @@ describe('command line: derived scripts', () => {
     });
     assert.equal(result.status, 0);
     assert.equal(result.stdout, app);
+    assert.match(result.stderr, /ci-scope:/);
+  });
+});
+
+describe('a mockup an e2e file names is tooling', () => {
+  const readMockup = 'design/mockups/66-69-organization-leagues.html';
+  const unreadMockup = 'design/mockups/60-organization-page.html';
+  const readMockups = deriveReadMockups(repoRoot);
+
+  function e2eTexts() {
+    return readdirSync(join(repoRoot, 'e2e'), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8'));
+  }
+
+  it('is tooling without a typecheck for a mockup a spec names', () => {
+    assert.deepEqual(classify([readMockup], { ...pr, readMockups }), {
+      scope: 'tooling',
+      typecheck: false,
+    });
+    assert.equal(
+      formatOutputs(classify([readMockup], { ...pr, readMockups })).includes('app=false'),
+      true,
+    );
+    assert.equal(
+      formatOutputs(classify([readMockup], { ...pr, readMockups })).includes('checks=true'),
+      true,
+    );
+  });
+
+  it('is tooling for a deleted or renamed mockup, whose old path is in the diff', () => {
+    const renamed = 'design/mockups/66-69-organization-leagues-renamed.html';
+    assert.equal(classify([readMockup, renamed], { ...pr, readMockups }).scope, 'tooling');
+  });
+
+  it('stays docs for a mockup no e2e file names', () => {
+    assert.equal(classify([unreadMockup], { ...pr, readMockups }).scope, 'docs');
+  });
+
+  it('is tooling for a mockup named after other word characters', () => {
+    const root = fakeRepo({ 'e2e/a.spec.ts': "goto('prefix-66-69-organization-leagues.html')" });
+    assert.equal(
+      classify([readMockup], { ...pr, readMockups: deriveReadMockups(root) }).scope,
+      'tooling',
+    );
+  });
+
+  it('is tooling for every mockup in design/mockups/ that an e2e file names', () => {
+    const texts = e2eTexts();
+    const mockups = readdirSync(join(repoRoot, 'design', 'mockups'));
+    const read = mockups.filter((name) => texts.some((text) => text.includes(name)));
+    for (const known of [
+      '125-126-seasons.html',
+      '300-public-site-dashboard.html',
+      '300-public-site-league-form.html',
+      '66-69-organization-leagues.html',
+    ])
+      assert.ok(read.includes(known), known);
+    for (const name of read) {
+      assert.equal(
+        classify([`design/mockups/${name}`], { ...pr, readMockups }).scope,
+        'tooling',
+        name,
+      );
+    }
+  });
+
+  it('still lets an app file in the same PR decide the scope', () => {
+    assert.equal(classify([readMockup, 'src/app/app.ts'], { ...pr, readMockups }).scope, 'app');
+  });
+
+  describe('deriveReadMockups', () => {
+    it('returns the html names in the text of any file under e2e/, in code, strings, and comments', () => {
+      const root = fakeRepo({
+        'e2e/a.spec.ts': "readFileSync('design/mockups/one.html')",
+        'e2e/support/b.ts': '// see design/mockups/two.html\nconst x = 1;',
+        'e2e/c.json': '{"page": "three.html"}',
+      });
+      const tokens = deriveReadMockups(root);
+      for (const name of ['one.html', 'two.html', 'three.html']) assert.ok(tokens.has(name), name);
+      assert.equal(tokens.has('four.html'), false);
+    });
+
+    it('throws when e2e/ cannot be read', () => {
+      assert.throws(() => deriveReadMockups(fakeRepo({})));
+    });
+  });
+});
+
+describe('command line: read mockups', () => {
+  const env = {
+    PATH: process.env.PATH ?? '',
+    GITHUB_EVENT_NAME: 'pull_request',
+    GITHUB_BASE_REF: 'main',
+  };
+  const run = (stdin) =>
+    spawnSync(process.execPath, [script], { input: stdin, encoding: 'utf8', env }).stdout;
+
+  it('prints tooling for a mockup an e2e file names and docs for one none names', () => {
+    assert.equal(
+      run('design/mockups/66-69-organization-leagues.html\n'),
+      'scope=tooling\napp=false\nchecks=true\ntypecheck=false\n',
+    );
+    assert.equal(
+      run('design/mockups/60-organization-page.html\n'),
+      'scope=docs\napp=false\nchecks=false\ntypecheck=false\n',
+    );
+  });
+
+  it('prints app and a ci-scope line when the repository has no e2e/', () => {
+    const root = fakeRepo({ 'package.json': '{"scripts":{"a":"node scripts/x.mjs"}}' });
+    mkdirSync(join(root, 'scripts'));
+    copyFileSync(script, join(root, 'scripts', 'ci-scope.mjs'));
+    const result = spawnSync(process.execPath, [join(root, 'scripts', 'ci-scope.mjs')], {
+      input: 'design/mockups/a.html\n',
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout, 'scope=app\napp=true\nchecks=true\ntypecheck=true\n');
     assert.match(result.stderr, /ci-scope:/);
   });
 });
