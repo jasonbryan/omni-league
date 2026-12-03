@@ -39,8 +39,9 @@ const NUMBER_CELL = 'text-center tabular-nums whitespace-nowrap';
                       <th hlmTh scope="col" class="text-start">Team</th>
                       @for (column of pool.columns; track column.short) {
                         <th hlmTh scope="col" class="${NUMBER_CELL}">
-                          <span aria-hidden="true">{{ column.short }}</span
-                          ><span class="sr-only">{{ column.label }}</span>
+                          <span aria-hidden="true">{{ column.short }}</span><span class="sr-only">{{
+                            column.label
+                          }}</span>
                         </th>
                       }
                     </tr>
