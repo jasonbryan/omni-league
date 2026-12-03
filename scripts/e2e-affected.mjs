@@ -890,6 +890,22 @@ export const AREAS = [
     ],
   },
   {
+    // organization-tournaments, organization-camps and organization-training leave the admin set: their own form subscribes locations:listForAdmin, so the counts cannot change their result.
+    name: 'admin sidebar counts',
+    test: named('src/app/organizations/admin/', ['admin-counts']),
+    specs: [
+      'tournament-page',
+      'tournament-pools',
+      'camp-page',
+      'training-page',
+      'organization-admin',
+      'organization-admin-offline',
+      'organization-leagues',
+      'organization-staff',
+      'league-management',
+    ],
+  },
+  {
     // camp-page.spec.ts drives the admin camp page, which the admin area's specs leave out.
     name: 'admin camp page',
     test: matching(/^src\/app\/organizations\/admin\/(?:camp-[\w-]+|publish-camp-dialog)\.ts$/),
