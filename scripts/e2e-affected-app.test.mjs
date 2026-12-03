@@ -535,6 +535,15 @@ describe('the admin tournament page specs', () => {
   });
 });
 
+describe('the admin sidebar counts specs', () => {
+  it('runs the specs that hold the four count queries for admin-counts.ts', () => {
+    const specs = specsFor(['src/app/organizations/admin/admin-counts.ts']);
+    for (const spec of ['tournament-page', 'tournament-pools', 'camp-page', 'training-page']) {
+      assert.ok(specs.includes(specFile(spec)), spec);
+    }
+  });
+});
+
 describe('the training page specs', () => {
   const TRAINING_ADMIN_FILES = [
     'training-context',
