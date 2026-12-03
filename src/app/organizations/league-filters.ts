@@ -108,8 +108,7 @@ const PILL =
                   @if (activeCount()) {
                     <span
                       class="flex size-5 items-center justify-center rounded-full bg-foreground text-xs tabular-nums text-background"
-                      >{{ activeCount() }}</span
-                    ><span class="sr-only"> active</span>
+                      >{{ activeCount() }}</span><span class="sr-only"> active</span>
                   }
                 </button>
                 <div class="hidden flex-wrap gap-2 md:flex">
@@ -149,8 +148,7 @@ const PILL =
                   @if (activeCount()) {
                     <span
                       class="flex size-6 items-center justify-center rounded-full bg-foreground text-xs tabular-nums text-background"
-                      >{{ activeCount() }}</span
-                    ><span class="sr-only"> active</span>
+                      >{{ activeCount() }}</span><span class="sr-only"> active</span>
                   }
                 </summary>
                 <div class="mt-4 space-y-4">
@@ -200,8 +198,8 @@ const PILL =
               class="min-h-5 text-sm text-muted-foreground focus:outline-none"
             >
               @if (count(); as count) {
-                <span class="font-medium text-foreground">{{ count.shown }}</span
-                >{{ count.of }} {{ count.noun }}
+                <span class="font-medium text-foreground">{{ count.shown }}</span>{{ count.of }}
+                {{ count.noun }}
               }
             </p>
             @if (pills().length) {

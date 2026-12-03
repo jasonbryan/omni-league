@@ -14,8 +14,8 @@ import { formatSavedTime } from './saved-time';
     <p data-saved-copy-note class="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground">
       <ng-icon name="lucideHistory" class="mt-0.5 shrink-0 text-base" aria-hidden="true" /><span
         ><span class="font-medium text-foreground">Saved copy</span> from
-        <time [attr.datetime]="time().datetime">{{ time().text }}</time
-        >. It may have changed since.</span
+        <time [attr.datetime]="time().datetime">{{ time().text }}</time>. It may have changed
+        since.</span
       >
     </p>
   `,

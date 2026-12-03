@@ -76,8 +76,10 @@ const ACCOUNT_PATH = '/app/account';
         class="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-muted"
       >
         @if (state() === 'ready') {
-          <span aria-hidden="true" [class]="avatar + ' size-9 text-sm'">{{ initials() }}</span
-          ><span class="sr-only">Account settings: {{ name() }}</span>
+          <span aria-hidden="true" [class]="avatar + ' size-9 text-sm'">{{ initials() }}</span><span
+            class="sr-only"
+            >Account settings: {{ name() }}</span
+          >
         } @else {
           <span aria-hidden="true" [class]="avatar + ' size-9'"
             ><ng-icon name="lucideUserRound" class="text-lg" aria-hidden="true" /></span

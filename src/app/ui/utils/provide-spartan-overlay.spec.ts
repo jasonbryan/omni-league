@@ -46,7 +46,7 @@ describe('provideSpartanOverlay, in a browser with the popover API', () => {
 
     (fixture.nativeElement as HTMLElement)
       .querySelector('button')
-      ?.dispatchEvent(new FocusEvent('focus'));
+      ?.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     await expect.poll(() => overlayPanes()).toEqual([{ inContainer: true, inPopover: false }]);
     fixture.destroy();
   });
