@@ -7,7 +7,7 @@ import { failFirstAnswer } from './support/fail-first-answer';
 import { failMutation } from './support/fail-mutation';
 import { expect, test } from './support/fixtures';
 import { holdMutations } from './support/hold-mutations';
-import { holdQueries } from './support/hold-queries';
+import { type AnswerOrder, holdQueries } from './support/hold-queries';
 import { screenshot } from './support/screenshot';
 import { otherUser, signUp } from './support/session';
 import { dateFromToday, seedTenant, type TenantSeed } from './support/tenant';
@@ -1129,6 +1129,7 @@ test.describe('Tournaments: editing the details', () => {
 test.describe('Tournaments: the teams on the management page', () => {
   const SLUG = 'gulf-coast-beach-open';
   const TEAMS_QUERY = 'teams:listForTournamentOrganizer';
+  const WAITLIST_QUERY = 'waitlist:listForTournament';
   const A_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
   const section = (page: Page) => page.locator('section[aria-labelledby="teams-heading"]');
@@ -1368,7 +1369,7 @@ test.describe('Tournaments: the teams on the management page', () => {
   });
 
   test('the full page answers while the teams are held', async ({ page }) => {
-    const held = await holdQueries(page, [TEAMS_QUERY]);
+    const held = await holdQueries(page, [TEAMS_QUERY], { splitHeldAnswers: true });
     const { managePath } = await managed(page, {
       teams: [{ name: 'Net Results', players: 1 }],
     });
@@ -1384,9 +1385,62 @@ test.describe('Tournaments: the teams on the management page', () => {
     await expect(teamRows(page)).toHaveCount(1);
   });
 
+  const ANSWER_ORDERS: [string, AnswerOrder][] = [
+    ['the waitlist answers before the teams', [[WAITLIST_QUERY], [TEAMS_QUERY]]],
+    ['the teams answer before the waitlist', [[TEAMS_QUERY], [WAITLIST_QUERY]]],
+    ['the teams and the waitlist answer together', [[TEAMS_QUERY, WAITLIST_QUERY]]],
+  ];
+
+  for (const [order, firstAnswerOrder] of ANSWER_ORDERS) {
+    test.describe(`when ${order}`, () => {
+      test('the page shows while the teams are held, then the rows on the same connection', async ({
+        page,
+      }) => {
+        const held = await holdQueries(page, [TEAMS_QUERY], {
+          splitHeldAnswers: true,
+          firstAnswerOrder,
+        });
+        const { managePath } = await managed(page, {
+          teams: [{ name: 'Net Results', players: 1 }],
+        });
+        await page.goto(managePath);
+        await expect.poll(() => held.isHolding()).toBe(true);
+        await expect(section(page).getByRole('status')).toHaveText('Loading the teams.');
+        await expect(page.locator('#waitlist')).toBeVisible();
+        const sockets = held.socketsOpened();
+        held.release();
+        await expect(teamRows(page).locator('h3')).toHaveText(['Net Results']);
+        expect(held.socketsOpened()).toBe(sockets);
+      });
+
+      test('offline while the teams are held, the section says the teams show when connected', async ({
+        page,
+        context,
+      }) => {
+        const { managePath } = await managed(page, {
+          teams: [{ name: 'Net Results', players: 1 }],
+        });
+        const held = await holdQueries(page, [TEAMS_QUERY], {
+          splitHeldAnswers: true,
+          firstAnswerOrder,
+        });
+        await page.goto(managePath);
+        await expect.poll(() => held.isHolding()).toBe(true);
+        await context.setOffline(true);
+        await expect(section(page).locator('[data-slot="offline-line"]')).toHaveText(
+          "The teams show when you're connected.",
+        );
+        await context.setOffline(false);
+      });
+    });
+  }
+
   test.describe('the section keeps its height when the answer arrives', () => {
     async function measured(page: Page, managePath: string) {
-      const held = await holdQueries(page, [TEAMS_QUERY], { watchFromStart: false });
+      const held = await holdQueries(page, [TEAMS_QUERY], {
+        watchFromStart: false,
+        splitHeldAnswers: true,
+      });
       await page.goto(managePath);
       await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible();
       held.watchNewSubscriptions();
@@ -1458,7 +1512,7 @@ test.describe('Tournaments: the teams on the management page', () => {
     context,
   }, testInfo) => {
     const { managePath } = await managed(page, { teams: [{ name: 'Net Results', players: 1 }] });
-    const held = await holdQueries(page, [TEAMS_QUERY]);
+    const held = await holdQueries(page, [TEAMS_QUERY], { splitHeldAnswers: true });
     await page.goto(managePath);
     await expect.poll(() => held.isHolding()).toBe(true);
     await context.setOffline(true);
