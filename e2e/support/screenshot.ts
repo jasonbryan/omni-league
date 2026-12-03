@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from '@playwright/test';
+import type { CDPSession, ElementHandle, Page, TestInfo } from '@playwright/test';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -16,7 +16,7 @@ export function screenshotFile(
   return join(rootDir, 'screenshots', `${name}-${width}${browser}.png`);
 }
 
-const nextFrames = (): Promise<void> =>
+export const nextFrames = (): Promise<void> =>
   new Promise((resolve) => {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -30,6 +30,8 @@ interface PageExtent {
   scrollX: number;
   scrollY: number;
   scrollHeight: number;
+  locked: boolean;
+  overlayPane: boolean;
 }
 
 function measurePage(): PageExtent {
@@ -41,6 +43,8 @@ function measurePage(): PageExtent {
     scrollX: window.scrollX,
     scrollY: window.scrollY,
     scrollHeight: locked ? 0 : document.documentElement.scrollHeight,
+    locked,
+    overlayPane: document.querySelector('.cdk-overlay-pane') !== null,
   };
 }
 
@@ -53,6 +57,9 @@ export async function capturePage(page: Page): Promise<Buffer> {
   const viewport = page.viewportSize();
   const chromium = page.context().browser()?.browserType().name() === 'chromium';
   const extent = viewport && chromium ? await page.evaluate(measurePage) : undefined;
+  if (extent && !extent.coarsePointer && capturableFromTop(extent)) {
+    return captureFromTop(page, extent);
+  }
   if (!viewport || !extent?.coarsePointer) {
     return page.screenshot({ fullPage: true, animations: 'disabled' });
   }
@@ -71,6 +78,110 @@ export async function capturePage(page: Page): Promise<Buffer> {
       { x: extent.scrollX, y: extent.scrollY },
     );
     await page.evaluate(nextFrames);
+  }
+}
+
+/**
+ * At scroll 0 the CDK flips a connected pane whose trigger lies below the viewport, so a page with
+ * an overlay keeps the capture at its scroll position.
+ */
+function capturableFromTop(extent: PageExtent): boolean {
+  const scrolled = extent.scrollX > 0 || extent.scrollY > 0;
+  return scrolled && !extent.locked && !extent.overlayPane;
+}
+
+async function scrollPage(page: Page, x: number, y: number): Promise<void> {
+  await page.evaluate(
+    ([left, top]) => {
+      window.scrollTo({ left, top, behavior: 'instant' });
+    },
+    [x, y] as const,
+  );
+}
+
+/** Long enough for Chromium's hover update after a scroll, which waits for a frame or a timer. */
+const HOVER_RETURN_TIMEOUT_MS = 1000;
+
+interface Restore {
+  pointerOff: Node | undefined;
+  x: number;
+  y: number;
+  awaitHover: boolean;
+  timeout: number;
+}
+
+/**
+ * The style goes and the page scrolls back in one task, so the next hover update hit-tests at the
+ * restored offset. The caller keeps `:hover` forced until that update's `mouseover`, or a hovered
+ * element would replay its colour transition while the test reads it.
+ */
+function restorePage({ pointerOff, x, y, awaitHover, timeout }: Restore): Promise<void> {
+  const hoverBack = awaitHover
+    ? new Promise<void>((resolve) => {
+        const done = (): void => {
+          removeEventListener('mouseover', done, true);
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(done, timeout);
+        addEventListener('mouseover', done, true);
+      })
+    : Promise.resolve();
+  pointerOff?.parentNode?.removeChild(pointerOff);
+  window.scrollTo({ left: x, top: y, behavior: 'instant' });
+  return hoverBack;
+}
+
+// Chromium fires `online` in an offline page when a CDP session detaches, so a page keeps its one.
+const cdpSessions = new WeakMap<Page, CDPSession>();
+
+async function cdpSession(page: Page): Promise<CDPSession> {
+  const existing = cdpSessions.get(page);
+  if (existing) return existing;
+  const session = await page.context().newCDPSession(page);
+  cdpSessions.set(page, session);
+  return session;
+}
+
+/**
+ * A full-page capture in Chromium draws a sticky element at the scroll offset, and a scroll to the
+ * top would move `:hover` to what is under the pointer there. The hovered elements get `mouseleave`
+ * during the capture and `mouseenter` after it.
+ */
+async function captureFromTop(page: Page, extent: PageExtent): Promise<Buffer> {
+  const session = await cdpSession(page);
+  const hovered: number[] = [];
+  let pointerOff: ElementHandle | undefined;
+  try {
+    await session.send('DOM.enable');
+    await session.send('CSS.enable');
+    const { root } = await session.send('DOM.getDocument', { depth: 0 });
+    const { nodeIds } = await session.send('DOM.querySelectorAll', {
+      nodeId: root.nodeId,
+      selector: ':hover',
+    });
+    pointerOff = await page.addStyleTag({ content: '* { pointer-events: none !important; }' });
+    for (const nodeId of nodeIds) {
+      await session.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+      hovered.push(nodeId);
+    }
+    await scrollPage(page, 0, 0);
+    await page.evaluate(nextFrames);
+    return await page.screenshot({ fullPage: true, animations: 'disabled' });
+  } finally {
+    await page.evaluate(restorePage, {
+      pointerOff,
+      x: extent.scrollX,
+      y: extent.scrollY,
+      awaitHover: hovered.length > 0,
+      timeout: HOVER_RETURN_TIMEOUT_MS,
+    });
+    await page.evaluate(nextFrames);
+    for (const nodeId of hovered) {
+      await session.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+    }
+    await session.send('CSS.disable');
+    await session.send('DOM.disable');
   }
 }
 

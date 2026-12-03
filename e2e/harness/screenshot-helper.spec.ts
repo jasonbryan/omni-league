@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
-import { screenshot, screenshotFile } from '../support/screenshot';
+import { nextFrames, screenshot, screenshotFile } from '../support/screenshot';
 
 type Rgb = readonly [number, number, number];
 
@@ -67,55 +67,104 @@ const POPUP_PAGE = fixture(
     `.popup{position:fixed;left:0;width:200px;height:60px;background:rgb(${POPUP_FILL.join(',')})}`,
 );
 
+const FOOT_FILL: Rgb = [0, 120, 120];
+const sidebarPage = (main: string, style: string): string =>
+  fixture(
+    `<div class="sidebar"><div class="foot"></div></div><div class="main">${main}</div>`,
+    'body{display:flex;align-items:flex-start}' +
+      '.sidebar{position:sticky;top:0;width:200px;height:100dvh;display:flex;flex-direction:column;' +
+      `justify-content:flex-end;background:rgb(${BAR_FILL.join(',')})}` +
+      `.foot{height:40px;background:rgb(${FOOT_FILL.join(',')})}` +
+      '.main{position:relative;flex:1;height:2000px}' +
+      style,
+  );
+const HOVER_BUTTONS =
+  '<button id="a" type="button"></button><button id="b" type="button"></button>';
+const HOVER_BUTTONS_STYLE =
+  '.main button{position:absolute;left:50px;width:200px;height:40px;border:0;padding:0;' +
+  `background:rgb(${PLAIN_FILL.join(',')})}#a{top:300px}#b{top:900px}` +
+  `@media (hover: hover){.main button:hover{background:rgb(${HOVER_FILL.join(',')})}}`;
+const HOVER_BUTTONS_PAGE = sidebarPage(HOVER_BUTTONS, HOVER_BUTTONS_STYLE);
+const TRANSITION_BUTTONS_PAGE = sidebarPage(
+  HOVER_BUTTONS,
+  `${HOVER_BUTTONS_STYLE}.main button{transition:background-color 60s linear}`,
+);
+const GROUP_HOVER_PAGE = sidebarPage(
+  '<div class="group"><div class="child"></div></div>',
+  '.group{position:absolute;top:900px;left:50px;width:200px;height:80px;background:rgb(240,240,240)}' +
+    `.child{height:40px;background:rgb(${PLAIN_FILL.join(',')})}` +
+    `.group:hover .child{background:rgb(${HOVER_FILL.join(',')})}`,
+);
+const OVERLAY_PAGE = sidebarPage(
+  '<div class="cdk-overlay-container"><div class="cdk-overlay-connected-position-bounding-box">' +
+    '<div class="cdk-overlay-pane">Options</div></div></div>',
+  '.cdk-overlay-container{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none}' +
+    '.cdk-overlay-connected-position-bounding-box{position:absolute;top:300px;left:300px}',
+);
+const WIDE_BOX_PAGE = fixture(
+  '<div style="width:2000px;height:2000px;background:rgb(240,240,240)"></div>',
+  '',
+);
+
+async function decode(
+  page: Page,
+  png: Buffer,
+  points: readonly { x: number; y: number }[],
+  column: { x: number; colour: Rgb },
+): Promise<Decoded> {
+  const reader = await page.context().newPage();
+  try {
+    return await reader.evaluate(
+      async ({ base64, probes, search }) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) throw new Error('no 2d context');
+        context.drawImage(image, 0, 0);
+        const colourAt = (x: number, y: number): [number, number, number] => {
+          const [r = -1, g = -1, b = -1] = context.getImageData(x, y, 1, 1).data;
+          return [r, g, b];
+        };
+        const rows: number[] = [];
+        for (let y = 0; y < canvas.height; y++) {
+          const [r, g, b] = colourAt(search.x, y);
+          if (r === search.colour[0] && g === search.colour[1] && b === search.colour[2]) {
+            rows.push(y);
+          }
+        }
+        return {
+          width: canvas.width,
+          height: canvas.height,
+          pixels: probes.map((probe) => colourAt(probe.x, probe.y)),
+          rows,
+        };
+      },
+      { base64: png.toString('base64'), probes: points, search: column },
+    );
+  } finally {
+    await reader.close();
+  }
+}
+
+async function scrollTo(page: Page, x: number, y: number): Promise<void> {
+  await page.evaluate(
+    ([left, top]) => {
+      window.scrollTo(left ?? 0, top ?? 0);
+    },
+    [x, y],
+  );
+  await expect.poll(() => page.evaluate(() => [scrollX, scrollY])).toEqual([x, y]);
+}
+
 test.describe('the screenshot helper on a touch page', () => {
   test.skip(
     ({ browserName, isMobile }) => browserName !== 'chromium' || !isMobile,
     'the helper changes only a Chromium touch capture',
   );
-
-  async function decode(
-    page: Page,
-    png: Buffer,
-    points: readonly { x: number; y: number }[],
-    column: { x: number; colour: Rgb },
-  ): Promise<Decoded> {
-    const reader = await page.context().newPage();
-    try {
-      return await reader.evaluate(
-        async ({ base64, probes, search }) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${base64}`;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d', { willReadFrequently: true });
-          if (!context) throw new Error('no 2d context');
-          context.drawImage(image, 0, 0);
-          const colourAt = (x: number, y: number): [number, number, number] => {
-            const [r = -1, g = -1, b = -1] = context.getImageData(x, y, 1, 1).data;
-            return [r, g, b];
-          };
-          const rows: number[] = [];
-          for (let y = 0; y < canvas.height; y++) {
-            const [r, g, b] = colourAt(search.x, y);
-            if (r === search.colour[0] && g === search.colour[1] && b === search.colour[2]) {
-              rows.push(y);
-            }
-          }
-          return {
-            width: canvas.width,
-            height: canvas.height,
-            pixels: probes.map((probe) => colourAt(probe.x, probe.y)),
-            rows,
-          };
-        },
-        { base64: png.toString('base64'), probes: points, search: column },
-      );
-    } finally {
-      await reader.close();
-    }
-  }
 
   async function pageState(page: Page): Promise<unknown> {
     return {
@@ -138,16 +187,6 @@ test.describe('the screenshot helper on a touch page', () => {
     expect(await pageState(page)).toEqual(before);
     const width = page.viewportSize()?.width ?? 0;
     return readFile(screenshotFile(testInfo.config.rootDir, name, width, 'chromium'));
-  }
-
-  async function scrollTo(page: Page, x: number, y: number): Promise<void> {
-    await page.evaluate(
-      ([left, top]) => {
-        window.scrollTo(left ?? 0, top ?? 0);
-      },
-      [x, y],
-    );
-    await expect.poll(() => page.evaluate(() => [scrollX, scrollY])).toEqual([x, y]);
   }
 
   test('a button with a hover fill under the last pointer position draws its plain fill', async ({
@@ -248,5 +287,193 @@ test.describe('the screenshot helper on a touch page', () => {
       const { height } = await decode(page, png, [], { x: 0, colour: PLAIN_FILL });
       expect(height).toBe(2000);
     });
+  });
+});
+
+test.describe('the screenshot helper on a scrolled pointer-fine page', () => {
+  test.skip(
+    ({ browserName, isMobile }) => browserName !== 'chromium' || isMobile,
+    'the helper changes only a Chromium pointer-fine capture',
+  );
+
+  const POINT_A = { x: 300, y: 320 };
+  const POINT_B = { x: 300, y: 920 };
+
+  async function capture(
+    page: Page,
+    testInfo: Parameters<typeof screenshot>[1],
+    name: string,
+  ): Promise<Buffer> {
+    await screenshot(page, testInfo, name);
+    const width = page.viewportSize()?.width ?? 0;
+    return readFile(screenshotFile(testInfo.config.rootDir, name, width, 'chromium'));
+  }
+
+  /** The setup's own `scroll` events fire at the next frame, so the count starts after it. */
+  async function countScrollEvents(page: Page): Promise<() => Promise<number>> {
+    await page.evaluate(nextFrames);
+    await page.evaluate(() => {
+      const counter = { count: 0 };
+      Object.assign(window, { scrollEventCounter: counter });
+      addEventListener('scroll', () => {
+        counter.count++;
+      });
+    });
+    return async () => {
+      await page.evaluate(nextFrames);
+      return page.evaluate(
+        () =>
+          (window as unknown as { scrollEventCounter: { count: number } }).scrollEventCounter.count,
+      );
+    };
+  }
+
+  const hovered = (page: Page, selector: string): Promise<boolean | undefined> =>
+    page.evaluate((target) => document.querySelector(target)?.matches(':hover'), selector);
+
+  async function hoverB(page: Page, content = HOVER_BUTTONS_PAGE): Promise<void> {
+    await page.setContent(content);
+    await scrollTo(page, 0, 600);
+    await page.locator('#b').hover();
+    await expect.poll(() => hovered(page, '#b')).toBe(true);
+  }
+
+  test('a scrolled page draws the sidebar from the top at the viewport height', async ({
+    page,
+  }, testInfo) => {
+    await hoverB(page);
+    const png = await capture(page, testInfo, 'harness-desktop-sidebar');
+    const sidebar = await decode(page, png, [], { x: 10, colour: BAR_FILL });
+    const foot = await decode(page, png, [], { x: 10, colour: FOOT_FILL });
+    expect([sidebar.width, sidebar.height]).toEqual([1280, 2000]);
+    expect(sidebar.rows[0]).toBe(0);
+    expect(foot.rows[0]).toBe(680);
+    expect(foot.rows).toHaveLength(40);
+  });
+
+  test('the hovered button keeps its hover fill and the button under the pointer at the top is drawn plain', async ({
+    page,
+  }, testInfo) => {
+    await hoverB(page);
+    const png = await capture(page, testInfo, 'harness-desktop-hover');
+    const { pixels } = await decode(page, png, [POINT_A, POINT_B], { x: 0, colour: PLAIN_FILL });
+    expect(pixels).toEqual([PLAIN_FILL, HOVER_FILL]);
+  });
+
+  test('a child styled by its hovered group keeps the group-hover fill', async ({
+    page,
+  }, testInfo) => {
+    await page.setContent(GROUP_HOVER_PAGE);
+    await scrollTo(page, 0, 600);
+    await page.locator('.group').hover({ position: { x: 100, y: 60 } });
+    await expect.poll(() => hovered(page, '.group')).toBe(true);
+    const png = await capture(page, testInfo, 'harness-desktop-group-hover');
+    const { pixels } = await decode(page, png, [POINT_B], { x: 0, colour: PLAIN_FILL });
+    expect(pixels).toEqual([HOVER_FILL]);
+  });
+
+  test('a page with an overlay pane attached is captured where it is scrolled', async ({
+    page,
+  }, testInfo) => {
+    await page.setContent(OVERLAY_PAGE);
+    await scrollTo(page, 0, 600);
+    const scrolls = await countScrollEvents(page);
+    const png = await capture(page, testInfo, 'harness-desktop-overlay');
+    expect(await scrolls()).toBe(0);
+    const { rows } = await decode(page, png, [], { x: 10, colour: BAR_FILL });
+    expect(rows[0]).toBe(600);
+  });
+
+  test('a page locked against scrolling is captured without scrolling', async ({
+    page,
+  }, testInfo) => {
+    await page.setContent(LOCKED_PAGE);
+    await scrollTo(page, 0, 600);
+    const scrolls = await countScrollEvents(page);
+    await capture(page, testInfo, 'harness-desktop-locked');
+    expect(await scrolls()).toBe(0);
+    expect(await page.evaluate(() => scrollY)).toBe(600);
+  });
+
+  test('a page scrolled sideways is scrolled for the capture and back to its offset', async ({
+    page,
+  }, testInfo) => {
+    await page.setContent(WIDE_BOX_PAGE);
+    await scrollTo(page, 40, 0);
+    const scrolls = await countScrollEvents(page);
+    await capture(page, testInfo, 'harness-desktop-sideways');
+    expect(await scrolls()).toBeGreaterThan(0);
+    expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([40, 0]);
+  });
+
+  test('the scroll position, the hover, and the document are restored after the capture', async ({
+    page,
+  }, testInfo) => {
+    await hoverB(page);
+    const html = await page.evaluate(() => document.documentElement.outerHTML);
+    await capture(page, testInfo, 'harness-desktop-restore');
+    expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0, 600]);
+    expect([await hovered(page, '#b'), await hovered(page, '#a')]).toEqual([true, false]);
+    expect(await page.evaluate(() => document.documentElement.outerHTML)).toBe(html);
+  });
+
+  test('a hovered button with a colour transition starts no transition during the capture', async ({
+    page,
+  }, testInfo) => {
+    await hoverB(page, TRANSITION_BUTTONS_PAGE);
+    const transitions = await page.evaluate(() => {
+      for (const animation of document.getAnimations()) animation.finish();
+      const started: string[] = [];
+      addEventListener('transitionrun', (event) => {
+        started.push((event.target as Element).id);
+      });
+      Object.assign(window, { transitionsStarted: started });
+      return started.length;
+    });
+    expect(transitions).toBe(0);
+    await capture(page, testInfo, 'harness-desktop-transition');
+    await page.evaluate(nextFrames);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { transitionsStarted: string[] }).transitionsStarted,
+      ),
+    ).toEqual([]);
+  });
+
+  test('an offline page stays offline through the capture', async ({ page, context }, testInfo) => {
+    await hoverB(page);
+    await page.evaluate(() => {
+      const events: string[] = [];
+      for (const type of ['online', 'offline']) {
+        addEventListener(type, () => events.push(type));
+      }
+      Object.assign(window, { connectionEvents: events });
+    });
+    await context.setOffline(true);
+    await capture(page, testInfo, 'harness-desktop-offline');
+    await capture(page, testInfo, 'harness-desktop-offline');
+    await page.evaluate(nextFrames);
+    expect(
+      await page.evaluate(() => ({
+        onLine: navigator.onLine,
+        events: (window as unknown as { connectionEvents: string[] }).connectionEvents,
+      })),
+    ).toEqual({ onLine: false, events: ['offline'] });
+  });
+
+  test('a page at the top is captured without scrolling', async ({ page }, testInfo) => {
+    await page.setContent(HOVER_BUTTONS_PAGE);
+    const scrolls = await countScrollEvents(page);
+    await capture(page, testInfo, 'harness-desktop-top');
+    expect(await scrolls()).toBe(0);
+  });
+
+  test('control: a full-page capture draws the sidebar at the scroll position', async ({
+    page,
+  }) => {
+    await hoverB(page);
+    const png = await page.screenshot({ fullPage: true });
+    const { rows } = await decode(page, png, [], { x: 10, colour: BAR_FILL });
+    expect(rows[0]).toBe(600);
   });
 });
