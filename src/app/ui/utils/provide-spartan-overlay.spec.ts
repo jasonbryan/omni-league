@@ -50,4 +50,27 @@ describe('provideSpartanOverlay, in a browser with the popover API', () => {
     await expect.poll(() => overlayPanes()).toEqual([{ inContainer: true, inPopover: false }]);
     fixture.destroy();
   });
+
+  it('keeps a tooltip opened by keyboard focus in the overlay container', async () => {
+    const fixture = TestBed.createComponent(TooltipHost);
+    fixture.nativeElement.ownerDocument.body.append(fixture.nativeElement);
+    await fixture.whenStable();
+
+    (fixture.nativeElement as HTMLElement).querySelector('button')?.focus();
+    await expect.poll(() => overlayPanes()).toEqual([{ inContainer: true, inPopover: false }]);
+    fixture.destroy();
+  });
+
+  it('leaves a tooltip closed when the trigger gets a focus event without :focus-visible', async () => {
+    const fixture = TestBed.createComponent(TooltipHost);
+    fixture.nativeElement.ownerDocument.body.append(fixture.nativeElement);
+    await fixture.whenStable();
+
+    (fixture.nativeElement as HTMLElement)
+      .querySelector('button')
+      ?.dispatchEvent(new FocusEvent('focus'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(overlayPanes()).toEqual([]);
+    fixture.destroy();
+  });
 });
