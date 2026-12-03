@@ -1274,15 +1274,17 @@ test.describe('Camp sessions: who registered', () => {
 
   type Waiting = { kind: 'adult' } | { kind: 'minor'; name: string };
 
-  /** Week 1 holds one registrant, so `places` of 1 is full and 3 leaves a place free. Week 2 sits below it. */
-  async function waitlistedSession(page: Page, places: number, waiting: readonly Waiting[]) {
+  const PLACES_WHEN_FULL = 1;
+  const PLACES_WHEN_FREE = 3;
+
+  async function waitlistedSession(page: Page, full: boolean, waiting: readonly Waiting[]) {
     const admin = await adminWithCamp(page);
     for (const week of [WEEK_1, WEEK_2]) {
       await seedCampSession(admin.tenant, JUNIOR.slug, {
         name: week.name,
         startDate: week.start,
         endDate: week.end,
-        ...(week === WEEK_1 ? { places } : {}),
+        ...(week === WEEK_1 ? { places: full ? PLACES_WHEN_FULL : PLACES_WHEN_FREE } : {}),
       });
     }
     await seedCampRegistration(
@@ -1316,28 +1318,28 @@ test.describe('Camp sessions: who registered', () => {
 
   const WAITLIST_CASES: readonly {
     name: string;
-    places: number;
+    full: boolean;
     waiting: readonly Waiting[];
   }[] = [
     {
       name: 'mixed, full',
-      places: 1,
+      full: true,
       waiting: [{ kind: 'adult' }, { kind: 'minor', name: UNBROKEN_NAME }],
     },
     {
       name: 'mixed, a place free',
-      places: 3,
+      full: false,
       waiting: [{ kind: 'minor', name: UNBROKEN_NAME }, { kind: 'adult' }],
     },
-    { name: 'adults only, full', places: 1, waiting: [{ kind: 'adult' }, { kind: 'adult' }] },
+    { name: 'adults only, full', full: true, waiting: [{ kind: 'adult' }, { kind: 'adult' }] },
     {
       name: 'adults only, a place free',
-      places: 3,
+      full: false,
       waiting: [{ kind: 'adult' }, { kind: 'adult' }],
     },
     {
       name: 'minors only, a place free',
-      places: 3,
+      full: false,
       waiting: [
         { kind: 'minor', name: 'Maya R.' },
         { kind: 'minor', name: 'Jordan R.' },
@@ -1345,12 +1347,12 @@ test.describe('Camp sessions: who registered', () => {
     },
   ];
 
-  for (const { name, places, waiting } of WAITLIST_CASES) {
+  for (const { name, full, waiting } of WAITLIST_CASES) {
     for (const width of WIDTHS) {
       test(`the waitlist takes the room of its skeleton, ${name}, at ${width}px: the waitlist and the session below hold still`, async ({
         page,
       }) => {
-        const admin = await waitlistedSession(page, places, waiting);
+        const admin = await waitlistedSession(page, full, waiting);
         const held = await holdQueries(page, ['campWaitlist:listForSession'], {
           splitHeldAnswers: true,
         });
@@ -1369,7 +1371,7 @@ test.describe('Camp sessions: who registered', () => {
         const loaded = { waitlist: await boxOf(waitlist), below: await boxOf(below) };
         expect(Math.abs(loaded.waitlist.height - loading.waitlist.height)).toBeLessThanOrEqual(1);
         expect(Math.abs(loaded.below.y - loading.below.y)).toBeLessThanOrEqual(1);
-        if (places === 1) {
+        if (full) {
           const heights = await waitlistRegion(page)
             .locator('tbody tr')
             .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
@@ -1383,7 +1385,7 @@ test.describe('Camp sessions: who registered', () => {
   test('with a place free, the waitlist scrolls inside its region at 320px and shows all it holds', async ({
     page,
   }, testInfo) => {
-    const admin = await waitlistedSession(page, 3, [
+    const admin = await waitlistedSession(page, false, [
       { kind: 'minor', name: UNBROKEN_NAME },
       { kind: 'adult' },
     ]);

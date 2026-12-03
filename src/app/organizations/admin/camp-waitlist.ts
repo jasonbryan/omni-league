@@ -30,7 +30,7 @@ import { HlmTableImports } from '../../ui/table';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
-import { OUTLINE_BUTTON } from './button-classes';
+import { ICON_ONLY_BELOW_SM_OUTLINE_BUTTON } from './button-classes';
 import { formatDay } from './format-day';
 
 export const NO_ONE_WAITING = 'No one is waiting.';
@@ -255,8 +255,7 @@ export class CampWaitlist {
   private readonly promoteEntry = injectMutation(api.campWaitlist.promote);
 
   protected readonly online = injectOnline();
-  // Icon only below `sm`, so the pinned button leaves the name in view on a phone.
-  protected readonly promoteButtonClasses = `${OUTLINE_BUTTON} max-sm:w-11 max-sm:justify-center max-sm:gap-0 max-sm:px-0 max-sm:has-data-[icon=inline-start]:ps-0`;
+  protected readonly promoteButtonClasses = ICON_ONLY_BELOW_SM_OUTLINE_BUTTON;
   protected readonly skeletonRows = computed(() =>
     Array.from({ length: this.waitlistCount() }, (_, index) => index),
   );

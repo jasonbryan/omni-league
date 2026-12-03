@@ -150,7 +150,7 @@ describe('CampManagement waitlist', () => {
       expect(pat.querySelector('[data-slot="waitlist-guardian"]')).toBeNull();
     });
 
-    it('draws a Promote column only while a place is free', async () => {
+    it('draws no Promote column while the session is full', async () => {
       asked()[0].emit([MAYA, PAT]);
       await o.flush();
       expect(panel()!.querySelectorAll('thead th')).toHaveLength(3);
