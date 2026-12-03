@@ -1351,7 +1351,9 @@ test.describe('Camp sessions: who registered', () => {
         page,
       }) => {
         const admin = await waitlistedSession(page, places, waiting);
-        const held = await holdQueries(page, ['campWaitlist:listForSession']);
+        const held = await holdQueries(page, ['campWaitlist:listForSession'], {
+          splitHeldAnswers: true,
+        });
         await page.setViewportSize({ width, height: 800 });
         await page.goto(campPage(admin.tenant));
         await expect(sessionRows(page)).toHaveCount(2);
@@ -1405,6 +1407,7 @@ test.describe('Camp sessions: who registered', () => {
     await screenshot(page, testInfo, 'camp-waitlist-minor-320');
     await expectAccessible(page);
 
+    await region.scrollIntoViewIfNeeded();
     await region.evaluate((element) => {
       element.scrollLeft = element.scrollWidth;
     });
