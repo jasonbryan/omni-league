@@ -22,8 +22,7 @@ const fixture = (body: string, style: string): string =>
   '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">' +
   `<title>Fixture</title><style>html,body{margin:0}${style}</style></head><body>${body}</body></html>`;
 
-// A full-page capture of a page that fits the viewport keeps touch emulation, so these fixtures
-// are taller than 800px.
+// These fixtures are taller than the 800px viewport, so the helper takes its resize path.
 // The pointer sits at y=30, over `.spacer` in the touch layout and over `.button` in the
 // pointer-fine layout, where both are 20px tall.
 const HOVER_POINTER = { x: 180, y: 30 };
