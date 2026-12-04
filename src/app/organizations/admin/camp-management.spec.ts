@@ -276,13 +276,39 @@ describe('CampManagement', () => {
   });
 
   describe('the sessions', () => {
-    it('loading: a skeleton and a polite status inside the card, with the details and the form already there', async () => {
+    it('loading: a skeleton and a polite status inside the card, with the details there and the form not yet', async () => {
       await open(CAMP);
       expect(text(sessionsCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
         'Loading the sessions.',
       );
       expect(sessionsCard().querySelector('#sessions-list')).toBeNull();
       expect(page.querySelector('#details')).not.toBeNull();
+      expect(page.querySelector('#add-session')).toBeNull();
+    });
+
+    it('shows the form once the sessions answer', async () => {
+      await open(CAMP);
+      o.subscription(LIST_SESSIONS)!.emit(SESSIONS);
+      await o.flush();
+      expect(page.querySelector('#add-session form')).not.toBeNull();
+    });
+
+    it('keeps the form out of the page for another camp until that camp’s sessions answer', async () => {
+      await open(CAMP, []);
+      expect(page.querySelector('#add-session')).not.toBeNull();
+      await o.harness.navigateByUrl(`${CAMPS_BASE}/fall-break-camp`);
+      await o.flush();
+      o.subscription(GET_CAMP)!.emit({
+        ...CAMP,
+        campId: 'cp_fall',
+        name: 'Fall Break Camp',
+        slug: 'fall-break-camp',
+      });
+      await o.flush();
+      expect(text(main().querySelector('h1'))).toBe('Fall Break Camp');
+      expect(page.querySelector('#add-session')).toBeNull();
+      o.subscription(LIST_SESSIONS)!.emit([]);
+      await o.flush();
       expect(page.querySelector('#add-session form')).not.toBeNull();
     });
 
@@ -606,11 +632,33 @@ describe('CampManagement', () => {
 
     it('takes no focus when it appears, and leaves focus where it was', async () => {
       await open(CAMP);
-      const name = page.querySelector<HTMLInputElement>('#add-session #name')!;
-      name.focus();
+      const publish = [...main().querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+        text(b)?.startsWith('Publish'),
+      )!;
+      publish.focus();
       await goOffline();
       expect(line()).not.toBeNull();
-      expect(document.activeElement).toBe(name);
+      expect(document.activeElement).toBe(publish);
+    });
+
+    it('keeps the form and what was typed in it when the connection returns and the sessions answer', async () => {
+      await open(CAMP);
+      await goOffline();
+      const form = page.querySelector<HTMLFormElement>('#add-session form')!;
+      const name = form.querySelector<HTMLInputElement>('#name')!;
+      name.value = 'Week 4';
+      name.dispatchEvent(new Event('input'));
+      await o.flush();
+      await reconnect();
+      expect(text(sessionsCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
+        'Loading the sessions.',
+      );
+      expect(page.querySelector('#add-session form')).toBe(form);
+      o.subscription(LIST_SESSIONS)!.emit(SESSIONS);
+      await o.flush();
+      expect(items()).toHaveLength(SESSIONS.length);
+      expect(page.querySelector('#add-session form')).toBe(form);
+      expect(page.querySelector<HTMLInputElement>('#add-session #name')!.value).toBe('Week 4');
     });
 
     it('keeps the rows of sessions that answered online', async () => {

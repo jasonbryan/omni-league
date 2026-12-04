@@ -6,8 +6,10 @@ import { baseURL } from './env';
  * page renders in the browser with no server-rendered content to keep.
  */
 export async function answerWithClientShell(page: Page, path: string): Promise<void> {
-  // The fulfilled document has no address space, so Chromium would block its socket to the local backend.
-  await page.context().grantPermissions(['local-network-access']);
+  if (page.context().browser()?.browserType().name() === 'chromium') {
+    // The fulfilled document has no address space, so Chromium would block its socket to the local backend.
+    await page.context().grantPermissions(['local-network-access']);
+  }
   await page.route(`${baseURL}${path}`, async (route) => {
     if (!route.request().isNavigationRequest()) return route.fallback();
     const shell = await route.fetch({ url: `${baseURL}/index.csr.html` });

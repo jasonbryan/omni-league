@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-type Computed = Record<string, string>;
+type Computed = Record<string, unknown>;
 
 export interface OverlayStyles {
   container: Computed | null;
@@ -12,6 +12,35 @@ export interface OverlayStyles {
 const POSITIONING = ['position', 'z-index', 'pointer-events'];
 const BACKDROP = [...POSITIONING, 'background-color', 'opacity', 'transition-duration'];
 const ROOT = ['position', 'overflow-y'];
+
+const BACKDROP_COLOUR = 'background-color';
+const COLOUR_DIGITS = 4;
+
+interface Colour {
+  space: string;
+  components: unknown[];
+  alpha: number;
+}
+
+// WebKit serialises a computed colour to 6 decimals and Chromium to 9, so the same colour reads as
+// two strings.
+function parseColour(value: string): Colour | string {
+  const match = /^([a-z]+)\(([^/)]+?)(?:\s*\/\s*([^)]+))?\)$/.exec(value.trim());
+  if (!match) return value;
+  const [, space, components, alpha = '1'] = match;
+  return { space, components: components.split(/[\s,]+/).map(Number), alpha: Number(alpha) };
+}
+
+function closeToColour(value: string): Colour | string {
+  const colour = parseColour(value);
+  if (typeof colour === 'string') return colour;
+  return {
+    ...colour,
+    components: colour.components.map((component) =>
+      expect.closeTo(component as number, COLOUR_DIGITS),
+    ),
+  };
+}
 
 export function stylesheetsHaveOverlayRules(page: Page): Promise<boolean> {
   return page.evaluate(() => {
@@ -35,7 +64,7 @@ export async function overlayStyles(page: Page): Promise<OverlayStyles> {
         .map((animation) => animation.finished),
     ),
   );
-  return page.evaluate(
+  const styles = await page.evaluate(
     ([positioning, backdrop, root]) => {
       const read = (selector: string, properties: string[]): Computed | null => {
         const element = document.querySelector(selector);
@@ -54,6 +83,11 @@ export async function overlayStyles(page: Page): Promise<OverlayStyles> {
     },
     [POSITIONING, BACKDROP, ROOT],
   );
+  const colour = styles.backdrop?.[BACKDROP_COLOUR];
+  if (styles.backdrop && typeof colour === 'string') {
+    styles.backdrop[BACKDROP_COLOUR] = parseColour(colour);
+  }
+  return styles;
 }
 
 export const SHEET_OVERLAY_STYLES: OverlayStyles = {
@@ -63,7 +97,7 @@ export const SHEET_OVERLAY_STYLES: OverlayStyles = {
     position: 'absolute',
     'z-index': '1000',
     'pointer-events': 'auto',
-    'background-color': 'oklab(0.21 0.00473189 -0.0336691 / 0.5)',
+    [BACKDROP_COLOUR]: closeToColour('oklab(0.21 0.00473189 -0.0336691 / 0.5)'),
     opacity: '1',
     'transition-duration': '0s',
   },

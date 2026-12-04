@@ -288,24 +288,24 @@ test.describe('who may open Tournaments', () => {
 });
 
 test.describe('the admin sidebar', () => {
-  test(
-    'groups Leagues and Tournaments under Programs, keeping the Leagues URL',
-    VIEWPORT_AGNOSTIC,
-    async ({ page }) => {
-      const { tenant, url } = await memberOf(page, 'orgAdmin');
-      await page.goto(url);
-      const nav = page.getByRole('navigation', { name: `${tenant.name} admin` });
-      const programs = nav.getByRole('list', { name: 'Programs' });
-      await expect(programs.getByRole('link', { name: /^Tournaments/ })).toHaveAttribute(
-        'aria-current',
-        'page',
-      );
-      await expect(programs.getByRole('link', { name: /^Leagues/ })).toHaveAttribute(
-        'href',
-        `/app/organizations/${tenant.slug}/leagues`,
-      );
-    },
-  );
+  test('groups Leagues and Tournaments under Programs, keeping the Leagues URL', async ({
+    page,
+    isMobile,
+  }) => {
+    const { tenant, url } = await memberOf(page, 'orgAdmin');
+    await page.goto(url);
+    if (isMobile) await page.getByRole('button', { name: 'Open navigation' }).click();
+    const nav = page.getByRole('navigation', { name: `${tenant.name} admin` });
+    const programs = nav.getByRole('list', { name: 'Programs' });
+    await expect(programs.getByRole('link', { name: /^Tournaments/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(programs.getByRole('link', { name: /^Leagues/ })).toHaveAttribute(
+      'href',
+      `/app/organizations/${tenant.slug}/leagues`,
+    );
+  });
 });
 
 const PELICAN = LOCATIONS[0].name;
@@ -420,21 +420,21 @@ test.describe('Tournaments: the management page and Publish', () => {
     ).toHaveAttribute('href', `/app/organizations/${tenant.slug}/tournaments`);
   });
 
-  test(
-    'a row of the Tournaments list opens the tournament, and the sidebar keeps Tournaments current',
-    VIEWPORT_AGNOSTIC,
-    async ({ page }) => {
-      const { tenant, managePath } = await managedBy(page, 'orgAdmin');
-      await page.goto(`/app/organizations/${tenant.slug}/tournaments`);
-      await rows(page).getByRole('link', { name: 'Winter Doubles Classic' }).click();
-      await expect(page).toHaveURL(managePath);
-      await expect(
-        page
-          .getByRole('navigation', { name: `${tenant.name} admin` })
-          .getByRole('link', { name: /^Tournaments/ }),
-      ).toHaveAttribute('aria-current', 'true');
-    },
-  );
+  test('a row of the Tournaments list opens the tournament, and the sidebar keeps Tournaments current', async ({
+    page,
+    isMobile,
+  }) => {
+    const { tenant, managePath } = await managedBy(page, 'orgAdmin');
+    await page.goto(`/app/organizations/${tenant.slug}/tournaments`);
+    await rows(page).getByRole('link', { name: 'Winter Doubles Classic' }).click();
+    await expect(page).toHaveURL(managePath);
+    if (isMobile) await page.getByRole('button', { name: 'Open navigation' }).click();
+    await expect(
+      page
+        .getByRole('navigation', { name: `${tenant.name} admin` })
+        .getByRole('link', { name: /^Tournaments/ }),
+    ).toHaveAttribute('aria-current', 'true');
+  });
 
   test('an unknown web address shows the not-found view', async ({ page }) => {
     const { tenant } = await managedBy(page, 'orgAdmin');
