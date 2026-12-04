@@ -18,6 +18,14 @@ import {
 const LIST_WAITING = 'trainingWaitlist:listForTraining';
 const PROMOTE = 'trainingWaitlist:promote';
 
+const EDGE_CLASSES = [
+  'before:absolute',
+  'before:inset-y-0',
+  'before:start-0',
+  'before:w-px',
+  'before:bg-border',
+];
+
 const MAYA = {
   trainingWaitlistEntryId: 'tw_maya',
   name: 'Maya R.',
@@ -95,14 +103,54 @@ describe('TrainingManagement waitlist', () => {
       await answer([MAYA, PAT]);
       expect(rows().map((row) => text(row))).toEqual([
         expect.stringMatching(
-          /^1\s*Maya R\.\s*Guardian: Demo Guardian, guardian@example\.test\s*Series\s*Jan 1, 2027\s*Promote Maya R\./,
+          /^1\s*Maya R\.\s*Guardian: Demo Guardian, guardian@example\.test\s*Series\s*Jan 1, 2027\s*Maya R\.\s*Guardian: Demo Guardian, guardian@example\.test\s*Promote Maya R\.$/,
         ),
-        expect.stringMatching(/^2\s*Pat Player\s*Series\s*Jan 3, 2027\s*Promote Pat Player$/),
+        expect.stringMatching(
+          /^2\s*Pat Player\s*Series\s*Jan 3, 2027\s*Pat Player\s*Promote Pat Player$/,
+        ),
       ]);
       expect(text(panel()!.querySelector('[data-slot="waitlist-count"]'))).toBe('2 waiting');
       expect(panel()!.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe(
         'Waitlist of Tuesday Serving Clinic',
       );
+    });
+
+    it('names its columns Position, Name, Waiting for, Joined, and Name again, the one for below sm before Waiting for and the one for from sm after Joined', async () => {
+      await answer([MAYA, SAM]);
+      const headerCells = [...panel()!.querySelectorAll('thead th')];
+      expect(headerCells.map((th) => text(th))).toEqual([
+        'Position',
+        'Name',
+        'Waiting for',
+        'Joined',
+        'Name',
+        'Promote',
+      ]);
+      expect(headerCells[1].classList).toContain('sm:hidden');
+      expect(headerCells[4].classList).toContain('max-sm:hidden');
+      expect(headerCells[3].classList).toContain('sm:text-start');
+      for (const row of rows()) {
+        const cells = [...row.children];
+        expect(cells.map((cell) => cell.tagName)).toEqual(['TD', 'TH', 'TD', 'TD', 'TH', 'TD']);
+        expect(cells[1].classList).toContain('sm:hidden');
+        expect(cells[4].classList).toContain('max-sm:hidden');
+        expect(text(cells[1])).toBe(text(cells[4]));
+        expect(cells[3].classList).toContain('sm:text-start');
+      }
+    });
+
+    it('draws an edge on every pinned cell, header and body, so text under it reads as covered', async () => {
+      await answer([MAYA, PAT]);
+      const pinned = [
+        panel()!.querySelector('thead th:last-child')!,
+        ...rows().map((row) => row.querySelector('td:last-child')!),
+      ];
+      expect(pinned).toHaveLength(3);
+      for (const cell of pinned) {
+        expect([...cell.classList]).toEqual(
+          expect.arrayContaining(['sticky', 'end-0', ...EDGE_CLASSES]),
+        );
+      }
     });
 
     it('marks a class entry "This class", and a series entry "Series"', async () => {
@@ -141,7 +189,31 @@ describe('TrainingManagement waitlist', () => {
     it('loading: a skeleton table of the rows that wait, and a polite status', () => {
       expect(text(panel()!.querySelector('[role="status"]'))).toBe('Loading the waitlist.');
       expect(panel()!.querySelectorAll('tbody tr')).toHaveLength(2);
-      expectSkeletonBoxes(panel()!, { 'rounded-md': 8, 'rounded-lg': 2 });
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 10, 'rounded-lg': 2 });
+    });
+
+    it('loading: draws the table in the loaded order, with the edge on the Promote column', () => {
+      const headerCells = [...panel()!.querySelectorAll('thead th')];
+      expect(headerCells.map((th) => text(th))).toEqual([
+        'Position',
+        'Name',
+        'Waiting for',
+        'Joined',
+        'Name',
+        '',
+      ]);
+      expect(headerCells[1].classList).toContain('sm:hidden');
+      expect(headerCells[4].classList).toContain('max-sm:hidden');
+      expect([...headerCells[5].classList]).toEqual(expect.arrayContaining(EDGE_CLASSES));
+      for (const row of rows()) {
+        const cells = [...row.children];
+        expect(cells[1].classList).toContain('sm:hidden');
+        expect(cells[4].classList).toContain('max-sm:hidden');
+        expect(cells[3].classList).toContain('sm:text-start');
+        expect([...cells[5].classList]).toEqual(
+          expect.arrayContaining([...EDGE_CLASSES, 'relative']),
+        );
+      }
     });
 
     it('error: an alert that never carries the error message, with a Try again link', async () => {
