@@ -43,6 +43,7 @@ export const CAMP = {
       address: '2150 Pelican Shoals Dr, Corpus Christi, TX 78418',
     },
   ],
+  sessionCount: 3,
 };
 
 export const PUBLISHED_CAMP = { ...CAMP, status: 'published' };

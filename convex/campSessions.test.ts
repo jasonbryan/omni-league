@@ -569,6 +569,7 @@ describe('camps.getForManagement', () => {
       minimumAge: 9,
       maximumAge: 14,
       locations: [{ name: 'Alpha Field', address: '1 Alpha St' }],
+      sessionCount: 0,
     });
   });
 

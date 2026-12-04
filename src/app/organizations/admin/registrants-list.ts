@@ -47,7 +47,7 @@ export interface RegistrantRow {
               <tr hlmTr>
                 <th hlmTh scope="col" class="text-start">Name</th>
                 @if (showKind()) {
-                  <th hlmTh scope="col" class="text-start">Registered for</th>
+                  <th hlmTh scope="col" class="text-start whitespace-nowrap">Registered for</th>
                 }
                 <th hlmTh scope="col" class="text-end whitespace-nowrap">Registered</th>
               </tr>
@@ -99,11 +99,17 @@ export interface RegistrantRow {
       } @else {
         <div aria-hidden="true">
           <table hlmTable>
+            <caption hlmCaption class="sr-only">
+              Registrants of
+              {{
+                subject()
+              }}
+            </caption>
             <thead hlmTHead>
               <tr hlmTr>
                 <th hlmTh scope="col" class="text-start">Name</th>
                 @if (showKind()) {
-                  <th hlmTh scope="col" class="text-start">Registered for</th>
+                  <th hlmTh scope="col" class="text-start whitespace-nowrap">Registered for</th>
                 }
                 <th hlmTh scope="col" class="text-end whitespace-nowrap">Registered</th>
               </tr>

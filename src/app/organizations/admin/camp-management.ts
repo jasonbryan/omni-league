@@ -480,14 +480,73 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                 }
                 @default {
                   <p role="status" class="sr-only">Loading the sessions.</p>
-                  <div aria-hidden="true" class="divide-y divide-border">
-                    @for (placeholder of placeholders; track placeholder) {
-                      <div class="px-4 py-3.5 md:px-5">
-                        <div hlmSkeleton class="rounded-md h-4 w-24"></div>
-                        <div hlmSkeleton class="rounded-md mt-2 h-3.5 w-48 max-w-full"></div>
+                  @if (placeholders().length > 0) {
+                    <div aria-hidden="true" class="divide-y divide-border">
+                      @for (placeholder of placeholders(); track placeholder) {
+                        <div
+                          data-slot="session-placeholder"
+                          class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 py-3.5 md:px-5"
+                        >
+                          <div class="w-60 max-w-full">
+                            <div class="flex h-lh items-center font-medium">
+                              <div hlmSkeleton class="rounded-md h-4 w-24"></div>
+                            </div>
+                            <div class="mt-1.5 flex h-lh items-center text-sm">
+                              <div hlmSkeleton class="rounded-md h-3.5 w-44 max-w-full"></div>
+                            </div>
+                            <div class="mt-1 flex h-lh items-center text-sm">
+                              <div hlmSkeleton class="rounded-md h-3.5 w-36 max-w-full"></div>
+                            </div>
+                            <div class="mt-1 flex h-lh items-center text-sm">
+                              <div hlmSkeleton class="rounded-md h-3.5 w-20"></div>
+                            </div>
+                            <div class="mt-1 flex h-lh items-center text-sm">
+                              <div hlmSkeleton class="rounded-md h-3.5 w-full"></div>
+                            </div>
+                          </div>
+                          <div hlmSkeleton class="rounded-md h-9 w-44 pointer-coarse:h-11"></div>
+                          <div class="flex basis-full flex-col gap-2">
+                            <div class="flex h-lh items-center text-sm leading-snug">
+                              <div hlmSkeleton class="rounded-md h-3.5 w-14"></div>
+                            </div>
+                            <div class="flex items-start gap-2">
+                              <div
+                                hlmSkeleton
+                                class="rounded-lg h-9 w-28 pointer-coarse:h-11"
+                              ></div>
+                              <div
+                                hlmSkeleton
+                                class="rounded-lg h-9 w-32 pointer-coarse:h-11"
+                              ></div>
+                            </div>
+                            <div class="flex h-lh items-center text-sm leading-normal">
+                              <div hlmSkeleton class="rounded-md h-3.5 w-28"></div>
+                            </div>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <div
+                      aria-hidden="true"
+                      data-slot="sessions-empty-placeholder"
+                      class="flex flex-col items-center px-6 py-10"
+                    >
+                      <div hlmSkeleton class="rounded-lg size-10"></div>
+                      <div class="mt-4 flex h-lh items-center font-medium">
+                        <div hlmSkeleton class="rounded-md h-4 w-32"></div>
                       </div>
-                    }
-                  </div>
+                      <div class="mt-1 flex w-full max-w-xs flex-col items-center text-sm">
+                        <div class="flex h-lh w-full items-center">
+                          <div hlmSkeleton class="rounded-md h-3.5 w-full"></div>
+                        </div>
+                        <div class="flex h-lh w-full items-center justify-center">
+                          <div hlmSkeleton class="rounded-md h-3.5 w-2/3"></div>
+                        </div>
+                      </div>
+                      <div hlmSkeleton class="rounded-md mt-5 h-9 w-36 pointer-coarse:h-11"></div>
+                    </div>
+                  }
                 }
               }
             </section>
@@ -561,7 +620,6 @@ export class CampManagement {
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly statusClass =
     'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground';
-  protected readonly placeholders = [1, 2];
   protected readonly detailRows = [1, 2];
   protected readonly maxPlaces = MAX_CAMP_SESSION_PLACES;
   protected readonly placesRule = checkCampSessionPlaces;
@@ -580,10 +638,10 @@ export class CampManagement {
   protected readonly addPath = computed(
     () => `${campPath(this.context.orgSlug(), this.context.campSlug())}#${ADD_SESSION_FRAGMENT}`,
   );
-  protected readonly noSessions = computed(() => {
-    const view = this.sessions();
-    return view.status === 'ready' && view.sessions.length === 0;
-  });
+  protected readonly noSessions = computed(() => this.camp()?.sessionCount === 0);
+  protected readonly placeholders = computed(() =>
+    Array.from({ length: this.camp()?.sessionCount ?? 0 }, (_, index) => index),
+  );
   protected readonly publicPath = computed(() => {
     const camp = this.camp();
     return camp ? publicProgramPath('camp', camp.organization.slug, camp.slug) : '';

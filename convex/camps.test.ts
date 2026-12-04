@@ -983,3 +983,36 @@ describe('the camp’s status, sport, and last session end', () => {
     expect(await fields(s, campId)).toEqual(['draft', 'beachVolleyball', undefined]);
   });
 });
+
+describe('camps.getForManagement session count', () => {
+  const session = (name: string, startDate: string, endDate: string) => ({
+    name,
+    startDate,
+    endDate,
+    places: 10,
+    registrationDeadline: startDate,
+  });
+
+  test('returns the camp’s session count, which follows a session added and removed', async () => {
+    const s = await setup();
+    const { campId } = await s.adminA.mutation(api.camps.create, valid(s));
+    const count = async () =>
+      (await s.adminA.query(api.camps.getForManagement, {
+        orgSlug: 'org-a',
+        campSlug: valid(s).slug,
+      }))!.sessionCount;
+    expect(await count()).toBe(0);
+    const week1 = await s.adminA.mutation(api.campSessions.add, {
+      campId,
+      ...session('Week 1', '2027-07-05', '2027-07-09'),
+    });
+    expect(await count()).toBe(1);
+    await s.adminA.mutation(api.campSessions.add, {
+      campId,
+      ...session('Week 2', '2027-07-12', '2027-07-16'),
+    });
+    expect(await count()).toBe(2);
+    await s.adminA.mutation(api.campSessions.remove, { campSessionId: week1.campSessionId });
+    expect(await count()).toBe(1);
+  });
+});

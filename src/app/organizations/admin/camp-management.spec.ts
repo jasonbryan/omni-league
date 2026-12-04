@@ -286,6 +286,50 @@ describe('CampManagement', () => {
       expect(page.querySelector('#add-session form')).not.toBeNull();
     });
 
+    describe('loading placeholders', () => {
+      const placeholderRows = () =>
+        [...sessionsCard().querySelectorAll('[data-slot="session-placeholder"]')].length;
+      const emptyPlaceholders = () =>
+        sessionsCard().querySelectorAll('[data-slot="sessions-empty-placeholder"]').length;
+
+      for (const sessionCount of [1, 3]) {
+        it(`shows one placeholder row per session the camp counts: ${sessionCount}`, async () => {
+          await open({ ...CAMP, sessionCount });
+          expect(placeholderRows()).toBe(sessionCount);
+          expect(emptyPlaceholders()).toBe(0);
+          expect(text(sessionsCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
+            'Loading the sessions.',
+          );
+        });
+      }
+
+      it('shows one placeholder block, and no rows, for a camp that counts no session', async () => {
+        await open({ ...CAMP, sessionCount: 0 });
+        expect(placeholderRows()).toBe(0);
+        expect(emptyPlaceholders()).toBe(1);
+        expect(text(sessionsCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
+          'Loading the sessions.',
+        );
+      });
+
+      it('hides the placeholders from assistive technology and draws them as skeletons', async () => {
+        await open({ ...CAMP, sessionCount: 2 });
+        const skeletons = [
+          ...sessionsCard().querySelectorAll<HTMLElement>('[data-slot="skeleton"]'),
+        ];
+        expect(skeletons.length).toBeGreaterThan(0);
+        for (const skeleton of skeletons) {
+          expect(skeleton.closest('[aria-hidden="true"]')).not.toBeNull();
+        }
+      });
+
+      it('gives way to the rows when the sessions answer', async () => {
+        await open(CAMP, SESSIONS);
+        expect(placeholderRows()).toBe(0);
+        expect(items()).toHaveLength(3);
+      });
+    });
+
     it('empty: says what will appear and has the link to the form that fills it, which moves focus to Name', async () => {
       await open(CAMP, []);
       expect(text(sessionsCard())).toContain('No sessions yet');

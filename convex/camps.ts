@@ -165,6 +165,7 @@ export const getForManagement = query({
       minimumAge: v.number(),
       maximumAge: v.number(),
       locations: v.array(v.object({ name: v.string(), address: v.string() })),
+      sessionCount: v.number(),
     }),
   ),
   handler: async (ctx, { orgSlug, campSlug }) => {
@@ -183,6 +184,7 @@ export const getForManagement = query({
       organizationId: organization._id,
       role: membership.role,
       ...(await campDetails(ctx, organization, found)),
+      sessionCount: found.camp.sessionCount,
     };
   },
 });
