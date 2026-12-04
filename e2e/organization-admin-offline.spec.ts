@@ -54,7 +54,7 @@ async function holdSessionChecks(context: BrowserContext): Promise<() => Promise
   return async () => {
     await context.unroute(pattern);
     // WebKit has already settled a request held across `setOffline(true)`, and continuing it throws.
-    for (const route of held) await route.continue().catch(() => {});
+    for (const route of held) await route.continue().catch(() => undefined);
   };
 }
 
