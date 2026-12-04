@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
 import { axeScan, describeViolations, expectAccessible } from './support/a11y';
 import { tokensSettled } from './support/auth-tokens';
-import { seedCamp, seedCampSession, seedPublishedCamp } from './support/camp';
+import { seedCamp, seedCampSession, seedPublishedCamp, type CampSessionSeed } from './support/camp';
 import {
   seedCampRegistration,
   seedCampRegistrations,
@@ -1291,6 +1291,29 @@ test.describe('Camp sessions: who registered', () => {
 
   type Waiting = { kind: 'adult' } | { kind: 'minor'; name: string };
 
+  for (const width of WIDTHS) {
+    test(`an adult’s row and a minor’s row with a long guardian email take the room of the skeleton rows at ${width}px, and the held list passes the axe helper`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const { tenant, camp } = await sessionWith(page);
+      const adult = await seedUser(newUser('Player'));
+      const guardian = await longEmailGuardian('Guardian');
+      await seedCampRegistration(tenant, JUNIOR.slug, 'Week 1', adult, { kind: 'self' });
+      await seedCampRegistration(tenant, JUNIOR.slug, 'Week 1', guardian, MAYA);
+      const held = await holdQueries(page, ['campRegistrations:listForSession']);
+      await page.goto(camp);
+      await expect.poll(() => held.isHolding()).toBe(true);
+      await expect(registrantsOf(page).locator('tbody tr')).toHaveCount(2);
+      await expectAccessible(page);
+      const loading = await boxOf(registrantsOf(page));
+      held.release();
+      await expect(registrantsOf(page).getByRole('region')).toContainText(guardian.email);
+      const loaded = await boxOf(registrantsOf(page));
+      expect(Math.abs(loaded.height - loading.height)).toBeLessThanOrEqual(0.5);
+    });
+  }
+
   const PLACES_WHEN_FULL = 1;
   const PLACES_WHEN_FREE = 3;
 
@@ -1667,6 +1690,168 @@ test.describe('Camp sessions: loading and failure states', () => {
       await expectAccessible(page);
     });
   });
+});
+
+test.describe('Camp sessions: the page holds still on load', () => {
+  const DAILY = { dailyStartTime: '09:00', dailyEndTime: '12:00' };
+  const WEEK_4 = { name: 'Week 4', start: '2027-07-26', end: '2027-07-30' };
+  const SETTLE_AFTER_LISTS_MS = 1_000;
+  const GOOD_SHIFT = 0.01;
+  const placeholderRows = (page: Page) =>
+    sessionsCard(page).locator('[data-slot="session-placeholder"]');
+  const emptyPlaceholder = (page: Page) =>
+    sessionsCard(page).locator('[data-slot="sessions-empty-placeholder"]');
+  const pageHeader = (page: Page) => main(page).locator('div:has(> div > h1)');
+  const addCard = (page: Page) => page.locator('#add-session');
+  // Against the page, not the viewport, which the scrolling that a check does moves.
+  const boxOf = (locator: Locator) =>
+    locator.evaluate((element) => {
+      const { y, height } = element.getBoundingClientRect();
+      return { y: y + window.scrollY, height };
+    });
+
+  async function heldSessions(page: Page, width: number, sessions: CampSessionSeed[]) {
+    await page.setViewportSize({ width, height: 800 });
+    const admin = await adminWithCamp(page);
+    for (const session of sessions) await seedCampSession(admin.tenant, JUNIOR.slug, session);
+    const held = await holdQueries(page, ['campSessions:listForCamp']);
+    await page.goto(admin.camp);
+    await expect(main(page).getByRole('heading', { level: 1, name: JUNIOR.name })).toBeVisible();
+    await expect.poll(() => held.isHolding()).toBe(true);
+    const measure = async () => ({
+      header: await boxOf(pageHeader(page)),
+      sessions: await boxOf(sessionsCard(page)),
+      add: await boxOf(addCard(page)),
+    });
+    return { held, measure };
+  }
+
+  const ENDED: CampSessionSeed[] = [1, 2, 3].map((week) => ({
+    name: `Week ${week}`,
+    startDate: dateFromToday(-7 * (5 - week) - 4),
+    endDate: dateFromToday(-7 * (5 - week)),
+    ...DAILY,
+    registeredCount: 2,
+  }));
+
+  for (const width of [320, 360, 1280]) {
+    test(`ended sessions with registrations take the room of their placeholders, so the add form stays put at ${width}px`, async ({
+      page,
+    }) => {
+      const { held, measure } = await heldSessions(page, width, ENDED);
+      await expect(placeholderRows(page)).toHaveCount(3);
+      const loading = await measure();
+      held.release();
+      await expect(sessionRows(page)).toHaveCount(3);
+      await expect(sessionRows(page).getByRole('button', { name: /^Delete/ })).toHaveCount(0);
+      await expect(sessionRows(page).locator('app-camp-registrants')).toHaveCount(0);
+      const loaded = await measure();
+      expect(Math.abs(loaded.add.y - loading.add.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(loaded.sessions.height - loading.sessions.height)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  for (const width of [360, 1280]) {
+    test(`upcoming sessions with Delete take the room of their placeholders, so the add form stays put at ${width}px`, async ({
+      page,
+    }) => {
+      const upcoming = [WEEK_1, WEEK_2, WEEK_3].map((week) => ({
+        name: week.name,
+        startDate: week.start,
+        endDate: week.end,
+        ...DAILY,
+      }));
+      const { held, measure } = await heldSessions(page, width, upcoming);
+      await expect(placeholderRows(page)).toHaveCount(3);
+      const loading = await measure();
+      held.release();
+      await expect(sessionRows(page)).toHaveCount(3);
+      await expect(sessionRows(page).getByRole('button', { name: /^Delete/ })).toHaveCount(3);
+      const loaded = await measure();
+      expect(Math.abs(loaded.add.y - loading.add.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(loaded.sessions.height - loading.sessions.height)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  for (const width of [320, 360, 1280]) {
+    test(`a draft with no session says to add one first from the start, and "No sessions yet" takes the room of its placeholder at ${width}px`, async ({
+      page,
+    }) => {
+      const { held, measure } = await heldSessions(page, width, []);
+      await expect(emptyPlaceholder(page)).toHaveCount(1);
+      const publish = main(page).getByRole('button', { name: 'Publish' });
+      await expect(publish).toHaveAttribute('aria-disabled', 'true');
+      await expect(main(page).getByText('Add a session first.')).toBeVisible();
+      const loading = await measure();
+      held.release();
+      await expect(sessionsCard(page)).toContainText('No sessions yet');
+      const loaded = await measure();
+      expect(Math.abs(loaded.header.height - loading.header.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(loaded.add.y - loading.add.y)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  for (const width of [1280, 360]) {
+    test(`a camp shaped like the demo camp loads with a layout shift of ${GOOD_SHIFT} or less at ${width}×800`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== 'chromium', 'WebKit records no layout-shift entries');
+      await page.setViewportSize({ width, height: 800 });
+      const admin = await adminWithCamp(page);
+      for (const [week, places] of [
+        [WEEK_1, 20],
+        [WEEK_2, 20],
+        [WEEK_3, 20],
+        [WEEK_4, 1],
+      ] as const) {
+        await seedCampSession(admin.tenant, JUNIOR.slug, {
+          name: week.name,
+          startDate: week.start,
+          endDate: week.end,
+          ...DAILY,
+          places,
+        });
+      }
+      await convexRun('testing:publishSeededCamp', {
+        organizationSlug: admin.tenant.slug,
+        campSlug: JUNIOR.slug,
+      });
+      const [adult, guardian, holder, waiting] = await Promise.all(
+        ['Player', 'Guardian', 'Holder', 'Waiting'].map((label) => seedUser(newUser(label))),
+      );
+      await seedCampRegistration(admin.tenant, JUNIOR.slug, 'Week 1', adult, { kind: 'self' });
+      await seedCampRegistration(admin.tenant, JUNIOR.slug, 'Week 1', guardian, MAYA);
+      await seedCampRegistration(admin.tenant, JUNIOR.slug, 'Week 4', holder, {
+        kind: 'minor',
+        minorName: 'Sam R.',
+      });
+      await seedCampWaitlistEntry(admin.tenant, JUNIOR.slug, 'Week 4', waiting, { kind: 'self' });
+      await page.addInitScript(() => {
+        const watch = window as Window & { e2eShift?: number };
+        watch.e2eShift = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as (PerformanceEntry & {
+            value: number;
+            hadRecentInput: boolean;
+          })[]) {
+            if (!entry.hadRecentInput) watch.e2eShift = (watch.e2eShift ?? 0) + entry.value;
+          }
+        }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await page.goto(admin.camp);
+      await expect(sessionRows(page)).toHaveCount(4);
+      const [week1, week4] = [sessionRows(page).nth(0), sessionRows(page).nth(3)];
+      await expect(week1.locator('app-camp-registrants').getByRole('region')).toBeVisible();
+      await expect(week1.locator('app-camp-waitlist')).toContainText('No one is waiting.');
+      await expect(week4.locator('app-camp-registrants').getByRole('region')).toBeVisible();
+      await expect(week4.locator('app-camp-waitlist').getByRole('region')).toBeVisible();
+      await page.waitForTimeout(SETTLE_AFTER_LISTS_MS);
+      expect(
+        await page.evaluate(() => (window as Window & { e2eShift?: number }).e2eShift),
+      ).toBeLessThanOrEqual(GOOD_SHIFT);
+    });
+  }
 });
 
 test.describe('who may open a camp’s page', () => {

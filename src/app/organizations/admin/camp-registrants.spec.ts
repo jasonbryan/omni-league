@@ -128,8 +128,15 @@ describe('CampManagement registrants', () => {
       'Loading the registrants.',
     );
     expect(panel('Week 1')!.querySelectorAll('tbody tr')).toHaveLength(2);
-    expect(panel('Week 1')!.querySelector('[role="region"]')).toBeNull();
+    expect(panel('Week 1')!.querySelector('[role="region"], [tabindex]')).toBeNull();
     expectSkeletonBoxes(panel('Week 1')!, { 'rounded-md': 4 });
+  });
+
+  it('loading: the skeleton table has the loaded table’s sr-only caption, so it takes the same room', async () => {
+    await open();
+    const caption = panel('Week 1')!.querySelector('[aria-hidden="true"] caption')!;
+    expect(caption.classList).toContain('sr-only');
+    expect(text(caption)).toBe('Registrants of Week 1');
   });
 
   it('error: an alert that never carries the error message, with a Try again link to the camp page', async () => {

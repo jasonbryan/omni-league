@@ -107,7 +107,7 @@ describe('CampManagement publishing', () => {
   });
 
   describe('a draft with no session', () => {
-    beforeEach(() => open(CAMP, []));
+    beforeEach(() => open({ ...CAMP, sessionCount: 0 }, []));
 
     it('keeps Publish disabled but focusable, and says to add a session first', () => {
       const button = publishButton()!;
@@ -125,17 +125,40 @@ describe('CampManagement publishing', () => {
     });
 
     it('is enabled once a session is added', async () => {
-      o.subscription(LIST_SESSIONS)!.emit([session()]);
+      o.subscription(GET_CAMP)!.emit({ ...CAMP, sessionCount: 1 });
       await o.flush();
       expect(publishButton()!.getAttribute('aria-disabled')).toBeNull();
       expect(main().textContent).not.toContain('Add a session first.');
     });
+
+    it('is dimmed again with the hint once the camp counts no session again', async () => {
+      o.subscription(GET_CAMP)!.emit({ ...CAMP, sessionCount: 1 });
+      await o.flush();
+      o.subscription(GET_CAMP)!.emit({ ...CAMP, sessionCount: 0 });
+      await o.flush();
+      expect(publishButton()!.getAttribute('aria-disabled')).toBe('true');
+      expect(publishButton()!.classList).toContain('opacity-50');
+      expect(main().textContent).toContain('Add a session first.');
+    });
   });
 
   describe('while the sessions load', () => {
-    it('leaves Publish enabled, because the server checks for a session', async () => {
-      await open(CAMP, undefined);
-      expect(publishButton()!.getAttribute('aria-disabled')).toBeNull();
+    it('dims Publish and says to add a session first when the camp counts no session', async () => {
+      await open({ ...CAMP, sessionCount: 0 }, undefined);
+      const button = publishButton()!;
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.classList).toContain('opacity-50');
+      const hint = main().querySelector<HTMLElement>(`#${button.getAttribute('aria-describedby')}`);
+      expect(text(hint)).toBe('Add a session first.');
+    });
+
+    it('leaves Publish enabled with no hint when the camp counts a session', async () => {
+      await open({ ...CAMP, sessionCount: 1 }, undefined);
+      const button = publishButton()!;
+      expect(button.getAttribute('aria-disabled')).toBeNull();
+      expect(button.classList).not.toContain('opacity-50');
+      expect(button.getAttribute('aria-describedby')).toBeNull();
+      expect(main().textContent).not.toContain('Add a session first.');
     });
   });
 

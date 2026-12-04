@@ -108,8 +108,9 @@ describe('TrainingManagement registrants', () => {
       ['Maya R.', 'This class', 'Guardian: Demo Guardian, guardian@example.test', 'Jan 1, 2027'],
       ['Pat Player', 'Series', null, 'Jan 3, 2027'],
     ]);
-    const heads = [...panel(SECOND)!.querySelectorAll('thead th')].map(text);
-    expect(heads).toEqual(['Name', 'Registered for', 'Registered']);
+    const heads = [...panel(SECOND)!.querySelectorAll('thead th')];
+    expect(heads.map(text)).toEqual(['Name', 'Registered for', 'Registered']);
+    expect(heads[1].classList).toContain('whitespace-nowrap');
     expect(panel(SECOND)!.querySelectorAll('tbody tr th')).toHaveLength(2);
     expect(text(panel(SECOND)!.querySelector('caption'))).toBe(`Registrants of ${SECOND}`);
   });
@@ -126,9 +127,18 @@ describe('TrainingManagement registrants', () => {
     await open(SECOND);
     expect(text(panel(SECOND)!.querySelector('[role="status"]'))).toBe('Loading the registrants.');
     expect(panel(SECOND)!.querySelectorAll('tbody tr')).toHaveLength(3);
-    expect(panel(SECOND)!.querySelector('caption')).toBeNull();
-    expect(panel(SECOND)!.querySelector('[role="region"]')).toBeNull();
+    expect(panel(SECOND)!.querySelector('[role="region"], [tabindex]')).toBeNull();
     expectSkeletonBoxes(panel(SECOND)!, { 'rounded-md': 9 });
+  });
+
+  it('loading: the skeleton table has the loaded table’s sr-only caption and unwrapped headers, so it takes the same room', async () => {
+    await open(SECOND);
+    const caption = panel(SECOND)!.querySelector('[aria-hidden="true"] caption')!;
+    expect(caption.classList).toContain('sr-only');
+    expect(text(caption)).toBe(`Registrants of ${SECOND}`);
+    const heads = [...panel(SECOND)!.querySelectorAll('thead th')];
+    expect(heads.map(text)).toEqual(['Name', 'Registered for', 'Registered']);
+    expect(heads[1].classList).toContain('whitespace-nowrap');
   });
 
   it('loading: a single line for a class with no registrations, the room of the empty message', async () => {

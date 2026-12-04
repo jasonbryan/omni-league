@@ -1159,6 +1159,35 @@ test.describe('Training: who registered', () => {
     expect(Math.abs(loaded.next.y - loading.next.y)).toBeLessThanOrEqual(1);
   });
 
+  for (const width of [320, 360, 1280]) {
+    test(`a Series row and a This class row take the room of the skeleton rows at ${width}px, and the held list passes the axe helper`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const { tenant, path } = await classesWith(page);
+      const series = await seedUser(newUser('Series'));
+      const single = await seedUser(newUser('Single'));
+      await seedTrainingRegistration(tenant, SERVING.slug, series, SELF);
+      await seedTrainingRegistration(tenant, SERVING.slug, single, SELF, firstTuesdayTwoWeeksOut());
+      const held = await holdQueries(page, [LIST]);
+      await page.goto(path);
+      await expect(classRows(page)).toHaveCount(3);
+      await expect.poll(() => held.isHolding()).toBe(true);
+      const first = classRows(page).first();
+      await expect(registrantsOf(first).locator('tbody tr')).toHaveCount(2);
+      await expectAccessible(page);
+      const loading = await box(registrantsOf(first));
+      held.release();
+      const kinds = registrantsOf(first)
+        .getByRole('region')
+        .locator('[data-slot="registrant-kind"]');
+      await expect(kinds.filter({ hasText: 'Series' })).toHaveCount(1);
+      await expect(kinds.filter({ hasText: 'This class' })).toHaveCount(1);
+      const loaded = await box(registrantsOf(first));
+      expect(Math.abs(loaded.height - loading.height)).toBeLessThanOrEqual(0.5);
+    });
+  }
+
   test('a class that holds more registrations than its places lists every one, and the count matches the list', async ({
     page,
   }) => {
@@ -1382,8 +1411,7 @@ test.describe('Training: the series waitlist', () => {
   const listRegion = (page: Page) => panel(page).getByRole('region', { name: /^Waitlist of / });
   const waitingRows = (page: Page) => panel(page).locator('tbody tr');
   const REGISTRANTS_LIST = 'trainingRegistrations:listForClass';
-  // The three classes open their registrants on load, and each list's skeleton differs from its rows by under a pixel.
-  const OPENED_LISTS = 3;
+  const LISTS_OPENED_ON_LOAD = 10;
   const registrantRegions = (page: Page) =>
     page.locator('app-training-registrants').getByRole('region');
   const promoteButton = (page: Page) => panel(page).getByRole('button', { name: /^Promote/ });
@@ -1417,7 +1445,7 @@ test.describe('Training: the series waitlist', () => {
   }
 
   /** A published program whose every class holds `held` of `places`, so a series with `held` equal to `places` is full. */
-  async function waitingProgram(page: Page, places: number) {
+  async function waitingProgram(page: Page, places: number, weeks = 3) {
     const admin = await memberOf(page, 'orgAdmin');
     await seedTraining(admin.tenant, { ...SERVING, locations: [PELICAN], coachName: 'Dana Ruiz' });
     await seedTrainingClasses(admin.tenant, SERVING.slug, {
@@ -1425,7 +1453,7 @@ test.describe('Training: the series waitlist', () => {
       startTime: '18:00',
       endTime: '19:00',
       firstDate: firstTuesdayTwoWeeksOut(),
-      weeks: 3,
+      weeks,
       registrationDeadline: dateFromToday(7),
       allowSingleRegistration: true,
       placesPerClass: places,
@@ -1672,13 +1700,11 @@ test.describe('Training: the series waitlist', () => {
         y: loading.classes.y,
         width: loading.classes.width,
       });
-      expect(Math.abs(loaded.classes.height - loading.classes.height)).toBeLessThanOrEqual(
-        OPENED_LISTS,
-      );
-      expect(Math.abs(loaded.heading.y - loading.heading.y)).toBeLessThanOrEqual(OPENED_LISTS);
-      expect(Math.abs(loaded.section.y - loading.section.y)).toBeLessThanOrEqual(OPENED_LISTS);
+      expect(Math.abs(loaded.classes.height - loading.classes.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(loaded.heading.y - loading.heading.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(loaded.section.y - loading.section.y)).toBeLessThanOrEqual(1);
       expect(Math.abs(loaded.section.height - loading.section.height)).toBeLessThanOrEqual(1);
-      expect(Math.abs(loaded.page - loading.page)).toBeLessThanOrEqual(OPENED_LISTS);
+      expect(Math.abs(loaded.page - loading.page)).toBeLessThanOrEqual(1);
       const region = listRegion(page);
       const sizes = await region.evaluate((element) => ({
         pageScroll: document.documentElement.scrollWidth,
@@ -1797,8 +1823,28 @@ test.describe('Training: the series waitlist', () => {
     await expect(registrantRegions(page)).toHaveCount(3);
     const loaded = await box(panel(page).locator('section'));
     expect(Math.abs(loaded.height - loading.height)).toBeLessThanOrEqual(1);
-    expect(Math.abs(loaded.y - loading.y)).toBeLessThanOrEqual(OPENED_LISTS);
+    expect(Math.abs(loaded.y - loading.y)).toBeLessThanOrEqual(1);
   });
+
+  for (const width of [360, 1280]) {
+    test(`ten classes whose lists open on load take the room of their skeletons, so the waitlist below stays put at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const { path } = await waitingProgram(page, 1, LISTS_OPENED_ON_LOAD);
+      const held = await holdQueries(page, [LIST, REGISTRANTS_LIST]);
+      await page.goto(path);
+      await expect(classRows(page)).toHaveCount(LISTS_OPENED_ON_LOAD);
+      await expect.poll(() => held.isHolding()).toBe(true);
+      await expect(page.locator('app-training-registrants')).toHaveCount(LISTS_OPENED_ON_LOAD);
+      const loading = await box(panel(page).locator('section'));
+      held.release();
+      await expect(registrantRegions(page)).toHaveCount(LISTS_OPENED_ON_LOAD);
+      await expect(panel(page).locator('[data-slot="waitlist-empty"]')).toBeVisible();
+      const loaded = await box(panel(page).locator('section'));
+      expect(Math.abs(loaded.y - loading.y)).toBeLessThanOrEqual(1);
+    });
+  }
 
   interface LimitEntry {
     name: string;
