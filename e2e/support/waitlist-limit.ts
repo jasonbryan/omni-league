@@ -8,7 +8,7 @@ export const LIMIT_MINOR_NAME = 'Christopher Montgomery-Li';
 export const LIMIT_GUARDIAN_NAME = 'Elizabeth Rodriguez-Smith';
 export const LIMIT_EMAIL_LENGTH = 40;
 
-/** A minor at the longest name the waitlist is built for: a 25-character name, with a guardian whose name is 25 characters and email 40. */
+/** The bound real guardian lines meet: a 25-character guardian name and a 40-character email. */
 export async function seedLimitGuardian(): Promise<TestUser> {
   const runId = randomBytes(4).toString('hex');
   return seedUser({
@@ -27,12 +27,10 @@ export const MAX_GUARDIAN_NAME = 'Elizabeth Rodriguez-Smith '
   .repeat(4)
   .slice(0, MAX_USER_NAME_LENGTH);
 
-/** A minor and a guardian at the longest names the server accepts. */
 export async function seedMaxGuardian(): Promise<TestUser> {
   return seedUser({ ...newUser('Guardian'), name: MAX_GUARDIAN_NAME });
 }
 
-/** The edge of the pinned column shows where the column starts, so the text under it reads as covered. */
 export async function pinnedEdge(cell: Locator) {
   return cell.evaluate((element) => {
     const edge = getComputedStyle(element, '::before');
@@ -63,7 +61,6 @@ export const PINNED_EDGE = {
   backgroundIsBorder: true,
 } as const;
 
-/** The region at `scrollLeft` 0 and in view, which is where a desktop reader first sees it. */
 export async function showFromStart(region: Locator): Promise<void> {
   await region.evaluate((element) => {
     element.scrollIntoView({ block: 'center' });

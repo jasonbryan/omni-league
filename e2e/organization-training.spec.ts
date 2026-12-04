@@ -1803,7 +1803,6 @@ test.describe('Training: the series waitlist', () => {
   interface LimitEntry {
     name: string;
     guardian: () => Promise<TestUser>;
-    /** The class the entry waits for, or the whole series. */
     week?: number;
   }
   const SERIES_LIMIT: LimitEntry = { name: LIMIT_MINOR_NAME, guardian: seedLimitGuardian };
