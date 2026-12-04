@@ -1066,8 +1066,7 @@ test.describe('Camp sessions: who registered', () => {
     await expect(row.getByRole('cell')).toHaveText(DAY_TEXT);
     await screenshot(page, testInfo, 'camp-registrants');
     await expectAccessible(page);
-    await toggle.focus();
-    await toggle.click();
+    await toggle.press('Enter');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(toggle).toBeFocused();
     await expect(registrantsOf(page)).toHaveCount(0);

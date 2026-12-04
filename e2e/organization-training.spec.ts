@@ -1058,8 +1058,7 @@ test.describe('Training: who registered', () => {
     await expect(secondRows).toHaveCount(1);
     await expect(secondRows.locator('[data-slot="registrant-kind"]')).toHaveText('Series');
     await expect(secondRows).toContainText(player.name);
-    await toggleOf(first).focus();
-    await toggleOf(first).click();
+    await toggleOf(first).press('Enter');
     await expect(toggleOf(first)).toHaveAttribute('aria-expanded', 'false');
     await expect(toggleOf(first)).toBeFocused();
     await expect(registrantsOf(first)).toHaveCount(0);
