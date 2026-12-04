@@ -198,7 +198,7 @@ test.describe('public layout: other routes', () => {
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expectInPublicLayout(page);
       await expectAccessible(page);
-      await expectTouchTargets(page, testInfo.project.name === 'chromium-mobile');
+      await expectTouchTargets(page, pointerOf(testInfo) === 'touch');
     });
   }
 
@@ -215,7 +215,7 @@ test.describe('public layout: other routes', () => {
       await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
       await expectInPublicLayout(page);
       await expectAccessible(page);
-      await expectTouchTargets(page, testInfo.project.name === 'chromium-mobile');
+      await expectTouchTargets(page, pointerOf(testInfo) === 'touch');
     });
   });
 
@@ -228,7 +228,7 @@ test.describe('public layout: other routes', () => {
       await gotoHydrated(page, consoleGuard, path);
       await expectInPublicLayout(page);
       await expectAccessible(page);
-      await expectTouchTargets(page, testInfo.project.name === 'chromium-mobile');
+      await expectTouchTargets(page, pointerOf(testInfo) === 'touch');
     }
   });
 });
@@ -250,7 +250,7 @@ test.describe('public layout: footer link heights', () => {
       page,
       consoleGuard,
     }, testInfo) => {
-      test.skip(testInfo.project.name !== 'chromium-desktop', 'sets its own viewport and touch');
+      test.skip(pointerOf(testInfo) === 'touch', 'sets its own viewport and touch');
       const { tenant } = await seed();
       await gotoHydrated(page, consoleGuard, tenant.path);
       await expectLinkHeights(page, footerAnchors(page), 'touch');
