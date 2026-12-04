@@ -1924,6 +1924,27 @@ test.describe('Training: the series waitlist', () => {
     await expectAccessible(page);
   });
 
+  for (const width of [320, 640, 1280]) {
+    test(`a screen reader finds one row header per row, the name, and one name column header at ${width}px`, async ({
+      page,
+    }) => {
+      await openLimit(page, width, [SERIES_LIMIT, MAYA_ENTRY]);
+      await expect(listRegion(page).getByRole('columnheader')).toHaveText([
+        'Position',
+        ...(width < 640 ? ['Name', 'Waiting for', 'Joined'] : ['Waiting for', 'Joined', 'Name']),
+        'Promote',
+      ]);
+      const rows = bodyRows(page);
+      await expect(rows).toHaveCount(2);
+      for (const [index, name] of [LIMIT_MINOR_NAME, 'Maya R.'].entries()) {
+        const row = rows.nth(index);
+        await expect(row.getByRole('rowheader')).toHaveCount(1);
+        await expect(row.getByRole('rowheader')).toContainText(name);
+        await expect(row.getByRole('cell')).toHaveCount(4);
+      }
+    });
+  }
+
   for (const width of [320, 360]) {
     test(`the phone order is unchanged and the first name uncovered at ${width}px`, async ({
       page,
