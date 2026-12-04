@@ -178,6 +178,20 @@ describe('StickyFooterFocus', () => {
     expect(address().getBoundingClientRect().top).toBe(0);
   });
 
+  it('ignores a named answer that sits outside the form', async () => {
+    await render();
+    const elsewhere = document.createElement('div');
+    elsewhere.id = 'address-error';
+    document.body.append(elsewhere);
+    placeOnPage(address(), 480, 524);
+    placeOnPage(addressStatus(), 532, 552);
+    placeOnPage(elsewhere, 560, 900);
+    address().focus();
+    FakeResizeObserver.last!.callback();
+    elsewhere.remove();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
   it('leaves the page alone for a control clear of the footer when what is under it is not named by it', async () => {
     await render();
     field().focus();
