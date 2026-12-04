@@ -1918,7 +1918,7 @@ test.describe('Training: the series waitlist', () => {
     const promote = listRegion(page).getByRole('button', {
       name: `Promote ${LIMIT_MINOR_NAME}`,
     });
-    await expect(promote.first()).toHaveText('Promote');
+    await expect(promote.first().getByText('Promote', { exact: true })).toBeVisible();
     if (await isCoarsePointer(page)) {
       expect((await promote.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }

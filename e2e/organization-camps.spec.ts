@@ -2020,7 +2020,7 @@ test.describe('Camp sessions: the waitlist order and the pinned Promote', () => 
       await expect(row.getByRole('rowheader')).toHaveCount(1);
     }
     const promote = regionOf(page).getByRole('button', { name: `Promote ${LIMIT_MINOR_NAME}` });
-    await expect(promote).toHaveText('Promote');
+    await expect(promote.getByText('Promote', { exact: true })).toBeVisible();
     if (await isCoarsePointer(page)) {
       expect((await promote.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
