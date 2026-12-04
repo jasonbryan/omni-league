@@ -10,6 +10,7 @@ import { convexRun } from './support/convex';
 import { TOKEN_PATH } from './support/auth-tokens';
 import { LOCAL_CONVEX_URL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
+import { pointerOf } from './support/link-heights';
 import { expectSpinnerAtButtonStart } from './support/pending-spinner';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
@@ -153,7 +154,7 @@ test.describe('Staff: undoing a revoke', () => {
     await expect(revoked).toBeFocused();
     await expect(undoButton(page, email)).toBeVisible();
     // Touch targets are 44px or more on touch screens (docs/conventions/ux.md, Layout).
-    if (testInfo.project.name === 'chromium-mobile') {
+    if (pointerOf(testInfo) === 'touch') {
       expect((await undoButton(page, email).boundingBox())?.height).toBeGreaterThanOrEqual(44);
     }
     await expect(pendingRows(page)).toHaveCount(0);

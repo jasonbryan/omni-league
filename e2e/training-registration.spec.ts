@@ -278,10 +278,10 @@ test.describe('register for a training series', () => {
 
   test('keeps Register at the bottom edge once the form shows on a short phone screen, and in the flow at 1280px', async ({
     page,
-  }, testInfo) => {
+  }) => {
     const { paths } = await seed();
     await signUp(page, newUser('Phone'));
-    const phone = testInfo.project.name === 'chromium-mobile';
+    const phone = page.viewportSize()!.width < 768;
     await page.goto(registerPathOf(paths.adult));
     const footer = page.locator('[data-slot="form-footer"]');
     await expect(footer).toHaveCSS('position', phone ? 'sticky' : 'static');
