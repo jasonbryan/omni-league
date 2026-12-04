@@ -20,6 +20,14 @@ const LIST_WAITING = 'campWaitlist:listForSession';
 const ENDED = { endDate: '2020-01-08' };
 const PROMOTE = 'campWaitlist:promote';
 
+const EDGE_CLASSES = [
+  'before:absolute',
+  'before:inset-y-0',
+  'before:start-0',
+  'before:w-px',
+  'before:bg-border',
+];
+
 const MAYA = {
   campWaitlistEntryId: 'cw_maya',
   name: 'Maya R.',
@@ -114,13 +122,18 @@ describe('CampManagement waitlist', () => {
       asked()[0].emit([MAYA, PAT]);
       await o.flush();
       expect(rows().map((row) => [...row.children].map((cell) => text(cell)))).toEqual([
-        ['1', 'Maya R. Guardian: Demo Guardian, guardian@example.test', 'Jun 1, 2027'],
-        ['2', 'Pat Player', 'Jun 3, 2027'],
+        [
+          '1',
+          'Maya R. Guardian: Demo Guardian, guardian@example.test',
+          'Jun 1, 2027',
+          'Maya R. Guardian: Demo Guardian, guardian@example.test',
+        ],
+        ['2', 'Pat Player', 'Jun 3, 2027', 'Pat Player'],
       ]);
       expect(text(panel()!.querySelector('h4'))).toBe('Waitlist');
     });
 
-    it('names the table by its session and its columns by Position, Name, and Joined', async () => {
+    it('names the table by its session and its columns by Position, Name, and Joined, with the name before Joined below sm and after it from sm', async () => {
       asked()[0].emit([MAYA, PAT]);
       await o.flush();
       expect(text(panel()!.querySelector('caption'))).toBe('Waitlist of Week 1');
@@ -128,11 +141,24 @@ describe('CampManagement waitlist', () => {
       expect(panel()!.querySelector('[role="region"]')!.getAttribute('aria-label')).toBe(
         'Waitlist of Week 1',
       );
-      expect([...panel()!.querySelectorAll('thead th')].map((th) => text(th))).toEqual([
-        'Position',
-        'Name',
-        'Joined',
-      ]);
+      const headers = [...panel()!.querySelectorAll('thead th')];
+      expect(headers.map((th) => text(th))).toEqual(['Position', 'Name', 'Joined', 'Name']);
+      expect(headers[1].classList).toContain('sm:hidden');
+      expect(headers[3].classList).toContain('max-sm:hidden');
+      expect(headers[2].classList).toContain('sm:text-start');
+    });
+
+    it('draws the name cell once in each place, one for below sm and one for from sm', async () => {
+      asked()[0].emit([MAYA, PAT]);
+      await o.flush();
+      for (const row of rows()) {
+        const cells = [...row.children];
+        expect(cells.map((cell) => cell.tagName)).toEqual(['TD', 'TH', 'TD', 'TH']);
+        expect(cells[1].classList).toContain('sm:hidden');
+        expect(cells[3].classList).toContain('max-sm:hidden');
+        expect(text(cells[1])).toBe(text(cells[3]));
+        expect(cells[2].classList).toContain('sm:text-start');
+      }
     });
 
     it('draws the name as the row header, with the guardian as a small muted line that does not wrap', async () => {
@@ -141,6 +167,9 @@ describe('CampManagement waitlist', () => {
       const [maya, pat] = rows().map((row) => row.querySelector('th')!);
       expect(maya.getAttribute('scope')).toBe('row');
       expect(maya.classList).toContain('whitespace-nowrap');
+      expect(
+        rows()[0].querySelectorAll('th[scope="row"] [data-slot="waitlist-guardian"]'),
+      ).toHaveLength(2);
       const guardian = maya.querySelector('[data-slot="waitlist-guardian"]')!;
       expect([...guardian.classList]).toEqual(
         expect.arrayContaining(['block', 'text-xs', 'font-normal', 'text-muted-foreground']),
@@ -153,8 +182,8 @@ describe('CampManagement waitlist', () => {
     it('draws no Promote column while the session is full', async () => {
       asked()[0].emit([MAYA, PAT]);
       await o.flush();
-      expect(panel()!.querySelectorAll('thead th')).toHaveLength(3);
-      expect(rows().map((row) => row.querySelectorAll('th, td').length)).toEqual([3, 3]);
+      expect(panel()!.querySelectorAll('thead th')).toHaveLength(4);
+      expect(rows().map((row) => row.querySelectorAll('th, td').length)).toEqual([4, 4]);
     });
 
     it('empty: says no one is waiting', async () => {
@@ -166,7 +195,7 @@ describe('CampManagement waitlist', () => {
 
     it('loading: a skeleton and a polite status until the list arrives', () => {
       expect(text(panel()!.querySelector('[role="status"]'))).toBe('Loading the waitlist.');
-      expectSkeletonBoxes(panel()!, { 'rounded-md': 6 });
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 8 });
     });
 
     it('error: an alert that never carries the error message, with a Try again link', async () => {
@@ -193,7 +222,7 @@ describe('CampManagement waitlist', () => {
       await showList('Week 1');
       expect(text(panel()!.querySelector('[role="status"]'))).toBe('Loading the waitlist.');
       expect(skeletonRows()).toHaveLength(3);
-      expectSkeletonBoxes(panel()!, { 'rounded-md': 9 });
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 12 });
       expect(text(panel()!.querySelector('p[aria-hidden="true"]'))).toBe(
         CAMP_WAITLIST_MESSAGES.noFreePlace,
       );
@@ -203,8 +232,8 @@ describe('CampManagement waitlist', () => {
       await open([session({ places: 1, registeredCount: 1, waitlistCount: 2 })]);
       await showList('Week 1');
       expect(text(panel()!.querySelector('caption'))).toBe('Waitlist of Week 1');
-      expect(headers()).toEqual(['Position', 'Name', 'Joined']);
-      expect([...skeletonRows()].map((row) => row.children.length)).toEqual([3, 3]);
+      expect(headers()).toEqual(['Position', 'Name', 'Joined', 'Name']);
+      expect([...skeletonRows()].map((row) => row.children.length)).toEqual([4, 4]);
       expect(panel()!.querySelector('tbody th')!.getAttribute('scope')).toBe('row');
     });
 
@@ -222,12 +251,27 @@ describe('CampManagement waitlist', () => {
       await open([session({ places: 3, registeredCount: 1, waitlistCount: 2 })]);
       await showList('Week 1');
       expect(skeletonRows()).toHaveLength(2);
-      expectSkeletonBoxes(panel()!, { 'rounded-md': 6, 'rounded-lg': 1 });
-      expect(headers()).toEqual(['Position', 'Name', 'Joined', '']);
-      expect([...skeletonRows()].map((row) => row.children.length)).toEqual([4, 4]);
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 8, 'rounded-lg': 1 });
+      expect(headers()).toEqual(['Position', 'Name', 'Joined', 'Name', '']);
+      expect([...skeletonRows()].map((row) => row.children.length)).toEqual([5, 5]);
       expect(skeletonRows()[0].querySelectorAll('.rounded-lg')).toHaveLength(1);
       expect(skeletonRows()[1].querySelectorAll('.rounded-lg')).toHaveLength(0);
       expect(panel()!.querySelector('p[aria-hidden="true"]')).toBeNull();
+    });
+
+    it('orders the skeleton as the table: the name before Joined below sm and after it from sm, with the edge on the Promote column', async () => {
+      await open([session({ places: 3, registeredCount: 1, waitlistCount: 2 })]);
+      await showList('Week 1');
+      for (const row of skeletonRows()) {
+        const cells = [...row.children];
+        expect(cells[1].classList).toContain('sm:hidden');
+        expect(cells[3].classList).toContain('max-sm:hidden');
+        expect(cells[2].classList).toContain('sm:text-start');
+        expect([...cells[4].classList]).toEqual(expect.arrayContaining(EDGE_CLASSES));
+        expect(cells[4].classList).toContain('relative');
+      }
+      const headerCells = [...panel()!.querySelectorAll('thead th')];
+      expect([...headerCells[4].classList]).toEqual(expect.arrayContaining(EDGE_CLASSES));
     });
 
     it('draws one line the height of the empty text when no one is waiting', async () => {
@@ -342,14 +386,32 @@ describe('CampManagement waitlist', () => {
     it('pins the Promote column at the end, with a header only a screen reader reads, and shows the button as an icon below sm', async () => {
       await openWith(withPlace);
       const headers = [...panel()!.querySelectorAll('thead th')];
-      expect(headers.map((th) => text(th))).toEqual(['Position', 'Name', 'Joined', 'Promote']);
-      expect([...headers[3].classList]).toEqual(expect.arrayContaining(['sticky', 'end-0']));
-      expect(headers[3].querySelector('span')!.classList).toContain('sr-only');
-      expect(rows().map((row) => row.querySelectorAll('th, td').length)).toEqual([4, 4]);
+      expect(headers.map((th) => text(th))).toEqual([
+        'Position',
+        'Name',
+        'Joined',
+        'Name',
+        'Promote',
+      ]);
+      expect([...headers[4].classList]).toEqual(expect.arrayContaining(['sticky', 'end-0']));
+      expect(headers[4].querySelector('span')!.classList).toContain('sr-only');
+      expect(rows().map((row) => row.querySelectorAll('th, td').length)).toEqual([5, 5]);
       expect([...rows()[0].querySelector('td:last-child')!.classList]).toEqual(
         expect.arrayContaining(['sticky', 'end-0']),
       );
       expect(text(promoteButtons()[0].querySelector('span.max-sm\\:sr-only'))).toBe('Promote');
+    });
+
+    it('draws an edge on every pinned cell, header and body, so text under it reads as covered', async () => {
+      await openWith(withPlace);
+      const pinned = [
+        panel()!.querySelector('thead th:last-child')!,
+        ...rows().map((row) => row.querySelector('td:last-child')!),
+      ];
+      expect(pinned).toHaveLength(3);
+      for (const cell of pinned) {
+        expect([...cell.classList]).toEqual(expect.arrayContaining(EDGE_CLASSES));
+      }
     });
 
     it('offers no Promote when no place is free, and says how to make one', async () => {

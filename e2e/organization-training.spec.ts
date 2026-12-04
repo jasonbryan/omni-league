@@ -9,6 +9,7 @@ import { baseURL, remoteBaseUrl } from './support/env';
 import { failFirstAnswer } from './support/fail-first-answer';
 import { failMutation } from './support/fail-mutation';
 import { expect, test } from './support/fixtures';
+import { holdMutations } from './support/hold-mutations';
 import { holdQueries, holdSubscriptions } from './support/hold-queries';
 import { interLoaded } from './support/inter-loaded';
 import { screenshot } from './support/screenshot';
@@ -21,6 +22,22 @@ import {
 } from './support/training-registrations';
 import { newUser, seedUser, type TestUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
+import {
+  isCoarsePointer,
+  isUncovered,
+  LIMIT_EMAIL_LENGTH,
+  LIMIT_MINOR_NAME,
+  MAX_GUARDIAN_NAME,
+  MAX_MINOR_NAME,
+  PINNED_EDGE,
+  pinnedEdge,
+  scrollsInsideItsRegion,
+  seedLimitGuardian,
+  seedMaxGuardian,
+  showFromStart,
+} from './support/waitlist-limit';
+import { MAX_MINOR_NAME_LENGTH } from '../convex/lib/minorName';
+import { MAX_USER_NAME_LENGTH } from '../convex/lib/userName';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
@@ -1378,7 +1395,7 @@ test.describe('Training: the series waitlist', () => {
 
   /** The class a "This class" row waits for reads in full inside the list's own region, and nothing, the pinned Promote included, covers it. */
   async function expectClassDaysVisible(page: Page, count: number) {
-    const days = panel(page).locator('[data-slot="waiting-class"]');
+    const days = panel(page).locator('[data-slot="waiting-class"]').filter({ visible: true });
     await expect(days).toHaveCount(count);
     for (const day of await days.all()) {
       await day.scrollIntoViewIfNeeded();
@@ -1693,9 +1710,9 @@ test.describe('Training: the series waitlist', () => {
       'This class',
     ]);
     await expect(waitingRows(page).nth(0).locator('[data-slot="waiting-class"]')).toHaveCount(0);
-    await expect(waitingRows(page).nth(1).locator('[data-slot="waiting-class"]')).toHaveText(
-      /^For \w{3} \d{1,2}$/,
-    );
+    await expect(
+      waitingRows(page).nth(1).locator('[data-slot="waiting-class"]').filter({ visible: true }),
+    ).toHaveText(/^For \w{3} \d{1,2}$/);
     await expectClassDaysVisible(page, 1);
     await expect(promoteButton(page)).toHaveCount(2);
     await expect(promoteButton(page).nth(0)).toHaveAttribute('aria-disabled', 'true');
@@ -1782,4 +1799,166 @@ test.describe('Training: the series waitlist', () => {
     expect(Math.abs(loaded.height - loading.height)).toBeLessThanOrEqual(1);
     expect(Math.abs(loaded.y - loading.y)).toBeLessThanOrEqual(OPENED_LISTS);
   });
+
+  interface LimitEntry {
+    name: string;
+    guardian: () => Promise<TestUser>;
+    /** The class the entry waits for, or the whole series. */
+    week?: number;
+  }
+  const SERIES_LIMIT: LimitEntry = { name: LIMIT_MINOR_NAME, guardian: seedLimitGuardian };
+  const CLASS_LIMIT: LimitEntry = { ...SERIES_LIMIT, week: 1 };
+  const MAX_ENTRY: LimitEntry = { name: MAX_MINOR_NAME, guardian: seedMaxGuardian };
+  const MAYA_ENTRY: LimitEntry = {
+    name: 'Maya R.',
+    guardian: () => seedUser(newUser('Guardian')),
+  };
+  const bodyRows = (page: Page) => listRegion(page).locator('tbody tr');
+  const headersOf = (page: Page) => listRegion(page).locator('thead th').filter({ visible: true });
+  const waitingKind = (row: Locator) => row.locator('[data-slot="waiting-kind"]');
+
+  /** Two places per class and one held, so the first row can be promoted. */
+  async function limitProgram(page: Page, width: number, entries: readonly LimitEntry[]) {
+    await page.setViewportSize({ width, height: 800 });
+    const { tenant, path } = await waitingProgram(page, 2);
+    const guardians: TestUser[] = [];
+    for (const entry of entries) {
+      const guardian = await entry.guardian();
+      guardians.push(guardian);
+      await seedTrainingWaitlistEntry(
+        tenant,
+        SERVING.slug,
+        guardian,
+        { kind: 'minor', minorName: entry.name },
+        entry.week === undefined ? undefined : classDate(entry.week),
+      );
+    }
+    return { tenant, path, guardians };
+  }
+
+  async function openLimit(page: Page, width: number, entries: readonly LimitEntry[]) {
+    const program = await limitProgram(page, width, entries);
+    await page.goto(program.path);
+    await expect(bodyRows(page)).toHaveCount(entries.length);
+    await showFromStart(listRegion(page));
+    return program;
+  }
+
+  for (const width of [1280, 640]) {
+    test(`any row keeps its position, Waiting for, and Joined uncovered, with both before the name, at ${width}px`, async ({
+      page,
+    }) => {
+      expect(MAX_ENTRY.name).toHaveLength(MAX_MINOR_NAME_LENGTH);
+      expect(MAX_GUARDIAN_NAME).toHaveLength(MAX_USER_NAME_LENGTH);
+      await openLimit(page, width, [SERIES_LIMIT, CLASS_LIMIT, MAX_ENTRY]);
+      await expect(headersOf(page)).toHaveText([
+        'Position',
+        'Waiting for',
+        'Joined',
+        'Name',
+        'Promote',
+      ]);
+      expect(await scrollsInsideItsRegion(listRegion(page))).toBe(true);
+      for (const row of await bodyRows(page).all()) {
+        expect(await isUncovered(row.locator('td').nth(0)), 'position').toBe(true);
+        expect(await isUncovered(waitingKind(row)), 'Waiting for').toBe(true);
+        expect(await isUncovered(row.locator('td').nth(2)), 'Joined').toBe(true);
+      }
+    });
+  }
+
+  test('the first line of a name of 25 characters is uncovered at 1280px', async ({ page }) => {
+    const { guardians } = await openLimit(page, 1280, [SERIES_LIMIT, CLASS_LIMIT]);
+    expect(LIMIT_MINOR_NAME).toHaveLength(25);
+    for (const guardian of guardians) {
+      expect(guardian.name).toHaveLength(25);
+      expect(guardian.email).toHaveLength(LIMIT_EMAIL_LENGTH);
+    }
+    for (const row of await bodyRows(page).all()) {
+      await expect(row.getByRole('rowheader')).toContainText(LIMIT_MINOR_NAME);
+      expect(await isUncovered(row.getByRole('rowheader'))).toBe(true);
+    }
+  });
+
+  test('while Promote reads Promoting…, Waiting for, Joined, and the name stay uncovered, and the result takes focus after', async ({
+    page,
+  }) => {
+    const held = await holdMutations(page);
+    await openLimit(page, 1280, [SERIES_LIMIT, CLASS_LIMIT, MAYA_ENTRY]);
+    const first = bodyRows(page).first();
+    held.hold();
+    await first.getByRole('button', { name: `Promote ${LIMIT_MINOR_NAME}` }).click();
+    await expect(first.getByRole('button')).toContainText('Promoting…');
+    expect(await isUncovered(waitingKind(first)), 'Waiting for').toBe(true);
+    expect(await isUncovered(first.locator('td').nth(2)), 'Joined').toBe(true);
+    expect(await isUncovered(first.getByRole('rowheader'))).toBe(true);
+    held.release();
+    await expect(panel(page).getByRole('status').filter({ hasText: 'has a place' })).toBeFocused();
+  });
+
+  for (const width of [1280, 320]) {
+    test(`every pinned cell draws an edge in the border colour at ${width}px`, async ({
+      page,
+    }, testInfo) => {
+      await openLimit(page, width, [SERIES_LIMIT]);
+      const pinned = listRegion(page).locator('thead th:last-child, tbody td:last-child');
+      await expect(pinned).toHaveCount(2);
+      for (const cell of await pinned.all()) expect(await pinnedEdge(cell)).toEqual(PINNED_EDGE);
+      if (width === 1280) await screenshot(page, testInfo, 'training-waitlist-limit-1280');
+    });
+  }
+
+  test('each row has one row header, and Promote keeps its name, its text, and its touch target', async ({
+    page,
+  }) => {
+    await openLimit(page, 1280, [SERIES_LIMIT, CLASS_LIMIT, MAX_ENTRY]);
+    for (const row of await bodyRows(page).all()) {
+      await expect(row.getByRole('rowheader')).toHaveCount(1);
+    }
+    const promote = listRegion(page).getByRole('button', {
+      name: `Promote ${LIMIT_MINOR_NAME}`,
+    });
+    await expect(promote.first()).toHaveText('Promote');
+    if (await isCoarsePointer(page)) {
+      expect((await promote.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await expectAccessible(page);
+  });
+
+  for (const width of [320, 360]) {
+    test(`the phone order is unchanged and the first name uncovered at ${width}px`, async ({
+      page,
+    }) => {
+      await openLimit(page, width, [MAYA_ENTRY, SERIES_LIMIT]);
+      await expect(headersOf(page)).toHaveText([
+        'Position',
+        'Name',
+        'Waiting for',
+        'Joined',
+        'Promote',
+      ]);
+      expect(await isUncovered(bodyRows(page).first().getByRole('rowheader'))).toBe(true);
+    });
+  }
+
+  for (const [width, order] of [
+    [1280, ['Position', 'Waiting for', 'Joined', 'Name']],
+    [320, ['Position', 'Name', 'Waiting for', 'Joined']],
+  ] as const) {
+    test(`the skeleton lists its columns in the order of the loaded table at ${width}px`, async ({
+      page,
+    }) => {
+      const { path } = await limitProgram(page, width, [SERIES_LIMIT]);
+      const held = await holdQueries(page, [LIST, REGISTRANTS_LIST]);
+      await page.goto(path);
+      await expect.poll(() => held.isHolding()).toBe(true);
+      await expect(panel(page).locator('thead th').filter({ visible: true })).toHaveText([
+        ...order,
+        '',
+      ]);
+      held.release();
+      await expect(listRegion(page)).toBeVisible();
+      await expect(headersOf(page)).toHaveText([...order, 'Promote']);
+    });
+  }
 });

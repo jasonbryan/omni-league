@@ -11,10 +11,13 @@ import {
 import { chipLabel, chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
 import { MAX_CAMP_SESSION_NAME_LENGTH } from '../convex/lib/campSessionInput';
+import { MAX_MINOR_NAME_LENGTH } from '../convex/lib/minorName';
+import { MAX_USER_NAME_LENGTH } from '../convex/lib/userName';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { failFirstAnswer } from './support/fail-first-answer';
 import { failMutation } from './support/fail-mutation';
 import { expect, test } from './support/fixtures';
+import { holdMutations } from './support/hold-mutations';
 import { holdQueries, holdSubscriptions } from './support/hold-queries';
 import { closeNavigationSheet } from './support/navigation-sheet';
 import { screenshot } from './support/screenshot';
@@ -23,6 +26,20 @@ import { dateFromToday, seedTenant, type TenantSeed } from './support/tenant';
 import { seedTournament } from './support/tournament';
 import { newUser, seedUser, type TestUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
+import {
+  isCoarsePointer,
+  isUncovered,
+  LIMIT_EMAIL_LENGTH,
+  LIMIT_MINOR_NAME,
+  MAX_GUARDIAN_NAME,
+  MAX_MINOR_NAME,
+  PINNED_EDGE,
+  pinnedEdge,
+  scrollsInsideItsRegion,
+  seedLimitGuardian,
+  seedMaxGuardian,
+  showFromStart,
+} from './support/waitlist-limit';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
@@ -1414,7 +1431,7 @@ test.describe('Camp sessions: who registered', () => {
       element.scrollLeft = element.scrollWidth;
     });
     const joined = region.locator('tbody tr td:nth-child(3)');
-    const guardian = region.locator('[data-slot="waitlist-guardian"]');
+    const guardian = region.locator('[data-slot="waitlist-guardian"]').filter({ visible: true });
     await expect(joined).toHaveCount(2);
     await expect(guardian).toHaveCount(1);
     for (const [target, edge] of [
@@ -1894,4 +1911,151 @@ test.describe('Camp sessions: the waitlist', () => {
     await screenshot(page, testInfo, 'camp-waitlist-long-name');
     await expectAccessible(page);
   });
+});
+
+test.describe('Camp sessions: the waitlist order and the pinned Promote', () => {
+  interface Entry {
+    name: string;
+    guardian: () => Promise<TestUser>;
+  }
+  const LIMIT_ROW: Entry = { name: LIMIT_MINOR_NAME, guardian: seedLimitGuardian };
+  const MAX_ROW: Entry = { name: MAX_MINOR_NAME, guardian: seedMaxGuardian };
+  const MAYA_ROW: Entry = { name: 'Maya R.', guardian: () => seedUser(newUser('Guardian')) };
+  const waitlistOf = (page: Page) => sessionRows(page).first().locator('app-camp-waitlist');
+  const regionOf = (page: Page) => waitlistOf(page).getByRole('region');
+  const bodyRows = (page: Page) => regionOf(page).locator('tbody tr');
+  const headersOf = (page: Page) => regionOf(page).locator('thead th').filter({ visible: true });
+
+  /** Week 1 holds places for three and one registration, so a place is free and Promote shows on the first row. */
+  async function waitlistWith(page: Page, entries: readonly Entry[]) {
+    const admin = await adminWithCamp(page);
+    await seedCampSession(admin.tenant, JUNIOR.slug, {
+      name: 'Week 1',
+      startDate: WEEK_1.start,
+      endDate: WEEK_1.end,
+      places: 3,
+      registeredCount: 1,
+    });
+    const guardians: TestUser[] = [];
+    for (const entry of entries) {
+      const guardian = await entry.guardian();
+      guardians.push(guardian);
+      await seedCampWaitlistEntry(admin.tenant, JUNIOR.slug, 'Week 1', guardian, {
+        kind: 'minor',
+        minorName: entry.name,
+      });
+    }
+    return { ...admin, guardians };
+  }
+
+  async function openAt(page: Page, width: number, entries: readonly Entry[]) {
+    const admin = await waitlistWith(page, entries);
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(admin.camp);
+    await expect(bodyRows(page)).toHaveCount(entries.length);
+    await showFromStart(regionOf(page));
+    return admin;
+  }
+
+  for (const width of [1280, 640]) {
+    test(`any row keeps its position and Joined uncovered, with Joined before the name, at ${width}px`, async ({
+      page,
+    }) => {
+      expect(MAX_ROW.name).toHaveLength(MAX_MINOR_NAME_LENGTH);
+      expect(MAX_GUARDIAN_NAME).toHaveLength(MAX_USER_NAME_LENGTH);
+      await openAt(page, width, [LIMIT_ROW, MAX_ROW]);
+      await expect(headersOf(page)).toHaveText(['Position', 'Joined', 'Name', 'Promote']);
+      expect(await scrollsInsideItsRegion(regionOf(page))).toBe(true);
+      for (const row of await bodyRows(page).all()) {
+        expect(await isUncovered(row.locator('td').nth(0)), 'position').toBe(true);
+        expect(await isUncovered(row.locator('td').nth(1)), 'Joined').toBe(true);
+      }
+    });
+  }
+
+  test('the first line of a name of 25 characters is uncovered at 1280px', async ({ page }) => {
+    const { guardians } = await openAt(page, 1280, [LIMIT_ROW]);
+    expect(LIMIT_MINOR_NAME).toHaveLength(25);
+    expect(guardians[0].name).toHaveLength(25);
+    expect(guardians[0].email).toHaveLength(LIMIT_EMAIL_LENGTH);
+    const name = bodyRows(page).first().getByRole('rowheader');
+    await expect(name).toContainText(LIMIT_MINOR_NAME);
+    expect(await isUncovered(name)).toBe(true);
+  });
+
+  test('while Promote reads Promoting…, Joined and the name stay uncovered, and the result takes focus after', async ({
+    page,
+  }) => {
+    const held = await holdMutations(page);
+    await openAt(page, 1280, [LIMIT_ROW, MAYA_ROW]);
+    const first = bodyRows(page).first();
+    held.hold();
+    await first.getByRole('button', { name: `Promote ${LIMIT_MINOR_NAME}` }).click();
+    await expect(first.getByRole('button')).toContainText('Promoting…');
+    expect(await isUncovered(first.locator('td').nth(1)), 'Joined').toBe(true);
+    expect(await isUncovered(first.getByRole('rowheader'))).toBe(true);
+    held.release();
+    await expect(
+      waitlistOf(page).getByRole('status').filter({ hasText: 'has a place' }),
+    ).toBeFocused();
+  });
+
+  for (const width of [1280, 320]) {
+    test(`every pinned cell draws an edge in the border colour at ${width}px`, async ({
+      page,
+    }, testInfo) => {
+      await openAt(page, width, [LIMIT_ROW]);
+      const pinned = regionOf(page).locator('thead th:last-child, tbody td:last-child');
+      await expect(pinned).toHaveCount(2);
+      for (const cell of await pinned.all()) expect(await pinnedEdge(cell)).toEqual(PINNED_EDGE);
+      if (width === 1280) await screenshot(page, testInfo, 'camp-waitlist-limit-1280');
+    });
+  }
+
+  test('each row has one row header, and Promote keeps its name, its text, and its touch target', async ({
+    page,
+  }) => {
+    await openAt(page, 1280, [LIMIT_ROW, MAX_ROW]);
+    for (const row of await bodyRows(page).all()) {
+      await expect(row.getByRole('rowheader')).toHaveCount(1);
+    }
+    const promote = regionOf(page).getByRole('button', { name: `Promote ${LIMIT_MINOR_NAME}` });
+    await expect(promote).toHaveText('Promote');
+    if (await isCoarsePointer(page)) {
+      expect((await promote.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await expectAccessible(page);
+  });
+
+  for (const width of [320, 360]) {
+    test(`the phone order is unchanged and the first name uncovered at ${width}px`, async ({
+      page,
+    }) => {
+      await openAt(page, width, [MAYA_ROW, LIMIT_ROW]);
+      await expect(headersOf(page)).toHaveText(['Position', 'Name', 'Joined', 'Promote']);
+      expect(await isUncovered(bodyRows(page).first().getByRole('rowheader'))).toBe(true);
+    });
+  }
+
+  for (const [width, order] of [
+    [1280, ['Position', 'Joined', 'Name']],
+    [320, ['Position', 'Name', 'Joined']],
+  ] as const) {
+    test(`the skeleton lists its columns in the order of the loaded table at ${width}px`, async ({
+      page,
+    }) => {
+      const admin = await waitlistWith(page, [LIMIT_ROW]);
+      const held = await holdQueries(page, ['campWaitlist:listForSession']);
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(admin.camp);
+      await expect.poll(() => held.isHolding()).toBe(true);
+      await expect(waitlistOf(page).locator('thead th').filter({ visible: true })).toHaveText([
+        ...order,
+        '',
+      ]);
+      held.release();
+      await expect(regionOf(page)).toBeVisible();
+      await expect(headersOf(page)).toHaveText([...order, 'Promote']);
+    });
+  }
 });
