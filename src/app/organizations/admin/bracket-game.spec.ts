@@ -316,6 +316,25 @@ describe('BracketGame', () => {
       expect(document.activeElement).toBe(input('g_2', 'a1'));
     });
 
+    it('a mouse press on Save result keeps focus in the set, and its click shows the error and focuses the first box', async () => {
+      await fill('g_2', '21', '21');
+      input('g_2', 'b1').focus();
+      const save = button('g_2', 'Save result')!;
+      const pointer = new Event('pointerdown', { bubbles: true });
+      Object.defineProperty(pointer, 'pointerType', { value: 'mouse' });
+      save.dispatchEvent(pointer);
+      const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      save.dispatchEvent(mousedown);
+      expect(mousedown.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(input('g_2', 'b1'));
+      expect(error('g_2', 'set1')).toBeNull();
+      save.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      await o.flush();
+      expect(calls()).toEqual([]);
+      expect(error('g_2', 'set1')).toBe('Set 1 is tied. A set needs a winner.');
+      expect(document.activeElement).toBe(input('g_2', 'a1'));
+    });
+
     it('a submit with nothing typed asks for the score', async () => {
       await press(button('g_2', 'Save result'));
       expect(calls()).toEqual([]);
