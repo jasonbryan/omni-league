@@ -73,7 +73,13 @@ describe('TrainingManagement waitlist', () => {
   const panel = () => page.querySelector<HTMLElement>('app-training-waitlist');
   const asked = () => o.convex.activeSubscriptions.filter((s) => s.name === LIST_WAITING);
   const promoteCalls = () => o.convex.calls.filter((call) => call.name === PROMOTE);
-  const rows = () => [...panel()!.querySelectorAll<HTMLElement>('tbody tr')];
+  const rows = () => [
+    ...panel()!.querySelectorAll<HTMLElement>('tbody tr:not([data-slot="detail-row"])'),
+  ];
+  const detailRowOf = (row: HTMLElement) => {
+    const next = row.nextElementSibling as HTMLElement | null;
+    return next?.getAttribute('data-slot') === 'detail-row' ? next : null;
+  };
   const promoteButton = () => panel()!.querySelector<HTMLButtonElement>('tbody button')!;
   const answer = async (value: unknown[]) => {
     asked()[0].emit(value);
@@ -173,6 +179,88 @@ describe('TrainingManagement waitlist', () => {
       expect(detail(2)!.classList).toContain('block');
     });
 
+    describe('the detail row from sm', () => {
+      const SERIES_ADULT = { ...PAT, trainingWaitlistEntryId: 'tw_series_adult' };
+      const CLASS_ADULT = {
+        ...PAT,
+        trainingWaitlistEntryId: 'tw_class_adult',
+        classId: 'tc_2',
+        classDate: '2027-02-09',
+      };
+
+      it('puts the detail line in a row of its own under the entry, hidden from a screen reader, with its one cell hidden below sm while the row stays in the grid', async () => {
+        await answer([MAYA, SAM, CLASS_ADULT]);
+        const lines = [
+          'Guardian: Demo Guardian, guardian@example.test',
+          'For Feb 9 · Guardian: Demo Guardian, guardian@example.test',
+          'For Feb 9',
+        ];
+        for (const [index, line] of lines.entries()) {
+          const detail = detailRowOf(rows()[index])!;
+          expect(detail).not.toBeNull();
+          expect(detail.getAttribute('aria-hidden')).toBe('true');
+          expect(detail.classList).not.toContain('max-sm:collapse');
+          expect(detail.classList).not.toContain('max-sm:hidden');
+          const cells = [...detail.children];
+          expect(cells.map((cell) => cell.tagName)).toEqual(['TD']);
+          expect(cells[0].getAttribute('colspan')).toBe('4');
+          expect([...cells[0].classList]).toEqual(
+            expect.arrayContaining([
+              'max-sm:hidden',
+              'text-xs',
+              'text-muted-foreground',
+              'whitespace-nowrap',
+            ]),
+          );
+          expect(text(cells[0].querySelector('[data-slot="waiting-detail"]'))).toBe(line);
+        }
+        const sam = detailRowOf(rows()[1])!;
+        expect(text(sam.querySelector('[data-slot="waiting-class"]'))).toBe('For Feb 9');
+        expect(text(sam.querySelector('[data-slot="waiting-guardian"]'))).toBe(
+          'Guardian: Demo Guardian, guardian@example.test',
+        );
+      });
+
+      it('spans Promote over both rows, lets the detail row draw the border, and keeps the line in the row header for a screen reader', async () => {
+        await answer([MAYA, SAM]);
+        for (const [index, line] of [
+          'Guardian: Demo Guardian, guardian@example.test',
+          'For Feb 9 · Guardian: Demo Guardian, guardian@example.test',
+        ].entries()) {
+          const row = rows()[index];
+          expect(row.querySelector('td:last-child')!.getAttribute('rowspan')).toBe('2');
+          expect(row.classList).toContain('sm:border-b-0');
+          const desktopName = row.querySelector('th.max-sm\\:hidden')!;
+          expect(text(desktopName.querySelector('.sr-only'))).toBe(line);
+          expect(desktopName.querySelector('[data-slot="waiting-detail"]')).toBeNull();
+          const phoneName = row.querySelector('th.sm\\:hidden')!;
+          expect(text(phoneName.querySelector('[data-slot="waiting-detail"]'))).toBe(line);
+        }
+      });
+
+      it('draws no detail row and no rowspan for an adult waiting for the series', async () => {
+        await answer([MAYA, SERIES_ADULT]);
+        const adult = rows()[1];
+        expect(detailRowOf(adult)).toBeNull();
+        expect(adult.querySelector('[rowspan]')).toBeNull();
+        expect(adult.classList).not.toContain('sm:border-b-0');
+        expect(panel()!.querySelectorAll('tbody tr[data-slot="detail-row"]')).toHaveLength(1);
+      });
+
+      it('shrinks Position, Waiting for, Joined, and Promote to their content from sm, so the name takes the room', async () => {
+        await answer([MAYA]);
+        const headerCells = [...panel()!.querySelectorAll('thead th')];
+        expect(headerCells.map((th) => th.classList.contains('sm:w-0'))).toEqual([
+          true,
+          false,
+          true,
+          true,
+          false,
+          true,
+        ]);
+      });
+    });
+
     it('keeps each name and guardian line on one line, so a row keeps its height', async () => {
       await answer([MAYA]);
       expect(rows()[0].querySelector('th')!.classList).toContain('whitespace-nowrap');
@@ -205,6 +293,14 @@ describe('TrainingManagement waitlist', () => {
       expect(headerCells[1].classList).toContain('sm:hidden');
       expect(headerCells[4].classList).toContain('max-sm:hidden');
       expect([...headerCells[5].classList]).toEqual(expect.arrayContaining(EDGE_CLASSES));
+      expect(headerCells.map((th) => th.classList.contains('sm:w-0'))).toEqual([
+        true,
+        false,
+        true,
+        true,
+        false,
+        true,
+      ]);
       for (const row of rows()) {
         const cells = [...row.children];
         expect(cells[1].classList).toContain('sm:hidden');

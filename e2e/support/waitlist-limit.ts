@@ -18,6 +18,21 @@ export async function seedLimitGuardian(): Promise<TestUser> {
   });
 }
 
+export const DEMO_GUARDIAN_NAME = 'Demo Guardian';
+export const DEMO_EMAIL_LENGTH = 30;
+
+/** A guardian line as wide as the demo data's: "Demo Guardian" and a 30-character email. */
+export async function seedDemoWidthGuardian(): Promise<TestUser> {
+  const runId = randomBytes(4).toString('hex');
+  const email = `guardian.${runId}@example.test`;
+  if (email.length !== DEMO_EMAIL_LENGTH) {
+    throw new Error(
+      `The demo-width email has ${email.length} characters, not ${DEMO_EMAIL_LENGTH}.`,
+    );
+  }
+  return seedUser({ ...newUser('Guardian'), name: DEMO_GUARDIAN_NAME, email });
+}
+
 export const MAX_MINOR_NAME =
   'Bartholomew Maximilian Alexander Montgomery-Wolfeschlegelsteinhausen'.slice(
     0,
@@ -91,4 +106,49 @@ export async function scrollsInsideItsRegion(region: Locator): Promise<boolean> 
 
 export async function isCoarsePointer(page: Page): Promise<boolean> {
   return page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+}
+
+export const ENTRY_ROWS = 'tbody tr:not([data-slot="detail-row"])';
+
+export function detailRowAfter(entryRow: Locator): Locator {
+  return entryRow.locator('xpath=following-sibling::tr[1][@data-slot="detail-row"]');
+}
+
+/** The width of an element's text, not of its box. */
+export function waitlistLineWidth(target: Locator): Promise<number> {
+  return target.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().width;
+  });
+}
+
+/** An entry runs from its row's top to the bottom of its detail row, or of its own row when it has none. */
+export function waitlistEntryExtent(entryRow: Locator) {
+  return entryRow.evaluate((row) => {
+    const next = row.nextElementSibling;
+    const last = next?.getAttribute('data-slot') === 'detail-row' ? next : row;
+    const { top } = row.getBoundingClientRect();
+    const promote = row.querySelector('td:last-child')!.getBoundingClientRect();
+    const button = row.querySelector('button')?.getBoundingClientRect();
+    return {
+      top,
+      bottom: last.getBoundingClientRect().bottom,
+      height: last.getBoundingClientRect().bottom - top,
+      rowHeight: row.getBoundingClientRect().height,
+      detailHeight: last === row ? null : last.getBoundingClientRect().height,
+      promote: { x: promote.x, top: promote.top, height: promote.height },
+      button: button ? { top: button.top, bottom: button.bottom } : null,
+    };
+  });
+}
+
+const TABLE_ROLES = new Set(['row', 'rowheader', 'cell', 'button']);
+
+/** The table roles of an accessibility snapshot, in order and nesting, without their names or text. */
+export async function ariaTableShape(target: Locator): Promise<string[]> {
+  return (await target.ariaSnapshot()).split('\n').flatMap((line) => {
+    const [, indent, role] = /^(\s*)- '?([\w-]+)/.exec(line) ?? [];
+    return role !== undefined && TABLE_ROLES.has(role) ? [`${indent}- ${role}`] : [];
+  });
 }

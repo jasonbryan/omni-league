@@ -39,6 +39,13 @@ import { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
 import { ICON_ONLY_BELOW_SM_OUTLINE_BUTTON } from './button-classes';
 import { formatDay } from './format-day';
+import {
+  CELL_ABOVE_DETAIL,
+  DETAIL_CELL,
+  NAME_CELL_ABOVE_DETAIL,
+  ROW_ABOVE_DETAIL,
+  SHRUNK_COLUMN,
+} from './detail-row-classes';
 import { PINNED_CELL, PINNED_SKELETON_CELL } from './pinned-column-classes';
 
 const SHORT_DAY = new Intl.DateTimeFormat('en-US', {
@@ -173,6 +180,22 @@ function refusalMessage(error: unknown): string | null {
             >
               {{ promoteHint }}
             </p>
+            <ng-template #detailLine let-row>
+              <span
+                data-slot="waiting-detail"
+                class="block text-xs font-normal text-muted-foreground"
+              >
+                @if (row.classDate; as classDate) {
+                  <span data-slot="waiting-class">For {{ classDay(classDate) }}</span>
+                }
+                @if (row.classDate && row.guardian) {
+                  ·
+                }
+                @if (row.guardian; as guardian) {
+                  <span data-slot="waiting-guardian">Guardian: {{ guardianLine(guardian) }}</span>
+                }
+              </span>
+            </ng-template>
             <div hlmTableContainer [attr.aria-label]="'Waitlist of ' + trainingName()">
               <table hlmTable>
                 <caption hlmCaption class="sr-only">
@@ -183,60 +206,89 @@ function refusalMessage(error: unknown): string | null {
                 </caption>
                 <thead hlmTHead>
                   <tr hlmTr>
-                    <th hlmTh scope="col" class="text-start whitespace-nowrap">Position</th>
+                    <th hlmTh scope="col" class="text-start whitespace-nowrap" [class]="shrunk">
+                      Position
+                    </th>
                     <th hlmTh scope="col" class="text-start sm:hidden">Name</th>
-                    <th hlmTh scope="col" class="text-start whitespace-nowrap">Waiting for</th>
-                    <th hlmTh scope="col" class="text-end whitespace-nowrap sm:text-start">
+                    <th hlmTh scope="col" class="text-start whitespace-nowrap" [class]="shrunk">
+                      Waiting for
+                    </th>
+                    <th
+                      hlmTh
+                      scope="col"
+                      class="text-end whitespace-nowrap sm:text-start"
+                      [class]="shrunk"
+                    >
                       Joined
                     </th>
                     <th hlmTh scope="col" class="text-start max-sm:hidden">Name</th>
-                    <th hlmTh scope="col" [class]="pinnedCell" class="text-end">
+                    <th hlmTh scope="col" [class]="pinnedCell + ' ' + shrunk" class="text-end">
                       <span class="sr-only">Promote</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody hlmTBody>
                   @for (row of rows; track row.trainingWaitlistEntryId; let index = $index) {
-                    <tr hlmTr data-slot="waiting">
-                      <td hlmTd class="tabular-nums">{{ index + 1 }}</td>
-                      <ng-template #nameCell let-hide>
-                        <th hlmTh scope="row" class="text-start whitespace-nowrap" [class]="hide">
+                    @let detailBelow = row.classDate !== undefined || row.guardian !== undefined;
+                    <tr hlmTr data-slot="waiting" [class]="detailBelow ? rowAboveDetail : ''">
+                      <td hlmTd class="tabular-nums" [class]="detailBelow ? cellAboveDetail : ''">
+                        {{ index + 1 }}
+                      </td>
+                      <ng-template #nameCell let-hide let-aboveDetail="aboveDetail">
+                        <th
+                          hlmTh
+                          scope="row"
+                          class="text-start whitespace-nowrap"
+                          [class]="aboveDetail ? hide + ' ' + nameCellAboveDetail : hide"
+                        >
                           {{ row.name }}
-                          @if (row.classDate || row.guardian) {
-                            <span
-                              data-slot="waiting-detail"
-                              class="block text-xs font-normal text-muted-foreground"
-                            >
-                              @if (row.classDate; as classDate) {
-                                <span data-slot="waiting-class">For {{ classDay(classDate) }}</span>
-                              }
-                              @if (row.classDate && row.guardian) {
-                                ·
-                              }
-                              @if (row.guardian; as guardian) {
-                                <span data-slot="waiting-guardian"
-                                  >Guardian: {{ guardianLine(guardian) }}</span
-                                >
-                              }
-                            </span>
+                          @if (aboveDetail) {
+                            <span class="sr-only">{{ detailText(row) }}</span>
+                          } @else if (detailBelow) {
+                            <ng-container
+                              *ngTemplateOutlet="detailLine; context: { $implicit: row }"
+                            />
                           }
                         </th>
                       </ng-template>
                       <ng-container
-                        *ngTemplateOutlet="nameCell; context: { $implicit: 'sm:hidden' }"
+                        *ngTemplateOutlet="
+                          nameCell;
+                          context: { $implicit: 'sm:hidden', aboveDetail: false }
+                        "
                       />
-                      <td hlmTd class="whitespace-nowrap">
-                        <span hlmBadge variant="secondary" data-slot="waiting-kind">{{
-                          row.classDate === undefined ? 'Series' : 'This class'
-                        }}</span>
+                      <td
+                        hlmTd
+                        class="whitespace-nowrap"
+                        [class]="detailBelow ? cellAboveDetail : ''"
+                      >
+                        <span
+                          hlmBadge
+                          variant="secondary"
+                          data-slot="waiting-kind"
+                          class="sm:align-top"
+                          >{{ row.classDate === undefined ? 'Series' : 'This class' }}</span
+                        >
                       </td>
-                      <td hlmTd class="text-end whitespace-nowrap sm:text-start">
+                      <td
+                        hlmTd
+                        class="text-end whitespace-nowrap sm:text-start"
+                        [class]="detailBelow ? cellAboveDetail : ''"
+                      >
                         {{ day(row.requestedAt) }}
                       </td>
                       <ng-container
-                        *ngTemplateOutlet="nameCell; context: { $implicit: 'max-sm:hidden' }"
+                        *ngTemplateOutlet="
+                          nameCell;
+                          context: { $implicit: 'max-sm:hidden', aboveDetail: detailBelow }
+                        "
                       />
-                      <td hlmTd [class]="pinnedCell" class="text-end">
+                      <td
+                        hlmTd
+                        [class]="pinnedCell"
+                        class="text-end"
+                        [attr.rowspan]="detailBelow ? 2 : null"
+                      >
                         <button
                           type="button"
                           data-slot="button"
@@ -265,6 +317,15 @@ function refusalMessage(error: unknown): string | null {
                         </button>
                       </td>
                     </tr>
+                    @if (detailBelow) {
+                      <tr hlmTr data-slot="detail-row" aria-hidden="true">
+                        <td hlmTd colspan="4" [class]="detailCell">
+                          <ng-container
+                            *ngTemplateOutlet="detailLine; context: { $implicit: row }"
+                          />
+                        </td>
+                      </tr>
+                    }
                   }
                 </tbody>
               </table>
@@ -288,14 +349,28 @@ function refusalMessage(error: unknown): string | null {
               <table hlmTable>
                 <thead hlmTHead>
                   <tr hlmTr>
-                    <th hlmTh scope="col" class="text-start whitespace-nowrap">Position</th>
+                    <th hlmTh scope="col" class="text-start whitespace-nowrap" [class]="shrunk">
+                      Position
+                    </th>
                     <th hlmTh scope="col" class="text-start sm:hidden">Name</th>
-                    <th hlmTh scope="col" class="text-start whitespace-nowrap">Waiting for</th>
-                    <th hlmTh scope="col" class="text-end whitespace-nowrap sm:text-start">
+                    <th hlmTh scope="col" class="text-start whitespace-nowrap" [class]="shrunk">
+                      Waiting for
+                    </th>
+                    <th
+                      hlmTh
+                      scope="col"
+                      class="text-end whitespace-nowrap sm:text-start"
+                      [class]="shrunk"
+                    >
                       Joined
                     </th>
                     <th hlmTh scope="col" class="text-start max-sm:hidden">Name</th>
-                    <th hlmTh scope="col" [class]="pinnedSkeletonCell" class="text-end"></th>
+                    <th
+                      hlmTh
+                      scope="col"
+                      [class]="pinnedSkeletonCell + ' ' + shrunk"
+                      class="text-end"
+                    ></th>
                   </tr>
                 </thead>
                 <tbody hlmTBody>
@@ -356,6 +431,11 @@ export class TrainingWaitlist {
   protected readonly promoteButtonClasses = ICON_ONLY_BELOW_SM_OUTLINE_BUTTON;
   protected readonly pinnedCell = PINNED_CELL;
   protected readonly pinnedSkeletonCell = PINNED_SKELETON_CELL;
+  protected readonly shrunk = SHRUNK_COLUMN;
+  protected readonly rowAboveDetail = ROW_ABOVE_DETAIL;
+  protected readonly cellAboveDetail = CELL_ABOVE_DETAIL;
+  protected readonly nameCellAboveDetail = NAME_CELL_ABOVE_DETAIL;
+  protected readonly detailCell = DETAIL_CELL;
   protected readonly day = formatDay;
   protected readonly classDay = shortDay;
   protected readonly noOneWaiting = NO_ONE_WAITING_FOR_SERIES;
@@ -374,6 +454,18 @@ export class TrainingWaitlist {
 
   protected guardianLine(guardian: { name: string; email: string }): string {
     return guardian.email === '' ? guardian.name : `${guardian.name}, ${guardian.email}`;
+  }
+
+  protected detailText(row: {
+    classDate?: string;
+    guardian?: { name: string; email: string };
+  }): string {
+    return [
+      row.classDate === undefined ? null : `For ${shortDay(row.classDate)}`,
+      row.guardian === undefined ? null : `Guardian: ${this.guardianLine(row.guardian)}`,
+    ]
+      .filter((part) => part !== null)
+      .join(' · ');
   }
 
   protected async promote(row: WaitingRow): Promise<void> {

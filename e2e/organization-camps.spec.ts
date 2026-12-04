@@ -27,6 +27,11 @@ import { seedTournament } from './support/tournament';
 import { newUser, seedUser, type TestUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
 import {
+  ariaTableShape,
+  DEMO_EMAIL_LENGTH,
+  DEMO_GUARDIAN_NAME,
+  detailRowAfter,
+  ENTRY_ROWS,
   isCoarsePointer,
   isUncovered,
   LIMIT_EMAIL_LENGTH,
@@ -36,9 +41,12 @@ import {
   PINNED_EDGE,
   pinnedEdge,
   scrollsInsideItsRegion,
+  seedDemoWidthGuardian,
   seedLimitGuardian,
   seedMaxGuardian,
   showFromStart,
+  waitlistEntryExtent,
+  waitlistLineWidth,
 } from './support/waitlist-limit';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
@@ -1432,7 +1440,7 @@ test.describe('Camp sessions: who registered', () => {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto(campPage(admin.tenant));
     const region = waitlistRegion(page);
-    await expect(region.locator('tbody tr')).toHaveCount(2);
+    await expect(region.locator(ENTRY_ROWS)).toHaveCount(2);
     const promote = region.getByRole('button', { name: /^Promote/ });
     const box = (await promote.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
@@ -2134,39 +2142,50 @@ test.describe('Camp sessions: the waitlist order and the pinned Promote', () => 
   interface Entry {
     name: string;
     guardian: () => Promise<TestUser>;
+    adult?: true;
   }
   const LIMIT_ROW: Entry = { name: LIMIT_MINOR_NAME, guardian: seedLimitGuardian };
   const MAX_ROW: Entry = { name: MAX_MINOR_NAME, guardian: seedMaxGuardian };
   const MAYA_ROW: Entry = { name: 'Maya R.', guardian: () => seedUser(newUser('Guardian')) };
+  const DEMO_ROW: Entry = { name: 'Maya R.', guardian: seedDemoWidthGuardian };
+  const DEMO_ROW_2: Entry = { name: 'Sam R.', guardian: seedDemoWidthGuardian };
+  const ADULT_ROW: Entry = {
+    name: 'Player',
+    guardian: () => seedUser(newUser('Waiting')),
+    adult: true,
+  };
   const waitlistOf = (page: Page) => sessionRows(page).first().locator('app-camp-waitlist');
   const regionOf = (page: Page) => waitlistOf(page).getByRole('region');
-  const bodyRows = (page: Page) => regionOf(page).locator('tbody tr');
+  const bodyRows = (page: Page) => regionOf(page).locator(ENTRY_ROWS);
   const headersOf = (page: Page) => regionOf(page).locator('thead th').filter({ visible: true });
 
-  /** Week 1 holds places for three and one registration, so a place is free and Promote shows on the first row. */
-  async function waitlistWith(page: Page, entries: readonly Entry[]) {
+  /** Week 1 holds places for three and one registration, so a place is free and Promote shows on the first row, unless `places` leaves none free. */
+  async function waitlistWith(page: Page, entries: readonly Entry[], places = 3) {
     const admin = await adminWithCamp(page);
     await seedCampSession(admin.tenant, JUNIOR.slug, {
       name: 'Week 1',
       startDate: WEEK_1.start,
       endDate: WEEK_1.end,
-      places: 3,
+      places,
       registeredCount: 1,
     });
     const guardians: TestUser[] = [];
     for (const entry of entries) {
       const guardian = await entry.guardian();
       guardians.push(guardian);
-      await seedCampWaitlistEntry(admin.tenant, JUNIOR.slug, 'Week 1', guardian, {
-        kind: 'minor',
-        minorName: entry.name,
-      });
+      await seedCampWaitlistEntry(
+        admin.tenant,
+        JUNIOR.slug,
+        'Week 1',
+        guardian,
+        entry.adult ? { kind: 'self' } : { kind: 'minor', minorName: entry.name },
+      );
     }
     return { ...admin, guardians };
   }
 
-  async function openAt(page: Page, width: number, entries: readonly Entry[]) {
-    const admin = await waitlistWith(page, entries);
+  async function openAt(page: Page, width: number, entries: readonly Entry[], places = 3) {
+    const admin = await waitlistWith(page, entries, places);
     await page.setViewportSize({ width, height: 800 });
     await page.goto(admin.camp);
     await expect(bodyRows(page)).toHaveCount(entries.length);
@@ -2222,9 +2241,18 @@ test.describe('Camp sessions: the waitlist order and the pinned Promote', () => 
       page,
     }, testInfo) => {
       await openAt(page, width, [LIMIT_ROW]);
-      const pinned = regionOf(page).locator('thead th:last-child, tbody td:last-child');
+      const pinned = regionOf(page).locator(`thead th:last-child, ${ENTRY_ROWS} td:last-child`);
       await expect(pinned).toHaveCount(2);
       for (const cell of await pinned.all()) expect(await pinnedEdge(cell)).toEqual(PINNED_EDGE);
+      const entry = await waitlistEntryExtent(bodyRows(page).first());
+      expect(
+        Math.abs(entry.promote.top - entry.top),
+        'the edge starts at the entry',
+      ).toBeLessThanOrEqual(0.5);
+      expect(
+        Math.abs(entry.promote.height - entry.height),
+        'the edge spans both rows of the entry',
+      ).toBeLessThanOrEqual(0.5);
       if (width === 1280) await screenshot(page, testInfo, 'camp-waitlist-limit-1280');
     });
   }
@@ -2274,6 +2302,140 @@ test.describe('Camp sessions: the waitlist order and the pinned Promote', () => 
       expect(await isUncovered(bodyRows(page).first().getByRole('rowheader'))).toBe(true);
     });
   }
+
+  const shownGuardianLine = (entryRow: Locator) =>
+    detailRowAfter(entryRow).locator('[data-slot="waitlist-guardian"]');
+
+  for (const width of [1280, 640]) {
+    test(`with a place free, a demo-width guardian line shows uncovered under its entry at ${width}px`, async ({
+      page,
+    }, testInfo) => {
+      const { guardians } = await openAt(page, width, [DEMO_ROW]);
+      expect(guardians[0].name).toBe(DEMO_GUARDIAN_NAME);
+      expect(guardians[0].email).toHaveLength(DEMO_EMAIL_LENGTH);
+      const line = shownGuardianLine(bodyRows(page).first());
+      await expect(line).toHaveText(`Guardian: ${DEMO_GUARDIAN_NAME}, ${guardians[0].email}`);
+      expect(await waitlistLineWidth(line)).toBeGreaterThanOrEqual(340);
+      expect(await isUncovered(line)).toBe(true);
+      if (width === 1280) {
+        expect(await scrollsInsideItsRegion(regionOf(page))).toBe(false);
+        await screenshot(page, testInfo, 'camp-waitlist-demo-width-1280');
+      }
+    });
+  }
+
+  for (const entry of [DEMO_ROW, LIMIT_ROW]) {
+    test(`the guardian line of ${entry === DEMO_ROW ? 'a demo-width' : 'the limit'} entry stays uncovered at 1280px while Promote reads Promoting…, and the result takes focus after`, async ({
+      page,
+    }) => {
+      const held = await holdMutations(page);
+      await openAt(page, 1280, [entry, MAYA_ROW]);
+      const first = bodyRows(page).first();
+      expect(await isUncovered(shownGuardianLine(first))).toBe(true);
+      held.hold();
+      await first.getByRole('button', { name: `Promote ${entry.name}` }).click();
+      await expect(first.getByRole('button')).toContainText('Promoting…');
+      expect(await isUncovered(shownGuardianLine(first))).toBe(true);
+      held.release();
+      await expect(
+        waitlistOf(page).getByRole('status').filter({ hasText: 'has a place' }),
+      ).toBeFocused();
+    });
+  }
+
+  for (const width of [1280, 320]) {
+    test(`with a place free, the entry with Promote is as tall as its Promote cell, and a minor's entry below as tall as an adult's, at ${width}px`, async ({
+      page,
+    }) => {
+      await openAt(page, width, [DEMO_ROW, ADULT_ROW, DEMO_ROW_2]);
+      const rows = bodyRows(page);
+      await expect(detailRowAfter(rows.nth(0))).toHaveCount(1);
+      await expect(detailRowAfter(rows.nth(1))).toHaveCount(0);
+      await expect(detailRowAfter(rows.nth(2))).toHaveCount(1);
+      const [first, adult, minor] = [
+        await waitlistEntryExtent(rows.nth(0)),
+        await waitlistEntryExtent(rows.nth(1)),
+        await waitlistEntryExtent(rows.nth(2)),
+      ];
+      expect(Math.abs(first.height - first.promote.height)).toBeLessThanOrEqual(0.5);
+      expect(
+        Math.abs(minor.height - adult.height),
+        `${minor.height} and ${adult.height}`,
+      ).toBeLessThanOrEqual(0.5);
+    });
+  }
+
+  test('a screen reader finds one row per entry, its row header with the name and the guardian line, and Promote as before, at 1280px', async ({
+    page,
+  }) => {
+    const { guardians } = await openAt(page, 1280, [DEMO_ROW, ADULT_ROW, DEMO_ROW_2]);
+    const rows = regionOf(page).locator('tbody').getByRole('row');
+    await expect(rows).toHaveCount(3);
+    for (const row of await rows.all()) await expect(row.getByRole('rowheader')).toHaveCount(1);
+    await expect(rows.nth(0).getByRole('rowheader')).toHaveAccessibleName(
+      `Maya R. Guardian: ${DEMO_GUARDIAN_NAME}, ${guardians[0].email}`,
+    );
+    await expect(rows.nth(1).getByRole('rowheader')).toHaveAccessibleName(guardians[1].name);
+    await expect(rows.nth(2).getByRole('rowheader')).toHaveAccessibleName(
+      `Sam R. Guardian: ${DEMO_GUARDIAN_NAME}, ${guardians[2].email}`,
+    );
+    const promote = rows.nth(0).getByRole('button');
+    await expect(promote).toHaveAccessibleName('Promote Maya R.');
+    await expect(promote.getByText('Promote', { exact: true })).toBeVisible();
+    const adultShape = await ariaTableShape(rows.nth(1));
+    expect(adultShape).toEqual(['- row', '  - cell', '  - cell', '  - rowheader', '  - cell']);
+    expect(await ariaTableShape(rows.nth(0))).toEqual([...adultShape, '    - button']);
+    expect(await ariaTableShape(rows.nth(2))).toEqual(adultShape);
+    await expectAccessible(page);
+  });
+
+  for (const width of [320, 360]) {
+    test(`on a phone the guardian line stays in the name cell, and each Promote cell lines up with its entry, at ${width}px`, async ({
+      page,
+    }) => {
+      await openAt(page, width, [DEMO_ROW, ADULT_ROW]);
+      const rows = bodyRows(page);
+      const detail = detailRowAfter(rows.first());
+      await expect(detail).toHaveCount(1);
+      expect(
+        await detail.evaluate((row) => ({
+          height: row.getBoundingClientRect().height,
+          cell: getComputedStyle(row.querySelector('td')!).display,
+        })),
+      ).toEqual({ height: 0, cell: 'none' });
+      await expect(
+        rows.first().getByRole('rowheader').locator('[data-slot="waitlist-guardian"]'),
+      ).toBeVisible();
+      const entries = [
+        await waitlistEntryExtent(rows.nth(0)),
+        await waitlistEntryExtent(rows.nth(1)),
+      ];
+      for (const entry of entries) {
+        expect(Math.abs(entry.promote.top - entry.top)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(entry.promote.height - entry.rowHeight)).toBeLessThanOrEqual(0.5);
+      }
+      expect(entries[0].button!.top).toBeGreaterThanOrEqual(entries[0].top - 0.5);
+      expect(entries[0].button!.bottom).toBeLessThanOrEqual(
+        entries[0].top + entries[0].rowHeight + 0.5,
+      );
+      expect(entries[1].button).toBeNull();
+      expect(entries[1].promote.x).toBe(entries[0].promote.x);
+    });
+  }
+
+  test('with no place free, the guardian line stays in the name cell and no detail row is drawn, at 1280px', async ({
+    page,
+  }) => {
+    const { guardians } = await openAt(page, 1280, [DEMO_ROW, ADULT_ROW], 1);
+    await expect(waitlistOf(page).getByRole('button')).toHaveCount(0);
+    await expect(regionOf(page).locator('[data-slot="detail-row"]')).toHaveCount(0);
+    await expect(
+      bodyRows(page).first().getByRole('rowheader').locator('[data-slot="waitlist-guardian"]'),
+    ).toHaveText(`Guardian: ${DEMO_GUARDIAN_NAME}, ${guardians[0].email}`);
+    await expect(
+      bodyRows(page).first().getByRole('rowheader').locator('[data-slot="waitlist-guardian"]'),
+    ).toBeVisible();
+  });
 
   for (const [width, order] of [
     [1280, ['Position', 'Joined', 'Name']],

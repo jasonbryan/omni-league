@@ -23,6 +23,11 @@ import {
 import { newUser, seedUser, type TestUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
 import {
+  ariaTableShape,
+  DEMO_EMAIL_LENGTH,
+  DEMO_GUARDIAN_NAME,
+  detailRowAfter,
+  ENTRY_ROWS,
   isCoarsePointer,
   isUncovered,
   LIMIT_EMAIL_LENGTH,
@@ -32,9 +37,12 @@ import {
   PINNED_EDGE,
   pinnedEdge,
   scrollsInsideItsRegion,
+  seedDemoWidthGuardian,
   seedLimitGuardian,
   seedMaxGuardian,
   showFromStart,
+  waitlistEntryExtent,
+  waitlistLineWidth,
 } from './support/waitlist-limit';
 import { MAX_MINOR_NAME_LENGTH } from '../convex/lib/minorName';
 import { MAX_USER_NAME_LENGTH } from '../convex/lib/userName';
@@ -1409,7 +1417,7 @@ test.describe('Training: the series waitlist', () => {
   const UNBROKEN = 'Wolfeschlegelsteinhausenbergerdorff'.repeat(2).slice(0, 60);
   const panel = (page: Page) => page.locator('app-training-waitlist');
   const listRegion = (page: Page) => panel(page).getByRole('region', { name: /^Waitlist of / });
-  const waitingRows = (page: Page) => panel(page).locator('tbody tr');
+  const waitingRows = (page: Page) => panel(page).locator(ENTRY_ROWS);
   const REGISTRANTS_LIST = 'trainingRegistrations:listForClass';
   const LISTS_OPENED_ON_LOAD = 10;
   const registrantRegions = (page: Page) =>
@@ -1421,6 +1429,11 @@ test.describe('Training: the series waitlist', () => {
       return { x: x + window.scrollX, y: y + window.scrollY, width, height };
     });
 
+  function shownWaitingDetail(entryRow: Locator): Locator {
+    const width = entryRow.page().viewportSize()!.width;
+    return width >= 640 ? detailRowAfter(entryRow) : entryRow.getByRole('rowheader');
+  }
+
   /** The class a "This class" row waits for reads in full inside the list's own region, and nothing, the pinned Promote included, covers it. */
   async function expectClassDaysVisible(page: Page, count: number) {
     const days = panel(page).locator('[data-slot="waiting-class"]').filter({ visible: true });
@@ -1430,10 +1443,10 @@ test.describe('Training: the series waitlist', () => {
       const seen = await day.evaluate((element) => {
         const rect = element.getBoundingClientRect();
         const region = element.closest('[role="region"]')!.getBoundingClientRect();
-        const row = element.closest('th');
+        const cell = element.closest('td, th');
         const covered = [rect.left + 2, rect.right - 2].some((x) => {
           const hit = document.elementFromPoint(x, rect.top + rect.height / 2);
-          return !hit || (!element.contains(hit) && hit.closest('th') !== row);
+          return !hit || (!element.contains(hit) && hit.closest('td, th') !== cell);
         });
         return { inside: rect.left >= region.left && rect.right <= region.right, covered };
       });
@@ -1736,8 +1749,11 @@ test.describe('Training: the series waitlist', () => {
       'This class',
     ]);
     await expect(waitingRows(page).nth(0).locator('[data-slot="waiting-class"]')).toHaveCount(0);
+    await expect(detailRowAfter(waitingRows(page).nth(0))).toHaveCount(0);
     await expect(
-      waitingRows(page).nth(1).locator('[data-slot="waiting-class"]').filter({ visible: true }),
+      shownWaitingDetail(waitingRows(page).nth(1))
+        .locator('[data-slot="waiting-class"]')
+        .filter({ visible: true }),
     ).toHaveText(/^For \w{3} \d{1,2}$/);
     await expectClassDaysVisible(page, 1);
     await expect(promoteButton(page)).toHaveCount(2);
@@ -1850,6 +1866,7 @@ test.describe('Training: the series waitlist', () => {
     name: string;
     guardian: () => Promise<TestUser>;
     week?: number;
+    adult?: true;
   }
   const SERIES_LIMIT: LimitEntry = { name: LIMIT_MINOR_NAME, guardian: seedLimitGuardian };
   const CLASS_LIMIT: LimitEntry = { ...SERIES_LIMIT, week: 1 };
@@ -1858,7 +1875,14 @@ test.describe('Training: the series waitlist', () => {
     name: 'Maya R.',
     guardian: () => seedUser(newUser('Guardian')),
   };
-  const bodyRows = (page: Page) => listRegion(page).locator('tbody tr');
+  const DEMO_SERIES: LimitEntry = { name: 'Maya R.', guardian: seedDemoWidthGuardian };
+  const DEMO_CLASS: LimitEntry = { name: 'Sam R.', guardian: seedDemoWidthGuardian, week: 1 };
+  const ADULT_ENTRY: LimitEntry = {
+    name: 'Player',
+    guardian: () => seedUser(newUser('Player')),
+    adult: true,
+  };
+  const bodyRows = (page: Page) => listRegion(page).locator(ENTRY_ROWS);
   const headersOf = (page: Page) => listRegion(page).locator('thead th').filter({ visible: true });
   const waitingKind = (row: Locator) => row.locator('[data-slot="waiting-kind"]');
 
@@ -1874,7 +1898,7 @@ test.describe('Training: the series waitlist', () => {
         tenant,
         SERVING.slug,
         guardian,
-        { kind: 'minor', minorName: entry.name },
+        entry.adult ? SELF : { kind: 'minor', minorName: entry.name },
         entry.week === undefined ? undefined : classDate(entry.week),
       );
     }
@@ -1946,9 +1970,18 @@ test.describe('Training: the series waitlist', () => {
       page,
     }, testInfo) => {
       await openLimit(page, width, [SERIES_LIMIT]);
-      const pinned = listRegion(page).locator('thead th:last-child, tbody td:last-child');
+      const pinned = listRegion(page).locator(`thead th:last-child, ${ENTRY_ROWS} td:last-child`);
       await expect(pinned).toHaveCount(2);
       for (const cell of await pinned.all()) expect(await pinnedEdge(cell)).toEqual(PINNED_EDGE);
+      const entry = await waitlistEntryExtent(bodyRows(page).first());
+      expect(
+        Math.abs(entry.promote.top - entry.top),
+        'the edge starts at the entry',
+      ).toBeLessThanOrEqual(0.5);
+      expect(
+        Math.abs(entry.promote.height - entry.height),
+        'the edge spans both rows of the entry',
+      ).toBeLessThanOrEqual(0.5);
       if (width === 1280) await screenshot(page, testInfo, 'training-waitlist-limit-1280');
     });
   }
@@ -2004,6 +2037,166 @@ test.describe('Training: the series waitlist', () => {
         'Promote',
       ]);
       expect(await isUncovered(bodyRows(page).first().getByRole('rowheader'))).toBe(true);
+    });
+  }
+
+  async function expectDetailRowLineUncovered(entryRow: Locator) {
+    const line = detailRowAfter(entryRow).locator('[data-slot="waiting-detail"]');
+    await expect(line).toBeVisible();
+    const parts = line.locator('[data-slot="waiting-class"], [data-slot="waiting-guardian"]');
+    expect(await parts.count()).toBeGreaterThan(0);
+    for (const part of await parts.all()) {
+      expect(await isUncovered(part), (await part.textContent()) ?? undefined).toBe(true);
+    }
+  }
+
+  for (const width of [1280, 640]) {
+    test(`a series entry and a one-class entry each show a demo-width guardian line uncovered under the entry at ${width}px`, async ({
+      page,
+    }, testInfo) => {
+      const { guardians } = await openLimit(page, width, [DEMO_SERIES, DEMO_CLASS]);
+      for (const guardian of guardians) {
+        expect(guardian.name).toBe(DEMO_GUARDIAN_NAME);
+        expect(guardian.email).toHaveLength(DEMO_EMAIL_LENGTH);
+      }
+      const rows = await bodyRows(page).all();
+      await expect(detailRowAfter(rows[1]).locator('[data-slot="waiting-class"]')).toHaveText(
+        /^For \w{3} \d{1,2}$/,
+      );
+      for (const row of rows) {
+        const guardianLine = detailRowAfter(row).locator('[data-slot="waiting-guardian"]');
+        expect(await waitlistLineWidth(guardianLine)).toBeGreaterThanOrEqual(340);
+        await expectDetailRowLineUncovered(row);
+      }
+      if (width === 1280) {
+        expect(await scrollsInsideItsRegion(listRegion(page))).toBe(false);
+        await screenshot(page, testInfo, 'training-waitlist-demo-width-1280');
+      }
+    });
+  }
+
+  test('while Promote reads Promoting…, the demo-width lines stay uncovered, and the result takes focus after', async ({
+    page,
+  }) => {
+    const held = await holdMutations(page);
+    await openLimit(page, 1280, [DEMO_SERIES, DEMO_CLASS]);
+    const first = bodyRows(page).first();
+    held.hold();
+    await first.getByRole('button', { name: 'Promote Maya R.' }).click();
+    await expect(first.getByRole('button')).toContainText('Promoting…');
+    for (const row of await bodyRows(page).all()) await expectDetailRowLineUncovered(row);
+    held.release();
+    await expect(panel(page).getByRole('status').filter({ hasText: 'has a place' })).toBeFocused();
+  });
+
+  test('the guardian line of a series entry at the limit is uncovered at 1280px, before Promote and while it is pending', async ({
+    page,
+  }) => {
+    const held = await holdMutations(page);
+    await openLimit(page, 1280, [SERIES_LIMIT, MAYA_ENTRY]);
+    const first = bodyRows(page).first();
+    await expectDetailRowLineUncovered(first);
+    held.hold();
+    await first.getByRole('button', { name: `Promote ${LIMIT_MINOR_NAME}` }).click();
+    await expect(first.getByRole('button')).toContainText('Promoting…');
+    await expectDetailRowLineUncovered(first);
+    held.release();
+    await expect(panel(page).getByRole('status').filter({ hasText: 'has a place' })).toBeFocused();
+  });
+
+  test('a one-class line past the limit scrolls in its region at 1280px: its start shows at the region’s start, and its end at the region’s end', async ({
+    page,
+  }) => {
+    await openLimit(page, 1280, [CLASS_LIMIT]);
+    const region = listRegion(page);
+    const detail = detailRowAfter(bodyRows(page).first());
+    expect(await scrollsInsideItsRegion(region)).toBe(true);
+    expect(await isUncovered(detail.locator('[data-slot="waiting-class"]'))).toBe(true);
+    await region.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+    });
+    expect(await isUncovered(detail.locator('[data-slot="waiting-guardian"]'))).toBe(true);
+  });
+
+  for (const width of [1280, 320]) {
+    test(`a minor's entry with its detail row is as tall as an adult's entry at ${width}px`, async ({
+      page,
+    }) => {
+      await openLimit(page, width, [MAYA_ENTRY, ADULT_ENTRY, DEMO_SERIES]);
+      const rows = bodyRows(page);
+      await expect(detailRowAfter(rows.nth(1))).toHaveCount(0);
+      await expect(detailRowAfter(rows.nth(2))).toHaveCount(1);
+      const adult = await waitlistEntryExtent(rows.nth(1));
+      const minor = await waitlistEntryExtent(rows.nth(2));
+      expect(
+        Math.abs(minor.height - adult.height),
+        `${minor.height} and ${adult.height}`,
+      ).toBeLessThanOrEqual(0.5);
+    });
+  }
+
+  test('a screen reader finds one row per entry, its row header with the name and the detail line, and Promote as before, at 1280px', async ({
+    page,
+  }) => {
+    const { guardians } = await openLimit(page, 1280, [DEMO_SERIES, ADULT_ENTRY, DEMO_CLASS]);
+    const rows = listRegion(page).locator('tbody').getByRole('row');
+    await expect(rows).toHaveCount(3);
+    for (const row of await rows.all()) await expect(row.getByRole('rowheader')).toHaveCount(1);
+    const guardianLine = (index: number) =>
+      `Guardian: ${DEMO_GUARDIAN_NAME}, ${guardians[index].email}`;
+    await expect(rows.nth(0).getByRole('rowheader')).toHaveAccessibleName(
+      `Maya R. ${guardianLine(0)}`,
+    );
+    await expect(rows.nth(1).getByRole('rowheader')).toHaveAccessibleName(guardians[1].name);
+    await expect(rows.nth(2).getByRole('rowheader')).toHaveAccessibleName(
+      new RegExp(`^Sam R\\. For \\w{3} \\d{1,2} · ${guardianLine(2).replace(/\./g, '\\.')}$`),
+    );
+    const promote = rows.nth(0).getByRole('button');
+    await expect(promote).toHaveAccessibleName('Promote Maya R.');
+    await expect(promote.getByText('Promote', { exact: true })).toBeVisible();
+    const adultShape = await ariaTableShape(rows.nth(1));
+    expect(adultShape).toEqual([
+      '- row',
+      '  - cell',
+      '  - cell',
+      '  - cell',
+      '  - rowheader',
+      '  - cell',
+      '    - button',
+    ]);
+    expect(await ariaTableShape(rows.nth(0))).toEqual(adultShape);
+    expect(await ariaTableShape(rows.nth(2))).toEqual(adultShape);
+    await expectAccessible(page);
+  });
+
+  for (const width of [320, 360]) {
+    test(`on a phone the detail line stays in the name cell, and each Promote lines up with its entry, at ${width}px`, async ({
+      page,
+    }) => {
+      await openLimit(page, width, [DEMO_SERIES, ADULT_ENTRY]);
+      const rows = bodyRows(page);
+      const detail = detailRowAfter(rows.first());
+      await expect(detail).toHaveCount(1);
+      expect(
+        await detail.evaluate((row) => ({
+          height: row.getBoundingClientRect().height,
+          cell: getComputedStyle(row.querySelector('td')!).display,
+        })),
+      ).toEqual({ height: 0, cell: 'none' });
+      await expect(
+        rows.first().getByRole('rowheader').locator('[data-slot="waiting-guardian"]'),
+      ).toBeVisible();
+      const entries = [
+        await waitlistEntryExtent(rows.nth(0)),
+        await waitlistEntryExtent(rows.nth(1)),
+      ];
+      for (const entry of entries) {
+        expect(Math.abs(entry.promote.top - entry.top)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(entry.promote.height - entry.rowHeight)).toBeLessThanOrEqual(0.5);
+        expect(entry.button!.top).toBeGreaterThanOrEqual(entry.top - 0.5);
+        expect(entry.button!.bottom).toBeLessThanOrEqual(entry.top + entry.rowHeight + 0.5);
+      }
+      expect(entries[1].promote.x).toBe(entries[0].promote.x);
     });
   }
 
