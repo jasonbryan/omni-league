@@ -1,4 +1,4 @@
-import { forbiddenError, openAdmin } from './testing/admin-harness';
+import { forbiddenError, openAdmin, text } from './testing/admin-harness';
 import { setBrowserOnline } from './testing/offline-view';
 import { CampAddSessionLanding } from './camp-add-session-landing';
 import {
@@ -51,6 +51,11 @@ describe('CampAddSessionLanding', () => {
     expect(scrolled.mock.contexts as Element[]).toEqual([main().querySelector('#add-session')]);
     expect(document.activeElement).toBe(name());
   };
+  const expectNotLandedYet = () => {
+    expect(landing().pending()).toBe(true);
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(main().querySelector('#add-session')).toBeNull();
+  };
   const expectNothingLanded = () => {
     expect(landing().pending()).toBe(false);
     expect(scrolled).not.toHaveBeenCalled();
@@ -75,12 +80,30 @@ describe('CampAddSessionLanding', () => {
   });
 
   describe('landing', () => {
-    it('waits for the camp, then scrolls to the form and focuses Name, without waiting for the sessions', async () => {
+    it('waits for the camp and then its sessions, then scrolls to the form and focuses Name', async () => {
       await open(`${CAMP_URL}#add-session`);
-      expect(scrolled).not.toHaveBeenCalled();
       o.subscription(GET_CAMP)!.emit(CAMP);
       await o.flush();
+      expectNotLandedYet();
+      o.subscription(LIST_SESSIONS)!.emit([]);
+      await o.flush();
       expectLanded();
+    });
+
+    it('lands on the form when the sessions fail, and not again when they answer later', async () => {
+      await open(`${CAMP_URL}#add-session`);
+      o.subscription(GET_CAMP)!.emit(CAMP);
+      await o.flush();
+      o.subscription(LIST_SESSIONS)!.fail(new Error('Server Error'));
+      await o.flush();
+      expect(main().querySelector('#sessions [data-slot="alert"]')).not.toBeNull();
+      expectLanded();
+      scrolled.mockClear();
+      (document.activeElement as HTMLElement).blur();
+      o.subscription(LIST_SESSIONS)!.emit([]);
+      await o.flush();
+      expect(scrolled).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(name());
     });
 
     it('does not move again when the camp changes after it landed', async () => {
@@ -104,13 +127,21 @@ describe('CampAddSessionLanding', () => {
       expectLanded();
     });
 
-    it('lands on the form while the sessions show the offline line, without waiting for them', async () => {
+    it('lands on the form once when the sessions go offline before they answer, and not again when the connection returns', async () => {
       await open(`${CAMP_URL}#add-session`);
       setBrowserOnline(false);
       o.subscription(GET_CAMP)!.emit(CAMP);
       await o.flush();
       expect(main().querySelector('#sessions [data-slot="offline-line"]')).not.toBeNull();
       expectLanded();
+      scrolled.mockClear();
+      (document.activeElement as HTMLElement).blur();
+      setBrowserOnline(true);
+      await o.flush();
+      o.subscription(LIST_SESSIONS)!.emit([]);
+      await o.flush();
+      expect(scrolled).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(name());
     });
 
     it('lands for an assigned league organizer too', async () => {
@@ -152,6 +183,18 @@ describe('CampAddSessionLanding', () => {
       expect(document.activeElement).not.toBe(name());
     });
 
+    it('does not land after a scroll between the camp answering and its sessions answering', async () => {
+      await open(`${CAMP_URL}#add-session`);
+      o.subscription(GET_CAMP)!.emit(CAMP);
+      await o.flush();
+      document.body.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+      expect(landing().pending()).toBe(false);
+      o.subscription(LIST_SESSIONS)!.emit([]);
+      await o.flush();
+      expect(scrolled).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(name());
+    });
+
     it('keeps the landing when <main> takes focus', async () => {
       await open(`${CAMP_URL}#add-session`);
       main().focus();
@@ -169,7 +212,12 @@ describe('CampAddSessionLanding', () => {
       await o.harness.navigateByUrl(`${OTHER_URL}#add-session`);
       await o.flush();
       expect(landing().pending()).toBe(true);
-      await answer(OTHER);
+      o.subscription(GET_CAMP)!.emit(OTHER);
+      await o.flush();
+      expect(text(main().querySelector('h1'))).toBe(OTHER.name);
+      expectNotLandedYet();
+      o.subscription(LIST_SESSIONS)!.emit([]);
+      await o.flush();
       expectLanded();
     });
 

@@ -390,4 +390,58 @@ test.describe('Camps: the sessions offline', () => {
     await expect(sessions.locator('#sessions-list > li')).toContainText('Week 1');
     await expect(sessions.locator('[data-slot="offline-line"]')).toHaveCount(0);
   });
+
+  test('a name typed in the add form while offline before the sessions answer stays, in the same form, when the connection returns and they answer', async ({
+    page,
+    context,
+  }) => {
+    const { managePath } = await adminOfDraftCamp(page, [week('Week 1', 14)]);
+    const held = await holdSubscriptions(page, HELD_SESSION_QUERIES);
+    await page.goto(managePath);
+    const sessions = page.locator('#sessions');
+    const name = page.locator('#add-session #name');
+    await expect(main(page).getByRole('heading', { level: 1, name: JUNIOR.name })).toBeVisible();
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await expect(page.locator('#add-session')).toHaveCount(0);
+
+    await context.setOffline(true);
+    await expect(sessions.locator('[data-slot="offline-line"]')).toHaveText(SESSIONS_LINE);
+    await name.fill('Week 9');
+    await page
+      .locator('#add-session form')
+      .evaluate((form) => form.setAttribute('data-e2e-kept', ''));
+
+    await context.setOffline(false);
+    await expect(sessions.getByText('Loading the sessions.')).toBeAttached();
+    await expect(name).toHaveValue('Week 9');
+    held.release();
+    await expect(sessions.locator('#sessions-list > li')).toHaveCount(1);
+    await expect(page.locator('#add-session form[data-e2e-kept]')).toHaveCount(1);
+    await expect(name).toHaveValue('Week 9');
+  });
+
+  test('a page opened at #add-session lands on the form once when the sessions go offline before they answer, and not again when they answer', async ({
+    page,
+    context,
+  }) => {
+    const { managePath } = await adminOfDraftCamp(page, [week('Week 1', 14)]);
+    const held = await holdSubscriptions(page, HELD_SESSION_QUERIES);
+    await page.goto(`${managePath}#add-session`);
+    const sessions = page.locator('#sessions');
+    const name = page.locator('#add-session #name');
+    await expect(main(page).getByRole('heading', { level: 1, name: JUNIOR.name })).toBeVisible();
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await expect(page.locator('#add-session')).toHaveCount(0);
+
+    await context.setOffline(true);
+    await expect(sessions.locator('[data-slot="offline-line"]')).toHaveText(SESSIONS_LINE);
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport();
+
+    await name.blur();
+    await context.setOffline(false);
+    held.release();
+    await expect(sessions.locator('#sessions-list > li')).toHaveCount(1);
+    expect(await name.evaluate((input) => input === document.activeElement)).toBe(false);
+  });
 });
