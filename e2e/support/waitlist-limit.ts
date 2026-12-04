@@ -21,9 +21,15 @@ export async function seedLimitGuardian(): Promise<TestUser> {
 export const DEMO_GUARDIAN_NAME = 'Demo Guardian';
 export const DEMO_EMAIL_LENGTH = 30;
 
+/** Every hex digit but `1` and `f`, which are narrow enough in Inter to take the line under 340px. */
+const WIDE_HEX_DIGITS = '023456789abcde';
+
 /** A guardian line as wide as the demo data's: "Demo Guardian" and a 30-character email. */
 export async function seedDemoWidthGuardian(): Promise<TestUser> {
-  const runId = randomBytes(4).toString('hex');
+  const runId = Array.from(
+    randomBytes(8),
+    (byte) => WIDE_HEX_DIGITS[byte % WIDE_HEX_DIGITS.length],
+  ).join('');
   const email = `guardian.${runId}@example.test`;
   if (email.length !== DEMO_EMAIL_LENGTH) {
     throw new Error(
