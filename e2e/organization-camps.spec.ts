@@ -1658,6 +1658,50 @@ test.describe('Camp sessions: loading and failure states', () => {
     await expectAccessible(page);
   });
 
+  test('a camp page opened at #add-session lands on the form when the sessions fail to load', async ({
+    page,
+  }) => {
+    const { camp } = await adminWithCamp(page);
+    await failFirstAnswer(page, 'campSessions:listForCamp');
+    await page.goto(`${camp}#add-session`);
+    await expect(sessionsCard(page).getByRole('alert')).toContainText(
+      'The sessions could not be loaded.',
+    );
+    await expect(page.locator('#add-session #name')).toBeFocused();
+    await expect(page.locator('#add-session #name')).toBeInViewport();
+  });
+
+  test('moving from one camp to another keeps the add card out until the second camp’s sessions answer', async ({
+    page,
+  }) => {
+    const { tenant, camp } = await adminWithCamp(page);
+    const fall = { name: 'Fall Break Camp', slug: 'fall-break-camp' };
+    await seedCamp(tenant, { ...fall, locations: [PELICAN], minimumAge: 9, maximumAge: 14 });
+    const held = await holdQueries(page, ['campSessions:listForCamp'], { holdFromStart: false });
+    await page.goto(camp);
+    await expect(sessionsCard(page)).toContainText('No sessions yet');
+    await expect(addForm(page)).toBeVisible();
+
+    held.holdNextAnswer();
+    // A popstate makes the router reuse this page for the other camp, as an in-app link does.
+    await page.evaluate(
+      (path) => {
+        history.pushState(null, '', path);
+        window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+      },
+      campPage(tenant, fall.slug),
+    );
+    await expect(main(page).getByRole('heading', { level: 1, name: fall.name })).toBeVisible();
+    await expect.poll(() => held.isHolding()).toBe(true);
+    await expect(
+      sessionsCard(page).getByRole('status').filter({ hasText: 'Loading the sessions.' }),
+    ).toBeAttached();
+    await expect(page.locator('#add-session')).toHaveCount(0);
+    held.release();
+    await expect(sessionsCard(page)).toContainText('No sessions yet');
+    await expect(addForm(page)).toBeVisible();
+  });
+
   test('pressing Add session offline shows the offline alert and keeps every field', async ({
     page,
     context,
