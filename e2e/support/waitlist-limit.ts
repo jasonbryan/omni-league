@@ -120,7 +120,7 @@ export function detailRowAfter(entryRow: Locator): Locator {
   return entryRow.locator('xpath=following-sibling::tr[1][@data-slot="detail-row"]');
 }
 
-/** The width of an element's text, not of its box. */
+/** A block span's box is as wide as its cell, so the line's width is measured on its text. */
 export function waitlistLineWidth(target: Locator): Promise<number> {
   return target.evaluate((element) => {
     const range = document.createRange();
@@ -129,7 +129,6 @@ export function waitlistLineWidth(target: Locator): Promise<number> {
   });
 }
 
-/** An entry runs from its row's top to the bottom of its detail row, or of its own row when it has none. */
 export function waitlistEntryExtent(entryRow: Locator) {
   return entryRow.evaluate((row) => {
     const next = row.nextElementSibling;
@@ -151,7 +150,6 @@ export function waitlistEntryExtent(entryRow: Locator) {
 
 const TABLE_ROLES = new Set(['row', 'rowheader', 'cell', 'button']);
 
-/** The table roles of an accessibility snapshot, in order and nesting, without their names or text. */
 export async function ariaTableShape(target: Locator): Promise<string[]> {
   return (await target.ariaSnapshot()).split('\n').flatMap((line) => {
     const [, indent, role] = /^(\s*)- '?([\w-]+)/.exec(line) ?? [];
