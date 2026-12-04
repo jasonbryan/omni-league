@@ -13,7 +13,7 @@ import { expectBar } from '../../shell/testing/bar-title';
 import { expectBareCards } from '../../ui/testing/card';
 import { allRadiusClasses, radiusClasses } from '../../ui/testing/radius-classes';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
-import { STICKY_FOOTER_CLEARANCE, WEB_ADDRESS_CLEARANCE } from './sticky-footer';
+import { STICKY_FOOTER_CLEARANCE } from './sticky-footer';
 import {
   adminRoutes,
   COASTAL,
@@ -785,12 +785,9 @@ describe('AdminLeagues', () => {
       );
     });
 
-    it('keeps the web address status and error clear of the footer when the field takes focus', async () => {
+    it('names the web address status and error for the sticky footer to keep in view when the field takes focus', async () => {
       await open([]);
-      const group = form().querySelector('[data-slot="field-group"]')!;
-      expect(tokens(group.className)).toEqual(
-        expect.arrayContaining(tokens(WEB_ADDRESS_CLEARANCE)),
-      );
+      expect(input('slug').dataset['keepInView']).toBe('slug-availability slug-error');
     });
 
     it('brings a focused field back above the footer when an error pushes it down (WCAG 2.4.11)', async () => {
@@ -1665,7 +1662,7 @@ describe('AdminLeagues', () => {
       sport?: boolean;
       locations?: boolean;
     }) => [
-      shapeOf('field-group', {}, `${STICKY_FOOTER_CLEARANCE} ${WEB_ADDRESS_CLEARANCE}`),
+      shapeOf('field-group', {}, STICKY_FOOTER_CLEARANCE),
       fieldShape(!!errors.name),
       shapeOf('field-label', { for: 'name' }),
       inputShape(

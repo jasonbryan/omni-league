@@ -31,7 +31,7 @@ import { ChipRadioGroup, type ChipOption } from './chip-radio-group';
 import { CREATED_STATUS, CREATED_TITLE } from './footer-status';
 import { SCHEDULE_FRAGMENT } from './training-schedule-landing';
 import { trainingPath } from './training-path';
-import { STICKY_FOOTER_CLEARANCE, StickyFooter, WEB_ADDRESS_CLEARANCE } from './sticky-footer';
+import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
 import { WebAddressStatus } from './web-address-status';
 
@@ -152,6 +152,7 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
             hlmInput
             #slug
             id="slug"
+            data-keep-in-view="slug-availability slug-error"
             type="text"
             autocomplete="off"
             spellcheck="false"
@@ -394,7 +395,7 @@ export class TrainingCreateForm {
   );
 
   protected readonly buttonClass = `${PRIMARY_BUTTON} w-full`;
-  protected readonly clearanceClass = `${STICKY_FOOTER_CLEARANCE} ${WEB_ADDRESS_CLEARANCE}`;
+  protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
   protected readonly createdClass = CREATED_STATUS;
   protected readonly createdTitleClass = CREATED_TITLE;
 
