@@ -68,10 +68,6 @@ export async function showFromStart(region: Locator): Promise<void> {
   });
 }
 
-/**
- * Whether the first line of the text in `target` is uncovered: `elementFromPoint` at 2px inside each
- * end of the text, at its middle height, returns `target` or its cell.
- */
 export function isUncovered(target: Locator): Promise<boolean> {
   return target.evaluate((element) => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
