@@ -1718,12 +1718,12 @@ test.describe('Camp sessions: the page holds still on load', () => {
     await page.goto(admin.camp);
     await expect(main(page).getByRole('heading', { level: 1, name: JUNIOR.name })).toBeVisible();
     await expect.poll(() => held.isHolding()).toBe(true);
-    const measure = async () => ({
+    const sessionBoxes = async () => ({
       header: await boxOf(pageHeader(page)),
       sessions: await boxOf(sessionsCard(page)),
       add: await boxOf(addCard(page)),
     });
-    return { held, measure };
+    return { held, sessionBoxes };
   }
 
   const ENDED: CampSessionSeed[] = [1, 2, 3].map((week) => ({
@@ -1738,14 +1738,14 @@ test.describe('Camp sessions: the page holds still on load', () => {
     test(`ended sessions with registrations take the room of their placeholders, so the add form stays put at ${width}px`, async ({
       page,
     }) => {
-      const { held, measure } = await heldSessions(page, width, ENDED);
+      const { held, sessionBoxes } = await heldSessions(page, width, ENDED);
       await expect(placeholderRows(page)).toHaveCount(3);
-      const loading = await measure();
+      const loading = await sessionBoxes();
       held.release();
       await expect(sessionRows(page)).toHaveCount(3);
       await expect(sessionRows(page).getByRole('button', { name: /^Delete/ })).toHaveCount(0);
       await expect(sessionRows(page).locator('app-camp-registrants')).toHaveCount(0);
-      const loaded = await measure();
+      const loaded = await sessionBoxes();
       expect(Math.abs(loaded.add.y - loading.add.y)).toBeLessThanOrEqual(1);
       expect(Math.abs(loaded.sessions.height - loading.sessions.height)).toBeLessThanOrEqual(1);
     });
@@ -1761,13 +1761,13 @@ test.describe('Camp sessions: the page holds still on load', () => {
         endDate: week.end,
         ...DAILY,
       }));
-      const { held, measure } = await heldSessions(page, width, upcoming);
+      const { held, sessionBoxes } = await heldSessions(page, width, upcoming);
       await expect(placeholderRows(page)).toHaveCount(3);
-      const loading = await measure();
+      const loading = await sessionBoxes();
       held.release();
       await expect(sessionRows(page)).toHaveCount(3);
       await expect(sessionRows(page).getByRole('button', { name: /^Delete/ })).toHaveCount(3);
-      const loaded = await measure();
+      const loaded = await sessionBoxes();
       expect(Math.abs(loaded.add.y - loading.add.y)).toBeLessThanOrEqual(1);
       expect(Math.abs(loaded.sessions.height - loading.sessions.height)).toBeLessThanOrEqual(1);
     });
@@ -1777,15 +1777,15 @@ test.describe('Camp sessions: the page holds still on load', () => {
     test(`a draft with no session says to add one first from the start, and "No sessions yet" takes the room of its placeholder at ${width}px`, async ({
       page,
     }) => {
-      const { held, measure } = await heldSessions(page, width, []);
+      const { held, sessionBoxes } = await heldSessions(page, width, []);
       await expect(emptyPlaceholder(page)).toHaveCount(1);
       const publish = main(page).getByRole('button', { name: 'Publish' });
       await expect(publish).toHaveAttribute('aria-disabled', 'true');
       await expect(main(page).getByText('Add a session first.')).toBeVisible();
-      const loading = await measure();
+      const loading = await sessionBoxes();
       held.release();
       await expect(sessionsCard(page)).toContainText('No sessions yet');
-      const loaded = await measure();
+      const loaded = await sessionBoxes();
       expect(Math.abs(loaded.header.height - loading.header.height)).toBeLessThanOrEqual(1);
       expect(Math.abs(loaded.add.y - loading.add.y)).toBeLessThanOrEqual(1);
     });
