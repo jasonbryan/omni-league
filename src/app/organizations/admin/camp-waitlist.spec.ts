@@ -66,7 +66,7 @@ describe('CampManagement waitlist', () => {
   const promoteButtons = (name = 'Week 1') => [
     ...panel(name)!.querySelectorAll<HTMLButtonElement>('button'),
   ];
-  const rows = (name = 'Week 1') => [...panel(name)!.querySelectorAll<HTMLElement>('ol > li')];
+  const rows = (name = 'Week 1') => [...panel(name)!.querySelectorAll<HTMLElement>('tbody tr')];
 
   async function openList(name = 'Week 1') {
     toggle(name).click();
@@ -113,13 +113,48 @@ describe('CampManagement waitlist', () => {
     it('shows each person in the order given, with position, guardian, and the day they joined', async () => {
       asked()[0].emit([MAYA, PAT]);
       await o.flush();
-      expect(rows().map((row) => text(row))).toEqual([
-        expect.stringMatching(
-          /^Position 1\s*Maya R\.\s*Guardian: Demo Guardian, guardian@example\.test\s*Joined Jun 1, 2027/,
-        ),
-        expect.stringMatching(/^Position 2\s*Pat Player\s*Joined Jun 3, 2027/),
+      expect(rows().map((row) => [...row.children].map((cell) => text(cell)))).toEqual([
+        ['1', 'Maya R. Guardian: Demo Guardian, guardian@example.test', 'Jun 1, 2027'],
+        ['2', 'Pat Player', 'Jun 3, 2027'],
       ]);
       expect(text(panel()!.querySelector('h4'))).toBe('Waitlist');
+    });
+
+    it('names the table by its session and its columns by Position, Name, and Joined', async () => {
+      asked()[0].emit([MAYA, PAT]);
+      await o.flush();
+      expect(text(panel()!.querySelector('caption'))).toBe('Waitlist of Week 1');
+      expect(panel()!.querySelector('caption')!.classList).toContain('sr-only');
+      expect(panel()!.querySelector('[role="region"]')!.getAttribute('aria-label')).toBe(
+        'Waitlist of Week 1',
+      );
+      expect([...panel()!.querySelectorAll('thead th')].map((th) => text(th))).toEqual([
+        'Position',
+        'Name',
+        'Joined',
+      ]);
+    });
+
+    it('draws the name as the row header, with the guardian as a small muted line that does not wrap', async () => {
+      asked()[0].emit([MAYA, PAT]);
+      await o.flush();
+      const [maya, pat] = rows().map((row) => row.querySelector('th')!);
+      expect(maya.getAttribute('scope')).toBe('row');
+      expect(maya.classList).toContain('whitespace-nowrap');
+      const guardian = maya.querySelector('[data-slot="waitlist-guardian"]')!;
+      expect([...guardian.classList]).toEqual(
+        expect.arrayContaining(['block', 'text-xs', 'font-normal', 'text-muted-foreground']),
+      );
+      expect(guardian.classList).not.toContain('wrap-anywhere');
+      expect(text(guardian)).toBe('Guardian: Demo Guardian, guardian@example.test');
+      expect(pat.querySelector('[data-slot="waitlist-guardian"]')).toBeNull();
+    });
+
+    it('draws no Promote column while the session is full', async () => {
+      asked()[0].emit([MAYA, PAT]);
+      await o.flush();
+      expect(panel()!.querySelectorAll('thead th')).toHaveLength(3);
+      expect(rows().map((row) => row.querySelectorAll('th, td').length)).toEqual([3, 3]);
     });
 
     it('empty: says no one is waiting', async () => {
@@ -131,7 +166,7 @@ describe('CampManagement waitlist', () => {
 
     it('loading: a skeleton and a polite status until the list arrives', () => {
       expect(text(panel()!.querySelector('[role="status"]'))).toBe('Loading the waitlist.');
-      expectSkeletonBoxes(panel()!, { 'rounded-md': 5 });
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 6 });
     });
 
     it('error: an alert that never carries the error message, with a Try again link', async () => {
@@ -150,21 +185,49 @@ describe('CampManagement waitlist', () => {
     const showList = async (name: string) => {
       if (toggle(name).getAttribute('aria-expanded') === 'false') await openList(name);
     };
-    const skeletonRows = () => panel()!.querySelectorAll('.divide-y > div');
+    const skeletonRows = () => panel()!.querySelectorAll('tbody tr');
+    const headers = () => [...panel()!.querySelectorAll('thead th')].map((th) => text(th));
 
     it('draws a row for each person waiting, and the note about no free place, so the rows below do not move when the list answers', async () => {
       await open([session({ places: 1, registeredCount: 1, waitlistCount: 3 })]);
       await showList('Week 1');
       expect(text(panel()!.querySelector('[role="status"]'))).toBe('Loading the waitlist.');
       expect(skeletonRows()).toHaveLength(3);
-      expectSkeletonBoxes(panel()!, { 'rounded-md': 7 });
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 9 });
+      expect(text(panel()!.querySelector('p[aria-hidden="true"]'))).toBe(
+        CAMP_WAITLIST_MESSAGES.noFreePlace,
+      );
+    });
+
+    it('draws the table of the rows: the same header row and caption, with no Promote column while full', async () => {
+      await open([session({ places: 1, registeredCount: 1, waitlistCount: 2 })]);
+      await showList('Week 1');
+      expect(text(panel()!.querySelector('caption'))).toBe('Waitlist of Week 1');
+      expect(headers()).toEqual(['Position', 'Name', 'Joined']);
+      expect([...skeletonRows()].map((row) => row.children.length)).toEqual([3, 3]);
+      expect(panel()!.querySelector('tbody th')!.getAttribute('scope')).toBe('row');
+    });
+
+    it('is hidden from a screen reader and holds nothing that takes focus', async () => {
+      await open([session({ places: 3, registeredCount: 1, waitlistCount: 2 })]);
+      await showList('Week 1');
+      const hidden = panel()!.querySelector('table')!.closest('[aria-hidden="true"]')!;
+      expect(hidden).not.toBeNull();
+      expect(
+        hidden.querySelectorAll('button, a, [tabindex], [role="region"], input, select, textarea'),
+      ).toHaveLength(0);
     });
 
     it('draws the Promote button on the first row when a place is free', async () => {
       await open([session({ places: 3, registeredCount: 1, waitlistCount: 2 })]);
       await showList('Week 1');
       expect(skeletonRows()).toHaveLength(2);
-      expectSkeletonBoxes(panel()!, { 'rounded-md': 5 });
+      expectSkeletonBoxes(panel()!, { 'rounded-md': 6, 'rounded-lg': 1 });
+      expect(headers()).toEqual(['Position', 'Name', 'Joined', '']);
+      expect([...skeletonRows()].map((row) => row.children.length)).toEqual([4, 4]);
+      expect(skeletonRows()[0].querySelectorAll('.rounded-lg')).toHaveLength(1);
+      expect(skeletonRows()[1].querySelectorAll('.rounded-lg')).toHaveLength(0);
+      expect(panel()!.querySelector('p[aria-hidden="true"]')).toBeNull();
     });
 
     it('draws one line the height of the empty text when no one is waiting', async () => {
@@ -276,6 +339,19 @@ describe('CampManagement waitlist', () => {
       expect(panel()!.querySelector('[data-slot="waitlist-note"]')).toBeNull();
     });
 
+    it('pins the Promote column at the end, with a header only a screen reader reads, and shows the button as an icon below sm', async () => {
+      await openWith(withPlace);
+      const headers = [...panel()!.querySelectorAll('thead th')];
+      expect(headers.map((th) => text(th))).toEqual(['Position', 'Name', 'Joined', 'Promote']);
+      expect([...headers[3].classList]).toEqual(expect.arrayContaining(['sticky', 'end-0']));
+      expect(headers[3].querySelector('span')!.classList).toContain('sr-only');
+      expect(rows().map((row) => row.querySelectorAll('th, td').length)).toEqual([4, 4]);
+      expect([...rows()[0].querySelector('td:last-child')!.classList]).toEqual(
+        expect.arrayContaining(['sticky', 'end-0']),
+      );
+      expect(text(promoteButtons()[0].querySelector('span.max-sm\\:sr-only'))).toBe('Promote');
+    });
+
     it('offers no Promote when no place is free, and says how to make one', async () => {
       await openWith(FULL);
       expect(promoteButtons()).toEqual([]);
@@ -299,7 +375,9 @@ describe('CampManagement waitlist', () => {
       expect(alert.getAttribute('role')).toBe('status');
       expect(text(alert)).toBe('Maya R. has a place. Registered for Week 1.');
       expect(document.activeElement).toBe(alert);
-      expect(rows().map((row) => text(row))).toEqual([expect.stringMatching(/^Position 1\s*Pat/)]);
+      expect(rows().map((row) => text(row))).toEqual([
+        expect.stringMatching(/^1 Pat Player Jun 3, 2027/),
+      ]);
     });
 
     it('a second press while pending sends nothing more', async () => {
