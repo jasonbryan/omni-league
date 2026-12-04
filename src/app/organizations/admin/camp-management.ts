@@ -7,6 +7,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -550,20 +551,22 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                 }
               }
             </section>
-            <section
-              #addSection
-              id="add-session"
-              tabindex="-1"
-              aria-labelledby="add-session-heading"
-              hlmCard
-              size="bare"
-              class="mt-4 max-w-2xl overflow-clip focus:outline-none md:mt-6"
-            >
-              <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
-                <h2 id="add-session-heading" class="font-semibold">Add a session</h2>
-              </div>
-              <app-camp-session-form [campId]="camp.campId" />
-            </section>
+            @if (sessionsSettled()) {
+              <section
+                #addSection
+                id="add-session"
+                tabindex="-1"
+                aria-labelledby="add-session-heading"
+                hlmCard
+                size="bare"
+                class="mt-4 max-w-2xl overflow-clip focus:outline-none md:mt-6"
+              >
+                <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
+                  <h2 id="add-session-heading" class="font-semibold">Add a session</h2>
+                </div>
+                <app-camp-session-form [campId]="camp.campId" />
+              </section>
+            }
           </div>
           <app-publish-camp-dialog (dismissed)="publishDismissed($event)" />
         }
@@ -631,6 +634,22 @@ export class CampManagement {
     const view = this.sessions();
     return view.status === 'ready' ? view.sessions : [];
   });
+  /**
+   * Nothing sits below the Add session card, so it waits for the sessions and no row moves it.
+   * It then stays, so a reconnect that puts the sessions back to loading keeps what was typed.
+   */
+  private readonly campWithSettledSessions = linkedSignal<
+    { campId: string | null; loading: boolean },
+    string | null
+  >({
+    source: () => ({
+      campId: this.camp()?.campId ?? null,
+      loading: this.sessions().status === 'loading',
+    }),
+    computation: ({ campId, loading }, previous) =>
+      campId !== null && (previous?.value === campId || !loading) ? campId : null,
+  });
+  protected readonly sessionsSettled = computed(() => this.campWithSettledSessions() !== null);
   protected readonly ages = computed(() => {
     const camp = this.camp();
     return camp ? campAgesLabel(camp.minimumAge, camp.maximumAge) : '';
@@ -766,6 +785,7 @@ export class CampManagement {
     if (!this.landing.pending()) return;
     const state = this.state();
     if (state === 'loading') return;
+    if (state === 'ready' && !this.sessionsSettled()) return;
     this.landing.settle();
     if (state !== 'ready') return;
     afterNextRender(
