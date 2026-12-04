@@ -1,6 +1,7 @@
-import type { BrowserContext, Locator, Page, Route, WebSocketRoute } from '@playwright/test';
+import type { BrowserContext, Locator, Page, Route } from '@playwright/test';
 import { expectAccessible } from './support/a11y';
 import { convexRun } from './support/convex';
+import { routeConvexConnection } from './support/convex-connection';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
@@ -16,7 +17,6 @@ const NOT_SAVED_HEADING = "This page isn't saved on this device";
 const SIGNED_IN_BODY =
   "Pages from your account are never kept on this device, so this one needs a connection. It will appear as soon as you're connected, or you can try again.";
 const RECONNECT_MS = 30_000;
-const CONVEX_SOCKET = /\/api\/[^/]+\/sync$/;
 
 const LOCATIONS = [
   { name: 'Redfish Flats Fields', address: '880 Redfish Flats Ln, Rockport, TX 78382' },
@@ -53,33 +53,8 @@ async function holdSessionChecks(context: BrowserContext): Promise<() => Promise
   });
   return async () => {
     await context.unroute(pattern);
-    for (const route of held) await route.continue();
-  };
-}
-
-/**
- * WebKit's offline emulation leaves an open WebSocket delivering the server's messages, so the tab's
- * queries would still be answered. The route closes the open Convex sockets and refuses new ones, as
- * a lost connection does. Set it before the page opens, because a route sees only later sockets.
- */
-async function routeConvexConnection(
-  context: BrowserContext,
-): Promise<(connected: boolean) => Promise<void>> {
-  const open = new Set<WebSocketRoute>();
-  let lost = false;
-  await context.routeWebSocket(CONVEX_SOCKET, (ws) => {
-    if (lost) {
-      void ws.close();
-      return;
-    }
-    open.add(ws);
-    ws.onClose(() => open.delete(ws));
-    ws.connectToServer();
-  });
-  return async (connected) => {
-    lost = !connected;
-    if (lost) await Promise.all([...open].map((ws) => ws.close()));
-    await context.setOffline(lost);
+    // WebKit has already settled a request held across `setOffline(true)`, and continuing it throws.
+    for (const route of held) await route.continue().catch(() => {});
   };
 }
 
