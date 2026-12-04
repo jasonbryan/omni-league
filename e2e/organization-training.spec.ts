@@ -334,24 +334,24 @@ test.describe('who may open Training', () => {
 });
 
 test.describe('the admin sidebar', () => {
-  test(
-    'lists Training under Programs, marked current on the Training page',
-    VIEWPORT_AGNOSTIC,
-    async ({ page }) => {
-      const { tenant, base } = await memberOf(page, 'orgAdmin');
-      await page.goto(`${base}/training`);
-      const nav = page.getByRole('navigation', { name: `${tenant.name} admin` });
-      const programs = nav.getByRole('list', { name: 'Programs' });
-      await expect(programs.getByRole('link', { name: /^Training/ })).toHaveAttribute(
-        'aria-current',
-        'page',
-      );
-      await expect(programs.getByRole('link', { name: /^Camps/ })).toHaveAttribute(
-        'href',
-        `${base}/camps`,
-      );
-    },
-  );
+  test('lists Training under Programs, marked current on the Training page', async ({
+    page,
+    isMobile,
+  }) => {
+    const { tenant, base } = await memberOf(page, 'orgAdmin');
+    await page.goto(`${base}/training`);
+    if (isMobile) await page.getByRole('button', { name: 'Open navigation' }).click();
+    const nav = page.getByRole('navigation', { name: `${tenant.name} admin` });
+    const programs = nav.getByRole('list', { name: 'Programs' });
+    await expect(programs.getByRole('link', { name: /^Training/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(programs.getByRole('link', { name: /^Camps/ })).toHaveAttribute(
+      'href',
+      `${base}/camps`,
+    );
+  });
 });
 
 const SERVING = { name: 'Tuesday Serving Clinic', slug: 'tuesday-serving-clinic' };
@@ -1058,7 +1058,7 @@ test.describe('Training: who registered', () => {
     await expect(secondRows).toHaveCount(1);
     await expect(secondRows.locator('[data-slot="registrant-kind"]')).toHaveText('Series');
     await expect(secondRows).toContainText(player.name);
-    await toggleOf(first).click();
+    await toggleOf(first).press('Enter');
     await expect(toggleOf(first)).toHaveAttribute('aria-expanded', 'false');
     await expect(toggleOf(first)).toBeFocused();
     await expect(registrantsOf(first)).toHaveCount(0);
@@ -1241,7 +1241,12 @@ test.describe('Training: who registered', () => {
 
   test('at 320px a wide list scrolls inside its own region by keyboard, and the page does not scroll sideways', async ({
     page,
+    browserName,
   }) => {
+    test.skip(
+      browserName === 'webkit' && process.platform === 'darwin',
+      'macOS WebKit under Playwright does not scroll a focused region by the arrow keys',
+    );
     await page.setViewportSize({ width: 320, height: 800 });
     const { release, first } = await heldList(page, WITH_MINORS);
     await release();
