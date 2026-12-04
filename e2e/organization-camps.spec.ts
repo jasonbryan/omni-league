@@ -1791,6 +1791,38 @@ test.describe('Camp sessions: the page holds still on load', () => {
     });
   }
 
+  test('Publish and its hint follow the camp’s session count: a session added enables Publish, deleting the last dims it again, and Undo enables it', async ({
+    page,
+  }) => {
+    const { camp } = await adminWithCamp(page);
+    await page.goto(camp);
+    const publish = main(page).getByRole('button', { name: 'Publish' });
+    const hint = main(page).getByText('Add a session first.');
+    await expect(sessionsCard(page)).toContainText('No sessions yet');
+    await expect(publish).toHaveAttribute('aria-disabled', 'true');
+    await expect(hint).toBeVisible();
+
+    await page.locator('#add-session #places').fill('20');
+    await fillSession(page, WEEK_1);
+    await addButton(page).click();
+    await expect(sessionRows(page)).toHaveCount(1);
+    await expect(publish).not.toHaveAttribute('aria-disabled');
+    await expect(publish).not.toHaveAttribute('aria-describedby');
+    await expect(hint).toHaveCount(0);
+
+    await sessionRows(page).first().getByRole('button', { name: 'Delete Week 1' }).click();
+    const status = sessionsCard(page).locator('[data-slot="session-status"]');
+    await expect(status).toContainText('Week 1 deleted.');
+    await expect(publish).toHaveAttribute('aria-disabled', 'true');
+    await expect(publish).toHaveAttribute('aria-describedby', 'publish-hint');
+    await expect(hint).toBeVisible();
+
+    await status.getByRole('button', { name: 'Undo' }).click();
+    await expect(status).toContainText('Week 1 restored.');
+    await expect(publish).not.toHaveAttribute('aria-disabled');
+    await expect(hint).toHaveCount(0);
+  });
+
   for (const width of [1280, 360]) {
     test(`a camp shaped like the demo camp loads with a layout shift of ${GOOD_SHIFT} or less at ${width}×800`, async ({
       page,
