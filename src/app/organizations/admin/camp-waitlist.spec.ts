@@ -74,7 +74,12 @@ describe('CampManagement waitlist', () => {
   const promoteButtons = (name = 'Week 1') => [
     ...panel(name)!.querySelectorAll<HTMLButtonElement>('button'),
   ];
-  const rows = (name = 'Week 1') => [...panel(name)!.querySelectorAll<HTMLElement>('tbody tr')];
+  const rows = (name = 'Week 1') => [
+    ...panel(name)!.querySelectorAll<HTMLElement>('tbody tr:not([data-slot="detail-row"])'),
+  ];
+  const detailRows = (name = 'Week 1') => [
+    ...panel(name)!.querySelectorAll<HTMLElement>('tbody tr[data-slot="detail-row"]'),
+  ];
 
   async function openList(name = 'Week 1') {
     toggle(name).click();
@@ -186,6 +191,31 @@ describe('CampManagement waitlist', () => {
       expect(rows().map((row) => row.querySelectorAll('th, td').length)).toEqual([4, 4]);
     });
 
+    it('keeps the guardian line in the name cell while the session is full, with no detail row', async () => {
+      asked()[0].emit([MAYA, PAT]);
+      await o.flush();
+      expect(detailRows()).toEqual([]);
+      expect(panel()!.querySelectorAll('tbody tr')).toHaveLength(2);
+      expect(panel()!.querySelectorAll('[rowspan]')).toHaveLength(0);
+      const desktopName = rows()[0].querySelector('th.max-sm\\:hidden')!;
+      expect(text(desktopName.querySelector('[data-slot="waitlist-guardian"]'))).toBe(
+        'Guardian: Demo Guardian, guardian@example.test',
+      );
+      expect(desktopName.querySelector('.sr-only')).toBeNull();
+    });
+
+    it('shrinks Position and Joined to their content from sm, so the name takes the room', async () => {
+      asked()[0].emit([MAYA, PAT]);
+      await o.flush();
+      const headers = [...panel()!.querySelectorAll('thead th')];
+      expect(headers.map((th) => th.classList.contains('sm:w-0'))).toEqual([
+        true,
+        false,
+        true,
+        false,
+      ]);
+    });
+
     it('empty: says no one is waiting', async () => {
       asked()[0].emit([]);
       await o.flush();
@@ -272,6 +302,19 @@ describe('CampManagement waitlist', () => {
       }
       const headerCells = [...panel()!.querySelectorAll('thead th')];
       expect([...headerCells[4].classList]).toEqual(expect.arrayContaining(EDGE_CLASSES));
+    });
+
+    it('shrinks Position, Joined, and Promote to their content from sm, as the loaded table does', async () => {
+      await open([session({ places: 3, registeredCount: 1, waitlistCount: 2 })]);
+      await showList('Week 1');
+      const headerCells = [...panel()!.querySelectorAll('thead th')];
+      expect(headerCells.map((th) => th.classList.contains('sm:w-0'))).toEqual([
+        true,
+        false,
+        true,
+        false,
+        true,
+      ]);
     });
 
     it('draws one line the height of the empty text when no one is waiting', async () => {
@@ -393,7 +436,9 @@ describe('CampManagement waitlist', () => {
         'Name',
         'Promote',
       ]);
-      expect([...headers[4].classList]).toEqual(expect.arrayContaining(['sticky', 'end-0']));
+      expect([...headers[4].classList]).toEqual(
+        expect.arrayContaining(['sticky', 'end-0', 'sm:w-0']),
+      );
       expect(headers[4].querySelector('span')!.classList).toContain('sr-only');
       expect(rows().map((row) => row.querySelectorAll('th, td').length)).toEqual([5, 5]);
       expect([...rows()[0].querySelector('td:last-child')!.classList]).toEqual(
@@ -412,6 +457,62 @@ describe('CampManagement waitlist', () => {
       for (const cell of pinned) {
         expect([...cell.classList]).toEqual(expect.arrayContaining(EDGE_CLASSES));
       }
+    });
+
+    describe('the detail row from sm', () => {
+      const detailRowOf = (row: HTMLElement) => {
+        const next = row.nextElementSibling as HTMLElement | null;
+        return next?.getAttribute('data-slot') === 'detail-row' ? next : null;
+      };
+
+      it('puts a guardian line in a row of its own under the entry, hidden from a screen reader, with its one cell hidden below sm while the row stays in the grid', async () => {
+        await openWith(withPlace);
+        const detail = detailRowOf(rows()[0])!;
+        expect(detail).not.toBeNull();
+        expect(detail.getAttribute('aria-hidden')).toBe('true');
+        expect(detail.classList).not.toContain('max-sm:collapse');
+        expect(detail.classList).not.toContain('max-sm:hidden');
+        const cells = [...detail.children];
+        expect(cells.map((cell) => cell.tagName)).toEqual(['TD']);
+        expect(cells[0].getAttribute('colspan')).toBe('3');
+        expect([...cells[0].classList]).toEqual(
+          expect.arrayContaining([
+            'max-sm:hidden',
+            'text-xs',
+            'text-muted-foreground',
+            'whitespace-nowrap',
+          ]),
+        );
+        expect(text(cells[0].querySelector('[data-slot="waitlist-guardian"]'))).toBe(
+          'Guardian: Demo Guardian, guardian@example.test',
+        );
+      });
+
+      it('spans Promote over both rows, lets the detail row draw the border, and keeps the line in the row header for a screen reader', async () => {
+        await openWith(withPlace);
+        const [maya] = rows();
+        expect(maya.querySelector('td:last-child')!.getAttribute('rowspan')).toBe('2');
+        expect(maya.classList).toContain('sm:border-b-0');
+        const desktopName = maya.querySelector('th.max-sm\\:hidden')!;
+        expect(text(desktopName.querySelector('.sr-only'))).toBe(
+          'Guardian: Demo Guardian, guardian@example.test',
+        );
+        expect(desktopName.querySelector('[data-slot="waitlist-guardian"]')).toBeNull();
+        expect(text(desktopName)).toBe('Maya R. Guardian: Demo Guardian, guardian@example.test');
+        const phoneName = maya.querySelector('th.sm\\:hidden')!;
+        expect(text(phoneName.querySelector('[data-slot="waitlist-guardian"]'))).toBe(
+          'Guardian: Demo Guardian, guardian@example.test',
+        );
+      });
+
+      it('draws no detail row and no rowspan for an entry with no guardian', async () => {
+        await openWith(withPlace);
+        const pat = rows()[1];
+        expect(detailRowOf(pat)).toBeNull();
+        expect(pat.querySelector('[rowspan]')).toBeNull();
+        expect(pat.classList).not.toContain('sm:border-b-0');
+        expect(detailRows()).toHaveLength(1);
+      });
     });
 
     it('offers no Promote when no place is free, and says how to make one', async () => {

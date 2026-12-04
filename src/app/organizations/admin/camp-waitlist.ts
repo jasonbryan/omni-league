@@ -33,6 +33,13 @@ import { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
 import { ICON_ONLY_BELOW_SM_OUTLINE_BUTTON } from './button-classes';
 import { formatDay } from './format-day';
+import {
+  CELL_ABOVE_DETAIL,
+  DETAIL_CELL,
+  NAME_CELL_ABOVE_DETAIL,
+  ROW_ABOVE_DETAIL,
+  SHRUNK_COLUMN,
+} from './detail-row-classes';
 import { PINNED_CELL, PINNED_SKELETON_CELL } from './pinned-column-classes';
 
 export const NO_ONE_WAITING = 'No one is waiting.';
@@ -107,6 +114,13 @@ function refusalMessage(error: unknown): string | null {
             {{ noFreePlace }}
           </p>
         }
+        <ng-template #guardianText let-guardian>
+          <span
+            data-slot="waitlist-guardian"
+            class="block text-xs font-normal text-muted-foreground"
+            >Guardian: {{ guardianLine(guardian) }}</span
+          >
+        </ng-template>
         <div hlmTableContainer [attr.aria-label]="'Waitlist of ' + sessionName()">
           <table hlmTable>
             <caption hlmCaption class="sr-only">
@@ -117,12 +131,21 @@ function refusalMessage(error: unknown): string | null {
             </caption>
             <thead hlmTHead>
               <tr hlmTr>
-                <th hlmTh scope="col" class="text-start whitespace-nowrap">Position</th>
+                <th hlmTh scope="col" class="text-start whitespace-nowrap" [class]="shrunk">
+                  Position
+                </th>
                 <th hlmTh scope="col" class="text-start sm:hidden">Name</th>
-                <th hlmTh scope="col" class="text-end whitespace-nowrap sm:text-start">Joined</th>
+                <th
+                  hlmTh
+                  scope="col"
+                  class="text-end whitespace-nowrap sm:text-start"
+                  [class]="shrunk"
+                >
+                  Joined
+                </th>
                 <th hlmTh scope="col" class="text-start max-sm:hidden">Name</th>
                 @if (hasFreePlace()) {
-                  <th hlmTh scope="col" [class]="pinnedCell" class="text-end">
+                  <th hlmTh scope="col" [class]="pinnedCell + ' ' + shrunk" class="text-end">
                     <span class="sr-only">Promote</span>
                   </th>
                 }
@@ -135,29 +158,56 @@ function refusalMessage(error: unknown): string | null {
                 let first = $first;
                 let index = $index
               ) {
-                <tr hlmTr>
-                  <td hlmTd class="tabular-nums">{{ index + 1 }}</td>
-                  <ng-template #nameCell let-hide>
-                    <th hlmTh scope="row" class="text-start whitespace-nowrap" [class]="hide">
+                @let detailBelow = hasFreePlace() && row.guardian !== undefined;
+                <tr hlmTr [class]="detailBelow ? rowAboveDetail : ''">
+                  <td hlmTd class="tabular-nums" [class]="detailBelow ? cellAboveDetail : ''">
+                    {{ index + 1 }}
+                  </td>
+                  <ng-template #nameCell let-hide let-aboveDetail="aboveDetail">
+                    <th
+                      hlmTh
+                      scope="row"
+                      class="text-start whitespace-nowrap"
+                      [class]="aboveDetail ? hide + ' ' + nameCellAboveDetail : hide"
+                    >
                       {{ row.name }}
                       @if (row.guardian; as guardian) {
-                        <span
-                          data-slot="waitlist-guardian"
-                          class="block text-xs font-normal text-muted-foreground"
-                          >Guardian: {{ guardianLine(guardian) }}</span
-                        >
+                        @if (aboveDetail) {
+                          <span class="sr-only">Guardian: {{ guardianLine(guardian) }}</span>
+                        } @else {
+                          <ng-container
+                            *ngTemplateOutlet="guardianText; context: { $implicit: guardian }"
+                          />
+                        }
                       }
                     </th>
                   </ng-template>
-                  <ng-container *ngTemplateOutlet="nameCell; context: { $implicit: 'sm:hidden' }" />
-                  <td hlmTd class="text-end whitespace-nowrap sm:text-start">
+                  <ng-container
+                    *ngTemplateOutlet="
+                      nameCell;
+                      context: { $implicit: 'sm:hidden', aboveDetail: false }
+                    "
+                  />
+                  <td
+                    hlmTd
+                    class="text-end whitespace-nowrap sm:text-start"
+                    [class]="detailBelow ? cellAboveDetail : ''"
+                  >
                     {{ day(row.requestedAt) }}
                   </td>
                   <ng-container
-                    *ngTemplateOutlet="nameCell; context: { $implicit: 'max-sm:hidden' }"
+                    *ngTemplateOutlet="
+                      nameCell;
+                      context: { $implicit: 'max-sm:hidden', aboveDetail: detailBelow }
+                    "
                   />
                   @if (hasFreePlace()) {
-                    <td hlmTd [class]="pinnedCell" class="text-end">
+                    <td
+                      hlmTd
+                      [class]="pinnedCell"
+                      class="text-end"
+                      [attr.rowspan]="detailBelow ? 2 : null"
+                    >
                       @if (first) {
                         <button
                           type="button"
@@ -184,6 +234,15 @@ function refusalMessage(error: unknown): string | null {
                     </td>
                   }
                 </tr>
+                @if (detailBelow) {
+                  <tr hlmTr data-slot="detail-row" aria-hidden="true">
+                    <td hlmTd colspan="3" [class]="detailCell">
+                      <ng-container
+                        *ngTemplateOutlet="guardianText; context: { $implicit: row.guardian }"
+                      />
+                    </td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -213,12 +272,26 @@ function refusalMessage(error: unknown): string | null {
             </caption>
             <thead hlmTHead>
               <tr hlmTr>
-                <th hlmTh scope="col" class="text-start whitespace-nowrap">Position</th>
+                <th hlmTh scope="col" class="text-start whitespace-nowrap" [class]="shrunk">
+                  Position
+                </th>
                 <th hlmTh scope="col" class="text-start sm:hidden">Name</th>
-                <th hlmTh scope="col" class="text-end whitespace-nowrap sm:text-start">Joined</th>
+                <th
+                  hlmTh
+                  scope="col"
+                  class="text-end whitespace-nowrap sm:text-start"
+                  [class]="shrunk"
+                >
+                  Joined
+                </th>
                 <th hlmTh scope="col" class="text-start max-sm:hidden">Name</th>
                 @if (hasFreePlace()) {
-                  <th hlmTh scope="col" [class]="pinnedSkeletonCell" class="text-end"></th>
+                  <th
+                    hlmTh
+                    scope="col"
+                    [class]="pinnedSkeletonCell + ' ' + shrunk"
+                    class="text-end"
+                  ></th>
                 }
               </tr>
             </thead>
@@ -279,6 +352,11 @@ export class CampWaitlist {
   protected readonly promoteButtonClasses = ICON_ONLY_BELOW_SM_OUTLINE_BUTTON;
   protected readonly pinnedCell = PINNED_CELL;
   protected readonly pinnedSkeletonCell = PINNED_SKELETON_CELL;
+  protected readonly shrunk = SHRUNK_COLUMN;
+  protected readonly rowAboveDetail = ROW_ABOVE_DETAIL;
+  protected readonly cellAboveDetail = CELL_ABOVE_DETAIL;
+  protected readonly nameCellAboveDetail = NAME_CELL_ABOVE_DETAIL;
+  protected readonly detailCell = DETAIL_CELL;
   protected readonly skeletonRows = computed(() =>
     Array.from({ length: this.waitlistCount() }, (_, index) => index),
   );
