@@ -6,10 +6,10 @@ export const GAP_ABOVE_FOOTER_PX = 16;
  * The browser's focus scroll can leave the focused control under the footer (WCAG 2.4.11): an error
  * under the field just left pushes it down afterwards, an element without `STICKY_FOOTER_CLEARANCE`'s
  * scroll margin scrolls only to the viewport edge, and one behind the footer counts as in view and
- * stays. WebKit ignores the scroll margin of a text field and reveals only its caret line, so the
- * answers under a control (`data-keep-in-view`) are measured here rather than left to a margin. The
- * fix scrolls the window, the scroller of every page form, so a footer in a scrolling sheet or dialog
- * would not be covered.
+ * stays. WebKit ignores the scroll margin of a text field and reveals only its caret line, and no
+ * margin fits every description and error, so the answers under a control (its field's errors and
+ * `data-keep-in-view`) are measured here rather than left to a margin. The fix scrolls the window,
+ * the scroller of every page form, so a footer in a scrolling sheet or dialog would not be covered.
  */
 @Directive({ selector: 'form[appStickyFooterFocus]' })
 export class StickyFooterFocus {
@@ -52,14 +52,25 @@ export class StickyFooterFocus {
     // Near the form's top, the form holds the footer below where it sticks; the scroll lifts it.
     const footerTopAfterScroll = Math.min(footerBox.top, window.innerHeight - footerBox.height);
     const lift = lowestBottom - footerTopAfterScroll + GAP_ABOVE_FOOTER_PX;
-    // An answer too tall to fit must not push the control the user is typing in off the top.
-    window.scrollBy({ top: Math.min(lift, shownBox.top), behavior: 'instant' });
+    // An answer too tall to fit must not push the control the user is typing in under the top bar,
+    // which `html`'s scroll padding keeps clear.
+    const scroll = Math.min(lift, shownBox.top - htmlScrollPaddingTop());
+    if (scroll > 0) window.scrollBy({ top: scroll, behavior: 'instant' });
   }
 
   private keptInView(control: HTMLElement): HTMLElement[] {
     const ids = control.dataset['keepInView']?.split(' ') ?? [];
-    return ids
+    const named = ids
       .map((id) => document.getElementById(id))
       .filter((element): element is HTMLElement => !!element && this.form.contains(element));
+    const fieldErrors =
+      control
+        .closest('[data-slot="field"]')
+        ?.querySelectorAll<HTMLElement>('[data-slot="field-error"]') ?? [];
+    return [...named, ...fieldErrors];
   }
+}
+
+function htmlScrollPaddingTop(): number {
+  return parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
 }
