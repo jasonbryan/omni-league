@@ -177,7 +177,6 @@ async function scrollSlugJustBelowViewport(page: Page, form: Form) {
   expect(place.slugTop, '#slug starts below the footer').toBeGreaterThan(footerTop);
 }
 
-// Where a sticky footer would cover it, so a lift meant only for the sticky footer would show.
 async function scrollSlugWhollyIntoViewNearBottom(page: Page) {
   await expect(field(page)).toBeVisible();
   await page.evaluate((peek) => {
