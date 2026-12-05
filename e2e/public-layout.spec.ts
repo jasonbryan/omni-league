@@ -123,6 +123,25 @@ test.describe('public layout: skip link before hydration', () => {
     expect(page.url()).toBe(`${baseURL}${tenant.path}#main`);
     expect(requests).toEqual([]);
   });
+
+  test('a mouse press on the skip link before hydration is replayed with no console error', async ({
+    page,
+    consoleGuard,
+  }) => {
+    const { tenant } = await seed();
+    const unhydrated = await gotoUnhydrated(page, consoleGuard, tenant.path, 'OrganizationPage');
+    const requests = documentRequests(page);
+
+    const skipLink = page.getByRole('link', { name: 'Skip to main content' });
+    await skipLink.focus();
+    const box = (await skipLink.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    unhydrated.release();
+    await hydrated(consoleGuard, { page });
+    await settle(page);
+
+    expect(requests).toEqual([]);
+  });
 });
 
 test.describe('public layout: skip link after hydration', () => {
