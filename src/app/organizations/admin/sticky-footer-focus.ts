@@ -7,9 +7,10 @@ export const GAP_ABOVE_FOOTER_PX = 16;
  * under the field just left pushes it down afterwards, an element without `STICKY_FOOTER_CLEARANCE`'s
  * scroll margin scrolls only to the viewport edge, and one behind the footer counts as in view and
  * stays. WebKit ignores the scroll margin of a text field and reveals only its caret line, and no
- * margin fits every description and error, so the answers under a control (its field's errors and
- * `data-keep-in-view`) are measured here rather than left to a margin. The fix scrolls the window,
- * the scroller of every page form, so a footer in a scrolling sheet or dialog would not be covered.
+ * margin fits every description and error, so what is under a control (its field's descriptions and
+ * errors, or what `data-keep-in-view` names) is measured here rather than left to a margin. The fix
+ * scrolls the window, the scroller of every page form, so a footer in a scrolling sheet or dialog
+ * would not be covered.
  */
 @Directive({ selector: 'form[appStickyFooterFocus]' })
 export class StickyFooterFocus {
@@ -63,11 +64,14 @@ export class StickyFooterFocus {
     const named = ids
       .map((id) => document.getElementById(id))
       .filter((element): element is HTMLElement => !!element && this.form.contains(element));
-    const fieldErrors =
-      control
-        .closest('[data-slot="field"]')
-        ?.querySelectorAll<HTMLElement>('[data-slot="field-error"]') ?? [];
-    return [...named, ...fieldErrors];
+    const field = control.closest('[data-slot="field"]');
+    const fieldErrors = field?.querySelectorAll<HTMLElement>('[data-slot="field-error"]') ?? [];
+    // The web address description is too long to lift, so a control that names its answers skips it.
+    const fieldDescriptions =
+      ids.length > 0
+        ? []
+        : (field?.querySelectorAll<HTMLElement>('[data-slot="field-description"]') ?? []);
+    return [...named, ...fieldErrors, ...fieldDescriptions];
   }
 }
 

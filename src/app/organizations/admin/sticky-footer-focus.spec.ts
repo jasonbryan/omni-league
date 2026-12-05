@@ -24,20 +24,30 @@ class FakeResizeObserver {
       <form appStickyFooterFocus>
         <input id="field" />
         <div id="status" tabindex="-1">Saved.</div>
-        <input id="address" data-keep-in-view="address-status address-error" />
-        <div id="address-status">Available</div>
-        @if (addressTaken()) {
-          <div id="address-error">That address is taken.</div>
-        }
+        <div data-slot="field">
+          <input id="address" data-keep-in-view="address-status address-error" />
+          <p id="address-description" data-slot="field-description">Your page lives here.</p>
+          <div id="address-status">Available</div>
+          @if (addressTaken()) {
+            <div id="address-error">That address is taken.</div>
+          }
+        </div>
         <div data-slot="field">
           <input id="age" />
-          <p id="age-description">Whole years.</p>
+          <p id="age-description" data-slot="field-description">Whole years.</p>
           @if (ageInvalid()) {
             <div data-slot="field-error" id="age-error">Enter a whole number of years.</div>
           }
         </div>
         <div data-slot="field">
           <div data-slot="field-error" id="other-error">Enter a name.</div>
+        </div>
+        <div data-slot="field">
+          <p id="note-description" data-slot="field-description">Shown above the control.</p>
+          <input id="note" />
+        </div>
+        <div data-slot="field">
+          <input id="plain" />
         </div>
         <div data-slot="form-footer" [style.position]="position()">
           <button id="submit" type="submit">Save</button>
@@ -92,6 +102,10 @@ describe('StickyFooterFocus', () => {
   const ageDescription = () => element.querySelector<HTMLElement>('#age-description')!;
   const ageError = () => element.querySelector<HTMLElement>('#age-error')!;
   const otherError = () => element.querySelector<HTMLElement>('#other-error')!;
+  const addressDescription = () => element.querySelector<HTMLElement>('#address-description')!;
+  const note = () => element.querySelector<HTMLInputElement>('#note')!;
+  const noteDescription = () => element.querySelector<HTMLElement>('#note-description')!;
+  const plain = () => element.querySelector<HTMLInputElement>('#plain')!;
   const footer = () => element.querySelector<HTMLElement>('[data-slot="form-footer"]')!;
   const footerTop = () => footer().getBoundingClientRect().top;
 
@@ -245,11 +259,105 @@ describe('StickyFooterFocus', () => {
     expect(secondError.getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
   });
 
-  it("leaves the page alone for a control with no error in its field, even when another field's error is under the footer", async () => {
+  it("lifts the focused control's own description, not another field's error, to 16px above the footer", async () => {
     await render();
     placeOnPage(age(), 480, 524);
     placeOnPage(ageDescription(), 532, 600);
     placeOnPage(otherError(), 600, 640);
+    age().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(ageDescription().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  it('lifts the lowest of the description and the error under the focused control', async () => {
+    const fixture = await render();
+    host.ageInvalid.set(true);
+    await fixture.whenStable();
+    placeOnPage(age(), 480, 524);
+    placeOnPage(ageDescription(), 532, 600);
+    placeOnPage(ageError(), 600, 640);
+    age().focus();
+    FakeResizeObserver.last!.callback();
+    expect(ageError().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  it('lifts again when the description under the focused control grows after it took focus', async () => {
+    await render();
+    placeOnPage(age(), 480, 524);
+    placeOnPage(ageDescription(), 532, 552);
+    age().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).not.toHaveBeenCalled();
+    placeOnPage(ageDescription(), 532, 600);
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(ageDescription().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  it('does not lift the description of a control that names its answers, which stay the only thing kept', async () => {
+    await render();
+    placeOnPage(address(), 480, 524);
+    placeOnPage(addressDescription(), 532, 640);
+    address().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('keeps the named answer of a control above the footer, though its description is lower', async () => {
+    await render();
+    placeOnPage(address(), 480, 524);
+    placeOnPage(addressStatus(), 532, 580);
+    placeOnPage(addressDescription(), 580, 640);
+    address().focus();
+    FakeResizeObserver.last!.callback();
+    expect(addressStatus().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  it('leaves the page alone for a description above the control that is clear of the footer', async () => {
+    await render();
+    placeOnPage(noteDescription(), 430, 462);
+    placeOnPage(note(), 470, 514);
+    note().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('lifts a control under the footer by the control alone when its description is above it', async () => {
+    await render();
+    placeOnPage(noteDescription(), 508, 544);
+    placeOnPage(note(), 552, 596);
+    note().focus();
+    FakeResizeObserver.last!.callback();
+    expect(note().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  it('leaves the page alone for a control with no description or error in its field', async () => {
+    await render();
+    placeOnPage(plain(), 480, 524);
+    plain().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  for (const padding of ['72px', '108px']) {
+    it(`never lifts the control above html's scroll-padding-top of ${padding} for a description too tall to fit`, async () => {
+      await render();
+      setScrollPaddingTop(padding);
+      placeOnPage(age(), 300, 344);
+      placeOnPage(ageDescription(), 352, 900);
+      age().focus();
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(age().getBoundingClientRect().top).toBe(parseFloat(padding));
+    });
+  }
+
+  it('does not scroll up for a tall description when the control already sits above the line scroll-padding-top keeps clear', async () => {
+    await render();
+    setScrollPaddingTop('72px');
+    placeOnPage(age(), 40, 84);
+    placeOnPage(ageDescription(), 92, 900);
     age().focus();
     FakeResizeObserver.last!.callback();
     expect(scrolled).not.toHaveBeenCalled();
