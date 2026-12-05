@@ -960,7 +960,6 @@ const confirmButton = (game: Locator) => game.getByRole('button', { name: /^Conf
 const ACE_ROUND_TWO = 'Round 2: Ace v Eddy';
 const ACE_ROUND_THREE = 'Round 3: Ace v Dune';
 
-/** Ace reports 21 to 18 over Dune on the Round 3 form of the team page `ace` is on. */
 async function reportAceRoundThree(ace: Page): Promise<void> {
   const form = reportForm(ace, ACE_ROUND_THREE);
   await reportBox(form, 'Ace').fill('21');
