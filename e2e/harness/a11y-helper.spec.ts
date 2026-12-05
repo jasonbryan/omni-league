@@ -586,12 +586,13 @@ test.describe('Tab walk focus restore', () => {
 });
 
 test.describe('Tab walk settle', () => {
-  // A CSS animation, not a timer, moves the button, so the page's fake clock cannot delay it. The
-  // class stays, so only the first visit finds the button outside the viewport.
+  // A CSS animation, not a timer, moves the button, so the page's fake clock cannot delay it. Blur
+  // puts the button back, so the visit whose reading the walk reports also arrives late.
   const arrivesLate = fixture(
     '<h1>Late</h1><button type="button" id="late" class="late">Late</button>' +
       "<script>const late = document.getElementById('late');" +
-      "late.addEventListener('focus', () => late.classList.add('arrived'), { once: true });</script>",
+      "late.addEventListener('focus', () => late.classList.add('arrived'));" +
+      "late.addEventListener('blur', () => late.classList.remove('arrived'));</script>",
     '<style>.late{position:fixed;left:16px;top:3000px}' +
       '.late.arrived{animation:arrive 1ms linear 700ms forwards}' +
       '@keyframes arrive{to{top:100px}}</style>',
@@ -604,21 +605,22 @@ test.describe('Tab walk settle', () => {
     await page.setContent(arrivesLate);
     const walk = await tabWalk(page);
     expect(walk.failures).toEqual([]);
-    expect(walk.settles).toEqual([
-      {
-        description: LATE,
-        first: 'outside the viewport',
-        outcome: 'settled',
-        waitedMs: expect.any(Number),
-      },
-    ]);
+    const settled = {
+      description: LATE,
+      first: 'outside the viewport',
+      outcome: 'settled',
+      waitedMs: expect.any(Number),
+    };
+    expect(walk.settles).toEqual([settled, settled]);
   });
 
   test('2.4.11: expectAccessible annotates the test with each settle', async ({ page }) => {
     await page.setContent(arrivesLate);
     await expectAccessible(page);
+    const annotation = { type: 'tab-walk-settle', description: expect.stringContaining(LATE) };
     expect(test.info().annotations.filter((a) => a.type === 'tab-walk-settle')).toEqual([
-      { type: 'tab-walk-settle', description: expect.stringContaining(LATE) },
+      annotation,
+      annotation,
     ]);
   });
 
@@ -629,12 +631,11 @@ test.describe('Tab walk settle', () => {
     await page.setContent(arrivesLate);
     const walk = await tabWalk(page);
     expect(walk.failures).toEqual([]);
-    expect(walk.settles).toEqual([
-      expect.objectContaining({ description: LATE, outcome: 'settled' }),
-    ]);
+    const settled = expect.objectContaining({ description: LATE, outcome: 'settled' });
+    expect(walk.settles).toEqual([settled, settled]);
   });
 
-  test('2.4.11: a button that never comes into view still fails after the settle limit, and only its first visit waits', async ({
+  test('2.4.11: a button that never comes into view still fails after the settle limit, and the walk waits for it once per round', async ({
     page,
   }) => {
     await page.setContent(
@@ -646,15 +647,16 @@ test.describe('Tab walk settle', () => {
     expect(walk.failures).toEqual([
       '2.4.11 Focus not obscured: button "Away" is outside the viewport when focused',
     ]);
-    expect(walk.settles).toEqual([
-      {
-        description: 'button "Away"',
-        first: 'outside the viewport',
-        outcome: 'still failing',
-        waitedMs: expect.any(Number),
-      },
-    ]);
-    expect(walk.settles[0]?.waitedMs).toBeGreaterThanOrEqual(SETTLE_LIMIT_MS);
+    const stillFailing = {
+      description: 'button "Away"',
+      first: 'outside the viewport',
+      outcome: 'still failing',
+      waitedMs: expect.any(Number),
+    };
+    expect(walk.settles).toEqual([stillFailing, stillFailing]);
+    for (const settle of walk.settles) {
+      expect(settle.waitedMs).toBeGreaterThanOrEqual(SETTLE_LIMIT_MS);
+    }
   });
 
   test('2.4.11: when focus moves to a button in view during the settle, the first button still fails', async ({
@@ -673,13 +675,10 @@ test.describe('Tab walk settle', () => {
     expect(walk.failures).toEqual([
       '2.4.11 Focus not obscured: button#away "Away" is outside the viewport when focused',
     ]);
+    const away = { description: 'button#away "Away"', first: 'outside the viewport' };
     expect(walk.settles).toEqual([
-      {
-        description: 'button#away "Away"',
-        first: 'outside the viewport',
-        outcome: 'focus moved',
-        waitedMs: expect.any(Number),
-      },
+      { ...away, outcome: 'focus moved', waitedMs: expect.any(Number) },
+      { ...away, outcome: 'still failing', waitedMs: expect.any(Number) },
     ]);
   });
 });

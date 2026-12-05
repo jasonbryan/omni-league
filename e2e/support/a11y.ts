@@ -411,8 +411,8 @@ export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise
   );
   const maxSteps = options.maxSteps ?? defaultMaxSteps(domOrder.length, dateFieldCount);
   const settles: TabWalkSettle[] = [];
-  // Once one control fails its settle, later failing readings are kept as read, so a page with
-  // several failing controls waits the limit once.
+  // Once one control fails its settle, later failing readings in that round are kept as read, so a
+  // page with several failing controls waits the limit once per round.
   let settling = true;
   const settleFocusPosition = async (info: StepInfo): Promise<StepInfo> => {
     if (!settling || info.where !== 'element' || inView(info)) return info;
@@ -455,6 +455,8 @@ export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise
       if (phase === 'before') {
         if (info.where === 'outside') {
           phase = 'cycle';
+          // The walk reports only this round's readings, so they settle whatever the first round found.
+          settling = true;
         } else if (same(before[0], info)) {
           cycle = before;
           done = true;
