@@ -24,6 +24,11 @@ class FakeResizeObserver {
       <form appStickyFooterFocus>
         <input id="field" />
         <div id="status" tabindex="-1">Saved.</div>
+        <input id="address" data-keep-in-view="address-status address-error" />
+        <div id="address-status">Available</div>
+        @if (addressTaken()) {
+          <div id="address-error">That address is taken.</div>
+        }
         <div data-slot="form-footer" [style.position]="position()">
           <button id="submit" type="submit">Save</button>
         </div>
@@ -34,6 +39,7 @@ class FakeResizeObserver {
 class Host {
   readonly shown = signal(true);
   readonly position = signal('sticky');
+  readonly addressTaken = signal(false);
 }
 
 describe('StickyFooterFocus', () => {
@@ -68,6 +74,9 @@ describe('StickyFooterFocus', () => {
 
   const field = () => element.querySelector<HTMLInputElement>('#field')!;
   const status = () => element.querySelector<HTMLElement>('#status')!;
+  const address = () => element.querySelector<HTMLInputElement>('#address')!;
+  const addressStatus = () => element.querySelector<HTMLElement>('#address-status')!;
+  const addressError = () => element.querySelector<HTMLElement>('#address-error')!;
   const footer = () => element.querySelector<HTMLElement>('[data-slot="form-footer"]')!;
   const footerTop = () => footer().getBoundingClientRect().top;
 
@@ -127,6 +136,69 @@ describe('StickyFooterFocus', () => {
     radio.focus();
     FakeResizeObserver.last!.callback();
     expect(label.getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  it('lifts the lowest of the status and the error under the focused control to 16px above the footer', async () => {
+    const fixture = await render();
+    host.addressTaken.set(true);
+    await fixture.whenStable();
+    placeOnPage(address(), 500, 544);
+    placeOnPage(addressStatus(), 552, 572);
+    placeOnPage(addressError(), 552, 592);
+    address().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(addressError().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  it('lifts again when an error renders under the focused control after it took focus', async () => {
+    const fixture = await render();
+    placeOnPage(address(), 480, 524);
+    placeOnPage(addressStatus(), 532, 552);
+    address().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).not.toHaveBeenCalled();
+    host.addressTaken.set(true);
+    await fixture.whenStable();
+    placeOnPage(addressError(), 532, 572);
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(addressError().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  it('never lifts the focused control above the top of the viewport to show what is under it', async () => {
+    const fixture = await render();
+    host.addressTaken.set(true);
+    await fixture.whenStable();
+    placeOnPage(address(), 300, 344);
+    placeOnPage(addressStatus(), 352, 372);
+    placeOnPage(addressError(), 352, 900);
+    address().focus();
+    FakeResizeObserver.last!.callback();
+    expect(address().getBoundingClientRect().top).toBe(0);
+  });
+
+  it('ignores a named answer that sits outside the form', async () => {
+    await render();
+    const elsewhere = document.createElement('div');
+    elsewhere.id = 'address-error';
+    document.body.append(elsewhere);
+    placeOnPage(address(), 480, 524);
+    placeOnPage(addressStatus(), 532, 552);
+    placeOnPage(elsewhere, 560, 900);
+    address().focus();
+    FakeResizeObserver.last!.callback();
+    elsewhere.remove();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('leaves the page alone for a control clear of the footer when what is under it is not named by it', async () => {
+    await render();
+    field().focus();
+    placeOnPage(field(), 500, 544);
+    placeOnPage(status(), 552, 600);
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).not.toHaveBeenCalled();
   });
 
   it('leaves the page alone while the focused control is clear of the footer', async () => {
