@@ -10,6 +10,7 @@ import {
 } from './support/camp-registrations';
 import { chipLabel, chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
+import { routeConvexConnection } from './support/convex-connection';
 import { MAX_CAMP_SESSION_NAME_LENGTH } from '../convex/lib/campSessionInput';
 import { MAX_MINOR_NAME_LENGTH } from '../convex/lib/minorName';
 import { MAX_USER_NAME_LENGTH } from '../convex/lib/userName';
@@ -1539,9 +1540,10 @@ test.describe('Camp sessions: who registered', () => {
     context,
   }, testInfo) => {
     const { camp } = await sessionWith(page);
+    const setConnected = await routeConvexConnection(context);
     await page.goto(camp);
     await expect(sessionRows(page)).toHaveCount(1);
-    await context.setOffline(true);
+    await setConnected(false);
     await openList(page);
     const waitlist = sessionRows(page).first().locator('app-camp-waitlist');
     await expect(registrantsOf(page).locator('[data-slot="offline-line"]')).toHaveText(
@@ -1556,7 +1558,7 @@ test.describe('Camp sessions: who registered', () => {
     ).toHaveAttribute('aria-expanded', 'true');
     await screenshot(page, testInfo, 'camp-registrants-offline');
     await expectAccessible(page);
-    await context.setOffline(false);
+    await setConnected(true);
   });
 
   test('a session row whose lists have not answered shows both lines when the connection drops, then both lists when it returns', async ({

@@ -1,5 +1,5 @@
 import type { Browser, Locator, Page } from '@playwright/test';
-import { axeScan, describeViolations, expectAccessible } from './support/a11y';
+import { axeScan, describeViolations, expectAccessible, tabKey } from './support/a11y';
 import { chipLabel, chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
@@ -554,6 +554,26 @@ const clearButton = (game: Locator) => game.getByRole('button', { name: /^Clear 
 const undoButton = (game: Locator) => game.getByRole('button', { name: 'Undo' });
 const saveButton = (game: Locator) =>
   game.getByRole('button', { name: /^Save (result|correction)/ });
+const FRAMES_RENDERED_BEFORE_RELEASE = 2;
+
+/** Playwright's click() in Chromium releases before a render, which a real mouse does not. */
+async function pressMouseOn(page: Page, button: Locator): Promise<void> {
+  // Centred, so the sticky footer of a phone does not cover the button.
+  await button.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  const area = (await button.boundingBox())!;
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+  await page.mouse.down();
+  await page.evaluate(
+    (frames) =>
+      new Promise<void>((resolve) => {
+        const next = (left: number) =>
+          requestAnimationFrame(() => (left === 1 ? resolve() : next(left - 1)));
+        next(frames);
+      }),
+    FRAMES_RENDERED_BEFORE_RELEASE,
+  );
+}
+
 const savedStatus = (game: Locator, title: string) =>
   game.getByRole('status').filter({ hasText: title });
 const scoreInput = (game: Locator, box: string) => game.locator(`input[id$="-${box}"]`);
@@ -607,6 +627,47 @@ test.describe('Tournaments: pool results', () => {
     await scoreInput(game, 'a1').fill('21');
     await scoreInput(game, 'b1').fill('21');
     await saveButton(game).click();
+    await expect(game.locator('[data-slot="field-error"]')).toHaveText(
+      'Set 1 is tied. A set needs a winner.',
+    );
+    await expect(scoreInput(game, 'a1')).toBeFocused();
+    await expect(gameResult(game)).toHaveCount(0);
+  });
+
+  test('a mouse held on Save result keeps focus in the tied set, and its release shows the error and focuses the first box', async ({
+    page,
+  }) => {
+    const { tenant, managePath } = await adminOf(page, { teams: full(SIX) });
+    await seedPoolPlay(tenant, SLUG, 2);
+    await page.goto(managePath);
+    const game = poolGame(page, ROUND_ONE_OF_A);
+    await enterButton(game).click();
+    await scoreInput(game, 'a1').fill('21');
+    await scoreInput(game, 'b1').fill('21');
+    await pressMouseOn(page, saveButton(game));
+    await expect(scoreInput(game, 'b1')).toBeFocused();
+    await expect(game.locator('[data-slot="field-error"]')).toHaveCount(0);
+    await page.mouse.up();
+    await expect(game.locator('[data-slot="field-error"]')).toHaveText(
+      'Set 1 is tied. A set needs a winner.',
+    );
+    await expect(scoreInput(game, 'a1')).toBeFocused();
+    await expect(gameResult(game)).toHaveCount(0);
+  });
+
+  test('a tap on Save result shows the tied set’s error and focuses the first box', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'a tap needs the touch project');
+    const { tenant, managePath } = await adminOf(page, { teams: full(SIX) });
+    await seedPoolPlay(tenant, SLUG, 2);
+    await page.goto(managePath);
+    const game = poolGame(page, ROUND_ONE_OF_A);
+    await enterButton(game).click();
+    await scoreInput(game, 'a1').fill('21');
+    await scoreInput(game, 'b1').fill('21');
+    await saveButton(game).tap();
     await expect(game.locator('[data-slot="field-error"]')).toHaveText(
       'Set 1 is tied. A set needs a winner.',
     );
@@ -1056,6 +1117,53 @@ test.describe('Tournaments: pool score reports', () => {
     });
   });
 
+  test('a mouse held on Report score keeps focus in the tied set, and its release shows the error and focuses the first box', async ({
+    page,
+    browser,
+  }) => {
+    await withPoolReportWorld(page, browser, {}, async (world) => {
+      const { ace, managePath } = world;
+      await ace.goto(world.teamPath('Ace'));
+      const form = reportForm(ace, ACE_ROUND_TWO);
+      await reportBox(form, 'Ace').fill('21');
+      await reportBox(form, 'Eddy').fill('21');
+      await pressMouseOn(ace, reportButton(form));
+      await expect(reportBox(form, 'Eddy')).toBeFocused();
+      await expect(form.locator('[data-slot="field-error"]')).toHaveCount(0);
+      await ace.mouse.up();
+      await expect(form.locator('[data-slot="field-error"]')).toHaveText(
+        'Set 1 is tied. A set needs a winner.',
+      );
+      await expect(reportBox(form, 'Ace')).toBeFocused();
+
+      await page.goto(managePath);
+      await expect(poolGame(page, ACE_ROUND_TWO).locator('[data-slot="badge"]')).toHaveCount(0);
+    });
+  });
+
+  test('a tap on Report score shows the tied set’s error and focuses the first box', async ({
+    page,
+    browser,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'a tap needs the touch project');
+    await withPoolReportWorld(page, browser, {}, async (world) => {
+      const { ace, managePath } = world;
+      await ace.goto(world.teamPath('Ace'));
+      const form = reportForm(ace, ACE_ROUND_TWO);
+      await reportBox(form, 'Ace').fill('21');
+      await reportBox(form, 'Eddy').fill('21');
+      await reportButton(form).tap();
+      await expect(form.locator('[data-slot="field-error"]')).toHaveText(
+        'Set 1 is tied. A set needs a winner.',
+      );
+      await expect(reportBox(form, 'Ace')).toBeFocused();
+
+      await page.goto(managePath);
+      await expect(poolGame(page, ACE_ROUND_TWO).locator('[data-slot="badge"]')).toHaveCount(0);
+    });
+  });
+
   test('the forms, the reported game, and the organizer’s Reported game do not scroll sideways at 320px', async ({
     page,
     browser,
@@ -1369,11 +1477,7 @@ test.describe('Tournaments: bracket from pools', () => {
     ).toHaveText('Game 1: Ace v Cove');
   });
 
-  test('says what decided a tie on the advance line, and the organizer puts the other tied team through', async ({
-    page,
-  }, testInfo) => {
-    const { tenant, managePath } = await adminOf(page, { teams: full(SIX), sport: 'soccer' });
-    await seedPoolPlay(tenant, SLUG, 2);
+  async function playTiedPools(tenant: Tenant) {
     for (const [one, other] of [
       ['Ace', 'Dune'],
       ['Ace', 'Eddy'],
@@ -1384,6 +1488,14 @@ test.describe('Tournaments: bracket from pools', () => {
     ] as const) {
       await seedPoolResult(tenant, SLUG, [one, other], { score: { kind: 'goals', a: 1, b: 1 } });
     }
+  }
+
+  test('says what decided a tie on the advance line, and the organizer puts the other tied team through', async ({
+    page,
+  }, testInfo) => {
+    const { tenant, managePath } = await adminOf(page, { teams: full(SIX), sport: 'soccer' });
+    await seedPoolPlay(tenant, SLUG, 2);
+    await playTiedPools(tenant);
     await page.goto(managePath);
     await expect(seedOrder(page)).toHaveText(['Ace', 'Bay', 'Dune', 'Cove']);
     await expect(bracketPanel(page).locator('[data-slot="tie-note"]').first()).toHaveText(
@@ -1412,6 +1524,45 @@ test.describe('Tournaments: bracket from pools', () => {
     await page.reload();
     await expect(seedOrder(page)).toHaveText(['Ace', 'Bay', 'Cove', 'Eddy']);
     await expect(bracketPanel(page).locator('[data-slot="seed-note"]')).toHaveCount(0);
+  });
+
+  test('a mouse held on Create bracket keeps focus in the short pool, and its release shows the error and focuses the pool', async ({
+    page,
+  }) => {
+    const { tenant, managePath } = await adminOf(page, { teams: full(SIX), sport: 'soccer' });
+    await seedPoolPlay(tenant, SLUG, 2);
+    await playTiedPools(tenant);
+    await page.goto(managePath);
+    const groupA = bracketPanel(page).locator('#advancing-pool-A');
+    const dune = groupA.getByRole('checkbox', { name: /^Dune/ });
+    await dune.click();
+    await dune.focus();
+    await pressMouseOn(page, createBracket(page));
+    await expect.poll(() => groupA.evaluate((group) => group.matches(':focus-within'))).toBe(true);
+    await expect(groupA.getByRole('alert')).toHaveCount(0);
+    await page.mouse.up();
+    await expect(groupA.getByRole('alert')).toHaveText('Choose 2 teams from Pool A. 1 is chosen.');
+    await expect(groupA).toBeFocused();
+    await expect(bracketPanel(page).locator('#pool-bracket-rounds')).toHaveCount(0);
+  });
+
+  test('a tap on Create bracket shows the short pool’s error and focuses the pool', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'a tap needs the touch project');
+    const { tenant, managePath } = await adminOf(page, { teams: full(SIX), sport: 'soccer' });
+    await seedPoolPlay(tenant, SLUG, 2);
+    await playTiedPools(tenant);
+    await page.goto(managePath);
+    const groupA = bracketPanel(page).locator('#advancing-pool-A');
+    const dune = groupA.getByRole('checkbox', { name: /^Dune/ });
+    await dune.click();
+    await dune.focus();
+    await createBracket(page).tap();
+    await expect(groupA.getByRole('alert')).toHaveText('Choose 2 teams from Pool A. 1 is chosen.');
+    await expect(groupA).toBeFocused();
+    await expect(bracketPanel(page).locator('#pool-bracket-rounds')).toHaveCount(0);
   });
 
   test('once the bracket exists a pool game shows why it cannot change, with no Correct result or Clear result', async ({
@@ -1579,7 +1730,7 @@ test.describe('Tournaments: bracket from pools', () => {
     );
     await expect(bracketPanel(page).locator('#advancing-pool-A')).toBeFocused();
     await expect(bracketPanel(page).locator('#pool-bracket-rounds')).toHaveCount(0);
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tabKey(page));
     await expect(groupA.getByRole('checkbox').first()).toBeFocused();
 
     await eddy.focus();

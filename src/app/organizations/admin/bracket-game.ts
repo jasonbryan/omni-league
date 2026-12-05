@@ -19,6 +19,7 @@ import { BRACKET_MESSAGES } from '../../../../convex/lib/bracket';
 import { POOL_MESSAGES } from '../../../../convex/lib/pools';
 import { POOL_PLAY_TIES, scoresEqual } from '../../../../convex/lib/sports';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
+import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { HlmBadge } from '../../ui/badge';
 import { Checkbox } from '../../ui/checkbox';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
@@ -101,6 +102,7 @@ const TEXT_BUTTON =
     HlmFieldImports,
     HlmFieldSetImports,
     HlmSpinner,
+    MousePressKeepsFocus,
     NgIcon,
   ],
   providers: [provideIcons({ lucideEraser, lucidePencil, lucideUndo2 })],
@@ -299,6 +301,7 @@ const TEXT_BUTTON =
         <div class="mt-4 flex flex-wrap gap-2">
           <button
             type="submit"
+            appMousePressKeepsFocus
             data-slot="button"
             [class]="primaryButton"
             [class.opacity-50]="!online() && !draft.submitting()"

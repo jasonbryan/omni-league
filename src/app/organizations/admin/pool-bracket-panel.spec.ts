@@ -778,6 +778,30 @@ describe('PoolBracketPanel', () => {
         expect(document.activeElement).toBe(fieldset());
       });
 
+      it('a mouse press on Create keeps focus in the pool, and its click shows the error and focuses the pool', async () => {
+        await open(tied([1, 2]));
+        await tick(5);
+        page.querySelector<HTMLElement>('#advancing-tm_5')!.focus();
+        const create = createButton()!;
+        const pointer = new Event('pointerdown', { bubbles: true });
+        Object.defineProperty(pointer, 'pointerType', { value: 'mouse' });
+        create.dispatchEvent(pointer);
+        const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        create.dispatchEvent(mousedown);
+        expect(mousedown.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(page.querySelector('#advancing-tm_5'));
+        expect(fieldset().querySelector('[role="alert"]')).toBeNull();
+        create.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }),
+        );
+        await o.flush();
+        expect(text(fieldset().querySelector('[role="alert"]'))).toBe(
+          'Choose 2 teams from Pool A. 3 are chosen.',
+        );
+        expect(calls()).toEqual([]);
+        expect(document.activeElement).toBe(fieldset());
+      });
+
       it('clears the error once a change makes the count right', async () => {
         await open(tied([1, 2]));
         await tick(5);

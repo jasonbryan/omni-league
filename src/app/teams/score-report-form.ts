@@ -17,6 +17,7 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { POOL_PLAY_TIES, type Sport } from '../../../convex/lib/sports';
 import { api, injectMutation, injectOnline } from '../core/data/convex';
+import { MousePressKeepsFocus } from '../core/forms/mouse-press-keeps-focus';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import type { AlertText } from '../organizations/admin/alert-text';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
@@ -41,7 +42,15 @@ export type ReportableGame = NonNullable<
 /** A new game gets a new form, so no box or status carries over. */
 @Component({
   selector: 'app-score-report-form',
-  imports: [AdminAlert, AdminOfflineAlert, GameScoreFields, HlmBadge, HlmSpinner, NgIcon],
+  imports: [
+    AdminAlert,
+    AdminOfflineAlert,
+    GameScoreFields,
+    HlmBadge,
+    HlmSpinner,
+    MousePressKeepsFocus,
+    NgIcon,
+  ],
   providers: [provideIcons({ lucidePencil })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block px-4 py-4 md:px-5' },
@@ -88,6 +97,7 @@ export type ReportableGame = NonNullable<
         <div class="mt-4 flex flex-wrap gap-2">
           <button
             type="submit"
+            appMousePressKeepsFocus
             data-slot="button"
             [class]="primaryButton"
             [class.opacity-50]="!online() && !draft.submitting()"

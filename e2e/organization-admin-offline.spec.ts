@@ -1,6 +1,7 @@
 import type { BrowserContext, Locator, Page, Route } from '@playwright/test';
 import { expectAccessible } from './support/a11y';
 import { convexRun } from './support/convex';
+import { routeConvexConnection } from './support/convex-connection';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
@@ -46,13 +47,16 @@ const TABS = (base: string): Tab[] => [
  */
 async function holdSessionChecks(context: BrowserContext): Promise<() => Promise<void>> {
   const held: Route[] = [];
+  let released = false;
   const pattern = '**/api/auth/get-session';
-  await context.route(pattern, (route) => {
-    held.push(route);
+  await context.route(pattern, async (route) => {
+    if (released) await route.continue();
+    else held.push(route);
   });
   return async () => {
-    await context.unroute(pattern);
+    released = true;
     for (const route of held) await route.continue();
+    await context.unroute(pattern);
   };
 }
 
@@ -147,6 +151,7 @@ test.describe('admin area tabs opened offline', () => {
     // Locations asks only for the location list, which the sidebar's counts already hold, so it has an answer offline.
     const withoutAnswer = tabs.filter((tab) => tab.label !== 'Locations');
 
+    const setConnected = await routeConvexConnection(context);
     await page.goto(base);
     for (const tab of tabs) {
       if (tab.label !== 'Overview') await openFromSidebar(page, tenant, tab.label);
@@ -157,7 +162,7 @@ test.describe('admin area tabs opened offline', () => {
     await expect(main(page).getByRole('heading', { level: 1, name: 'Details' })).toBeVisible();
 
     const releaseSessionChecks = await holdSessionChecks(context);
-    await context.setOffline(true);
+    await setConnected(false);
     for (const tab of withoutAnswer) {
       await openFromSidebar(page, tenant, tab.label);
       await expect(page).toHaveURL(`${baseURL}${tab.path}`);
@@ -168,7 +173,7 @@ test.describe('admin area tabs opened offline', () => {
     await expectAccessible(page);
     await screenshot(page, testInfo, 'admin-tab-offline-not-saved');
 
-    await context.setOffline(false);
+    await setConnected(true);
     await releaseSessionChecks();
     const last = withoutAnswer.at(-1)!;
     await expect(main(page).getByRole('heading', { level: 1, name: last.label })).toBeVisible({
@@ -187,13 +192,14 @@ test.describe('admin area tabs opened offline', () => {
     const { tenant, base } = await orgAdmin(page);
     const tournaments = `${base}/tournaments`;
 
+    const setConnected = await routeConvexConnection(context);
     await page.goto(`${tournaments}?copyOf=gulf-coast-beach-open&other=1`);
     await expect(page.locator('#name')).toHaveValue('Gulf Coast Beach Open');
     await openFromSidebar(page, tenant, 'Details');
     await expect(main(page).getByRole('heading', { level: 1, name: 'Details' })).toBeVisible();
 
     const releaseSessionChecks = await holdSessionChecks(context);
-    await context.setOffline(true);
+    await setConnected(false);
     await page.goBack();
     await expect(page).toHaveURL(`${baseURL}${tournaments}?copyOf=gulf-coast-beach-open&other=1`);
     await expectNotSavedView(
@@ -203,7 +209,7 @@ test.describe('admin area tabs opened offline', () => {
       `${tournaments}?copyOf=gulf-coast-beach-open`,
     );
 
-    await context.setOffline(false);
+    await setConnected(true);
     await releaseSessionChecks();
     await expect(page.locator('#name')).toHaveValue('Gulf Coast Beach Open', {
       timeout: RECONNECT_MS,

@@ -228,6 +228,28 @@ describe('ScoreReportPanel', () => {
       expect(document.activeElement).toBe(input('a1'));
     });
 
+    it('a mouse press on Report score keeps focus in the set, and its click shows the error and focuses the first box', async () => {
+      await type('a1', '21');
+      await type('b1', '21');
+      input('b1').focus();
+      const report = button('Report score')!;
+      const pointer = new Event('pointerdown', { bubbles: true });
+      Object.defineProperty(pointer, 'pointerType', { value: 'mouse' });
+      report.dispatchEvent(pointer);
+      const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      report.dispatchEvent(mousedown);
+      expect(mousedown.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(input('b1'));
+      expect(page.querySelector('#report-g_semi-set1-error')).toBeNull();
+      report.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      await o.flush();
+      expect(calls()).toEqual([]);
+      expect(text(page.querySelector('#report-g_semi-set1-error'))).toBe(
+        'Set 1 is tied. A set needs a winner.',
+      );
+      expect(document.activeElement).toBe(input('a1'));
+    });
+
     it('a submit with nothing typed asks for the score and sends nothing', async () => {
       await press(button('Report score'));
       expect(calls()).toEqual([]);
