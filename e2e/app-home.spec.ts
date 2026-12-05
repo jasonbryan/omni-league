@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { formatCalendarDate } from '../convex/lib/seasonInput';
-import { checkReflow, expectAccessible } from './support/a11y';
+import { checkReflow, expectAccessible, tabKey } from './support/a11y';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { failFirstAnswer } from './support/fail-first-answer';
@@ -752,13 +752,13 @@ test.describe('/app: keyboard, touch, and live changes', () => {
       });
     const reached: (string | null | undefined)[] = [];
     for (let step = 0; step < 3; step++) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tabKey(page));
       reached.push(await focusedLink());
     }
     expect(reached).toEqual(['Invite players to Sand Sharks', 'Sand Sharks', 'Pair of Aces']);
 
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press(`Shift+${tabKey(page)}`);
+    await page.keyboard.press(`Shift+${tabKey(page)}`);
     await expect(nextStep(page).getByRole('link')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${baseURL}/app/teams/${sharks}#invite`);
