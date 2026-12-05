@@ -556,7 +556,7 @@ const saveButton = (game: Locator) =>
   game.getByRole('button', { name: /^Save (result|correction)/ });
 const FRAMES_RENDERED_BEFORE_RELEASE = 2;
 
-/** Presses the mouse on a button and holds it for two frames, so the error that leaving a field shows has rendered before the release. */
+/** Playwright's click() in Chromium releases before a render, which a real mouse does not. */
 async function pressMouseOn(page: Page, button: Locator): Promise<void> {
   // Centred, so the sticky footer of a phone does not cover the button.
   await button.evaluate((element) => element.scrollIntoView({ block: 'center' }));
@@ -1477,7 +1477,6 @@ test.describe('Tournaments: bracket from pools', () => {
     ).toHaveText('Game 1: Ace v Cove');
   });
 
-  /** Every game ends 1–1, so Pool A is tied three ways for 1st. */
   async function playTiedPools(tenant: Tenant) {
     for (const [one, other] of [
       ['Ace', 'Dune'],
