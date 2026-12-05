@@ -409,6 +409,12 @@ test.describe('a field error on a phone, where the form footer sticks', () => {
   });
 });
 
+function adminForm(form: string): FormRow {
+  const row = ADMIN_FORMS.find((candidate) => candidate.form === form);
+  if (!row) throw new Error(`no admin form named ${form}`);
+  return row;
+}
+
 interface CreateRow {
   form: string;
   container: string;
@@ -418,14 +424,14 @@ interface CreateRow {
 
 const REFUSED_SUBMITS: CreateRow[] = [
   {
-    ...ADMIN_FORMS[0],
+    ...adminForm('league create'),
     completeAllButName: async (page) => {
       await chooseChip(chipLabel(page, 'Beach volleyball'));
       await chooseChip(chipLabel(page, '4v4'));
     },
   },
   {
-    ...ADMIN_FORMS[1],
+    ...adminForm('season create'),
     completeAllButName: async (page) => {
       await page.locator('#start-date').fill('2031-03-01');
       await page.locator('#end-date').fill('2031-05-15');
@@ -433,7 +439,7 @@ const REFUSED_SUBMITS: CreateRow[] = [
     },
   },
   {
-    ...ADMIN_FORMS[2],
+    ...adminForm('tournament create'),
     completeAllButName: async (page) => {
       await chooseChip(chipLabel(page, 'Beach volleyball'));
       await chooseChip(chipLabel(page, '2v2'));
@@ -444,7 +450,7 @@ const REFUSED_SUBMITS: CreateRow[] = [
     },
   },
   {
-    ...ADMIN_FORMS[3],
+    ...adminForm('camp create'),
     completeAllButName: async (page) => {
       await chooseChip(chipLabel(page, 'Beach volleyball'));
       await page.locator('#minimum-age').fill('9');
@@ -452,16 +458,14 @@ const REFUSED_SUBMITS: CreateRow[] = [
     },
   },
   {
-    ...ADMIN_FORMS[4],
+    ...adminForm('training create'),
     completeAllButName: async (page) => {
       await chooseChip(chipLabel(page, 'Beach volleyball'));
       await page.locator('#coach-name').fill('Dana Ruiz');
     },
   },
   {
-    form: 'camp session',
-    container: '#add-session',
-    open: openCampPage,
+    ...adminForm('camp session'),
     completeAllButName: async (page) => {
       await page.locator('#add-session #start-date').fill('2031-07-05');
       await page.locator('#add-session #end-date').fill('2031-07-09');
@@ -502,7 +506,7 @@ test('leaves the page where it is when a field with an error takes focus from 76
   hasTouch,
 }) => {
   test.skip(hasTouch, 'the phone projects are below 768px, where the footer sticks');
-  const season = ADMIN_FORMS[1];
+  const season = adminForm('season create');
   await season.open(page);
   const scope = page.locator(season.container);
   const row = deadlineAfterStart();
