@@ -655,6 +655,26 @@ test.describe('Tournaments: pool results', () => {
     await expect(gameResult(game)).toHaveCount(0);
   });
 
+  test('a tap on Save result shows the tied set’s error and focuses the first box', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'a tap needs the touch project');
+    const { tenant, managePath } = await adminOf(page, { teams: full(SIX) });
+    await seedPoolPlay(tenant, SLUG, 2);
+    await page.goto(managePath);
+    const game = poolGame(page, ROUND_ONE_OF_A);
+    await enterButton(game).click();
+    await scoreInput(game, 'a1').fill('21');
+    await scoreInput(game, 'b1').fill('21');
+    await saveButton(game).tap();
+    await expect(game.locator('[data-slot="field-error"]')).toHaveText(
+      'Set 1 is tied. A set needs a winner.',
+    );
+    await expect(scoreInput(game, 'a1')).toBeFocused();
+    await expect(gameResult(game)).toHaveCount(0);
+  });
+
   test('a soccer pool game can end in a tie, which is corrected, cleared, and restored', async ({
     page,
   }, testInfo) => {
@@ -1121,6 +1141,29 @@ test.describe('Tournaments: pool score reports', () => {
     });
   });
 
+  test('a tap on Report score shows the tied set’s error and focuses the first box', async ({
+    page,
+    browser,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'a tap needs the touch project');
+    await withPoolReportWorld(page, browser, {}, async (world) => {
+      const { ace, managePath } = world;
+      await ace.goto(world.teamPath('Ace'));
+      const form = reportForm(ace, ACE_ROUND_TWO);
+      await reportBox(form, 'Ace').fill('21');
+      await reportBox(form, 'Eddy').fill('21');
+      await reportButton(form).tap();
+      await expect(form.locator('[data-slot="field-error"]')).toHaveText(
+        'Set 1 is tied. A set needs a winner.',
+      );
+      await expect(reportBox(form, 'Ace')).toBeFocused();
+
+      await page.goto(managePath);
+      await expect(poolGame(page, ACE_ROUND_TWO).locator('[data-slot="badge"]')).toHaveCount(0);
+    });
+  });
+
   test('the forms, the reported game, and the organizer’s Reported game do not scroll sideways at 320px', async ({
     page,
     browser,
@@ -1499,6 +1542,25 @@ test.describe('Tournaments: bracket from pools', () => {
     await expect.poll(() => groupA.evaluate((group) => group.matches(':focus-within'))).toBe(true);
     await expect(groupA.getByRole('alert')).toHaveCount(0);
     await page.mouse.up();
+    await expect(groupA.getByRole('alert')).toHaveText('Choose 2 teams from Pool A. 1 is chosen.');
+    await expect(groupA).toBeFocused();
+    await expect(bracketPanel(page).locator('#pool-bracket-rounds')).toHaveCount(0);
+  });
+
+  test('a tap on Create bracket shows the short pool’s error and focuses the pool', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'a tap needs the touch project');
+    const { tenant, managePath } = await adminOf(page, { teams: full(SIX), sport: 'soccer' });
+    await seedPoolPlay(tenant, SLUG, 2);
+    await playTiedPools(tenant);
+    await page.goto(managePath);
+    const groupA = bracketPanel(page).locator('#advancing-pool-A');
+    const dune = groupA.getByRole('checkbox', { name: /^Dune/ });
+    await dune.click();
+    await dune.focus();
+    await createBracket(page).tap();
     await expect(groupA.getByRole('alert')).toHaveText('Choose 2 teams from Pool A. 1 is chosen.');
     await expect(groupA).toBeFocused();
     await expect(bracketPanel(page).locator('#pool-bracket-rounds')).toHaveCount(0);
