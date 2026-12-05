@@ -28,9 +28,17 @@ export interface TabWalkOptions {
   maxSteps?: number;
 }
 
+export interface TabWalkSettle {
+  description: string;
+  first: 'outside the viewport' | `covered by ${string}`;
+  waitedMs: number;
+  outcome: 'settled' | 'still failing' | 'focus moved';
+}
+
 export interface TabWalkResult {
   order: string[];
   failures: string[];
+  settles: TabWalkSettle[];
 }
 
 export interface ReflowResult {
@@ -277,6 +285,62 @@ async function readStep(key: string): Promise<StepInfo> {
   };
 }
 
+const same = (a: StepInfo | undefined, b: StepInfo): boolean =>
+  !!a && a.where === 'element' && a.index === b.index && a.description === b.description;
+
+const inView = (info: StepInfo): boolean => info.inViewport && info.unobscured;
+
+/**
+ * WebKit scrolls a control into view a few ms after it moves focus, and a smooth scroll or a sliding
+ * bar takes longer, so 2.4.11 fails only what is still outside or covered after this limit.
+ */
+export const SETTLE_LIMIT_MS = 1500;
+const SETTLE_POLL_MS = 50;
+
+/**
+ * Waits in Node, not in the page, because a page's fake clock drives its timers and animation
+ * frames. Only the position may change: a re-read of another element ends the wait and keeps the
+ * first reading, so a control never passes on the position of the one that took focus from it.
+ */
+async function rereadFocusPosition(
+  page: Page,
+  first: StepInfo,
+): Promise<{ info: StepInfo; record: TabWalkSettle }> {
+  const started = Date.now();
+  let info = first;
+  let outcome: TabWalkSettle['outcome'] = 'still failing';
+  while (Date.now() - started < SETTLE_LIMIT_MS) {
+    await page.waitForTimeout(SETTLE_POLL_MS);
+    const again = await page.evaluate(readStep, WALK_KEY);
+    if (!same(first, again)) {
+      info = first;
+      outcome = 'focus moved';
+      break;
+    }
+    info = {
+      ...first,
+      inViewport: again.inViewport,
+      unobscured: again.unobscured,
+      coveredBy: again.coveredBy,
+    };
+    if (inView(info)) {
+      outcome = 'settled';
+      break;
+    }
+  }
+  return {
+    info,
+    record: {
+      description: first.description,
+      first: first.inViewport
+        ? `covered by ${first.coveredBy || 'another element'}`
+        : 'outside the viewport',
+      waitedMs: Date.now() - started,
+      outcome,
+    },
+  };
+}
+
 function resolveExpectedOrder(args: [string, string[]]): number[] {
   const [key, selectors] = args;
   const state = (window as WalkWindow)[key as typeof WALK_KEY];
@@ -346,8 +410,17 @@ export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise
       ).length,
   );
   const maxSteps = options.maxSteps ?? defaultMaxSteps(domOrder.length, dateFieldCount);
-  const same = (a: StepInfo | undefined, b: StepInfo): boolean =>
-    !!a && a.where === 'element' && a.index === b.index && a.description === b.description;
+  const settles: TabWalkSettle[] = [];
+  // Once one control fails its settle, later failing readings in that round are kept as read, so a
+  // page with several failing controls waits the limit once per round.
+  let settling = true;
+  const settleFocusPosition = async (info: StepInfo): Promise<StepInfo> => {
+    if (!settling || info.where !== 'element' || inView(info)) return info;
+    const { info: kept, record } = await rereadFocusPosition(page, info);
+    settles.push(record);
+    if (record.outcome !== 'settled') settling = false;
+    return kept;
+  };
   // A fresh Tab sequence starts once focus first leaves the page, so positive tabindex values are
   // seen in the order the browser really uses. A browser that wraps from the last element to the
   // first without leaving the page completes its round in phase "before".
@@ -382,6 +455,8 @@ export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise
       if (phase === 'before') {
         if (info.where === 'outside') {
           phase = 'cycle';
+          // The walk reports only this round's readings, so they settle whatever the first round found.
+          settling = true;
         } else if (same(before[0], info)) {
           cycle = before;
           done = true;
@@ -390,7 +465,7 @@ export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise
             `focus cycled back to ${info.description} without returning to the start ${before[0]?.description}`,
           );
         } else {
-          before.push(info);
+          before.push(await settleFocusPosition(info));
         }
         continue;
       }
@@ -404,7 +479,7 @@ export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise
             `focus cycled back to ${info.description} without returning to the start ${cycle[0]?.description}`,
           );
         } else {
-          cycle.push(info);
+          cycle.push(await settleFocusPosition(info));
         }
         continue;
       }
@@ -463,7 +538,7 @@ export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise
   } finally {
     await page.evaluate(tearDownWalk, WALK_KEY);
   }
-  return { order: cycle.map((c) => c.description), failures };
+  return { order: cycle.map((c) => c.description), failures, settles };
 }
 
 /**
@@ -471,6 +546,9 @@ export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise
  * `incomplete` ("needs review") items for the manual checklist, are attached to the test report.
  * Focus is put back where it was before the Tab walk, and the page keeps the scroll position of the
  * walk's last step (see `tabWalk`).
+ *
+ * Each wait of the Tab walk is a `tab-walk-settle` annotation, so the JSON report shows which
+ * controls reached their place only after focus.
  */
 export async function expectAccessible(
   page: Page,
@@ -493,6 +571,12 @@ export async function expectAccessible(
     .toEqual([]);
 
   const walk = await tabWalk(page, options);
+  for (const record of walk.settles) {
+    test.info().annotations.push({
+      type: 'tab-walk-settle',
+      description: `${record.description}: ${record.first}, ${record.outcome} after ${record.waitedMs} ms`,
+    });
+  }
   expect.soft(walk.failures, 'Tab walk (2.1.2, 2.4.3, 2.4.7, 2.4.11)').toEqual([]);
 
   const reflow = await checkReflow(page);
