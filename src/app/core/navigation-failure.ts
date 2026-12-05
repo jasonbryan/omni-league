@@ -18,7 +18,7 @@ import {
 const CHUNK_LOAD_FAILURE =
   /^(?:Importing a module script failed\.|Failed to fetch dynamically imported module|error loading dynamically imported module)/;
 
-const isChunkLoadFailure = (error: unknown): boolean =>
+export const isChunkLoadFailure = (error: unknown): boolean =>
   error instanceof TypeError && CHUNK_LOAD_FAILURE.test(error.message);
 
 /**

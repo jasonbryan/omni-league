@@ -1,4 +1,10 @@
-import { ApplicationRef, type EmbeddedViewRef, type Type, type ViewRef } from '@angular/core';
+import {
+  ApplicationRef,
+  ErrorHandler,
+  type EmbeddedViewRef,
+  type Type,
+  type ViewRef,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router, type Routes } from '@angular/router';
@@ -716,6 +722,69 @@ describe('Shell', () => {
         await flush();
         await settle(harness);
         expectNoSheetLeft();
+      });
+    });
+
+    describe('a sheet chunk that fails to load', () => {
+      it('ends the press quietly, with no sheet, and the next press loads the chunk again and opens it', async () => {
+        let loads = 0;
+        const load = async (): Promise<typeof import('./shell-sheet')> => {
+          loads++;
+          if (loads === 1) throw new TypeError('Importing a module script failed.');
+          return import('./shell-sheet');
+        };
+        TestBed.configureTestingModule({
+          providers: [{ provide: LOAD_SHELL_SHEET, useValue: load }],
+        });
+        const harness = await render(SidebarTestPage);
+        const handleError = vi.spyOn(TestBed.inject(ErrorHandler), 'handleError');
+        views = trackAppViews();
+        const shell = harness.fixture.debugElement.query(By.directive(Shell)).componentInstance as {
+          openSheet(): Promise<void>;
+        };
+        const openSheet = vi.spyOn(shell, 'openSheet');
+        const button = menuButton(harness);
+
+        button.click();
+        const [firstPress] = openSheet.mock.results;
+        await expect(firstPress.value).resolves.toBeUndefined();
+        await flush();
+        await settle(harness);
+        expect(handleError).not.toHaveBeenCalled();
+        expect(views.attached).toEqual([]);
+        expectNoSheetLeft();
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+        expect(loads).toBe(1);
+
+        await press(harness);
+        expect(loads).toBe(2);
+        expect(views.attached).toHaveLength(1);
+        expect(button.getAttribute('aria-expanded')).toBe('true');
+        expect(handleError).not.toHaveBeenCalled();
+      });
+
+      it('still rejects for a TypeError that is not a chunk failure, and the next press loads again', async () => {
+        let loads = 0;
+        const load = async (): Promise<typeof import('./shell-sheet')> => {
+          loads++;
+          if (loads === 1) throw new TypeError('x is not a function');
+          return import('./shell-sheet');
+        };
+        TestBed.configureTestingModule({
+          providers: [{ provide: LOAD_SHELL_SHEET, useValue: load }],
+        });
+        const harness = await render(SidebarTestPage);
+        views = trackAppViews();
+        const shell = harness.fixture.debugElement.query(By.directive(Shell)).componentInstance as {
+          openSheet(): Promise<void>;
+        };
+
+        await expect(shell.openSheet()).rejects.toThrow('x is not a function');
+        expect(views.attached).toEqual([]);
+
+        await press(harness);
+        expect(loads).toBe(2);
+        expect(views.attached).toHaveLength(1);
       });
     });
 

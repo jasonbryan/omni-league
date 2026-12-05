@@ -306,10 +306,14 @@ test.describe('the app shell', () => {
         if (coarse) {
           await tap(page, menuButton(page));
           const links = dialogOf(page).locator('nav a');
-          for (const link of await links.all()) {
+          await expect(links.first(), path).toBeVisible();
+          const all = await links.all();
+          expect(all.length, path).toBeGreaterThan(0);
+          for (const link of all) {
             expect((await link.boundingBox())?.height ?? 0, path).toBeGreaterThanOrEqual(44);
           }
           await page.keyboard.press('Escape');
+          await expect(dialogOf(page), path).toHaveCount(0);
         }
       }
     });

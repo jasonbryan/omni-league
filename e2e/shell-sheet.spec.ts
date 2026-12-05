@@ -1,5 +1,5 @@
 // Tests sign a user up and seed an organization, so they need the local Convex backend.
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import { describeViolations, axeScan } from './support/a11y';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
@@ -60,6 +60,7 @@ async function activate(page: Page, control: Locator): Promise<void> {
 
 const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Navigation' });
 const menuButton = (page: Page) => page.getByRole('button', { name: 'Open navigation' });
+const CHUNK = /\/chunk-[^/]+\.js$/;
 
 test.describe('the phone sheet on the admin area', () => {
   test.skip(({ isMobile }) => !isMobile, 'the phone sheet runs at phone widths only');
@@ -240,5 +241,58 @@ test.describe('the phone sheet on the admin area', () => {
       await expect(dialogOf(page), how).toHaveCount(0);
       await expect(menuButton(page), how).toBeFocused();
     }
+  });
+
+  test('loading another page while the sheet chunk loads leaves no error', async ({ page }) => {
+    await openAdminOverview(page);
+    const held: Route[] = [];
+    let holding = true;
+    await page.route(CHUNK, async (route) => {
+      if (holding) held.push(route);
+      else await route.fallback();
+    });
+
+    await activate(page, menuButton(page));
+    await expect.poll(() => held.length).toBeGreaterThan(0);
+    holding = false;
+    await page.goto('/app/account');
+    await expect(page.getByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible();
+
+    await Promise.allSettled(held.map((route) => route.fallback()));
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test.describe('when the sheet chunk fails to load', () => {
+    // Chromium logs the aborted chunk as a failed resource; WebKit logs nothing for it.
+    test.use({
+      expectedFailedRequests: async ({ browserName }, use) => {
+        await use(
+          browserName === 'chromium' ? [{ status: 'net::ERR_FAILED', path: /\/chunk-/ }] : [],
+        );
+      },
+    });
+
+    test('the tap opens nothing and logs no error, and the next tap loads the chunk again and opens the sheet', async ({
+      page,
+    }) => {
+      await openAdminOverview(page);
+      const aborted: string[] = [];
+      await page.route(CHUNK, async (route) => {
+        aborted.push(route.request().url());
+        await route.abort();
+      });
+      const failed = page.waitForEvent('requestfailed', (request) => CHUNK.test(request.url()));
+
+      await activate(page, menuButton(page));
+      await failed;
+      await expect(dialogOf(page)).toHaveCount(0);
+      await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'false');
+
+      await page.unroute(CHUNK);
+      const requestedAgain = page.waitForRequest((request) => aborted.includes(request.url()));
+      await activate(page, menuButton(page));
+      await requestedAgain;
+      await expect(dialogOf(page).locator('nav a').first()).toBeVisible();
+    });
   });
 });
