@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { CONVEX_CLIENT } from '../core/data/convex';
 import { PageTitle } from '../core/page-title';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
+import { dispatchMouseDown } from '../core/testing/dispatch-event';
 import { buttonVariants } from '../ui/button';
 import { expectSkeletonBoxes } from '../ui/testing/skeleton-boxes';
 import { hlm } from '../ui/utils';
@@ -177,6 +178,29 @@ describe('Shell', () => {
       skipLink(harness).click();
       expect(document.activeElement).toBe(main(harness));
       expect(TestBed.inject(Router).url).toBe('/organizations/x');
+    });
+
+    it('calls preventDefault once on a plain primary mousedown', async () => {
+      const harness = await render(PlainTestPage);
+
+      const { preventDefaultCalls } = dispatchMouseDown(skipLink(harness));
+
+      expect(preventDefaultCalls()).toBe(1);
+    });
+
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Meta', { metaKey: true }],
+      ['Shift', { shiftKey: true }],
+      ['Alt', { altKey: true }],
+      ['the middle button', { button: 1 }],
+      ['the right button', { button: 2 }],
+    ])('leaves the mousedown to the browser with %s', async (_modifier, init) => {
+      const harness = await render(PlainTestPage);
+
+      const { preventDefaultCalls } = dispatchMouseDown(skipLink(harness), { init });
+
+      expect(preventDefaultCalls()).toBe(0);
     });
   });
 
