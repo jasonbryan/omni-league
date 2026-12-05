@@ -106,6 +106,17 @@ const WIDE_BOX_PAGE = fixture(
   '',
 );
 
+const TOP_FILL = BAR_FILL;
+const LAST_FILL = PLAIN_FILL;
+const WEBKIT_LIMIT_PX = 32767;
+const tallPage = (height: number, style = ''): string =>
+  fixture(
+    '<div class="top"></div><div class="middle"></div><div class="last"></div>',
+    `.top,.last{height:100px}.top{background:rgb(${TOP_FILL.join(',')})}` +
+      `.middle{height:${String(height - 200)}px;background:rgb(240,240,240)}` +
+      `.last{background:rgb(${LAST_FILL.join(',')})}${style}`,
+  );
+
 async function decode(
   page: Page,
   png: Buffer,
@@ -475,5 +486,52 @@ test.describe('the screenshot helper on a scrolled pointer-fine page', () => {
     const png = await page.screenshot({ fullPage: true });
     const { rows } = await decode(page, png, [], { x: 10, colour: BAR_FILL });
     expect(rows[0]).toBe(600);
+  });
+});
+
+test.describe('the screenshot helper on a WebKit page past the capture limit', () => {
+  test.skip(
+    ({ browserName }) => browserName === 'chromium',
+    'the helper clips only a capture that is not Chromium',
+  );
+
+  async function captured(
+    page: Page,
+    testInfo: Parameters<typeof screenshot>[1],
+    name: string,
+    content: string,
+  ): Promise<Buffer> {
+    await page.setContent(content);
+    await screenshot(page, testInfo, name);
+    const width = page.viewportSize()?.width ?? 0;
+    return readFile(screenshotFile(testInfo.config.rootDir, name, width, 'webkit'));
+  }
+
+  test('a page 40000px tall is captured as its top 32767px', async ({ page }, testInfo) => {
+    const png = await captured(page, testInfo, 'harness-webkit-tall', tallPage(40000));
+    const decoded = await decode(page, png, [{ x: 10, y: 0 }], { x: 10, colour: LAST_FILL });
+    expect([decoded.width, decoded.height]).toEqual([360, WEBKIT_LIMIT_PX]);
+    expect(decoded.pixels).toEqual([TOP_FILL]);
+    expect(decoded.rows).toEqual([]);
+  });
+
+  test('a page 30000px tall is captured whole', async ({ page }, testInfo) => {
+    const png = await captured(page, testInfo, 'harness-webkit-short', tallPage(30000));
+    const decoded = await decode(page, png, [{ x: 10, y: 29999 }], { x: 10, colour: LAST_FILL });
+    expect([decoded.width, decoded.height]).toEqual([360, 30000]);
+    expect(decoded.pixels).toEqual([LAST_FILL]);
+  });
+
+  test('a page locked against scrolling with a 40000px body is captured at most 32767px tall', async ({
+    page,
+  }, testInfo) => {
+    const png = await captured(
+      page,
+      testInfo,
+      'harness-webkit-locked',
+      tallPage(40000, 'html{overflow:hidden}'),
+    );
+    const { height } = await decode(page, png, [], { x: 10, colour: LAST_FILL });
+    expect(height).toBeLessThanOrEqual(WEBKIT_LIMIT_PX);
   });
 });

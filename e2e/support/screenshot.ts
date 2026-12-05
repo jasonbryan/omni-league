@@ -48,6 +48,9 @@ function measurePage(): PageExtent {
   };
 }
 
+// Playwright refuses a WebKit capture taller than this many device px on Linux.
+const WEBKIT_CAPTURE_LIMIT_PX = 32767;
+
 /**
  * A full-page capture in Chromium draws a sticky bar at the scroll position and a locked page at
  * the document height, so a touch page is captured as one viewport resized to the document. The two
@@ -61,7 +64,7 @@ export async function capturePage(page: Page): Promise<Buffer> {
     return captureFromTop(page, extent);
   }
   if (!viewport || !extent?.coarsePointer) {
-    return page.screenshot({ fullPage: true, animations: 'disabled' });
+    return page.screenshot({ ...(await fullPage(page, chromium)), animations: 'disabled' });
   }
   const height = Math.max(viewport.height, extent.scrollHeight);
   if (height === viewport.height) return page.screenshot({ animations: 'disabled' });
@@ -79,6 +82,23 @@ export async function capturePage(page: Page): Promise<Buffer> {
     );
     await page.evaluate(nextFrames);
   }
+}
+
+type FullPageOptions = Pick<NonNullable<Parameters<Page['screenshot']>[0]>, 'fullPage' | 'clip'>;
+
+/** Playwright trims the clip to the page, so a page shorter than the limit is captured whole. */
+async function fullPage(page: Page, chromium: boolean): Promise<FullPageOptions> {
+  if (chromium) return { fullPage: true };
+  const devicePixelRatio = await page.evaluate(() => window.devicePixelRatio);
+  return {
+    fullPage: true,
+    clip: {
+      x: 0,
+      y: 0,
+      width: Number.MAX_SAFE_INTEGER,
+      height: Math.floor(WEBKIT_CAPTURE_LIMIT_PX / devicePixelRatio),
+    },
+  };
 }
 
 /**
