@@ -25,6 +25,7 @@ import { POOL_MESSAGES, type Pool } from '../../../../convex/lib/pools';
 import { registrationIsOpen } from '../../../../convex/lib/registration';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
+import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { focusLeftGroup } from '../../core/forms/shown-errors';
 import { injectNow } from '../../core/now';
 import { OfflineLine } from '../../offline/offline-line';
@@ -106,6 +107,7 @@ function sameIds(first: readonly string[], second: readonly string[]): boolean {
     HlmFieldSetImports,
     HlmSkeleton,
     HlmSpinner,
+    MousePressKeepsFocus,
     NgIcon,
     OfflineLine,
   ],
@@ -325,6 +327,7 @@ function sameIds(first: readonly string[], second: readonly string[]): boolean {
                 <button
                   type="button"
                   id="create-pool-bracket"
+                  appMousePressKeepsFocus
                   data-slot="button"
                   [class]="primaryButton"
                   [class.opacity-50]="!online() && !creating()"
