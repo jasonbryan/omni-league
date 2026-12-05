@@ -4,7 +4,7 @@ import { MAX_SEASON_NAME_LENGTH, SEASON_MESSAGES } from '../../../../convex/lib/
 import { ConvexOfflineError } from '../../core/data/convex';
 import { AVAILABILITY_PAUSE_MS } from '../../core/forms/slug-availability';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
-import { STICKY_FOOTER_CLEARANCE, WEB_ADDRESS_CLEARANCE } from '../admin/sticky-footer';
+import { STICKY_FOOTER_CLEARANCE } from '../admin/sticky-footer';
 import { expectStickyFooterWithFocusFix } from '../admin/testing/sticky-footer-check';
 import { openAdmin, text } from '../admin/testing/admin-harness';
 import { SeasonForm } from './season-form';
@@ -108,12 +108,9 @@ describe('SeasonCreateForm', () => {
       );
     });
 
-    it('keeps the web address status and error clear of the footer when the field takes focus', async () => {
+    it('names the web address status and error for the sticky footer to keep in view when the field takes focus', async () => {
       await open();
-      const group = form().querySelector('[data-slot="field-group"]')!;
-      expect(tokens(group.className)).toEqual(
-        expect.arrayContaining(tokens(WEB_ADDRESS_CLEARANCE)),
-      );
+      expect(input('slug').dataset['keepInView']).toBe('slug-availability slug-error');
     });
 
     it('brings a focused field back above the footer when an error pushes it down (WCAG 2.4.11)', async () => {
@@ -284,7 +281,7 @@ describe('SeasonCreateForm', () => {
     }
 
     const expected = (errors: Errors = {}) => [
-      shapeOf('field-group', {}, `${STICKY_FOOTER_CLEARANCE} ${WEB_ADDRESS_CLEARANCE}`),
+      shapeOf('field-group', {}, STICKY_FOOTER_CLEARANCE),
       ...unit('name', errors, { type: 'text', name: 'form.name' }, 'name-description'),
       ...unit('slug', errors, { type: 'text', name: 'form.slug' }, 'slug-description'),
       ...unit('start-date', errors, { type: 'date', name: 'form.startDate' }, null),
