@@ -128,9 +128,7 @@ async function expectNoSidewaysScroll(page: Page) {
 }
 
 test.describe('Tournaments: pools', () => {
-  test('splits 12 teams into 3 pools in snake order, and moves a team to Pool B from the keyboard: a status says where it went, and a reload keeps it', async ({
-    page,
-  }, testInfo) => {
+  test('offers 2, 3, and 4 pools for 12 teams, accessible', async ({ page }, testInfo) => {
     const { managePath } = await adminOf(page, { teams: full(TWELVE) });
     await page.goto(managePath);
     await expect(panel(page).locator('app-chip-radio-group label')).toHaveText([
@@ -140,7 +138,13 @@ test.describe('Tournaments: pools', () => {
     ]);
     await screenshot(page, testInfo, 'pools-ready');
     await expectAccessible(page);
+  });
 
+  test('splits 12 teams into 3 pools in snake order, and Split again is offered, accessible', async ({
+    page,
+  }, testInfo) => {
+    const { managePath } = await adminOf(page, { teams: full(TWELVE) });
+    await page.goto(managePath);
     await split(page, 3);
     await expect(teamsIn(page, 'A')).toHaveText(['Ace', 'Flow', 'Gulf', 'Lull']);
     await expect(teamsIn(page, 'B')).toHaveText(['Bay', 'Eddy', 'Haze', 'Kite']);
@@ -148,6 +152,14 @@ test.describe('Tournaments: pools', () => {
     await expect(splitButton(page)).toHaveText('Split again');
     await screenshot(page, testInfo, 'pools-split');
     await expectAccessible(page);
+  });
+
+  test('moves a team to Pool B from the keyboard: a status says where it went, and a reload keeps it', async ({
+    page,
+  }, testInfo) => {
+    const { managePath } = await adminOf(page, { teams: full(TWELVE) });
+    await page.goto(managePath);
+    await split(page, 3);
 
     await moveTo(page, 'Ace', 'B').focus();
     await page.keyboard.press('Enter');
@@ -948,6 +960,14 @@ const confirmButton = (game: Locator) => game.getByRole('button', { name: /^Conf
 const ACE_ROUND_TWO = 'Round 2: Ace v Eddy';
 const ACE_ROUND_THREE = 'Round 3: Ace v Dune';
 
+/** Ace reports 21 to 18 over Dune on the Round 3 form of the team page `ace` is on. */
+async function reportAceRoundThree(ace: Page): Promise<void> {
+  const form = reportForm(ace, ACE_ROUND_THREE);
+  await reportBox(form, 'Ace').fill('21');
+  await reportBox(form, 'Dune').fill('18');
+  await reportButton(form).click();
+}
+
 interface PoolReportWorld {
   tenant: Tenant;
   managePath: string;
@@ -975,8 +995,7 @@ async function withPoolReportWorld(
   try {
     const [ace, dune] = await Promise.all(contexts.map((context) => context.newPage()));
     const captains = [newUser('Ace'), newUser('Dune')];
-    await signUp(ace, captains[0]);
-    await signUp(dune, captains[1]);
+    await Promise.all([signUp(ace, captains[0]), signUp(dune, captains[1])]);
     const { teamIds } = (await convexRun('testing:seedTournamentRosters', {
       organizationSlug: seeded.tenant.slug,
       tournamentSlug: SLUG,
@@ -1000,12 +1019,12 @@ async function withPoolReportWorld(
 }
 
 test.describe('Tournaments: pool score reports', () => {
-  test('a captain sees each pool game without a result in round order and reports one: the organizer sees it as reported, the standings wait for Confirm, and Confirm counts it', async ({
+  test('a captain sees each pool game without a result in round order, with a form for each', async ({
     page,
     browser,
   }, testInfo) => {
     await withPoolReportWorld(page, browser, {}, async (world) => {
-      const { ace, managePath, publicPath } = world;
+      const { ace } = world;
       await ace.goto(world.teamPath('Ace'));
       await expect(reportPanel(ace).locator('[data-slot="game-label"]')).toHaveText([
         ACE_ROUND_TWO,
@@ -1014,11 +1033,17 @@ test.describe('Tournaments: pool score reports', () => {
       await expect(reportPanel(ace).getByRole('button', { name: 'Report score' })).toHaveCount(2);
       await screenshot(ace, testInfo, 'pool-score-report-forms');
       await expectAccessible(ace);
+    });
+  });
 
-      const form = reportForm(ace, ACE_ROUND_THREE);
-      await reportBox(form, 'Ace').fill('21');
-      await reportBox(form, 'Dune').fill('18');
-      await reportButton(form).click();
+  test('a captain reports a pool game: the status has focus and says the organizer confirms it, and the other game keeps its form', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withPoolReportWorld(page, browser, {}, async (world) => {
+      const { ace } = world;
+      await ace.goto(world.teamPath('Ace'));
+      await reportAceRoundThree(ace);
       const status = reportPanel(ace).getByRole('status').filter({ hasText: 'Score reported' });
       await expect(status).toBeFocused();
       await expect(status).toContainText(
@@ -1031,6 +1056,18 @@ test.describe('Tournaments: pool score reports', () => {
       await expect(reportPanel(ace).getByRole('form')).toHaveCount(1);
       await screenshot(ace, testInfo, 'pool-score-report-reported');
       await expectAccessible(ace);
+    });
+  });
+
+  test('the organizer sees a captain’s report as reported, the standings wait for Confirm, and Confirm counts it', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withPoolReportWorld(page, browser, {}, async (world) => {
+      const { ace, managePath, publicPath } = world;
+      await ace.goto(world.teamPath('Ace'));
+      await reportAceRoundThree(ace);
+      await expect(reportPanel(ace).locator('[data-slot="reported"]')).toBeVisible();
 
       await page.goto(managePath);
       const game = poolGame(page, ACE_ROUND_THREE);
