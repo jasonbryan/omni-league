@@ -4,7 +4,14 @@ import {
   CHIP_CHOICE_LABEL_CLASSES,
   CHIP_CHOICE_WRAPPER_CLASSES,
 } from '../../src/app/ui/chip/chip-classes';
-import { axeScan, checkReflow, expectAccessible, tabKey, tabWalk } from '../support/a11y';
+import {
+  axeScan,
+  checkReflow,
+  expectAccessible,
+  SETTLE_LIMIT_MS,
+  tabKey,
+  tabWalk,
+} from '../support/a11y';
 import { expect, test } from '../support/fixtures';
 import { inlinedKitCss } from '../support/mockup-kit';
 
@@ -22,6 +29,8 @@ test.describe('axe helper checks', () => {
       fixture('<h1>Clean</h1><a href="#x">Link</a> <button type="button">Button</button>'),
     );
     await expectAccessible(page);
+    expect(test.info().annotations.filter((a) => a.type === 'tab-walk-settle')).toEqual([]);
+    expect((await tabWalk(page)).settles).toEqual([]);
   });
 
   test('axe names the rule for an img without alt', async ({ page }) => {
@@ -450,6 +459,7 @@ test.describe('axe helper checks', () => {
     expect(match).toEqual({
       order: ['button#a "A"', 'button#b "B"', 'button#c "C"'],
       failures: [],
+      settles: [],
     });
   });
 
@@ -480,12 +490,13 @@ test.describe('axe helper checks', () => {
     expect(walk).toEqual({
       order: ['button#first "First"', 'button#second "Second"', 'div#third "Third"'],
       failures: [],
+      settles: [],
     });
   });
 
   test('a page with no focusable elements passes reflow and the Tab walk', async ({ page }) => {
     await page.setContent(fixture('<h1>Nothing to focus</h1><p>Text only.</p>'));
-    expect(await tabWalk(page)).toEqual({ order: [], failures: [] });
+    expect(await tabWalk(page)).toEqual({ order: [], failures: [], settles: [] });
     expect((await checkReflow(page)).passed).toBe(true);
   });
 });
@@ -571,5 +582,104 @@ test.describe('Tab walk focus restore', () => {
     await expect(page.locator('#target')).toBeFocused();
     await expect(page.locator('#target')).not.toBeInViewport();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+});
+
+test.describe('Tab walk settle', () => {
+  // A CSS animation, not a timer, moves the button, so the page's fake clock cannot delay it. The
+  // class stays, so only the first visit finds the button outside the viewport.
+  const arrivesLate = fixture(
+    '<h1>Late</h1><button type="button" id="late" class="late">Late</button>' +
+      "<script>const late = document.getElementById('late');" +
+      "late.addEventListener('focus', () => late.classList.add('arrived'), { once: true });</script>",
+    '<style>.late{position:fixed;left:16px;top:3000px}' +
+      '.late.arrived{animation:arrive 1ms linear 700ms forwards}' +
+      '@keyframes arrive{to{top:100px}}</style>',
+  );
+  const LATE = 'button#late "Late"';
+
+  test('2.4.11: a button that moves into view after it takes focus passes, and the settle is recorded', async ({
+    page,
+  }) => {
+    await page.setContent(arrivesLate);
+    const walk = await tabWalk(page);
+    expect(walk.failures).toEqual([]);
+    expect(walk.settles).toEqual([
+      {
+        description: LATE,
+        first: 'outside the viewport',
+        outcome: 'settled',
+        waitedMs: expect.any(Number),
+      },
+    ]);
+  });
+
+  test('2.4.11: expectAccessible annotates the test with each settle', async ({ page }) => {
+    await page.setContent(arrivesLate);
+    await expectAccessible(page);
+    expect(test.info().annotations.filter((a) => a.type === 'tab-walk-settle')).toEqual([
+      { type: 'tab-walk-settle', description: expect.stringContaining(LATE) },
+    ]);
+  });
+
+  test('2.4.11: the settle waits in real time, so it works with the fake clock installed', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.setContent(arrivesLate);
+    const walk = await tabWalk(page);
+    expect(walk.failures).toEqual([]);
+    expect(walk.settles).toEqual([
+      expect.objectContaining({ description: LATE, outcome: 'settled' }),
+    ]);
+  });
+
+  test('2.4.11: a button that never comes into view still fails after the settle limit, and only its first visit waits', async ({
+    page,
+  }) => {
+    await page.setContent(
+      fixture(
+        '<h1>Away</h1><button type="button" style="position:fixed;left:16px;top:3000px">Away</button>',
+      ),
+    );
+    const walk = await tabWalk(page);
+    expect(walk.failures).toEqual([
+      '2.4.11 Focus not obscured: button "Away" is outside the viewport when focused',
+    ]);
+    expect(walk.settles).toEqual([
+      {
+        description: 'button "Away"',
+        first: 'outside the viewport',
+        outcome: 'still failing',
+        waitedMs: expect.any(Number),
+      },
+    ]);
+    expect(walk.settles[0]?.waitedMs).toBeGreaterThanOrEqual(SETTLE_LIMIT_MS);
+  });
+
+  test('2.4.11: when focus moves to a button in view during the settle, the first button still fails', async ({
+    page,
+  }) => {
+    await page.setContent(
+      fixture(
+        '<h1>Moved</h1>' +
+          '<button type="button" id="away" style="position:fixed;left:16px;top:3000px">Away</button>' +
+          '<button type="button" id="here">Here</button>' +
+          "<script>const away = document.getElementById('away');" +
+          "away.addEventListener('focus', () => setTimeout(() => document.getElementById('here').focus(), 700), { once: true });</script>",
+      ),
+    );
+    const walk = await tabWalk(page);
+    expect(walk.failures).toEqual([
+      '2.4.11 Focus not obscured: button#away "Away" is outside the viewport when focused',
+    ]);
+    expect(walk.settles).toEqual([
+      {
+        description: 'button#away "Away"',
+        first: 'outside the viewport',
+        outcome: 'focus moved',
+        waitedMs: expect.any(Number),
+      },
+    ]);
   });
 });
