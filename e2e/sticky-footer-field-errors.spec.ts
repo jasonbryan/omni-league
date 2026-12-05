@@ -47,8 +47,7 @@ async function adminOfTenant(page: Page): Promise<{ tenant: Tenant; base: string
 interface FieldRow {
   id: string;
   invalid: string;
-  /** A field the error compares with, filled first. */
-  partner?: { id: string; value: string };
+  comparedWith?: { id: string; value: string };
 }
 
 interface FormRow {
@@ -64,17 +63,17 @@ const startDate = (id = 'start-date') => ({ id, value: START });
 const endDateBeforeStart = (prefix = ''): FieldRow => ({
   id: `${prefix}end-date`,
   invalid: '2031-06-01',
-  partner: startDate(`${prefix}start-date`),
+  comparedWith: startDate(`${prefix}start-date`),
 });
 const deadlineAfterStart = (prefix = ''): FieldRow => ({
   id: `${prefix}registration-deadline`,
   invalid: '2031-06-20',
-  partner: startDate(`${prefix}start-date`),
+  comparedWith: startDate(`${prefix}start-date`),
 });
 const endTimeBeforeStart = (id: string, startId: string): FieldRow => ({
   id,
   invalid: '18:00',
-  partner: { id: startId, value: '19:00' },
+  comparedWith: { id: startId, value: '19:00' },
 });
 
 const ADMIN_FORMS: FormRow[] = [
@@ -287,10 +286,10 @@ const footerOf = (control: Locator) =>
   control.locator('xpath=ancestor::form[1]').locator('[data-slot="form-footer"]');
 
 async function showFieldError(scope: Locator, row: FieldRow) {
-  if (row.partner) {
-    const partner = scope.locator(`#${row.partner.id}`);
-    await partner.fill(row.partner.value);
-    await partner.blur();
+  if (row.comparedWith) {
+    const compared = scope.locator(`#${row.comparedWith.id}`);
+    await compared.fill(row.comparedWith.value);
+    await compared.blur();
   }
   const control = scope.locator(`#${row.id}`);
   // A field left empty shows its error only once something was typed in it.
