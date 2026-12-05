@@ -355,6 +355,22 @@ test.describe('focus on page loads, redirects, and other route changes', () => {
     await expect(page.locator('main#main')).toBeFocused();
   });
 
+  test('a mouse press on the app shell skip link, focused by keyboard, focuses main and keeps the path', async ({
+    page,
+  }) => {
+    await signUp(page, newUser('Skip'));
+    await expect(homeHeading(page)).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    const skipLink = page.getByRole('link', { name: 'Skip to main content' });
+    await skipLink.focus();
+    const box = (await skipLink.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+    await expect(mainElement(page)).toBeFocused();
+    expect(page.url()).toBe(`${baseURL}/app`);
+  });
+
   test('Back and Forward between two pages move focus to main', async ({ page, consoleGuard }) => {
     const { tenant, leaguePath } = await seed();
     await gotoHydrated(page, consoleGuard, tenant.path);
