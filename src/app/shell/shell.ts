@@ -26,6 +26,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideMenu } from '@ng-icons/lucide';
 import { filter, map } from 'rxjs';
 import { injectOnline } from '../core/data/convex';
+import { isChunkLoadFailure } from '../core/navigation-failure';
 import { PageTitle } from '../core/page-title';
 import { MainFocusRecord } from '../core/replaced-focus';
 import { SKELETON_CLASSES } from '../ui/skeleton';
@@ -218,6 +219,8 @@ export class Shell {
     this.sheetLoad ??= this.loadSheet().catch((error: unknown) => {
       // A failed chunk load is tried again on the next press.
       this.sheetLoad = null;
+      // WebKit fails a leaving page's import with the error of a chunk that did not load, so neither is reported.
+      if (isChunkLoadFailure(error)) return null;
       throw error;
     });
     const sheet = await this.sheetLoad;
