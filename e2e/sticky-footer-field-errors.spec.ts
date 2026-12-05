@@ -523,3 +523,309 @@ test('leaves the page where it is when a field with an error takes focus from 76
   await waitForScrollToRest(page);
   expect(await page.evaluate(() => scrollY)).toBe(before);
 });
+
+const LANDSCAPE_PHONE = { width: 667, height: 375 } as const;
+
+// A WebKit test past 20 s leaves too little of the 30 s budget on a slower runner.
+const MOST_FIELDS_PER_TEST = 4;
+
+interface DescribedFormRow {
+  form: string;
+  // Every control whose field holds a description that ends below it, other than `#slug`.
+  fields: string[];
+  // Shows the fields that render only after an action, so `open` stays as the error tests use it.
+  reveal?: (scope: Locator) => Promise<void>;
+  alsoAtOtherSizes?: true;
+}
+
+// A press that reveals fields returns once they render, so the next press and the checks find them.
+async function pressAndAwait(scope: Locator, name: string, revealed: string) {
+  await scope.getByRole('button', { name, exact: true }).click();
+  await expect(scope.locator(`#${revealed}`)).toBeVisible();
+}
+
+async function chooseBeachVolleyball(scope: Locator, revealed: string) {
+  await chooseChip(chipLabel(scope, 'Beach volleyball'));
+  await expect(scope.locator(`#${revealed}`)).toBeVisible();
+}
+
+const DESCRIBED_FORMS: DescribedFormRow[] = [
+  {
+    form: 'league create',
+    fields: ['name', 'minimum-roster-size', 'custom-level-name', 'custom-level-maps', 'age-group'],
+    reveal: async (scope) => {
+      await chooseBeachVolleyball(scope, 'age-group');
+      await pressAndAwait(scope, 'Raise the minimum roster size', 'minimum-roster-size');
+      await pressAndAwait(scope, 'Add a custom level', 'custom-level-name');
+    },
+  },
+  {
+    form: 'season create',
+    fields: ['name', 'end-date', 'registration-deadline', 'maximum-teams', 'maximum-roster-size'],
+  },
+  {
+    form: 'tournament create',
+    fields: [
+      'name',
+      'end-date',
+      'registration-deadline',
+      'maximum-teams',
+      'custom-level-name',
+      'custom-level-maps',
+      'age-group',
+    ],
+    reveal: async (scope) => {
+      await chooseBeachVolleyball(scope, 'age-group');
+      await pressAndAwait(scope, 'Add a custom level', 'custom-level-name');
+    },
+    alsoAtOtherSizes: true,
+  },
+  { form: 'camp create', fields: ['name', 'minimum-age', 'maximum-age'], alsoAtOtherSizes: true },
+  { form: 'training create', fields: ['name', 'coach-name', 'minimum-age', 'maximum-age'] },
+  {
+    form: 'tournament details',
+    fields: ['details-end-date', 'details-registration-deadline', 'details-maximum-teams'],
+  },
+  {
+    form: 'camp session',
+    fields: ['name', 'registration-deadline', 'daily-start-time', 'daily-end-time', 'places'],
+  },
+  {
+    form: 'training schedule',
+    fields: [
+      'start-time',
+      'end-time',
+      'first-date',
+      'weeks',
+      'places-per-class',
+      'registration-deadline',
+      'allow-single',
+    ],
+    alsoAtOtherSizes: true,
+  },
+  {
+    form: 'league details',
+    fields: [
+      'league-name',
+      'details-age-group',
+      'details-minimum-roster-size',
+      'custom-level-name',
+      'custom-level-maps',
+    ],
+    reveal: async (scope) => {
+      await pressAndAwait(scope, 'Raise the minimum roster size', 'details-minimum-roster-size');
+      await pressAndAwait(scope, 'Add a custom level', 'custom-level-name');
+    },
+  },
+  { form: 'camp registration', fields: ['minor-name'] },
+  { form: 'training registration', fields: ['minor-name'] },
+];
+
+function openerOf(form: string): FormRow {
+  const row = [...ADMIN_FORMS, ...REGISTRATION_FORMS].find((candidate) => candidate.form === form);
+  if (!row) throw new Error(`no form named ${form}`);
+  return row;
+}
+
+function inGroupsOf<T>(items: T[], size: number): T[][] {
+  const groups: T[][] = [];
+  for (let start = 0; start < items.length; start += size) {
+    groups.push(items.slice(start, start + size));
+  }
+  return groups;
+}
+
+async function describedControlIds(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root) =>
+    [...root.querySelectorAll<HTMLElement>('[id]')]
+      .filter((control) => {
+        const isHidden = control instanceof HTMLInputElement && control.type === 'hidden';
+        // `#slug` keeps its description under the footer, with the address preview below it.
+        if (isHidden || control.tabIndex < 0 || control.id === 'slug') return false;
+        if (control.closest('[data-slot="form-footer"]')) return false;
+        const shown = (control.closest('label') ?? control).getBoundingClientRect();
+        const descriptions =
+          control
+            .closest('[data-slot="field"]')
+            ?.querySelectorAll('[data-slot="field-description"]') ?? [];
+        return (
+          shown.height > 0 &&
+          [...descriptions].some(
+            (description) => description.getBoundingClientRect().bottom > shown.bottom,
+          )
+        );
+      })
+      .map((control) => control.id),
+  );
+}
+
+// Unrounded: the description ends a fraction of a pixel under the footer when the clearance is short.
+async function descriptionDepthsUnderFooter(page: Page, control: Locator): Promise<number[]> {
+  await waitForScrollToRest(page);
+  return control.evaluate((element) => {
+    const footer = element.closest('form')!.querySelector('[data-slot="form-footer"]')!;
+    const shownBottom = (element.closest('label') ?? element).getBoundingClientRect().bottom;
+    return [
+      ...element
+        .closest('[data-slot="field"]')!
+        .querySelectorAll('[data-slot="field-description"]'),
+    ]
+      .map((description) => description.getBoundingClientRect().bottom)
+      .filter((bottom) => bottom > shownBottom)
+      .map((bottom) => bottom - footer.getBoundingClientRect().top);
+  });
+}
+
+async function focusAndExpectDescriptionAboveFooter(
+  page: Page,
+  scope: Locator,
+  id: string,
+  from: string,
+) {
+  const control = scope.locator(`#${id}`);
+  await control.focus();
+  const depths = await descriptionDepthsUnderFooter(page, control);
+  expect.soft(depths, `#${id} has a description under it`).not.toHaveLength(0);
+  expect
+    .soft(Math.max(...depths), `#${id} description below the footer's top, focused ${from}`)
+    .toBeLessThanOrEqual(0);
+  await expectOnScreen(page, control);
+  const { top, topBarClearance } = await control.evaluate((element) => ({
+    top: element.getBoundingClientRect().top,
+    topBarClearance: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+  }));
+  expect
+    .soft(top, `#${id} top, focused ${from}, at or below html's scroll-padding-top`)
+    .toBeGreaterThanOrEqual(topBarClearance);
+}
+
+// What follows a form (a list, a note) renders after it, and a page that grows after the placement moves the control.
+async function waitForPageHeightToRest(page: Page) {
+  await page.evaluate(async () => {
+    let last = document.documentElement.scrollHeight;
+    for (let still = 0, frame = 0; still < 10 && frame < 120; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const height = document.documentElement.scrollHeight;
+      still = height === last ? still + 1 : 0;
+      last = height;
+    }
+  });
+}
+
+// The footer sticks to the screen's bottom only while the form reaches below it; otherwise it sits
+// where the form ends, and placing the control against that position leaves it too high.
+async function placeControlJustAboveStuckFooter(page: Page, control: Locator) {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await control.evaluate((element, gap) => {
+    const footer = element.closest('form')!.querySelector('[data-slot="form-footer"]')!;
+    const stuckTop = innerHeight - footer.getBoundingClientRect().height;
+    scrollBy(0, element.getBoundingClientRect().bottom - (stuckTop - gap));
+  }, GAP_TO_FOOTER);
+}
+
+// The page can end before the control reaches its place, which would test nothing.
+async function expectPlaced(control: Locator, from: 'from below' | 'in view') {
+  const off = await control.evaluate(
+    (element, { from, peek, gap }) => {
+      const box = element.getBoundingClientRect();
+      if (from === 'in view') {
+        const footer = element.closest('form')!.querySelector('[data-slot="form-footer"]')!;
+        return box.bottom - (footer.getBoundingClientRect().top - gap);
+      }
+      // A control near the top of the page cannot go lower than where the page leaves it.
+      if (scrollY === 0 && box.bottom > innerHeight) return 0;
+      return box.top - (innerHeight - peek);
+    },
+    { from, peek: PEEK, gap: GAP_TO_FOOTER },
+  );
+  expect(Math.abs(off), `the control is ${off}px off its place, ${from}`).toBeLessThanOrEqual(1);
+}
+
+// Each placement starts from a reload, so no error shows in the field.
+async function expectDescriptionAboveFooter(
+  page: Page,
+  scope: Locator,
+  id: string,
+  reveal?: DescribedFormRow['reveal'],
+) {
+  for (const [from, place] of [
+    ['from below', placeControlPeekingFromBelow],
+    ['in view', placeControlJustAboveStuckFooter],
+  ] as const) {
+    await page.reload();
+    await reveal?.(scope);
+    const control = scope.locator(`#${id}`);
+    await expect(control).toBeVisible();
+    await waitForPageHeightToRest(page);
+    // A form wholly below the viewport holds its footer at the form's top, not at the screen's bottom.
+    await control.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await place(page, control);
+    await expectPlaced(control, from);
+    await focusAndExpectDescriptionAboveFooter(page, scope, id, from);
+  }
+}
+
+test.describe('a field description on a phone, where the form footer sticks', () => {
+  test.skip(
+    ({ hasTouch }) => !hasTouch,
+    'the sticky footer and the focus scroll are phone behaviour',
+  );
+
+  for (const row of DESCRIBED_FORMS) {
+    const sizes = [PHONE, ...(row.alsoAtOtherSizes ? [SMALL_PHONE, LANDSCAPE_PHONE] : [])];
+    for (const size of sizes) {
+      inGroupsOf(row.fields, MOST_FIELDS_PER_TEST).forEach((ids, group) => {
+        const at = size === PHONE ? '' : ` at ${size.width}x${size.height}`;
+        const listed = ids.map((id) => `#${id}`).join(', ');
+        test(`shows the description of ${listed} above the footer on the ${row.form} form${at}, focused from below or in view`, async ({
+          page,
+        }) => {
+          const opener = openerOf(row.form);
+          await opener.open(page);
+          await page.setViewportSize(size);
+          const scope = page.locator(opener.container);
+          await expect(scope.locator(`#${row.fields[0]}`)).toBeVisible();
+          if (size === PHONE && group === 0) {
+            await row.reveal?.(scope);
+            expect((await describedControlIds(scope)).sort()).toEqual([...row.fields].sort());
+          }
+          for (const id of ids) {
+            await test.step(`#${id}`, () =>
+              expectDescriptionAboveFooter(page, scope, id, row.reveal));
+          }
+        });
+      });
+    }
+  }
+
+  test('shows the description of #cityState above the footer on the organization details form at 667x375', async ({
+    page,
+  }) => {
+    const { base } = await adminOfTenant(page);
+    await page.goto(`${base}/details`);
+    await page.setViewportSize(LANDSCAPE_PHONE);
+    const scope = page.locator('main');
+    await expect(scope.locator('#cityState')).toBeVisible();
+    await expectDescriptionAboveFooter(page, scope, 'cityState');
+  });
+});
+
+test('leaves the page where it is when a field with a description takes focus from 768px, where the footer is static', async ({
+  page,
+  hasTouch,
+}) => {
+  test.skip(hasTouch, 'the phone projects are below 768px, where the footer sticks');
+  const season = adminForm('season create');
+  await season.open(page);
+  const control = page.locator(season.container).locator('#registration-deadline');
+  await expect(footerOf(control)).toHaveCSS('position', 'static');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await control.evaluate((element, gap) => {
+    scrollBy(0, element.getBoundingClientRect().bottom - (innerHeight - gap));
+  }, GAP_TO_FOOTER);
+  await expectOnScreen(page, control);
+  const before = await page.evaluate(() => scrollY);
+  await control.focus();
+  await waitForScrollToRest(page);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+});
