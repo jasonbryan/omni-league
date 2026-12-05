@@ -34,7 +34,7 @@ import { HomeSidebar } from './home-sidebar';
 import { OfflineNote } from './offline-note';
 import type { ShellSheet } from './shell-sheet';
 import { ShellSidebar } from './shell-sidebar';
-import { skipLinkHref } from './skip-link';
+import { isPlainPrimaryPress, keepSkipLinkFocused, skipLinkHref } from './skip-link';
 
 /** Imports the phone sheet's chunk. A token so that tests can hold the import back. */
 export const LOAD_SHELL_SHEET = new InjectionToken<() => Promise<typeof import('./shell-sheet')>>(
@@ -56,6 +56,7 @@ export const LOAD_SHELL_SHEET = new InjectionToken<() => Promise<typeof import('
   template: `
     <a
       [href]="skipHref()"
+      (mousedown)="keepSkipLinkFocused($event)"
       (click)="skipToMain($event)"
       class="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
       >Skip to main content</a
@@ -173,6 +174,7 @@ export class Shell {
   // The server leaves the query string out of the HTML (see skipLinkHref); the browser puts it
   // back on hydration. Before hydration the link reloads the page without the query string.
   private readonly onServer = isPlatformServer(inject(PLATFORM_ID));
+  protected readonly keepSkipLinkFocused = keepSkipLinkFocused;
   protected readonly skipHref = computed(() =>
     skipLinkHref(this.router, this.url(), !this.onServer),
   );
@@ -206,9 +208,7 @@ export class Shell {
   }
 
   protected skipToMain(event: MouseEvent): void {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
-      return;
-    }
+    if (!isPlainPrimaryPress(event)) return;
     event.preventDefault();
     this.main().nativeElement.focus();
   }

@@ -15,7 +15,7 @@ import { isReplayedEvent } from '../core/replayed-event';
 import { MainFocusRecord } from '../core/replaced-focus';
 import { injectCurrentUrl } from '../shell/current-url';
 import { OfflineNote } from '../shell/offline-note';
-import { skipLinkHref } from '../shell/skip-link';
+import { isPlainPrimaryPress, keepSkipLinkFocused, skipLinkHref } from '../shell/skip-link';
 import { injectSignInReturnTo } from '../shell/sign-in-return-to';
 import { TopBarAccount } from '../shell/top-bar-account';
 import { TopBarFind } from './top-bar-find';
@@ -37,6 +37,7 @@ const FOOTER_LINK_CLASSES =
   template: `
     <a
       [href]="skipHref()"
+      (mousedown)="keepSkipLinkFocused($event)"
       (click)="skipToMain($event)"
       class="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
       >Skip to main content</a
@@ -157,6 +158,7 @@ export class PublicLayout {
     const segments = this.router.parseUrl(this.url()).root.children[PRIMARY_OUTLET]?.segments ?? [];
     return !(segments.length === 1 && segments[0]?.path === SEARCH_PAGE_PATH);
   });
+  protected readonly keepSkipLinkFocused = keepSkipLinkFocused;
   protected readonly skipHref = computed(() =>
     skipLinkHref(this.router, this.url(), !this.onServer),
   );
@@ -166,10 +168,7 @@ export class PublicLayout {
   }
 
   protected skipToMain(event: MouseEvent): void {
-    if (isReplayedEvent(event)) return;
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
-      return;
-    }
+    if (isReplayedEvent(event) || !isPlainPrimaryPress(event)) return;
     event.preventDefault();
     this.main().nativeElement.focus();
   }

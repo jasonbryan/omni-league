@@ -30,3 +30,11 @@ export function dispatchClick(
   const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
   return dispatch(element, event, replayed);
 }
+
+export function dispatchMouseDown(
+  element: Element,
+  { replayed = false, init = {} }: { replayed?: boolean; init?: MouseEventInit } = {},
+): Dispatched {
+  const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true, ...init });
+  return dispatch(element, event, replayed);
+}

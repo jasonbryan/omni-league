@@ -156,6 +156,29 @@ test.describe('public layout: skip link after hydration', () => {
       });
     }
   }
+
+  test.describe('a tap', () => {
+    test.use({ hasTouch: true });
+
+    test('the hydrated skip link focuses the main content and keeps the path by tap at 320px', async ({
+      page,
+      consoleGuard,
+    }) => {
+      const { tenant } = await seed();
+      await page.setViewportSize({ width: 320, height: 800 });
+      await gotoHydrated(page, consoleGuard, tenant.path);
+      const requests = documentRequests(page);
+
+      const skipLink = page.getByRole('link', { name: 'Skip to main content' });
+      await skipLink.focus();
+      const box = (await skipLink.boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+
+      await expect(page.locator('main#main')).toBeFocused();
+      expect(page.url()).toBe(`${baseURL}${tenant.path}`);
+      expect(requests).toEqual([]);
+    });
+  });
 });
 
 test.describe('public layout: signed in', () => {
