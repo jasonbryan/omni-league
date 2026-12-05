@@ -228,6 +228,23 @@ describe('StickyFooterFocus', () => {
     expect(ageError().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
   });
 
+  it("lifts the lowest of several errors in the focused control's field to 16px above the footer", async () => {
+    const fixture = await render();
+    host.ageInvalid.set(true);
+    await fixture.whenStable();
+    const secondError = document.createElement('div');
+    secondError.dataset['slot'] = 'field-error';
+    ageError().after(secondError);
+    placeOnPage(age(), 480, 524);
+    placeOnPage(ageDescription(), 532, 552);
+    placeOnPage(ageError(), 552, 592);
+    placeOnPage(secondError, 592, 632);
+    age().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(secondError.getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
   it("leaves the page alone for a control with no error in its field, even when another field's error is under the footer", async () => {
     await render();
     placeOnPage(age(), 480, 524);
