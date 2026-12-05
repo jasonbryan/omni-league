@@ -531,9 +531,7 @@ const MOST_FIELDS_PER_TEST = 4;
 
 interface DescribedFormRow {
   form: string;
-  // Every control whose field holds a description that ends below it, other than `#slug`.
-  fields: string[];
-  // Shows the fields that render only after an action, so `open` stays as the error tests use it.
+  describedIds: string[];
   reveal?: (scope: Locator) => Promise<void>;
   alsoAtOtherSizes?: true;
 }
@@ -552,7 +550,13 @@ async function chooseBeachVolleyball(scope: Locator, revealed: string) {
 const DESCRIBED_FORMS: DescribedFormRow[] = [
   {
     form: 'league create',
-    fields: ['name', 'minimum-roster-size', 'custom-level-name', 'custom-level-maps', 'age-group'],
+    describedIds: [
+      'name',
+      'minimum-roster-size',
+      'custom-level-name',
+      'custom-level-maps',
+      'age-group',
+    ],
     reveal: async (scope) => {
       await chooseBeachVolleyball(scope, 'age-group');
       await pressAndAwait(scope, 'Raise the minimum roster size', 'minimum-roster-size');
@@ -561,11 +565,17 @@ const DESCRIBED_FORMS: DescribedFormRow[] = [
   },
   {
     form: 'season create',
-    fields: ['name', 'end-date', 'registration-deadline', 'maximum-teams', 'maximum-roster-size'],
+    describedIds: [
+      'name',
+      'end-date',
+      'registration-deadline',
+      'maximum-teams',
+      'maximum-roster-size',
+    ],
   },
   {
     form: 'tournament create',
-    fields: [
+    describedIds: [
       'name',
       'end-date',
       'registration-deadline',
@@ -580,19 +590,23 @@ const DESCRIBED_FORMS: DescribedFormRow[] = [
     },
     alsoAtOtherSizes: true,
   },
-  { form: 'camp create', fields: ['name', 'minimum-age', 'maximum-age'], alsoAtOtherSizes: true },
-  { form: 'training create', fields: ['name', 'coach-name', 'minimum-age', 'maximum-age'] },
+  {
+    form: 'camp create',
+    describedIds: ['name', 'minimum-age', 'maximum-age'],
+    alsoAtOtherSizes: true,
+  },
+  { form: 'training create', describedIds: ['name', 'coach-name', 'minimum-age', 'maximum-age'] },
   {
     form: 'tournament details',
-    fields: ['details-end-date', 'details-registration-deadline', 'details-maximum-teams'],
+    describedIds: ['details-end-date', 'details-registration-deadline', 'details-maximum-teams'],
   },
   {
     form: 'camp session',
-    fields: ['name', 'registration-deadline', 'daily-start-time', 'daily-end-time', 'places'],
+    describedIds: ['name', 'registration-deadline', 'daily-start-time', 'daily-end-time', 'places'],
   },
   {
     form: 'training schedule',
-    fields: [
+    describedIds: [
       'start-time',
       'end-time',
       'first-date',
@@ -605,7 +619,7 @@ const DESCRIBED_FORMS: DescribedFormRow[] = [
   },
   {
     form: 'league details',
-    fields: [
+    describedIds: [
       'league-name',
       'details-age-group',
       'details-minimum-roster-size',
@@ -617,8 +631,8 @@ const DESCRIBED_FORMS: DescribedFormRow[] = [
       await pressAndAwait(scope, 'Add a custom level', 'custom-level-name');
     },
   },
-  { form: 'camp registration', fields: ['minor-name'] },
-  { form: 'training registration', fields: ['minor-name'] },
+  { form: 'camp registration', describedIds: ['minor-name'] },
+  { form: 'training registration', describedIds: ['minor-name'] },
 ];
 
 function openerOf(form: string): FormRow {
@@ -699,7 +713,8 @@ async function focusAndExpectDescriptionAboveFooter(
     .toBeGreaterThanOrEqual(topBarClearance);
 }
 
-// What follows a form (a list, a note) renders after it, and a page that grows after the placement moves the control.
+// What follows a form (a list, a note) renders after it, and a page that grows after the placement
+// moves the control.
 async function waitForPageHeightToRest(page: Page) {
   await page.evaluate(async () => {
     let last = document.documentElement.scrollHeight;
@@ -774,7 +789,7 @@ test.describe('a field description on a phone, where the form footer sticks', ()
   for (const row of DESCRIBED_FORMS) {
     const sizes = [PHONE, ...(row.alsoAtOtherSizes ? [SMALL_PHONE, LANDSCAPE_PHONE] : [])];
     for (const size of sizes) {
-      inGroupsOf(row.fields, MOST_FIELDS_PER_TEST).forEach((ids, group) => {
+      inGroupsOf(row.describedIds, MOST_FIELDS_PER_TEST).forEach((ids, group) => {
         const at = size === PHONE ? '' : ` at ${size.width}x${size.height}`;
         const listed = ids.map((id) => `#${id}`).join(', ');
         test(`shows the description of ${listed} above the footer on the ${row.form} form${at}, focused from below or in view`, async ({
@@ -784,10 +799,10 @@ test.describe('a field description on a phone, where the form footer sticks', ()
           await opener.open(page);
           await page.setViewportSize(size);
           const scope = page.locator(opener.container);
-          await expect(scope.locator(`#${row.fields[0]}`)).toBeVisible();
+          await expect(scope.locator(`#${row.describedIds[0]}`)).toBeVisible();
           if (size === PHONE && group === 0) {
             await row.reveal?.(scope);
-            expect((await describedControlIds(scope)).sort()).toEqual([...row.fields].sort());
+            expect((await describedControlIds(scope)).sort()).toEqual([...row.describedIds].sort());
           }
           for (const id of ids) {
             await test.step(`#${id}`, () =>
