@@ -29,6 +29,16 @@ class FakeResizeObserver {
         @if (addressTaken()) {
           <div id="address-error">That address is taken.</div>
         }
+        <div data-slot="field">
+          <input id="age" />
+          <p id="age-description">Whole years.</p>
+          @if (ageInvalid()) {
+            <div data-slot="field-error" id="age-error">Enter a whole number of years.</div>
+          }
+        </div>
+        <div data-slot="field">
+          <div data-slot="field-error" id="other-error">Enter a name.</div>
+        </div>
         <div data-slot="form-footer" [style.position]="position()">
           <button id="submit" type="submit">Save</button>
         </div>
@@ -40,6 +50,7 @@ class Host {
   readonly shown = signal(true);
   readonly position = signal('sticky');
   readonly addressTaken = signal(false);
+  readonly ageInvalid = signal(false);
 }
 
 describe('StickyFooterFocus', () => {
@@ -77,10 +88,19 @@ describe('StickyFooterFocus', () => {
   const address = () => element.querySelector<HTMLInputElement>('#address')!;
   const addressStatus = () => element.querySelector<HTMLElement>('#address-status')!;
   const addressError = () => element.querySelector<HTMLElement>('#address-error')!;
+  const age = () => element.querySelector<HTMLInputElement>('#age')!;
+  const ageDescription = () => element.querySelector<HTMLElement>('#age-description')!;
+  const ageError = () => element.querySelector<HTMLElement>('#age-error')!;
+  const otherError = () => element.querySelector<HTMLElement>('#other-error')!;
   const footer = () => element.querySelector<HTMLElement>('[data-slot="form-footer"]')!;
   const footerTop = () => footer().getBoundingClientRect().top;
 
+  function setScrollPaddingTop(padding: string) {
+    document.documentElement.style.setProperty('scroll-padding-top', padding);
+  }
+
   afterEach(() => {
+    document.documentElement.style.removeProperty('scroll-padding-top');
     element?.remove();
     FakeResizeObserver.last = undefined;
     vi.unstubAllGlobals();
@@ -176,6 +196,78 @@ describe('StickyFooterFocus', () => {
     address().focus();
     FakeResizeObserver.last!.callback();
     expect(address().getBoundingClientRect().top).toBe(0);
+  });
+
+  it("lifts the error in the focused control's field, which it does not name, to 16px above the footer", async () => {
+    const fixture = await render();
+    host.ageInvalid.set(true);
+    await fixture.whenStable();
+    placeOnPage(age(), 480, 524);
+    placeOnPage(ageDescription(), 532, 552);
+    placeOnPage(ageError(), 552, 592);
+    placeOnPage(otherError(), 600, 640);
+    age().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(ageError().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  it("lifts again when the error in the focused control's field renders after it took focus", async () => {
+    const fixture = await render();
+    placeOnPage(age(), 480, 524);
+    placeOnPage(ageDescription(), 532, 552);
+    placeOnPage(otherError(), 600, 640);
+    age().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).not.toHaveBeenCalled();
+    host.ageInvalid.set(true);
+    await fixture.whenStable();
+    placeOnPage(ageError(), 552, 592);
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(ageError().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  it("leaves the page alone for a control with no error in its field, even when another field's error is under the footer", async () => {
+    await render();
+    placeOnPage(age(), 480, 524);
+    placeOnPage(ageDescription(), 532, 600);
+    placeOnPage(otherError(), 600, 640);
+    age().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  for (const [padding, note] of [
+    ['72px', 'under the top bar'],
+    ['108px', 'under the top bar and the offline note'],
+  ] as const) {
+    it(`never lifts the focused control ${note}, which html's scroll-padding-top of ${padding} keeps clear`, async () => {
+      const fixture = await render();
+      setScrollPaddingTop(padding);
+      host.addressTaken.set(true);
+      await fixture.whenStable();
+      placeOnPage(address(), 300, 344);
+      placeOnPage(addressStatus(), 352, 372);
+      placeOnPage(addressError(), 372, 900);
+      address().focus();
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(address().getBoundingClientRect().top).toBe(parseFloat(padding));
+    });
+  }
+
+  it('does not scroll up when the focused control already sits above the line scroll-padding-top keeps clear', async () => {
+    const fixture = await render();
+    setScrollPaddingTop('72px');
+    host.addressTaken.set(true);
+    await fixture.whenStable();
+    placeOnPage(address(), 40, 84);
+    placeOnPage(addressStatus(), 92, 112);
+    placeOnPage(addressError(), 112, 900);
+    address().focus();
+    FakeResizeObserver.last!.callback();
+    expect(scrolled).not.toHaveBeenCalled();
   });
 
   it('ignores a named answer that sits outside the form', async () => {
