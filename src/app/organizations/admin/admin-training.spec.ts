@@ -13,7 +13,6 @@ import { AdminArea } from './admin-area';
 import { AdminTraining } from './admin-training';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { TrainingForm } from './training-form';
-import { WEB_ADDRESS_CLEARANCE } from './sticky-footer';
 import { ROW_TITLE_LINK } from './link-classes';
 import {
   adminRoutes,
@@ -408,10 +407,9 @@ describe('AdminTraining', () => {
         expect(input('slug').getAttribute('aria-describedby')).toBe('slug-error slug-description');
       });
 
-      it('adds the web address clearance to the field group so a focus scroll leaves the status above the footer', async () => {
+      it('names the web address status and error for the sticky footer to keep in view when the field takes focus', async () => {
         await open([]);
-        const classes = form().querySelector('[data-slot="field-group"]')!.className;
-        expect(classes.split(' ')).toEqual(expect.arrayContaining(tokens(WEB_ADDRESS_CLEARANCE)));
+        expect(input('slug').dataset['keepInView']).toBe('slug-availability slug-error');
       });
 
       it('says the address is unique across leagues, tournaments, camps, and training programs', async () => {

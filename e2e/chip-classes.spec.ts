@@ -328,6 +328,8 @@ test.describe('a radio chip and a filter chip', () => {
     const { radio, filter } = pair(page);
     await chooseChip(chipLabel(page, 'Soccer').first());
     await filter.check({ force: true });
+    // Linux WebKit focuses a checkbox on click, which draws the WebKit-only focus ring.
+    await filter.blur();
     await expect(radioChipOf(radio)).toHaveAttribute('data-checked', 'true');
     await page.mouse.move(0, 0);
     await expectSameLook(page);

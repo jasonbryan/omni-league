@@ -6,7 +6,7 @@ import { chipLabel, chooseChip } from './support/chip';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
-import { PHONE, settleAfterFocusScroll } from './support/sticky-footer';
+import { expectOnScreen, PHONE, settleAfterFocusScroll } from './support/sticky-footer';
 import { seedSeasons, seedTenant } from './support/tenant';
 import { newUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
@@ -177,7 +177,15 @@ async function scrollSlugJustBelowViewport(page: Page, form: Form) {
   expect(place.slugTop, '#slug starts below the footer').toBeGreaterThan(footerTop);
 }
 
-// A missing clearance shows as a 0.5px overlap, which rounding as `top()` does would hide.
+async function scrollSlugWhollyIntoViewNearBottom(page: Page) {
+  await expect(field(page)).toBeVisible();
+  await page.evaluate((peek) => {
+    const slug = document.querySelector('#slug')!.getBoundingClientRect();
+    scrollBy(0, slug.bottom - (innerHeight - peek));
+  }, SLUG_PEEK);
+}
+
+// A missing clearance shows as a 0.5px overlap, which rounding as `topOnPage()` does would hide.
 async function overlapWithFooter(page: Page, form: Form, shown: Locator): Promise<number> {
   await settleAfterFocusScroll(page);
   const footer = page.locator(`${form.container} form [data-slot="form-footer"]`);
@@ -186,10 +194,11 @@ async function overlapWithFooter(page: Page, form: Form, shown: Locator): Promis
   return shownBottom - footerTop;
 }
 
-async function top(locator: Locator): Promise<number> {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error('element has no box');
-  return Math.round(box.y);
+// On the page, not in the viewport: the sticky footer's focus fix scrolls when an answer renders.
+async function topOnPage(locator: Locator): Promise<number> {
+  return Math.round(
+    await locator.evaluate((element) => element.getBoundingClientRect().top + scrollY),
+  );
 }
 
 async function leaveByPointer(page: Page, hasTouch: boolean) {
@@ -237,9 +246,9 @@ for (const form of FORMS) {
       if (form.preview) {
         await expect(page.locator('#slug-description strong')).toHaveText('free-address');
       }
-      const before = await top(nextGroup(page));
+      const before = await topOnPage(nextGroup(page));
       await expect(availability(page)).toHaveText('Available');
-      expect(await top(nextGroup(page))).toBe(before);
+      expect(await topOnPage(nextGroup(page))).toBe(before);
       await expect(fieldError(page)).toHaveCount(0);
       await screenshot(page, testInfo, `208-${form.name}-available`);
       await expectAccessible(page);
@@ -257,6 +266,57 @@ for (const form of FORMS) {
       await field(page).pressSequentially('free-address');
       await expect(availability(page)).toHaveText('Available');
       expect(await overlapWithFooter(page, form, availability(page))).toBeLessThanOrEqual(0);
+      await expectOnScreen(page, field(page));
+    });
+
+    test('keeps a taken error above the sticky footer while a phone user types the address', async ({
+      page,
+      hasTouch,
+    }) => {
+      test.skip(!hasTouch, 'the sticky footer and the focus scroll are phone behaviour');
+      await form.open(page);
+      await page.setViewportSize(PHONE);
+      await scrollSlugJustBelowViewport(page, form);
+      await field(page).focus();
+      await field(page).pressSequentially(form.taken);
+      await expect(fieldError(page)).toHaveText(
+        `${form.taken} is already taken. Choose another web address.`,
+      );
+      expect(await overlapWithFooter(page, form, fieldError(page))).toBeLessThanOrEqual(0);
+      await expectOnScreen(page, field(page));
+    });
+
+    test('keeps a taken error above the sticky footer on the smallest phone, where it wraps to more lines', async ({
+      page,
+      hasTouch,
+    }) => {
+      test.skip(!hasTouch, 'the sticky footer and the focus scroll are phone behaviour');
+      await form.open(page);
+      await page.setViewportSize({ width: 320, height: 568 });
+      await scrollSlugJustBelowViewport(page, form);
+      await field(page).focus();
+      await field(page).pressSequentially(form.taken);
+      await expect(fieldError(page)).toHaveText(
+        `${form.taken} is already taken. Choose another web address.`,
+      );
+      expect(await overlapWithFooter(page, form, fieldError(page))).toBeLessThanOrEqual(0);
+      await expectOnScreen(page, field(page));
+    });
+
+    test('leaves the page where it is when the field takes focus from 768px, where the footer is static', async ({
+      page,
+      hasTouch,
+    }) => {
+      test.skip(hasTouch, 'the phone projects are below 768px, where the footer sticks');
+      await form.open(page);
+      const footer = page.locator(`${form.container} form [data-slot="form-footer"]`);
+      await expect(footer).toHaveCSS('position', 'static');
+      await scrollSlugWhollyIntoViewNearBottom(page);
+      await expectOnScreen(page, field(page));
+      const before = await page.evaluate(() => scrollY);
+      await field(page).focus();
+      await settleAfterFocusScroll(page);
+      expect(await page.evaluate(() => scrollY)).toBe(before);
     });
 
     test('says a typed address is taken before any submit, and clears when it is changed', async ({
@@ -295,14 +355,14 @@ for (const form of FORMS) {
       const free = `${form.taken.slice(0, -1)}x`;
       await field(page).fill(free);
       await expect(availability(page)).toHaveText('Available');
-      const before = await top(nextGroup(page));
+      const before = await topOnPage(nextGroup(page));
       await field(page).fill(form.taken);
       await expect(fieldError(page)).toHaveText(
         `${form.taken} is already taken. Choose another web address.`,
       );
       const errorHeight = (await fieldError(page).boundingBox())?.height ?? 0;
       expect(
-        Math.abs((await top(nextGroup(page))) - before - (errorHeight - STATUS_LINE)),
+        Math.abs((await topOnPage(nextGroup(page))) - before - (errorHeight - STATUS_LINE)),
       ).toBeLessThanOrEqual(1);
     });
 
@@ -379,6 +439,7 @@ for (const form of FORMS) {
           `${form.taken} is already taken. Choose another web address.`,
         );
         expect(await overlapWithFooter(page, form, fieldError(page))).toBeLessThanOrEqual(0);
+        await expectOnScreen(page, field(page));
       });
     });
 

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
-import { axeScan, describeViolations, expectAccessible } from './support/a11y';
+import { axeScan, describeViolations, expectAccessible, tabKey } from './support/a11y';
 import { tokensSettled } from './support/auth-tokens';
 import { seedCamp, seedCampSession, seedPublishedCamp, type CampSessionSeed } from './support/camp';
 import {
@@ -319,24 +319,24 @@ test.describe('who may open Camps', () => {
 });
 
 test.describe('the admin sidebar', () => {
-  test(
-    'lists Camps under Programs, marked current on the Camps page',
-    VIEWPORT_AGNOSTIC,
-    async ({ page }) => {
-      const { tenant, base } = await memberOf(page, 'orgAdmin');
-      await page.goto(`${base}/camps`);
-      const nav = page.getByRole('navigation', { name: `${tenant.name} admin` });
-      const programs = nav.getByRole('list', { name: 'Programs' });
-      await expect(programs.getByRole('link', { name: /^Camps/ })).toHaveAttribute(
-        'aria-current',
-        'page',
-      );
-      await expect(programs.getByRole('link', { name: /^Tournaments/ })).toHaveAttribute(
-        'href',
-        `${base}/tournaments`,
-      );
-    },
-  );
+  test('lists Camps under Programs, marked current on the Camps page', async ({
+    page,
+    isMobile,
+  }) => {
+    const { tenant, base } = await memberOf(page, 'orgAdmin');
+    await page.goto(`${base}/camps`);
+    if (isMobile) await page.getByRole('button', { name: 'Open navigation' }).click();
+    const nav = page.getByRole('navigation', { name: `${tenant.name} admin` });
+    const programs = nav.getByRole('list', { name: 'Programs' });
+    await expect(programs.getByRole('link', { name: /^Camps/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(programs.getByRole('link', { name: /^Tournaments/ })).toHaveAttribute(
+      'href',
+      `${base}/tournaments`,
+    );
+  });
 });
 
 const JUNIOR = { name: 'Junior Beach Volleyball Camp', slug: 'junior-beach-volleyball-camp' };
@@ -927,12 +927,12 @@ test.describe('Camp sessions: changing the places', () => {
     await expect(placesField(row)).toHaveAttribute('aria-describedby', /^places-.+-description$/);
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('19');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tabKey(page));
     await expect(savePlaces(row)).toBeFocused();
     await expect(placesField(row)).toHaveAttribute('aria-describedby', /description .+-error$/);
     await expect(fieldError(row)).toHaveText('Use at least 20 places. 20 are registered.');
 
-    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press(`Shift+${tabKey(page)}`);
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('21');
     await page.keyboard.press('Enter');
@@ -1066,7 +1066,7 @@ test.describe('Camp sessions: who registered', () => {
     await expect(row.getByRole('cell')).toHaveText(DAY_TEXT);
     await screenshot(page, testInfo, 'camp-registrants');
     await expectAccessible(page);
-    await toggle.click();
+    await toggle.press('Enter');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(toggle).toBeFocused();
     await expect(registrantsOf(page)).toHaveCount(0);

@@ -544,7 +544,11 @@ test.describe('Leagues: landing on #create-league', () => {
       ['Page Down', (page: Page) => page.keyboard.press('PageDown')],
       ['the mouse wheel', (page: Page) => page.mouse.wheel(0, 200)],
     ] as const) {
-      test(`${gesture} cancels the landing`, async ({ page }) => {
+      test(`${gesture} cancels the landing`, async ({ page, browserName }) => {
+        test.skip(
+          gesture === 'the mouse wheel' && browserName === 'webkit',
+          'Playwright sends no mouse wheel in mobile WebKit',
+        );
         const { base } = await memberOf(page, 'orgAdmin', {
           locations: LOCATIONS,
           leagues: LEAGUES,
