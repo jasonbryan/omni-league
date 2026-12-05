@@ -47,14 +47,16 @@ const TABS = (base: string): Tab[] => [
  */
 async function holdSessionChecks(context: BrowserContext): Promise<() => Promise<void>> {
   const held: Route[] = [];
+  let released = false;
   const pattern = '**/api/auth/get-session';
-  await context.route(pattern, (route) => {
-    held.push(route);
+  await context.route(pattern, async (route) => {
+    if (released) await route.continue();
+    else held.push(route);
   });
   return async () => {
+    released = true;
+    for (const route of held) await route.continue();
     await context.unroute(pattern);
-    // WebKit has already settled a request held across `setOffline(true)`, and continuing it throws.
-    for (const route of held) await route.continue().catch(() => undefined);
   };
 }
 

@@ -18,8 +18,11 @@ export async function routeConvexConnection(
       return;
     }
     open.add(ws);
-    ws.onClose(() => open.delete(ws));
-    ws.connectToServer();
+    const server = ws.connectToServer();
+    ws.onClose(() => {
+      open.delete(ws);
+      void server.close();
+    });
   });
   return async (connected) => {
     lost = !connected;
