@@ -7,6 +7,7 @@ import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { holdQueries } from './support/hold-queries';
 import { gotoHydrated } from './support/hydrated';
+import { pointerOf } from './support/link-heights';
 import {
   CAMP_ROWS,
   expectNoLineClippedOrSpilled,
@@ -599,7 +600,7 @@ test.describe('the register form on a phone and offline', () => {
     const { tenant } = await seed();
     const ids = await sessionIds(tenant, ADULT.slug);
     await signUp(page, newUser('Phone'));
-    const phone = testInfo.project.name === 'chromium-mobile';
+    const phone = page.viewportSize()!.width < 768;
     await page.goto(registerPath(tenant, ADULT.slug, ids['Week 1']));
     const footer = page.locator('[data-slot="form-footer"]');
     await expect(footer).toHaveCSS('position', phone ? 'sticky' : 'static');
@@ -674,7 +675,7 @@ test.describe('the camp page rows when the viewer’s places arrive', () => {
   for (const { title, camp, kind, line } of CASES) {
     for (const width of WIDTHS) {
       test(`keep their place and height for ${title} at ${width}px`, async ({ page }, testInfo) => {
-        const coarse = testInfo.project.name === 'chromium-mobile';
+        const coarse = pointerOf(testInfo) === 'touch';
         await page.setViewportSize({ width, height: 800 });
         const seeded = await seed();
         const campPath = {
@@ -1084,11 +1085,11 @@ test.describe('the waitlist of a full session', () => {
 
   test('on a phone the waitlist form keeps Join the waitlist at the bottom edge, and in the flow at 1280px', async ({
     page,
-  }, testInfo) => {
+  }) => {
     const { tenant } = await seed();
     const ids = await sessionIds(tenant, YOUTH.slug);
     await signUp(page, newUser('Phone'));
-    const phone = testInfo.project.name === 'chromium-mobile';
+    const phone = page.viewportSize()!.width < 768;
     await page.goto(registerPath(tenant, YOUTH.slug, ids[FULL_WEEK]));
     await expect(page.locator('[data-slot="form-footer"]')).toHaveCSS(
       'position',
