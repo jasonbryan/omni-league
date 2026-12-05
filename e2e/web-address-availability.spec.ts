@@ -287,6 +287,23 @@ for (const form of FORMS) {
       await expectOnScreen(page, field(page));
     });
 
+    test('keeps a taken error above the sticky footer on the smallest phone, where it wraps to more lines', async ({
+      page,
+      hasTouch,
+    }) => {
+      test.skip(!hasTouch, 'the sticky footer and the focus scroll are phone behaviour');
+      await form.open(page);
+      await page.setViewportSize({ width: 320, height: 568 });
+      await scrollSlugJustBelowViewport(page, form);
+      await field(page).focus();
+      await field(page).pressSequentially(form.taken);
+      await expect(fieldError(page)).toHaveText(
+        `${form.taken} is already taken. Choose another web address.`,
+      );
+      expect(await overlapWithFooter(page, form, fieldError(page))).toBeLessThanOrEqual(0);
+      await expectOnScreen(page, field(page));
+    });
+
     test('leaves the page where it is when the field takes focus from 768px, where the footer is static', async ({
       page,
       hasTouch,
