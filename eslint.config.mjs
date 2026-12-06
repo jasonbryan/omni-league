@@ -199,6 +199,19 @@ export default defineConfig([
     },
   },
 
+  {
+    files: ['src/app/core/data/convex/**/*.spec.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [...REACT_PATHS, ...STRIPE_PATHS],
+          patterns: [...REACT_PATTERNS, ...STRIPE_PATTERNS],
+        },
+      ],
+    },
+  },
+
   // esbuild puts every file a barrel re-exports into the chunk of the code that imports it, so a
   // value import of the barrel from eager code ships every lazy page's adapter code at startup.
   // This block replaces the options of the src/**/*.ts block above for these files, so it repeats
