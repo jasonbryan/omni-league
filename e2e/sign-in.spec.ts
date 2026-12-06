@@ -271,7 +271,7 @@ test.describe('sign-in', () => {
       expect(answers[0]?.text).toBe('Email or password is incorrect. Check both and try again.');
       await screenshot(page, testInfo, '63-sign-in-incorrect');
       await expectAccessible(page, { expectedOrder: signInOrder(page) });
-      expect((await accountByEmail(user.email))?.sessions).toBe(1);
+      expect((await accountByEmail(user.email))?.sessions).toBe(0);
     });
   });
 
@@ -312,7 +312,7 @@ test.describe('sign-in', () => {
       await field(page, 'password').fill(user.password);
       expect(await press(page)).toBe(429);
       await expect(alert(page)).toContainText('Too many attempts. Try again in 1 minute.');
-      expect((await accountByEmail(user.email))?.sessions).toBe(1);
+      expect((await accountByEmail(user.email))?.sessions).toBe(0);
     });
   });
 
@@ -362,7 +362,7 @@ test.describe('sign-in', () => {
       test.skip(!!remoteBaseUrl, LOCAL_ONLY);
       const user = await fiveWrongThenCorrect(page, true);
       await expect(alert(page)).toBeFocused();
-      expect((await accountByEmail(user.email))?.sessions).toBe(1);
+      expect((await accountByEmail(user.email))?.sessions).toBe(0);
       await screenshot(page, testInfo, '63-sign-in-throttled');
       await expectAccessible(page, { expectedOrder: signInOrder(page) });
     });
@@ -402,7 +402,7 @@ test.describe('sign-in', () => {
       test.skip(!!remoteBaseUrl, LOCAL_ONLY);
       const user = await lockedWithCorrectPassword(page, true);
       await expect(alert(page)).toBeFocused();
-      expect((await accountByEmail(user.email))?.sessions).toBe(1);
+      expect((await accountByEmail(user.email))?.sessions).toBe(0);
       await screenshot(page, testInfo, '63-sign-in-locked');
       await expectAccessible(page, { expectedOrder: signInOrder(page) });
     });

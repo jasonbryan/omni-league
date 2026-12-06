@@ -21,10 +21,11 @@ import {
   lucideLink2Off,
   lucideMailX,
 } from '@ng-icons/lucide';
+import { HomeShape } from '../account/home-shape';
 import { AuthService } from '../core/auth/auth.service';
 import { EmailVerificationRequests } from '../core/auth/email-verification-requests';
 import { requestSignIn, type SignInResult } from '../core/auth/password-auth';
-import { returnToOrApp, verificationCallbackUrl } from '../core/auth/return-to';
+import { AFTER_AUTH_DEFAULT, returnToOrApp, verificationCallbackUrl } from '../core/auth/return-to';
 import { SendingStatus } from '../core/auth/sending-status';
 import { api, injectOnline, injectQuery, skipToken } from '../core/data/convex';
 import { ACCEPT_INVITE_PATH, JOIN_TEAM_PATH } from '../invites/capture-invite-token';
@@ -426,6 +427,7 @@ export class VerifyEmailPage {
   private readonly teamInviteTokens = inject(TeamInviteTokenStore);
   private readonly requests = inject(EmailVerificationRequests);
   private readonly sendingStatus = inject(SendingStatus);
+  private readonly homeShape = inject(HomeShape);
   private readonly returnTo = inject(ActivatedRoute).snapshot.queryParamMap.get('returnTo');
 
   protected readonly messages = VERIFY_MESSAGES;
@@ -580,8 +582,13 @@ export class VerifyEmailPage {
     }
     this.store.clear();
     const second = await this.auth.authenticate(requestSignIn, { email, password });
-    if (second.ok) await this.leave();
-    else this.showOutcome('verifiedSignInFailed');
+    if (!second.ok) {
+      this.showOutcome('verifiedSignInFailed');
+      return;
+    }
+    // The account was created at sign-up but first signs in here, so its home has nothing yet.
+    if (this.destination === AFTER_AUTH_DEFAULT) this.homeShape.record('new');
+    await this.leave();
   }
 
   private showSignInFailure(result: Exclude<SignInResult, { ok: true }>): void {

@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { HomeShape } from '../account/home-shape';
 import { AUTH_BASE_URL } from '../core/auth/auth-client';
 import { AuthService } from '../core/auth/auth.service';
 import { AUTH_FETCH } from '../core/auth/email-verification-requests';
@@ -271,6 +272,41 @@ describe('VerifyEmailPage', () => {
       auth.queuedSignIns.push({ status: 403, code: 'EMAIL_NOT_VERIFIED' }, null);
       await submit();
       expect(url()).toBe('/app');
+    });
+
+    describe('the home shape it leaves for the next visit', () => {
+      const remembered = () => TestBed.inject(HomeShape).current();
+
+      it('is new when the account it verified goes on to /app', async () => {
+        const { status, type, submit, auth, url } = await open();
+        await status();
+        await type(PASSWORD);
+        auth.queuedSignIns.push({ status: 403, code: 'EMAIL_NOT_VERIFIED' }, null);
+        await submit();
+        expect(url()).toBe('/app');
+        expect(remembered()).toBe('new');
+      });
+
+      it('is left alone when the account was verified already', async () => {
+        const { status, type, submit, url } = await open();
+        await status();
+        await type(PASSWORD);
+        await submit();
+        expect(url()).toBe('/app');
+        expect(remembered()).toBeNull();
+      });
+
+      it('is left alone when the verified account goes on to another page', async () => {
+        const { status, type, submit, auth, url } = await open({
+          url: '/verify-email?returnTo=%2Fleagues%2Fx%2Fregister',
+        });
+        await status();
+        await type(PASSWORD);
+        auth.queuedSignIns.push({ status: 403, code: 'EMAIL_NOT_VERIFIED' }, null);
+        await submit();
+        expect(url()).toBe('/leagues/x/register');
+        expect(remembered()).toBeNull();
+      });
     });
 
     it('shows "Verifying…" while the requests run', async () => {

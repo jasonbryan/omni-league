@@ -633,10 +633,15 @@ test.describe('sign-up', () => {
       await signUp(page, user);
       const alert = page.locator('#form-error');
       await expect(alert).toHaveAttribute('role', 'alert');
-      await expect(alert).toContainText('Too many attempts. Try again in 10 seconds.');
-      await expect(alert).toContainText(
-        'Several sign-ups came from this network in a short time. No account was created.',
-      );
+      // A deployed preview has sending off, so the 10-second rule answers there; locally the hourly one does.
+      const [title, description] = remoteBaseUrl
+        ? [
+            'Too many attempts. Try again in 10 seconds.',
+            'Several sign-ups came from this network in a short time. No account was created.',
+          ]
+        : ['Too many sign-ups from this network. Try again in an hour.', 'No account was created.'];
+      await expect(alert).toContainText(title);
+      await expect(alert).toContainText(description);
       await expect(alert).toBeFocused();
       await expect(field(page, 'name')).toHaveValue(user.name);
       await expect(field(page, 'email')).toHaveValue(user.email);
