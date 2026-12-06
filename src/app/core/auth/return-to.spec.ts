@@ -1,4 +1,4 @@
-import { safeReturnTo, returnToOrApp } from './return-to';
+import { safeReturnTo, returnToOrApp, verificationCallbackUrl } from './return-to';
 
 describe('safeReturnTo', () => {
   it.each([
@@ -240,4 +240,25 @@ describe('safeReturnTo, invariants over generated input', () => {
     const raw = `/leagues/${'a'.repeat(100_000)}?x=1#top`;
     expect(safeReturnTo(raw)).toBe(raw);
   });
+});
+
+describe('verificationCallbackUrl', () => {
+  it.each([
+    [null, '/app'],
+    ['/invites/accept', '/invites/accept'],
+    ['/teams/join', '/teams/join'],
+    ['/', '/app'],
+    ['//evil.example', '/app'],
+    ['/organizations/x?tab=leagues#top', '/organizations/x?tab=leagues#top'],
+    ['/app?x=%2F', '/app?x=%2F'],
+  ])('sends %j as %j', (returnTo, expected) => {
+    expect(verificationCallbackUrl(returnTo)).toBe(expected);
+  });
+
+  it.each(['/app?x=\\y', '/app/a%2Fb', '/app/a%2fb', '/app/a%5Cb', '/app/a%5cb', '/app#x\\y'])(
+    'sends none for %j, which Better Auth refuses',
+    (returnTo) => {
+      expect(verificationCallbackUrl(returnTo)).toBeUndefined();
+    },
+  );
 });

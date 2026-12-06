@@ -36,6 +36,10 @@ export const routes: Routes = [
     loadComponent: () => import('./sign-in/sign-in-page').then((m) => m.SignInPage),
   },
   {
+    path: 'verify-email',
+    loadChildren: () => import('./app.routes.verify-email').then((m) => m.verifyEmailRoutes),
+  },
+  {
     path: 'invites/accept',
     loadChildren: () => import('./app.routes.invites').then((m) => m.acceptInviteRoutes),
   },

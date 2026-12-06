@@ -62,6 +62,14 @@ export function linkReturnTo(callbackURL: string | null, siteUrl: string): strin
   return valid.length > MAX_LINK_RETURN_TO_LENGTH ? null : valid;
 }
 
+function callbackUrlOf(url: string): string | null {
+  try {
+    return new URL(url).searchParams.get('callbackURL');
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The emailed link opens the app's page, not Better Auth's `url`: the token goes in the fragment,
  * which no request, server log, or `Referer` carries.
@@ -75,14 +83,8 @@ export function verificationLink({
   token: string;
   url: string;
 }): string {
-  let callbackURL: string | null = null;
-  try {
-    callbackURL = new URL(url).searchParams.get('callbackURL');
-  } catch {
-    callbackURL = null;
-  }
   const link = new URL('/verify-email', siteUrl);
-  const returnTo = linkReturnTo(callbackURL, siteUrl);
+  const returnTo = linkReturnTo(callbackUrlOf(url), siteUrl);
   if (returnTo !== null) link.searchParams.set('returnTo', returnTo);
   link.hash = token;
   return link.toString();

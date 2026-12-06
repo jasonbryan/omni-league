@@ -7,6 +7,8 @@ import type { MockInstance } from 'vitest';
 import { AuthService, SESSION_CHECK_LIMIT_MS } from '../core/auth/auth.service';
 import { redirectSignedIn } from '../core/auth/guards';
 import { FakeAuthClient, provideFakeAuthClient } from '../core/auth/testing/fake-auth-client';
+import { AUTH_BASE_URL } from '../core/auth/auth-client';
+import { AUTH_FETCH } from '../core/auth/email-verification-requests';
 import { CONVEX_CLIENT } from '../core/data/convex';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
 import { buttonVariants } from '../ui/button/hlm-button';
@@ -14,7 +16,7 @@ import { expectAlertClasses, expectAlertSlots } from '../ui/testing/alert';
 import { expectBareCard } from '../ui/testing/card';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../ui/testing/form-shapes';
 import { HomeShape } from '../account/home-shape';
-import { MESSAGES, SignUpPage } from './sign-up-page';
+import { CHECK_EMAIL_STATE_KEY, MESSAGES, SignUpPage } from './sign-up-page';
 import { dispatchClick } from '../core/testing/dispatch-event';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 
@@ -38,17 +40,39 @@ const ROUTES: Routes = [
 
 describe('SignUpPage', () => {
   let client: FakeAuthClient;
+  let convex: FakeConvexClient;
   let harness: RouterTestingHarness;
   let page: HTMLElement;
+  let fetches: { url: string; init: RequestInit | undefined }[];
 
-  async function open(url = '/sign-up') {
+  async function open(url = '/sign-up', state?: Record<string, unknown>) {
     client = new FakeAuthClient();
     client.storedCookie = '';
+    convex = new FakeConvexClient();
+    fetches = [];
     TestBed.configureTestingModule({
-      providers: [provideFakeAuthClient(client), provideRouter(ROUTES)],
+      providers: [
+        provideFakeAuthClient(client),
+        { provide: CONVEX_CLIENT, useValue: convex },
+        { provide: AUTH_BASE_URL, useValue: 'https://example.convex.site' },
+        {
+          provide: AUTH_FETCH,
+          useValue: (input: string, init?: RequestInit) => {
+            fetches.push({ url: input, init });
+            return Promise.resolve(new Response('{"status":true}'));
+          },
+        },
+        provideRouter(ROUTES),
+      ],
     });
     harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl(url);
+    if (state) {
+      await TestBed.inject(Router).navigateByUrl(url, { state });
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+    } else {
+      await harness.navigateByUrl(url);
+    }
     client.emitSession(null);
     page = harness.routeNativeElement!;
   }
@@ -361,7 +385,13 @@ describe('SignUpPage', () => {
       await submit();
       expect(error('name')).toBeNull();
       expect(client.signUps).toEqual([
-        { name: 'x'.repeat(100), email: EMAIL, password: PASSWORD, adultConfirmed: true },
+        {
+          name: 'x'.repeat(100),
+          email: EMAIL,
+          password: PASSWORD,
+          adultConfirmed: true,
+          callbackURL: '/app',
+        },
       ]);
     });
 
@@ -560,7 +590,13 @@ describe('SignUpPage', () => {
       await fill({ name: `  ${NAME} `, email: ` ${EMAIL} ` });
       await submit();
       expect(client.signUps).toEqual([
-        { name: NAME, email: EMAIL, password: PASSWORD, adultConfirmed: true },
+        {
+          name: NAME,
+          email: EMAIL,
+          password: PASSWORD,
+          adultConfirmed: true,
+          callbackURL: '/app',
+        },
       ]);
       expect(url()).toBe('/app');
     });
@@ -796,6 +832,165 @@ describe('SignUpPage', () => {
         'Check your connection and try again.',
       );
       expect(document.activeElement).toBe(alert());
+    });
+  });
+
+  describe('with sending on', () => {
+    const ON = { enabled: true, paused: false, resumesAt: null };
+    const OFF = { enabled: false, paused: false, resumesAt: null };
+    const sendingStatus = async (value: unknown) => {
+      convex.activeSubscriptions.find((s) => s.name === 'authEmail:sendingStatus')?.emit(value);
+      await harness.fixture.whenStable();
+      TestBed.tick();
+    };
+    const heading = () => page.querySelector('h1')?.textContent?.trim();
+
+    async function signUpWithoutSession(url = '/sign-up') {
+      await open(url);
+      await sendingStatus(ON);
+      client.signUpWithoutSession = true;
+      await fill();
+      await submit();
+    }
+
+    it('an answer with no session gives way to Check your email, whose heading takes focus', async () => {
+      await signUpWithoutSession();
+      expect(url()).toBe('/sign-up');
+      expect(heading()).toBe('Check your email');
+      expect(document.activeElement).toBe(page.querySelector('h1'));
+      expect(page.querySelector('#name')).toBeNull();
+      expect(page.textContent).toContain(
+        `We sent a link to ${EMAIL}. Open it within 1 hour and enter your password to finish creating your account. It can take a minute; check spam.`,
+      );
+      expect(TestBed.inject(AuthService).signedIn()).toBe(false);
+    });
+
+    it('keeps the address in history state, not the URL', async () => {
+      await signUpWithoutSession('/sign-up?returnTo=%2Finvites%2Faccept');
+      expect(url()).toBe('/sign-up?returnTo=%2Finvites%2Faccept');
+      expect(url()).not.toContain('maya');
+      const state = TestBed.inject(Location).getState() as Record<string, unknown>;
+      const saved = state[CHECK_EMAIL_STATE_KEY] as { email: string; sentAt: unknown };
+      expect(saved.email).toBe(EMAIL);
+      expect(typeof saved.sentAt).toBe('number');
+    });
+
+    it('opened again with that history state, as after a reload, shows the same screen', async () => {
+      await open('/sign-up', { [CHECK_EMAIL_STATE_KEY]: { email: EMAIL, sentAt: Date.now() } });
+      expect(heading()).toBe('Check your email');
+      expect(page.textContent).toContain(`We sent a link to ${EMAIL}.`);
+    });
+
+    it('waits 60 s before Resend email, which sends without the session and the page’s callbackURL', async () => {
+      await open('/sign-up?returnTo=%2Fteams%2Fjoin', {
+        [CHECK_EMAIL_STATE_KEY]: { email: EMAIL, sentAt: Date.now() - 60_000 },
+      });
+      const resend = [...page.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Resend email',
+      );
+      expect(resend?.getAttribute('aria-disabled')).toBeNull();
+      resend!.click();
+      await harness.fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(fetches).toHaveLength(1);
+      expect(fetches[0]?.init?.credentials).toBe('omit');
+      expect(JSON.parse(fetches[0]?.init?.body as string)).toEqual({
+        email: EMAIL,
+        callbackURL: '/teams/join',
+      });
+    });
+
+    it('a resend just after the sign-up waits', async () => {
+      await signUpWithoutSession();
+      const resend = [...page.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Resend email',
+      );
+      expect(resend?.getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it.each([
+      ['/sign-up', '/app'],
+      ['/sign-up?returnTo=%2Finvites%2Faccept', '/invites/accept'],
+      ['/sign-up?returnTo=%2F%2Fevil.example', '/app'],
+    ])('from %s sends callbackURL %s', async (from, callbackURL) => {
+      await open(from);
+      await fill();
+      await submit();
+      expect(client.signUps[0]?.['callbackURL']).toBe(callbackURL);
+    });
+
+    it.each(['/app?x=\\y', '/app/a%2Fb'])(
+      'sends no callbackURL for a returnTo Better Auth would refuse (%s), and still signs up',
+      async (returnTo) => {
+        await open(`/sign-up?returnTo=${encodeURIComponent(returnTo)}`);
+        await fill();
+        await submit();
+        expect(client.signUps).toHaveLength(1);
+        expect(client.signUps[0]).not.toHaveProperty('callbackURL');
+      },
+    );
+
+    it('the sign-in link keeps returnTo and carries the email in navigation state', async () => {
+      await signUpWithoutSession('/sign-up?returnTo=%2Finvites%2Faccept');
+      const link = page.querySelector<HTMLAnchorElement>(
+        'app-check-your-email a[href^="/sign-in"]',
+      )!;
+      expect(link.getAttribute('href')).toBe('/sign-in?returnTo=%2Finvites%2Faccept');
+      link.click();
+      await harness.fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(url()).toBe('/sign-in?returnTo=%2Finvites%2Faccept');
+      expect(TestBed.inject(Router).lastSuccessfulNavigation()?.extras.state).toEqual({
+        email: EMAIL,
+      });
+    });
+
+    it('the sign-in link adopts a session another tab stored and goes to returnTo signed in', async () => {
+      await signUpWithoutSession('/sign-up?returnTo=%2Fleagues%2Fx%2Fregister');
+      client.storedCookie = 'better-auth.session_token=from-another-tab';
+      const link = page.querySelector<HTMLAnchorElement>(
+        'app-check-your-email a[href^="/sign-in"]',
+      )!;
+      link.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      client.emitSession({ id: 's2' });
+      await harness.fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(url()).toBe('/leagues/x/register');
+      expect(TestBed.inject(AuthService).signedIn()).toBe(true);
+    });
+
+    it('shows the support contact only when the build sets one', async () => {
+      await signUpWithoutSession();
+      expect(page.querySelector('[data-testid="support-contact"]')).toBeNull();
+    });
+
+    it('a 429 from the hourly rule says so and that no account was created', async () => {
+      await open();
+      await sendingStatus(ON);
+      await fill();
+      client.nextSignUpError = { status: 429 };
+      await submit();
+      expect(alert()?.querySelector('[data-slot="alert-title"]')?.textContent?.trim()).toBe(
+        'Too many sign-ups from this network. Try again in an hour.',
+      );
+      expect(alert()?.querySelector('[data-slot="alert-description"]')?.textContent?.trim()).toBe(
+        'No account was created.',
+      );
+    });
+
+    it('with sending off, a 429 keeps the 10-second text, and a sign-up goes on to returnTo', async () => {
+      await open('/sign-up?returnTo=%2Fleagues%2Fx%2Fregister');
+      await sendingStatus(OFF);
+      await fill();
+      client.nextSignUpError = { status: 429 };
+      await submit();
+      expect(alert()?.querySelector('[data-slot="alert-title"]')?.textContent?.trim()).toBe(
+        'Too many attempts. Try again in 10 seconds.',
+      );
+      client.nextSignUpError = null;
+      await submit();
+      expect(url()).toBe('/leagues/x/register');
     });
   });
 

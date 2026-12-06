@@ -36,6 +36,8 @@ export class FakeAuthClient {
   nextSignUpError: { status: number; code?: string; message?: string } | null = null;
   signUpThrows: Error | null = null;
   holdSignUp = false;
+  /** Sending on: the server answers a sign-up with `token: null` and sets no session. */
+  signUpWithoutSession = false;
   private release: (() => void) | null = null;
   readonly signUps: Record<string, unknown>[] = [];
   nextSignInError: {
@@ -45,6 +47,8 @@ export class FakeAuthClient {
     retryAfterSeconds?: number;
   } | null = null;
   signInThrows: Error | null = null;
+  /** Answers for the next sign-ins, in order, before `nextSignInError` applies: `null` is a success. */
+  readonly queuedSignIns: ({ status: number; code?: string } | null)[] = [];
   holdSignIn = false;
   private releaseHeldSignIn: (() => void) | null = null;
   readonly signIns: Record<string, unknown>[] = [];
@@ -131,10 +135,11 @@ export class FakeAuthClient {
       if (this.holdSignUp) await new Promise<void>((resolve) => (this.release = resolve));
       if (this.signUpThrows) throw this.signUpThrows;
       const error = this.nextSignUpError;
-      if (!error) this.storedCookie = 'better-auth.session_token=t';
-      return error
-        ? { data: null, error: { statusText: '', ...error } }
-        : { data: { token: 't', user: { id: 'u1' } }, error: null };
+      if (error) return { data: null, error: { statusText: '', ...error } };
+      if (this.signUpWithoutSession)
+        return { data: { token: null, user: { id: 'u1' } }, error: null };
+      this.storedCookie = 'better-auth.session_token=t';
+      return { data: { token: 't', user: { id: 'u1' } }, error: null };
     },
   };
 
@@ -143,7 +148,8 @@ export class FakeAuthClient {
       this.signIns.push(body);
       if (this.holdSignIn) await new Promise<void>((resolve) => (this.releaseHeldSignIn = resolve));
       if (this.signInThrows) throw this.signInThrows;
-      const error = this.nextSignInError;
+      const error =
+        this.queuedSignIns.length > 0 ? this.queuedSignIns.shift() : this.nextSignInError;
       if (!error) this.storedCookie = 'better-auth.session_token=t';
       return error
         ? { data: null, error: { statusText: '', ...error } }
