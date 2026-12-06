@@ -263,6 +263,80 @@ test.describe('verify email: link outcomes', () => {
   });
 });
 
+test.describe('verify email: failures on the password form', () => {
+  test.use({ expectedFailedRequests: [{ status: 500, path: SIGN_IN_PATH }] });
+
+  test('offline, an unexpected failure, and a failed second sign-in each say so', async ({
+    page,
+    context,
+  }, testInfo) => {
+    // While offline the Convex socket closes at once, so Chromium logs no connection error for it.
+    let offline = false;
+    await context.routeWebSocket(/\/api\/[^/]+\/sync$/, (ws) => {
+      if (offline) void ws.close();
+      else ws.connectToServer();
+    });
+    const user = newUser('Failures');
+    await fillSignUp(page, user);
+    await openLink(page, await verificationLink(user.email));
+    await page.locator('#password').fill(user.password);
+    const verifies = verifyRequests(page);
+
+    offline = true;
+    await context.setOffline(true);
+    await expect(verifyButton(page)).toHaveAttribute('aria-disabled', 'true');
+    // `force`: Playwright treats aria-disabled as not actionable, and the page must answer the
+    // press regardless.
+    await verifyButton(page).click({ force: true });
+    const offlineAlert = page.locator('app-invite-offline-alert [role="alert"]');
+    await expect(offlineAlert).toContainText('Connect and try again.');
+    await expect(offlineAlert).toBeFocused();
+    await expect(page.locator('#password')).toHaveValue(user.password);
+    await screenshot(page, testInfo, '218-verify-offline');
+    await expectAccessible(page);
+    offline = false;
+    await context.setOffline(false);
+    await expect(verifyButton(page)).not.toHaveAttribute('aria-disabled', /.*/, {
+      timeout: 20_000,
+    });
+
+    const unverifiedSignIn = 2;
+    let signIns = 0;
+    await page.route(
+      (url) => url.pathname === SIGN_IN_PATH,
+      async (route) => {
+        signIns += 1;
+        if (signIns === unverifiedSignIn) {
+          await route.fallback();
+          return;
+        }
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': new URL(baseURL).origin },
+          body: JSON.stringify({ code: 'INTERNAL_SERVER_ERROR', message: 'failed' }),
+        });
+      },
+    );
+    await page.getByRole('button', { name: 'Try again' }).click();
+    const alert = page.locator('#form-error');
+    await expect(alert).toHaveText('Something went wrong. Try again.');
+    await expect(alert).toBeFocused();
+    expect(verifies).toEqual([]);
+    await screenshot(page, testInfo, '218-verify-unexpected');
+    await expectAccessible(page);
+
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(heading(page)).toHaveText('Your email is verified');
+    await expect(heading(page)).toBeFocused();
+    await expect(main(page)).toContainText('Sign in to continue.');
+    expect(verifies).toHaveLength(1);
+    expect(await isVerified(user)).toBe(true);
+    await screenshot(page, testInfo, '218-verify-signed-out');
+    await expectAccessible(page);
+  });
+});
+
 test('a link with no usable token says it cannot be used, with sign-up and sign-in links', async ({
   page,
 }, testInfo) => {
