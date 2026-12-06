@@ -180,7 +180,7 @@ describe('VerifyEmailPage', () => {
       expect(page.querySelector('#password')).toBeNull();
     });
 
-    it('gives way to the unavailable view with Try again after the page-load wait, online', async () => {
+    it('gives way to the server error view with Try again after the page-load wait, online', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const { page, flush } = await open({ url: '/verify-email?returnTo=%2Fapp%2Faccount' });
       await vi.advanceTimersByTimeAsync(PAGE_LOAD_WAIT_MS);
