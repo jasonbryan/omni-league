@@ -35,6 +35,9 @@ type Env = {
   readonly IS_TEST: string | undefined;
   readonly PREVIEW_ORIGIN_PATTERN: string | undefined;
   readonly SITE_URL: string | undefined;
+  readonly STRIPE_CONNECT_WEBHOOK_SECRET: string | undefined;
+  readonly STRIPE_SECRET_KEY: string | undefined;
+  readonly STRIPE_WEBHOOK_SECRET: string | undefined;
   readonly VAPID_PRIVATE_KEY: string | undefined;
   readonly VAPID_PUBLIC_KEY: string | undefined;
   readonly VAPID_SUBJECT: string | undefined;

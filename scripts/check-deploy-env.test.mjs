@@ -16,9 +16,30 @@ const SECRET = {
   VAPID_PUBLIC_KEY: 'sentinel-vapid-public-8e1d',
   VAPID_PRIVATE_KEY: 'sentinel-vapid-private-6b4a',
   VAPID_SUBJECT: 'mailto:sentinel-vapid-subject@example.test',
+  // Clearly fake and too short for Stripe's key format, so secret scanning never flags them.
+  STRIPE_TEST_KEY: 'sk_test_fixture',
+  STRIPE_LIVE_KEY: 'sk_live_fixture',
+  STRIPE_WEBHOOK_SECRET: 'sentinel-stripe-webhook-1a9c',
+  STRIPE_CONNECT_WEBHOOK_SECRET: 'sentinel-stripe-connect-webhook-4d2e',
+  STRIPE_API_KEY: 'sentinel-stripe-api-key-8f3b',
 };
 
 const VAPID_NAMES = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'];
+
+const STRIPE_NAMES = [
+  'STRIPE_SECRET_KEY',
+  'STRIPE_WEBHOOK_SECRET',
+  'STRIPE_CONNECT_WEBHOOK_SECRET',
+];
+
+const STRIPE_PRODUCTION = {
+  STRIPE_SECRET_KEY: SECRET.STRIPE_LIVE_KEY,
+  STRIPE_WEBHOOK_SECRET: SECRET.STRIPE_WEBHOOK_SECRET,
+  STRIPE_CONNECT_WEBHOOK_SECRET: SECRET.STRIPE_CONNECT_WEBHOOK_SECRET,
+};
+
+// Production compares the key's prefix in memory; it reads no other value.
+const PRODUCTION_READS = ['STRIPE_SECRET_KEY'];
 
 function stubReader(vars) {
   const reads = [];
@@ -45,6 +66,7 @@ const ALLOWED_PRODUCTION = {
   VAPID_PUBLIC_KEY: SECRET.VAPID_PUBLIC_KEY,
   VAPID_PRIVATE_KEY: SECRET.VAPID_PRIVATE_KEY,
   VAPID_SUBJECT: SECRET.VAPID_SUBJECT,
+  ...STRIPE_PRODUCTION,
 };
 
 async function run(mode, vars) {
@@ -149,7 +171,7 @@ describe('checkDeployEnv, production mode', () => {
   it('passes when neither IS_TEST nor AUTH_EMAIL_DISABLED is set', async () => {
     const reader = stubReader({ ...ALLOWED_PRODUCTION, RESEND_API_KEY: SECRET.RESEND_API_KEY });
     assert.deepEqual(await checkDeployEnv('production', reader), []);
-    assert.deepEqual(reader.reads, []);
+    assert.deepEqual(reader.reads, PRODUCTION_READS);
   });
 
   it('fails when IS_TEST is set', async () => {
@@ -169,7 +191,7 @@ describe('checkDeployEnv, production mode', () => {
     const failures = await checkDeployEnv('production', reader);
     assert.equal(failures.length, 1);
     assert.match(failures[0], /^PREVIEW_ORIGIN_PATTERN /);
-    assert.deepEqual(reader.reads, []);
+    assert.deepEqual(reader.reads, PRODUCTION_READS);
   });
 
   it('fails when DEMO_ACCOUNT_PASSWORD is set, without reading its value', async () => {
@@ -181,7 +203,7 @@ describe('checkDeployEnv, production mode', () => {
     assert.equal(failures.length, 1);
     assert.match(failures[0], /^DEMO_ACCOUNT_PASSWORD /);
     assert.ok(!failures[0].includes(SECRET.DEMO_ACCOUNT_PASSWORD));
-    assert.deepEqual(reader.reads, []);
+    assert.deepEqual(reader.reads, PRODUCTION_READS);
   });
 
   for (const value of ['true', SECRET.AUTH_EMAIL_DISABLED_WRONG]) {
@@ -198,14 +220,14 @@ describe('checkDeployEnv, production mode', () => {
 
 describe('checkDeployEnv, Web Push variables', () => {
   for (const name of VAPID_NAMES) {
-    it(`production fails naming ${name} when it is not set, without reading any value`, async () => {
+    it(`production fails naming ${name} when it is not set, without reading its value`, async () => {
       const vars = { ...ALLOWED_PRODUCTION };
       delete vars[name];
       const reader = stubReader(vars);
       const failures = await checkDeployEnv('production', reader);
       assert.equal(failures.length, 1);
       assert.match(failures[0], new RegExp(`^${name} is not set`));
-      assert.deepEqual(reader.reads, []);
+      assert.deepEqual(reader.reads, PRODUCTION_READS);
       const result = await run('production', vars);
       assert.equal(result.code, 1);
       assertNoValue(result);
@@ -213,7 +235,11 @@ describe('checkDeployEnv, Web Push variables', () => {
   }
 
   it('production reports all three when none is set', async () => {
-    const vars = { SITE_URL: SECRET.SITE_URL, BETTER_AUTH_SECRET: SECRET.BETTER_AUTH_SECRET };
+    const vars = {
+      SITE_URL: SECRET.SITE_URL,
+      BETTER_AUTH_SECRET: SECRET.BETTER_AUTH_SECRET,
+      ...STRIPE_PRODUCTION,
+    };
     const failures = await checkDeployEnv('production', stubReader(vars));
     assert.deepEqual(
       failures.map((line) => line.split(' ')[0]),
@@ -228,6 +254,80 @@ describe('checkDeployEnv, Web Push variables', () => {
     const reader = stubReader(withPair);
     assert.deepEqual(await checkDeployEnv('preview', reader), []);
     assert.deepEqual(reader.reads, ['AUTH_EMAIL_DISABLED']);
+  });
+});
+
+describe('checkDeployEnv, Stripe variables', () => {
+  for (const name of [...STRIPE_NAMES, 'STRIPE_API_KEY']) {
+    it(`preview fails naming ${name} when it is set, and prints no value`, async () => {
+      const value = name === 'STRIPE_SECRET_KEY' ? SECRET.STRIPE_TEST_KEY : SECRET[name];
+      const vars = { ...ALLOWED_PREVIEW, [name]: value };
+      const reader = stubReader(vars);
+      const failures = await checkDeployEnv('preview', reader);
+      assert.equal(failures.length, 1);
+      assert.match(failures[0], new RegExp(`^${name} is set`));
+      assert.deepEqual(reader.reads, ['AUTH_EMAIL_DISABLED']);
+      const result = await run('preview', vars);
+      assert.equal(result.code, 1);
+      assert.match(result.stderr, new RegExp(`FAIL ${name} is set`));
+      assertNoValue(result);
+    });
+  }
+
+  it('preview passes with no STRIPE_ variable and the other preview variables valid', async () => {
+    const result = await run('preview', ALLOWED_PREVIEW);
+    assert.equal(result.code, 0);
+    assert.match(result.stdout, /PASS/);
+    assertNoValue(result);
+  });
+
+  for (const name of STRIPE_NAMES) {
+    it(`production fails naming ${name} when it is not set, and prints no value`, async () => {
+      const vars = { ...ALLOWED_PRODUCTION };
+      delete vars[name];
+      const failures = await checkDeployEnv('production', stubReader(vars));
+      assert.equal(failures.length, 1);
+      assert.match(failures[0], new RegExp(`^${name} is not set`));
+      const result = await run('production', vars);
+      assert.equal(result.code, 1);
+      assert.match(result.stderr, new RegExp(`FAIL ${name} is not set`));
+      assertNoValue(result);
+    });
+  }
+
+  for (const key of [
+    SECRET.STRIPE_TEST_KEY,
+    '',
+    'rk_live_fixture',
+    'SK_LIVE_fixture',
+    ' sk_live_fixture',
+  ]) {
+    it(`production fails naming STRIPE_SECRET_KEY when it is ${JSON.stringify(key)}, and prints no value`, async () => {
+      const vars = { ...ALLOWED_PRODUCTION, STRIPE_SECRET_KEY: key };
+      const failures = await checkDeployEnv('production', stubReader(vars));
+      assert.equal(failures.length, 1);
+      assert.match(failures[0], /^STRIPE_SECRET_KEY is set but is not a live key/);
+      const result = await run('production', vars);
+      assert.equal(result.code, 1);
+      assertNoValue(result);
+      if (key.length > 0) assert.ok(!result.stderr.includes(key));
+    });
+  }
+
+  it('production passes with all three set and a live key, reading only the key', async () => {
+    const result = await run('production', ALLOWED_PRODUCTION);
+    assert.equal(result.code, 0);
+    assert.match(result.stdout, /PASS/);
+    assert.deepEqual(result.reads, ['STRIPE_SECRET_KEY']);
+    assertNoValue(result);
+  });
+
+  it('production does not read the key when STRIPE_SECRET_KEY is not set', async () => {
+    const vars = { ...ALLOWED_PRODUCTION };
+    delete vars.STRIPE_SECRET_KEY;
+    const reader = stubReader(vars);
+    await checkDeployEnv('production', reader);
+    assert.deepEqual(reader.reads, []);
   });
 });
 
@@ -287,13 +387,13 @@ describe('checkDeployEnv, required auth variables', () => {
     }
   });
 
-  it('reads no value: preview reads only AUTH_EMAIL_DISABLED, production reads none', async () => {
+  it('reads no value: preview reads only AUTH_EMAIL_DISABLED, production only STRIPE_SECRET_KEY', async () => {
     const preview = stubReader(without(ALLOWED_PREVIEW, 'BETTER_AUTH_SECRET', 'SITE_URL'));
     await checkDeployEnv('preview', preview);
     assert.deepEqual(preview.reads, ['AUTH_EMAIL_DISABLED']);
     const production = stubReader(without(ALLOWED_PRODUCTION, 'BETTER_AUTH_SECRET', 'SITE_URL'));
     await checkDeployEnv('production', production);
-    assert.deepEqual(production.reads, []);
+    assert.deepEqual(production.reads, PRODUCTION_READS);
   });
 });
 

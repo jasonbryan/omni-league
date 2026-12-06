@@ -4,6 +4,12 @@
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 
+const STRIPE_PRODUCTION_NAMES = [
+  'STRIPE_SECRET_KEY',
+  'STRIPE_WEBHOOK_SECRET',
+  'STRIPE_CONNECT_WEBHOOK_SECRET',
+];
+
 const USAGE =
   'usage: node scripts/check-deploy-env.mjs <preview|production> [--preview-name <name>] ' +
   '(--preview-name is required in preview mode)';
@@ -33,6 +39,11 @@ export async function checkDeployEnv(mode, reader) {
     if (names.has('RESEND_API_KEY')) {
       failures.push('RESEND_API_KEY is set; it must not be set on a preview deployment.');
     }
+    for (const name of [...names].filter((name) => name.startsWith('STRIPE_')).sort()) {
+      failures.push(
+        `${name} is set; no STRIPE_ variable may be set on a preview deployment (previews share the default preview variables, so every PR's code could read it).`,
+      );
+    }
   } else if (mode === 'production') {
     if (names.has('IS_TEST')) {
       failures.push('IS_TEST is set; it must not be set on production.');
@@ -56,6 +67,22 @@ export async function checkDeployEnv(mode, reader) {
           `${name} is not set; it must be set on production, or push notifications cannot be turned on or sent.`,
         );
       }
+    }
+    for (const name of STRIPE_PRODUCTION_NAMES) {
+      if (!names.has(name)) {
+        failures.push(
+          `${name} is not set; it must be set on production, or payments cannot be taken.`,
+        );
+      }
+    }
+    // The key's value is compared in memory and never printed.
+    if (
+      names.has('STRIPE_SECRET_KEY') &&
+      !(await reader.value('STRIPE_SECRET_KEY'))?.startsWith('sk_live_')
+    ) {
+      failures.push(
+        'STRIPE_SECRET_KEY is set but is not a live key (sk_live_); production takes payments only with a live key.',
+      );
     }
   } else {
     throw new Error(USAGE);
