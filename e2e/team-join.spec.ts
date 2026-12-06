@@ -7,7 +7,7 @@ import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
 import { seedBatch, type SeedBatch } from './support/seed-batch';
-import { signUp } from './support/session';
+import { finishSignUp, signUp } from './support/session';
 import { dateFromToday, newTenant, type Tenant } from './support/tenant';
 import { accountByEmail, newUser, seedUser, type TestUser } from './support/users';
 
@@ -191,6 +191,7 @@ test.describe('Join a team: a visitor with no account', () => {
     await page.locator('#password').fill(user.password);
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
+    await finishSignUp(page, user);
     await expect(page).toHaveURL(`${baseURL}/teams/join`, { timeout: 20_000 });
     await tokens;
 

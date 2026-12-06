@@ -8,6 +8,7 @@ import { keysHoldingPersonalData } from './support/stored-personal-data';
 import { seedTenant } from './support/tenant';
 import { newUser, type TestUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
+import { finishSignUp } from './support/session';
 
 const STORE_KEY = 'better-auth_cookie';
 const GET_SESSION = '/api/auth/get-session';
@@ -41,6 +42,7 @@ async function signUp(page: Page, user: TestUser): Promise<void> {
   await page.locator('#password').fill(user.password);
   await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
   await page.getByRole('button', { name: /Create account/ }).click();
+  await finishSignUp(page, user);
 }
 
 const panel = (page: Page) => page.getByRole('region', { name: 'Your details' });
@@ -452,6 +454,7 @@ test.describe('auth session store: edge cases', VIEWPORT_AGNOSTIC, () => {
     await page.locator('#password').fill(bob.password);
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
+    await finishSignUp(page, bob);
     await expect(page).toHaveURL(`${baseURL}${ACCOUNT_PATH}`);
     await expect(panel(page)).toContainText(bob.name);
     expect(intercepted).toBeGreaterThanOrEqual(3);

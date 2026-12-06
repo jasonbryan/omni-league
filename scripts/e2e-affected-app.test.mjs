@@ -27,6 +27,7 @@ const CLIENT_ROUTE_FILES = [
   'src/app/app.routes.app.ts',
   'src/app/app.routes.invites.ts',
   'src/app/app.routes.organizations.ts',
+  'src/app/app.routes.verify-email.ts',
 ];
 const ROUTE_TABLE_FILES = [...CLIENT_ROUTE_FILES, 'src/app/app.routes.server.ts'];
 const withAlways = (...filters) => [...new Set([...ALWAYS, ...filters])].sort();
@@ -710,6 +711,7 @@ describe('the route tables', () => {
     redirectSignedIn: ['sign-in', 'sign-up', 'auth-session'],
     captureInviteToken: ['accept-invite'],
     captureTeamInviteToken: ['team-join'],
+    captureVerificationToken: ['verify-email'],
     redirectLeagues: ['find-a-program'],
   };
 
@@ -1136,8 +1138,13 @@ describe('Markdown under src/', () => {
 describe('the auth email status service and the support contact', () => {
   const FILES = ['src/app/core/auth/sending-status.ts', 'src/app/core/auth/support-email.ts'];
 
-  it('select no spec while no file imports them, and keep now-at-deadlines out of the full suite', () => {
-    for (const file of FILES) assert.deepEqual(specsFor([file]), withAlways(), file);
+  it('select the verification and sign-up specs of the pages that import them, and keep now-at-deadlines out of the full suite', () => {
+    for (const file of FILES) {
+      const specs = specsFor([file]);
+      assert.ok(!specs.includes(FULL), file);
+      assert.ok(specs.includes(specFile('verify-email')), file);
+      assert.ok(specs.includes(specFile('sign-up')), file);
+    }
     assert.ok(!specsFor(['src/app/core/now-at-deadlines.ts']).includes(FULL));
   });
 

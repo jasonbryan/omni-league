@@ -230,6 +230,46 @@ test.describe('console fixture rules', VIEWPORT_AGNOSTIC, () => {
     });
   });
 
+  test.describe('the sign-in 403 on the verification page', () => {
+    const SIGN_IN = '/api/auth/sign-in/email';
+
+    async function failSignIn(page: Page, status: number): Promise<void> {
+      await page.route(`**${SIGN_IN}`, (route) => route.fulfill({ status, body: '' }));
+      await Promise.all([
+        page.waitForEvent('console', (m) => m.type() === 'error'),
+        page.evaluate((p) => fetch(p, { method: 'POST' }).then(() => undefined), SIGN_IN),
+      ]);
+    }
+
+    test('passes with no option set', async ({ browser }) => {
+      const { page, guard, close } = await guardedPage(browser);
+      await page.goto('/verify-email');
+      await failSignIn(page, 403);
+      expect(guard.problems()).toEqual([]);
+      await close();
+    });
+
+    test('still fails on another page', async ({ browser }) => {
+      const { page, guard, close } = await guardedPage(browser);
+      await page.goto('/sign-in');
+      await failSignIn(page, 403);
+      expect(guard.problems()).toEqual([
+        expect.stringMatching(/^console\.error: Failed to load resource: .*status of 403 /),
+      ]);
+      await close();
+    });
+
+    test('still fails on another status', async ({ browser }) => {
+      const { page, guard, close } = await guardedPage(browser);
+      await page.goto('/verify-email');
+      await failSignIn(page, 401);
+      expect(guard.problems()).toEqual([
+        expect.stringMatching(/^console\.error: Failed to load resource: .*status of 401 /),
+      ]);
+      await close();
+    });
+  });
+
   test.describe('expectedFailedRequests: 409 on /probe-conflict', () => {
     const options = { expectedFailedRequests: [{ status: 409, path: '/probe-conflict' }] };
 

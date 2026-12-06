@@ -36,6 +36,21 @@ const HYDRATED_LOG = /Angular hydrated \d+ component\(s\)/;
 const CANCELLED_AUTH_FETCH =
   /^Fetch API cannot load https?:\/\/[^/\s]+\/api\/auth\/(?:convex\/token|get-session) due to access control checks\.$/;
 
+/**
+ * The verification page signs in first and verifies only on Better Auth's 403 `EMAIL_NOT_VERIFIED`,
+ * so every sign-up through the link logs that 403. Anywhere else it is still a failure.
+ */
+const VERIFY_EMAIL_PAGE = '/verify-email';
+const UNVERIFIED_SIGN_IN = { status: '403', path: '/api/auth/sign-in/email' } as const;
+
+function pathOf(url: string): string | null {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return null;
+  }
+}
+
 function withoutFragment(url: string): string {
   const hash = url.indexOf('#');
   return hash === -1 ? url : url.slice(0, hash);
@@ -193,6 +208,7 @@ export class ConsoleGuard {
     if (type !== 'error') return;
     if (this.isExpectedDocument404(page, message, text)) return;
     if (this.matchConvexAllowance(text)) return;
+    if (isUnverifiedSignInOnVerifyPage(page, text, url)) return;
     if (this.matchRequestAllowance(text, url)) return;
     this.failures.push(`console.error: ${text}${at}`);
   }
@@ -220,13 +236,8 @@ export class ConsoleGuard {
   private matchRequestAllowance(text: string, url: string): boolean {
     const failure = FAILED_RESOURCE.exec(text);
     const status = failure?.[1] ?? failure?.[2];
-    if (status === undefined || !url) return false;
-    let path: string;
-    try {
-      path = new URL(url).pathname;
-    } catch {
-      return false;
-    }
+    const path = pathOf(url);
+    if (status === undefined || path === null) return false;
     // `search` ignores `lastIndex`, so a RegExp with the `g` flag matches the same way every time.
     const entry = this.expectedFailedRequests.find(
       (e) =>
@@ -247,4 +258,12 @@ export class ConsoleGuard {
     this.usedConvexAllowances.add(name);
     return true;
   }
+}
+
+function isUnverifiedSignInOnVerifyPage(page: Page, text: string, url: string): boolean {
+  return (
+    FAILED_RESOURCE.exec(text)?.[1] === UNVERIFIED_SIGN_IN.status &&
+    pathOf(url) === UNVERIFIED_SIGN_IN.path &&
+    pathOf(page.mainFrame().url()) === VERIFY_EMAIL_PAGE
+  );
 }
