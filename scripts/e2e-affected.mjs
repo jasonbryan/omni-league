@@ -1396,6 +1396,11 @@ export const AREAS = [
       named('convex/lib/', ['stripeConfig'])(file),
     specs: [],
   },
+  {
+    name: 'convex Stripe webhooks',
+    test: named('convex/stripe/', ['events', 'webhook', 'handlers']),
+    specs: ['stripe-webhooks'],
+  },
 ];
 
 /** @param {string} path */
