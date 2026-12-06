@@ -589,6 +589,43 @@ describe('per-IP rules with sending on', () => {
     },
     TIMEOUT,
   );
+
+  test(
+    'a resend 59 minutes after the first is still refused, counted under its own key',
+    async () => {
+      vi.stubEnv('IS_TEST', undefined);
+      const t = setup();
+      const address = freshAddress();
+      for (let i = 0; i < 5; i++) {
+        expect((await resend(t, `player${i}@example.com`, { address })).status).toBe(200);
+      }
+      vi.setSystemTime(new Date(START.getTime() + 59 * MINUTE));
+      const late = await resend(t, 'player5@example.com', { address });
+      expect(late.status).toBe(429);
+      expect(late.json['code']).toBeUndefined();
+      const keys = await t.run(async (ctx) =>
+        (await ctx.db.query('ipRateLimits').collect()).map((row) => row.key),
+      );
+      expect(keys.some((key) => key.includes('/send-verification-email'))).toBe(true);
+      expect(keys.some((key) => key.includes('/sign-up'))).toBe(false);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a sign-up and a resend from one address count apart, so neither spends the other',
+    async () => {
+      vi.stubEnv('IS_TEST', undefined);
+      const t = setup();
+      const address = freshAddress();
+      for (let i = 0; i < 5; i++) {
+        expect((await resend(t, `player${i}@example.com`, { address })).status).toBe(200);
+      }
+      expect((await resend(t, 'player5@example.com', { address })).status).toBe(429);
+      expect((await signUp(t, { email: 'fresh.player@example.com', address })).status).toBe(200);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('sending off', () => {
