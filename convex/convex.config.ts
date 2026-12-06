@@ -26,6 +26,10 @@ const app = defineApp({
     STRIPE_WEBHOOK_SECRET: v.optional(v.string()),
     // Secret: never returned or logged.
     STRIPE_CONNECT_WEBHOOK_SECRET: v.optional(v.string()),
+    // Not secrets. Read only through convex/payments/feeSettings.ts, which checks them.
+    APPLICATION_FEE_PERCENT_BPS: v.optional(v.string()),
+    APPLICATION_FEE_FLOOR_CENTS: v.optional(v.string()),
+    APPLICATION_FEE_SHOWN_TO_PAYER: v.optional(v.string()),
   },
 });
 

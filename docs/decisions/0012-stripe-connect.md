@@ -4,6 +4,7 @@
 - **Gate:** `gate:technology`
 - **Issue:** #57
 - **Date:** 2026-10-09 (Stripe docs, Stripe pricing pages, the npm registry, and GitHub releases checked 2026-10-09; merging the PR is the owner's acceptance). Revised the same day for the owner's greater-of fee decision.
+- **Amended:** 2026-12-06, by #1027: a third fee variable, `APPLICATION_FEE_SHOWN_TO_PAYER`; test values where the variables are unset on `IS_TEST` and preview deployments, and an error everywhere else; and a production deploy check of all three values. See "Amendment: fee settings (2026-12-06)" at the end. Where "Consequences" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -547,3 +548,19 @@ Checked 2026-10-09.
 - Stripe pricing: [Payments](https://stripe.com/pricing), [Connect](https://stripe.com/connect/pricing), [Billing](https://stripe.com/billing/pricing), [Invoicing](https://stripe.com/invoicing/pricing)
 - npm registry: `stripe` 23.0.0 (2026-10-01, MIT, `CHANGELOG.md` "pinned API version `2026-09-30.endive`"), `@stripe/cli` 1.53.0 and 1.53.1, `@convex-dev/stripe` 0.1.6
 - Convex: [Runtimes](https://docs.convex.dev/functions/runtimes), [Limits](https://docs.convex.dev/production/state/limits), [Convex Stripe component](https://www.convex.dev/components/stripe)
+
+## Amendment: fee settings (2026-12-06)
+
+#1027 adds the fee helper `convex/payments/fee.ts` and the settings it is given, `convex/payments/feeSettings.ts`. This ADR's Open 3 to 5 are [requirements](../product/requirements.md#open) Open 2 to 4: the fee percentage, the per-player floor, and whether the fee is shown to the payer.
+
+| Point                                 | Was                                                                                                          | Now                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Fee variables                         | `APPLICATION_FEE_PERCENT_BPS` and `APPLICATION_FEE_FLOOR_CENTS`; Open 5 (shown to the payer) has no variable | Also `APPLICATION_FEE_SHOWN_TO_PAYER`, exactly `true` or `false`. The percentage is an integer from 0 to 9999 and the floor a safe integer of 0 or more, both digits only. Code reads the three only through `feeSettings.ts`, which takes the environment as a parameter                                                                  |
+| Unset on a test or preview deployment | Not stated                                                                                                   | When `IS_TEST` is `true`, or `PREVIEW_ORIGIN_PATTERN` equals the constant in `convex/lib/previewOrigin.ts` (the guard `seed:demo` uses), an unset variable reads its test value: 500 basis points, 200 cents, `false`. Previews and staging set none of them, so demo seasons price at 5% and $2.00                                        |
+| Unset anywhere else                   | Not stated                                                                                                   | `feeSettings` throws `fee_settings_unset` naming the variable, on production and on cloud dev deployments, which set all three as "Environment variables" above says                                                                                                                                                                       |
+| Set but invalid                       | Not stated                                                                                                   | `feeSettings` throws `fee_settings_invalid` naming the variable, on every deployment, including for an empty or whitespace value. An invalid value never reads as the test value. No error names a value                                                                                                                                   |
+| Production deploy check               | The three `STRIPE_*` names and the key's prefix                                                              | Also fails when any of the three fee variables is unset or breaks its rule. The values are not secrets, but they are compared in memory and never printed. `scripts/check-deploy-env.mjs` keeps its own copy of the rules, because Node cannot resolve the extension-less imports of `feeSettings.ts`; both test files run the same values |
+
+**Why.** The owner's answers to Open 2 to 4 then change values, not code. Production does not run the deploy check before the deploy until #281, so until then `fee_settings_unset` and `fee_settings_invalid` stop a season's publish rather than the deploy, and production never prices with the test values.
+
+**Unchanged.** The sandbox scratch test still runs before the first payment slice merges.

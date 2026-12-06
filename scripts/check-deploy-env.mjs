@@ -10,6 +10,28 @@ const STRIPE_PRODUCTION_NAMES = [
   'STRIPE_CONNECT_WEBHOOK_SECRET',
 ];
 
+const DIGITS_ONLY = /^[0-9]+$/;
+
+// A copy of the rules in convex/payments/feeSettings.ts, which Node cannot import: it imports other
+// Convex modules without file extensions.
+const FEE_SETTINGS = [
+  {
+    name: 'APPLICATION_FEE_PERCENT_BPS',
+    rule: 'an integer from 0 to 9999, digits only',
+    isValid: (value) => DIGITS_ONLY.test(value) && Number(value) <= 9999,
+  },
+  {
+    name: 'APPLICATION_FEE_FLOOR_CENTS',
+    rule: 'a safe integer of 0 or more, digits only',
+    isValid: (value) => DIGITS_ONLY.test(value) && Number.isSafeInteger(Number(value)),
+  },
+  {
+    name: 'APPLICATION_FEE_SHOWN_TO_PAYER',
+    rule: 'exactly true or false',
+    isValid: (value) => value === 'true' || value === 'false',
+  },
+];
+
 const USAGE =
   'usage: node scripts/check-deploy-env.mjs <preview|production> [--preview-name <name>] ' +
   '(--preview-name is required in preview mode)';
@@ -83,6 +105,16 @@ export async function checkDeployEnv(mode, reader) {
       failures.push(
         'STRIPE_SECRET_KEY is set but is not a live key (sk_live_); production takes payments only with a live key.',
       );
+    }
+    // Not secrets, but compared in memory and never printed, like the key.
+    for (const { name, rule, isValid } of FEE_SETTINGS) {
+      if (!names.has(name)) {
+        failures.push(
+          `${name} is not set; it must be set on production, or publishing a season fails (it copies the fee settings).`,
+        );
+      } else if (!isValid((await reader.value(name)) ?? '')) {
+        failures.push(`${name} is set but is not ${rule}; publishing a season fails until it is.`);
+      }
     }
   } else {
     throw new Error(USAGE);

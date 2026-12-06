@@ -37,6 +37,14 @@ npx convex env set BETTER_AUTH_SECRET "$(openssl rand -base64 32)"
 
 Changing `BETTER_AUTH_SECRET` later signs everyone out and needs the component's `jwks` rows deleted (ADR 0008, "Secrets runbook").
 
+Anything that prices a season also needs the three application fee settings on that backend, which reads no test values (ADR 0012, "Amendment: fee settings"). These are the values previews use:
+
+```sh
+npx convex env set APPLICATION_FEE_PERCENT_BPS 500
+npx convex env set APPLICATION_FEE_FLOOR_CENTS 200
+npx convex env set APPLICATION_FEE_SHOWN_TO_PAYER false
+```
+
 ### Run the app
 
 ```sh

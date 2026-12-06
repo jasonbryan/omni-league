@@ -130,6 +130,8 @@ import type * as locations from "../locations.js";
 import type * as memberships from "../memberships.js";
 import type * as organizations from "../organizations.js";
 import type * as payments from "../payments.js";
+import type * as payments_fee from "../payments/fee.js";
+import type * as payments_feeSettings from "../payments/feeSettings.js";
 import type * as programEnds from "../programEnds.js";
 import type * as push from "../push.js";
 import type * as pushSend from "../pushSend.js";
@@ -284,6 +286,8 @@ declare const fullApi: ApiFromModules<{
   memberships: typeof memberships;
   organizations: typeof organizations;
   payments: typeof payments;
+  "payments/fee": typeof payments_fee;
+  "payments/feeSettings": typeof payments_feeSettings;
   programEnds: typeof programEnds;
   push: typeof push;
   pushSend: typeof pushSend;
