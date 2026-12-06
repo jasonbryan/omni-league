@@ -1388,10 +1388,11 @@ export const AREAS = [
   },
   { name: 'convex demo seed', test: named('convex/', ['seed']), specs: ['pwa'] },
   {
-    // No page or spec calls payments.configured or the Stripe gateway.
+    // No page or spec calls payments.configured, the fee helpers, or the Stripe gateway.
     name: 'convex payments and Stripe gateway',
     test: (file) =>
       named('convex/', ['payments'])(file) ||
+      named('convex/payments/', ['fee', 'feeSettings'])(file) ||
       named('convex/stripe/', ['gateway', 'gatewayError', 'fakeGateway'])(file) ||
       named('convex/lib/', ['stripeConfig'])(file),
     specs: [],
