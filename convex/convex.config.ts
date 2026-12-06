@@ -20,6 +20,12 @@ const app = defineApp({
     VAPID_PRIVATE_KEY: v.optional(v.string()),
     // A `mailto:` or `https:` contact the push services can reach; Apple rejects anything else.
     VAPID_SUBJECT: v.optional(v.string()),
+    // Secret: never returned or logged. Set only on owner-named dev deployments and production.
+    STRIPE_SECRET_KEY: v.optional(v.string()),
+    // Secret: never returned or logged.
+    STRIPE_WEBHOOK_SECRET: v.optional(v.string()),
+    // Secret: never returned or logged.
+    STRIPE_CONNECT_WEBHOOK_SECRET: v.optional(v.string()),
   },
 });
 

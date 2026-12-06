@@ -10,6 +10,7 @@ import { programStatusValidator, programTypeValidator } from './lib/programs';
 import { roleValidator } from './lib/roles';
 import { rosterEntrySourceValidator, rosterEntryStatusValidator } from './lib/rosterEntry';
 import { seasonStatusValidator } from './lib/seasonStatus';
+import { stripeCallFields } from './lib/testStripeCalls';
 import { scoreValidator, sportCountsValidator, sportValidator } from './lib/sports';
 import {
   bracketTypeValidator,
@@ -683,4 +684,9 @@ export default defineSchema({
     userId: v.id('users'),
     sentAt: v.number(),
   }).index('by_userId_and_sentAt', ['userId', 'sentAt']),
+
+  testStripeCalls: defineTable(stripeCallFields).index('by_operation_and_account', [
+    'operation',
+    'account',
+  ]),
 });

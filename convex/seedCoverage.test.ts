@@ -16,6 +16,7 @@ export const SEED_EXCEPTIONS: Readonly<Record<string, string>> = {
   pushVapidTokens:
     'Cached sending tokens, created by the first send to a push service, not demo content.',
   pushTestSends: 'Rate-limit state from test notifications, not demo content.',
+  testStripeCalls: 'Written only by the fake gateway under `IS_TEST`.',
 };
 
 export function missingSeedTables(
