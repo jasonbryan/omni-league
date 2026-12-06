@@ -2,7 +2,7 @@ import { type AuthFunctions, createClient, type GenericCtx } from '@convex-dev/b
 import type { GenericActionCtx } from 'convex/server';
 import { convex, crossDomain } from '@convex-dev/better-auth/plugins';
 import type { BetterAuthOptions } from 'better-auth';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { betterAuth } from 'better-auth/minimal';
 import { haveIBeenPwned } from 'better-auth/plugins/haveibeenpwned';
 import { components, internal } from './_generated/api';
@@ -14,6 +14,7 @@ import { trustedOrigins } from './lib/authOrigins';
 import { authEmailMode } from './lib/authEmail';
 import { IP_LIMIT_MAX, IP_LIMIT_WINDOW_SECONDS } from './lib/ipRateLimit';
 import { hashPassword, verifyPassword } from './lib/password';
+import { verificationLink } from './lib/returnTo';
 import { throttleKey, tooManyAttemptsMessage } from './lib/signInThrottle';
 import { checkUserName } from './lib/userName';
 import { deleteUserRecord, insertUserRecord, renameUserRecord } from './lib/users';
@@ -98,6 +99,31 @@ type RateLimitStorage = NonNullable<NonNullable<BetterAuthOptions['rateLimit']>[
 
 const IP_LIMIT_RULE = { window: IP_LIMIT_WINDOW_SECONDS, max: IP_LIMIT_MAX };
 
+const HOUR_SECONDS = 60 * 60;
+
+export const SIGN_UP_HOURLY_RULE = { window: HOUR_SECONDS, max: 10 };
+
+export const RESEND_HOURLY_RULE = { window: HOUR_SECONDS, max: 5 };
+
+export const VERIFICATION_LINK_SECONDS = HOUR_SECONDS;
+
+// The first matching key wins, so every other auth path is exempt: a shared address must never make
+// a signed-in user look signed out. `/sign-up/email` comes before `/sign-up/*` for the same reason.
+type RateLimitRules = NonNullable<NonNullable<BetterAuthOptions['rateLimit']>['customRules']>;
+
+function ipLimitRules(sendingOn: boolean): RateLimitRules {
+  if (!sendingOn) {
+    return { '/sign-in/*': IP_LIMIT_RULE, '/sign-up/*': IP_LIMIT_RULE, '/**': false };
+  }
+  return {
+    '/sign-in/*': IP_LIMIT_RULE,
+    '/sign-up/email': SIGN_UP_HOURLY_RULE,
+    '/sign-up/*': IP_LIMIT_RULE,
+    '/send-verification-email': RESEND_HOURLY_RULE,
+    '/**': false,
+  };
+}
+
 function ipLimitStorage(ctx: GenericCtx<DataModel>): RateLimitStorage {
   return {
     consume: async (key, rule) => {
@@ -177,21 +203,55 @@ function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
   });
 }
 
+// Better Auth checks the password before it refuses an unverified account.
+function passwordWasRight(returned: unknown): boolean {
+  if (isAPIError(returned)) return returned.body?.code === 'EMAIL_NOT_VERIFIED';
+  return typeof returned === 'object' && returned !== null && !(returned instanceof Error);
+}
+
 function afterSignIn(fnCtx: GenericCtx<DataModel>) {
   return createAuthMiddleware(async (ctx) => {
     if (ctx.path !== '/sign-in/email') return;
-    const returned: unknown = ctx.context.returned;
-    if (typeof returned !== 'object' || returned === null || returned instanceof Error) return;
+    if (!passwordWasRight(ctx.context.returned)) return;
     const email = emailOf(ctx.body);
     if (email === null) return;
     try {
       const key = await throttleKey(email);
       await mutationRunner(fnCtx).runMutation(internal.signInThrottle.clear, { key });
     } catch {
-      // The session exists, and a stale count only makes the next failures count from where they were.
+      // A stale count only makes the next failures count from where they were.
       console.error('The sign-in throttle could not clear a failure row');
     }
   });
+}
+
+/**
+ * A link alone never verifies or signs in: the app page sends the token only after the account's
+ * password gets `EMAIL_NOT_VERIFIED`, and the session then comes from a second sign-in.
+ */
+function emailVerification(fnCtx: GenericCtx<DataModel>, siteUrl: string) {
+  return {
+    sendOnSignUp: true,
+    sendOnSignIn: false,
+    autoSignInAfterVerification: false,
+    expiresIn: VERIFICATION_LINK_SECONDS,
+    sendVerificationEmail: async (
+      { user, token, url }: { user: { email: string }; token: string; url: string },
+      request?: Request,
+    ) => {
+      // Only the seeds sign up from server code, with no request, and they mark the user verified.
+      if (request === undefined) return;
+      if (siteUrl === '') {
+        console.error('SITE_URL is not set, so no verification link can be built');
+        return;
+      }
+      await mutationRunner(fnCtx).runMutation(internal.authEmail.enqueue, {
+        kind: 'verify-email',
+        to: user.email,
+        url: verificationLink({ siteUrl, token, url }),
+      });
+    },
+  };
 }
 
 // `registerRoutes` also calls this once at module load with an empty context, to read the static
@@ -201,6 +261,8 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
   const secret = env.BETTER_AUTH_SECRET;
   const configured = secret !== undefined && secret !== '';
   const isTest = env.IS_TEST === 'true';
+  // An invalid value is refused per request by the request guard, so it never reaches a route.
+  const sendingOn = authEmailMode(env.AUTH_EMAIL_DISABLED) === 'enabled';
   return betterAuth({
     baseURL: env.CONVEX_SITE_URL,
     secret: configured ? secret : placeholderSecret(),
@@ -215,18 +277,17 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
       enabled: true,
       minPasswordLength: 15,
       maxPasswordLength: 128,
-      requireEmailVerification: false,
+      requireEmailVerification: sendingOn,
       password: { hash: hashPassword, verify: verifyPassword },
     },
+    ...(sendingOn ? { emailVerification: emailVerification(ctx, siteUrl) } : {}),
     account: { accountLinking: { enabled: true, trustedProviders: [] } },
     user: { deleteUser: { enabled: true } },
     rateLimit: {
       // Off under IS_TEST, because local e2e has no client address.
       enabled: !isTest,
       customStorage: ipLimitStorage(ctx),
-      // The first matching key wins, so every other auth path is exempt: a shared address must
-      // never make a signed-in user look signed out.
-      customRules: { '/sign-in/*': IP_LIMIT_RULE, '/sign-up/*': IP_LIMIT_RULE, '/**': false },
+      customRules: ipLimitRules(sendingOn),
     },
     advanced: {
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
@@ -240,7 +301,12 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
         // A before hook cannot change the body (the plugins' before hooks return the original
         // context), so the name is trimmed here, before the `user.onCreate` trigger copies it.
         create: {
-          before: (user) => Promise.resolve({ data: { ...user, name: user.name.trim() } }),
+          // Better Auth answers a duplicate sign-up with a made-up user whose optional fields are
+          // `null`; storing them as `null` gives a new sign-up's answer the same keys.
+          before: (user) =>
+            Promise.resolve({
+              data: { ...user, name: user.name.trim(), image: user.image ?? null, userId: null },
+            }),
         },
         // `/update-user` passes `name: undefined` when the body has no name key, so `undefined` is
         // absent here and `'name' in data` would refuse every image-only update.

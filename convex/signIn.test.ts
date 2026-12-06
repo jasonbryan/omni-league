@@ -119,6 +119,8 @@ beforeEach(() => {
   vi.stubEnv('CONVEX_SITE_URL', 'http://127.0.0.1:3211');
   vi.stubEnv('SITE_URL', SITE_URL);
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
+  // Sending off: a sign-up signs in at once. emailVerification.test.ts covers sending on.
+  vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
   // IS_TEST turns the breached-password check off, so sign-up makes no outside call. The per-address
   // throttle stays on under IS_TEST.
   vi.stubEnv('IS_TEST', 'true');

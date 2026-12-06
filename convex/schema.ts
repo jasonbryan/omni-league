@@ -723,5 +723,5 @@ export default defineSchema({
     to: v.string(),
     url: v.string(),
     createdAt: v.number(),
-  }),
+  }).index('by_to_and_kind', ['to', 'kind']),
 });

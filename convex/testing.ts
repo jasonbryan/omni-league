@@ -3,6 +3,7 @@ import { type GenericId, type Infer, v } from 'convex/values';
 import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import {
+  type ActionCtx,
   internalAction,
   internalMutation,
   internalQuery,
@@ -115,9 +116,10 @@ export const ping = internalQuery({
   },
 });
 
-// Playwright reads the link of a verification or reset email here, since local e2e sends none.
+// Playwright reads the link of a verification or reset email here, since local e2e sends none. It
+// reads by address, so rows other workers write never push a test's own row out of the answer.
 export const readOutbox = internalQuery({
-  args: {},
+  args: { to: v.string(), kind: v.optional(authEmailKindValidator) },
   returns: v.array(
     v.object({
       kind: authEmailKindValidator,
@@ -126,9 +128,15 @@ export const readOutbox = internalQuery({
       createdAt: v.number(),
     }),
   ),
-  handler: async (ctx) => {
+  handler: async (ctx, { to, kind }) => {
     assertTestDeployment();
-    const rows = await ctx.db.query('testEmailOutbox').order('desc').take(OUTBOX_READ_LIMIT);
+    const rows = await ctx.db
+      .query('testEmailOutbox')
+      .withIndex('by_to_and_kind', (q) =>
+        kind === undefined ? q.eq('to', to) : q.eq('to', to).eq('kind', kind),
+      )
+      .order('desc')
+      .take(OUTBOX_READ_LIMIT);
     return rows.map(({ kind, to, url, createdAt }) => ({ kind, to, url, createdAt }));
   },
 });
@@ -258,6 +266,27 @@ function withDivision(league: LeagueSeedInput): LeagueSeed {
 
 const seedUserValidator = v.object({ name: v.string(), email: v.string(), password: v.string() });
 
+type SeedUser = Infer<typeof seedUserValidator>;
+
+/** Verified through the component, so a seeded user signs in whether sending is on or off. */
+async function signUpVerified(
+  ctx: ActionCtx,
+  auth: ReturnType<typeof createAuth>,
+  { name, email, password }: SeedUser,
+): Promise<void> {
+  // The 18+ field is this app's (convex/auth.ts), so Better Auth's body type does not list it.
+  const body = { name, email, password, [ADULT_CONFIRMATION_FIELD]: true };
+  await auth.api.signUpEmail({ body });
+  // Better Auth stores emails in lower case.
+  await ctx.runMutation(components.betterAuth.adapter.updateOne, {
+    input: {
+      model: 'user',
+      where: [{ field: 'email', value: email.toLowerCase() }],
+      update: { emailVerified: true },
+    },
+  });
+}
+
 // An action: sign-up runs through the Better Auth component's adapter.
 export const seedLeague = internalAction({
   args: { ...tenantValidator.fields, users: v.optional(v.array(seedUserValidator)) },
@@ -266,11 +295,7 @@ export const seedLeague = internalAction({
     assertTestDeployment();
     const { slug }: { slug: string } = await ctx.runMutation(internal.testing.seedTenant, tenant);
     const auth = createAuth(ctx);
-    for (const { name, email, password } of users) {
-      // The 18+ field is this app's (convex/auth.ts), so Better Auth's body type does not list it.
-      const body = { name, email, password, [ADULT_CONFIRMATION_FIELD]: true };
-      await auth.api.signUpEmail({ body });
-    }
+    for (const user of users) await signUpVerified(ctx, auth, user);
     return { slug };
   },
 });
@@ -1555,11 +1580,7 @@ export const seedBatch = internalAction({
     assertTestDeployment();
     batchOrganizationSlug(rows);
     const auth = createAuth(ctx);
-    for (const { name, email, password } of users) {
-      // The 18+ field is this app's (convex/auth.ts), so Better Auth's body type does not list it.
-      const body = { name, email, password, [ADULT_CONFIRMATION_FIELD]: true };
-      await auth.api.signUpEmail({ body });
-    }
+    for (const user of users) await signUpVerified(ctx, auth, user);
     return await ctx.runMutation(internal.testing.seedBatchRows, rows);
   },
 });
@@ -1909,7 +1930,12 @@ export const accountByEmail = internalQuery({
   args: { email: v.string() },
   returns: v.union(
     v.null(),
-    v.object({ name: v.string(), adultConfirmedAt: v.number(), sessions: v.number() }),
+    v.object({
+      name: v.string(),
+      adultConfirmedAt: v.number(),
+      sessions: v.number(),
+      emailVerified: v.boolean(),
+    }),
   ),
   handler: async (ctx, { email }) => {
     assertTestDeployment();
@@ -1917,7 +1943,7 @@ export const accountByEmail = internalQuery({
     const authUser = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
       model: 'user',
       where: [{ field: 'email', value: email.toLowerCase() }],
-    })) as { _id: string } | null;
+    })) as { _id: string; emailVerified: boolean } | null;
     if (!authUser) return null;
     const user = await ctx.db
       .query('users')
@@ -1929,6 +1955,11 @@ export const accountByEmail = internalQuery({
       where: [{ field: 'userId', value: authUser._id }],
       paginationOpts: { numItems: 100, cursor: null },
     })) as { page: unknown[] };
-    return { name: user.name, adultConfirmedAt: user.adultConfirmedAt, sessions: page.length };
+    return {
+      name: user.name,
+      adultConfirmedAt: user.adultConfirmedAt,
+      sessions: page.length,
+      emailVerified: authUser.emailVerified,
+    };
   },
 });

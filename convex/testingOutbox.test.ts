@@ -58,24 +58,24 @@ async function seedAuthEmailRows(t: T) {
 }
 
 describe('testing:readOutbox', () => {
-  test('returns the outbox rows, newest first, under IS_TEST', async () => {
+  test('returns only the rows for the address it is given, under IS_TEST', async () => {
     vi.stubEnv('IS_TEST', 'true');
     const t = setup();
     await seedAuthEmailRows(t);
-    expect(await t.query(internal.testing.readOutbox, {})).toEqual([
+    expect(await t.query(internal.testing.readOutbox, { to: 'second@example.com' })).toEqual([
       {
         kind: 'reset-password',
         to: 'second@example.com',
         url: 'https://example.convex.site/second',
         createdAt: NOW + 1,
       },
-      {
-        kind: 'verify-email',
-        to: 'first@example.com',
-        url: 'https://example.convex.site/first',
-        createdAt: NOW,
-      },
     ]);
+    expect(
+      await t.query(internal.testing.readOutbox, {
+        to: 'first@example.com',
+        kind: 'reset-password',
+      }),
+    ).toEqual([]);
   });
 
   test('returns what enqueue wrote under IS_TEST', async () => {
@@ -86,7 +86,7 @@ describe('testing:readOutbox', () => {
       to: 'player@example.com',
       url: 'https://example.convex.site/api/auth/verify-email?token=t&callbackURL=%2F',
     });
-    expect(await t.query(internal.testing.readOutbox, {})).toEqual([
+    expect(await t.query(internal.testing.readOutbox, { to: 'player@example.com' })).toEqual([
       {
         kind: 'verify-email',
         to: 'player@example.com',
@@ -104,7 +104,9 @@ describe('testing:readOutbox', () => {
     vi.stubEnv('IS_TEST', value);
     const t = setup();
     await seedAuthEmailRows(t);
-    await expect(t.query(internal.testing.readOutbox, {})).rejects.toThrow(/IS_TEST/);
+    await expect(t.query(internal.testing.readOutbox, { to: 'first@example.com' })).rejects.toThrow(
+      /IS_TEST/,
+    );
   });
 });
 
