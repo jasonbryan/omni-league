@@ -50,6 +50,24 @@ export function seedDemoCalls(previewOriginPattern, demoAccountPassword = '') {
   ];
 }
 
+// globalSetup puts the secrets in the environment so the spec workers can sign events with them.
+export const STRIPE_WEBHOOK_SECRET_VARIABLES = Object.freeze([
+  ['E2E_STRIPE_WEBHOOK_SECRET', 'STRIPE_WEBHOOK_SECRET'],
+  ['E2E_STRIPE_CONNECT_WEBHOOK_SECRET', 'STRIPE_CONNECT_WEBHOOK_SECRET'],
+]);
+// Hex never starts with `-`, which `convex env set` would read as an option.
+const HEX_SECRET = /^[0-9a-f]{64}$/;
+
+export function stripeWebhookSecrets(env, random) {
+  return STRIPE_WEBHOOK_SECRET_VARIABLES.map(([variable, name]) => {
+    const given = env[variable] ?? '';
+    if (given !== '' && !HEX_SECRET.test(given)) {
+      throw new Error(`e2e-convex: ${variable} must be 64 lowercase hex characters`);
+    }
+    return { name, value: given === '' ? random(32).toString('hex') : given };
+  });
+}
+
 // Node strips the types of convex/lib/previewOrigin.ts, a file of one constant. The repo's
 // package.json has no `type`, so Node warns `MODULE_TYPELESS_PACKAGE_JSON` when it reparses the file
 // as a module; only that warning is held back, for this one import.
@@ -549,6 +567,7 @@ export async function main(
         });
       }
       case 'setup': {
+        const stripeSecrets = stripeWebhookSecrets(env, random);
         // The webServer is up once the first push has finished, but the backend can still refuse
         // admin requests for a moment, so each call retries until it accepts one.
         const watch = watchSuspension(hostClocks);
@@ -575,6 +594,9 @@ export async function main(
           // run's secret encrypted.
           const secret = random(32).toString('hex');
           await setEnv('BETTER_AUTH_SECRET', secret, { redact: secret });
+          for (const { name, value } of stripeSecrets) {
+            await setEnv(name, value, { redact: value });
+          }
           // A reset that timed out may still be deleting rows, and it would delete what tests seed
           // after a retry returns, so only a refusal is retried.
           const reset = await retry(() => runConvex(['run', 'testing:reset'], outsideTest), {
@@ -582,8 +604,8 @@ export async function main(
             retryTimeouts: false,
           });
           log(
-            `e2e-convex: IS_TEST=true, SITE_URL=${E2E_SITE_URL}, and a new BETTER_AUTH_SECRET on ` +
-              `${LOCAL_CONVEX_URL}; testing:reset deleted ${JSON.stringify(JSON.parse(reset))}`,
+            `e2e-convex: IS_TEST=true, SITE_URL=${E2E_SITE_URL}, a new BETTER_AUTH_SECRET, and ` +
+              `the two Stripe webhook secrets on ${LOCAL_CONVEX_URL}; testing:reset deleted ${JSON.stringify(JSON.parse(reset))}`,
           );
           return 0;
         } finally {

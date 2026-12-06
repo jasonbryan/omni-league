@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes as secureRandomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -962,13 +963,20 @@ describe('main setup (globalSetup)', () => {
   }
 
   const withoutTargetFile = (args) => args.slice(0, -2);
-  async function setup({ fail, failures = {}, stderr, clock = fakeClock(), randomBytes } = {}) {
+  async function setup({
+    fail,
+    failures = {},
+    stderr,
+    clock = fakeClock(),
+    randomBytes,
+    env = {},
+  } = {}) {
     const dir = projectDir({ config: LOCAL_CONFIG });
     const calls = [];
     const lines = [];
     const remaining = new Map(Object.entries(fail ? { ...failures, [fail]: Infinity } : failures));
     const code = await main(['setup'], {
-      env: {},
+      env,
       projectDir: dir,
       instanceName: async () => 'anonymous-agent',
       ...(randomBytes && { randomBytes }),
@@ -1000,7 +1008,7 @@ describe('main setup (globalSetup)', () => {
     return { code, calls, output: lines.join('\n'), clock };
   }
 
-  it('sets IS_TEST, SITE_URL, and a new random BETTER_AUTH_SECRET, then resets', async () => {
+  it('sets IS_TEST, SITE_URL, a new random BETTER_AUTH_SECRET, and the Stripe webhook secrets, then resets', async () => {
     const first = await setup();
     assert.equal(first.code, 0);
     assert.deepEqual(
@@ -1009,6 +1017,8 @@ describe('main setup (globalSetup)', () => {
         ['env', 'set', 'IS_TEST'],
         ['env', 'set', 'SITE_URL'],
         ['env', 'set', 'BETTER_AUTH_SECRET'],
+        ['env', 'set', 'STRIPE_WEBHOOK_SECRET'],
+        ['env', 'set', 'STRIPE_CONNECT_WEBHOOK_SECRET'],
         ['run', 'testing:reset'],
       ],
     );
@@ -1032,7 +1042,14 @@ describe('main setup (globalSetup)', () => {
     assert.equal(code, 0, output);
     assert.deepEqual(
       calls.map((args) => args.slice(0, 3).join(' ')),
-      ['env set IS_TEST', 'env set SITE_URL', 'env set BETTER_AUTH_SECRET', 'run testing:reset'],
+      [
+        'env set IS_TEST',
+        'env set SITE_URL',
+        'env set BETTER_AUTH_SECRET',
+        'env set STRIPE_WEBHOOK_SECRET',
+        'env set STRIPE_CONNECT_WEBHOOK_SECRET',
+        'run testing:reset',
+      ],
     );
     const secret = calls[2][3];
     assert.ok(!secret.startsWith('-'), 'the secret can be read as an option');
@@ -1057,6 +1074,83 @@ describe('main setup (globalSetup)', () => {
     assert.ok(calls.every((args) => args[0] !== 'run'));
   });
 
+  const STRIPE_SECRETS = [
+    ['E2E_STRIPE_WEBHOOK_SECRET', 'STRIPE_WEBHOOK_SECRET'],
+    ['E2E_STRIPE_CONNECT_WEBHOOK_SECRET', 'STRIPE_CONNECT_WEBHOOK_SECRET'],
+  ];
+  const hexSecret = () => secureRandomBytes(32).toString('hex');
+  const valueSet = (calls, name) => calls.find((args) => args[2] === name)?.[3];
+
+  it('sets the Stripe webhook secrets from the E2E_ variables, never printing them', async () => {
+    const env = {
+      E2E_STRIPE_WEBHOOK_SECRET: hexSecret(),
+      E2E_STRIPE_CONNECT_WEBHOOK_SECRET: hexSecret(),
+    };
+    const { code, calls, output } = await setup({ env });
+    assert.equal(code, 0, output);
+    for (const [variable, name] of STRIPE_SECRETS) {
+      assert.ok(valueSet(calls, name) === env[variable], `${name} is not ${variable}`);
+      assert.ok(!output.includes(env[variable]), `${variable} is printed`);
+    }
+  });
+
+  it('sets a fresh 64-hex Stripe webhook secret for an absent variable, never printing it', async () => {
+    for (const env of [
+      {},
+      { E2E_STRIPE_WEBHOOK_SECRET: '', E2E_STRIPE_CONNECT_WEBHOOK_SECRET: '' },
+    ]) {
+      const { code, calls, output } = await setup({ env });
+      assert.equal(code, 0, output);
+      const values = STRIPE_SECRETS.map(([, name]) => valueSet(calls, name));
+      for (const value of values) {
+        assert.ok(/^[0-9a-f]{64}$/.test(value), 'the secret is not 64 hex characters');
+        assert.ok(!output.includes(value), 'the secret is printed');
+      }
+      assert.ok(values[0] !== values[1], 'both routes get the same secret');
+    }
+  });
+
+  it('exits 1 naming only the variable when a Stripe webhook secret is not 64 lowercase hex', async () => {
+    const valid = hexSecret();
+    const invalid = [
+      'not-a-secret',
+      valid.slice(1),
+      `${valid}0`,
+      valid.toUpperCase(),
+      `-${valid.slice(1)}`,
+      `whsec_${valid.slice(6)}`,
+    ];
+    for (const [variable] of STRIPE_SECRETS) {
+      for (const value of invalid) {
+        const env = {
+          E2E_STRIPE_WEBHOOK_SECRET: hexSecret(),
+          E2E_STRIPE_CONNECT_WEBHOOK_SECRET: hexSecret(),
+          [variable]: value,
+        };
+        const { code, calls, output } = await setup({ env });
+        assert.equal(code, 1);
+        assert.match(output, new RegExp(`\\b${variable}\\b`));
+        assert.ok(!output.includes(value), `the value of ${variable} is printed`);
+        assert.deepEqual(calls, [], 'a CLI call ran before the check');
+      }
+    }
+  });
+
+  for (const [variable, name] of STRIPE_SECRETS) {
+    it(`fails without printing the secret when setting ${name} fails`, async () => {
+      const env = {
+        E2E_STRIPE_WEBHOOK_SECRET: hexSecret(),
+        E2E_STRIPE_CONNECT_WEBHOOK_SECRET: hexSecret(),
+      };
+      const { code, calls, output } = await setup({ env, fail: name });
+      assert.equal(code, 1);
+      assert.match(output, new RegExp(`convex env set ${name} failed`));
+      assert.match(output, new RegExp(`cannot set ${name}=<secret>$`, 'm'));
+      assert.ok(!output.includes(env[variable]), `${variable} is printed`);
+      assert.ok(calls.every((args) => args[0] !== 'run'));
+    });
+  }
+
   it('retries `env set` while the backend is not ready: fails twice, then succeeds', async () => {
     const { code, calls, output, clock } = await setup({
       failures: { IS_TEST: 2, BETTER_AUTH_SECRET: 2 },
@@ -1068,6 +1162,8 @@ describe('main setup (globalSetup)', () => {
         ...Array(3).fill('env set IS_TEST'),
         'env set SITE_URL',
         ...Array(3).fill('env set BETTER_AUTH_SECRET'),
+        'env set STRIPE_WEBHOOK_SECRET',
+        'env set STRIPE_CONNECT_WEBHOOK_SECRET',
         'run testing:reset',
       ],
     );

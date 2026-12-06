@@ -282,7 +282,7 @@ The spec runs in `chromium-mobile` only and is skipped without `E2E_BASE_URL`, s
 
 ```sh
 node scripts/e2e-convex.mjs serve &           # the anonymous local backend; record its PID
-node scripts/e2e-convex.mjs setup             # sets IS_TEST, SITE_URL, a new BETTER_AUTH_SECRET; runs testing:reset
+node scripts/e2e-convex.mjs setup             # sets IS_TEST, SITE_URL, a new BETTER_AUTH_SECRET, STRIPE_WEBHOOK_SECRET and STRIPE_CONNECT_WEBHOOK_SECRET (from E2E_STRIPE_WEBHOOK_SECRET and E2E_STRIPE_CONNECT_WEBHOOK_SECRET, or new); runs testing:reset
 node scripts/e2e-convex.mjs seed-demo         # sets PREVIEW_ORIGIN_PATTERN, runs seed:demo
 CONVEX_URL=http://127.0.0.1:3210 npm run build
 npm run serve:ssr &                           # record its PID
