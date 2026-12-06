@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { internal } from '../_generated/api';
 import schema from '../schema';
 import { modules } from '../test.setup';
-import { stripeGateway, type StripeGatewayCtx } from './gateway';
+import { StripeGatewayError, stripeGateway, type StripeGatewayCtx } from './gateway';
 
 const NOW = Date.parse('2030-05-20T12:00:00Z');
 const FIVE_MINUTES = 5 * 60 * 1000;
@@ -187,6 +187,19 @@ describe('fake gateway, with IS_TEST "true"', () => {
     expect((await calls()).at(-1)).toEqual({ operation: 'accounts.retrieve', account: id });
   });
 
+  test('testing:reset clears the recorded calls', async () => {
+    const { t, gateway, calls } = setup();
+    await gateway.accounts.create(
+      { displayName: 'A' },
+      { idempotencyKey: `account-create:${ORG_A}` },
+    );
+    expect(await calls()).toHaveLength(1);
+
+    await t.action(internal.testing.reset, {});
+
+    expect(await calls()).toEqual([]);
+  });
+
   test('answers even when STRIPE_SECRET_KEY is set, and never calls fetch', async () => {
     vi.stubEnv('STRIPE_SECRET_KEY', TEST_KEY);
     const fetchSpy = stubFetch(() => stripeResponse({}));
@@ -273,6 +286,102 @@ describe('real gateway, without IS_TEST', () => {
       'account-link:attempt-1',
     ]);
     expect(sent.map((headers) => headers.has('Stripe-Account'))).toEqual([false, false]);
+  });
+
+  test('accounts.create asks for a full-Dashboard account where Stripe collects fees and carries losses, as a merchant and a customer', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', TEST_KEY);
+    const fetchSpy = stubFetch(() => stripeResponse({ id: 'acct_1', object: 'v2.core.account' }));
+
+    await stripeGateway(NO_DATABASE).accounts.create(
+      { displayName: 'Gulf Coast Sport & Social', contactEmail: 'owner@example.test' },
+      { idempotencyKey: `account-create:${ORG_A}` },
+    );
+
+    const body = fetchSpy.mock.calls[0]?.[1]?.body;
+    expect(typeof body).toBe('string');
+    expect(JSON.parse(body as string)).toEqual({
+      display_name: 'Gulf Coast Sport & Social',
+      contact_email: 'owner@example.test',
+      dashboard: 'full',
+      identity: { country: 'us' },
+      defaults: {
+        currency: 'usd',
+        responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' },
+      },
+      configuration: {
+        customer: {},
+        merchant: { capabilities: { card_payments: { requested: true } } },
+      },
+    });
+  });
+
+  test('accounts.retrieve reports active card payments and only the requirements the organization must act on now', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', TEST_KEY);
+    const entry = (description: string, from: string, deadline: string) => ({
+      description,
+      awaiting_action_from: from,
+      minimum_deadline: { status: deadline },
+      errors: [],
+      impact: {},
+      requested_reasons: [],
+    });
+    const fetchSpy = stubFetch(() =>
+      stripeResponse({
+        id: 'acct_1',
+        object: 'v2.core.account',
+        configuration: { merchant: { capabilities: { card_payments: { status: 'active' } } } },
+        requirements: {
+          entries: [
+            entry('Bank account', 'user', 'currently_due'),
+            entry('Identity document', 'user', 'past_due'),
+            entry('Tax ID', 'user', 'eventually_due'),
+            entry('Stripe review', 'stripe', 'currently_due'),
+          ],
+        },
+      }),
+    );
+
+    expect(await stripeGateway(NO_DATABASE).accounts.retrieve('acct_1')).toEqual({
+      id: 'acct_1',
+      cardPaymentsActive: true,
+      requirementsDue: ['Bank account', 'Identity document'],
+    });
+    const [[input]] = fetchSpy.mock.calls as [[RequestInfo | URL]];
+    const url = requestUrl(input);
+    expect(url.pathname).toBe('/v2/core/accounts/acct_1');
+    expect(decodeURIComponent(url.search)).toContain('configuration.merchant');
+    expect(decodeURIComponent(url.search)).toContain('requirements');
+  });
+
+  test('accounts.retrieve reports card payments inactive when the capability is not active or absent', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', TEST_KEY);
+    for (const configuration of [
+      { merchant: { capabilities: { card_payments: { status: 'pending' } } } },
+      undefined,
+    ]) {
+      stubFetch(() => stripeResponse({ id: 'acct_1', object: 'v2.core.account', configuration }));
+      expect(await stripeGateway(NO_DATABASE).accounts.retrieve('acct_1')).toEqual({
+        id: 'acct_1',
+        cardPaymentsActive: false,
+        requirementsDue: [],
+      });
+    }
+  });
+
+  test('accounts.retrieve passes on a Stripe error other than 404 as it is', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', TEST_KEY);
+    stubFetch(() =>
+      stripeResponse(
+        { error: { type: 'invalid_request_error', message: 'Permission denied' } },
+        403,
+      ),
+    );
+
+    const failure: unknown = await stripeGateway(NO_DATABASE)
+      .accounts.retrieve('acct_other')
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(StripeGatewayError);
   });
 
   test('accounts.retrieve throws resource_missing when Stripe answers 404', async () => {
