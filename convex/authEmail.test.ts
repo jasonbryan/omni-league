@@ -542,6 +542,29 @@ describe('authEmail.sendingStatus', () => {
     expect(await t.query(api.authEmail.sendingStatus, {})).toEqual(ENABLED);
   });
 
+  test('pauses at the EMAIL_DAILY_LIMIT that enqueue enforces', async () => {
+    vi.stubEnv('EMAIL_DAILY_LIMIT', '3');
+    const t = setup();
+    await setTodayCount(t, 3);
+    expect(await t.query(api.authEmail.sendingStatus, {})).toEqual({
+      enabled: true,
+      paused: true,
+      resumesAt: Date.UTC(2026, 11, 7),
+    });
+  });
+
+  test.each(['abc', '0', '-5', '9.5'])(
+    'with EMAIL_DAILY_LIMIT=%j, pauses at 95 as enqueue does',
+    async (value) => {
+      vi.stubEnv('EMAIL_DAILY_LIMIT', value);
+      const t = setup();
+      await setTodayCount(t, 94);
+      expect(await t.query(api.authEmail.sendingStatus, {})).toEqual(ENABLED);
+      await setTodayCount(t, 95);
+      expect((await t.query(api.authEmail.sendingStatus, {})).paused).toBe(true);
+    },
+  );
+
   test('returns only enabled, paused, and resumesAt', async () => {
     const t = setup();
     await setTodayCount(t, 95);
