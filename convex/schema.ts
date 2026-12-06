@@ -1,5 +1,10 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
+import {
+  authEmailKindValidator,
+  authEmailSendStatusValidator,
+  authEmailSuppressionReasonValidator,
+} from './lib/authEmail';
 import { ageGroupValidator, genderValidator, standardLevelValidator } from './lib/divisions';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import { participantValidator } from './lib/individualRegistration';
@@ -683,4 +688,40 @@ export default defineSchema({
     userId: v.id('users'),
     sentAt: v.number(),
   }).index('by_userId_and_sentAt', ['userId', 'sentAt']),
+
+  // One row per auth email attempt, keyed on the address's SHA-256 so no address or link is stored.
+  // Never returned by a public function.
+  authEmailSends: defineTable({
+    kind: authEmailKindValidator,
+    recipientHash: v.string(),
+    status: authEmailSendStatusValidator,
+    // Only sends handed to the component count, so refused requests cannot spend the budget or
+    // push back an address's next send.
+    countsTowardLimits: v.boolean(),
+    emailId: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index('by_recipientHash_and_countsTowardLimits_and_createdAt', [
+    'recipientHash',
+    'countsTowardLimits',
+    'createdAt',
+  ]),
+
+  authEmailSuppressions: defineTable({
+    recipientHash: v.string(),
+    reason: authEmailSuppressionReasonValidator,
+    createdAt: v.number(),
+  }).index('by_recipientHash', ['recipientHash']),
+
+  authEmailDailyCounts: defineTable({
+    utcDate: v.string(),
+    count: v.number(),
+  }).index('by_utcDate', ['utcDate']),
+
+  // Written only under IS_TEST, so e2e can read a link without a sender key.
+  testEmailOutbox: defineTable({
+    kind: authEmailKindValidator,
+    to: v.string(),
+    url: v.string(),
+    createdAt: v.number(),
+  }),
 });

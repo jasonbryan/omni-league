@@ -9,6 +9,7 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as authEmail from "../authEmail.js";
 import type * as campRegistrations from "../campRegistrations.js";
 import type * as campSessions from "../campSessions.js";
 import type * as campWaitlist from "../campWaitlist.js";
@@ -24,6 +25,8 @@ import type * as leagues from "../leagues.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_adminAttention from "../lib/adminAttention.js";
 import type * as lib_assignedPrograms from "../lib/assignedPrograms.js";
+import type * as lib_authEmail from "../lib/authEmail.js";
+import type * as lib_authEmailTemplates from "../lib/authEmailTemplates.js";
 import type * as lib_authOrigins from "../lib/authOrigins.js";
 import type * as lib_authUsers from "../lib/authUsers.js";
 import type * as lib_bracket from "../lib/bracket.js";
@@ -157,6 +160,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  authEmail: typeof authEmail;
   campRegistrations: typeof campRegistrations;
   campSessions: typeof campSessions;
   campWaitlist: typeof campWaitlist;
@@ -172,6 +176,8 @@ declare const fullApi: ApiFromModules<{
   "lib/access": typeof lib_access;
   "lib/adminAttention": typeof lib_adminAttention;
   "lib/assignedPrograms": typeof lib_assignedPrograms;
+  "lib/authEmail": typeof lib_authEmail;
+  "lib/authEmailTemplates": typeof lib_authEmailTemplates;
   "lib/authOrigins": typeof lib_authOrigins;
   "lib/authUsers": typeof lib_authUsers;
   "lib/bracket": typeof lib_bracket;
@@ -326,4 +332,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   betterAuth: import("@convex-dev/better-auth/_generated/component.js").ComponentApi<"betterAuth">;
+  resend: import("@convex-dev/resend/_generated/component.js").ComponentApi<"resend">;
 };

@@ -9,7 +9,9 @@ import { components, internal } from './_generated/api';
 import type { DataModel } from './_generated/dataModel';
 import { env } from './_generated/server';
 import authConfig from './auth.config';
+import { deleteAuthEmailSends } from './authEmail';
 import { trustedOrigins } from './lib/authOrigins';
+import { authEmailMode } from './lib/authEmail';
 import { IP_LIMIT_MAX, IP_LIMIT_WINDOW_SECONDS } from './lib/ipRateLimit';
 import { hashPassword, verifyPassword } from './lib/password';
 import { throttleKey, tooManyAttemptsMessage } from './lib/signInThrottle';
@@ -45,6 +47,7 @@ export const authComponent = createClient<DataModel>(components.betterAuth, {
       },
       onDelete: async (ctx, authUser) => {
         await deleteUserRecord(ctx, authUser._id);
+        await deleteAuthEmailSends(ctx, authUser.email);
       },
     },
   },
@@ -144,6 +147,12 @@ function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
     if (!configured) {
       // The response does not name the variable; only the log does.
       console.error('BETTER_AUTH_SECRET is not set');
+      return Promise.reject(APIError.from('SERVICE_UNAVAILABLE', AUTH_NOT_CONFIGURED));
+    }
+    // Read here, per request: `registerRoutes` calls `createAuth` at module load, where a throw
+    // would take down every HTTP route.
+    if (authEmailMode(env.AUTH_EMAIL_DISABLED) === 'invalid') {
+      console.error('AUTH_EMAIL_DISABLED must be unset or exactly "true"');
       return Promise.reject(APIError.from('SERVICE_UNAVAILABLE', AUTH_NOT_CONFIGURED));
     }
     if (ctx.path === '/sign-in/email') return beginSignIn(fnCtx, ctx.body);

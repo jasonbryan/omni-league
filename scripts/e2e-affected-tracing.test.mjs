@@ -949,6 +949,8 @@ describe('convex/lib', () => {
   // Every non-test file under convex/lib that runs the full suite, and why. A file that moves in or
   // out of this list changes how much a pull request tests, so the list changes with it.
   const CONVEX_LIB_FULL = {
+    'authEmail.ts': 'imported by convex/auth.ts and convex/schema.ts',
+    'authEmailTemplates.ts': 'reached from convex/auth.ts',
     'authOrigins.ts': 'imported by convex/auth.ts',
     'divisions.ts': 'reached from convex/testing.ts',
     'freeAgent.ts': 'imported by convex/schema.ts',

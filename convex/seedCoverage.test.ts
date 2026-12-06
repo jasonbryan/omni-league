@@ -16,6 +16,10 @@ export const SEED_EXCEPTIONS: Readonly<Record<string, string>> = {
   pushVapidTokens:
     'Cached sending tokens, created by the first send to a push service, not demo content.',
   pushTestSends: 'Rate-limit state from test notifications, not demo content.',
+  authEmailSends: 'Send bookkeeping for verification and reset email, not demo content.',
+  authEmailSuppressions: 'Send bookkeeping for verification and reset email, not demo content.',
+  authEmailDailyCounts: 'Send bookkeeping for verification and reset email, not demo content.',
+  testEmailOutbox: 'Test-only state, written only under IS_TEST, not demo content.',
 };
 
 export function missingSeedTables(

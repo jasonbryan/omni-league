@@ -146,6 +146,7 @@ beforeEach(() => {
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
   vi.stubEnv('IS_TEST', undefined);
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', undefined);
+  vi.stubEnv('AUTH_EMAIL_DISABLED', undefined);
   pwned = vi.fn(() => Promise.resolve(rangeResponse()));
   vi.stubGlobal('fetch', pwned);
   failures.userRecord = false;
@@ -648,6 +649,88 @@ describe('auth not configured', () => {
       expect(secret.length).toBeGreaterThanOrEqual(32);
     }
   });
+});
+
+describe('AUTH_EMAIL_DISABLED with a value other than unset or "true"', () => {
+  const NOT_CONFIGURED = {
+    code: 'AUTH_NOT_CONFIGURED',
+    message: 'Authentication is not available.',
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function request(t: T, path: string, init: RequestInit = {}) {
+    const response = await t.fetch(path, {
+      ...init,
+      headers: { origin: SITE_URL, 'cf-connecting-ip': freshAddress(), ...init.headers },
+    });
+    const text = await response.text();
+    return { status: response.status, json: text ? (JSON.parse(text) as unknown) : null };
+  }
+
+  test.each(['yes', 'TRUE', 'false', 'true ', ''])(
+    '%j: convex/http.ts loads and registers the auth routes',
+    async (value) => {
+      vi.stubEnv('AUTH_EMAIL_DISABLED', value);
+      vi.resetModules();
+      const { default: http } = await import('./http');
+      expect(http.lookup('/api/auth/sign-up/email', 'POST')).not.toBeNull();
+      expect(http.lookup('/api/auth/get-session', 'GET')).not.toBeNull();
+      expect(() => createAuth({} as GenericCtx<DataModel>)).not.toThrow();
+    },
+  );
+
+  test.each(['yes', 'TRUE'])(
+    '%j: every auth request is refused with 503 AUTH_NOT_CONFIGURED and creates nothing',
+    async (value) => {
+      vi.stubEnv('AUTH_EMAIL_DISABLED', value);
+      const t = setup();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const signUpResult = await signUp(t, valid());
+      expect(signUpResult.status).toBe(503);
+      expect(signUpResult.json).toEqual(NOT_CONFIGURED);
+      const signIn = await request(t, '/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'maya.okafor@example.com', password: PASSWORD }),
+      });
+      expect(signIn).toEqual({ status: 503, json: NOT_CONFIGURED });
+      for (const path of ['/api/auth/get-session', '/api/auth/convex/token']) {
+        expect(await request(t, path), path).toEqual({ status: 503, json: NOT_CONFIGURED });
+      }
+      expect(await stored(t)).toEqual({ authUsers: [], accounts: [], sessions: [], users: [] });
+      expect(pwned).not.toHaveBeenCalled();
+    },
+  );
+
+  test('logs one line naming the variable but not its value', async () => {
+    vi.stubEnv('AUTH_EMAIL_DISABLED', 'sentinel-yes-7e3b');
+    const logged: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      logged.push(args.map(String).join(' '));
+    });
+    await signUp(setup(), valid());
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain('AUTH_EMAIL_DISABLED');
+    expect(logged[0]).not.toContain('sentinel-yes-7e3b');
+  });
+
+  test(
+    'is read per request: unsetting it, or setting exactly "true", lets sign-up through',
+    async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'yes');
+      const t = setup();
+      expect((await signUp(t, valid('first@example.com'))).status).toBe(503);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', undefined);
+      expect((await signUp(t, valid('first@example.com'))).status).toBe(200);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+      expect((await signUp(t, valid('second@example.com'))).status).toBe(200);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('name bounds', () => {

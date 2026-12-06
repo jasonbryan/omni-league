@@ -1133,6 +1133,32 @@ describe('Markdown under src/', () => {
   });
 });
 
+describe('the auth email status service and the support contact', () => {
+  const FILES = ['src/app/core/auth/sending-status.ts', 'src/app/core/auth/support-email.ts'];
+
+  it('select no spec while no file imports them, and keep now-at-deadlines out of the full suite', () => {
+    for (const file of FILES) assert.deepEqual(specsFor([file]), withAlways(), file);
+    assert.ok(!specsFor(['src/app/core/now-at-deadlines.ts']).includes(FULL));
+  });
+
+  it('select the specs of a file that imports them', () => {
+    for (const file of FILES) {
+      const name = file.slice('src/app/core/auth/'.length, -'.ts'.length);
+      withRepo(
+        {
+          [file]: 'export const value = 1;\n',
+          'src/app/core/later-choice.ts': `import { value } from './auth/${name}';\n`,
+        },
+        (root) => {
+          const specs = specsFor([file], root);
+          assert.deepEqual(specs, specsFor(['src/app/core/later-choice.ts'], root), file);
+          assert.ok(specs.includes(specFile('league-management')), file);
+        },
+      );
+    }
+  });
+});
+
 describe('the files under src/app that run the full suite', () => {
   const MAIN_SERVER = 'reaches src/main.server.ts, which no file imports';
   const SHEET = 'reaches shell-sheet.ts, which a dynamic import() loads';

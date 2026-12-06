@@ -696,6 +696,8 @@ const inDir =
   (file) =>
     dirs.some((dir) => file.startsWith(dir));
 const named = (dir, names) => (file) => names.some((name) => file === `${dir}${name}.ts`);
+
+const AUTH_EMAIL_SCREEN_INPUTS = ['sending-status', 'support-email'];
 const matching = (pattern) => (file) => pattern.test(file);
 
 /** @type {Rule[]} */
@@ -1019,6 +1021,17 @@ export const AREAS = [
     name: 'list page helper',
     test: named('src/app/core/', ['list-page']),
     specs: [...LEAGUE_PAGE, ...SPORT_VIEW, ...FIND_PAGE, 'page-control-widths'],
+  },
+  {
+    // Neither renders anything itself, so a change selects the specs of the files that import them, and none while no file does.
+    name: 'auth email status and support contact',
+    test: named('src/app/core/auth/', AUTH_EMAIL_SCREEN_INPUTS),
+    specs: [],
+    derive: (graph) => ({
+      filesToSelect: AUTH_EMAIL_SCREEN_INPUTS.flatMap((name) => [
+        ...(graph.importers.get(`src/app/core/auth/${name}.ts`) ?? []),
+      ]),
+    }),
   },
   {
     // The cancel rule of the jump on the Leagues page and of the landing on the league management page.
