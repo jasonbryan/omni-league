@@ -2889,8 +2889,10 @@ interface AccountOutcome {
   authUserId?: string;
 }
 
+// With verification on, Better Auth answers a sign-up for an existing address with a made-up user,
+// so the answered id is only compared with the id a lookup by email finds.
 type SignUpOutcome =
-  | { kind: 'created'; authUserId: string }
+  | { kind: 'answered'; answeredId: string }
   | { kind: 'rejected'; code: AccountCode }
   | { kind: 'present' };
 
@@ -2924,7 +2926,7 @@ async function signUp(
     // The 18+ field is this app's (convex/auth.ts), so Better Auth's body type does not list it.
     const body = { name, email, password, [ADULT_CONFIRMATION_FIELD]: true };
     const { user } = await auth.api.signUpEmail({ body });
-    return { kind: 'created', authUserId: user.id };
+    return { kind: 'answered', answeredId: user.id };
   } catch (error) {
     const failure = authErrorOf(error);
     const code = failure?.code;
@@ -2943,6 +2945,17 @@ async function signUp(
     // eslint-disable-next-line preserve-caught-error -- the cause is dropped on purpose: only its constant code is named, so no message from Better Auth reaches the build log.
     throw new Error(`seed:demo could not create the ${label} demo account${named}`);
   }
+}
+
+/** Demo accounts sign in on a backend with sending on too, such as a tester's local backend. */
+async function markEmailVerified(ctx: ActionCtx, email: string): Promise<void> {
+  await ctx.runMutation(components.betterAuth.adapter.updateOne, {
+    input: {
+      model: 'user',
+      where: [{ field: 'email', value: email.toLowerCase() }],
+      update: { emailVerified: true },
+    },
+  });
 }
 
 async function verifyExistingAccount(
@@ -2965,19 +2978,38 @@ async function ensureAccount(
   key: AccountKey,
   password: string,
 ): Promise<AccountOutcome> {
+  const { email } = DEMO_ACCOUNTS[key];
   const found = await ctx.runQuery(internal.seed.findDemoCredential, { account: key });
-  if (found.status !== 'absent') return verifyExistingAccount(found, password);
+  if (found.status !== 'absent') return verifiedIfExists(ctx, email, found, password);
 
   const signedUp = await signUp(auth, DEMO_ACCOUNTS[key], password, key);
-  if (signedUp.kind === 'created') return { code: 'created', authUserId: signedUp.authUserId };
   if (signedUp.kind === 'rejected') return { code: signedUp.code };
 
-  // Another run took the address between the lookup and the create.
   const again = await ctx.runQuery(internal.seed.findDemoCredential, { account: key });
   if (again.status === 'absent') {
     throw new Error(`seed:demo could not create the ${key} demo account and found none`);
   }
-  return verifyExistingAccount(again, password);
+  if (
+    signedUp.kind === 'answered' &&
+    again.status === 'found' &&
+    again.authUserId === signedUp.answeredId
+  ) {
+    await markEmailVerified(ctx, email);
+    return { code: 'created', authUserId: again.authUserId };
+  }
+  // Another run took the address between the lookup and the create.
+  return verifiedIfExists(ctx, email, again, password);
+}
+
+async function verifiedIfExists(
+  ctx: ActionCtx,
+  email: string,
+  found: { status: 'noCredential' } | { status: 'found'; authUserId: string; hash: string },
+  password: string,
+): Promise<AccountOutcome> {
+  const outcome = await verifyExistingAccount(found, password);
+  if (outcome.code === 'exists') await markEmailVerified(ctx, email);
+  return outcome;
 }
 
 /** Answers the person's auth user id, or `null` when sign-up refused it this run (a later run tries again). */
@@ -2990,10 +3022,14 @@ async function ensureFictionalUser(
   if (existing !== null) return existing;
   // Made here and discarded, so the account has no usable password.
   const signedUp = await signUp(auth, person, generateInviteToken(), 'fictional user');
-  if (signedUp.kind === 'created') return signedUp.authUserId;
   if (signedUp.kind === 'rejected') return null;
-  // Another run took the address between the lookup and the create.
-  return ctx.runQuery(internal.seed.findFictionalDemoUser, { email: person.email });
+  const authUserId = await ctx.runQuery(internal.seed.findFictionalDemoUser, {
+    email: person.email,
+  });
+  if (signedUp.kind === 'answered' && authUserId === signedUp.answeredId) {
+    await markEmailVerified(ctx, person.email);
+  }
+  return authUserId;
 }
 
 /**

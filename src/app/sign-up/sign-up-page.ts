@@ -12,8 +12,9 @@ import {
   type Signal,
   type WritableSignal,
 } from '@angular/core';
+import { Location } from '@angular/common';
 import { FormField, form, required, validate } from '@angular/forms/signals';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert, lucideEye, lucideEyeOff, lucideWifiOff } from '@ng-icons/lucide';
 import { ipLimitTitle } from '../../../convex/lib/ipRateLimit';
@@ -21,7 +22,9 @@ import { checkUserName, MAX_USER_NAME_LENGTH } from '../../../convex/lib/userNam
 import { AuthService } from '../core/auth/auth.service';
 import { requestSignUp, type SignUpFailure } from '../core/auth/password-auth';
 import { injectContinueToReturnTo } from '../core/auth/continue-to-return-to';
-import { AFTER_AUTH_DEFAULT, returnToOrApp } from '../core/auth/return-to';
+import { AFTER_AUTH_DEFAULT, returnToOrApp, verificationCallbackUrl } from '../core/auth/return-to';
+import { SendingStatus } from '../core/auth/sending-status';
+import { CheckYourEmail } from '../verify-email/check-your-email';
 import { injectOfflineTitle, injectOnline } from '../core/data/convex';
 import { focusLeftGroup, ShownUntilValid } from '../core/forms/shown-errors';
 import { HomeShape } from '../account/home-shape';
@@ -59,6 +62,8 @@ export const MESSAGES = {
   rateLimitedTitle: ipLimitTitle,
   rateLimitedDescription:
     'Several sign-ups came from this network in a short time. No account was created.',
+  hourlyLimitTitle: 'Too many sign-ups from this network. Try again in an hour.',
+  hourlyLimitDescription: 'No account was created.',
   unexpectedTitle: 'Sign-up could not be completed.',
   unexpectedDescription: 'Check your connection and try again.',
   offlineDescription: "Your details are still here. Try again when you're connected.",
@@ -76,12 +81,29 @@ interface SignUpModel {
 
 type FormAlert = 'check-unavailable' | 'rate-limited' | 'unexpected' | 'offline';
 
+/** Kept in history state, not the URL, so a reload shows the same screen and no address reaches a log. */
+export const CHECK_EMAIL_STATE_KEY = 'omniCheckEmail';
+
+interface CheckEmailState {
+  email: string;
+  sentAt: number;
+}
+
+function checkEmailStateOf(state: unknown): CheckEmailState | null {
+  if (typeof state !== 'object' || state === null) return null;
+  const value: unknown = (state as Record<string, unknown>)[CHECK_EMAIL_STATE_KEY];
+  if (typeof value !== 'object' || value === null) return null;
+  const { email, sentAt } = value as { email?: unknown; sentAt?: unknown };
+  return typeof email === 'string' && typeof sentAt === 'number' ? { email, sentAt } : null;
+}
+
 // Class strings are the approved mockup's, written as static attributes so Angular sets them before the element is inserted: a `[class]` binding could land after the first style pass, and `transition-all` would then animate it.
 // The buttons carry `buttonVariants` output unmerged, as the mockup draws it, so `border-transparent` stays beside `border-border` and the outline button shows no edge.
 
 @Component({
   selector: 'app-sign-up-page',
   imports: [
+    CheckYourEmail,
     HlmSpinner,
     MousePressKeepsFocus,
     Checkbox,
@@ -100,234 +122,103 @@ type FormAlert = 'check-unavailable' | 'rate-limited' | 'unexpected' | 'offline'
     <app-public-layout>
       <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-16">
         <div hlmCard size="bare" class="mx-auto w-full max-w-md overflow-hidden">
-          <div class="px-5 pt-6 md:px-8 md:pt-8">
-            <h1 id="sign-up-heading" class="text-2xl font-semibold tracking-tight">
-              Create your account
-            </h1>
-            <p class="mt-2 text-sm text-muted-foreground">
-              Register for seasons, accept team invites, and run your organization.
-            </p>
-          </div>
-          <form
-            novalidate
-            aria-labelledby="sign-up-heading"
-            class="px-5 pt-5 pb-6 md:px-8 md:pb-8"
-            (submit)="submit($event)"
-          >
-            @if (formAlert(); as alert) {
-              <div
-                #alert
-                hlmAlert
-                variant="destructive"
-                role="alert"
-                id="form-error"
-                tabindex="-1"
-                class="mb-5"
-              >
-                <ng-icon
-                  [name]="alert === 'offline' ? 'lucideWifiOff' : 'lucideCircleAlert'"
-                  aria-hidden="true"
-                />
-                @if (alert === 'check-unavailable') {
-                  <div hlmAlertTitle>
-                    {{ messages.checkUnavailable }}
-                  </div>
-                } @else if (alert === 'offline') {
-                  <div hlmAlertTitle>
-                    {{ offlineTitle() }}
-                  </div>
-                  <div hlmAlertDescription>
-                    {{ messages.offlineDescription }}
-                  </div>
-                } @else if (alert === 'rate-limited') {
-                  <div hlmAlertTitle>
-                    {{ messages.rateLimitedTitle }}
-                  </div>
-                  <div hlmAlertDescription>
-                    {{ messages.rateLimitedDescription }}
-                  </div>
-                } @else {
-                  <div hlmAlertTitle>
-                    {{ messages.unexpectedTitle }}
-                  </div>
-                  <div hlmAlertDescription>
-                    {{ messages.unexpectedDescription }}
-                  </div>
-                }
-              </div>
-            }
-            <p class="text-sm text-muted-foreground">All fields are required.</p>
-            <div hlmFieldGroup class="mt-4">
-              <div
-                hlmField
-                [attr.data-matches-spartan-invalid]="errors.name() ? 'true' : null"
-                [attr.data-invalid]="errors.name() ? 'true' : null"
-              >
-                <label hlmFieldLabel for="name">Name</label>
-                <input
-                  hlmInput
-                  #name
-                  id="name"
-                  type="text"
-                  autocomplete="name"
-                  autocapitalize="words"
-                  [formField]="fields.name"
-                  (blur)="left('name')"
-                  [attr.aria-describedby]="describedBy('name', 'name-description')"
-                  [attr.aria-invalid]="errors.name() ? 'true' : null"
-                  [attr.data-invalid]="errors.name() ? 'true' : null"
-                  [attr.data-matches-spartan-invalid]="errors.name() ? 'true' : null"
-                />
-                <p hlmFieldDescription id="name-description">
-                  Shown to your teammates and organizers.
-                </p>
-                @if (errors.name(); as error) {
-                  <div hlmFieldError id="name-error">
-                    <ng-icon
-                      name="lucideCircleAlert"
-                      class="mt-0.5 shrink-0 text-base"
-                      aria-hidden="true"
-                    />
-                    <span>{{ error }}</span>
-                  </div>
-                }
-              </div>
-              <div
-                hlmField
-                [attr.data-matches-spartan-invalid]="errors.email() ? 'true' : null"
-                [attr.data-invalid]="errors.email() ? 'true' : null"
-              >
-                <label hlmFieldLabel for="email">Email</label>
-                <input
-                  hlmInput
-                  #email
-                  id="email"
-                  type="email"
-                  autocomplete="email"
-                  spellcheck="false"
-                  autocapitalize="none"
-                  [formField]="fields.email"
-                  (blur)="left('email')"
-                  [attr.aria-describedby]="describedBy('email')"
-                  [attr.aria-invalid]="errors.email() ? 'true' : null"
-                  [attr.data-invalid]="errors.email() ? 'true' : null"
-                  [attr.data-matches-spartan-invalid]="errors.email() ? 'true' : null"
-                />
-                @if (errors.email(); as error) {
-                  <div hlmFieldError id="email-error">
-                    <ng-icon
-                      name="lucideCircleAlert"
-                      class="mt-0.5 shrink-0 text-base"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      @if (error === messages.exists) {
-                        An account with this email already exists.
-                        <a
-                          routerLink="/sign-in"
-                          [queryParams]="{ returnTo: signInReturnTo }"
-                          [replaceUrl]="true"
-                          class="font-medium whitespace-nowrap underline underline-offset-4"
-                          >Sign in instead</a
-                        >.
-                      } @else {
-                        {{ error }}
-                      }
-                    </span>
-                  </div>
-                }
-              </div>
-              <div
-                hlmField
-                [attr.data-matches-spartan-invalid]="errors.password() ? 'true' : null"
-                [attr.data-invalid]="errors.password() ? 'true' : null"
-              >
-                <label hlmFieldLabel for="password">Password</label>
-                <!-- Password and Show are one group: the check waits until focus leaves both, so tabbing or clicking to Show does not talk over its status. -->
+          @if (checkEmail(); as sent) {
+            <app-check-your-email
+              [email]="sent.email"
+              [sentAt]="sent.sentAt"
+              [callbackURL]="callbackURL"
+              [returnTo]="signInReturnTo"
+              (sent)="recordSend(sent.email, $event)"
+              (signIn)="signInAfterVerifying(sent.email)"
+            />
+          } @else {
+            <div class="px-5 pt-6 md:px-8 md:pt-8">
+              <h1 id="sign-up-heading" class="text-2xl font-semibold tracking-tight">
+                Create your account
+              </h1>
+              <p class="mt-2 text-sm text-muted-foreground">
+                Register for seasons, accept team invites, and run your organization.
+              </p>
+            </div>
+            <form
+              novalidate
+              aria-labelledby="sign-up-heading"
+              class="px-5 pt-5 pb-6 md:px-8 md:pb-8"
+              (submit)="submit($event)"
+            >
+              @if (formAlert(); as alert) {
                 <div
-                  class="flex items-center gap-2"
-                  (focusout)="focusLeftGroup($event) && left('password')"
+                  #alert
+                  hlmAlert
+                  variant="destructive"
+                  role="alert"
+                  id="form-error"
+                  tabindex="-1"
+                  class="mb-5"
                 >
-                  <!-- No maxlength: a long paste is never cut silently (WCAG 3.3.8). -->
+                  <ng-icon
+                    [name]="alert === 'offline' ? 'lucideWifiOff' : 'lucideCircleAlert'"
+                    aria-hidden="true"
+                  />
+                  @if (alert === 'check-unavailable') {
+                    <div hlmAlertTitle>
+                      {{ messages.checkUnavailable }}
+                    </div>
+                  } @else if (alert === 'offline') {
+                    <div hlmAlertTitle>
+                      {{ offlineTitle() }}
+                    </div>
+                    <div hlmAlertDescription>
+                      {{ messages.offlineDescription }}
+                    </div>
+                  } @else if (alert === 'rate-limited') {
+                    <div hlmAlertTitle>
+                      {{ sendingOn() ? messages.hourlyLimitTitle : messages.rateLimitedTitle }}
+                    </div>
+                    <div hlmAlertDescription>
+                      {{
+                        sendingOn()
+                          ? messages.hourlyLimitDescription
+                          : messages.rateLimitedDescription
+                      }}
+                    </div>
+                  } @else {
+                    <div hlmAlertTitle>
+                      {{ messages.unexpectedTitle }}
+                    </div>
+                    <div hlmAlertDescription>
+                      {{ messages.unexpectedDescription }}
+                    </div>
+                  }
+                </div>
+              }
+              <p class="text-sm text-muted-foreground">All fields are required.</p>
+              <div hlmFieldGroup class="mt-4">
+                <div
+                  hlmField
+                  [attr.data-matches-spartan-invalid]="errors.name() ? 'true' : null"
+                  [attr.data-invalid]="errors.name() ? 'true' : null"
+                >
+                  <label hlmFieldLabel for="name">Name</label>
                   <input
                     hlmInput
-                    #password
-                    id="password"
-                    autocomplete="new-password"
-                    spellcheck="false"
-                    autocapitalize="none"
-                    [type]="showPassword() ? 'text' : 'password'"
-                    [formField]="fields.password"
-                    [attr.aria-describedby]="describedBy('password', 'password-description')"
-                    [attr.aria-invalid]="errors.password() ? 'true' : null"
-                    [attr.data-invalid]="errors.password() ? 'true' : null"
-                    [attr.data-matches-spartan-invalid]="errors.password() ? 'true' : null"
-                    class="flex-1"
+                    #name
+                    id="name"
+                    type="text"
+                    autocomplete="name"
+                    autocapitalize="words"
+                    [formField]="fields.name"
+                    (blur)="left('name')"
+                    [attr.aria-describedby]="describedBy('name', 'name-description')"
+                    [attr.aria-invalid]="errors.name() ? 'true' : null"
+                    [attr.data-invalid]="errors.name() ? 'true' : null"
+                    [attr.data-matches-spartan-invalid]="errors.name() ? 'true' : null"
                   />
-                  <!-- The space after the sr-only span (&ngsp;) is kept on purpose: Chrome lays it out as a flex item, so the button gets the approved mockup's width. -->
-                  <button
-                    type="button"
-                    appMousePressKeepsFocus
-                    appTouchKeepsFocus
-                    data-slot="button"
-                    aria-controls="password"
-                    class="data-[matches-spartan-invalid=true]:ring-destructive/20 dark:data-[matches-spartan-invalid=true]:ring-destructive/40 data-[matches-spartan-invalid=true]:border-destructive dark:data-[matches-spartan-invalid=true]:border-destructive/50 rounded-lg border border-transparent bg-clip-padding text-sm font-medium active:not-aria-[haspopup]:translate-y-px data-[matches-spartan-invalid=true]:ring-3 [&_ng-icon:not([class*='text-'])]:text-[length:--spacing(4)] group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_ng-icon]:pointer-events-none [&_ng-icon]:shrink-0 border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pe-3 has-data-[icon=inline-start]:ps-3"
-                    (click)="showPassword.set(!showPassword())"
-                  >
-                    @if (showPassword()) {
-                      <ng-icon
-                        name="lucideEyeOff"
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                      />Hide<span class="sr-only"> password</span>&ngsp;
-                    } @else {
-                      <ng-icon
-                        name="lucideEye"
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                      />Show<span class="sr-only"> password</span>&ngsp;
-                    }
-                  </button>
-                </div>
-                <p hlmFieldDescription id="password-description">
-                  At least 15 characters; a phrase of several words works.
-                </p>
-                @if (errors.password(); as error) {
-                  <div hlmFieldError id="password-error">
-                    <ng-icon
-                      name="lucideCircleAlert"
-                      class="mt-0.5 shrink-0 text-base"
-                      aria-hidden="true"
-                    />
-                    <span>{{ error }}</span>
-                  </div>
-                }
-                <p role="status" class="sr-only">
-                  {{ showPassword() ? 'Your password is shown.' : '' }}
-                </p>
-              </div>
-              <div
-                hlmField
-                orientation="horizontal"
-                [attr.data-matches-spartan-invalid]="errors.adult() ? 'true' : null"
-                [attr.data-invalid]="errors.adult() ? 'true' : null"
-              >
-                <app-checkbox
-                  #adult
-                  controlId="adult"
-                  [formField]="fields.adult"
-                  (touch)="left('adult')"
-                  [describedBy]="describedBy('adult', 'adult-description')"
-                  [showInvalid]="!!errors.adult()"
-                />
-                <div hlmFieldContent>
-                  <label hlmFieldLabel for="adult">I am 18 or older</label>
-                  <p hlmFieldDescription id="adult-description">
-                    Accounts are for adults. A parent, guardian, or organizer adds players under 18
-                    to a roster.
+                  <p hlmFieldDescription id="name-description">
+                    Shown to your teammates and organizers.
                   </p>
-                  @if (errors.adult(); as error) {
-                    <div hlmFieldError id="adult-error">
+                  @if (errors.name(); as error) {
+                    <div hlmFieldError id="name-error">
                       <ng-icon
                         name="lucideCircleAlert"
                         class="mt-0.5 shrink-0 text-base"
@@ -337,34 +228,182 @@ type FormAlert = 'check-unavailable' | 'rate-limited' | 'unexpected' | 'offline'
                     </div>
                   }
                 </div>
+                <div
+                  hlmField
+                  [attr.data-matches-spartan-invalid]="errors.email() ? 'true' : null"
+                  [attr.data-invalid]="errors.email() ? 'true' : null"
+                >
+                  <label hlmFieldLabel for="email">Email</label>
+                  <input
+                    hlmInput
+                    #email
+                    id="email"
+                    type="email"
+                    autocomplete="email"
+                    spellcheck="false"
+                    autocapitalize="none"
+                    [formField]="fields.email"
+                    (blur)="left('email')"
+                    [attr.aria-describedby]="describedBy('email')"
+                    [attr.aria-invalid]="errors.email() ? 'true' : null"
+                    [attr.data-invalid]="errors.email() ? 'true' : null"
+                    [attr.data-matches-spartan-invalid]="errors.email() ? 'true' : null"
+                  />
+                  @if (errors.email(); as error) {
+                    <div hlmFieldError id="email-error">
+                      <ng-icon
+                        name="lucideCircleAlert"
+                        class="mt-0.5 shrink-0 text-base"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        @if (error === messages.exists) {
+                          An account with this email already exists.
+                          <a
+                            routerLink="/sign-in"
+                            [queryParams]="{ returnTo: signInReturnTo }"
+                            [replaceUrl]="true"
+                            class="font-medium whitespace-nowrap underline underline-offset-4"
+                            >Sign in instead</a
+                          >.
+                        } @else {
+                          {{ error }}
+                        }
+                      </span>
+                    </div>
+                  }
+                </div>
+                <div
+                  hlmField
+                  [attr.data-matches-spartan-invalid]="errors.password() ? 'true' : null"
+                  [attr.data-invalid]="errors.password() ? 'true' : null"
+                >
+                  <label hlmFieldLabel for="password">Password</label>
+                  <!-- Password and Show are one group: the check waits until focus leaves both, so tabbing or clicking to Show does not talk over its status. -->
+                  <div
+                    class="flex items-center gap-2"
+                    (focusout)="focusLeftGroup($event) && left('password')"
+                  >
+                    <!-- No maxlength: a long paste is never cut silently (WCAG 3.3.8). -->
+                    <input
+                      hlmInput
+                      #password
+                      id="password"
+                      autocomplete="new-password"
+                      spellcheck="false"
+                      autocapitalize="none"
+                      [type]="showPassword() ? 'text' : 'password'"
+                      [formField]="fields.password"
+                      [attr.aria-describedby]="describedBy('password', 'password-description')"
+                      [attr.aria-invalid]="errors.password() ? 'true' : null"
+                      [attr.data-invalid]="errors.password() ? 'true' : null"
+                      [attr.data-matches-spartan-invalid]="errors.password() ? 'true' : null"
+                      class="flex-1"
+                    />
+                    <!-- The space after the sr-only span (&ngsp;) is kept on purpose: Chrome lays it out as a flex item, so the button gets the approved mockup's width. -->
+                    <button
+                      type="button"
+                      appMousePressKeepsFocus
+                      appTouchKeepsFocus
+                      data-slot="button"
+                      aria-controls="password"
+                      class="data-[matches-spartan-invalid=true]:ring-destructive/20 dark:data-[matches-spartan-invalid=true]:ring-destructive/40 data-[matches-spartan-invalid=true]:border-destructive dark:data-[matches-spartan-invalid=true]:border-destructive/50 rounded-lg border border-transparent bg-clip-padding text-sm font-medium active:not-aria-[haspopup]:translate-y-px data-[matches-spartan-invalid=true]:ring-3 [&_ng-icon:not([class*='text-'])]:text-[length:--spacing(4)] group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_ng-icon]:pointer-events-none [&_ng-icon]:shrink-0 border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pe-3 has-data-[icon=inline-start]:ps-3"
+                      (click)="showPassword.set(!showPassword())"
+                    >
+                      @if (showPassword()) {
+                        <ng-icon
+                          name="lucideEyeOff"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />Hide<span class="sr-only"> password</span>&ngsp;
+                      } @else {
+                        <ng-icon
+                          name="lucideEye"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />Show<span class="sr-only"> password</span>&ngsp;
+                      }
+                    </button>
+                  </div>
+                  <p hlmFieldDescription id="password-description">
+                    At least 15 characters; a phrase of several words works.
+                  </p>
+                  @if (errors.password(); as error) {
+                    <div hlmFieldError id="password-error">
+                      <ng-icon
+                        name="lucideCircleAlert"
+                        class="mt-0.5 shrink-0 text-base"
+                        aria-hidden="true"
+                      />
+                      <span>{{ error }}</span>
+                    </div>
+                  }
+                  <p role="status" class="sr-only">
+                    {{ showPassword() ? 'Your password is shown.' : '' }}
+                  </p>
+                </div>
+                <div
+                  hlmField
+                  orientation="horizontal"
+                  [attr.data-matches-spartan-invalid]="errors.adult() ? 'true' : null"
+                  [attr.data-invalid]="errors.adult() ? 'true' : null"
+                >
+                  <app-checkbox
+                    #adult
+                    controlId="adult"
+                    [formField]="fields.adult"
+                    (touch)="left('adult')"
+                    [describedBy]="describedBy('adult', 'adult-description')"
+                    [showInvalid]="!!errors.adult()"
+                  />
+                  <div hlmFieldContent>
+                    <label hlmFieldLabel for="adult">I am 18 or older</label>
+                    <p hlmFieldDescription id="adult-description">
+                      Accounts are for adults. A parent, guardian, or organizer adds players under
+                      18 to a roster.
+                    </p>
+                    @if (errors.adult(); as error) {
+                      <div hlmFieldError id="adult-error">
+                        <ng-icon
+                          name="lucideCircleAlert"
+                          class="mt-0.5 shrink-0 text-base"
+                          aria-hidden="true"
+                        />
+                        <span>{{ error }}</span>
+                      </div>
+                    }
+                  </div>
+                </div>
               </div>
-            </div>
-            <button
-              type="submit"
-              appMousePressKeepsFocus
-              data-slot="button"
-              class="data-[matches-spartan-invalid=true]:ring-destructive/20 dark:data-[matches-spartan-invalid=true]:ring-destructive/40 data-[matches-spartan-invalid=true]:border-destructive dark:data-[matches-spartan-invalid=true]:border-destructive/50 rounded-lg border border-transparent bg-clip-padding text-sm font-medium active:not-aria-[haspopup]:translate-y-px data-[matches-spartan-invalid=true]:ring-3 [&_ng-icon:not([class*='text-'])]:text-[length:--spacing(4)] group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_ng-icon]:pointer-events-none [&_ng-icon]:shrink-0 bg-primary text-primary-foreground [a]:hover:bg-primary/90 h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pe-3 has-data-[icon=inline-start]:ps-3 mt-6 w-full"
-              [class.opacity-50]="!online() && !submitting()"
-              [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
-            >
-              @if (submitting()) {
-                <hlm-spinner data-icon="inline-start" />Creating account…
-              } @else {
-                Create account
-              }
-            </button>
-            <p role="status" class="sr-only">{{ submitting() ? 'Creating your account.' : '' }}</p>
-          </form>
-          <p class="border-t border-border bg-muted/50 px-5 py-4 text-center text-sm md:px-8">
-            Already have an account?
-            <a
-              routerLink="/sign-in"
-              [queryParams]="{ returnTo: signInReturnTo }"
-              [replaceUrl]="true"
-              class="font-medium text-primary underline underline-offset-4"
-              >Sign in</a
-            >
-          </p>
+              <button
+                type="submit"
+                appMousePressKeepsFocus
+                data-slot="button"
+                class="data-[matches-spartan-invalid=true]:ring-destructive/20 dark:data-[matches-spartan-invalid=true]:ring-destructive/40 data-[matches-spartan-invalid=true]:border-destructive dark:data-[matches-spartan-invalid=true]:border-destructive/50 rounded-lg border border-transparent bg-clip-padding text-sm font-medium active:not-aria-[haspopup]:translate-y-px data-[matches-spartan-invalid=true]:ring-3 [&_ng-icon:not([class*='text-'])]:text-[length:--spacing(4)] group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_ng-icon]:pointer-events-none [&_ng-icon]:shrink-0 bg-primary text-primary-foreground [a]:hover:bg-primary/90 h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pe-3 has-data-[icon=inline-start]:ps-3 mt-6 w-full"
+                [class.opacity-50]="!online() && !submitting()"
+                [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
+              >
+                @if (submitting()) {
+                  <hlm-spinner data-icon="inline-start" />Creating account…
+                } @else {
+                  Create account
+                }
+              </button>
+              <p role="status" class="sr-only">
+                {{ submitting() ? 'Creating your account.' : '' }}
+              </p>
+            </form>
+            <p class="border-t border-border bg-muted/50 px-5 py-4 text-center text-sm md:px-8">
+              Already have an account?
+              <a
+                routerLink="/sign-in"
+                [queryParams]="{ returnTo: signInReturnTo }"
+                [replaceUrl]="true"
+                class="font-medium text-primary underline underline-offset-4"
+                >Sign in</a
+              >
+            </p>
+          }
         </div>
       </div>
     </app-public-layout>
@@ -378,6 +417,16 @@ export class SignUpPage {
   private readonly homeShape = inject(HomeShape);
 
   protected readonly signInReturnTo = returnToOrApp(this.returnTo);
+  protected readonly callbackURL = verificationCallbackUrl(this.returnTo);
+
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly sendingStatus = inject(SendingStatus);
+  protected readonly sendingOn = computed(() => this.sendingStatus.status()?.enabled === true);
+  protected readonly checkEmail = signal<CheckEmailState | null>(
+    checkEmailStateOf(this.router.currentNavigation()?.extras.state ?? this.location.getState()),
+  );
+  private readonly checkYourEmail = viewChild(CheckYourEmail);
 
   protected readonly messages = MESSAGES;
   protected readonly focusLeftGroup = focusLeftGroup;
@@ -486,9 +535,14 @@ export class SignUpPage {
       name: name.trim(),
       email: email.trim(),
       password,
+      callbackURL: this.callbackURL,
     });
     this.submitting.set(false);
     if (this.continueToReturnTo.underway()) return;
+    if (result.ok && !result.signedIn) {
+      this.showCheckYourEmail(email.trim());
+      return;
+    }
     if (result.ok) {
       // A sign-up that goes on to a registration page leaves an account that is no longer new when it opens the home.
       if (returnToOrApp(this.returnTo) === AFTER_AUTH_DEFAULT) this.homeShape.record('new');
@@ -496,6 +550,35 @@ export class SignUpPage {
       return;
     }
     this.showFailure(result.error, password.length);
+  }
+
+  private showCheckYourEmail(email: string): void {
+    this.recordSend(email, Date.now());
+    afterNextRender(() => this.checkYourEmail()?.focus(), { injector: this.injector });
+  }
+
+  protected recordSend(email: string, sentAt: number): void {
+    const sent = { email, sentAt };
+    this.checkEmail.set(sent);
+    const state = this.location.getState();
+    const kept = typeof state === 'object' && state !== null ? state : {};
+    this.location.replaceState(this.location.path(), '', {
+      ...kept,
+      [CHECK_EMAIL_STATE_KEY]: sent,
+    });
+  }
+
+  /** Another tab may have verified and signed in since; otherwise sign-in opens with the address filled. */
+  protected async signInAfterVerifying(email: string): Promise<void> {
+    if (await this.auth.adoptStoredSession()) {
+      await this.continueToReturnTo.go();
+      return;
+    }
+    await this.router.navigate(['/sign-in'], {
+      queryParams: { returnTo: this.signInReturnTo },
+      state: { email },
+      replaceUrl: true,
+    });
   }
 
   private showFailure(failure: SignUpFailure, passwordLength: number): void {

@@ -85,6 +85,7 @@ import type * as lib_pushSubscription from "../lib/pushSubscription.js";
 import type * as lib_pushTestKit from "../lib/pushTestKit.js";
 import type * as lib_pushTestSend from "../lib/pushTestSend.js";
 import type * as lib_registration from "../lib/registration.js";
+import type * as lib_returnTo from "../lib/returnTo.js";
 import type * as lib_roles from "../lib/roles.js";
 import type * as lib_rosterEntry from "../lib/rosterEntry.js";
 import type * as lib_rosterWrites from "../lib/rosterWrites.js";
@@ -236,6 +237,7 @@ declare const fullApi: ApiFromModules<{
   "lib/pushTestKit": typeof lib_pushTestKit;
   "lib/pushTestSend": typeof lib_pushTestSend;
   "lib/registration": typeof lib_registration;
+  "lib/returnTo": typeof lib_returnTo;
   "lib/roles": typeof lib_roles;
   "lib/rosterEntry": typeof lib_rosterEntry;
   "lib/rosterWrites": typeof lib_rosterWrites;

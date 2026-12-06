@@ -12,6 +12,7 @@ export interface Account {
   name: string;
   adultConfirmedAt: number;
   sessions: number;
+  emailVerified: boolean;
 }
 
 export function newUser(label = 'Player'): TestUser {

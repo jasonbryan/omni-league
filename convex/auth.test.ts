@@ -146,7 +146,8 @@ beforeEach(() => {
   vi.stubEnv('BETTER_AUTH_SECRET', 'test-only-secret-0123456789abcdef0123456789');
   vi.stubEnv('IS_TEST', undefined);
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', undefined);
-  vi.stubEnv('AUTH_EMAIL_DISABLED', undefined);
+  // Sending off: a sign-up signs in at once. emailVerification.test.ts covers sending on.
+  vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
   pwned = vi.fn(() => Promise.resolve(rangeResponse()));
   vi.stubGlobal('fetch', pwned);
   failures.userRecord = false;

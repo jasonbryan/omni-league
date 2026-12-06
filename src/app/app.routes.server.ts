@@ -30,6 +30,12 @@ export const serverRoutes: ServerRoute[] = [
     headers: { 'Cache-Control': CLIENT_SHELL_CACHE, 'Referrer-Policy': 'no-referrer' },
   },
   {
+    // An email verification link's token is a bearer secret too, handled as the staff link above.
+    path: 'verify-email',
+    renderMode: RenderMode.Client,
+    headers: { 'Cache-Control': CLIENT_SHELL_CACHE, 'Referrer-Policy': 'no-referrer' },
+  },
+  {
     path: 'app',
     renderMode: RenderMode.Client,
     headers: { 'Cache-Control': CLIENT_SHELL_CACHE },

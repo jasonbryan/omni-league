@@ -416,9 +416,29 @@ export class AuthService implements ConvexAuthSource {
       if (!client) return { ok: false, error: 'unexpected' };
       const result = await request(client, input);
       // The response set the session, so the answer is known before the store refetches. Started in this tracked call, a reload that waits for `ChangesInFlight` finds it set.
-      if (result.ok) this.startFormSession(client);
+      if (result.ok && (!('signedIn' in result) || result.signedIn)) this.startFormSession(client);
       return result;
     });
+  }
+
+  /**
+   * Another tab can sign in after this one found no stored session, and this tab never reads storage again by itself. Called when
+   * the user says they have verified elsewhere: it adopts a stored session as a kept one and waits for the server's answer.
+   */
+  async adoptStoredSession(): Promise<boolean> {
+    const client = await this.client;
+    if (!client) return false;
+    await this.known;
+    if (this.signedIn()) return true;
+    if (!hasStoredSession(client)) return false;
+    this.loadedClient = client;
+    this.setSession('kept');
+    this.watchSession(client);
+    // The store may still hold the answer it had before the other tab signed in, so it asks again.
+    this.startCheck();
+    void this.refetchSession?.();
+    await this.checkAnsweredOrLimit();
+    return this.session() === 'signed-in';
   }
 
   signOut(): Promise<void> {
