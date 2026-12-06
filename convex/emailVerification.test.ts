@@ -164,7 +164,6 @@ async function markVerified(t: T, email: string): Promise<void> {
   );
 }
 
-/** The token is the fragment of the queued link. */
 async function latestToken(t: T, email: string): Promise<string> {
   const rows = (await outbox(t)).filter((row) => row.to === email);
   const latest = rows.at(-1);

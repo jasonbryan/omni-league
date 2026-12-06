@@ -40,10 +40,7 @@ const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digi
 
 type Failure = 'rate-limited' | 'failed' | 'offline';
 
-/**
- * Resend email on Check your email and the sign-in alert, and Send a new link on an expired link. The request goes without this
- * browser's session, and the server answers every address alike, so it asks for no password.
- */
+/** It asks for no password: the request goes without this browser's session, and the server answers every address alike. */
 @Component({
   selector: 'app-resend-email',
   imports: [HlmAlertImports, HlmSpinner, InviteOfflineAlert, NgIcon],
