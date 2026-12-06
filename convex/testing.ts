@@ -9,6 +9,7 @@ import {
   type MutationCtx,
 } from './_generated/server';
 import { ADULT_CONFIRMATION_FIELD, createAuth } from './auth';
+import { authEmailKindValidator } from './lib/authEmail';
 import { INVITE_LIFETIME_MS, normaliseInviteEmail } from './lib/inviteInput';
 import { insertPendingInvite } from './lib/inviteWrites';
 import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
@@ -103,12 +104,32 @@ import {
 import { assertTestDeployment, AUTH_COMPONENT_TABLES, authModelValidator } from './lib/testOnly';
 import schema from './schema';
 
+const OUTBOX_READ_LIMIT = 100;
+
 export const ping = internalQuery({
   args: {},
   returns: v.literal('ok'),
   handler: () => {
     assertTestDeployment();
     return 'ok' as const;
+  },
+});
+
+// Playwright reads the link of a verification or reset email here, since local e2e sends none.
+export const readOutbox = internalQuery({
+  args: {},
+  returns: v.array(
+    v.object({
+      kind: authEmailKindValidator,
+      to: v.string(),
+      url: v.string(),
+      createdAt: v.number(),
+    }),
+  ),
+  handler: async (ctx) => {
+    assertTestDeployment();
+    const rows = await ctx.db.query('testEmailOutbox').order('desc').take(OUTBOX_READ_LIMIT);
+    return rows.map(({ kind, to, url, createdAt }) => ({ kind, to, url, createdAt }));
   },
 });
 

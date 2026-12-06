@@ -30,10 +30,15 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly AUTH_EMAIL_DISABLED: string | undefined;
   readonly BETTER_AUTH_SECRET: string | undefined;
   readonly DEMO_ACCOUNT_PASSWORD: string | undefined;
+  readonly EMAIL_DAILY_LIMIT: string | undefined;
+  readonly EMAIL_FROM: string | undefined;
+  readonly EMAIL_REPLY_TO: string | undefined;
   readonly IS_TEST: string | undefined;
   readonly PREVIEW_ORIGIN_PATTERN: string | undefined;
+  readonly RESEND_API_KEY: string | undefined;
   readonly SITE_URL: string | undefined;
   readonly VAPID_PRIVATE_KEY: string | undefined;
   readonly VAPID_PUBLIC_KEY: string | undefined;

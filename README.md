@@ -37,6 +37,12 @@ npx convex env set BETTER_AUTH_SECRET "$(openssl rand -base64 32)"
 
 Changing `BETTER_AUTH_SECRET` later signs everyone out and needs the component's `jwks` rows deleted (ADR 0008, "Secrets runbook").
 
+Turn auth email off on your dev deployment, as previews have it ([ADR 0011](docs/decisions/0011-transactional-email.md)). Dev deployments send no email, so without it verification and password reset would wait for email that never comes:
+
+```sh
+npx convex env set AUTH_EMAIL_DISABLED true
+```
+
 ### Run the app
 
 ```sh

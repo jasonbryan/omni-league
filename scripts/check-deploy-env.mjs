@@ -57,6 +57,18 @@ export async function checkDeployEnv(mode, reader) {
         );
       }
     }
+    for (const name of [
+      'RESEND_API_KEY',
+      'RESEND_WEBHOOK_SECRET',
+      'EMAIL_FROM',
+      'EMAIL_REPLY_TO',
+    ]) {
+      if (!names.has(name)) {
+        failures.push(
+          `${name} is not set; it must be set on production, or verification and password reset email cannot be sent or tracked.`,
+        );
+      }
+    }
   } else {
     throw new Error(USAGE);
   }

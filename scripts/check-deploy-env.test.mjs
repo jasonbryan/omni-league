@@ -16,9 +16,14 @@ const SECRET = {
   VAPID_PUBLIC_KEY: 'sentinel-vapid-public-8e1d',
   VAPID_PRIVATE_KEY: 'sentinel-vapid-private-6b4a',
   VAPID_SUBJECT: 'mailto:sentinel-vapid-subject@example.test',
+  RESEND_WEBHOOK_SECRET: 'whsec_sentinel_webhook_1e9c',
+  EMAIL_FROM: 'Sentinel <sentinel-from-4b7e@example.test>',
+  EMAIL_REPLY_TO: 'sentinel-reply-to-0d3f@example.test',
 };
 
 const VAPID_NAMES = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'];
+
+const EMAIL_NAMES = ['RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET', 'EMAIL_FROM', 'EMAIL_REPLY_TO'];
 
 function stubReader(vars) {
   const reads = [];
@@ -45,6 +50,10 @@ const ALLOWED_PRODUCTION = {
   VAPID_PUBLIC_KEY: SECRET.VAPID_PUBLIC_KEY,
   VAPID_PRIVATE_KEY: SECRET.VAPID_PRIVATE_KEY,
   VAPID_SUBJECT: SECRET.VAPID_SUBJECT,
+  RESEND_API_KEY: SECRET.RESEND_API_KEY,
+  RESEND_WEBHOOK_SECRET: SECRET.RESEND_WEBHOOK_SECRET,
+  EMAIL_FROM: SECRET.EMAIL_FROM,
+  EMAIL_REPLY_TO: SECRET.EMAIL_REPLY_TO,
 };
 
 async function run(mode, vars) {
@@ -196,6 +205,46 @@ describe('checkDeployEnv, production mode', () => {
   }
 });
 
+describe('checkDeployEnv, auth email variables', () => {
+  for (const name of EMAIL_NAMES) {
+    it(`production fails naming ${name} when it is not set, printing no value`, async () => {
+      const vars = { ...ALLOWED_PRODUCTION };
+      delete vars[name];
+      const reader = stubReader(vars);
+      const failures = await checkDeployEnv('production', reader);
+      assert.equal(failures.length, 1);
+      assert.match(failures[0], new RegExp(`^${name} is not set`));
+      assert.deepEqual(reader.reads, []);
+      const result = await run('production', vars);
+      assert.equal(result.code, 1);
+      assert.match(result.stderr, new RegExp(`FAIL ${name} is not set`));
+      assertNoValue(result);
+    });
+  }
+
+  it('production reports all four when none is set', async () => {
+    const vars = { ...ALLOWED_PRODUCTION };
+    for (const name of EMAIL_NAMES) delete vars[name];
+    const failures = await checkDeployEnv('production', stubReader(vars));
+    assert.deepEqual(
+      failures.map((line) => line.split(' ')[0]),
+      EMAIL_NAMES,
+    );
+  });
+
+  it('preview needs none of them, and still fails when RESEND_API_KEY is set', async () => {
+    assert.deepEqual(await checkDeployEnv('preview', stubReader(ALLOWED_PREVIEW)), []);
+    const failures = await checkDeployEnv(
+      'preview',
+      stubReader({ ...ALLOWED_PREVIEW, RESEND_API_KEY: SECRET.RESEND_API_KEY }),
+    );
+    assert.deepEqual(
+      failures.map((line) => line.split(' ')[0]),
+      ['RESEND_API_KEY'],
+    );
+  });
+});
+
 describe('checkDeployEnv, Web Push variables', () => {
   for (const name of VAPID_NAMES) {
     it(`production fails naming ${name} when it is not set, without reading any value`, async () => {
@@ -213,7 +262,8 @@ describe('checkDeployEnv, Web Push variables', () => {
   }
 
   it('production reports all three when none is set', async () => {
-    const vars = { SITE_URL: SECRET.SITE_URL, BETTER_AUTH_SECRET: SECRET.BETTER_AUTH_SECRET };
+    const vars = { ...ALLOWED_PRODUCTION };
+    for (const name of VAPID_NAMES) delete vars[name];
     const failures = await checkDeployEnv('production', stubReader(vars));
     assert.deepEqual(
       failures.map((line) => line.split(' ')[0]),
