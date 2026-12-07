@@ -258,6 +258,24 @@ describe('sender options', () => {
     await deliverEvent(t, emailEvent('email.delivered', resendId));
     expect(statuses(await sends(t))).toEqual(['delivered', 'failed']);
   });
+
+  test('a permanent bounce for the digest itself changes no row, adds no suppression, and logs no auth_email line', async () => {
+    const t = setup();
+    await insertSends(t, 'failed', PREVIOUS_DAY + HOUR);
+    await runDigest(t);
+    await runScheduled(t);
+    const digestResendId = stubs.resendIds.at(-1) ?? '';
+    const lines = captureLogs();
+    const response = await deliverEvent(
+      t,
+      emailEvent('email.bounced', digestResendId, { to: OWNER, bounceType: 'Permanent' }),
+    );
+    expect(response.status).toBe(201);
+    expect(statuses(await sends(t))).toEqual(['failed']);
+    expect(await suppressions(t)).toEqual([]);
+    expect(lines.filter((line) => line.startsWith('auth_email_'))).toEqual([]);
+    await expectNoPersonalData(t, lines);
+  });
 });
 
 describe('crons', () => {

@@ -13,6 +13,7 @@ import {
   sends,
   setup,
   stubSender,
+  svixSignature,
   type Stubs,
 } from './authEmailTracking.setup';
 
@@ -59,6 +60,27 @@ describe('POST /resend-webhook', () => {
     const { resendId } = await sendAuthEmail(t, stubs);
     const lines = captureLogs();
     const response = await postWebhook(t, emailEvent('email.delivered', resendId), options);
+    expect(response.status).toBe(401);
+    expect(lines).toEqual([]);
+    expect((await sends(t)).map((row) => row.status)).toEqual(['queued']);
+  });
+
+  test('answers 401, changes nothing, and logs nothing for a body changed after signing', async () => {
+    const t = setup();
+    const { resendId } = await sendAuthEmail(t, stubs);
+    const signed = JSON.stringify(emailEvent('email.delivered', resendId));
+    const timestamp = Math.floor(Date.now() / 1000);
+    const lines = captureLogs();
+    const response = await t.fetch('/resend-webhook', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'svix-id': SVIX_ID,
+        'svix-timestamp': String(timestamp),
+        'svix-signature': await svixSignature(SVIX_ID, timestamp, signed),
+      },
+      body: JSON.stringify(emailEvent('email.complained', resendId)),
+    });
     expect(response.status).toBe(401);
     expect(lines).toEqual([]);
     expect((await sends(t)).map((row) => row.status)).toEqual(['queued']);
