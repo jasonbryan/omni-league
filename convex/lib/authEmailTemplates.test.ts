@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { authEmailContent } from './authEmailTemplates';
+import { authEmailContent, authEmailDigestContent } from './authEmailTemplates';
 
 const URL_WITH_SPECIALS =
   "https://example.convex.site/api/auth/verify-email?token=abc&callbackURL=https://app.example/o'k";
@@ -42,5 +42,32 @@ describe('authEmailContent', () => {
     const { html } = authEmailContent('reset-password', 'https://x.example/"><script>');
     expect(html).not.toContain('<script>');
     expect(html).toContain('&quot;&gt;&lt;script&gt;');
+  });
+});
+
+describe('authEmailDigestContent', () => {
+  const digest = authEmailDigestContent({
+    utcDate: '2026-12-06',
+    counts: [
+      { status: 'delivered', count: 12, capped: false },
+      { status: 'bounced', count: 1, capped: false },
+      { status: 'skipped_limited', count: 1000, capped: true },
+    ],
+    monthToDate: 2400,
+  });
+
+  test('the subject names the date', () => {
+    expect(digest.subject).toContain('2026-12-06');
+  });
+
+  test('lists one line per status with its count, and a capped count as 1,000 or more', () => {
+    const lines = digest.text.split('\n');
+    expect(lines).toContain('delivered: 12');
+    expect(lines).toContain('bounced: 1');
+    expect(lines).toContain('skipped_limited: 1,000 or more');
+  });
+
+  test('shows the month-to-date count against Resend Free’s 3,000 a month', () => {
+    expect(digest.text).toContain('2,400 of 3,000');
   });
 });
