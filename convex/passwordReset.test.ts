@@ -35,6 +35,7 @@ const NEW_PASSWORD = 'harbor lights volley 2027';
 const START = new Date('2026-12-06T12:00:00Z');
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const RESET_LINKS_READ_LIMIT = 1000;
 
 function setup() {
   const t = convexTest(schema, modules);
@@ -631,6 +632,46 @@ describe('POST /reset-password', () => {
       expect(warned.filter((line) => line.includes('without an index'))).toEqual([]);
       expect((await resetPassword(t, theirs)).status).toBe(200);
       expect((await signIn(t, OTHER, NEW_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'at the 1000-link read limit, still ends the links it read, completes the reset, and warns',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      await requestReset(t, EMAIL);
+      const first = await latestResetToken(t, EMAIL);
+      await requestReset(t, EMAIL);
+      const second = await latestResetToken(t, EMAIL);
+      await t.run(async (ctx) => {
+        const now = Date.now();
+        for (let n = 0; n < RESET_LINKS_READ_LIMIT; n += 1) {
+          await ctx.runMutation(components.betterAuth.adapter.create, {
+            input: {
+              model: 'verification',
+              data: {
+                // Tokens are alphanumeric, so '~' sorts these after both of the user's links.
+                identifier: `reset-password:~${n}`,
+                value: 'another-user',
+                expiresAt: now + HOUR,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          } as never);
+        }
+      });
+      const warn = vi.spyOn(console, 'warn');
+
+      expect((await resetPassword(t, second)).status).toBe(200);
+      expect(warn).toHaveBeenCalledWith('reset_links_read_limit_reached');
+      const { status, json } = await resetPassword(t, first, 'another phrase entirely here');
+      expect(status).toBe(400);
+      expect(json['code']).toBe('INVALID_TOKEN');
+      expect((await signIn(t, EMAIL, NEW_PASSWORD)).status).toBe(200);
     },
     TIMEOUT,
   );
