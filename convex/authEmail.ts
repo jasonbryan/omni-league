@@ -294,7 +294,7 @@ export const resendWebhook = httpAction(async (ctx, request) => {
     return await sender({ webhookSecret }).handleResendEventWebhook(ctx, request);
   } catch (error) {
     const name = errorName(error);
-    // By name: the class lives in `svix`, a package the component brings and the project does not import.
+    // By name: the class is in `svix`, which the component brings and the project does not import.
     if (name === 'WebhookVerificationError') return new Response(null, { status: 401 });
     console.error(`auth_email_webhook_failed error=${name}`);
     return new Response(null, { status: 500 });
