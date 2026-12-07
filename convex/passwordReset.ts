@@ -7,7 +7,7 @@ const RESET_LINK_PREFIX = 'reset-password:';
 // ';' follows ':', so the range is exactly the identifiers that start with the prefix.
 const AFTER_RESET_LINK_PREFIX = 'reset-password;';
 // Better Auth deletes expired verification rows as it reads them, so the range holds about an
-// hour of requests, which the per-IP rule keeps well under this.
+// hour of requests. The per-IP rule caps each address, so only many addresses together pass this.
 const RESET_LINKS_READ_LIMIT = 1000;
 
 type AuthContext = Awaited<ReturnType<typeof createAuth>['$context']>;
