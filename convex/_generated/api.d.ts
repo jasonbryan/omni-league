@@ -125,6 +125,7 @@ import type * as lib_trainingWaitlist from "../lib/trainingWaitlist.js";
 import type * as lib_trainingWaitlistQueue from "../lib/trainingWaitlistQueue.js";
 import type * as lib_trainingWaitlistReads from "../lib/trainingWaitlistReads.js";
 import type * as lib_trainingWaitlistWrites from "../lib/trainingWaitlistWrites.js";
+import type * as lib_unverifiedAccounts from "../lib/unverifiedAccounts.js";
 import type * as lib_userName from "../lib/userName.js";
 import type * as lib_users from "../lib/users.js";
 import type * as lib_waitlist from "../lib/waitlist.js";
@@ -150,6 +151,7 @@ import type * as trainingClasses from "../trainingClasses.js";
 import type * as trainingRegistrations from "../trainingRegistrations.js";
 import type * as trainingWaitlist from "../trainingWaitlist.js";
 import type * as trainings from "../trainings.js";
+import type * as unverifiedAccounts from "../unverifiedAccounts.js";
 import type * as users from "../users.js";
 import type * as waitlist from "../waitlist.js";
 
@@ -277,6 +279,7 @@ declare const fullApi: ApiFromModules<{
   "lib/trainingWaitlistQueue": typeof lib_trainingWaitlistQueue;
   "lib/trainingWaitlistReads": typeof lib_trainingWaitlistReads;
   "lib/trainingWaitlistWrites": typeof lib_trainingWaitlistWrites;
+  "lib/unverifiedAccounts": typeof lib_unverifiedAccounts;
   "lib/userName": typeof lib_userName;
   "lib/users": typeof lib_users;
   "lib/waitlist": typeof lib_waitlist;
@@ -302,6 +305,7 @@ declare const fullApi: ApiFromModules<{
   trainingRegistrations: typeof trainingRegistrations;
   trainingWaitlist: typeof trainingWaitlist;
   trainings: typeof trainings;
+  unverifiedAccounts: typeof unverifiedAccounts;
   users: typeof users;
   waitlist: typeof waitlist;
 }>;

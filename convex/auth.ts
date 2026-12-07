@@ -16,6 +16,7 @@ import { IP_LIMIT_MAX, IP_LIMIT_WINDOW_SECONDS } from './lib/ipRateLimit';
 import { hashPassword, verifyPassword } from './lib/password';
 import { verificationLink } from './lib/returnTo';
 import { throttleKey, tooManyAttemptsMessage } from './lib/signInThrottle';
+import { UNVERIFIED_ACCOUNT_LIFETIME_MS } from './lib/unverifiedAccounts';
 import { checkUserName } from './lib/userName';
 import { deleteUserRecord, insertUserRecord, renameUserRecord } from './lib/users';
 
@@ -40,6 +41,15 @@ export const authComponent = createClient<DataModel>(components.betterAuth, {
       // Runs inside the component's create mutation, so a throw here also undoes the auth user.
       onCreate: async (ctx, authUser) => {
         await insertUserRecord(ctx, { authUserId: authUser._id, name: authUser.name });
+        // The trigger cannot see the provider, so an unverified Google user is scheduled too, and
+        // the job spares it.
+        if (!authUser.emailVerified && authEmailMode(env.AUTH_EMAIL_DISABLED) === 'enabled') {
+          await ctx.scheduler.runAfter(
+            UNVERIFIED_ACCOUNT_LIFETIME_MS,
+            internal.unverifiedAccounts.removeIfUnverified,
+            { authUserId: authUser._id },
+          );
+        }
       },
       // Runs inside the component's update mutation, so the two names change together.
       onUpdate: async (ctx, newUser, oldUser) => {

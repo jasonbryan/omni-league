@@ -852,7 +852,7 @@ describe('SignInPage', () => {
       await submit();
       expect(alertTitle()).toBe('Verify your email to sign in');
       expect(alertDescription()).toBe(
-        `We sent a link to ${EMAIL} when you signed up. It can take a minute; check spam. Links work for 1 hour. Choose Resend email for a new one.`,
+        `We sent a link to ${EMAIL} when you signed up. It can take a minute; check spam. Links work for 1 hour. Choose Resend email for a new one. Verify within 7 days of signing up, or the account is removed and you can sign up again.`,
       );
       expect(document.activeElement).toBe(alert());
       expect(input('email').value).toBe(EMAIL);

@@ -1,5 +1,6 @@
 import { ipLimitTitle } from '../../../convex/lib/ipRateLimit';
 import { tooManyAttemptsMessage } from '../../../convex/lib/signInThrottle';
+import { UNVERIFIED_REMOVAL_NOTICE } from '../../../convex/lib/unverifiedAccounts';
 import type { SignInResult } from '../core/auth/password-auth';
 
 export const MESSAGES = {
@@ -20,7 +21,7 @@ export const MESSAGES = {
   offlineDescription: "Your details are still here. Try again when you're connected.",
   unverifiedTitle: 'Verify your email to sign in',
   unverifiedDescription: (email: string) =>
-    `We sent a link to ${email} when you signed up. It can take a minute; check spam. Links work for 1 hour. Choose Resend email for a new one.`,
+    `We sent a link to ${email} when you signed up. It can take a minute; check spam. Links work for 1 hour. Choose Resend email for a new one. ${UNVERIFIED_REMOVAL_NOTICE}`,
 } as const;
 
 export interface AlertText {
