@@ -19,7 +19,7 @@ const SIGN_IN_PATH = '/api/auth/sign-in/email';
 
 // Local runs have sending on, so the page offers reset; deployed previews have it off.
 const sendingOn = remoteBaseUrl === undefined;
-const FORGOT_LINK = '[data-slot="field"] a[href^="/forgot-password"]';
+const FORGOT_LINK = '#forgot-password-link';
 const ALERT_RESET_LINK = '#form-error a[href^="/forgot-password"]';
 
 const signInOrder = (page: Page, { alertResetLink = false } = {}) => [
@@ -28,9 +28,9 @@ const signInOrder = (page: Page, { alertResetLink = false } = {}) => [
   topBarFind(page),
   ...(alertResetLink && sendingOn ? [ALERT_RESET_LINK] : []),
   '#email',
-  ...(sendingOn ? [FORGOT_LINK] : []),
   '#password',
   'button[aria-controls="password"]',
+  ...(sendingOn ? [FORGOT_LINK] : []),
   'button[type="submit"]',
   'main p a[href^="/sign-up"]',
   'footer a[href="/"]',

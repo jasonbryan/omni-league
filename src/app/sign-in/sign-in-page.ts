@@ -178,19 +178,7 @@ function emailFromState(state: unknown): string {
                 [attr.data-matches-spartan-invalid]="errors.password() ? 'true' : null"
                 [attr.data-invalid]="errors.password() ? 'true' : null"
               >
-                <div class="flex items-center justify-between gap-2">
-                  <label hlmFieldLabel for="password">Password</label>
-                  @if (sendingOn()) {
-                    <!-- The negative margin keeps the row's height while the target grows to 44px on touch screens. -->
-                    <a
-                      routerLink="/forgot-password"
-                      [queryParams]="{ returnTo: signUpReturnTo }"
-                      [state]="forgotState()"
-                      class="inline-flex items-center rounded-sm text-sm font-medium text-primary underline underline-offset-4 pointer-coarse:-my-3 pointer-coarse:min-h-11"
-                      >{{ messages.forgotPassword }}</a
-                    >
-                  }
-                </div>
+                <label hlmFieldLabel for="password">Password</label>
                 <div class="flex items-center gap-2">
                   <!-- No maxlength: a long paste is never cut silently (WCAG 3.3.8). -->
                   <input
@@ -247,6 +235,21 @@ function emailFromState(state: unknown): string {
                 </p>
               </div>
             </div>
+            @if (forgotLinkSpaceKept()) {
+              <!-- Sized for the link while the email status loads, so the submit button does not shift. -->
+              <p class="mt-3 flex min-h-5 text-sm pointer-coarse:min-h-11">
+                @if (sendingOn()) {
+                  <a
+                    id="forgot-password-link"
+                    routerLink="/forgot-password"
+                    [queryParams]="{ returnTo: signUpReturnTo }"
+                    [state]="forgotState()"
+                    class="inline-flex items-center rounded-sm font-medium text-primary underline underline-offset-4 pointer-coarse:min-h-11"
+                    >{{ messages.forgotPassword }}</a
+                  >
+                }
+              </p>
+            }
             <button
               type="submit"
               appMousePressKeepsFocus
@@ -307,6 +310,9 @@ export class SignInPage {
   protected readonly messages = MESSAGES;
   private readonly sendingStatus = inject(SendingStatus);
   protected readonly sendingOn = computed(() => this.sendingStatus.status()?.enabled === true);
+  protected readonly forgotLinkSpaceKept = computed(
+    () => this.sendingStatus.status()?.enabled !== false,
+  );
   /** The address goes in navigation state, so it never reaches a URL. */
   protected readonly forgotState = computed(() => ({ email: this.model().email.trim() }));
   protected readonly online = injectOnline();

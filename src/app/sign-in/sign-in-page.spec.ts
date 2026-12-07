@@ -914,16 +914,27 @@ describe('SignInPage', () => {
       await settle();
     }
 
-    it('with sending on, shows "Forgot password?" in the Password label row, after the Email field', async () => {
+    it('with sending on, shows "Forgot password?" after the Show password button and before Sign in', async () => {
       await open();
       await sending(SENDING_ON);
       const link = forgotLink();
       expect(link).not.toBeNull();
-      expect(link?.closest('[data-slot="field"]')?.querySelector('#password')).not.toBeNull();
+      const show = page.querySelector('button[aria-controls="password"]')!;
+      const submitButton = page.querySelector('button[type="submit"]')!;
+      expect(show.compareDocumentPosition(link!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(
-        input('email').compareDocumentPosition(link!) & Node.DOCUMENT_POSITION_FOLLOWING,
+        link!.compareDocumentPosition(submitButton) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       expect(link?.getAttribute('href')).toBe('/forgot-password?returnTo=%2Fapp');
+    });
+
+    it('keeps the link row while the email status loads and drops it once sending is off', async () => {
+      await open();
+      const row = () => page.querySelector('form p.min-h-5');
+      expect(row()).not.toBeNull();
+      expect(forgotLink()).toBeNull();
+      await sending(SENDING_OFF);
+      expect(row()).toBeNull();
     });
 
     it('opens /forgot-password with the typed email in navigation state, not in the URL', async () => {

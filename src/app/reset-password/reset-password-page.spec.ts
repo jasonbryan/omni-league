@@ -268,6 +268,16 @@ describe('ResetPasswordPage', () => {
       expect(page.querySelector('main form')).toBeNull();
     });
 
+    it('the same link opened again after a reset shows the form again', async () => {
+      const { page, harness, flush, type, submit } = await open();
+      await type(PASSWORD);
+      await submit();
+      expect(heading(page)).toBe('Password changed.');
+      await harness.navigateByUrl(`/reset-password#${TOKEN}`);
+      await flush();
+      expect(heading(page)).toBe('Choose a new password');
+    });
+
     it('a second link opened on the open page shows the form again', async () => {
       const { page, harness, flush } = await open({ url: '/reset-password' });
       await harness.navigateByUrl(`/reset-password#${TOKEN}`);

@@ -308,8 +308,9 @@ export class ResetPasswordPage {
     source: this.store.captured,
     computation: () => this.store.read(),
   });
-  private readonly outcome = linkedSignal<string | null, 'changed' | 'unusable' | null>({
-    source: this.token,
+  // Keyed on each capture, not the token: the same link opened again on this page must show the form again.
+  private readonly outcome = linkedSignal<number, 'changed' | 'unusable' | null>({
+    source: this.store.captured,
     computation: () => null,
   });
   protected readonly view = computed<View>(() => {
