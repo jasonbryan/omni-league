@@ -14,6 +14,11 @@ export const MESSAGES = {
   lockedTitle: 'Password sign-in is locked for this email address.',
   lockedDescription:
     'There have been too many incorrect attempts. Contact the Omni League team to unlock it.',
+  lockedResetDescription: 'There have been too many incorrect attempts.',
+  forgotPassword: 'Forgot password?',
+  resetLink: 'Reset your password',
+  lockedResetTail: 'to unlock it.',
+  throttledResetTail: 'to sign in now.',
   rateLimitedTitle: ipLimitTitle,
   rateLimitedDescription: 'Several sign-ins came from this network in a short time.',
   unexpectedTitle: 'Sign-in could not be completed.',
@@ -27,6 +32,29 @@ export const MESSAGES = {
 export interface AlertText {
   title: string;
   description: string;
+}
+
+/** A reset clears the address's throttle, so these alerts offer one while reset email can be sent. */
+export interface ResettableAlert extends AlertText {
+  reset: { description: string; tail: string };
+}
+
+export function resetAlert(result: Exclude<SignInResult, { ok: true }>): ResettableAlert | null {
+  const alert = throttleAlert(result);
+  if (alert === null) return null;
+  if (result.error === 'locked') {
+    return {
+      ...alert,
+      reset: { description: MESSAGES.lockedResetDescription, tail: MESSAGES.lockedResetTail },
+    };
+  }
+  if (result.error === 'throttled') {
+    return {
+      ...alert,
+      reset: { description: alert.description, tail: MESSAGES.throttledResetTail },
+    };
+  }
+  return null;
 }
 
 /** The per-address throttle, its hard limit, and the per-IP limit, as sign-in and the verification page show them; `null` for any other refusal. */

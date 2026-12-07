@@ -124,6 +124,9 @@ export const ROUTE_SPECS = {
   'invites/accept/': ['accept-invite'],
   'verify-email': ['verify-email'],
   'verify-email/': ['verify-email'],
+  'forgot-password': ['password-reset'],
+  'reset-password': ['password-reset'],
+  'reset-password/': ['password-reset'],
   'teams/join': TEAM_JOIN,
   'teams/join/': TEAM_JOIN,
   app: ['auth-session'],
@@ -348,6 +351,7 @@ const CLIENT_ROUTE_TABLES = [
   'src/app/app.routes.invites.ts',
   'src/app/app.routes.organizations.ts',
   'src/app/app.routes.verify-email.ts',
+  'src/app/app.routes.reset-password.ts',
 ];
 const ROUTE_TABLES = new Set([...CLIENT_ROUTE_TABLES, 'src/app/app.routes.server.ts']);
 // `import type`, `export … from`, `export * from`, and multi-line named imports all end in `from '…'`.
@@ -1079,6 +1083,16 @@ export const AREAS = [
     name: 'verify-email page',
     test: inDir('src/app/verify-email/'),
     specs: ['verify-email', SESSION],
+  },
+  {
+    name: 'forgot-password page',
+    test: inDir('src/app/forgot-password/'),
+    specs: ['password-reset'],
+  },
+  {
+    name: 'reset-password page',
+    test: inDir('src/app/reset-password/'),
+    specs: ['password-reset'],
   },
   {
     name: 'account page',

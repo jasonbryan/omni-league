@@ -28,6 +28,7 @@ const CLIENT_ROUTE_FILES = [
   'src/app/app.routes.invites.ts',
   'src/app/app.routes.organizations.ts',
   'src/app/app.routes.verify-email.ts',
+  'src/app/app.routes.reset-password.ts',
 ];
 const ROUTE_TABLE_FILES = [...CLIENT_ROUTE_FILES, 'src/app/app.routes.server.ts'];
 const withAlways = (...filters) => [...new Set([...ALWAYS, ...filters])].sort();
@@ -712,6 +713,7 @@ describe('the route tables', () => {
     captureInviteToken: ['accept-invite'],
     captureTeamInviteToken: ['team-join'],
     captureVerificationToken: ['verify-email'],
+    captureResetToken: ['password-reset'],
     redirectLeagues: ['find-a-program'],
   };
 

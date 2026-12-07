@@ -19,7 +19,9 @@ import { AuthService } from '../core/auth/auth.service';
 import { requestSignIn, type SignInResult } from '../core/auth/password-auth';
 import { injectContinueToReturnTo } from '../core/auth/continue-to-return-to';
 import { returnToOrApp, verificationCallbackUrl } from '../core/auth/return-to';
-import { MESSAGES, throttleAlert } from './sign-in-messages';
+import { MESSAGES, type ResettableAlert, resetAlert, throttleAlert } from './sign-in-messages';
+import { SendingStatus } from '../core/auth/sending-status';
+import { EMAIL_SHAPE } from '../core/auth/email-shape';
 import { ResendEmail } from '../verify-email/resend-email';
 import { SupportContact } from '../verify-email/support-contact';
 import { injectOfflineTitle, injectOnline } from '../core/data/convex';
@@ -32,10 +34,6 @@ import { HlmFieldImports } from '../ui/field';
 import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 
-/** An email address as Better Auth's server checks it (zod 4 `z.email()`), so the page refuses exactly what the server would. */
-const EMAIL =
-  /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
-
 export { MESSAGES };
 
 type FieldName = 'email' | 'password';
@@ -46,7 +44,8 @@ interface SignInModel {
   password: string;
 }
 
-type FormAlert = { title: string; description: string } | 'offline' | { unverified: string };
+type FormAlert =
+  { title: string; description: string } | ResettableAlert | 'offline' | { unverified: string };
 
 /** The address the sign-up page passes in navigation state, so the field is filled after verifying elsewhere. */
 function emailFromState(state: unknown): string {
@@ -115,6 +114,19 @@ function emailFromState(state: unknown): string {
                   <div hlmAlertTitle>{{ messages.unverifiedTitle }}</div>
                   <div hlmAlertDescription>
                     <p>{{ messages.unverifiedDescription(alert.unverified) }}</p>
+                  </div>
+                } @else if (resetText(); as reset) {
+                  <div hlmAlertTitle>{{ alert.title }}</div>
+                  <div hlmAlertDescription>
+                    <p>
+                      {{ reset.description }}&ngsp;<a
+                        routerLink="/forgot-password"
+                        [queryParams]="{ returnTo: signUpReturnTo }"
+                        [state]="forgotState()"
+                        class="font-medium"
+                        >{{ messages.resetLink }}</a
+                      >&ngsp;{{ reset.tail }}
+                    </p>
                   </div>
                 } @else {
                   <div hlmAlertTitle>{{ alert.title }}</div>
@@ -223,6 +235,21 @@ function emailFromState(state: unknown): string {
                 </p>
               </div>
             </div>
+            @if (forgotLinkSpaceKept()) {
+              <!-- Sized for the link while the email status loads, so the submit button does not shift. -->
+              <p class="mt-3 flex min-h-5 text-sm pointer-coarse:min-h-11">
+                @if (sendingOn()) {
+                  <a
+                    id="forgot-password-link"
+                    routerLink="/forgot-password"
+                    [queryParams]="{ returnTo: signUpReturnTo }"
+                    [state]="forgotState()"
+                    class="inline-flex items-center rounded-sm font-medium text-primary underline underline-offset-4 pointer-coarse:min-h-11"
+                    >{{ messages.forgotPassword }}</a
+                  >
+                }
+              </p>
+            }
             <button
               type="submit"
               appMousePressKeepsFocus
@@ -272,13 +299,22 @@ export class SignInPage {
     validate(path.email, ({ value }) => {
       const email = value().trim();
       if (email === '') return { kind: 'blank', message: MESSAGES.emailEmpty };
-      return EMAIL.test(email) ? undefined : { kind: 'email', message: MESSAGES.emailMalformed };
+      return EMAIL_SHAPE.test(email)
+        ? undefined
+        : { kind: 'email', message: MESSAGES.emailMalformed };
     });
     // No length check: older passwords are not re-checked against today's policy.
     required(path.password, { message: MESSAGES.passwordEmpty });
   });
 
   protected readonly messages = MESSAGES;
+  private readonly sendingStatus = inject(SendingStatus);
+  protected readonly sendingOn = computed(() => this.sendingStatus.status()?.enabled === true);
+  protected readonly forgotLinkSpaceKept = computed(
+    () => this.sendingStatus.status()?.enabled !== false,
+  );
+  /** The address goes in navigation state, so it never reaches a URL. */
+  protected readonly forgotState = computed(() => ({ email: this.model().email.trim() }));
   protected readonly online = injectOnline();
   protected readonly offlineTitle = injectOfflineTitle();
   protected readonly showPassword = signal(false);
@@ -289,6 +325,13 @@ export class SignInPage {
     return typeof alert === 'object' && alert !== null && 'unverified' in alert
       ? alert.unverified
       : null;
+  });
+  protected readonly resetText = computed(() => {
+    const alert = this.formAlert();
+    if (!this.sendingOn() || typeof alert !== 'object' || alert === null || !('reset' in alert)) {
+      return null;
+    }
+    return alert.reset;
   });
 
   private readonly clientErrors: Record<FieldName, Signal<string | null>> = {
@@ -376,6 +419,8 @@ export class SignInPage {
         break;
       case 'throttled':
       case 'locked':
+        this.formAlert.set(resetAlert(result));
+        break;
       case 'rate-limited':
         this.formAlert.set(throttleAlert(result));
         break;

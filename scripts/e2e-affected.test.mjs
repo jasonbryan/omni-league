@@ -653,6 +653,7 @@ describe('selectSpecs: mapped areas', () => {
         'e2e/accept-invite.spec.ts',
         'e2e/organization-staff-undo.spec.ts',
         'e2e/organization-staff.spec.ts',
+        'e2e/password-reset.spec.ts',
         ...sessionSpecs,
       ),
     );

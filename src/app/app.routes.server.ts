@@ -17,6 +17,11 @@ export const serverRoutes: ServerRoute[] = [
     headers: { 'Cache-Control': CLIENT_SHELL_CACHE },
   },
   {
+    path: 'forgot-password',
+    renderMode: RenderMode.Client,
+    headers: { 'Cache-Control': CLIENT_SHELL_CACHE },
+  },
+  {
     // The link's token is a bearer secret: rendered in the browser only, with `Referrer-Policy: no-referrer` so no Referer carries the page's URL.
     // The token is in the fragment, which no request carries, and the page moves it to sessionStorage and out of the URL first.
     path: 'invites/accept',
@@ -32,6 +37,12 @@ export const serverRoutes: ServerRoute[] = [
   {
     // An email verification link's token is a bearer secret too, handled as the staff link above.
     path: 'verify-email',
+    renderMode: RenderMode.Client,
+    headers: { 'Cache-Control': CLIENT_SHELL_CACHE, 'Referrer-Policy': 'no-referrer' },
+  },
+  {
+    // A password reset link's token is a bearer secret too, handled as the staff link above.
+    path: 'reset-password',
     renderMode: RenderMode.Client,
     headers: { 'Cache-Control': CLIENT_SHELL_CACHE, 'Referrer-Policy': 'no-referrer' },
   },

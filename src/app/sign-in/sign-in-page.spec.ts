@@ -31,6 +31,7 @@ type NavigateSpy = MockInstance<Router['navigateByUrl']>;
 const ROUTES: Routes = [
   { path: 'sign-in', component: SignInPage, canActivate: [redirectSignedIn] },
   { path: 'sign-up', component: Elsewhere },
+  { path: 'forgot-password', component: Elsewhere },
   { path: 'app', component: Elsewhere },
   { path: 'app/account', component: Elsewhere },
   { path: 'leagues/x/register', component: Elsewhere },
@@ -165,7 +166,7 @@ describe('SignInPage', () => {
   describe('fields (mockup "Sign-in field attributes")', () => {
     beforeEach(() => open());
 
-    it('has the heading, the intro, and no reset, verification, Google, or policy UI', () => {
+    it('has the heading, the intro, and no verification, Google, or policy UI, nor a reset link before the sending status answers', () => {
       expect(page.querySelector('h1')?.textContent?.trim()).toBe('Sign in');
       expect(page.querySelector('h1')?.id).toBe('sign-in-heading');
       expect(page.querySelector('main form')?.getAttribute('aria-labelledby')).toBe(
@@ -896,6 +897,126 @@ describe('SignInPage', () => {
       await open('/sign-in?returnTo=%2Finvites%2Faccept', { email: EMAIL });
       expect(input('email').value).toBe(EMAIL);
       expect(input('password').value).toBe('');
+    });
+  });
+
+  describe('password reset links', () => {
+    const SENDING_ON = { enabled: true, paused: false, resumesAt: null };
+    const SENDING_OFF = { enabled: false, paused: false, resumesAt: null };
+    const forgotLink = () =>
+      [...page.querySelectorAll<HTMLAnchorElement>('a')].find(
+        (link) => link.textContent?.trim() === 'Forgot password?',
+      ) ?? null;
+    const resetLink = () => alert()?.querySelector<HTMLAnchorElement>('a') ?? null;
+
+    async function sending(value: unknown) {
+      convex.activeSubscriptions.find((s) => s.name === 'authEmail:sendingStatus')?.emit(value);
+      await settle();
+    }
+
+    it('with sending on, shows "Forgot password?" after the Show password button and before Sign in', async () => {
+      await open();
+      await sending(SENDING_ON);
+      const link = forgotLink();
+      expect(link).not.toBeNull();
+      const show = page.querySelector('button[aria-controls="password"]')!;
+      const submitButton = page.querySelector('button[type="submit"]')!;
+      expect(show.compareDocumentPosition(link!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        link!.compareDocumentPosition(submitButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(link?.getAttribute('href')).toBe('/forgot-password?returnTo=%2Fapp');
+    });
+
+    it('keeps the link row while the email status loads and drops it once sending is off', async () => {
+      await open();
+      const row = () => page.querySelector('form p.min-h-5');
+      expect(row()).not.toBeNull();
+      expect(forgotLink()).toBeNull();
+      await sending(SENDING_OFF);
+      expect(row()).toBeNull();
+    });
+
+    it('opens /forgot-password with the typed email in navigation state, not in the URL', async () => {
+      await open('/sign-in?returnTo=%2Fapp%2Faccount');
+      await sending(SENDING_ON);
+      await type('email', ` ${EMAIL} `);
+      forgotLink()!.click();
+      await settle();
+      const router = TestBed.inject(Router);
+      expect(url()).toBe('/forgot-password?returnTo=%2Fapp%2Faccount');
+      expect(url()).not.toContain('maya');
+      expect(router.lastSuccessfulNavigation()?.extras.state).toEqual({ email: EMAIL });
+    });
+
+    it('with sending off, hides "Forgot password?"', async () => {
+      await open();
+      await sending(SENDING_OFF);
+      expect(forgotLink()).toBeNull();
+    });
+
+    it('with sending on, the locked alert links "Reset your password" in place of the contact line', async () => {
+      await open();
+      await sending(SENDING_ON);
+      await fill();
+      client.nextSignInError = { status: 429, code: 'SIGN_IN_LOCKED' };
+      await submit();
+      expect(alertTitle()).toBe('Password sign-in is locked for this email address.');
+      expect(alertDescription()).toBe(
+        'There have been too many incorrect attempts. Reset your password to unlock it.',
+      );
+      expect(alertDescription()).not.toContain('Contact');
+      expect(resetLink()?.textContent?.trim()).toBe('Reset your password');
+      expect(resetLink()?.getAttribute('href')).toBe('/forgot-password?returnTo=%2Fapp');
+      expect(document.activeElement).toBe(alert());
+    });
+
+    it('with sending on, the throttled alert links "Reset your password"', async () => {
+      await open();
+      await sending(SENDING_ON);
+      await fill();
+      client.nextSignInError = { status: 429, code: 'TOO_MANY_ATTEMPTS', retryAfterSeconds: 240 };
+      await submit();
+      expect(alertTitle()).toBe('Too many attempts. Try again in 4 minutes.');
+      expect(alertDescription()).toBe(
+        'Sign-in for this email address is paused after several incorrect passwords. Reset your password to sign in now.',
+      );
+      resetLink()!.click();
+      await settle();
+      expect(url()).toBe('/forgot-password?returnTo=%2Fapp');
+      expect(TestBed.inject(Router).lastSuccessfulNavigation()?.extras.state).toEqual({
+        email: EMAIL,
+      });
+    });
+
+    it.each([
+      [
+        'locked',
+        { status: 429, code: 'SIGN_IN_LOCKED' },
+        'There have been too many incorrect attempts. Contact the Omni League team to unlock it.',
+      ],
+      [
+        'throttled',
+        { status: 429, code: 'TOO_MANY_ATTEMPTS', retryAfterSeconds: 240 },
+        'Sign-in for this email address is paused after several incorrect passwords.',
+      ],
+    ])('with sending off, the %s alert keeps its text and has no link', async (_, error, text) => {
+      await open();
+      await sending(SENDING_OFF);
+      await fill();
+      client.nextSignInError = error;
+      await submit();
+      expect(alertDescription()).toBe(text);
+      expect(resetLink()).toBeNull();
+    });
+
+    it('the per-IP alert never links to reset', async () => {
+      await open();
+      await sending(SENDING_ON);
+      await fill();
+      client.nextSignInError = { status: 429, message: 'Too many requests.' };
+      await submit();
+      expect(resetLink()).toBeNull();
     });
   });
 });
