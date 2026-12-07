@@ -183,6 +183,44 @@ function nameField(fields: Record<string, unknown>): string {
   return typeof name === 'string' ? name : '';
 }
 
+// Better Auth's own answer for a used or expired link, so a refused link reads the same.
+const INVALID_TOKEN = { code: 'INVALID_TOKEN', message: 'Invalid token' } as const;
+
+// The reset is served by an HTTP action, which can run a query; the check may not be skipped.
+function queryRunner(ctx: GenericCtx<DataModel>): GenericActionCtx<DataModel> {
+  if (!('runQuery' in ctx)) {
+    throw new Error('A password reset needs a context with runQuery');
+  }
+  return ctx as GenericActionCtx<DataModel>;
+}
+
+function fieldOf(value: unknown, name: string): unknown {
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)[name]
+    : undefined;
+}
+
+type GuardContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+/** Better Auth 1.7 consumes only the link used, so links sent before a reset are refused here. */
+async function refuseResetLinkFromBeforeReset(
+  fnCtx: GenericCtx<DataModel>,
+  ctx: GuardContext,
+): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- the endpoint's own expression: an empty body token falls through to the query there too.
+  const token = fieldOf(ctx.body, 'token') || fieldOf(ctx.query, 'token');
+  if (typeof token !== 'string' || token === '') return;
+  const link = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${token}`);
+  if (link === null) return;
+  const changedAt = await queryRunner(fnCtx).runQuery(internal.passwordReset.changedAt, {
+    authUserId: link.value,
+  });
+  // Typed as a Date, but the component's adapter returns the stored number.
+  if (changedAt !== null && new Date(link.createdAt).getTime() <= changedAt) {
+    throw APIError.from('BAD_REQUEST', INVALID_TOKEN);
+  }
+}
+
 function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
   return createAuthMiddleware((ctx) => {
     if (!configured) {
@@ -197,6 +235,7 @@ function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
       return Promise.reject(APIError.from('SERVICE_UNAVAILABLE', AUTH_NOT_CONFIGURED));
     }
     if (ctx.path === '/sign-in/email') return beginSignIn(fnCtx, ctx.body);
+    if (ctx.path === '/reset-password') return refuseResetLinkFromBeforeReset(fnCtx, ctx);
     const body: unknown = ctx.body;
     const fields =
       typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
