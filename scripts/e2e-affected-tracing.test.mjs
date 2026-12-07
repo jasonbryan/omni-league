@@ -980,6 +980,7 @@ describe('convex/lib', () => {
     'testOnly.ts': 'imported by convex/testing.ts',
     'tournamentEdit.ts': 'imported by convex/schema.ts',
     'tournamentLookup.ts': 'imported by convex/testing.ts',
+    'unverifiedAccounts.ts': 'imported by convex/auth.ts',
     'userName.ts': 'imported by convex/auth.ts',
     'users.ts': 'imported by convex/auth.ts',
   };

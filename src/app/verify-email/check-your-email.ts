@@ -9,12 +9,13 @@ import {
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideMailCheck } from '@ng-icons/lucide';
+import { UNVERIFIED_REMOVAL_NOTICE } from '../../../convex/lib/unverifiedAccounts';
 import { ResendEmail } from './resend-email';
 import { SupportContact } from './support-contact';
 
 export const CHECK_EMAIL_MESSAGES = {
   lead: (email: string) =>
-    `We sent a link to ${email}. Open it within 1 hour and enter your password to finish creating your account. It can take a minute; check spam.`,
+    `We sent a link to ${email}. Open it within 1 hour and enter your password to finish creating your account. It can take a minute; check spam. ${UNVERIFIED_REMOVAL_NOTICE}`,
 } as const;
 
 /** A plain click on Sign in is the page's to follow, so it can first look for a session another tab stored; any other click is the browser's. */

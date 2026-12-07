@@ -860,7 +860,7 @@ describe('SignUpPage', () => {
       expect(document.activeElement).toBe(page.querySelector('h1'));
       expect(page.querySelector('#name')).toBeNull();
       expect(page.textContent).toContain(
-        `We sent a link to ${EMAIL}. Open it within 1 hour and enter your password to finish creating your account. It can take a minute; check spam.`,
+        `We sent a link to ${EMAIL}. Open it within 1 hour and enter your password to finish creating your account. It can take a minute; check spam. Verify within 7 days of signing up, or the account is removed and you can sign up again.`,
       );
       expect(TestBed.inject(AuthService).signedIn()).toBe(false);
     });
