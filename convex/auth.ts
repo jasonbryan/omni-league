@@ -14,7 +14,7 @@ import { trustedOrigins } from './lib/authOrigins';
 import { authEmailMode } from './lib/authEmail';
 import { IP_LIMIT_MAX, IP_LIMIT_WINDOW_SECONDS } from './lib/ipRateLimit';
 import { hashPassword, verifyPassword } from './lib/password';
-import { verificationLink } from './lib/returnTo';
+import { resetPasswordLink, verificationLink } from './lib/returnTo';
 import { throttleKey, tooManyAttemptsMessage } from './lib/signInThrottle';
 import { UNVERIFIED_ACCOUNT_LIFETIME_MS } from './lib/unverifiedAccounts';
 import { checkUserName } from './lib/userName';
@@ -115,7 +115,11 @@ export const SIGN_UP_HOURLY_RULE = { window: HOUR_SECONDS, max: 10 };
 
 export const RESEND_HOURLY_RULE = { window: HOUR_SECONDS, max: 5 };
 
+export const RESET_REQUEST_HOURLY_RULE = { window: HOUR_SECONDS, max: 5 };
+
 export const VERIFICATION_LINK_SECONDS = HOUR_SECONDS;
+
+export const RESET_LINK_SECONDS = HOUR_SECONDS;
 
 // The first matching key wins, so every other auth path is exempt: a shared address must never make
 // a signed-in user look signed out. `/sign-up/email` comes before `/sign-up/*` for the same reason.
@@ -130,6 +134,7 @@ function ipLimitRules(sendingOn: boolean): RateLimitRules {
     '/sign-up/email': SIGN_UP_HOURLY_RULE,
     '/sign-up/*': IP_LIMIT_RULE,
     '/send-verification-email': RESEND_HOURLY_RULE,
+    '/request-password-reset': RESET_REQUEST_HOURLY_RULE,
     '/**': false,
   };
 }
@@ -264,6 +269,34 @@ function emailVerification(fnCtx: GenericCtx<DataModel>, siteUrl: string) {
   };
 }
 
+async function sendResetPassword(
+  fnCtx: GenericCtx<DataModel>,
+  siteUrl: string,
+  { user, token, url }: { user: { email: string }; token: string; url: string },
+  request?: Request,
+): Promise<void> {
+  if (request === undefined) return;
+  if (siteUrl === '') {
+    console.error('SITE_URL is not set, so no reset link can be built');
+    return;
+  }
+  await mutationRunner(fnCtx).runMutation(internal.authEmail.enqueue, {
+    kind: 'reset-password',
+    to: user.email,
+    url: resetPasswordLink({ siteUrl, token, url }),
+  });
+}
+
+async function onPasswordReset(
+  fnCtx: GenericCtx<DataModel>,
+  { user }: { user: { id: string; email: string } },
+): Promise<void> {
+  await mutationRunner(fnCtx).runMutation(internal.passwordReset.completed, {
+    authUserId: user.id,
+    throttleKey: await throttleKey(user.email),
+  });
+}
+
 // `registerRoutes` also calls this once at module load with an empty context, to read the static
 // options.
 export function createAuth(ctx: GenericCtx<DataModel>) {
@@ -289,6 +322,18 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
       maxPasswordLength: 128,
       requireEmailVerification: sendingOn,
       password: { hash: hashPassword, verify: verifyPassword },
+      resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
+      revokeSessionsOnPasswordReset: true,
+      // Without it, `/request-password-reset` answers `400 RESET_PASSWORD_DISABLED`.
+      ...(sendingOn
+        ? {
+            sendResetPassword: (
+              data: { user: { email: string }; token: string; url: string },
+              request?: Request,
+            ) => sendResetPassword(ctx, siteUrl, data, request),
+          }
+        : {}),
+      onPasswordReset: (data) => onPasswordReset(ctx, data),
     },
     ...(sendingOn ? { emailVerification: emailVerification(ctx, siteUrl) } : {}),
     account: { accountLinking: { enabled: true, trustedProviders: [] } },

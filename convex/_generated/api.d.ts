@@ -132,6 +132,7 @@ import type * as lib_waitlist from "../lib/waitlist.js";
 import type * as locations from "../locations.js";
 import type * as memberships from "../memberships.js";
 import type * as organizations from "../organizations.js";
+import type * as passwordReset from "../passwordReset.js";
 import type * as programEnds from "../programEnds.js";
 import type * as push from "../push.js";
 import type * as pushSend from "../pushSend.js";
@@ -286,6 +287,7 @@ declare const fullApi: ApiFromModules<{
   locations: typeof locations;
   memberships: typeof memberships;
   organizations: typeof organizations;
+  passwordReset: typeof passwordReset;
   programEnds: typeof programEnds;
   push: typeof push;
   pushSend: typeof pushSend;

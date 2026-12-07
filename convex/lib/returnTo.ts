@@ -83,8 +83,44 @@ export function verificationLink({
   token: string;
   url: string;
 }): string {
-  const link = new URL('/verify-email', siteUrl);
-  const returnTo = linkReturnTo(callbackUrlOf(url), siteUrl);
+  return appLink('/verify-email', {
+    siteUrl,
+    token,
+    returnTo: linkReturnTo(callbackUrlOf(url), siteUrl),
+  });
+}
+
+/**
+ * As `verificationLink`. Better Auth keeps the reset request's `redirectTo` as given, so a relative
+ * path is resolved on `SITE_URL` before the same rule.
+ */
+export function resetPasswordLink({
+  siteUrl,
+  token,
+  url,
+}: {
+  siteUrl: string;
+  token: string;
+  url: string;
+}): string {
+  const callbackURL = callbackUrlOf(url);
+  const absolute = callbackURL ? absoluteOn(callbackURL, siteUrl) : null;
+  return appLink('/reset-password', { siteUrl, token, returnTo: linkReturnTo(absolute, siteUrl) });
+}
+
+function absoluteOn(value: string, siteUrl: string): string | null {
+  try {
+    return new URL(value, siteUrl).toString();
+  } catch {
+    return null;
+  }
+}
+
+function appLink(
+  path: string,
+  { siteUrl, token, returnTo }: { siteUrl: string; token: string; returnTo: string | null },
+): string {
+  const link = new URL(path, siteUrl);
   if (returnTo !== null) link.searchParams.set('returnTo', returnTo);
   link.hash = token;
   return link.toString();

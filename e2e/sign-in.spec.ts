@@ -17,11 +17,18 @@ import { homeHeading } from './support/home';
 const LOCAL_ONLY = 'seeds a user or the throttle on the local Convex backend';
 const SIGN_IN_PATH = '/api/auth/sign-in/email';
 
-const signInOrder = (page: Page) => [
+// Local runs have sending on, so the page offers reset; deployed previews have it off.
+const sendingOn = remoteBaseUrl === undefined;
+const FORGOT_LINK = '[data-slot="field"] a[href^="/forgot-password"]';
+const ALERT_RESET_LINK = '#form-error a[href^="/forgot-password"]';
+
+const signInOrder = (page: Page, { alertResetLink = false } = {}) => [
   'a[href$="#main"]',
   'header a[href="/"]',
   topBarFind(page),
+  ...(alertResetLink && sendingOn ? [ALERT_RESET_LINK] : []),
   '#email',
+  ...(sendingOn ? [FORGOT_LINK] : []),
   '#password',
   'button[aria-controls="password"]',
   'button[type="submit"]',
@@ -90,8 +97,17 @@ test.describe('sign-in', () => {
     await expect(page).toHaveTitle('Sign in | Omni League');
     await expect(field(page, 'email')).toHaveAttribute('autocomplete', 'email');
     await expect(field(page, 'password')).toHaveAttribute('autocomplete', 'current-password');
-    for (const absent of [/Forgot password/i, /Google/, /verif/i, /at least 15/i]) {
+    for (const absent of [/Google/, /verif/i, /at least 15/i]) {
       await expect(page.getByText(absent)).toHaveCount(0);
+    }
+    if (sendingOn) {
+      await expect(page.locator(FORGOT_LINK)).toHaveText('Forgot password?');
+      await expect(page.locator(FORGOT_LINK)).toHaveAttribute(
+        'href',
+        '/forgot-password?returnTo=%2Fleagues%2Fsandbar-summer-doubles%2Fregister',
+      );
+    } else {
+      await expect(page.getByText(/Forgot password/i)).toHaveCount(0);
     }
     await expect(page.getByRole('link', { name: 'Create an account' })).toHaveAttribute(
       'href',
@@ -127,6 +143,7 @@ test.describe('sign-in', () => {
     });
     await page.goto('/sign-in');
     await expect(heading(page)).toBeVisible();
+    if (sendingOn) await expect(page.locator(FORGOT_LINK)).toBeVisible();
     await submit(page).click();
     await expect(fieldError(page, 'email')).toHaveText('Enter your email address.');
     await expect(fieldError(page, 'password')).toHaveText('Enter your password.');
@@ -364,7 +381,7 @@ test.describe('sign-in', () => {
       await expect(alert(page)).toBeFocused();
       expect((await accountByEmail(user.email))?.sessions).toBe(0);
       await screenshot(page, testInfo, '63-sign-in-throttled');
-      await expectAccessible(page, { expectedOrder: signInOrder(page) });
+      await expectAccessible(page, { expectedOrder: signInOrder(page, { alertResetLink: true }) });
     });
   });
 
@@ -381,7 +398,11 @@ test.describe('sign-in', () => {
       expect(await press(page)).toBe(429);
       await expect(alert(page)).toContainText('Password sign-in is locked for this email address.');
       await expect(alert(page)).toContainText(
-        'There have been too many incorrect attempts. Contact the Omni League team to unlock it.',
+        'There have been too many incorrect attempts. Reset your password to unlock it.',
+      );
+      await expect(page.locator(ALERT_RESET_LINK)).toHaveAttribute(
+        'href',
+        '/forgot-password?returnTo=%2Fapp',
       );
       await expect(field(page, 'password')).toHaveValue(user.password);
       return user;
@@ -404,7 +425,7 @@ test.describe('sign-in', () => {
       await expect(alert(page)).toBeFocused();
       expect((await accountByEmail(user.email))?.sessions).toBe(0);
       await screenshot(page, testInfo, '63-sign-in-locked');
-      await expectAccessible(page, { expectedOrder: signInOrder(page) });
+      await expectAccessible(page, { expectedOrder: signInOrder(page, { alertResetLink: true }) });
     });
   });
 

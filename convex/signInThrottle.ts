@@ -1,6 +1,6 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import { internalMutation } from './_generated/server';
+import { internalMutation, type MutationCtx } from './_generated/server';
 import { HARD_LIMIT, idleRowExpiresAt, waitAfterFailures } from './lib/signInThrottle';
 
 const beginResult = v.union(
@@ -42,15 +42,19 @@ export const begin = internalMutation({
   },
 });
 
+export async function clearFailures(ctx: Pick<MutationCtx, 'db'>, key: string): Promise<void> {
+  const row = await ctx.db
+    .query('signInFailures')
+    .withIndex('by_email', (q) => q.eq('email', key))
+    .unique();
+  if (row) await ctx.db.delete('signInFailures', row._id);
+}
+
 export const clear = internalMutation({
   args: { key: v.string() },
   returns: v.null(),
   handler: async (ctx, { key }) => {
-    const row = await ctx.db
-      .query('signInFailures')
-      .withIndex('by_email', (q) => q.eq('email', key))
-      .unique();
-    if (row) await ctx.db.delete('signInFailures', row._id);
+    await clearFailures(ctx, key);
     return null;
   },
 });
