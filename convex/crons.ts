@@ -20,4 +20,26 @@ crons.daily(
   {},
 );
 
+crons.interval(
+  'mark auth email sends Resend never accepted as failed',
+  { minutes: 10 },
+  internal.authEmail.reconcile,
+  {},
+);
+
+crons.hourly(
+  'delete old auth email bodies and send records',
+  { minuteUTC: 23 },
+  internal.authEmail.cleanup,
+  {},
+);
+
+// After 00:00 UTC, when Resend's daily quota resets and the previous UTC day is complete.
+crons.daily(
+  'email the owner a summary of failed and skipped auth email',
+  { hourUTC: 0, minuteUTC: 15 },
+  internal.authEmail.dailyDigest,
+  {},
+);
+
 export default crons;
