@@ -1177,9 +1177,11 @@ describe('the files under src/app that run the full suite', () => {
     'src/app/app.ts': MAIN_SERVER,
     'src/app/core/auth/auth-client.ts': MAIN_SERVER,
     'src/app/core/auth/auth.service.ts': MAIN_SERVER,
+    'src/app/core/auth/google-auth.ts': MAIN_SERVER,
     'src/app/core/auth/guards.ts':
       'imported only by app.routes.ts, and its redirects reach every signed-in and sign-in path',
     'src/app/core/auth/make-auth-client.ts': 'loaded with a dynamic import()',
+    'src/app/core/auth/one-time-token.ts': MAIN_SERVER,
     'src/app/core/auth/password-auth.ts': MAIN_SERVER,
     'src/app/core/auth/return-to.ts': 'imported only by guards.ts',
     'src/app/core/changes-in-flight.ts': MAIN_SERVER,

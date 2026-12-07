@@ -18,7 +18,14 @@ import { lucideCircleAlert, lucideEye, lucideEyeOff, lucideWifiOff } from '@ng-i
 import { AuthService } from '../core/auth/auth.service';
 import { requestSignIn, type SignInResult } from '../core/auth/password-auth';
 import { injectContinueToReturnTo } from '../core/auth/continue-to-return-to';
-import { returnToOrApp, verificationCallbackUrl } from '../core/auth/return-to';
+import { googleCallbackUrls, returnToOrApp, verificationCallbackUrl } from '../core/auth/return-to';
+import {
+  type GoogleReturnError,
+  googleReturnError,
+  requestGoogleSignIn,
+} from '../core/auth/google-auth';
+import { GoogleSignInStatus } from '../core/auth/google-sign-in-status';
+import { ContinueWithGoogle } from './continue-with-google';
 import { MESSAGES, type ResettableAlert, resetAlert, throttleAlert } from './sign-in-messages';
 import { SendingStatus } from '../core/auth/sending-status';
 import { EMAIL_SHAPE } from '../core/auth/email-shape';
@@ -45,7 +52,16 @@ interface SignInModel {
 }
 
 type FormAlert =
-  { title: string; description: string } | ResettableAlert | 'offline' | { unverified: string };
+  | { title: string; description: string }
+  | ResettableAlert
+  | 'offline'
+  | { unverified: string }
+  | { google: GoogleReturnError };
+
+function googleAlert(error: string | null): FormAlert | null {
+  const google = googleReturnError(error);
+  return google === null ? null : { google };
+}
 
 /** The address the sign-up page passes in navigation state, so the field is filled after verifying elsewhere. */
 function emailFromState(state: unknown): string {
@@ -61,6 +77,7 @@ function emailFromState(state: unknown): string {
 @Component({
   selector: 'app-sign-in-page',
   imports: [
+    ContinueWithGoogle,
     HlmSpinner,
     MousePressKeepsFocus,
     FormField,
@@ -110,6 +127,32 @@ function emailFromState(state: unknown): string {
                 @if (alert === 'offline') {
                   <div hlmAlertTitle>{{ offlineTitle() }}</div>
                   <div hlmAlertDescription>{{ messages.offlineDescription }}</div>
+                } @else if ('google' in alert) {
+                  @switch (alert.google) {
+                    @case ('no-account') {
+                      <div hlmAlertTitle>{{ messages.googleNoAccountTitle }}</div>
+                      <div hlmAlertDescription>
+                        <p>
+                          <a
+                            routerLink="/sign-up"
+                            [queryParams]="{ returnTo: signUpReturnTo }"
+                            [replaceUrl]="true"
+                            class="font-medium"
+                            >{{ messages.googleNoAccountLink }}</a>.
+                        </p>
+                      </div>
+                    }
+                    @case ('password-account') {
+                      <div hlmAlertTitle>{{ messages.googlePasswordAccountTitle }}</div>
+                      <div hlmAlertDescription>
+                        {{ messages.googlePasswordAccountDescription }}
+                      </div>
+                    }
+                    @default {
+                      <div hlmAlertTitle>{{ messages.googleFailedTitle }}</div>
+                      <div hlmAlertDescription>{{ messages.googleFailedDescription }}</div>
+                    }
+                  }
                 } @else if ('unverified' in alert) {
                   <div hlmAlertTitle>{{ messages.unverifiedTitle }}</div>
                   <div hlmAlertDescription>
@@ -265,6 +308,11 @@ function emailFromState(state: unknown): string {
               }
             </button>
             <p role="status" class="sr-only">{{ submitting() ? 'Signing in.' : '' }}</p>
+            <app-continue-with-google
+              [pending]="googlePending()"
+              [dimmed]="!online() || submitting()"
+              (pressed)="continueWithGoogle()"
+            />
           </form>
           <p class="border-t border-border bg-muted/50 px-5 py-4 text-center text-sm md:px-8">
             New to Omni League?
@@ -284,8 +332,10 @@ function emailFromState(state: unknown): string {
 export class SignInPage {
   private readonly auth = inject(AuthService);
   private readonly injector = inject(Injector);
-  private readonly returnTo = inject(ActivatedRoute).snapshot.queryParamMap.get('returnTo');
+  private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
+  private readonly returnTo = this.query.get('returnTo');
   private readonly continueToReturnTo = injectContinueToReturnTo();
+  private readonly google = inject(GoogleSignInStatus);
 
   protected readonly signUpReturnTo = returnToOrApp(this.returnTo);
   protected readonly callbackURL = verificationCallbackUrl(this.returnTo);
@@ -319,7 +369,8 @@ export class SignInPage {
   protected readonly offlineTitle = injectOfflineTitle();
   protected readonly showPassword = signal(false);
   protected readonly submitting = signal(false);
-  protected readonly formAlert = signal<FormAlert | null>(null);
+  protected readonly googlePending = signal(false);
+  protected readonly formAlert = signal<FormAlert | null>(googleAlert(this.query.get('error')));
   protected readonly unverifiedEmail = computed(() => {
     const alert = this.formAlert();
     return typeof alert === 'object' && alert !== null && 'unverified' in alert
@@ -370,7 +421,7 @@ export class SignInPage {
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.submitting()) return;
+    if (this.submitting() || this.googlePending()) return;
     this.formAlert.set(null);
     this.showPassword.set(false);
 
@@ -402,6 +453,29 @@ export class SignInPage {
     this.showFailure(result);
   }
 
+  protected async continueWithGoogle(): Promise<void> {
+    if (this.submitting() || this.googlePending()) return;
+    this.formAlert.set(null);
+    if (!this.online()) {
+      this.formAlert.set('offline');
+      this.focusAfterRender('alert');
+      return;
+    }
+    this.googlePending.set(true);
+    const result = await this.auth.continueWithGoogle(requestGoogleSignIn, {
+      ...googleCallbackUrls(this.returnTo),
+      signUp: false,
+    });
+    this.googlePending.set(false);
+    if (result.ok) return;
+    this.formAlert.set(
+      result.error === 'rate-limited'
+        ? { title: MESSAGES.rateLimitedTitle, description: MESSAGES.rateLimitedDescription }
+        : { google: 'failed' },
+    );
+    this.focusAfterRender('alert');
+  }
+
   private showFailure(result: Exclude<SignInResult, { ok: true }>): void {
     switch (result.error) {
       case 'invalid-email':
@@ -412,9 +486,13 @@ export class SignInPage {
         this.formAlert.set({ unverified: this.model().email.trim() });
         break;
       case 'incorrect':
+        // Shown on every such answer, so it says nothing about whether the address has an account.
         this.formAlert.set({
           title: MESSAGES.incorrectTitle,
-          description: MESSAGES.incorrectDescription,
+          description:
+            this.google.enabled() === true
+              ? `${MESSAGES.incorrectDescription} ${MESSAGES.googleHint}`
+              : MESSAGES.incorrectDescription,
         });
         break;
       case 'throttled':

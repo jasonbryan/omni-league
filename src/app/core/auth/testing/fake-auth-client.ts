@@ -143,7 +143,44 @@ export class FakeAuthClient {
     },
   };
 
+  readonly socialSignIns: Record<string, unknown>[] = [];
+  nextSocialError: { status: number; code?: string } | null = null;
+  socialThrows: Error | null = null;
+  holdSocial = false;
+  private releaseHeldSocial: (() => void) | null = null;
+
+  /** One-time tokens the server would accept once; each stores a session when exchanged. */
+  readonly oneTimeTokens = new Set<string>();
+  readonly verifiedOneTimeTokens: string[] = [];
+
+  readonly crossDomain = {
+    oneTimeToken: {
+      verify: ({ token }: { token: string }): Promise<unknown> => {
+        this.verifiedOneTimeTokens.push(token);
+        if (!this.oneTimeTokens.delete(token)) {
+          return Promise.resolve({ data: null, error: { status: 400, statusText: 'Bad Request' } });
+        }
+        this.storedCookie = `better-auth.session_token=${token}-session`;
+        return Promise.resolve({ data: { session: { token: `${token}-session` } }, error: null });
+      },
+    },
+  };
+
   readonly signIn = {
+    social: async (body: Record<string, unknown>) => {
+      this.socialSignIns.push(body);
+      if (this.holdSocial) {
+        await new Promise<void>((resolve) => (this.releaseHeldSocial = resolve));
+      }
+      if (this.socialThrows) throw this.socialThrows;
+      const error = this.nextSocialError;
+      return error
+        ? { data: null, error: { statusText: '', ...error } }
+        : {
+            data: { url: 'https://accounts.google.com/o/oauth2/v2/auth', redirect: true },
+            error: null,
+          };
+    },
     email: async (body: Record<string, unknown>) => {
       this.signIns.push(body);
       if (this.holdSignIn) await new Promise<void>((resolve) => (this.releaseHeldSignIn = resolve));
@@ -156,6 +193,11 @@ export class FakeAuthClient {
         : { data: { token: 't', user: { id: 'u1' } }, error: null };
     },
   };
+
+  releaseSocial(): void {
+    this.releaseHeldSocial?.();
+    this.releaseHeldSocial = null;
+  }
 
   releaseSignIn(): void {
     this.releaseHeldSignIn?.();

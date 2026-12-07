@@ -36,6 +36,8 @@ type Env = {
   readonly EMAIL_DAILY_LIMIT: string | undefined;
   readonly EMAIL_FROM: string | undefined;
   readonly EMAIL_REPLY_TO: string | undefined;
+  readonly GOOGLE_CLIENT_ID: string | undefined;
+  readonly GOOGLE_CLIENT_SECRET: string | undefined;
   readonly IS_TEST: string | undefined;
   readonly OWNER_ALERT_EMAIL: string | undefined;
   readonly PREVIEW_ORIGIN_PATTERN: string | undefined;

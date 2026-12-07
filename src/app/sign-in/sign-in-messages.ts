@@ -24,6 +24,13 @@ export const MESSAGES = {
   unexpectedTitle: 'Sign-in could not be completed.',
   unexpectedDescription: 'Check your connection and try again.',
   offlineDescription: "Your details are still here. Try again when you're connected.",
+  googleHint: 'If you signed up with Google, use Continue with Google.',
+  googleNoAccountTitle: 'No account uses this Google address.',
+  googleNoAccountLink: 'Create one first',
+  googlePasswordAccountTitle: 'This email already has a password account.',
+  googlePasswordAccountDescription: 'Sign in with your password.',
+  googleFailedTitle: "Google sign-in didn't work.",
+  googleFailedDescription: 'Try again.',
   unverifiedTitle: 'Verify your email to sign in',
   unverifiedDescription: (email: string) =>
     `We sent a link to ${email} when you signed up. It can take a minute; check spam. Links work for 1 hour. Choose Resend email for a new one. ${UNVERIFIED_REMOVAL_NOTICE}`,

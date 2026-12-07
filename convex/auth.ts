@@ -2,12 +2,18 @@ import { type AuthFunctions, createClient, type GenericCtx } from '@convex-dev/b
 import type { GenericActionCtx } from 'convex/server';
 import { convex, crossDomain } from '@convex-dev/better-auth/plugins';
 import type { BetterAuthOptions } from 'better-auth';
-import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
+import {
+  APIError,
+  addOAuthServerContext,
+  createAuthMiddleware,
+  getOAuthState,
+  isAPIError,
+} from 'better-auth/api';
 import { betterAuth } from 'better-auth/minimal';
 import { haveIBeenPwned } from 'better-auth/plugins/haveibeenpwned';
 import { components, internal } from './_generated/api';
 import type { DataModel } from './_generated/dataModel';
-import { env } from './_generated/server';
+import { env, query } from './_generated/server';
 import authConfig from './auth.config';
 import { deleteAuthEmailSends } from './authEmail';
 import { trustedOrigins } from './lib/authOrigins';
@@ -17,14 +23,20 @@ import { hashPassword, verifyPassword } from './lib/password';
 import { resetPasswordLink, verificationLink } from './lib/returnTo';
 import { throttleKey, tooManyAttemptsMessage } from './lib/signInThrottle';
 import { UNVERIFIED_ACCOUNT_LIFETIME_MS } from './lib/unverifiedAccounts';
-import { checkUserName } from './lib/userName';
+import { checkUserName, nameForNewAccount } from './lib/userName';
 import { deleteUserRecord, insertUserRecord, renameUserRecord } from './lib/users';
+import { v } from 'convex/values';
 
 export const ADULT_CONFIRMATION_FIELD = 'adultConfirmed';
 
 export const ADULT_CONFIRMATION_REQUIRED = {
   code: 'ADULT_CONFIRMATION_REQUIRED',
   message: 'Confirm that you are 18 or older to create an account.',
+} as const;
+
+export const GOOGLE_EMAIL_NOT_VERIFIED = {
+  code: 'GOOGLE_EMAIL_NOT_VERIFIED',
+  message: 'Google has not verified this email address.',
 } as const;
 
 export const PASSWORD_COMPROMISED_MESSAGE =
@@ -183,6 +195,57 @@ function nameField(fields: Record<string, unknown>): string {
   return typeof name === 'string' ? name : '';
 }
 
+function googleCredentials(): { clientId: string; clientSecret: string } | null {
+  const clientId = env.GOOGLE_CLIENT_ID;
+  const clientSecret = env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) return null;
+  return { clientId, clientSecret };
+}
+
+// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: signed-out sign-in and sign-up pages read it, and it returns one boolean about the deployment.
+export const googleSignInEnabled = query({
+  args: {},
+  returns: v.boolean(),
+  handler: () => Promise.resolve(googleCredentials() !== null),
+});
+
+function hasAdultConfirmation(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    (data as Record<string, unknown>)[ADULT_CONFIRMATION_FIELD] === true
+  );
+}
+
+/**
+ * `additionalData` is the client's; only the before hook may write the server context, which the
+ * state carries through Google to the callback that creates the user.
+ */
+async function confirmAdultForSocialSignUp(fields: Record<string, unknown>): Promise<void> {
+  if (fields['requestSignUp'] !== true) return;
+  if (!hasAdultConfirmation(fields['additionalData'])) {
+    throw APIError.from('BAD_REQUEST', ADULT_CONFIRMATION_REQUIRED);
+  }
+  await addOAuthServerContext({ [ADULT_CONFIRMATION_FIELD]: true });
+}
+
+/**
+ * Every request path but email sign-up, whose request guard checks the body, creates a user only
+ * through Google, so the flow must carry the before hook's confirmation and a verified address.
+ * An unverified Google address would hold the address with no password and no removal.
+ */
+async function checkUserCreation(
+  user: { emailVerified: boolean },
+  path: string | undefined,
+): Promise<void> {
+  if (path === undefined || path === '/sign-up/email') return;
+  const state = await getOAuthState();
+  if (!hasAdultConfirmation(state?.serverContext)) {
+    throw APIError.from('BAD_REQUEST', ADULT_CONFIRMATION_REQUIRED);
+  }
+  if (!user.emailVerified) throw APIError.from('BAD_REQUEST', GOOGLE_EMAIL_NOT_VERIFIED);
+}
+
 function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
   return createAuthMiddleware((ctx) => {
     if (!configured) {
@@ -206,6 +269,7 @@ function requestGuard(configured: boolean, fnCtx: GenericCtx<DataModel>) {
       }
       return Promise.resolve();
     }
+    if (ctx.path === '/sign-in/social') return confirmAdultForSocialSignUp(fields);
     if (ctx.path !== '/sign-up/email') return Promise.resolve();
     if (!checkUserName(nameField(fields)).ok) {
       return Promise.reject(APIError.from('BAD_REQUEST', NAME_INVALID));
@@ -304,6 +368,7 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
   const isTest = env.IS_TEST === 'true';
   // An invalid value is refused per request by the request guard, so it never reaches a route.
   const sendingOn = authEmailMode(env.AUTH_EMAIL_DISABLED) === 'enabled';
+  const google = googleCredentials();
   return betterAuth({
     baseURL: env.CONVEX_SITE_URL,
     secret: configured ? secret : placeholderSecret(),
@@ -333,6 +398,18 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
     },
     ...(sendingOn ? { emailVerification: emailVerification(ctx, siteUrl) } : {}),
     account: { accountLinking: { enabled: true, trustedProviders: [] } },
+    ...(google
+      ? {
+          socialProviders: {
+            google: {
+              ...google,
+              disableImplicitSignUp: true,
+              // The ID-token branch never reads the OAuth state that holds the 18+ confirmation.
+              disableIdTokenSignIn: true,
+            },
+          },
+        }
+      : {}),
     user: { deleteUser: { enabled: true } },
     rateLimit: {
       // Off under IS_TEST, because local e2e has no client address.
@@ -354,10 +431,11 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
         create: {
           // Better Auth answers a duplicate sign-up with a made-up user whose optional fields are
           // `null`; storing them as `null` gives a new sign-up's answer the same keys.
-          before: (user) =>
-            Promise.resolve({
-              data: { ...user, name: user.name.trim(), image: user.image ?? null, userId: null },
-            }),
+          before: async (user, context) => {
+            await checkUserCreation(user, context?.path);
+            const name = nameForNewAccount(user.name, user.email);
+            return { data: { ...user, name, image: user.image ?? null, userId: null } };
+          },
         },
         // `/update-user` passes `name: undefined` when the body has no name key, so `undefined` is
         // absent here and `'name' in data` would refuse every image-only update.

@@ -166,7 +166,7 @@ describe('SignInPage', () => {
   describe('fields (mockup "Sign-in field attributes")', () => {
     beforeEach(() => open());
 
-    it('has the heading, the intro, and no verification, Google, or policy UI, nor a reset link before the sending status answers', () => {
+    it('has the heading, the intro, and no verification or policy UI, nor a reset link before the sending status answers', () => {
       expect(page.querySelector('h1')?.textContent?.trim()).toBe('Sign in');
       expect(page.querySelector('h1')?.id).toBe('sign-in-heading');
       expect(page.querySelector('main form')?.getAttribute('aria-labelledby')).toBe(
@@ -179,7 +179,6 @@ describe('SignInPage', () => {
       for (const absent of [
         'Forgot password',
         'verify',
-        'Google',
         'at least 15',
         'All fields are required',
       ]) {
