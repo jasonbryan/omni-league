@@ -286,7 +286,6 @@ export const onEmailEvent = internalMutation({
   },
 });
 
-// Resend retries on any answer but 2xx, so only a bad signature gets a 4xx it will not retry.
 export const resendWebhook = httpAction(async (ctx, request) => {
   const webhookSecret = env.RESEND_WEBHOOK_SECRET;
   if (!webhookSecret) return new Response(null, { status: 404 });
