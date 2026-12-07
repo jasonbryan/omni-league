@@ -90,7 +90,7 @@ export async function enqueue(
   return row;
 }
 
-// Hands the email to Resend through the mocked fetch, so the component holds a Resend id.
+// The component calls Resend, here the mocked fetch, only from its scheduled batch.
 export async function sendAuthEmail(
   t: T,
   stubs: Stubs,
@@ -210,7 +210,7 @@ export async function postWebhook(
   return t.fetch('/resend-webhook', { method: 'POST', headers, body });
 }
 
-// Posts a signed event and runs the component's callback queue, so `onEmailEvent` has run.
+// The component runs `onEmailEvent` from its callback queue, after the request has returned.
 export async function deliverEvent(t: T, payload: Record<string, unknown>): Promise<Response> {
   const response = await postWebhook(t, payload);
   await runScheduled(t);
