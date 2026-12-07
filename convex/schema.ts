@@ -700,11 +700,15 @@ export default defineSchema({
     countsTowardLimits: v.boolean(),
     emailId: v.optional(v.string()),
     createdAt: v.number(),
-  }).index('by_recipientHash_and_countsTowardLimits_and_createdAt', [
-    'recipientHash',
-    'countsTowardLimits',
-    'createdAt',
-  ]),
+  })
+    .index('by_recipientHash_and_countsTowardLimits_and_createdAt', [
+      'recipientHash',
+      'countsTowardLimits',
+      'createdAt',
+    ])
+    .index('by_emailId', ['emailId'])
+    .index('by_status_and_createdAt', ['status', 'createdAt'])
+    .index('by_createdAt', ['createdAt']),
 
   authEmailSuppressions: defineTable({
     recipientHash: v.string(),

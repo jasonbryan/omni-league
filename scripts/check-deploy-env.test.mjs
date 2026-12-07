@@ -19,6 +19,7 @@ const SECRET = {
   RESEND_WEBHOOK_SECRET: 'whsec_sentinel_webhook_1e9c',
   EMAIL_FROM: 'Sentinel <sentinel-from-4b7e@example.test>',
   EMAIL_REPLY_TO: 'sentinel-reply-to-0d3f@example.test',
+  OWNER_ALERT_EMAIL: 'sentinel-owner-alert-7a5c@example.test',
 };
 
 const VAPID_NAMES = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'];
@@ -54,6 +55,7 @@ const ALLOWED_PRODUCTION = {
   RESEND_WEBHOOK_SECRET: SECRET.RESEND_WEBHOOK_SECRET,
   EMAIL_FROM: SECRET.EMAIL_FROM,
   EMAIL_REPLY_TO: SECRET.EMAIL_REPLY_TO,
+  OWNER_ALERT_EMAIL: SECRET.OWNER_ALERT_EMAIL,
 };
 
 async function run(mode, vars) {
@@ -242,6 +244,26 @@ describe('checkDeployEnv, auth email variables', () => {
       failures.map((line) => line.split(' ')[0]),
       ['RESEND_API_KEY'],
     );
+  });
+});
+
+describe('checkDeployEnv, owner alert address', () => {
+  it('production fails naming OWNER_ALERT_EMAIL when it is not set, without reading any value', async () => {
+    const vars = { ...ALLOWED_PRODUCTION };
+    delete vars.OWNER_ALERT_EMAIL;
+    const reader = stubReader(vars);
+    const failures = await checkDeployEnv('production', reader);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /^OWNER_ALERT_EMAIL is not set/);
+    assert.deepEqual(reader.reads, []);
+    const result = await run('production', vars);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /FAIL OWNER_ALERT_EMAIL is not set/);
+    assertNoValue(result);
+  });
+
+  it('preview does not need it', async () => {
+    assert.deepEqual(await checkDeployEnv('preview', stubReader(ALLOWED_PREVIEW)), []);
   });
 });
 
