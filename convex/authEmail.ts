@@ -280,8 +280,9 @@ export const onEmailEvent = internalMutation({
     const reason = suppressionReason(event.type, bounceType);
     if (reason !== null) await suppress(ctx, row.recipientHash, reason);
     if (outranks(status, row.status)) await ctx.db.patch('authEmailSends', row._id, { status });
-    if (isFinalEventStatus(status))
+    if (isFinalEventStatus(status)) {
       console.warn(`auth_email_${status} kind=${row.kind} email=${id}`);
+    }
     return null;
   },
 });
@@ -293,6 +294,7 @@ export const resendWebhook = httpAction(async (ctx, request) => {
     return await sender({ webhookSecret }).handleResendEventWebhook(ctx, request);
   } catch (error) {
     const name = errorName(error);
+    // By name: the class lives in `svix`, a package the component brings and the project does not import.
     if (name === 'WebhookVerificationError') return new Response(null, { status: 401 });
     console.error(`auth_email_webhook_failed error=${name}`);
     return new Response(null, { status: 500 });
