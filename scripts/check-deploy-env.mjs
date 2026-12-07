@@ -69,6 +69,11 @@ export async function checkDeployEnv(mode, reader) {
         );
       }
     }
+    if (!names.has('OWNER_ALERT_EMAIL')) {
+      failures.push(
+        'OWNER_ALERT_EMAIL is not set; it must be set on production, or the daily email failure digest is never sent.',
+      );
+    }
   } else {
     throw new Error(USAGE);
   }
