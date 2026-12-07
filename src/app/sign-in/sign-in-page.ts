@@ -115,7 +115,7 @@ function emailFromState(state: unknown): string {
                   <div hlmAlertDescription>
                     <p>{{ messages.unverifiedDescription(alert.unverified) }}</p>
                   </div>
-                } @else if (resetShown(alert); as reset) {
+                } @else if (resetText(); as reset) {
                   <div hlmAlertTitle>{{ alert.title }}</div>
                   <div hlmAlertDescription>
                     <p>
@@ -326,6 +326,13 @@ export class SignInPage {
       ? alert.unverified
       : null;
   });
+  protected readonly resetText = computed(() => {
+    const alert = this.formAlert();
+    if (!this.sendingOn() || typeof alert !== 'object' || alert === null || !('reset' in alert)) {
+      return null;
+    }
+    return alert.reset;
+  });
 
   private readonly clientErrors: Record<FieldName, Signal<string | null>> = {
     email: computed(() => this.fields.email().errors()[0]?.message ?? null),
@@ -352,11 +359,6 @@ export class SignInPage {
   private readonly emailInput = viewChild.required<ElementRef<HTMLInputElement>>('email');
   private readonly passwordInput = viewChild.required<ElementRef<HTMLInputElement>>('password');
   private readonly alert = viewChild<ElementRef<HTMLElement>>('alert');
-
-  protected resetShown(alert: FormAlert): ResettableAlert['reset'] | null {
-    if (!this.sendingOn() || typeof alert !== 'object' || !('reset' in alert)) return null;
-    return alert.reset;
-  }
 
   protected describedBy(field: FieldName): string | null {
     return this.errors[field]() ? `${field}-error` : null;

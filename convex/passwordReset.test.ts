@@ -593,6 +593,48 @@ describe('POST /reset-password', () => {
     TIMEOUT,
   );
 
+  test(
+    "ends the user's other links, so an earlier link then answers INVALID_TOKEN",
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      await requestReset(t, EMAIL);
+      const first = await latestResetToken(t, EMAIL);
+      await requestReset(t, EMAIL);
+      const second = await latestResetToken(t, EMAIL);
+      expect(second).not.toBe(first);
+
+      expect((await resetPassword(t, second)).status).toBe(200);
+      const { status, json } = await resetPassword(t, first, 'another phrase entirely here');
+      expect(status).toBe(400);
+      expect(json['code']).toBe('INVALID_TOKEN');
+      expect((await signIn(t, EMAIL, NEW_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "leaves another user's link working, and reads the links through the identifier index",
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await signUp(t, OTHER);
+      await requestReset(t, EMAIL);
+      await requestReset(t, OTHER);
+      const mine = await latestResetToken(t, EMAIL);
+      const theirs = await latestResetToken(t, OTHER);
+      const warn = vi.spyOn(console, 'warn');
+
+      expect((await resetPassword(t, mine)).status).toBe(200);
+      const warned = warn.mock.calls.map((args) => String(args));
+      expect(warned.filter((line) => line.includes('without an index'))).toEqual([]);
+      expect((await resetPassword(t, theirs)).status).toBe(200);
+      expect((await signIn(t, OTHER, NEW_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
   test('is configured to revoke sessions and to expire links after 1 hour', () => {
     const options = createAuth({} as never).options.emailAndPassword;
     expect(options?.revokeSessionsOnPasswordReset).toBe(true);

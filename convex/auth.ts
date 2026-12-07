@@ -273,9 +273,7 @@ async function sendResetPassword(
   fnCtx: GenericCtx<DataModel>,
   siteUrl: string,
   { user, token, url }: { user: { email: string }; token: string; url: string },
-  request?: Request,
 ): Promise<void> {
-  if (request === undefined) return;
   if (siteUrl === '') {
     console.error('SITE_URL is not set, so no reset link can be built');
     return;
@@ -327,10 +325,8 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
       // Without it, `/request-password-reset` answers `400 RESET_PASSWORD_DISABLED`.
       ...(sendingOn
         ? {
-            sendResetPassword: (
-              data: { user: { email: string }; token: string; url: string },
-              request?: Request,
-            ) => sendResetPassword(ctx, siteUrl, data, request),
+            sendResetPassword: (data: { user: { email: string }; token: string; url: string }) =>
+              sendResetPassword(ctx, siteUrl, data),
           }
         : {}),
       onPasswordReset: (data) => onPasswordReset(ctx, data),
