@@ -1,18 +1,30 @@
-import { Resend } from '@convex-dev/resend';
+import { Resend, vOnEmailEventArgs } from '@convex-dev/resend';
 import { type Infer, v } from 'convex/values';
 import { components, internal } from './_generated/api';
-import { env, internalMutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
+import {
+  env,
+  httpAction,
+  internalMutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from './_generated/server';
 import {
   ADDRESS_WINDOW_LIMIT,
   ADDRESS_WINDOW_MS,
   type AuthEmailKind,
+  type AuthEmailSuppressionReason,
   type AuthEmailSendStatus,
   MIN_GAP_MS,
   authEmailKindValidator,
   authEmailMode,
+  eventStatus,
+  isFinalEventStatus,
   nextUtcMidnight,
+  outranks,
   parseDailyLimit,
   recipientHash,
+  suppressionReason,
   utcDay,
 } from './lib/authEmail';
 import { authEmailContent } from './lib/authEmailTemplates';
@@ -21,9 +33,14 @@ import { authEmailContent } from './lib/authEmailTemplates';
 // same transaction, so a batch stays far below Convex's 4,096-read limit.
 export const AUTH_EMAIL_SENDS_DELETE_BATCH = 200;
 
-// The component's default test mode throws for every recipient outside resend.dev.
-function sender(apiKey: string): Resend {
-  return new Resend(components.resend, { apiKey, testMode: false });
+// The component's default test mode throws for every recipient outside resend.dev. The component
+// calls the `onEmailEvent` saved by its latest send, so every send must pass it.
+function sender(secrets: { apiKey: string } | { webhookSecret: string }): Resend {
+  return new Resend(components.resend, {
+    ...secrets,
+    testMode: false,
+    onEmailEvent: internal.authEmail.onEmailEvent,
+  });
 }
 
 function errorName(error: unknown): string {
@@ -117,7 +134,7 @@ async function enqueueOrSkip(ctx: MutationCtx, { kind, to, url }: EnqueueArgs): 
   const replyTo = env.EMAIL_REPLY_TO;
   let emailId: string;
   try {
-    emailId = await sender(apiKey).sendEmail(ctx, {
+    emailId = await sender({ apiKey }).sendEmail(ctx, {
       from,
       to,
       ...authEmailContent(kind, url),
@@ -207,4 +224,52 @@ export const deleteSendsOf = internalMutation({
     await deleteSendsBatch(ctx, args.recipientHash);
     return null;
   },
+});
+
+async function suppress(
+  ctx: Pick<MutationCtx, 'db'>,
+  hash: string,
+  reason: AuthEmailSuppressionReason,
+): Promise<void> {
+  if (await isSuppressed(ctx, hash)) return;
+  await ctx.db.insert('authEmailSuppressions', {
+    recipientHash: hash,
+    reason,
+    createdAt: Date.now(),
+  });
+}
+
+export const onEmailEvent = internalMutation({
+  args: vOnEmailEventArgs,
+  returns: v.null(),
+  handler: async (ctx, { id, event }) => {
+    const status = eventStatus(event.type);
+    if (status === null) return null;
+    const row = await ctx.db
+      .query('authEmailSends')
+      .withIndex('by_emailId', (q) => q.eq('emailId', id))
+      .first();
+    if (row === null) return null;
+    const bounceType = event.type === 'email.bounced' ? event.data.bounce.type : undefined;
+    const reason = suppressionReason(event.type, bounceType);
+    if (reason !== null) await suppress(ctx, row.recipientHash, reason);
+    if (outranks(status, row.status)) await ctx.db.patch('authEmailSends', row._id, { status });
+    if (isFinalEventStatus(status))
+      console.warn(`auth_email_${status} kind=${row.kind} email=${id}`);
+    return null;
+  },
+});
+
+// Resend retries on any answer but 2xx, so only a bad signature gets a 4xx it will not retry.
+export const resendWebhook = httpAction(async (ctx, request) => {
+  const webhookSecret = env.RESEND_WEBHOOK_SECRET;
+  if (!webhookSecret) return new Response(null, { status: 404 });
+  try {
+    return await sender({ webhookSecret }).handleResendEventWebhook(ctx, request);
+  } catch (error) {
+    const name = errorName(error);
+    if (name === 'WebhookVerificationError') return new Response(null, { status: 401 });
+    console.error(`auth_email_webhook_failed error=${name}`);
+    return new Response(null, { status: 500 });
+  }
 });
