@@ -26,6 +26,7 @@ vi.mock('@noble/hashes/scrypt.js', async (importOriginal) => {
 const SITE_URL = 'http://localhost:4000';
 // A marker value: a test fails if it shows up in a log line.
 const EMAIL = 'marker-squatted-5b1e@example.com';
+const OTHER_EMAIL = 'theo.lindqvist@example.com';
 const PASSWORD = 'sandbar sunset spike 2026';
 const START = Date.parse('2026-12-07T12:00:00Z');
 
@@ -116,7 +117,28 @@ async function markVerified(t: T, authUserId: string): Promise<void> {
   );
 }
 
-async function countRows(t: T, model: 'user' | 'session' | 'account'): Promise<number> {
+async function addVerificationRow(t: T, authUserId: string): Promise<void> {
+  await t.run(async (ctx) => {
+    const now = Date.now();
+    await ctx.runMutation(components.betterAuth.adapter.create, {
+      input: {
+        model: 'verification',
+        data: {
+          identifier: 'reset-password:reset-token-1',
+          value: authUserId,
+          expiresAt: now + 60 * 60 * 1000,
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    });
+  });
+}
+
+async function countRows(
+  t: T,
+  model: 'user' | 'session' | 'account' | 'verification',
+): Promise<number> {
   return t.run(async (ctx) => {
     const { page } = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
       model,
@@ -228,6 +250,62 @@ describe('the removal job', () => {
     await t.finishInProgressScheduledFunctions();
     expect(await stored(t)).toEqual(NOTHING_STORED);
     expect((await removalJobs(t))[0]?.state.kind).toBe('success');
+  });
+
+  test('leaves the verification rows of a removed account', async () => {
+    const t = setup();
+    const authUserId = await createAccount(t, { emailVerified: false, provider: 'credential' });
+    await addVerificationRow(t, authUserId);
+    await runJob(t, authUserId);
+    expect((await stored(t)).authUsers).toBe(0);
+    expect(await countRows(t, 'verification')).toBe(1);
+  });
+
+  test('spares an account verified a moment before the scheduled job runs', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+    const t = setup();
+    const authUserId = await createAccount(t, { emailVerified: false, provider: 'credential' });
+    vi.advanceTimersByTime(UNVERIFIED_ACCOUNT_LIFETIME_MS - 1);
+    await markVerified(t, authUserId);
+    const before = await stored(t);
+
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+    expect(await stored(t)).toEqual(before);
+    expect((await removalJobs(t))[0]?.state.kind).toBe('success');
+  });
+
+  test("removes only its own account, leaving another user's rows and sends", async () => {
+    const t = setup();
+    const authUserId = await createAccount(t, { emailVerified: false, provider: 'credential' });
+    const other = await t.run(async (ctx) => {
+      const { internalAdapter } = await createAuth(ctx).$context;
+      const created = await internalAdapter.createUser(
+        { name: 'Theo Lindqvist', email: OTHER_EMAIL, emailVerified: false },
+        { method: 'email-password' },
+      );
+      await internalAdapter.createAccount({
+        userId: created.id,
+        providerId: 'credential',
+        accountId: created.id,
+        password: 'not-a-real-hash',
+      });
+      await ctx.db.insert('authEmailSends', {
+        kind: 'verify-email',
+        recipientHash: await recipientHash(OTHER_EMAIL),
+        status: 'queued',
+        countsTowardLimits: true,
+        createdAt: Date.now(),
+      });
+      return created.id;
+    });
+    await addSessionAndSends(t, authUserId);
+
+    await runJob(t, authUserId);
+    expect(await stored(t)).toEqual({ authUsers: 1, sessions: 0, accounts: 1, users: 1, sends: 1 });
+    const users = await t.run((ctx) => ctx.db.query('users').collect());
+    expect(users.map((user) => user.authUserId)).toEqual([other]);
   });
 
   test('logs one line with no address or id', async () => {
