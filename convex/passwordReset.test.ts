@@ -5,10 +5,11 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import resendTest from '@convex-dev/resend/test';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { components } from './_generated/api';
+import { components, internal } from './_generated/api';
 import { PASSWORD_COMPROMISED_MESSAGE, createAuth } from './auth';
 import { recipientHash } from './lib/authEmail';
-import { HARD_LIMIT, throttleKey } from './lib/signInThrottle';
+import { FREE_FAILURES, HARD_LIMIT, throttleKey } from './lib/signInThrottle';
+import { UNVERIFIED_ACCOUNT_LIFETIME_MS } from './lib/unverifiedAccounts';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -621,4 +622,134 @@ describe('sending off', () => {
     const rules = createAuth({} as never).options.rateLimit?.customRules ?? {};
     expect(rules['/request-password-reset']).toBeUndefined();
   });
+});
+
+describe('the reset token', () => {
+  test(
+    'appears in no log line and in no response, through a request, a reset, and a reused link',
+    async () => {
+      // The real sender path, which logs each queued email; the outbox is written only under IS_TEST.
+      useSender();
+      const t = setup();
+      await createUser(t, { email: EMAIL, providerId: 'credential', emailVerified: true });
+      const methods = ['log', 'info', 'warn', 'error', 'debug'] as const;
+      const spies = methods.map((method) => vi.spyOn(console, method));
+
+      const requested = await requestReset(t, EMAIL, { redirectTo: '/app' });
+      const token = await t.run(async (ctx) => {
+        const { page } = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
+          model: 'verification',
+          paginationOpts: { numItems: 10, cursor: null },
+        })) as { page: { identifier: string }[] };
+        return page[0]?.identifier.replace('reset-password:', '') ?? '';
+      });
+      expect(token).toMatch(/^[A-Za-z0-9]{24}$/);
+      const reset = await resetPassword(t, token);
+      const reused = await resetPassword(t, token, 'another phrase entirely here');
+
+      expect(reset.status).toBe(200);
+      expect(reused.json['code']).toBe('INVALID_TOKEN');
+      for (const answer of [requested, reset, reused]) {
+        expect(JSON.stringify(answer.json)).not.toContain(token);
+        expect(JSON.stringify([...answer.headers])).not.toContain(token);
+      }
+      const logged = spies.flatMap((spy) => spy.mock.calls.map((args) => String(args)));
+      expect(logged).toContainEqual(
+        expect.stringContaining('auth_email_queued kind=reset-password'),
+      );
+      expect(logged.filter((line) => line.includes(token))).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'two saves sent at once with the same link change the password once',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      await requestReset(t, EMAIL);
+      const token = await latestResetToken(t, EMAIL);
+
+      const answers = await Promise.all([
+        resetPassword(t, token, NEW_PASSWORD),
+        resetPassword(t, token, 'another phrase entirely here'),
+      ]);
+      expect(answers.map((answer) => answer.status).sort()).toEqual([200, 400]);
+      const won = answers[0]?.status === 200 ? NEW_PASSWORD : 'another phrase entirely here';
+      expect((await signIn(t, EMAIL, won)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('the sign-in throttle after a reset', () => {
+  test(
+    'a row counted from failed sign-ins under another spelling of the address is cleared',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      for (let i = 0; i < FREE_FAILURES; i++) {
+        await signIn(t, EMAIL.toUpperCase(), 'not the password at all');
+      }
+      expect((await signIn(t, EMAIL, PASSWORD)).json['code']).toBe('TOO_MANY_ATTEMPTS');
+
+      await requestReset(t, EMAIL);
+      expect((await resetPassword(t, await latestResetToken(t, EMAIL))).status).toBe(200);
+      expect(await t.run((ctx) => ctx.db.query('signInFailures').collect())).toEqual([]);
+      expect((await signIn(t, EMAIL.toUpperCase(), NEW_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('with the job that removes accounts still unverified after 7 days', () => {
+  const REMOVAL_TIME = new Date(START.getTime() + UNVERIFIED_ACCOUNT_LIFETIME_MS);
+
+  // The job deletes nothing under IS_TEST, so it runs with IS_TEST unset.
+  async function runRemovalJob(t: T, authUserId: string): Promise<void> {
+    vi.stubEnv('IS_TEST', undefined);
+    vi.setSystemTime(REMOVAL_TIME);
+    await t.mutation(internal.unverifiedAccounts.removeIfUnverified, { authUserId });
+    vi.stubEnv('IS_TEST', 'true');
+  }
+
+  test(
+    'an account reset before the job runs is verified, so the job keeps it',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      const id = (await authUser(t, EMAIL))?._id ?? '';
+      await requestReset(t, EMAIL);
+      expect((await resetPassword(t, await latestResetToken(t, EMAIL))).status).toBe(200);
+
+      await runRemovalJob(t, id);
+      expect(await authUser(t, EMAIL)).toMatchObject({ _id: id, emailVerified: true });
+      expect((await signIn(t, EMAIL, NEW_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a link still in its hour for an account the job removed answers USER_NOT_FOUND and adds no password account',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      const id = (await authUser(t, EMAIL))?._id ?? '';
+      vi.setSystemTime(new Date(REMOVAL_TIME.getTime() - 10 * MINUTE));
+      await requestReset(t, EMAIL);
+      const token = await latestResetToken(t, EMAIL);
+
+      await runRemovalJob(t, id);
+      expect(await authUser(t, EMAIL)).toBeNull();
+      vi.setSystemTime(new Date(REMOVAL_TIME.getTime() + MINUTE));
+      const { status, json } = await resetPassword(t, token);
+      expect(status).toBe(400);
+      expect(json['code']).toBe('USER_NOT_FOUND');
+      expect(await accountsOf(t, id)).toEqual([]);
+      expect(await authUser(t, EMAIL)).toBeNull();
+    },
+    TIMEOUT,
+  );
 });
