@@ -15,7 +15,6 @@ const EXPECTED_HEADERS = Object.entries(SECURITY_HEADERS).map(([name, value]) =>
   name.toLowerCase(),
   value,
 ]);
-const PROVIDER = 'https://provider.example';
 const ONE_TIME_TOKEN_VERIFY = '/api/auth/cross-domain/one-time-token/verify';
 const NONCE = '0c6f4d0e-3b8a-4f43-9a51-2d7e8c1b5f60';
 // A navigation the cut handle could still start would begin asynchronously in another process, and
@@ -43,13 +42,12 @@ async function unguardedContext(browser: Browser): Promise<BrowserContext> {
 }
 
 /**
- * Chromium lets only a secure page reach the local app, and only with the local network permission;
- * DIAGNOSTIC WebKit over plain HTTP.
+ * A stand-in origin on another site. Chromium lets a page on another site frame the local app only
+ * from a secure page with the local network permission; WebKit neither frames nor follows a link to
+ * `http://localhost` from a fulfilled `https` page, so it gets plain HTTP.
  */
-function otherSiteOrigin(browser: Browser): string {
-  return browser.browserType().name() === 'chromium'
-    ? 'https://other-site.example'
-    : 'http://other-site.example';
+function standInOrigin(browserName: string, host: string): string {
+  return `${browserName === 'chromium' ? 'https' : 'http'}://${host}`;
 }
 
 async function serveOtherSite(
@@ -93,34 +91,34 @@ test.describe('a page on another site', VIEWPORT_AGNOSTIC, () => {
     browser,
   }) => {
     const context = await unguardedContext(browser);
-    const OTHER_SITE = otherSiteOrigin(browser);
+    const otherSite = standInOrigin(browser.browserType().name(), 'other-site.example');
     const steered: Request[] = [];
     context.on('request', (request) => {
-      if (request.url().startsWith(`${OTHER_SITE}/steer`)) steered.push(request);
+      if (request.url().startsWith(`${otherSite}/steer`)) steered.push(request);
     });
     await serveOtherSite(
       context,
-      OTHER_SITE,
+      otherSite,
       `<button type="button" onclick="window.appTab = window.open('${baseURL}/sign-in')">Open the app</button>`,
     );
-    const otherSite = await context.newPage();
-    await otherSite.goto(`${OTHER_SITE}/`);
+    const otherSitePage = await context.newPage();
+    await otherSitePage.goto(`${otherSite}/`);
 
     const [app] = await Promise.all([
       context.waitForEvent('page'),
-      otherSite.getByRole('button', { name: 'Open the app' }).click(),
+      otherSitePage.getByRole('button', { name: 'Open the app' }).click(),
     ]);
     await expect(signInHeading(app)).toBeVisible();
 
     expect(await app.evaluate(() => window.opener as unknown)).toBeNull();
     await expect
-      .poll(() => otherSite.evaluate(() => (window as { appTab?: Window }).appTab?.closed))
+      .poll(() => otherSitePage.evaluate(() => (window as { appTab?: Window }).appTab?.closed))
       .toBe(true);
 
-    await otherSite.evaluate((url) => {
+    await otherSitePage.evaluate((url) => {
       const appTab = (window as { appTab?: Window }).appTab;
       if (appTab) appTab.location.href = url;
-    }, `${OTHER_SITE}/steer`);
+    }, `${otherSite}/steer`);
     await app.waitForTimeout(STEER_SETTLE_MS);
     expect(app.url()).toBe(`${baseURL}/sign-in`);
     await expect(signInHeading(app)).toBeVisible();
@@ -130,26 +128,26 @@ test.describe('a page on another site', VIEWPORT_AGNOSTIC, () => {
 
   test('cannot show the app in a frame', async ({ browser }) => {
     const context = await unguardedContext(browser);
-    const OTHER_SITE = otherSiteOrigin(browser);
+    const otherSite = standInOrigin(browser.browserType().name(), 'other-site.example');
     const appRequests: string[] = [];
     context.on('request', (request) => {
       if (request.url().startsWith(baseURL)) appRequests.push(new URL(request.url()).pathname);
     });
     await serveOtherSite(
       context,
-      OTHER_SITE,
+      otherSite,
       `<iframe title="The app" src="${baseURL}/sign-in" onload="window.frameLoaded = true"></iframe>`,
     );
-    const otherSite = await context.newPage();
+    const otherSitePage = await context.newPage();
 
-    const framed = otherSite.waitForResponse(`${baseURL}/sign-in`);
-    await otherSite.goto(`${OTHER_SITE}/`);
+    const framed = otherSitePage.waitForResponse(`${baseURL}/sign-in`);
+    await otherSitePage.goto(`${otherSite}/`);
     expect((await framed).status()).toBe(200);
     await expect
-      .poll(() => otherSite.evaluate(() => (window as { frameLoaded?: boolean }).frameLoaded))
+      .poll(() => otherSitePage.evaluate(() => (window as { frameLoaded?: boolean }).frameLoaded))
       .toBe(true);
 
-    for (const frame of otherSite.frames()) {
+    for (const frame of otherSitePage.frames()) {
       await expect(frame.getByRole('heading', { name: 'Sign in' })).toHaveCount(0);
       await expect(frame.locator('app-root *')).toHaveCount(0);
     }
@@ -160,7 +158,11 @@ test.describe('a page on another site', VIEWPORT_AGNOSTIC, () => {
 
 test.describe('DIAGNOSTIC sessionStorage across a provider', VIEWPORT_AGNOSTIC, () => {
   for (const stripCoop of [false, true]) {
-    test(`DIAGNOSTIC record kept, COOP stripped ${String(stripCoop)}`, async ({ page }) => {
+    test(`DIAGNOSTIC record kept, COOP stripped ${String(stripCoop)}`, async ({
+      page,
+      browserName,
+    }) => {
+      const PROVIDER = standInOrigin(browserName, 'provider.example');
       if (stripCoop) {
         await page.route(`${baseURL}/**`, async (route) => {
           const response = await route.fetch();
@@ -200,9 +202,11 @@ test.describe('a Google sign-in started in this tab', VIEWPORT_AGNOSTIC, () => {
 
   test('keeps its record across a provider without COOP, and the return is exchanged once', async ({
     page,
+    browserName,
   }) => {
+    const provider = standInOrigin(browserName, 'provider.example');
     const returnUrl = `${baseURL}/app?${GOOGLE_SIGN_IN_NONCE_PARAM}=${NONCE}&ott=not-a-real-token`;
-    await page.route(`${PROVIDER}/**`, (route) =>
+    await page.route(`${provider}/**`, (route) =>
       route.fulfill({
         status: 200,
         contentType: 'text/html; charset=utf-8',
@@ -227,7 +231,7 @@ test.describe('a Google sign-in started in this tab', VIEWPORT_AGNOSTIC, () => {
       [GOOGLE_SIGN_IN_STARTED_KEY, NONCE] as const,
     );
 
-    await page.evaluate((url) => location.assign(url), `${PROVIDER}/o/oauth2/auth`);
+    await page.evaluate((url) => location.assign(url), `${provider}/o/oauth2/auth`);
     await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible();
 
     const verified = page.waitForResponse(
