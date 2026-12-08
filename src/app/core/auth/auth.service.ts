@@ -468,8 +468,14 @@ export class AuthService implements ConvexAuthSource {
   ): Promise<GoogleSignInResult> {
     const client = await this.client;
     if (!client) return { ok: false, error: 'unexpected' };
-    const callbackURL = tieReturnToThisTab(this.window, input.callbackURL);
-    const result = await request(client, { ...input, callbackURL });
+    let result: GoogleSignInResult;
+    try {
+      // Outside a secure context `crypto.randomUUID` is undefined, so the nonce throws before anything is recorded or sent.
+      const callbackURL = tieReturnToThisTab(this.window, input.callbackURL);
+      result = await request(client, { ...input, callbackURL });
+    } catch {
+      result = { ok: false, error: 'unexpected' };
+    }
     if (!result.ok) clearGoogleSignInStarted(this.window);
     return result;
   }

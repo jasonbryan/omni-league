@@ -8,7 +8,11 @@ import {
   GOOGLE_SIGN_IN_STARTED_LIMIT_MS,
 } from './one-time-token';
 import { FakeAuthClient, provideFakeAuthClient } from './testing/fake-auth-client';
-import { recordedGoogleSignInStart, storeGoogleSignInStart } from './testing/google-sign-in-start';
+import {
+  recordedGoogleSignInStart,
+  removeRandomUUID,
+  storeGoogleSignInStart,
+} from './testing/google-sign-in-start';
 
 const GOOGLE_INPUT: GoogleSignInInput = {
   callbackURL: '/app',
@@ -362,6 +366,48 @@ describe('AuthService after a Google return', () => {
         auth.continueWithGoogle(answering({ ok: false, error: 'unexpected' }), GOOGLE_INPUT),
       ).resolves.toEqual({ ok: false, error: 'unexpected' });
       expect(sessionStorage.getItem(GOOGLE_SIGN_IN_STARTED_KEY)).toBeNull();
+    });
+
+    describe('when the press throws', () => {
+      it('without crypto.randomUUID, answers unexpected, sends nothing, and records nothing', async () => {
+        const auth = configure();
+        const request = vi.fn(answering({ ok: true }));
+        const restore = removeRandomUUID();
+        try {
+          await expect(auth.continueWithGoogle(request, GOOGLE_INPUT)).resolves.toEqual({
+            ok: false,
+            error: 'unexpected',
+          });
+        } finally {
+          restore();
+        }
+        expect(request).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(GOOGLE_SIGN_IN_STARTED_KEY)).toBeNull();
+      });
+
+      it.each([
+        [
+          'throws',
+          () => {
+            throw new Error('request threw');
+          },
+        ],
+        ['rejects', () => Promise.reject(new Error('request rejected'))],
+      ])(
+        'when the request %s, answers unexpected and removes the record',
+        async (_, request: () => Promise<GoogleSignInResult>) => {
+          const auth = configure();
+          let recordedAtRequest: string | null = null;
+          await expect(
+            auth.continueWithGoogle(() => {
+              recordedAtRequest = sessionStorage.getItem(GOOGLE_SIGN_IN_STARTED_KEY);
+              return request();
+            }, GOOGLE_INPUT),
+          ).resolves.toEqual({ ok: false, error: 'unexpected' });
+          expect(recordedAtRequest).not.toBeNull();
+          expect(sessionStorage.getItem(GOOGLE_SIGN_IN_STARTED_KEY)).toBeNull();
+        },
+      );
     });
 
     it('with session storage blocked, still asks for Google and returns its answer', async () => {
