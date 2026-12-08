@@ -10,7 +10,6 @@ function userRecord(ctx: Pick<QueryCtx, 'db'>, authUserId: string) {
     .unique();
 }
 
-/** The `/reset-password` request guard refuses any reset link created at or before this time. */
 export const changedAt = internalQuery({
   args: { authUserId: v.string() },
   returns: v.union(v.number(), v.null()),
