@@ -13,6 +13,7 @@ import { connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { SECURITY_HEADERS } from './server-security-headers';
 
 // The runner finds `dist/` relative to its own file, so the copy needs no configuration.
 
@@ -281,6 +282,8 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
     symlinkSync(join('..', '..', '..', 'secret'), join(browser, 'linkdir'));
     symlinkSync('favicon.ico', join(browser, 'alias.ico'));
     writeFileSync(join(browser, 'index.html'), '<h1>prerendered</h1>');
+    writeFileSync(join(browser, 'index.csr.html'), '<app-root></app-root>');
+    writeFileSync(join(browser, 'main-ABC123.js'), 'bootstrap();');
     mkdirSync(join(browser, 'about'));
     writeFileSync(join(browser, 'about', 'index.html'), '<h1>about</h1>');
     mkdirSync(join(browser, 'media'));
@@ -362,6 +365,24 @@ describe('local SSR runner (scripts/serve-ssr.mjs)', () => {
     expect(reply.headers['content-type']).toBe('text/html; charset=utf-8');
     expect(reply.headers['cache-control']).toBe('public, max-age=0, must-revalidate');
   });
+
+  it.each([
+    ['/', 'public, max-age=0, must-revalidate'],
+    ['/index.csr.html', 'public, max-age=0, must-revalidate'],
+    ['/main-ABC123.js', 'public, max-age=31536000, immutable'],
+  ])(
+    'serves %s with the security headers netlify.toml sets, its Cache-Control, and nosniff',
+    async (path, cacheControl) => {
+      const reply = await get(path);
+
+      expect(reply.status).toBe(200);
+      for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+        expect(reply.headers[name.toLowerCase()], name).toBe(value);
+      }
+      expect(reply.headers['cache-control']).toBe(cacheControl);
+      expect(reply.headers['x-content-type-options']).toBe('nosniff');
+    },
+  );
 
   it('serves no listing for a directory without index.html', async () => {
     expect((await get('/media/')).body).toBe('ssr /media/');

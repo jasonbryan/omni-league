@@ -166,6 +166,10 @@ test.describe('console fixture rules', VIEWPORT_AGNOSTIC, () => {
 
     test('still fails on a 404 iframe document on /', async ({ browser }) => {
       const { page, guard, close } = await guardedPage(browser, { expectedDocumentStatus: 404 });
+      // The app refuses to be framed, even by itself, so a stand-in 404 without those headers loads.
+      await page.route('**/iframe-missing', (route) =>
+        route.fulfill({ status: 404, contentType: 'text/html', body: 'Not found' }),
+      );
       await page.goto('/');
       await Promise.all([
         page.waitForEvent('console', (m) => m.type() === 'error'),
