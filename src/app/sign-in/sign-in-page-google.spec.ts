@@ -4,6 +4,7 @@ import { Router, provideRouter, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { redirectSignedIn } from '../core/auth/guards';
 import { FakeAuthClient, provideFakeAuthClient } from '../core/auth/testing/fake-auth-client';
+import { withRecordedNonce } from '../core/auth/testing/google-sign-in-start';
 import { AUTH_BASE_URL } from '../core/auth/auth-client';
 import { CONVEX_CLIENT } from '../core/data/convex';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
@@ -108,14 +109,14 @@ describe('SignInPage with Google', () => {
   });
 
   describe('Continue with Google', () => {
-    it('asks for Google with the validated returnTo as callbackURL, sign-in with it as the error URL, and no sign-up request', async () => {
+    it('asks for Google with the validated returnTo and this tab’s nonce as callbackURL, sign-in with the returnTo as the error URL, and no sign-up request', async () => {
       await open();
       await google(true);
       await press();
       expect(client.socialSignIns).toEqual([
         {
           provider: 'google',
-          callbackURL: '/leagues/x/register',
+          callbackURL: withRecordedNonce('/leagues/x/register'),
           errorCallbackURL: '/sign-in?returnTo=%2Fleagues%2Fx%2Fregister',
         },
       ]);
@@ -127,7 +128,7 @@ describe('SignInPage with Google', () => {
       await google(true);
       await press();
       expect(client.socialSignIns[0]).toMatchObject({
-        callbackURL: '/app',
+        callbackURL: withRecordedNonce('/app'),
         errorCallbackURL: '/sign-in?returnTo=%2Fapp',
       });
     });
@@ -234,7 +235,10 @@ describe('SignInPage with Google', () => {
           "Google sign-in didn't work. Try again.",
         );
         await press();
-        expect(client.socialSignIns[0]).toMatchObject({ callbackURL: '/leagues/x/register' });
+        expect(client.socialSignIns[0]).toMatchObject({
+          callbackURL: withRecordedNonce('/leagues/x/register'),
+          errorCallbackURL: '/sign-in?returnTo=%2Fleagues%2Fx%2Fregister',
+        });
       },
     );
 
@@ -286,7 +290,7 @@ describe('SignInPage with Google', () => {
       expect(client.socialSignIns).toEqual([
         {
           provider: 'google',
-          callbackURL: '/invites/accept',
+          callbackURL: withRecordedNonce('/invites/accept'),
           errorCallbackURL: '/sign-in?returnTo=%2Finvites%2Faccept',
         },
       ]);

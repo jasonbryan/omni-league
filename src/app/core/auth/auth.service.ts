@@ -31,8 +31,8 @@ import { SIGN_IN_PATH, redirectSignedIn, requireSignedIn } from './guards';
 import {
   clearGoogleSignInStarted,
   exchangeOneTimeToken,
-  markGoogleSignInStarted,
   takeOneTimeToken,
+  tieReturnToThisTab,
 } from './one-time-token';
 import { AFTER_AUTH_DEFAULT } from './return-to';
 import type {
@@ -468,8 +468,8 @@ export class AuthService implements ConvexAuthSource {
   ): Promise<GoogleSignInResult> {
     const client = await this.client;
     if (!client) return { ok: false, error: 'unexpected' };
-    markGoogleSignInStarted(this.window);
-    const result = await request(client, input);
+    const callbackURL = tieReturnToThisTab(this.window, input.callbackURL);
+    const result = await request(client, { ...input, callbackURL });
     if (!result.ok) clearGoogleSignInStarted(this.window);
     return result;
   }

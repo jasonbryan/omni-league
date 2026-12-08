@@ -4,6 +4,7 @@ import { Router, provideRouter, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { redirectSignedIn } from '../core/auth/guards';
 import { FakeAuthClient, provideFakeAuthClient } from '../core/auth/testing/fake-auth-client';
+import { withRecordedNonce } from '../core/auth/testing/google-sign-in-start';
 import { AUTH_BASE_URL } from '../core/auth/auth-client';
 import { CONVEX_CLIENT } from '../core/data/convex';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
@@ -113,7 +114,7 @@ describe('SignUpPage with Google', () => {
     expect(error('password')).toBeNull();
   });
 
-  it('with the box ticked: asks for a Google sign-up with the 18+ confirmation and the returnTo', async () => {
+  it('with the box ticked: asks for a Google sign-up with the 18+ confirmation, and the returnTo with this tab’s nonce', async () => {
     await open();
     await google(true);
     await tickAdult();
@@ -121,7 +122,7 @@ describe('SignUpPage with Google', () => {
     expect(client.socialSignIns).toEqual([
       {
         provider: 'google',
-        callbackURL: '/leagues/x/register',
+        callbackURL: withRecordedNonce('/leagues/x/register'),
         errorCallbackURL: '/sign-in?returnTo=%2Fleagues%2Fx%2Fregister',
         requestSignUp: true,
         additionalData: { adultConfirmed: true },
@@ -172,7 +173,7 @@ describe('SignUpPage with Google', () => {
     await tickAdult();
     await press();
     expect(client.socialSignIns[0]).toMatchObject({
-      callbackURL: '/invites/accept',
+      callbackURL: withRecordedNonce('/invites/accept'),
       errorCallbackURL: '/sign-in?returnTo=%2Finvites%2Faccept',
     });
     expect(JSON.stringify(client.socialSignIns)).not.toContain(INVITE_TOKEN);

@@ -642,6 +642,30 @@ describe('the one-time token', () => {
     },
     TIMEOUT,
   );
+
+  test(
+    'the return keeps the callbackURL’s query and fragment, which Google never sees, and its token replaces one the callbackURL named',
+    async () => {
+      useGoogle();
+      const t = setup();
+      await signUpWithGoogle(t);
+      const nonce = '7b0f1c1e-58a4-4f6d-9d0a-3c2b6c1f4e11';
+      const started = await startGoogle(t, {
+        callbackURL: `/leagues/sunset/register?season=fall&ott=planted&googleSignIn=${nonce}#teams`,
+      });
+      expect(started.json['url']).not.toContain(nonce);
+      const landing = await googleReturns(t, stateOf(started));
+      expect(`${landing.origin}${landing.pathname}`).toBe(`${SITE_URL}/leagues/sunset/register`);
+      expect(landing.searchParams.get('season')).toBe('fall');
+      expect(landing.searchParams.getAll('googleSignIn')).toEqual([nonce]);
+      expect(landing.hash).toBe('#teams');
+      const tokens = landing.searchParams.getAll('ott');
+      expect(tokens).toHaveLength(1);
+      expect(tokens[0]).not.toBe('planted');
+      expect(await exchange(t, landing)).toBe(EMAIL);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('Google beyond the main paths', () => {
