@@ -191,6 +191,7 @@ test.describe('DIAGNOSTIC sessionStorage across a provider', VIEWPORT_AGNOSTIC, 
       const before = await page.evaluate(() => window.crossOriginIsolated);
       await page.evaluate((url) => location.assign(url), `${PROVIDER}/o/oauth2/auth`);
       await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible();
+      await page.unrouteAll({ behavior: 'wait' });
       if (how === 'click') await page.getByRole('link', { name: 'Continue' }).click();
       if (how === 'assign') {
         await page.evaluate((url) => location.assign(url), `${baseURL}/favicon.ico`);
@@ -249,7 +250,8 @@ test.describe('a Google sign-in started in this tab', VIEWPORT_AGNOSTIC, () => {
       (response) =>
         response.request().method() === 'POST' && response.url().endsWith(ONE_TIME_TOKEN_VERIFY),
     );
-    await page.goto(returnUrl);
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.getByRole('link', { name: 'Continue' }).click();
     expect((await verified).status()).toBe(400);
     await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fapp$/);
     await expect(signInHeading(page)).toBeVisible();
