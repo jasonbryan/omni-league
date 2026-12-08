@@ -5,7 +5,7 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import resendTest from '@convex-dev/resend/test';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { api, components } from './_generated/api';
+import { api, components, internal } from './_generated/api';
 import { ADULT_CONFIRMATION_REQUIRED, createAuth } from './auth';
 import schema from './schema';
 import { modules } from './test.setup';
@@ -611,6 +611,147 @@ describe('the one-time token', () => {
       const landing = await signUpWithGoogle(t);
       expect(await exchange(t, landing)).toBe(EMAIL);
       expect(await exchange(t, landing)).toBeNull();
+    },
+    TIMEOUT,
+  );
+});
+
+describe('Google beyond the main paths', () => {
+  test(
+    'an ID token without requestSignUp signs no existing Google account in',
+    async () => {
+      useGoogle();
+      const t = setup();
+      await signUpWithGoogle(t);
+      const before = await stored(t);
+      const requests = tokenRequests;
+      const answer = await startGoogle(t, { idToken: { token: idTokenFor(MAYA) } });
+      expect(answer.status).toBe(404);
+      expect(answer.json['code']).toBe('ID_TOKEN_NOT_SUPPORTED');
+      expect(answer.headers.get('set-better-auth-cookie')).toBeNull();
+      expect((await stored(t)).sessions).toHaveLength(before.sessions.length);
+      expect(tokenRequests).toBe(requests);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'the 18+ confirmation without requestSignUp still creates no account',
+    async () => {
+      useGoogle();
+      const t = setup();
+      const state = stateOf(await startGoogle(t, { additionalData: { adultConfirmed: true } }));
+      const landing = await googleReturns(t, state);
+      expect(landing.pathname).toBe('/sign-in');
+      expect(landing.searchParams.get('error')).toBe('signup_disabled');
+      const { authUsers, accounts, sessions, users } = await stored(t);
+      expect([authUsers, accounts, sessions, users]).toEqual([[], [], [], []]);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a state that has come back once signs no one in a second time',
+    async () => {
+      useGoogle();
+      const t = setup();
+      const state = stateOf(await startGoogleSignUp(t));
+      expect((await googleReturns(t, state)).searchParams.has('ott')).toBe(true);
+      const sessions = (await stored(t)).sessions.length;
+      const replay = await googleReturns(t, state);
+      expect(replay.searchParams.has('ott')).toBe(false);
+      expect(replay.searchParams.get('error')).toBe('state_mismatch');
+      expect((await stored(t)).sessions).toHaveLength(sessions);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a verified password account is not linked to a Google address Google has not verified',
+    async () => {
+      useGoogle();
+      const t = setup();
+      expect((await signUpWithPassword(t)).status).toBe(200);
+      await markVerified(t, EMAIL);
+      const sessions = (await stored(t)).sessions.length;
+      const landing = await signInWithGoogle(t, { ...MAYA, email_verified: false });
+      expect(landing.pathname).toBe('/sign-in');
+      expect(landing.searchParams.get('error')).toBe('account_not_linked');
+      expect(landing.searchParams.has('ott')).toBe(false);
+      expect(await providersOf(t, EMAIL)).toEqual(['credential']);
+      expect((await stored(t)).sessions).toHaveLength(sessions);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'Google from the sign-up page for an existing Google account signs in without a second account',
+    async () => {
+      useGoogle();
+      const t = setup();
+      await signUpWithGoogle(t);
+      const landing = await signUpWithGoogle(t);
+      expect(landing.pathname).toBe('/leagues/sunset/register');
+      expect(await exchange(t, landing)).toBe(EMAIL);
+      const { authUsers, users } = await stored(t);
+      expect([authUsers.length, users.length]).toEqual([1, 1]);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'two sign-ups for one new address that return together leave one account',
+    async () => {
+      useGoogle();
+      const t = setup();
+      const states = [stateOf(await startGoogleSignUp(t)), stateOf(await startGoogleSignUp(t))];
+      await Promise.all(states.map((state) => googleReturns(t, state)));
+      const { authUsers, users } = await stored(t);
+      expect([authUsers.length, users.length]).toEqual([1, 1]);
+      expect(await providersOf(t, EMAIL)).toEqual(['google']);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('Google and the 7-day removal of unverified accounts', () => {
+  async function runRemoval(t: T, email: string): Promise<void> {
+    const authUserId = String(
+      (await stored(t)).authUsers.find((row) => row['email'] === email)?.['_id'],
+    );
+    // The job removes nothing while sending is off or under IS_TEST.
+    vi.stubEnv('IS_TEST', undefined);
+    vi.stubEnv('AUTH_EMAIL_DISABLED', undefined);
+    await t.mutation(internal.unverifiedAccounts.removeIfUnverified, { authUserId });
+    vi.stubEnv('IS_TEST', 'true');
+    vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+  }
+
+  test(
+    'once an unverified password account is removed, Google sign-up can take the address',
+    async () => {
+      useGoogle();
+      const t = setup();
+      expect((await signUpWithPassword(t)).status).toBe(200);
+      await runRemoval(t, EMAIL);
+      expect((await stored(t)).authUsers).toEqual([]);
+      const landing = await signUpWithGoogle(t);
+      expect(landing.pathname).toBe('/leagues/sunset/register');
+      expect(await exchange(t, landing)).toBe(EMAIL);
+      expect(await providersOf(t, EMAIL)).toEqual(['google']);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a Google account is never removed',
+    async () => {
+      useGoogle();
+      const t = setup();
+      await signUpWithGoogle(t);
+      await runRemoval(t, EMAIL);
+      const { authUsers, users } = await stored(t);
+      expect([authUsers.length, users.length]).toEqual([1, 1]);
     },
     TIMEOUT,
   );
