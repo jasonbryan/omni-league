@@ -169,14 +169,14 @@ describe('SignUpPage', () => {
   describe('fields (mockup "Sign-up field attributes")', () => {
     beforeEach(() => open());
 
-    it('has the heading, the required note, and no reset, verification, or Google UI', () => {
+    it('has the heading, the required note, and no reset or verification UI', () => {
       expect(page.querySelector('h1')?.textContent?.trim()).toBe('Create your account');
       expect(page.querySelector('main form')?.getAttribute('aria-labelledby')).toBe(
         'sign-up-heading',
       );
       expect(page.querySelector('main form')?.hasAttribute('novalidate')).toBe(true);
       expect(page.textContent).toContain('All fields are required.');
-      for (const absent of ['Forgot password', 'verify', 'Google']) {
+      for (const absent of ['Forgot password', 'verify']) {
         expect(page.textContent).not.toContain(absent);
       }
     });

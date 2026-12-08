@@ -22,7 +22,14 @@ import { checkUserName, MAX_USER_NAME_LENGTH } from '../../../convex/lib/userNam
 import { AuthService } from '../core/auth/auth.service';
 import { requestSignUp, type SignUpFailure } from '../core/auth/password-auth';
 import { injectContinueToReturnTo } from '../core/auth/continue-to-return-to';
-import { AFTER_AUTH_DEFAULT, returnToOrApp, verificationCallbackUrl } from '../core/auth/return-to';
+import {
+  AFTER_AUTH_DEFAULT,
+  googleCallbackUrls,
+  returnToOrApp,
+  verificationCallbackUrl,
+} from '../core/auth/return-to';
+import { ContinueWithGoogle } from '../sign-in/continue-with-google';
+import { requestGoogleSignIn } from '../core/auth/google-auth';
 import { SendingStatus } from '../core/auth/sending-status';
 import { CheckYourEmail } from '../verify-email/check-your-email';
 import { injectOfflineTitle, injectOnline } from '../core/data/convex';
@@ -62,6 +69,7 @@ export const MESSAGES = {
   rateLimitedTitle: ipLimitTitle,
   rateLimitedDescription:
     'Several sign-ups came from this network in a short time. No account was created.',
+  googleRateLimitedDescription: 'Several Google sign-ins came from this network in a short time.',
   hourlyLimitTitle: 'Too many sign-ups from this network. Try again in an hour.',
   hourlyLimitDescription: 'No account was created.',
   unexpectedTitle: 'Sign-up could not be completed.',
@@ -79,7 +87,8 @@ interface SignUpModel {
   adult: boolean;
 }
 
-type FormAlert = 'check-unavailable' | 'rate-limited' | 'unexpected' | 'offline';
+type FormAlert =
+  'check-unavailable' | 'rate-limited' | 'google-rate-limited' | 'unexpected' | 'offline';
 
 /** Kept in history state, not the URL, so a reload shows the same screen and no address reaches a log. */
 export const CHECK_EMAIL_STATE_KEY = 'omniCheckEmail';
@@ -104,6 +113,7 @@ function checkEmailStateOf(state: unknown): CheckEmailState | null {
   selector: 'app-sign-up-page',
   imports: [
     CheckYourEmail,
+    ContinueWithGoogle,
     HlmSpinner,
     MousePressKeepsFocus,
     Checkbox,
@@ -182,6 +192,9 @@ function checkEmailStateOf(state: unknown): CheckEmailState | null {
                           : messages.rateLimitedDescription
                       }}
                     </div>
+                  } @else if (alert === 'google-rate-limited') {
+                    <div hlmAlertTitle>{{ messages.rateLimitedTitle }}</div>
+                    <div hlmAlertDescription>{{ messages.googleRateLimitedDescription }}</div>
                   } @else {
                     <div hlmAlertTitle>
                       {{ messages.unexpectedTitle }}
@@ -392,6 +405,11 @@ function checkEmailStateOf(state: unknown): CheckEmailState | null {
               <p role="status" class="sr-only">
                 {{ submitting() ? 'Creating your account.' : '' }}
               </p>
+              <app-continue-with-google
+                [pending]="googlePending()"
+                [dimmed]="!online() || submitting()"
+                (pressed)="continueWithGoogle()"
+              />
             </form>
             <p class="border-t border-border bg-muted/50 px-5 py-4 text-center text-sm md:px-8">
               Already have an account?
@@ -462,6 +480,7 @@ export class SignUpPage {
   protected readonly offlineTitle = injectOfflineTitle();
   protected readonly showPassword = signal(false);
   protected readonly submitting = signal(false);
+  protected readonly googlePending = signal(false);
   protected readonly formAlert = signal<FormAlert | null>(null);
 
   private readonly clientErrors: Record<FieldName, Signal<string | null>> = {
@@ -509,7 +528,7 @@ export class SignUpPage {
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.submitting()) return;
+    if (this.submitting() || this.googlePending()) return;
     this.formAlert.set(null);
     this.showPassword.set(false);
 
@@ -550,6 +569,31 @@ export class SignUpPage {
       return;
     }
     this.showFailure(result.error, password.length);
+  }
+
+  /** Google needs no name, email, or password from the form, only the 18+ confirmation. */
+  protected async continueWithGoogle(): Promise<void> {
+    if (this.submitting() || this.googlePending()) return;
+    this.formAlert.set(null);
+    this.shown.adult.submitted();
+    if (this.clientErrors.adult() !== null) {
+      this.focusAfterRender('adult');
+      return;
+    }
+    if (!this.online()) {
+      this.formAlert.set('offline');
+      this.focusAfterRender('alert');
+      return;
+    }
+    this.googlePending.set(true);
+    const result = await this.auth.continueWithGoogle(requestGoogleSignIn, {
+      ...googleCallbackUrls(this.returnTo),
+      signUp: true,
+    });
+    this.googlePending.set(false);
+    if (result.ok) return;
+    this.formAlert.set(result.error === 'rate-limited' ? 'google-rate-limited' : 'unexpected');
+    this.focusAfterRender('alert');
   }
 
   private showCheckYourEmail(email: string): void {

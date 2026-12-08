@@ -22,7 +22,18 @@ import { ChangesInFlight } from '../changes-in-flight';
 import type { ConvexAuthSource } from '../data/convex';
 import { OFFLINE_SIGNAL_DELAY_MS } from '../data/convex/connection';
 import { AUTH_CLIENT, type AuthClientLike } from './auth-client';
+import {
+  type GoogleSignInInput,
+  type GoogleSignInResult,
+  requestGoogleSignIn,
+} from './google-auth';
 import { SIGN_IN_PATH, redirectSignedIn, requireSignedIn } from './guards';
+import {
+  clearGoogleSignInStarted,
+  exchangeOneTimeToken,
+  takeOneTimeToken,
+  tieReturnToThisTab,
+} from './one-time-token';
 import { AFTER_AUTH_DEFAULT } from './return-to';
 import type {
   SignInInput,
@@ -101,7 +112,9 @@ export class AuthService implements ConvexAuthSource {
       this.stopRechecks();
       this.settleCheck();
     });
-    void this.client.then((client) => {
+    const oneTimeToken = takeOneTimeToken(this.window);
+    void this.client.then(async (client) => {
+      if (client && oneTimeToken !== null) await exchangeOneTimeToken(client, oneTimeToken);
       if (this.destroyRef.destroyed) return;
       const hasNoStoredSession = !client || !hasStoredSession(client);
       if (hasNoStoredSession) {
@@ -443,6 +456,22 @@ export class AuthService implements ConvexAuthSource {
 
   signOut(): Promise<void> {
     return this.changes.track(() => this.requestSignOut());
+  }
+
+  /**
+   * On success the browser is leaving for Google; the session arrives with the return's one-time token, which only this tab
+   * exchanges. The pages pass the request, as for `authenticate`, so its code stays out of the initial bundle.
+   */
+  async continueWithGoogle(
+    request: typeof requestGoogleSignIn,
+    input: GoogleSignInInput,
+  ): Promise<GoogleSignInResult> {
+    const client = await this.client;
+    if (!client) return { ok: false, error: 'unexpected' };
+    const callbackURL = tieReturnToThisTab(this.window, input.callbackURL);
+    const result = await request(client, { ...input, callbackURL });
+    if (!result.ok) clearGoogleSignInStarted(this.window);
+    return result;
   }
 
   /** The Convex client calls `setAuth` again only when `signedIn` turns true or `authEpoch` advances, so a new session over a confirmed one advances it. */

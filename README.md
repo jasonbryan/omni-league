@@ -43,6 +43,13 @@ Turn auth email off on your dev deployment, as previews have it ([ADR 0011](docs
 npx convex env set AUTH_EMAIL_DISABLED true
 ```
 
+Google sign-in is optional on a dev deployment and off unless both variables below are set. They come from a non-production Google OAuth client (consent screen in Testing mode) whose authorized redirect URI is `https://<dev-name>.convex.site/api/auth/callback/google`. The secret is yours alone: never commit or share it. Previews and staging never have Google ([ADR 0008, Deployments](docs/decisions/0008-auth-provider.md#deployments-callbacks-and-secrets)).
+
+```sh
+npx convex env set GOOGLE_CLIENT_ID <client-id>
+npx convex env set GOOGLE_CLIENT_SECRET <client-secret>
+```
+
 ### Run the app
 
 ```sh
