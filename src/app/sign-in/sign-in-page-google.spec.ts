@@ -1,10 +1,16 @@
-import { Component } from '@angular/core';
+import {
+  Component,
+  ErrorHandler,
+  provideBrowserGlobalErrorListeners,
+  type EnvironmentProviders,
+  type Provider,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { redirectSignedIn } from '../core/auth/guards';
 import { FakeAuthClient, provideFakeAuthClient } from '../core/auth/testing/fake-auth-client';
-import { withRecordedNonce } from '../core/auth/testing/google-sign-in-start';
+import { removeRandomUUID, withRecordedNonce } from '../core/auth/testing/google-sign-in-start';
 import { AUTH_BASE_URL } from '../core/auth/auth-client';
 import { CONVEX_CLIENT } from '../core/data/convex';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
@@ -34,7 +40,10 @@ describe('SignInPage with Google', () => {
   let harness: RouterTestingHarness;
   let page: HTMLElement;
 
-  async function open(url = '/sign-in?returnTo=%2Fleagues%2Fx%2Fregister') {
+  async function open(
+    url = '/sign-in?returnTo=%2Fleagues%2Fx%2Fregister',
+    providers: (Provider | EnvironmentProviders)[] = [],
+  ) {
     client = new FakeAuthClient();
     client.storedCookie = '';
     convex = new FakeConvexClient();
@@ -44,6 +53,7 @@ describe('SignInPage with Google', () => {
         { provide: CONVEX_CLIENT, useValue: convex },
         { provide: AUTH_BASE_URL, useValue: 'https://example.convex.site' },
         provideRouter(ROUTES),
+        ...providers,
       ],
     });
     harness = await RouterTestingHarness.create();
@@ -77,6 +87,19 @@ describe('SignInPage with Google', () => {
   async function press() {
     googleButton()!.click();
     await settle();
+  }
+
+  const input = (id: string) => page.querySelector<HTMLInputElement>(`#${id}`)!;
+  const submitButton = () => page.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+  function typeCredentials() {
+    for (const [id, value] of [
+      ['email', EMAIL],
+      ['password', PASSWORD],
+    ] as const) {
+      input(id).value = value;
+      input(id).dispatchEvent(new Event('input'));
+    }
   }
 
   afterEach(() => {
@@ -179,6 +202,43 @@ describe('SignInPage with Google', () => {
       expect(googleButton()?.textContent?.trim()).toBe(CONTINUE_WITH_GOOGLE);
     });
 
+    it('a press that throws shows "Google sign-in didn\'t work. Try again." with focus, reaches no ErrorHandler, and leaves the form usable', async () => {
+      const handleError = vi.fn();
+      await open(undefined, [
+        provideBrowserGlobalErrorListeners(),
+        { provide: ErrorHandler, useValue: { handleError } },
+      ]);
+      await google(true);
+      const pressed = vi.spyOn(
+        harness.routeDebugElement!.componentInstance as { continueWithGoogle(): Promise<void> },
+        'continueWithGoogle',
+      );
+      const restoreRandomUUID = removeRandomUUID();
+      try {
+        await press();
+      } finally {
+        restoreRandomUUID();
+      }
+      await expect(pressed.mock.results[0].value).resolves.toBeUndefined();
+      expect(client.socialSignIns).toEqual([]);
+      expect(alertTitle()).toBe("Google sign-in didn't work.");
+      expect(alertDescription()).toBe('Try again.');
+      expect(document.activeElement).toBe(alert());
+      expect(googleButton()?.textContent?.trim()).toBe(CONTINUE_WITH_GOOGLE);
+      expect(googleButton()?.hasAttribute('aria-disabled')).toBe(false);
+      for (const field of [input('email'), input('password'), submitButton()]) {
+        expect(field.disabled, field.id || field.type).toBe(false);
+        expect(field.hasAttribute('aria-disabled'), field.id || field.type).toBe(false);
+      }
+      typeCredentials();
+      submitButton().click();
+      await settle();
+      expect(client.signIns).toEqual([
+        expect.objectContaining({ email: EMAIL, password: PASSWORD }),
+      ]);
+      expect(handleError).not.toHaveBeenCalled();
+    });
+
     it('the per-IP limit shows the network alert', async () => {
       await open();
       await google(true);
@@ -250,16 +310,9 @@ describe('SignInPage with Google', () => {
 
   describe('a wrong password', () => {
     async function wrongPassword() {
-      for (const [id, value] of [
-        ['email', EMAIL],
-        ['password', PASSWORD],
-      ] as const) {
-        const element = page.querySelector<HTMLInputElement>(`#${id}`)!;
-        element.value = value;
-        element.dispatchEvent(new Event('input'));
-      }
+      typeCredentials();
       client.nextSignInError = { status: 401, code: 'INVALID_EMAIL_OR_PASSWORD' };
-      page.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      submitButton().click();
       await settle();
     }
 

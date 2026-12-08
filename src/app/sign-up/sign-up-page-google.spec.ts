@@ -1,10 +1,16 @@
-import { Component } from '@angular/core';
+import {
+  Component,
+  ErrorHandler,
+  provideBrowserGlobalErrorListeners,
+  type EnvironmentProviders,
+  type Provider,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { redirectSignedIn } from '../core/auth/guards';
 import { FakeAuthClient, provideFakeAuthClient } from '../core/auth/testing/fake-auth-client';
-import { withRecordedNonce } from '../core/auth/testing/google-sign-in-start';
+import { removeRandomUUID, withRecordedNonce } from '../core/auth/testing/google-sign-in-start';
 import { AUTH_BASE_URL } from '../core/auth/auth-client';
 import { CONVEX_CLIENT } from '../core/data/convex';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
@@ -16,6 +22,9 @@ import { MESSAGES, SignUpPage } from './sign-up-page';
 class Elsewhere {}
 
 const INVITE_TOKEN = 'inviteToken_0123456789';
+const NAME = 'Maya Okafor';
+const EMAIL = 'maya.okafor@example.com';
+const PASSWORD = 'sandbar sunset spike 2026';
 
 const ROUTES: Routes = [
   { path: 'sign-up', component: SignUpPage, canActivate: [redirectSignedIn] },
@@ -30,7 +39,10 @@ describe('SignUpPage with Google', () => {
   let harness: RouterTestingHarness;
   let page: HTMLElement;
 
-  async function open(url = '/sign-up?returnTo=%2Fleagues%2Fx%2Fregister') {
+  async function open(
+    url = '/sign-up?returnTo=%2Fleagues%2Fx%2Fregister',
+    providers: (Provider | EnvironmentProviders)[] = [],
+  ) {
     client = new FakeAuthClient();
     client.storedCookie = '';
     convex = new FakeConvexClient();
@@ -40,6 +52,7 @@ describe('SignUpPage with Google', () => {
         { provide: CONVEX_CLIENT, useValue: convex },
         { provide: AUTH_BASE_URL, useValue: 'https://example.convex.site' },
         provideRouter(ROUTES),
+        ...providers,
       ],
     });
     harness = await RouterTestingHarness.create();
@@ -164,6 +177,57 @@ describe('SignUpPage with Google', () => {
     client.nextSocialError = { status: 500 };
     await press();
     expect(alertText()).toBe(`${MESSAGES.unexpectedTitle} ${MESSAGES.unexpectedDescription}`);
+  });
+
+  it('a press that throws shows the sign-up alert with focus, reaches no ErrorHandler, and leaves the form usable', async () => {
+    const handleError = vi.fn();
+    await open(undefined, [
+      provideBrowserGlobalErrorListeners(),
+      { provide: ErrorHandler, useValue: { handleError } },
+    ]);
+    await google(true);
+    await tickAdult();
+    const pressed = vi.spyOn(
+      harness.routeDebugElement!.componentInstance as { continueWithGoogle(): Promise<void> },
+      'continueWithGoogle',
+    );
+    const restoreRandomUUID = removeRandomUUID();
+    try {
+      await press();
+    } finally {
+      restoreRandomUUID();
+    }
+    await expect(pressed.mock.results[0].value).resolves.toBeUndefined();
+    expect(client.socialSignIns).toEqual([]);
+    expect(alertText()).toBe(`${MESSAGES.unexpectedTitle} ${MESSAGES.unexpectedDescription}`);
+    expect(document.activeElement).toBe(alert());
+    expect(googleButton()?.textContent?.trim()).toBe(CONTINUE_WITH_GOOGLE);
+    expect(googleButton()?.hasAttribute('aria-disabled')).toBe(false);
+    const fields = ['name', 'email', 'password'].map((id) =>
+      page.querySelector<HTMLInputElement>(`#${id}`)!,
+    );
+    const submit = page.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    for (const field of [...fields, submit]) {
+      expect(field.disabled, field.id || field.type).toBe(false);
+      expect(field.hasAttribute('aria-disabled'), field.id || field.type).toBe(false);
+    }
+    for (const [field, value] of fields.map(
+      (field, i) => [field, [NAME, EMAIL, PASSWORD][i]] as const,
+    )) {
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    }
+    submit.click();
+    await settle();
+    expect(client.signUps).toEqual([
+      expect.objectContaining({
+        name: NAME,
+        email: EMAIL,
+        password: PASSWORD,
+        adultConfirmed: true,
+      }),
+    ]);
+    expect(handleError).not.toHaveBeenCalled();
   });
 
   it('from an invite, keeps the token in sessionStorage and out of callbackURL and the page URL', async () => {
