@@ -28,6 +28,13 @@ const app = defineApp({
     RESEND_API_KEY: v.optional(v.string()),
     EMAIL_FROM: v.optional(v.string()),
     EMAIL_REPLY_TO: v.optional(v.string()),
+    // Secret: never returned or logged. Unset makes /resend-webhook answer 404.
+    RESEND_WEBHOOK_SECRET: v.optional(v.string()),
+    // Where the daily digest of failed and skipped sends goes; unset sends no digest.
+    OWNER_ALERT_EMAIL: v.optional(v.string()),
+    // Google sign-in runs only where both are set. Secret: never returned or logged.
+    GOOGLE_CLIENT_ID: v.optional(v.string()),
+    GOOGLE_CLIENT_SECRET: v.optional(v.string()),
     // Sends per UTC day; unset or not a whole number of 1 or more means 95, under Resend Free's 100.
     EMAIL_DAILY_LIMIT: v.optional(v.string()),
   },

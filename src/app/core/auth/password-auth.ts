@@ -12,17 +12,25 @@ export type SignUpFailure =
   | 'rate-limited'
   | 'unexpected';
 
-export type SignUpResult = { ok: true } | { ok: false; error: SignUpFailure };
+/** `signedIn: false` when the account waits for its email to be verified: the answer carries no session. */
+export type SignUpResult = { ok: true; signedIn: boolean } | { ok: false; error: SignUpFailure };
 
 export interface SignUpInput {
   name: string;
   email: string;
   password: string;
+  callbackURL?: string | undefined;
 }
 
 /** `incorrect` covers a wrong password and an email with no account alike, so the answer does not reveal which emails have accounts. */
 export type SignInFailure =
-  'incorrect' | 'throttled' | 'locked' | 'invalid-email' | 'rate-limited' | 'unexpected';
+  | 'incorrect'
+  | 'unverified'
+  | 'throttled'
+  | 'locked'
+  | 'invalid-email'
+  | 'rate-limited'
+  | 'unexpected';
 
 export type SignInResult =
   | { ok: true }
@@ -57,18 +65,25 @@ const FAILURE_BY_CODE: Record<string, SignUpFailure> = {
 
 export async function requestSignUp(
   client: AuthClientLike,
-  { name, email, password }: SignUpInput,
+  { name, email, password, callbackURL }: SignUpInput,
 ): Promise<SignUpResult> {
   let error: AuthError | null;
+  let data: { token?: string | null } | null;
   try {
     // `adultConfirmed` is this app's field, which Better Auth's types do not know.
-    const body = { name, email: email.trim(), password, adultConfirmed: true };
-    ({ error } = await client.signUp.email(body));
+    const body = {
+      name,
+      email: email.trim(),
+      password,
+      adultConfirmed: true,
+      ...(callbackURL === undefined ? {} : { callbackURL }),
+    };
+    ({ data, error } = await client.signUp.email(body));
   } catch {
     return { ok: false, error: 'unexpected' };
   }
   if (error) return { ok: false, error: failureOf(error) };
-  return { ok: true };
+  return { ok: true, signedIn: typeof data?.token === 'string' };
 }
 
 export async function requestSignIn(
@@ -98,6 +113,9 @@ function signInFailureOf(error: AuthError): SignInResult {
   // Sign-up refuses a password over 128 characters, so no account has one: it is a wrong password.
   if (error.status === 401 || error.code === 'PASSWORD_TOO_LONG') {
     return { ok: false, error: 'incorrect' };
+  }
+  if (error.status === 403 && error.code === 'EMAIL_NOT_VERIFIED') {
+    return { ok: false, error: 'unverified' };
   }
   if (error.status === 429 && error.code === 'SIGN_IN_LOCKED')
     return { ok: false, error: 'locked' };

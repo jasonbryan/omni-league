@@ -36,6 +36,20 @@ export const routes: Routes = [
     loadComponent: () => import('./sign-in/sign-in-page').then((m) => m.SignInPage),
   },
   {
+    path: 'forgot-password',
+    title: 'Reset your password | Omni League',
+    loadComponent: () =>
+      import('./forgot-password/forgot-password-page').then((m) => m.ForgotPasswordPage),
+  },
+  {
+    path: 'verify-email',
+    loadChildren: () => import('./app.routes.verify-email').then((m) => m.verifyEmailRoutes),
+  },
+  {
+    path: 'reset-password',
+    loadChildren: () => import('./app.routes.reset-password').then((m) => m.resetPasswordRoutes),
+  },
+  {
     path: 'invites/accept',
     loadChildren: () => import('./app.routes.invites').then((m) => m.acceptInviteRoutes),
   },

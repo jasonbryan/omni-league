@@ -122,6 +122,11 @@ export const ROUTE_SPECS = {
   'sign-in': ['sign-in', 'auth-session', 'after-sign-in'],
   'invites/accept': ['accept-invite'],
   'invites/accept/': ['accept-invite'],
+  'verify-email': ['verify-email'],
+  'verify-email/': ['verify-email'],
+  'forgot-password': ['password-reset'],
+  'reset-password': ['password-reset'],
+  'reset-password/': ['password-reset'],
   'teams/join': TEAM_JOIN,
   'teams/join/': TEAM_JOIN,
   app: ['auth-session'],
@@ -345,6 +350,8 @@ const CLIENT_ROUTE_TABLES = [
   'src/app/app.routes.app.ts',
   'src/app/app.routes.invites.ts',
   'src/app/app.routes.organizations.ts',
+  'src/app/app.routes.verify-email.ts',
+  'src/app/app.routes.reset-password.ts',
 ];
 const ROUTE_TABLES = new Set([...CLIENT_ROUTE_TABLES, 'src/app/app.routes.server.ts']);
 // `import type`, `export … from`, `export * from`, and multi-line named imports all end in `from '…'`.
@@ -1071,6 +1078,22 @@ export const AREAS = [
   },
   { name: 'sign-in page', test: inDir('src/app/sign-in/'), specs: [SESSION] },
   { name: 'sign-up page', test: inDir('src/app/sign-up/'), specs: [SESSION] },
+  // Every sign-up ends on this page while sending is on, so the specs that sign up cover it too.
+  {
+    name: 'verify-email page',
+    test: inDir('src/app/verify-email/'),
+    specs: ['verify-email', SESSION],
+  },
+  {
+    name: 'forgot-password page',
+    test: inDir('src/app/forgot-password/'),
+    specs: ['password-reset'],
+  },
+  {
+    name: 'reset-password page',
+    test: inDir('src/app/reset-password/'),
+    specs: ['password-reset'],
+  },
   {
     name: 'account page',
     test: inDir('src/app/account/'),

@@ -346,6 +346,23 @@ describe('selectSpecs: mapped areas', () => {
     }
   });
 
+  it('maps the verification page files to their spec and every spec that signs up', () => {
+    for (const file of [
+      'src/app/verify-email/verify-email-page.ts',
+      'src/app/verify-email/check-your-email.ts',
+      'src/app/verify-email/capture-verification-token.ts',
+    ]) {
+      const specs = specsFor([file]);
+      for (const spec of [
+        'e2e/verify-email.spec.ts',
+        'e2e/sign-up.spec.ts',
+        'e2e/auth-session.spec.ts',
+      ]) {
+        assert.ok(specs.includes(spec), `${file}: ${spec}`);
+      }
+    }
+  });
+
   it('maps the public season page, its content, and its paths to the season page, layout shift, cache-key, and both register routes’ specs', () => {
     for (const file of [
       'src/app/organizations/public-season/public-season-page.ts',
@@ -636,6 +653,7 @@ describe('selectSpecs: mapped areas', () => {
         'e2e/accept-invite.spec.ts',
         'e2e/organization-staff-undo.spec.ts',
         'e2e/organization-staff.spec.ts',
+        'e2e/password-reset.spec.ts',
         ...sessionSpecs,
       ),
     );

@@ -6,6 +6,8 @@ import { expect, test } from './support/fixtures';
 import { RAW_HTTP } from './support/raw-http';
 import { fetchRawHtml } from './support/raw-html';
 import { holdServiceWorkerRegistration } from './support/no-service-worker';
+import { convexRun } from './support/convex';
+import { finishSignUp } from './support/session';
 import { accountByEmail, newUser, seedUser, type TestUser } from './support/users';
 import { screenshot } from './support/screenshot';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
@@ -329,6 +331,7 @@ test.describe('sign-up', () => {
     const user = { ...newUser(), name: 'Maya Okafor' };
     const before = Date.now();
     await signUp(page, user);
+    await finishSignUp(page, user);
 
     await expect(page).toHaveURL(`${baseURL}/app`);
     await expect(page).toHaveTitle('Home | Omni League');
@@ -377,7 +380,9 @@ test.describe('sign-up', () => {
   });
 
   test('returnTo=//evil.example/x lands on /app', VIEWPORT_AGNOSTIC, async ({ page }) => {
-    await signUp(page, newUser('Return'), '/sign-up?returnTo=%2F%2Fevil.example%2Fx');
+    const user = newUser('Return');
+    await signUp(page, user, '/sign-up?returnTo=%2F%2Fevil.example%2Fx');
+    await finishSignUp(page, user);
     await expect(page).toHaveURL(`${baseURL}/app`);
     await expect(homeHeading(page)).toBeVisible();
   });
@@ -396,7 +401,9 @@ test.describe('sign-up', () => {
       async ({ page }) => {
         const query = `?returnTo=${encodeURIComponent(raw)}`;
         const tokens = tokensSettled(page);
-        await signUp(page, newUser('Variant'), `/sign-up${query}`);
+        const user = newUser('Variant');
+        await signUp(page, user, `/sign-up${query}`);
+        await finishSignUp(page, user);
         await expect(page).toHaveURL(`${baseURL}/app`);
         await expect(homeHeading(page)).toBeVisible();
         await tokens;
@@ -418,7 +425,9 @@ test.describe('sign-up', () => {
         if (new URL(request.url()).hostname.includes('evil')) offSite.push(request.url());
       });
       const first = tokensSettled(page);
-      await signUp(page, newUser('Fuzz'));
+      const user = newUser('Fuzz');
+      await signUp(page, user);
+      await finishSignUp(page, user);
       await expect(page).toHaveURL(`${baseURL}/app`);
       await first;
       const cases: [raw: string, landing: string | null][] = [
@@ -517,6 +526,7 @@ test.describe('sign-up', () => {
     }) => {
       const user = { ...newUser(), name: ` ${'\u{1F3D0}'.repeat(50)} ` };
       await signUp(page, user);
+      await finishSignUp(page, user);
       await expect(page).toHaveURL(`${baseURL}/app`);
       if (!remoteBaseUrl) {
         expect((await accountByEmail(user.email))?.name).toBe('\u{1F3D0}'.repeat(50));
@@ -623,10 +633,15 @@ test.describe('sign-up', () => {
       await signUp(page, user);
       const alert = page.locator('#form-error');
       await expect(alert).toHaveAttribute('role', 'alert');
-      await expect(alert).toContainText('Too many attempts. Try again in 10 seconds.');
-      await expect(alert).toContainText(
-        'Several sign-ups came from this network in a short time. No account was created.',
-      );
+      // A deployed preview has sending off, so the 10-second rule answers there; locally the hourly one does.
+      const [title, description] = remoteBaseUrl
+        ? [
+            'Too many attempts. Try again in 10 seconds.',
+            'Several sign-ups came from this network in a short time. No account was created.',
+          ]
+        : ['Too many sign-ups from this network. Try again in an hour.', 'No account was created.'];
+      await expect(alert).toContainText(title);
+      await expect(alert).toContainText(description);
       await expect(alert).toBeFocused();
       await expect(field(page, 'name')).toHaveValue(user.name);
       await expect(field(page, 'email')).toHaveValue(user.email);
@@ -644,32 +659,24 @@ test.describe('sign-up', () => {
     });
   });
 
-  test.describe('an email that already has an account', () => {
-    test.use({ expectedFailedRequests: [{ status: 422, path: '/api/auth/sign-up/email' }] });
-
-    test('shows the "already exists" message on Email, which takes focus', async ({
-      page,
-    }, testInfo) => {
-      test.skip(!!remoteBaseUrl, LOCAL_ONLY);
-      const existing = await seedUser(newUser('Existing'));
-      await page.goto('/sign-up');
-      await fillForm(page, { ...newUser('Again'), email: existing.email });
-      await createAccount(page).click();
-      await expect(fieldError(page, 'email')).toHaveText(
-        'An account with this email already exists. Sign in instead.',
-      );
-      await expect(field(page, 'email')).toHaveAttribute('aria-invalid', 'true');
-      await expect(field(page, 'email')).toHaveAttribute('aria-describedby', 'email-error');
-      await expect(
-        fieldError(page, 'email').getByRole('link', { name: 'Sign in instead' }),
-      ).toHaveAttribute('href', '/sign-in?returnTo=%2Fapp');
-      await expect(field(page, 'email')).toBeFocused();
-      await expect(page).toHaveURL(`${baseURL}/sign-up`);
-      expect((await accountByEmail(existing.email))?.name).toBe(existing.name);
-      await screenshot(page, testInfo, '62-sign-up-exists');
-      const order = signUpOrder(page);
-      order.splice(order.indexOf('#email') + 1, 0, '#email-error a');
-      await expectAccessible(page, { expectedOrder: order });
-    });
+  // Sending is on in local runs, so a duplicate answers as a new address does; with sending off
+  // the 422 message is covered by the page's unit tests.
+  test('an email that already has an account gets Check your email, and nothing is sent', async ({
+    page,
+  }, testInfo) => {
+    test.skip(!!remoteBaseUrl, LOCAL_ONLY);
+    const existing = await seedUser(newUser('Existing'));
+    await page.goto('/sign-up');
+    await fillForm(page, { ...newUser('Again'), email: existing.email });
+    await createAccount(page).click();
+    const checkEmail = page.getByRole('heading', { level: 1, name: 'Check your email' });
+    await expect(checkEmail).toBeVisible();
+    await expect(checkEmail).toBeFocused();
+    await expect(page.getByText(`We sent a link to ${existing.email}.`)).toBeVisible();
+    await expect(page).toHaveURL(`${baseURL}/sign-up`);
+    expect(await convexRun('testing:readOutbox', { to: existing.email.toLowerCase() })).toEqual([]);
+    expect((await accountByEmail(existing.email))?.name).toBe(existing.name);
+    await screenshot(page, testInfo, '62-sign-up-exists');
+    await expectAccessible(page);
   });
 });

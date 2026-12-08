@@ -969,6 +969,7 @@ describe('convex/lib', () => {
     'previewOrigin.ts': 'loaded with import() by scripts/e2e-convex.mjs',
     'programs.ts': 'imported by convex/schema.ts',
     'registration.ts': 'imported by convex/lib/tenantWrites.ts',
+    'returnTo.ts': 'imported by convex/auth.ts',
     'roles.ts': 'imported by convex/testing.ts',
     'seasonStatus.ts': 'imported by convex/testing.ts',
     'seedCallLimits.ts': 'imported by convex/testing.ts',
@@ -979,6 +980,7 @@ describe('convex/lib', () => {
     'testOnly.ts': 'imported by convex/testing.ts',
     'tournamentEdit.ts': 'imported by convex/schema.ts',
     'tournamentLookup.ts': 'imported by convex/testing.ts',
+    'unverifiedAccounts.ts': 'imported by convex/auth.ts',
     'userName.ts': 'imported by convex/auth.ts',
     'users.ts': 'imported by convex/auth.ts',
   };

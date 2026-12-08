@@ -185,10 +185,10 @@ Each deployment that sends push notifications has its own VAPID key pair ([ADR 0
 
 `scripts/check-deploy-env.mjs` fails the Netlify build, so nothing is published, when a Convex deployment has the wrong variables. It reads variable names only (`npx convex env list --names-only`), plus the value of `AUTH_EMAIL_DISABLED` in preview mode, which it compares in memory. It never prints a value, and it prints the name of the deployment it checked.
 
-| Mode         | Fails when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `preview`    | `IS_TEST` is set; `AUTH_EMAIL_DISABLED` is not exactly `true`; `RESEND_API_KEY` is set; `BETTER_AUTH_SECRET` or `SITE_URL` is not set                                                                                                                                                                                                                                                                                                                                                                  |
-| `production` | `IS_TEST` is set; `AUTH_EMAIL_DISABLED` is set; `PREVIEW_ORIGIN_PATTERN` is set (it makes Better Auth trust preview origins, #62, and lets `seed:demo` write); `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM`, or `EMAIL_REPLY_TO` is not set ([ADR 0011](../decisions/0011-transactional-email.md)); `DEMO_ACCOUNT_PASSWORD` is set; `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, or `VAPID_SUBJECT` is not set ([Web Push keys](#web-push-keys)); `BETTER_AUTH_SECRET` or `SITE_URL` is not set |
+| Mode         | Fails when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `preview`    | `IS_TEST` is set; `AUTH_EMAIL_DISABLED` is not exactly `true`; `RESEND_API_KEY` is set; `BETTER_AUTH_SECRET` or `SITE_URL` is not set                                                                                                                                                                                                                                                                                                                                                                                       |
+| `production` | `IS_TEST` is set; `AUTH_EMAIL_DISABLED` is set; `PREVIEW_ORIGIN_PATTERN` is set (it makes Better Auth trust preview origins, #62, and lets `seed:demo` write); `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, or `OWNER_ALERT_EMAIL` is not set ([ADR 0011](../decisions/0011-transactional-email.md)); `DEMO_ACCOUNT_PASSWORD` is set; `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, or `VAPID_SUBJECT` is not set ([Web Push keys](#web-push-keys)); `BETTER_AUTH_SECRET` or `SITE_URL` is not set |
 
 **Required variables (#111).** Both modes also fail when `BETTER_AUTH_SECRET` or `SITE_URL` is not set, from the names alone. Production fails until the owner sets both on the production deployment (ADR 0008 already requires them before the first production release); previews and staging already have both. An empty value is invisible to `--names-only`, so `convex/auth.ts` refuses every auth request with 503 `AUTH_NOT_CONFIGURED` while the secret is unset or empty.
 
@@ -211,6 +211,26 @@ Previews and staging send `X-Robots-Tag: noindex`; production does not. Netlify'
 - **Edge-function responses** (server routes, 404, 400, 500): it sets the build-time define `__NOINDEX__`, and `netlifyAppEngineHandler` adds the header (`src/server-robots.ts`). The server entry reads no environment at runtime.
 
 A local build (no `CONTEXT`) has neither.
+
+## Response headers
+
+Every response, static or from the edge function, sends these three headers, each once:
+
+| Header                       | Value                    | Why                                                                                                                                                                                                                                             |
+| ---------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cross-Origin-Opener-Policy` | `same-origin`            | A page on another site that opened the app loses its window handle, so it cannot navigate the tab while the user is on Google's page. It backs up the Google nonce ([ADR 0008](../decisions/0008-auth-provider.md), Amendment: Google sign-in). |
+| `Content-Security-Policy`    | `frame-ancestors 'none'` | No page, the app's own included, may frame the app, so no site can overlay it to trick clicks.                                                                                                                                                  |
+| `X-Frame-Options`            | `DENY`                   | The same refusal for browsers that ignore `frame-ancestors`.                                                                                                                                                                                    |
+
+- **Static files** (prerendered `/`, `index.csr.html`, and the rest of `browser/`): the `netlify.toml` `[[headers]]` rule for `/*`. No other rule may set these names: a repeated `Cross-Origin-Opener-Policy` does not parse, and the browser then applies `unsafe-none`.
+- **Edge-function responses** (server routes, client-route shells, redirects, 404, 400, 500): `netlifyAppEngineHandler` sets them (`src/server-security-headers.ts`), replacing any value a route set, because Netlify applies no `[[headers]]` rule to them.
+- **Local runner:** `scripts/serve-ssr.mjs` sends them on static files, so local e2e sees what Netlify serves.
+
+`same-origin`, not `same-origin-allow-popups`: no flow opens a popup and keeps its handle. Google sign-in, Stripe Checkout, and Connect onboarding are full-page redirects. A popup flow that needs its handle changes the value to `same-origin-allow-popups`.
+
+WebKit logs a console warning on every such document, that it is not cross-origin isolated because `Cross-Origin-Embedder-Policy` is missing. The app needs no cross-origin isolation, so the e2e console guard ignores that exact text (`e2e/support/console-guard.ts`).
+
+An installed app keeps its cached `index.csr.html`, with the headers it was fetched with, until a deploy changes that file and the service worker fetches it again. Until then, navigations the worker answers on that device have no `Cross-Origin-Opener-Policy`; the nonce check still holds.
 
 ## Support contact
 
@@ -289,7 +309,7 @@ The spec runs in `chromium-mobile` only and is skipped without `E2E_BASE_URL`, s
 
 ```sh
 node scripts/e2e-convex.mjs serve &           # the anonymous local backend; record its PID
-node scripts/e2e-convex.mjs setup             # sets IS_TEST, SITE_URL, a new BETTER_AUTH_SECRET; runs testing:reset
+E2E_AUTH_EMAIL_DISABLED=true node scripts/e2e-convex.mjs setup  # sets IS_TEST, SITE_URL, AUTH_EMAIL_DISABLED (sign-up signs in at once), a new BETTER_AUTH_SECRET; runs testing:reset
 node scripts/e2e-convex.mjs seed-demo         # sets PREVIEW_ORIGIN_PATTERN, runs seed:demo
 CONVEX_URL=http://127.0.0.1:3210 npm run build
 npm run serve:ssr &                           # record its PID

@@ -27,6 +27,8 @@ const CLIENT_ROUTE_FILES = [
   'src/app/app.routes.app.ts',
   'src/app/app.routes.invites.ts',
   'src/app/app.routes.organizations.ts',
+  'src/app/app.routes.verify-email.ts',
+  'src/app/app.routes.reset-password.ts',
 ];
 const ROUTE_TABLE_FILES = [...CLIENT_ROUTE_FILES, 'src/app/app.routes.server.ts'];
 const withAlways = (...filters) => [...new Set([...ALWAYS, ...filters])].sort();
@@ -710,6 +712,8 @@ describe('the route tables', () => {
     redirectSignedIn: ['sign-in', 'sign-up', 'auth-session'],
     captureInviteToken: ['accept-invite'],
     captureTeamInviteToken: ['team-join'],
+    captureVerificationToken: ['verify-email'],
+    captureResetToken: ['password-reset'],
     redirectLeagues: ['find-a-program'],
   };
 
@@ -1136,8 +1140,13 @@ describe('Markdown under src/', () => {
 describe('the auth email status service and the support contact', () => {
   const FILES = ['src/app/core/auth/sending-status.ts', 'src/app/core/auth/support-email.ts'];
 
-  it('select no spec while no file imports them, and keep now-at-deadlines out of the full suite', () => {
-    for (const file of FILES) assert.deepEqual(specsFor([file]), withAlways(), file);
+  it('select the verification and sign-up specs of the pages that import them, and keep now-at-deadlines out of the full suite', () => {
+    for (const file of FILES) {
+      const specs = specsFor([file]);
+      assert.ok(!specs.includes(FULL), file);
+      assert.ok(specs.includes(specFile('verify-email')), file);
+      assert.ok(specs.includes(specFile('sign-up')), file);
+    }
     assert.ok(!specsFor(['src/app/core/now-at-deadlines.ts']).includes(FULL));
   });
 
@@ -1168,9 +1177,11 @@ describe('the files under src/app that run the full suite', () => {
     'src/app/app.ts': MAIN_SERVER,
     'src/app/core/auth/auth-client.ts': MAIN_SERVER,
     'src/app/core/auth/auth.service.ts': MAIN_SERVER,
+    'src/app/core/auth/google-auth.ts': MAIN_SERVER,
     'src/app/core/auth/guards.ts':
       'imported only by app.routes.ts, and its redirects reach every signed-in and sign-in path',
     'src/app/core/auth/make-auth-client.ts': 'loaded with a dynamic import()',
+    'src/app/core/auth/one-time-token.ts': MAIN_SERVER,
     'src/app/core/auth/password-auth.ts': MAIN_SERVER,
     'src/app/core/auth/return-to.ts': 'imported only by guards.ts',
     'src/app/core/changes-in-flight.ts': MAIN_SERVER,

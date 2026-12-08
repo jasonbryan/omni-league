@@ -201,6 +201,29 @@ describe('testing:seedLeague with users', () => {
     TIMEOUT,
   );
 
+  test.each([
+    ['seedLeague', () => internal.testing.seedLeague, TENANT],
+    ['seedBatch', () => internal.testing.seedBatch, { tenant: TENANT }],
+  ] as const)(
+    'with sending on, %s marks each user verified, queues no email, and the user signs in',
+    async (_, fn, args) => {
+      vi.stubEnv('IS_TEST', 'true');
+      vi.stubEnv('AUTH_EMAIL_DISABLED', undefined);
+      const t = setup();
+      await t.action(fn(), { ...args, users: [USER] });
+      const [authUser] = await authDocs(t, 'user');
+      expect(authUser).toMatchObject({ email: USER.email, emailVerified: true });
+      expect(await t.run((ctx) => ctx.db.query('testEmailOutbox').collect())).toEqual([]);
+      const signIn = await t.fetch('/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: SITE_URL },
+        body: JSON.stringify({ email: USER.email, password: USER.password }),
+      });
+      expect(signIn.status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
   test('without users, creates only the tenant', async () => {
     vi.stubEnv('IS_TEST', 'true');
     const t = setup();
@@ -322,7 +345,8 @@ describe('testing:accountByEmail', () => {
       expect(account).toEqual({
         name: USER.name,
         adultConfirmedAt: expect.any(Number) as number,
-        sessions: 1,
+        sessions: 0,
+        emailVerified: true,
       });
       expect(account?.adultConfirmedAt).toBeGreaterThanOrEqual(before);
     },

@@ -1,4 +1,10 @@
-import type { AuthEmailKind } from './authEmail';
+import {
+  type AuthEmailKind,
+  type AuthEmailSendStatus,
+  RESEND_FREE_MONTHLY_QUOTA,
+  STATUS_READ_CAP,
+  formatCount,
+} from './authEmail';
 
 export interface AuthEmailContent {
   subject: string;
@@ -53,4 +59,34 @@ export function authEmailContent(kind: AuthEmailKind, url: string): AuthEmailCon
     `<p>${escapeHtml(ignore)}</p>` +
     `</body></html>`;
   return { subject, text, html };
+}
+
+export interface StatusCount {
+  status: AuthEmailSendStatus;
+  count: number;
+  capped: boolean;
+}
+
+export interface AuthEmailDigest {
+  utcDate: string;
+  counts: readonly StatusCount[];
+  monthToDate: number;
+}
+
+function countText({ count, capped }: StatusCount): string {
+  return capped ? `${formatCount(STATUS_READ_CAP)} or more` : formatCount(count);
+}
+
+export function authEmailDigestContent({ utcDate, counts, monthToDate }: AuthEmailDigest): {
+  subject: string;
+  text: string;
+} {
+  const lines = counts.map((entry) => `${entry.status}: ${countText(entry)}`);
+  const text =
+    `Verification and password reset email on ${utcDate} (UTC), by status:\n\n` +
+    `${lines.join('\n')}\n\n` +
+    `Sent this month through ${utcDate}: ${formatCount(monthToDate)} of ` +
+    `${formatCount(RESEND_FREE_MONTHLY_QUOTA)} (Resend Free's monthly quota).\n\n` +
+    `Run authEmail:health in the Convex dashboard for the last 24 hours and 7 days.\n`;
+  return { subject: `Omni League email summary for ${utcDate}`, text };
 }

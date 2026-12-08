@@ -14,6 +14,7 @@ import {
 import { withQueryCacheKey } from './server-cache';
 import { leadingSlashesRedirect, withSafeRedirect } from './server-redirect';
 import { NOINDEX_BUILD, withNoindex } from './server-robots';
+import { withSecurityHeaders } from './server-security-headers';
 import { isUnroutablePath } from './server-unroutable';
 import { hasUndecodableQuery } from './app/core/url-serializer';
 
@@ -47,10 +48,12 @@ function getAppEngine(): AppEngine {
  * A query string the router cannot decode (`/x?q=%`) is dropped before rendering, as the app's router does: the router would render `/` for it whatever the path was, and a redirect to the bare path would loop,
  * since Netlify copies the request's query string into a `Location` that has none. No matching route is a plain 404; a URL the router normalizes gets the engine's 302 (`setNotFoundStatus` in `src/app/core/not-found-status.ts`).
  * Every response with a `Location` is `no-store` (`withSafeRedirect`), and every response carries `Netlify-Vary: query` unless the route set its own (`src/server-cache.ts`),
- * and `X-Robots-Tag: noindex` on a non-production Netlify build. Anything thrown is a plain 500, logged with every query string redacted (a query string can carry a one-time token).
+ * the security headers (`src/server-security-headers.ts`), and `X-Robots-Tag: noindex` on a non-production Netlify build. Anything thrown is a plain 500, logged with every query string redacted (a query string can carry a one-time token).
  */
 export async function netlifyAppEngineHandler(request: Request): Promise<Response> {
-  const response = withQueryCacheKey(withSafeRedirect(await render(request), new URL(request.url)));
+  const response = withSecurityHeaders(
+    withQueryCacheKey(withSafeRedirect(await render(request), new URL(request.url))),
+  );
   return noindex ? withNoindex(response) : response;
 }
 

@@ -1,38 +1,32 @@
-export const AFTER_AUTH_DEFAULT = '/app';
+import { AFTER_AUTH_DEFAULT, returnToOrApp } from '../../../../convex/lib/returnTo';
 
-const PLACEHOLDER_ORIGIN = 'https://return-to.invalid';
+export { AFTER_AUTH_DEFAULT, returnToOrApp, safeReturnTo } from '../../../../convex/lib/returnTo';
 
-function namesAnotherHost(path: string): boolean {
-  return path.startsWith('//') || path.startsWith('/\\');
+/** Better Auth refuses these with `403 INVALID_CALLBACK_URL` before the route runs (`isSafeRelativeURL`). */
+function refusedByBetterAuth(path: string): boolean {
+  const pathOnly = path.split(/[?#]/, 1)[0] ?? '';
+  return path.includes('\\') || /%2f|%5c/i.test(pathOnly);
 }
 
 /**
- * The URL parser drops tabs and newlines and turns `\` into `/`, so the checks run on the raw input and again on the parsed result:
- * dot segments (`/..//evil.example`, `/%2e%2e//…`, `/./\…`) parse to `//evil.example`, which becomes `/`.
+ * The `callbackURL` a verification email carries back as `returnTo`. A value Better Auth would refuse is left out, so a crafted
+ * `returnTo` never fails a sign-up or a resend.
  */
-export function safeReturnTo(raw: string): string {
-  return validReturnTo(raw) ?? '/';
+export function verificationCallbackUrl(returnTo: string | null | undefined): string | undefined {
+  const path = returnToOrApp(returnTo);
+  return refusedByBetterAuth(path) ? undefined : path;
 }
 
-function validReturnTo(raw: string): string | null {
-  if (!raw.startsWith('/') || namesAnotherHost(raw)) return null;
-  let url: URL;
-  try {
-    url = new URL(raw, PLACEHOLDER_ORIGIN);
-  } catch {
-    return null;
-  }
-  if (url.origin !== PLACEHOLDER_ORIGIN || namesAnotherHost(url.pathname)) return null;
-  return `${url.pathname}${url.search}${url.hash}`;
+export interface GoogleCallbackUrls {
+  callbackURL: string;
+  errorCallbackURL: string;
 }
 
-export function returnToOrApp(returnTo: string | null | undefined): string {
-  if (returnTo === null || returnTo === undefined) return AFTER_AUTH_DEFAULT;
-  const valid = validReturnTo(returnTo);
-  return valid === null || isPublicHome(valid) ? AFTER_AUTH_DEFAULT : valid;
-}
-
-// The public home has nothing for a signed-in user.
-function isPublicHome(validPath: string): boolean {
-  return new URL(validPath, PLACEHOLDER_ORIGIN).pathname === '/';
+/** Relative, so the `crossDomain` plugin resolves both on `SITE_URL` and Better Auth's origin check refuses any other origin. */
+export function googleCallbackUrls(returnTo: string | null | undefined): GoogleCallbackUrls {
+  const callbackURL = verificationCallbackUrl(returnTo) ?? AFTER_AUTH_DEFAULT;
+  return {
+    callbackURL,
+    errorCallbackURL: `/sign-in?${new URLSearchParams({ returnTo: callbackURL }).toString()}`,
+  };
 }

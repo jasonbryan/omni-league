@@ -4,7 +4,7 @@ import { baseURL, remoteBaseUrl } from './support/env';
 import { convexRun } from './support/convex';
 import { expect, test } from './support/fixtures';
 import { holdMutations, type HeldMutations } from './support/hold-mutations';
-import { otherUser, signUp } from './support/session';
+import { finishSignUp, otherUser, signUp } from './support/session';
 import { fetchRawHtml } from './support/raw-html';
 import { screenshot } from './support/screenshot';
 import { dateFromToday, seedSeasons, seedTenant, type Tenant } from './support/tenant';
@@ -107,6 +107,7 @@ test.describe('register a team', () => {
     await page.locator('#password').fill(user.password);
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
+    await finishSignUp(page, user);
     await expect(page).toHaveURL(`${baseURL}${path}`, { timeout: 20_000 });
 
     await expect(

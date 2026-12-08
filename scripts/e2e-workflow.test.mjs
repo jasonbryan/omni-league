@@ -254,11 +254,10 @@ describe('the e2e-production job', () => {
     );
   });
 
-  it('sets up auth on the local backend with the script alone: no env and no secret', () => {
+  it('sets up auth on the local backend with the script, sending off, and no secret', () => {
     const setup = step('e2e setup');
     assert.equal(setup.run, 'node scripts/e2e-convex.mjs setup');
-    assert.deepEqual(setup.env, {});
-    assert.doesNotMatch(setup.block, /^ {8}env:/m);
+    assert.deepEqual(setup.env, { E2E_AUTH_EMAIL_DISABLED: "'true'" });
     assert.doesNotMatch(job('e2e-production'), /secrets\./);
   });
 

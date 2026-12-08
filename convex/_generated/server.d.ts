@@ -36,9 +36,13 @@ type Env = {
   readonly EMAIL_DAILY_LIMIT: string | undefined;
   readonly EMAIL_FROM: string | undefined;
   readonly EMAIL_REPLY_TO: string | undefined;
+  readonly GOOGLE_CLIENT_ID: string | undefined;
+  readonly GOOGLE_CLIENT_SECRET: string | undefined;
   readonly IS_TEST: string | undefined;
+  readonly OWNER_ALERT_EMAIL: string | undefined;
   readonly PREVIEW_ORIGIN_PATTERN: string | undefined;
   readonly RESEND_API_KEY: string | undefined;
+  readonly RESEND_WEBHOOK_SECRET: string | undefined;
   readonly SITE_URL: string | undefined;
   readonly VAPID_PRIVATE_KEY: string | undefined;
   readonly VAPID_PUBLIC_KEY: string | undefined;

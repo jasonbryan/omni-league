@@ -30,6 +30,7 @@ export default defineSchema({
     authUserId: v.string(),
     name: v.string(),
     adultConfirmedAt: v.number(),
+    passwordChangedAt: v.optional(v.number()),
   }).index('by_authUserId', ['authUserId']),
 
   // A row exists for unknown addresses too, so a throttled sign-in cannot reveal which addresses
@@ -700,11 +701,15 @@ export default defineSchema({
     countsTowardLimits: v.boolean(),
     emailId: v.optional(v.string()),
     createdAt: v.number(),
-  }).index('by_recipientHash_and_countsTowardLimits_and_createdAt', [
-    'recipientHash',
-    'countsTowardLimits',
-    'createdAt',
-  ]),
+  })
+    .index('by_recipientHash_and_countsTowardLimits_and_createdAt', [
+      'recipientHash',
+      'countsTowardLimits',
+      'createdAt',
+    ])
+    .index('by_emailId', ['emailId'])
+    .index('by_status_and_createdAt', ['status', 'createdAt'])
+    .index('by_createdAt', ['createdAt']),
 
   authEmailSuppressions: defineTable({
     recipientHash: v.string(),
@@ -723,5 +728,5 @@ export default defineSchema({
     to: v.string(),
     url: v.string(),
     createdAt: v.number(),
-  }),
+  }).index('by_to_and_kind', ['to', 'kind']),
 });

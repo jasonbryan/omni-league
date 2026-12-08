@@ -568,6 +568,8 @@ export async function main(
             });
           await setEnv('IS_TEST', 'true');
           await setEnv('SITE_URL', E2E_SITE_URL);
+          const sendingOff = env['E2E_AUTH_EMAIL_DISABLED'] === 'true';
+          if (sendingOff) await setEnv('AUTH_EMAIL_DISABLED', 'true');
           // A new secret every run, so none is stored anywhere. It is never printed: on failure
           // only its name is. It is hex (256 bits), never base64url: a base64url value starts with
           // `-` in 1 run of 64, and `convex env set` reads that as an option.
@@ -582,7 +584,8 @@ export async function main(
             retryTimeouts: false,
           });
           log(
-            `e2e-convex: IS_TEST=true, SITE_URL=${E2E_SITE_URL}, and a new BETTER_AUTH_SECRET on ` +
+            `e2e-convex: IS_TEST=true, SITE_URL=${E2E_SITE_URL}, ` +
+              `${sendingOff ? 'AUTH_EMAIL_DISABLED=true, ' : ''}and a new BETTER_AUTH_SECRET on ` +
               `${LOCAL_CONVEX_URL}; testing:reset deleted ${JSON.stringify(JSON.parse(reset))}`,
           );
           return 0;

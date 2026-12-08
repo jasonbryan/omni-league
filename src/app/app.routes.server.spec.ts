@@ -6,6 +6,11 @@ import { AccountSettingsPage } from './account/account-settings-page';
 import { FindPage } from './find/find-page';
 import { AcceptInvitePage } from './invites/accept-invite-page';
 import { captureInviteToken, captureTeamInviteToken } from './invites/capture-invite-token';
+import { captureVerificationToken } from './verify-email/capture-verification-token';
+import { VerifyEmailPage } from './verify-email/verify-email-page';
+import { ForgotPasswordPage } from './forgot-password/forgot-password-page';
+import { captureResetToken } from './reset-password/capture-reset-token';
+import { ResetPasswordPage } from './reset-password/reset-password-page';
 import { routes } from './app.routes';
 import { redirectSignedIn, requireSignedIn } from './core/auth/guards';
 import { serverRoutes } from './app.routes.server';
@@ -59,7 +64,7 @@ function directives(value: string): Map<string, string | true> {
 }
 
 describe('Route tables', () => {
-  it("server routes are exactly '' Prerender, sign-up, sign-in, invites/accept, teams/join, app, app/** Client, leagues 301 no-store, programs Server, organizations/:orgSlug Server, organizations/:orgSlug/sports/:sport Server, organizations/:orgSlug/leagues/:leagueSlug Server, organizations/:orgSlug/leagues/:leagueSlug/seasons/:seasonSlug Server, organizations/:orgSlug/tournaments/:tournamentSlug Server, organizations/:orgSlug/camps/:campSlug Server, organizations/:orgSlug/training/:trainingSlug Server, ** Server, in that order", () => {
+  it("server routes are exactly '' Prerender, sign-up, sign-in, forgot-password, invites/accept, teams/join, verify-email, reset-password, app, app/** Client, leagues 301 no-store, programs Server, organizations/:orgSlug Server, organizations/:orgSlug/sports/:sport Server, organizations/:orgSlug/leagues/:leagueSlug Server, organizations/:orgSlug/leagues/:leagueSlug/seasons/:seasonSlug Server, organizations/:orgSlug/tournaments/:tournamentSlug Server, organizations/:orgSlug/camps/:campSlug Server, organizations/:orgSlug/training/:trainingSlug Server, ** Server, in that order", () => {
     expect(serverRoutes).toEqual([
       { path: '', renderMode: RenderMode.Prerender },
       {
@@ -73,12 +78,27 @@ describe('Route tables', () => {
         headers: { 'Cache-Control': CLIENT_SHELL_CACHE },
       },
       {
+        path: 'forgot-password',
+        renderMode: RenderMode.Client,
+        headers: { 'Cache-Control': CLIENT_SHELL_CACHE },
+      },
+      {
         path: 'invites/accept',
         renderMode: RenderMode.Client,
         headers: { 'Cache-Control': CLIENT_SHELL_CACHE, 'Referrer-Policy': 'no-referrer' },
       },
       {
         path: 'teams/join',
+        renderMode: RenderMode.Client,
+        headers: { 'Cache-Control': CLIENT_SHELL_CACHE, 'Referrer-Policy': 'no-referrer' },
+      },
+      {
+        path: 'verify-email',
+        renderMode: RenderMode.Client,
+        headers: { 'Cache-Control': CLIENT_SHELL_CACHE, 'Referrer-Policy': 'no-referrer' },
+      },
+      {
+        path: 'reset-password',
         renderMode: RenderMode.Client,
         headers: { 'Cache-Control': CLIENT_SHELL_CACHE, 'Referrer-Policy': 'no-referrer' },
       },
@@ -166,10 +186,20 @@ describe('Route tables', () => {
   it('has Client routes for the bound above to check', () => {
     expect(
       serverRoutes.filter((route) => route.renderMode === RenderMode.Client).map((r) => r.path),
-    ).toEqual(['sign-up', 'sign-in', 'invites/accept', 'teams/join', 'app', 'app/**']);
+    ).toEqual([
+      'sign-up',
+      'sign-in',
+      'forgot-password',
+      'invites/accept',
+      'teams/join',
+      'verify-email',
+      'reset-password',
+      'app',
+      'app/**',
+    ]);
   });
 
-  it('the client router has \'\' (the placeholder, titled "Omni League"), the lazy organizations routes, sign-up, sign-in, invites/accept, teams/join, app, and then **', async () => {
+  it('the client router has \'\' (the placeholder, titled "Omni League"), the lazy organizations routes, sign-up, sign-in, forgot-password, verify-email, reset-password, invites/accept, teams/join, app, and then **', async () => {
     expect(routes.map((route) => route.path)).toEqual([
       '',
       'leagues',
@@ -177,6 +207,9 @@ describe('Route tables', () => {
       'organizations',
       'sign-up',
       'sign-in',
+      'forgot-password',
+      'verify-email',
+      'reset-password',
       'invites/accept',
       'teams/join',
       'app',
@@ -224,9 +257,19 @@ describe('Route tables', () => {
     expect(route?.canActivate).toEqual([redirectSignedIn]);
   });
 
+  it('forgot-password lazy-loads its page, titled, with no guard', async () => {
+    const route = routes.find((r) => r.path === 'forgot-password');
+    expect(route?.component).toBeUndefined();
+    expect(await route?.loadComponent?.()).toBe(ForgotPasswordPage);
+    expect(route?.title).toBe('Reset your password | Omni League');
+    expect(route?.canActivate).toBeUndefined();
+  });
+
   for (const [path, page, title, guard] of [
     ['invites/accept', AcceptInvitePage, 'Staff invite | Omni League', captureInviteToken],
     ['teams/join', JoinTeamPage, 'Team invite | Omni League', captureTeamInviteToken],
+    ['verify-email', VerifyEmailPage, 'Verify your email | Omni League', captureVerificationToken],
+    ['reset-password', ResetPasswordPage, 'Choose a new password | Omni League', captureResetToken],
   ] as const) {
     it(`${path} lazy-loads one titled child behind the guard that takes the token out of the URL, rerun on every navigation`, async () => {
       const route = routes.find((r) => r.path === path);
@@ -245,8 +288,8 @@ describe('Route tables', () => {
     });
   }
 
-  it('each invite page is a Client route whose response sends no referrer', () => {
-    for (const path of ['invites/accept', 'teams/join']) {
+  it('each invite page and the email verification and reset pages are Client routes whose response sends no referrer', () => {
+    for (const path of ['invites/accept', 'teams/join', 'verify-email', 'reset-password']) {
       const invite = serverRoutes.find((r) => r.path === path);
       expect(invite?.renderMode, path).toBe(RenderMode.Client);
       const headers = new Headers(invite?.renderMode === RenderMode.Client ? invite.headers : {});

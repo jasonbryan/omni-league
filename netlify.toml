@@ -20,6 +20,17 @@
 [[plugins]]
   package = "@netlify/angular-runtime"
 
+# Static files only: edge-function responses get the same values from netlifyAppEngineHandler
+# (src/server-security-headers.ts), because Netlify applies no [[headers]] rule to them. No other
+# rule may set these names: a repeated Cross-Origin-Opener-Policy does not parse, and the browser
+# then applies unsafe-none.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Content-Security-Policy = "frame-ancestors 'none'"
+    X-Frame-Options = "DENY"
+
 # The web app manifest is a plain file in public/, so a changed name or icon reaches users on the
 # next load. Only its content type is set, so every deploy answers with the manifest media type, not
 # a guessed one.
