@@ -837,6 +837,98 @@ describe('after a completed reset', () => {
     },
     TIMEOUT,
   );
+
+  test(
+    'a link created a minute before the reset is refused',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      await requestReset(t, EMAIL);
+      const earlier = await latestResetToken(t, EMAIL);
+      vi.setSystemTime(new Date(START.getTime() + MINUTE));
+      await requestReset(t, EMAIL);
+      const later = await latestResetToken(t, EMAIL);
+      vi.setSystemTime(new Date(START.getTime() + 2 * MINUTE));
+
+      expect((await resetPassword(t, later)).status).toBe(200);
+      const { status, json } = await resetPassword(t, earlier, OTHER_PASSWORD);
+      expect(status).toBe(400);
+      expect(json['code']).toBe('INVALID_TOKEN');
+      expect((await signIn(t, EMAIL, NEW_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a link created in the reset's millisecond is refused, and one created a millisecond later sets a password",
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      const userId = (await authUser(t, EMAIL))?._id ?? '';
+      await requestReset(t, EMAIL);
+      expect((await resetPassword(t, await latestResetToken(t, EMAIL))).status).toBe(200);
+      const resetAt = await t.query(internal.passwordReset.changedAt, { authUserId: userId });
+      if (resetAt === null) throw new Error('the reset recorded no time');
+
+      vi.setSystemTime(new Date(resetAt));
+      await requestReset(t, EMAIL);
+      const refused = await resetPassword(t, await latestResetToken(t, EMAIL), OTHER_PASSWORD);
+      expect(refused).toMatchObject({ status: 400, json: { code: 'INVALID_TOKEN' } });
+      vi.setSystemTime(new Date(resetAt + 1));
+      await requestReset(t, EMAIL);
+      expect(
+        (await resetPassword(t, await latestResetToken(t, EMAIL), OTHER_PASSWORD)).status,
+      ).toBe(200);
+      expect((await signIn(t, EMAIL, OTHER_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  test.each([null, 0, false])(
+    'a body token of %s beside an earlier link in the query sets no password',
+    async (bodyToken) => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      await requestReset(t, EMAIL);
+      const earlier = await latestResetToken(t, EMAIL);
+      await requestReset(t, EMAIL);
+      expect((await resetPassword(t, await latestResetToken(t, EMAIL))).status).toBe(200);
+
+      const { status, json } = await post(
+        t,
+        `reset-password?token=${encodeURIComponent(earlier)}`,
+        { token: bodyToken, newPassword: OTHER_PASSWORD },
+      );
+      expect(status).toBe(400);
+      expect(json['code']).toBe('INVALID_TOKEN');
+      expect((await signIn(t, EMAIL, OTHER_PASSWORD)).status).toBe(401);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a user with no reset yet has no passwordChangedAt and a link sets a password; the reset records its time',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      const userId = (await authUser(t, EMAIL))?._id ?? '';
+      const changedAt = () => t.query(internal.passwordReset.changedAt, { authUserId: userId });
+      expect(await changedAt()).toBeNull();
+      expect(await t.query(internal.passwordReset.changedAt, { authUserId: 'nobody' })).toBeNull();
+      await requestReset(t, EMAIL);
+      const token = await latestResetToken(t, EMAIL);
+
+      vi.setSystemTime(new Date(START.getTime() + MINUTE));
+      expect((await resetPassword(t, token)).status).toBe(200);
+      expect(await changedAt()).toBeGreaterThanOrEqual(START.getTime() + MINUTE);
+      expect((await signIn(t, EMAIL, NEW_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('sending off', () => {
