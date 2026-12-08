@@ -152,9 +152,13 @@ Owner answer, 2026-10-09 (chat): "Yes, org is invoiced."
 - When no player payment carries the fee, the platform bills the organization's connected account for it.
 - **An offline mark cannot be undone** (owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443)). Before the organizer marks a team or a player paid offline, the confirmation names the team or player and the fee, and says it cannot be undone. The fee stays on the platform bill, the same fee an online payment would have carried.
 
+**Residual gap:** the platform cannot see who turns up in person or money paid outside the platform. An organization that both lists fewer players than play and takes their money outside the platform still pays less. The minimum roster size, rostered-only scores and stat lines, and visible rosters limit this. Beyond that it is a terms-of-service matter for the owner.
+
+How the fee is collected and calculated (Connect account type, charge type, the greater-of calculation, and how the organization's connected account is billed when no player payment carries the fee) is decided in [ADR 0012](../decisions/0012-stripe-connect.md) (#57).
+
 ### Platform bill limits
 
-Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443). These stop an organization from leaving an unpaid platform bill behind and starting again:
+Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443). These stop a user from leaving an unpaid platform bill on one organization and starting again in another:
 
 - **Organizations and connected accounts per user:** a user may create at most 3 organizations and 3 connected accounts in any 30 days. A user who is an org admin or the creator of an organization with a past-due platform bill cannot create another organization or connected account.
 - **Billed fee cap:** until an organization pays its first platform bill, an action that would add a fee to its platform bill (a free-season join, an offline mark, or a team-only late addition) is refused when its unpaid billed fees would pass $100.00. Player Checkout payments are never refused.
@@ -167,10 +171,6 @@ Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league
 
 - **League registration ships with league payments.** The first production release that offers league registration waits for the league payment slices (#1026 to #1041).
 - Tournament, camp, and training registration stays closed on production until their own payment slices and #366 ship.
-
-**Residual gap:** the platform cannot see who turns up in person or money paid outside the platform. An organization that both lists fewer players than play and takes their money outside the platform still pays less. The minimum roster size, rostered-only scores and stat lines, and visible rosters limit this. Beyond that it is a terms-of-service matter for the owner.
-
-How the fee is collected and calculated (Connect account type, charge type, the greater-of calculation, and how the organization's connected account is billed when no player payment carries the fee) is decided in [ADR 0012](../decisions/0012-stripe-connect.md) (#57).
 
 ## Installable app (PWA)
 
