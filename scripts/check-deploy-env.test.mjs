@@ -20,6 +20,9 @@ const SECRET = {
   EMAIL_FROM: 'Sentinel <sentinel-from-4b7e@example.test>',
   EMAIL_REPLY_TO: 'sentinel-reply-to-0d3f@example.test',
   OWNER_ALERT_EMAIL: 'sentinel-owner-alert-7a5c@example.test',
+  GOOGLE_CLIENT_ID: 'sentinel-google-client-id-5f2b.apps.googleusercontent.com',
+  GOOGLE_CLIENT_SECRET: 'sentinel-google-client-secret-8c1e',
+  GOOGLE_HOSTED_DOMAIN: 'sentinel-google-domain-3a9d.example',
 };
 
 const VAPID_NAMES = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'];
@@ -141,6 +144,78 @@ describe('checkDeployEnv, preview mode', () => {
     });
     await checkDeployEnv('preview', reader);
     assert.deepEqual(reader.reads, ['AUTH_EMAIL_DISABLED']);
+  });
+});
+
+describe('checkDeployEnv, Google sign-in variables in preview mode', () => {
+  it('fails once, naming GOOGLE_CLIENT_ID, when only it is added to the allowed variables', async () => {
+    const vars = { ...ALLOWED_PREVIEW, GOOGLE_CLIENT_ID: SECRET.GOOGLE_CLIENT_ID };
+    const failures = await checkDeployEnv('preview', stubReader(vars));
+    assert.deepEqual(failures, [
+      "GOOGLE_CLIENT_ID is set; no GOOGLE_ variable may be set on a preview deployment (Google sign-in runs only on production and developer dev deployments, and every PR's code could read it).",
+    ]);
+    const result = await run('preview', vars);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /FAIL GOOGLE_CLIENT_ID is set/);
+    assert.match(result.stderr, /the build stops here/);
+  });
+
+  it('reports both Google names in name order, GOOGLE_CLIENT_ID first', async () => {
+    const failures = await checkDeployEnv(
+      'preview',
+      stubReader({
+        ...ALLOWED_PREVIEW,
+        GOOGLE_CLIENT_SECRET: SECRET.GOOGLE_CLIENT_SECRET,
+        GOOGLE_CLIENT_ID: SECRET.GOOGLE_CLIENT_ID,
+      }),
+    );
+    assert.deepEqual(
+      failures.map((line) => line.split(' ')[0]),
+      ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
+    );
+  });
+
+  it('fails for any name that starts with GOOGLE_', async () => {
+    const failures = await checkDeployEnv(
+      'preview',
+      stubReader({ ...ALLOWED_PREVIEW, GOOGLE_HOSTED_DOMAIN: SECRET.GOOGLE_HOSTED_DOMAIN }),
+    );
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /^GOOGLE_HOSTED_DOMAIN is set/);
+  });
+
+  for (const name of ['MY_GOOGLE_KEY', 'GOOGLEX']) {
+    it(`does not fail for ${name}, which does not start with GOOGLE_`, async () => {
+      assert.deepEqual(
+        await checkDeployEnv('preview', stubReader({ ...ALLOWED_PREVIEW, [name]: 'x' })),
+        [],
+      );
+    });
+  }
+
+  it('passes with every required name set and no GOOGLE_ name', async () => {
+    assert.deepEqual(await checkDeployEnv('preview', stubReader(ALLOWED_PREVIEW)), []);
+  });
+
+  it('never reads a GOOGLE_ value', async () => {
+    const reader = stubReader({
+      ...ALLOWED_PREVIEW,
+      GOOGLE_CLIENT_ID: SECRET.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: SECRET.GOOGLE_CLIENT_SECRET,
+    });
+    assert.equal((await checkDeployEnv('preview', reader)).length, 2);
+    assert.deepEqual(reader.reads, ['AUTH_EMAIL_DISABLED']);
+  });
+
+  it('production mode reports no GOOGLE_ name when both are set', async () => {
+    const reader = stubReader({
+      ...ALLOWED_PRODUCTION,
+      GOOGLE_CLIENT_ID: SECRET.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: SECRET.GOOGLE_CLIENT_SECRET,
+    });
+    const failures = await checkDeployEnv('production', reader);
+    assert.ok(!failures.some((line) => line.startsWith('GOOGLE_')), failures.join('\n'));
+    assert.deepEqual(reader.reads, []);
   });
 });
 
@@ -385,6 +460,16 @@ describe('runCheck output', () => {
       { ...ALLOWED_PREVIEW, RESEND_API_KEY: SECRET.RESEND_API_KEY },
       1,
       ['RESEND_API_KEY'],
+    ],
+    [
+      'preview',
+      {
+        ...ALLOWED_PREVIEW,
+        GOOGLE_CLIENT_ID: SECRET.GOOGLE_CLIENT_ID,
+        GOOGLE_CLIENT_SECRET: SECRET.GOOGLE_CLIENT_SECRET,
+      },
+      1,
+      ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
     ],
     ['production', ALLOWED_PRODUCTION, 0, []],
     [
