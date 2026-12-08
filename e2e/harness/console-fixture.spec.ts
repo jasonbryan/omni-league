@@ -881,5 +881,20 @@ test.describe('console fixture wiring (real fixture)', VIEWPORT_AGNOSTIC, () => 
         page.goto('/does-not-exist'),
       ]);
     });
+
+    test('opening an unknown URL as the first page of a new tab fails the test', async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(
+        browserName === 'webkit',
+        "WebKit logs no message for a new tab's first document when its Cross-Origin-Opener-Policy moves the tab to another browsing context group",
+      );
+      test.fail(true, 'the 404 document message must fail this test');
+      await Promise.all([
+        page.waitForEvent('console', (m) => m.type() === 'error'),
+        page.goto('/does-not-exist'),
+      ]);
+    });
   });
 });
