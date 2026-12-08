@@ -77,6 +77,7 @@ describe('googleReturnError', () => {
     [null, null],
     ['signup_disabled', 'no-account'],
     ['account_not_linked', 'password-account'],
+    ['GOOGLE_EMAIL_NOT_VERIFIED', 'google-email-not-verified'],
     ['ADULT_CONFIRMATION_REQUIRED', 'failed'],
     ['access_denied', 'failed'],
     ['', 'failed'],

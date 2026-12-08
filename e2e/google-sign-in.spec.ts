@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { GOOGLE_SIGN_IN_STARTED_KEY } from '../src/app/core/auth/one-time-token';
 import { expectAccessible } from './support/a11y';
 import { expect, failedRequests, test } from './support/fixtures';
 
@@ -30,32 +31,63 @@ test.describe('Google sign-in on a deployment without a Google client', () => {
 });
 
 test.describe('a one-time token in the URL', () => {
-  test.use({
-    expectedFailedRequests: failedRequests({ status: 400, path: ONE_TIME_TOKEN_VERIFY }),
-  });
-
-  test('an invalid token on /app is exchanged once, removed by a replace, and the user stays signed out', async ({
+  test('in a tab that started no Google sign-in, the token is removed by a replace and never sent', async ({
     page,
   }) => {
+    const verifyRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith(ONE_TIME_TOKEN_VERIFY)) verifyRequests.push(request.url());
+    });
     await page.goto('/sign-in');
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
 
-    const verified = page.waitForResponse((response) =>
-      response.url().endsWith(ONE_TIME_TOKEN_VERIFY),
-    );
-    await page.goto('/app?ott=not-a-real-token');
-    expect((await verified).status()).toBe(400);
+    await page.goto('/app?ott=someone-elses-token');
     await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fapp$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Create an account' })).toBeVisible();
     expect(page.url()).not.toContain('ott');
 
-    // Back reaches the page before, never the address that carried the token.
     await page.goBack();
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
     expect(page.url()).not.toContain('ott');
+    expect(verifyRequests).toEqual([]);
+  });
 
-    await page.reload();
-    await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Create an account' })).toBeVisible();
+  test.describe('after this tab started a Google sign-in', () => {
+    test.use({
+      expectedFailedRequests: failedRequests({ status: 400, path: ONE_TIME_TOKEN_VERIFY }),
+    });
+
+    test('an invalid token on /app is exchanged once, removed by a replace, and the user stays signed out', async ({
+      page,
+    }) => {
+      await page.goto('/sign-in');
+      await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+      await page.evaluate(
+        (key) => sessionStorage.setItem(key, String(Date.now())),
+        GOOGLE_SIGN_IN_STARTED_KEY,
+      );
+
+      const verified = page.waitForResponse((response) =>
+        response.url().endsWith(ONE_TIME_TOKEN_VERIFY),
+      );
+      await page.goto('/app?ott=not-a-real-token');
+      expect((await verified).status()).toBe(400);
+      await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fapp$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+      expect(page.url()).not.toContain('ott');
+      expect(
+        await page.evaluate((key) => sessionStorage.getItem(key), GOOGLE_SIGN_IN_STARTED_KEY),
+      ).toBeNull();
+
+      // Back reaches the page before, never the address that carried the token.
+      await page.goBack();
+      await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+      expect(page.url()).not.toContain('ott');
+
+      await page.reload();
+      await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Create an account' })).toBeVisible();
+    });
   });
 });

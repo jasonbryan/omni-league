@@ -209,6 +209,22 @@ describe('SignInPage with Google', () => {
       );
     });
 
+    it('GOOGLE_EMAIL_NOT_VERIFIED: "Google has not verified this email address." offers another Google account or a password account', async () => {
+      await open('/sign-in?returnTo=%2Fleagues%2Fx%2Fregister&error=GOOGLE_EMAIL_NOT_VERIFIED');
+      await google(true);
+      expect(alert()?.getAttribute('role')).toBe('alert');
+      expect(alertTitle()).toBe('Google has not verified this email address.');
+      expect(alertDescription()?.replace(/\s+/g, ' ')).toBe(
+        'Use another Google account, or create an account with a password.',
+      );
+      const link = alert()!.querySelector('a')!;
+      expect(link.textContent?.trim()).toBe('create an account with a password');
+      expect(link.getAttribute('href')).toBe('/sign-up?returnTo=%2Fleagues%2Fx%2Fregister');
+      link.click();
+      await settle();
+      expect(TestBed.inject(Router).url).toBe('/sign-up?returnTo=%2Fleagues%2Fx%2Fregister');
+    });
+
     it.each(['access_denied', 'ADULT_CONFIRMATION_REQUIRED', 'internal_server_error'])(
       '%s: "Google sign-in didn\'t work. Try again." and the next try keeps returnTo',
       async (error) => {

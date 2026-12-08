@@ -29,12 +29,14 @@ export async function requestGoogleSignIn(
   return { ok: false, error: error.status === 429 ? 'rate-limited' : 'unexpected' };
 }
 
-export type GoogleReturnError = 'no-account' | 'password-account' | 'failed';
+export type GoogleReturnError =
+  'no-account' | 'password-account' | 'google-email-not-verified' | 'failed';
 
 /** The `error` query parameter Better Auth adds when it sends a Google sign-in back to the sign-in page. */
 export function googleReturnError(error: string | null): GoogleReturnError | null {
   if (error === null) return null;
   if (error === 'signup_disabled') return 'no-account';
   if (error === 'account_not_linked') return 'password-account';
+  if (error === 'GOOGLE_EMAIL_NOT_VERIFIED') return 'google-email-not-verified';
   return 'failed';
 }

@@ -148,6 +148,20 @@ function emailFromState(state: unknown): string {
                         {{ messages.googlePasswordAccountDescription }}
                       </div>
                     }
+                    @case ('google-email-not-verified') {
+                      <div hlmAlertTitle>{{ messages.googleEmailNotVerifiedTitle }}</div>
+                      <div hlmAlertDescription>
+                        <p>
+                          {{ messages.googleEmailNotVerifiedLead }}
+                          <a
+                            routerLink="/sign-up"
+                            [queryParams]="{ returnTo: signUpReturnTo }"
+                            [replaceUrl]="true"
+                            class="font-medium"
+                            >{{ messages.googleEmailNotVerifiedLink }}</a>.
+                        </p>
+                      </div>
+                    }
                     @default {
                       <div hlmAlertTitle>{{ messages.googleFailedTitle }}</div>
                       <div hlmAlertDescription>{{ messages.googleFailedDescription }}</div>

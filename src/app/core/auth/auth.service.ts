@@ -28,7 +28,12 @@ import {
   requestGoogleSignIn,
 } from './google-auth';
 import { SIGN_IN_PATH, redirectSignedIn, requireSignedIn } from './guards';
-import { exchangeOneTimeToken, takeOneTimeToken } from './one-time-token';
+import {
+  clearGoogleSignInStarted,
+  exchangeOneTimeToken,
+  markGoogleSignInStarted,
+  takeOneTimeToken,
+} from './one-time-token';
 import { AFTER_AUTH_DEFAULT } from './return-to';
 import type {
   SignInInput,
@@ -454,8 +459,8 @@ export class AuthService implements ConvexAuthSource {
   }
 
   /**
-   * On success the browser is leaving for Google; the session arrives with the return's one-time token. The pages pass
-   * the request, as for `authenticate`, so its code stays out of the initial bundle.
+   * On success the browser is leaving for Google; the session arrives with the return's one-time token, which only this tab
+   * exchanges. The pages pass the request, as for `authenticate`, so its code stays out of the initial bundle.
    */
   async continueWithGoogle(
     request: typeof requestGoogleSignIn,
@@ -463,7 +468,10 @@ export class AuthService implements ConvexAuthSource {
   ): Promise<GoogleSignInResult> {
     const client = await this.client;
     if (!client) return { ok: false, error: 'unexpected' };
-    return request(client, input);
+    markGoogleSignInStarted(this.window);
+    const result = await request(client, input);
+    if (!result.ok) clearGoogleSignInStarted(this.window);
+    return result;
   }
 
   /** The Convex client calls `setAuth` again only when `signedIn` turns true or `authEpoch` advances, so a new session over a confirmed one advances it. */
