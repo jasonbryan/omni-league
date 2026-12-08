@@ -32,10 +32,11 @@ const OTHER = 'jordan.reyes@example.com';
 const UNKNOWN = 'nobody.here@example.com';
 const PASSWORD = 'sandbar sunset spike 2026';
 const NEW_PASSWORD = 'harbor lights volley 2027';
+const OTHER_PASSWORD = 'another phrase entirely here';
 const START = new Date('2026-12-06T12:00:00Z');
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const RESET_LINKS_READ_LIMIT = 1000;
+const MANY_RESET_ROWS = 1000;
 
 function setup() {
   const t = convexTest(schema, modules);
@@ -118,6 +119,12 @@ const requestReset = (
 const resetPassword = (t: T, token: string, newPassword = NEW_PASSWORD) =>
   post(t, 'reset-password', { token, newPassword });
 
+const resetPasswordFromQuery = (t: T, token: string, { bodyToken }: { bodyToken?: string } = {}) =>
+  post(t, `reset-password?token=${encodeURIComponent(token)}`, {
+    newPassword: OTHER_PASSWORD,
+    ...(bodyToken === undefined ? {} : { token: bodyToken }),
+  });
+
 function sessionCookie(headers: Headers): string {
   const raw = `${headers.get('set-cookie') ?? ''}; ${headers.get('set-better-auth-cookie') ?? ''}`;
   const cookie = /better-auth\.session_token=[^;]+/.exec(raw)?.[0];
@@ -173,16 +180,85 @@ async function sessionsOf(t: T, userId: string): Promise<number> {
   });
 }
 
-async function markVerified(t: T, email: string): Promise<void> {
+async function setVerified(t: T, email: string, emailVerified: boolean): Promise<void> {
   await t.run((ctx) =>
     ctx.runMutation(components.betterAuth.adapter.updateOne, {
       input: {
         model: 'user',
         where: [{ field: 'email', value: email }],
-        update: { emailVerified: true },
+        update: { emailVerified },
       },
     }),
   );
+}
+
+const markVerified = (t: T, email: string) => setVerified(t, email, true);
+
+async function insertResetRows(
+  t: T,
+  { tokenPrefix, authUserId }: { tokenPrefix: string; authUserId: string },
+): Promise<void> {
+  await t.run(async (ctx) => {
+    const now = Date.now();
+    for (let n = 0; n < MANY_RESET_ROWS; n += 1) {
+      await ctx.runMutation(components.betterAuth.adapter.create, {
+        input: {
+          model: 'verification',
+          data: {
+            identifier: `reset-password:${tokenPrefix}${String(n).padStart(4, '0')}`,
+            value: authUserId,
+            expiresAt: now + HOUR,
+            createdAt: now,
+            updatedAt: now,
+          },
+        },
+      } as never);
+    }
+  });
+}
+
+async function resetRowIdentifiers(t: T): Promise<string[]> {
+  return t.run(async (ctx) => {
+    const { page } = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
+      model: 'verification',
+      where: [
+        { field: 'identifier', operator: 'gte', value: 'reset-password:' },
+        // ';' follows ':', so the range is exactly the identifiers that start with the prefix.
+        { field: 'identifier', operator: 'lt', value: 'reset-password;' },
+      ],
+      paginationOpts: { numItems: MANY_RESET_ROWS * 3, cursor: null },
+    })) as { page: { identifier: string }[] };
+    return page.map((row) => row.identifier).sort();
+  });
+}
+
+async function resetEffects(t: T, userId: string) {
+  const [user, sessions] = [await authUser(t, EMAIL), await sessionsOf(t, userId)];
+  const key = await throttleKey(EMAIL);
+  return t.run(async (ctx) => {
+    const credential = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: 'account',
+      where: [
+        { field: 'userId', value: userId },
+        { field: 'providerId', value: 'credential' },
+      ],
+    })) as { password?: string } | null;
+    const throttle = await ctx.db
+      .query('signInFailures')
+      .withIndex('by_email', (q) => q.eq('email', key))
+      .unique();
+    const row = await ctx.db
+      .query('users')
+      .withIndex('by_authUserId', (q) => q.eq('authUserId', userId))
+      .unique();
+    return {
+      password: credential?.password,
+      sessions,
+      throttle: throttle && { failures: throttle.failures, blockedUntil: throttle.blockedUntil },
+      emailVerified: user?.emailVerified,
+      changedAt: row?.passwordChangedAt,
+    };
+  });
 }
 
 /** A user and account made directly, so no sign-up email counts toward the address's limits. */
@@ -594,20 +670,73 @@ describe('POST /reset-password', () => {
     TIMEOUT,
   );
 
+  test('is configured to revoke sessions and to expire links after 1 hour', () => {
+    const options = createAuth({} as never).options.emailAndPassword;
+    expect(options?.revokeSessionsOnPasswordReset).toBe(true);
+    expect(options?.resetPasswordTokenExpiresIn).toBe(3600);
+  });
+
   test(
-    "ends the user's other links, so an earlier link then answers INVALID_TOKEN",
+    'a token that is not a string goes on to the endpoint, which refuses the body',
+    async () => {
+      const t = setup();
+      const { status, json } = await post(t, 'reset-password', {
+        token: 42,
+        newPassword: NEW_PASSWORD,
+      });
+      expect(status).toBe(400);
+      expect(json['code']).toBe('VALIDATION_ERROR');
+    },
+    TIMEOUT,
+  );
+});
+
+describe('after a completed reset', () => {
+  test(
+    "the user's earlier link answers as a used link does, with the token in the body, the query, or the query under an empty body token",
     async () => {
       const t = setup();
       await signUp(t);
       await markVerified(t, EMAIL);
       await requestReset(t, EMAIL);
-      const first = await latestResetToken(t, EMAIL);
+      const earlier = await latestResetToken(t, EMAIL);
       await requestReset(t, EMAIL);
-      const second = await latestResetToken(t, EMAIL);
-      expect(second).not.toBe(first);
+      const later = await latestResetToken(t, EMAIL);
+      expect(later).not.toBe(earlier);
 
-      expect((await resetPassword(t, second)).status).toBe(200);
-      const { status, json } = await resetPassword(t, first, 'another phrase entirely here');
+      expect((await resetPassword(t, later)).status).toBe(200);
+      const used = await resetPassword(t, later, OTHER_PASSWORD);
+      expect(used).toMatchObject({ status: 400, json: { code: 'INVALID_TOKEN' } });
+      const answers = [
+        await resetPassword(t, earlier, OTHER_PASSWORD),
+        await resetPasswordFromQuery(t, earlier),
+        await resetPasswordFromQuery(t, earlier, { bodyToken: '' }),
+      ];
+      for (const answer of answers) {
+        expect(answer.status).toBe(used.status);
+        expect(answer.json).toEqual(used.json);
+      }
+      expect((await signIn(t, EMAIL, OTHER_PASSWORD)).status).toBe(401);
+      expect((await signIn(t, EMAIL, NEW_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'an earlier link is refused behind 1000 unexpired reset rows of another user that sort first',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      await requestReset(t, EMAIL);
+      const earlier = await latestResetToken(t, EMAIL);
+      await requestReset(t, EMAIL);
+      const later = await latestResetToken(t, EMAIL);
+      // Tokens are alphanumeric, so '!' sorts these before both of the user's links.
+      await insertResetRows(t, { tokenPrefix: '!', authUserId: 'another-user' });
+
+      expect((await resetPassword(t, later)).status).toBe(200);
+      const { status, json } = await resetPassword(t, earlier, OTHER_PASSWORD);
       expect(status).toBe(400);
       expect(json['code']).toBe('INVALID_TOKEN');
       expect((await signIn(t, EMAIL, NEW_PASSWORD)).status).toBe(200);
@@ -616,20 +745,93 @@ describe('POST /reset-password', () => {
   );
 
   test(
-    "leaves another user's link working, and reads the links through the identifier index",
+    "with 1000 unexpired reset rows of the user's own, the reset completes, deletes none of them, and the first and last are refused",
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      const userId = (await authUser(t, EMAIL))?._id ?? '';
+      await insertResetRows(t, { tokenPrefix: 'own', authUserId: userId });
+      await requestReset(t, EMAIL);
+      const later = await latestResetToken(t, EMAIL);
+
+      expect((await resetPassword(t, later)).status).toBe(200);
+      const own = (await resetRowIdentifiers(t)).filter((id) =>
+        id.startsWith('reset-password:own'),
+      );
+      expect(own).toHaveLength(MANY_RESET_ROWS);
+      for (const identifier of [own[0], own.at(-1)]) {
+        const token = (identifier ?? '').slice('reset-password:'.length);
+        const { status, json } = await resetPassword(t, token, OTHER_PASSWORD);
+        expect(status).toBe(400);
+        expect(json['code']).toBe('INVALID_TOKEN');
+      }
+      expect((await signIn(t, EMAIL, NEW_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a refused link leaves the password, sessions, throttle row, emailVerified, and passwordChangedAt as they were',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      const userId = (await authUser(t, EMAIL))?._id ?? '';
+      await requestReset(t, EMAIL);
+      const earlier = await latestResetToken(t, EMAIL);
+      await requestReset(t, EMAIL);
+      expect((await resetPassword(t, await latestResetToken(t, EMAIL))).status).toBe(200);
+      await signIn(t, EMAIL, NEW_PASSWORD);
+      const key = await throttleKey(EMAIL);
+      await t.run((ctx) =>
+        ctx.db.insert('signInFailures', { email: key, failures: 2, blockedUntil: 0 }),
+      );
+      // Unverified again, so a completed reset would show by setting it back.
+      await setVerified(t, EMAIL, false);
+      const before = await resetEffects(t, userId);
+      expect(before.changedAt).toBeGreaterThanOrEqual(START.getTime());
+      expect(before.sessions).toBe(1);
+
+      vi.setSystemTime(new Date(START.getTime() + MINUTE));
+      const { status, json } = await resetPassword(t, earlier, OTHER_PASSWORD);
+      expect(status).toBe(400);
+      expect(json['code']).toBe('INVALID_TOKEN');
+      expect(await resetEffects(t, userId)).toEqual(before);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a link the user requests after the reset sets a password',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      await requestReset(t, EMAIL);
+      expect((await resetPassword(t, await latestResetToken(t, EMAIL))).status).toBe(200);
+
+      vi.setSystemTime(new Date(START.getTime() + MINUTE));
+      await requestReset(t, EMAIL);
+      const after = await latestResetToken(t, EMAIL);
+      expect((await resetPassword(t, after, OTHER_PASSWORD)).status).toBe(200);
+      expect((await signIn(t, EMAIL, OTHER_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "another user's link created before the reset still sets that user's password",
     async () => {
       const t = setup();
       await signUp(t);
       await signUp(t, OTHER);
-      await requestReset(t, EMAIL);
       await requestReset(t, OTHER);
-      const mine = await latestResetToken(t, EMAIL);
       const theirs = await latestResetToken(t, OTHER);
-      const warn = vi.spyOn(console, 'warn');
+      vi.setSystemTime(new Date(START.getTime() + MINUTE));
+      await requestReset(t, EMAIL);
 
-      expect((await resetPassword(t, mine)).status).toBe(200);
-      const warned = warn.mock.calls.map((args) => String(args));
-      expect(warned.filter((line) => line.includes('without an index'))).toEqual([]);
+      expect((await resetPassword(t, await latestResetToken(t, EMAIL))).status).toBe(200);
       expect((await resetPassword(t, theirs)).status).toBe(200);
       expect((await signIn(t, OTHER, NEW_PASSWORD)).status).toBe(200);
     },
@@ -637,38 +839,20 @@ describe('POST /reset-password', () => {
   );
 
   test(
-    'at the 1000-link read limit, still ends the links it read, completes the reset, and warns',
+    'a link created a minute before the reset is refused',
     async () => {
       const t = setup();
       await signUp(t);
       await markVerified(t, EMAIL);
       await requestReset(t, EMAIL);
-      const first = await latestResetToken(t, EMAIL);
+      const earlier = await latestResetToken(t, EMAIL);
+      vi.setSystemTime(new Date(START.getTime() + MINUTE));
       await requestReset(t, EMAIL);
-      const second = await latestResetToken(t, EMAIL);
-      await t.run(async (ctx) => {
-        const now = Date.now();
-        for (let n = 0; n < RESET_LINKS_READ_LIMIT; n += 1) {
-          await ctx.runMutation(components.betterAuth.adapter.create, {
-            input: {
-              model: 'verification',
-              data: {
-                // Tokens are alphanumeric, so '~' sorts these after both of the user's links.
-                identifier: `reset-password:~${n}`,
-                value: 'another-user',
-                expiresAt: now + HOUR,
-                createdAt: now,
-                updatedAt: now,
-              },
-            },
-          } as never);
-        }
-      });
-      const warn = vi.spyOn(console, 'warn');
+      const later = await latestResetToken(t, EMAIL);
+      vi.setSystemTime(new Date(START.getTime() + 2 * MINUTE));
 
-      expect((await resetPassword(t, second)).status).toBe(200);
-      expect(warn).toHaveBeenCalledWith('reset_links_read_limit_reached');
-      const { status, json } = await resetPassword(t, first, 'another phrase entirely here');
+      expect((await resetPassword(t, later)).status).toBe(200);
+      const { status, json } = await resetPassword(t, earlier, OTHER_PASSWORD);
       expect(status).toBe(400);
       expect(json['code']).toBe('INVALID_TOKEN');
       expect((await signIn(t, EMAIL, NEW_PASSWORD)).status).toBe(200);
@@ -676,11 +860,75 @@ describe('POST /reset-password', () => {
     TIMEOUT,
   );
 
-  test('is configured to revoke sessions and to expire links after 1 hour', () => {
-    const options = createAuth({} as never).options.emailAndPassword;
-    expect(options?.revokeSessionsOnPasswordReset).toBe(true);
-    expect(options?.resetPasswordTokenExpiresIn).toBe(3600);
-  });
+  test(
+    "a link created in the reset's millisecond is refused, and one created a millisecond later sets a password",
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      const userId = (await authUser(t, EMAIL))?._id ?? '';
+      await requestReset(t, EMAIL);
+      expect((await resetPassword(t, await latestResetToken(t, EMAIL))).status).toBe(200);
+      const resetAt = await t.query(internal.passwordReset.changedAt, { authUserId: userId });
+      if (resetAt === null) throw new Error('the reset recorded no time');
+
+      vi.setSystemTime(new Date(resetAt));
+      await requestReset(t, EMAIL);
+      const refused = await resetPassword(t, await latestResetToken(t, EMAIL), OTHER_PASSWORD);
+      expect(refused).toMatchObject({ status: 400, json: { code: 'INVALID_TOKEN' } });
+      vi.setSystemTime(new Date(resetAt + 1));
+      await requestReset(t, EMAIL);
+      expect(
+        (await resetPassword(t, await latestResetToken(t, EMAIL), OTHER_PASSWORD)).status,
+      ).toBe(200);
+      expect((await signIn(t, EMAIL, OTHER_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  test.each([null, 0, false])(
+    'a body token of %s beside an earlier link in the query sets no password',
+    async (bodyToken) => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      await requestReset(t, EMAIL);
+      const earlier = await latestResetToken(t, EMAIL);
+      await requestReset(t, EMAIL);
+      expect((await resetPassword(t, await latestResetToken(t, EMAIL))).status).toBe(200);
+
+      const { status, json } = await post(
+        t,
+        `reset-password?token=${encodeURIComponent(earlier)}`,
+        { token: bodyToken, newPassword: OTHER_PASSWORD },
+      );
+      expect(status).toBe(400);
+      expect(json['code']).toBe('INVALID_TOKEN');
+      expect((await signIn(t, EMAIL, OTHER_PASSWORD)).status).toBe(401);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a user with no reset yet has no passwordChangedAt and a link sets a password; the reset records its time',
+    async () => {
+      const t = setup();
+      await signUp(t);
+      await markVerified(t, EMAIL);
+      const userId = (await authUser(t, EMAIL))?._id ?? '';
+      const changedAt = () => t.query(internal.passwordReset.changedAt, { authUserId: userId });
+      expect(await changedAt()).toBeNull();
+      expect(await t.query(internal.passwordReset.changedAt, { authUserId: 'nobody' })).toBeNull();
+      await requestReset(t, EMAIL);
+      const token = await latestResetToken(t, EMAIL);
+
+      vi.setSystemTime(new Date(START.getTime() + MINUTE));
+      expect((await resetPassword(t, token)).status).toBe(200);
+      expect(await changedAt()).toBeGreaterThanOrEqual(START.getTime() + MINUTE);
+      expect((await signIn(t, EMAIL, NEW_PASSWORD)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('sending off', () => {

@@ -30,6 +30,7 @@ export default defineSchema({
     authUserId: v.string(),
     name: v.string(),
     adultConfirmedAt: v.number(),
+    passwordChangedAt: v.optional(v.number()),
   }).index('by_authUserId', ['authUserId']),
 
   // A row exists for unknown addresses too, so a throttled sign-in cannot reveal which addresses
