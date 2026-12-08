@@ -114,6 +114,9 @@ test.describe('console fixture rules', VIEWPORT_AGNOSTIC, () => {
 
     test('ignores the 404 document message only with the option set', async ({ browser }) => {
       const withOption = await guardedPage(browser, { expectedDocumentStatus: 404 });
+      // WebKit logs nothing for a 404 document whose COOP moves the tab out of about:blank's
+      // browsing context group, so each 404 here follows a page of the app.
+      await withOption.page.goto('/');
       const [message, response] = await Promise.all([
         withOption.page.waitForEvent('console', (m) => m.type() === 'error'),
         withOption.page.goto('/does-not-exist'),
@@ -126,6 +129,7 @@ test.describe('console fixture rules', VIEWPORT_AGNOSTIC, () => {
       await withOption.close();
 
       const unset = await guardedPage(browser);
+      await unset.page.goto('/');
       await Promise.all([
         unset.page.waitForEvent('console', (m) => m.type() === 'error'),
         unset.page.goto('/does-not-exist'),
@@ -871,6 +875,7 @@ test.describe('console fixture wiring (real fixture)', VIEWPORT_AGNOSTIC, () => 
 
     test('opening an unknown URL fails the test', async ({ page }) => {
       test.fail(true, 'the 404 document message must fail this test');
+      await page.goto('/');
       await Promise.all([
         page.waitForEvent('console', (m) => m.type() === 'error'),
         page.goto('/does-not-exist'),

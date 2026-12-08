@@ -1,5 +1,6 @@
 import { test as base, type Page } from '@playwright/test';
 import { TOKEN_PATH as TOKEN, tokensSettled } from './support/auth-tokens';
+import { NOT_CROSS_ORIGIN_ISOLATED_WARNING } from './support/console-guard';
 import { baseURL, LOCAL_BUILD_ONLY, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { stubNetlifyDrawer } from './support/netlify-drawer';
@@ -262,6 +263,7 @@ base.describe('auth token failures', VIEWPORT_AGNOSTIC, () => {
         expect(pageErrors).toEqual([]);
         const unexpected = consoleErrors.filter(
           (text) =>
+            text !== `warning: ${NOT_CROSS_ORIGIN_ISOLATED_WARNING}` &&
             !text.includes('Failed to load resource') &&
             !(failure === 'forged-token' && /authentication|auth token|Auth/i.test(text)),
         );

@@ -15,7 +15,6 @@ const EXPECTED_HEADERS = Object.entries(SECURITY_HEADERS).map(([name, value]) =>
   name.toLowerCase(),
   value,
 ]);
-const OTHER_SITE = 'https://other-site.example';
 const PROVIDER = 'https://provider.example';
 const ONE_TIME_TOKEN_VERIFY = '/api/auth/cross-domain/one-time-token/verify';
 const NONCE = '0c6f4d0e-3b8a-4f43-9a51-2d7e8c1b5f60';
@@ -43,8 +42,22 @@ async function unguardedContext(browser: Browser): Promise<BrowserContext> {
   return context;
 }
 
-async function serveOtherSite(context: BrowserContext, body: string): Promise<void> {
-  await context.route(`${OTHER_SITE}/**`, (route) =>
+/**
+ * Chromium lets only a secure page reach the local app, and only with the local network permission;
+ * DIAGNOSTIC WebKit over plain HTTP.
+ */
+function otherSiteOrigin(browser: Browser): string {
+  return browser.browserType().name() === 'chromium'
+    ? 'https://other-site.example'
+    : 'http://other-site.example';
+}
+
+async function serveOtherSite(
+  context: BrowserContext,
+  origin: string,
+  body: string,
+): Promise<void> {
+  await context.route(`${origin}/**`, (route) =>
     route.fulfill({
       status: 200,
       contentType: 'text/html; charset=utf-8',
@@ -80,12 +93,14 @@ test.describe('a page on another site', VIEWPORT_AGNOSTIC, () => {
     browser,
   }) => {
     const context = await unguardedContext(browser);
+    const OTHER_SITE = otherSiteOrigin(browser);
     const steered: Request[] = [];
     context.on('request', (request) => {
       if (request.url().startsWith(`${OTHER_SITE}/steer`)) steered.push(request);
     });
     await serveOtherSite(
       context,
+      OTHER_SITE,
       `<button type="button" onclick="window.appTab = window.open('${baseURL}/sign-in')">Open the app</button>`,
     );
     const otherSite = await context.newPage();
@@ -115,12 +130,14 @@ test.describe('a page on another site', VIEWPORT_AGNOSTIC, () => {
 
   test('cannot show the app in a frame', async ({ browser }) => {
     const context = await unguardedContext(browser);
+    const OTHER_SITE = otherSiteOrigin(browser);
     const appRequests: string[] = [];
     context.on('request', (request) => {
       if (request.url().startsWith(baseURL)) appRequests.push(new URL(request.url()).pathname);
     });
     await serveOtherSite(
       context,
+      OTHER_SITE,
       `<iframe title="The app" src="${baseURL}/sign-in" onload="window.frameLoaded = true"></iframe>`,
     );
     const otherSite = await context.newPage();
@@ -139,6 +156,41 @@ test.describe('a page on another site', VIEWPORT_AGNOSTIC, () => {
     expect(appRequests).toEqual(['/sign-in']);
     await context.close();
   });
+});
+
+test.describe('DIAGNOSTIC sessionStorage across a provider', VIEWPORT_AGNOSTIC, () => {
+  for (const stripCoop of [false, true]) {
+    test(`DIAGNOSTIC record kept, COOP stripped ${String(stripCoop)}`, async ({ page }) => {
+      if (stripCoop) {
+        await page.route(`${baseURL}/**`, async (route) => {
+          const response = await route.fetch();
+          const headers = { ...response.headers() };
+          delete headers['cross-origin-opener-policy'];
+          await route.fulfill({ response, headers });
+        });
+      }
+      await page.route(`${PROVIDER}/**`, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'text/html; charset=utf-8',
+          body: standInPage('Provider', `<a href="${baseURL}/favicon.ico">Continue</a>`),
+        }),
+      );
+      await page.goto('/sign-in');
+      await expect(signInHeading(page)).toBeVisible();
+      await page.evaluate(() => sessionStorage.setItem('diag', 'kept'));
+      const before = await page.evaluate(() => window.crossOriginIsolated);
+      await page.evaluate((url) => location.assign(url), `${PROVIDER}/o/oauth2/auth`);
+      await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible();
+      await page.getByRole('link', { name: 'Continue' }).click();
+      await expect(page).toHaveURL(`${baseURL}/favicon.ico`);
+      const after = await page.evaluate(() => sessionStorage.getItem('diag'));
+      console.log(
+        `DIAG stripCoop=${String(stripCoop)} before=${String(before)} after=${String(after)}`,
+      );
+      expect(after).toBe('kept');
+    });
+  }
 });
 
 test.describe('a Google sign-in started in this tab', VIEWPORT_AGNOSTIC, () => {
