@@ -31,7 +31,7 @@ Owner answers, 2026-10-09 (chat).
   - **Org admins** manage everything in the organization and invite people.
   - **League organizers** run the specific leagues they are assigned to.
 - One person can belong to several organizations, with a role in each.
-- **Any signed-in user may create an organization** and becomes its first org admin (owner answer, 2026-10-09, chat: "Any signed-in user").
+- **Any signed-in user may create an organization** and becomes its first org admin (owner answer, 2026-10-09, chat: "Any signed-in user"), within the limits in [Payments, Platform bill limits](#platform-bill-limits).
 - **The organization is the access boundary for staff.** Staff see and change only their own organization's data. A league organizer is further limited to their assigned leagues.
 
 ## Accounts, players, and guardians
@@ -115,16 +115,33 @@ Owner's words: "I know of some systems and orgs that will try to cheat the syste
 - Where no payment carries the fee (free seasons, offline payments), the floor still applies to every roster entry (see below).
 - The percentage depends on the money paid, not on how many players are listed, so listing fewer players does not lower it.
 
+**Fee values** (owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443): "looks good", accepting each recommended answer):
+
+- **Percentage:** 5% of each registration payment (was Open 2).
+- **Per-player floor:** $2.00 per roster entry (was Open 3).
+- **Absorbed by the organization** (was Open 4). Checkout charges the organization's price, and the fee comes out of it. The payer sees no separate fee line.
+- **Kept on refunds and lost disputes** (was Open 5). The platform returns no application fee when a payment is refunded or a dispute is lost.
+- Each season copies the percentage and the floor when it is published, so a later change affects only seasons published after it. The owner sets these values on production at the release; other deployments keep their test values.
+
 **Mechanism** (owner answer, 2026-10-09, chat: "Confirm as proposed"; kept with the hybrid decision):
 
 1. **Per rostered player.** The per-player floor is assessed for every roster entry in a season, whatever the organization's pricing (team fee, per-player fee, or a split). A pending invite is not charged; the floor applies once the invite is accepted.
 2. **Everyone who plays is rostered.** Only rostered players can appear in score reports and stat lines.
 3. **Minimum roster size per sport format,** set in the sport configuration: the number of players on the field (beach volleyball 2, 4, or 6; soccer 5, 7, or 11; softball 10). An organization may raise it but not lower it. It must be met by rostered players (accepted adults and guardian-managed minors), not by pending invites.
-4. **A team is confirmed only when** its roster meets the minimum and the fee for every roster entry is paid. A team payment's floor counts the larger of the roster size and the minimum.
+4. **A team is confirmed only when** its roster meets the minimum and the fee for every roster entry is paid. A team payment's floor counts the larger of the roster size and the minimum. In a season with a team price, the team price must also be paid through Checkout, or the team marked paid offline; until then the team reads "Team price due". In a season with both a team price and a player price, every roster entry's player price must also be paid through Checkout, or the entry marked paid offline (owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443)).
 5. **Late additions pay.** A player added after the team has paid is not active (cannot appear in score reports) until the fee for that roster entry is paid.
 6. **Rosters are visible to opponents.** The teams in a season can see each other's rosters, so a player who is not listed is noticed.
+7. **Only confirmed teams play** (owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443)). A league schedule and its score reports take confirmed teams only. An organizer who takes a team's money in cash marks the team paid offline, which bills the fee, and the team is confirmed at once. In a season with a player price, a roster entry nobody pays for keeps its team unconfirmed, and so off the schedule, until the entry is paid, marked paid offline, or removed. No other rule applies to unpaid entries.
 
-**Trade-offs:** captains must collect accepts before the team is confirmed; late additions add a checkout step; small fees on a late addition may cost the organization a Stripe processing fee.
+**Trade-offs:** captains must collect accepts and payments before the team is confirmed and plays; late additions add a checkout step; small fees on a late addition may cost the organization a Stripe processing fee; one unpaid player keeps the whole team off the schedule until the captain or an organizer acts.
+
+### Prices, places, and publishing
+
+Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443):
+
+- **Stripe before publishing.** An organization's connected account must be active, able to take payments, before the organization publishes a season, tournament, camp, or training program. Publishing is refused until then, so every organization can be billed.
+- **Prices lock at the first registration.** Once a team, a free agent, or a waitlist entry has registered in a published season, the season's team and player prices cannot change. Until then an organizer can change them.
+- **An unpaid registration keeps its place.** Where a season, tournament, camp session, or training class has a limit, a team or registrant that has not paid keeps its place and shows "Payment due". Organizers see it on their management page.
 
 ### Free seasons and offline payments
 
@@ -133,6 +150,23 @@ Owner answer, 2026-10-09 (chat): "Yes, org is invoiced."
 - The per-player floor applies to every roster entry in a free (zero-price) season.
 - An organizer may mark a roster entry as paid outside the platform (an **offline payment**). The fee still applies to that roster entry.
 - When no player payment carries the fee, the platform bills the organization's connected account for it.
+- **An offline mark cannot be undone** (owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443)). Before the organizer marks a team or a player paid offline, the confirmation names the team or player and the fee, and says it cannot be undone. The fee stays on the platform bill, the same fee an online payment would have carried.
+
+### Platform bill limits
+
+Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443). These stop an organization from leaving an unpaid platform bill behind and starting again:
+
+- **Organizations and connected accounts per user:** a user may create at most 3 organizations and 3 connected accounts in any 30 days. A user who is an org admin or the creator of an organization with a past-due platform bill cannot create another organization or connected account.
+- **Billed fee cap:** until an organization pays its first platform bill, an action that would add a fee to its platform bill (a free-season join, an offline mark, or a team-only late addition) is refused when its unpaid billed fees would pass $100.00. Player Checkout payments are never refused.
+- **Any paid platform bill lifts the cap,** whatever its amount.
+- **No early bill:** an organization at the cap waits for its monthly platform bill. An offline mark whose fee alone passes the cap cannot be made before the first bill is paid; its players can still pay online.
+
+### Release scope
+
+Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443) (was Open 9):
+
+- **League registration ships with league payments.** The first production release that offers league registration waits for the league payment slices (#1026 to #1041).
+- Tournament, camp, and training registration stays closed on production until their own payment slices and #366 ship.
 
 **Residual gap:** the platform cannot see who turns up in person or money paid outside the platform. An organization that both lists fewer players than play and takes their money outside the platform still pays less. The minimum roster size, rostered-only scores and stat lines, and visible rosters limit this. Beyond that it is a terms-of-service matter for the owner.
 
@@ -242,14 +276,12 @@ Owner answers. ADRs that apply them go through `gate:technology`; only `Accepted
 
 Questions still open for the owner. The planner records them as `status:blocked` issues or in the PR that raises them, rather than inventing requirements. Answered items are removed and the rest keep their numbers, so references to them stay valid.
 
-2. **Fee percentage:** the percentage of each registration payment.
-3. **Per-player floor:** the minimum fee per roster entry, in dollars.
-4. **Fee shown to the payer:** whether the fee is a separate line for the payer or absorbed by the organization.
-5. **Fee on refunds and lost disputes:** whether the platform returns the application fee when a payment is refunded or a dispute is lost.
 6. **Push notifications (#85):** who receives each kind, when game reminders are sent, and whether users choose per kind.
 7. **Invite email:** whether the platform emails team invites, or the captain sends the link (#131).
 8. **Free agents:** what a free agent tells the organizer (position, skill, availability), and whether free agents and waitlisted teams can withdraw (#133, #145).
-9. **Payments before registration ships:** whether the first production release that offers registration must include the payment slices, or ships registration behind them (#126).
+
+<!-- A new list after a gap, so Markdown and Prettier keep the item's number. -->
+
 10. **Registration deadline scope:** whether the deadline also stops accepting invites and organizer placement, or only new teams and free agents (#132, #135).
 
 <!-- A new list after a gap, so Markdown and Prettier keep the item's number. -->
