@@ -228,6 +228,8 @@ Every response, static or from the edge function, sends these three headers, eac
 
 `same-origin`, not `same-origin-allow-popups`: no flow opens a popup and keeps its handle. Google sign-in, Stripe Checkout, and Connect onboarding are full-page redirects. A popup flow that needs its handle changes the value to `same-origin-allow-popups`.
 
+WebKit logs a console warning on every such document, that it is not cross-origin isolated because `Cross-Origin-Embedder-Policy` is missing. The app needs no cross-origin isolation, so the e2e console guard ignores that exact text (`e2e/support/console-guard.ts`).
+
 An installed app keeps its cached `index.csr.html`, with the headers it was fetched with, until a deploy changes that file and the service worker fetches it again. Until then, navigations the worker answers on that device have no `Cross-Origin-Opener-Policy`; the nonce check still holds.
 
 ## Support contact

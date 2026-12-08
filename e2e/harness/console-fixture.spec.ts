@@ -3,7 +3,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConsoleGuard, type ConsoleGuardOptions } from '../support/console-guard';
+import {
+  ConsoleGuard,
+  type ConsoleGuardOptions,
+  NOT_CROSS_ORIGIN_ISOLATED_WARNING,
+} from '../support/console-guard';
 import { baseURL, LOCAL_BUILD_ONLY, remoteBaseUrl } from '../support/env';
 import { expect, failedRequests, test } from '../support/fixtures';
 import { VIEWPORT_AGNOSTIC } from '../support/viewport-agnostic';
@@ -71,6 +75,18 @@ test.describe('console fixture rules', VIEWPORT_AGNOSTIC, () => {
       'console.warn: plain warning',
       'console.warn: Unexpected state: no hydration info available for a given TNode, which represents a view container.',
       'console.warn: NG0505: Angular hydration was requested on the client',
+    ]);
+    await close();
+  });
+
+  test("ignores WebKit's warning that a document is not cross-origin isolated, and only that exact text", async ({
+    browser,
+  }) => {
+    const { page, guard, close } = await guardedPage(browser);
+    await logInPage(page, 'warn', NOT_CROSS_ORIGIN_ISOLATED_WARNING);
+    await logInPage(page, 'warn', `${NOT_CROSS_ORIGIN_ISOLATED_WARNING} And more.`);
+    expect(guard.problems()).toEqual([
+      `console.warn: ${NOT_CROSS_ORIGIN_ISOLATED_WARNING} And more.`,
     ]);
     await close();
   });
