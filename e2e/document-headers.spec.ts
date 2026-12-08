@@ -157,8 +157,15 @@ test.describe('a page on another site', VIEWPORT_AGNOSTIC, () => {
 });
 
 test.describe('DIAGNOSTIC sessionStorage across a provider', VIEWPORT_AGNOSTIC, () => {
-  for (const stripCoop of [false, true]) {
-    test(`DIAGNOSTIC record kept, COOP stripped ${String(stripCoop)}`, async ({
+  for (const [stripCoop, how] of [
+    [false, 'click'],
+    [true, 'click'],
+    [false, 'assign'],
+    [true, 'assign'],
+    [false, 'goto'],
+    [true, 'goto'],
+  ] as const) {
+    test(`DIAGNOSTIC record kept, COOP stripped ${String(stripCoop)}, back by ${how}`, async ({
       page,
       browserName,
     }) => {
@@ -184,11 +191,15 @@ test.describe('DIAGNOSTIC sessionStorage across a provider', VIEWPORT_AGNOSTIC, 
       const before = await page.evaluate(() => window.crossOriginIsolated);
       await page.evaluate((url) => location.assign(url), `${PROVIDER}/o/oauth2/auth`);
       await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible();
-      await page.getByRole('link', { name: 'Continue' }).click();
+      if (how === 'click') await page.getByRole('link', { name: 'Continue' }).click();
+      if (how === 'assign') {
+        await page.evaluate((url) => location.assign(url), `${baseURL}/favicon.ico`);
+      }
+      if (how === 'goto') await page.goto(`${baseURL}/favicon.ico`);
       await expect(page).toHaveURL(`${baseURL}/favicon.ico`);
       const after = await page.evaluate(() => sessionStorage.getItem('diag'));
       console.log(
-        `DIAG stripCoop=${String(stripCoop)} before=${String(before)} after=${String(after)}`,
+        `DIAG stripCoop=${String(stripCoop)} how=${how} before=${String(before)} after=${String(after)}`,
       );
       expect(after).toBe('kept');
     });
@@ -238,7 +249,7 @@ test.describe('a Google sign-in started in this tab', VIEWPORT_AGNOSTIC, () => {
       (response) =>
         response.request().method() === 'POST' && response.url().endsWith(ONE_TIME_TOKEN_VERIFY),
     );
-    await page.getByRole('link', { name: 'Continue' }).click();
+    await page.goto(returnUrl);
     expect((await verified).status()).toBe(400);
     await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fapp$/);
     await expect(signInHeading(page)).toBeVisible();
