@@ -50,6 +50,19 @@ function standInOrigin(browserName: string, host: string): string {
   return `${browserName === 'chromium' ? 'https' : 'http'}://${host}`;
 }
 
+/**
+ * The stand-in for Google's pages. On WebKit it is on the app's site, on another port: Playwright
+ * 1.65's WebKit asserts on a cross-site navigation into a page that sends COOP
+ * (https://github.com/microsoft/playwright/issues/44254). The other port is another origin, so each
+ * way still switches browsing context group.
+ */
+function providerOrigin(browserName: string): string {
+  if (browserName !== 'webkit') return standInOrigin(browserName, 'provider.example');
+  const app = new URL(baseURL);
+  app.port = String(Number(app.port || (app.protocol === 'https:' ? 443 : 80)) + 1);
+  return app.origin;
+}
+
 async function serveOtherSite(
   context: BrowserContext,
   origin: string,
@@ -156,57 +169,6 @@ test.describe('a page on another site', VIEWPORT_AGNOSTIC, () => {
   });
 });
 
-test.describe('DIAGNOSTIC sessionStorage across a provider', VIEWPORT_AGNOSTIC, () => {
-  for (const [stripCoop, how] of [
-    [false, 'click'],
-    [true, 'click'],
-    [false, 'assign'],
-    [true, 'assign'],
-    [false, 'goto'],
-    [true, 'goto'],
-  ] as const) {
-    test(`DIAGNOSTIC record kept, COOP stripped ${String(stripCoop)}, back by ${how}`, async ({
-      page,
-      browserName,
-    }) => {
-      const PROVIDER = standInOrigin(browserName, 'provider.example');
-      if (stripCoop) {
-        await page.route(`${baseURL}/**`, async (route) => {
-          const response = await route.fetch();
-          const headers = { ...response.headers() };
-          delete headers['cross-origin-opener-policy'];
-          await route.fulfill({ response, headers });
-        });
-      }
-      await page.route(`${PROVIDER}/**`, (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: 'text/html; charset=utf-8',
-          body: standInPage('Provider', `<a href="${baseURL}/favicon.ico">Continue</a>`),
-        }),
-      );
-      await page.goto('/sign-in');
-      await expect(signInHeading(page)).toBeVisible();
-      await page.evaluate(() => sessionStorage.setItem('diag', 'kept'));
-      const before = await page.evaluate(() => window.crossOriginIsolated);
-      await page.evaluate((url) => location.assign(url), `${PROVIDER}/o/oauth2/auth`);
-      await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible();
-      await page.unrouteAll({ behavior: 'wait' });
-      if (how === 'click') await page.getByRole('link', { name: 'Continue' }).click();
-      if (how === 'assign') {
-        await page.evaluate((url) => location.assign(url), `${baseURL}/favicon.ico`);
-      }
-      if (how === 'goto') await page.goto(`${baseURL}/favicon.ico`);
-      await expect(page).toHaveURL(`${baseURL}/favicon.ico`);
-      const after = await page.evaluate(() => sessionStorage.getItem('diag'));
-      console.log(
-        `DIAG stripCoop=${String(stripCoop)} how=${how} before=${String(before)} after=${String(after)}`,
-      );
-      expect(after).toBe('kept');
-    });
-  }
-});
-
 test.describe('a Google sign-in started in this tab', VIEWPORT_AGNOSTIC, () => {
   test.use({
     expectedFailedRequests: failedRequests({ status: 400, path: ONE_TIME_TOKEN_VERIFY }),
@@ -216,7 +178,7 @@ test.describe('a Google sign-in started in this tab', VIEWPORT_AGNOSTIC, () => {
     page,
     browserName,
   }) => {
-    const provider = standInOrigin(browserName, 'provider.example');
+    const provider = providerOrigin(browserName);
     const returnUrl = `${baseURL}/app?${GOOGLE_SIGN_IN_NONCE_PARAM}=${NONCE}&ott=not-a-real-token`;
     await page.route(`${provider}/**`, (route) =>
       route.fulfill({
@@ -250,7 +212,6 @@ test.describe('a Google sign-in started in this tab', VIEWPORT_AGNOSTIC, () => {
       (response) =>
         response.request().method() === 'POST' && response.url().endsWith(ONE_TIME_TOKEN_VERIFY),
     );
-    await page.unrouteAll({ behavior: 'wait' });
     await page.getByRole('link', { name: 'Continue' }).click();
     expect((await verified).status()).toBe(400);
     await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fapp$/);
