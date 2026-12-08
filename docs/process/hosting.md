@@ -212,6 +212,26 @@ Previews and staging send `X-Robots-Tag: noindex`; production does not. Netlify'
 
 A local build (no `CONTEXT`) has neither.
 
+## Response headers
+
+Every response, static or from the edge function, sends these three headers, each once:
+
+| Header                       | Value                    | Why                                                                                                                                                                                                                                             |
+| ---------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cross-Origin-Opener-Policy` | `same-origin`            | A page on another site that opened the app loses its window handle, so it cannot navigate the tab while the user is on Google's page. It backs up the Google nonce ([ADR 0008](../decisions/0008-auth-provider.md), Amendment: Google sign-in). |
+| `Content-Security-Policy`    | `frame-ancestors 'none'` | No page, the app's own included, may frame the app, so no site can overlay it to trick clicks.                                                                                                                                                  |
+| `X-Frame-Options`            | `DENY`                   | The same refusal for browsers that ignore `frame-ancestors`.                                                                                                                                                                                    |
+
+- **Static files** (prerendered `/`, `index.csr.html`, and the rest of `browser/`): the `netlify.toml` `[[headers]]` rule for `/*`. No other rule may set these names: a repeated `Cross-Origin-Opener-Policy` does not parse, and the browser then applies `unsafe-none`.
+- **Edge-function responses** (server routes, client-route shells, redirects, 404, 400, 500): `netlifyAppEngineHandler` sets them (`src/server-security-headers.ts`), replacing any value a route set, because Netlify applies no `[[headers]]` rule to them.
+- **Local runner:** `scripts/serve-ssr.mjs` sends them on static files, so local e2e sees what Netlify serves.
+
+`same-origin`, not `same-origin-allow-popups`: no flow opens a popup and keeps its handle. Google sign-in, Stripe Checkout, and Connect onboarding are full-page redirects. A popup flow that needs its handle changes the value to `same-origin-allow-popups`.
+
+WebKit logs a console warning on every such document, that it is not cross-origin isolated because `Cross-Origin-Embedder-Policy` is missing. The app needs no cross-origin isolation, so the e2e console guard ignores that exact text (`e2e/support/console-guard.ts`).
+
+An installed app keeps its cached `index.csr.html`, with the headers it was fetched with, until a deploy changes that file and the service worker fetches it again. Until then, navigations the worker answers on that device have no `Cross-Origin-Opener-Policy`; the nonce check still holds.
+
 ## Support contact
 
 `SUPPORT_EMAIL` is the support address the verification and reset screens show ([ADR 0011, Amendment: sender wiring](../decisions/0011-transactional-email.md#amendment-sender-wiring-2026-12-06)). It is a public Netlify build variable, not a secret: it ships in the bundle. Set it for the Production context only, to the same address as the production `EMAIL_REPLY_TO`.

@@ -37,6 +37,14 @@ const CANCELLED_AUTH_FETCH =
   /^Fetch API cannot load https?:\/\/[^/\s]+\/api\/auth\/(?:convex\/token|get-session) due to access control checks\.$/;
 
 /**
+ * WebKit warns on every document that sends `Cross-Origin-Opener-Policy: same-origin` without
+ * `Cross-Origin-Embedder-Policy`. The app sends that policy on purpose and needs no cross-origin
+ * isolation, so this exact text is not a failure.
+ */
+export const NOT_CROSS_ORIGIN_ISOLATED_WARNING =
+  "This document is not cross-origin isolated because the Cross-Origin-Embedder-Policy header is missing (it must be 'require-corp'). window.crossOriginIsolated is false and SharedArrayBuffer is unavailable.";
+
+/**
  * The verification page signs in first and verifies only on Better Auth's 403 `EMAIL_NOT_VERIFIED`,
  * so every sign-up through the link logs that 403. Anywhere else it is still a failure.
  */
@@ -201,6 +209,7 @@ export class ConsoleGuard {
     const url = message.location().url;
     const at = url ? ` (at ${url})` : '';
     if (type === 'warning') {
+      if (text === NOT_CROSS_ORIGIN_ISOLATED_WARNING) return;
       if (this.matchWarningAllowance(text)) return;
       this.failures.push(`console.warn: ${text}${at}`);
       return;

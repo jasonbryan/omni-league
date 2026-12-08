@@ -3,7 +3,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConsoleGuard, type ConsoleGuardOptions } from '../support/console-guard';
+import {
+  ConsoleGuard,
+  type ConsoleGuardOptions,
+  NOT_CROSS_ORIGIN_ISOLATED_WARNING,
+} from '../support/console-guard';
 import { baseURL, LOCAL_BUILD_ONLY, remoteBaseUrl } from '../support/env';
 import { expect, failedRequests, test } from '../support/fixtures';
 import { VIEWPORT_AGNOSTIC } from '../support/viewport-agnostic';
@@ -75,6 +79,18 @@ test.describe('console fixture rules', VIEWPORT_AGNOSTIC, () => {
     await close();
   });
 
+  test("ignores WebKit's warning that a document is not cross-origin isolated, and only that exact text", async ({
+    browser,
+  }) => {
+    const { page, guard, close } = await guardedPage(browser);
+    await logInPage(page, 'warn', NOT_CROSS_ORIGIN_ISOLATED_WARNING);
+    await logInPage(page, 'warn', `${NOT_CROSS_ORIGIN_ISOLATED_WARNING} And more.`);
+    expect(guard.problems()).toEqual([
+      `console.warn: ${NOT_CROSS_ORIGIN_ISOLATED_WARNING} And more.`,
+    ]);
+    await close();
+  });
+
   test('ignores log and info, even with NG05xx or error text', async ({ browser }) => {
     const { page, guard, close } = await guardedPage(browser);
     await logInPage(page, 'log', 'NG0500: log text is ignored');
@@ -98,6 +114,9 @@ test.describe('console fixture rules', VIEWPORT_AGNOSTIC, () => {
 
     test('ignores the 404 document message only with the option set', async ({ browser }) => {
       const withOption = await guardedPage(browser, { expectedDocumentStatus: 404 });
+      // WebKit logs nothing for a 404 document whose COOP moves the tab out of about:blank's
+      // browsing context group, so each 404 here follows a page of the app.
+      await withOption.page.goto('/');
       const [message, response] = await Promise.all([
         withOption.page.waitForEvent('console', (m) => m.type() === 'error'),
         withOption.page.goto('/does-not-exist'),
@@ -110,6 +129,7 @@ test.describe('console fixture rules', VIEWPORT_AGNOSTIC, () => {
       await withOption.close();
 
       const unset = await guardedPage(browser);
+      await unset.page.goto('/');
       await Promise.all([
         unset.page.waitForEvent('console', (m) => m.type() === 'error'),
         unset.page.goto('/does-not-exist'),
@@ -166,6 +186,10 @@ test.describe('console fixture rules', VIEWPORT_AGNOSTIC, () => {
 
     test('still fails on a 404 iframe document on /', async ({ browser }) => {
       const { page, guard, close } = await guardedPage(browser, { expectedDocumentStatus: 404 });
+      // The app refuses to be framed, even by itself, so a stand-in 404 without those headers loads.
+      await page.route('**/iframe-missing', (route) =>
+        route.fulfill({ status: 404, contentType: 'text/html', body: 'Not found' }),
+      );
       await page.goto('/');
       await Promise.all([
         page.waitForEvent('console', (m) => m.type() === 'error'),
@@ -850,6 +874,22 @@ test.describe('console fixture wiring (real fixture)', VIEWPORT_AGNOSTIC, () => 
     test.skip(!!remoteBaseUrl, LOCAL_BUILD_ONLY);
 
     test('opening an unknown URL fails the test', async ({ page }) => {
+      test.fail(true, 'the 404 document message must fail this test');
+      await page.goto('/');
+      await Promise.all([
+        page.waitForEvent('console', (m) => m.type() === 'error'),
+        page.goto('/does-not-exist'),
+      ]);
+    });
+
+    test('opening an unknown URL as the first page of a new tab fails the test', async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(
+        browserName === 'webkit',
+        "WebKit logs no message for a new tab's first document when its Cross-Origin-Opener-Policy moves the tab to another browsing context group",
+      );
       test.fail(true, 'the 404 document message must fail this test');
       await Promise.all([
         page.waitForEvent('console', (m) => m.type() === 'error'),
