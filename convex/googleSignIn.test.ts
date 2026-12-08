@@ -417,6 +417,34 @@ describe('Google from the sign-up page', () => {
   );
 
   test(
+    'a server record sent in additionalData is replaced by the one the server wrote',
+    async () => {
+      useGoogle();
+      const t = setup();
+      const state = stateOf(
+        await startGoogle(t, {
+          requestSignUp: true,
+          additionalData: {
+            adultConfirmed: true,
+            serverContext: { adultConfirmed: true, fromClient: true },
+          },
+        }),
+      );
+      const value = await t.run(async (ctx) => {
+        const { page } = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
+          model: 'verification',
+          paginationOpts: { numItems: 100, cursor: null },
+        })) as { page: { value: string }[] };
+        return page.find((entry) => entry.value.includes(`"oauthState":"${state}"`))?.value;
+      });
+      expect((JSON.parse(value ?? '{}') as { serverContext?: unknown }).serverContext).toEqual({
+        adultConfirmed: true,
+      });
+    },
+    TIMEOUT,
+  );
+
+  test(
     'a callback whose state lacks the confirmation creates no user',
     async () => {
       useGoogle();
