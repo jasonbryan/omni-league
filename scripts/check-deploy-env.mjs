@@ -33,6 +33,11 @@ export async function checkDeployEnv(mode, reader) {
     if (names.has('RESEND_API_KEY')) {
       failures.push('RESEND_API_KEY is set; it must not be set on a preview deployment.');
     }
+    for (const name of [...names].filter((name) => name.startsWith('GOOGLE_')).sort()) {
+      failures.push(
+        `${name} is set; no GOOGLE_ variable may be set on a preview deployment (Google sign-in runs only on production and developer dev deployments, and every PR's code could read it).`,
+      );
+    }
   } else if (mode === 'production') {
     if (names.has('IS_TEST')) {
       failures.push('IS_TEST is set; it must not be set on production.');
