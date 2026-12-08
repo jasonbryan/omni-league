@@ -32,6 +32,12 @@ describe('AuthService after a Google return', () => {
     sessionStorage.setItem(GOOGLE_SIGN_IN_STARTED_KEY, String(at));
   }
 
+  function blockSessionStorage() {
+    return vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+  }
+
   function arriveAt(url: string, state: unknown = { navigationId: 1 }): number {
     history.pushState(state, '', url);
     return history.length;
@@ -91,6 +97,29 @@ describe('AuthService after a Google return', () => {
     arriveAt('/app?ott=ott-1');
     await configure().isSignedIn();
     expect(client.verifiedOneTimeTokens).toEqual([]);
+  });
+
+  it('does not exchange when the stored start is later than now', async () => {
+    client.oneTimeTokens.add('ott-1');
+    startedGoogleSignIn(Date.now() + 60_000);
+    arriveAt('/app?ott=ott-1');
+    await expect(configure().isSignedIn()).resolves.toBe(false);
+    expect(client.verifiedOneTimeTokens).toEqual([]);
+    expect(location.search).toBe('');
+  });
+
+  it('with session storage blocked, removes the token, never sends it, and keeps the stored session', async () => {
+    client.storedCookie = 'better-auth.session_token=mine';
+    client.oneTimeTokens.add('ott-1');
+    startedGoogleSignIn();
+    arriveAt('/app?ott=ott-1');
+    const blocked = blockSessionStorage();
+    const auth = configure();
+    await expect(auth.isSignedIn()).resolves.toBe(true);
+    blocked.mockRestore();
+    expect(client.verifiedOneTimeTokens).toEqual([]);
+    expect(client.storedCookie).toBe('better-auth.session_token=mine');
+    expect(location.search).toBe('');
   });
 
   it('removes the token from the URL by replacing the entry, before the client loads, keeping the rest', () => {
@@ -164,6 +193,18 @@ describe('AuthService after a Google return', () => {
         auth.continueWithGoogle(answering({ ok: false, error: 'unexpected' }), GOOGLE_INPUT),
       ).resolves.toEqual({ ok: false, error: 'unexpected' });
       expect(sessionStorage.getItem(GOOGLE_SIGN_IN_STARTED_KEY)).toBeNull();
+    });
+
+    it('with session storage blocked, still asks for Google and returns its answer', async () => {
+      const auth = configure();
+      const blocked = blockSessionStorage();
+      const request = vi.fn(answering({ ok: true }));
+      await expect(auth.continueWithGoogle(request, GOOGLE_INPUT)).resolves.toEqual({ ok: true });
+      await expect(
+        auth.continueWithGoogle(answering({ ok: false, error: 'rate-limited' }), GOOGLE_INPUT),
+      ).resolves.toEqual({ ok: false, error: 'rate-limited' });
+      blocked.mockRestore();
+      expect(request).toHaveBeenCalledTimes(1);
     });
 
     it('without an auth client, records nothing', async () => {
