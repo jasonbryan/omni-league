@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values';
-import { mutation, query } from './_generated/server';
+import { env, mutation, query } from './_generated/server';
+import { assertProgramTypeOpen } from './lib/programTypesOpen';
 import {
   requireOrgAdmin,
   requireProgramOrganizerOrForbidden,
@@ -207,6 +208,7 @@ export const publish = mutation({
   handler: async (ctx, { trainingId }) => {
     const { training, program } = await requireTrainingOrganizer(ctx, trainingId);
     if (program.status === 'published') return null;
+    assertProgramTypeOpen(env, 'training');
     if (!(await hasScheduledClass(ctx, training._id))) {
       throw new ConvexError({
         code: 'noClasses',

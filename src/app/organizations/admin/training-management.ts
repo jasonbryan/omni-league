@@ -58,6 +58,7 @@ import { ServerErrorView } from '../../server-error/server-error-view';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
+import { programTypeClosedNote } from '../../../../convex/lib/programTypesOpen';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { publicProgramNames } from '../public-program/public-program-names';
@@ -83,6 +84,8 @@ type Outcome =
   | { kind: 'scheduled'; count: number }
   | { kind: 'cancelled'; row: TrainingClassRow }
   | { kind: 'restored'; date: string };
+
+const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its page online.';
 
 @Component({
   selector: 'app-training-management',
@@ -177,7 +180,7 @@ type Outcome =
                     ><ng-icon name="lucideGlobe" data-icon="inline-start" aria-hidden="true" />View
                     public page</a
                   >
-                } @else {
+                } @else if (!publishClosed()) {
                   <button
                     #publishButton
                     type="button"
@@ -219,7 +222,7 @@ type Outcome =
                 class="mt-6"
                 kind="info"
                 title="This training program is a draft"
-                description="Only your staff can see it. Publish it to put its page online."
+                [description]="draftDescription()"
               />
             }
             <section
@@ -668,6 +671,10 @@ export class TrainingManagement {
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly primaryButton = PRIMARY_BUTTON;
+  protected readonly publishClosed = this.context.publishClosed;
+  protected readonly draftDescription = computed(() =>
+    this.publishClosed() ? programTypeClosedNote('training') : DRAFT_DESCRIPTION,
+  );
   protected readonly noClassesHint = TRAINING_PUBLISH_MESSAGES.noClasses;
   protected readonly statusClass =
     'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground';

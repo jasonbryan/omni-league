@@ -23,6 +23,7 @@ import {
   text,
   expectPageAndShellSubscriptions,
   forbiddenError,
+  PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
 import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
 
@@ -138,6 +139,7 @@ describe('AdminTournaments', () => {
         [GET_ADMIN_CONTEXT, { slug: COASTAL.slug }],
         [LIST_TOURNAMENTS, { organizationId: COASTAL.organizationId }],
         [LIST_FOR_ADMIN, { organizationId: COASTAL.organizationId }],
+        [PUBLISHABLE_TYPES, {}],
       ]);
     });
 

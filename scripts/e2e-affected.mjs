@@ -156,6 +156,7 @@ export const ROUTE_SPECS = {
   'app/organizations/:orgSlug/camps/:campSlug': [
     'organization-camps',
     'camp-page',
+    'program-types-closed',
     'after-sign-in',
   ],
   'app/organizations/:orgSlug/training/:trainingSlug/register': TRAINING_REGISTRATION,
@@ -1340,6 +1341,17 @@ export const AREAS = [
         'trainingWaitlistWrites',
       ])(file),
     specs: ['organization-training', ...TRAINING_PAGE],
+  },
+  {
+    name: 'convex publishable program types',
+    test: (file) =>
+      named('convex/', ['programs'])(file) || named('convex/lib/', ['programTypesOpen'])(file),
+    specs: [
+      'organization-tournaments',
+      'organization-camps',
+      'organization-training',
+      'program-types-closed',
+    ],
   },
   {
     name: 'convex tournament bracket',

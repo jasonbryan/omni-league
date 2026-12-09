@@ -1,6 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
-import { mutation, query, type QueryCtx } from './_generated/server';
+import { env, mutation, query, type QueryCtx } from './_generated/server';
+import { assertProgramTypeOpen } from './lib/programTypesOpen';
 import {
   requireOrgAdmin,
   requireUser,
@@ -266,7 +267,9 @@ export const publish = mutation({
     await requireUser(ctx);
     const tournament = await ctx.db.get('tournaments', tournamentId);
     if (!tournament) throw new Error('Not allowed');
-    await requireProgramOrganizer(ctx, tournament.programId);
+    const { program } = await requireProgramOrganizer(ctx, tournament.programId);
+    if (program.status === 'published') return null;
+    assertProgramTypeOpen(env, 'tournament');
     await publishTournament(ctx, tournament);
     return null;
   },
