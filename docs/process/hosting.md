@@ -165,6 +165,8 @@ The first production deploy validates every stored row against every field `conv
 
 **If the deploy fails schema validation.** Nothing is published. The owner stops the release, empties every table, which is the state the first release expects, runs the no-rows check again, and deploys again. Keeping such a row instead needs a new expand, backfill, and contract change for that field, planned at that time.
 
+**Program types production keeps closed.** Production cannot publish tournaments, camps, or training programs, so it takes no registration for them, until each type's payment slice adds it to `PROGRAM_TYPES_WITH_PAYMENTS` in `convex/lib/programTypesOpen.ts` ([#1088](https://github.com/jasonbryan/omni-league/issues/1088)). Leagues and seasons publish as usual.
+
 ## Web Push keys
 
 Each deployment that sends push notifications has its own VAPID key pair ([ADR 0013](../decisions/0013-pwa-stack.md) section 6):

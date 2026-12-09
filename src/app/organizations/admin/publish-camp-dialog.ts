@@ -11,6 +11,10 @@ import { lucideGlobe } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
+import {
+  isProgramTypeNotOpen,
+  programTypeNotOpenMessage,
+} from '../../../../convex/lib/programTypesOpen';
 import type { AlertText, OfflineAlertText } from './alert-text';
 import { ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
 
@@ -108,6 +112,9 @@ export class PublishCampDialog {
 
 function failureView(failure: unknown): ConfirmAlertView {
   if (failure instanceof ConvexOfflineError) return { kind: 'offline', ...OFFLINE };
+  if (isProgramTypeNotOpen(failure)) {
+    return { kind: 'failed', ...FAILED, description: programTypeNotOpenMessage('camp') };
+  }
   const refusal = failure instanceof ConvexError ? (failure.data as { message?: unknown }) : null;
   const message = typeof refusal?.message === 'string' ? refusal.message : null;
   return { kind: 'failed', ...FAILED, ...(message && { description: message }) };

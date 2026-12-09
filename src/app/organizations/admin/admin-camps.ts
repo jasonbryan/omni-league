@@ -24,6 +24,11 @@ import {
   lucideUsers,
 } from '@ng-icons/lucide';
 import { campAgesLabel } from '../../../../convex/lib/campInput';
+import {
+  DRAFTS_STAY_OPEN,
+  programTypeClosedReason,
+  programTypeClosedTitle,
+} from '../../../../convex/lib/programTypesOpen';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
 import { isPlainClick } from '../../shell/follow-link';
@@ -31,6 +36,7 @@ import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { AdminAlert } from './admin-alert';
+import { injectPublishableType } from './publishable-type';
 import { AdminContext, bindAdminTitle } from './admin-context';
 import { injectAdminTabOffline } from './admin-tab-offline';
 import { NotSavedView } from '../../offline/not-saved-view';
@@ -109,6 +115,15 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
               />
             </div>
           } @else if (rows(); as rows) {
+            @if (closed()) {
+              <div class="px-4 pt-4 md:px-5">
+                <app-admin-alert
+                  kind="info"
+                  [title]="closedTitle"
+                  [description]="closedDescription"
+                />
+              </div>
+            }
             @if (rows.length > 0) {
               <ul id="camps-list" role="list" class="divide-y divide-border">
                 @for (row of rows; track row.campId) {
@@ -278,7 +293,14 @@ export class AdminCamps {
     return organization ? { organizationId: organization.organizationId } : skipToken;
   });
 
-  protected readonly rows = computed(() => this.list.value());
+  private readonly publishable = injectPublishableType('camp');
+  protected readonly closed = this.publishable.closed;
+  protected readonly closedTitle = programTypeClosedTitle('camp');
+  protected readonly closedDescription = `${programTypeClosedReason('camp')} ${DRAFTS_STAY_OPEN}`;
+  // The list waits for the answer, so the note never pushes the rows down when it arrives.
+  protected readonly rows = computed(() =>
+    this.publishable.waiting() ? undefined : this.list.value(),
+  );
   protected readonly failed = computed(() => this.list.error() !== undefined);
   protected readonly locations = computed(() => this.locationList.value());
   protected readonly locationsFailed = computed(() => this.locationList.error() !== undefined);

@@ -15,6 +15,7 @@ import {
   forbiddenError,
   openAdmin,
   text,
+  PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
 import {
   expectHomeSidebarInColumn,
@@ -99,6 +100,7 @@ describe('TrainingManagement', () => {
       expectPageAndShellSubscriptions(o.convex, [
         [GET_TRAINING, TRAINING_ARGS],
         [LIST_CLASSES, CLASSES_ARGS],
+        [PUBLISHABLE_TYPES, {}],
       ]);
       const nav = page.querySelector('nav[aria-label="Coastal Bend Rec Club admin"]')!;
       expect(

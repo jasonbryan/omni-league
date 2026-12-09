@@ -7,6 +7,7 @@ import { isForbidden } from '../../../../convex/lib/forbidden';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
+import { injectPublishableType } from './publishable-type';
 
 export type ManagedCamp = NonNullable<FunctionReturnType<typeof api.camps.getForManagement>>;
 
@@ -48,7 +49,10 @@ export class CampContext {
   /** Only the camp: the sessions are a section, and a page whose heading is known stays. */
   readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.result]);
 
-  readonly state = computed<CampState>(() => {
+  private readonly publishable = injectPublishableType('camp');
+  readonly publishClosed = this.publishable.closed;
+
+  private readonly frameState = computed<CampState>(() => {
     const error = this.result.error();
     if (error) return isForbidden(error) ? 'forbidden' : 'error';
     const value = this.result.value();
@@ -56,18 +60,28 @@ export class CampContext {
     return value === null ? 'not-found' : 'ready';
   });
 
+  // The page waits for the answer, so the draft alert's text does not change once it shows.
+  readonly state = computed<CampState>(() => {
+    const frame = this.frameState();
+    return frame === 'ready' && this.publishable.waiting() ? 'loading' : frame;
+  });
+
+  private readonly answered = computed(() =>
+    this.frameState() === 'ready' ? (this.result.value() ?? null) : null,
+  );
+
   readonly camp = computed<ManagedCamp | null>(() =>
     this.state() === 'ready' ? (this.result.value() ?? null) : null,
   );
 
   private readonly sessionsQuery = injectQuery(api.campSessions.listForCamp, () => {
-    const camp = this.camp();
+    const camp = this.answered();
     return camp ? { campId: camp.campId } : skipToken;
   });
 
   // Listed only once the camp has answered, so the skipped query never turns the section into a line.
   private readonly sessionsOffline = injectOfflineWithoutAnswer(() =>
-    this.camp() ? [this.sessionsQuery] : [],
+    this.answered() ? [this.sessionsQuery] : [],
   );
 
   readonly sessions = computed<SessionsView>(() => {

@@ -56,6 +56,7 @@ import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
 import { publicProgramNames } from '../public-program/public-program-names';
 import { publicProgramPath } from '../public-program/public-program-path';
+import { programTypeClosedNote } from '../../../../convex/lib/programTypesOpen';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { ADD_SESSION_FRAGMENT, CampAddSessionLanding } from './camp-add-session-landing';
@@ -77,6 +78,8 @@ const DELETE_FAILED = 'Check your connection and try again.';
 const RESTORE_FAILED = 'could not be restored. Try again.';
 
 type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'; name: string };
+
+const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its page online.';
 
 @Component({
   selector: 'app-camp-management',
@@ -167,7 +170,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                     ><ng-icon name="lucideGlobe" data-icon="inline-start" aria-hidden="true" />View
                     public page</a
                   >
-                } @else {
+                } @else if (!publishClosed()) {
                   <button
                     #publishButton
                     type="button"
@@ -209,7 +212,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                 class="mt-6"
                 kind="info"
                 title="This camp is a draft"
-                description="Only your staff can see it. Publish it to put its page online."
+                [description]="draftDescription()"
               />
             }
             <section
@@ -621,6 +624,10 @@ export class CampManagement {
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly primaryButton = PRIMARY_BUTTON;
+  protected readonly publishClosed = this.context.publishClosed;
+  protected readonly draftDescription = computed(() =>
+    this.publishClosed() ? programTypeClosedNote('camp') : DRAFT_DESCRIPTION,
+  );
   protected readonly statusClass =
     'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground';
   protected readonly detailRows = [1, 2];

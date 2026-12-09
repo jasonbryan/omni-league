@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
 import { ConvexError } from 'convex/values';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { CAMP_MESSAGES } from './lib/campInput';
@@ -19,6 +19,16 @@ import {
 import schema from './schema';
 import { modules, tournamentProgramFields } from './test.setup';
 import { ADMIN_CAMPS_LIMIT } from './camps';
+import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
+
+// The deployment opens tournaments, camps, and training programs only on previews, staging, and local e2e.
+beforeEach(() => {
+  vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const identity = (authUserId: string) => ({
   subject: authUserId,

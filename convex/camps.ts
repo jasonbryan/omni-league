@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values';
-import { mutation, query } from './_generated/server';
+import { env, mutation, query } from './_generated/server';
+import { assertProgramTypeOpen } from './lib/programTypesOpen';
 import {
   requireCampOrganizer,
   requireOrgAdmin,
@@ -195,6 +196,7 @@ export const publish = mutation({
   handler: async (ctx, { campId }) => {
     const { camp, program } = await requireCampOrganizer(ctx, campId);
     if (program.status === 'published') return null;
+    assertProgramTypeOpen(env, 'camp');
     if (camp.sessionCount === 0) {
       throw new ConvexError({
         code: 'noSessions',
