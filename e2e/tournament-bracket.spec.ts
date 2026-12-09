@@ -965,6 +965,7 @@ async function withReportWorld(
   }: { bracket?: boolean; setsPerGame?: 1 | 3; names?: readonly string[] },
   use: (world: ReportWorld) => Promise<void>,
 ) {
+  test.slow(); // admin and two captain sign-ups before the first assertion: over 30 s on a loaded WebKit runner
   const seeded = await adminOf(page, { teams: [], registration: 'closed' });
   const contexts = await Promise.all(
     [0, 1].map(() => browser.newContext({ baseURL, viewport: page.viewportSize() })),

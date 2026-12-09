@@ -893,6 +893,7 @@ test.describe('Tournaments: editing the details', () => {
     page,
     browser,
   }, testInfo) => {
+    test.slow(); // two sign-ups after a seeded tournament and a form edit: over 30 s on a loaded WebKit runner
     const { tenant, publicPath, managePath } = await publishedWithTeams(page, 4);
     await page.goto(publicPath);
     await expect(page.locator('#registration').locator('p').first()).toHaveText('Full');
