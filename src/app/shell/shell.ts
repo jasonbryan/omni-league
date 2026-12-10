@@ -2,6 +2,7 @@ import { NgTemplateOutlet, isPlatformServer } from '@angular/common';
 import {
   ApplicationRef,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   DestroyRef,
   ElementRef,
@@ -32,6 +33,7 @@ import { MainFocusRecord } from '../core/replaced-focus';
 import { SKELETON_CLASSES } from '../ui/skeleton';
 import { AccountRow } from './account-row';
 import { HomeSidebar } from './home-sidebar';
+import { NavLoadAlert } from './nav-load-alert';
 import { OfflineNote } from './offline-note';
 import type { ShellSheet } from './shell-sheet';
 import { ShellSidebar } from './shell-sidebar';
@@ -50,7 +52,7 @@ export const LOAD_SHELL_SHEET = new InjectionToken<() => Promise<typeof import('
  */
 @Component({
   selector: 'app-shell',
-  imports: [AccountRow, HomeSidebar, NgIcon, NgTemplateOutlet, OfflineNote],
+  imports: [AccountRow, HomeSidebar, NavLoadAlert, NgIcon, NgTemplateOutlet, OfflineNote],
   providers: [provideIcons({ lucideMenu })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'dropPendingOpen()' },
@@ -91,6 +93,9 @@ export const LOAD_SHELL_SHEET = new InjectionToken<() => Promise<typeof import('
           <app-account-row variant="slimBar" />
         </header>
         <app-offline-note />
+        @if (loadFailed()) {
+          <app-nav-load-alert [pending]="pressWaiting()" (retry)="openSheet()" />
+        }
         <main #main id="main" tabindex="-1" class="min-w-0 flex-1 focus:outline-none">
           <ng-content />
         </main>
@@ -152,6 +157,7 @@ export class Shell {
   private readonly appRef = inject(ApplicationRef);
   private readonly environmentInjector = inject(EnvironmentInjector);
   private readonly injector = inject(Injector);
+  private readonly changeDetectorRef = inject(ChangeDetectorRef);
 
   /** True while the page waits for the sidebar it will render, so the home sidebar does not show first. Offline, that sidebar's data may never come, so the home sidebar shows. */
   readonly sidebarPending = input(false);
@@ -163,6 +169,7 @@ export class Shell {
   protected readonly rowWidths = ['w-28', 'w-24', 'w-24', 'w-20'];
   private readonly main = viewChild.required<ElementRef<HTMLElement>>('main');
   private readonly menuButton = viewChild<ElementRef<HTMLButtonElement>>('menuButton');
+  private readonly loadAlert = viewChild(NavLoadAlert);
   private readonly sidebarBodyTemplate = viewChild.required<TemplateRef<unknown>>('sidebarBody');
 
   private readonly url = toSignal(
@@ -183,7 +190,9 @@ export class Shell {
   protected readonly sheet = signal<ShellSheet | null>(null);
   protected readonly sheetOpen = computed(() => this.sheet()?.isOpen() ?? false);
   private sheetLoad: Promise<ShellSheet | null> | null = null;
-  private openPending = false;
+  /** True while a press waits for the sheet's code. */
+  protected readonly pressWaiting = signal(false);
+  protected readonly loadFailed = signal(false);
   private sheetRef: ComponentRef<ShellSheet> | null = null;
 
   constructor() {
@@ -201,11 +210,12 @@ export class Shell {
       )
       .subscribe(() => {
         this.dropPendingOpen();
+        this.loadFailed.set(false);
       });
   }
 
   protected dropPendingOpen(): void {
-    this.openPending = false;
+    this.pressWaiting.set(false);
   }
 
   protected skipToMain(event: MouseEvent): void {
@@ -215,21 +225,45 @@ export class Shell {
   }
 
   protected async openSheet(): Promise<void> {
-    this.openPending = true;
+    this.pressWaiting.set(true);
+    // A failed load is tried again on the next press.
     this.sheetLoad ??= this.loadSheet().catch((error: unknown) => {
-      // A failed chunk load is tried again on the next press.
       this.sheetLoad = null;
-      // WebKit fails a leaving page's import with the error of a chunk that did not load, so neither is reported.
-      if (isChunkLoadFailure(error)) return null;
       throw error;
     });
-    const sheet = await this.sheetLoad;
-    if (!this.openPending) return;
-    this.openPending = false;
+    let sheet: ShellSheet | null;
+    try {
+      sheet = await this.sheetLoad;
+    } catch (error) {
+      this.showLoadFailure();
+      // WebKit fails a leaving page's import with the error of a chunk that did not load, so neither is reported.
+      if (isChunkLoadFailure(error)) return;
+      throw error;
+    }
+    if (sheet) this.hideLoadFailure();
+    if (!this.pressWaiting()) return;
+    this.pressWaiting.set(false);
     // A navigation under way may destroy the shell in the same turn as the sheet opens, which
     // would leave its scrim and scroll block on the next page.
     if (!sheet || this.destroyRef.destroyed || this.router.currentNavigation()) return;
     sheet.open();
+  }
+
+  private showLoadFailure(): void {
+    const stillWaiting = this.pressWaiting();
+    this.pressWaiting.set(false);
+    if (!stillWaiting || this.destroyRef.destroyed || this.router.currentNavigation()) return;
+    this.loadFailed.set(true);
+    // The alert may not be in the template yet, and focus needs its element.
+    this.changeDetectorRef.detectChanges();
+    this.loadAlert()?.focus();
+  }
+
+  /** Focus that was on the alert goes to the menu button, not to `<body>`. */
+  private hideLoadFailure(): void {
+    if (this.destroyRef.destroyed) return;
+    if (this.loadAlert()?.holdsFocus()) this.menuButton()?.nativeElement.focus();
+    this.loadFailed.set(false);
   }
 
   private async loadSheet(): Promise<ShellSheet | null> {
