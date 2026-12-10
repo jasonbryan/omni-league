@@ -812,6 +812,23 @@ describe('AdminStaff: Make league organizer', () => {
       expect(reported).not.toHaveBeenCalled();
     });
 
+    it("keeps the Undo status when the user's own Undo changes the row under the open form", async () => {
+      await open({ members: withLuis(LUIS_ORGANIZER) });
+      adminButton('Luis')!.click();
+      await o.flush();
+      await emitMembers(MEMBERS);
+      o.convex.calls[0].resolve(null);
+      await o.flush();
+      await pressOrganizer('Luis');
+      await pressUndo();
+      o.subscription(LIST_MEMBERS)!.emit(withLuis(LUIS_ORGANIZER));
+      o.convex.calls[1].resolve(null);
+      await o.flush();
+      expect(form()).toBeNull();
+      expect(statusBox()!.getAttribute('role')).toBe('status');
+      expect(text(statusBox())).toContain('Luis Herrera is a league organizer again.');
+    });
+
     describe('focus', () => {
       it('goes to the alert when it was inside the closed form', async () => {
         await open();

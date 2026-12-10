@@ -532,6 +532,8 @@ export class StaffMembers {
       this.show({ kind: 'undoOffline', undo: target });
       return;
     }
+    // The Undo changes this row's role itself, so the form closing with it is not another admin's change.
+    if (this.openId() === target.membershipId) this.openId.set(null);
     try {
       await this.undoCall.run({
         membershipId: target.membershipId,
