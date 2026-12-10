@@ -14,7 +14,10 @@ export const GAP_ABOVE_FOOTER_PX = 16;
  * left a chip wholly above the viewport after a refused submit, when the errors render as it takes
  * focus, so a control above the top bar's clearance is scrolled back down to it.
  */
-@Directive({ selector: 'form[appStickyFooterFocus]' })
+@Directive({
+  selector: 'form[appStickyFooterFocus]',
+  host: { '(window:focus)': 'noteWindowFocus()' },
+})
 export class StickyFooterFocus {
   private readonly form = inject<ElementRef<HTMLFormElement>>(ElementRef).nativeElement;
 
@@ -23,16 +26,7 @@ export class StickyFooterFocus {
     // `focus` in the capture phase, not `focusin`: WebKit fires no `focusin` for a date input.
     const onFocus = () => this.checkAfterFocusScroll();
     this.form.addEventListener('focus', onFocus, true);
-    // A window regaining focus restores focus to its element and fires `focus` there as well.
-    const onWindowFocus = () => {
-      this.windowRegainedFocus = true;
-      setTimeout(() => (this.windowRegainedFocus = false));
-    };
-    window.addEventListener('focus', onWindowFocus);
-    destroyRef.onDestroy(() => {
-      this.form.removeEventListener('focus', onFocus, true);
-      window.removeEventListener('focus', onWindowFocus);
-    });
+    destroyRef.onDestroy(() => this.form.removeEventListener('focus', onFocus, true));
     afterNextRender(() => {
       // Every supported browser has ResizeObserver; jsdom (unit tests) does not.
       if (typeof ResizeObserver === 'undefined') return;
@@ -43,6 +37,12 @@ export class StickyFooterFocus {
   }
 
   private windowRegainedFocus = false;
+
+  // A window regaining focus restores focus to its element and fires `focus` there as well.
+  protected noteWindowFocus(): void {
+    this.windowRegainedFocus = true;
+    setTimeout(() => (this.windowRegainedFocus = false));
+  }
 
   private checkAfterFocusScroll(): void {
     if (this.windowRegainedFocus) return;
@@ -60,10 +60,10 @@ export class StickyFooterFocus {
     const shownBox = (control.closest('label') ?? control).getBoundingClientRect();
     const topBarClearance = htmlScrollPaddingTop();
     // Only on focus: on a resize the user may have scrolled past a control that keeps focus.
-    const distanceAbove = shownBox.top - topBarClearance;
-    if (afterFocus && distanceAbove < 0 && shownBox.bottom <= topBarClearance) {
-      // Floored, so a fractional distance never leaves the control a fraction under the clearance.
-      window.scrollBy({ top: Math.floor(distanceAbove), behavior: 'instant' });
+    const heightAboveClearance = topBarClearance - shownBox.top;
+    if (afterFocus && heightAboveClearance > 0 && shownBox.bottom <= topBarClearance) {
+      // Rounded up, so a fractional distance never leaves the control a fraction under the clearance.
+      window.scrollBy({ top: -Math.ceil(heightAboveClearance), behavior: 'instant' });
       this.keepFocusClear();
       return;
     }
