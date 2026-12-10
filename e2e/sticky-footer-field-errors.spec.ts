@@ -1153,16 +1153,10 @@ async function refuseCreate(page: Page, scope: Locator, row: RefusedGroupRow) {
     const t0 = performance.now();
     const snap = (what: string) => {
       const a = document.activeElement as HTMLElement | null;
-      const label = a?.closest('label');
-      const lt = label ? Math.round(label.getBoundingClientRect().top * 10) / 10 : null;
-      const it = a ? Math.round(a.getBoundingClientRect().top * 10) / 10 : null;
-      log.push(`${Math.round(performance.now() - t0)}ms ${what} y=${scrollY} h=${document.documentElement.scrollHeight} active=${a?.id || a?.tagName} labelTop=${lt} inputTop=${it}`);
+      log.push(`${Math.round(performance.now() - t0)}ms ${what} y=${scrollY} active=${a?.id || a?.tagName}`);
     };
     addEventListener('scroll', () => snap('scroll'));
     document.addEventListener('focusin', () => snap('focusin'), true);
-    let n = 0;
-    const tick = () => { if (n++ % 6 === 0) snap('raf'); if (n < 90) requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
     snap('before click');
   });
   await submitOf(scope).click();
@@ -1187,6 +1181,13 @@ async function refuseCreate(page: Page, scope: Locator, row: RefusedGroupRow) {
     a.focus();
     await new Promise((r) => setTimeout(r, 300));
     out.push('refocusFromEnd ' + lab());
+    a.blur();
+    scrollTo(0, document.documentElement.scrollHeight);
+    await new Promise((r) => setTimeout(r, 100));
+    a.focus({ preventScroll: true });
+    label.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    await new Promise((r) => setTimeout(r, 300));
+    out.push('preventScroll+nearest ' + lab());
     return out.join('\n');
   });
   console.log('DIAGEXP', row.form, row.group.id, '\n' + exp);
