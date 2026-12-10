@@ -58,6 +58,22 @@ export async function insertOrgAdminMembership(
   return insertMembership(ctx, userId, organizationId, 'orgAdmin');
 }
 
+// An empty `programIds` is left out, as `insertMembership` leaves it, so a changed membership matches an invited one.
+export async function updateMembershipRole(
+  ctx: Pick<MutationCtx, 'db'>,
+  membership: Doc<'memberships'>,
+  role: Role,
+  leagueIds: Id<'leagues'>[],
+  programIds: Id<'programs'>[],
+): Promise<void> {
+  const organizer = role === 'leagueOrganizer';
+  await ctx.db.patch('memberships', membership._id, {
+    role,
+    leagueIds: organizer ? leagueIds : [],
+    programIds: organizer && programIds.length > 0 ? programIds : undefined,
+  });
+}
+
 export async function deleteMembership(
   ctx: Pick<MutationCtx, 'db'>,
   membership: Doc<'memberships'>,
