@@ -152,6 +152,15 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
             [rows]="memberRows()"
             [failed]="membersFailed()"
             [capNote]="membersCapNote()"
+            [organizationSlug]="organization.slug"
+            [leagues]="leagueChoices()"
+            [leaguesFailed]="leaguesFailed()"
+            [tournaments]="tournamentChoices()"
+            [tournamentsFailed]="tournamentsFailed()"
+            [camps]="campChoices()"
+            [campsFailed]="campsFailed()"
+            [training]="trainingChoices()"
+            [trainingFailed]="trainingFailed()"
           />
           <section aria-labelledby="pending-heading" hlmCard size="bare" class="overflow-hidden">
             <div

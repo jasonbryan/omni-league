@@ -113,7 +113,9 @@ describe('AdminStaff: Make org admin', () => {
       text(li.querySelector('h3'))?.startsWith(name),
     )!;
   const makeButton = (name: string) =>
-    rowOf(name).querySelector<HTMLButtonElement>('button') ?? undefined;
+    [...rowOf(name).querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => !text(b)?.startsWith('Make league organizer'),
+    );
   const statusBox = () => membersSection().querySelector<HTMLElement>('[data-slot="alert"]');
   const undoButton = () =>
     [...membersSection().querySelectorAll<HTMLButtonElement>('button')].find((b) =>

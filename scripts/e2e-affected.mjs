@@ -862,6 +862,7 @@ export const AREAS = [
       'staff-assignment-picker',
       'staff-invite-panel',
       'staff-members',
+      'staff-organizer-form',
       'format-day',
     ]),
     specs: [...STAFF, 'validate-on-blur'],

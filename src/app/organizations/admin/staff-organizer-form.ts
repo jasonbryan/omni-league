@@ -1,0 +1,385 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideArrowRight } from '@ng-icons/lucide';
+import { ConvexError } from 'convex/values';
+import type { Id } from '../../../../convex/_generated/dataModel';
+import {
+  chosenAssignmentGone,
+  ROLE_CHANGE_MESSAGES,
+  type RoleChangeRefusal,
+} from '../../../../convex/lib/roleChange';
+import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
+import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
+import { MainFocusRecord } from '../../core/replaced-focus';
+import { HlmFieldImports } from '../../ui/field';
+import { HlmSkeleton } from '../../ui/skeleton';
+import { HlmSpinner } from '../../ui/spinner';
+import { AdminAlert } from './admin-alert';
+import { AdminOfflineAlert } from './admin-offline-alert';
+import { adminPath } from './admin-path';
+import { AssignmentChoice } from './assignment-choice';
+import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
+import {
+  assignmentLoadFailure,
+  StaffAssignmentPicker,
+  type InviteCampChoice,
+  type InviteLeagueChoice,
+  type InviteTournamentChoice,
+  type InviteTrainingChoice,
+} from './staff-assignment-picker';
+import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
+import { StickyFooterFocus } from './sticky-footer-focus';
+
+export interface OrganizerMember {
+  membershipId: Id<'memberships'>;
+  name: string;
+}
+
+export interface OrganizerSaved {
+  member: OrganizerMember;
+  assignedNames: string[];
+  replyOwnsFocus: boolean;
+}
+
+type FormAlert =
+  { kind: 'offline' } | { kind: 'refused'; reason: RoleChangeRefusal } | { kind: 'failed' };
+
+const REFUSALS: readonly string[] = [
+  'ownRole',
+  'roleChanged',
+  'assignmentGone',
+] satisfies RoleChangeRefusal[];
+
+function codeOf(failure: unknown): string | null {
+  if (!(failure instanceof ConvexError)) return null;
+  const data: unknown = failure.data;
+  const code = typeof data === 'object' && data !== null && 'code' in data ? data.code : null;
+  return typeof code === 'string' ? code : null;
+}
+
+function messageOf(failure: unknown): string | null {
+  const data: unknown = failure instanceof ConvexError ? failure.data : null;
+  const message =
+    typeof data === 'object' && data !== null && 'message' in data ? data.message : null;
+  return typeof message === 'string' ? message : null;
+}
+
+@Component({
+  selector: 'app-staff-organizer-form',
+  imports: [
+    AdminAlert,
+    AdminOfflineAlert,
+    HlmFieldImports,
+    HlmSkeleton,
+    HlmSpinner,
+    MousePressKeepsFocus,
+    NgIcon,
+    RouterLink,
+    StaffAssignmentPicker,
+    StickyFooter,
+    StickyFooterFocus,
+  ],
+  providers: [provideIcons({ lucideArrowRight })],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block w-full' },
+  template: `
+    <form
+      appStickyFooterFocus
+      novalidate
+      aria-labelledby="organizer-heading"
+      (submit)="save($event)"
+      (keydown.escape)="cancel()"
+    >
+      <h4 id="organizer-heading" class="text-sm font-semibold">
+        Make {{ member().name }} a league organizer
+      </h4>
+      @if (alert(); as alert) {
+        @if (alert.kind === 'offline') {
+          <app-admin-offline-alert #failureAlert [description]="offlineText()" class="mt-3" />
+        } @else {
+          <app-admin-alert
+            #failureAlert
+            kind="error"
+            title="The role could not be changed."
+            [description]="alertText(alert)"
+            class="mt-3"
+          />
+        }
+      }
+      @if (ready()) {
+        @if (hasChoices()) {
+          <div hlmFieldGroup [class]="clearanceClass + ' mt-3'">
+            <app-staff-assignment-picker
+              idPrefix="organizer-"
+              [choice]="choice"
+              [leagues]="leagues() ?? []"
+              [tournaments]="tournaments() ?? []"
+              [camps]="camps() ?? []"
+              [training]="training() ?? []"
+            />
+          </div>
+        } @else {
+          <p class="mt-3 text-sm text-muted-foreground">
+            Create a league first to make someone a league organizer.
+          </p>
+          <a
+            [routerLink]="leaguesPath()"
+            fragment="create-league"
+            class="mt-2 inline-flex items-center gap-1 rounded-md text-sm font-medium text-primary underline underline-offset-4 pointer-coarse:min-h-11"
+            >Create a league<ng-icon name="lucideArrowRight" class="text-base" aria-hidden="true"
+          /></a>
+        }
+      } @else if (loadFailed()) {
+        <app-admin-alert
+          kind="error"
+          [title]="loadFailure()"
+          description="Check your connection and try again."
+          class="mt-3"
+        />
+      } @else {
+        <p role="status" class="sr-only">Loading the leagues.</p>
+        <div aria-hidden="true" class="mt-3">
+          <div class="flex h-5 items-center">
+            <div hlmSkeleton class="h-3.5 w-20 rounded-md"></div>
+          </div>
+          @for (placeholder of placeholders; track placeholder) {
+            <div class="mt-3 flex h-5 items-center gap-3 pointer-coarse:h-11">
+              <div hlmSkeleton class="size-4 shrink-0 rounded-sm"></div>
+              <div hlmSkeleton class="h-3.5 w-48 max-w-full rounded-md"></div>
+            </div>
+          }
+        </div>
+      }
+      <div appStickyFooter>
+        <div class="flex flex-wrap gap-2">
+          @if (ready() && hasChoices()) {
+            <button
+              type="submit"
+              appMousePressKeepsFocus
+              data-slot="button"
+              [class]="primaryButton"
+              [class.opacity-50]="!online() && !saving()"
+              [attr.aria-disabled]="saving() || !online() ? 'true' : null"
+            >
+              @if (saving()) {
+                <hlm-spinner data-icon="inline-start" />Saving…
+              } @else {
+                Save
+              }
+            </button>
+          }
+          <button
+            type="button"
+            appMousePressKeepsFocus
+            data-slot="button"
+            [class]="outlineButton"
+            [class.opacity-50]="saving()"
+            [attr.aria-disabled]="saving() ? 'true' : null"
+            (click)="cancel()"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+      <p role="status" class="sr-only">{{ saving() ? 'Saving the role.' : '' }}</p>
+    </form>
+  `,
+})
+export class StaffOrganizerForm {
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly focusRecord = inject(MainFocusRecord);
+  private readonly setRole = injectMutation(api.memberships.setRole);
+  private destroyed = false;
+  private preselected = false;
+
+  readonly member = input.required<OrganizerMember>();
+  readonly organizationSlug = input.required<string>();
+  readonly leagues = input<readonly InviteLeagueChoice[] | undefined>();
+  readonly tournaments = input<readonly InviteTournamentChoice[] | undefined>();
+  readonly camps = input<readonly InviteCampChoice[] | undefined>();
+  readonly training = input<readonly InviteTrainingChoice[] | undefined>();
+  readonly leaguesFailed = input(false);
+  readonly tournamentsFailed = input(false);
+  readonly campsFailed = input(false);
+  readonly trainingFailed = input(false);
+
+  readonly cancelled = output();
+  readonly saved = output<OrganizerSaved>();
+
+  protected readonly online = injectOnline();
+  protected readonly primaryButton = PRIMARY_BUTTON;
+  protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
+  protected readonly placeholders = [1, 2, 3];
+
+  readonly saving = signal(false);
+  protected readonly alert = signal<FormAlert | null>(null);
+  protected readonly choice = new AssignmentChoice(
+    () => (this.leagues() ?? []).map((league) => league.leagueId),
+    () => (this.tournaments() ?? []).map((tournament) => tournament.programId),
+    () => (this.camps() ?? []).map((camp) => camp.programId),
+    () => (this.training() ?? []).map((training) => training.programId),
+    () => true,
+  );
+
+  protected readonly ready = computed(
+    () =>
+      this.leagues() !== undefined &&
+      this.tournaments() !== undefined &&
+      this.camps() !== undefined &&
+      this.training() !== undefined,
+  );
+  private readonly choiceCount = computed(
+    () =>
+      (this.leagues()?.length ?? 0) +
+      (this.tournaments()?.length ?? 0) +
+      (this.camps()?.length ?? 0) +
+      (this.training()?.length ?? 0),
+  );
+  protected readonly hasChoices = computed(() => this.choiceCount() > 0);
+  protected readonly loadFailed = computed(
+    () =>
+      this.leaguesFailed() ||
+      this.tournamentsFailed() ||
+      this.campsFailed() ||
+      this.trainingFailed(),
+  );
+  protected readonly loadFailure = computed(() =>
+    assignmentLoadFailure({
+      leagues: this.leaguesFailed(),
+      tournaments: this.tournamentsFailed(),
+      camps: this.campsFailed(),
+      training: this.trainingFailed(),
+    }),
+  );
+  protected readonly leaguesPath = computed(() => adminPath(this.organizationSlug(), 'leagues'));
+  protected readonly offlineText = computed(
+    () => `${this.member().name} is still an org admin. Try again when you're connected.`,
+  );
+
+  private readonly picker = viewChild(StaffAssignmentPicker);
+  private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    // Once, when the lists first answer, so a later answer never undoes the user's own choice.
+    effect(() => {
+      if (!this.ready() || this.preselected) return;
+      this.preselected = true;
+      if (this.choiceCount() === 1) untracked(() => this.checkTheOnlyChoice());
+    });
+  }
+
+  protected alertText(alert: Exclude<FormAlert, { kind: 'offline' }>): string {
+    const name = this.member().name;
+    if (alert.kind === 'failed')
+      return `${name}'s role is unchanged. Reload the page and try again.`;
+    return alert.reason === 'assignmentGone'
+      ? chosenAssignmentGone(name)
+      : ROLE_CHANGE_MESSAGES[alert.reason](name);
+  }
+
+  protected cancel(): void {
+    if (this.saving()) return;
+    this.cancelled.emit();
+  }
+
+  protected async save(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.saving() || !this.ready() || !this.hasChoices()) return;
+    this.alert.set(null);
+    if (this.choice.submitted()) {
+      this.focusAfterRender(() => this.picker()?.focusFirst());
+      return;
+    }
+    if (!this.online()) {
+      this.alert.set({ kind: 'offline' });
+      this.focusAfterRender(() => this.failureAlert()?.focus());
+      return;
+    }
+    const member = this.member();
+    const assignedNames = this.chosenNames();
+    this.saving.set(true);
+    try {
+      await this.setRole.run({
+        membershipId: member.membershipId,
+        fromRole: 'orgAdmin',
+        role: 'leagueOrganizer',
+        ...this.choice.ids(),
+      });
+      if (!this.destroyed) {
+        this.saved.emit({ member, assignedNames, replyOwnsFocus: this.replyOwnsFocus() });
+      }
+    } catch (failure) {
+      if (!this.destroyed) this.failed(failure);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private failed(failure: unknown): void {
+    const ownsFocus = this.replyOwnsFocus();
+    const code = codeOf(failure);
+    const message = messageOf(failure);
+    if (code === 'leaguesEmpty' && message !== null) {
+      this.choice.setServerError(message);
+      if (ownsFocus) this.focusAfterRender(() => this.picker()?.focusFirst());
+      return;
+    }
+    if (failure instanceof ConvexOfflineError) this.alert.set({ kind: 'offline' });
+    else if (code !== null && REFUSALS.includes(code)) {
+      this.alert.set({ kind: 'refused', reason: code as RoleChangeRefusal });
+    } else this.alert.set({ kind: 'failed' });
+    if (ownsFocus) this.focusAfterRender(() => this.failureAlert()?.focus());
+  }
+
+  // WebKit does not focus a clicked button, so `document.activeElement` cannot say what the user pressed last.
+  private replyOwnsFocus(): boolean {
+    return this.focusRecord.lastIsInside(this.host);
+  }
+
+  private chosenNames(): string[] {
+    const { leagueIds, programIds } = this.choice.ids();
+    const programs = [
+      ...(this.tournaments() ?? []),
+      ...(this.camps() ?? []),
+      ...(this.training() ?? []),
+    ];
+    return [
+      ...(this.leagues() ?? []).filter((league) => leagueIds.includes(league.leagueId)),
+      ...programs.filter((program) => programIds.includes(program.programId)),
+    ].map((item) => item.name);
+  }
+
+  private checkTheOnlyChoice(): void {
+    const [league] = this.leagues() ?? [];
+    const [tournament] = this.tournaments() ?? [];
+    const [camp] = this.camps() ?? [];
+    const [training] = this.training() ?? [];
+    if (league) this.choice.toggleLeague(league.leagueId, true);
+    else if (tournament) this.choice.toggleTournament(tournament.programId, true);
+    else if (camp) this.choice.toggleCamp(camp.programId, true);
+    else if (training) this.choice.toggleTraining(training.programId, true);
+  }
+
+  private focusAfterRender(focus: () => void): void {
+    afterNextRender(focus, { injector: this.injector });
+  }
+}
