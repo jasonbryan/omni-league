@@ -324,7 +324,7 @@ test.describe('the phone sheet on the admin area', () => {
   });
 
   test.describe('when the sheet chunk fails to load offline', () => {
-    // Chromium logs the chunk that a request offline could not fetch; WebKit logs nothing for it.
+    // Chromium logs the chunk that a request offline could not fetch; WebKit's is routed to fail without a log.
     test.use({
       expectedFailedRequests: async ({ browserName }, use) => {
         await use(
@@ -338,8 +338,11 @@ test.describe('the phone sheet on the admin area', () => {
     test('the alert says the user is offline with no Reload, and Try again opens the sheet once the connection is back', async ({
       page,
       context,
+      browserName,
     }) => {
       await openAdminOverview(page);
+      // WebKit logs a chunk that fails offline as an internal error the console fixture cannot allow; a route abort fails it quietly.
+      if (browserName === 'webkit') await page.route(CHUNK, (route) => route.abort());
       const note = page.locator('header + [role="status"]').locator('[data-offline-note]');
       await context.setOffline(true);
       await expect(note).toBeVisible({ timeout: 2_000 });
@@ -354,6 +357,7 @@ test.describe('the phone sheet on the admin area', () => {
       expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
 
       await context.setOffline(false);
+      await page.unroute(CHUNK);
       await expect(note).toBeHidden({ timeout: 15_000 });
       await activate(page, alert.getByRole('button', { name: 'Try again' }));
       await expect(dialogOf(page).locator('nav a').first()).toBeVisible();
