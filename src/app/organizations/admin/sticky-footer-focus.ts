@@ -8,9 +8,9 @@ export const GAP_ABOVE_FOOTER_PX = 16;
  * scroll margin scrolls only to the viewport edge, and one behind the footer counts as in view and
  * stays. WebKit ignores the scroll margin of a text field and reveals only its caret line, and no
  * margin fits every description and error, so what is under a control (its field's descriptions and
- * errors, what its group's `fieldset` names in `aria-describedby`, or what `data-keep-in-view`
- * names) is measured here rather than left to a margin. The fix scrolls the window, the scroller of
- * every page form, so a footer in a scrolling sheet or dialog would not be covered.
+ * errors, or what `data-keep-in-view` names) is measured here rather than left to a margin. The fix
+ * scrolls the window, the scroller of every page form, so a footer in a scrolling sheet or dialog
+ * would not be covered.
  */
 @Directive({ selector: 'form[appStickyFooterFocus]' })
 export class StickyFooterFocus {
@@ -61,9 +61,7 @@ export class StickyFooterFocus {
 
   private keptInView(control: HTMLElement): HTMLElement[] {
     const ids = control.dataset['keepInView']?.split(' ') ?? [];
-    const groupIds =
-      control.closest('fieldset')?.getAttribute('aria-describedby')?.split(' ') ?? [];
-    const named = [...ids, ...groupIds]
+    const named = ids
       .map((id) => document.getElementById(id))
       .filter((element): element is HTMLElement => !!element && this.form.contains(element));
     const field = control.closest('[data-slot="field"]');
