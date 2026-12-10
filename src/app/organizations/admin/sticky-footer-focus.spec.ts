@@ -689,6 +689,19 @@ describe('StickyFooterFocus', () => {
       expect(scrolled).not.toHaveBeenCalled();
     });
 
+    it('does not pull the page back to a control the user scrolled past when the window regains focus', async () => {
+      await focusAbove(-243, -199);
+      runFrames();
+      scrolled.mockClear();
+      frames = [];
+      placeOnPage(field(), -900, -856);
+      window.dispatchEvent(new FocusEvent('blur'));
+      window.dispatchEvent(new FocusEvent('focus'));
+      field().dispatchEvent(new FocusEvent('focus'));
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
     it('leaves the page alone when the footer is not sticky', async () => {
       const fixture = await focusAbove(-243, -199);
       host.position.set('static');
