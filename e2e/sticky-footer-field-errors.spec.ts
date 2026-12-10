@@ -966,7 +966,17 @@ async function topAndTopBarClearance(face: Locator) {
   }));
 }
 
-async function expectAnswersAboveFooter(page: Page, face: Locator, where: string, shows: string) {
+// The browser's own focus scroll, which acts alone when every answer is already above the footer,
+// lands a control up to 1.5px short of `scroll-padding-top`. The top bar is 56px against 72px of padding.
+const FOCUS_SCROLL_SHORTFALL_PX = 2;
+
+async function expectAnswersAboveFooter(
+  page: Page,
+  face: Locator,
+  where: string,
+  shows: string,
+  shortfall = 0,
+) {
   const overlaps = await overlapsOfAnswersBelow(page, face);
   expect.soft(Object.keys(overlaps), `${where}: answers under it`).toContain(shows);
   for (const [id, overlap] of Object.entries(overlaps)) {
@@ -976,7 +986,7 @@ async function expectAnswersAboveFooter(page: Page, face: Locator, where: string
   const { top, topBarClearance } = await topAndTopBarClearance(face);
   expect
     .soft(top, `${where}: top at or below html's scroll-padding-top`)
-    .toBeGreaterThanOrEqual(topBarClearance);
+    .toBeGreaterThanOrEqual(topBarClearance - shortfall);
 }
 
 async function focusAndExpectAnswersAboveFooter(
@@ -1147,50 +1157,9 @@ const submitOf = (scope: Locator) => scope.locator('form button[type="submit"]')
 async function refuseCreate(page: Page, scope: Locator, row: RefusedGroupRow) {
   for (const step of row.steps) await step(scope);
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-  await page.evaluate(() => {
-    const log: string[] = [];
-    (window as any).__log = log;
-    const t0 = performance.now();
-    const snap = (what: string) => {
-      const a = document.activeElement as HTMLElement | null;
-      log.push(`${Math.round(performance.now() - t0)}ms ${what} y=${scrollY} active=${a?.id || a?.tagName}`);
-    };
-    addEventListener('scroll', () => snap('scroll'));
-    document.addEventListener('focusin', () => snap('focusin'), true);
-    snap('before click');
-  });
   await submitOf(scope).click();
   await expect(focusableOf(scope, row.group, 'first')).toBeFocused();
   await expect(scope.locator(`#${row.group.id}-error`)).toBeVisible();
-  await page.waitForTimeout(1500);
-  console.log('DIAGLOG', row.form, row.group.id, '\n' + (await page.evaluate(() => (window as any).__log.join('\n'))));
-  const exp = await page.evaluate(async () => {
-    const a = document.activeElement as HTMLInputElement;
-    const label = a.closest('label')!;
-    const out: string[] = [];
-    const lab = () => `y=${scrollY} labelTop=${label.getBoundingClientRect().top} inputRect=${JSON.stringify(a.getBoundingClientRect())} cs=${getComputedStyle(a).position}`;
-    out.push('now ' + lab());
-    a.blur();
-    a.focus();
-    await new Promise((r) => setTimeout(r, 300));
-    out.push('refocus ' + lab());
-    a.blur();
-    scrollTo(0, document.documentElement.scrollHeight);
-    await new Promise((r) => setTimeout(r, 100));
-    out.push('atEnd ' + lab());
-    a.focus();
-    await new Promise((r) => setTimeout(r, 300));
-    out.push('refocusFromEnd ' + lab());
-    a.blur();
-    scrollTo(0, document.documentElement.scrollHeight);
-    await new Promise((r) => setTimeout(r, 100));
-    a.focus({ preventScroll: true });
-    label.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    await new Promise((r) => setTimeout(r, 300));
-    out.push('preventScroll+nearest ' + lab());
-    return out.join('\n');
-  });
-  console.log('DIAGEXP', row.form, row.group.id, '\n' + exp);
 }
 
 test.describe('the answers under a focused chip or check box on a phone, where the form footer sticks', () => {
@@ -1237,14 +1206,24 @@ test.describe('the answers under a focused chip or check box on a phone, where t
       await expect(submitOf(scope)).toBeVisible();
       if (checksGroups) await expectEveryGroupListed(scope, groupedForm(row.form));
       await refuseCreate(page, scope, row);
-      if (process.env.CI) return;
       const shows = `${row.group.id}-error`;
+      {
+        const labelTop = () => faceOf(scope, row.group, 'first').evaluate((e) => e.getBoundingClientRect().top);
+        const t0 = await labelTop();
+        await waitForScrollToRest(page);
+        const t1 = await labelTop();
+        await page.waitForTimeout(1000);
+        const t2 = await labelTop();
+        console.log('DIAG3', row.form, row.group.id, 'immediately', t0, 'afterRest', t1, 'after1s', t2);
+      }
+      if (process.env.CI) return;
       await test.step('the first control, focused by the refusal', () =>
         expectAnswersAboveFooter(
           page,
           faceOf(scope, row.group, 'first'),
           `#${row.group.id} first, after the refusal`,
           shows,
+          FOCUS_SCROLL_SHORTFALL_PX,
         ));
       for (const end of ['first', 'last'] as const) {
         for (const [from, place] of GROUP_PLACES) {
