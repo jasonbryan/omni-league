@@ -12,3 +12,6 @@ export const ROLE_CHANGE_MESSAGES = {
   assignmentGone: (name: string) =>
     `${name} stays an org admin. A league or program they ran no longer exists.`,
 } as const satisfies Record<RoleChangeRefusal, (name: string) => string>;
+
+export const chosenAssignmentGone = (name: string): string =>
+  `${name} is still an org admin. A league or program you chose no longer exists. Choose again and save.`;

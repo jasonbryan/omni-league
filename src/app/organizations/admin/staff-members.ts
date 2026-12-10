@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideShieldCheck, lucideUndo2 } from '@ng-icons/lucide';
+import { lucideClipboardList, lucideShieldCheck, lucideUndo2 } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
@@ -28,6 +28,13 @@ import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { OUTLINE_BUTTON } from './button-classes';
 import { CAP_NOTE } from './note-classes';
+import type {
+  InviteCampChoice,
+  InviteLeagueChoice,
+  InviteTournamentChoice,
+  InviteTrainingChoice,
+} from './staff-assignment-picker';
+import { StaffOrganizerForm, type OrganizerSaved } from './staff-organizer-form';
 import { initials } from '../initials';
 
 export type MemberRow = FunctionReturnType<typeof api.memberships.listForOrganization>[number];
@@ -57,17 +64,20 @@ const REFUSALS: readonly string[] = [
   'assignmentGone',
 ] satisfies RoleChangeRefusal[];
 
+const AND = new Intl.ListFormat('en-US', { type: 'conjunction' });
+
 interface UndoTarget {
   membershipId: Id<'memberships'>;
   name: string;
+  made: Role;
   leagueIds: Id<'leagues'>[];
   programIds: Id<'programs'>[];
 }
 
 type Notice =
-  | { kind: 'promoted'; undo: UndoTarget }
+  | { kind: 'changed'; undo: UndoTarget; assignedNames: string[] }
   | { kind: 'undoOffline'; undo: UndoTarget }
-  | { kind: 'undone'; name: string }
+  | { kind: 'undone'; name: string; made: Role }
   | { kind: 'refused'; name: string; reason: RoleChangeRefusal }
   | { kind: 'failed'; name: string }
   | { kind: 'offline'; name: string };
@@ -94,12 +104,13 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
     HlmSpinner,
     NgIcon,
     NgTemplateOutlet,
+    StaffOrganizerForm,
   ],
-  providers: [provideIcons({ lucideShieldCheck, lucideUndo2 })],
+  providers: [provideIcons({ lucideClipboardList, lucideShieldCheck, lucideUndo2 })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    <section aria-labelledby="members-heading" hlmCard size="bare" class="overflow-hidden">
+    <section aria-labelledby="members-heading" hlmCard size="bare" class="overflow-clip">
       <div
         class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
       >
@@ -108,14 +119,12 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
       @if (notice(); as notice) {
         <div class="border-b border-border px-4 py-3 md:px-5">
           @switch (notice.kind) {
-            @case ('promoted') {
+            @case ('changed') {
               <app-admin-alert
                 #noticeAlert
                 kind="success"
-                [title]="notice.undo.name + ' is now an org admin.'"
-                [description]="
-                  'They can manage everything in ' + organizationName() + ', including staff.'
-                "
+                [title]="notice.undo.name + ' is now ' + roleArticle(notice.undo.made) + '.'"
+                [description]="roleDescription(notice.undo.made, notice.assignedNames)"
               >
                 <ng-container [ngTemplateOutlet]="undoAction" />
               </app-admin-alert>
@@ -124,8 +133,8 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
               <app-admin-alert
                 #noticeAlert
                 kind="success"
-                [title]="notice.name + ' is a league organizer again.'"
-                description="They run the same leagues and programs as before."
+                [title]="notice.name + ' is ' + roleArticle(earlier(notice.made)) + ' again.'"
+                [description]="undoneDescription(notice.made)"
               />
             }
             @case ('refused') {
@@ -137,7 +146,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
               />
             }
             @case ('undoOffline') {
-              <app-admin-offline-alert #noticeAlert [description]="offlineText(notice.undo.name)">
+              <app-admin-offline-alert #noticeAlert [description]="undoOfflineText(notice.undo)">
                 <ng-container [ngTemplateOutlet]="undoAction" />
               </app-admin-offline-alert>
             }
@@ -166,7 +175,10 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
       } @else if (rows(); as rows) {
         <ul id="members-list" role="list" class="divide-y divide-border">
           @for (row of rows; track row.membershipId) {
-            <li class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5">
+            <li
+              class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 md:px-5"
+              [class]="openId() === row.membershipId ? 'pt-3.5 pb-4' : 'py-3.5'"
+            >
               <span
                 aria-hidden="true"
                 class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground"
@@ -214,6 +226,42 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                   </button>
                 </div>
               }
+              @if (row.role === 'orgAdmin' && !row.isYou) {
+                <div class="w-full ps-12 sm:w-auto sm:ps-0">
+                  <button
+                    type="button"
+                    data-slot="button"
+                    [class]="busy() ? outlineButton + ' opacity-50' : outlineButton"
+                    [attr.aria-disabled]="busy() ? 'true' : null"
+                    [attr.aria-expanded]="openId() === row.membershipId ? 'true' : 'false'"
+                    [attr.aria-controls]="formId(row.membershipId)"
+                    (click)="toggleForm(row.membershipId, $event.currentTarget)"
+                  >
+                    <ng-icon
+                      name="lucideClipboardList"
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                    />Make league organizer<span class="sr-only"> for {{ row.name }}</span>
+                  </button>
+                </div>
+                @if (openId() === row.membershipId) {
+                  <app-staff-organizer-form
+                    [id]="formId(row.membershipId)"
+                    [member]="row"
+                    [organizationSlug]="organizationSlug()"
+                    [leagues]="leagues()"
+                    [tournaments]="tournaments()"
+                    [camps]="camps()"
+                    [training]="training()"
+                    [leaguesFailed]="leaguesFailed()"
+                    [tournamentsFailed]="tournamentsFailed()"
+                    [campsFailed]="campsFailed()"
+                    [trainingFailed]="trainingFailed()"
+                    (cancelled)="closeForm()"
+                    (saved)="organizerSaved($event)"
+                  />
+                }
+              }
             </li>
           }
         </ul>
@@ -243,8 +291,8 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
             type="button"
             data-slot="button"
             [class]="undoClass"
-            [class.opacity-50]="!online() && !undoing()"
-            [attr.aria-disabled]="undoing() || !online() ? 'true' : null"
+            [class.opacity-50]="(!online() || organizerSaving()) && !undoing()"
+            [attr.aria-disabled]="undoing() || organizerSaving() || !online() ? 'true' : null"
             (click)="undo(target)"
           >
             @if (undoing()) {
@@ -253,7 +301,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
               <ng-icon name="lucideUndo2" data-icon="inline-start" aria-hidden="true" />Undo<span
                 class="sr-only"
               >
-                making {{ target.name }} an org admin</span
+                making {{ target.name }} {{ roleArticle(target.made) }}</span
               >
             }
           </button>
@@ -267,6 +315,15 @@ export class StaffMembers {
   readonly rows = input.required<MemberRow[] | undefined>();
   readonly failed = input.required<boolean>();
   readonly capNote = input.required<string | null>();
+  readonly organizationSlug = input.required<string>();
+  readonly leagues = input<readonly InviteLeagueChoice[] | undefined>();
+  readonly tournaments = input<readonly InviteTournamentChoice[] | undefined>();
+  readonly camps = input<readonly InviteCampChoice[] | undefined>();
+  readonly training = input<readonly InviteTrainingChoice[] | undefined>();
+  readonly leaguesFailed = input(false);
+  readonly tournamentsFailed = input(false);
+  readonly campsFailed = input(false);
+  readonly trainingFailed = input(false);
 
   private readonly injector = inject(Injector);
   private readonly focusRecord = inject(MainFocusRecord);
@@ -283,16 +340,21 @@ export class StaffMembers {
 
   protected readonly notice = signal<Notice | null>(null);
   protected readonly savingId = signal<Id<'memberships'> | null>(null);
+  protected readonly openId = signal<Id<'memberships'> | null>(null);
   protected readonly undoing = computed(() => this.undoCall.pending());
-  protected readonly promoteDimmed = computed(
-    () => !this.online() || this.savingId() !== null || this.undoing(),
+  private readonly organizerForm = viewChild(StaffOrganizerForm);
+  protected readonly organizerSaving = computed(() => this.organizerForm()?.saving() ?? false);
+  protected readonly busy = computed(
+    () => this.savingId() !== null || this.undoing() || this.organizerSaving(),
   );
+  protected readonly promoteDimmed = computed(() => !this.online() || this.busy());
   protected readonly undoTarget = computed(() => {
     const notice = this.notice();
     return notice && 'undo' in notice ? notice.undo : null;
   });
 
   private pressed: EventTarget | null = null;
+  private openButton: HTMLElement | null = null;
   private readonly noticeAlert = viewChild<AdminAlert | AdminOfflineAlert>('noticeAlert');
   private readonly noticeHost = viewChild<unknown, ElementRef<HTMLElement>>('noticeAlert', {
     read: ElementRef,
@@ -310,12 +372,76 @@ export class StaffMembers {
     return `${name}'s role is unchanged. Try again when you're connected.`;
   }
 
+  protected undoOfflineText(undo: UndoTarget): string {
+    return undo.made === 'leagueOrganizer'
+      ? `${undo.name} is still a league organizer. Try again when you're connected.`
+      : this.offlineText(undo.name);
+  }
+
+  protected roleArticle(role: Role): string {
+    return role === 'orgAdmin' ? 'an org admin' : 'a league organizer';
+  }
+
+  protected earlier(made: Role): Role {
+    return made === 'orgAdmin' ? 'leagueOrganizer' : 'orgAdmin';
+  }
+
+  protected roleDescription(role: Role, assignedNames: string[]): string {
+    return role === 'orgAdmin'
+      ? `They can manage everything in ${this.organizationName()}, including staff.`
+      : `They run ${AND.format(assignedNames)}.`;
+  }
+
+  protected undoneDescription(made: Role): string {
+    return made === 'orgAdmin'
+      ? 'They run the same leagues and programs as before.'
+      : this.roleDescription('orgAdmin', []);
+  }
+
+  protected formId(membershipId: Id<'memberships'>): string {
+    return `organizer-form-${membershipId}`;
+  }
+
+  protected toggleForm(membershipId: Id<'memberships'>, button: EventTarget | null): void {
+    if (this.busy()) return;
+    if (this.openId() === membershipId) {
+      this.closeForm();
+      return;
+    }
+    this.openButton = button instanceof HTMLElement ? button : null;
+    this.openId.set(membershipId);
+  }
+
+  protected closeForm(): void {
+    const button = this.openButton;
+    this.openId.set(null);
+    afterNextRender(() => button?.focus(), { injector: this.injector });
+  }
+
+  protected organizerSaved({ member, assignedNames, replyOwnsFocus }: OrganizerSaved): void {
+    this.openId.set(null);
+    this.show(
+      {
+        kind: 'changed',
+        undo: {
+          membershipId: member.membershipId,
+          name: member.name,
+          made: 'leagueOrganizer',
+          leagueIds: [],
+          programIds: [],
+        },
+        assignedNames,
+      },
+      replyOwnsFocus,
+    );
+  }
+
   protected failedText(name: string): string {
     return `${name}'s role is unchanged. Reload the page and try again.`;
   }
 
   protected async promote(row: MemberRow, pressed: EventTarget | null): Promise<void> {
-    if (this.promoteCall.pending() || this.undoCall.pending()) return;
+    if (this.busy()) return;
     this.pressed = pressed;
     this.notice.set(null);
     if (!this.online()) {
@@ -332,13 +458,15 @@ export class StaffMembers {
         programIds: [],
       });
       this.show({
-        kind: 'promoted',
+        kind: 'changed',
         undo: {
           membershipId: row.membershipId,
           name: row.name,
+          made: 'orgAdmin',
           leagueIds: row.leagueIds ?? [],
           programIds: row.programIds ?? [],
         },
+        assignedNames: [],
       });
     } catch (failure) {
       this.show(this.failureNotice(failure, row.name, false));
@@ -348,7 +476,7 @@ export class StaffMembers {
   }
 
   protected async undo(target: UndoTarget): Promise<void> {
-    if (this.undoCall.pending()) return;
+    if (this.undoCall.pending() || this.organizerSaving()) return;
     if (!this.online()) {
       this.show({ kind: 'undoOffline', undo: target });
       return;
@@ -356,12 +484,12 @@ export class StaffMembers {
     try {
       await this.undoCall.run({
         membershipId: target.membershipId,
-        fromRole: 'orgAdmin',
-        role: 'leagueOrganizer',
+        fromRole: target.made,
+        role: this.earlier(target.made),
         leagueIds: target.leagueIds,
         programIds: target.programIds,
       });
-      this.show({ kind: 'undone', name: target.name });
+      this.show({ kind: 'undone', name: target.name, made: target.made });
     } catch (failure) {
       this.show(
         failure instanceof ConvexOfflineError
@@ -378,11 +506,10 @@ export class StaffMembers {
   }
 
   /** WebKit does not focus a clicked button, so `document.activeElement` cannot say what the user pressed last. */
-  private show(notice: Notice): void {
+  private show(notice: Notice, replyOwnsFocus = this.focusRecord.lastIs(this.pressed)): void {
     const host = this.noticeHost()?.nativeElement;
     const focusIsFree =
-      this.focusRecord.lastIs(this.pressed) ||
-      (host !== undefined && this.focusRecord.lastIsInside(host));
+      replyOwnsFocus || (host !== undefined && this.focusRecord.lastIsInside(host));
     this.notice.set(notice);
     if (focusIsFree)
       afterNextRender(() => this.noticeAlert()?.focus(), { injector: this.injector });

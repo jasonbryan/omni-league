@@ -870,11 +870,11 @@ describe('AdminStaff', () => {
   });
 
   describe('cards', () => {
-    it('draws the members, pending, and invite panels as bare helm cards, the invite panel still focusable and outline-free', async () => {
+    it('draws the members, pending, and invite panels as bare helm cards, the members card clipping for its sticky footer, the invite panel still focusable and outline-free', async () => {
       await openFull();
       const main = page.querySelector('main')!;
       expectBareCards(main, [
-        'overflow-hidden',
+        'overflow-clip',
         'overflow-hidden',
         'overflow-hidden focus:outline-none',
       ]);
