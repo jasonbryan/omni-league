@@ -643,6 +643,61 @@ describe('StickyFooterFocus', () => {
     expect(field().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
   });
 
+  describe('a control the browser left above the viewport', () => {
+    let frames: FrameRequestCallback[];
+
+    async function focusAbove(top: number, bottom: number) {
+      const fixture = await render();
+      setScrollPaddingTop('72px');
+      frames = [];
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+      placeOnPage(field(), top, bottom);
+      field().focus();
+      return fixture;
+    }
+
+    const runFrames = () => frames.forEach((callback) => callback(0));
+
+    it("scrolls up to html's scroll-padding-top, a frame after it took focus", async () => {
+      await focusAbove(-243, -199);
+      expect(scrolled).not.toHaveBeenCalled();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(field().getBoundingClientRect().top).toBe(72);
+    });
+
+    it('lands at or below scroll-padding-top when the distance is fractional', async () => {
+      await focusAbove(-243.5, -199.5);
+      runFrames();
+      const { top } = field().getBoundingClientRect();
+      expect(top).toBeGreaterThanOrEqual(72);
+      expect(top).toBeLessThan(73);
+    });
+
+    it('leaves a control that only reaches under the top bar to the browser', async () => {
+      await focusAbove(40, 84);
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('does not pull the page back when the form resizes while the user has scrolled past it', async () => {
+      await focusAbove(-243, -199);
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('leaves the page alone when the footer is not sticky', async () => {
+      const fixture = await focusAbove(-243, -199);
+      host.position.set('static');
+      await fixture.whenStable();
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+  });
+
   it('checks a control that takes focus without a focusin event, as a date input does in WebKit', async () => {
     await render();
     element.addEventListener('focusin', (event) => event.stopPropagation(), true);

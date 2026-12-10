@@ -966,7 +966,17 @@ async function topAndTopBarClearance(face: Locator) {
   }));
 }
 
-async function expectAnswersAboveFooter(page: Page, face: Locator, where: string, shows: string) {
+// The browser's own focus scroll, which acts alone when every answer is already above the footer,
+// lands a control up to 1.5px short of `scroll-padding-top`. The top bar is 56px against 72px of padding.
+const FOCUS_SCROLL_SHORTFALL_PX = 2;
+
+async function expectAnswersAboveFooter(
+  page: Page,
+  face: Locator,
+  where: string,
+  shows: string,
+  shortfall = 0,
+) {
   const overlaps = await overlapsOfAnswersBelow(page, face);
   expect.soft(Object.keys(overlaps), `${where}: answers under it`).toContain(shows);
   for (const [id, overlap] of Object.entries(overlaps)) {
@@ -976,7 +986,7 @@ async function expectAnswersAboveFooter(page: Page, face: Locator, where: string
   const { top, topBarClearance } = await topAndTopBarClearance(face);
   expect
     .soft(top, `${where}: top at or below html's scroll-padding-top`)
-    .toBeGreaterThanOrEqual(topBarClearance);
+    .toBeGreaterThanOrEqual(topBarClearance - shortfall);
 }
 
 async function focusAndExpectAnswersAboveFooter(
@@ -1203,6 +1213,7 @@ test.describe('the answers under a focused chip or check box on a phone, where t
           faceOf(scope, row.group, 'first'),
           `#${row.group.id} first, after the refusal`,
           shows,
+          FOCUS_SCROLL_SHORTFALL_PX,
         ));
       for (const end of ['first', 'last'] as const) {
         for (const [from, place] of GROUP_PLACES) {
