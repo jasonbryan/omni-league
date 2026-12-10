@@ -180,8 +180,8 @@ describe('AdminStaff: Make org admin', () => {
       expect(button.getAttribute('type')).toBe('button');
       expect(button.getAttribute('data-slot')).toBe('button');
       expect(tokens(button.className)).toEqual(tokens(OUTLINE_BUTTON));
-      expect(text(button)).toBe('Make org admin: Priya Natarajan');
-      expect(button.querySelector('.sr-only')?.textContent).toBe(': Priya Natarajan');
+      expect(text(button)).toBe('Make org admin for Priya Natarajan');
+      expect(button.querySelector('.sr-only')?.textContent).toBe(' for Priya Natarajan');
       expect(tokens(button.parentElement!.className)).toEqual(
         tokens('w-full ps-12 sm:w-auto sm:ps-0'),
       );
@@ -438,7 +438,7 @@ describe('AdminStaff: Make org admin', () => {
         expect(document.activeElement).toBe(box);
         expect(page.textContent).not.toContain('secret');
         expect(badgeOf('Priya')).toBe('League organizer');
-        expect(text(makeButton('Priya'))).toBe('Make org admin: Priya Natarajan');
+        expect(text(makeButton('Priya'))).toBe('Make org admin for Priya Natarajan');
         expect(undoButton()).toBeUndefined();
       });
     }

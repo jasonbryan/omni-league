@@ -209,7 +209,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                         name="lucideShieldCheck"
                         data-icon="inline-start"
                         aria-hidden="true"
-                      />Make org admin<span class="sr-only">: {{ row.name }}</span>
+                      />Make org admin<span class="sr-only"> for {{ row.name }}</span>
                     }
                   </button>
                 </div>

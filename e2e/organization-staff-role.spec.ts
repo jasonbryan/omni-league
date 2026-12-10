@@ -52,7 +52,7 @@ test.describe('Staff: changing a role', () => {
         .getByRole('button'),
     ).toHaveCount(0);
 
-    await page.getByRole('button', { name: `Make org admin: ${organizer.name}` }).click();
+    await page.getByRole('button', { name: `Make org admin for ${organizer.name}` }).click();
     const promoted = members(page).getByRole('status');
     await expect(promoted).toContainText(`${organizer.name} is now an org admin.`);
     await expect(promoted).toContainText(
@@ -70,7 +70,7 @@ test.describe('Staff: changing a role', () => {
     await expect(undone).toBeFocused();
     await expect(row).toContainText('League organizer for Coed 7v7 Rec');
     await expect(
-      page.getByRole('button', { name: `Make org admin: ${organizer.name}` }),
+      page.getByRole('button', { name: `Make org admin for ${organizer.name}` }),
     ).toBeVisible();
     await screenshot(page, testInfo, 'staff-role-undone');
     await expectAccessible(page);
