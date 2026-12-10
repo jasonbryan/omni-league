@@ -305,7 +305,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                   <button
                     type="button"
                     data-slot="button"
-                    [class]="busy() ? outlineButton + ' opacity-50' : outlineButton"
+                    [class]="busy() ? wrapButton + ' opacity-50' : wrapButton"
                     [attr.aria-disabled]="busy() ? 'true' : null"
                     [attr.aria-expanded]="openId() === row.membershipId ? 'true' : 'false'"
                     [attr.aria-controls]="formId(row.membershipId)"
@@ -429,6 +429,7 @@ export class StaffMembers {
 
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly wrapButton = `${OUTLINE_BUTTON} h-auto! min-h-9 max-w-full whitespace-normal! py-1.5 text-start`;
   protected readonly undoClass = `${OUTLINE_BUTTON} pointer-coarse:min-h-11 pointer-coarse:px-4`;
   protected readonly capNoteClass = CAP_NOTE;
   protected readonly placeholders = [1, 2, 3];

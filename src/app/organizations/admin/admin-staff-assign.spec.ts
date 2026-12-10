@@ -273,12 +273,14 @@ describe('AdminStaff: Change leagues and programs', () => {
       expect(changeButton('Priya')).toBeUndefined();
     });
 
-    it('is a helm outline button named for the member, collapsed, controlling the form’s id, under the text on phones', async () => {
+    it('is a helm outline button named for the member, collapsed, controlling the form’s id, under the text on phones, whose label wraps at 320px', async () => {
       await open();
       const button = changeButton('Priya')!;
       expect(button.getAttribute('type')).toBe('button');
       expect(button.getAttribute('data-slot')).toBe('button');
-      expect(tokens(button.className)).toEqual(tokens(OUTLINE_BUTTON));
+      expect(tokens(button.className)).toEqual(
+        tokens(`${OUTLINE_BUTTON} h-auto! min-h-9 max-w-full whitespace-normal! py-1.5 text-start`),
+      );
       expect(text(button)).toBe('Change leagues and programs for Priya Natarajan');
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Priya Natarajan');
       expect(button.getAttribute('aria-expanded')).toBe('false');
