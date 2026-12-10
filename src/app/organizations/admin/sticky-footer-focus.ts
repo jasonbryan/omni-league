@@ -23,7 +23,16 @@ export class StickyFooterFocus {
     // `focus` in the capture phase, not `focusin`: WebKit fires no `focusin` for a date input.
     const onFocus = () => this.checkAfterFocusScroll();
     this.form.addEventListener('focus', onFocus, true);
-    destroyRef.onDestroy(() => this.form.removeEventListener('focus', onFocus, true));
+    // A window regaining focus restores focus to its element and fires `focus` there as well.
+    const onWindowFocus = () => {
+      this.windowRegainedFocus = true;
+      setTimeout(() => (this.windowRegainedFocus = false));
+    };
+    window.addEventListener('focus', onWindowFocus);
+    destroyRef.onDestroy(() => {
+      this.form.removeEventListener('focus', onFocus, true);
+      window.removeEventListener('focus', onWindowFocus);
+    });
     afterNextRender(() => {
       // Every supported browser has ResizeObserver; jsdom (unit tests) does not.
       if (typeof ResizeObserver === 'undefined') return;
@@ -33,7 +42,10 @@ export class StickyFooterFocus {
     });
   }
 
+  private windowRegainedFocus = false;
+
   private checkAfterFocusScroll(): void {
+    if (this.windowRegainedFocus) return;
     requestAnimationFrame(() => this.keepFocusClear({ afterFocus: true }));
   }
 
