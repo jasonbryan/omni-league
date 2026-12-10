@@ -768,6 +768,134 @@ describe('AdminStaff: Make league organizer', () => {
     });
   });
 
+  describe('a row changed by another admin', () => {
+    const LUIS_MESSAGE = ROLE_CHANGE_MESSAGES.roleChanged('Luis Herrera');
+    const withoutLuis = MEMBERS.filter((row) => row !== LUIS);
+    const emitMembers = async (members: unknown[]) => {
+      o.subscription(LIST_MEMBERS)!.emit(members);
+      await o.flush();
+    };
+    const statusMessage = () =>
+      text(statusBox()?.querySelector('[data-slot="alert-description"]')) ?? null;
+
+    it('closes the form when the row stops being an org admin, and an alert says the role changed', async () => {
+      await open();
+      await pressOrganizer('Luis');
+      await emitMembers(withLuis(LUIS_ORGANIZER));
+      expect(form()).toBeNull();
+      expect(badgeOf('Luis')).toBe('League organizer');
+      expect(statusBox()!.getAttribute('role')).toBe('alert');
+      expect(text(statusBox()!.querySelector('[data-slot="alert-title"]'))).toBe(
+        'The role could not be changed.',
+      );
+      expect(statusMessage()).toBe(LUIS_MESSAGE);
+    });
+
+    it('leaves the form closed when the row returns to org admin', async () => {
+      await open();
+      await pressOrganizer('Luis');
+      await emitMembers(withLuis(LUIS_ORGANIZER));
+      await emitMembers(MEMBERS);
+      expect(form()).toBeNull();
+      expect(organizerButton('Luis')!.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('closes a form with a save in flight, shows the same alert, and throws nothing when the refused reply arrives', async () => {
+      const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await chooseAndSave();
+      await emitMembers(withLuis(LUIS_ORGANIZER));
+      expect(form()).toBeNull();
+      expect(statusMessage()).toBe(LUIS_MESSAGE);
+      o.convex.calls[0].reject(new ConvexError({ code: 'roleChanged' }));
+      await o.flush();
+      expect(statusMessage()).toBe(LUIS_MESSAGE);
+      expect(reported).not.toHaveBeenCalled();
+    });
+
+    it("keeps the Undo status when the user's own Undo changes the row under the open form", async () => {
+      await open({ members: withLuis(LUIS_ORGANIZER) });
+      adminButton('Luis')!.click();
+      await o.flush();
+      await emitMembers(MEMBERS);
+      o.convex.calls[0].resolve(null);
+      await o.flush();
+      await pressOrganizer('Luis');
+      await pressUndo();
+      o.subscription(LIST_MEMBERS)!.emit(withLuis(LUIS_ORGANIZER));
+      o.convex.calls[1].resolve(null);
+      await o.flush();
+      expect(form()).toBeNull();
+      expect(statusBox()!.getAttribute('role')).toBe('status');
+      expect(text(statusBox())).toContain('Luis Herrera is a league organizer again.');
+    });
+
+    describe('focus', () => {
+      it('goes to the alert when it was inside the closed form', async () => {
+        await open();
+        await pressOrganizer('Luis');
+        box('Coed 7v7 Rec').focus();
+        await emitMembers(withLuis(LUIS_ORGANIZER));
+        expect(document.activeElement).toBe(statusBox());
+      });
+
+      it('goes to the alert when the last press was the Make league organizer button that opened the form', async () => {
+        await open();
+        await pressOrganizer('Luis');
+        await emitMembers(withLuis(LUIS_ORGANIZER));
+        expect(document.activeElement).toBe(statusBox());
+      });
+
+      it('stays on a control the user moved to outside the form', async () => {
+        await open();
+        await pressOrganizer('Luis');
+        const email = page.querySelector<HTMLInputElement>('#email')!;
+        email.focus();
+        await emitMembers(withLuis(LUIS_ORGANIZER));
+        expect(statusMessage()).toBe(LUIS_MESSAGE);
+        expect(document.activeElement).toBe(email);
+      });
+    });
+
+    it('keeps the form open with its entries when another row changes', async () => {
+      await open();
+      await pressOrganizer('Luis');
+      await check('Coed 7v7 Rec');
+      await emitMembers(MEMBERS.map((row) => (row === NOOR ? { ...NOOR, name: 'Noor H.' } : row)));
+      expect(formIn('Luis')).not.toBeNull();
+      expect(organizerButton('Luis')!.getAttribute('aria-expanded')).toBe('true');
+      expect(box('Coed 7v7 Rec').getAttribute('aria-checked')).toBe('true');
+      expect(statusBox()).toBeUndefined();
+    });
+
+    it('closes the form with the alert when a live update drops the row, named from the last row', async () => {
+      await open();
+      await pressOrganizer('Luis');
+      await emitMembers(withoutLuis);
+      expect(form()).toBeNull();
+      expect(statusMessage()).toBe(LUIS_MESSAGE);
+    });
+
+    it('closes the form with only the load error, and no role alert, when the members query fails', async () => {
+      await open();
+      await pressOrganizer('Luis');
+      o.subscription(LIST_MEMBERS)!.fail(new Error('Server Error: secret'));
+      await o.flush();
+      expect(form()).toBeNull();
+      expect(text(membersSection())).toContain('The staff could not be loaded.');
+      expect(text(membersSection())).not.toContain(LUIS_MESSAGE);
+    });
+
+    it('does not reopen the form when the members come back after a failure', async () => {
+      await open();
+      await pressOrganizer('Luis');
+      o.subscription(LIST_MEMBERS)!.fail(new Error('Server Error: secret'));
+      await o.flush();
+      await emitMembers(MEMBERS);
+      expect(form()).toBeNull();
+      expect(organizerButton('Luis')!.getAttribute('aria-expanded')).toBe('false');
+    });
+  });
+
   describe('both forms on one page', () => {
     it('with both forms showing their error, no id repeats and each label, description, and error belongs to its own form', async () => {
       await open();
