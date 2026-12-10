@@ -857,7 +857,9 @@ export const AREAS = [
     name: 'admin staff',
     test: named('src/app/organizations/admin/', [
       'admin-staff',
+      'assignment-choice',
       'invite-form',
+      'staff-assignment-picker',
       'staff-invite-panel',
       'staff-members',
       'format-day',
