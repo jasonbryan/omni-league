@@ -117,7 +117,6 @@ export class AssignmentChoice {
     this.serverError.set(message);
   }
 
-  // `memberships.setRole` requires `programIds` even when empty.
   ids(): ChosenIds {
     return {
       leagueIds: this.chosen(),
