@@ -6,9 +6,12 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
+  linkedSignal,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -340,9 +343,17 @@ export class StaffMembers {
 
   protected readonly notice = signal<Notice | null>(null);
   protected readonly savingId = signal<Id<'memberships'> | null>(null);
-  protected readonly openId = signal<Id<'memberships'> | null>(null);
+  protected readonly openId = linkedSignal<MemberRow[] | undefined, Id<'memberships'> | null>({
+    source: this.rows,
+    computation: (rows, previous) =>
+      this.keepOpenId(previous?.value ?? null, rows, previous?.source),
+  });
   protected readonly undoing = computed(() => this.undoCall.pending());
   private readonly organizerForm = viewChild(StaffOrganizerForm);
+  private readonly organizerFormHost = viewChild<StaffOrganizerForm, ElementRef<HTMLElement>>(
+    StaffOrganizerForm,
+    { read: ElementRef },
+  );
   protected readonly organizerSaving = computed(() => this.organizerForm()?.saving() ?? false);
   protected readonly busy = computed(
     () => this.savingId() !== null || this.undoing() || this.organizerSaving(),
@@ -355,10 +366,20 @@ export class StaffMembers {
 
   private pressed: EventTarget | null = null;
   private openButton: HTMLElement | null = null;
+  // The computation of `openId` cannot set a signal, so it leaves the dropped form here for the effect.
+  private droppedForm: { name: string; button: HTMLElement | null } | null = null;
   private readonly noticeAlert = viewChild<AdminAlert | AdminOfflineAlert>('noticeAlert');
   private readonly noticeHost = viewChild<unknown, ElementRef<HTMLElement>>('noticeAlert', {
     read: ElementRef,
   });
+
+  constructor() {
+    // Runs before the view drops the form, while `MainFocusRecord` can still see inside it.
+    effect(() => {
+      this.openId();
+      untracked(() => this.noticeDroppedForm());
+    });
+  }
 
   protected roleLabel(role: Role): string {
     return ROLE_LABEL[role];
@@ -420,6 +441,8 @@ export class StaffMembers {
 
   protected organizerSaved({ member, assignedNames, replyOwnsFocus }: OrganizerSaved): void {
     this.openId.set(null);
+    // The live row can reach `rows` before this reply, and the save succeeded, so no role-changed notice follows it.
+    this.droppedForm = null;
     this.show(
       {
         kind: 'changed',
@@ -434,6 +457,34 @@ export class StaffMembers {
       },
       replyOwnsFocus,
     );
+  }
+
+  private keepOpenId(
+    open: Id<'memberships'> | null,
+    rows: MemberRow[] | undefined,
+    earlierRows: MemberRow[] | undefined,
+  ): Id<'memberships'> | null {
+    if (open === null) return null;
+    const row = rows?.find((candidate) => candidate.membershipId === open);
+    if (row?.role === 'orgAdmin' && !row.isYou) return open;
+    const button = this.openButton;
+    this.openButton = null;
+    // With no rows the list shows its own error or loading state, which is the status.
+    if (rows === undefined) return null;
+    const name = (row ?? earlierRows?.find((candidate) => candidate.membershipId === open))?.name;
+    if (name !== undefined) this.droppedForm = { name, button };
+    return null;
+  }
+
+  private noticeDroppedForm(): void {
+    const dropped = this.droppedForm;
+    if (dropped === null) return;
+    this.droppedForm = null;
+    const formHost = this.organizerFormHost()?.nativeElement;
+    const ownsFocus =
+      (formHost !== undefined && this.focusRecord.lastIsInside(formHost)) ||
+      this.focusRecord.lastIs(dropped.button);
+    this.show({ kind: 'refused', name: dropped.name, reason: 'roleChanged' }, ownsFocus);
   }
 
   protected failedText(name: string): string {
