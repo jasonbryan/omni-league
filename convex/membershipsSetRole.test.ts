@@ -714,3 +714,70 @@ describe('memberships.setRole: stale assignments', () => {
     expect(await stored(s)).toEqual(before);
   });
 });
+
+describe('memberships.setRole: two org admins change the same league organizer', () => {
+  const change = (
+    membershipId: Id<'memberships'>,
+    leagueIds: Id<'leagues'>[],
+    fromLeagueIds: Id<'leagues'>[],
+  ) => ({
+    membershipId,
+    fromRole: 'leagueOrganizer' as const,
+    role: 'leagueOrganizer' as const,
+    leagueIds,
+    programIds: [],
+    fromAssignments: { leagueIds: fromLeagueIds, programIds: [] },
+  });
+
+  test('the second Save from the same page read refuses assignmentsChanged and keeps the first Save', async () => {
+    const s = await setup();
+    const { coed, sunday, gulf } = s;
+    await s.asAdminA.mutation(
+      api.memberships.setRole,
+      change(s.organizerA.membershipId, [sunday], [coed]),
+    );
+    await expect(
+      s.asAdminA2.mutation(api.memberships.setRole, {
+        ...change(s.organizerA.membershipId, [coed], [coed]),
+        programIds: [gulf],
+      }),
+    ).rejects.toMatchObject({ data: { code: 'assignmentsChanged' } });
+    const kept = await membership(s, s.organizerA.membershipId);
+    expect(kept?.leagueIds).toEqual([sunday]);
+    expect(kept?.programIds ?? []).toEqual([]);
+  });
+
+  test('a late Undo refuses assignmentsChanged once another admin saved over the change', async () => {
+    const s = await setup();
+    const { coed, sunday } = s;
+    await s.asAdminA.mutation(
+      api.memberships.setRole,
+      change(s.organizerA.membershipId, [sunday], [coed]),
+    );
+    await s.asAdminA2.mutation(
+      api.memberships.setRole,
+      change(s.organizerA.membershipId, [coed, sunday], [sunday]),
+    );
+    await expect(
+      s.asAdminA.mutation(
+        api.memberships.setRole,
+        change(s.organizerA.membershipId, [coed], [sunday]),
+      ),
+    ).rejects.toMatchObject({ data: { code: 'assignmentsChanged' } });
+    expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
+      leagueIds: [coed, sunday],
+    });
+  });
+
+  test('an org admin changing their own membership is refused ownRole before the assignments are compared', async () => {
+    const s = await setup();
+    const before = await stored(s);
+    await expect(
+      s.asAdminA.mutation(api.memberships.setRole, {
+        ...change(s.adminA.membershipId, [s.coed], [s.sunday]),
+        fromRole: 'orgAdmin',
+      }),
+    ).rejects.toMatchObject({ data: { code: 'ownRole' } });
+    expect(await stored(s)).toEqual(before);
+  });
+});
