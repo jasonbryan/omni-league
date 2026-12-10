@@ -461,3 +461,256 @@ describe('memberships.setRole: tenancy and stale pages', () => {
     });
   });
 });
+
+describe('memberships.setRole: stale assignments', () => {
+  const change = (
+    membershipId: Id<'memberships'>,
+    leagueIds: Id<'leagues'>[],
+    programIds: Id<'programs'>[],
+    fromAssignments: { leagueIds: Id<'leagues'>[]; programIds: Id<'programs'>[] },
+  ) => ({
+    membershipId,
+    fromRole: 'leagueOrganizer' as const,
+    role: 'leagueOrganizer' as const,
+    leagueIds,
+    programIds,
+    fromAssignments,
+  });
+
+  async function organizerOfCoedAndGulf() {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch('memberships', s.organizerA.membershipId, { programIds: [s.gulf] });
+    });
+    return s;
+  }
+
+  test('replaces the assignments when fromAssignments matches, in any order or repeated, and keeps the staff count', async () => {
+    const s = await organizerOfCoedAndGulf();
+    const before = await staffCountOf(s, s.organizationA);
+    expect(
+      await s.asAdminA.mutation(
+        api.memberships.setRole,
+        change(s.organizerA.membershipId, [s.sunday, s.sunday], [s.junior], {
+          leagueIds: [s.coed, s.coed],
+          programIds: [s.gulf, s.gulf],
+        }),
+      ),
+    ).toBeNull();
+    expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
+      role: 'leagueOrganizer',
+      leagueIds: [s.sunday],
+      programIds: [s.junior],
+    });
+    expect(await staffCountOf(s, s.organizationA)).toBe(before);
+  });
+
+  test('compares the ids as sets, whatever their order', async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch('memberships', s.organizerA.membershipId, {
+        leagueIds: [s.coed, s.sunday],
+        programIds: [s.gulf, s.junior],
+      });
+    });
+    await s.asAdminA.mutation(
+      api.memberships.setRole,
+      change(s.organizerA.membershipId, [s.coed], [], {
+        leagueIds: [s.sunday, s.coed],
+        programIds: [s.junior, s.gulf],
+      }),
+    );
+    expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
+      leagueIds: [s.coed],
+    });
+  });
+
+  test('refuses fromAssignments that differs from the stored assignments with assignmentsChanged, and writes nothing', async () => {
+    const s = await organizerOfCoedAndGulf();
+    const before = await stored(s);
+    const stale: { leagueIds: Id<'leagues'>[]; programIds: Id<'programs'>[] }[] = [
+      { leagueIds: [s.sunday], programIds: [s.gulf] },
+      { leagueIds: [s.coed], programIds: [] },
+      { leagueIds: [s.coed, s.sunday], programIds: [s.gulf] },
+      { leagueIds: [s.coed], programIds: [s.gulf, s.junior] },
+    ];
+    for (const fromAssignments of stale) {
+      await expect(
+        s.asAdminA.mutation(
+          api.memberships.setRole,
+          change(s.organizerA.membershipId, [s.sunday], [], fromAssignments),
+        ),
+      ).rejects.toMatchObject({ data: { code: 'assignmentsChanged' } });
+    }
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('refuses a stored role other than fromRole with roleChanged, before comparing the assignments', async () => {
+    const s = await setup();
+    const before = await stored(s);
+    await expect(
+      s.asAdminA.mutation(
+        api.memberships.setRole,
+        change(s.adminA2.membershipId, [s.sunday], [], { leagueIds: [s.coed], programIds: [] }),
+      ),
+    ).rejects.toMatchObject({ data: { code: 'roleChanged' } });
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('ignores a deleted or foreign league or program in the stored assignments', async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch('memberships', s.organizerA.membershipId, {
+        leagueIds: [s.coed, s.sunday, s.leagueB],
+        programIds: [s.gulf, s.junior, s.tournamentB, s.coedProgram],
+      });
+      await ctx.db.delete('leagues', s.sunday);
+      await ctx.db.delete('programs', s.junior);
+    });
+    await s.asAdminA.mutation(
+      api.memberships.setRole,
+      change(s.organizerA.membershipId, [s.coed], [], {
+        leagueIds: [s.coed],
+        programIds: [s.gulf],
+      }),
+    );
+    expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
+      leagueIds: [s.coed],
+    });
+  });
+
+  test('ignores a deleted or foreign league or program in fromAssignments', async () => {
+    const s = await organizerOfCoedAndGulf();
+    await s.t.run(async (ctx) => {
+      await ctx.db.delete('leagues', s.sunday);
+      await ctx.db.delete('programs', s.junior);
+    });
+    await s.asAdminA.mutation(
+      api.memberships.setRole,
+      change(s.organizerA.membershipId, [s.coed], [], {
+        leagueIds: [s.coed, s.sunday, s.leagueB],
+        programIds: [s.gulf, s.junior, s.tournamentB, s.coedProgram],
+      }),
+    );
+    expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
+      leagueIds: [s.coed],
+    });
+  });
+
+  test('a league deleted since, in both fromAssignments and the chosen ids, refuses assignmentGone', async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch('memberships', s.organizerA.membershipId, {
+        leagueIds: [s.coed, s.sunday],
+      });
+      await ctx.db.delete('leagues', s.sunday);
+    });
+    const before = await stored(s);
+    await expect(
+      s.asAdminA.mutation(
+        api.memberships.setRole,
+        change(s.organizerA.membershipId, [s.coed, s.sunday], [], {
+          leagueIds: [s.coed, s.sunday],
+          programIds: [],
+        }),
+      ),
+    ).rejects.toMatchObject({ data: { code: 'assignmentGone' } });
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('refuses an empty choice with leaguesEmpty once fromAssignments matches', async () => {
+    const s = await setup();
+    await expect(
+      s.asAdminA.mutation(
+        api.memberships.setRole,
+        change(s.organizerA.membershipId, [], [], { leagueIds: [s.coed], programIds: [] }),
+      ),
+    ).rejects.toMatchObject({ data: { code: 'leaguesEmpty' } });
+  });
+
+  test('the league organizer then runs the new league and tournament only', async () => {
+    const s = await organizerOfCoedAndGulf();
+    await s.asAdminA.mutation(
+      api.memberships.setRole,
+      change(s.organizerA.membershipId, [s.sunday], [s.junior], {
+        leagueIds: [s.coed],
+        programIds: [s.gulf],
+      }),
+    );
+    await s.asOrganizerA.run(async (ctx) => {
+      await expect(requireLeagueOrganizer(ctx, s.coed)).rejects.toThrow(/Not allowed/);
+      await expect(requireLeagueOrganizer(ctx, s.sunday)).resolves.toBeDefined();
+      await expect(requireProgramOrganizer(ctx, s.gulf)).rejects.toThrow(/Not allowed/);
+      await expect(requireProgramOrganizer(ctx, s.junior)).resolves.toBeDefined();
+    });
+  });
+
+  test('refuses the signed-out, and a league organizer on their own or another league organizer’s membership, and writes nothing', async () => {
+    const s = await setup();
+    const other = await s.t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', {
+        authUserId: 'organizer-a2',
+        name: 'organizer-a2',
+        adultConfirmedAt: 1,
+      });
+      return insertMembership(ctx, userId, s.organizationA, 'leagueOrganizer', [s.sunday]);
+    });
+    const before = await stored(s);
+    const own = change(s.organizerA.membershipId, [s.coed, s.sunday], [s.gulf], {
+      leagueIds: [s.coed],
+      programIds: [],
+    });
+    await expect(s.t.mutation(api.memberships.setRole, own)).rejects.toThrow(/Sign in required/);
+    await expect(s.asOrganizerA.mutation(api.memberships.setRole, own)).rejects.toThrow(
+      /Not allowed/,
+    );
+    await expect(
+      s.asOrganizerA.mutation(
+        api.memberships.setRole,
+        change(other, [s.coed], [], { leagueIds: [s.sunday], programIds: [] }),
+      ),
+    ).rejects.toThrow(/Not allowed/);
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('an org admin of another organization cannot change a league organizer, even one who is also staff there', async () => {
+    const s = await setup();
+    const organizerB = await s.t.run((ctx) =>
+      insertMembership(ctx, s.organizerA.userId, s.organizationB, 'leagueOrganizer', [s.leagueB]),
+    );
+    const before = await stored(s);
+    await expect(
+      s.asAdminB.mutation(
+        api.memberships.setRole,
+        change(s.organizerA.membershipId, [s.sunday], [], { leagueIds: [s.coed], programIds: [] }),
+      ),
+    ).rejects.toThrow(/Not allowed/);
+    await expect(
+      s.asAdminA.mutation(
+        api.memberships.setRole,
+        change(organizerB, [s.leagueB], [], { leagueIds: [s.leagueB], programIds: [] }),
+      ),
+    ).rejects.toThrow(/Not allowed/);
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('refuses another organization’s league or tournament in the chosen ids with assignmentGone', async () => {
+    const s = await setup();
+    const before = await stored(s);
+    for (const [leagueIds, programIds] of [
+      [[s.coed, s.leagueB], []],
+      [[s.coed], [s.tournamentB]],
+    ] as [Id<'leagues'>[], Id<'programs'>[]][]) {
+      await expect(
+        s.asAdminA.mutation(
+          api.memberships.setRole,
+          change(s.organizerA.membershipId, leagueIds, programIds, {
+            leagueIds: [s.coed],
+            programIds: [],
+          }),
+        ),
+      ).rejects.toMatchObject({ data: { code: 'assignmentGone' } });
+    }
+    expect(await stored(s)).toEqual(before);
+  });
+});

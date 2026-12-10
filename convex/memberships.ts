@@ -1,6 +1,6 @@
 import { ConvexError, v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
-import { mutation, query } from './_generated/server';
+import { mutation, query, type QueryCtx } from './_generated/server';
 import { requireOrgAdmin, requireUser } from './lib/access';
 import { assignablePrograms, programsOfType, programsOffered } from './lib/assignedPrograms';
 import { authEmailsOf } from './lib/authUsers';
@@ -20,6 +20,37 @@ export const staffCount = query({
     return organization?.staffCount ?? 0;
   },
 });
+
+/** A foreign id is dropped like a deleted one, so neither its name nor its existence leaks. */
+async function liveLeagues(
+  ctx: Pick<QueryCtx, 'db'>,
+  organizationId: Id<'organizations'>,
+  leagueIds: readonly Id<'leagues'>[],
+): Promise<{ leagueId: Id<'leagues'>; name: string }[]> {
+  const leagues = [];
+  for (const leagueId of new Set(leagueIds)) {
+    const league = await ctx.db.get('leagues', leagueId);
+    if (league?.organizationId === organizationId) leagues.push({ leagueId, name: league.name });
+  }
+  return leagues;
+}
+
+async function liveAssignmentIds(
+  ctx: Pick<QueryCtx, 'db'>,
+  organizationId: Id<'organizations'>,
+  assignments: { leagueIds: readonly Id<'leagues'>[]; programIds?: readonly Id<'programs'>[] },
+): Promise<Set<string>> {
+  const leagues = await liveLeagues(ctx, organizationId, assignments.leagueIds);
+  const programs = await assignablePrograms(ctx, organizationId, assignments.programIds);
+  return new Set<string>([
+    ...leagues.map(({ leagueId }) => leagueId),
+    ...programs.map(({ _id }) => _id),
+  ]);
+}
+
+function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((id) => b.has(id));
+}
 
 export const listForOrganization = query({
   args: { organizationId: v.id('organizations') },
@@ -44,14 +75,6 @@ export const listForOrganization = query({
       .query('memberships')
       .withIndex('by_organizationId', (q) => q.eq('organizationId', organizationId))
       .take(MEMBERS_LIMIT);
-    const names = new Map<Id<'leagues'>, string | null>();
-    const nameOf = async (id: Id<'leagues'>): Promise<string | null> => {
-      if (!names.has(id)) {
-        const league = await ctx.db.get('leagues', id);
-        names.set(id, league?.organizationId === organizationId ? league.name : null);
-      }
-      return names.get(id) ?? null;
-    };
     const users = await Promise.all(
       memberships.map((membership) => ctx.db.get('users', membership.userId)),
     );
@@ -63,14 +86,9 @@ export const listForOrganization = query({
     for (const [index, membership] of memberships.entries()) {
       const user = users[index];
       if (!user) continue;
-      const leagueNames: string[] = [];
-      const leagueIds: Id<'leagues'>[] = [];
-      for (const id of membership.leagueIds) {
-        const name = await nameOf(id);
-        if (name === null) continue;
-        leagueNames.push(name);
-        leagueIds.push(id);
-      }
+      const leagues = await liveLeagues(ctx, organizationId, membership.leagueIds);
+      const leagueNames = leagues.map(({ name }) => name);
+      const leagueIds = leagues.map(({ leagueId }) => leagueId);
       const programs = await assignablePrograms(ctx, organizationId, membership.programIds);
       const programIds = programs.map(({ _id }) => _id);
       const tournamentNames = programsOfType(programs, 'tournament').map(({ name }) => name);
@@ -105,6 +123,12 @@ export const setRole = mutation({
     role: roleValidator,
     leagueIds: v.array(v.id('leagues')),
     programIds: v.array(v.id('programs')),
+    fromAssignments: v.optional(
+      v.object({
+        leagueIds: v.array(v.id('leagues')),
+        programIds: v.array(v.id('programs')),
+      }),
+    ),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -117,6 +141,12 @@ export const setRole = mutation({
     // The caller stays an org admin, so no role change leaves an organization without one.
     if (membership._id === callerMembership._id) refuseRoleChange('ownRole');
     if (membership.role !== args.fromRole) refuseRoleChange('roleChanged');
+    // With the role unchanged, only the assignments show that another admin saved since the page read them.
+    if (args.fromAssignments) {
+      const stored = await liveAssignmentIds(ctx, organizationId, membership);
+      const read = await liveAssignmentIds(ctx, organizationId, args.fromAssignments);
+      if (!sameIds(stored, read)) refuseRoleChange('assignmentsChanged');
+    }
 
     const leagueIds = [...new Set(args.leagueIds)];
     const programIds = [...new Set(args.programIds)];
