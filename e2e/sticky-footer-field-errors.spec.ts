@@ -968,6 +968,12 @@ async function topAndTopBarClearance(face: Locator) {
 
 async function expectAnswersAboveFooter(page: Page, face: Locator, where: string, shows: string) {
   const overlaps = await overlapsOfAnswersBelow(page, face);
+  console.log('DIAG', where, JSON.stringify(overlaps), JSON.stringify(await face.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const f = el.closest('form')!.querySelector('[data-slot="form-footer"]')!.getBoundingClientRect();
+    const vv = window.visualViewport!;
+    return { top: r.top, bottom: r.bottom, footerTop: f.top, footerH: f.height, scrollY, innerHeight, vvH: vv.height, vvTop: vv.offsetTop, vvScale: vv.scale, dpr: devicePixelRatio, pad: getComputedStyle(document.documentElement).scrollPaddingTop };
+  })));
   expect.soft(Object.keys(overlaps), `${where}: answers under it`).toContain(shows);
   for (const [id, overlap] of Object.entries(overlaps)) {
     expect.soft(overlap, `#${id} below the footer's top, ${where}`).toBeLessThanOrEqual(0);

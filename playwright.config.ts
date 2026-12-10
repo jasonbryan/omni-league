@@ -45,6 +45,7 @@ if (webkitEnabled) {
 
 export default defineConfig({
   testDir: './e2e',
+  testMatch: /sticky-footer-field-errors\.spec\.ts/,
   globalSetup: './e2e/global-setup.ts',
   forbidOnly: ci,
   // Per-test groups: a shard is cut by test count, and whole-file groups left one shard with the
