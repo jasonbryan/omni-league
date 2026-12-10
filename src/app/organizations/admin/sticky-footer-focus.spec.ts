@@ -49,6 +49,40 @@ class FakeResizeObserver {
         <div data-slot="field">
           <input id="plain" />
         </div>
+        <fieldset id="format" aria-describedby="format-description format-note format-error">
+          <label><input id="format-league" type="radio" name="format" /></label>
+          <label><input id="format-ladder" type="radio" name="format" /></label>
+          <p id="format-description">Pick how the season is played.</p>
+          @if (formatNote()) {
+            <div id="format-note">Someone else changed this.</div>
+          }
+          @if (formatInvalid()) {
+            <div id="format-error">Choose a format.</div>
+          }
+        </fieldset>
+        <fieldset id="locations" aria-describedby="locations-description locations-error">
+          <p id="locations-description">Choose one or more.</p>
+          <div data-slot="field"><input id="location-1" type="checkbox" /></div>
+          <div data-slot="field"><input id="location-2" type="checkbox" /></div>
+          @if (locationsInvalid()) {
+            <div id="locations-error" data-slot="field-error">Choose a location.</div>
+          }
+        </fieldset>
+        <fieldset id="limits" aria-describedby="limits-description">
+          <p id="limits-description" data-slot="field-description">Leave a limit blank for none.</p>
+          <div data-slot="field">
+            <input id="maximum-teams" />
+            <p id="maximum-teams-description" data-slot="field-description">Whole teams.</p>
+          </div>
+          <div data-slot="field">
+            <input id="maximum-roster-size" />
+            <p id="maximum-roster-size-description" data-slot="field-description">Whole players.</p>
+          </div>
+        </fieldset>
+        <fieldset id="participant">
+          <label><input id="participant-self" type="radio" name="participant" /></label>
+          <p id="participant-help">Who is attending.</p>
+        </fieldset>
         <div data-slot="form-footer" [style.position]="position()">
           <button id="submit" type="submit">Save</button>
         </div>
@@ -61,6 +95,9 @@ class Host {
   readonly position = signal('sticky');
   readonly addressTaken = signal(false);
   readonly ageInvalid = signal(false);
+  readonly formatNote = signal(false);
+  readonly formatInvalid = signal(false);
+  readonly locationsInvalid = signal(false);
 }
 
 describe('StickyFooterFocus', () => {
@@ -106,6 +143,20 @@ describe('StickyFooterFocus', () => {
   const note = () => element.querySelector<HTMLInputElement>('#note')!;
   const noteDescription = () => element.querySelector<HTMLElement>('#note-description')!;
   const plain = () => element.querySelector<HTMLInputElement>('#plain')!;
+  const formatChip = () => element.querySelector<HTMLInputElement>('#format-league')!;
+  const lastFormatChip = () => element.querySelector<HTMLInputElement>('#format-ladder')!;
+  const formatDescription = () => element.querySelector<HTMLElement>('#format-description')!;
+  const formatNote = () => element.querySelector<HTMLElement>('#format-note')!;
+  const formatError = () => element.querySelector<HTMLElement>('#format-error')!;
+  const locationBox = () => element.querySelector<HTMLInputElement>('#location-1')!;
+  const locationsDescription = () => element.querySelector<HTMLElement>('#locations-description')!;
+  const locationsError = () => element.querySelector<HTMLElement>('#locations-error')!;
+  const maximumTeams = () => element.querySelector<HTMLInputElement>('#maximum-teams')!;
+  const limitsDescription = () => element.querySelector<HTMLElement>('#limits-description')!;
+  const rosterDescription = () =>
+    element.querySelector<HTMLElement>('#maximum-roster-size-description')!;
+  const participant = () => element.querySelector<HTMLInputElement>('#participant-self')!;
+  const participantHelp = () => element.querySelector<HTMLElement>('#participant-help')!;
   const footer = () => element.querySelector<HTMLElement>('[data-slot="form-footer"]')!;
   const footerTop = () => footer().getBoundingClientRect().top;
 
@@ -409,6 +460,138 @@ describe('StickyFooterFocus', () => {
     expect(scrolled).not.toHaveBeenCalled();
   });
 
+  describe("a group's answers, which its fieldset names in aria-describedby", () => {
+    it("lifts the lowest of a chip group's description, note, and error to 16px above the footer", async () => {
+      const fixture = await render();
+      host.formatNote.set(true);
+      host.formatInvalid.set(true);
+      await fixture.whenStable();
+      const label = formatChip().closest('label')!;
+      placeOnPage(label, 400, 444);
+      placeOnPage(formatDescription(), 452, 492);
+      placeOnPage(formatNote(), 500, 540);
+      placeOnPage(formatError(), 548, 600);
+      formatChip().focus();
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(formatError().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+    });
+
+    it("lifts the description of a chip group's last chip, which keeps the same answers", async () => {
+      await render();
+      placeOnPage(lastFormatChip().closest('label')!, 480, 524);
+      placeOnPage(formatDescription(), 532, 600);
+      lastFormatChip().focus();
+      FakeResizeObserver.last!.callback();
+      expect(formatDescription().getBoundingClientRect().bottom).toBe(
+        footerTop() - GAP_ABOVE_FOOTER_PX,
+      );
+    });
+
+    it("lifts again when the chip group's error renders after a chip took focus", async () => {
+      const fixture = await render();
+      placeOnPage(formatChip().closest('label')!, 480, 524);
+      placeOnPage(formatDescription(), 532, 552);
+      formatChip().focus();
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).not.toHaveBeenCalled();
+      host.formatInvalid.set(true);
+      await fixture.whenStable();
+      placeOnPage(formatError(), 560, 600);
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(formatError().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+    });
+
+    it("lifts the group's error under a check box, which sits after the rows and outside any field", async () => {
+      const fixture = await render();
+      host.locationsInvalid.set(true);
+      await fixture.whenStable();
+      placeOnPage(locationBox(), 480, 504);
+      placeOnPage(locationsDescription(), 440, 470);
+      placeOnPage(locationsError(), 540, 590);
+      locationBox().focus();
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(locationsError().getBoundingClientRect().bottom).toBe(
+        footerTop() - GAP_ABOVE_FOOTER_PX,
+      );
+    });
+
+    it('ignores a named answer that sits outside the form', async () => {
+      await render();
+      const elsewhere = document.createElement('div');
+      elsewhere.id = 'format-error';
+      document.body.append(elsewhere);
+      placeOnPage(formatChip().closest('label')!, 480, 524);
+      placeOnPage(formatDescription(), 532, 552);
+      placeOnPage(elsewhere, 560, 900);
+      formatChip().focus();
+      FakeResizeObserver.last!.callback();
+      elsewhere.remove();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    for (const [padding, shown] of [
+      ['72px', 'under the top bar'],
+      ['108px', 'under the top bar and the offline note'],
+    ] as const) {
+      it(`never lifts a chip ${shown}, which html's scroll-padding-top of ${padding} keeps clear, for an answer too tall to fit`, async () => {
+        const fixture = await render();
+        setScrollPaddingTop(padding);
+        host.formatInvalid.set(true);
+        await fixture.whenStable();
+        const label = formatChip().closest('label')!;
+        placeOnPage(label, 300, 344);
+        placeOnPage(formatDescription(), 352, 372);
+        placeOnPage(formatError(), 372, 900);
+        formatChip().focus();
+        FakeResizeObserver.last!.callback();
+        expect(scrolled).toHaveBeenCalledOnce();
+        expect(label.getBoundingClientRect().top).toBe(parseFloat(padding));
+      });
+    }
+
+    it('does not scroll up for a tall answer when the chip already sits above the line scroll-padding-top keeps clear', async () => {
+      await render();
+      setScrollPaddingTop('72px');
+      placeOnPage(formatChip().closest('label')!, 40, 84);
+      placeOnPage(formatDescription(), 92, 900);
+      formatChip().focus();
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('lifts a control in a fieldset that names only a description above it no more than its own field', async () => {
+      await render();
+      placeOnPage(limitsDescription(), 420, 450);
+      placeOnPage(maximumTeams(), 480, 524);
+      placeOnPage(rosterDescription(), 560, 700);
+      maximumTeams().focus();
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it("lifts the own field's description of a control in a fieldset that names only a description above it", async () => {
+      await render();
+      placeOnPage(limitsDescription(), 420, 450);
+      placeOnPage(maximumTeams(), 480, 524);
+      placeOnPage(element.querySelector('#maximum-teams-description')!, 532, 600);
+      maximumTeams().focus();
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).toHaveBeenCalledOnce();
+    });
+
+    it('leaves the page alone for a radio in a fieldset with no aria-describedby', async () => {
+      await render();
+      placeOnPage(participant().closest('label')!, 480, 524);
+      placeOnPage(participantHelp(), 532, 700);
+      participant().focus();
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+  });
+
   it('leaves the page alone for a control clear of the footer when what is under it is not named by it', async () => {
     await render();
     field().focus();
@@ -458,6 +641,74 @@ describe('StickyFooterFocus', () => {
     frames.forEach((callback) => callback(0));
     expect(scrolled).toHaveBeenCalledOnce();
     expect(field().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+  });
+
+  describe('a control the browser left above the viewport', () => {
+    let frames: FrameRequestCallback[];
+
+    async function focusAbove(top: number, bottom: number) {
+      const fixture = await render();
+      setScrollPaddingTop('72px');
+      frames = [];
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+      placeOnPage(field(), top, bottom);
+      field().focus();
+      return fixture;
+    }
+
+    const runFrames = () => frames.forEach((callback) => callback(0));
+
+    it("scrolls up to html's scroll-padding-top, a frame after it took focus", async () => {
+      await focusAbove(-243, -199);
+      expect(scrolled).not.toHaveBeenCalled();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(field().getBoundingClientRect().top).toBe(72);
+    });
+
+    it('lands at or below scroll-padding-top when the distance is fractional', async () => {
+      await focusAbove(-243.5, -199.5);
+      runFrames();
+      const { top } = field().getBoundingClientRect();
+      expect(top).toBeGreaterThanOrEqual(72);
+      expect(top).toBeLessThan(73);
+    });
+
+    it('leaves a control that only reaches under the top bar to the browser', async () => {
+      await focusAbove(40, 84);
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('does not pull the page back when the form resizes while the user has scrolled past it', async () => {
+      await focusAbove(-243, -199);
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('does not pull the page back to a control the user scrolled past when the window regains focus', async () => {
+      await focusAbove(-243, -199);
+      runFrames();
+      scrolled.mockClear();
+      frames = [];
+      placeOnPage(field(), -900, -856);
+      window.dispatchEvent(new FocusEvent('blur'));
+      window.dispatchEvent(new FocusEvent('focus'));
+      field().dispatchEvent(new FocusEvent('focus'));
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('leaves the page alone when the footer is not sticky', async () => {
+      const fixture = await focusAbove(-243, -199);
+      host.position.set('static');
+      await fixture.whenStable();
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
   });
 
   it('checks a control that takes focus without a focusin event, as a date input does in WebKit', async () => {

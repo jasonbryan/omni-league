@@ -5,8 +5,19 @@ import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { signUp } from './support/session';
-import { expectOnScreen, PHONE, settleAfterFocusScroll } from './support/sticky-footer';
-import { dateFromToday, seedSeasons, seedTenant, type Tenant } from './support/tenant';
+import {
+  expectOnScreen,
+  expectWhollyAboveFooter,
+  PHONE,
+  settleAfterFocusScroll,
+} from './support/sticky-footer';
+import {
+  dateFromToday,
+  numberedLocations,
+  seedSeasons,
+  seedTenant,
+  type Tenant,
+} from './support/tenant';
 import { seedTournament } from './support/tournament';
 import { seedPublishedTraining, seedTraining } from './support/training';
 import { newUser } from './support/users';
@@ -21,17 +32,22 @@ const SMALL_PHONE = { width: 320, height: 568 } as const;
 const PEEK = 20;
 const GAP_TO_FOOTER = 4;
 
-async function adminOfTenant(page: Page): Promise<{ tenant: Tenant; base: string }> {
+const REDFISH_FLATS = { name: PLACE, address: '880 Redfish Flats Ln, Rockport, TX 78382' };
+
+async function adminOfTenant(
+  page: Page,
+  locations = [REDFISH_FLATS],
+): Promise<{ tenant: Tenant; base: string }> {
   const user = newUser('Admin');
   await signUp(page, user);
   const tenant = await seedTenant({
     name: 'E2E Field Errors',
-    locations: [{ name: PLACE, address: '880 Redfish Flats Ln, Rockport, TX 78382' }],
+    locations,
     leagues: [
       {
         name: 'Sand 4s',
         sport: 'beachVolleyball',
-        locations: [PLACE],
+        locations: [locations[0].name],
         division: { gender: 'coed', playersPerSide: 4, level: 'b', ageGroup: 'adult' },
       },
     ],
@@ -841,6 +857,437 @@ test('leaves the page where it is when a field with a description takes focus fr
   await expectOnScreen(page, control);
   const before = await page.evaluate(() => scrollY);
   await control.focus();
+  await waitForScrollToRest(page);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+});
+
+interface GroupRef {
+  id: string;
+  kind: 'chip' | 'box';
+}
+
+const chips = (...ids: string[]): GroupRef[] => ids.map((id) => ({ id, kind: 'chip' }));
+const LOCATIONS: GroupRef = { id: 'locations', kind: 'box' };
+
+interface GroupedFormRow {
+  form: string;
+  groups: GroupRef[];
+  described: string[];
+  reveal?: (scope: Locator) => Promise<void>;
+}
+
+async function chooseDoubleElimination(scope: Locator) {
+  await chooseChip(chipLabel(scope, 'Double elimination'));
+  await expect(scope.locator('#grand-final')).toBeVisible();
+}
+
+const GROUPED_FORMS: GroupedFormRow[] = [
+  {
+    form: 'league create',
+    groups: [...chips('sport', 'gender', 'format', 'level'), LOCATIONS],
+    described: ['sport', 'gender', 'format', 'level'],
+    reveal: (scope) => chooseBeachVolleyball(scope, 'age-group'),
+  },
+  {
+    form: 'tournament create',
+    groups: [...chips('sport', 'gender', 'format', 'level'), LOCATIONS],
+    described: ['sport', 'gender', 'format', 'level'],
+    reveal: (scope) => chooseBeachVolleyball(scope, 'age-group'),
+  },
+  { form: 'camp create', groups: [...chips('sport'), LOCATIONS], described: [] },
+  { form: 'training create', groups: [...chips('sport'), LOCATIONS], described: [] },
+  { form: 'training schedule', groups: chips('weekday'), described: [] },
+  {
+    form: 'tournament details',
+    groups: chips('structure', 'bracket-type', 'grand-final', 'sets-per-game'),
+    described: ['structure', 'bracket-type', 'grand-final', 'sets-per-game'],
+    reveal: chooseDoubleElimination,
+  },
+  {
+    form: 'league details',
+    groups: chips('details-gender', 'details-format', 'details-level'),
+    described: ['details-gender', 'details-format', 'details-level'],
+  },
+];
+
+function groupedForm(form: string): GroupedFormRow {
+  const row = GROUPED_FORMS.find((candidate) => candidate.form === form);
+  if (!row) throw new Error(`no grouped form named ${form}`);
+  return row;
+}
+
+const MOST_GROUPS_PER_TEST = 2;
+
+type End = 'first' | 'last';
+
+const GROUP_PLACES = [
+  ['from below', placeControlPeekingFromBelow],
+  ['in view', placeControlJustAboveStuckFooter],
+] as const;
+
+// A chip is placed and measured by its label, as its radio is visually hidden.
+function faceOf(scope: Locator, { id, kind }: GroupRef, end: End): Locator {
+  const faces = scope.locator(
+    kind === 'chip' ? `fieldset#${id} label` : `fieldset#${id} [role="checkbox"]`,
+  );
+  return end === 'first' ? faces.first() : faces.last();
+}
+
+function focusableOf(scope: Locator, { id, kind }: GroupRef, end: End): Locator {
+  const controls = scope.locator(
+    kind === 'chip' ? `fieldset#${id} input[type="radio"]` : `fieldset#${id} [role="checkbox"]`,
+  );
+  return end === 'first' ? controls.first() : controls.last();
+}
+
+// Reads the group's `aria-describedby`, as a screen reader does, so no answer is named by hand.
+async function overlapsOfAnswersBelow(page: Page, face: Locator): Promise<Record<string, number>> {
+  await waitForScrollToRest(page);
+  return face.evaluate((element) => {
+    const footer = element.closest('form')!.querySelector('[data-slot="form-footer"]')!;
+    const footerTop = footer.getBoundingClientRect().top;
+    const shownBottom = element.getBoundingClientRect().bottom;
+    const named = element.closest('fieldset')?.getAttribute('aria-describedby')?.split(' ') ?? [];
+    const overlaps: Record<string, number> = {};
+    for (const id of named) {
+      const answer = document.getElementById(id);
+      if (!answer) continue;
+      const bottom = answer.getBoundingClientRect().bottom;
+      if (bottom > shownBottom) overlaps[id] = bottom - footerTop;
+    }
+    return overlaps;
+  });
+}
+
+async function topAndTopBarClearance(face: Locator) {
+  return face.evaluate((element) => ({
+    top: element.getBoundingClientRect().top,
+    topBarClearance: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop),
+  }));
+}
+
+// The browser's own focus scroll, which acts alone when every answer is already above the footer,
+// lands a control up to 1.5px short of `scroll-padding-top`. The top bar is 56px against 72px of padding.
+const FOCUS_SCROLL_SHORTFALL_PX = 2;
+
+async function expectAnswersAboveFooter(
+  page: Page,
+  face: Locator,
+  where: string,
+  shows: string,
+  shortfall = 0,
+) {
+  const overlaps = await overlapsOfAnswersBelow(page, face);
+  expect.soft(Object.keys(overlaps), `${where}: answers under it`).toContain(shows);
+  for (const [id, overlap] of Object.entries(overlaps)) {
+    expect.soft(overlap, `#${id} below the footer's top, ${where}`).toBeLessThanOrEqual(0);
+  }
+  await expectOnScreen(page, face);
+  const { top, topBarClearance } = await topAndTopBarClearance(face);
+  expect
+    .soft(top, `${where}: top at or below html's scroll-padding-top`)
+    .toBeGreaterThanOrEqual(topBarClearance - shortfall);
+}
+
+async function focusAndExpectAnswersAboveFooter(
+  page: Page,
+  scope: Locator,
+  group: GroupRef,
+  end: End,
+  { from, shows }: { from: string; shows: string },
+) {
+  await focusableOf(scope, group, end).focus();
+  await expectAnswersAboveFooter(
+    page,
+    faceOf(scope, group, end),
+    `#${group.id} ${end}, focused ${from}`,
+    shows,
+  );
+}
+
+// Each placement starts from a reload, so no error shows in the group.
+async function expectGroupDescriptionAboveFooter(
+  page: Page,
+  scope: Locator,
+  group: GroupRef,
+  reveal?: GroupedFormRow['reveal'],
+) {
+  for (const end of ['first', 'last'] as const) {
+    for (const [from, place] of GROUP_PLACES) {
+      await page.reload();
+      await reveal?.(scope);
+      const face = faceOf(scope, group, end);
+      await expect(face).toBeVisible();
+      await waitForPageHeightToRest(page);
+      await face.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+      await place(page, face);
+      await expectPlaced(face, from);
+      await focusAndExpectAnswersAboveFooter(page, scope, group, end, {
+        from,
+        shows: `${group.id}-description`,
+      });
+    }
+  }
+}
+
+// A radio or check box in a group nobody listed is a group the rule was never tested on.
+async function groupIdsInForm(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root) => {
+    const ids = new Set<string>();
+    for (const control of root.querySelectorAll(
+      'input[type="radio"], [role="radio"], [role="checkbox"]',
+    )) {
+      const group = control.closest('fieldset');
+      if (group) ids.add(group.id);
+    }
+    return [...ids].sort();
+  });
+}
+
+async function expectEveryGroupListed(scope: Locator, row: GroupedFormRow) {
+  expect(await groupIdsInForm(scope)).toEqual(row.groups.map(({ id }) => id).sort());
+}
+
+type Step = (scope: Locator) => Promise<void>;
+
+const typeInto =
+  (id: string, value: string): Step =>
+  (scope) =>
+    scope.locator(`#${id}`).fill(value);
+const pickChip =
+  (label: string): Step =>
+  (scope) =>
+    chooseChip(chipLabel(scope, label));
+
+const tournamentDates: Step[] = [
+  typeInto('start-date', '2031-01-16'),
+  typeInto('end-date', '2031-01-17'),
+  typeInto('registration-deadline', '2031-01-09'),
+  typeInto('maximum-teams', '16'),
+];
+const campAges: Step[] = [typeInto('minimum-age', '9'), typeInto('maximum-age', '14')];
+const classPattern: Step[] = [
+  typeInto('start-time', '18:00'),
+  typeInto('end-time', '19:00'),
+  typeInto('first-date', dateFromToday(14)),
+  typeInto('weeks', '3'),
+  typeInto('places-per-class', '12'),
+  typeInto('registration-deadline', dateFromToday(12)),
+];
+
+function openThreeLocations(path: string): (page: Page) => Promise<void> {
+  return async (page) => {
+    const { base } = await adminOfTenant(page, numberedLocations(3));
+    await page.goto(`${base}/${path}`);
+  };
+}
+
+interface RefusedGroupRow {
+  form: string;
+  group: GroupRef;
+  steps: Step[];
+  open?: (page: Page) => Promise<void>;
+}
+
+const REFUSED_GROUPS: RefusedGroupRow[] = [
+  { form: 'league create', group: chips('sport')[0], steps: [typeInto('name', 'Dune Open')] },
+  {
+    form: 'league create',
+    group: chips('format')[0],
+    steps: [typeInto('name', 'Dune Open'), pickChip('Beach volleyball')],
+  },
+  {
+    form: 'league create',
+    group: LOCATIONS,
+    steps: [typeInto('name', 'Dune Open'), pickChip('Beach volleyball'), pickChip('4v4')],
+    open: openThreeLocations('leagues'),
+  },
+  {
+    form: 'tournament create',
+    group: chips('sport')[0],
+    steps: [typeInto('name', 'Dune Cup'), ...tournamentDates],
+  },
+  {
+    form: 'tournament create',
+    group: chips('format')[0],
+    steps: [typeInto('name', 'Dune Cup'), pickChip('Beach volleyball'), ...tournamentDates],
+  },
+  {
+    form: 'tournament create',
+    group: LOCATIONS,
+    steps: [
+      typeInto('name', 'Dune Cup'),
+      pickChip('Beach volleyball'),
+      pickChip('2v2'),
+      ...tournamentDates,
+    ],
+    open: openThreeLocations('tournaments'),
+  },
+  {
+    form: 'camp create',
+    group: chips('sport')[0],
+    steps: [typeInto('name', 'Dune Camp'), ...campAges],
+  },
+  {
+    form: 'camp create',
+    group: LOCATIONS,
+    steps: [typeInto('name', 'Dune Camp'), pickChip('Beach volleyball'), ...campAges],
+    open: openThreeLocations('camps'),
+  },
+  {
+    form: 'training create',
+    group: chips('sport')[0],
+    steps: [typeInto('name', 'Dune Clinic'), typeInto('coach-name', 'Dana Ruiz')],
+  },
+  {
+    form: 'training create',
+    group: LOCATIONS,
+    steps: [
+      typeInto('name', 'Dune Clinic'),
+      pickChip('Beach volleyball'),
+      typeInto('coach-name', 'Dana Ruiz'),
+    ],
+    open: openThreeLocations('training'),
+  },
+  { form: 'training schedule', group: chips('weekday')[0], steps: classPattern },
+];
+
+const submitOf = (scope: Locator) => scope.locator('form button[type="submit"]');
+
+async function refuseCreate(page: Page, scope: Locator, row: RefusedGroupRow) {
+  for (const step of row.steps) await step(scope);
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await submitOf(scope).click();
+  await expect(focusableOf(scope, row.group, 'first')).toBeFocused();
+  await expect(scope.locator(`#${row.group.id}-error`)).toBeVisible();
+}
+
+test.describe('the answers under a focused chip or check box on a phone, where the form footer sticks', () => {
+  test.skip(
+    ({ hasTouch }) => !hasTouch,
+    'the sticky footer and the focus scroll are phone behaviour',
+  );
+
+  for (const row of GROUPED_FORMS.filter(({ described }) => described.length > 0)) {
+    inGroupsOf(row.described, MOST_GROUPS_PER_TEST).forEach((ids, set) => {
+      const listed = ids.map((id) => `#${id}`).join(', ');
+      test(`shows the description of ${listed} above the footer on the ${row.form} form, focused from below or in view on its first and last chip`, async ({
+        page,
+      }) => {
+        const opener = openerOf(row.form);
+        await opener.open(page);
+        await page.setViewportSize(PHONE);
+        const scope = page.locator(opener.container);
+        await expect(scope.locator(`fieldset#${row.described[0]}`)).toBeVisible();
+        if (set === 0) {
+          await row.reveal?.(scope);
+          await expectEveryGroupListed(scope, row);
+        }
+        for (const id of ids) {
+          await test.step(`#${id}`, () =>
+            expectGroupDescriptionAboveFooter(page, scope, { id, kind: 'chip' }, row.reveal));
+        }
+      });
+    });
+  }
+
+  REFUSED_GROUPS.forEach((row, index) => {
+    const opener = openerOf(row.form);
+    const noun = row.group.kind === 'chip' ? 'chip' : 'check box';
+    const checksGroups =
+      groupedForm(row.form).described.length === 0 &&
+      REFUSED_GROUPS.findIndex((candidate) => candidate.form === row.form) === index;
+    test(`shows the error of #${row.group.id} above the footer on the ${row.form} form after a refused create, and when its first and last ${noun} get focus`, async ({
+      page,
+    }) => {
+      await (row.open ?? opener.open)(page);
+      await page.setViewportSize(PHONE);
+      const scope = page.locator(opener.container);
+      await expect(submitOf(scope)).toBeVisible();
+      if (checksGroups) await expectEveryGroupListed(scope, groupedForm(row.form));
+      await refuseCreate(page, scope, row);
+      const shows = `${row.group.id}-error`;
+      await test.step('the first control, focused by the refusal', () =>
+        expectAnswersAboveFooter(
+          page,
+          faceOf(scope, row.group, 'first'),
+          `#${row.group.id} first, after the refusal`,
+          shows,
+          FOCUS_SCROLL_SHORTFALL_PX,
+        ));
+      for (const end of ['first', 'last'] as const) {
+        for (const [from, place] of GROUP_PLACES) {
+          await test.step(`the ${end} ${noun}, focused ${from}`, async () => {
+            const face = faceOf(scope, row.group, end);
+            await place(page, face);
+            await expectPlaced(face, from);
+            await focusAndExpectAnswersAboveFooter(page, scope, row.group, end, { from, shows });
+          });
+        }
+      }
+    });
+  });
+
+  test('keeps the first chip of Format below the top bar when its error is taller than the landscape screen leaves', async ({
+    page,
+  }) => {
+    const row = REFUSED_GROUPS.find(
+      ({ form, group }) => form === 'league create' && group.id === 'format',
+    )!;
+    await adminForm(row.form).open(page);
+    await page.setViewportSize(LANDSCAPE_PHONE);
+    const scope = page.locator(adminForm(row.form).container);
+    await expect(scope.locator('#name')).toBeVisible();
+    await refuseCreate(page, scope, row);
+    const face = faceOf(scope, row.group, 'first');
+    await placeControlPeekingFromBelow(page, face);
+    await focusableOf(scope, row.group, 'first').focus();
+    const overlaps = await overlapsOfAnswersBelow(page, face);
+    const { top, topBarClearance } = await topAndTopBarClearance(face);
+    expect(top, "top at or below html's scroll-padding-top").toBeGreaterThanOrEqual(
+      topBarClearance,
+    );
+    const clear = Object.values(overlaps).every((overlap) => overlap <= 0);
+    expect(
+      clear || top - topBarClearance <= 1,
+      `every answer is above the footer, or the chip's top (${top}) is within 1px of ${topBarClearance}`,
+    ).toBe(true);
+  });
+
+  for (const row of REGISTRATION_FORMS) {
+    test(`keeps the Who's attending radio wholly above the footer on the ${row.form} page, focused from below`, async ({
+      page,
+    }) => {
+      await row.open(page);
+      await page.setViewportSize(PHONE);
+      const radio = page.locator('#participant input[type="radio"]').first();
+      await expect(radio).toBeVisible();
+      await placeControlPeekingFromBelow(page, radio);
+      await radio.focus();
+      await expectWhollyAboveFooter(page, radio);
+    });
+  }
+});
+
+test('leaves the page where it is when a chip takes focus from 768px, where the footer is static', async ({
+  page,
+  hasTouch,
+}) => {
+  test.skip(hasTouch, 'the phone projects are below 768px, where the footer sticks');
+  const league = adminForm('league create');
+  await league.open(page);
+  const scope = page.locator(league.container);
+  await groupedForm('league create').reveal!(scope);
+  const group = { id: 'format', kind: 'chip' } as const;
+  const chip = faceOf(scope, group, 'first');
+  await expect(footerOf(chip)).toHaveCSS('position', 'static');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await scope.locator('fieldset#format').evaluate((element) => {
+    element.scrollIntoView({ block: 'center' });
+  });
+  await expectOnScreen(page, chip);
+  const before = await page.evaluate(() => scrollY);
+  await focusableOf(scope, group, 'first').focus();
   await waitForScrollToRest(page);
   expect(await page.evaluate(() => scrollY)).toBe(before);
 });
