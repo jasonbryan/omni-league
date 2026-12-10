@@ -398,3 +398,66 @@ describe('memberships.listForOrganization ids', () => {
     expect(admin).not.toHaveProperty('programIds');
   });
 });
+
+describe('memberships.setRole: tenancy and stale pages', () => {
+  test('an org admin of one organization who is a league organizer of another cannot change a role there', async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      await insertMembership(ctx, s.adminA.userId, s.organizationB, 'leagueOrganizer', [s.leagueB]);
+    });
+    const before = await stored(s);
+    await expect(
+      s.asAdminA.mutation(api.memberships.setRole, demote(s.adminB.membershipId, [s.leagueB])),
+    ).rejects.toThrow(/Not allowed/);
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('an Undo with the listed ids puts back the league organizer’s leagues and programs exactly', async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch('memberships', s.organizerA.membershipId, {
+        programIds: [s.gulf, s.junior],
+      });
+    });
+    const original = await membership(s, s.organizerA.membershipId);
+    const rows = await s.asAdminA.query(api.memberships.listForOrganization, {
+      organizationId: s.organizationA,
+    });
+    const row = rows.find((r) => r.membershipId === s.organizerA.membershipId)!;
+    await s.asAdminA.mutation(api.memberships.setRole, promote(s.organizerA.membershipId));
+    await s.asAdminA.mutation(
+      api.memberships.setRole,
+      demote(s.organizerA.membershipId, row.leagueIds ?? [], row.programIds ?? []),
+    );
+    expect(await membership(s, s.organizerA.membershipId)).toEqual(original);
+  });
+
+  test('a late Undo after another admin changed the role again refuses roleChanged and keeps that change', async () => {
+    const s = await setup();
+    await s.asAdminA.mutation(api.memberships.setRole, promote(s.organizerA.membershipId));
+    await s.asAdminA2.mutation(
+      api.memberships.setRole,
+      demote(s.organizerA.membershipId, [s.sunday]),
+    );
+    await expect(
+      s.asAdminA.mutation(api.memberships.setRole, demote(s.organizerA.membershipId, [s.coed])),
+    ).rejects.toMatchObject({ data: { code: 'roleChanged' } });
+    expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
+      role: 'leagueOrganizer',
+      leagueIds: [s.sunday],
+    });
+  });
+
+  test('stores a program given twice once', async () => {
+    const s = await setup();
+    await s.asAdminA.mutation(
+      api.memberships.setRole,
+      demote(s.adminA2.membershipId, [], [s.gulf, s.gulf]),
+    );
+    expect(await membership(s, s.adminA2.membershipId)).toMatchObject({
+      role: 'leagueOrganizer',
+      leagueIds: [],
+      programIds: [s.gulf],
+    });
+  });
+});

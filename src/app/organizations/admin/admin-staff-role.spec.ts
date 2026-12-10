@@ -380,6 +380,34 @@ describe('AdminStaff: Make org admin', () => {
         programIds: [],
       });
     });
+
+    it('an Undo reply after the user focused another control leaves focus there', async () => {
+      await promotePriya();
+      await pressUndo();
+      const dana = makeButton('Dana')!;
+      dana.focus();
+      o.subscription(LIST_MEMBERS)!.emit(MEMBERS);
+      o.convex.calls[1].resolve(null);
+      await o.flush();
+      expect(text(statusBox())).toContain('Priya Natarajan is a league organizer again.');
+      expect(document.activeElement).toBe(dana);
+    });
+
+    it('an Undo pressed offline works once the connection is back', async () => {
+      await promotePriya();
+      const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+      window.dispatchEvent(new Event('offline'));
+      TestBed.tick();
+      await o.harness.fixture.whenStable();
+      await pressUndo();
+      onLine.mockReturnValue(true);
+      window.dispatchEvent(new Event('online'));
+      TestBed.tick();
+      await o.harness.fixture.whenStable();
+      expectActive(undoButton());
+      await pressUndo();
+      expect(calls()[1]).toEqual([SET_ROLE, UNDO_ARGS]);
+    });
   });
 
   describe('refusals', () => {
