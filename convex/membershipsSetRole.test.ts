@@ -1,0 +1,400 @@
+/// <reference types="vite/client" />
+import betterAuthTest from '@convex-dev/better-auth/test';
+import { convexTest } from 'convex-test';
+import { describe, expect, test } from 'vitest';
+import { api } from './_generated/api';
+import type { Id } from './_generated/dataModel';
+import { requireLeagueOrganizer, requireProgramOrganizer } from './lib/access';
+import { insertMembership } from './lib/memberships';
+import type { Role } from './lib/roles';
+import { defaultDivision, insertTenant } from './lib/tenantWrites';
+import schema from './schema';
+import { insertCampProgram, insertTournamentProgram, modules } from './test.setup';
+
+const identity = (authUserId: string) => ({
+  subject: authUserId,
+  issuer: 'http://127.0.0.1:3211',
+  email: `${authUserId}@example.test`,
+  emailVerified: false,
+  name: authUserId,
+  sessionId: 's1',
+});
+
+const league = (name: string, location: string) => ({
+  name,
+  sport: 'soccer' as const,
+  locations: [location],
+  division: defaultDivision('soccer'),
+});
+
+async function setup() {
+  const t = convexTest(schema, modules);
+  betterAuthTest.register(t, 'betterAuth');
+  const ids = await t.run(async (ctx) => {
+    const organizationA = await insertTenant(ctx, {
+      organization: { name: 'Org A', slug: 'org-a' },
+      locations: [{ name: 'Alpha Field', address: '1 Alpha St' }],
+      leagues: [league('Coed 7v7', 'Alpha Field'), league('Sunday 4s', 'Alpha Field')],
+    });
+    const organizationB = await insertTenant(ctx, {
+      organization: { name: 'Org B', slug: 'org-b' },
+      locations: [{ name: 'B Field', address: '9 B St' }],
+      leagues: [league('B League', 'B Field')],
+    });
+    const leagueNamed = async (name: string) => {
+      const row = (await ctx.db.query('leagues').collect()).find((l) => l.name === name)!;
+      return { leagueId: row._id, programId: row.programId };
+    };
+    // No Better Auth user stands behind these rows; the list then shows an empty email.
+    const person = async (
+      authUserId: string,
+      organizationId: Id<'organizations'>,
+      role: Role,
+      leagueIds: Id<'leagues'>[] = [],
+      programIds: Id<'programs'>[] = [],
+    ) => {
+      const userId = await ctx.db.insert('users', {
+        authUserId,
+        name: authUserId,
+        adultConfirmedAt: 1,
+      });
+      const membershipId = await insertMembership(
+        ctx,
+        userId,
+        organizationId,
+        role,
+        leagueIds,
+        programIds,
+      );
+      return { authUserId, userId, membershipId };
+    };
+    const coed = await leagueNamed('Coed 7v7');
+    const sunday = await leagueNamed('Sunday 4s');
+    const leagueB = await leagueNamed('B League');
+    return {
+      organizationA,
+      organizationB,
+      coed: coed.leagueId,
+      coedProgram: coed.programId,
+      sunday: sunday.leagueId,
+      leagueB: leagueB.leagueId,
+      gulf: await insertTournamentProgram(ctx, organizationA, 'Gulf Coast Beach Open', 'gulf'),
+      junior: await insertCampProgram(ctx, organizationA, 'Junior Camp', 'junior'),
+      tournamentB: await insertTournamentProgram(ctx, organizationB, 'B Open', 'b-open'),
+      adminA: await person('admin-a', organizationA, 'orgAdmin'),
+      adminA2: await person('admin-a2', organizationA, 'orgAdmin'),
+      organizerA: await person('organizer-a', organizationA, 'leagueOrganizer', [coed.leagueId]),
+      adminB: await person('admin-b', organizationB, 'orgAdmin'),
+    };
+  });
+  const as = (who: { authUserId: string }) => t.withIdentity(identity(who.authUserId));
+  return {
+    t,
+    ...ids,
+    asAdminA: as(ids.adminA),
+    asAdminA2: as(ids.adminA2),
+    asOrganizerA: as(ids.organizerA),
+    asAdminB: as(ids.adminB),
+  };
+}
+
+type Setup = Awaited<ReturnType<typeof setup>>;
+
+const membership = (s: Setup, id: Id<'memberships'>) =>
+  s.t.run((ctx) => ctx.db.get('memberships', id));
+
+const stored = (s: Setup) =>
+  s.t.run(async (ctx) => ({
+    memberships: await ctx.db.query('memberships').collect(),
+    organizations: await ctx.db.query('organizations').collect(),
+  }));
+
+const staffCountOf = (s: Setup, organizationId: Id<'organizations'>) =>
+  s.t.run(async (ctx) => (await ctx.db.get('organizations', organizationId))!.staffCount);
+
+const promote = (membershipId: Id<'memberships'>) => ({
+  membershipId,
+  fromRole: 'leagueOrganizer' as const,
+  role: 'orgAdmin' as const,
+  leagueIds: [],
+  programIds: [],
+});
+
+const demote = (
+  membershipId: Id<'memberships'>,
+  leagueIds: Id<'leagues'>[],
+  programIds: Id<'programs'>[] = [],
+) => ({
+  membershipId,
+  fromRole: 'orgAdmin' as const,
+  role: 'leagueOrganizer' as const,
+  leagueIds,
+  programIds,
+});
+
+describe('memberships.setRole', () => {
+  test('makes a league organizer an org admin with no leagues or programs, and keeps the staff count', async () => {
+    const s = await setup();
+    const before = await staffCountOf(s, s.organizationA);
+    expect(
+      await s.asAdminA.mutation(api.memberships.setRole, promote(s.organizerA.membershipId)),
+    ).toBeNull();
+    const row = await membership(s, s.organizerA.membershipId);
+    expect(row).toMatchObject({ role: 'orgAdmin', leagueIds: [] });
+    expect(row).not.toHaveProperty('programIds');
+    expect(await staffCountOf(s, s.organizationA)).toBe(before);
+    await expect(
+      s.asOrganizerA.query(api.memberships.listForOrganization, {
+        organizationId: s.organizationA,
+      }),
+    ).resolves.toHaveLength(3);
+  });
+
+  test('makes an org admin a league organizer of exactly the league and tournament given', async () => {
+    const s = await setup();
+    const before = await staffCountOf(s, s.organizationA);
+    await s.asAdminA.mutation(
+      api.memberships.setRole,
+      demote(s.adminA2.membershipId, [s.coed, s.coed], [s.gulf]),
+    );
+    expect(await membership(s, s.adminA2.membershipId)).toMatchObject({
+      role: 'leagueOrganizer',
+      leagueIds: [s.coed],
+      programIds: [s.gulf],
+    });
+    expect(await staffCountOf(s, s.organizationA)).toBe(before);
+    await s.asAdminA2.run(async (ctx) => {
+      await expect(requireLeagueOrganizer(ctx, s.coed)).resolves.toBeDefined();
+      await expect(requireLeagueOrganizer(ctx, s.sunday)).rejects.toThrow(/Not allowed/);
+      await expect(requireProgramOrganizer(ctx, s.gulf)).resolves.toBeDefined();
+      await expect(requireProgramOrganizer(ctx, s.junior)).rejects.toThrow(/Not allowed/);
+    });
+    await expect(
+      s.asAdminA2.query(api.memberships.listForOrganization, { organizationId: s.organizationA }),
+    ).rejects.toThrow(/Not allowed/);
+  });
+
+  test('a league organizer made one of leagues only stores no programIds', async () => {
+    const s = await setup();
+    await s.asAdminA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [s.coed]));
+    expect(await membership(s, s.adminA2.membershipId)).not.toHaveProperty('programIds');
+  });
+
+  test('refuses the signed-out, a league organizer, another organization’s admin, and an unknown id, and writes nothing', async () => {
+    const s = await setup();
+    const gone = await s.t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', {
+        authUserId: 'x',
+        name: 'x',
+        adultConfirmedAt: 1,
+      });
+      const id = await ctx.db.insert('memberships', {
+        userId,
+        organizationId: s.organizationA,
+        role: 'leagueOrganizer',
+        leagueIds: [s.coed],
+      });
+      await ctx.db.delete('memberships', id);
+      return id;
+    });
+    const before = await stored(s);
+    const args = promote(s.organizerA.membershipId);
+    await expect(s.t.mutation(api.memberships.setRole, args)).rejects.toThrow(/Sign in required/);
+    for (const caller of [s.asOrganizerA, s.asAdminB]) {
+      await expect(caller.mutation(api.memberships.setRole, args)).rejects.toThrow(/Not allowed/);
+      await expect(
+        caller.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [s.coed])),
+      ).rejects.toThrow(/Not allowed/);
+    }
+    await expect(s.asAdminA.mutation(api.memberships.setRole, promote(gone))).rejects.toThrow(
+      /Not allowed/,
+    );
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('refuses the caller’s own membership for either role with ownRole', async () => {
+    const s = await setup();
+    const before = await stored(s);
+    const own = s.adminA.membershipId;
+    await expect(
+      s.asAdminA.mutation(api.memberships.setRole, demote(own, [s.coed])),
+    ).rejects.toMatchObject({ data: { code: 'ownRole' } });
+    await expect(
+      s.asAdminA.mutation(api.memberships.setRole, {
+        membershipId: own,
+        fromRole: 'orgAdmin',
+        role: 'orgAdmin',
+        leagueIds: [],
+        programIds: [],
+      }),
+    ).rejects.toMatchObject({ data: { code: 'ownRole' } });
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('refuses a fromRole that is not the stored role with roleChanged, and writes nothing', async () => {
+    const s = await setup();
+    const before = await stored(s);
+    await expect(
+      s.asAdminA.mutation(api.memberships.setRole, promote(s.adminA2.membershipId)),
+    ).rejects.toMatchObject({ data: { code: 'roleChanged' } });
+    await expect(
+      s.asAdminA.mutation(api.memberships.setRole, demote(s.organizerA.membershipId, [s.sunday])),
+    ).rejects.toMatchObject({ data: { code: 'roleChanged' } });
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('an org admin made a league organizer can no longer change the role of the admin who did it', async () => {
+    const s = await setup();
+    await s.asAdminA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [s.coed]));
+    await expect(
+      s.asAdminA2.mutation(api.memberships.setRole, demote(s.adminA.membershipId, [s.coed])),
+    ).rejects.toThrow(/Not allowed/);
+    expect(await membership(s, s.adminA.membershipId)).toMatchObject({ role: 'orgAdmin' });
+  });
+
+  describe('assignments', () => {
+    test('refuses a league organizer with no assignment with the invite’s message for the organization’s program types', async () => {
+      const s = await setup();
+      const before = await stored(s);
+      await expect(
+        s.asAdminA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [])),
+      ).rejects.toMatchObject({
+        data: {
+          field: 'leagues',
+          code: 'leaguesEmpty',
+          message: 'Choose at least one league, tournament, or camp.',
+        },
+      });
+      expect(await stored(s)).toEqual(before);
+    });
+
+    test('names only leagues when the organization offers no other program', async () => {
+      const s = await setup();
+      await s.t.run(async (ctx) => {
+        await ctx.db.delete('programs', s.gulf);
+        await ctx.db.delete('programs', s.junior);
+      });
+      await expect(
+        s.asAdminA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [])),
+      ).rejects.toMatchObject({
+        data: { code: 'leaguesEmpty', message: 'Choose at least one league.' },
+      });
+    });
+
+    test('refuses another organization’s league or tournament, and a league’s program, with assignmentGone', async () => {
+      const s = await setup();
+      const before = await stored(s);
+      const cases: [Id<'leagues'>[], Id<'programs'>[]][] = [
+        [[s.leagueB], []],
+        [[s.coed, s.leagueB], []],
+        [[s.coed], [s.tournamentB]],
+        [[], [s.coedProgram]],
+        [[s.coed], [s.gulf, s.coedProgram]],
+      ];
+      for (const [leagueIds, programIds] of cases) {
+        await expect(
+          s.asAdminA.mutation(
+            api.memberships.setRole,
+            demote(s.adminA2.membershipId, leagueIds, programIds),
+          ),
+        ).rejects.toMatchObject({ data: { code: 'assignmentGone' } });
+      }
+      expect(await stored(s)).toEqual(before);
+    });
+
+    test('refuses a deleted league or program with assignmentGone', async () => {
+      const s = await setup();
+      await s.t.run(async (ctx) => {
+        await ctx.db.delete('leagues', s.sunday);
+        await ctx.db.delete('programs', s.junior);
+      });
+      for (const [leagueIds, programIds] of [
+        [[s.sunday], []],
+        [[s.coed], [s.junior]],
+      ] as [Id<'leagues'>[], Id<'programs'>[]][]) {
+        await expect(
+          s.asAdminA.mutation(
+            api.memberships.setRole,
+            demote(s.adminA2.membershipId, leagueIds, programIds),
+          ),
+        ).rejects.toMatchObject({ data: { code: 'assignmentGone' } });
+      }
+    });
+
+    test('throws for an org admin given a league or a program, and writes nothing', async () => {
+      const s = await setup();
+      const before = await stored(s);
+      for (const extra of [{ leagueIds: [s.coed] }, { programIds: [s.gulf] }]) {
+        await expect(
+          s.asAdminA.mutation(api.memberships.setRole, {
+            ...promote(s.organizerA.membershipId),
+            ...extra,
+          }),
+        ).rejects.toThrow(/An org admin carries no leagues or programs/);
+      }
+      expect(await stored(s)).toEqual(before);
+    });
+  });
+
+  describe('the same role', () => {
+    test('replaces a league organizer’s assignments and keeps the staff count', async () => {
+      const s = await setup();
+      const before = await staffCountOf(s, s.organizationA);
+      await s.asAdminA.mutation(api.memberships.setRole, {
+        membershipId: s.organizerA.membershipId,
+        fromRole: 'leagueOrganizer',
+        role: 'leagueOrganizer',
+        leagueIds: [s.sunday],
+        programIds: [],
+      });
+      expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
+        role: 'leagueOrganizer',
+        leagueIds: [s.sunday],
+      });
+      expect(await staffCountOf(s, s.organizationA)).toBe(before);
+    });
+
+    test('leaves another org admin unchanged', async () => {
+      const s = await setup();
+      const before = await stored(s);
+      expect(
+        await s.asAdminA.mutation(api.memberships.setRole, {
+          membershipId: s.adminA2.membershipId,
+          fromRole: 'orgAdmin',
+          role: 'orgAdmin',
+          leagueIds: [],
+          programIds: [],
+        }),
+      ).toBeNull();
+      expect(await stored(s)).toEqual(before);
+    });
+  });
+});
+
+describe('memberships.listForOrganization ids', () => {
+  test('returns a league organizer’s league and program ids, leaving out a deleted or foreign one as its name is', async () => {
+    const s = await setup();
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch('memberships', s.organizerA.membershipId, {
+        leagueIds: [s.coed, s.sunday, s.leagueB],
+        programIds: [s.junior, s.tournamentB, s.gulf],
+      });
+      await ctx.db.delete('leagues', s.sunday);
+      await ctx.db.delete('programs', s.gulf);
+    });
+    const rows = await s.asAdminA.query(api.memberships.listForOrganization, {
+      organizationId: s.organizationA,
+    });
+    const organizer = rows.find((row) => row.name === 'organizer-a')!;
+    expect(organizer).toMatchObject({
+      leagueNames: ['Coed 7v7'],
+      leagueIds: [s.coed],
+      campNames: ['Junior Camp'],
+      programIds: [s.junior],
+    });
+    expect(organizer).not.toHaveProperty('tournamentNames');
+    const admin = rows.find((row) => row.name === 'admin-a')!;
+    expect(admin).not.toHaveProperty('leagueIds');
+    expect(admin).not.toHaveProperty('programIds');
+  });
+});

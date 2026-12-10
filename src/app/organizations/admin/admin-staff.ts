@@ -36,7 +36,6 @@ import {
 import { injectNowAtDeadlines } from '../../core/now-at-deadlines';
 import { MainFocusRecord } from '../../core/replaced-focus';
 import { compareNames } from '../compare-names';
-import { initials } from '../initials';
 import { isPlainClick } from '../../shell/follow-link';
 import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
@@ -46,11 +45,11 @@ import { injectAdminTabOffline } from './admin-tab-offline';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { adminPath } from './admin-path';
 import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON } from './button-classes';
-import { HlmBadge } from '../../ui/badge';
 import { formatDay } from './format-day';
 import { CAP_NOTE } from './note-classes';
 import { injectSectionJump } from './section-jump';
 import { StaffInvitePanel } from './staff-invite-panel';
+import { assignedNames, ROLE_LABEL, StaffMembers } from './staff-members';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 
@@ -90,11 +89,6 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
   return code !== null && RESTORE_REFUSALS.includes(code) ? (code as RestoreRefusal) : null;
 }
 
-const ROLE_LABEL: Record<Role, string> = {
-  orgAdmin: 'Org admin',
-  leagueOrganizer: 'League organizer',
-};
-
 /**
  * Revoke acts at once, with no confirmation: a status above the list says so and takes focus, because the button that had it is gone. The status carries Undo, which `invites.restore` allows
  * for 10 minutes after the revoke (the server enforces it, the page hides Undo when the time is up) and which makes the link already sent work again.
@@ -107,13 +101,13 @@ const ROLE_LABEL: Record<Role, string> = {
     NotSavedView,
     AdminAlert,
     AdminOfflineAlert,
-    HlmBadge,
     HlmCard,
     HlmSkeleton,
     HlmSpinner,
     NgIcon,
     NgTemplateOutlet,
     StaffInvitePanel,
+    StaffMembers,
   ],
   providers: [
     provideIcons({
@@ -153,67 +147,12 @@ const ROLE_LABEL: Record<Role, string> = {
       </div>
       <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3">
         <div class="flex flex-col gap-4 md:gap-6 lg:col-span-2">
-          <section aria-labelledby="members-heading" hlmCard size="bare" class="overflow-hidden">
-            <div
-              class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
-            >
-              <h2 id="members-heading" class="font-semibold">Members</h2>
-            </div>
-            @if (membersFailed()) {
-              <div class="px-4 py-4 md:px-5">
-                <app-admin-alert
-                  kind="error"
-                  title="The staff could not be loaded."
-                  description="Check your connection and try again."
-                />
-              </div>
-            } @else if (memberRows(); as rows) {
-              <ul id="members-list" role="list" class="divide-y divide-border">
-                @for (row of rows; track row.membershipId) {
-                  <li class="flex items-start gap-3 px-4 py-3.5 md:px-5">
-                    <span
-                      aria-hidden="true"
-                      class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground"
-                      >{{ initialsOf(row.name) }}</span
-                    >
-                    <div class="min-w-0 flex-1">
-                      <h3 class="font-medium">
-                        {{ row.name }}
-                        @if (row.isYou) {
-                          <span class="text-sm font-normal text-muted-foreground">(you)</span>
-                        }
-                      </h3>
-                      <p class="mt-0.5 text-sm break-words text-muted-foreground">
-                        {{ row.email }}
-                      </p>
-                      <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                        <span hlmBadge variant="secondary">{{ roleLabel(row.role) }}</span>
-                        @if (assigned(row); as names) {
-                          <span class="text-muted-foreground">&ngsp;for {{ names }}</span>
-                        }
-                      </p>
-                    </div>
-                  </li>
-                }
-              </ul>
-              @if (membersCapNote(); as note) {
-                <p [class]="capNote">{{ note }}</p>
-              }
-            } @else {
-              <p role="status" class="sr-only">Loading the staff.</p>
-              <div aria-hidden="true" class="divide-y divide-border">
-                @for (placeholder of placeholders; track placeholder) {
-                  <div class="flex gap-3 px-4 py-3.5 md:px-5">
-                    <div hlmSkeleton class="size-9 shrink-0 rounded-full"></div>
-                    <div class="flex-1">
-                      <div hlmSkeleton class="h-4 w-40 max-w-full rounded-md"></div>
-                      <div hlmSkeleton class="mt-2 h-3.5 w-56 max-w-full rounded-md"></div>
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-          </section>
+          <app-staff-members
+            [organizationName]="organization.name"
+            [rows]="memberRows()"
+            [failed]="membersFailed()"
+            [capNote]="membersCapNote()"
+          />
           <section aria-labelledby="pending-heading" hlmCard size="bare" class="overflow-hidden">
             <div
               class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
@@ -458,7 +397,7 @@ export class AdminStaff {
   protected readonly capNote = CAP_NOTE;
   protected readonly placeholders = [1, 2, 3];
   protected readonly day = formatDay;
-  protected readonly initialsOf = initials;
+  protected readonly assigned = assignedNames;
 
   private readonly memberList = injectQuery(api.memberships.listForOrganization, () => {
     const organization = this.context.organization();
@@ -612,20 +551,6 @@ export class AdminStaff {
 
   protected roleLabel(role: Role): string {
     return ROLE_LABEL[role];
-  }
-
-  protected assigned(row: {
-    leagueNames: string[];
-    tournamentNames?: string[] | undefined;
-    campNames?: string[] | undefined;
-    trainingNames?: string[] | undefined;
-  }): string {
-    return [
-      ...row.leagueNames,
-      ...(row.tournamentNames ?? []),
-      ...(row.campNames ?? []),
-      ...(row.trainingNames ?? []),
-    ].join(', ');
   }
 
   protected jumpToPanel(event: MouseEvent): void {

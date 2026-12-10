@@ -124,6 +124,7 @@ describe('selectSpecs: mapped areas', () => {
       specsFor(['src/app/organizations/admin/invite-form.ts']),
       want(
         'e2e/accept-invite.spec.ts',
+        'e2e/organization-staff-role.spec.ts',
         'e2e/organization-staff-undo.spec.ts',
         'e2e/organization-staff.spec.ts',
         'e2e/validate-on-blur.spec.ts',

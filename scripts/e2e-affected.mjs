@@ -16,7 +16,12 @@ const LEAGUE_ADMIN = [
   'organization-leagues-publish-states',
 ];
 const LOCATION_ADMIN = ['organization-admin', 'sign-in-admin'];
-const STAFF = ['organization-staff', 'organization-staff-undo', 'accept-invite'];
+const STAFF = [
+  'organization-staff',
+  'organization-staff-undo',
+  'organization-staff-role',
+  'accept-invite',
+];
 const ADMIN = [
   ...new Set([
     'organization-admin',
@@ -172,7 +177,7 @@ export const ROUTE_SPECS = {
   'app/organizations/:slug/tournaments': ['organization-tournaments'],
   'app/organizations/:slug/camps': ['organization-camps'],
   'app/organizations/:slug/training': ['organization-training'],
-  'app/organizations/:slug/staff': ['organization-staff'],
+  'app/organizations/:slug/staff': ['organization-staff', 'organization-staff-role'],
   'app/organizations/:slug/details': ['organization-details'],
   'app/register/:orgSlug/:leagueSlug/:seasonSlug/team': TEAM_REGISTRATION,
   'app/register/:orgSlug/:leagueSlug/:seasonSlug/free-agent': TEAM_REGISTRATION,
@@ -854,6 +859,7 @@ export const AREAS = [
       'admin-staff',
       'invite-form',
       'staff-invite-panel',
+      'staff-members',
       'format-day',
     ]),
     specs: [...STAFF, 'validate-on-blur'],
