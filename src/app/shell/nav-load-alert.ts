@@ -16,10 +16,7 @@ import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '../ui/alert';
 import { HlmSpinner } from '../ui/spinner';
 
-/**
- * Shown under the slim bar when the sheet's code fails to load. It lives in the shell's own chunk,
- * not the sheet's, because it must render when that chunk cannot load.
- */
+/** Part of the shell's own chunk, not the sheet's, because it must render when the sheet's chunk cannot load. */
 @Component({
   selector: 'app-nav-load-alert',
   imports: [HlmAlert, HlmAlertDescription, HlmAlertTitle, HlmSpinner, NgIcon],
@@ -57,7 +54,6 @@ import { HlmSpinner } from '../ui/spinner';
   `,
 })
 export class NavLoadAlert {
-  /** True while a press of Try again, or of the menu button, waits for the sheet's code. */
   readonly pending = input(false);
   readonly retry = output<void>();
 

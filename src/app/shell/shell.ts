@@ -190,7 +190,6 @@ export class Shell {
   protected readonly sheet = signal<ShellSheet | null>(null);
   protected readonly sheetOpen = computed(() => this.sheet()?.isOpen() ?? false);
   private sheetLoad: Promise<ShellSheet | null> | null = null;
-  /** True while a press waits for the sheet's code. */
   protected readonly pressWaiting = signal(false);
   protected readonly loadFailed = signal(false);
   private sheetRef: ComponentRef<ShellSheet> | null = null;
@@ -259,7 +258,7 @@ export class Shell {
     this.loadAlert()?.focus();
   }
 
-  /** Focus that was on the alert goes to the menu button, not to `<body>`. */
+  // Removing the alert while it holds focus would leave focus on <body>.
   private hideLoadFailure(): void {
     if (this.destroyRef.destroyed) return;
     if (this.loadAlert()?.holdsFocus()) this.menuButton()?.nativeElement.focus();

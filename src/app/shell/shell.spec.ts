@@ -792,7 +792,6 @@ describe('Shell', () => {
       describe('the alert under the slim bar', () => {
         const chunkFailure = () => new TypeError('Importing a module script failed.');
 
-        /** A loader that holds each load until the test settles it. */
         function controlledLoader(): {
           loads: () => number;
           succeed: () => void;
