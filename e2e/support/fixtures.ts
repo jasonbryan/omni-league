@@ -1,10 +1,10 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Browser, type PlaywrightTestOptions } from '@playwright/test';
 import {
   ConsoleGuard,
   type ExpectedDocumentStatus,
   type ExpectedFailedRequest,
 } from './console-guard';
-import { remoteBaseUrl } from './env';
+import { LOCAL_BASE_URL, remoteBaseUrl } from './env';
 import { stubNetlifyDrawer } from './netlify-drawer';
 import { currentTest, logStep, patchBrowser } from './probe-timings';
 
@@ -38,6 +38,42 @@ interface ProbeWorkerFixtures {
   probePatch: void;
 }
 
+export interface WarmUpFixtures {
+  webkitWarmUp: void;
+}
+
+const WARM_UP_TIMEOUT_MS = 60_000;
+
+type DeviceOptions = Partial<Pick<PlaywrightTestOptions, 'viewport' | 'isMobile' | 'hasTouch'>>;
+
+async function openFirstWebKitPage(
+  browser: Browser,
+  device: DeviceOptions,
+  workerIndex: number,
+): Promise<void> {
+  const t0 = performance.now();
+  const context = await browser.newContext({
+    viewport: device.viewport,
+    isMobile: device.isMobile,
+    hasTouch: device.hasTouch,
+  });
+  const t1 = performance.now();
+  try {
+    const page = await context.newPage();
+    const t2 = performance.now();
+    const guard = new ConsoleGuard();
+    guard.attach(page);
+    await page.goto(`${LOCAL_BASE_URL}/sign-in`);
+    const t3 = performance.now();
+    guard.verify();
+    console.log(
+      `PROBE1109W w=${String(workerIndex)} newContext=${String(Math.round(t1 - t0))} newPage=${String(Math.round(t2 - t1))} goto=${String(Math.round(t3 - t2))}`,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 /**
  * Playwright reads a fixture value that is an array whose second element is an object as a `[value,
  * options]` pair, so a plain list of two entries would silently become its first entry and break
@@ -56,7 +92,7 @@ export function failedRequests(
  */
 export const test = base.extend<
   ConsoleFixtures & ConsoleFixtureOptions & NetlifyDrawerOptions,
-  ProbeWorkerFixtures
+  ProbeWorkerFixtures & WarmUpFixtures
 >({
   probePatch: [
     async ({ browser }, use) => {
@@ -64,6 +100,15 @@ export const test = base.extend<
       await use();
     },
     { scope: 'worker', auto: true },
+  ],
+  webkitWarmUp: [
+    async ({ browser, browserName }, use, workerInfo) => {
+      if (browserName === 'webkit' && remoteBaseUrl === undefined) {
+        await openFirstWebKitPage(browser, workerInfo.project.use, workerInfo.workerIndex);
+      }
+      await use();
+    },
+    { scope: 'worker', auto: true, timeout: WARM_UP_TIMEOUT_MS },
   ],
   probeOrdinal: [
     async ({}, use) => {
