@@ -215,7 +215,34 @@ test.describe('Leagues: the Filters as select', () => {
       const add = panel(page).getByRole('button', { name: 'Add level' });
       await expect(add).toHaveAttribute('aria-disabled', 'true');
       // `force`: Playwright treats aria-disabled as not actionable, and the page must answer the press.
+      const probe = () =>
+        add.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          const footer = document.querySelector('[data-slot="form-footer"]');
+          return {
+            rect: [r.top, r.bottom, r.left, r.right],
+            innerHeight,
+            scrollY,
+            hit: hit?.outerHTML.slice(0, 300),
+            hitInAdd: !!hit && el.contains(hit),
+            footer: footer?.getBoundingClientRect().top,
+            footerPos: footer ? getComputedStyle(footer).position : null,
+            active: document.activeElement?.outerHTML.slice(0, 120),
+            overlay: document.querySelector('.cdk-overlay-container')?.innerHTML.slice(0, 300),
+            alerts: [...document.querySelectorAll('[role=alert]')].map((a) => a.textContent?.trim().slice(0, 80)),
+          };
+        });
+      console.log('PROBE-BEFORE', JSON.stringify(await probe()));
+      page.on('console', (m) => console.log('PAGE', m.type(), m.text()));
+      await page.evaluate(() => {
+        for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'focusin']) {
+          document.addEventListener(type, (e) => console.log('EV', type, (e.target as Element).outerHTML.slice(0, 100)), true);
+        }
+      });
       await add.click({ force: true });
+      await page.waitForTimeout(500);
+      console.log('PROBE-AFTER', JSON.stringify(await probe()));
       await expect(panel(page).getByRole('alert')).toContainText(
         "You're offline. Nothing was sent.",
       );
