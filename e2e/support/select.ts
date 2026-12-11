@@ -18,7 +18,6 @@ export async function chooseSelectOption(
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 }
 
-/** The label of the option the trigger names as active, which the list highlights while focus stays on the trigger. */
 export function activeOptionLabel(trigger: Locator): Promise<string | null> {
   return trigger.evaluate((element) => {
     const id = element.getAttribute('aria-activedescendant');

@@ -132,7 +132,6 @@ async function expectRows(page: Page): Promise<number> {
   return count;
 }
 
-/** Every row of the open list is a tap target, so the list is opened, measured, and closed again. */
 async function expectOptionRowsAtLeastTarget(page: Page, trigger: Locator): Promise<void> {
   await trigger.click();
   const rows = page.getByRole('option');
