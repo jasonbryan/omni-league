@@ -164,6 +164,7 @@ describe('convex/testing.ts exports', () => {
       'seedPendingInvites',
       'seedPoolBracket',
       'seedPoolResult',
+      'seedScoreReport',
       'seedSeason',
       'seedSeasons',
       'seedSignInFailures',
