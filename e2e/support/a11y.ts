@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { probe } from './probe-timings';
 
 /** Derived from `@axe-core/playwright` so `axe-core` need not be a direct dependency. */
 type AxeResults = Awaited<ReturnType<AxeBuilder['analyze']>>;
@@ -399,6 +400,10 @@ function defaultMaxSteps(focusableCount: number, dateFieldCount: number): number
  * again afterwards, since a script-called `focus()` after key presses matches `:focus-visible`.
  */
 export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise<TabWalkResult> {
+  return probe('tabWalk', () => unprobedTabWalk(page, options));
+}
+
+async function unprobedTabWalk(page: Page, options: TabWalkOptions): Promise<TabWalkResult> {
   const domOrder = await page.evaluate(setUpWalk, WALK_KEY);
   const failures: string[] = [];
   const tab = tabKey(page);

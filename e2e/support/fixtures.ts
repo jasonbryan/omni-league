@@ -6,6 +6,7 @@ import {
 } from './console-guard';
 import { remoteBaseUrl } from './env';
 import { stubNetlifyDrawer } from './netlify-drawer';
+import { currentTest, logStep, patchBrowser } from './probe-timings';
 
 export interface ConsoleFixtureOptions {
   expectedDocumentStatus: ExpectedDocumentStatus | undefined;
@@ -30,6 +31,11 @@ export interface NetlifyDrawerOptions {
 export interface ConsoleFixtures {
   consoleGuard: ConsoleGuard;
   netlifyDrawer: void;
+  probeOrdinal: void;
+}
+
+interface ProbeWorkerFixtures {
+  probePatch: void;
 }
 
 /**
@@ -48,7 +54,24 @@ export function failedRequests(
  * teardown. With `E2E_BASE_URL` set, the Netlify Drawer script is stubbed in every test's browser
  * context unless the test sets `netlifyDrawerStub: false`.
  */
-export const test = base.extend<ConsoleFixtures & ConsoleFixtureOptions & NetlifyDrawerOptions>({
+export const test = base.extend<
+  ConsoleFixtures & ConsoleFixtureOptions & NetlifyDrawerOptions,
+  ProbeWorkerFixtures
+>({
+  probePatch: [
+    async ({ browser }, use) => {
+      patchBrowser(browser);
+      await use();
+    },
+    { scope: 'worker', auto: true },
+  ],
+  probeOrdinal: [
+    async ({}, use) => {
+      logStep('start', 0, currentTest());
+      await use();
+    },
+    { auto: true },
+  ],
   expectedDocumentStatus: [undefined, { option: true }],
   expectedConvexErrors: [[], { option: true }],
   expectedFailedRequests: [[], { option: true }],
