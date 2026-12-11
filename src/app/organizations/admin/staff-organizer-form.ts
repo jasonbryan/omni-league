@@ -20,6 +20,7 @@ import { lucideArrowRight } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import {
+  ASSIGNMENT_CHANGE_MESSAGES,
   chosenAssignmentGone,
   ROLE_CHANGE_MESSAGES,
   type RoleChangeRefusal,
@@ -33,7 +34,7 @@ import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { adminPath } from './admin-path';
-import { AssignmentChoice } from './assignment-choice';
+import { AssignmentChoice, type ChosenIds } from './assignment-choice';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import {
   assignmentLoadFailure,
@@ -49,11 +50,30 @@ import { StickyFooterFocus } from './sticky-footer-focus';
 export interface OrganizerMember {
   membershipId: Id<'memberships'>;
   name: string;
+  leagueIds?: Id<'leagues'>[] | undefined;
+  programIds?: Id<'programs'>[] | undefined;
+  leagueNames?: string[] | undefined;
+  tournamentNames?: string[] | undefined;
+  campNames?: string[] | undefined;
+  trainingNames?: string[] | undefined;
 }
+
+export type OrganizerFormMode = 'make' | 'change';
 
 export interface OrganizerSaved {
   member: OrganizerMember;
   assignedNames: string[];
+  replyOwnsFocus: boolean;
+}
+
+export interface Assignments extends ChosenIds {
+  names: string[];
+}
+
+export interface AssignmentsSaved {
+  member: OrganizerMember;
+  previous: Assignments;
+  saved: Assignments;
   replyOwnsFocus: boolean;
 }
 
@@ -63,8 +83,34 @@ type FormAlert =
 const REFUSALS: readonly string[] = [
   'ownRole',
   'roleChanged',
+  'assignmentsChanged',
   'assignmentGone',
 ] satisfies RoleChangeRefusal[];
+
+export function assignedNameList(
+  member: Pick<OrganizerMember, 'leagueNames' | 'tournamentNames' | 'campNames' | 'trainingNames'>,
+): string[] {
+  return [
+    ...(member.leagueNames ?? []),
+    ...(member.tournamentNames ?? []),
+    ...(member.campNames ?? []),
+    ...(member.trainingNames ?? []),
+  ];
+}
+
+function assignmentsOf(member: OrganizerMember): Assignments {
+  return {
+    leagueIds: member.leagueIds ?? [],
+    programIds: member.programIds ?? [],
+    names: assignedNameList(member),
+  };
+}
+
+function sameIds(a: ChosenIds, b: ChosenIds): boolean {
+  const left = new Set<string>([...a.leagueIds, ...a.programIds]);
+  const right = new Set<string>([...b.leagueIds, ...b.programIds]);
+  return left.size === right.size && [...left].every((id) => right.has(id));
+}
 
 function codeOf(failure: unknown): string | null {
   if (!(failure instanceof ConvexError)) return null;
@@ -106,9 +152,7 @@ function messageOf(failure: unknown): string | null {
       (submit)="save($event)"
       (keydown.escape)="cancel()"
     >
-      <h4 id="organizer-heading" class="text-sm font-semibold">
-        Make {{ member().name }} a league organizer
-      </h4>
+      <h4 id="organizer-heading" class="text-sm font-semibold">{{ heading() }}</h4>
       @if (alert(); as alert) {
         @if (alert.kind === 'offline') {
           <app-admin-offline-alert #failureAlert [description]="offlineText()" class="mt-3" />
@@ -116,7 +160,7 @@ function messageOf(failure: unknown): string | null {
           <app-admin-alert
             #failureAlert
             kind="error"
-            title="The role could not be changed."
+            [title]="alertTitle()"
             [description]="alertText(alert)"
             class="mt-3"
           />
@@ -197,7 +241,7 @@ function messageOf(failure: unknown): string | null {
           </button>
         </div>
       </div>
-      <p role="status" class="sr-only">{{ saving() ? 'Saving the role.' : '' }}</p>
+      <p role="status" class="sr-only">{{ saving() ? savingText() : '' }}</p>
     </form>
   `,
 })
@@ -208,8 +252,12 @@ export class StaffOrganizerForm {
   private readonly setRole = injectMutation(api.memberships.setRole);
   private destroyed = false;
   private preselected = false;
+  private startingAtOpen: Assignments | null = null;
+  // After an assignmentsChanged refusal the live row is what the server compares against.
+  private startingFollowsRow = false;
 
   readonly member = input.required<OrganizerMember>();
+  readonly mode = input<OrganizerFormMode>('make');
   readonly organizationSlug = input.required<string>();
   readonly leagues = input<readonly InviteLeagueChoice[] | undefined>();
   readonly tournaments = input<readonly InviteTournamentChoice[] | undefined>();
@@ -222,6 +270,7 @@ export class StaffOrganizerForm {
 
   readonly cancelled = output();
   readonly saved = output<OrganizerSaved>();
+  readonly assignmentsSaved = output<AssignmentsSaved>();
 
   protected readonly online = injectOnline();
   protected readonly primaryButton = PRIMARY_BUTTON;
@@ -270,8 +319,23 @@ export class StaffOrganizerForm {
     }),
   );
   protected readonly leaguesPath = computed(() => adminPath(this.organizationSlug(), 'leagues'));
-  protected readonly offlineText = computed(
-    () => `${this.member().name} is still an org admin. Try again when you're connected.`,
+  protected readonly offlineText = computed(() =>
+    this.mode() === 'change'
+      ? ASSIGNMENT_CHANGE_MESSAGES.offline(this.member().name)
+      : `${this.member().name} is still an org admin. Try again when you're connected.`,
+  );
+  protected readonly heading = computed(() =>
+    this.mode() === 'change'
+      ? `Change ${this.member().name}'s leagues and programs`
+      : `Make ${this.member().name} a league organizer`,
+  );
+  protected readonly alertTitle = computed(() =>
+    this.mode() === 'change'
+      ? 'The leagues and programs could not be saved.'
+      : 'The role could not be changed.',
+  );
+  protected readonly savingText = computed(() =>
+    this.mode() === 'change' ? 'Saving the leagues and programs.' : 'Saving the role.',
   );
 
   private readonly picker = viewChild(StaffAssignmentPicker);
@@ -281,14 +345,22 @@ export class StaffOrganizerForm {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     // Once, when the lists first answer, so a later answer never undoes the user's own choice.
     effect(() => {
+      this.startingAtOpen ??= untracked(() => assignmentsOf(this.member()));
       if (!this.ready() || this.preselected) return;
       this.preselected = true;
-      if (this.choiceCount() === 1) untracked(() => this.checkTheOnlyChoice());
+      if (untracked(this.mode) === 'change') untracked(() => this.checkStarting());
+      else if (this.choiceCount() === 1) untracked(() => this.checkTheOnlyChoice());
     });
   }
 
   protected alertText(alert: Exclude<FormAlert, { kind: 'offline' }>): string {
     const name = this.member().name;
+    if (this.mode() === 'change') {
+      if (alert.kind === 'failed') return ASSIGNMENT_CHANGE_MESSAGES.failed(name);
+      return alert.reason === 'assignmentGone'
+        ? ASSIGNMENT_CHANGE_MESSAGES.chosenGone(name)
+        : ROLE_CHANGE_MESSAGES[alert.reason](name);
+    }
     if (alert.kind === 'failed')
       return `${name}'s role is unchanged. Reload the page and try again.`;
     return alert.reason === 'assignmentGone'
@@ -309,9 +381,12 @@ export class StaffOrganizerForm {
       this.focusAfterRender(() => this.picker()?.focusFirst());
       return;
     }
+    if (this.mode() === 'change') {
+      await this.saveChange();
+      return;
+    }
     if (!this.online()) {
-      this.alert.set({ kind: 'offline' });
-      this.focusAfterRender(() => this.failureAlert()?.focus());
+      this.showOffline();
       return;
     }
     const member = this.member();
@@ -334,6 +409,80 @@ export class StaffOrganizerForm {
     }
   }
 
+  private async saveChange(): Promise<void> {
+    const previous = this.starting();
+    const chosen = this.idsToSend(previous);
+    if (sameIds(chosen, previous)) {
+      this.cancelled.emit();
+      return;
+    }
+    if (!this.online()) {
+      this.showOffline();
+      return;
+    }
+    this.startingAtOpen = previous;
+    this.startingFollowsRow = false;
+    const member = this.member();
+    const saved = { ...chosen, names: this.chosenNames() };
+    this.saving.set(true);
+    try {
+      await this.setRole.run({
+        membershipId: member.membershipId,
+        fromRole: 'leagueOrganizer',
+        role: 'leagueOrganizer',
+        ...chosen,
+        fromAssignments: { leagueIds: previous.leagueIds, programIds: previous.programIds },
+      });
+      if (!this.destroyed) {
+        this.assignmentsSaved.emit({
+          member,
+          previous,
+          saved,
+          replyOwnsFocus: this.replyOwnsFocus(),
+        });
+      }
+    } catch (failure) {
+      if (!this.destroyed) this.failed(failure);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private starting(): Assignments {
+    return this.startingFollowsRow || this.startingAtOpen === null
+      ? assignmentsOf(this.member())
+      : this.startingAtOpen;
+  }
+
+  /** The lists stop at 200 each, so an assignment past that has no check box; it is kept while the row still holds it. */
+  private idsToSend(previous: Assignments): ChosenIds {
+    const chosen = this.choice.ids();
+    const listedLeagues = new Set((this.leagues() ?? []).map(({ leagueId }) => leagueId));
+    const listedPrograms = new Set(
+      [...(this.tournaments() ?? []), ...(this.camps() ?? []), ...(this.training() ?? [])].map(
+        ({ programId }) => programId,
+      ),
+    );
+    const live = assignmentsOf(this.member());
+    return {
+      leagueIds: [
+        ...chosen.leagueIds,
+        ...previous.leagueIds.filter((id) => !listedLeagues.has(id) && live.leagueIds.includes(id)),
+      ],
+      programIds: [
+        ...chosen.programIds,
+        ...previous.programIds.filter(
+          (id) => !listedPrograms.has(id) && live.programIds.includes(id),
+        ),
+      ],
+    };
+  }
+
+  private showOffline(): void {
+    this.alert.set({ kind: 'offline' });
+    this.focusAfterRender(() => this.failureAlert()?.focus());
+  }
+
   private failed(failure: unknown): void {
     const ownsFocus = this.replyOwnsFocus();
     const code = codeOf(failure);
@@ -343,6 +492,7 @@ export class StaffOrganizerForm {
       if (ownsFocus) this.focusAfterRender(() => this.picker()?.focusFirst());
       return;
     }
+    if (code === 'assignmentsChanged') this.startingFollowsRow = true;
     if (failure instanceof ConvexOfflineError) this.alert.set({ kind: 'offline' });
     else if (code !== null && REFUSALS.includes(code)) {
       this.alert.set({ kind: 'refused', reason: code as RoleChangeRefusal });
@@ -366,6 +516,21 @@ export class StaffOrganizerForm {
       ...(this.leagues() ?? []).filter((league) => leagueIds.includes(league.leagueId)),
       ...programs.filter((program) => programIds.includes(program.programId)),
     ].map((item) => item.name);
+  }
+
+  private checkStarting(): void {
+    const { leagueIds, programIds } = this.starting();
+    const ofList = (list: readonly { programId: Id<'programs'> }[] | undefined) =>
+      new Set((list ?? []).map(({ programId }) => programId));
+    const tournaments = ofList(this.tournaments());
+    const camps = ofList(this.camps());
+    const training = ofList(this.training());
+    for (const id of leagueIds) this.choice.toggleLeague(id, true);
+    for (const id of programIds) {
+      if (tournaments.has(id)) this.choice.toggleTournament(id, true);
+      else if (camps.has(id)) this.choice.toggleCamp(id, true);
+      else if (training.has(id)) this.choice.toggleTraining(id, true);
+    }
   }
 
   private checkTheOnlyChoice(): void {

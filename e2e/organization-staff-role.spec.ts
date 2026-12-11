@@ -170,4 +170,91 @@ test.describe('Staff: changing a role', () => {
       await expectAccessible(page);
     });
   }
+
+  for (const viewport of [PHONE, DESKTOP]) {
+    test(`at ${viewport.width}px an org admin changes a league organizer's leagues, then undoes it`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(viewport);
+      const admin = newUser('Admin');
+      await signUp(page, admin);
+      const tenant = await seedTenant({
+        name: 'E2E Assign',
+        locations: LOCATIONS,
+        leagues: EIGHT_LEAGUES,
+      });
+      await convexRun('testing:addMembership', {
+        organizationSlug: tenant.slug,
+        email: admin.email,
+        role: 'orgAdmin',
+      });
+      const organizer = await seedUser(newUser('Organizer'));
+      await convexRun('testing:addLeagueOrganizer', {
+        organizationSlug: tenant.slug,
+        email: organizer.email,
+        leagueSlugs: ['coed-7v7-rec'],
+      });
+
+      await page.goto(`/app/organizations/${tenant.slug}/staff`);
+      await expect(main(page).getByRole('heading', { level: 1, name: 'Staff' })).toBeVisible();
+      const row = members(page).locator('#members-list > li').filter({ hasText: organizer.name });
+      await expect(row).toContainText('League organizer for Coed 7v7 Rec');
+
+      const toggle = page.getByRole('button', {
+        name: `Change leagues and programs for ${organizer.name}`,
+      });
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const form = members(page).getByRole('form', {
+        name: `Change ${organizer.name}'s leagues and programs`,
+      });
+      await expect(form.getByRole('checkbox')).toHaveCount(EIGHT_LEAGUES.length);
+      const coed = form.getByRole('checkbox', { name: 'Coed 7v7 Rec' });
+      await expect(coed).toHaveAttribute('aria-checked', 'true');
+      await coed.click();
+      const save = form.getByRole('button', { name: 'Save' });
+      await save.click();
+      const error = form.locator('[data-slot="field-error"]');
+      await expect(error).toHaveText('Choose at least one league.');
+      const firstBox = form.getByRole('checkbox').first();
+      await expect(firstBox).toBeFocused();
+      if (viewport === PHONE) {
+        await expectWhollyAboveFooter(page, firstBox);
+        await expectOnScreen(page, save);
+      }
+      await screenshot(page, testInfo, 'staff-assign-nothing-chosen');
+      await expectAccessible(page);
+
+      await form.getByRole('checkbox', { name: 'Monday Coed 6s' }).click();
+      await form.getByRole('checkbox', { name: 'Weekend Futsal' }).click();
+      await save.click();
+      const saved = members(page).getByRole('status').filter({ hasText: 'are saved' });
+      await expect(saved).toContainText(`${organizer.name}'s leagues and programs are saved.`);
+      await expect(saved).toContainText('Monday Coed 6s');
+      await expect(saved).toContainText('Weekend Futsal');
+      await expect(saved).toBeFocused();
+      await expect(form).toHaveCount(0);
+      await expect(row).toContainText('Monday Coed 6s');
+      await expect(row).toContainText('Weekend Futsal');
+      await expect(row).not.toContainText('Coed 7v7 Rec');
+      await screenshot(page, testInfo, 'staff-assign-saved');
+      await expectAccessible(page);
+
+      await page
+        .getByRole('button', {
+          name: `Undo changing ${organizer.name}'s leagues and programs`,
+        })
+        .click();
+      const undone = members(page).getByRole('status').filter({ hasText: 'as before' });
+      await expect(undone).toContainText(
+        `${organizer.name} runs the same leagues and programs as before.`,
+      );
+      await expect(undone).toContainText('They run Coed 7v7 Rec.');
+      await expect(undone).toBeFocused();
+      await expect(row).toContainText('League organizer for Coed 7v7 Rec');
+      await expect(row).not.toContainText('Weekend Futsal');
+      await screenshot(page, testInfo, 'staff-assign-undone');
+      await expectAccessible(page);
+    });
+  }
 });

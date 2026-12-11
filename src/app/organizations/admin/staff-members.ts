@@ -15,11 +15,20 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideClipboardList, lucideShieldCheck, lucideUndo2 } from '@ng-icons/lucide';
+import {
+  lucideClipboardList,
+  lucideListChecks,
+  lucideShieldCheck,
+  lucideUndo2,
+} from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
-import { ROLE_CHANGE_MESSAGES, type RoleChangeRefusal } from '../../../../convex/lib/roleChange';
+import {
+  ASSIGNMENT_CHANGE_MESSAGES,
+  ROLE_CHANGE_MESSAGES,
+  type RoleChangeRefusal,
+} from '../../../../convex/lib/roleChange';
 import type { Role } from '../../../../convex/lib/roles';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { MainFocusRecord } from '../../core/replaced-focus';
@@ -37,7 +46,14 @@ import type {
   InviteTournamentChoice,
   InviteTrainingChoice,
 } from './staff-assignment-picker';
-import { StaffOrganizerForm, type OrganizerSaved } from './staff-organizer-form';
+import {
+  assignedNameList,
+  StaffOrganizerForm,
+  type Assignments,
+  type AssignmentsSaved,
+  type OrganizerFormMode,
+  type OrganizerSaved,
+} from './staff-organizer-form';
 import { initials } from '../initials';
 
 export type MemberRow = FunctionReturnType<typeof api.memberships.listForOrganization>[number];
@@ -53,23 +69,20 @@ export function assignedNames(row: {
   campNames?: string[] | undefined;
   trainingNames?: string[] | undefined;
 }): string {
-  return [
-    ...row.leagueNames,
-    ...(row.tournamentNames ?? []),
-    ...(row.campNames ?? []),
-    ...(row.trainingNames ?? []),
-  ].join(', ');
+  return assignedNameList(row).join(', ');
 }
 
 const REFUSALS: readonly string[] = [
   'ownRole',
   'roleChanged',
+  'assignmentsChanged',
   'assignmentGone',
 ] satisfies RoleChangeRefusal[];
 
 const AND = new Intl.ListFormat('en-US', { type: 'conjunction' });
 
-interface UndoTarget {
+interface RoleUndo {
+  kind: 'role';
   membershipId: Id<'memberships'>;
   name: string;
   made: Role;
@@ -77,13 +90,37 @@ interface UndoTarget {
   programIds: Id<'programs'>[];
 }
 
+interface AssignmentsUndo {
+  kind: 'assignments';
+  membershipId: Id<'memberships'>;
+  name: string;
+  previous: Assignments;
+  saved: Assignments;
+}
+
+type UndoTarget = RoleUndo | AssignmentsUndo;
+
+interface OpenForm {
+  membershipId: Id<'memberships'>;
+  mode: OrganizerFormMode;
+}
+
 type Notice =
-  | { kind: 'changed'; undo: UndoTarget; assignedNames: string[] }
+  | { kind: 'changed'; undo: RoleUndo; assignedNames: string[] }
+  | { kind: 'assignmentsSaved'; undo: AssignmentsUndo }
   | { kind: 'undoOffline'; undo: UndoTarget }
   | { kind: 'undone'; name: string; made: Role }
+  | { kind: 'assignmentsUndone'; name: string; names: string[] }
   | { kind: 'refused'; name: string; reason: RoleChangeRefusal }
+  | { kind: 'assignmentsRefused'; name: string; reason: RoleChangeRefusal; names: string[] }
   | { kind: 'failed'; name: string }
+  | { kind: 'assignmentsFailed'; name: string }
   | { kind: 'offline'; name: string };
+
+const ROLE_REQUIRED_BY: Record<OrganizerFormMode, Role> = {
+  make: 'orgAdmin',
+  change: 'leagueOrganizer',
+};
 
 function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null {
   if (!(failure instanceof ConvexError)) return null;
@@ -109,7 +146,9 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
     NgTemplateOutlet,
     StaffOrganizerForm,
   ],
-  providers: [provideIcons({ lucideClipboardList, lucideShieldCheck, lucideUndo2 })],
+  providers: [
+    provideIcons({ lucideClipboardList, lucideListChecks, lucideShieldCheck, lucideUndo2 }),
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -131,6 +170,40 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
               >
                 <ng-container [ngTemplateOutlet]="undoAction" />
               </app-admin-alert>
+            }
+            @case ('assignmentsSaved') {
+              <app-admin-alert
+                #noticeAlert
+                kind="success"
+                [title]="savedTitle(notice.undo.name)"
+                [description]="runsText(notice.undo.saved.names)"
+              >
+                <ng-container [ngTemplateOutlet]="undoAction" />
+              </app-admin-alert>
+            }
+            @case ('assignmentsUndone') {
+              <app-admin-alert
+                #noticeAlert
+                kind="success"
+                [title]="notice.name + ' runs the same leagues and programs as before.'"
+                [description]="runsText(notice.names)"
+              />
+            }
+            @case ('assignmentsRefused') {
+              <app-admin-alert
+                #noticeAlert
+                kind="error"
+                [title]="assignmentsAlertTitle"
+                [description]="assignmentsRefusalText(notice.reason, notice.name, notice.names)"
+              />
+            }
+            @case ('assignmentsFailed') {
+              <app-admin-alert
+                #noticeAlert
+                kind="error"
+                [title]="assignmentsAlertTitle"
+                [description]="assignmentsFailedText(notice.name)"
+              />
             }
             @case ('undone') {
               <app-admin-alert
@@ -228,6 +301,23 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                     }
                   </button>
                 </div>
+                <div class="w-full ps-12 sm:w-auto sm:ps-0">
+                  <button
+                    type="button"
+                    data-slot="button"
+                    [class]="busy() ? wrapButton + ' opacity-50' : wrapButton"
+                    [attr.aria-disabled]="busy() ? 'true' : null"
+                    [attr.aria-expanded]="openId() === row.membershipId ? 'true' : 'false'"
+                    [attr.aria-controls]="formId(row.membershipId)"
+                    (click)="toggleForm(row.membershipId, 'change', $event.currentTarget)"
+                  >
+                    <ng-icon
+                      name="lucideListChecks"
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                    />Change leagues and programs<span class="sr-only"> for {{ row.name }}</span>
+                  </button>
+                </div>
               }
               @if (row.role === 'orgAdmin' && !row.isYou) {
                 <div class="w-full ps-12 sm:w-auto sm:ps-0">
@@ -238,7 +328,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                     [attr.aria-disabled]="busy() ? 'true' : null"
                     [attr.aria-expanded]="openId() === row.membershipId ? 'true' : 'false'"
                     [attr.aria-controls]="formId(row.membershipId)"
-                    (click)="toggleForm(row.membershipId, $event.currentTarget)"
+                    (click)="toggleForm(row.membershipId, 'make', $event.currentTarget)"
                   >
                     <ng-icon
                       name="lucideClipboardList"
@@ -247,10 +337,13 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                     />Make league organizer<span class="sr-only"> for {{ row.name }}</span>
                   </button>
                 </div>
-                @if (openId() === row.membershipId) {
+              }
+              @if (openForm(); as form) {
+                @if (form.membershipId === row.membershipId) {
                   <app-staff-organizer-form
                     [id]="formId(row.membershipId)"
                     [member]="row"
+                    [mode]="form.mode"
                     [organizationSlug]="organizationSlug()"
                     [leagues]="leagues()"
                     [tournaments]="tournaments()"
@@ -262,6 +355,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                     [trainingFailed]="trainingFailed()"
                     (cancelled)="closeForm()"
                     (saved)="organizerSaved($event)"
+                    (assignmentsSaved)="assignmentsSaved($event)"
                   />
                 }
               }
@@ -304,7 +398,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
               <ng-icon name="lucideUndo2" data-icon="inline-start" aria-hidden="true" />Undo<span
                 class="sr-only"
               >
-                making {{ target.name }} {{ roleArticle(target.made) }}</span
+                {{ undoName(target) }}</span
               >
             }
           </button>
@@ -335,6 +429,7 @@ export class StaffMembers {
 
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly wrapButton = `${OUTLINE_BUTTON} h-auto! min-h-9 max-w-full whitespace-normal! py-1.5 text-start`;
   protected readonly undoClass = `${OUTLINE_BUTTON} pointer-coarse:min-h-11 pointer-coarse:px-4`;
   protected readonly capNoteClass = CAP_NOTE;
   protected readonly placeholders = [1, 2, 3];
@@ -343,11 +438,13 @@ export class StaffMembers {
 
   protected readonly notice = signal<Notice | null>(null);
   protected readonly savingId = signal<Id<'memberships'> | null>(null);
-  protected readonly openId = linkedSignal<MemberRow[] | undefined, Id<'memberships'> | null>({
+  protected readonly openForm = linkedSignal<MemberRow[] | undefined, OpenForm | null>({
     source: this.rows,
     computation: (rows, previous) =>
-      this.keepOpenId(previous?.value ?? null, rows, previous?.source),
+      this.keepOpenForm(previous?.value ?? null, rows, previous?.source),
   });
+  protected readonly openId = computed(() => this.openForm()?.membershipId ?? null);
+  protected readonly assignmentsAlertTitle = 'The leagues and programs could not be saved.';
   protected readonly undoing = computed(() => this.undoCall.pending());
   private readonly organizerForm = viewChild(StaffOrganizerForm);
   private readonly organizerFormHost = viewChild<StaffOrganizerForm, ElementRef<HTMLElement>>(
@@ -376,7 +473,7 @@ export class StaffMembers {
   constructor() {
     // Runs before the view drops the form, while `MainFocusRecord` can still see inside it.
     effect(() => {
-      this.openId();
+      this.openForm();
       untracked(() => this.noticeDroppedForm());
     });
   }
@@ -394,6 +491,9 @@ export class StaffMembers {
   }
 
   protected undoOfflineText(undo: UndoTarget): string {
+    if (undo.kind === 'assignments') {
+      return ASSIGNMENT_CHANGE_MESSAGES.undoOffline(undo.name, AND.format(undo.saved.names));
+    }
     return undo.made === 'leagueOrganizer'
       ? `${undo.name} is still a league organizer. Try again when you're connected.`
       : this.offlineText(undo.name);
@@ -419,34 +519,85 @@ export class StaffMembers {
       : this.roleDescription('orgAdmin', []);
   }
 
+  protected savedTitle(name: string): string {
+    return `${name}'s leagues and programs are saved.`;
+  }
+
+  protected runsText(names: string[]): string {
+    return `They run ${AND.format(names)}.`;
+  }
+
+  protected undoName(target: UndoTarget): string {
+    return target.kind === 'assignments'
+      ? `changing ${target.name}'s leagues and programs`
+      : `making ${target.name} ${this.roleArticle(target.made)}`;
+  }
+
+  protected assignmentsRefusalText(
+    reason: RoleChangeRefusal,
+    name: string,
+    names: string[],
+  ): string {
+    return reason === 'assignmentGone'
+      ? ASSIGNMENT_CHANGE_MESSAGES.ranGone(name, AND.format(names))
+      : ROLE_CHANGE_MESSAGES[reason](name);
+  }
+
+  protected assignmentsFailedText(name: string): string {
+    return ASSIGNMENT_CHANGE_MESSAGES.failed(name);
+  }
+
   protected formId(membershipId: Id<'memberships'>): string {
     return `organizer-form-${membershipId}`;
   }
 
-  protected toggleForm(membershipId: Id<'memberships'>, button: EventTarget | null): void {
+  protected toggleForm(
+    membershipId: Id<'memberships'>,
+    mode: OrganizerFormMode,
+    button: EventTarget | null,
+  ): void {
     if (this.busy()) return;
     if (this.openId() === membershipId) {
       this.closeForm();
       return;
     }
     this.openButton = button instanceof HTMLElement ? button : null;
-    this.openId.set(membershipId);
+    this.openForm.set({ membershipId, mode });
   }
 
   protected closeForm(): void {
     const button = this.openButton;
-    this.openId.set(null);
+    this.openForm.set(null);
     afterNextRender(() => button?.focus(), { injector: this.injector });
   }
 
+  protected assignmentsSaved({ member, previous, saved, replyOwnsFocus }: AssignmentsSaved): void {
+    this.openForm.set(null);
+    this.droppedForm = null;
+    this.show(
+      {
+        kind: 'assignmentsSaved',
+        undo: {
+          kind: 'assignments',
+          membershipId: member.membershipId,
+          name: member.name,
+          previous,
+          saved,
+        },
+      },
+      replyOwnsFocus,
+    );
+  }
+
   protected organizerSaved({ member, assignedNames, replyOwnsFocus }: OrganizerSaved): void {
-    this.openId.set(null);
+    this.openForm.set(null);
     // The live row can reach `rows` before this reply, and the save succeeded, so no role-changed notice follows it.
     this.droppedForm = null;
     this.show(
       {
         kind: 'changed',
         undo: {
+          kind: 'role',
           membershipId: member.membershipId,
           name: member.name,
           made: 'leagueOrganizer',
@@ -459,19 +610,21 @@ export class StaffMembers {
     );
   }
 
-  private keepOpenId(
-    open: Id<'memberships'> | null,
+  private keepOpenForm(
+    open: OpenForm | null,
     rows: MemberRow[] | undefined,
     earlierRows: MemberRow[] | undefined,
-  ): Id<'memberships'> | null {
+  ): OpenForm | null {
     if (open === null) return null;
-    const row = rows?.find((candidate) => candidate.membershipId === open);
-    if (row?.role === 'orgAdmin' && !row.isYou) return open;
+    const row = rows?.find((candidate) => candidate.membershipId === open.membershipId);
+    if (row?.role === ROLE_REQUIRED_BY[open.mode] && !row.isYou) return open;
     const button = this.openButton;
     this.openButton = null;
     // With no rows the list shows its own error or loading state, which is the status.
     if (rows === undefined) return null;
-    const name = (row ?? earlierRows?.find((candidate) => candidate.membershipId === open))?.name;
+    const name = (
+      row ?? earlierRows?.find((candidate) => candidate.membershipId === open.membershipId)
+    )?.name;
     if (name !== undefined) this.droppedForm = { name, button };
     return null;
   }
@@ -499,6 +652,8 @@ export class StaffMembers {
       this.show({ kind: 'offline', name: row.name });
       return;
     }
+    // The press changes this row's role itself, so the form closing with it is not another admin's change.
+    if (this.openId() === row.membershipId) this.openForm.set(null);
     this.savingId.set(row.membershipId);
     try {
       await this.promoteCall.run({
@@ -511,6 +666,7 @@ export class StaffMembers {
       this.show({
         kind: 'changed',
         undo: {
+          kind: 'role',
           membershipId: row.membershipId,
           name: row.name,
           made: 'orgAdmin',
@@ -532,24 +688,47 @@ export class StaffMembers {
       this.show({ kind: 'undoOffline', undo: target });
       return;
     }
-    // The Undo changes this row's role itself, so the form closing with it is not another admin's change.
-    if (this.openId() === target.membershipId) this.openId.set(null);
+    // The Undo changes this row itself, so the form closing with it is not another admin's change.
+    if (this.openId() === target.membershipId) this.openForm.set(null);
     try {
-      await this.undoCall.run({
-        membershipId: target.membershipId,
-        fromRole: target.made,
-        role: this.earlier(target.made),
-        leagueIds: target.leagueIds,
-        programIds: target.programIds,
-      });
-      this.show({ kind: 'undone', name: target.name, made: target.made });
+      if (target.kind === 'assignments') {
+        await this.undoCall.run({
+          membershipId: target.membershipId,
+          fromRole: 'leagueOrganizer',
+          role: 'leagueOrganizer',
+          leagueIds: target.previous.leagueIds,
+          programIds: target.previous.programIds,
+          fromAssignments: {
+            leagueIds: target.saved.leagueIds,
+            programIds: target.saved.programIds,
+          },
+        });
+        this.show({ kind: 'assignmentsUndone', name: target.name, names: target.previous.names });
+      } else {
+        await this.undoCall.run({
+          membershipId: target.membershipId,
+          fromRole: target.made,
+          role: this.earlier(target.made),
+          leagueIds: target.leagueIds,
+          programIds: target.programIds,
+        });
+        this.show({ kind: 'undone', name: target.name, made: target.made });
+      }
     } catch (failure) {
       this.show(
         failure instanceof ConvexOfflineError
           ? { kind: 'undoOffline', undo: target }
-          : this.failureNotice(failure, target.name, true),
+          : this.undoFailureNotice(failure, target),
       );
     }
+  }
+
+  private undoFailureNotice(failure: unknown, target: UndoTarget): Notice {
+    if (target.kind === 'role') return this.failureNotice(failure, target.name, true);
+    const reason = refusalOf(failure, true);
+    return reason
+      ? { kind: 'assignmentsRefused', name: target.name, reason, names: target.saved.names }
+      : { kind: 'assignmentsFailed', name: target.name };
   }
 
   private failureNotice(failure: unknown, name: string, undoing: boolean): Notice {
