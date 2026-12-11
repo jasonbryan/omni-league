@@ -36,7 +36,7 @@ export interface WarmUpFixtures {
   webkitWarmUp: void;
 }
 
-/** Room for a cold WebKit page on a busy runner: a worker's first one took up to 8 s. */
+/** Room for a cold WebKit page on a busy runner: a worker's first one took up to 11.5 s. */
 const WARM_UP_TIMEOUT_MS = 60_000;
 
 type DeviceOptions = Partial<Pick<PlaywrightTestOptions, 'viewport' | 'isMobile' | 'hasTouch'>>;
