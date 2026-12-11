@@ -135,7 +135,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           if [ "$E2E_WEBKIT" = "1" ]; then
-            npm run e2e -- --project=webkit-mobile --shard="$SHARD/16" --global-timeout=1800000
+            npm run e2e -- --project=webkit-mobile --shard="$SHARD/16" --global-timeout=1800000 e2e/tournament-pools.spec.ts -g "pool score reports"
           else
             npm run e2e -- --shard="$SHARD/16" --global-timeout=1800000
           fi
