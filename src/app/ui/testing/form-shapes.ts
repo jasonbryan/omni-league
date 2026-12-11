@@ -9,6 +9,7 @@ import {
   INPUT_CLASSES,
   LABEL_CLASSES,
   LEGEND_CLASSES,
+  SELECT_TRIGGER_CLASSES,
   TEXTAREA_CLASSES,
 } from './field-class-literals';
 
@@ -23,6 +24,7 @@ const FORM_SLOTS = [
   'field-set',
   'field-legend',
   'textarea',
+  'select-trigger',
 ];
 
 const REPORTED_ATTRIBUTES = [
@@ -84,6 +86,7 @@ const CLASSES_BY_SLOT: Record<string, string> = {
   'field-set': FIELD_SET_CLASSES,
   'field-legend': LEGEND_CLASSES,
   textarea: TEXTAREA_CLASSES,
+  'select-trigger': SELECT_TRIGGER_CLASSES,
 };
 
 const TAG_BY_SLOT: Record<string, string> = {
@@ -97,9 +100,14 @@ const TAG_BY_SLOT: Record<string, string> = {
   'field-set': 'fieldset',
   'field-legend': 'legend',
   textarea: 'textarea',
+  'select-trigger': 'button',
 };
 
-const ROLE_BY_SLOT: Record<string, string> = { field: 'group', 'field-error': 'alert' };
+const ROLE_BY_SLOT: Record<string, string> = {
+  field: 'group',
+  'field-error': 'alert',
+  'select-trigger': 'combobox',
+};
 
 export function shapeOf(
   slot: string,
@@ -111,6 +119,7 @@ export function shapeOf(
   const defaults: Record<string, string> = { 'data-slot': slot };
   if (slot in ROLE_BY_SLOT) defaults['role'] = ROLE_BY_SLOT[slot];
   if (slot === 'field') defaults['data-orientation'] = 'vertical';
+  if (slot === 'select-trigger') defaults['type'] = 'button';
   return {
     tag: TAG_BY_SLOT[slot],
     classes: tokens(`${slotClasses} ${ownClasses}`),
@@ -140,5 +149,17 @@ export function fieldShape(invalid = false, orientation = 'vertical'): FormShape
   return shapeOf('field', {
     'data-orientation': orientation,
     ...(invalid ? INVALID_ATTRIBUTES : {}),
+  });
+}
+
+export function selectTriggerShape(
+  id: string,
+  attributes: Record<string, string>,
+  invalid = false,
+): FormShape {
+  return shapeOf('select-trigger', {
+    id,
+    ...attributes,
+    ...(invalid ? { 'aria-invalid': 'true', 'data-matches-spartan-invalid': 'true' } : {}),
   });
 }

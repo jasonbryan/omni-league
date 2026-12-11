@@ -1,0 +1,21 @@
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { BrnSelectContent, BrnSelectList } from '@spartan-ng/brain/select';
+
+@Component({
+  selector: 'hlm-select-content',
+  exportAs: 'hlmSelectContent',
+  imports: [BrnSelectList],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  hostDirectives: [BrnSelectContent],
+  host: {
+    'data-slot': 'select-content',
+    class:
+      'relative flex max-h-72 min-w-36 w-(--brn-select-width) flex-col overflow-x-hidden overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0',
+  },
+  template: `
+    <div brnSelectList class="flex flex-col">
+      <ng-content />
+    </div>
+  `,
+})
+export class HlmSelectContent {}

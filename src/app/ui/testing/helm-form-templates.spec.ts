@@ -80,6 +80,7 @@ describe('sign-up-page.ts', () => {
 interface Parts {
   inputs?: number;
   nativeInputs?: number;
+  selects?: number;
   fields?: number;
   labels?: number;
   descriptions?: number;
@@ -190,19 +191,19 @@ const FORMS: Record<string, Parts> = {
   },
   'src/app/organizations/admin/league-division-fields.ts': {
     inputs: 1,
+    selects: 1,
     fields: 2,
     labels: 2,
     descriptions: 2,
     errors: 2,
-    handWritten: ['input'],
   },
   'src/app/organizations/admin/custom-level-panel.ts': {
     inputs: 1,
+    selects: 1,
     fields: 2,
     labels: 2,
     descriptions: 2,
     errors: 2,
-    handWritten: ['input'],
   },
   'src/app/organizations/admin/chip-radio-group.ts': { errors: 1 },
   'src/app/organizations/admin/staff-invite-panel.ts': {
@@ -308,6 +309,7 @@ describe.each(Object.entries(FORMS))('%s', (path, expected) => {
   const want = {
     inputs: 0,
     nativeInputs: 0,
+    selects: 0,
     fields: 0,
     labels: 0,
     descriptions: 0,
@@ -344,6 +346,8 @@ describe.each(Object.entries(FORMS))('%s', (path, expected) => {
   it('draws each part with its helm directive, and writes no slot or role of its own', () => {
     expect(count(source, /<input\b/g)).toBe(want.inputs + want.nativeInputs);
     expect(count(source, /<input\b[^>]*\bhlmInput\b/g)).toBe(want.inputs);
+    expect(count(source, /<select\b/g)).toBe(0);
+    expect(count(source, /<button\b[^>]*\bhlmSelectTrigger\b/g)).toBe(want.selects);
     expect(count(source, /<label\b[^>]*\bhlmFieldLabel\b/g)).toBe(want.labels);
     expect(count(source, /<div\b[^>]*\bhlmField\b(?!\w)/g)).toBe(want.fields);
     expect(count(source, /\bhlmFieldContent\b/g)).toBe(want.contents);

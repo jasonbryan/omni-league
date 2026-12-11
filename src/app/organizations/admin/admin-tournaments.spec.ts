@@ -8,6 +8,8 @@ import { expectBadgeSize } from '../../ui/testing/badge';
 import { expectBar } from '../../shell/testing/bar-title';
 import { expectBareCards } from '../../ui/testing/card';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
+import { stubSelectBrowserApis } from '../../ui/testing/select-browser-apis';
+import { openSelect, selectOptions } from '../../ui/testing/select-driver';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { AdminArea } from './admin-area';
 import { AdminTournaments } from './admin-tournaments';
@@ -58,6 +60,8 @@ describe('AdminTournaments', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
   let page: HTMLElement;
+
+  stubSelectBrowserApis();
 
   async function open(
     tournaments?: unknown[],
@@ -623,10 +627,38 @@ describe('AdminTournaments', () => {
       expect(input('gender-coed').checked).toBe(true);
       expect(input('format-2').checked).toBe(true);
       expect(input('level-rec').checked).toBe(true);
-      expect(page.querySelector<HTMLSelectElement>('#age-group')!.value).toBe('u14');
+      expect(text(page.querySelector<HTMLButtonElement>('button#age-group'))).toBe('U14');
       expect(divisionStatus()).toBe(
         'Gender, format, level, and age group were filled in from the name. Change any that are wrong.',
       );
+    });
+
+    it('shows Age group and Filters as as helm selects, each named by its label', async () => {
+      await open([]);
+      await choose('sport-beachVolleyball');
+      const age = page.querySelector<HTMLButtonElement>('button#age-group')!;
+      expect(age.getAttribute('role')).toBe('combobox');
+      expect(text(page.querySelector('label[for="age-group"]'))).toBe('Age group');
+      expect(page.querySelector('select')).toBeNull();
+
+      page.querySelector<HTMLButtonElement>('button[aria-controls="custom-level"]')!.click();
+      await o.flush();
+      const standard = page.querySelector<HTMLButtonElement>('button#custom-level-maps')!;
+      expect(standard.getAttribute('role')).toBe('combobox');
+      expect(text(page.querySelector('label[for="custom-level-maps"]'))).toBe('Filters as');
+      expect(text(standard)).toBe('Choose a standard level');
+      expect(text(page.querySelector('#custom-level-maps-description'))).toBe(
+        'Players who filter for this standard level find your tournament.',
+      );
+      await openSelect(standard, () => o.harness.fixture.whenStable());
+      expect(selectOptions().map((option) => text(option))).toEqual([
+        'Rec',
+        'B',
+        'BB',
+        'A',
+        'AA',
+        'Open',
+      ]);
     });
 
     it('sends the age group the name filled', async () => {
