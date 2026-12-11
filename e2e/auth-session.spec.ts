@@ -9,6 +9,7 @@ import { keysHoldingPersonalData } from './support/stored-personal-data';
 import { seedTenant } from './support/tenant';
 import { newUser, type TestUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
+import { allowsSocketReset } from './support/webkit-socket-reset';
 import { finishSignUp } from './support/session';
 
 const STORE_KEY = 'better-auth_cookie';
@@ -205,13 +206,13 @@ base.describe('auth token failures', VIEWPORT_AGNOSTIC, () => {
   for (const failure of ['network', 'http-500', 'forged-token'] as const) {
     base(
       `a ${failure} token request never authenticates Convex and raises no page error`,
-      async ({ page }) => {
+      async ({ page, browserName }, testInfo) => {
         const pageErrors: string[] = [];
-        const consoleErrors: string[] = [];
+        const consoleErrors: { type: string; text: string }[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         page.on('console', (message) => {
           if (message.type() === 'error' || message.type() === 'warning') {
-            consoleErrors.push(`${message.type()}: ${message.text()}`);
+            consoleErrors.push({ type: message.type(), text: message.text() });
           }
         });
         const user = newUser('TokenFail');
@@ -261,12 +262,25 @@ base.describe('auth token failures', VIEWPORT_AGNOSTIC, () => {
         await expect(page.getByRole('main')).not.toContainText(user.name);
         expect(meAnswers).toEqual([]);
         expect(pageErrors).toEqual([]);
-        const unexpected = consoleErrors.filter(
-          (text) =>
-            text !== `warning: ${NOT_CROSS_ORIGIN_ISOLATED_WARNING}` &&
-            !text.includes('Failed to load resource') &&
-            !(failure === 'forged-token' && /authentication|auth token|Auth/i.test(text)),
+        const socketResets = consoleErrors.filter((message) =>
+          allowsSocketReset({ failure, browserName, ...message }),
         );
+        if (socketResets.length > 0) {
+          testInfo.annotations.push({
+            type: 'webkit-socket-reset',
+            description: String(socketResets.length),
+          });
+          console.log(`webkit-socket-reset: dropped ${socketResets.length}`);
+        }
+        const unexpected = consoleErrors
+          .filter((message) => !socketResets.includes(message))
+          .map(({ type, text }) => `${type}: ${text}`)
+          .filter(
+            (text) =>
+              text !== `warning: ${NOT_CROSS_ORIGIN_ISOLATED_WARNING}` &&
+              !text.includes('Failed to load resource') &&
+              !(failure === 'forged-token' && /authentication|auth token|Auth/i.test(text)),
+          );
         expect(unexpected).toEqual([]);
       },
     );
