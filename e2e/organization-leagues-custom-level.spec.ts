@@ -12,7 +12,7 @@ import {
   selectTrigger,
 } from './support/select';
 import { signUp } from './support/session';
-import { expectOnScreen } from './support/sticky-footer';
+import { expectOnScreen, PHONE, settleAfterFocusScroll } from './support/sticky-footer';
 import { seedTenant } from './support/tenant';
 import { newUser } from './support/users';
 
@@ -122,6 +122,7 @@ test.describe('Leagues: a custom level', () => {
 });
 
 test.describe('Leagues: the Filters as select', () => {
+  const TRIGGER_GAP_ABOVE_FOOTER_PX = 6;
   const MESSAGE = 'Choose the standard level Gold matches, so players can filter for it.';
 
   async function openPanel(page: Page) {
@@ -137,6 +138,8 @@ test.describe('Leagues: the Filters as select', () => {
     const trigger = filtersAs(page);
     await expect(trigger).toHaveText('Choose a standard level');
 
+    // WebKit makes the option under a resting pointer active when the list opens there.
+    await page.mouse.move(0, 0);
     await trigger.focus();
     await page.keyboard.press('ArrowDown');
     await expectActiveOption(trigger, 'Rec');
@@ -230,6 +233,45 @@ test.describe('Leagues: the Filters as select', () => {
     } finally {
       await context.setOffline(false);
     }
+  });
+
+  test('a mouse press on Filters as opens the list when the form lifts its description above the sticky footer', async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE);
+    await openPanel(page);
+    const trigger = filtersAs(page);
+    const footer = form(page).locator('[data-slot="form-footer"]');
+    const description = page.locator('#custom-level-maps-description');
+    const start = await Promise.all([trigger.boundingBox(), footer.boundingBox()]);
+    const lift = start[0]!.y + start[0]!.height - (start[1]!.y - TRIGGER_GAP_ABOVE_FOOTER_PX);
+    await page.evaluate((top) => window.scrollBy({ top, behavior: 'instant' }), lift);
+    await settleAfterFocusScroll(page);
+    const [triggerBox, footerBox, descriptionBox] = await Promise.all([
+      trigger.boundingBox(),
+      footer.boundingBox(),
+      description.boundingBox(),
+    ]);
+    const gapAboveFooter = footerBox!.y - (triggerBox!.y + triggerBox!.height);
+    expect(gapAboveFooter).toBeGreaterThanOrEqual(4);
+    expect(gapAboveFooter).toBeLessThanOrEqual(8);
+    expect(descriptionBox!.y).toBeGreaterThanOrEqual(footerBox!.y);
+
+    await page.mouse.move(
+      triggerBox!.x + triggerBox!.width / 2,
+      triggerBox!.y + triggerBox!.height / 2,
+    );
+    await page.mouse.down();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await page.mouse.up();
+
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });
 
   test('passes axe with its list open', async ({ page }) => {
