@@ -1,16 +1,19 @@
 import type { Browser, Page } from '@playwright/test';
-import { expectAccessible, tabKey } from './support/a11y';
+import { axeScan, describeViolations, expectAccessible, tabKey } from './support/a11y';
 import { chipLabel, chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
+import { overlayPanes } from './support/overlay';
 import { screenshot } from './support/screenshot';
+import { chooseSelectOption, selectOption, selectTrigger } from './support/select';
 import { holdQueries } from './support/hold-queries';
 import { otherUser, signUp } from './support/session';
 import {
   controlsInTabOrder,
   expectWhollyAboveFooter,
   expectStatusOnTopOfButtonInStaticFooter,
+  expectOnScreen,
   expectVisibleInFooter,
   footerHeight,
   PHONE,
@@ -587,4 +590,83 @@ test.describe('League management: the save status on wider screens', () => {
       await screenshot(page, testInfo, '445-league-details-saved');
     });
   }
+});
+
+test.describe('League management: the Age group select on league details', () => {
+  const ageGroup = (page: Page) => selectTrigger(details(page), 'Age group');
+
+  test('an org admin chooses U12 by pointer, the list sits in the overlay container, and Save keeps the choice', async ({
+    page,
+  }) => {
+    await openDetails(page);
+    await expect(ageGroup(page)).toHaveText('Adult');
+    await ageGroup(page).click();
+    expect(await overlayPanes(page)).toEqual([{ inContainer: true, inPopover: false }]);
+    await selectOption(page, 'U12').click();
+    await expect(ageGroup(page)).toHaveText('U12');
+
+    await save(page).click();
+    await expect(status(page)).toContainText('League details saved.');
+    await expect(ageGroup(page)).toHaveText('U12');
+  });
+
+  test('a league organizer sees Age group as the select, and no Filters as', async ({ page }) => {
+    await openDetails(page, 'leagueOrganizer');
+    await expect(ageGroup(page)).toBeVisible();
+    await expect(details(page).getByRole('combobox', { name: 'Filters as' })).toHaveCount(0);
+    await expect(details(page).getByRole('button', { name: 'Add a custom level' })).toHaveCount(0);
+  });
+
+  test('a choice made offline works, and Save offline shows the offline alert with the choice kept', async ({
+    page,
+    context,
+  }) => {
+    await openDetails(page);
+    await context.setOffline(true);
+    try {
+      await chooseSelectOption(page, ageGroup(page), 'U12');
+      await expect(save(page)).toHaveAttribute('aria-disabled', 'true');
+      // `force`: Playwright treats aria-disabled as not actionable, and the page must answer the press.
+      await save(page).click({ force: true });
+      await expect(details(page).getByRole('alert')).toContainText(
+        "You're offline. Nothing was sent.",
+      );
+      await expect(ageGroup(page)).toHaveText('U12');
+    } finally {
+      await context.setOffline(false);
+    }
+  });
+
+  test('on a phone the open list stays in the viewport and shows the chosen option above the footer', async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE);
+    await openDetails(page);
+    await chooseSelectOption(page, ageGroup(page), 'U15');
+    await ageGroup(page).focus();
+    await page.keyboard.press('Enter');
+    const content = page.locator('[data-slot="select-content"]');
+    await expectOnScreen(page, content);
+    const [list, row] = await Promise.all([
+      content.boundingBox(),
+      selectOption(page, 'U15').boundingBox(),
+    ]);
+    expect(row!.y).toBeGreaterThanOrEqual(list!.y);
+    expect(row!.y + row!.height).toBeLessThanOrEqual(list!.y + list!.height);
+  });
+
+  test('passes axe with the list closed and with it open', async ({ page }) => {
+    await openDetails(page);
+    await expectAccessible(page);
+    await ageGroup(page).click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page
+      .locator('[data-slot="select-content"]')
+      .evaluate((element) =>
+        Promise.all(
+          element.getAnimations({ subtree: true }).map((animation) => animation.finished),
+        ),
+      );
+    expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
+  });
 });

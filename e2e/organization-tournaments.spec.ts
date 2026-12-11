@@ -9,6 +9,7 @@ import { expect, test } from './support/fixtures';
 import { holdMutations } from './support/hold-mutations';
 import { type AnswerOrder, holdQueries } from './support/hold-queries';
 import { screenshot } from './support/screenshot';
+import { chooseSelectOption, selectTrigger } from './support/select';
 import { otherUser, signUp } from './support/session';
 import { dateFromToday, seedTenant, type TenantSeed } from './support/tenant';
 import { seedTournament } from './support/tournament';
@@ -223,6 +224,38 @@ test.describe('Tournaments: the failure states', () => {
     await screenshot(page, testInfo, 'tournaments-offline');
     await expectAccessible(page);
     await context.setOffline(false);
+  });
+});
+
+test.describe('Tournaments: the division selects', () => {
+  test('Age group and Filters as are selects, and a choice made offline stays after Create offline', async ({
+    page,
+    context,
+  }) => {
+    const { url } = await memberOf(page, 'orgAdmin');
+    await page.goto(url);
+    await fillValid(page, 'Winter Doubles Classic');
+    const age = selectTrigger(form(page), 'Age group');
+    await expect(age).toHaveText('Adult');
+    await form(page).getByRole('button', { name: 'Add a custom level' }).click();
+    const filtersAs = selectTrigger(form(page), 'Filters as');
+    await expect(filtersAs).toHaveText('Choose a standard level');
+
+    await context.setOffline(true);
+    try {
+      await chooseSelectOption(page, age, 'U14');
+      await chooseSelectOption(page, filtersAs, 'A');
+      await expect(submit(page)).toHaveAttribute('aria-disabled', 'true');
+      // `force`: Playwright treats aria-disabled as not actionable, and the page must answer the press.
+      await submit(page).click({ force: true });
+      await expect(form(page).getByRole('alert').first()).toContainText(
+        "You're offline. Nothing was sent.",
+      );
+      await expect(age).toHaveText('U14');
+      await expect(filtersAs).toHaveText('A');
+    } finally {
+      await context.setOffline(false);
+    }
   });
 });
 

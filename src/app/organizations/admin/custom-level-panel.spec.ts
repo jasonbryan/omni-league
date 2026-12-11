@@ -11,7 +11,9 @@ import {
   openAdmin,
   text,
 } from './testing/admin-harness';
-import { formShapes, shapeOf } from '../../ui/testing/form-shapes';
+import { formShapes, selectTriggerShape, shapeOf } from '../../ui/testing/form-shapes';
+import { stubSelectBrowserApis } from '../../ui/testing/select-browser-apis';
+import { chooseOption, openSelect, selectOptions } from '../../ui/testing/select-driver';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'leagues', component: AdminLeagues }]);
@@ -28,6 +30,7 @@ describe('The custom level panel in the create form', () => {
   let o: Awaited<ReturnType<typeof openAdmin>>;
   let page: HTMLElement;
 
+  stubSelectBrowserApis();
   afterEach(() => vi.restoreAllMocks());
 
   async function open() {
@@ -74,10 +77,10 @@ describe('The custom level panel in the create form', () => {
     await settle();
   }
 
+  const standardTrigger = () => field<HTMLButtonElement>('custom-level-maps');
+
   async function pick(value: string) {
-    field<HTMLSelectElement>('custom-level-maps').value = value;
-    field<HTMLSelectElement>('custom-level-maps').dispatchEvent(new Event('change'));
-    await settle();
+    await chooseOption(standardTrigger(), value, settle);
   }
 
   async function press(button: HTMLElement) {
@@ -135,13 +138,47 @@ describe('The custom level panel in the create form', () => {
         'As your players know it, such as Gold or Social. Saved for all your beach volleyball leagues.',
       );
       expect(text(page.querySelector('label[for="custom-level-maps"]'))).toBe('Filters as');
-      expect(
-        [...field<HTMLSelectElement>('custom-level-maps').options].map((option) => text(option)),
-      ).toEqual(['Choose a standard level', 'Rec', 'B', 'BB', 'A', 'AA', 'Open']);
+      expect(standardTrigger().tagName).toBe('BUTTON');
+      expect(standardTrigger().getAttribute('role')).toBe('combobox');
+      expect(text(standardTrigger())).toBe('Choose a standard level');
+      expect(standardTrigger().hasAttribute('data-placeholder')).toBe(true);
+      expect(document.activeElement).toBe(field('custom-level-name'));
+      await openSelect(standardTrigger(), settle);
+      expect(selectOptions().map((option) => text(option))).toEqual([
+        'Rec',
+        'B',
+        'BB',
+        'A',
+        'AA',
+        'Open',
+      ]);
       expect(text(field('custom-level-maps-description'))).toBe(
         'Players who filter for this standard level find your league.',
       );
-      expect(document.activeElement).toBe(field('custom-level-name'));
+    });
+
+    it('is found by its label, and shows the chosen level’s label with the list marking it selected', async () => {
+      await withBeachVolleyball();
+      await press(toggle());
+      expect(page.querySelector<HTMLElement>('label[for="custom-level-maps"]')).not.toBeNull();
+      await pick('bb');
+      expect(text(standardTrigger())).toBe('BB');
+      expect(standardTrigger().hasAttribute('data-placeholder')).toBe(false);
+      await openSelect(standardTrigger(), settle);
+      expect(
+        selectOptions()
+          .filter((option) => option.getAttribute('aria-selected') === 'true')
+          .map((option) => text(option)),
+      ).toEqual(['BB']);
+    });
+
+    it('shows the placeholder again when the panel is closed and reopened', async () => {
+      await withBeachVolleyball();
+      await press(toggle());
+      await pick('bb');
+      await press(buttonNamed('Cancel'));
+      await press(toggle());
+      expect(text(standardTrigger())).toBe('Choose a standard level');
     });
 
     it('Cancel closes it, keeps the earlier level, and returns focus to the link', async () => {
@@ -157,6 +194,94 @@ describe('The custom level panel in the create form', () => {
     });
   });
 
+  describe('Filters as, checked when the user leaves it', () => {
+    const MESSAGE = 'Choose the standard level Gold matches, so players can filter for it.';
+    async function withGold() {
+      await withBeachVolleyball();
+      await press(toggle());
+      await type('custom-level-name', 'Gold');
+    }
+
+    const leaveByTab = async () => {
+      standardTrigger().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', keyCode: 9, bubbles: true, cancelable: true }),
+      );
+      standardTrigger().blur();
+      await settle();
+    };
+
+    it('shows no error while the list opens or after Escape closes it with focus on the trigger', async () => {
+      await withGold();
+      standardTrigger().focus();
+      await openSelect(standardTrigger(), settle);
+      expect(standardTrigger().getAttribute('aria-expanded')).toBe('true');
+      expect(error('custom-level-maps')).toBeNull();
+
+      standardTrigger().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+      );
+      await settle();
+
+      expect(standardTrigger().getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(standardTrigger());
+      expect(error('custom-level-maps')).toBeNull();
+    });
+
+    it('shows the error when focus leaves by Tab with the list closed', async () => {
+      await withGold();
+      standardTrigger().focus();
+
+      await leaveByTab();
+
+      expect(error('custom-level-maps')).toBe(MESSAGE);
+    });
+
+    it('shows the error when focus leaves by Tab with the list open, and closes the list', async () => {
+      await withGold();
+      standardTrigger().focus();
+      await openSelect(standardTrigger(), settle);
+
+      await leaveByTab();
+
+      expect(error('custom-level-maps')).toBe(MESSAGE);
+      expect(standardTrigger().getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('shows the error when a press elsewhere takes focus while the list is still open', async () => {
+      await withGold();
+      standardTrigger().focus();
+      await openSelect(standardTrigger(), settle);
+
+      standardTrigger().blur();
+      await settle();
+
+      expect(standardTrigger().getAttribute('aria-expanded')).toBe('true');
+      expect(error('custom-level-maps')).toBe(MESSAGE);
+    });
+
+    it('clears the error at once when the user chooses a level', async () => {
+      await withGold();
+      standardTrigger().focus();
+      await leaveByTab();
+      expect(error('custom-level-maps')).toBe(MESSAGE);
+
+      await pick('aa');
+
+      expect(error('custom-level-maps')).toBeNull();
+      expect(standardTrigger().hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    it('shows no error after a choice, however focus leaves', async () => {
+      await withGold();
+      standardTrigger().focus();
+      await pick('aa');
+
+      await leaveByTab();
+
+      expect(error('custom-level-maps')).toBeNull();
+    });
+  });
+
   describe('Add level', () => {
     it('without a standard level shows the error under Filters as, focuses its select, and keeps the name', async () => {
       await withBeachVolleyball();
@@ -166,8 +291,11 @@ describe('The custom level panel in the create form', () => {
       expect(error('custom-level-maps')).toBe(
         'Choose the standard level Gold matches, so players can filter for it.',
       );
-      expect(field('custom-level-maps').getAttribute('aria-invalid')).toBe('true');
-      expect(document.activeElement).toBe(field('custom-level-maps'));
+      expect(standardTrigger().getAttribute('aria-invalid')).toBe('true');
+      expect(standardTrigger().getAttribute('aria-describedby')).toBe(
+        'custom-level-maps-description custom-level-maps-error',
+      );
+      expect(document.activeElement).toBe(standardTrigger());
       expect(field<HTMLInputElement>('custom-level-name').value).toBe('Gold');
       expect(o.convex.calls).toEqual([]);
     });
@@ -263,7 +391,7 @@ describe('The custom level panel in the create form', () => {
         'Gold is already a custom level for beach volleyball.',
       );
       expect(field<HTMLInputElement>('custom-level-name').value).toBe('Gold');
-      expect(field<HTMLSelectElement>('custom-level-maps').value).toBe('a');
+      expect(text(standardTrigger())).toBe('A');
       expect(document.activeElement).toBe(field('custom-level-name'));
       await type('custom-level-name', 'Gold 2');
       expect(error('custom-level-name')).toBeNull();
@@ -466,16 +594,15 @@ describe('The custom level panel in the create form', () => {
         ...(errors.standard ? { 'data-matches-spartan-invalid': 'true' } : {}),
       }),
       shapeOf('field-label', { for: 'custom-level-maps' }),
-      {
-        ...shapeOf('input', {
-          id: 'custom-level-maps',
+      selectTriggerShape(
+        'custom-level-maps',
+        {
           'aria-describedby': errors.standard
             ? 'custom-level-maps-description custom-level-maps-error'
             : 'custom-level-maps-description',
-          ...(errors.standard ? invalidControl : {}),
-        }),
-        tag: 'select',
-      },
+        },
+        errors.standard,
+      ),
       shapeOf('field-description', { id: 'custom-level-maps-description' }),
       ...(errors.standard ? [shapeOf('field-error', { id: 'custom-level-maps-error' })] : []),
     ];

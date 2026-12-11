@@ -132,6 +132,19 @@ async function expectRows(page: Page): Promise<number> {
   return count;
 }
 
+async function expectOptionRowsAtLeastTarget(page: Page, trigger: Locator): Promise<void> {
+  await trigger.click();
+  const rows = page.getByRole('option');
+  const count = await rows.count();
+  expect(count, 'options in the open list').toBeGreaterThan(0);
+  for (let index = 0; index < count; index++) {
+    const box = await rows.nth(index).boundingBox();
+    expect(box?.height ?? 0, `option ${index} height`).toBeGreaterThanOrEqual(TARGET);
+  }
+  await page.keyboard.press('Escape');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+}
+
 async function expectSelectSize(select: Locator, height: number | 'touch'): Promise<void> {
   await select.scrollIntoViewIfNeeded();
   const box = await select.boundingBox();
@@ -367,6 +380,7 @@ test.describe('touch screens: every control is at least 44 by 44 CSS px', () => 
       }),
     );
     await expectSelectSize(page.locator('#create-league #age-group'), 'touch');
+    await expectOptionRowsAtLeastTarget(page, page.locator('#create-league #age-group'));
     expect(await expectTargets(page, page.locator('#create-league form'))).toBeGreaterThan(0);
     await expect(page.getByRole('checkbox', { name: LOCATIONS[0].name })).toBeVisible();
     expect(await expectRows(page)).toBeGreaterThan(0);
@@ -432,8 +446,10 @@ test.describe('touch screens: every control is at least 44 by 44 CSS px', () => 
     await measureRoutes(page, [[leaguePath, LEAGUE_NAMES[0]]]);
     await visit(page, leaguePath, LEAGUE_NAMES[0]);
     await expectSelectSize(page.locator('#details-age-group'), 'touch');
+    await expectOptionRowsAtLeastTarget(page, page.locator('#details-age-group'));
     await page.getByRole('button', { name: 'Add a custom level' }).click();
     await expectSelectSize(page.locator('#custom-level-maps'), 'touch');
+    await expectOptionRowsAtLeastTarget(page, page.locator('#custom-level-maps'));
     expect(await expectTargets(page, page.locator('#custom-level'))).toBeGreaterThan(0);
     const sheet = await openSheet(page);
     expect(await expectTargets(page, sheet)).toBeGreaterThan(0);
