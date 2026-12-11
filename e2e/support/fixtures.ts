@@ -6,7 +6,7 @@ import {
 } from './console-guard';
 import { LOCAL_BASE_URL, remoteBaseUrl } from './env';
 import { stubNetlifyDrawer } from './netlify-drawer';
-import { currentTest, logStep, patchBrowser } from './probe-timings';
+import { currentTest, duringWarmUp, logStep, patchBrowser } from './probe-timings';
 
 export interface ConsoleFixtureOptions {
   expectedDocumentStatus: ExpectedDocumentStatus | undefined;
@@ -104,7 +104,9 @@ export const test = base.extend<
   webkitWarmUp: [
     async ({ browser, browserName }, use, workerInfo) => {
       if (browserName === 'webkit' && remoteBaseUrl === undefined) {
-        await openFirstWebKitPage(browser, workerInfo.project.use, workerInfo.workerIndex);
+        await duringWarmUp(() =>
+          openFirstWebKitPage(browser, workerInfo.project.use, workerInfo.workerIndex),
+        );
       }
       await use();
     },

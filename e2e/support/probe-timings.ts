@@ -17,7 +17,19 @@ interface Current {
   location: string;
 }
 
+let warmingUp = false;
+
+export async function duringWarmUp(run: () => Promise<void>): Promise<void> {
+  warmingUp = true;
+  try {
+    await run();
+  } finally {
+    warmingUp = false;
+  }
+}
+
 export function currentTest(): Current | null {
+  if (warmingUp) return null;
   let info;
   try {
     info = test.info();
