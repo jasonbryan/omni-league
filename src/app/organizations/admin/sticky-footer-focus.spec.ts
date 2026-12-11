@@ -757,6 +757,17 @@ describe('StickyFooterFocus', () => {
       expect(field().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
     });
 
+    it('ends the hold on a context menu, which no pointerup follows, so a later focus scrolls in the next frame', async () => {
+      await renderWithFrames();
+      placeOnPage(field(), 572, 592);
+      press(field());
+      window.dispatchEvent(new MouseEvent('contextmenu'));
+      field().focus();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(field().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+    });
+
     it('holds a focus whose frame comes after the press began', async () => {
       await renderWithFrames();
       placeOnPage(field(), 572, 592);
@@ -856,7 +867,7 @@ describe('StickyFooterFocus', () => {
       host.shown.set(false);
       await fixture.whenStable();
       expect(removed.mock.calls.map(([type]) => type)).toEqual(
-        expect.arrayContaining(['pointerup', 'pointercancel']),
+        expect.arrayContaining(['pointerup', 'pointercancel', 'contextmenu']),
       );
     });
   });

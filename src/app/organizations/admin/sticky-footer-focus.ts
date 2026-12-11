@@ -30,13 +30,17 @@ export class StickyFooterFocus {
     const onPointerDown = (event: PointerEvent) => {
       if (event.button === 0) this.pressHeld = true;
     };
+    // Capture phase, so a child's `stopPropagation` never skips the start or end of a press.
+    // A context menu (ctrl-click on macOS) ends a press with no `pointerup` or `pointercancel`.
     this.form.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('pointerup', this.endPress, true);
     window.addEventListener('pointercancel', this.endPress, true);
+    window.addEventListener('contextmenu', this.endPress, true);
     destroyRef.onDestroy(() => {
       this.form.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('pointerup', this.endPress, true);
       window.removeEventListener('pointercancel', this.endPress, true);
+      window.removeEventListener('contextmenu', this.endPress, true);
     });
     afterNextRender(() => {
       // Every supported browser has ResizeObserver; jsdom (unit tests) does not.
