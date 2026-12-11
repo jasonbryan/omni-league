@@ -502,14 +502,18 @@ test.describe('Leagues: the Age group select', () => {
     const trigger = ageGroup(page);
     await trigger.focus();
     await page.keyboard.press('ArrowDown');
+    await expectActiveOption(trigger, 'Adult');
     await page.keyboard.press('ArrowDown');
+    await expectActiveOption(trigger, '30+');
     await page.keyboard.press('Space');
     await expect(trigger).toHaveText('30+');
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await expect(trigger).toBeFocused();
 
     await page.keyboard.press('ArrowDown');
+    await expectActiveOption(trigger, '30+');
     await page.keyboard.press('ArrowDown');
+    await expectActiveOption(trigger, '35+');
     await page.keyboard.press('Escape');
     await expect(trigger).toHaveText('30+');
     await expect(trigger).toBeFocused();
