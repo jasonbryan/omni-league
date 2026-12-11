@@ -12,6 +12,7 @@ import {
   selectTrigger,
 } from './support/select';
 import { signUp } from './support/session';
+import { expectOnScreen } from './support/sticky-footer';
 import { seedTenant } from './support/tenant';
 import { newUser } from './support/users';
 
@@ -214,6 +215,11 @@ test.describe('Leagues: the Filters as select', () => {
       await chooseSelectOption(page, filtersAs(page), 'A');
       const add = panel(page).getByRole('button', { name: 'Add level' });
       await expect(add).toHaveAttribute('aria-disabled', 'true');
+      // On a phone the sticky footer can cover the button; a user scrolls it into view before pressing.
+      await add.evaluate((button) =>
+        button.scrollIntoView({ block: 'center', behavior: 'instant' }),
+      );
+      await expectOnScreen(page, add);
       // `force`: Playwright treats aria-disabled as not actionable, and the page must answer the press.
       await add.click({ force: true });
       await expect(panel(page).getByRole('alert')).toContainText(
