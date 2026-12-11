@@ -711,6 +711,167 @@ describe('StickyFooterFocus', () => {
     });
   });
 
+  describe('a press held in the form', () => {
+    let frames: FrameRequestCallback[];
+
+    async function renderWithFrames() {
+      const fixture = await render();
+      frames = [];
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        frames.push(callback);
+        return frames.length;
+      });
+      return fixture;
+    }
+
+    const runFrames = () => frames.splice(0).forEach((callback) => callback(0));
+    const press = (target: Element, init: PointerEventInit = { button: 0 }) =>
+      target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, ...init }));
+    const release = (type: 'pointerup' | 'pointercancel' = 'pointerup') =>
+      window.dispatchEvent(new PointerEvent(type));
+
+    it('does not scroll for a focus during the press, and scrolls by the keyboard focus amount a frame after the release', async () => {
+      await renderWithFrames();
+      placeOnPage(field(), 572, 592);
+      press(field());
+      field().focus();
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+      release();
+      expect(scrolled).not.toHaveBeenCalled();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(field().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+    });
+
+    it('ends the hold on pointercancel the same way', async () => {
+      await renderWithFrames();
+      placeOnPage(field(), 572, 592);
+      press(field());
+      field().focus();
+      runFrames();
+      release('pointercancel');
+      expect(scrolled).not.toHaveBeenCalled();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(field().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+    });
+
+    it('ends the hold on a context menu, which no pointerup follows, so a later focus scrolls in the next frame', async () => {
+      await renderWithFrames();
+      placeOnPage(field(), 572, 592);
+      press(field());
+      window.dispatchEvent(new MouseEvent('contextmenu'));
+      field().focus();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(field().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+    });
+
+    it('holds a focus whose frame comes after the press began', async () => {
+      await renderWithFrames();
+      placeOnPage(field(), 572, 592);
+      field().focus();
+      press(field());
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+      release();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+    });
+
+    it('waits for the release when the form resizes during the press', async () => {
+      await renderWithFrames();
+      placeOnPage(field(), 480, 524);
+      field().focus();
+      runFrames();
+      press(field());
+      placeOnPage(field(), 552, 596);
+      FakeResizeObserver.last!.callback();
+      expect(scrolled).not.toHaveBeenCalled();
+      release();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(field().getBoundingClientRect().bottom).toBe(footerTop() - GAP_ABOVE_FOOTER_PX);
+    });
+
+    it('does not scroll a control above the top bar clearance back down on a release after a resize alone', async () => {
+      await renderWithFrames();
+      setScrollPaddingTop('72px');
+      field().focus();
+      frames.length = 0;
+      placeOnPage(field(), -243, -199);
+      press(field());
+      FakeResizeObserver.last!.callback();
+      release();
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('scrolls a control above the top bar clearance back down on a release after a focus', async () => {
+      await renderWithFrames();
+      setScrollPaddingTop('72px');
+      placeOnPage(field(), -243, -199);
+      press(field());
+      field().focus();
+      release();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(field().getBoundingClientRect().top).toBe(72);
+    });
+
+    it('scrolls nothing after a release when the press focused no control in the form', async () => {
+      await renderWithFrames();
+      field().focus();
+      frames.length = 0;
+      placeOnPage(field(), 572, 592);
+      press(element.querySelector('form')!);
+      release();
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('does not hold for a secondary-button press', async () => {
+      await renderWithFrames();
+      placeOnPage(field(), 572, 592);
+      press(field(), { button: 2 });
+      field().focus();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+    });
+
+    it('lifts a focus in the next frame when no press is held, after an earlier press ended', async () => {
+      await renderWithFrames();
+      press(plain());
+      release();
+      placeOnPage(field(), 572, 592);
+      field().focus();
+      runFrames();
+      expect(scrolled).toHaveBeenCalledOnce();
+    });
+
+    it('skips a focus the window-regained guard skips, after the release too', async () => {
+      await renderWithFrames();
+      placeOnPage(field(), 572, 592);
+      press(field());
+      window.dispatchEvent(new FocusEvent('focus'));
+      field().focus();
+      release();
+      runFrames();
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('stops listening for the end of a press when the form goes away', async () => {
+      const fixture = await renderWithFrames();
+      const removed = vi.spyOn(window, 'removeEventListener');
+      host.shown.set(false);
+      await fixture.whenStable();
+      expect(removed.mock.calls.map(([type]) => type)).toEqual(
+        expect.arrayContaining(['pointerup', 'pointercancel', 'contextmenu']),
+      );
+    });
+  });
+
   it('checks a control that takes focus without a focusin event, as a date input does in WebKit', async () => {
     await render();
     element.addEventListener('focusin', (event) => event.stopPropagation(), true);
