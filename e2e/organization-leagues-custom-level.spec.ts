@@ -138,6 +138,8 @@ test.describe('Leagues: the Filters as select', () => {
     const trigger = filtersAs(page);
     await expect(trigger).toHaveText('Choose a standard level');
 
+    // WebKit makes the option under a resting pointer active when the list opens there.
+    await page.mouse.move(0, 0);
     await trigger.focus();
     await page.keyboard.press('ArrowDown');
     await expectActiveOption(trigger, 'Rec');

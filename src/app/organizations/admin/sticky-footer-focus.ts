@@ -27,10 +27,21 @@ export class StickyFooterFocus {
     const onFocus = () => this.checkAfterFocusScroll();
     this.form.addEventListener('focus', onFocus, true);
     destroyRef.onDestroy(() => this.form.removeEventListener('focus', onFocus, true));
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button === 0) this.pressHeld = true;
+    };
+    this.form.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('pointerup', this.endPress, true);
+    window.addEventListener('pointercancel', this.endPress, true);
+    destroyRef.onDestroy(() => {
+      this.form.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointerup', this.endPress, true);
+      window.removeEventListener('pointercancel', this.endPress, true);
+    });
     afterNextRender(() => {
       // Every supported browser has ResizeObserver; jsdom (unit tests) does not.
       if (typeof ResizeObserver === 'undefined') return;
-      const observer = new ResizeObserver(() => this.keepFocusClear());
+      const observer = new ResizeObserver(() => this.liftOrWaitForRelease('resize'));
       observer.observe(this.form);
       destroyRef.onDestroy(() => observer.disconnect());
     });
@@ -44,9 +55,33 @@ export class StickyFooterFocus {
     setTimeout(() => (this.windowRegainedFocus = false));
   }
 
+  // A scroll between press and release moves the release off the pressed control, so no `click` fires.
+  private pressHeld = false;
+  private focusDuringPress = false;
+  private resizeDuringPress = false;
+
+  private readonly endPress = (): void => {
+    if (!this.pressHeld) return;
+    this.pressHeld = false;
+    const { focusDuringPress, resizeDuringPress } = this;
+    this.focusDuringPress = false;
+    this.resizeDuringPress = false;
+    if (!focusDuringPress && !resizeDuringPress) return;
+    requestAnimationFrame(() => this.liftOrWaitForRelease(focusDuringPress ? 'focus' : 'resize'));
+  };
+
+  private liftOrWaitForRelease(cause: 'focus' | 'resize'): void {
+    if (this.pressHeld) {
+      if (cause === 'focus') this.focusDuringPress = true;
+      else this.resizeDuringPress = true;
+      return;
+    }
+    this.keepFocusClear(cause === 'focus' ? { afterFocus: true } : {});
+  }
+
   private checkAfterFocusScroll(): void {
     if (this.windowRegainedFocus) return;
-    requestAnimationFrame(() => this.keepFocusClear({ afterFocus: true }));
+    requestAnimationFrame(() => this.liftOrWaitForRelease('focus'));
   }
 
   private keepFocusClear({ afterFocus = false } = {}): void {
