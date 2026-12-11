@@ -230,6 +230,26 @@ describe('HlmSelect', () => {
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('scrolls in the listbox the trigger controls, which axe exempts as a combobox popup', async () => {
+    await open();
+    const content = document.querySelector<HTMLElement>('[data-slot="select-content"]')!;
+    const listbox = content.querySelector<HTMLElement>('[role="listbox"]')!;
+
+    expect(trigger().getAttribute('aria-controls')).toBe(listbox.id);
+    expect(listbox.classList).toContain('overflow-y-auto');
+    expect(content.classList).toContain('overflow-hidden');
+    expect(content.classList).not.toContain('overflow-y-auto');
+  });
+
+  it('lets a press pass through the pane, and through the list once it is closing', async () => {
+    await open();
+    const content = document.querySelector<HTMLElement>('[data-slot="select-content"]')!;
+
+    expect(pane()?.classList).toContain('pointer-events-none!');
+    expect(content.classList).toContain('pointer-events-auto');
+    expect(content.classList).toContain('data-closed:pointer-events-none');
+  });
+
   it('keeps focus on the trigger when an option is pressed', async () => {
     trigger().focus();
     await open();
@@ -265,6 +285,19 @@ describe('HlmSelect', () => {
       await settle();
 
       expect(changes).toEqual([trigger()]);
+    });
+
+    it('writes nothing to the console when the user chooses', async () => {
+      const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      try {
+        await open();
+        items()[1].click();
+        await settle();
+
+        expect(logged).not.toHaveBeenCalled();
+      } finally {
+        logged.mockRestore();
+      }
     });
 
     it('does not fire when the page changes the value', async () => {

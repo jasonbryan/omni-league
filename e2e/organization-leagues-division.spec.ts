@@ -416,13 +416,19 @@ test.describe('Leagues: the division chips', () => {
   });
 });
 
+/** Age group renders once a sport is chosen. */
+async function openAgeGroup(page: Page) {
+  await openLeagues(page);
+  await chooseChip(chip(page, 'Beach volleyball'));
+}
+
 test.describe('Leagues: the Age group select', () => {
   const ADULT_OPTIONS = ['Adult', '30+', '35+', '40+', '50+', '55+', '60+'];
 
   test('lists its options in an Adult group and a Youth group, in today’s order', async ({
     page,
   }) => {
-    await openLeagues(page);
+    await openAgeGroup(page);
     await ageGroup(page).click();
     const adult = page.getByRole('group', { name: 'Adult', exact: true });
     const youth = page.getByRole('group', { name: 'Youth', exact: true });
@@ -436,7 +442,7 @@ test.describe('Leagues: the Age group select', () => {
   test('draws the list in the overlay container, and a pointer choice shows its label', async ({
     page,
   }) => {
-    await openLeagues(page);
+    await openAgeGroup(page);
     await ageGroup(page).click();
     expect(await overlayPanes(page)).toEqual([{ inContainer: true, inPopover: false }]);
     await selectOption(page, 'U12').click();
@@ -448,7 +454,7 @@ test.describe('Leagues: the Age group select', () => {
   test('Enter, Space, ArrowDown, and ArrowUp open the list on the chosen option, with focus on the trigger', async ({
     page,
   }) => {
-    await openLeagues(page);
+    await openAgeGroup(page);
     const trigger = ageGroup(page);
     await chooseSelectOption(page, trigger, '40+');
     await trigger.focus();
@@ -466,7 +472,7 @@ test.describe('Leagues: the Age group select', () => {
   test('the arrows, Home, End, and a typed letter move the active option, and Enter chooses it', async ({
     page,
   }) => {
-    await openLeagues(page);
+    await openAgeGroup(page);
     const trigger = ageGroup(page);
     await trigger.focus();
     await page.keyboard.press('Enter');
@@ -492,7 +498,7 @@ test.describe('Leagues: the Age group select', () => {
   test('Space chooses the active option and closes, and Escape closes without choosing', async ({
     page,
   }) => {
-    await openLeagues(page);
+    await openAgeGroup(page);
     const trigger = ageGroup(page);
     await trigger.focus();
     await page.keyboard.press('ArrowDown');
@@ -510,7 +516,7 @@ test.describe('Leagues: the Age group select', () => {
   });
 
   test('Tab closes the list without choosing and moves on', async ({ page }) => {
-    await openLeagues(page);
+    await openAgeGroup(page);
     const trigger = ageGroup(page);
     await trigger.focus();
     await page.keyboard.press('ArrowDown');
@@ -549,7 +555,7 @@ test.describe('Leagues: the Age group select', () => {
     page,
   }) => {
     await page.setViewportSize(PHONE);
-    await openLeagues(page);
+    await openAgeGroup(page);
     await chooseSelectOption(page, ageGroup(page), 'U15');
     await ageGroup(page).focus();
     await page.keyboard.press('Enter');
@@ -562,9 +568,32 @@ test.describe('Leagues: the Age group select', () => {
     expect(await checkReflow(page)).toMatchObject({ passed: true });
   });
 
+  test('a press where the list is fading out reaches the page beneath it', async ({ page }) => {
+    await openAgeGroup(page);
+    await ageGroup(page).click();
+    const reached = await selectOption(page, 'U12').evaluate(
+      (option: HTMLElement) =>
+        new Promise<{ state: string | null; hitList: boolean }>((resolve) => {
+          const content = option.closest<HTMLElement>('[data-slot="select-content"]')!;
+          const box = option.getBoundingClientRect();
+          new MutationObserver((_, observer) => {
+            if (content.getAttribute('data-state') !== 'closed') return;
+            observer.disconnect();
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            resolve({
+              state: content.isConnected ? 'closed' : null,
+              hitList: Boolean(hit?.closest('.cdk-overlay-container')),
+            });
+          }).observe(content, { attributeFilter: ['data-state'] });
+          option.click();
+        }),
+    );
+    expect(reached).toEqual({ state: 'closed', hitList: false });
+    await expect(ageGroup(page)).toHaveText('U12');
+  });
+
   test('passes axe with the list closed and with it open', async ({ page }) => {
-    await openLeagues(page);
-    await chooseChip(chip(page, 'Beach volleyball'));
+    await openAgeGroup(page);
     await expectAccessible(page);
     await ageGroup(page).click();
     await expect(page.getByRole('listbox')).toBeVisible();

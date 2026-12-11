@@ -26,8 +26,8 @@ export class HlmSelectTrigger {
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     // brain's select fires no DOM event, and PageSafety marks a field on `change`.
-    const choice = inject(BrnSelect).value.subscribe(
-      () => console.log('EMIT') ?? host.dispatchEvent(new Event('change', { bubbles: true })),
+    const choice = inject(BrnSelect).value.subscribe(() =>
+      host.dispatchEvent(new Event('change', { bubbles: true })),
     );
     inject(DestroyRef).onDestroy(() => choice.unsubscribe());
   }
