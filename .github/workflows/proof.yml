@@ -83,14 +83,14 @@ jobs:
           node-version-file: package.json
       - name: install
         run: npm ci
-      # Six spec files a shard is about 10 minutes, up to the 16 shards of the nightly run.
+      # Three spec files a shard is about 7 minutes, up to the 16 shards of the nightly run.
       - name: select
         id: select
         run: |
           specs="$(npm run --silent e2e:own -- --list)"
           printf '%s\n' "${specs:-no own specs}"
           count="$(printf '%s' "$specs" | grep -c . || true)"
-          total=$(( (count + 5) / 6 ))
+          total=$(( (count + 2) / 3 ))
           if [ "$total" -gt 16 ]; then total=16; fi
           echo "total=$total" >> "$GITHUB_OUTPUT"
           echo "shards=$(seq 1 "$total" | jq -cs .)" >> "$GITHUB_OUTPUT"

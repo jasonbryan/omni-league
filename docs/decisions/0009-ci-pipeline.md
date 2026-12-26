@@ -833,10 +833,6 @@ The owner also made the repository public the same day, so Actions minutes for i
 
 **Why a second workflow now.** The #186 amendment kept the nightly run in `ci.yml` to avoid copying about a dozen steps. With no e2e left in `ci`, the nightly job shares only checkout, setup-node, and install with it, so a separate file copies three steps and keeps each workflow's conditions simple. The required check name stays `ci`.
 
-**Why `ci` is split.** The sections above keep every check in one job because each job rounded up to a billed minute. Nothing is billed in a public repository, so the checks run side by side. `ci` stays the one required check. If the repository turns private again, this choice is reopened.
-
-**Chromium fallback.** The 2026-11-25 amendment has the orchestrator read the `chromium-launch` annotations at every Sync. That read is dropped, and so is the 24-minute check of each nightly leg. A fallback still shows as a warning on the run.
-
 **What a PR loses.** An e2e regression or a `convex/_generated` drift is no longer caught before merge; the next nightly run catches it and opens the `Nightly e2e failed on main` issue. The PR-level net is a local run before `PASS`; since 2026-10-31 it covers the PR's own specs, and the full suite runs once per batch on `main` (see "Amendment: own e2e specs and the batch run (2026-10-31)" below).
 
 **Minutes.** An app PR's `ci` drops from about 13 to 25 minutes to about 5 to 6 (the measured 4.8 minutes outside e2e in #186's run, plus about 0.5 for the Chromium install that `test:scripts` uses). The nightly run is unchanged at about 20 to 25 minutes on a night with new commits.
@@ -893,10 +889,6 @@ Issue #461. The owner's direction, in chat on 2026-10-31: "make the recommended 
 | `npm run e2e:affected`  | the per-PR run                                                | an on-demand tool; `test:scripts` still enforces its `AREAS` rules                                                              |
 
 **Minutes.** The batch run is local by default, so it bills no minutes. Its fallback, `gh workflow run E2E --ref main`, costs about 25 minutes a run, and the repository is public, so none of it is billed (2026-10-26 amendment).
-
-**Why `ci` is split.** The sections above keep every check in one job because each job rounded up to a billed minute. Nothing is billed in a public repository, so the checks run side by side. `ci` stays the one required check. If the repository turns private again, this choice is reopened.
-
-**Chromium fallback.** The 2026-11-25 amendment has the orchestrator read the `chromium-launch` annotations at every Sync. That read is dropped, and so is the 24-minute check of each nightly leg. A fallback still shows as a warning on the run.
 
 **What a PR loses.** An e2e regression in a spec the PR does not own is caught by the next batch run instead of before merge. A spec that fails twice there holds every merge except ci-scope `docs` PRs and the fix or revert PR until a batch run is green again.
 
@@ -1094,7 +1086,7 @@ The owner's direction, in chat on 2026-12-26:
 | Item                  | Before                                                 | After                                                                                     |
 | --------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | Acceptance of a PR    | a tester agent's `Test: PASS` comment                  | the `proof` check: changed tests pass with the change and at least one fails without it   |
-| Browser tests on a PR | none in CI; full `E2E` dispatches in practice          | own e2e specs on every push, one shard for every 6 spec files, at most 16                 |
+| Browser tests on a PR | none in CI; full `E2E` dispatches in practice          | own e2e specs on every push, one shard for every 3 spec files, at most 16                 |
 | Job `ci`              | one job, one check after another, about 8 minutes      | jobs side by side, and `ci` as their result                                               |
 | Draft PRs             | draft until merge, so CI started last                  | ready from the start, so CI runs beside the review                                        |
 | Full suite            | nightly, per batch of 5 merges, and per PR in practice | nightly on `main` (Chromium), and Chromium plus WebKit on the SHA of a production release |

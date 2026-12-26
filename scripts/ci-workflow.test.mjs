@@ -86,12 +86,9 @@ describe('ci workflow', () => {
     }
   });
 
-  it('runs the ci check after a cancelled or failed job, because a skipped check passes', () => {
+  it('runs the ci check on a draft and after a cancelled or failed job, because a skipped check passes', () => {
     assert.match(job('ci'), /^ {4}needs: \[scope, static, suite\]$/m);
-    assert.match(
-      job('ci'),
-      /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' && !github\.event\.pull_request\.draft \}\}$/m,
-    );
+    assert.match(job('ci'), /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' \}\}$/m);
   });
 
   it('feeds scope from scripts/ci-scope.mjs and falls back to every check', () => {

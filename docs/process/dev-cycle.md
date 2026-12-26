@@ -142,7 +142,7 @@ The PR reviewer starts when the PR opens, while CI runs, and reads the diff once
 2. What did the tests miss: wrong user, wrong league, empty data, two people at once, a repeated webhook, a lost connection?
 3. Is the change correct, secure, in scope, and in line with the conventions?
 
-For a changed screen the reviewer also goes through the [WCAG checklist](wcag-checklist.md).
+For a new screen or a new kind of control the reviewer also goes through the [WCAG checklist](wcag-checklist.md).
 
 It returns `APPROVE` or `CHANGES`. Only these block: a wrong or unproven behaviour, a security or data risk, an unapproved gate, a missing migration or demo data criterion, a broken accessibility or UX rule that a user would meet. Wording, comments, naming, and evidence format never block; the reviewer lists them under `Fix before merge`, the implementer applies them in the next push, and they need no new review.
 

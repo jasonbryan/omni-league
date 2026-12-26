@@ -179,8 +179,9 @@ jobs:
   ci:
     name: ci
     needs: [scope, static, suite]
-    # always(): GitHub counts a skipped required check as passed, so a cancelled run must fail here.
-    if: ${{ always() && github.event_name != 'push' && !github.event.pull_request.draft }}
+    # always(): GitHub counts a skipped required check as passed, so a draft or cancelled run must
+    # fail here.
+    if: ${{ always() && github.event_name != 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

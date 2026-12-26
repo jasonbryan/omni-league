@@ -79,7 +79,7 @@ describe('the Proof workflow', () => {
       }
     };
     assert.equal(shards(0), 'total=0\nshards=[]\n');
-    assert.equal(shards(7), 'total=2\nshards=[1,2]\n');
+    assert.equal(shards(4), 'total=2\nshards=[1,2]\n');
     assert.match(shards(100), /^total=16\n/);
   });
 });
