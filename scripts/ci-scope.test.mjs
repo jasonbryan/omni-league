@@ -67,8 +67,6 @@ describe('classify: PR into main', () => {
   const tooling = [
     ['scripts/ci-scope.test.mjs'],
     ['scripts/fixtures/icons.json'],
-    ['.github/workflows/clean-previews.yml'],
-    ['.github/workflows/staging-rebuild.yml'],
     ['.github/dependabot.yml', 'docs/process/ci.md'],
     ['docs/conventions/angular.md'],
     ['design/icons/any.svg'],
@@ -474,7 +472,6 @@ describe('every script a workflow names is derived', () => {
   const namedToday = [
     'chromium-launch.mjs',
     'ci-scope.mjs',
-    'clean-previews.mjs',
     'e2e-convex.mjs',
     'e2e-failures.mjs',
     'e2e-production-check.mjs',
@@ -498,7 +495,7 @@ describe('every script a workflow names is derived', () => {
       .filter((path) => text.includes(path.slice(path.lastIndexOf('/') + 1)));
   }
 
-  it('names at least the six scripts that the workflows run today', () => {
+  it('names at least these scripts that the workflows run today', () => {
     const named = namedByWorkflows().map((path) => path.slice('scripts/'.length));
     for (const name of namedToday) assert.ok(named.includes(name), name);
   });

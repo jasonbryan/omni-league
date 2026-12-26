@@ -4,6 +4,7 @@ import { v } from 'convex/values';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { internal } from './_generated/api';
+import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import * as testing from './testing';
 import { modules } from './test.setup';
 
@@ -115,6 +116,34 @@ describe('testing:reset', () => {
     });
     expect(await remaining(t)).toEqual(NOTHING_LEFT);
   });
+
+  test('clears staging, which has its own origin, the preview origin pattern, and no email', async () => {
+    vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+    vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
+    vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+    const t = setup();
+    await seed(t);
+    await t.action(internal.testing.reset, {});
+    expect(await remaining(t)).toEqual(NOTHING_LEFT);
+  });
+
+  test.each([
+    ['email turned on', STAGING_ORIGIN, PREVIEW_ORIGIN_PATTERN, undefined],
+    ['no origin pattern', STAGING_ORIGIN, undefined, 'true'],
+    ['another origin pattern', STAGING_ORIGIN, '^https://.*$', 'true'],
+    ['the origin of a dev deployment', 'http://localhost:4200', PREVIEW_ORIGIN_PATTERN, 'true'],
+  ])(
+    'refuses a deployment with %s, before touching data',
+    async (_, siteUrl, pattern, emailDisabled) => {
+      vi.stubEnv('SITE_URL', siteUrl);
+      vi.stubEnv('PREVIEW_ORIGIN_PATTERN', pattern);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', emailDisabled);
+      const t = setup();
+      await seed(t);
+      await expect(t.action(internal.testing.reset, {})).rejects.toThrow(/IS_TEST/);
+      expect(await remaining(t)).toEqual(ALL_SEEDED);
+    },
+  );
 
   test('on an empty deployment deletes nothing', async () => {
     vi.stubEnv('IS_TEST', 'true');

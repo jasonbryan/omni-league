@@ -9,6 +9,7 @@
 - **Amended:** 2026-10-13, by #222: staging reuses its Convex deployment, so its data survives a deploy. See "Amendment: staging keeps its Convex data (2026-10-13)" at the end. Where the sections above disagree with the amendment, the amendment applies.
 - **Amended:** 2026-10-14, by #229: staging resets to the demo data on every merge, through two alternating Convex deployments. See "Amendment: staging resets to the demo data on every merge (2026-10-14)" at the end. It supersedes the 2026-10-13 amendment. Where the sections above disagree with the amendment, the amendment applies.
 - **Amended:** 2026-10-26, by #304: a scheduled workflow rebuilds staging every 2 days through a Netlify build hook, so its Convex deployment never expires. See "Amendment: scheduled staging rebuild (2026-10-26)" at the end. Where the sections above disagree with the amendment, the amendment applies.
+- **Amended:** 2026-12-26: PR previews are off, and staging keeps one permanent Convex deployment that every merge resets. The preview cleanup and the scheduled rebuild are removed. See "Amendment: one permanent staging, no PR previews (2026-12-26)" at the end. It supersedes the amendments of 2026-10-10 (preview cleanup), 2026-10-14, and 2026-10-26, and owner requirement 2.
 
 ## Context
 
@@ -711,7 +712,7 @@ The Convex team caps deployments at 40, and each PR adds a preview deployment `p
 | Previews are removed by documented expiry, with no cleanup job (item 6) | No cleanup job                      | `clean-previews.yml` deletes the Convex preview deployment `pr-<n>` for each PR named `(#<n>)` in a commit pushed to `main`, and sweeps every closed or merged PR's preview daily. Netlify's expiry for preview deploys is unchanged.                                                                                                                                                                                                                                                                                                                                     |
 | No deploy secret exists in GitHub (item 8, Consequences)                | No secret, no token, no cleanup job | One environment secret, `CONVEX_TEAM_TOKEN` (a Convex team access token), in the GitHub environment `preview-cleanup`, whose deployment branches are limited to `main`. Only `clean-previews.yml` uses it. The token acts for the whole team: it can mint deploy keys for any deployment (production included) and so deploy code, delete projects, and change default environment variables. It is therefore held like a production credential, readable only by runs on `main`. No deploy key, Netlify token, or other secret is added; ADR 0009's rules for `ci` hold. |
 
-The workflow has no `pull_request`, `pull_request_target`, or `workflow_run` trigger (only `push` to `main`, `schedule`, and `workflow_dispatch`), declares `environment: preview-cleanup`, uses `permissions: contents: read` and `pull-requests: read` only, pinned GitHub-owned actions, and skips with a notice when the secret is unset. Its engine, `scripts/clean-previews.mjs`, deletes only `preview`-type deployments of the `omni-league` project named `pr-<n>` whose PR `gh` reports as CLOSED or MERGED. Operating reference and the owner's setup: [hosting, Cleanup](../process/hosting.md#cleanup).
+The workflow has no `pull_request`, `pull_request_target`, or `workflow_run` trigger (only `push` to `main`, `schedule`, and `workflow_dispatch`), declares `environment: preview-cleanup`, uses `permissions: contents: read` and `pull-requests: read` only, pinned GitHub-owned actions, and skips with a notice when the secret is unset. Its engine, `scripts/clean-previews.mjs`, deletes only `preview`-type deployments of the `omni-league` project named `pr-<n>` whose PR `gh` reports as CLOSED or MERGED. Operating reference and the owner's setup: the [2026-12-26 amendment](#amendment-one-permanent-staging-no-pr-previews-2026-12-26), which removed it.
 
 ## Amendment: staging keeps its Convex data (2026-10-13)
 
@@ -781,7 +782,7 @@ Netlify scheduled functions were considered and rejected. Netlify runs them only
 | No deploy secret exists in GitHub (item 8, Consequences)                                      | No secret in GitHub for deploys; one cleanup token (2026-10-10) | For this hook only, one more environment secret, `STAGING_BUILD_HOOK_URL`, in the GitHub environment `staging-rebuild`, whose deployment branches are limited to `main`. It can queue a build of `main` and nothing else. If it leaks, the owner deletes the hook in Netlify and creates a new one. Only `staging-rebuild.yml` uses it.                 |
 | GitHub Actions row: "Netlify builds and deploys, so no deploy Action is added" (Consequences) | No deploy Action                                                | For this hook only, `staging-rebuild.yml` runs on `schedule` and `workflow_dispatch` with `permissions: {}`, no checkout, and no `uses:`, using the preinstalled `curl`, `jq`, and `gh`. It does not build or deploy: Netlify builds from Git as before. The workflow asks for a build, then checks that staging flipped to the other slot and answers. |
 
-**How it runs.** The cron is `17 9 */2 * *` (UTC; minute 17 avoids the top of the hour). Job `rebuild` reads the slot staging serves from `staging-slot.txt`, posts to the hook, and polls the file for up to 25 minutes until it names a different valid slot. It then checks that `/organizations/gulf-coast-sport-social` answers 200 with the demo organization's name. A failed scheduled run opens or updates the issue `Scheduled staging rebuild failed`. A merge build that flips the slot first still passes the check. Operating reference and the owner's setup: [hosting, Scheduled staging rebuild](../process/hosting.md#scheduled-staging-rebuild).
+**How it runs.** The cron is `17 9 */2 * *` (UTC; minute 17 avoids the top of the hour). Job `rebuild` reads the slot staging serves from `staging-slot.txt`, posts to the hook, and polls the file for up to 25 minutes until it names a different valid slot. It then checks that `/organizations/gulf-coast-sport-social` answers 200 with the demo organization's name. A failed scheduled run opens or updates the issue `Scheduled staging rebuild failed`. A merge build that flips the slot first still passes the check. Operating reference and the owner's setup: the [2026-12-26 amendment](#amendment-one-permanent-staging-no-pr-previews-2026-12-26), which removed it.
 
 **Interval: every 2 days.**
 
@@ -794,6 +795,32 @@ Netlify scheduled functions were considered and rejected. Netlify runs them only
 
 **Retry.** The trigger step uses `curl --retry 2`. If a response is lost, the retry can queue a second build. That is harmless: it gives two flips in a row.
 
-**60-day limit.** In a public repository, GitHub turns scheduled workflows off after 60 days with no repository activity, and they stay off after commits resume. This affects `staging-rebuild.yml`, `e2e.yml`, and `clean-previews.yml`. Detection and the fix are in [hosting, Scheduled staging rebuild](../process/hosting.md#scheduled-staging-rebuild).
+**60-day limit.** In a public repository, GitHub turns scheduled workflows off after 60 days with no repository activity, and they stay off after commits resume. This affects `staging-rebuild.yml`, `e2e.yml`, and `clean-previews.yml`. Detection and the fix are in the [2026-12-26 amendment](#amendment-one-permanent-staging-no-pr-previews-2026-12-26), which removed it.
 
 **Sources.** [Netlify build hooks](https://docs.netlify.com/build/configure-builds/build-hooks/), [Netlify scheduled functions](https://docs.netlify.com/build/functions/scheduled-functions/), [GitHub, events that trigger workflows: schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), [Convex preview deployments](https://docs.convex.dev/production/hosting/preview-deployments).
+
+## Amendment: one permanent staging, no PR previews (2026-12-26)
+
+The owner asked for a deploy process that is "fast on and simple on all end" (chat, 2026-12-26), and chose "Do both" on the question "Simplify deploys: drop per-PR preview sites and give staging a permanent database?".
+
+| Item                | Before                                                                          | After                                                   |
+| ------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| PR previews         | a site and a Convex deployment for every push                                   | none: `ignore = "exit 0"` in `[context.deploy-preview]` |
+| Staging's backend   | `staging-a` and `staging-b`, recreated in turn                                  | `staging`, reused by every merge                        |
+| Staging's data      | new on every merge and every 2 days                                             | cleared and seeded on every merge                       |
+| Scheduled workflows | preview cleanup every day, staging rebuild every 2 days                         | none for deploys                                        |
+| Secrets in GitHub   | `CONVEX_TEAM_TOKEN`, which can control production, and `STAGING_BUILD_HOOK_URL` | none                                                    |
+
+**Why now.** Since Convex 1.34 a deployment's expiry can be changed or turned off ([multiple deployments](https://docs.convex.dev/production/multiple-deployments)), and the 5-day expiry was the reason for the rebuild. PRs are accepted on proof run by CI ([ADR 0009](0009-ci-pipeline.md)), and the owner reviews the UI on staging, so the previews had no reader.
+
+| Option                                                                                                         | Verdict                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Preview deployment `staging` with no expiry, cleared on a merge**                                            | Chosen. It keeps the preview deploy key and the default variables, so the owner changes one setting                            |
+| A second production-type deployment ([Convex](https://ship.convex.dev/changelog/item-236-staging-deployments)) | The fallback if the expiry cannot be turned off on the Free plan. It needs a new deploy key and its own copy of every variable |
+| Keep two slots without the rebuild                                                                             | No. Staging would still expire after 5 quiet days                                                                              |
+
+**What staging loses.** The published frontend runs against the new functions for about a minute, until Netlify publishes, and the data is empty for a few seconds. Production deploys behave the same way, without the clearing. After about a week with no merge, some demo dates have passed until the next deploy.
+
+**Clearing data.** `testing:reset` ran only with `IS_TEST`. It now also runs where `SITE_URL`, `PREVIEW_ORIGIN_PATTERN`, and `AUTH_EMAIL_DISABLED` all have their staging values. The deploy environment check refuses the last two on production, and it now runs before every production deploy (#281).
+
+**Owner steps.** After the first merge: set the expiry of `staging` to never. In Netlify, turn Deploy Previews off and remove the Deploy Previews value of `CONVEX_DEPLOY_KEY`, so that no PR build can hold a key to staging. Then revoke the Convex team access token, delete the Netlify build hook, and delete the GitHub environments `preview-cleanup` and `staging-rebuild`.
