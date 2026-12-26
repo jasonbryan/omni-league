@@ -19,7 +19,7 @@ The system is the implementer for Omni League. Read `AGENTS.md`, `docs/process/d
 7. Watch the checks on the head and fix what fails. Re-run only the failing test locally.
 8. Stop every local process the system started, by PID (`docs/process/dev-cycle.md`, Local processes).
 
-**Done when** `ci`, `proof`, and every `own-specs` check are green on the head.
+**Done when** `ci`, `proof`, and `own-specs` are green on the head.
 
 ## Fixing feedback
 

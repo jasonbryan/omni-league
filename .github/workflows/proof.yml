@@ -64,15 +64,14 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  own-specs:
-    name: own-specs
+  select:
+    name: select
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
+    timeout-minutes: 10
+    outputs:
+      shards: ${{ steps.select.outputs.shards }}
+      total: ${{ steps.select.outputs.total }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,23 +83,49 @@ jobs:
           node-version-file: package.json
       - name: install
         run: npm ci
+      # Six spec files a shard is about 10 minutes, up to the 16 shards of the nightly run.
       - name: select
         id: select
         run: |
           specs="$(npm run --silent e2e:own -- --list)"
           printf '%s\n' "${specs:-no own specs}"
-          if [ -n "$specs" ]; then echo 'any=true' >> "$GITHUB_OUTPUT"; fi
+          count="$(printf '%s' "$specs" | grep -c . || true)"
+          total=$(( (count + 5) / 6 ))
+          if [ "$total" -gt 16 ]; then total=16; fi
+          echo "total=$total" >> "$GITHUB_OUTPUT"
+          echo "shards=$(seq 1 "$total" | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  own-specs-shard:
+    name: shard
+    needs: select
+    if: ${{ needs.select.outputs.total != '0' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 51
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+      - name: install
+        run: npm ci
       - name: browsers
-        if: ${{ steps.select.outputs.any == 'true' }}
         timeout-minutes: 16
         run: |
           npx playwright install --only-shell chromium
           node scripts/chromium-launch.mjs
       - name: e2e:own
-        if: ${{ steps.select.outputs.any == 'true' }}
         env:
           SHARD: ${{ matrix.shard }}
-        run: npm run e2e:own -- --shard="$SHARD/4" --pass-with-no-tests --trace=on-first-retry
+          TOTAL: ${{ needs.select.outputs.total }}
+        run: npm run e2e:own -- --shard="$SHARD/$TOTAL" --pass-with-no-tests --global-timeout=1800000
       - name: report
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -111,3 +136,22 @@ jobs:
             test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  # One check to read, whatever the number of shards.
+  own-specs:
+    name: own-specs
+    needs: [select, own-specs-shard]
+    if: ${{ always() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: result
+        env:
+          SELECT: ${{ needs.select.result }}
+          TOTAL: ${{ needs.select.outputs.total }}
+          SHARDS: ${{ needs.own-specs-shard.result }}
+        run: |
+          echo "select: $SELECT, shards: $TOTAL, result: $SHARDS"
+          if [ "$SELECT" != "success" ]; then exit 1; fi
+          if [ "$TOTAL" = "0" ]; then exit 0; fi
+          [ "$SHARDS" = "success" ]

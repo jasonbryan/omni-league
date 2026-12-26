@@ -1,17 +1,23 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
+  buildError,
   changedLines,
   changesBehaviour,
   compare,
   isTestSide,
   markdown,
+  nodeOutcome,
   noProofReason,
   playwrightResults,
   suiteOf,
   touchedTests,
   verdict,
-  vitestResults,
+  vitestOutcome,
 } from './proof.mjs';
 
 const result = (title, passed, error = '') => ({
@@ -21,6 +27,9 @@ const result = (title, passed, error = '') => ({
   passed,
   error,
 });
+const FILE = 'convex/leagues.test.ts';
+const ran = (...results) => ({ results, broken: new Map() });
+const neverLoaded = { results: [], broken: new Map([[FILE, 'Cannot find module ./new']]) };
 const APP_CHANGE = ['convex/leagues.ts', 'convex/leagues.test.ts'];
 
 describe('which files count', () => {
@@ -73,11 +82,11 @@ describe('selecting changed e2e tests', () => {
 describe('comparing the two runs', () => {
   it('keeps a test that fails without the change, with its first error line', () => {
     const { rows, failures } = compare(
-      [result('refuses a stale save', true), result('still lists', true)],
-      [
+      ran(result('refuses a stale save', true), result('still lists', true)),
+      ran(
         result('refuses a stale save', false, '\n\u001b[31mexpected 1 to be 2\u001b[39m\nat x'),
         result('still lists', true),
-      ],
+      ),
     );
     assert.deepEqual(failures, []);
     assert.deepEqual(
@@ -86,10 +95,14 @@ describe('comparing the two runs', () => {
     );
   });
 
-  it('marks a test that could not run without the change', () => {
-    const [row] = compare([result('new mutation', true)], []).rows;
+  it('marks a test whose file cannot load without the change, with the load error', () => {
+    const [row] = compare(ran(result('new mutation', true)), neverLoaded).rows;
     assert.equal(row.ran, false);
-    assert.match(row.before, /cannot run/);
+    assert.equal(row.before, 'cannot run: Cannot find module ./new');
+  });
+
+  it('does not count a test that the run without the change says nothing about', () => {
+    assert.deepEqual(compare(ran(result('a', true)), ran()).rows, []);
   });
 });
 
@@ -102,10 +115,10 @@ describe('the verdict', () => {
   });
 
   it('passes when a test tells the two versions apart, and counts the ones that ran before', () => {
-    const { rows } = compare([result('a', true), result('b', true)], [result('a', false)]);
+    const { rows } = compare(ran(result('a', true)), ran(result('a', false)));
     const { ok, headline } = verdict({ ...none, changed: APP_CHANGE, rows });
     assert.equal(ok, true);
-    assert.match(headline, /PASS, 2 .*\(1 ran and failed without it\)/);
+    assert.match(headline, /PASS, 1 .*\(1 ran and failed without it\)/);
   });
 
   it('fails a behaviour change whose tests all pass without it', () => {
@@ -146,10 +159,69 @@ describe('reading the reports', () => {
         },
       ],
     };
-    assert.deepEqual(vitestResults(report, 'convex', '/repo'), [
+    assert.deepEqual(vitestOutcome(report, 'convex', '/repo').results, [
       { suite: 'convex', file: 'convex/a.test.ts', title: 'a b', passed: true, error: '' },
     ]);
-    assert.deepEqual(vitestResults(undefined, 'convex', '/repo'), []);
+  });
+
+  it('keeps the load error of a Vitest file that never started', () => {
+    const report = {
+      testResults: [
+        { name: '/repo/convex/a.test.ts', status: 'failed', message: 'no', assertionResults: [] },
+      ],
+    };
+    const { broken } = vitestOutcome(report, 'convex', '/repo');
+    assert.deepEqual([...broken], [['convex/a.test.ts', 'no']]);
+  });
+
+  it('finds the error of an Angular build, and none in a run that ended another way', () => {
+    assert.equal(
+      buildError('x\n\u001b[31m✘ [ERROR] TS2307: Cannot find a\u001b[0m\n'),
+      'TS2307: Cannot find a',
+    );
+    assert.equal(buildError('Killed'), undefined);
+  });
+
+  it('separates a script test file that cannot load from its tests', () => {
+    const line = (title, passed) =>
+      JSON.stringify({ file: '/repo/scripts/a.test.mjs', title, passed, error: 'no' });
+    const { results, broken } = nodeOutcome(
+      [line('group a', true), line('scripts/a.test.mjs', false)].join('\n'),
+      '/repo',
+    );
+    assert.deepEqual(
+      results.map(({ title }) => title),
+      ['group a'],
+    );
+    assert.deepEqual([...broken], [['scripts/a.test.mjs', 'no']]);
+  });
+
+  it('names a node test after its groups, so equal titles stay apart', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'proof-reporter-'));
+    try {
+      const file = join(dir, 'a.test.mjs');
+      writeFileSync(
+        file,
+        `import { describe, it } from 'node:test';
+         describe('one', () => { it('same', () => {}); });
+         describe('two', () => { it('same', () => { throw new Error('boom'); }); });`,
+      );
+      const reporter = join(import.meta.dirname, 'proof-node-reporter.mjs');
+      const { stdout } = spawnSync(
+        process.execPath,
+        ['--test', `--test-reporter=${reporter}`, file],
+        { cwd: dir, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
+      );
+      assert.deepEqual(
+        nodeOutcome(stdout, dir).results.map(({ title, passed }) => [title, passed]),
+        [
+          ['one same', true],
+          ['two same', false],
+        ],
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('reads nested Playwright results per project', () => {
@@ -186,14 +258,14 @@ describe('reading the reports', () => {
 
 describe('the table', () => {
   it('counts the tests that cannot run without the change in one row per file', () => {
-    const { rows } = compare([result('a', true), result('b', true)], []);
+    const { rows } = compare(ran(result('a', true), result('b', true)), neverLoaded);
     const text = markdown({ headline: 'Proof: PASS', rows, failures: [] });
     assert.ok(text.includes('`convex/leagues.test.ts`: 2 test(s) | cannot run'));
     assert.equal(text.split('\n').filter((line) => line.startsWith('| `')).length, 1);
   });
 
   it('escapes pipes so a title cannot break it', () => {
-    const { rows } = compare([result('a | b', true)], [result('a | b', false, 'x | y')]);
+    const { rows } = compare(ran(result('a | b', true)), ran(result('a | b', false, 'x | y')));
     const text = markdown({ headline: 'Proof: PASS', rows, failures: [] });
     assert.ok(text.includes('a \\| b | x \\| y |'));
   });

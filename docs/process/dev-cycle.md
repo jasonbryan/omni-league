@@ -115,18 +115,20 @@ The implementer works in its own worktree on branch `<type>/<issue>-<slug>`.
 - While working, run only the tests of the files being changed. Before pushing, run `npm run format:check`, `npm run lint`, `npm run typecheck`, and `npm run proof`. CI runs everything else.
 - Open the PR **ready for review**, not as a draft, from the PR template with `Closes #<issue>`, so CI starts at once. Then fix what CI reports.
 
-**Done when:** `ci`, `proof`, and every `own-specs` check are green on the head.
+**Done when:** `ci`, `proof`, and `own-specs` are green on the head.
 
 ### 5. Proof
 
 `npm run proof` (`scripts/proof.mjs`) runs the PR's changed tests twice: on the PR, where they must pass, and on the merge base with only the test files taken from the PR, where at least one must fail. The workflow `Proof` runs it on every push and records the table as an annotation on the `proof` check, so it always belongs to the commit that merges:
 
-| Result                      | Meaning                                                                                                                                    |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Proof: PASS, <n> test(s)…` | These tests tell the two versions apart. "Cannot run" beside a test means the code it uses is new, which is weaker than a failure          |
-| `Proof: not needed`         | Only docs or tests changed                                                                                                                 |
-| `Proof: none, <reason>`     | The PR body says why nothing can fail without the change (a refactor, a version bump, styling). The reviewer accepts or rejects the reason |
-| `Proof: MISSING` or `FAIL`  | The PR does not merge                                                                                                                      |
+| Result                      | Meaning                                                                                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Proof: PASS, <n> test(s)…` | These tests tell the two versions apart. "Cannot run" beside a test means its file cannot load without the change, which is weaker than a failure                                                          |
+| `Proof: not needed`         | Only docs or tests changed                                                                                                                                                                                 |
+| `Proof: none, <reason>`     | The PR body says why nothing can fail without the change (a refactor, a version bump, styling). The reviewer accepts or rejects the reason. A reason added after the run needs a re-run of the `proof` job |
+| `Proof: MISSING` or `FAIL`  | The PR does not merge                                                                                                                                                                                      |
+
+A browser suite that cannot start without the change counts for nothing, and the result says so; such a change needs a unit or Convex test too.
 
 The PR body maps each acceptance criterion to its test. For a screen, a changed e2e test covers the main path, and CI keeps its **recordings** at 360px and 1280px in the `proof-recordings` artifact of the run.
 
@@ -140,13 +142,15 @@ The PR reviewer starts when the PR opens, while CI runs, and reads the diff once
 2. What did the tests miss: wrong user, wrong league, empty data, two people at once, a repeated webhook, a lost connection?
 3. Is the change correct, secure, in scope, and in line with the conventions?
 
+For a changed screen the reviewer also goes through the [WCAG checklist](wcag-checklist.md).
+
 It returns `APPROVE` or `CHANGES`. Only these block: a wrong or unproven behaviour, a security or data risk, an unapproved gate, a missing migration or demo data criterion, a broken accessibility or UX rule that a user would meet. Wording, comments, naming, and evidence format never block; the reviewer lists them under `Fix before merge`, the implementer applies them in the next push, and they need no new review.
 
 On `CHANGES`, the implementer fixes the findings and the reviewer reads only that push. After two rounds the issue goes to `status:blocked` with a summary for the owner.
 
 ### 7. Merge
 
-The orchestrator merges when `ci`, `proof`, and every `own-specs` check are `success` on the head (`skipped` and `cancelled` are not), the review is `APPROVE`, the PR has no `gate:*` label, and it is outside the [owner-merge scope](#who-merges).
+The orchestrator merges when `ci`, `proof`, and `own-specs` are `success` on the head (`skipped` and `cancelled` are not), the review is `APPROVE`, the PR has no `gate:*` label, and it is outside the [owner-merge scope](#who-merges).
 
 1. If the branch is behind `main`, update it. The checks run again on the new head. An update without conflicts keeps the approval.
 2. `gh pr merge <n> --squash --delete-branch --match-head-commit <sha>`.

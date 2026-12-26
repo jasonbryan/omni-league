@@ -21,12 +21,17 @@ env:
   ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
 
 jobs:
-  ci:
-    name: ci
-    # Drafts and the cache-warming push get a skipped job: 0 billed minutes.
+  scope:
+    name: scope
+    # Drafts and the cache-warming push run no check.
     if: ${{ github.event_name != 'push' && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.scope.outputs.app }}
+      checks: ${{ steps.scope.outputs.checks }}
+      typecheck: ${{ steps.scope.outputs.typecheck }}
+      suites: ${{ steps.suites.outputs.suites }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +50,27 @@ jobs:
             echo "::warning::scope detection failed; running every check"
             printf 'scope=app\napp=true\nchecks=true\ntypecheck=true\n' >> "$GITHUB_OUTPUT"
           fi
+      - name: suites
+        id: suites
+        env:
+          APP: ${{ steps.scope.outputs.app }}
+          CHECKS: ${{ steps.scope.outputs.checks }}
+        run: |
+          suites='[]'
+          if [ "$CHECKS" = "true" ]; then suites='["lint","test:scripts"]'; fi
+          if [ "$APP" = "true" ]; then suites='["lint","test:scripts","test","test:convex"]'; fi
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+
+  static:
+    name: static
+    needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
       # Every npm Dependabot cooldown window must equal .npmrc min-release-age.
       - name: release age
         shell: sh
@@ -100,43 +126,75 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run format:check
       - name: audit signatures
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.app == 'true' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.app == 'true' }}
         run: npm audit signatures
-      - name: lint
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.checks == 'true' }}
-        run: npm run lint
       - name: typecheck
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.typecheck == 'true' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.typecheck == 'true' }}
         run: npm run typecheck
-      - name: test
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.app == 'true' }}
-        run: npm test
-      - name: test:convex
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.app == 'true' }}
-        run: npm run test:convex
       - name: build
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.app == 'true' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.app == 'true' }}
         run: npm run build
       # Checksum-verified binary instead of an action; version and hash are bumped by hand.
       - name: actionlint
-        if: ${{ !cancelled() && steps.scope.outputs.checks == 'true' }}
+        if: ${{ !cancelled() && needs.scope.outputs.checks == 'true' }}
         run: |
           curl -fsSL -o actionlint.tar.gz \
             "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
           echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum --check --strict
           tar -xzf actionlint.tar.gz actionlint
           ./actionlint -color
+
+  suite:
+    name: ${{ matrix.suite }}
+    needs: scope
+    if: ${{ needs.scope.outputs.suites != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.scope.outputs.suites) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+      - name: install
+        run: npm ci
       # build-icons.test.mjs re-renders the icons in Chromium, and skips that check without it.
       # The launch check fails here, where a missing library would otherwise skip that test.
       - name: chromium
-        if: ${{ success() && steps.scope.outputs.app == 'true' }}
+        if: ${{ matrix.suite == 'test:scripts' && needs.scope.outputs.app == 'true' }}
         run: |
           npx playwright install --only-shell chromium
           node scripts/chromium-launch.mjs
-      # !cancelled(), not success(): it still reports its own failures when an earlier check failed.
-      - name: test:scripts
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.checks == 'true' }}
-        run: npm run test:scripts
+      - name: suite
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: npm run "$SUITE"
+
+  ci:
+    name: ci
+    needs: [scope, static, suite]
+    # always(): GitHub counts a skipped required check as passed, so a cancelled run must fail here.
+    if: ${{ always() && github.event_name != 'push' && !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: result
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          STATIC: ${{ needs.static.result }}
+          SUITES: ${{ needs.scope.outputs.suites }}
+          SUITE: ${{ needs.suite.result }}
+        run: |
+          echo "scope: $SCOPE, static: $STATIC, suites $SUITES: $SUITE"
+          if [ "$SCOPE" != "success" ] || [ "$STATIC" != "success" ]; then exit 1; fi
+          if [ "$SUITES" = "[]" ]; then exit 0; fi
+          [ "$SUITE" = "success" ]
 
   warm-cache:
     name: warm-cache

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
@@ -19,13 +21,13 @@ describe('the Proof workflow', () => {
       /^ {2}pull_request:\n {4}types: \[opened, reopened, synchronize, ready_for_review\]\n {4}branches: \[main\]$/m,
     );
     assert.doesNotMatch(workflow, /pull_request_target/);
-    for (const name of ['proof', 'own-specs']) {
+    for (const name of ['proof', 'select']) {
       assert.match(job(name), /^ {4}if: \$\{\{ !github\.event\.pull_request\.draft \}\}$/m, name);
     }
   });
 
   it('tests the head commit with the history the merge base needs', () => {
-    for (const name of ['proof', 'own-specs']) {
+    for (const name of ['proof', 'select', 'own-specs-shard']) {
       assert.match(job(name), /fetch-depth: 0/, name);
       assert.match(job(name), /ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/, name);
     }
@@ -44,8 +46,40 @@ describe('the Proof workflow', () => {
     for (const action of uses) assert.match(action, /@[0-9a-f]{40}$/);
   });
 
-  it('passes the shard count of the matrix to own-specs', () => {
-    const shards = /shard: \[([^\]]+)\]/.exec(job('own-specs'))?.[1].split(',').length;
-    assert.ok(job('own-specs').includes(`--shard="$SHARD/${shards}"`));
+  it('ends own-specs green only when every shard passed, or none was needed', () => {
+    const script = /run: \|\n((?: {10}.*\n)+)/.exec(job('own-specs'))?.[1] ?? '';
+    const status = (SELECT, TOTAL, SHARDS) =>
+      spawnSync('bash', ['-e', '-c', script], { env: { ...process.env, SELECT, TOTAL, SHARDS } })
+        .status;
+    assert.equal(status('success', '2', 'success'), 0);
+    assert.equal(status('success', '0', 'skipped'), 0);
+    for (const result of ['failure', 'cancelled', 'skipped']) {
+      assert.equal(status('success', '2', result), 1, result);
+    }
+    assert.equal(status('failure', '', 'skipped'), 1);
+  });
+
+  it('sizes the shards from the selected specs, up to 16', () => {
+    const script = (/run: \|\n((?: {10}.*\n)+)/.exec(job('select'))?.[1] ?? '').replace(
+      /"\$\(npm run [^)]*\)"/,
+      '"$SPECS"',
+    );
+    const shards = (count) => {
+      const dir = mkdtempSync(join(tmpdir(), 'proof-select-'));
+      try {
+        const output = join(dir, 'output');
+        const SPECS = Array.from({ length: count }, (_, i) => `e2e/${i}.spec.ts`).join('\n');
+        const { status } = spawnSync('bash', ['-e', '-c', script], {
+          env: { ...process.env, SPECS, GITHUB_OUTPUT: output },
+        });
+        assert.equal(status, 0);
+        return readFileSync(output, 'utf8');
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    assert.equal(shards(0), 'total=0\nshards=[]\n');
+    assert.equal(shards(7), 'total=2\nshards=[1,2]\n');
+    assert.match(shards(100), /^total=16\n/);
   });
 });

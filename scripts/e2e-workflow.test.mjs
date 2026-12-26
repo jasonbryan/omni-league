@@ -1088,11 +1088,9 @@ describe('the Chromium install without apt in the docs', () => {
     assert.ok(adr5.includes('npx playwright install --with-deps chromium'));
   });
 
-  it('names the new command and the launch check in the ci steps paragraph, the e2e browsers row, and the e2e-production intro', () => {
+  it('names the new command and the launch check in the test:scripts row, the e2e browsers row, and the e2e-production intro', () => {
     const command = 'npx playwright install --only-shell chromium';
-    assert.ok(
-      paragraph(ci, '**Steps of `ci`, in order:**').includes('scripts/chromium-launch.mjs'),
-    );
+    assert.ok(paragraph(ci, '| `lint`, `test:scripts`').includes('scripts/chromium-launch.mjs'));
     const row = paragraph(ci, '| `e2e browsers`');
     assert.ok(row.includes(command) && row.includes('scripts/chromium-launch.mjs'), 'row');
     const intro = paragraph(ci, 'Job `e2e-production` in `e2e.yml`');
