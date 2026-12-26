@@ -48,7 +48,7 @@ Every screen designs, builds, and tests each of these states that applies: **emp
 
 ## UX checklist
 
-The implementer copies this list into the PR body and ticks it; the tester and PR reviewer check it. It covers what the PR adds or changes; mark an item N/A with the reason, or link the open issue for a gap that was already there.
+The implementer copies this list into the PR body and ticks it; the PR reviewer checks it. It covers what the PR adds or changes; mark an item N/A with the reason, or link the open issue for a gap that was already there.
 
 - [ ] The flow has no step the server or a default could take.
 - [ ] Each state that applies (empty, loading with a skeleton, error, offline, success) exists and is tested; the others are N/A with a reason.

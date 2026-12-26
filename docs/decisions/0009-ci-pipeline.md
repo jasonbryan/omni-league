@@ -17,6 +17,7 @@
 - **Amended:** 2026-11-12 (#691), process only: past the 20-spec screen cap, each changed file adds its closest specs (whole selection, own rule, or routes) in place of only the mockup specs. See "Amendment: past the cap, each file keeps its closest specs (2026-11-12)" at the end. Where the 2026-11-11 amendment says "else only the `*-mockup.spec.ts` specs", this amendment applies.
 - **Amended:** 2026-11-24 (#866): job `e2e` runs 16 shards, and the Playwright config sets `fullyParallel: true` so a shard is cut by test and not by spec file. See "Amendment: per-test split and 16 shards (2026-11-24)" at the end. Where the 2026-11-05 amendment says Playwright assigns whole files, that `fullyParallel` would change the order of tests, that the job has 10 shards, or that `e2e-production` is unchanged, this amendment applies.
 - **Amended:** 2026-11-25 (#868): the three Chromium installs pass no `--with-deps`, a launch check runs `npx playwright install-deps` only when a library is missing, and the install step limit follows a fallback-only rule (16 minutes, unchanged). See "Amendment: Chromium installs skip apt (2026-11-25)" at the end. Where the 2026-11-10 amendment sizes the Chromium limit from the `--with-deps` fetch, this amendment applies; the rule stays for `e2e webkit`.
+- **Amended:** 2026-12-26: a second PR workflow, `proof.yml`, runs the changed tests with and without the change and the PR's own e2e specs on every push, and PRs open ready instead of draft. The tester role and the batch run are dropped. See "Amendment: proof and own specs on every PR (2026-12-26)" at the end. Where the sections above keep e2e off PRs, keep PRs draft until merge, or rely on a tester's local run, this amendment applies.
 
 ## Context
 
@@ -880,12 +881,12 @@ Issue #426. The nightly job `e2e` runs a development build with no `E2E_BASE_URL
 
 Issue #461. The owner's direction, in chat on 2026-10-31: "make the recommended changes. prior them". This changes process only: no workflow, script, package, or required check changes, so it is not a `gate:technology` change.
 
-| Item                    | Before                                                        | After                                                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| e2e before a PR's merge | `npm run e2e:affected`, run by the implementer and the tester | the PR's own specs with `npm run e2e -- <files>` ([dev cycle, Own e2e specs](../process/dev-cycle.md#own-e2e-specs))                                    |
-| Full suite on `main`    | the nightly `E2E` run only                                    | the orchestrator's batch run on the `main` head ([dev cycle, Batch run](../process/dev-cycle.md#batch-run)), with the nightly `E2E` run as the backstop |
-| Tester                  | every PR except Dependabot minor and patch PRs                | every PR except a low-risk PR ([dev cycle, Low-risk PRs](../process/dev-cycle.md#low-risk-prs))                                                         |
-| `npm run e2e:affected`  | the per-PR run                                                | an on-demand tool; `test:scripts` still enforces its `AREAS` rules                                                                                      |
+| Item                    | Before                                                        | After                                                                                                                           |
+| ----------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| e2e before a PR's merge | `npm run e2e:affected`, run by the implementer and the tester | the PR's own specs with `npm run e2e -- <files>` ([dev cycle, Own e2e specs](../process/ci.md#own-e2e-specs))                   |
+| Full suite on `main`    | the nightly `E2E` run only                                    | the orchestrator's batch run on the `main` head (the batch run, dropped 2026-12-26), with the nightly `E2E` run as the backstop |
+| Tester                  | every PR except Dependabot minor and patch PRs                | every PR except a low-risk PR (a rule dropped 2026-12-26)                                                                       |
+| `npm run e2e:affected`  | the per-PR run                                                | an on-demand tool; `test:scripts` still enforces its `AREAS` rules                                                              |
 
 **Minutes.** The batch run is local by default, so it bills no minutes. Its fallback, `gh workflow run E2E --ref main`, costs about 25 minutes a run, and the repository is public, so none of it is billed (2026-10-26 amendment).
 
@@ -1068,3 +1069,29 @@ Issue #868. The `e2e browsers` step took 6 to 10 minutes on most legs of [run 45
 | `CI` [46193127731](https://github.com/jasonbryan/omni-league/actions/runs/46193127731) | `009f0e0d` | 1    | AWS           | 6                                     | the same                                                                                                                                                            |
 
 The first run already had both clouds, and the second was the required minimum, so a fourth run was not needed. The third ran on the final code head; the head `0b2130cd` differs from it only in the comments of `scripts/chromium-launch.mjs` and its test. Each run's installs summed to 92 to 103 s, against 93 job minutes (5,580 s) in the 12 slow legs of run 45325585295. The launch check printed `sans-serif Liberation Sans, monospace DejaVu Sans Mono` on every job: the generic `monospace` resolves to DejaVu Sans Mono, while the `font-mono` stack names Liberation Mono.
+
+## Amendment: proof and own specs on every PR (2026-12-26)
+
+The owner's direction, in chat on 2026-12-26:
+
+> "The velocity of this project is too slow. [...] Testing is taking too much time. Pull Request validation should be done via some type of proof. You have to prove that the code or feature implemented does what its expected to do."
+
+**What was measured.** The last 60 merged non-Dependabot PRs (2026-12-02 to 2026-12-11):
+
+- The 24 PRs merged after 2026-12-06 12:00 UTC were open for 67.5 hours. A full `E2E` run on the PR's own commits was in progress for 27.7 of them (41%).
+- Agents dispatched the full suite 146 times on branches from 2026-12-01, 16 shards each, usually once for Chromium and once for WebKit per test round, because a cloud session could not start the local Convex backend.
+- The implementer, the tester, and `ci` each ran the same unit, Convex, script, and build checks on the same code.
+- 7 of 82 test records were `FAIL`. 5 of the 20 `Review: CHANGES` verdicts were only about records: evidence on an older commit, or a missing issue for a flaky test.
+
+| Item                  | Before                                                 | After                                                                                     |
+| --------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Acceptance of a PR    | a tester agent's `Test: PASS` comment                  | the `proof` check: changed tests pass with the change and at least one fails without it   |
+| Browser tests on a PR | none in CI; full `E2E` dispatches in practice          | own e2e specs in 4 shards on every push                                                   |
+| Draft PRs             | draft until merge, so CI started last                  | ready from the start, so CI runs beside the review                                        |
+| Full suite            | nightly, per batch of 5 merges, and per PR in practice | nightly on `main` (Chromium), and Chromium plus WebKit on the SHA of a production release |
+
+**Why e2e returns to PRs.** The 2026-10-26 amendment took it out because Actions minutes had run out while the repository was private. The repository is public now, so standard runners are free. The own specs of a PR also use fewer runner minutes than the full runs they replace.
+
+**What a PR loses.** No second agent runs the app by hand; the reviewer probes for missed cases instead. WebKit runs only before a release, so a Safari-only fault can stay on staging until then. A regression outside the own specs is found by the next nightly run instead of within 5 merges.
+
+**Technology.** No new package, action, or service: Playwright, Vitest, and `node:test` as accepted, and actions already in the inventory. `proof` has `pull-requests: read` to read the reason in the PR body; nothing in the workflow can write.

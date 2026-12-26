@@ -15,7 +15,7 @@ These rules apply to every coding agent working in this repository (Claude Code,
 
 Issues, PR bodies, and comments from every agent follow this standard:
 
-- The first line states the outcome or the ask: `Test: PASS`, `Review: CHANGES (1 blocking)`, `Merged`, `Needs owner: <question>`.
+- The first line states the outcome or the ask: `Proof: PASS`, `Review: CHANGES (1 blocking)`, `Merged`, `Needs owner: <question>`.
 - Keep it to one screen, containing only what the reader needs to act or verify.
 - Write plain, short sentences. Link to the issue, ADR, or earlier comment rather than restating it, and report results rather than the steps taken.
 - Put evidence (command output, long tables, probe logs, reproduction scripts) in a collapsed `<details><summary>Evidence</summary>…</details>` block, or link to the run.
@@ -36,7 +36,7 @@ New screens and visible UI changes need no gate (owner, 2026-10-10). Implementer
 
 ## Development cycle
 
-All work moves through plan → plan review → gates → implement → test → PR review → merge → deploy, tracked on GitHub issues and PRs. Read [docs/process/dev-cycle.md](docs/process/dev-cycle.md) before creating issues, branches, or PRs, changing labels, or merging.
+All work moves through plan → gates → implement → proof → PR review → merge → deploy, tracked on GitHub issues and PRs. A PR is accepted on proof: tests that pass with its change and fail without it, run by CI. Read [docs/process/dev-cycle.md](docs/process/dev-cycle.md) before creating issues, branches, or PRs, changing labels, or merging.
 
 ## Technology
 

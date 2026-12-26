@@ -283,7 +283,7 @@ describe('ownSpecs: past the screen-spec cap, each file keeps its closest specs'
     assert.deepEqual(list, [mockup]);
     assert.ok(
       lines.includes(
-        'e2e:own: src/app/core/auth/guards.ts selects the full suite, which the batch run covers',
+        'e2e:own: src/app/core/auth/guards.ts selects the full suite, which the nightly run covers',
       ),
       lines.join('\n'),
     );
@@ -1613,7 +1613,7 @@ describe('main', () => {
         'npm run e2e:own -- [--list] [spec ...] [playwright test options]',
         '--list',
         '-h, --help',
-        'docs/process/dev-cycle.md (Own e2e specs)',
+        'docs/process/ci.md (Own e2e specs)',
         'npx playwright test --help',
       ]) {
         assert.ok(usage.includes(text), `usage lacks ${text}`);
@@ -1932,41 +1932,8 @@ describe('PLAYWRIGHT_TEST_OPTIONS', () => {
 
 describe('the rule in the docs', () => {
   const read = (path) => readFileSync(join(repoRoot, path), 'utf8');
-  const documents = [
-    'docs/process/dev-cycle.md',
-    'docs/process/ci.md',
-    'docs/glossary.md',
-    'README.md',
-    '.claude/agents/implementer.md',
-    '.claude/agents/tester.md',
-    '.claude/agents/pr-reviewer.md',
-  ];
-
-  for (const path of documents) {
-    it(`${path} names npm run e2e:own and the cap`, () => {
-      const text = read(path);
-      assert.match(text, /npm run e2e:own/);
-      assert.match(text, /\b20\b/);
-    });
-  }
-
-  const OLD_WORDING = [
-    /else only the/,
-    /only the `\*-mockup\.spec\.ts` specs among them/,
-    /only its `\*-mockup\.spec\.ts` specs are added/,
-  ];
-
-  for (const path of documents) {
-    it(`${path} states the tiers, not the old mockup-only fallback`, () => {
-      const text = read(path);
-      assert.match(text, /closest|own rule/);
-      assert.match(text, /mockup/);
-      for (const pattern of OLD_WORDING) assert.doesNotMatch(text, pattern);
-    });
-  }
-
-  it('dev-cycle.md names the cap constant, the three tiers, and the stderr lines', () => {
-    const text = read('docs/process/dev-cycle.md');
+  it('ci.md names the cap constant, the three tiers, and the stderr lines', () => {
+    const text = read('docs/process/ci.md');
     assert.match(text, /SCREEN_SPEC_CAP/);
     assert.match(text, /-mockup\.spec\.ts/);
     for (const tier of ['**Whole selection:**', '**Own rule:**', '**Routes:**']) {
@@ -1986,9 +1953,9 @@ describe('the rule in the docs', () => {
 
   describe('the import bullet of Own e2e specs', () => {
     const section = () => {
-      const text = read('docs/process/dev-cycle.md');
-      const start = text.indexOf('#### Own e2e specs');
-      return text.slice(start, text.indexOf('### 5. Test', start));
+      const text = read('docs/process/ci.md');
+      const start = text.indexOf('## Own e2e specs');
+      return text.slice(start, text.indexOf('## Affected e2e specs', start));
     };
     const bullet = () => {
       const text = section();

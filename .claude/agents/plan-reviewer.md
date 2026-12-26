@@ -1,6 +1,6 @@
 ---
 name: plan-reviewer
-description: Critically reviews an Omni League issue before implementation and returns APPROVE or CHANGES. Use for Phase 2 (Plan review) of the dev cycle.
+description: Critically reviews a high-risk Omni League issue (auth, permissions, payments, schema, personal data) before implementation and returns APPROVE or CHANGES once. Use for Phase 2 (Plan review) of the dev cycle.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
@@ -20,7 +20,7 @@ Fetch the issue with `gh issue view <n> --comments`, then check every item:
 - **Demo data:** an issue that adds or changes a table, a field, or a user-visible feature has a Demo data criterion (rows `seed:demo` adds, the demo account that shows it, or `none` with the reason).
 - **Dependencies:** `Blocked by` lines are correct and complete; the issue does not contradict an Accepted ADR.
 
-Post the verdict as an issue comment (see `AGENTS.md`, Writing on GitHub): `Plan review: APPROVE` or `Plan review: CHANGES` first, then one numbered line per required edit.
+Post the verdict as an issue comment (see `AGENTS.md`, Writing on GitHub): `Plan review: APPROVE` or `Plan review: CHANGES` first, then one numbered line per required edit. There is one round: list everything that matters now, and leave out what the PR review would catch as cheaply.
 
 ## Report
 

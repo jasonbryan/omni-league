@@ -1,0 +1,113 @@
+name: Proof
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proof-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Runs the PR's changed tests with and without its change, and records the result as an annotation.
+  proof:
+    name: proof
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+      - name: install
+        run: npm ci
+      - name: browsers
+        timeout-minutes: 16
+        run: |
+          npx playwright install --only-shell chromium
+          node scripts/chromium-launch.mjs
+      # The body is read here, not from the event, so a re-run sees an edited reason.
+      - name: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [ "$PR_AUTHOR" = "dependabot[bot]" ]; then
+            PR_BODY='Proof: none, dependency bump'
+          else
+            PR_BODY="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '.body // ""')"
+          fi
+          export PR_BODY
+          npm run proof
+      - name: recordings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-recordings
+          path: |
+            playwright-report/proof/
+            test-results/proof/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  own-specs:
+    name: own-specs
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+      - name: install
+        run: npm ci
+      - name: select
+        id: select
+        run: |
+          specs="$(npm run --silent e2e:own -- --list)"
+          printf '%s\n' "${specs:-no own specs}"
+          if [ -n "$specs" ]; then echo 'any=true' >> "$GITHUB_OUTPUT"; fi
+      - name: browsers
+        if: ${{ steps.select.outputs.any == 'true' }}
+        timeout-minutes: 16
+        run: |
+          npx playwright install --only-shell chromium
+          node scripts/chromium-launch.mjs
+      - name: e2e:own
+        if: ${{ steps.select.outputs.any == 'true' }}
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: npm run e2e:own -- --shard="$SHARD/4" --pass-with-no-tests --trace=on-first-retry
+      - name: report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: own-specs-report-${{ matrix.shard }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore

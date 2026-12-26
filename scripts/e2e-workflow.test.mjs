@@ -1027,15 +1027,6 @@ describe('the sharded nightly in the docs', () => {
     );
     assert.deepEqual(stale, []);
   });
-
-  it('gives the batch run fallback the measured nightly runner minutes, not the one-job 25 minutes', () => {
-    const measured =
-      /^\| Nightly full run on `main`, sharded, measured .*?\*\*(\d+) minutes\*\*/m.exec(ci)?.[1];
-    assert.ok(measured, 'the measured row of ci.md');
-    const devCycle = read('docs', 'process', 'dev-cycle.md');
-    assert.doesNotMatch(devCycle, /about 25 CI minutes/);
-    assert.ok(devCycle.includes(`${measured} runner minutes`), `${measured} runner minutes`);
-  });
 });
 
 describe('the Chromium install without apt in the docs', () => {
@@ -1044,8 +1035,6 @@ describe('the Chromium install without apt in the docs', () => {
   const ci = read('docs', 'process', 'ci.md');
   const adr = read('docs', 'decisions', '0009-ci-pipeline.md');
   const adr5 = read('docs', 'decisions', '0005-e2e-and-accessibility-testing.md');
-  const devCycle = read('docs', 'process', 'dev-cycle.md');
-  const skill = read('.claude', 'skills', 'dev-cycle', 'SKILL.md');
   const title = 'Chromium installs skip apt';
   const paragraph = (text, leadIn) =>
     text.split('\n').find((line) => line.startsWith(leadIn)) ?? '';
@@ -1129,15 +1118,6 @@ describe('the Chromium install without apt in the docs', () => {
     );
   });
 
-  it('writes the Act comment of the fallback trigger with the start its record check looks for', () => {
-    const nightly = section(devCycle, '## Nightly run');
-    const needle = /startswith\("(Chromium fallback: run <id> )"\)/.exec(nightly)?.[1];
-    assert.ok(needle, 'the record check needle');
-    const comment = /it comments `(Chromium fallback: [^`]*)` there/.exec(nightly)?.[1];
-    assert.ok(comment, 'the Act comment');
-    assert.ok(comment.startsWith(needle), `${comment} does not start with ${needle}`);
-  });
-
   it('names the flaky tests of the third run and the issue that tracks them in the ADR amendment', () => {
     const amendment = section(adr, `## Amendment: ${title} (2026-11-25)`);
     const row = amendment.split('\n').find((line) => line.includes('actions/runs/46193125589)'));
@@ -1152,38 +1132,8 @@ describe('the Chromium install without apt in the docs', () => {
       assert.ok(timeouts.includes(needle), needle);
     }
     const cache = paragraph(ci, '**Why there is no browser cache.**');
-    for (const needle of ['apt', 'chromium-launch', 'type:chore', 'Nightly run']) {
+    for (const needle of ['apt', 'chromium-launch', 'type:chore']) {
       assert.ok(cache.includes(needle), needle);
     }
-  });
-
-  it('gives the nightly run a third trigger, Chromium fallback, with its own screen, record check, and act rule', () => {
-    const nightly = section(devCycle, '## Nightly run') || devCycle.split('## Nightly run\n')[1];
-    for (const needle of [
-      'Chromium fallback',
-      'check-runs/$job/annotations',
-      '.title == "chromium-launch"',
-      'ci(e2e): chromium fallback',
-      'Chromium fallback: run <id> ',
-      '**A Chromium fallback ran**',
-      'nightly run <id>',
-    ]) {
-      assert.ok(nightly.includes(needle), needle);
-    }
-    const order = [
-      'The second trigger',
-      'The third trigger is **Chromium fallback**',
-      'The screen skips the Read',
-    ].map((needle) => nightly.indexOf(needle));
-    assert.ok(order.every((index) => index !== -1) && order[0] < order[1] && order[1] < order[2]);
-    assert.match(
-      nightly,
-      /skips the Read when every `e2e` step is 24\.0 minutes or less and the timed-out trigger does not hold/,
-    );
-  });
-
-  it('has the orchestrator skill run the fallback screen and plan the fallback issue', () => {
-    assert.ok(skill.includes('chromium-launch'), 'the screen');
-    assert.ok(skill.includes('ci(e2e): chromium fallback'), 'the planner dispatch');
   });
 });

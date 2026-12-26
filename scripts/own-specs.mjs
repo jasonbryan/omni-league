@@ -28,7 +28,7 @@ const SCRIPT_EXTENSION_READ_AS = new Map([
 const E2E_DIR = 'e2e';
 const ARCHIVE_MAX_BYTES = 1024 ** 3;
 
-// A file's specs past the cap are left to the batch run, whose full suite covers them.
+// A file's specs past the cap are left to the nightly run, whose full suite covers them.
 export const SCREEN_SPEC_CAP = 20;
 
 function git(root, args) {
@@ -242,7 +242,7 @@ function screenSpecs(changed, { root, buildGraph, select, routeSpecs, sessionSpe
       warn: () => {},
     });
     if (selection.scope === 'full') {
-      log(`e2e:own: ${file} selects the full suite, which the batch run covers`);
+      log(`e2e:own: ${file} selects the full suite, which the nightly run covers`);
       continue;
     }
     const whole = withoutAlways(selection.specs);
@@ -428,7 +428,7 @@ const USAGE = `Usage: npm run e2e:own -- [--list] [spec ...] [playwright test op
 
 Runs the PR's own e2e specs on the head SHA: the changed and imported specs, the specs of the
 changed screens, the specs named here, and the smoke spec as a floor.
-See docs/process/dev-cycle.md (Own e2e specs).
+See docs/process/ci.md (Own e2e specs).
 
 Options:
   --list        Print the own specs, one per line, without running them.

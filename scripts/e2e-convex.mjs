@@ -7,6 +7,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { connect } from 'node:net';
 import { constants, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { behindProxy } from './convex-cli-proxy.mjs';
 import { watchSuspension } from './host-suspend.mjs';
 
 export const ROOT = join(import.meta.dirname, '..');
@@ -25,6 +27,7 @@ export const E2E_SITE_URL = 'http://localhost:4000';
 export const DEPLOYMENT_NAME = 'anonymous-agent';
 
 const CLI = join(ROOT, 'node_modules', 'convex', 'bin', 'main.js');
+const CLI_PROXY_PRELOAD = pathToFileURL(join(ROOT, 'scripts', 'convex-cli-proxy.mjs')).href;
 const SELECT_FILE = 'select.env';
 export const SETUP_READY_TIMEOUT_MS = 120_000;
 const BACKOFF_FIRST_MS = 250;
@@ -342,11 +345,20 @@ export function captureCli(args, { cwd, env, timeoutMs, cli = CLI }) {
   });
 }
 
+export function cliLaunch(args, env) {
+  if (!behindProxy(env)) return { nodeArgs: [CLI, ...args], env };
+  return {
+    nodeArgs: ['--import', CLI_PROXY_PRELOAD, CLI, ...args],
+    env: { ...env, OMNI_CONVEX_BACKEND_VERSION: BACKEND.backendVersion },
+  };
+}
+
 function startCli(args, { cwd, env }) {
+  const launch = cliLaunch(args, env);
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(process.execPath, [CLI, ...args], {
+    const child = spawn(process.execPath, launch.nodeArgs, {
       cwd,
-      env,
+      env: launch.env,
       stdio: ['ignore', 'inherit', 'inherit'],
     });
     let received = null;
