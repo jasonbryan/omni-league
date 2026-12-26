@@ -1,6 +1,7 @@
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test';
 import {
   baseURL,
+  chromiumExecutable,
   LOCAL_BASE_URL,
   LOCAL_PORT,
   remoteBaseUrl,
@@ -10,6 +11,8 @@ import {
 import { projectFilter } from './e2e/support/viewport-agnostic';
 
 const ci = !!process.env['CI'];
+const executablePath = chromiumExecutable();
+const chromiumLaunch = executablePath === undefined ? {} : { launchOptions: { executablePath } };
 const output = runOutput(process.env['E2E_RUN_NAME']);
 
 // No `channel` anywhere: headless Chromium runs the headless shell, which CI installs with
@@ -23,11 +26,17 @@ const projects: PlaywrightTestConfig['projects'] = [
       isMobile: true,
       hasTouch: true,
       deviceScaleFactor: 1,
+      ...chromiumLaunch,
     },
   },
   {
     name: 'chromium-desktop',
-    use: { browserName: 'chromium', viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 },
+    use: {
+      browserName: 'chromium',
+      viewport: { width: 1280, height: 720 },
+      deviceScaleFactor: 1,
+      ...chromiumLaunch,
+    },
   },
 ];
 if (webkitEnabled) {
@@ -66,6 +75,7 @@ export default defineConfig({
     baseURL,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
+    video: process.env['E2E_VIDEO'] === '1' ? 'on' : 'off',
   },
   projects: projects.map((project) => ({ ...project, ...projectFilter(project.name ?? '') })),
   // The push and the build run before Playwright (`npm run e2e`), so a failure there is its own

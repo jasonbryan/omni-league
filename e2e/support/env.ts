@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { chromium } from '@playwright/test';
 import convexBackend from './convex-backend.json';
 
 /**
@@ -7,6 +9,7 @@ import convexBackend from './convex-backend.json';
  *   `webkit: true`.
  * - `E2E_RUN_NAME=<name>`: write results, traces, and reports under `test-results/<name>/` and
  *   `playwright-report/<name>/`, so several runs in one job keep each other's output.
+ * - `E2E_VIDEO=1`: record every test, as `npm run proof` does in CI.
  */
 export const LOCAL_PORT = 4000;
 export const LOCAL_BASE_URL = `http://localhost:${LOCAL_PORT}`;
@@ -48,4 +51,15 @@ export function runOutput(runName: string | undefined): RunOutput {
     jsonReport: `test-results/${runName}/results.json`,
     htmlReport: `playwright-report/${runName}`,
   };
+}
+
+// Claude Code cloud sessions ship one Chromium, which can be another build than Playwright pins, and
+// their network refuses Playwright's download host.
+export const CLOUD_SESSION_CHROMIUM = '/opt/pw-browsers/chromium';
+
+export function chromiumExecutable({
+  pinned = chromium.executablePath(),
+  exists = existsSync,
+}: { pinned?: string; exists?: (path: string) => boolean } = {}): string | undefined {
+  return !exists(pinned) && exists(CLOUD_SESSION_CHROMIUM) ? CLOUD_SESSION_CHROMIUM : undefined;
 }

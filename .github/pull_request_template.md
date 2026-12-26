@@ -4,9 +4,13 @@ Closes #
 
 What changed and why, in one to three sentences.
 
-## Criteria → tests
+## Proof
 
-- Criterion: `path/to/test.spec.ts`
+Each acceptance criterion and the test that proves it. CI runs these tests with and without this change and records the result on the `proof` check.
+
+- Criterion: `path/to/test.spec.ts`, "test title"
+
+<!-- When no test can fail without this change, replace the list with this line: Proof: none, <reason> -->
 
 ## Migration
 
@@ -31,9 +35,3 @@ What `seed:demo` now adds or changes, or `none` with the reason.
 ## UX checklist
 
 For UI changes, copy the list under "UX checklist" in [docs/conventions/ux.md](https://github.com/jasonbryan/omni-league/blob/main/docs/conventions/ux.md#ux-checklist) here and tick it, or write `no UI changed`.
-
-<details><summary>Evidence</summary>
-
-Check output, screenshots at 375px and 1280px for UI changes.
-
-</details>
