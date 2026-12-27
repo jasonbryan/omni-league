@@ -356,6 +356,8 @@ describe('seasons.getForRegistration', () => {
     isFull: false,
     freeAgent: null,
     waitlist: null,
+    teamPayment: null,
+    payments: null,
   };
 
   test('an unauthenticated caller gets the season with no team', async () => {

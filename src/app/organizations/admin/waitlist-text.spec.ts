@@ -24,6 +24,14 @@ describe('waitlist text', () => {
     expect(promoteFailureOf(new ConvexError({ code: 'bracketCreated', message: 'x' }))).toEqual({
       kind: 'bracketCreated',
     });
+    expect(
+      promoteFailureOf(
+        new ConvexError({
+          code: 'payments_unavailable',
+          organizationName: 'Coastal Bend Rec Club',
+        }),
+      ),
+    ).toEqual({ kind: 'paymentsUnavailable', organizationName: 'Coastal Bend Rec Club' });
     expect(promoteFailureOf(new Error('Not allowed'))).toEqual({ kind: 'failed' });
   });
 
@@ -40,6 +48,11 @@ describe('waitlist text', () => {
     expect(text({ kind: 'alreadyPromoted' }).description).toBe('It has already been promoted.');
     expect(text({ kind: 'bracketCreated' }).description).toBe(
       'The bracket is created, so waiting teams cannot be promoted.',
+    );
+    expect(
+      text({ kind: 'paymentsUnavailable', organizationName: 'Coastal Bend Rec Club' }).description,
+    ).toBe(
+      "Coastal Bend Rec Club isn't taking payments yet, so teams can't be moved into this season.",
     );
     expect(text({ kind: 'failed' }).description).toBe('Check your connection and try again.');
     expect(promoteOfflineText('Late Lobsters')).toBe(

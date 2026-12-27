@@ -6,6 +6,7 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
@@ -25,7 +26,7 @@ import { LOAD_PAGE } from '../shell/follow-link';
 import { PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmSkeleton } from '../ui/skeleton';
 import { HlmSpinner } from '../ui/spinner';
-import { CANCELLED } from './checkout-return';
+import { CANCELLED, NOT_OPENED } from './checkout-return';
 import { PaymentCard } from './payment-card';
 
 type PlayerPayments = NonNullable<FunctionReturnType<typeof api.payments.playerPayments>>;
@@ -39,13 +40,17 @@ export interface CheckoutCopy {
   loading: string;
   cancelled: string;
   expiring: string;
+  /** For a payer whose Checkout did not open from the form that registered them. */
+  registeredNotOpened?: string;
   /** Ends the button's name for a screen reader, when the page has more than one Pay. */
   payFor?: string;
 }
 
 type Status = 'due' | 'cancelled' | 'teamPaying' | 'processing' | 'paid' | 'failed';
-type Failure = 'offline' | 'expiring' | 'teamPaying' | 'processing' | 'notOpened';
+type Failure =
+  'offline' | 'expiring' | 'teamPaying' | 'processing' | 'notOpened' | 'registeredNotOpened';
 
+const CHECKOUT_NOT_OPENED = "Checkout didn't open. Try again.";
 const TEAM_PAYING = "Your team's payment is in progress. Pay once it's done.";
 
 function failureOf(error: unknown): Failure {
@@ -168,7 +173,7 @@ export class CheckoutPanel {
   readonly payment = input.required<Payment | undefined>();
   readonly copy = input.required<CheckoutCopy>();
   readonly organizationName = input.required<string>();
-  /** The payment's id, or `CANCELLED`, when the payer came back from this price's Checkout. */
+  /** The payment's id, `CANCELLED`, or `NOT_OPENED`, when the payer came from this price's Checkout. */
   readonly returnedWith = input.required<string | null>();
 
   private readonly injector = inject(Injector);
@@ -239,7 +244,8 @@ export class CheckoutPanel {
     expiring: this.copy().expiring,
     teamPaying: TEAM_PAYING,
     processing: "Your payment is processing. There's nothing more to pay.",
-    notOpened: "Checkout didn't open. Try again.",
+    notOpened: CHECKOUT_NOT_OPENED,
+    registeredNotOpened: this.copy().registeredNotOpened ?? CHECKOUT_NOT_OPENED,
   }));
 
   protected readonly usd = formatUsd;
@@ -261,6 +267,11 @@ export class CheckoutPanel {
     keepFocusWhenAlertGoes(() => this.alertHost()?.nativeElement, section);
     keepFocusWhenAlertGoes(() => this.payButton()?.nativeElement, section);
     keepFocusWhenDestroyed(() => section().focus({ preventScroll: true }));
+    const arrival = effect(() => {
+      if (!this.payment()) return;
+      arrival.destroy();
+      if (this.returnedWith() === NOT_OPENED && this.canPay()) this.fail('registeredNotOpened');
+    });
   }
 
   protected async pay(): Promise<void> {

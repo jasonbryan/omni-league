@@ -28,7 +28,7 @@ interface StripeCall {
   fee?: number;
 }
 
-test('a captain pays the team price, and the team is confirmed once the last player accepts', async ({
+test('captains pay the team price, from the team page and as they register, and a team is confirmed once the last player accepts', async ({
   page,
   browser,
 }) => {
@@ -63,7 +63,7 @@ test('a captain pays the team price, and the team is confirmed once the last pla
     teamIds: [teamId],
   } = await seedBatch({
     organizationSlug: tenant.slug,
-    accounts: [otherCaptain, anotherCaptain, ...players],
+    accounts: [anotherCaptain, ...players],
     teams: [
       {
         ...inSeason,
@@ -71,7 +71,6 @@ test('a captain pays the team price, and the team is confirmed once the last pla
         captainEmail: captain.email,
         playerEmails: players.map(({ email }) => email),
       },
-      { ...inSeason, name: 'Block Party', captainEmail: otherCaptain.email },
       { ...inSeason, name: 'Dig Deep', captainEmail: anotherCaptain.email },
     ],
   });
@@ -149,6 +148,36 @@ test('a captain pays the team price, and the team is confirmed once the last pla
   await expect(confirmation.getByRole('listitem')).toHaveText(['Needs 1 more player']);
   await confirmation.getByRole('link', { name: 'Needs 1 more player' }).click();
   await expect(page.locator('#email')).toBeFocused();
+
+  const seasonPage = `${tenant.path}/leagues/${LEAGUE_SLUG}/seasons/${SEASON_SLUG}`;
+  const otherCaptainPage = await otherUser(browser, otherCaptain);
+  try {
+    const otherMain = otherCaptainPage.getByRole('main');
+    await otherCaptainPage.goto(seasonPage);
+    await otherMain.locator('#registration').getByRole('link', { name: 'Register a team' }).click();
+    await otherMain.getByLabel('Team name').fill('Block Party');
+    await otherMain.getByRole('button', { name: 'Register and pay $400.00' }).click();
+    await otherCaptainPage.waitForURL(/\/app\/teams\/\w+\?payment=\w+$/);
+    await expect(otherMain.getByRole('heading', { level: 1 })).toHaveText('Block Party');
+    await expect(
+      otherMain.getByRole('region', { name: 'Team payment' }).getByRole('status'),
+    ).toHaveText('Payment processing…');
+    const creates = (await calls()).filter(({ operation }) => operation.startsWith('checkout.'));
+    expect(creates.slice(1)).toEqual([
+      {
+        operation: 'checkout.sessions.create',
+        account,
+        idempotencyKey: expect.stringMatching(/^checkout:\w+$/),
+        amount: 40_000,
+        fee: 2_000,
+      },
+    ]);
+    // The finished form and Checkout left no page of their own behind the team page.
+    await otherCaptainPage.goBack();
+    await expect(otherCaptainPage).toHaveURL(`${baseURL}${seasonPage}`);
+  } finally {
+    await otherCaptainPage.context().close();
+  }
 
   const lastPlayer = newUser('Last Player');
   const token = randomBytes(32).toString('base64url');

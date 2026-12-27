@@ -1,7 +1,7 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { applicationFee, type CheckoutFee } from '../payments/fee';
-import { pricedAt, type Priced } from './priced';
+import type { CheckoutFee } from '../payments/fee';
+import { checkoutFee, pricedAt, type Priced, type SeasonPrice } from './priced';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
@@ -18,10 +18,7 @@ export interface TeamCharge {
 }
 
 /** The fee counts each place once: the entries no payment has paid for, and the places up to the minimum still empty. */
-export async function teamCharge(
-  ctx: Ctx,
-  { team, season, priceCents, fees }: Priced,
-): Promise<TeamCharge> {
+export async function teamCharge(ctx: Ctx, { team, ...price }: Priced): Promise<TeamCharge> {
   const entryIds: Id<'rosterEntries'>[] = [];
   let rostered = 0;
   const entries = ctx.db
@@ -31,17 +28,18 @@ export async function teamCharge(
     rostered++;
     if (!(await isAssessed(ctx, _id))) entryIds.push(_id);
   }
-  const slots = Math.max(0, season.minimumRosterSize - rostered);
+  const slots = emptySlots(price, rostered);
   const count = entryIds.length + slots;
-  const fee = applicationFee({
-    base: priceCents,
-    bps: fees.feePercentBps,
-    floorCents: fees.feeFloorCents,
-    count,
-    shownToPayer: fees.feeShownToPayer,
-    checkout: true,
-  });
-  return { entryIds, slots, count, fee };
+  return { entryIds, slots, count, fee: checkoutFee(price, count) };
+}
+
+/** The fee `teamCharge` gives a team that has only its captain. */
+export function newTeamFee(price: SeasonPrice): CheckoutFee {
+  return checkoutFee(price, 1 + emptySlots(price, 1));
+}
+
+function emptySlots({ season }: SeasonPrice, rostered: number): number {
+  return Math.max(0, season.minimumRosterSize - rostered);
 }
 
 async function isAssessed(ctx: Ctx, rosterEntryId: Id<'rosterEntries'>): Promise<boolean> {

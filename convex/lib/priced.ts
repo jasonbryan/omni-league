@@ -1,25 +1,52 @@
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { applicationFee, type CheckoutFee } from '../payments/fee';
 import { copiedFees, type CopiedFees } from './priceWrites';
 
-/** A team in a season that charges the price, with the fee settings the season copied at publish. */
-export interface Priced {
-  team: Doc<'teams'>;
+type PriceName = 'teamPriceCents' | 'playerPriceCents';
+
+/** A price a season charges, with the fee settings the season copied at publish. */
+export interface SeasonPrice {
   season: Doc<'seasons'>;
   priceCents: number;
   fees: CopiedFees;
+}
+
+export interface Priced extends SeasonPrice {
+  team: Doc<'teams'>;
+}
+
+/** `null` for a season without this price. */
+export function seasonPrice(season: Doc<'seasons'>, price: PriceName): SeasonPrice | null {
+  const priceCents = season[price];
+  if (!priceCents) return null;
+  const fees = copiedFees(season);
+  if (fees === null) throw new Error('A season with a price has no copied fee settings');
+  return { season, priceCents, fees };
 }
 
 /** `null` for a tournament team and for a season without this price. */
 export async function pricedAt(
   ctx: Pick<QueryCtx, 'db'>,
   team: Doc<'teams'>,
-  price: 'teamPriceCents' | 'playerPriceCents',
+  price: PriceName,
 ): Promise<Priced | null> {
   const season = team.seasonId === undefined ? null : await ctx.db.get('seasons', team.seasonId);
-  const priceCents = season?.[price];
-  if (!season || !priceCents) return null;
-  const fees = copiedFees(season);
-  if (fees === null) throw new Error('A season with a price has no copied fee settings');
-  return { team, season, priceCents, fees };
+  const charged = season && seasonPrice(season, price);
+  return charged && { ...charged, team };
+}
+
+/** `count` is the places this payment is the first to pay for. */
+export function checkoutFee(
+  { priceCents, fees }: Pick<SeasonPrice, 'priceCents' | 'fees'>,
+  count: number,
+): CheckoutFee {
+  return applicationFee({
+    base: priceCents,
+    bps: fees.feePercentBps,
+    floorCents: fees.feeFloorCents,
+    count,
+    shownToPayer: fees.feeShownToPayer,
+    checkout: true,
+  });
 }

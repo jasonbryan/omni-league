@@ -1262,6 +1262,25 @@ describe('SeasonPage', () => {
       expect(document.activeElement).toBe(alert);
     });
 
+    it('promote refused because the organization takes no payments: the alert says so, focused, and the team still waits', async () => {
+      await open(COED, ROOM_VIEW, FREE_AGENTS, WAITLIST);
+      promoteButton('Late Lobsters')!.click();
+      await o.flush();
+      o.convex.calls[0].reject(
+        new ConvexError({
+          code: 'payments_unavailable',
+          organizationName: 'Coastal Bend Rec Club',
+        }),
+      );
+      await o.flush();
+      const alert = page.querySelector<HTMLElement>('#waitlist [role="alert"]');
+      expect(text(alert)).toBe(
+        "Late Lobsters could not be promoted. Coastal Bend Rec Club isn't taking payments yet, so teams can't be moved into this season.",
+      );
+      expect(document.activeElement).toBe(alert);
+      expect(promoteButton('Late Lobsters')).toBeDefined();
+    });
+
     it('saving a raised maximum while teams wait says to promote into the new places', async () => {
       await open(COED, FULL_VIEW, FREE_AGENTS, WAITLIST);
       [...page.querySelectorAll<HTMLButtonElement>('button')]

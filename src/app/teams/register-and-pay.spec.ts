@@ -1,0 +1,315 @@
+import { DOCUMENT } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { ConvexError } from 'convex/values';
+import { ConvexOfflineError } from '../core/data/convex';
+import { text } from '../organizations/admin/testing/admin-harness';
+import { CONFIGURED, PAYMENTS } from '../organizations/admin/testing/payments-harness';
+import { REPLACE_PAGE } from '../payments/checkout-after-form';
+import { expectPendingSpinner } from '../ui/testing/spinner';
+import {
+  CHECKOUT,
+  FREE,
+  openRegister,
+  PRICED,
+  PRICED_FEE_SHOWN,
+  PRICED_FULL,
+  PRICED_NOT_CONFIGURED,
+  PRICED_UNAVAILABLE,
+  REGISTER,
+  REGISTER_URL,
+  REGISTERED,
+  SEASON_PATH,
+  START,
+} from './testing/register-pay-harness';
+
+const UNAVAILABLE =
+  "Gulf Coast Sport & Social isn't taking payments yet, so teams can't register for this season.";
+const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
+
+describe('registering a team in a season with a team price', () => {
+  let o: Awaited<ReturnType<typeof openRegister>>;
+
+  const label = () => text(o.submitButton());
+  const status = () => text(o.page.querySelector('form > p[role="status"]'));
+  const alert = () => o.page.querySelector<HTMLElement>('main [role="alert"]');
+  const form = () => o.page.querySelector('form');
+  const router = () => TestBed.inject(Router);
+
+  afterEach(() => vi.restoreAllMocks());
+
+  describe('while the organization takes payments', () => {
+    it('names the price on the button, and no fee the organization absorbs', async () => {
+      o = await openRegister(PRICED);
+      expect(label()).toBe('Register and pay $400.00');
+      expect(o.submitButton()!.hasAttribute('aria-describedby')).toBe(false);
+      expect(text(form())).not.toContain('platform fee');
+    });
+
+    it('a fee shown to the payer is in the amount and named under it', async () => {
+      o = await openRegister(PRICED_FEE_SHOWN);
+      expect(label()).toBe('Register and pay $420.00');
+      const fee = document.getElementById(o.submitButton()!.getAttribute('aria-describedby')!);
+      expect(text(fee)).toBe('Includes a $20.00 platform fee.');
+    });
+
+    it('one press registers the team, then opens its Checkout in place of the form', async () => {
+      o = await openRegister(PRICED);
+      const navigate = vi.spyOn(router(), 'navigateByUrl');
+      await o.press();
+      expect(o.callsOf(REGISTER)).toHaveLength(1);
+      expect(o.callsOf(START)).toEqual([]);
+      expect(label()).toBe('Registering team…');
+      expect(status()).toBe('Registering the team.');
+
+      await o.registered();
+      expect(o.callsOf(START).map(({ kind, args }) => [kind, args])).toEqual([
+        ['action', { kind: 'team', teamId: 'team_sharks' }],
+      ]);
+      expect(label()).toBe('Opening checkout…');
+      expect(status()).toBe('Opening checkout.');
+      expect(o.submitButton()!.getAttribute('aria-disabled')).toBe('true');
+      expectPendingSpinner(o.submitButton());
+      expect(document.activeElement).toBe(o.submitButton());
+
+      o.callsOf(START)[0].resolve({ url: CHECKOUT });
+      await o.flush();
+      expect(o.replaced).toEqual([CHECKOUT]);
+      expect(o.loaded).toEqual([]);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(label()).toBe('Opening checkout…');
+    });
+
+    it('sends nothing more for a press during either step', async () => {
+      o = await openRegister(PRICED);
+      await o.press();
+      await o.press();
+      await o.registered();
+      await o.press();
+      o.callsOf(START)[0].resolve({ url: CHECKOUT });
+      await o.flush();
+      await o.press();
+      expect(o.convex.calls.map(({ name }) => name)).toEqual([REGISTER, START]);
+      expect(o.replaced).toEqual([CHECKOUT]);
+    });
+
+    it.each([
+      { reason: 'a failure', error: new Error('Connection lost while action was in flight') },
+      { reason: 'the connection dropped', error: new ConvexOfflineError() },
+      { reason: 'a refusal', error: new ConvexError({ code: 'payments_unavailable' }) },
+    ])(
+      'goes to the team page to pay there when Checkout does not open: $reason',
+      async ({ error }) => {
+        o = await openRegister(PRICED);
+        const navigate = vi.spyOn(router(), 'navigateByUrl');
+        await o.press();
+        await o.registered();
+        o.callsOf(START)[0].reject(error);
+        await o.flush();
+        expect(navigate.mock.calls).toEqual([
+          ['/app/teams/team_sharks?payment=not_opened', { replaceUrl: true }],
+        ]);
+        expect(router().url).toBe('/app/teams/team_sharks?payment=not_opened');
+        expect(o.replaced).toEqual([]);
+      },
+    );
+
+    it('leaves a captain who went to another page there', async () => {
+      o = await openRegister(PRICED);
+      await o.press();
+      await o.registered();
+      await router().navigateByUrl('/app');
+      o.callsOf(START)[0].resolve({ url: CHECKOUT });
+      await o.flush();
+      expect(o.replaced).toEqual([]);
+      expect(router().url).toBe('/app');
+    });
+
+    it('opens no Checkout for a captain who left before the team registered', async () => {
+      o = await openRegister(PRICED);
+      await o.press();
+      await router().navigateByUrl('/app');
+      o.callsOf(REGISTER)[0].resolve({ status: 'registered', teamId: 'team_sharks' });
+      await o.flush();
+      expect(o.callsOf(START)).toEqual([]);
+      expect(router().url).toBe('/app');
+    });
+
+    it('a press whose place went to another team joins the waitlist and pays nothing', async () => {
+      o = await openRegister(PRICED);
+      await o.press();
+      await o.answer(PRICED_FULL);
+      expect(label()).toBe('Registering team…');
+      o.callsOf(REGISTER)[0].resolve({ status: 'waitlisted', position: 1 });
+      await o.flush();
+      expect(text(o.page.querySelector('main [data-slot="alert"]'))).toContain(
+        'Sand Sharks is on the waitlist, position 1.',
+      );
+      expect(o.callsOf(START)).toEqual([]);
+    });
+
+    it('a captain who already has a team is sent to it, not to a second Checkout', async () => {
+      o = await openRegister(PRICED);
+      await o.press();
+      await o.answer(REGISTERED);
+      o.callsOf(REGISTER)[0].reject(
+        new ConvexError({ code: 'alreadyOnAnotherTeam', teamName: 'Sand Sharks' }),
+      );
+      await o.flush();
+      expect(text(alert())).toContain('You’re on Sand Sharks in this season.');
+      expect(document.activeElement).toBe(alert());
+      expect(o.callsOf(START)).toEqual([]);
+    });
+  });
+
+  it('the same press sent again is told about its own team, not that its name is taken', async () => {
+    o = await openRegister(PRICED);
+    await o.press();
+    await o.answer(REGISTERED);
+    o.callsOf(REGISTER)[0].reject(
+      new ConvexError({
+        field: 'name',
+        code: 'nameTaken',
+        message: 'Sand Sharks is already registered in this season. Choose another name.',
+      }),
+    );
+    await o.flush();
+    expect(text(alert())).toContain('You’re on Sand Sharks in this season.');
+    expect(document.activeElement).toBe(alert());
+  });
+
+  describe('the simulation notice', () => {
+    it('is above the button where payments are simulated', async () => {
+      o = await openRegister(PRICED, { simulated: true });
+      expect(text(form())).toContain(SIMULATED);
+      expect(label()).toBe('Register and pay $400.00');
+    });
+
+    it('is not on the page where payments are real, or where nothing is paid', async () => {
+      o = await openRegister(PRICED);
+      expect(text(o.page)).not.toContain('Simulated');
+      TestBed.resetTestingModule();
+      o = await openRegister(PRICED_FULL, { simulated: true });
+      expect(text(o.page)).not.toContain('Simulated');
+    });
+
+    it('arrives with the form, so nothing moves when it is the last to answer', async () => {
+      o = await openRegister(PRICED, null);
+      expect(form()).toBeNull();
+      expect(o.page.querySelector('[data-testid="register-skeleton"]')).not.toBeNull();
+      o.subscription(CONFIGURED)!.emit({ ...PAYMENTS, simulated: true });
+      await o.flush();
+      expect(text(form())).toContain(SIMULATED);
+    });
+
+    it('is left out when its query fails, and the form still shows', async () => {
+      o = await openRegister(PRICED, null);
+      o.subscription(CONFIGURED)!.fail(new Error('Server Error'));
+      await o.flush();
+      expect(label()).toBe('Register and pay $400.00');
+      expect(text(form())).not.toContain('Simulated');
+    });
+
+    it('is not asked for in a season with no team price', async () => {
+      o = await openRegister(FREE);
+      expect(o.subscription(CONFIGURED)).toBeUndefined();
+    });
+  });
+
+  describe('while the organization takes no payments', () => {
+    it('says so in place of the form, with a way back to the season', async () => {
+      o = await openRegister(PRICED_UNAVAILABLE);
+      const card = o.page.querySelector('main [data-slot="alert"]');
+      expect(text(card)).toBe(UNAVAILABLE);
+      expect(card?.getAttribute('role')).toBe('status');
+      expect(form()).toBeNull();
+      const back = [...o.page.querySelectorAll('main a')].find(
+        (link) => text(link) === 'Back to the season page',
+      );
+      expect(back?.getAttribute('href')).toBe(SEASON_PATH);
+    });
+
+    it('takes the place of the form only: a team, a waiting entry, and the deadline come first', async () => {
+      o = await openRegister({ ...REGISTERED, payments: 'unavailable' });
+      expect(text(o.page)).toContain('You’re on Sand Sharks in this season.');
+      await o.answer({
+        ...PRICED_FULL,
+        payments: 'unavailable',
+        waitlist: { teamName: 'Late Lobsters', position: 2 },
+      });
+      expect(text(o.page)).toContain('Late Lobsters is on the waitlist, position 2.');
+      await o.answer({ ...PRICED_UNAVAILABLE, registrationDeadline: '2027-04-23' });
+      expect(text(o.page)).toContain('Registration for this season is closed.');
+      expect(text(o.page)).not.toContain('taking payments');
+    });
+
+    it('a refusal after the page loaded shows the same card, whose alert takes focus', async () => {
+      o = await openRegister(PRICED);
+      await o.press();
+      o.callsOf(REGISTER)[0].reject(
+        new ConvexError({
+          code: 'payments_unavailable',
+          organizationName: 'Gulf Coast Sport & Social',
+        }),
+      );
+      await o.flush();
+      expect(text(alert())).toBe(UNAVAILABLE);
+      expect(document.activeElement).toBe(alert());
+      expect(form()).toBeNull();
+      expect(o.callsOf(START)).toEqual([]);
+    });
+  });
+
+  it.each([
+    { name: 'takes payments', registration: PRICED_FULL },
+    { name: 'takes no payments', registration: { ...PRICED_FULL, payments: 'unavailable' } },
+  ] as const)(
+    'a full season of an organization that $name joins the waitlist and pays nothing',
+    async ({ registration }) => {
+      o = await openRegister(registration);
+      expect(label()).toBe('Join the waitlist');
+      expect(text(form())).not.toContain('$');
+      await o.press();
+      expect(label()).toBe('Joining the waitlist…');
+      o.callsOf(REGISTER)[0].resolve({ status: 'waitlisted', position: 1 });
+      await o.flush();
+      expect(o.convex.calls.map(({ name }) => name)).toEqual([REGISTER]);
+      expect(router().url).toBe(REGISTER_URL);
+    },
+  );
+
+  it('a press on "Join the waitlist" that gets a place opens no Checkout', async () => {
+    o = await openRegister(PRICED_FULL);
+    await o.press();
+    await o.registered();
+    expect(o.callsOf(START)).toEqual([]);
+    expect(router().url).toBe('/app/teams/team_sharks');
+  });
+
+  it.each([
+    { name: 'where payments are not configured', registration: PRICED_NOT_CONFIGURED },
+    { name: 'with no team price', registration: FREE },
+  ])('$name, the team registers and nothing is paid', async ({ registration }) => {
+    o = await openRegister(registration);
+    expect(label()).toBe('Register team');
+    const navigate = vi.spyOn(router(), 'navigateByUrl');
+    await o.press();
+    await o.registered();
+    expect(navigate.mock.calls).toEqual([
+      ['/app/teams/team_sharks', { replaceUrl: true, state: { registered: true } }],
+    ]);
+    expect(o.callsOf(START)).toEqual([]);
+  });
+});
+
+describe('REPLACE_PAGE', () => {
+  it('replaces the page in history by default, and never adds an entry', () => {
+    const location = { replace: vi.fn(), assign: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [{ provide: DOCUMENT, useValue: { location } }],
+    });
+    TestBed.inject(REPLACE_PAGE)(CHECKOUT);
+    expect(location.replace.mock.calls).toEqual([[CHECKOUT]]);
+    expect(location.assign).not.toHaveBeenCalled();
+  });
+});

@@ -49,8 +49,9 @@ import {
 import { playerCharge, pricedPlayers } from './lib/playerCharge';
 import type { Priced } from './lib/priced';
 import { rosteredEntriesInTeamParent } from './lib/rosterWrites';
+import { shownCharge, shownChargeFields, type ShownCharge } from './lib/shownCharge';
 import { paymentsConfigured, paymentsSimulated } from './lib/stripeConfig';
-import { pricedTeam, teamCharge, type TeamCharge } from './lib/teamCharge';
+import { pricedTeam, teamCharge } from './lib/teamCharge';
 import { paymentsAvailability, paymentsAvailabilityValidator } from './payments/availability';
 import {
   gatewayFailureReason,
@@ -70,9 +71,7 @@ export const configured = query({
 
 const paymentFields = {
   paymentId: v.union(v.null(), v.id('payments')),
-  priceCents: v.number(),
-  amountCents: v.number(),
-  platformFeeCents: v.optional(v.number()),
+  ...shownChargeFields,
 };
 
 const paymentStateValidator = v.union(
@@ -100,7 +99,7 @@ export const teamPayment = query({
     if (priced === null) return null;
     const shown = await shownPayment(
       (status) => newestTeamPayment(ctx, teamId, status),
-      async () => currentCharge(priced, await teamCharge(ctx, priced)),
+      async () => shownCharge(priced, (await teamCharge(ctx, priced)).fee),
     );
     const account = await connectedAccountOf(ctx, team.organizationId);
     return { ...shown, availability: paymentsAvailability(account) };
@@ -165,7 +164,7 @@ async function ownPlayerPayment(
   const charge = await playerCharge(ctx, priced, entry);
   const shown = await shownPayment(
     (status) => newestPlayerPayment(ctx, entry._id, status),
-    () => currentCharge(priced, charge),
+    () => shownCharge(priced, charge.fee),
   );
   const isDue = shown.state === 'due' || shown.state === 'failed';
   return {
@@ -201,7 +200,6 @@ async function playerPriceStates(
 }
 
 type NewestPayment = (status: PaymentStatus) => Promise<Doc<'payments'> | null>;
-type ShownCharge = Pick<TeamPayment, 'priceCents' | 'amountCents' | 'platformFeeCents'>;
 
 async function shownPayment(
   newest: NewestPayment,
@@ -238,17 +236,6 @@ function storedCharge(payment: Doc<'payments'>): ShownCharge & Pick<TeamPayment,
     priceCents: payment.base,
     amountCents: payment.amount,
     ...(payment.shownToPayer && payment.owed > 0 && { platformFeeCents: payment.owed }),
-  };
-}
-
-function currentCharge(
-  { priceCents, fees }: Priced,
-  { fee }: Pick<TeamCharge, 'fee'>,
-): ShownCharge {
-  return {
-    priceCents,
-    amountCents: fee.amount,
-    ...(fees.feeShownToPayer && fee.owed > 0 && { platformFeeCents: fee.owed }),
   };
 }
 

@@ -5,6 +5,7 @@
 import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { assertTeamPlacePayable } from '../payments/teamPlace';
 import { refreshTeamConfirmation } from './feeAssessmentWrites';
 import {
   MAX_MINORS_PER_GUARDIAN_IN_SEASON,
@@ -619,6 +620,7 @@ export async function registerTeamOrJoinWaitlist(
   await assertTeamNameFree(ctx, season._id, newTeam.name, null);
   await assertCaptainHasNoPlace(ctx, season._id, newTeam.captainUserId);
   if (!seasonIsFull(current)) {
+    await assertTeamPlacePayable(ctx, current);
     return { status: 'registered', teamId: await insertTeam(ctx, current, newTeam) };
   }
   const entryId = await ctx.db.insert('waitlistEntries', {
@@ -648,6 +650,7 @@ export async function promoteWaitlistEntry(
     refuse({ code: 'alreadyPromoted', message: TEAM_MESSAGES.alreadyPromoted });
   }
   const season = await currentSeason(ctx, seasonIdOf(entry));
+  await assertTeamPlacePayable(ctx, season);
   if (!seasonHasRoom(season)) refuse({ code: 'noRoom', message: TEAM_MESSAGES.noRoom });
   await assertTeamNameFree(ctx, season._id, entry.teamName, entry._id);
   await assertNotRostered(ctx, season._id, entry.userId, null);
