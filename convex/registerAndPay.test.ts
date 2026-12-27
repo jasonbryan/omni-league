@@ -332,11 +332,30 @@ describe('a tournament with a team price', () => {
     expect(await refusal(promote(world, entryId))).toMatchObject({ code: 'noRoom' });
   });
 
+  test('a waiting team that is promoted is charged nothing, and its captain then sees the price due', async () => {
+    const world = await tournament();
+    const entryId = await waitingWithRoom(world);
+    await promote(world, entryId);
+
+    const teams = await world.t.run((ctx) => ctx.db.query('teams').collect());
+    const promoted = teams.find(({ captainUserId }) => captainUserId === world.rival.userId)!;
+    expect(promoted.tournamentId).toBe(world.gulf);
+    expect(await world.payments()).toEqual([]);
+    expect(await world.calls()).toEqual([]);
+    expect(await world.billed()).toEqual({ fees: [], groups: [] });
+    expect(
+      await world.as(world.rival).query(api.payments.teamPayment, { teamId: promoted._id }),
+    ).toMatchObject({ state: 'due', priceCents: 8_000, availability: 'available' });
+  });
+
   test('says that the bracket is created before it says that payments are closed', async () => {
     const world = await tournament({ minimumRosterSize: 1 });
-    await world.addTeam(world.guardian, 'Dig Dynasty');
+    const second = await world.addTeam(world.guardian, 'Dig Dynasty');
     const entryId = await waitingWithRoom(world);
     vi.setSystemTime(NOW + 5 * DAY);
+    for (const teamId of [world.teamId, second]) {
+      await world.as(world.admin).mutation(api.payments.markOffline, { teamId });
+    }
     await world
       .as(world.admin)
       .mutation(api.tournamentGames.createBracket, { tournamentId: world.gulf });

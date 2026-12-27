@@ -35,9 +35,11 @@ import { findTournamentBySlugs, tournamentSlugsValidator } from './lib/tournamen
 import { poolResults, replaceBracketFromPools } from './lib/tournamentPoolBracket';
 import {
   assignPools,
+  clearPools,
   moveToPool,
   poolGames,
   poolHasResult,
+  poolPlay,
   poolSetup,
   refusePool,
   replacePoolGames,
@@ -340,12 +342,15 @@ const poolTeamValidator = v.object({
   teamId: v.id('teams'),
   name: v.string(),
   rosterCount: v.number(),
-  /** The team's place in the seed order of the confirmed teams, from 1. */
+  /** The team's place in the seed order of the confirmed teams, from 1; 0 for a team that is not confirmed. */
   seed: v.number(),
+  /** Set for a team that is in its pool only because of the games it is in. */
+  notConfirmed: v.optional(v.literal(true)),
 });
 
 const poolsValidator = v.object({
   confirmedCount: v.number(),
+  /** The unconfirmed teams that are in no pool game. */
   unconfirmedCount: v.number(),
   pools: v.array(
     v.object({
@@ -392,8 +397,8 @@ export const getPools = query({
     }
     await requireProgramOrganizerOrForbidden(ctx, found.program);
     const { tournament } = found;
-    const setup = await poolSetup(ctx, tournament);
-    const games = await poolGames(ctx, tournament._id);
+    const setup = await poolPlay(ctx, tournament);
+    const { games } = setup;
     const seedOf = new Map(setup.seeds.map((team, index) => [team._id, index + 1]));
     const names = new Map(
       [...setup.seeds, ...setup.unconfirmed].map((team) => [team._id, team.name]),
@@ -405,10 +410,11 @@ export const getPools = query({
       name: team.name,
       rosterCount: team.rosterCount,
       seed: seedOf.get(team._id) ?? 0,
+      ...(setup.kept.has(team._id) && { notConfirmed: true as const }),
     });
     return {
       confirmedCount: setup.seeds.length,
-      unconfirmedCount: setup.unconfirmed.length,
+      unconfirmedCount: setup.unconfirmed.length - setup.kept.size,
       pools: [...setup.pools].map(([pool, teams]) => ({
         pool,
         teams: teams.map(teamView),
@@ -528,14 +534,16 @@ export const undoSplitPools = mutation({
     if (!sameGames || !sameTeams) {
       refusePool({ code: 'poolsChanged', message: POOL_MESSAGES.poolsChanged });
     }
-    const { seeds } = await poolSetup(ctx, tournament);
+    const { seeds, unconfirmed, kept } = await poolPlay(ctx, tournament);
     const confirmed = new Set(seeds.map((team) => team._id));
-    // A team below the minimum roster size stays out of every pool, as a split leaves it.
-    const restored = earlier.filter(
-      (change) => change.pool === null || confirmed.has(change.teamId),
-    );
+    // A team that is not confirmed goes back only to the pool of the games it is still in.
+    const restored = earlier.map(({ teamId, pool }) => ({
+      teamId,
+      pool: confirmed.has(teamId) || kept.get(teamId) === pool ? pool : null,
+    }));
     const poolOf = new Map(restored.map((change) => [change.teamId, change.pool]));
-    const pools = seeds.flatMap((team) => {
+    const inPools = [...seeds, ...unconfirmed.filter((team) => kept.has(team._id))];
+    const pools = inPools.flatMap((team) => {
       const pool = poolOf.has(team._id) ? poolOf.get(team._id) : team.pool;
       return pool ? [pool] : [];
     });
@@ -557,9 +565,15 @@ export const movePoolTeam = mutation({
     const team = await ctx.db.get('teams', teamId);
     if (team?.tournamentId !== tournament._id) throw new Error('Not allowed');
     await refuseUnlessPoolsOpenToChange(ctx, tournament);
-    const { pools, seeds } = await poolSetup(ctx, tournament);
     const from = team.pool;
-    if (from === undefined || !seeds.some((seeded) => seeded._id === team._id)) {
+    const { pools } = await poolSetup(ctx, tournament);
+    if (
+      team.confirmedAt === undefined &&
+      (from !== undefined || (await poolPlay(ctx, tournament)).kept.has(team._id))
+    ) {
+      refusePool({ code: 'notConfirmed', message: POOL_MESSAGES.notConfirmedToMove(team.name) });
+    }
+    if (from === undefined) {
       refusePool({ code: 'notInPools', message: POOL_MESSAGES.notInPools(team.name) });
     }
     if (from === pool) {
@@ -599,6 +613,7 @@ export const createPoolGames = mutation({
     if (existing.length > 0 && replace !== true) {
       refusePool({ code: 'poolGamesExist', message: POOL_MESSAGES.poolGamesExist });
     }
+    await clearPools(ctx, setup.unconfirmed);
     const gameCount = await replacePoolGames(ctx, tournament._id, setup.pools, existing);
     return { gameCount, replaced: existing.length > 0 };
   },
@@ -612,6 +627,7 @@ const rankedTeamValidator = v.object({
   place: v.number(),
   /** Set when the team shares its place in the pool with another: the place, and a `level` that two teams share only when seed order alone put one ahead. */
   tie: v.union(v.null(), v.object({ place: v.number(), level: v.number() })),
+  notConfirmed: v.optional(v.literal(true)),
 });
 
 export const getPoolBracket = query({
@@ -658,6 +674,7 @@ export const getPoolBracket = query({
             pool: seed.pool,
             place: seed.place,
             tie: seed.tie,
+            ...(seed.team.confirmedAt === undefined && { notConfirmed: true as const }),
           }))
         : [],
       bracketSeeds: seedOrderOfBracket(playoff.winners) as Id<'teams'>[],

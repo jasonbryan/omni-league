@@ -292,7 +292,7 @@ describe('PoolsPanel', () => {
     it('with no confirmed team shows the empty state with the reason', async () => {
       await open(CLOSED, unsplit(0));
       expect(text(panel().querySelector('[data-slot="empty"]'))).toBe(
-        'No confirmed teams yet A team is confirmed once 2 players are on its roster. Confirmed teams appear here as seeds. Pools need 6 to 64 confirmed teams.',
+        'No confirmed teams yet A team is confirmed once it has 2 players and its fees are paid. Confirmed teams appear here as seeds. Pools need 6 to 64 confirmed teams.',
       );
       expect(splitButton()).toBeNull();
     });
@@ -305,10 +305,21 @@ describe('PoolsPanel', () => {
       expect(createButton()).toBeNull();
     });
 
-    it('says how many teams are left out for having too few players', async () => {
-      await open(CLOSED, { ...unsplit(12), unconfirmedCount: 2 });
-      expect(text(panel().querySelector('[data-slot="unconfirmed"]'))).toBe(
-        '2 teams have fewer than 2 players, so they are in no pool.',
+    it.each([
+      [1, "1 team isn't confirmed, so it is in no pool. See the team list"],
+      [2, "2 teams aren't confirmed, so they are in no pool. See the team list"],
+    ])('says how many teams are left out for not being confirmed: %s', async (count, note) => {
+      await open(CLOSED, { ...unsplit(12), unconfirmedCount: count });
+      const line = panel().querySelector('[data-slot="unconfirmed"]')!;
+      expect(text(line)).toBe(note);
+      expect(line.querySelector('a')!.getAttribute('href')).toBe(`${URL}#teams`);
+    });
+
+    it('with teams and none confirmed says how many, under the empty state', async () => {
+      await open(CLOSED, { ...unsplit(0), unconfirmedCount: 2 });
+      expect(panel().querySelector('[data-slot="empty"]')).not.toBeNull();
+      expect(text(panel().querySelector('[data-slot="unconfirmed"]'))).toContain(
+        "2 teams aren't confirmed",
       );
     });
 
@@ -468,6 +479,85 @@ describe('PoolsPanel', () => {
       expect(text(panel().querySelector('[data-slot="unassigned"]'))).toBe(
         '1 confirmed team is in no pool. Split the teams again to place it.',
       );
+    });
+  });
+
+  describe('a team that is no longer confirmed', () => {
+    const KEPT = { ...team(12), seed: 0, notConfirmed: true };
+    const withKept = (more: object = {}, kept: readonly string[] = ['A']) => {
+      const setup = poolsOf(
+        [
+          ['A', [1, 4, 5]],
+          ['B', [2, 6, 8, 11]],
+          ['C', [3, 7, 9, 10]],
+        ],
+        more,
+        GAMES,
+      );
+      return {
+        ...setup,
+        pools: setup.pools.map((pool) =>
+          kept.includes(pool.pool) ? { ...pool, teams: [...pool.teams, KEPT] } : pool,
+        ),
+      };
+    };
+    const keptRow = () => panel().querySelector<HTMLElement>('li[data-team-id="tm_12"]')!;
+
+    it('stays in the pool of its games, reading "Not confirmed" and no seed, with no Move', async () => {
+      await open(CLOSED, withKept());
+      expect(teamsIn('A')).toEqual(['Team 01', 'Team 04', 'Team 05', 'Team 12']);
+      expect(text(keptRow().querySelector('[data-slot="badge"]'))).toBe('Not confirmed');
+      expect(keptRow().textContent).not.toContain('Seed');
+      expect(keptRow().querySelector('button')).toBeNull();
+      expect(poolSection('A').querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
+      expect(text(poolSection('A').querySelector('p'))).toBe('3 teams · 1 not confirmed');
+    });
+
+    it('says what that means for it, with a link to the team list', async () => {
+      await open(CLOSED, withKept());
+      const line = panel().querySelector('[data-slot="kept"]')!;
+      expect(text(line)).toBe(
+        "1 team in the pools isn't confirmed. It keeps its games, but can't go on to the bracket until it is confirmed. See the team list",
+      );
+      expect(line.querySelector('a')!.getAttribute('href')).toBe(`${URL}#teams`);
+      expect(panel().querySelector('[data-slot="unconfirmed"]')).toBeNull();
+    });
+
+    it('does not count toward the size of a pool: a pool of 3 confirmed teams gives none away', async () => {
+      await open(CLOSED, withKept());
+      expect(poolSection('A').querySelector('[data-move-to]')).toBeNull();
+      expect(moveButton('Team 02', 'A')).not.toBeNull();
+    });
+
+    it('is left out by a new set of games, which the question says', async () => {
+      await open(CLOSED, withKept());
+      createButton()!.click();
+      await o.flush();
+      expect(text(dialog())).toContain("Teams that aren't confirmed are left out.");
+    });
+
+    it('is not named in the question when every team is confirmed', async () => {
+      await open(CLOSED, poolsOf(SNAKE, {}, GAMES));
+      createButton()!.click();
+      await o.flush();
+      expect(text(dialog())).not.toContain("aren't confirmed");
+    });
+
+    it('keeps the pools and results on the page when no team is confirmed', async () => {
+      const setup = withKept({ hasResult: true });
+      await open(CLOSED, {
+        ...setup,
+        confirmedCount: 0,
+        seeds: [],
+        pools: setup.pools.map((pool) => ({
+          ...pool,
+          teams: pool.teams.map((row) => ({ ...row, seed: 0, notConfirmed: true })),
+        })),
+      });
+      expect(panel().querySelector('[data-slot="empty"]')).toBeNull();
+      expect(panel().querySelectorAll('[data-slot="pool-game"]')).toHaveLength(3);
+      expect(splitReason()).toBe('A pool result is entered, so the pools cannot change.');
+      expect(text(poolSection('A').querySelector('p'))).toBe('0 teams · 4 not confirmed');
     });
   });
 

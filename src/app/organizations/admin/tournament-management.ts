@@ -94,7 +94,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block', '[attr.inert]': 'publishOpen() || recreateOpen() ? "" : null' },
+  host: { class: 'block', '[attr.inert]': 'publishOpen() || panelDialogOpen() ? "" : null' },
   template: `
     @switch (state()) {
       @case ('ready') {
@@ -428,14 +428,16 @@ export class TournamentManagement {
   private readonly publishButton = viewChild<ElementRef<HTMLButtonElement>>('publishButton');
   private readonly publishDialog = viewChild(PublishTournamentDialog);
   private readonly publishedNotice = viewChild<AdminAlert>('publishedNotice');
+  private readonly teamsPanel = viewChild(TournamentTeams);
   private readonly bracketPanel = viewChild(BracketPanel);
   private readonly poolsPanel = viewChild(PoolsPanel);
   private readonly poolBracketPanel = viewChild(PoolBracketPanel);
 
   protected readonly published = signal(false);
   protected readonly publishOpen = computed(() => this.publishDialog()?.isOpen() ?? false);
-  protected readonly recreateOpen = computed(
+  protected readonly panelDialogOpen = computed(
     () =>
+      (this.teamsPanel()?.dialogOpen() ?? false) ||
       (this.bracketPanel()?.dialogOpen() ?? false) ||
       (this.poolsPanel()?.dialogOpen() ?? false) ||
       (this.poolBracketPanel()?.dialogOpen() ?? false),

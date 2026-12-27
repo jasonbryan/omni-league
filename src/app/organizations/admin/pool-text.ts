@@ -1,5 +1,6 @@
 import type { Pool } from '../../../../convex/lib/pools';
 import type { AlertText } from './alert-text';
+import { notConfirmedText } from './bracket-text';
 
 const CHECK_CONNECTION = 'Check your connection and try again.';
 
@@ -66,8 +67,21 @@ export function unassignedNote(count: number): string {
   return `${count} confirmed ${count === 1 ? 'team is' : 'teams are'} in no pool. Split the teams again to place ${count === 1 ? 'it' : 'them'}.`;
 }
 
-export function unconfirmedPoolNote(count: number, minimumRosterSize: number): string {
-  return `${count} ${count === 1 ? 'team has' : 'teams have'} fewer than ${minimumRosterSize} players, so ${count === 1 ? 'it is' : 'they are'} in no pool.`;
+export function unconfirmedPoolNote(count: number): string {
+  return `${notConfirmedText(count)}, so ${count === 1 ? 'it is' : 'they are'} in no pool.`;
+}
+
+/** Teams that lost their confirmation after their pool's games were created. */
+export function keptTeamsNote(count: number): string {
+  return count === 1
+    ? "1 team in the pools isn't confirmed. It keeps its games, but can't go on to the bracket until it is confirmed."
+    : `${count} teams in the pools aren't confirmed. They keep their games, but can't go on to the bracket until they are confirmed.`;
+}
+
+export function poolTeamsText(confirmed: number, notConfirmed: number): string {
+  return notConfirmed === 0
+    ? teamsText(confirmed)
+    : `${teamsText(confirmed)} · ${notConfirmed} not confirmed`;
 }
 
 export const STALE_GAMES_NOTE =

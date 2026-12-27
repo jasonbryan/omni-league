@@ -8,6 +8,7 @@ import { FORBIDDEN_CODE } from './lib/forbidden';
 import { TEAM_MESSAGES } from './lib/teamInput';
 import type { TournamentEditable } from './lib/tournamentEdit';
 import {
+  CONFIRMED_TEAM,
   OPEN_NOW,
   TOURNAMENT_SLUGS,
   tournamentWorld,
@@ -46,9 +47,9 @@ function addTeam(
   s: TournamentWorld,
   name: string,
   {
-    rosterCount = 2,
+    confirmed = true,
     tournamentId = s.gulf,
-  }: { rosterCount?: number; tournamentId?: Id<'tournaments'> } = {},
+  }: { confirmed?: boolean; tournamentId?: Id<'tournaments'> } = {},
 ) {
   registeredAt += 1;
   return s.t.run(async (ctx) => {
@@ -59,7 +60,8 @@ function addTeam(
       name,
       sortName: name.toLowerCase(),
       captainUserId: s.captain.userId,
-      rosterCount,
+      ...CONFIRMED_TEAM,
+      ...(!confirmed && { rosterCount: 1, confirmedAt: undefined, unpaidEntryCount: 1 }),
       pendingInviteCount: 0,
       createdAt: registeredAt,
     });
@@ -125,16 +127,16 @@ describe('tournamentGames.getSetup', () => {
 
   test('leaves out a team below the minimum roster size and counts it', async () => {
     const { s } = await world(['Alpha', 'Bravo']);
-    await addTeam(s, 'Short Handed', { rosterCount: 1 });
+    await addTeam(s, 'Short Handed', { confirmed: false });
     expect(await seedNames(s)).toEqual(['Alpha', 'Bravo']);
     expect((await setup(s))!.unconfirmedCount).toBe(1);
   });
 
   test('counts a team that reaches the minimum as a seed, last in registration order', async () => {
     const { s } = await world(['Alpha']);
-    const short = await addTeam(s, 'Short Handed', { rosterCount: 1 });
+    const short = await addTeam(s, 'Short Handed', { confirmed: false });
     await addTeam(s, 'Bravo');
-    await s.t.run((ctx) => ctx.db.patch('teams', short, { rosterCount: 2 }));
+    await s.t.run((ctx) => ctx.db.patch('teams', short, CONFIRMED_TEAM));
     expect(await seedNames(s)).toEqual(['Alpha', 'Short Handed', 'Bravo']);
   });
 
@@ -214,7 +216,7 @@ describe('tournamentGames.moveSeed', () => {
 
   test('refuses a team below the minimum roster size', async () => {
     const { s } = await world(['Alpha', 'Bravo']);
-    const short = await addTeam(s, 'Short Handed', { rosterCount: 1 });
+    const short = await addTeam(s, 'Short Handed', { confirmed: false });
     expect(await move(s, short, 'up').catch(refusalOf)).toEqual({
       code: 'notSeeded',
       message: BRACKET_MESSAGES.notSeeded('Short Handed'),
@@ -357,7 +359,7 @@ describe('tournamentGames.createBracket', () => {
 
   test('leaves a team below the minimum roster size out of the bracket', async () => {
     const { s, teamIds } = await world(['Alpha', 'Bravo']);
-    const short = await addTeam(s, 'Short Handed', { rosterCount: 1 });
+    const short = await addTeam(s, 'Short Handed', { confirmed: false });
     await create(s);
     const ids = (await games(s)).flatMap((game) => game.teamIds);
     expect(ids).toEqual([teamIds[0], teamIds[1]]);
@@ -389,7 +391,7 @@ describe('tournamentGames.createBracket', () => {
       message: 'A bracket needs at least 2 confirmed teams.',
     });
     const one = await world(['Alpha']);
-    await addTeam(one.s, 'Short Handed', { rosterCount: 1 });
+    await addTeam(one.s, 'Short Handed', { confirmed: false });
     expect(await create(one.s).catch(refusalOf)).toMatchObject({ code: 'tooFewTeams' });
     expect(await games(one.s)).toEqual([]);
   });

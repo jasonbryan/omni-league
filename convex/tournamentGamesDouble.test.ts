@@ -9,6 +9,7 @@ import type { PlayoffStage } from './lib/doubleBracket';
 import type { Score } from './lib/sports';
 import type { GrandFinal, TournamentEditable } from './lib/tournamentEdit';
 import {
+  CONFIRMED_TEAM,
   NOT_MANAGERS,
   TOURNAMENT_SLUGS,
   tournamentWorld,
@@ -48,7 +49,7 @@ async function world(
           name: `Team ${String(number).padStart(2, '0')}`,
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
-          rosterCount: 2,
+          ...CONFIRMED_TEAM,
           pendingInviteCount: 0,
           createdAt: registeredAt,
         }),

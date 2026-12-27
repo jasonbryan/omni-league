@@ -34,6 +34,7 @@ import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../cor
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { injectNow } from '../../core/now';
 import { OfflineLine } from '../../offline/offline-line';
+import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
@@ -57,20 +58,22 @@ import {
   gamesCreatedText,
   gamesFailedText,
   gamesOfflineText,
+  keptTeamsNote,
   moveToPoolFailedText,
   moveToPoolOfflineText,
   movedToPoolText,
+  poolTeamsText,
   splitDoneText,
   splitFailedText,
   splitOfflineText,
   SPLIT_RESTORED_TEXT,
   STALE_GAMES_NOTE,
-  teamsText,
   unassignedNote,
   unconfirmedPoolNote,
   undoSplitFailedText,
   undoSplitOfflineText,
 } from './pool-text';
+import { TeamListLink } from './team-list-link';
 import type { ManagedTournament, PoolsView } from './tournament-context';
 
 const PANEL = 'overflow-hidden';
@@ -95,6 +98,10 @@ interface SeedRow {
   last: boolean;
 }
 
+type PoolTeams = readonly { notConfirmed?: true }[];
+
+const confirmedIn = (teams: PoolTeams) => teams.filter((team) => !team.notConfirmed).length;
+
 interface MoveTarget {
   pool: Pool;
   teamId: Id<'teams'>;
@@ -109,12 +116,14 @@ interface MoveTarget {
     BracketGame,
     ChipRadioGroup,
     ConfirmDialog,
+    ConfirmationBadge,
     HlmCard,
     HlmSkeleton,
     HlmSpinner,
     MousePressKeepsFocus,
     NgIcon,
     OfflineLine,
+    TeamListLink,
   ],
   providers: [
     provideIcons({
@@ -199,7 +208,7 @@ interface MoveTarget {
           </div>
         }
         @default {
-          @if (confirmedCount() === 0) {
+          @if (empty()) {
             <div data-slot="empty" class="flex flex-col items-center px-6 py-10 text-center">
               <span
                 class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
@@ -213,6 +222,14 @@ interface MoveTarget {
                 {{ teamLimits }}
               </p>
             </div>
+            @if (unconfirmed(); as note) {
+              <p
+                [class]="hint + ' border-t border-border px-4 py-3 md:px-5'"
+                data-slot="unconfirmed"
+              >
+                {{ note }} <app-team-list-link [pageHref]="retryHref()" />
+              </p>
+            }
           } @else {
             @if (splitReason(); as reason) {
               <p [class]="hint + ' px-4 py-4 md:px-5'" data-slot="split-reason">{{ reason }}</p>
@@ -249,7 +266,12 @@ interface MoveTarget {
                 [class]="hint + ' border-t border-border px-4 py-3 md:px-5'"
                 data-slot="unconfirmed"
               >
-                {{ note }}
+                {{ note }} <app-team-list-link [pageHref]="retryHref()" />
+              </p>
+            }
+            @if (kept(); as note) {
+              <p [class]="hint + ' border-t border-border px-4 py-3 md:px-5'" data-slot="kept">
+                {{ note }} <app-team-list-link [pageHref]="retryHref()" />
               </p>
             }
             @if (seedRows().length > 1) {
@@ -330,19 +352,29 @@ interface MoveTarget {
               >
                 <div class="flex items-baseline justify-between gap-3">
                   <h3 [id]="'pool-' + pool.pool" class="font-semibold">Pool {{ pool.pool }}</h3>
-                  <p [class]="hint + ' tabular-nums'">{{ teamsOf(pool.teams.length) }}</p>
+                  <p [class]="hint + ' tabular-nums'">{{ teamsOf(pool.teams) }}</p>
                 </div>
                 <ol role="list" class="mt-3 divide-y divide-border border-t border-b border-border">
                   @for (team of pool.teams; track team.teamId) {
                     <li class="flex items-start gap-3 py-3" [attr.data-team-id]="team.teamId">
                       <span
                         class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-semibold tabular-nums"
-                        ><span class="sr-only">Seed </span>{{ team.seed }}</span
                       >
+                        @if (team.notConfirmed) {
+                          <span aria-hidden="true">–</span>
+                        } @else {
+                          <span class="sr-only">Seed </span>{{ team.seed }}
+                        }
+                      </span>
                       <div class="min-w-0 flex-1">
-                        <h4 class="font-medium">{{ team.name }}</h4>
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                          <h4 class="font-medium">{{ team.name }}</h4>
+                          @if (team.notConfirmed) {
+                            <app-confirmation-badge [confirmed]="false" />
+                          }
+                        </div>
                         <p [class]="hint" data-slot="players">{{ playersOf(team.rosterCount) }}</p>
-                        @if (canMove()) {
+                        @if (canMove() && !team.notConfirmed) {
                           <div class="mt-3 flex flex-wrap gap-2">
                             @for (target of targetsFor(pool.pool, team); track target.pool) {
                               <button
@@ -452,6 +484,9 @@ interface MoveTarget {
       (closed)="dialogClosed()"
     >
       <p>The pool games are replaced using the pools above. No pool result has been entered.</p>
+      @if (hasKept()) {
+        <p class="mt-2">Teams that aren't confirmed are left out.</p>
+      }
     </app-confirm-dialog>
   `,
 })
@@ -515,6 +550,16 @@ export class PoolsPanel {
   protected readonly confirmedCount = computed(() => this.setup()?.confirmedCount ?? 0);
   protected readonly pools = computed(() => this.setup()?.pools ?? []);
   protected readonly hasPools = computed(() => this.pools().length > 0);
+  protected readonly empty = computed(() => this.confirmedCount() === 0 && !this.hasPools());
+  /** The pools a team can be moved to, with the sizes the 3 to 8 limit is about. */
+  private readonly poolSizes = computed(() =>
+    this.pools()
+      .map(({ pool, teams }) => ({ pool, size: confirmedIn(teams) }))
+      .filter(({ size }) => size > 0),
+  );
+  private readonly keptCount = computed(() =>
+    this.pools().reduce((total, { teams }) => total + teams.length - confirmedIn(teams), 0),
+  );
   protected readonly unassignedCount = computed(() => this.setup()?.unassigned.length ?? 0);
   protected readonly hasGames = computed(() => this.setup()?.gamesCreated ?? false);
   protected readonly stale = computed(
@@ -550,7 +595,7 @@ export class PoolsPanel {
     const counts = this.poolCounts();
     const chosen = this.chosenCount();
     if (chosen !== null && counts.includes(chosen)) return chosen;
-    const made = this.pools().length;
+    const made = this.poolSizes().length;
     return counts.includes(made) ? made : (counts[0] ?? made);
   });
 
@@ -559,14 +604,18 @@ export class PoolsPanel {
   );
   protected readonly unconfirmed = computed(() => {
     const count = this.setup()?.unconfirmedCount ?? 0;
-    return count > 0 ? unconfirmedPoolNote(count, this.tournament().minimumRosterSize) : null;
+    return count > 0 ? unconfirmedPoolNote(count) : null;
   });
+  protected readonly hasKept = computed(() => this.keptCount() > 0);
+  protected readonly kept = computed(() =>
+    this.hasKept() ? keptTeamsNote(this.keptCount()) : null,
+  );
   protected readonly unassignedText = computed(() => unassignedNote(this.unassignedCount()));
 
   protected readonly splitReason = computed(() => {
+    if (this.hasResult()) return POOL_MESSAGES.poolResultEntered;
     if (this.poolCounts().length === 0) return POOL_MESSAGES.teamLimits;
     const tournament = this.tournament();
-    if (this.hasResult()) return POOL_MESSAGES.poolResultEntered;
     if (registrationIsOpen(tournament, this.now())) {
       return POOL_MESSAGES.poolRegistrationOpen(tournament.registrationDeadline);
     }
@@ -583,8 +632,9 @@ export class PoolsPanel {
     return playersText(rosterCount);
   }
 
-  protected teamsOf(count: number): string {
-    return teamsText(count);
+  protected teamsOf(teams: PoolTeams): string {
+    const confirmed = confirmedIn(teams);
+    return poolTeamsText(confirmed, teams.length - confirmed);
   }
 
   protected undoOf(notice: Notice): SplitUndo | null {
@@ -592,8 +642,8 @@ export class PoolsPanel {
   }
 
   protected targetsFor(own: Pool, team: { teamId: Id<'teams'>; name: string }): MoveTarget[] {
-    const pools = this.pools();
-    const sizes = pools.map((pool) => pool.teams.length);
+    const pools = this.poolSizes();
+    const sizes = pools.map(({ size }) => size);
     const from = pools.findIndex((pool) => pool.pool === own);
     return pools
       .map((pool, to) => ({ pool: pool.pool, to }))

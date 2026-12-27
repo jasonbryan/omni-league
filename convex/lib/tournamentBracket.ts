@@ -2,7 +2,7 @@
 import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { inSeedOrder, isConfirmedTeam, type BracketRefusal, type BracketSide } from './bracket';
+import { inSeedOrder, type BracketRefusal, type BracketSide } from './bracket';
 import {
   planPlayoff,
   type PlayoffGame,
@@ -259,6 +259,7 @@ export async function clearResult(ctx: MutationCtx, game: Doc<'tournamentGames'>
 }
 
 export interface TournamentTeams {
+  /** Every confirmed team, in seed order. */
   seeds: Doc<'teams'>[];
   unconfirmed: Doc<'teams'>[];
 }
@@ -271,7 +272,7 @@ export async function tournamentTeams(
     .query('teams')
     .withIndex('by_tournamentId_and_sortName', (q) => q.eq('tournamentId', tournament._id))
     .take(MAX_MAXIMUM_TEAMS);
-  const confirmed = teams.filter((team) => isConfirmedTeam(team, tournament.minimumRosterSize));
+  const confirmed = teams.filter((team) => team.confirmedAt !== undefined);
   return {
     seeds: inSeedOrder(confirmed),
     unconfirmed: teams.filter((team) => !confirmed.includes(team)),

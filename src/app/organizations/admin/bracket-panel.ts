@@ -47,6 +47,7 @@ import {
 } from './bracket-text';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
+import { TeamListLink } from './team-list-link';
 import type { BracketView, ManagedTournament } from './tournament-context';
 
 const PANEL = 'overflow-hidden';
@@ -82,6 +83,7 @@ interface SeedRow {
     HlmSpinner,
     NgIcon,
     OfflineLine,
+    TeamListLink,
   ],
   providers: [
     provideIcons({
@@ -151,7 +153,7 @@ interface SeedRow {
           </div>
         }
         @default {
-          @if (seeds().length === 0) {
+          @if (empty()) {
             <div data-slot="empty" class="flex flex-col items-center px-6 py-10 text-center">
               <span
                 class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
@@ -165,6 +167,14 @@ interface SeedRow {
                 {{ tooFewTeams }}
               </p>
             </div>
+            @if (unconfirmed(); as note) {
+              <p
+                [class]="hint + ' border-t border-border px-4 py-3 md:px-5'"
+                data-slot="unconfirmed"
+              >
+                {{ note }} <app-team-list-link [pageHref]="retryHref()" />
+              </p>
+            }
           } @else {
             @if (canMove()) {
               <p [class]="hint + ' px-4 pt-4 md:px-5'">
@@ -228,7 +238,7 @@ interface SeedRow {
                 [class]="hint + ' border-t border-border px-4 py-3 md:px-5'"
                 data-slot="unconfirmed"
               >
-                {{ note }}
+                {{ note }} <app-team-list-link [pageHref]="retryHref()" />
               </p>
             }
             @if (hasBracket() && canMove()) {
@@ -296,6 +306,9 @@ interface SeedRow {
       (closed)="dialogClosed()"
     >
       <p>The bracket is replaced using the seeds above. No result has been entered.</p>
+      @if (unconfirmed()) {
+        <p class="mt-2">Teams that aren't confirmed are left out.</p>
+      }
     </app-confirm-dialog>
   `,
 })
@@ -345,6 +358,7 @@ export class BracketPanel {
   protected readonly seeds = computed(() => this.setup()?.seeds ?? []);
   protected readonly bracket = computed(() => this.setup()?.bracket ?? null);
   protected readonly hasBracket = computed(() => this.bracket() !== null);
+  protected readonly empty = computed(() => this.seeds().length === 0 && !this.hasBracket());
   private readonly hasResult = computed(() => this.bracket()?.hasResult ?? false);
   protected readonly canMove = computed(() => this.seeds().length > 1 && !this.hasResult());
   protected readonly busy = computed(() => this.moving() !== null || this.creating());
@@ -365,7 +379,7 @@ export class BracketPanel {
   );
   protected readonly unconfirmed = computed(() => {
     const count = this.setup()?.unconfirmedCount ?? 0;
-    return count > 0 ? unconfirmedNote(count, this.tournament().minimumRosterSize) : null;
+    return count > 0 ? unconfirmedNote(count) : null;
   });
 
   /** Why there is no Create action, in the order the server checks. */

@@ -194,6 +194,9 @@ export async function tournamentWorld() {
   return { t, as, ...ids };
 }
 
+/** The row of a team whose roster is full and whose fees are paid. */
+export const CONFIRMED_TEAM = { rosterCount: 2, confirmedAt: 1, unpaidEntryCount: 0 };
+
 export type TournamentWorld = Awaited<ReturnType<typeof tournamentWorld>>;
 
 /** The people who may not invite to or remove from the Gulf Coast Beach Open's teams, besides the signed-out caller. */

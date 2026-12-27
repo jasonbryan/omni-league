@@ -30,6 +30,7 @@ import { focusLeftGroup } from '../../core/forms/shown-errors';
 import { injectNow } from '../../core/now';
 import { OfflineLine } from '../../offline/offline-line';
 import { Checkbox } from '../../ui/checkbox';
+import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { HlmCard } from '../../ui/card';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import { HlmSkeleton } from '../../ui/skeleton';
@@ -85,6 +86,7 @@ interface SeedRow {
   name: string;
   seed: number;
   place: string;
+  notConfirmed: boolean;
   first: boolean;
   last: boolean;
 }
@@ -102,6 +104,7 @@ function sameIds(first: readonly string[], second: readonly string[]): boolean {
     ChipRadioGroup,
     Checkbox,
     ConfirmDialog,
+    ConfirmationBadge,
     HlmCard,
     HlmFieldImports,
     HlmFieldSetImports,
@@ -218,7 +221,12 @@ function sameIds(first: readonly string[], second: readonly string[]): boolean {
                       ><span class="sr-only">Seed </span>{{ row.seed }}</span
                     >
                     <div class="min-w-0 flex-1">
-                      <h3 class="font-medium">{{ row.name }}</h3>
+                      <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                        <h3 class="font-medium">{{ row.name }}</h3>
+                        @if (row.notConfirmed) {
+                          <app-confirmation-badge [confirmed]="false" />
+                        }
+                      </div>
                       <p [class]="hint" data-slot="place">{{ row.place }}</p>
                       @if (canMove()) {
                         <div class="mt-3 flex flex-wrap gap-2">
@@ -510,6 +518,7 @@ export class PoolBracketPanel {
         name: team.name,
         seed: index + 1,
         place: placeText(team.pool, team.place, team.tie),
+        notConfirmed: team.notConfirmed ?? false,
         first: index === 0,
         last: index === order.length - 1,
       };
@@ -526,7 +535,11 @@ export class PoolBracketPanel {
     for (const team of this.setup()?.ranked ?? []) {
       groups.set(team.pool, [
         ...(groups.get(team.pool) ?? []),
-        { teamId: team.teamId, name: team.name, label: placeText(team.pool, team.place, team.tie) },
+        {
+          teamId: team.teamId,
+          name: team.name,
+          label: `${placeText(team.pool, team.place, team.tie)}${team.notConfirmed ? ' · Not confirmed' : ''}`,
+        },
       ]);
     }
     return [...groups].map(([pool, teams]) => ({ pool, teams }));

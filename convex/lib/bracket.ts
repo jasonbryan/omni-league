@@ -76,11 +76,6 @@ export interface BracketRefusal {
   message: string;
 }
 
-/** A team is confirmed once its roster meets the minimum; tournaments have no fees yet. */
-export function isConfirmedTeam(team: { rosterCount: number }, minimumRosterSize: number): boolean {
-  return team.rosterCount >= minimumRosterSize;
-}
-
 interface Seedable {
   /** When the team was written, which no two teams share, so it is the registration order. */
   _creationTime: number;

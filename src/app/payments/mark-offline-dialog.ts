@@ -34,6 +34,7 @@ import {
   offlineRefusalOf,
   offlineRefusalText,
   type MarkOfflineTarget,
+  type OfflineProgram,
   type OfflineQuote,
   type OfflineRefusal,
 } from './mark-offline-text';
@@ -109,6 +110,7 @@ export class MarkOfflineDialog {
   private readonly markOffline = injectMutation(api.payments.markOffline);
 
   readonly organizationSlug = input.required<string>();
+  readonly program = input.required<OfflineProgram>();
   readonly dismissed = output<MarkOfflineOutcome>();
 
   private readonly online = injectOnline();
@@ -226,7 +228,7 @@ export class MarkOfflineDialog {
 
   private textOf(refusal: OfflineRefusal | null): string | null {
     const viewerIsOrgAdmin = this.quote()?.viewerIsOrgAdmin === true;
-    return refusal && offlineRefusalText(refusal, this.subject(), viewerIsOrgAdmin);
+    return refusal && offlineRefusalText(refusal, this.subject(), viewerIsOrgAdmin, this.program());
   }
 
   private fail(failure: Failure): void {

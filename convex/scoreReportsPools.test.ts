@@ -6,6 +6,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { BRACKET_MESSAGES } from './lib/bracket';
 import { type Score, type Sport } from './lib/sports';
 import {
+  CONFIRMED_TEAM,
   TOURNAMENT_SLUGS,
   tournamentWorld,
   type Person,
@@ -69,7 +70,7 @@ async function world(sport: Sport = 'beachVolleyball') {
           name: `Team ${String(index + 1).padStart(2, '0')}`,
           sortName: `team ${index + 1}`,
           captainUserId: captain.userId,
-          rosterCount: 2,
+          ...CONFIRMED_TEAM,
           pendingInviteCount: 0,
           createdAt: registeredAt,
         }),
@@ -690,7 +691,7 @@ describe('a bracket game in a sport that allows pool ties', () => {
             name: `Bracket ${index + 1}`,
             sortName: `bracket ${index + 1}`,
             captainUserId: captain.userId,
-            rosterCount: 2,
+            ...CONFIRMED_TEAM,
             pendingInviteCount: 0,
             createdAt: 2_000 + index,
           }),

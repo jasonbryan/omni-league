@@ -16,6 +16,7 @@
 - **Amended:** 2026-12-27, by #1039: the monthly run attaches each invoice item to a draft invoice it has already created, and a run that stops anywhere resumes from the stored ids. See "Amendment: the monthly run (2026-12-27)" at the end. Where Decisions 3 or 5, "Fee rules mapped to Stripe objects", or Recommendation row 3 disagree with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1044: the parent of a payment and of its fee records is a season or a tournament. See "Amendment: a season or a tournament (2026-12-27)" at the end. Where "one invoice item per season and reason" or "Fee rules mapped to Stripe objects" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1045: every tournament roster entry carries the fee, and a paid place in a tournament passes on only until its first game is made. See "Amendment: place reuse in a tournament (2026-12-27)" at the end. Where "place reuse before the season starts" or "a season or a tournament" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-27, by #1155: an offline payment's parent is a season or a tournament. See "Amendment: offline payments of a tournament (2026-12-27)" at the end. Where "a season or a tournament" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -740,3 +741,12 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 | "Amendment: place reuse before the season starts", until when a removed player's place is reused | Until the season's start date begins    | The same for a season. For a tournament, until its start date begins or its first pool or bracket game is made, whichever is earlier, by when the player left |
 | The same, making the games again                                                                 | Not stated                              | Changes nothing: `tournaments.firstGameAt` is set once and never cleared                                                                                      |
 | The same, moving the start date                                                                  | No function moves a season's start date | A tournament's can, so its places pass on again until the new date, but only while no game was ever made                                                      |
+
+## Amendment: offline payments of a tournament (2026-12-27)
+
+#1155 lets an organizer of the tournament or an org admin mark a tournament's team price or player price paid outside the platform.
+
+| Part of this ADR                                                      | Was                                       | Now                                                                                                                                          |
+| --------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Amendment: offline payments", the parent of an `offlinePayments` row | A season                                  | Exactly one of `seasonId` and `tournamentId`, as for `payments`                                                                              |
+| "Amendment: a season or a tournament", "Not yet"                      | A mark on a tournament's price is refused | A mark is taken, with the refusals and the fee of a season's mark. Its billed fee joins the tournament's own group with the reason `offline` |

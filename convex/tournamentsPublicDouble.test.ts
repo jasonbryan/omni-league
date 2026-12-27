@@ -4,7 +4,12 @@ import { api } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { PlayoffStage } from './lib/doubleBracket';
 import type { GrandFinal } from './lib/tournamentEdit';
-import { TOURNAMENT_SLUGS, tournamentWorld, type TournamentWorld } from './tournamentWorld.setup';
+import {
+  CONFIRMED_TEAM,
+  TOURNAMENT_SLUGS,
+  tournamentWorld,
+  type TournamentWorld,
+} from './tournamentWorld.setup';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -37,7 +42,7 @@ async function world(
           name: `Team ${String(number).padStart(2, '0')}`,
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
-          rosterCount: 2,
+          ...CONFIRMED_TEAM,
           pendingInviteCount: 0,
           createdAt: registeredAt,
         }),

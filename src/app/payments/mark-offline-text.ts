@@ -8,6 +8,8 @@ import type { AlertText } from '../organizations/admin/alert-text';
 export type OfflineQuote = FunctionReturnType<typeof api.payments.offlineQuote>;
 export type OfflineRefusal = NonNullable<OfflineQuote['refusal']>;
 
+export type OfflineProgram = 'season' | 'tournament';
+
 /** `name` is the team's, or the player's. */
 export type MarkOfflineTarget =
   | { kind: 'team'; teamId: Id<'teams'>; name: string }
@@ -37,12 +39,13 @@ export function offlineRefusalText(
   { code, teamPayment }: OfflineRefusal,
   { kind, name }: Pick<MarkOfflineTarget, 'kind' | 'name'>,
   viewerIsOrgAdmin: boolean,
+  program: OfflineProgram,
 ): string {
   switch (code) {
     case 'not_rostered':
       return `${name} is no longer on the roster.`;
     case 'not_priced':
-      return `This season has no ${kind} price.`;
+      return `This ${program} has no ${kind} price.`;
     case 'already_paid':
       return `${name} has already paid.`;
     case 'payment_processing':

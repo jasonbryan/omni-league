@@ -1,6 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { FakeAuthClient, provideFakeAuthClient } from '../../core/auth/testing/fake-auth-client';
+import { CONVEX_CLIENT } from '../../core/data/convex';
+import { FakeConvexClient } from '../../core/data/convex/testing/fake-convex-client';
 import {
   expectNoAxeViolations,
   expectReflow,
@@ -50,6 +53,7 @@ const FREE_ROWS = [row('Sand Crabs'), row('Dig Dynasty', { rosterCount: 1, reaso
 const PLAYER_PRICED_ROWS = [row('Sand Crabs'), row('Dig Dynasty', { reasons: [FEES] })];
 const EVERY_ROW = [
   ...PRICED_ROWS,
+  row('Ace Chasers', { teamPrice: 'paid', teamPricePaidOffline: true }),
   row('Beach Bombers', {
     teamPrice: 'paid',
     teamPriceAdjustment: 'Team price: Partly refunded ($20.00) · Disputed',
@@ -58,6 +62,7 @@ const EVERY_ROW = [
 ];
 
 const TOURNAMENT: TeamsTournament = {
+  organization: { name: 'Coastal Bend Rec Club', slug: 'coastal-bend' },
   status: 'published',
   maximumTeams: 16,
   minimumRosterSize: 2,
@@ -67,7 +72,13 @@ const TOURNAMENT: TeamsTournament = {
 };
 
 function draw(view: TeamsView, tournament: TeamsTournament = TOURNAMENT) {
-  TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      provideFakeAuthClient(new FakeAuthClient()),
+      { provide: CONVEX_CLIENT, useValue: new FakeConvexClient() },
+    ],
+  });
   const fixture = TestBed.createComponent(TournamentTeams);
   fixture.componentRef.setInput('tournament', tournament);
   fixture.componentRef.setInput('retryHref', '/');
@@ -96,10 +107,12 @@ describe('the teams of a tournament in a browser', () => {
     const { page } = draw(ready(EVERY_ROW));
     await settleLayout();
     expect(text(page.querySelector('[data-testid="confirmed-count"]'))).toBe(
-      '2 of 5 teams confirmed',
+      '3 of 6 teams confirmed',
     );
     await expectNoAxeViolations(page);
     expectTouchTargets(page);
+    const buttons = [...page.querySelectorAll('#teams-list button')].map((button) => text(button));
+    expect(buttons).toEqual(['Mark paid offline for Sand Crabs']);
     await expectReflow();
   });
 
@@ -111,6 +124,10 @@ describe('the teams of a tournament in a browser', () => {
   });
 
   const { teamPriceCents, playerPriceCents, ...FREE } = TOURNAMENT;
+  const TOUCH_AND_MOUSE = SCREENS.flatMap(({ on, screen }) => [
+    { on: `${on} with a mouse`, screen, touch: false },
+    { on: `${on} with touch`, screen, touch: true },
+  ]);
   describe.each([
     { prices: 'both prices', tournament: TOURNAMENT, rows: PRICED_ROWS },
     {
@@ -125,8 +142,9 @@ describe('the teams of a tournament in a browser', () => {
     },
     { prices: 'no price', tournament: FREE, rows: FREE_ROWS },
   ])('with $prices', ({ tournament, rows }) => {
-    it.each(SCREENS)('keeps its height when the teams arrive on $on', async ({ screen }) => {
-      await setScreen(screen);
+    it.each(TOUCH_AND_MOUSE)('keeps its height when the teams arrive on $on', async (at) => {
+      await setScreen(at.screen);
+      if (at.touch) await useTouch();
       const { page, show } = draw({ status: 'loading' }, { ...tournament, teamCount: rows.length });
       await settleLayout();
       const heights = () =>
@@ -139,6 +157,11 @@ describe('the teams of a tournament in a browser', () => {
       show(ready(rows));
       await settleLayout();
       expect(heights()).toEqual(before);
+      // clientHeight leaves out the line between two rows, which the last row lacks.
+      const rowHeights = [...page.querySelectorAll('#teams-list > li')].map(
+        (item) => item.clientHeight,
+      );
+      expect(new Set(rowHeights).size).toBe(1);
     });
   });
 });

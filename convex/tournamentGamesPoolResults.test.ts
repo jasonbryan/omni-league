@@ -6,6 +6,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { POOL_MESSAGES } from './lib/pools';
 import { SCORE_MESSAGES, type Score, type Sport } from './lib/sports';
 import {
+  CONFIRMED_TEAM,
   TOURNAMENT_SLUGS,
   tournamentWorld,
   type Person,
@@ -51,7 +52,7 @@ async function world(sport: Sport = 'beachVolleyball', setsPerGame?: 1 | 3) {
           name: `Team ${String(number).padStart(2, '0')}`,
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
-          rosterCount: 2,
+          ...CONFIRMED_TEAM,
           pendingInviteCount: 0,
           createdAt: registeredAt,
         });
@@ -258,7 +259,7 @@ describe('a tied pool game', () => {
           name,
           sortName: name.toLowerCase(),
           captainUserId: s.captain.userId,
-          rosterCount: 2,
+          ...CONFIRMED_TEAM,
           pendingInviteCount: 0,
           createdAt: registeredAt,
         });

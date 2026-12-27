@@ -476,6 +476,7 @@ function localDay(ms: number): string {
           (dismissed)="placeDismissed($event)"
         />
         <app-mark-offline-dialog
+          program="season"
           [organizationSlug]="orgSlug()"
           (dismissed)="markOfflineDismissed($event)"
         />

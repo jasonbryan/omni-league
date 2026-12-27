@@ -6,6 +6,7 @@ import type { Id } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import { POOL_MESSAGES, poolCountsFor, poolNameAt, snakeSplit, type Pool } from './lib/pools';
 import {
+  CONFIRMED_TEAM,
   OPEN_NOW,
   TOURNAMENT_SLUGS,
   tournamentWorld,
@@ -31,9 +32,9 @@ function addTeam(
   s: TournamentWorld,
   name: string,
   {
-    rosterCount = 2,
+    confirmed = true,
     tournamentId = s.gulf,
-  }: { rosterCount?: number; tournamentId?: Id<'tournaments'> } = {},
+  }: { confirmed?: boolean; tournamentId?: Id<'tournaments'> } = {},
 ) {
   registeredAt += 1;
   return s.t.run(async (ctx) => {
@@ -44,7 +45,8 @@ function addTeam(
       name,
       sortName: name.toLowerCase(),
       captainUserId: s.captain.userId,
-      rosterCount,
+      ...CONFIRMED_TEAM,
+      ...(!confirmed && { rosterCount: 1, confirmedAt: undefined, unpaidEntryCount: 1 }),
       pendingInviteCount: 0,
       createdAt: registeredAt,
     });
@@ -148,7 +150,7 @@ describe('tournamentGames.splitPools', () => {
 
   test('leaves a team below the minimum roster size out of every pool', async () => {
     const { s } = await world(6);
-    await addTeam(s, 'Short Handed', { rosterCount: 1 });
+    await addTeam(s, 'Short Handed', { confirmed: false });
     await split(s, 2);
     expect((await poolOf(s))['Short Handed']).toBeUndefined();
   });
@@ -290,7 +292,7 @@ describe('tournamentGames.movePoolTeam', () => {
   test('refuses a team that is in no pool', async () => {
     const { s } = await world(6);
     await split(s, 2);
-    const short = await addTeam(s, 'Short Handed', { rosterCount: 1 });
+    const short = await addTeam(s, 'Short Handed', { confirmed: false });
     expect(await move(s, short, 'B').catch(refusalOf)).toEqual({
       code: 'notInPools',
       message: POOL_MESSAGES.notInPools('Short Handed'),
@@ -450,7 +452,7 @@ describe('tournamentGames.createPoolGames', () => {
 describe('tournamentGames.getPools', () => {
   test('lists the confirmed teams before a split, with no pools', async () => {
     const { s } = await world(7);
-    await addTeam(s, 'Short Handed', { rosterCount: 1 });
+    await addTeam(s, 'Short Handed', { confirmed: false });
     const pools = (await view(s))!;
     expect(pools).toMatchObject({
       confirmedCount: 7,
@@ -569,7 +571,9 @@ describe('tournamentGames.undoSplitPools', () => {
     const { s } = await world(6);
     const short = await addTeam(s, 'Short Handed');
     await split(s, 2);
-    await s.t.run((ctx) => ctx.db.patch('teams', short, { rosterCount: 1 }));
+    await s.t.run((ctx) =>
+      ctx.db.patch('teams', short, { rosterCount: 1, confirmedAt: undefined }),
+    );
     const { undo } = await split(s, 2);
     await undoSplit(s, undo);
     expect((await s.t.run((ctx) => ctx.db.get('teams', short)))!.pool).toBeUndefined();
@@ -762,7 +766,7 @@ describe('tournamentGames.undoSplitPools', () => {
 describe('the seeds of a Pools tournament', () => {
   test('getPools lists the confirmed teams in seed order', async () => {
     const { s } = await world(6);
-    await addTeam(s, 'Short Handed', { rosterCount: 1 });
+    await addTeam(s, 'Short Handed', { confirmed: false });
     expect((await view(s))!.seeds.map((team) => [team.name, team.seed])).toEqual(
       [1, 2, 3, 4, 5, 6].map((seed) => [`Team 0${seed}`, seed]),
     );
@@ -1198,7 +1202,7 @@ describe('Undo with lists the page never sent', () => {
 
   test('a team below the minimum roster size cannot be put in a pool', async () => {
     const { s, undo } = await splitState();
-    const short = await addTeam(s, 'Short Handed', { rosterCount: 1 });
+    const short = await addTeam(s, 'Short Handed', { confirmed: false });
     const forged = {
       earlier: [...undo.earlier, { teamId: short, pool: 'A' as const }],
       written: [...undo.written, { teamId: short, pool: null }],
