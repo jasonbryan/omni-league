@@ -51,4 +51,5 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 - Payment PRs include tests for success, failure, duplicate webhook delivery, an invalid signature, an unknown connected account, and a payment event from another organization's account.
 - The fee helper has unit tests for: the percentage part larger, the floor part larger, rounding at half a cent, the cap with a shortfall, and a carried fee of 0.
 - E2E and `ci` never call Stripe and hold no Stripe secret: the fake gateway runs under `IS_TEST`, and tests sign their own webhook events with per-run secrets.
+- Payment code merges on the fake gateway and its tests. The first production release with payments waits for a passing sandbox scratch test (ADR 0012, amendment 2026-12-27).
 - Manual verification uses a Stripe sandbox, test cards, and the Stripe CLI (installed per machine, never in `ci`) against an owner-named dev deployment.

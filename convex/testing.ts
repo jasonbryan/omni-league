@@ -3,12 +3,14 @@ import { type GenericId, type Infer, v } from 'convex/values';
 import { components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import {
+  type ActionCtx,
   internalAction,
   internalMutation,
   internalQuery,
   type MutationCtx,
 } from './_generated/server';
 import { ADULT_CONFIRMATION_FIELD, createAuth } from './auth';
+import { authEmailKindValidator } from './lib/authEmail';
 import { INVITE_LIFETIME_MS, normaliseInviteEmail } from './lib/inviteInput';
 import { insertPendingInvite } from './lib/inviteWrites';
 import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
@@ -61,6 +63,7 @@ import {
   type LeagueSeed,
   type LeagueSeedInput,
 } from './lib/tenantWrites';
+import { refuseInvalidScore, tiesAllowedIn } from './lib/gameResults';
 import { poolValidator } from './lib/pools';
 import { checkAdvance } from './lib/poolBracket';
 import { throttleKey } from './lib/signInThrottle';
@@ -83,6 +86,7 @@ import {
 import {
   bracketExists,
   gameHasResult,
+  gameIsDecided,
   replaceBracket,
   saveResult,
   tournamentTeams,
@@ -103,6 +107,8 @@ import {
 import { assertTestDeployment, AUTH_COMPONENT_TABLES, authModelValidator } from './lib/testOnly';
 import { stripeCallValidator } from './lib/testStripeCalls';
 import schema from './schema';
+
+const OUTBOX_READ_LIMIT = 100;
 
 export const ping = internalQuery({
   args: {},
@@ -126,6 +132,31 @@ export const readStripeCalls = internalQuery({
       amount,
       fee,
     }));
+  },
+});
+
+// Playwright reads the link of a verification or reset email here, since local e2e sends none. It
+// reads by address, so rows other workers write never push a test's own row out of the answer.
+export const readOutbox = internalQuery({
+  args: { to: v.string(), kind: v.optional(authEmailKindValidator) },
+  returns: v.array(
+    v.object({
+      kind: authEmailKindValidator,
+      to: v.string(),
+      url: v.string(),
+      createdAt: v.number(),
+    }),
+  ),
+  handler: async (ctx, { to, kind }) => {
+    assertTestDeployment();
+    const rows = await ctx.db
+      .query('testEmailOutbox')
+      .withIndex('by_to_and_kind', (q) =>
+        kind === undefined ? q.eq('to', to) : q.eq('to', to).eq('kind', kind),
+      )
+      .order('desc')
+      .take(OUTBOX_READ_LIMIT);
+    return rows.map(({ kind, to, url, createdAt }) => ({ kind, to, url, createdAt }));
   },
 });
 
@@ -254,6 +285,27 @@ function withDivision(league: LeagueSeedInput): LeagueSeed {
 
 const seedUserValidator = v.object({ name: v.string(), email: v.string(), password: v.string() });
 
+type SeedUser = Infer<typeof seedUserValidator>;
+
+/** Verified through the component, so a seeded user signs in whether sending is on or off. */
+async function signUpVerified(
+  ctx: ActionCtx,
+  auth: ReturnType<typeof createAuth>,
+  { name, email, password }: SeedUser,
+): Promise<void> {
+  // The 18+ field is this app's (convex/auth.ts), so Better Auth's body type does not list it.
+  const body = { name, email, password, [ADULT_CONFIRMATION_FIELD]: true };
+  await auth.api.signUpEmail({ body });
+  // Better Auth stores emails in lower case.
+  await ctx.runMutation(components.betterAuth.adapter.updateOne, {
+    input: {
+      model: 'user',
+      where: [{ field: 'email', value: email.toLowerCase() }],
+      update: { emailVerified: true },
+    },
+  });
+}
+
 // An action: sign-up runs through the Better Auth component's adapter.
 export const seedLeague = internalAction({
   args: { ...tenantValidator.fields, users: v.optional(v.array(seedUserValidator)) },
@@ -262,11 +314,7 @@ export const seedLeague = internalAction({
     assertTestDeployment();
     const { slug }: { slug: string } = await ctx.runMutation(internal.testing.seedTenant, tenant);
     const auth = createAuth(ctx);
-    for (const { name, email, password } of users) {
-      // The 18+ field is this app's (convex/auth.ts), so Better Auth's body type does not list it.
-      const body = { name, email, password, [ADULT_CONFIRMATION_FIELD]: true };
-      await auth.api.signUpEmail({ body });
-    }
+    for (const user of users) await signUpVerified(ctx, auth, user);
     return { slug };
   },
 });
@@ -1166,22 +1214,10 @@ export const seedPoolResult = internalMutation({
     const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
     if (!found) throw new Error(`No tournament has the slug ${JSON.stringify(tournamentSlug)}`);
     const { tournament } = found;
-    const teamNamed = async (name: string) => {
-      const team = await ctx.db
-        .query('teams')
-        .withIndex('by_tournamentId_and_sortName', (q) =>
-          q.eq('tournamentId', tournament._id).eq('sortName', teamSortName(name)),
-        )
-        .first();
-      if (!team) throw new Error(`No team is named ${JSON.stringify(name)}`);
-      return team;
-    };
+    const teamNamed = (name: string) => teamNamedIn(ctx, tournament, name);
     const [first, second] = await Promise.all(teams.map(teamNamed));
     if (teams.length !== 2 || !first || !second) throw new Error('Name the two teams of the game');
-    const game = (await poolGames(ctx, tournament._id)).find(
-      (row) => row.teamIds.includes(first._id) && row.teamIds.includes(second._id),
-    );
-    if (!game) throw new Error(`${teams.join(' and ')} do not play each other in a pool`);
+    const game = await poolGameOf(ctx, tournament, first, second);
     if (gameHasResult(game)) throw new Error(`${teams.join(' v ')} has a result already`);
     const reversed = game.teamIds[0] !== first._id;
     const setsPerGame = tournament.setsPerGame ?? DEFAULT_SETS_PER_GAME;
@@ -1213,6 +1249,76 @@ export const seedPoolResult = internalMutation({
     return null;
   },
 });
+
+/**
+ * One team's report on a pool game, as that team's captain sends it through `scoreReports.report`, with its score rules and its
+ * replacement of the team's earlier report. `teams` names the pair, and `score.a` is the first name's, whichever team the game
+ * lists first. Skips the captain's session.
+ */
+export const seedScoreReport = internalMutation({
+  args: {
+    organizationSlug: v.string(),
+    tournamentSlug: v.string(),
+    teams: v.array(v.string()),
+    score: scoreValidator,
+  },
+  returns: v.null(),
+  handler: async (ctx, { organizationSlug, tournamentSlug, teams, score }) => {
+    assertTestDeployment();
+    const organization = await organizationBySlug(ctx, organizationSlug);
+    const found = await findTournamentBySlugs(ctx, organization, tournamentSlug);
+    if (!found) throw new Error(`No tournament has the slug ${JSON.stringify(tournamentSlug)}`);
+    const { tournament } = found;
+    const [first, second] = await Promise.all(
+      teams.map((name) => teamNamedIn(ctx, tournament, name)),
+    );
+    if (teams.length !== 2 || !first || !second) throw new Error('Name the two teams of the game');
+    const game = await poolGameOf(ctx, tournament, first, second);
+    if (gameIsDecided(game)) throw new Error(`${teams.join(' v ')} has a result already`);
+    const played = game.teamIds[0] === first._id ? score : swapSides(score);
+    refuseInvalidScore(tournament, tournament.sport, played, tiesAllowedIn(game, tournament.sport));
+    const existing = await ctx.db
+      .query('scoreReports')
+      .withIndex('by_gameId_and_teamId', (q) => q.eq('gameId', game._id).eq('teamId', first._id))
+      .unique();
+    const row = {
+      score: played,
+      reportedAt: Math.max(Date.now(), (existing?.reportedAt ?? 0) + 1),
+      reportedByUserId: first.captainUserId,
+    };
+    if (existing) await ctx.db.patch('scoreReports', existing._id, row);
+    else await ctx.db.insert('scoreReports', { gameId: game._id, teamId: first._id, ...row });
+    return null;
+  },
+});
+
+async function teamNamedIn(
+  ctx: Pick<MutationCtx, 'db'>,
+  tournament: Doc<'tournaments'>,
+  name: string,
+): Promise<Doc<'teams'>> {
+  const team = await ctx.db
+    .query('teams')
+    .withIndex('by_tournamentId_and_sortName', (q) =>
+      q.eq('tournamentId', tournament._id).eq('sortName', teamSortName(name)),
+    )
+    .first();
+  if (!team) throw new Error(`No team is named ${JSON.stringify(name)}`);
+  return team;
+}
+
+async function poolGameOf(
+  ctx: Pick<MutationCtx, 'db'>,
+  tournament: Doc<'tournaments'>,
+  first: Doc<'teams'>,
+  second: Doc<'teams'>,
+): Promise<Doc<'tournamentGames'>> {
+  const game = (await poolGames(ctx, tournament._id)).find(
+    (row) => row.teamIds.includes(first._id) && row.teamIds.includes(second._id),
+  );
+  if (!game) throw new Error(`${first.name} and ${second.name} do not play each other in a pool`);
+  return game;
+}
 
 function swapSides(score: Score): Score {
   if (score.kind === 'sets') {
@@ -1551,11 +1657,7 @@ export const seedBatch = internalAction({
     assertTestDeployment();
     batchOrganizationSlug(rows);
     const auth = createAuth(ctx);
-    for (const { name, email, password } of users) {
-      // The 18+ field is this app's (convex/auth.ts), so Better Auth's body type does not list it.
-      const body = { name, email, password, [ADULT_CONFIRMATION_FIELD]: true };
-      await auth.api.signUpEmail({ body });
-    }
+    for (const user of users) await signUpVerified(ctx, auth, user);
     return await ctx.runMutation(internal.testing.seedBatchRows, rows);
   },
 });
@@ -1905,7 +2007,12 @@ export const accountByEmail = internalQuery({
   args: { email: v.string() },
   returns: v.union(
     v.null(),
-    v.object({ name: v.string(), adultConfirmedAt: v.number(), sessions: v.number() }),
+    v.object({
+      name: v.string(),
+      adultConfirmedAt: v.number(),
+      sessions: v.number(),
+      emailVerified: v.boolean(),
+    }),
   ),
   handler: async (ctx, { email }) => {
     assertTestDeployment();
@@ -1913,7 +2020,7 @@ export const accountByEmail = internalQuery({
     const authUser = (await ctx.runQuery(components.betterAuth.adapter.findOne, {
       model: 'user',
       where: [{ field: 'email', value: email.toLowerCase() }],
-    })) as { _id: string } | null;
+    })) as { _id: string; emailVerified: boolean } | null;
     if (!authUser) return null;
     const user = await ctx.db
       .query('users')
@@ -1925,6 +2032,11 @@ export const accountByEmail = internalQuery({
       where: [{ field: 'userId', value: authUser._id }],
       paginationOpts: { numItems: 100, cursor: null },
     })) as { page: unknown[] };
-    return { name: user.name, adultConfirmedAt: user.adultConfirmedAt, sessions: page.length };
+    return {
+      name: user.name,
+      adultConfirmedAt: user.adultConfirmedAt,
+      sessions: page.length,
+      emailVerified: authUser.emailVerified,
+    };
   },
 });

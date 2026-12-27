@@ -9,6 +9,7 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as authEmail from "../authEmail.js";
 import type * as campRegistrations from "../campRegistrations.js";
 import type * as campSessions from "../campSessions.js";
 import type * as campWaitlist from "../campWaitlist.js";
@@ -24,6 +25,8 @@ import type * as leagues from "../leagues.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_adminAttention from "../lib/adminAttention.js";
 import type * as lib_assignedPrograms from "../lib/assignedPrograms.js";
+import type * as lib_authEmail from "../lib/authEmail.js";
+import type * as lib_authEmailTemplates from "../lib/authEmailTemplates.js";
 import type * as lib_authOrigins from "../lib/authOrigins.js";
 import type * as lib_authUsers from "../lib/authUsers.js";
 import type * as lib_bracket from "../lib/bracket.js";
@@ -68,6 +71,7 @@ import type * as lib_password from "../lib/password.js";
 import type * as lib_poolBracket from "../lib/poolBracket.js";
 import type * as lib_pools from "../lib/pools.js";
 import type * as lib_previewOrigin from "../lib/previewOrigin.js";
+import type * as lib_programTypesOpen from "../lib/programTypesOpen.js";
 import type * as lib_programs from "../lib/programs.js";
 import type * as lib_publicBracket from "../lib/publicBracket.js";
 import type * as lib_publicLeague from "../lib/publicLeague.js";
@@ -82,6 +86,8 @@ import type * as lib_pushSubscription from "../lib/pushSubscription.js";
 import type * as lib_pushTestKit from "../lib/pushTestKit.js";
 import type * as lib_pushTestSend from "../lib/pushTestSend.js";
 import type * as lib_registration from "../lib/registration.js";
+import type * as lib_returnTo from "../lib/returnTo.js";
+import type * as lib_roleChange from "../lib/roleChange.js";
 import type * as lib_roles from "../lib/roles.js";
 import type * as lib_rosterEntry from "../lib/rosterEntry.js";
 import type * as lib_rosterWrites from "../lib/rosterWrites.js";
@@ -123,16 +129,19 @@ import type * as lib_trainingWaitlist from "../lib/trainingWaitlist.js";
 import type * as lib_trainingWaitlistQueue from "../lib/trainingWaitlistQueue.js";
 import type * as lib_trainingWaitlistReads from "../lib/trainingWaitlistReads.js";
 import type * as lib_trainingWaitlistWrites from "../lib/trainingWaitlistWrites.js";
+import type * as lib_unverifiedAccounts from "../lib/unverifiedAccounts.js";
 import type * as lib_userName from "../lib/userName.js";
 import type * as lib_users from "../lib/users.js";
 import type * as lib_waitlist from "../lib/waitlist.js";
 import type * as locations from "../locations.js";
 import type * as memberships from "../memberships.js";
 import type * as organizations from "../organizations.js";
+import type * as passwordReset from "../passwordReset.js";
 import type * as payments from "../payments.js";
 import type * as payments_fee from "../payments/fee.js";
 import type * as payments_feeSettings from "../payments/feeSettings.js";
 import type * as programEnds from "../programEnds.js";
+import type * as programs from "../programs.js";
 import type * as push from "../push.js";
 import type * as pushSend from "../pushSend.js";
 import type * as rosterEntries from "../rosterEntries.js";
@@ -154,6 +163,7 @@ import type * as trainingClasses from "../trainingClasses.js";
 import type * as trainingRegistrations from "../trainingRegistrations.js";
 import type * as trainingWaitlist from "../trainingWaitlist.js";
 import type * as trainings from "../trainings.js";
+import type * as unverifiedAccounts from "../unverifiedAccounts.js";
 import type * as users from "../users.js";
 import type * as waitlist from "../waitlist.js";
 
@@ -165,6 +175,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  authEmail: typeof authEmail;
   campRegistrations: typeof campRegistrations;
   campSessions: typeof campSessions;
   campWaitlist: typeof campWaitlist;
@@ -180,6 +191,8 @@ declare const fullApi: ApiFromModules<{
   "lib/access": typeof lib_access;
   "lib/adminAttention": typeof lib_adminAttention;
   "lib/assignedPrograms": typeof lib_assignedPrograms;
+  "lib/authEmail": typeof lib_authEmail;
+  "lib/authEmailTemplates": typeof lib_authEmailTemplates;
   "lib/authOrigins": typeof lib_authOrigins;
   "lib/authUsers": typeof lib_authUsers;
   "lib/bracket": typeof lib_bracket;
@@ -224,6 +237,7 @@ declare const fullApi: ApiFromModules<{
   "lib/poolBracket": typeof lib_poolBracket;
   "lib/pools": typeof lib_pools;
   "lib/previewOrigin": typeof lib_previewOrigin;
+  "lib/programTypesOpen": typeof lib_programTypesOpen;
   "lib/programs": typeof lib_programs;
   "lib/publicBracket": typeof lib_publicBracket;
   "lib/publicLeague": typeof lib_publicLeague;
@@ -238,6 +252,8 @@ declare const fullApi: ApiFromModules<{
   "lib/pushTestKit": typeof lib_pushTestKit;
   "lib/pushTestSend": typeof lib_pushTestSend;
   "lib/registration": typeof lib_registration;
+  "lib/returnTo": typeof lib_returnTo;
+  "lib/roleChange": typeof lib_roleChange;
   "lib/roles": typeof lib_roles;
   "lib/rosterEntry": typeof lib_rosterEntry;
   "lib/rosterWrites": typeof lib_rosterWrites;
@@ -279,16 +295,19 @@ declare const fullApi: ApiFromModules<{
   "lib/trainingWaitlistQueue": typeof lib_trainingWaitlistQueue;
   "lib/trainingWaitlistReads": typeof lib_trainingWaitlistReads;
   "lib/trainingWaitlistWrites": typeof lib_trainingWaitlistWrites;
+  "lib/unverifiedAccounts": typeof lib_unverifiedAccounts;
   "lib/userName": typeof lib_userName;
   "lib/users": typeof lib_users;
   "lib/waitlist": typeof lib_waitlist;
   locations: typeof locations;
   memberships: typeof memberships;
   organizations: typeof organizations;
+  passwordReset: typeof passwordReset;
   payments: typeof payments;
   "payments/fee": typeof payments_fee;
   "payments/feeSettings": typeof payments_feeSettings;
   programEnds: typeof programEnds;
+  programs: typeof programs;
   push: typeof push;
   pushSend: typeof pushSend;
   rosterEntries: typeof rosterEntries;
@@ -310,6 +329,7 @@ declare const fullApi: ApiFromModules<{
   trainingRegistrations: typeof trainingRegistrations;
   trainingWaitlist: typeof trainingWaitlist;
   trainings: typeof trainings;
+  unverifiedAccounts: typeof unverifiedAccounts;
   users: typeof users;
   waitlist: typeof waitlist;
 }>;
@@ -342,4 +362,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   betterAuth: import("@convex-dev/better-auth/_generated/component.js").ComponentApi<"betterAuth">;
+  resend: import("@convex-dev/resend/_generated/component.js").ComponentApi<"resend">;
 };

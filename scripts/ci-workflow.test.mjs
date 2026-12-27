@@ -10,67 +10,85 @@ const workflow = readFileSync(
   'utf8',
 );
 
-function ciSteps() {
-  const job = /^ {2}ci:\n([\s\S]*?)(?=^ {2}\S)/m.exec(workflow)?.[1] ?? '';
+const job = (name) =>
+  new RegExp(`^ {2}${name}:\\n([\\s\\S]*?)(?=^ {2}\\S|(?![\\s\\S]))`, 'm').exec(workflow)?.[1] ??
+  '';
+
+function stepsOf(name) {
   const steps = [];
-  for (const [, block] of job.matchAll(/^ {6}- ([\s\S]*?)(?=^ {6}- |(?![\s\S]))/gm)) {
-    const name = /^name: (.+)$/m.exec(block)?.[1];
-    const condition = /^ {8}if: (.+)$/m.exec(block)?.[1];
-    if (name) steps.push({ name, condition });
+  for (const [, block] of job(name).matchAll(/^ {6}- ([\s\S]*?)(?=^ {6}- |(?![\s\S]))/gm)) {
+    const step = /^\s*name: (.+)$/m.exec(block)?.[1];
+    if (step) steps.push({ name: step, condition: /^ {8}if: (.+)$/m.exec(block)?.[1] ?? '' });
   }
   return steps;
 }
 
-describe('ci workflow step order', () => {
-  const names = ciSteps().map((step) => step.name);
-
-  it('reads the steps of the ci job', () => {
-    assert.ok(names.includes('format:check'), names.join(', '));
-    assert.ok(names.includes('test:scripts'), names.join(', '));
+/** @param {string} jobName @param {string} step @param {NodeJS.ProcessEnv} env */
+function runStep(jobName, step, env) {
+  const block = new RegExp(
+    `^ {6}- name: ${step}\\n(?: {8}.*\\n)*? {8}run: \\|\\n((?: {10}.*\\n)+)`,
+    'm',
+  );
+  const script = block.exec(job(jobName))?.[1];
+  assert.ok(script, `${jobName}: step ${step} not found`);
+  return spawnSync('bash', ['-e', '-c', script], {
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
   });
+}
 
+describe('ci workflow', () => {
   it('runs no e2e step and has no schedule: the e2e suite runs in e2e.yml', () => {
-    for (const name of names) assert.doesNotMatch(name, /e2e/, name);
     assert.doesNotMatch(workflow, /npm run e2e|e2e-convex|schedule:/);
   });
 
-  it('runs test:scripts right after the chromium install, as the last step', () => {
-    const chromium = names.indexOf('chromium');
-    const scripts = names.indexOf('test:scripts');
-    assert.ok(chromium !== -1 && scripts !== -1, names.join(', '));
-    assert.equal(scripts, chromium + 1, 'test:scripts directly follows chromium');
-    assert.equal(scripts, names.length - 1, 'test:scripts is the last step');
+  it('runs the app-only static checks only for app scope', () => {
+    const conditions = new Map(stepsOf('static').map(({ name, condition }) => [name, condition]));
+    for (const name of ['audit signatures', 'build']) {
+      assert.match(conditions.get(name) ?? '', /needs\.scope\.outputs\.app == 'true'/, name);
+    }
+    assert.match(conditions.get('typecheck') ?? '', /outputs\.typecheck == 'true'/);
+    assert.match(conditions.get('actionlint') ?? '', /outputs\.checks == 'true'/);
+    assert.doesNotMatch(conditions.get('format:check') ?? '', /outputs/);
   });
 
-  it('gives test:scripts the checks condition, not success()', () => {
-    const step = ciSteps().find((candidate) => candidate.name === 'test:scripts');
-    assert.equal(
-      step?.condition,
-      "${{ !cancelled() && steps.install.outcome == 'success' && steps.scope.outputs.checks == 'true' }}",
-    );
-  });
-
-  it('runs the build-dependent steps only for app scope', () => {
-    const appOnly = ['audit signatures', 'test', 'test:convex', 'build', 'chromium'];
-    for (const name of appOnly) {
-      const step = ciSteps().find((candidate) => candidate.name === name);
-      assert.match(step?.condition ?? '', /steps\.scope\.outputs\.app == 'true'/, name);
+  it('reports every static check, also after one failed', () => {
+    for (const { name, condition } of stepsOf('static')) {
+      if (name !== 'release age') assert.match(condition, /!cancelled\(\)/, name);
     }
   });
 
-  it('runs lint, typecheck, and actionlint for every scope but docs', () => {
-    const expected = { lint: 'checks', typecheck: 'typecheck', actionlint: 'checks' };
-    for (const [name, output] of Object.entries(expected)) {
-      const step = ciSteps().find((candidate) => candidate.name === name);
-      const pattern = new RegExp(`steps\\.scope\\.outputs\\.${output} == 'true'`);
-      assert.match(step?.condition ?? '', pattern, name);
+  it('picks the suites from the scope', () => {
+    const suites = (APP, CHECKS) => {
+      const dir = mkdtempSync(join(tmpdir(), 'ci-suites-'));
+      try {
+        const output = join(dir, 'output');
+        assert.equal(runStep('scope', 'suites', { APP, CHECKS, GITHUB_OUTPUT: output }).status, 0);
+        return JSON.parse(readFileSync(output, 'utf8').replace('suites=', ''));
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    assert.deepEqual(suites('false', 'false'), []);
+    assert.deepEqual(suites('false', 'true'), ['lint', 'test:scripts']);
+    assert.deepEqual(suites('true', 'true'), ['lint', 'test:scripts', 'test', 'test:convex']);
+  });
+
+  it('ends ci green only when every job it needed passed', () => {
+    const status = (SCOPE, STATIC, SUITES, SUITE) =>
+      runStep('ci', 'result', { SCOPE, STATIC, SUITES, SUITE }).status;
+    assert.equal(status('success', 'success', '["lint"]', 'success'), 0);
+    assert.equal(status('success', 'success', '[]', 'skipped'), 0);
+    for (const result of ['failure', 'cancelled', 'skipped']) {
+      assert.equal(status('success', 'success', '["lint"]', result), 1, `suite ${result}`);
+      assert.equal(status('success', result, '[]', 'skipped'), 1, `static ${result}`);
+      assert.equal(status(result, 'skipped', '', 'skipped'), 1, `scope ${result}`);
     }
   });
 
-  it('runs scope first, before release age and install', () => {
-    const names = ciSteps().map((step) => step.name);
-    assert.equal(names[0], 'scope');
-    assert.ok(names.indexOf('release age') < names.indexOf('install'));
+  it('runs the ci check on a draft and after a cancelled or failed job, because a skipped check passes', () => {
+    assert.match(job('ci'), /^ {4}needs: \[scope, static, suite\]$/m);
+    assert.match(job('ci'), /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' \}\}$/m);
   });
 
   it('feeds scope from scripts/ci-scope.mjs and falls back to every check', () => {
@@ -78,9 +96,14 @@ describe('ci workflow step order', () => {
     assert.match(workflow, /scope=app\\napp=true\\nchecks=true\\ntypecheck=true\\n/);
   });
 
-  it('keeps success() on the chromium install', () => {
-    const step = ciSteps().find((candidate) => candidate.name === 'chromium');
-    assert.equal(step?.condition, "${{ success() && steps.scope.outputs.app == 'true' }}");
+  it('installs Chromium right before the script tests of an app change', () => {
+    const steps = stepsOf('suite');
+    const index = steps.findIndex(({ name }) => name === 'chromium');
+    assert.equal(steps[index + 1]?.name, 'suite');
+    assert.equal(
+      steps[index]?.condition,
+      "${{ matrix.suite == 'test:scripts' && needs.scope.outputs.app == 'true' }}",
+    );
   });
 
   it('installs the Chromium headless shell without apt, then checks that it launches', () => {
@@ -99,11 +122,12 @@ describe('ci workflow step order', () => {
     assert.doesNotMatch(block, /timeout-minutes/);
   });
 
-  it('skips the ci job for a push and a draft PR only', () => {
+  it('starts no check for a push and a draft PR', () => {
     assert.match(
-      workflow,
+      job('scope'),
       /^ {4}if: \$\{\{ github\.event_name != 'push' && !github\.event\.pull_request\.draft \}\}$/m,
     );
+    for (const name of ['static', 'suite']) assert.match(job(name), /^ {4}needs: scope$/m, name);
   });
 
   it('keeps warm-cache to pushes to main', () => {

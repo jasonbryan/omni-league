@@ -80,7 +80,7 @@ Every preview deployment (`pr-<n>` and the staging slots `staging-a` and `stagin
 
 The three `VAPID_*` variables are optional on previews: without them the notifications page shows "Not available" ([Web Push keys](#web-push-keys)). The owner sets them once, from a pair made with `scripts/vapid-keys.mjs`.
 
-**Deliberately not set on previews:** `IS_TEST` (it turns on test-only functions and turns off the breached-password check and per-IP limiter), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY` (previews send no email), and every `STRIPE_*` variable (the default preview variables are readable by every PR's code; [ADR 0012, Decision 7](../decisions/0012-stripe-connect.md#decision-7-testing-ci-and-keys-per-deployment)).
+**Deliberately not set on previews:** `IS_TEST` (it turns on test-only functions and turns off the breached-password check and per-IP limiter), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY` (previews send no email), and every `STRIPE_*` variable (the default preview variables are readable by every PR's code; [ADR 0012, Decision 7](../decisions/0012-stripe-connect.md#decision-7-testing-ci-and-keys-per-deployment)). The deploy check fails while any `GOOGLE_*` or `STRIPE_*` variable is set ([Deploy environment check](#deploy-environment-check)).
 
 **Google sign-in is unavailable on previews.** Each preview's `*.convex.site` callback URL is new, and Google refuses wildcard redirect URIs. Previews offer email + password only.
 
@@ -163,7 +163,11 @@ The first production deploy validates every stored row against every field `conv
 
 **Before the first deploy.** The owner checks that the production deployment holds no rows: in the Convex dashboard, on the production deployment, open Data and confirm that no table holds a document. Only the owner holds production access ([Where secrets live](#where-secrets-live)), and the release PR or deploy request lists this check as a step.
 
+**Before the first release with payments.** This is any release whose production deployment holds `STRIPE_SECRET_KEY`. The release waits until its PR links a passing sandbox scratch test in [ADR 0012, Test evidence](../decisions/0012-stripe-connect.md#test-evidence), and until the production build runs the deploy environment check ([#281](https://github.com/jasonbryan/omni-league/issues/281)).
+
 **If the deploy fails schema validation.** Nothing is published. The owner stops the release, empties every table, which is the state the first release expects, runs the no-rows check again, and deploys again. Keeping such a row instead needs a new expand, backfill, and contract change for that field, planned at that time.
+
+**Program types production keeps closed.** Production cannot publish tournaments, camps, or training programs, so it takes no registration for them, until each type's payment slice adds it to `PROGRAM_TYPES_WITH_PAYMENTS` in `convex/lib/programTypesOpen.ts` ([#1088](https://github.com/jasonbryan/omni-league/issues/1088)). Leagues and seasons publish as usual.
 
 ## Web Push keys
 
@@ -185,10 +189,10 @@ Each deployment that sends push notifications has its own VAPID key pair ([ADR 0
 
 `scripts/check-deploy-env.mjs` fails the Netlify build, so nothing is published, when a Convex deployment has the wrong variables. It reads variable names only (`npx convex env list --names-only`), plus the value of `AUTH_EMAIL_DISABLED` in preview mode and, in production mode, the values of `STRIPE_SECRET_KEY` and the three application fee settings, which it compares in memory (for the key, only its prefix). It never prints a value, and it prints the name of the deployment it checked.
 
-| Mode         | Fails when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `preview`    | `IS_TEST` is set; `AUTH_EMAIL_DISABLED` is not exactly `true`; `RESEND_API_KEY` is set; any `STRIPE_*` variable is set ([ADR 0012, Consequences](../decisions/0012-stripe-connect.md#consequences)); `BETTER_AUTH_SECRET` or `SITE_URL` is not set                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `production` | `IS_TEST` is set; `AUTH_EMAIL_DISABLED` is set; `PREVIEW_ORIGIN_PATTERN` is set (it makes Better Auth trust preview origins, #62, and lets `seed:demo` write) (the email slice adds the ADR 0011 presence checks); `DEMO_ACCOUNT_PASSWORD` is set; `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, or `VAPID_SUBJECT` is not set ([Web Push keys](#web-push-keys)); `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or `STRIPE_CONNECT_WEBHOOK_SECRET` is not set, or `STRIPE_SECRET_KEY` does not start with `sk_live_`; `APPLICATION_FEE_PERCENT_BPS`, `APPLICATION_FEE_FLOOR_CENTS`, or `APPLICATION_FEE_SHOWN_TO_PAYER` is not set or breaks its rule (an integer from 0 to 9999; a safe integer of 0 or more; exactly `true` or `false`; digits only for both numbers) ([ADR 0012, Amendment: fee settings](../decisions/0012-stripe-connect.md#amendment-fee-settings-2026-12-06)); `BETTER_AUTH_SECRET` or `SITE_URL` is not set |
+| Mode         | Fails when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `preview`    | `IS_TEST` is set; `AUTH_EMAIL_DISABLED` is not exactly `true`; `RESEND_API_KEY` is set; any `GOOGLE_*` variable is set; any `STRIPE_*` variable is set ([ADR 0012, Consequences](../decisions/0012-stripe-connect.md#consequences)); `BETTER_AUTH_SECRET` or `SITE_URL` is not set                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `production` | `IS_TEST` is set; `AUTH_EMAIL_DISABLED` is set; `PREVIEW_ORIGIN_PATTERN` is set (it makes Better Auth trust preview origins, #62, and lets `seed:demo` write); `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, or `OWNER_ALERT_EMAIL` is not set ([ADR 0011](../decisions/0011-transactional-email.md)); `DEMO_ACCOUNT_PASSWORD` is set; `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, or `VAPID_SUBJECT` is not set ([Web Push keys](#web-push-keys)); `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or `STRIPE_CONNECT_WEBHOOK_SECRET` is not set, or `STRIPE_SECRET_KEY` does not start with `sk_live_`; `APPLICATION_FEE_PERCENT_BPS`, `APPLICATION_FEE_FLOOR_CENTS`, or `APPLICATION_FEE_SHOWN_TO_PAYER` is not set or breaks its rule (an integer from 0 to 9999; a safe integer of 0 or more; exactly `true` or `false`; digits only for both numbers) ([ADR 0012, Amendment: fee settings](../decisions/0012-stripe-connect.md#amendment-fee-settings-2026-12-06)); `BETTER_AUTH_SECRET` or `SITE_URL` is not set |
 
 **Required variables (#111).** Both modes also fail when `BETTER_AUTH_SECRET` or `SITE_URL` is not set, from the names alone. Production fails until the owner sets both on the production deployment (ADR 0008 already requires them before the first production release); previews and staging already have both. An empty value is invisible to `--names-only`, so `convex/auth.ts` refuses every auth request with 503 `AUTH_NOT_CONFIGURED` while the secret is unset or empty.
 
@@ -211,6 +215,33 @@ Previews and staging send `X-Robots-Tag: noindex`; production does not. Netlify'
 - **Edge-function responses** (server routes, 404, 400, 500): it sets the build-time define `__NOINDEX__`, and `netlifyAppEngineHandler` adds the header (`src/server-robots.ts`). The server entry reads no environment at runtime.
 
 A local build (no `CONTEXT`) has neither.
+
+## Response headers
+
+Every response, static or from the edge function, sends these three headers, each once:
+
+| Header                       | Value                    | Why                                                                                                                                                                                                                                             |
+| ---------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cross-Origin-Opener-Policy` | `same-origin`            | A page on another site that opened the app loses its window handle, so it cannot navigate the tab while the user is on Google's page. It backs up the Google nonce ([ADR 0008](../decisions/0008-auth-provider.md), Amendment: Google sign-in). |
+| `Content-Security-Policy`    | `frame-ancestors 'none'` | No page, the app's own included, may frame the app, so no site can overlay it to trick clicks.                                                                                                                                                  |
+| `X-Frame-Options`            | `DENY`                   | The same refusal for browsers that ignore `frame-ancestors`.                                                                                                                                                                                    |
+
+- **Static files** (prerendered `/`, `index.csr.html`, and the rest of `browser/`): the `netlify.toml` `[[headers]]` rule for `/*`. No other rule may set these names: a repeated `Cross-Origin-Opener-Policy` does not parse, and the browser then applies `unsafe-none`.
+- **Edge-function responses** (server routes, client-route shells, redirects, 404, 400, 500): `netlifyAppEngineHandler` sets them (`src/server-security-headers.ts`), replacing any value a route set, because Netlify applies no `[[headers]]` rule to them.
+- **Local runner:** `scripts/serve-ssr.mjs` sends them on static files, so local e2e sees what Netlify serves.
+
+`same-origin`, not `same-origin-allow-popups`: no flow opens a popup and keeps its handle. Google sign-in, Stripe Checkout, and Connect onboarding are full-page redirects. A popup flow that needs its handle changes the value to `same-origin-allow-popups`.
+
+WebKit logs a console warning on every such document, that it is not cross-origin isolated because `Cross-Origin-Embedder-Policy` is missing. The app needs no cross-origin isolation, so the e2e console guard ignores that exact text (`e2e/support/console-guard.ts`).
+
+An installed app keeps its cached `index.csr.html`, with the headers it was fetched with, until a deploy changes that file and the service worker fetches it again. Until then, navigations the worker answers on that device have no `Cross-Origin-Opener-Policy`; the nonce check still holds.
+
+## Support contact
+
+`SUPPORT_EMAIL` is the support address the verification and reset screens show ([ADR 0011, Amendment: sender wiring](../decisions/0011-transactional-email.md#amendment-sender-wiring-2026-12-06)). It is a public Netlify build variable, not a secret: it ships in the bundle. Set it for the Production context only, to the same address as the production `EMAIL_REPLY_TO`.
+
+- **Production context:** `npm run build` (`scripts/ng-convex.mjs`, through `scripts/support-email.mjs`) fails when it is unset, empty, holds a quote, backslash, or whitespace, or is not a single email address, without printing the value.
+- **Every other context** (local, `dev`, deploy previews, branch deploys): it is compiled in as `''`, whatever the variable holds, so the screens show no contact.
 
 ## Edge-safe server bundle
 
@@ -262,7 +293,7 @@ It starts and stops its own SSR server, and leaves the kill-switch build in `dis
 E2E_PWA_UPDATE=1 E2E_BASE_URL=http://localhost:4101 npx playwright test e2e/pwa-update.spec.ts --project=chromium-mobile
 ```
 
-The tester runs it, and the release check lists it next to `e2e/pwa.spec.ts`.
+The nightly `e2e-production` job runs it, and the release check lists it next to `e2e/pwa.spec.ts`.
 
 **Netlify Drawer.** The Drawer script changes `index.csr.html` after the build, so ngsw's hash check fails where it is injected, and the worker falls back to the network there: the app works, but not offline. The Drawer is off for Deploy Previews and Branch deploys: owner decision 2026-10-09 ([PR #87](https://github.com/jasonbryan/omni-league/pull/87#issuecomment-6086158597)); setting observed off 2026-11-09 (no `/.netlify/scripts/cdp` in the HTML of `/`, `/sign-up`, and `/app` on staging). Offline and update evidence from a preview counts only once the owner confirms the setting ([ADR 0013](../decisions/0013-pwa-stack.md), Owner questions 1); until then it comes from a local production build. The guard test `e2e/harness/netlify-drawer.spec.ts` ("the Netlify Drawer stays off") fails on a remote run if the Drawer comes back, because the e2e stub hides it from every other test.
 
@@ -282,7 +313,7 @@ The spec runs in `chromium-mobile` only and is skipped without `E2E_BASE_URL`, s
 
 ```sh
 node scripts/e2e-convex.mjs serve &           # the anonymous local backend; record its PID
-node scripts/e2e-convex.mjs setup             # sets IS_TEST, SITE_URL, a new BETTER_AUTH_SECRET; runs testing:reset
+E2E_AUTH_EMAIL_DISABLED=true node scripts/e2e-convex.mjs setup  # sets IS_TEST, SITE_URL, AUTH_EMAIL_DISABLED (sign-up signs in at once), a new BETTER_AUTH_SECRET; runs testing:reset
 node scripts/e2e-convex.mjs seed-demo         # sets PREVIEW_ORIGIN_PATTERN, runs seed:demo
 CONVEX_URL=http://127.0.0.1:3210 npm run build
 npm run serve:ssr &                           # record its PID
@@ -367,10 +398,10 @@ It reads the token from `CONVEX_TEAM_TOKEN` in the environment, or prompts for i
 Chromium only, both widths, no secrets (previews are public):
 
 ```sh
-# Tester, Phase 5: the PR's preview
+# On demand: a PR's preview
 E2E_BASE_URL=https://deploy-preview-<n>--charming-longma-28c00d.netlify.app npm run e2e -- e2e/smoke.spec.ts e2e/cache-key.spec.ts
 
-# Deployer, Phase 8: staging after a merge
+# On demand: staging
 E2E_BASE_URL=https://main--charming-longma-28c00d.netlify.app npm run e2e -- e2e/smoke.spec.ts
 ```
 

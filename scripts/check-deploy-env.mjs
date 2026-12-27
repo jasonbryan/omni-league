@@ -61,6 +61,11 @@ export async function checkDeployEnv(mode, reader) {
     if (names.has('RESEND_API_KEY')) {
       failures.push('RESEND_API_KEY is set; it must not be set on a preview deployment.');
     }
+    for (const name of [...names].filter((name) => name.startsWith('GOOGLE_')).sort()) {
+      failures.push(
+        `${name} is set; no GOOGLE_ variable may be set on a preview deployment (Google sign-in runs only on production and developer dev deployments, and every PR's code could read it).`,
+      );
+    }
     for (const name of [...names].filter((name) => name.startsWith('STRIPE_')).sort()) {
       failures.push(
         `${name} is set; no STRIPE_ variable may be set on a preview deployment (previews share the default preview variables, so every PR's code could read it).`,
@@ -89,6 +94,23 @@ export async function checkDeployEnv(mode, reader) {
           `${name} is not set; it must be set on production, or push notifications cannot be turned on or sent.`,
         );
       }
+    }
+    for (const name of [
+      'RESEND_API_KEY',
+      'RESEND_WEBHOOK_SECRET',
+      'EMAIL_FROM',
+      'EMAIL_REPLY_TO',
+    ]) {
+      if (!names.has(name)) {
+        failures.push(
+          `${name} is not set; it must be set on production, or verification and password reset email cannot be sent or tracked.`,
+        );
+      }
+    }
+    if (!names.has('OWNER_ALERT_EMAIL')) {
+      failures.push(
+        'OWNER_ALERT_EMAIL is not set; it must be set on production, or the daily email failure digest is never sent.',
+      );
     }
     for (const name of STRIPE_PRODUCTION_NAMES) {
       if (!names.has(name)) {

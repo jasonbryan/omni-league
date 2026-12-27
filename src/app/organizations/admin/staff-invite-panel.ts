@@ -10,7 +10,6 @@ import {
   input,
   signal,
   viewChild,
-  viewChildren,
 } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -24,11 +23,19 @@ import {
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, injectAction, injectOnline } from '../../core/data/convex';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
-import { Checkbox } from '../../ui/checkbox';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { INVITE_FORM_ALERTS, InviteForm, type InviteField } from './invite-form';
+import {
+  assignmentLoadFailure,
+  assignmentPhrases,
+  StaffAssignmentPicker,
+  type InviteCampChoice,
+  type InviteLeagueChoice,
+  type InviteTournamentChoice,
+  type InviteTrainingChoice,
+} from './staff-assignment-picker';
 import { formatDay } from './format-day';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { RevealOnFocus } from '../../core/forms/reveal-on-focus';
@@ -38,41 +45,6 @@ import { HlmRadioGroupImports } from '../../ui/radio-group';
 import { HlmSpinner } from '../../ui/spinner';
 import { HlmTextareaImports } from '../../ui/textarea';
 import { HlmCard } from '../../ui/card';
-
-export interface InviteLeagueChoice {
-  leagueId: Id<'leagues'>;
-  name: string;
-}
-
-export interface InviteTournamentChoice {
-  programId: Id<'programs'>;
-  name: string;
-}
-
-export interface InviteCampChoice {
-  programId: Id<'programs'>;
-  name: string;
-}
-
-export interface InviteTrainingChoice {
-  programId: Id<'programs'>;
-  name: string;
-}
-
-const AND = new Intl.ListFormat('en-US', { type: 'conjunction' });
-const OR = new Intl.ListFormat('en-US', { type: 'disjunction' });
-
-interface PickerGroup {
-  id: 'leagues' | 'tournaments' | 'camps' | 'training';
-  phrase: string;
-  legend: string;
-  items: {
-    controlId: string;
-    name: string;
-    checked: boolean;
-    toggle: (checked: boolean) => void;
-  }[];
-}
 
 interface CreatedInvite {
   email: string;
@@ -88,7 +60,6 @@ type CopyOutcome = 'copied' | 'blocked' | null;
   imports: [
     AdminAlert,
     AdminOfflineAlert,
-    Checkbox,
     FormField,
     HlmCard,
     HlmFieldImports,
@@ -100,6 +71,7 @@ type CopyOutcome = 'copied' | 'blocked' | null;
     MousePressKeepsFocus,
     NgIcon,
     RevealOnFocus,
+    StaffAssignmentPicker,
   ],
   providers: [
     provideIcons({
@@ -248,7 +220,7 @@ type CopyOutcome = 'copied' | 'blocked' | null;
                   spellcheck="false"
                   autocapitalize="none"
                   [formField]="form.fields.email"
-                  (blur)="form.left('email')"
+                  (blur)="form.leftEmail()"
                   [attr.aria-describedby]="
                     form.errors.email() ? 'email-description email-error' : 'email-description'
                   "
@@ -300,7 +272,7 @@ type CopyOutcome = 'copied' | 'blocked' | null;
                       >
                       <p hlmFieldDescription id="role-organizer-description">
                         Runs only the
-                        {{ chosenFrom() }}
+                        {{ phrases().chosenFrom }}
                         you choose.
                       </p>
                     </div>
@@ -328,66 +300,13 @@ type CopyOutcome = 'copied' | 'blocked' | null;
                 }
               </fieldset>
               @if (form.role() === 'leagueOrganizer') {
-                <div class="contents" (focusout)="form.leftGroup('leagues', $event)">
-                  @for (group of groups(); track group.id; let first = $first; let last = $last) {
-                    <fieldset
-                      hlmFieldSet
-                      [id]="group.id"
-                      [attr.aria-describedby]="describedBy(first)"
-                      [attr.data-invalid]="form.errors.leagues() ? 'true' : null"
-                    >
-                      <legend
-                        hlmFieldLegend
-                        variant="label"
-                        [class.text-destructive]="form.errors.leagues()"
-                      >
-                        {{ group.legend }}
-                      </legend>
-                      @if (first) {
-                        <p hlmFieldDescription id="leagues-description" class="-mt-1.5">
-                          {{
-                            groups().length > 1
-                              ? 'Choose one or more ' + chosenFromEither() + '.'
-                              : 'Choose one or more.'
-                          }}
-                        </p>
-                      }
-                      <div data-slot="checkbox-group" class="grid gap-3">
-                        @for (item of group.items; track item.controlId) {
-                          <div
-                            hlmField
-                            orientation="horizontal"
-                            [attr.data-matches-spartan-invalid]="
-                              form.errors.leagues() ? 'true' : null
-                            "
-                          >
-                            <app-checkbox
-                              [controlId]="item.controlId"
-                              [checked]="item.checked"
-                              (checkedChange)="item.toggle($event)"
-                              [showInvalid]="!!form.errors.leagues()"
-                            />
-                            <div hlmFieldContent>
-                              <label hlmFieldLabel [attr.for]="item.controlId">{{
-                                item.name
-                              }}</label>
-                            </div>
-                          </div>
-                        }
-                      </div>
-                      @if (last && form.errors.leagues(); as error) {
-                        <div hlmFieldError id="leagues-error">
-                          <ng-icon
-                            name="lucideCircleAlert"
-                            class="mt-0.5 shrink-0 text-base"
-                            aria-hidden="true"
-                          />
-                          <span>{{ error }}</span>
-                        </div>
-                      }
-                    </fieldset>
-                  }
-                </div>
+                <app-staff-assignment-picker
+                  [choice]="form.assignments"
+                  [leagues]="leagues() ?? []"
+                  [tournaments]="tournaments() ?? []"
+                  [camps]="camps() ?? []"
+                  [training]="training() ?? []"
+                />
               }
             </div>
             <button
@@ -463,89 +382,30 @@ export class StaffInvitePanel {
       this.training() !== undefined,
   );
 
-  protected readonly groups = computed<PickerGroup[]>(() => {
-    const leagues = this.leagues() ?? [];
-    const tournaments = this.tournaments() ?? [];
-    const selected = this.form.selected();
-    const selectedTournaments = this.form.selectedTournaments();
-    const camps = this.camps() ?? [];
-    const selectedCamps = this.form.selectedCamps();
-    const trainings = this.training() ?? [];
-    const selectedTrainings = this.form.selectedTrainings();
-    const groups: PickerGroup[] = [];
-    if (leagues.length > 0) {
-      groups.push({
-        id: 'leagues',
-        phrase: 'leagues',
-        legend: 'Leagues',
-        items: leagues.map(({ leagueId, name }, index) => ({
-          controlId: `league-${index + 1}`,
-          name,
-          checked: selected.has(leagueId),
-          toggle: (checked) => this.form.toggleLeague(leagueId, checked),
-        })),
-      });
-    }
-    if (tournaments.length > 0) {
-      groups.push({
-        id: 'tournaments',
-        phrase: 'tournaments',
-        legend: 'Tournaments',
-        items: tournaments.map(({ programId, name }, index) => ({
-          controlId: `tournament-${index + 1}`,
-          name,
-          checked: selectedTournaments.has(programId),
-          toggle: (checked) => this.form.toggleTournament(programId, checked),
-        })),
-      });
-    }
-    if (camps.length > 0) {
-      groups.push({
-        id: 'camps',
-        phrase: 'camps',
-        legend: 'Camps',
-        items: camps.map(({ programId, name }, index) => ({
-          controlId: `camp-${index + 1}`,
-          name,
-          checked: selectedCamps.has(programId),
-          toggle: (checked) => this.form.toggleCamp(programId, checked),
-        })),
-      });
-    }
-    if (trainings.length > 0) {
-      groups.push({
-        id: 'training',
-        phrase: 'training programs',
-        legend: 'Training programs',
-        items: trainings.map(({ programId, name }, index) => ({
-          controlId: `training-${index + 1}`,
-          name,
-          checked: selectedTrainings.has(programId),
-          toggle: (checked) => this.form.toggleTraining(programId, checked),
-        })),
-      });
-    }
-    return groups;
-  });
+  protected readonly phrases = computed(() =>
+    assignmentPhrases({
+      leagues: this.leagues() ?? [],
+      tournaments: this.tournaments() ?? [],
+      camps: this.camps() ?? [],
+      training: this.training() ?? [],
+    }),
+  );
 
-  private readonly groupPhrases = computed(() => this.groups().map((group) => group.phrase));
-  protected readonly chosenFrom = computed(() => AND.format(this.groupPhrases()) || 'leagues');
-  protected readonly chosenFromEither = computed(() => OR.format(this.groupPhrases()));
-
-  protected readonly loadFailure = computed(() => {
-    if (this.leaguesFailed()) return 'The leagues could not be loaded.';
-    if (this.tournamentsFailed()) return 'The tournaments could not be loaded.';
-    return this.campsFailed()
-      ? 'The camps could not be loaded.'
-      : 'The training programs could not be loaded.';
-  });
+  protected readonly loadFailure = computed(() =>
+    assignmentLoadFailure({
+      leagues: this.leaguesFailed(),
+      tournaments: this.tournamentsFailed(),
+      camps: this.campsFailed(),
+      training: this.trainingFailed(),
+    }),
+  );
 
   protected readonly created = signal<CreatedInvite | null>(null);
   protected readonly copied = signal<CopyOutcome>(null);
 
   private readonly section = viewChild<ElementRef<HTMLElement>>('section');
   private readonly emailInput = viewChild<ElementRef<HTMLInputElement>>('email');
-  private readonly leagueBoxes = viewChildren(Checkbox);
+  private readonly picker = viewChild(StaffAssignmentPicker);
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
   private readonly linkHeading = viewChild<ElementRef<HTMLElement>>('linkHeading');
   private readonly leaguesAlertHost = viewChild<unknown, ElementRef<HTMLElement>>('leaguesAlert', {
@@ -561,14 +421,6 @@ export class StaffInvitePanel {
 
   scrollTarget(): HTMLElement | undefined {
     return this.section()?.nativeElement;
-  }
-
-  protected describedBy(first: boolean): string | null {
-    const ids = [
-      first ? 'leagues-description' : null,
-      this.form.errors.leagues() ? 'leagues-error' : null,
-    ];
-    return ids.filter((id) => id !== null).join(' ') || null;
   }
 
   protected async submit(event: Event): Promise<void> {
@@ -616,7 +468,7 @@ export class StaffInvitePanel {
 
   private focusField(field: InviteField): void {
     if (field === 'email') this.emailInput()?.nativeElement.focus();
-    else this.leagueBoxes()[0]?.focus();
+    else this.picker()?.focusFirst();
   }
 
   private focusAfterRender(focus: () => void): void {

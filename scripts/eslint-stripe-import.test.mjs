@@ -19,6 +19,7 @@ const APP_FILES = [
   'src/app/find/find-page.ts',
   'src/app/find/find-page.spec.ts',
   'src/app/core/data/convex/saved-copies.ts',
+  'src/app/core/data/convex/saved-copies.spec.ts',
   'src/app/app.config.ts',
   'src/app/core/page-title.ts',
   'src/server.ts',

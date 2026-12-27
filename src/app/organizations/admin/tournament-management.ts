@@ -31,6 +31,7 @@ import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
 import { publicProgramNames } from '../public-program/public-program-names';
 import { publicProgramPath } from '../public-program/public-program-path';
+import { programTypeClosedNote } from '../../../../convex/lib/programTypesOpen';
 import { AdminAlert } from './admin-alert';
 import { adminPath } from './admin-path';
 import { BracketPanel } from './bracket-panel';
@@ -50,6 +51,8 @@ import { WaitlistPanel } from './waitlist-panel';
 import { PageTitle } from '../../core/page-title';
 import { ProgramBreadcrumb } from './program-breadcrumb';
 import { ProgramNoAccess } from './program-no-access';
+
+const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its page online.';
 
 @Component({
   selector: 'app-tournament-management',
@@ -149,7 +152,7 @@ import { ProgramNoAccess } from './program-no-access';
                     ><ng-icon name="lucideGlobe" data-icon="inline-start" aria-hidden="true" />View
                     public page</a
                   >
-                } @else {
+                } @else if (!publishClosed()) {
                   <button
                     #publishButton
                     type="button"
@@ -183,7 +186,7 @@ import { ProgramNoAccess } from './program-no-access';
                 class="mt-6"
                 kind="info"
                 title="This tournament is a draft"
-                description="Only your staff can see it. Publish it to put its page online."
+                [description]="draftDescription()"
               />
             }
             <section
@@ -346,6 +349,10 @@ export class TournamentManagement {
   private readonly landing = inject(TournamentEditLanding);
 
   protected readonly primaryButton = PRIMARY_BUTTON;
+  protected readonly publishClosed = this.context.publishClosed;
+  protected readonly draftDescription = computed(() =>
+    this.publishClosed() ? programTypeClosedNote('tournament') : DRAFT_DESCRIPTION,
+  );
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly rows = [1, 2, 3, 4];
 

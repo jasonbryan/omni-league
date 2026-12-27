@@ -36,6 +36,8 @@ export class FakeAuthClient {
   nextSignUpError: { status: number; code?: string; message?: string } | null = null;
   signUpThrows: Error | null = null;
   holdSignUp = false;
+  /** Sending on: the server answers a sign-up with `token: null` and sets no session. */
+  signUpWithoutSession = false;
   private release: (() => void) | null = null;
   readonly signUps: Record<string, unknown>[] = [];
   nextSignInError: {
@@ -45,6 +47,8 @@ export class FakeAuthClient {
     retryAfterSeconds?: number;
   } | null = null;
   signInThrows: Error | null = null;
+  /** Answers for the next sign-ins, in order, before `nextSignInError` applies: `null` is a success. */
+  readonly queuedSignIns: ({ status: number; code?: string } | null)[] = [];
   holdSignIn = false;
   private releaseHeldSignIn: (() => void) | null = null;
   readonly signIns: Record<string, unknown>[] = [];
@@ -131,6 +135,58 @@ export class FakeAuthClient {
       if (this.holdSignUp) await new Promise<void>((resolve) => (this.release = resolve));
       if (this.signUpThrows) throw this.signUpThrows;
       const error = this.nextSignUpError;
+      if (error) return { data: null, error: { statusText: '', ...error } };
+      if (this.signUpWithoutSession)
+        return { data: { token: null, user: { id: 'u1' } }, error: null };
+      this.storedCookie = 'better-auth.session_token=t';
+      return { data: { token: 't', user: { id: 'u1' } }, error: null };
+    },
+  };
+
+  readonly socialSignIns: Record<string, unknown>[] = [];
+  nextSocialError: { status: number; code?: string } | null = null;
+  socialThrows: Error | null = null;
+  holdSocial = false;
+  private releaseHeldSocial: (() => void) | null = null;
+
+  /** One-time tokens the server would accept once; each stores a session when exchanged. */
+  readonly oneTimeTokens = new Set<string>();
+  readonly verifiedOneTimeTokens: string[] = [];
+
+  readonly crossDomain = {
+    oneTimeToken: {
+      verify: ({ token }: { token: string }): Promise<unknown> => {
+        this.verifiedOneTimeTokens.push(token);
+        if (!this.oneTimeTokens.delete(token)) {
+          return Promise.resolve({ data: null, error: { status: 400, statusText: 'Bad Request' } });
+        }
+        this.storedCookie = `better-auth.session_token=${token}-session`;
+        return Promise.resolve({ data: { session: { token: `${token}-session` } }, error: null });
+      },
+    },
+  };
+
+  readonly signIn = {
+    social: async (body: Record<string, unknown>) => {
+      this.socialSignIns.push(body);
+      if (this.holdSocial) {
+        await new Promise<void>((resolve) => (this.releaseHeldSocial = resolve));
+      }
+      if (this.socialThrows) throw this.socialThrows;
+      const error = this.nextSocialError;
+      return error
+        ? { data: null, error: { statusText: '', ...error } }
+        : {
+            data: { url: 'https://accounts.google.com/o/oauth2/v2/auth', redirect: true },
+            error: null,
+          };
+    },
+    email: async (body: Record<string, unknown>) => {
+      this.signIns.push(body);
+      if (this.holdSignIn) await new Promise<void>((resolve) => (this.releaseHeldSignIn = resolve));
+      if (this.signInThrows) throw this.signInThrows;
+      const error =
+        this.queuedSignIns.length > 0 ? this.queuedSignIns.shift() : this.nextSignInError;
       if (!error) this.storedCookie = 'better-auth.session_token=t';
       return error
         ? { data: null, error: { statusText: '', ...error } }
@@ -138,18 +194,10 @@ export class FakeAuthClient {
     },
   };
 
-  readonly signIn = {
-    email: async (body: Record<string, unknown>) => {
-      this.signIns.push(body);
-      if (this.holdSignIn) await new Promise<void>((resolve) => (this.releaseHeldSignIn = resolve));
-      if (this.signInThrows) throw this.signInThrows;
-      const error = this.nextSignInError;
-      if (!error) this.storedCookie = 'better-auth.session_token=t';
-      return error
-        ? { data: null, error: { statusText: '', ...error } }
-        : { data: { token: 't', user: { id: 'u1' } }, error: null };
-    },
-  };
+  releaseSocial(): void {
+    this.releaseHeldSocial?.();
+    this.releaseHeldSocial = null;
+  }
 
   releaseSignIn(): void {
     this.releaseHeldSignIn?.();

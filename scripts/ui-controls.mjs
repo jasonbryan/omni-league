@@ -1,9 +1,6 @@
 import ts from 'typescript';
 
-export const PENDING = [
-  'src/app/organizations/admin/custom-level-panel.ts',
-  'src/app/organizations/admin/league-division-fields.ts',
-];
+export const PENDING = [];
 
 export const EXCEPTIONS = [
   { type: 'hidden', files: [], reason: 'carries GET form state; not a visible control' },

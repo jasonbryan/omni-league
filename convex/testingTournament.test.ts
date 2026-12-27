@@ -772,6 +772,225 @@ describe('testing:seedTournamentPools and testing:seedPoolResult', () => {
   });
 });
 
+describe('testing:seedScoreReport', () => {
+  const ARGS = { organizationSlug: 'e2e-org-t1u2', tournamentSlug: 'gulf-coast-beach-open' };
+  const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'];
+  const set = (a: number, b: number) => ({ kind: 'sets' as const, sets: [{ a, b }] });
+  const captainOf = (name: string) => `e2e-roster-${ARGS.tournamentSlug}-${name}-1`;
+  const signedIn = (t: Awaited<ReturnType<typeof seeded>>, subject: string) =>
+    t.withIdentity({ subject, issuer: 'http://127.0.0.1:3211', sessionId: 's1' });
+
+  async function withPools(sport?: 'soccer') {
+    const t = await seeded();
+    await t.mutation(internal.testing.seedTournament, {
+      ...TOURNAMENT,
+      status: 'published',
+      ...(sport && { sport }),
+    });
+    await t.mutation(internal.testing.setTournamentStructure, { ...ARGS, structure: 'pools' });
+    await t.mutation(internal.testing.seedTournamentRosters, {
+      ...ARGS,
+      teams: names.map((name) => ({ name })),
+    });
+    await t.mutation(internal.testing.seedTournamentPools, { ...ARGS, poolCount: 2 });
+    await t.run(async (ctx) => {
+      const organization = (await ctx.db.query('organizations').first())!;
+      const userId = await ctx.db.insert('users', {
+        authUserId: 'e2e-organizer',
+        name: 'Organizer',
+        adultConfirmedAt: 1,
+      });
+      await ctx.db.insert('memberships', {
+        userId,
+        organizationId: organization._id,
+        role: 'orgAdmin',
+        leagueIds: [],
+      });
+    });
+    return t;
+  }
+
+  type Pools = Awaited<ReturnType<typeof withPools>>;
+  const reportRows = (t: Pools) => t.run((ctx) => ctx.db.query('scoreReports').collect());
+  const poolGameOf = async (t: Pools, first: string, second: string) => {
+    const pools = (await signedIn(t, 'e2e-organizer').query(api.tournamentGames.getPools, {
+      orgSlug: ARGS.organizationSlug,
+      tournamentSlug: ARGS.tournamentSlug,
+    }))!;
+    return pools.pools
+      .flatMap((pool) => pool.games)
+      .find((game) => {
+        const named = game.teams.map((team) => team?.name);
+        return named.includes(first) && named.includes(second);
+      })!;
+  };
+  const namesOf = (game: Awaited<ReturnType<typeof poolGameOf>>) =>
+    game.teams.map((team) => team!.name) as [string, string];
+  const teamIdOf = async (t: Pools, name: string) =>
+    (await t.run((ctx) => ctx.db.query('teams').collect())).find((team) => team.name === name)!._id;
+
+  test('throws with IS_TEST unset and writes nothing', async () => {
+    const t = await withPools();
+    vi.stubEnv('IS_TEST', undefined);
+    await expect(
+      t.mutation(internal.testing.seedScoreReport, {
+        ...ARGS,
+        teams: ['Alpha', 'Delta'],
+        score: set(21, 15),
+      }),
+    ).rejects.toThrow(/IS_TEST/);
+    expect(await reportRows(t)).toEqual([]);
+  });
+
+  test('writes the first named team’s report, which its captain and the organizer both read, with that team’s score first whichever team the game lists first', async () => {
+    const t = await withPools();
+    const [listedFirst, listedSecond] = namesOf(await poolGameOf(t, 'Alpha', 'Delta'));
+    await t.mutation(internal.testing.seedScoreReport, {
+      ...ARGS,
+      teams: [listedFirst, listedSecond],
+      score: set(21, 15),
+    });
+    await t.mutation(internal.testing.seedScoreReport, {
+      ...ARGS,
+      teams: [listedSecond, listedFirst],
+      score: set(21, 15),
+    });
+    const game = await poolGameOf(t, 'Alpha', 'Delta');
+    const byTeam = (name: string) => game.reports.find((report) => report.teamName === name)!;
+    expect(byTeam(listedFirst).score).toEqual(set(21, 15));
+    expect(byTeam(listedSecond).score).toEqual(set(15, 21));
+    expect(game.result).toBeNull();
+    for (const name of ['Alpha', 'Delta']) {
+      const seen = await signedIn(t, captainOf(name)).query(api.scoreReports.forTeam, {
+        teamId: await teamIdOf(t, name),
+      });
+      const own = seen!.games.find((row) => row.gameId === game.gameId)!;
+      expect(own.report?.score).toEqual(byTeam(name).score);
+      expect(own.report?.reportedAt).toBe(byTeam(name).reportedAt);
+    }
+    const rows = await reportRows(t);
+    expect(rows.map((row) => row.reportedByUserId).sort()).toEqual(
+      (
+        await t.run((ctx) =>
+          Promise.all(
+            ['Alpha', 'Delta'].map(async (name) => {
+              const team = (await ctx.db.query('teams').collect()).find(
+                (row) => row.name === name,
+              )!;
+              return team.captainUserId;
+            }),
+          ),
+        )
+      ).sort(),
+    );
+  });
+
+  test('replaces the team’s report with a later one, as scoreReports.report does', async () => {
+    const t = await withPools();
+    const [first, second] = namesOf(await poolGameOf(t, 'Alpha', 'Delta'));
+    await t.mutation(internal.testing.seedScoreReport, {
+      ...ARGS,
+      teams: [first, second],
+      score: set(21, 15),
+    });
+    const [before] = await reportRows(t);
+    await t.mutation(internal.testing.seedScoreReport, {
+      ...ARGS,
+      teams: [first, second],
+      score: set(21, 10),
+    });
+    const rows = await reportRows(t);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].score).toEqual(set(21, 10));
+    expect(rows[0].reportedAt).toBeGreaterThan(before.reportedAt);
+  });
+
+  test('reports a tied game where the sport allows one', async () => {
+    const t = await withPools('soccer');
+    const [first, second] = namesOf(await poolGameOf(t, 'Alpha', 'Delta'));
+    await t.mutation(internal.testing.seedScoreReport, {
+      ...ARGS,
+      teams: [first, second],
+      score: { kind: 'goals', a: 1, b: 1 },
+    });
+    expect((await reportRows(t))[0].score).toEqual({ kind: 'goals', a: 1, b: 1 });
+  });
+
+  test('refuses an unknown organization, tournament, or team, and writes nothing', async () => {
+    const t = await withPools();
+    const teams = ['Alpha', 'Delta'];
+    const score = set(21, 15);
+    await expect(
+      t.mutation(internal.testing.seedScoreReport, {
+        ...ARGS,
+        organizationSlug: 'nowhere',
+        teams,
+        score,
+      }),
+    ).rejects.toThrow(/No organization/);
+    await expect(
+      t.mutation(internal.testing.seedScoreReport, {
+        ...ARGS,
+        tournamentSlug: 'nowhere',
+        teams,
+        score,
+      }),
+    ).rejects.toThrow(/No tournament/);
+    await expect(
+      t.mutation(internal.testing.seedScoreReport, { ...ARGS, teams: ['Alpha', 'Nobody'], score }),
+    ).rejects.toThrow(/No team is named/);
+    await expect(
+      t.mutation(internal.testing.seedScoreReport, { ...ARGS, teams: ['Alpha'], score }),
+    ).rejects.toThrow(/Name the two teams/);
+    expect(await reportRows(t)).toEqual([]);
+  });
+
+  test('refuses two teams that do not play each other in a pool, and writes nothing', async () => {
+    const t = await withPools();
+    await expect(
+      t.mutation(internal.testing.seedScoreReport, {
+        ...ARGS,
+        teams: ['Alpha', 'Bravo'],
+        score: set(21, 15),
+      }),
+    ).rejects.toThrow(/do not play each other/);
+    expect(await reportRows(t)).toEqual([]);
+  });
+
+  test('refuses a game that has a result, and writes nothing', async () => {
+    const t = await withPools();
+    await t.mutation(internal.testing.seedPoolResult, {
+      ...ARGS,
+      teams: ['Alpha', 'Delta'],
+      score: set(21, 15),
+    });
+    await expect(
+      t.mutation(internal.testing.seedScoreReport, {
+        ...ARGS,
+        teams: ['Alpha', 'Delta'],
+        score: set(21, 10),
+      }),
+    ).rejects.toThrow(/has a result already/);
+    expect(await reportRows(t)).toEqual([]);
+  });
+
+  test('refuses a score the sport or the stage does not accept, and writes nothing', async () => {
+    const t = await withPools();
+    const teams = ['Alpha', 'Delta'];
+    await expect(
+      t.mutation(internal.testing.seedScoreReport, { ...ARGS, teams, score: set(21, 21) }),
+    ).rejects.toThrow(/tied/);
+    await expect(
+      t.mutation(internal.testing.seedScoreReport, {
+        ...ARGS,
+        teams,
+        score: { kind: 'goals', a: 1, b: 0 },
+      }),
+    ).rejects.toThrow();
+    expect(await reportRows(t)).toEqual([]);
+  });
+});
+
 describe('testing:seedPoolBracket', () => {
   const ARGS = { organizationSlug: 'e2e-org-t1u2', tournamentSlug: 'gulf-coast-beach-open' };
   const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'];

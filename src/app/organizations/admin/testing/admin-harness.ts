@@ -44,6 +44,9 @@ export const COASTAL_LOCATIONS = [
 export const GET_ADMIN_CONTEXT = 'organizations:getAdminContext';
 export const LIST_FOR_ADMIN = 'locations:listForAdmin';
 export const ME = 'users:me';
+export const PUBLISHABLE_TYPES = 'programs:publishableTypes';
+export const ALL_PROGRAM_TYPES = ['league', 'tournament', 'camp', 'training'];
+export const PRODUCTION_PROGRAM_TYPES = ['league'];
 
 export function forbiddenError(): ConvexError<{ code: string }> {
   return new ConvexError({ code: 'FORBIDDEN' });
@@ -51,6 +54,7 @@ export function forbiddenError(): ConvexError<{ code: string }> {
 
 export async function openAdmin(routes: Routes, url: string) {
   const convex = new FakeConvexClient();
+  convex.answerEvery(PUBLISHABLE_TYPES, ALL_PROGRAM_TYPES);
   const auth = new FakeAuthClient();
   TestBed.configureTestingModule({
     providers: [

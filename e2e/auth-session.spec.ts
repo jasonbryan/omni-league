@@ -1,5 +1,6 @@
 import { test as base, type Page } from '@playwright/test';
 import { TOKEN_PATH as TOKEN, tokensSettled } from './support/auth-tokens';
+import { NOT_CROSS_ORIGIN_ISOLATED_WARNING } from './support/console-guard';
 import { baseURL, LOCAL_BUILD_ONLY, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { stubNetlifyDrawer } from './support/netlify-drawer';
@@ -8,6 +9,8 @@ import { keysHoldingPersonalData } from './support/stored-personal-data';
 import { seedTenant } from './support/tenant';
 import { newUser, type TestUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
+import { allowsSocketReset } from './support/webkit-socket-reset';
+import { finishSignUp } from './support/session';
 
 const STORE_KEY = 'better-auth_cookie';
 const GET_SESSION = '/api/auth/get-session';
@@ -41,6 +44,7 @@ async function signUp(page: Page, user: TestUser): Promise<void> {
   await page.locator('#password').fill(user.password);
   await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
   await page.getByRole('button', { name: /Create account/ }).click();
+  await finishSignUp(page, user);
 }
 
 const panel = (page: Page) => page.getByRole('region', { name: 'Your details' });
@@ -202,13 +206,13 @@ base.describe('auth token failures', VIEWPORT_AGNOSTIC, () => {
   for (const failure of ['network', 'http-500', 'forged-token'] as const) {
     base(
       `a ${failure} token request never authenticates Convex and raises no page error`,
-      async ({ page }) => {
+      async ({ page, browserName }, testInfo) => {
         const pageErrors: string[] = [];
-        const consoleErrors: string[] = [];
+        const consoleErrors: { type: string; text: string }[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         page.on('console', (message) => {
           if (message.type() === 'error' || message.type() === 'warning') {
-            consoleErrors.push(`${message.type()}: ${message.text()}`);
+            consoleErrors.push({ type: message.type(), text: message.text() });
           }
         });
         const user = newUser('TokenFail');
@@ -258,11 +262,25 @@ base.describe('auth token failures', VIEWPORT_AGNOSTIC, () => {
         await expect(page.getByRole('main')).not.toContainText(user.name);
         expect(meAnswers).toEqual([]);
         expect(pageErrors).toEqual([]);
-        const unexpected = consoleErrors.filter(
-          (text) =>
-            !text.includes('Failed to load resource') &&
-            !(failure === 'forged-token' && /authentication|auth token|Auth/i.test(text)),
+        const socketResets = consoleErrors.filter((message) =>
+          allowsSocketReset({ failure, browserName, ...message }),
         );
+        if (socketResets.length > 0) {
+          testInfo.annotations.push({
+            type: 'webkit-socket-reset',
+            description: String(socketResets.length),
+          });
+          console.log(`webkit-socket-reset: dropped ${socketResets.length}`);
+        }
+        const unexpected = consoleErrors
+          .filter((message) => !socketResets.includes(message))
+          .map(({ type, text }) => `${type}: ${text}`)
+          .filter(
+            (text) =>
+              text !== `warning: ${NOT_CROSS_ORIGIN_ISOLATED_WARNING}` &&
+              !text.includes('Failed to load resource') &&
+              !(failure === 'forged-token' && /authentication|auth token|Auth/i.test(text)),
+          );
         expect(unexpected).toEqual([]);
       },
     );
@@ -452,6 +470,7 @@ test.describe('auth session store: edge cases', VIEWPORT_AGNOSTIC, () => {
     await page.locator('#password').fill(bob.password);
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
+    await finishSignUp(page, bob);
     await expect(page).toHaveURL(`${baseURL}${ACCOUNT_PATH}`);
     await expect(panel(page)).toContainText(bob.name);
     expect(intercepted).toBeGreaterThanOrEqual(3);

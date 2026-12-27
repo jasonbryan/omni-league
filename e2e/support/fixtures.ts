@@ -1,10 +1,10 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Browser, type PlaywrightTestOptions } from '@playwright/test';
 import {
   ConsoleGuard,
   type ExpectedDocumentStatus,
   type ExpectedFailedRequest,
 } from './console-guard';
-import { remoteBaseUrl } from './env';
+import { LOCAL_BASE_URL, remoteBaseUrl } from './env';
 import { stubNetlifyDrawer } from './netlify-drawer';
 
 export interface ConsoleFixtureOptions {
@@ -32,6 +32,36 @@ export interface ConsoleFixtures {
   netlifyDrawer: void;
 }
 
+export interface WarmUpFixtures {
+  webkitWarmUp: void;
+}
+
+/** Room for a cold WebKit page on a busy runner: a worker's first one took up to 11.5 s. */
+const WARM_UP_TIMEOUT_MS = 60_000;
+
+type DeviceOptions = Partial<Pick<PlaywrightTestOptions, 'viewport' | 'isMobile' | 'hasTouch'>>;
+
+/**
+ * WebKit opens a worker's first page seconds slower than its later ones, in any context, so the
+ * worker opens one here, outside its first test's timeout.
+ */
+async function openFirstWebKitPage(browser: Browser, device: DeviceOptions): Promise<void> {
+  const context = await browser.newContext({
+    viewport: device.viewport,
+    isMobile: device.isMobile,
+    hasTouch: device.hasTouch,
+  });
+  try {
+    const page = await context.newPage();
+    const guard = new ConsoleGuard();
+    guard.attach(page);
+    await page.goto(`${LOCAL_BASE_URL}/sign-in`);
+    guard.verify();
+  } finally {
+    await context.close();
+  }
+}
+
 /**
  * Playwright reads a fixture value that is an array whose second element is an object as a `[value,
  * options]` pair, so a plain list of two entries would silently become its first entry and break
@@ -48,7 +78,19 @@ export function failedRequests(
  * teardown. With `E2E_BASE_URL` set, the Netlify Drawer script is stubbed in every test's browser
  * context unless the test sets `netlifyDrawerStub: false`.
  */
-export const test = base.extend<ConsoleFixtures & ConsoleFixtureOptions & NetlifyDrawerOptions>({
+export const test = base.extend<
+  ConsoleFixtures & ConsoleFixtureOptions & NetlifyDrawerOptions,
+  WarmUpFixtures
+>({
+  webkitWarmUp: [
+    async ({ browser, browserName }, use, workerInfo) => {
+      if (browserName === 'webkit' && remoteBaseUrl === undefined) {
+        await openFirstWebKitPage(browser, workerInfo.project.use);
+      }
+      await use();
+    },
+    { scope: 'worker', auto: true, timeout: WARM_UP_TIMEOUT_MS },
+  ],
   expectedDocumentStatus: [undefined, { option: true }],
   expectedConvexErrors: [[], { option: true }],
   expectedFailedRequests: [[], { option: true }],

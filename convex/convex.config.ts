@@ -1,4 +1,5 @@
 import betterAuth from '@convex-dev/better-auth/convex.config';
+import resend from '@convex-dev/resend/convex.config';
 import { defineApp } from 'convex/server';
 import { v } from 'convex/values';
 
@@ -20,6 +21,22 @@ const app = defineApp({
     VAPID_PRIVATE_KEY: v.optional(v.string()),
     // A `mailto:` or `https:` contact the push services can reach; Apple rejects anything else.
     VAPID_SUBJECT: v.optional(v.string()),
+    // Unset sends auth email; exactly "true" turns it off (dev and preview). Any other value refuses
+    // every auth request, so a typo cannot pick a mode.
+    AUTH_EMAIL_DISABLED: v.optional(v.string()),
+    // Secret: never returned or logged.
+    RESEND_API_KEY: v.optional(v.string()),
+    EMAIL_FROM: v.optional(v.string()),
+    EMAIL_REPLY_TO: v.optional(v.string()),
+    // Secret: never returned or logged. Unset makes /resend-webhook answer 404.
+    RESEND_WEBHOOK_SECRET: v.optional(v.string()),
+    // Where the daily digest of failed and skipped sends goes; unset sends no digest.
+    OWNER_ALERT_EMAIL: v.optional(v.string()),
+    // Google sign-in runs only where both are set. Secret: never returned or logged.
+    GOOGLE_CLIENT_ID: v.optional(v.string()),
+    GOOGLE_CLIENT_SECRET: v.optional(v.string()),
+    // Sends per UTC day; unset or not a whole number of 1 or more means 95, under Resend Free's 100.
+    EMAIL_DAILY_LIMIT: v.optional(v.string()),
     // Secret: never returned or logged. Set only on owner-named dev deployments and production.
     STRIPE_SECRET_KEY: v.optional(v.string()),
     // Secret: never returned or logged.
@@ -34,5 +51,6 @@ const app = defineApp({
 });
 
 app.use(betterAuth);
+app.use(resend);
 
 export default app;

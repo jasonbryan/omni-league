@@ -5,6 +5,7 @@
 - **Issue:** #57
 - **Date:** 2026-10-09 (Stripe docs, Stripe pricing pages, the npm registry, and GitHub releases checked 2026-10-09; merging the PR is the owner's acceptance). Revised the same day for the owner's greater-of fee decision.
 - **Amended:** 2026-12-06, by #1027: a third fee variable, `APPLICATION_FEE_SHOWN_TO_PAYER`; test values where the variables are unset on `IS_TEST` and preview deployments, and an error everywhere else; and a production deploy check of all three values. See "Amendment: fee settings (2026-12-06)" at the end. Where "Consequences" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-27: payment code may merge before the sandbox scratch test, which must pass before the first production release with payments ("Amendment: sandbox test before production").
 
 ## Context
 
@@ -288,7 +289,7 @@ The floor for each roster entry is paid **exactly once**, by one of three things
 - **Beyond that it is a terms-of-service matter.** Terms that require every player to be rostered and every registration payment to go through the platform or be marked offline, with suspension as the remedy, are the owner's to write. No terms document exists yet, and this ADR does not add one.
 - **Collection depends on the organization paying its bill.** There is no automatic debit (Decision 3). The `past_due` restrictions are the only lever.
 - **Organization-initiated refunds:** with the full Dashboard an organization can refund a player's payment itself; the platform keeps the fee (assumption 6) and records the refund.
-- **Disconnection:** an organization can disconnect its account (Decision 5). Fees billed but not yet invoiced may then be uncollectible if Stripe no longer allows invoicing the account; the sandbox test checks this before the first payment slice merges.
+- **Disconnection:** an organization can disconnect its account (Decision 5). Fees billed but not yet invoiced may then be uncollectible if Stripe no longer allows invoicing the account; the sandbox test checks this before the first production release with payments.
 
 ### Decision 4: Stripe client and Stripe CLI
 
@@ -486,7 +487,7 @@ Together these cost the platform nothing until a fee is collected, keep every lo
   2. Give the agent's or tester's named cloud dev deployment the sandbox's test secret key with `npx convex env set`.
   3. Either register the two event destinations above for that dev deployment's stable URL, or have the tester use `stripe listen`.
   4. At the first production release with payments: live Connect setup, the live key, and the two live endpoints, through `gate:production`.
-- **Sandbox scratch test before the first payment slice merges** (#57's test plan; needs step 1 and 2): create a v2 account as in 1A; onboard it with test data; one Checkout direct charge with an application fee; both webhooks received and verified on the dev deployment; confirm `account.updated` arrives for the v2 account; create, finalize, and pay a $1 invoice to the account's `customer_account`; disconnect the test account and record whether it can still be invoiced. The result is appended to Test evidence below in a follow-up PR; if any check fails, this ADR is amended before payment code merges.
+- **Sandbox scratch test before the first production release with payments** (#57's test plan; needs step 1 and 2): create a v2 account as in 1A; onboard it with test data; one Checkout direct charge with an application fee; both webhooks received and verified on the dev deployment; confirm `account.updated` arrives for the v2 account; create, finalize, and pay a $1 invoice to the account's `customer_account`; disconnect the test account and record whether it can still be invoiced. The result is appended to Test evidence below in a follow-up PR; if any check fails, this ADR is amended and the affected code changes before that release.
 - **Slices that follow (each `Blocked by: #57`; UI through `gate:ui-design`):**
   1. Organization onboarding and status (Decisions 1 and 6), the two webhook routes, `stripeEvents`, the gateway seam and fake, and the deploy check.
   2. The fee helper, season pricing with the pricing guard, team payment through Checkout, prepaid slots, and team confirmation.
@@ -536,6 +537,15 @@ Processes: the local backend (started PID and its listening child on 3290/3291) 
 ### Sandbox scratch test
 
 **Pending the owner prerequisite** (Consequences, owner setup steps 1 and 2). Not run: the system holds no Stripe key.
+
+## Amendment: sandbox test before production (2026-12-27)
+
+The owner chose "Merge now, test before production", answering "Let payments code merge before the Stripe sandbox test is done?". The option read: "Payments is built on the fake Stripe gateway. The sandbox test must pass before go-live, and a failed check may mean reworking some code."
+
+- **What changes:** payment code merges to `main` on the fake gateway and its tests. The sandbox scratch test ([#1029](https://github.com/jasonbryan/omni-league/issues/1029)) no longer holds a merge.
+- **What holds the release:** the first production release with payments (`gate:production`) lists a passing scratch test in Test evidence above. A release without it stops.
+- **Risk accepted:** invoicing an account, or `account.updated` for a v2 account, may behave differently from this ADR. The code built on it then changes before the release.
+- **No charge is possible meanwhile:** without a Stripe key, the real gateway refuses every call before it reaches the network.
 
 ## Sources
 

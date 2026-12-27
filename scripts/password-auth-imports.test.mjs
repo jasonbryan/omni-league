@@ -1,5 +1,5 @@
 // The password requests and refusal mapping leave the initial bundle only while no eager file
-// imports `password-auth.ts` at runtime and both pages import it statically.
+// imports `password-auth.ts` at runtime and the pages import it statically.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -10,7 +10,12 @@ import ts from 'typescript';
 const ROOT = join(import.meta.dirname, '..');
 const APP = join(ROOT, 'src', 'app');
 const TARGET = join(APP, 'core', 'auth', 'password-auth.ts');
-const PAGES = ['src/app/sign-in/sign-in-page.ts', 'src/app/sign-up/sign-up-page.ts'];
+const PAGES = [
+  'src/app/sign-in/sign-in-page.ts',
+  'src/app/sign-up/sign-up-page.ts',
+  'src/app/verify-email/verify-email-page.ts',
+];
+const TYPE_IMPORTERS = ['src/app/core/auth/auth.service.ts', 'src/app/sign-in/sign-in-messages.ts'];
 
 function sourceFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -60,7 +65,7 @@ function importsOfTarget() {
 describe('password-auth.ts imports', () => {
   const imports = importsOfTarget();
 
-  it('are static in the Sign in and Create an account pages, so the code arrives with their route chunks', () => {
+  it('are static in the Sign in, Create an account, and verification pages, so the code arrives with their route chunks', () => {
     for (const page of PAGES) {
       assert.deepEqual(
         imports.filter((entry) => entry.file === page).map((entry) => entry.kind),
@@ -70,11 +75,13 @@ describe('password-auth.ts imports', () => {
     }
   });
 
-  it('are types only in auth.service.ts, so the eager bundle has no runtime import', () => {
-    assert.deepEqual(
-      imports.filter((entry) => entry.file === 'src/app/core/auth/auth.service.ts'),
-      [{ file: 'src/app/core/auth/auth.service.ts', kind: 'type' }],
-    );
+  it('are types only in auth.service.ts and the sign-in messages, so no other file has a runtime import', () => {
+    for (const file of TYPE_IMPORTERS) {
+      assert.deepEqual(
+        imports.filter((entry) => entry.file === file),
+        [{ file, kind: 'type' }],
+      );
+    }
   });
 
   it('are never a dynamic import(), which a worker that dropped the chunk after a deploy could fail on', () => {
@@ -87,7 +94,7 @@ describe('password-auth.ts imports', () => {
   it('come from no other file, so nothing eager can start a signed-in session', () => {
     assert.deepEqual(
       imports.map((entry) => entry.file),
-      ['src/app/core/auth/auth.service.ts', ...PAGES.toSorted()].toSorted(),
+      [...TYPE_IMPORTERS, ...PAGES].toSorted(),
     );
   });
 });

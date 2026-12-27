@@ -9,6 +9,7 @@ import { checkServerBundle } from './edge-bundle.mjs';
 import { builtHelmVariantProblems } from './helm-variant-exclusion.mjs';
 import { noindexForContext, writeNoindexHeaders } from './noindex.mjs';
 import { writeStagingSlotFile } from './staging-slot-file.mjs';
+import { supportEmailForContext } from './support-email.mjs';
 import { serviceWorkerDefine, swConfigCheck } from './sw-config-check.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,6 +78,12 @@ if (url) {
 } else {
   console.log('Convex URL: none');
 }
+
+const support = supportEmailForContext(process.env.CONTEXT, process.env.SUPPORT_EMAIL);
+if ('error' in support) fail(support.error);
+// The address is public: it ships to every browser.
+console.log(`support email: ${support.value || 'none'}`);
+defines.push(`--define=__SUPPORT_EMAIL__='${support.value}'`);
 
 // CONTEXT is public build metadata, so it is safe to log.
 const noindex = command === 'build' && noindexForContext(process.env.CONTEXT);

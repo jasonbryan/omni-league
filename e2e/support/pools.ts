@@ -56,6 +56,21 @@ export async function seedPoolResult(
   });
 }
 
+/** A team's report of its pool game as the captain's page stores it; `score.a` is the first named team's. Local runs only. */
+export async function seedPoolReport(
+  tenant: Tenant,
+  tournamentSlug: string,
+  teams: readonly [string, string],
+  score: Score,
+): Promise<void> {
+  await convexRun('testing:seedScoreReport', {
+    organizationSlug: tenant.slug,
+    tournamentSlug,
+    teams: [...teams],
+    score,
+  });
+}
+
 /** Creates the bracket from the pool finish as the organizer's Create bracket does, without its order. Every pool game needs a result. Local runs only. */
 export async function seedPoolBracket(
   tenant: Tenant,

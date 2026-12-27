@@ -24,6 +24,7 @@ import {
   forbiddenError,
   openAdmin,
   text,
+  PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
 
 const ROUTES: Routes = [
@@ -200,6 +201,7 @@ describe('TournamentManagement', () => {
         [LIST_WAITLIST, ARGS],
         [LIST_TEAMS, ARGS],
         [BRACKET_SETUP, ARGS],
+        [PUBLISHABLE_TYPES, {}],
       ]);
       const nav = page.querySelector('nav[aria-label="Coastal Bend Rec Club admin"]')!;
       expect(nav).not.toBeNull();
@@ -271,7 +273,16 @@ describe('TournamentManagement', () => {
       expect(page.querySelector('app-admin-sidebar')).toBeNull();
       expect(o.subscription(LIST_MINE)?.args).toEqual({});
       expect(o.convex.activeSubscriptions.map((s) => s.name).sort()).toEqual(
-        [GET, LIST_WAITLIST, LIST_TEAMS, BRACKET_SETUP, LIST_MINE, 'users:me', 'users:me'].sort(),
+        [
+          GET,
+          LIST_WAITLIST,
+          LIST_TEAMS,
+          BRACKET_SETUP,
+          LIST_MINE,
+          PUBLISHABLE_TYPES,
+          'users:me',
+          'users:me',
+        ].sort(),
       );
       o.subscription(LIST_MINE)!.emit([
         {
@@ -855,6 +866,23 @@ describe('TournamentManagement', () => {
       );
       expect(document.activeElement).toBe(region);
       expect(page.querySelector('app-tournament-management')?.hasAttribute('inert')).toBe(false);
+    });
+
+    it('a refusal because production keeps tournaments closed says so in the open dialog, with focus on it', async () => {
+      await pressPublish();
+      dialogButton('Publish tournament').click();
+      await o.flush();
+      o.convex.calls[0].reject(new ConvexError({ code: 'program_type_not_open' }));
+      await o.flush();
+      const alert = dialog()!.querySelector<HTMLElement>('[role="alert"]')!;
+      expect(text(alert.querySelector('[data-slot="alert-title"]'))).toBe(
+        'The tournament could not be published.',
+      );
+      expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
+        "Tournaments can't be published yet. Registration for tournaments opens once online payments for them are ready.",
+      );
+      expect(document.activeElement).toBe(alert);
+      expect(text(main().querySelector('[data-slot="badge"]'))).toBe('Draft');
     });
 
     it('a failure shows the destructive alert in the open dialog with focus on it, and the draft stays', async () => {

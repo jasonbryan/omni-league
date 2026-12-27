@@ -7,7 +7,10 @@ import type { MockInstance } from 'vitest';
 import { AuthService, SESSION_CHECK_LIMIT_MS } from '../core/auth/auth.service';
 import { redirectSignedIn } from '../core/auth/guards';
 import { FakeAuthClient, provideFakeAuthClient } from '../core/auth/testing/fake-auth-client';
+import { AUTH_BASE_URL } from '../core/auth/auth-client';
+import { AUTH_FETCH } from '../core/auth/email-verification-requests';
 import { CONVEX_CLIENT } from '../core/data/convex';
+import { SUPPORT_CONTACT } from '../verify-email/support-contact';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
 import { buttonVariants } from '../ui/button/hlm-button';
 import { expectAlertClasses, expectAlertSlots } from '../ui/testing/alert';
@@ -28,6 +31,7 @@ type NavigateSpy = MockInstance<Router['navigateByUrl']>;
 const ROUTES: Routes = [
   { path: 'sign-in', component: SignInPage, canActivate: [redirectSignedIn] },
   { path: 'sign-up', component: Elsewhere },
+  { path: 'forgot-password', component: Elsewhere },
   { path: 'app', component: Elsewhere },
   { path: 'app/account', component: Elsewhere },
   { path: 'leagues/x/register', component: Elsewhere },
@@ -36,17 +40,40 @@ const ROUTES: Routes = [
 
 describe('SignInPage', () => {
   let client: FakeAuthClient;
+  let convex: FakeConvexClient;
   let harness: RouterTestingHarness;
   let page: HTMLElement;
+  let fetches: { url: string; init: RequestInit | undefined }[];
 
-  async function open(url = '/sign-in') {
+  async function open(url = '/sign-in', state?: Record<string, unknown>) {
     client = new FakeAuthClient();
     client.storedCookie = '';
+    convex = new FakeConvexClient();
+    fetches = [];
     TestBed.configureTestingModule({
-      providers: [provideFakeAuthClient(client), provideRouter(ROUTES)],
+      providers: [
+        provideFakeAuthClient(client),
+        { provide: CONVEX_CLIENT, useValue: convex },
+        { provide: AUTH_BASE_URL, useValue: 'https://example.convex.site' },
+        { provide: SUPPORT_CONTACT, useValue: 'support@example.com' },
+        {
+          provide: AUTH_FETCH,
+          useValue: (input: string, init?: RequestInit) => {
+            fetches.push({ url: input, init });
+            return Promise.resolve(new Response('{"status":true}'));
+          },
+        },
+        provideRouter(ROUTES),
+      ],
     });
     harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl(url);
+    if (state) {
+      await TestBed.inject(Router).navigateByUrl(url, { state });
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+    } else {
+      await harness.navigateByUrl(url);
+    }
     client.emitSession(null);
     page = harness.routeNativeElement!;
   }
@@ -139,7 +166,7 @@ describe('SignInPage', () => {
   describe('fields (mockup "Sign-in field attributes")', () => {
     beforeEach(() => open());
 
-    it('has the heading, the intro, and no reset, verification, Google, or policy UI', () => {
+    it('has the heading, the intro, and no verification or policy UI, nor a reset link before the sending status answers', () => {
       expect(page.querySelector('h1')?.textContent?.trim()).toBe('Sign in');
       expect(page.querySelector('h1')?.id).toBe('sign-in-heading');
       expect(page.querySelector('main form')?.getAttribute('aria-labelledby')).toBe(
@@ -152,7 +179,6 @@ describe('SignInPage', () => {
       for (const absent of [
         'Forgot password',
         'verify',
-        'Google',
         'at least 15',
         'All fields are required',
       ]) {
@@ -809,6 +835,187 @@ describe('SignInPage', () => {
       client.nextSignInError = { status: 400, code: 'INVALID_EMAIL' };
       await submit();
       expect(formShapes(page)).toEqual(form(true, false));
+    });
+  });
+
+  describe('an account whose email is not verified', () => {
+    const UNVERIFIED = { status: 403, code: 'EMAIL_NOT_VERIFIED' };
+    const resendButton = () =>
+      [...page.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => button.textContent?.trim() === 'Resend email',
+      );
+
+    it('shows "Verify your email to sign in", which takes focus, and keeps both fields', async () => {
+      await open();
+      await fill();
+      client.nextSignInError = UNVERIFIED;
+      await submit();
+      expect(alertTitle()).toBe('Verify your email to sign in');
+      expect(alertDescription()).toBe(
+        `We sent a link to ${EMAIL} when you signed up. It can take a minute; check spam. Links work for 1 hour. Choose Resend email for a new one. Verify within 7 days of signing up, or the account is removed and you can sign up again.`,
+      );
+      expect(document.activeElement).toBe(alert());
+      expect(input('email').value).toBe(EMAIL);
+      expect(input('password').value).toBe(PASSWORD);
+      expect(url()).toBe('/sign-in');
+      expect(page.querySelector('a[href="mailto:support@example.com"]')).not.toBeNull();
+    });
+
+    it('Resend email sends the address with the page’s returnTo as callbackURL', async () => {
+      await open('/sign-in?returnTo=%2Fleagues%2Fx%2Fregister');
+      await fill();
+      client.nextSignInError = UNVERIFIED;
+      await submit();
+      resendButton()!.click();
+      await settle();
+      expect(fetches).toHaveLength(1);
+      expect(JSON.parse(fetches[0]?.init?.body as string)).toEqual({
+        email: EMAIL,
+        callbackURL: '/leagues/x/register',
+      });
+    });
+
+    it('while email is paused, adds the paused text and keeps Resend email disabled', async () => {
+      await open();
+      await fill();
+      client.nextSignInError = UNVERIFIED;
+      await submit();
+      convex.activeSubscriptions
+        .find((s) => s.name === 'authEmail:sendingStatus')
+        ?.emit({ enabled: true, paused: true, resumesAt: Date.now() + 3_600_000 });
+      await settle();
+      expect(page.querySelector('[data-testid="email-paused"]')?.textContent).toContain(
+        'email is paused until',
+      );
+      expect(resendButton()?.getAttribute('aria-disabled')).toBe('true');
+    });
+  });
+
+  describe('opened from Check your email', () => {
+    it('fills the email from navigation state', async () => {
+      await open('/sign-in?returnTo=%2Finvites%2Faccept', { email: EMAIL });
+      expect(input('email').value).toBe(EMAIL);
+      expect(input('password').value).toBe('');
+    });
+  });
+
+  describe('password reset links', () => {
+    const SENDING_ON = { enabled: true, paused: false, resumesAt: null };
+    const SENDING_OFF = { enabled: false, paused: false, resumesAt: null };
+    const forgotLink = () =>
+      [...page.querySelectorAll<HTMLAnchorElement>('a')].find(
+        (link) => link.textContent?.trim() === 'Forgot password?',
+      ) ?? null;
+    const resetLink = () => alert()?.querySelector<HTMLAnchorElement>('a') ?? null;
+
+    async function sending(value: unknown) {
+      convex.activeSubscriptions.find((s) => s.name === 'authEmail:sendingStatus')?.emit(value);
+      await settle();
+    }
+
+    it('with sending on, shows "Forgot password?" after the Show password button and before Sign in', async () => {
+      await open();
+      await sending(SENDING_ON);
+      const link = forgotLink();
+      expect(link).not.toBeNull();
+      const show = page.querySelector('button[aria-controls="password"]')!;
+      const submitButton = page.querySelector('button[type="submit"]')!;
+      expect(show.compareDocumentPosition(link!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        link!.compareDocumentPosition(submitButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(link?.getAttribute('href')).toBe('/forgot-password?returnTo=%2Fapp');
+    });
+
+    it('keeps the link row while the email status loads and drops it once sending is off', async () => {
+      await open();
+      const row = () => page.querySelector('form p.min-h-5');
+      expect(row()).not.toBeNull();
+      expect(forgotLink()).toBeNull();
+      await sending(SENDING_OFF);
+      expect(row()).toBeNull();
+    });
+
+    it('opens /forgot-password with the typed email in navigation state, not in the URL', async () => {
+      await open('/sign-in?returnTo=%2Fapp%2Faccount');
+      await sending(SENDING_ON);
+      await type('email', ` ${EMAIL} `);
+      forgotLink()!.click();
+      await settle();
+      const router = TestBed.inject(Router);
+      expect(url()).toBe('/forgot-password?returnTo=%2Fapp%2Faccount');
+      expect(url()).not.toContain('maya');
+      expect(router.lastSuccessfulNavigation()?.extras.state).toEqual({ email: EMAIL });
+    });
+
+    it('with sending off, hides "Forgot password?"', async () => {
+      await open();
+      await sending(SENDING_OFF);
+      expect(forgotLink()).toBeNull();
+    });
+
+    it('with sending on, the locked alert links "Reset your password" in place of the contact line', async () => {
+      await open();
+      await sending(SENDING_ON);
+      await fill();
+      client.nextSignInError = { status: 429, code: 'SIGN_IN_LOCKED' };
+      await submit();
+      expect(alertTitle()).toBe('Password sign-in is locked for this email address.');
+      expect(alertDescription()).toBe(
+        'There have been too many incorrect attempts. Reset your password to unlock it.',
+      );
+      expect(alertDescription()).not.toContain('Contact');
+      expect(resetLink()?.textContent?.trim()).toBe('Reset your password');
+      expect(resetLink()?.getAttribute('href')).toBe('/forgot-password?returnTo=%2Fapp');
+      expect(document.activeElement).toBe(alert());
+    });
+
+    it('with sending on, the throttled alert links "Reset your password"', async () => {
+      await open();
+      await sending(SENDING_ON);
+      await fill();
+      client.nextSignInError = { status: 429, code: 'TOO_MANY_ATTEMPTS', retryAfterSeconds: 240 };
+      await submit();
+      expect(alertTitle()).toBe('Too many attempts. Try again in 4 minutes.');
+      expect(alertDescription()).toBe(
+        'Sign-in for this email address is paused after several incorrect passwords. Reset your password to sign in now.',
+      );
+      resetLink()!.click();
+      await settle();
+      expect(url()).toBe('/forgot-password?returnTo=%2Fapp');
+      expect(TestBed.inject(Router).lastSuccessfulNavigation()?.extras.state).toEqual({
+        email: EMAIL,
+      });
+    });
+
+    it.each([
+      [
+        'locked',
+        { status: 429, code: 'SIGN_IN_LOCKED' },
+        'There have been too many incorrect attempts. Contact the Omni League team to unlock it.',
+      ],
+      [
+        'throttled',
+        { status: 429, code: 'TOO_MANY_ATTEMPTS', retryAfterSeconds: 240 },
+        'Sign-in for this email address is paused after several incorrect passwords.',
+      ],
+    ])('with sending off, the %s alert keeps its text and has no link', async (_, error, text) => {
+      await open();
+      await sending(SENDING_OFF);
+      await fill();
+      client.nextSignInError = error;
+      await submit();
+      expect(alertDescription()).toBe(text);
+      expect(resetLink()).toBeNull();
+    });
+
+    it('the per-IP alert never links to reset', async () => {
+      await open();
+      await sending(SENDING_ON);
+      await fill();
+      client.nextSignInError = { status: 429, message: 'Too many requests.' };
+      await submit();
+      expect(resetLink()).toBeNull();
     });
   });
 });

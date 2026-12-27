@@ -11,12 +11,18 @@ import {
   text,
 } from './testing/admin-harness';
 import {
-  fieldShape,
   formShapes,
   INVALID_ATTRIBUTES,
-  inputShape,
+  selectTriggerShape,
   shapeOf,
 } from '../../ui/testing/form-shapes';
+import { stubSelectBrowserApis } from '../../ui/testing/select-browser-apis';
+import {
+  chooseOption,
+  openSelect,
+  selectGroups,
+  selectOptions,
+} from '../../ui/testing/select-driver';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'leagues', component: AdminLeagues }]);
 const URL = `/app/organizations/${COASTAL.slug}/leagues`;
@@ -26,6 +32,8 @@ const CREATE = 'leagues:create';
 describe('AdminLeagues: the Division group', () => {
   let o: Awaited<ReturnType<typeof openAdmin>>;
   let page: HTMLElement;
+
+  stubSelectBrowserApis();
 
   async function open(leagues: unknown[] = []) {
     o = await openAdmin(ROUTES, URL);
@@ -56,7 +64,8 @@ describe('AdminLeagues: the Division group', () => {
   };
   const status = () =>
     text(page.querySelector('#create-league form fieldset [role="status"]:not(.sr-only)'));
-  const ageGroup = () => page.querySelector<HTMLSelectElement>('select#age-group')!;
+  const ageGroup = () => page.querySelector<HTMLButtonElement>('button#age-group')!;
+  const ageGroupLabel = () => text(ageGroup());
 
   async function type(id: string, value: string) {
     input(id).value = value;
@@ -112,7 +121,7 @@ describe('AdminLeagues: the Division group', () => {
         labels: ['Rec', 'B', 'BB', 'A', 'AA', 'Open'],
         checked: ['Rec'],
       });
-      expect(ageGroup().value).toBe('adult');
+      expect(ageGroupLabel()).toBe('Adult');
     });
 
     it('soccer: 4v4 to 11v11, and Rec, Intermediate, and Competitive', async () => {
@@ -165,27 +174,30 @@ describe('AdminLeagues: the Division group', () => {
       expect(group('format').checked).toEqual(['4v4']);
     });
 
-    it('Age group is a native select: Adult, 30+ to 60+, then U6 to U19, with Adult chosen', async () => {
+    it('Age group is the helm select: a combobox named by its label, with Adult chosen', async () => {
       await open();
       await choose('sport-beachVolleyball');
-      const select = ageGroup();
-      expect(select.tagName).toBe('SELECT');
+      expect(ageGroup().tagName).toBe('BUTTON');
+      expect(ageGroup().hasAttribute('brnSelectTrigger')).toBe(true);
+      expect(ageGroup().getAttribute('role')).toBe('combobox');
       expect(text(page.querySelector('label[for="age-group"]'))).toBe('Age group');
-      expect([...select.options].map((option) => text(option))).toEqual([
-        'Adult',
-        '30+',
-        '35+',
-        '40+',
-        '50+',
-        '55+',
-        '60+',
-        ...Array.from({ length: 14 }, (_, index) => `U${index + 6}`),
+      expect(ageGroupLabel()).toBe('Adult');
+      expect(page.querySelector('select')).toBeNull();
+    });
+
+    it('Age group lists Adult in an Adult group, then 30+ to 60+ and U6 to U19', async () => {
+      await open();
+      await choose('sport-beachVolleyball');
+      await openSelect(ageGroup(), settle);
+      expect(selectGroups()).toEqual([
+        { name: 'Adult', options: ['Adult', '30+', '35+', '40+', '50+', '55+', '60+'] },
+        { name: 'Youth', options: Array.from({ length: 14 }, (_, index) => `U${index + 6}`) },
       ]);
-      expect([...select.querySelectorAll('optgroup')].map((g) => g.label)).toEqual([
-        'Adult',
-        'Youth',
-      ]);
-      expect(select.selectedOptions[0]?.value).toBe('adult');
+      expect(
+        selectOptions()
+          .filter((option) => option.getAttribute('aria-selected') === 'true')
+          .map((option) => text(option)),
+      ).toEqual(['Adult']);
     });
   });
 
@@ -214,7 +226,7 @@ describe('AdminLeagues: the Division group', () => {
       expect(group('gender').checked).toEqual(['Women']);
       expect(group('format').checked).toEqual(['7v7']);
       expect(group('level').checked).toEqual(['Rec']);
-      expect(ageGroup().value).toBe('u10');
+      expect(ageGroupLabel()).toBe('U10');
       expect(status()).toBe(
         'Gender, format, and age group were filled in from the name. Change any that are wrong.',
       );
@@ -226,19 +238,17 @@ describe('AdminLeagues: the Division group', () => {
       await type('name', 'Under 10s');
       await leave('name');
       expect(group('format').checked).toEqual([]);
-      expect(ageGroup().value).toBe('u10');
+      expect(ageGroupLabel()).toBe('U10');
       expect(status()).toBe('Age group was filled in from the name. Change any that are wrong.');
     });
 
     it('keeps an age group chosen from the list when the name states another', async () => {
       await open();
       await choose('sport-soccer');
-      ageGroup().value = 'u15';
-      ageGroup().dispatchEvent(new Event('change'));
-      await settle();
+      await chooseOption(ageGroup(), 'u15', settle);
       await type('name', 'U10 Girls');
       await leave('name');
-      expect(ageGroup().value).toBe('u15');
+      expect(ageGroupLabel()).toBe('U15');
       expect(status()).toBe('Gender was filled in from the name. Change any that are wrong.');
     });
 
@@ -307,14 +317,12 @@ describe('AdminLeagues: the Division group', () => {
       await choose('gender-mens');
       await choose('format-6');
       await choose('level-bb');
-      ageGroup().value = 'over40';
-      ageGroup().dispatchEvent(new Event('change', { bubbles: true }));
-      await settle();
+      await chooseOption(ageGroup(), 'over40', settle);
       await choose('sport-soccer');
       expect(group('gender').checked).toEqual(['Men']);
       expect(group('format').checked).toEqual(['6v6']);
       expect(group('level').checked).toEqual(['Rec']);
-      expect(ageGroup().value).toBe('over40');
+      expect(ageGroupLabel()).toBe('40+');
     });
 
     it('clears the format for softball, which has no 6v6', async () => {
@@ -352,13 +360,11 @@ describe('AdminLeagues: the Division group', () => {
       await fillRest();
       await choose('gender-womens');
       await choose('level-aa');
-      ageGroup().value = 'u12';
-      ageGroup().dispatchEvent(new Event('change', { bubbles: true }));
-      await settle();
+      await chooseOption(ageGroup(), 'u12', settle);
       await submit();
       expect(group('gender').checked).toEqual(['Women']);
       expect(group('level').checked).toEqual(['AA']);
-      expect(ageGroup().value).toBe('u12');
+      expect(ageGroupLabel()).toBe('U12');
       expect(input('name').value).toBe('Sunday Night Sand');
       expect(group('format').checked).toEqual([]);
     });
@@ -380,9 +386,7 @@ describe('AdminLeagues: the Division group', () => {
       await choose('gender-mens');
       await choose('format-6');
       await choose('level-bb');
-      ageGroup().value = 'over40';
-      ageGroup().dispatchEvent(new Event('change', { bubbles: true }));
-      await settle();
+      await chooseOption(ageGroup(), 'over40', settle);
       await submit();
       expect(o.convex.calls.map((call) => [call.name, call.args])).toEqual([
         [
@@ -518,17 +522,8 @@ describe('AdminLeagues: the Division group', () => {
   describe('the field markup the helm directives draw', () => {
     const fields = () => page.querySelector('app-league-division-fields')!;
 
-    const ageGroup = () => ({
-      ...inputShape('age-group', { 'aria-describedby': 'age-group-description' }),
-      tag: 'select',
-      attributes: {
-        ...inputShape('age-group', { 'aria-describedby': 'age-group-description' }).attributes,
-        name: 'ageGroup',
-      },
-    });
-
     const shapes = (
-      errors: { format?: boolean; minimum?: boolean; level?: boolean },
+      errors: { format?: boolean; minimum?: boolean; level?: boolean; ageGroup?: boolean },
       minimumShown = false,
     ) => [
       ...(errors.format ? [shapeOf('field-error', { id: 'format-error' }, 'mt-2')] : []),
@@ -560,10 +555,22 @@ describe('AdminLeagues: the Division group', () => {
           ]
         : []),
       ...(errors.level ? [shapeOf('field-error', { id: 'level-error' }, 'mt-2')] : []),
-      fieldShape(),
+      shapeOf('field', {
+        'data-orientation': 'vertical',
+        ...(errors.ageGroup ? { 'data-matches-spartan-invalid': 'true' } : {}),
+      }),
       shapeOf('field-label', { for: 'age-group' }),
-      ageGroup(),
+      selectTriggerShape(
+        'age-group',
+        {
+          'aria-describedby': errors.ageGroup
+            ? 'age-group-description age-group-error'
+            : 'age-group-description',
+        },
+        errors.ageGroup,
+      ),
       shapeOf('field-description', { id: 'age-group-description' }),
+      ...(errors.ageGroup ? [shapeOf('field-error', { id: 'age-group-error' })] : []),
     ];
 
     it('draws the same elements, class sets, and attributes when valid', async () => {
@@ -595,6 +602,24 @@ describe('AdminLeagues: the Division group', () => {
       );
       await o.flush();
       expect(formShapes(fields())).toEqual(shapes({ level: true }));
+    });
+
+    it('draws the Age group trigger invalid, with its error in aria-describedby, when the server refuses it', async () => {
+      await open();
+      await type('name', 'Sunday Reverse Coed 4s');
+      await choose('sport-beachVolleyball');
+      await choose('format-4');
+      await submit();
+      o.convex.calls[0].reject(
+        new ConvexError({
+          field: 'ageGroup',
+          code: 'ageGroupInvalid',
+          message: 'Choose an age group from the list.',
+        }),
+      );
+      await o.flush();
+      expect(formShapes(fields())).toEqual(shapes({ ageGroup: true }));
+      expect(error('age-group')).toBe('Choose an age group from the list.');
     });
 
     it('draws Minimum roster size as a number field with a numeric keyboard, valid and invalid', async () => {

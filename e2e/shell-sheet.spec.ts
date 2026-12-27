@@ -61,6 +61,7 @@ async function activate(page: Page, control: Locator): Promise<void> {
 const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Navigation' });
 const menuButton = (page: Page) => page.getByRole('button', { name: 'Open navigation' });
 const CHUNK = /\/chunk-[^/]+\.js$/;
+const loadAlert = (page: Page) => page.locator('app-nav-load-alert [role="alert"]');
 
 test.describe('the phone sheet on the admin area', () => {
   test.skip(({ isMobile }) => !isMobile, 'the phone sheet runs at phone widths only');
@@ -272,9 +273,9 @@ test.describe('the phone sheet on the admin area', () => {
       },
     });
 
-    test('the tap opens nothing and logs no error, and the next tap loads the chunk again and opens the sheet', async ({
+    test('the tap shows the alert with focus and opens no dialog, and Try again opens the sheet once the code loads', async ({
       page,
-    }) => {
+    }, testInfo) => {
       await openAdminOverview(page);
       const aborted: string[] = [];
       await page.route(CHUNK, async (route) => {
@@ -285,14 +286,82 @@ test.describe('the phone sheet on the admin area', () => {
 
       await activate(page, menuButton(page));
       await failed;
+      const alert = loadAlert(page);
+      await expect(alert).toBeVisible();
+      await expect(alert).toBeFocused();
+      await expect(alert).toContainText("Navigation couldn't load.");
       await expect(dialogOf(page)).toHaveCount(0);
       await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'false');
 
+      for (const width of [360, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(alert).toBeVisible();
+        expect(describeViolations((await axeScan(page)).violations), `axe at ${width}px`).toEqual(
+          [],
+        );
+        for (const name of ['Try again', 'Reload']) {
+          const box = await alert.getByRole('button', { name }).boundingBox();
+          expect(box?.height, `${name} height at ${width}px`).toBeGreaterThanOrEqual(44);
+        }
+      }
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+        'no horizontal scroll at 320px',
+      ).toBe(true);
+      const path = testInfo.outputPath('nav-load-alert-320.png');
+      await page.screenshot({ path });
+      await testInfo.attach('nav-load-alert-320.png', { path, contentType: 'image/png' });
+
       await page.unroute(CHUNK);
       const requestedAgain = page.waitForRequest((request) => aborted.includes(request.url()));
-      await activate(page, menuButton(page));
+      await activate(page, alert.getByRole('button', { name: 'Try again' }));
       await requestedAgain;
       await expect(dialogOf(page).locator('nav a').first()).toBeVisible();
+      await expect(alert).toHaveCount(0);
+    });
+  });
+
+  test.describe('when the sheet chunk fails to load offline', () => {
+    // Chromium logs the chunk that a request offline could not fetch; WebKit's is routed to fail without a log.
+    test.use({
+      expectedFailedRequests: async ({ browserName }, use) => {
+        await use(
+          browserName === 'chromium'
+            ? [{ status: 'net::ERR_INTERNET_DISCONNECTED', path: /\/chunk-/ }]
+            : [],
+        );
+      },
+    });
+
+    test('the alert says the user is offline with no Reload, and Try again opens the sheet once the connection is back', async ({
+      page,
+      context,
+      browserName,
+    }) => {
+      await openAdminOverview(page);
+      // WebKit logs a chunk that fails offline as an internal error the console fixture cannot allow; a route abort fails it quietly.
+      if (browserName === 'webkit') await page.route(CHUNK, (route) => route.abort());
+      const note = page.locator('header + [role="status"]').locator('[data-offline-note]');
+      await context.setOffline(true);
+      await expect(note).toBeVisible({ timeout: 2_000 });
+
+      await activate(page, menuButton(page));
+      const alert = loadAlert(page);
+      await expect(alert).toBeVisible();
+      await expect(alert).toBeFocused();
+      await expect(alert).toContainText("You're offline.");
+      await expect(alert.getByRole('button', { name: 'Try again' })).toBeVisible();
+      await expect(alert.getByRole('button', { name: 'Reload' })).toHaveCount(0);
+      expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
+
+      await context.setOffline(false);
+      await page.unroute(CHUNK);
+      await expect(note).toBeHidden({ timeout: 15_000 });
+      await activate(page, alert.getByRole('button', { name: 'Try again' }));
+      await expect(dialogOf(page).locator('nav a').first()).toBeVisible();
+      await expect(alert).toHaveCount(0);
     });
   });
 });

@@ -12,7 +12,7 @@ import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { AdminArea } from './admin-area';
 import { AdminTraining } from './admin-training';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
-import { TrainingForm } from './training-form';
+import { ProgramForm } from './program-form';
 import { ROW_TITLE_LINK } from './link-classes';
 import {
   adminRoutes,
@@ -24,6 +24,7 @@ import {
   text,
   expectPageAndShellSubscriptions,
   forbiddenError,
+  PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
 import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
 
@@ -148,6 +149,7 @@ describe('AdminTraining', () => {
         [GET_ADMIN_CONTEXT, { slug: COASTAL.slug }],
         [LIST_TRAINING, { organizationId: COASTAL.organizationId }],
         [LIST_FOR_ADMIN, { organizationId: COASTAL.organizationId }],
+        [PUBLISHABLE_TYPES, {}],
       ]);
     });
 
@@ -481,12 +483,12 @@ describe('AdminTraining', () => {
         await submit();
         asked().at(-1)!.emit(false);
         await o.flush();
-        const clear = Object.getOwnPropertyDescriptor(TrainingForm.prototype, 'clear')!.value as (
-          this: TrainingForm,
+        const clear = Object.getOwnPropertyDescriptor(ProgramForm.prototype, 'clear')!.value as (
+          this: ProgramForm,
         ) => void;
         const seen: (string | null)[] = [];
-        const spy = vi.spyOn(TrainingForm.prototype, 'clear').mockImplementation(function (
-          this: TrainingForm,
+        const spy = vi.spyOn(ProgramForm.prototype, 'clear').mockImplementation(function (
+          this: ProgramForm,
         ) {
           seen.push(this.errors.slug());
           clear.call(this);

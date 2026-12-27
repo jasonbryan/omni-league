@@ -2,24 +2,45 @@ import { computed, linkedSignal, signal, type Signal, type WritableSignal } from
 import { form, required, type FieldTree } from '@angular/forms/signals';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
-import {
-  TRAINING_FIELDS,
-  checkTrainingFields,
-  type TrainingField,
-  type TrainingInputError,
-} from '../../../../convex/lib/trainingInput';
 import { limitFromText } from '../../../../convex/lib/seasonInput';
 import { slugify, slugTakenMessage } from '../../../../convex/lib/slugs';
 import type { Sport } from '../../../../convex/lib/sports';
+import { TRAINING_FIELDS, type TrainingField } from '../../../../convex/lib/trainingInput';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { focusLeftGroup, ShownUntilValid } from '../../core/forms/shown-errors';
 import { AnswerAtPress } from '../../core/forms/answer-at-press';
 import { NOT_CHECKED, type WebAddressCheck } from '../../core/forms/slug-availability';
-import type { AlertTexts } from './alert-text';
 
-export type { TrainingField };
+// A training program has every field that a camp has, in the same order.
+export type ProgramField = TrainingField;
+const PROGRAM_FIELDS = TRAINING_FIELDS;
 
-export interface TrainingTextModel {
+interface ProgramInputError {
+  field: ProgramField;
+  code: string;
+  message: string;
+}
+
+export interface ProgramInput {
+  name: string;
+  slug: string;
+  /** `null` while none is chosen. */
+  sport: Sport | null;
+  locationCount: number;
+  coachName: string;
+  /** `undefined` while none is entered; text that is not a number is `NaN`. */
+  minimumAge: number | undefined;
+  maximumAge: number | undefined;
+}
+
+export interface ProgramFormRules {
+  /** The check that the program type's `create` mutation applies again. */
+  check: (input: ProgramInput) => Partial<Record<ProgramField, ProgramInputError>>;
+  /** The inputs that carry the `required` attribute. */
+  required: readonly (keyof ProgramTextModel)[];
+}
+
+export interface ProgramTextModel {
   name: string;
   slug: string;
   coachName: string;
@@ -27,7 +48,7 @@ export interface TrainingTextModel {
   maximumAge: string;
 }
 
-export interface TrainingCreateValues {
+export interface ProgramCreateValues {
   name: string;
   slug: string;
   sport: Sport;
@@ -37,26 +58,16 @@ export interface TrainingCreateValues {
   maximumAge?: number;
 }
 
-export type TrainingFormAlertKind = 'offline' | 'failed';
+export type ProgramFormAlertKind = 'offline' | 'failed';
 
-export const TRAINING_FORM_ALERTS = {
-  failed: {
-    title: 'The training program could not be created.',
-    description: 'Check your connection and try again.',
-  },
-  offline: {
-    description: "Your details are still here. Try again when you're connected.",
-  },
-} as const satisfies AlertTexts<TrainingFormAlertKind>;
-
-export type TrainingSubmitOutcome =
-  | { sent: true; values: TrainingCreateValues }
-  | { sent: false; focus: TrainingField }
-  | { sent: false; alert: TrainingFormAlertKind };
+export type ProgramSubmitOutcome =
+  | { sent: true; values: ProgramCreateValues }
+  | { sent: false; focus: ProgramField }
+  | { sent: false; alert: ProgramFormAlertKind };
 
 const RESERVED_SLUG = 'new';
 
-const EMPTY: TrainingTextModel = {
+const EMPTY: ProgramTextModel = {
   name: '',
   slug: '',
   coachName: '',
@@ -76,39 +87,39 @@ interface ServerError {
   taken: string | null;
 }
 
-function inputErrorOf(failure: unknown): TrainingInputError | null {
+function inputErrorOf(failure: unknown): ProgramInputError | null {
   if (!(failure instanceof ConvexError)) return null;
   const data: unknown = failure.data;
   if (typeof data !== 'object' || data === null) return null;
   const { field, code, message } = data as Record<string, unknown>;
-  if (typeof field !== 'string' || !(TRAINING_FIELDS as readonly string[]).includes(field)) {
+  if (typeof field !== 'string' || !(PROGRAM_FIELDS as readonly string[]).includes(field)) {
     return null;
   }
   if (typeof code !== 'string' || typeof message !== 'string') return null;
-  return { field: field as TrainingField, code: code as TrainingInputError['code'], message };
+  return { field: field as ProgramField, code, message };
 }
 
-/** The rules and messages are `convex/lib/trainingInput.ts`, which `trainings.create` applies again. */
-export class TrainingForm {
-  readonly model: WritableSignal<TrainingTextModel> = signal({ ...EMPTY });
-  readonly fields: FieldTree<TrainingTextModel>;
+/** The create form's state for a program type with places. A program type without a coach never shows or sends `coachName`. */
+export class ProgramForm {
+  readonly model: WritableSignal<ProgramTextModel> = signal({ ...EMPTY });
+  readonly fields: FieldTree<ProgramTextModel>;
   private readonly chosenSport = signal<Sport | null>(null);
   readonly sport = this.chosenSport.asReadonly();
   readonly selected: WritableSignal<ReadonlySet<Id<'locations'>>>;
   readonly slugEdited = signal(false);
   readonly submitting = signal(false);
-  readonly alert = signal<TrainingFormAlertKind | null>(null);
+  readonly alert = signal<ProgramFormAlertKind | null>(null);
 
   readonly chosen: Signal<Id<'locations'>[]>;
 
   private readonly defaultSelected: () => ReadonlySet<Id<'locations'>>;
-  private readonly clientErrors: Signal<Partial<Record<TrainingField, TrainingInputError>>>;
-  private readonly shown: Record<TrainingField, ShownUntilValid>;
+  private readonly clientErrors: Signal<Partial<Record<ProgramField, ProgramInputError>>>;
+  private readonly shown: Record<ProgramField, ShownUntilValid>;
   private readonly locationsChanged = signal(false);
   private readonly slugAnswer: AnswerAtPress;
-  private readonly serverErrors: Record<TrainingField, WritableSignal<ServerError | null>>;
+  private readonly serverErrors: Record<ProgramField, WritableSignal<ServerError | null>>;
 
-  readonly errors: Record<TrainingField, Signal<string | null>>;
+  readonly errors: Record<ProgramField, Signal<string | null>>;
 
   readonly takenSlug: Signal<string | null>;
 
@@ -119,16 +130,14 @@ export class TrainingForm {
   readonly reservedParts: Signal<{ before: string; after: string } | null>;
 
   constructor(
+    private readonly rules: ProgramFormRules,
     available: () => readonly Id<'locations'>[],
     private readonly webAddress: WebAddressCheck = NOT_CHECKED,
   ) {
     this.slugAnswer = new AnswerAtPress(webAddress, () => this.model().slug);
-    // `required` puts the attribute on the inputs; the messages are ours (`trainingInput.ts`), so the
-    // form and `trainings.create` agree.
+    // `required` puts the attribute on the inputs; the messages are the rules', so the form and the mutation agree.
     this.fields = form(this.model, (path) => {
-      required(path.name);
-      required(path.slug);
-      required(path.coachName);
+      for (const field of rules.required) required(path[field]);
     });
     // The source is the only location's id, not the list, so a list that emits again with the same
     // single location does not undo the user's choice.
@@ -148,7 +157,7 @@ export class TrainingForm {
     this.chosen = computed(() => available().filter((id) => this.selected().has(id)));
     this.clientErrors = computed(() => {
       const m = this.model();
-      return checkTrainingFields({
+      return rules.check({
         name: m.name,
         slug: m.slug,
         sport: this.sport(),
@@ -159,7 +168,7 @@ export class TrainingForm {
       });
     });
     const ages = () => `${this.model().minimumAge}|${this.model().maximumAge}`;
-    const sources: Record<TrainingField, () => unknown> = {
+    const sources: Record<ProgramField, () => unknown> = {
       name: () => this.model().name,
       slug: () => this.model().slug,
       sport: () => this.sport(),
@@ -170,7 +179,7 @@ export class TrainingForm {
       maximumAge: ages,
     };
     const slugChanged = () => this.fields.slug().dirty() || this.fields.name().dirty();
-    const changed: Record<TrainingField, () => boolean> = {
+    const changed: Record<ProgramField, () => boolean> = {
       name: () => this.fields.name().dirty(),
       slug: slugChanged,
       // A chosen radio is always valid, so leaving it cannot show an error.
@@ -181,17 +190,17 @@ export class TrainingForm {
       maximumAge: () => this.fields.maximumAge().dirty(),
     };
     this.shown = Object.fromEntries(
-      TRAINING_FIELDS.map((field) => [
+      PROGRAM_FIELDS.map((field) => [
         field,
         new ShownUntilValid(() => this.clientErrors()[field] !== undefined, changed[field]),
       ]),
-    ) as Record<TrainingField, ShownUntilValid>;
+    ) as Record<ProgramField, ShownUntilValid>;
     this.serverErrors = Object.fromEntries(
-      TRAINING_FIELDS.map((field) => [field, this.untilChanged(sources[field])]),
-    ) as Record<TrainingField, WritableSignal<ServerError | null>>;
+      PROGRAM_FIELDS.map((field) => [field, this.untilChanged(sources[field])]),
+    ) as Record<ProgramField, WritableSignal<ServerError | null>>;
     this.errors = Object.fromEntries(
-      TRAINING_FIELDS.map((field) => [field, this.shownError(field)]),
-    ) as Record<TrainingField, Signal<string | null>>;
+      PROGRAM_FIELDS.map((field) => [field, this.shownError(field)]),
+    ) as Record<ProgramField, Signal<string | null>>;
     this.takenSlug = computed(() =>
       this.shown.slug.shown()
         ? null
@@ -239,25 +248,25 @@ export class TrainingForm {
     this.slugAnswer.release();
   }
 
-  left(field: TrainingField): void {
+  left(field: ProgramField): void {
     this.shown[field].left();
     if (field === 'slug') this.webAddress.left();
     // The order is the second age's error, but the user may leave the first age last. Not before the second age has been typed, so an empty one is not scolded.
     if (field === 'minimumAge' && this.fields.maximumAge().dirty()) this.shown.maximumAge.left();
   }
 
-  leftGroup(field: TrainingField, event: FocusEvent): void {
+  leftGroup(field: ProgramField, event: FocusEvent): void {
     if (focusLeftGroup(event)) this.left(field);
   }
 
   async submit(
     online: boolean,
-    send: (values: TrainingCreateValues) => Promise<unknown>,
-  ): Promise<TrainingSubmitOutcome> {
+    send: (values: ProgramCreateValues) => Promise<unknown>,
+  ): Promise<ProgramSubmitOutcome> {
     this.alert.set(null);
-    let firstInvalid: TrainingField | null = null;
+    let firstInvalid: ProgramField | null = null;
     const errors = this.clientErrors();
-    for (const field of TRAINING_FIELDS) {
+    for (const field of PROGRAM_FIELDS) {
       this.shown[field].submitted();
       if (errors[field] !== undefined) firstInvalid ??= field;
     }
@@ -267,7 +276,7 @@ export class TrainingForm {
     if (pressedOffline) return this.showAlert('offline');
 
     const m = this.model();
-    const values: TrainingCreateValues = {
+    const values: ProgramCreateValues = {
       name: m.name.trim(),
       slug: m.slug,
       sport: this.sport()!,
@@ -289,7 +298,7 @@ export class TrainingForm {
     return { sent: true, values };
   }
 
-  private failed(failure: unknown, slug: string): TrainingSubmitOutcome {
+  private failed(failure: unknown, slug: string): ProgramSubmitOutcome {
     if (failure instanceof ConvexOfflineError) return this.showAlert('offline');
     const refusal = inputErrorOf(failure);
     if (refusal) {
@@ -302,7 +311,7 @@ export class TrainingForm {
     return this.showAlert('failed');
   }
 
-  private showAlert(alert: TrainingFormAlertKind): TrainingSubmitOutcome {
+  private showAlert(alert: ProgramFormAlertKind): ProgramSubmitOutcome {
     this.alert.set(alert);
     return { sent: false, alert };
   }
@@ -315,7 +324,7 @@ export class TrainingForm {
     return linkedSignal<unknown, ServerError | null>({ source: value, computation: () => null });
   }
 
-  private shownError(field: TrainingField): Signal<string | null> {
+  private shownError(field: ProgramField): Signal<string | null> {
     return computed(() => {
       if (this.shown[field].shown()) return this.clientErrors()[field]?.message ?? null;
       const refused = this.serverErrors[field]()?.text;

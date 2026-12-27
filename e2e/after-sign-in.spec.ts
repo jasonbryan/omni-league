@@ -10,6 +10,7 @@ import { seedSeasons, seedTenant, type Tenant } from './support/tenant';
 import { newUser, seedUser, type TestUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
 import { homeHeading } from './support/home';
+import { finishSignUp } from './support/session';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
@@ -167,6 +168,7 @@ test.describe('after sign-in', () => {
         await page.locator('#password').fill(user.password);
         await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
         await page.getByRole('button', { name: /Create account/ }).click();
+        await finishSignUp(page, user);
 
         await expect(page).toHaveURL(`${baseURL}/app`, { timeout: 20_000 });
         await tokens;
@@ -217,6 +219,7 @@ test.describe('after sign-in', () => {
       await page.locator('#password').fill(user.password);
       await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
       await page.getByRole('button', { name: /Create account/ }).click();
+      await finishSignUp(page, user);
 
       await expect(page).toHaveURL(`${baseURL}${tenant.path}`, { timeout: 20_000 });
       await tokens;

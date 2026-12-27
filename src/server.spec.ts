@@ -2,6 +2,7 @@ import type { AngularAppEngine } from '@angular/ssr';
 import type { Route } from '@angular/router';
 import { routes } from './app/app.routes';
 import { netlifyAppEngineHandler, setAppEngineForTesting, setNoindexForTesting } from './server';
+import { SECURITY_HEADERS } from './server-security-headers';
 
 type Handle = AngularAppEngine['handle'];
 
@@ -34,7 +35,7 @@ describe('netlifyAppEngineHandler', () => {
     vi.restoreAllMocks();
   });
 
-  it('passes the engine response through, adding only Netlify-Vary: query', async () => {
+  it('passes the engine response through, adding only Netlify-Vary: query and the security headers', async () => {
     const page = new Response('<h1>Omni League</h1>', {
       status: 200,
       statusText: 'OK',
@@ -48,8 +49,11 @@ describe('netlifyAppEngineHandler', () => {
     expect(response.statusText).toBe('OK');
     expect([...response.headers]).toEqual([
       ['cache-control', 'public'],
+      ['content-security-policy', "frame-ancestors 'none'"],
       ['content-type', 'text/html;charset=UTF-8'],
+      ['cross-origin-opener-policy', 'same-origin'],
       ['netlify-vary', 'query'],
+      ['x-frame-options', 'DENY'],
     ]);
     expect(await response.text()).toBe('<h1>Omni League</h1>');
     expect(engine.handle).toHaveBeenCalledTimes(1);
@@ -395,6 +399,111 @@ describe('netlifyAppEngineHandler X-Robots-Tag', () => {
 
     expect(response.status).toBe(status);
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
+  });
+});
+
+// A page on another site that opened the app must lose its window handle, and no site may frame the app.
+describe('netlifyAppEngineHandler security headers', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    setAppEngineForTesting(undefined);
+    setNoindexForTesting(undefined);
+    vi.restoreAllMocks();
+  });
+
+  const EXPECTED = [
+    ['content-security-policy', "frame-ancestors 'none'"],
+    ['cross-origin-opener-policy', 'same-origin'],
+    ['x-frame-options', 'DENY'],
+  ];
+
+  function securityHeaders(response: Response): string[][] {
+    const names = new Set(EXPECTED.map(([name]) => name));
+    return [...response.headers].filter(([name]) => names.has(name));
+  }
+
+  it('sets exactly these three values', () => {
+    expect(
+      Object.entries(SECURITY_HEADERS).map(([name, value]) => [name.toLowerCase(), value]),
+    ).toEqual(EXPECTED);
+  });
+
+  it.each([
+    [
+      'a server route',
+      '/programs',
+      () =>
+        Promise.resolve(
+          new Response('<h1>Programs</h1>', {
+            headers: { 'Content-Type': 'text/html;charset=UTF-8', 'Cache-Control': 'public' },
+          }),
+        ),
+      200,
+    ],
+    [
+      'a client-route shell',
+      '/sign-in',
+      () =>
+        Promise.resolve(
+          new Response('<app-root></app-root>', {
+            headers: {
+              'Content-Type': 'text/html;charset=UTF-8',
+              'Cache-Control': 'public, max-age=0, must-revalidate',
+            },
+          }),
+        ),
+      200,
+    ],
+    [
+      'a route redirect with immutable headers',
+      '/leagues',
+      () => Promise.resolve(Response.redirect('http://localhost/programs?type=league', 301)),
+      301,
+    ],
+    ['the // redirect', '//x', () => Promise.resolve(null), 301],
+    ['the plain 404', '/does-not-exist', () => Promise.resolve(null), 404],
+    ['an unroutable path', '/(//evil.com)', () => Promise.resolve(null), 404],
+    ['the plain 400', '/%E0%A4%A', () => Promise.resolve(null), 400],
+    ['the plain 500', '/x', () => Promise.reject(new Error('render failed')), 500],
+    ['a malformed query string', '/x?q=%', () => Promise.resolve(new Response('ok')), 200],
+  ] as const)(
+    '%s carries each header once, with and without noindex',
+    async (_, path, handle, status) => {
+      for (const flag of [false, true]) {
+        setNoindexForTesting(flag);
+        useEngine(handle);
+
+        const response = await netlifyAppEngineHandler(request(path));
+
+        expect(response.status, `noindex ${String(flag)}`).toBe(status);
+        expect(securityHeaders(response), `noindex ${String(flag)}`).toEqual(EXPECTED);
+        expect(response.headers.get('X-Robots-Tag'), `noindex ${String(flag)}`).toBe(
+          flag ? 'noindex' : null,
+        );
+      }
+    },
+  );
+
+  it('replaces the values a route set', async () => {
+    useEngine(() =>
+      Promise.resolve(
+        new Response('ok', {
+          headers: {
+            'Cross-Origin-Opener-Policy': 'unsafe-none',
+            'Content-Security-Policy': "default-src 'self'",
+            'X-Frame-Options': 'SAMEORIGIN',
+          },
+        }),
+      ),
+    );
+
+    const response = await netlifyAppEngineHandler(request('/o/acme'));
+
+    expect(securityHeaders(response)).toEqual(EXPECTED);
+    expect(await response.text()).toBe('ok');
   });
 });
 
