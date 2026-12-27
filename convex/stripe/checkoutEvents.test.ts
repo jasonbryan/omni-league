@@ -227,7 +227,7 @@ describe('Checkout Session events', () => {
   });
 
   test.each(['removed from the roster', 'whose account is deleted'] as const)(
-    'keeps the place of a player %s while the payment is pending',
+    'keeps the fee record of a player %s while the payment is pending, and passes their place on',
     async (how) => {
       const { world, payment } = await worldWithCheckout({ rostered: 2 });
       await world.t.run(async (ctx) => {
@@ -244,7 +244,14 @@ describe('Checkout Session events', () => {
         'entry carried',
         'slot prepaid_slot',
         'slot prepaid_slot',
+        'slot prepaid_slot',
       ]);
+      const places = await world.t.run((ctx) => ctx.db.query('feeAssessments').collect());
+      const released = places.filter(({ releasedAt }) => releasedAt !== undefined);
+      expect(released).toHaveLength(1);
+      expect(
+        places.flatMap(({ releasedFromAssessmentId }) => releasedFromAssessmentId ?? []),
+      ).toEqual([released[0]._id]);
     },
   );
 
