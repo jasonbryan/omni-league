@@ -24,7 +24,6 @@ import {
   lucideListOrdered,
   lucideUsers,
 } from '@ng-icons/lucide';
-import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { map } from 'rxjs';
 import { isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
@@ -50,7 +49,6 @@ import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { publicSeasonPath } from '../organizations/public-league/public-league-path';
 import { injectCheckoutAfterForm } from '../payments/checkout-after-form';
-import { NOT_OPENED, REGISTER_NOT_OPENED } from '../payments/checkout-return';
 import { SimulatedPaymentsNotice } from '../payments/simulated-payments-notice';
 import { ServerErrorView } from '../server-error/server-error-view';
 import { Shell } from '../shell';
@@ -60,7 +58,12 @@ import { HlmFieldImports } from '../ui/field';
 import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 import { RegisterCard, RegisterSkeleton } from './register-card';
-import { injectRegisterPayments, registerRefusal, waitlistPriceLine } from './register-payments';
+import {
+  injectRegisterPayments,
+  registerCheckout,
+  registerRefusal,
+  waitlistPriceLine,
+} from './register-payments';
 import {
   registerTeamState,
   registrationClosedLine,
@@ -112,21 +115,6 @@ type FormAlert = 'offline' | 'failed';
 interface NameRefusal {
   field: 'name';
   message: string;
-}
-
-type Registered = Extract<FunctionReturnType<typeof api.teams.register>, { status: 'registered' }>;
-type Checkout = Parameters<ReturnType<typeof injectCheckoutAfterForm>>;
-
-function teamCheckout({ teamId }: Registered): Checkout {
-  return [{ kind: 'team', teamId }, `${teamPath(teamId)}?payment=${NOT_OPENED}`];
-}
-
-/** The captain's own player price. */
-function captainCheckout({ teamId, rosterEntryId }: Registered): Checkout {
-  return [
-    { kind: 'player', rosterEntryId },
-    `${teamPath(teamId)}?playerPayment=${REGISTER_NOT_OPENED}&entry=${rosterEntryId}`,
-  ];
 }
 
 function checkedName(name: string): string {
@@ -659,8 +647,7 @@ export class RegisterTeamPage {
       return;
     }
     // The button's own words at the press decide whether it pays, whatever the season becomes since.
-    const pays = this.payment() !== null;
-    const paysTeamPrice = this.season()?.teamPayment != null;
+    const price = this.payment() && (this.season()?.teamPayment ? 'team' : 'player');
     this.pressed.set(this.joinsWaitlist() ? 'full' : 'form');
     let result: Awaited<ReturnType<typeof this.registerTeam.run>>;
     try {
@@ -679,11 +666,10 @@ export class RegisterTeamPage {
       this.focusCardAlert.set(true);
       return;
     }
-    if (pays) {
+    const checkout = price && registerCheckout(result, price);
+    if (checkout) {
       this.openingCheckout.set(true);
-      const leaving = await this.openCheckout(
-        ...(paysTeamPrice ? teamCheckout(result) : captainCheckout(result)),
-      );
+      const leaving = await this.openCheckout(...checkout);
       if (leaving) return;
       this.openingCheckout.set(false);
       this.pressed.set(null);

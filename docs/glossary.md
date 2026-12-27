@@ -71,13 +71,13 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 
 ## Registration and teams
 
-- **Active roster entry:** a rostered player whose place is paid for. Only active players appear in score reports and stat lines.
+- **Active roster entry:** a rostered player, in a season or tournament, whose place is paid for. Only active players appear in score reports and stat lines.
 - **Expired invite:** an invite whose 14 days have passed. It stays pending until someone revokes it.
 - **Full:** at the maximum number of teams, roster entries, or places, or with someone on the waitlist for them.
 - **Invite:** a request to join a team (**team invite**) or an organization's staff (staff invite). A pending invite is not a roster entry.
 - **Invite link / team invite link:** the link an org admin, captain, or organizer copies and sends themselves. It is shown once.
 - **Join page:** `/teams/join`, the page a team invite link opens.
-- **Late addition:** a player added after the team price is paid, when no prepaid slot is free.
+- **Late addition:** a player added to a season or tournament team after the team price is paid, when no prepaid slot is free.
 - **Maximum roster size:** the most roster entries a team may have. Blank means no limit.
 - **Maximum teams:** the most teams a season or tournament takes.
 - **Minimum roster size:** the fewest roster entries a team needs to be confirmed. An organization may raise the format's number, not lower it.
@@ -143,16 +143,16 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Fake gateway:** the stand-in for Stripe in tests and on staging. It makes no network call.
 - **Fee assessment:** the record that the per-player floor was charged for one roster place.
 - **Fee settings:** the application fee's percentage, floor, and visibility, set on each deployment.
-- **Free season:** a season with no team price and no player price.
+- **Free season / free tournament:** a season or tournament with no team price and no player price.
 - **Next platform bill:** the list, on the Payments page, of billed fees waiting for the next platform bill.
 - **Offline payment:** a team price or a player price an organizer marks as paid outside the platform. The application fee still applies, as a **billed fee**.
 - **Payment:** money a player or captain pays an organization through Stripe.
 - **Per-player floor:** the minimum application fee for each roster entry, $2.00.
 - **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An org admin pays it on Stripe.
 - **Player payment / team payment:** the payment of a player price for one roster entry, and of a team price by the captain.
-- **Player price / team price:** what a season or tournament charges each roster entry, and each team. A season with both has **split pricing**.
+- **Player price / team price:** what a season or tournament charges each roster entry, and each team. One with both has **split pricing**.
 - **Session price:** what a camp charges each registrant in one camp session.
-- **Prepaid slot:** a roster place that is paid for and that nobody has taken.
+- **Prepaid slot:** a roster place on a season or tournament team that is paid for and that nobody has taken.
 - **Price line:** the one text that says what a program costs, or "Free".
 - **Price lock:** the rule that prices cannot change once someone has registered or joined the waitlist. Each camp session's price locks on its own.
 - **Processed-event store:** the `stripeEvents` table, which keeps a repeated Stripe event from being applied twice.

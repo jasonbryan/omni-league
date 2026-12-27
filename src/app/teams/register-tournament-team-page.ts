@@ -48,7 +48,6 @@ import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { publicProgramPath } from '../organizations/public-program/public-program-path';
 import { injectCheckoutAfterForm } from '../payments/checkout-after-form';
-import { NOT_OPENED } from '../payments/checkout-return';
 import { SimulatedPaymentsNotice } from '../payments/simulated-payments-notice';
 import { ServerErrorView } from '../server-error/server-error-view';
 import { Shell } from '../shell';
@@ -58,7 +57,12 @@ import { HlmFieldImports } from '../ui/field';
 import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 import { RegisterSkeleton } from './register-card';
-import { injectRegisterPayments, registerRefusal, waitlistPriceLine } from './register-payments';
+import {
+  injectRegisterPayments,
+  registerCheckout,
+  registerRefusal,
+  waitlistPriceLine,
+} from './register-payments';
 import { RegisterTournamentCard } from './register-tournament-card';
 import {
   registerTournamentState,
@@ -487,8 +491,9 @@ export class RegisterTournamentTeamPage {
 
   /** What the press pays; `null` when it pays nothing. */
   protected readonly payment = computed(() => {
-    if (!this.payments.available() || this.joinsWaitlist()) return null;
-    return this.tournament()?.teamPayment ?? null;
+    const tournament = this.tournament();
+    if (!tournament || !this.payments.available() || this.joinsWaitlist()) return null;
+    return tournament.teamPayment ?? tournament.playerPayment ?? null;
   });
 
   protected readonly waitlistPrice = computed(() => {
@@ -600,7 +605,7 @@ export class RegisterTournamentTeamPage {
       return;
     }
     // The button's own words at the press decide whether it pays, whatever the tournament becomes since.
-    const pays = this.payment() !== null;
+    const price = this.payment() && (this.tournament()?.teamPayment ? 'team' : 'player');
     this.pressed.set(this.joinsWaitlist() ? 'full' : 'form');
     let result: Awaited<ReturnType<typeof this.registerTeam.run>>;
     try {
@@ -619,13 +624,10 @@ export class RegisterTournamentTeamPage {
       this.focusCardAlert.set(true);
       return;
     }
-    if (pays) {
+    const checkout = price && registerCheckout(result, price);
+    if (checkout) {
       this.openingCheckout.set(true);
-      const { teamId } = result;
-      const leaving = await this.openCheckout(
-        { kind: 'team', teamId },
-        `${teamPath(teamId)}?payment=${NOT_OPENED}`,
-      );
+      const leaving = await this.openCheckout(...checkout);
       if (leaving) return;
       this.openingCheckout.set(false);
       this.pressed.set(null);

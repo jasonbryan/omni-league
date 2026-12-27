@@ -1818,9 +1818,10 @@ const DEMO_TEAM_PAYMENT = {
   paymentIntentId: 'pi_demo_block_party',
 } as const;
 
-/** Paid while the captain is alone, so the partner's place is paid for too. */
+/** The confirmed team of `DEMO_TOURNAMENT`. The captain pays while alone on the roster, and the partner then takes the paid place, with no fee. */
 const DEMO_TOURNAMENT_PAYMENT = {
   teamName: 'Beach Bombers',
+  partnerEmail: DEMO_PLACED_FREE_AGENT.email,
   rosterCount: 1,
   sessionId: 'cs_demo_beach_bombers',
   paymentIntentId: 'pi_demo_beach_bombers',
@@ -2885,21 +2886,39 @@ export const insertDemoTeamPayment = internalMutation({
   },
 });
 
+/** The partner comes in the run that pays, so a removed one is not put back. */
 export const insertDemoTournamentPayment = internalMutation({
-  args: {},
+  args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
   returns: v.boolean(),
-  handler: async (ctx) => {
+  handler: async (ctx, { people }) => {
     assertPreviewDeployment();
     const tournament = await demoTournament(ctx, DEMO_TOURNAMENT);
     if (!tournament) return false;
-    const { teamName } = DEMO_TOURNAMENT_PAYMENT;
-    const team = await ctx.db
+    const { teamName, partnerEmail } = DEMO_TOURNAMENT_PAYMENT;
+    const unpaid = await ctx.db
       .query('teams')
       .withIndex('by_tournamentId_and_sortName', (q) =>
         q.eq('tournamentId', tournament._id).eq('sortName', teamSortName(teamName)),
       )
       .first();
-    return (await payForDemoTeam(ctx, team, DEMO_TOURNAMENT_PAYMENT)) !== null;
+    const team = await payForDemoTeam(ctx, unpaid, DEMO_TOURNAMENT_PAYMENT);
+    if (!team) return false;
+    const authUserId = people.find((person) => person.email === partnerEmail)?.authUserId;
+    const partner =
+      authUserId === undefined
+        ? null
+        : await ctx.db
+            .query('users')
+            .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
+            .unique();
+    if (partner && !(await adultEntryInTournament(ctx, tournament._id, partner._id))) {
+      await addRosterEntry(ctx, team, {
+        userId: partner._id,
+        source: 'invite',
+        addedByUserId: team.captainUserId,
+      });
+    }
+    return true;
   },
 });
 
@@ -3484,7 +3503,7 @@ export const demo = internalAction({
           });
         }
         await ctx.runMutation(internal.seed.insertDemoTeamPayment, {});
-        await ctx.runMutation(internal.seed.insertDemoTournamentPayment, {});
+        await ctx.runMutation(internal.seed.insertDemoTournamentPayment, { people });
         const organizer = people.find(({ email }) => email === DEMO_OFFLINE_PAYMENT.organizerEmail);
         if (organizer) {
           await ctx.runMutation(internal.seed.insertDemoOfflinePayment, {

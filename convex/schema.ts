@@ -238,6 +238,8 @@ export default defineSchema({
     grandFinal: v.optional(grandFinalValidator),
     /** Chosen only for beach volleyball; absent reads as 1. */
     setsPerGame: v.optional(setsPerGameValidator),
+    /** When the first pool or bracket game was made, kept through games made again; paid places stop passing on then. */
+    firstGameAt: v.optional(v.number()),
     /** Absent means none. */
     teamPriceCents: v.optional(v.number()),
     playerPriceCents: v.optional(v.number()),
@@ -587,7 +589,7 @@ export default defineSchema({
     rosterCount: v.number(),
     /** The team's `pending` invites, expired ones included. */
     pendingInviteCount: v.number(),
-    /** Written only through `convex/lib/teamConfirmation.ts`; absent on a team that is not confirmed and on a tournament team. */
+    /** Written only through `convex/lib/teamConfirmation.ts`; absent on a team that is not confirmed. */
     confirmedAt: v.optional(v.number()),
     /** The rostered entries whose fee is not paid, written with `confirmedAt`. */
     unpaidEntryCount: v.optional(v.number()),
@@ -788,7 +790,7 @@ export default defineSchema({
     .index('by_rosterEntryId', ['rosterEntryId']),
 
   // Written only through `convex/lib/feeAssessmentWrites.ts`. A roster entry with no row has not been assessed.
-  // Removing an entry, or deleting the account behind it, keeps its row; before the season starts, a new free row takes over its place.
+  // Removing an entry, or deleting the account behind it, keeps its row; while places still pass on, a new free row takes over its place.
   feeAssessments: defineTable(feeAssessmentFields)
     .index('by_rosterEntryId', ['rosterEntryId'])
     .index('by_paymentId', ['paymentId'])

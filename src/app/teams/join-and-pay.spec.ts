@@ -100,6 +100,21 @@ describe('joining a team in a season with a player price', () => {
       expect(label()).toBe('Opening checkout…');
     });
 
+    it('a tournament’s player price is named and paid the same way', async () => {
+      o = await openJoin({
+        ...PRICED,
+        tournamentName: 'Gulf Coast Beach Open',
+        tournamentSlug: 'gulf-coast-beach-open',
+      });
+      expect(details()).toContain('Player price $60.00');
+      expect(label()).toBe('Join and pay $60.00');
+      await o.press();
+      await o.joins();
+      expect(o.callsOf(START).map(({ args }) => args)).toEqual([
+        { kind: 'player', rosterEntryId: OWN_ENTRY },
+      ]);
+    });
+
     it('sends nothing more for a press during either step', async () => {
       o = await openJoin(PRICED);
       await o.press();

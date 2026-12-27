@@ -478,6 +478,7 @@ describe('tournaments.getForRegistration', () => {
       team: null,
       waitlist: null,
       teamPayment: null,
+      playerPayment: null,
       payments: null,
     });
   });
@@ -574,9 +575,19 @@ describe('teams.getForMember for a tournament team', () => {
       setsPerGame: 1,
       reportableGameCount: 0,
       reportableGames: [],
+      startDate: '2030-06-01',
     });
     await s.t.run((ctx) => ctx.db.patch('tournaments', s.gulf, { setsPerGame: 3 }));
     expect(await tournament()).toMatchObject({ setsPerGame: 3 });
+  });
+
+  test('says once a game is made that the games are made', async () => {
+    const { s, teamId } = await registered();
+    const gamesCreated = async () =>
+      (await as(s, 'captain').query(api.teams.getForMember, { teamId }))!.tournament!.gamesCreated;
+    expect(await gamesCreated()).toBeUndefined();
+    await s.t.run((ctx) => ctx.db.patch('tournaments', s.gulf, { firstGameAt: OPEN_NOW }));
+    expect(await gamesCreated()).toBe(true);
   });
 
   describe('the count of games the captain can report', () => {

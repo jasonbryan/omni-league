@@ -15,6 +15,7 @@
 - **Amended:** 2026-12-27, by #1037: an offline payment is a row of its own, final, and billed when it is recorded. See "Amendment: offline payments (2026-12-27)" at the end. Where Decision 3, "Fee rules mapped to Stripe objects", or the fee table disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1039: the monthly run attaches each invoice item to a draft invoice it has already created, and a run that stops anywhere resumes from the stored ids. See "Amendment: the monthly run (2026-12-27)" at the end. Where Decisions 3 or 5, "Fee rules mapped to Stripe objects", or Recommendation row 3 disagree with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1044: the parent of a payment and of its fee records is a season or a tournament. See "Amendment: a season or a tournament (2026-12-27)" at the end. Where "one invoice item per season and reason" or "Fee rules mapped to Stripe objects" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-27, by #1045: every tournament roster entry carries the fee, and a paid place in a tournament passes on only until its first game is made. See "Amendment: place reuse in a tournament (2026-12-27)" at the end. Where "place reuse before the season starts" or "a season or a tournament" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -728,4 +729,14 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 | "Amendment: the monthly run", the item description                                                         | League, season, and reason               | The same for a season. For a tournament, its name and the reason                                                                                                                                                                     |
 | "Application fee calculation", the count of a team payment                                                 | The larger of the roster and the minimum | The same. A tournament's minimum is its players per side, so a 2v2 team pays for 2 places                                                                                                                                            |
 
-**Not yet.** Until #1045, a tournament's player price and an offline payment of its team price are refused, and a late addition to its team bills nothing. So `offlinePayments` rows name a season only.
+**Not yet.** An offline payment of a tournament's price is refused until #1155, so `offlinePayments` rows name a season only.
+
+## Amendment: place reuse in a tournament (2026-12-27)
+
+#1045 applies the season's fee rules to every tournament roster entry: the player price, late additions, the billed fees of a free tournament, and whether a team is confirmed. One rule differs, because a tournament has games before a league has a schedule.
+
+| Part of this ADR                                                                                 | Was                                     | Now                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Amendment: place reuse before the season starts", until when a removed player's place is reused | Until the season's start date begins    | The same for a season. For a tournament, until its start date begins or its first pool or bracket game is made, whichever is earlier, by when the player left |
+| The same, making the games again                                                                 | Not stated                              | Changes nothing: `tournaments.firstGameAt` is set once and never cleared                                                                                      |
+| The same, moving the start date                                                                  | No function moves a season's start date | A tournament's can, so its places pass on again until the new date, but only while no game was ever made                                                      |

@@ -25,7 +25,7 @@ export const newEntryQuoteValidator = v.object({
 export type NewEntryQuote = Infer<typeof newEntryQuoteValidator>;
 
 export const newEntryPaymentFields = {
-  /** `null` with no player price, and for a tournament team. */
+  /** `null` with no player price. */
   playerPayment: v.union(v.null(), newEntryQuoteValidator),
   /** `null` when `playerPayment` is, so such a team says nothing about the organization's account. */
   payments: v.union(v.null(), paymentsAvailabilityValidator),

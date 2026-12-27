@@ -13,6 +13,8 @@ import {
 } from './lib/access';
 import { setsPerGameOf } from './lib/gameResults';
 import { shortMinorName } from './lib/minorName';
+import { organizerTeamFees, teamPriceAdjustmentValidator } from './lib/organizerTeam';
+import type { ParentDoc } from './lib/parent';
 import { pageOf, pageRows, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
 import { publicTeamsValidator, type PublicTeams } from './lib/publicPage';
 import { registrationIsOpen } from './lib/registration';
@@ -27,7 +29,6 @@ import {
   findSeasonBySlugs,
   seasonSlugsValidator,
 } from './lib/seasonLookup';
-import { isFreeSeason } from './lib/seasonPricing';
 import {
   checkTeamName,
   SEASON_NOT_FOUND_CODE,
@@ -43,8 +44,8 @@ import {
   playerPriceStates,
   rosteredEntriesOf,
   teamConfirmation,
-  teamPriceState,
 } from './lib/teamConfirmation';
+import { chargesNothing } from './lib/teamPricing';
 import { bracketExists } from './lib/tournamentBracket';
 import { MAX_MAXIMUM_TEAMS } from './lib/tournamentInput';
 import { findTournamentBySlugs, tournamentSlugsValidator } from './lib/tournamentLookup';
@@ -141,7 +142,12 @@ export const registerForTournament = mutation({
 export const registerForTournamentOrWaitlist = mutation({
   args: { ...tournamentSlugsValidator.fields, name: v.string() },
   returns: v.union(
-    v.object({ status: v.literal('registered'), teamId: v.id('teams') }),
+    v.object({
+      status: v.literal('registered'),
+      teamId: v.id('teams'),
+      /** The captain's own entry. */
+      rosterEntryId: v.optional(v.id('rosterEntries')),
+    }),
     v.object({ status: v.literal('waitlisted'), position: v.number() }),
   ),
   handler: async (ctx, { name, ...slugs }) => {
@@ -312,6 +318,10 @@ const teamForMemberValidator = v.object({
     v.object({
       name: v.string(),
       slug: v.string(),
+      startDate: v.optional(v.string()),
+      hasPrice: v.optional(v.literal(true)),
+      /** Set once a pool or bracket game has been made, also when none is left. */
+      gamesCreated: v.optional(v.literal(true)),
       sport: v.optional(sportValidator),
       setsPerGame: v.optional(v.number()),
       /** What the previous frontend reads: the length of `reportableGames`. */
@@ -338,13 +348,13 @@ const teamForMemberValidator = v.object({
   viewerIsCaptain: v.boolean(),
   /** Set only for the captain of a team whose season or tournament has a team price, so no other page asks for a payment. */
   hasTeamPayment: v.optional(v.literal(true)),
-  /** Set only for a viewer who may read `payments.playerPayments`, on a team whose season has a player price. */
+  /** Set only for a viewer who may read `payments.playerPayments`, on a team whose season or tournament has a player price. */
   hasPlayerPrice: v.optional(v.literal(true)),
   viewerCanManage: v.boolean(),
   /** The caller has their own entry or a minor's entry on this team. */
   viewerOnTeam: v.boolean(),
   viewerTeamName: v.union(v.null(), v.string()),
-  /** Set only for a season team's captain and its league's organizers. */
+  /** Set only for the captain and for those who run the season or tournament. */
   confirmation: v.optional(v.object(confirmationFields)),
 });
 
@@ -367,6 +377,31 @@ async function ownTeamName(ctx: Pick<QueryCtx, 'db'>, reader: TeamReader) {
 
 type TeamForMember = Infer<typeof teamForMemberValidator>;
 
+interface TeamViewer {
+  userId: Id<'users'>;
+  isCaptain: boolean;
+  canManage: boolean;
+  onTeam: boolean;
+}
+
+/** The part of the team page that follows the prices, the same for a season and a tournament. */
+async function teamFeesFor(
+  ctx: Pick<QueryCtx, 'db'>,
+  team: Doc<'teams'>,
+  parent: ParentDoc,
+  viewer: TeamViewer,
+): Promise<
+  Pick<TeamForMember, 'inactiveEntryIds' | 'hasTeamPayment' | 'hasPlayerPrice' | 'confirmation'>
+> {
+  return {
+    inactiveEntryIds: await inactiveEntryIdsFor(ctx, team, viewer),
+    ...(viewer.isCaptain && parent.teamPriceCents !== undefined && { hasTeamPayment: true }),
+    ...((viewer.onTeam || viewer.canManage) &&
+      parent.playerPriceCents !== undefined && { hasPlayerPrice: true }),
+    ...(viewer.canManage && { confirmation: await teamConfirmation(ctx, team, parent) }),
+  };
+}
+
 async function tournamentTeamForMember(
   ctx: Pick<QueryCtx, 'db' | 'auth'>,
   team: Doc<'teams'>,
@@ -378,6 +413,7 @@ async function tournamentTeamForMember(
   if (!tournament || !program || !organization) return null;
   const viewerCanManage = await canManageTournamentTeam(ctx, reader.user._id, team);
   const viewerIsCaptain = team.captainUserId === reader.user._id;
+  const viewerOnTeam = reader.rosteredTeamIds.has(team._id);
   const reportableGames = viewerIsCaptain
     ? await reportableGameViewsOfTeam(ctx, tournament._id, team._id)
     : [];
@@ -387,6 +423,9 @@ async function tournamentTeamForMember(
     tournament: {
       name: program.name,
       slug: program.slug,
+      startDate: tournament.startDate,
+      ...(!chargesNothing(tournament) && { hasPrice: true }),
+      ...(tournament.firstGameAt !== undefined && { gamesCreated: true }),
       sport: tournament.sport,
       setsPerGame: setsPerGameOf(tournament),
       reportableGameCount: reportableGames.length,
@@ -403,11 +442,15 @@ async function tournamentTeamForMember(
     minimumRosterSize: tournament.minimumRosterSize,
     rosterCount: team.rosterCount,
     roster: await rosterOf(ctx, team, reader, viewerCanManage),
-    inactiveEntryIds: [],
+    ...(await teamFeesFor(ctx, team, tournament, {
+      userId: reader.user._id,
+      isCaptain: viewerIsCaptain,
+      canManage: viewerCanManage,
+      onTeam: viewerOnTeam,
+    })),
     viewerIsCaptain,
-    ...(viewerIsCaptain && tournament.teamPriceCents !== undefined && { hasTeamPayment: true }),
     viewerCanManage,
-    viewerOnTeam: reader.rosteredTeamIds.has(team._id),
+    viewerOnTeam,
     viewerTeamName: await ownTeamName(ctx, reader),
   };
 }
@@ -438,21 +481,22 @@ export const getForMember = query({
         name: season.name,
         slug: season.slug,
         startDate: season.startDate,
-        ...(!isFreeSeason(season) && { hasPrice: true }),
+        ...(!chargesNothing(season) && { hasPrice: true }),
       },
       minimumRosterSize: season.minimumRosterSize,
       ...(season.maxRosterSize !== undefined && { maxRosterSize: season.maxRosterSize }),
       rosterCount: seasonTeam.rosterCount,
       roster: await rosterOf(ctx, seasonTeam, reader, viewerCanManage, season),
-      inactiveEntryIds: await inactiveEntryIdsFor(ctx, seasonTeam, user._id, viewerCanManage),
+      ...(await teamFeesFor(ctx, seasonTeam, season, {
+        userId: user._id,
+        isCaptain: viewerIsCaptain,
+        canManage: viewerCanManage,
+        onTeam: viewerOnTeam,
+      })),
       viewerIsCaptain,
-      ...(viewerIsCaptain && season.teamPriceCents !== undefined && { hasTeamPayment: true }),
-      ...((viewerOnTeam || viewerCanManage) &&
-        season.playerPriceCents !== undefined && { hasPlayerPrice: true }),
       viewerCanManage,
       viewerOnTeam,
       viewerTeamName: await ownTeamName(ctx, reader),
-      ...(viewerCanManage && { confirmation: await teamConfirmation(ctx, seasonTeam, season) }),
     };
   },
 });
@@ -518,21 +562,27 @@ const tournamentOrganizerTeamsValidator = v.object({
       captainName: v.string(),
       rosterCount: v.number(),
       pendingInviteCount: v.number(),
+      confirmed: v.optional(confirmationFields.confirmed),
+      reasons: v.optional(confirmationFields.reasons),
       /** Set when the tournament has a team price. */
       teamPrice: v.optional(v.union(v.literal('due'), v.literal('processing'), v.literal('paid'))),
+      teamPriceAdjustment: teamPriceAdjustmentValidator,
     }),
   ),
   teamCount: v.number(),
 });
 
-async function shownTeamPrice(
+async function tournamentTeamFees(
   ctx: Pick<QueryCtx, 'db'>,
-  teamId: Id<'teams'>,
+  team: Doc<'teams'>,
   tournament: Doc<'tournaments'>,
-): Promise<{ teamPrice?: 'due' | 'processing' | 'paid' }> {
-  const state = await teamPriceState(ctx, teamId, tournament);
-  if (state === 'none') return {};
-  return { teamPrice: state === 'paid_offline' ? 'paid' : state };
+) {
+  const { teamPrice, ...fees } = await organizerTeamFees(ctx, team, tournament);
+  return {
+    ...fees,
+    // The previous frontend reads no state for a price paid offline.
+    ...(teamPrice && { teamPrice: teamPrice === 'paid_offline' ? ('paid' as const) : teamPrice }),
+  };
 }
 
 export const listForTournamentOrganizer = query({
@@ -557,9 +607,7 @@ export const listForTournamentOrganizer = query({
     const captains = await Promise.all(
       teams.map((team) => ctx.db.get('users', team.captainUserId)),
     );
-    const teamPrices = await Promise.all(
-      teams.map((team) => shownTeamPrice(ctx, team._id, tournament)),
-    );
+    const fees = await Promise.all(teams.map((team) => tournamentTeamFees(ctx, team, tournament)));
     return {
       rows: teams.map((team, index) => ({
         teamId: team._id,
@@ -567,7 +615,7 @@ export const listForTournamentOrganizer = query({
         captainName: captains[index]?.name ?? '',
         rosterCount: team.rosterCount,
         pendingInviteCount: team.pendingInviteCount,
-        ...teamPrices[index],
+        ...fees[index],
       })),
       teamCount: tournament.teamCount ?? teams.length,
     };
@@ -577,12 +625,11 @@ export const listForTournamentOrganizer = query({
 async function inactiveEntryIdsFor(
   ctx: Pick<QueryCtx, 'db'>,
   team: Doc<'teams'>,
-  viewerId: Id<'users'>,
-  viewerCanManage: boolean,
+  viewer: TeamViewer,
 ): Promise<Id<'rosterEntries'>[]> {
   const active = await activeRosterEntryIds(ctx, team);
   return (await rosteredEntriesOf(ctx, team._id))
-    .filter(({ _id, userId }) => !active.has(_id) && (viewerCanManage || userId === viewerId))
+    .filter(({ _id, userId }) => !active.has(_id) && (viewer.canManage || userId === viewer.userId))
     .map(({ _id }) => _id);
 }
 

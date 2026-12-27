@@ -930,9 +930,13 @@ export class TeamPage {
   protected openRemove(player: { rosterEntryId: Id<'rosterEntries'>; name: string }): void {
     this.rosterNotice.set(null);
     const { rosterEntryId, name } = player;
+    const { season, tournament } = this.team() ?? {};
     const paidPlace = this.isInactive(rosterEntryId)
       ? null
-      : paidPlaceText(this.team()?.season, Date.now());
+      : paidPlaceText(
+          tournament ? { kind: 'tournament', ...tournament } : { kind: 'season', ...season },
+          Date.now(),
+        );
     this.removeDialog()?.open({ rosterEntryId, name, paidPlace });
   }
 

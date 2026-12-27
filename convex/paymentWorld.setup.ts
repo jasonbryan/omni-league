@@ -3,18 +3,23 @@ import Stripe from 'stripe';
 import { vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
-import type { MutationCtx } from './_generated/server';
+import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { ConnectedAccountStatus } from './lib/connectedAccounts';
+import type { ParentDoc } from './lib/parent';
 import {
   addMinorEntry,
   addRosterEntry,
   insertTeamWithCaptain,
   insertTournamentTeamWithCaptain,
+  registerTeamOrJoinWaitlist,
+  registerTournamentTeamOrJoinWaitlist,
   type NewTeam,
 } from './lib/rosterWrites';
 import { feesOf, type CopiedFees } from './lib/priceWrites';
+import { replaceBracket } from './lib/tournamentBracket';
+import { replacePoolGames } from './lib/tournamentPools';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
-import { OPEN_NOW, tournamentWorld, type Person } from './tournamentWorld.setup';
+import { OPEN_NOW, TOURNAMENT_SLUGS, tournamentWorld, type Person } from './tournamentWorld.setup';
 
 export const NOW = OPEN_NOW;
 export const MINUTE = 60_000;
@@ -36,7 +41,7 @@ export function stubPaymentEnv(): void {
   vi.stubEnv('STRIPE_WEBHOOK_SECRET', PLATFORM_SECRET);
 }
 
-/** What can charge a team price. */
+/** What a team plays in. */
 export const PARENTS = ['season', 'tournament'] as const;
 
 export interface PaymentWorldOptions {
@@ -75,6 +80,10 @@ export async function paymentWorld({
     parent === 'season'
       ? ctx.db.patch('seasons', season, fields)
       : ctx.db.patch('tournaments', gulf, fields);
+  const getParent = async (ctx: Pick<QueryCtx, 'db'>): Promise<ParentDoc> =>
+    (await (parent === 'season'
+      ? ctx.db.get('seasons', season)
+      : ctx.db.get('tournaments', gulf)))!;
   const insertTeam = async (ctx: MutationCtx, team: NewTeam) =>
     parent === 'season'
       ? insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', season))!, team)
@@ -130,6 +139,11 @@ export async function paymentWorld({
     /** What names the season or tournament on every payment and fee row. */
     parentFields: parent === 'season' ? { seasonId: season } : { tournamentId: gulf },
     parentName: parent === 'season' ? 'Summer 2030' : 'Gulf Coast Beach Open',
+    getParent,
+    getFirstGameAt: () =>
+      t.run(async (ctx) => (await ctx.db.get('tournaments', gulf))!.firstGameAt),
+    /** Runs what Sand Sharks plays in, and nothing else. */
+    organizer: parent === 'season' ? world.leagueOrganizer : world.assignedOrganizer,
     patchParent: (fields: ParentPatch) => t.run((ctx) => patchParent(ctx, fields)),
     start: (who: Pick<Person, 'authUserId' | 'name'> = captain) =>
       as(who).action(api.payments.start, target),
@@ -142,6 +156,16 @@ export async function paymentWorld({
     /** Another team in what Sand Sharks plays in. */
     addTeam: (who: Pick<Person, 'userId'>, name: string): Promise<Id<'teams'>> =>
       t.run((ctx) => insertTeam(ctx, { name, captainUserId: who.userId })),
+    /** The tournament's pool games or bracket, of Sand Sharks against itself, in place of the ones it has. */
+    makeGames: (stage: 'pool' | 'bracket') =>
+      t.run(async (ctx) => {
+        const tournament = (await ctx.db.get('tournaments', gulf))!;
+        const team = (await ctx.db.get('teams', teamId))!;
+        const games = await ctx.db.query('tournamentGames').collect();
+        if (stage === 'pool')
+          await replacePoolGames(ctx, gulf, new Map([['A', [team, team]]]), games);
+        else await replaceBracket(ctx, tournament, [team, team], games);
+      }),
     /** Adds the person, or a minor under them, to the team. */
     join: (who: Pick<Person, 'userId'>, minorName?: string) =>
       t.run(async (ctx) => {
@@ -191,6 +215,71 @@ export async function paymentWorld({
 }
 
 export type PaymentWorld = Awaited<ReturnType<typeof paymentWorld>>;
+
+export const SEASON_SLUGS = {
+  orgSlug: 'org-a',
+  leagueSlug: 'coed-4s',
+  seasonSlug: 'summer-2030',
+};
+
+export const registrationRoute = (
+  caller: Pick<PaymentWorld['t'], 'query'>,
+  { parent }: PaymentWorld,
+) =>
+  parent === 'season'
+    ? caller.query(api.seasons.getForRegistration, SEASON_SLUGS)
+    : caller.query(api.tournaments.getForRegistration, TOURNAMENT_SLUGS);
+
+/** Registers a team in what Sand Sharks plays in. */
+export const registerTeam = ({ as, parent }: PaymentWorld, who: Person, name = 'Net Results') =>
+  parent === 'season'
+    ? as(who).mutation(api.teams.register, { ...SEASON_SLUGS, name })
+    : as(who).mutation(api.teams.registerForTournamentOrWaitlist, { ...TOURNAMENT_SLUGS, name });
+
+export const promoteTeam = (
+  { as, admin, parent }: PaymentWorld,
+  waitlistEntryId: Id<'waitlistEntries'>,
+  who: Person = admin,
+) =>
+  parent === 'season'
+    ? as(who).mutation(api.waitlist.promote, { waitlistEntryId })
+    : as(who).mutation(api.waitlist.promoteForTournament, { waitlistEntryId });
+
+export const setMaxTeams = ({ t, season, gulf, parent }: PaymentWorld, maximum: number) =>
+  t.run((ctx) =>
+    parent === 'season'
+      ? ctx.db.patch('seasons', season, { maxTeams: maximum })
+      : ctx.db.patch('tournaments', gulf, { maximumTeams: maximum }),
+  );
+
+/** The rival's team waits for a place, and there is then room for up to `maximum` teams. */
+export async function waitingWithRoom(
+  world: PaymentWorld,
+  { name = 'Net Results', maximum = 2 }: { name?: string; maximum?: number } = {},
+): Promise<Id<'waitlistEntries'>> {
+  await setMaxTeams(world, 1);
+  const entryId = await world.t.run(async (ctx) => {
+    const team = { name, captainUserId: world.rival.userId };
+    if (world.parent === 'season') {
+      await registerTeamOrJoinWaitlist(ctx, (await ctx.db.get('seasons', world.season))!, team);
+    } else {
+      const tournament = (await ctx.db.get('tournaments', world.gulf))!;
+      await registerTournamentTeamOrJoinWaitlist(ctx, tournament, team);
+    }
+    return (await ctx.db.query('waitlistEntries').unique())!._id;
+  });
+  await setMaxTeams(world, maximum);
+  return entryId;
+}
+
+export const removeAccount = ({ t, a }: PaymentWorld) =>
+  t.run(async (ctx) => {
+    const row = await ctx.db
+      .query('connectedAccounts')
+      .withIndex('by_organizationId', (q) => q.eq('organizationId', a))
+      .unique();
+    await ctx.db.delete('connectedAccounts', row!._id);
+  });
 
 let sequence = 0;
 

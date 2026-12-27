@@ -1,4 +1,3 @@
-import { TestBed } from '@angular/core/testing';
 import { text } from '../organizations/admin/testing/admin-harness';
 import { openLoadingTeamPayment, SHARKS, TEAM_URL } from './testing/team-payment-harness';
 
@@ -60,15 +59,25 @@ describe('TeamConfirmationStatus on the team page', () => {
     expect(text(region)).toBe('Confirmed');
   });
 
-  it('is absent when the answer has no confirmation, as for a teammate or a tournament team', async () => {
-    for (const team of [
-      { ...SHARKS, viewerIsCaptain: false, viewerCanManage: false, hasTeamPayment: undefined },
-      { ...SHARKS, tournament: { name: 'Beach Open', slug: 'beach-open' } },
-    ]) {
-      const o = await open(team);
-      expect(text(o.page.querySelector('h1'))).toBe('Sand Sharks');
-      expect(block(o)).toBeNull();
-      TestBed.resetTestingModule();
-    }
+  it('gives a tournament team its reasons', async () => {
+    const o = await open({
+      ...withConfirmation(false, [NEEDS_TWO, DUE]),
+      league: undefined,
+      season: undefined,
+      tournament: { name: 'Beach Open', slug: 'beach-open' },
+    });
+    expect(text(block(o)!.querySelector('[data-slot="badge"]'))).toBe('Not confirmed');
+    expect(reasons(o)).toEqual(['Needs 2 more players', 'Team price due']);
+  });
+
+  it('is absent when the answer has no confirmation, as for a teammate', async () => {
+    const o = await open({
+      ...SHARKS,
+      viewerIsCaptain: false,
+      viewerCanManage: false,
+      hasTeamPayment: undefined,
+    });
+    expect(text(o.page.querySelector('h1'))).toBe('Sand Sharks');
+    expect(block(o)).toBeNull();
   });
 });

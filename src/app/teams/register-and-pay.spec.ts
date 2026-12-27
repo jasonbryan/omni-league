@@ -357,85 +357,109 @@ describe.each([SEASON, TOURNAMENT])(
   },
 );
 
-describe('registering a team in a season with a player price and no team price', () => {
-  let o: Awaited<ReturnType<typeof openRegister<typeof SEASON.priced>>>;
+describe.each([SEASON, TOURNAMENT])(
+  'registering a team in a $subject with a player price and no team price',
+  (page) => {
+    const { subject } = page;
+    type Changes = Parameters<
+      typeof openRegister<typeof SEASON.priced | typeof TOURNAMENT.priced>
+    >[1];
+    const open = (changes: Changes = {}) =>
+      openRegister<typeof SEASON.priced | typeof TOURNAMENT.priced>(page, changes);
+    let o: Awaited<ReturnType<typeof open>>;
 
-  const label = () => text(o.submitButton());
-  const status = () => text(o.page.querySelector('form > p[role="status"]'));
-  const captainPays = { kind: 'player', rosterEntryId: 're_1' };
+    const label = () => text(o.submitButton());
+    const status = () => text(o.page.querySelector('form > p[role="status"]'));
+    const captainPays = { kind: 'player', rosterEntryId: 're_1' };
 
-  afterEach(() => vi.restoreAllMocks());
+    afterEach(() => vi.restoreAllMocks());
 
-  it('names the captain’s own price on the button, with a shown fee under it', async () => {
-    o = await openRegister(SEASON, PLAYER_PRICED);
-    expect(label()).toBe('Register and pay $60.00');
-    await o.answer(PLAYER_PRICED_FEE_SHOWN);
-    expect(label()).toBe('Register and pay $63.00');
-    const fee = document.getElementById(o.submitButton()!.getAttribute('aria-describedby')!);
-    expect(text(fee)).toBe('Includes a $3.00 platform fee.');
-  });
+    it('names the captain’s own price on the button, with a shown fee under it', async () => {
+      o = await open(PLAYER_PRICED);
+      expect(label()).toBe('Register and pay $60.00');
+      await o.answer(PLAYER_PRICED_FEE_SHOWN);
+      expect(label()).toBe('Register and pay $63.00');
+      const fee = document.getElementById(o.submitButton()!.getAttribute('aria-describedby')!);
+      expect(text(fee)).toBe('Includes a $3.00 platform fee.');
+    });
 
-  it('one press registers the team, then opens the captain’s Checkout in place of the form', async () => {
-    o = await openRegister(SEASON, PLAYER_PRICED);
-    await o.press();
-    expect(label()).toBe('Registering team…');
-    expect(status()).toBe('Registering the team.');
-    await o.registered();
-    expect(o.callsOf(START).map(({ args }) => args)).toEqual([captainPays]);
-    expect(label()).toBe('Opening checkout…');
-    expect(status()).toBe('Opening checkout.');
-    o.callsOf(START)[0].resolve({ url: CHECKOUT });
-    await o.flush();
-    expect(o.replaced).toEqual([CHECKOUT]);
-    expect(o.loaded).toEqual([]);
-  });
-
-  it('pays for what the button named, when the season gets a team price during the press', async () => {
-    o = await openRegister(SEASON, PLAYER_PRICED);
-    await o.press();
-    await o.answer();
-    await o.registered();
-    expect(o.callsOf(START).map(({ args }) => args)).toEqual([captainPays]);
-  });
-
-  it('goes to the captain’s price on the team page when Checkout does not open', async () => {
-    o = await openRegister(SEASON, PLAYER_PRICED);
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
-    await o.press();
-    await o.registered();
-    o.callsOf(START)[0].reject(new Error('Server Error'));
-    await o.flush();
-    expect(navigate.mock.calls).toEqual([
-      ['/app/teams/team_sharks?playerPayment=register_not_opened&entry=re_1', { replaceUrl: true }],
-    ]);
-  });
-
-  it.each(['available', 'unavailable'] as const)(
-    'a full season joins the waitlist and pays nothing while payments are %s',
-    async (payments) => {
-      o = await openRegister(SEASON, { ...PLAYER_PRICED, ...FULL, payments });
-      expect(label()).toBe('Join the waitlist');
+    it('one press registers the team, then opens the captain’s Checkout in place of the form', async () => {
+      o = await open(PLAYER_PRICED);
       await o.press();
-      o.callsOf(SEASON.register)[0].resolve({ status: 'waitlisted', position: 1 });
+      expect(label()).toBe('Registering team…');
+      expect(status()).toBe('Registering the team.');
+      await o.registered();
+      expect(o.callsOf(START).map(({ args }) => args)).toEqual([captainPays]);
+      expect(label()).toBe('Opening checkout…');
+      expect(status()).toBe('Opening checkout.');
+      o.callsOf(START)[0].resolve({ url: CHECKOUT });
+      await o.flush();
+      expect(o.replaced).toEqual([CHECKOUT]);
+      expect(o.loaded).toEqual([]);
+    });
+
+    it(`pays for what the button named, when the ${subject} gets a team price during the press`, async () => {
+      o = await open(PLAYER_PRICED);
+      await o.press();
+      await o.answer();
+      await o.registered();
+      expect(o.callsOf(START).map(({ args }) => args)).toEqual([captainPays]);
+    });
+
+    it('goes to the captain’s price on the team page when Checkout does not open', async () => {
+      o = await open(PLAYER_PRICED);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+      await o.press();
+      await o.registered();
+      o.callsOf(START)[0].reject(new Error('Server Error'));
+      await o.flush();
+      expect(navigate.mock.calls).toEqual([
+        [
+          '/app/teams/team_sharks?playerPayment=register_not_opened&entry=re_1',
+          { replaceUrl: true },
+        ],
+      ]);
+    });
+
+    it.each(['available', 'unavailable'] as const)(
+      `a full ${subject} joins the waitlist and pays nothing while payments are %s`,
+      async (payments) => {
+        o = await open({ ...PLAYER_PRICED, ...FULL, payments });
+        expect(label()).toBe('Join the waitlist');
+        await o.press();
+        o.callsOf(page.register)[0].resolve({ status: 'waitlisted', position: 1 });
+        await o.flush();
+        expect(o.callsOf(START)).toEqual([]);
+      },
+    );
+
+    it('says why there is no form while the organization takes no payments', async () => {
+      o = await open({ ...PLAYER_PRICED, ...UNAVAILABLE });
+      expect(text(o.page.querySelector('main [data-slot="alert"]'))).toBe(unavailableText(subject));
+      expect(o.page.querySelector('form')).toBeNull();
+    });
+
+    it('registers and pays nothing where payments are not configured', async () => {
+      o = await open({ ...PLAYER_PRICED, ...NOT_CONFIGURED });
+      expect(label()).toBe('Register team');
+      await o.press();
+      await o.registered();
+      expect(o.callsOf(START)).toEqual([]);
+    });
+
+    it('goes to the team page when the server names no entry to pay for', async () => {
+      o = await open(PLAYER_PRICED);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+      await o.press();
+      o.callsOf(page.register)[0].resolve({ status: 'registered', teamId: 'team_sharks' });
       await o.flush();
       expect(o.callsOf(START)).toEqual([]);
-    },
-  );
-
-  it('says why there is no form while the organization takes no payments', async () => {
-    o = await openRegister(SEASON, { ...PLAYER_PRICED, ...UNAVAILABLE });
-    expect(text(o.page.querySelector('main [data-slot="alert"]'))).toBe(unavailableText('season'));
-    expect(o.page.querySelector('form')).toBeNull();
-  });
-
-  it('registers and pays nothing where payments are not configured', async () => {
-    o = await openRegister(SEASON, { ...PLAYER_PRICED, ...NOT_CONFIGURED });
-    expect(label()).toBe('Register team');
-    await o.press();
-    await o.registered();
-    expect(o.callsOf(START)).toEqual([]);
-  });
-});
+      expect(navigate.mock.calls).toEqual([
+        ['/app/teams/team_sharks', { replaceUrl: true, state: { registered: true } }],
+      ]);
+    });
+  },
+);
 
 describe('REPLACE_PAGE', () => {
   it('replaces the page in history by default, and never adds an entry', () => {

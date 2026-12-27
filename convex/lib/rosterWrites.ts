@@ -508,7 +508,7 @@ async function insertTournamentTeam(
   ctx: MutationCtx,
   tournament: Doc<'tournaments'>,
   { name, captainUserId }: NewTeam,
-): Promise<Id<'teams'>> {
+): Promise<InsertedTeam> {
   const teamId = await ctx.db.insert('teams', {
     organizationId: tournament.organizationId,
     tournamentId: tournament._id,
@@ -522,12 +522,12 @@ async function insertTournamentTeam(
   await countTournamentTeam(ctx, tournament._id);
   const team = await ctx.db.get('teams', teamId);
   if (!team) throw new Error('No team has this id');
-  await addRosterEntry(ctx, team, {
+  const rosterEntryId = await addRosterEntry(ctx, team, {
     userId: captainUserId,
     source: 'captain',
     addedByUserId: captainUserId,
   });
-  return teamId;
+  return { teamId, rosterEntryId };
 }
 
 // Read fresh: a caller's `Doc` may predate teams inserted since. Concurrent writers conflict on this read and the patch of `teamCount`, and retry.
@@ -587,7 +587,7 @@ export async function insertTournamentTeamWithCaptain(
   await assertTournamentTeamNameFree(ctx, current._id, newTeam.name, null);
   await assertTournamentCaptainHasNoPlace(ctx, current._id, newTeam.captainUserId);
   await assertTeamPlacePayable(ctx, current);
-  return insertTournamentTeam(ctx, current, newTeam);
+  return (await insertTournamentTeam(ctx, current, newTeam)).teamId;
 }
 
 interface Waitlisted {
@@ -596,20 +596,19 @@ interface Waitlisted {
 }
 
 export type Registration = ({ status: 'registered' } & InsertedTeam) | Waitlisted;
-export type TournamentRegistration = { status: 'registered'; teamId: Id<'teams'> } | Waitlisted;
 
 /** The registration window is the caller's to check. */
 export async function registerTournamentTeamOrJoinWaitlist(
   ctx: MutationCtx,
   tournament: Doc<'tournaments'>,
   newTeam: NewTeam,
-): Promise<TournamentRegistration> {
+): Promise<Registration> {
   const current = await currentTournament(ctx, tournament._id);
   await assertTournamentTeamNameFree(ctx, current._id, newTeam.name, null);
   await assertTournamentCaptainHasNoPlace(ctx, current._id, newTeam.captainUserId);
   if (!tournamentIsFull(current)) {
     await assertTeamPlacePayable(ctx, current);
-    return { status: 'registered', teamId: await insertTournamentTeam(ctx, current, newTeam) };
+    return { status: 'registered', ...(await insertTournamentTeam(ctx, current, newTeam)) };
   }
   const entryId = await ctx.db.insert('waitlistEntries', {
     organizationId: current.organizationId,
@@ -714,7 +713,7 @@ export async function promoteTournamentWaitlistEntry(
     promotedByUserId,
   });
   await changeTournamentWaitlistCount(ctx, tournament._id, -1);
-  const teamId = await insertTournamentTeam(ctx, tournament, {
+  const { teamId } = await insertTournamentTeam(ctx, tournament, {
     name: entry.teamName,
     captainUserId: entry.userId,
   });

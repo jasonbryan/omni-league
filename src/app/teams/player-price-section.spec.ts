@@ -31,6 +31,7 @@ import {
   PROCESSING,
   ROWS,
   TEAM_PAYING,
+  TOURNAMENT_TEAM,
   type OwnPayment,
 } from './testing/player-price-harness';
 import { DUE as TEAM_DUE, TEAM_PAYMENT, TEAM_URL } from './testing/team-payment-harness';
@@ -607,17 +608,28 @@ describe('PlayerPriceSection', () => {
         index: 0,
         says: "Checkout didn't open. Your team is registered. Press Pay to try again.",
       },
-    ])('says so on the entry of $who, with focus and Pay', async ({ own, query, index, says }) => {
-      await open(own, query);
-      expect(section().querySelectorAll('[role="alert"]')).toHaveLength(1);
-      expect(text(panels()[index].querySelector('[role="alert"]'))).toBe(says);
-      expect(document.activeElement).toBe(alert());
-      expect(o.page.querySelectorAll('app-admin-alert')).toHaveLength(1);
-      expect(button(index)).not.toBeNull();
-      expect(address()).toBe(TEAM_URL);
-      await pressPay(index);
-      expect(alert()).toBeNull();
-    });
+      {
+        who: 'a captain who registered the team for a tournament',
+        team: TOURNAMENT_TEAM,
+        own: [DUE],
+        query: notOpened(OWN_ENTRY, 'register_not_opened'),
+        index: 0,
+        says: "Checkout didn't open. Your team is registered. Press Pay to try again.",
+      },
+    ])(
+      'says so on the entry of $who, with focus and Pay',
+      async ({ own, query, team, index, says }) => {
+        o = await openPlayerPrice(answerOf(own), { query, team });
+        expect(section().querySelectorAll('[role="alert"]')).toHaveLength(1);
+        expect(text(panels()[index].querySelector('[role="alert"]'))).toBe(says);
+        expect(document.activeElement).toBe(alert());
+        expect(o.page.querySelectorAll('app-admin-alert')).toHaveLength(1);
+        expect(button(index)).not.toBeNull();
+        expect(address()).toBe(TEAM_URL);
+        await pressPay(index);
+        expect(alert()).toBeNull();
+      },
+    );
 
     it.each([
       { what: 'an entry that is not the viewer’s', payment: DUE, entry: 're_other' },

@@ -2,65 +2,28 @@
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
-import type { Id } from './_generated/dataModel';
 import type { ConnectedAccountStatus } from './lib/connectedAccounts';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
-import {
-  registerTeamOrJoinWaitlist,
-  registerTournamentTeamOrJoinWaitlist,
-} from './lib/rosterWrites';
 import {
   DAY,
   NOW,
   PARENTS,
   paymentWorld,
+  promoteTeam as promote,
+  registerTeam as register,
+  registrationRoute,
+  removeAccount,
+  setMaxTeams,
   stubPaymentEnv,
+  waitingWithRoom,
   type PaymentWorld,
   type PaymentWorldOptions,
 } from './paymentWorld.setup';
 import { TOURNAMENT_SLUGS, type Person } from './tournamentWorld.setup';
 
-const SEASON_SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'summer-2030' };
 const UNAVAILABLE = { code: 'payments_unavailable', organizationName: 'Org A' };
 
-type Caller = Pick<PaymentWorld['t'], 'query' | 'mutation'>;
-
-const routeFor = (caller: Caller, { parent }: PaymentWorld) =>
-  parent === 'season'
-    ? caller.query(api.seasons.getForRegistration, SEASON_SLUGS)
-    : caller.query(api.tournaments.getForRegistration, TOURNAMENT_SLUGS);
-
-const routeOf = (world: PaymentWorld, who: Person) => routeFor(world.as(who), world);
-
-const register = ({ as, parent }: PaymentWorld, who: Person, name = 'Net Results') =>
-  parent === 'season'
-    ? as(who).mutation(api.teams.register, { ...SEASON_SLUGS, name })
-    : as(who).mutation(api.teams.registerForTournamentOrWaitlist, { ...TOURNAMENT_SLUGS, name });
-
-const promote = (
-  { as, admin, parent }: PaymentWorld,
-  waitlistEntryId: Id<'waitlistEntries'>,
-  who: Person = admin,
-) =>
-  parent === 'season'
-    ? as(who).mutation(api.waitlist.promote, { waitlistEntryId })
-    : as(who).mutation(api.waitlist.promoteForTournament, { waitlistEntryId });
-
-const setMaxTeams = ({ t, season, gulf, parent }: PaymentWorld, maximum: number) =>
-  t.run((ctx) =>
-    parent === 'season'
-      ? ctx.db.patch('seasons', season, { maxTeams: maximum })
-      : ctx.db.patch('tournaments', gulf, { maximumTeams: maximum }),
-  );
-
-const removeAccount = ({ t, a }: PaymentWorld) =>
-  t.run(async (ctx) => {
-    const row = await ctx.db
-      .query('connectedAccounts')
-      .withIndex('by_organizationId', (q) => q.eq('organizationId', a))
-      .unique();
-    await ctx.db.delete('connectedAccounts', row!._id);
-  });
+const routeOf = (world: PaymentWorld, who: Person) => registrationRoute(world.as(who), world);
 
 /** Every row a registration or a promotion writes. */
 const written = ({ t }: PaymentWorld) =>
@@ -72,23 +35,6 @@ const written = ({ t }: PaymentWorld) =>
     tournaments: await ctx.db.query('tournaments').collect(),
     payments: await ctx.db.query('payments').collect(),
   }));
-
-/** The rival's team waits for a place, and there is then room for it. */
-async function waitingWithRoom(world: PaymentWorld): Promise<Id<'waitlistEntries'>> {
-  await setMaxTeams(world, 1);
-  const entryId = await world.t.run(async (ctx) => {
-    const team = { name: 'Net Results', captainUserId: world.rival.userId };
-    if (world.parent === 'season') {
-      await registerTeamOrJoinWaitlist(ctx, (await ctx.db.get('seasons', world.season))!, team);
-    } else {
-      const tournament = (await ctx.db.get('tournaments', world.gulf))!;
-      await registerTournamentTeamOrJoinWaitlist(ctx, tournament, team);
-    }
-    return (await ctx.db.query('waitlistEntries').unique())!._id;
-  });
-  await setMaxTeams(world, 2);
-  return entryId;
-}
 
 async function refusal(call: Promise<unknown>): Promise<unknown> {
   const failure: unknown = await call.then(
@@ -262,7 +208,7 @@ describe.each(PARENTS)('registering a team in a %s with a team price', (parent) 
   describe('who learns that an organization takes no payments', () => {
     test('a signed-out visitor is told neither the price nor the availability', async () => {
       const world = await teamWorld();
-      expect(await routeFor(world.t, world)).toMatchObject({
+      expect(await registrationRoute(world.t, world)).toMatchObject({
         organizationName: 'Org A',
         teamPayment: null,
         payments: null,
@@ -398,22 +344,20 @@ describe('a tournament with a team price', () => {
     expect(await refusal(promote(world, entryId))).toMatchObject({ code: 'bracketCreated' });
   });
 
-  test('takes teams without an account when only each player pays, and says nothing about payments', async () => {
-    const world = await tournament({ teamPriceCents: null, playerPriceCents: 3_000 });
-    const entryId = await waitingWithRoom(world);
-    await removeAccount(world);
-    expect(await routeOf(world, world.stranger)).toMatchObject({
-      teamPayment: null,
-      payments: null,
-    });
-    await promote(world, entryId);
-    await setMaxTeams(world, 4);
-    expect(await register(world, world.stranger, 'Block Party')).toMatchObject({
-      status: 'registered',
-    });
-    expect(await registerDirectly(world, world.traveller, 'Dig Dynasty')).toMatchObject({
-      teamId: expect.any(String) as string,
-    });
-    expect(await world.billed()).toEqual({ fees: [], groups: [] });
+  test('a tab opened before the deploy registers a team, whose player price is due', async () => {
+    const world = await tournament({ teamPriceCents: null, playerPriceCents: 4_000 });
+    const { teamId } = await registerDirectly(world, world.rival);
+    const own = await world.as(world.rival).query(api.payments.playerPayments, { teamId: teamId });
+    expect(own!.own).toMatchObject([{ state: 'due', amountCents: 4_000 }]);
+  });
+
+  test('refuses a place for a team whose players pay, through each registration, with nothing written', async () => {
+    const world = await tournament({ teamPriceCents: null, playerPriceCents: 4_000 });
+    await world.setAccountStatus('restricted');
+    const before = await written(world);
+    for (const send of [register, registerDirectly]) {
+      expect(await refusal(send(world, world.rival))).toEqual(UNAVAILABLE);
+    }
+    expect(await written(world)).toEqual(before);
   });
 });

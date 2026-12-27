@@ -191,8 +191,9 @@ describe('AdminPayments', () => {
     const bill = () => main().querySelector<HTMLElement>('[aria-labelledby="next-bill-heading"]')!;
     const rows = () => [...bill().querySelectorAll('li')].map(text);
     const LOADING = 'Loading the next platform bill.';
-    const NONE = 'Nothing to bill yet. Fees for free seasons and offline payments appear here.';
-    const MORE = 'More fees are waiting than this page shows. Your bill lists them all.';
+    const NONE =
+      'Nothing to bill yet. Fees for free seasons, free tournaments, and offline payments appear here.';
+    const MORE = 'More fees are waiting than this page shows.';
 
     async function openUnanswered() {
       o = await openLoadingPayments();
@@ -261,10 +262,24 @@ describe('AdminPayments', () => {
       ]);
     });
 
+    it('names a free tournament', async () => {
+      const tournament = {
+        leagueName: 'Coastal Bend Rec Club',
+        seasonName: 'Winter Doubles Classic',
+        tournamentName: 'Winter Doubles Classic',
+        reason: 'free_season',
+        count: 2,
+        amountCents: 400,
+      } as const;
+      await open(ACTIVE, { bill: { groups: [tournament], totalCents: 400, more: false } });
+      expect(rows()).toEqual(['Winter Doubles Classic Free tournament: 2 players $4.00']);
+      expect(text(bill())).toContain('Total $4.00');
+    });
+
     it('says when more fees wait than it shows', async () => {
       await open(ACTIVE, { bill: { ...FEES, more: true } });
       expect(text(bill())).toContain('Total shown $10.00');
-      expect(text(bill())).toContain(MORE);
+      expect([...bill().querySelectorAll('p')].map(text)).toContain(MORE);
     });
 
     it('changes the row and the total when a player joins, with no reload', async () => {
@@ -415,6 +430,23 @@ describe('AdminPayments', () => {
       await o.answerPlatformBills([PAID_BILL]);
       expect(bills()!.querySelector('[data-slot="skeleton"], [role="status"]')).toBeNull();
       expect(rows()).toHaveLength(1);
+    });
+
+    it('stays once shown, while the next bill loads again after the connection returns', async () => {
+      o = await openLoadingPayments();
+      await o.answer(ACTIVE);
+      setBrowserOnline(false);
+      await o.flush();
+      await o.answerPlatformBills([PAID_BILL]);
+      const section = bills();
+      expect(rows()).toEqual(['November 2026 Paid $12.00']);
+
+      setBrowserOnline(true);
+      await o.flush();
+      expect(text(main())).toContain('Loading the next platform bill.');
+      expect(bills()).toBe(section);
+      await o.answerBill(NO_FEES);
+      expect(bills()).toBe(section);
     });
 
     it('shows beside a next bill that failed', async () => {

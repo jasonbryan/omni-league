@@ -6,7 +6,14 @@ import { FORBIDDEN_CODE } from './lib/forbidden';
 import { addRosterEntry } from './lib/rosterWrites';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { findTournamentBySlugs } from './lib/tournamentLookup';
-import { checkoutEvent, deliver, paymentWorld, stubPaymentEnv } from './paymentWorld.setup';
+import {
+  checkoutEvent,
+  deliver,
+  disputeEvent,
+  paymentWorld,
+  refundEvent,
+  stubPaymentEnv,
+} from './paymentWorld.setup';
 import {
   OPEN_NOW,
   TOURNAMENT_SLUGS,
@@ -23,6 +30,8 @@ const refusalOf = (failure: unknown) =>
   failure instanceof ConvexError ? (failure.data as Record<string, unknown>) : failure;
 
 const ANY_ID = expect.any(String) as string;
+
+const NEEDS_ONE = [{ kind: 'players', text: 'Needs 1 more player' }];
 
 const register = (s: TournamentWorld, who: Person, name: string, tournamentSlug?: string) =>
   s.as(who).mutation(api.teams.registerForTournament, {
@@ -66,6 +75,8 @@ describe('teams.listForTournamentOrganizer', () => {
           captainName: '',
           rosterCount: 1,
           pendingInviteCount: 0,
+          confirmed: false,
+          reasons: NEEDS_ONE,
         },
         {
           teamId: netId,
@@ -73,6 +84,8 @@ describe('teams.listForTournamentOrganizer', () => {
           captainName: 'Name rival',
           rosterCount: 1,
           pendingInviteCount: 0,
+          confirmed: false,
+          reasons: NEEDS_ONE,
         },
         {
           teamId: crabsId,
@@ -80,6 +93,8 @@ describe('teams.listForTournamentOrganizer', () => {
           captainName: 'Name captain',
           rosterCount: 2,
           pendingInviteCount: 1,
+          confirmed: true,
+          reasons: [],
         },
       ],
       teamCount: 3,
@@ -119,6 +134,41 @@ describe('teams.listForTournamentOrganizer', () => {
     });
   });
 
+  test('says why a team is not confirmed, and keeps a refunded or disputed team confirmed', async () => {
+    vi.useFakeTimers({ now: OPEN_NOW });
+    stubPaymentEnv();
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const world = await paymentWorld({ parent: 'tournament', teamPriceCents: 8_000 });
+    const row = async () => {
+      const { confirmed, reasons, teamPriceAdjustment } = (await list(
+        world,
+        world.assignedOrganizer,
+      ))!.rows[0];
+      return { confirmed, reasons: reasons.map(({ text }) => text), teamPriceAdjustment };
+    };
+    expect(await row()).toEqual({
+      confirmed: false,
+      reasons: ['Needs 1 more player', 'Team price due'],
+    });
+
+    await world.start();
+    const payment = await world.onlyPayment();
+    await deliver(world, checkoutEvent(payment, 'completed'));
+    expect(await row()).toEqual({ confirmed: false, reasons: ['Needs 1 more player'] });
+    await world.join(world.player);
+    expect(await row()).toEqual({ confirmed: true, reasons: [] });
+
+    await deliver(world, refundEvent(await world.onlyPayment(), { amount_refunded: 2_000 }));
+    await deliver(world, disputeEvent(await world.onlyPayment(), 'created'));
+    expect(await row()).toEqual({
+      confirmed: true,
+      reasons: [],
+      teamPriceAdjustment: 'Team price: Partly refunded ($20.00) · Disputed',
+    });
+  });
+
   test('lists the teams of a full tournament and leaves the waiting team out', async () => {
     vi.useFakeTimers({ now: OPEN_NOW });
     const s = await tournamentWorld();
@@ -154,6 +204,8 @@ describe('teams.listForTournamentOrganizer', () => {
           captainName: 'Name traveller',
           rosterCount: 1,
           pendingInviteCount: 0,
+          confirmed: false,
+          reasons: NEEDS_ONE,
         },
       ],
       teamCount: 1,

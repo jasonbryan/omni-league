@@ -1,13 +1,22 @@
 import type { BilledFeeReason } from './billedFees';
 
+type FeeParent = 'season' | 'tournament';
+
 interface ReasonText {
   label: string;
+  /** Where it differs from `label`. */
+  tournamentLabel?: string;
   one: string;
   other: string;
 }
 
 const KNOWN_REASONS: Record<BilledFeeReason, ReasonText> = {
-  free_season: { label: 'Free season', one: 'player', other: 'players' },
+  free_season: {
+    label: 'Free season',
+    tournamentLabel: 'Free tournament',
+    one: 'player',
+    other: 'players',
+  },
   team_only_late_addition: {
     label: 'Player added after the team paid',
     one: 'player',
@@ -23,7 +32,13 @@ const LATER_REASON: ReasonText = { label: 'Other platform fees', one: 'fee', oth
 
 const COUNT = new Intl.NumberFormat('en-US');
 
-export function feeReasonText({ reason, count }: { reason: string; count: number }): string {
-  const { label, one, other } = REASONS.get(reason) ?? LATER_REASON;
-  return `${label}: ${COUNT.format(count)} ${count === 1 ? one : other}`;
+export interface FeeReason {
+  reason: string;
+  count: number;
+  parent: FeeParent;
+}
+
+export function feeReasonText({ reason, count, parent }: FeeReason): string {
+  const { label, tournamentLabel = label, one, other } = REASONS.get(reason) ?? LATER_REASON;
+  return `${parent === 'tournament' ? tournamentLabel : label}: ${COUNT.format(count)} ${count === 1 ? one : other}`;
 }

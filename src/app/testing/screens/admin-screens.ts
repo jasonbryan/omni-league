@@ -128,14 +128,16 @@ const TOURNAMENT = {
 
 const TEAMS = (
   [
-    ['Alpha', 'paid'],
-    ['Bravo', 'processing'],
-    ['Charlie', 'due'],
+    ['Alpha', 'paid', []],
+    ['Bravo', 'processing', [{ kind: 'team_price_processing', text: 'Team price processing' }]],
+    ['Charlie', 'due', [{ kind: 'team_price_due', text: 'Team price due' }]],
   ] as const
-).map(([name, teamPrice]) => ({
+).map(([name, teamPrice, reasons]) => ({
   teamId: `tm_${name}`,
   name,
   teamPrice,
+  confirmed: reasons.length === 0,
+  reasons,
   captainName: `Captain of ${name}`,
   rosterCount: 2,
   pendingInviteCount: 0,

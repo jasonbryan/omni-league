@@ -263,7 +263,7 @@ function statusText({ connected, requirementsAreDue }: Account): string {
         class="mt-6 max-w-xl"
         [organizationId]="organization.organizationId"
         [retryHref]="path()"
-        [shown]="loaded() !== undefined && nextBill.settled()"
+        [ready]="loaded() !== undefined && nextBill.settled()"
       />
     }
   `,

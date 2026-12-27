@@ -294,6 +294,16 @@ export async function replaceBracket(
   return replaceBracketGames(ctx, tournament, seeds, replaced);
 }
 
+/** Never cleared, so making the games again does not let a paid place pass on again. */
+export async function markFirstGame(
+  ctx: MutationCtx,
+  tournamentId: Id<'tournaments'>,
+): Promise<void> {
+  const tournament = await ctx.db.get('tournaments', tournamentId);
+  if (tournament === null || tournament.firstGameAt !== undefined) return;
+  await ctx.db.patch('tournaments', tournamentId, { firstGameAt: Date.now() });
+}
+
 /** The bracket's games for the seeds, leaving `teams.seed` as it is. */
 export async function replaceBracketGames(
   ctx: MutationCtx,
@@ -329,5 +339,6 @@ export async function replaceBracketGames(
     });
     ids.set(keyOf(game), id);
   }
+  if (plan.length > 0) await markFirstGame(ctx, tournament._id);
   return plan.length;
 }

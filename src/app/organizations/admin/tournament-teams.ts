@@ -4,15 +4,14 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideInfo,
   lucideMail,
-  lucideTriangleAlert,
   lucideUserRound,
   lucideUsers,
   lucideUsersRound,
 } from '@ng-icons/lucide';
 import { MAX_MAXIMUM_TEAMS } from '../../../../convex/lib/tournamentInput';
 import { OfflineLine } from '../../offline/offline-line';
+import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { teamPath } from '../../teams/team-paths';
-import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { teamRowLines } from '../season-management/team-row-lines';
@@ -25,13 +24,22 @@ export type { TeamsView } from './tournament-context';
 /** What the section reads of the tournament: the count and the status are known before the teams answer. */
 export type TeamsTournament = Pick<
   ManagedTournament,
-  'status' | 'maximumTeams' | 'minimumRosterSize' | 'teamCount' | 'teamPriceCents'
+  | 'status'
+  | 'maximumTeams'
+  | 'minimumRosterSize'
+  | 'teamCount'
+  | 'teamPriceCents'
+  | 'playerPriceCents'
 >;
 
 const PANEL = 'overflow-hidden';
 const PANEL_HEAD =
   'flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5';
+const COUNT_LINE =
+  'border-b border-border px-4 py-2 text-sm text-muted-foreground tabular-nums md:px-5';
 const ROW = 'px-4 py-3.5 md:px-5';
+/** The captain and roster lines, with none, one, or two price lines. */
+const ROW_LINES_HEIGHT = ['min-h-11', 'min-h-17', 'min-h-23'];
 const LINE = 'flex items-start gap-1.5 text-sm text-muted-foreground';
 const LINE_ICON = 'mt-0.5 shrink-0 text-base';
 const EMPTY = 'flex flex-col items-center px-6 py-10 text-center';
@@ -46,12 +54,11 @@ const DRAFT_EMPTY_TEXT = 'Teams can register once the tournament is published.';
 
 @Component({
   selector: 'app-tournament-teams',
-  imports: [AdminAlert, HlmBadge, HlmCard, HlmSkeleton, NgIcon, OfflineLine, RouterLink],
+  imports: [AdminAlert, ConfirmationBadge, HlmCard, HlmSkeleton, NgIcon, OfflineLine, RouterLink],
   providers: [
     provideIcons({
       lucideInfo,
       lucideMail,
-      lucideTriangleAlert,
       lucideUserRound,
       lucideUsers,
       lucideUsersRound,
@@ -73,6 +80,11 @@ const DRAFT_EMPTY_TEXT = 'Teams can register once the tournament is published.';
         @case ('loading') {
           <p role="status" class="sr-only">Loading the teams.</p>
           @if (skeletonRows().length > 0) {
+            <div aria-hidden="true" [class]="countLine">
+              <div class="flex h-5 items-center">
+                <div hlmSkeleton aria-hidden="true" class="rounded-md h-3.5 w-40"></div>
+              </div>
+            </div>
             <div aria-hidden="true" class="divide-y divide-border">
               @for (row of skeletonRows(); track row) {
                 <div data-slot="teams-skeleton-row" [class]="rowPadding">
@@ -98,7 +110,7 @@ const DRAFT_EMPTY_TEXT = 'Teams can register once the tournament is published.';
                         class="rounded-md h-3.5 w-36 max-w-full"
                       ></div>
                     </div>
-                    @if (tournament().teamPriceCents) {
+                    @for (price of priceLines(); track price) {
                       <div class="flex h-5 items-center">
                         <div
                           hlmSkeleton
@@ -145,6 +157,7 @@ const DRAFT_EMPTY_TEXT = 'Teams can register once the tournament is published.';
         }
         @case ('ready') {
           @if (rows().length > 0) {
+            <p data-testid="confirmed-count" [class]="countLine">{{ confirmedCount() }}</p>
             <ul id="teams-list" role="list" class="divide-y divide-border">
               @for (team of rows(); track team.teamId) {
                 <li [class]="rowPadding">
@@ -152,17 +165,9 @@ const DRAFT_EMPTY_TEXT = 'Teams can register once the tournament is published.';
                     <h3 class="me-1 min-w-0 font-medium wrap-anywhere">
                       <a [routerLink]="team.path" [class]="rowLink">{{ team.name }}</a>
                     </h3>
-                    @if (team.lines.belowMinimum) {
-                      <span hlmBadge variant="outline-destructive"
-                        ><ng-icon
-                          name="lucideTriangleAlert"
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />Below minimum</span
-                      >
-                    }
+                    <app-confirmation-badge [confirmed]="team.confirmed" />
                   </div>
-                  <div class="mt-1.5 flex flex-col gap-1">
+                  <div [class]="rowLines()">
                     <p [class]="line">
                       <ng-icon
                         name="lucideUserRound"
@@ -176,11 +181,27 @@ const DRAFT_EMPTY_TEXT = 'Teams can register once the tournament is published.';
                         >{{ team.lines.roster }}</span
                       >
                     </p>
-                    @if (team.priceLine; as priceLine) {
+                    @if (team.teamPrice === 'paid') {
                       <p [class]="line">
                         <ng-icon name="lucideInfo" [class]="lineIcon" aria-hidden="true" /><span
                           data-slot="team-price"
-                          >{{ priceLine }}</span
+                          >Team price paid</span
+                        >
+                      </p>
+                    }
+                    @for (reason of team.feeReasons; track reason.kind) {
+                      <p [class]="line">
+                        <ng-icon name="lucideInfo" [class]="lineIcon" aria-hidden="true" /><span
+                          data-slot="reason"
+                          >{{ reason.text }}</span
+                        >
+                      </p>
+                    }
+                    @if (team.teamPriceAdjustment; as adjustment) {
+                      <p [class]="line">
+                        <ng-icon name="lucideInfo" [class]="lineIcon" aria-hidden="true" /><span
+                          data-slot="team-price-adjustment"
+                          >{{ adjustment }}</span
                         >
                       </p>
                     }
@@ -217,6 +238,7 @@ export class TournamentTeams {
 
   protected readonly panel = PANEL;
   protected readonly panelHead = PANEL_HEAD;
+  protected readonly countLine = COUNT_LINE;
   protected readonly rowPadding = ROW;
   protected readonly line = LINE;
   protected readonly lineIcon = LINE_ICON;
@@ -238,8 +260,9 @@ export class TournamentTeams {
       ...team,
       path: teamPath(team.teamId),
       captainLine: team.captainName === '' ? 'No captain' : `Captain: ${team.captainName}`,
-      priceLine: team.teamPrice && `Team price ${team.teamPrice}`,
       lines: teamRowLines(team.rosterCount, minimumRosterSize, team.pendingInviteCount),
+      // The roster line already says how many players the team needs.
+      feeReasons: team.reasons.filter(({ kind }) => kind !== 'players'),
     }));
   });
 
@@ -249,6 +272,26 @@ export class TournamentTeams {
       ? `${view.teams.teamCount} of ${this.tournament().maximumTeams} teams`
       : null;
   });
+
+  protected readonly confirmedCount = computed(() => {
+    const rows = this.rows();
+    const confirmed = rows.filter((team) => team.confirmed).length;
+    return `${confirmed} of ${rows.length} ${rows.length === 1 ? 'team' : 'teams'} confirmed`;
+  });
+
+  /** The prices that can each take a line in a row. */
+  protected readonly priceLines = computed(() => {
+    const { teamPriceCents, playerPriceCents } = this.tournament();
+    return [
+      ...(teamPriceCents === undefined ? [] : ['team']),
+      ...(playerPriceCents === undefined ? [] : ['player']),
+    ];
+  });
+
+  /** As tall as the skeleton's, whichever of its lines a team needs. */
+  protected readonly rowLines = computed(
+    () => `mt-1.5 flex flex-col gap-1 ${ROW_LINES_HEIGHT[this.priceLines().length]}`,
+  );
 
   /** One row for each team the tournament holds, so the section keeps its height when the answer arrives. */
   protected readonly skeletonRows = computed(() =>

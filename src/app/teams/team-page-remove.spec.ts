@@ -150,10 +150,54 @@ describe('TeamPage: removing a player', () => {
       expect(await says('2027-03-01T12:00:00Z')).toEqual([LEAVES, STAYS]);
     });
 
+    describe('on a tournament team', () => {
+      const team = (more: object = {}) => ({
+        league: undefined,
+        season: undefined,
+        tournament: {
+          name: 'Open',
+          slug: 'open',
+          startDate: '2027-01-09',
+          hasPrice: true,
+          ...more,
+        },
+      });
+      const STARTED =
+        'Their place is paid for, but the tournament has started, so it doesn’t pass to another player.';
+
+      it('passes on until the tournament starts', async () => {
+        expect(await says('2027-01-09T11:59:59Z', team())).toEqual([
+          LEAVES,
+          'Their place is paid for, and the tournament hasn’t started (it starts Jan 9, 2027), so it passes to the next player who needs one.',
+        ]);
+      });
+
+      it('stays with the player once the games are made', async () => {
+        expect(await says('2027-01-01T00:00:00Z', team({ gamesCreated: true }))).toEqual([
+          LEAVES,
+          'Their place is paid for, but the tournament’s games are made, so it doesn’t pass to another player.',
+        ]);
+      });
+
+      it.each([{}, { gamesCreated: true }])(
+        'stays with the player once the tournament has started, games made or not',
+        async (more) => {
+          expect(await says('2027-01-09T12:00:00Z', team(more))).toEqual([LEAVES, STARTED]);
+        },
+      );
+
+      it('is not mentioned in a free tournament', async () => {
+        expect(await says('2027-01-01T00:00:00Z', team({ hasPrice: undefined }))).toEqual([LEAVES]);
+      });
+    });
+
     it.each([
       ['a player who is not active', { inactiveEntryIds: ['re_2'] }],
       ['a free season', { season: { ...SHARKS.season, startDate: PRICED.startDate } }],
-      ['a tournament team', { season: SHARKS.season, tournament: { name: 'Open', slug: 'open' } }],
+      [
+        'a tournament team whose answer has no dates',
+        { season: SHARKS.season, tournament: { name: 'Open', slug: 'open' } },
+      ],
     ])('is not mentioned for %s', async (_, more) => {
       expect(await says('2027-02-01T00:00:00Z', more)).toEqual([LEAVES]);
     });

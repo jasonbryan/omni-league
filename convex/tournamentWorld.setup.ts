@@ -3,6 +3,7 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
 import { components } from './_generated/api';
 import type { Id } from './_generated/dataModel';
+import { feesOf } from './lib/priceWrites';
 import {
   defaultDivision,
   insertDraftTournament,
@@ -10,6 +11,7 @@ import {
   insertTenant,
   publishTournament,
 } from './lib/tenantWrites';
+import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -86,8 +88,10 @@ export async function tournamentWorld() {
         slug,
         locationIds: [await location(a)],
       });
-      if (status === 'published')
-        await publishTournament(ctx, (await ctx.db.get('tournaments', id))!);
+      if (status === 'published') {
+        const fees = feesOf(TEST_FEE_SETTINGS);
+        await publishTournament(ctx, (await ctx.db.get('tournaments', id))!, fees);
+      }
       return id;
     };
     const person = async (name: string): Promise<Person> => {

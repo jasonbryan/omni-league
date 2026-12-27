@@ -33,14 +33,14 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 - `platformBills` rows are written only by `convex/lib/platformBillWrites.ts`, which moves a bill's status forward only. An invoice is finalized or applied only when its account, currency, and total match the bill.
 - Billing runs only when `billsPlatformFees` (`convex/lib/stripeConfig.ts`) says so: never without a Stripe key, and never while payments are simulated.
 - A roster entry is active only when its place is paid for. Ask `isEntryActive` or `activeRosterEntryIds` (`convex/lib/teamConfirmation.ts`), never the roster status alone, before a player appears in a score report or a stat line.
-- A paid place passes on when its player leaves before the season's start date: `placePassesOn` (`convex/lib/placeReuse.ts`) is the one rule, for the server and the page. So no function may move a start date that has passed.
+- A paid place passes on when its player leaves before the start date and, in a tournament, before `firstGameAt`: `placePassesOn` (`convex/lib/placeReuse.ts`) is the one rule, for the server and the page. So no function may move a season's start date that has passed, or clear or move a tournament's `firstGameAt`, which `markFirstGame` (`convex/lib/tournamentBracket.ts`) sets once. Everything that makes a tournament's pool games or bracket calls it.
 - Every reader of a player's payment matches each kind in `PLAYER_PAYMENT_KINDS` (`convex/lib/payments.ts`).
 
 ## Flows
 
 - A payment's price and amount come from the server (Convex), never from the client.
 - Every way a team takes a place in a season or a tournament calls `assertTeamPlacePayable` (`convex/payments/teamPlace.ts`) before its first write, so no team takes a place that nobody can pay for. Joining a waitlist takes no place and does not call it.
-- Every way a roster entry joins an existing team in a season calls `assertEntriesPayable` (`convex/payments/playerEntry.ts`) before its first write, with the number of entries it adds: in a season with a player price, an entry that no free prepaid slot covers is refused while the organization takes no payments. A page shows what the entry costs from `quoteNewEntry` in the same file, which counts the fee as the charge does.
+- Every way a roster entry joins an existing team calls `assertEntriesPayable` (`convex/payments/playerEntry.ts`) before its first write, with the number of entries it adds: with a player price, an entry that no free prepaid slot covers is refused while the organization takes no payments. A page shows what the entry costs from `quoteNewEntry` in the same file, which counts the fee as the charge does.
 - A form that registers someone and then pays opens Checkout with `injectCheckoutAfterForm` (`src/app/payments/checkout-after-form.ts`): the form leaves history, and a Checkout that does not open leads to the page where the payment is still due.
 - Prefer Stripe-hosted surfaces (Checkout, hosted onboarding, hosted invoice page) over collecting card or identity details in the app; card data never touches the system's code.
 - Every mutating Stripe API call sends an idempotency key derived from the system's own record id, `<operation>:<recordId>` (for example `checkout:<paymentId>`). Never a random key.

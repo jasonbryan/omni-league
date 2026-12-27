@@ -7,13 +7,11 @@ import {
   offlinePlayerPaymentsOfTeam,
   offlineTeamPayment,
 } from './offlinePayments';
+import { parentOf, type ParentDoc } from './parent';
 import { newestPlayerPayment, newestTeamPayment, playerPaymentsOfTeam } from './payments';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
-type PricedSeason = Pick<
-  Doc<'seasons'>,
-  'minimumRosterSize' | 'teamPriceCents' | 'playerPriceCents'
->;
+type PricedParent = Pick<ParentDoc, 'minimumRosterSize' | 'teamPriceCents' | 'playerPriceCents'>;
 
 /** An organizer may mark a `due` price paid offline. */
 export type PriceState = 'due' | 'processing' | 'paid' | 'paid_offline';
@@ -22,7 +20,7 @@ export type PriceState = 'due' | 'processing' | 'paid' | 'paid_offline';
 export type TeamPriceState = 'none' | PriceState;
 
 export interface TeamRows {
-  season: PricedSeason;
+  parent: PricedParent;
   teamPrice: TeamPriceState;
   rosteredEntryIds: readonly Id<'rosterEntries'>[];
   assessments: readonly Pick<Doc<'feeAssessments'>, 'rosterEntryId' | 'status'>[];
@@ -75,13 +73,11 @@ export function isEntryActive(
   return status === 'rostered' && assessment != null && isPaidAssessment(assessment);
 }
 
-/** A tournament has no per-player fee yet, so all of its team's rostered players are active. */
 export async function activeRosterEntryIds(
   ctx: ReadCtx,
-  { _id: teamId, seasonId }: Pick<Doc<'teams'>, '_id' | 'seasonId'>,
+  { _id: teamId }: Pick<Doc<'teams'>, '_id'>,
 ): Promise<Set<Id<'rosterEntries'>>> {
   const entries = await rosteredEntriesOf(ctx, teamId);
-  if (seasonId === undefined) return new Set(entries.map(({ _id }) => _id));
   const byEntry = new Map(
     (await assessmentsOf(ctx, teamId)).map((row) => [row.rosterEntryId, row]),
   );
@@ -91,7 +87,7 @@ export async function activeRosterEntryIds(
 }
 
 export function evaluateTeam({
-  season,
+  parent,
   teamPrice,
   rosteredEntryIds,
   assessments,
@@ -101,12 +97,12 @@ export function evaluateTeam({
   const pricePaid = new Set(paidPlayerPrices.map((row) => row.rosterEntryId));
   // An assessment covers the platform's fee, which a team payment can pay, never the player price.
   const isPaid = (entryId: Id<'rosterEntries'>) =>
-    feePaid.has(entryId) && (!season.playerPriceCents || pricePaid.has(entryId));
+    feePaid.has(entryId) && (!parent.playerPriceCents || pricePaid.has(entryId));
   const unpaidEntryCount = rosteredEntryIds.filter((entryId) => !isPaid(entryId)).length;
   const teamPriceDue = teamPrice === 'due' || teamPrice === 'processing';
   return {
     confirmed:
-      rosteredEntryIds.length >= season.minimumRosterSize &&
+      rosteredEntryIds.length >= parent.minimumRosterSize &&
       unpaidEntryCount === 0 &&
       !teamPriceDue,
     unpaidEntryCount,
@@ -141,7 +137,7 @@ const players = (count: number) => `${count} ${count === 1 ? 'player' : 'players
 
 export function teamConfirmationReasons(
   team: Pick<Doc<'teams'>, 'confirmedAt' | 'unpaidEntryCount' | 'rosterCount'>,
-  { minimumRosterSize }: Pick<PricedSeason, 'minimumRosterSize'>,
+  { minimumRosterSize }: Pick<PricedParent, 'minimumRosterSize'>,
   teamPrice: TeamPriceState,
 ): ConfirmationReason[] {
   if (team.confirmedAt !== undefined) return [];
@@ -216,7 +212,7 @@ export async function playerPriceStates(
 export async function billsLateAdditions(
   ctx: ReadCtx,
   teamId: Id<'teams'>,
-  { teamPriceCents, playerPriceCents }: PricedSeason,
+  { teamPriceCents, playerPriceCents }: PricedParent,
 ): Promise<boolean> {
   return !!teamPriceCents && !playerPriceCents && (await teamPricePaid(ctx, teamId)) !== null;
 }
@@ -227,15 +223,15 @@ export async function newEntriesBilledAsLateAdditions(
   team: Doc<'teams'>,
   newEntryCount: number,
 ): Promise<boolean> {
-  const found = await seasonTeam(ctx, team._id);
-  if (!found || !(await billsLateAdditions(ctx, team._id, found.season))) return false;
+  const parent = await parentOf(ctx, team);
+  if (!parent || !(await billsLateAdditions(ctx, team._id, parent))) return false;
   return (await freePrepaidSlots(ctx, team._id)) < newEntryCount;
 }
 
 export async function teamPriceState(
   ctx: ReadCtx,
   teamId: Id<'teams'>,
-  { teamPriceCents }: Pick<PricedSeason, 'teamPriceCents'>,
+  { teamPriceCents }: Pick<PricedParent, 'teamPriceCents'>,
 ): Promise<TeamPriceState> {
   if (!teamPriceCents) return 'none';
   return priceState(
@@ -248,36 +244,41 @@ export async function teamPriceState(
 export async function teamConfirmation(
   ctx: ReadCtx,
   team: Doc<'teams'>,
-  season: Doc<'seasons'>,
+  parent: ParentDoc,
 ): Promise<TeamConfirmation> {
   if (team.confirmedAt !== undefined) return { confirmed: true, reasons: [] };
-  const teamPrice = await teamPriceState(ctx, team._id, season);
-  return { confirmed: false, reasons: teamConfirmationReasons(team, season, teamPrice) };
+  const teamPrice = await teamPriceState(ctx, team._id, parent);
+  return { confirmed: false, reasons: teamConfirmationReasons(team, parent, teamPrice) };
 }
 
-/** `null` for a tournament team, and for a gone team or season. */
-export async function seasonTeam(
+export interface TeamAndParent {
+  team: Doc<'teams'>;
+  parent: ParentDoc;
+}
+
+/** `null` for a gone team, season, or tournament. */
+export async function teamAndParent(
   ctx: ReadCtx,
   teamId: Id<'teams'>,
-): Promise<{ team: Doc<'teams'>; season: Doc<'seasons'> } | null> {
+): Promise<TeamAndParent | null> {
   const team = await ctx.db.get('teams', teamId);
-  const season = team?.seasonId ? await ctx.db.get('seasons', team.seasonId) : null;
-  return team && season && { team, season };
+  const parent = team && (await parentOf(ctx, team));
+  return team && parent && { team, parent };
 }
 
 export async function writeTeamConfirmation(
   ctx: Pick<MutationCtx, 'db'>,
-  { team, season }: { team: Doc<'teams'>; season: Doc<'seasons'> },
+  { team, parent }: TeamAndParent,
 ): Promise<void> {
   const teamId = team._id;
   const entries = await rosteredEntriesOf(ctx, teamId);
   const assessments = await assessmentsOf(ctx, teamId);
   const { confirmed, unpaidEntryCount } = evaluateTeam({
-    season,
-    teamPrice: await teamPriceState(ctx, teamId, season),
+    parent,
+    teamPrice: await teamPriceState(ctx, teamId, parent),
     rosteredEntryIds: entries.map(({ _id }) => _id),
     assessments,
-    paidPlayerPrices: season.playerPriceCents
+    paidPlayerPrices: parent.playerPriceCents
       ? [
           ...(await playerPaymentsOfTeam(ctx, teamId, 'paid')),
           ...(await offlinePlayerPaymentsOfTeam(ctx, teamId)),

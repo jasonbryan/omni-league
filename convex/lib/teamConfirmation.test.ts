@@ -20,7 +20,7 @@ const FREE = { minimumRosterSize: 4 };
 const SPLIT = { ...TEAM_PRICED, playerPriceCents: 3_000 };
 
 const rows = (over: Partial<TeamRows>): TeamRows => ({
-  season: TEAM_PRICED,
+  parent: TEAM_PRICED,
   teamPrice: 'paid',
   rosteredEntryIds: entries(4),
   assessments: entries(4).map((id) => assessed(id, 'carried')),
@@ -78,19 +78,19 @@ describe('evaluateTeam', () => {
   });
 
   test('confirms a team in a season with no price once its entries are paid', () => {
-    expect(evaluateTeam(rows({ season: FREE, teamPrice: 'none' })).confirmed).toBe(true);
+    expect(evaluateTeam(rows({ parent: FREE, teamPrice: 'none' })).confirmed).toBe(true);
   });
 
   test('counts an entry whose fee is billed to the organization as paid', () => {
     const assessments = entries(4).map((id) => assessed(id, 'billed'));
-    expect(evaluateTeam(rows({ season: FREE, teamPrice: 'none', assessments }))).toEqual({
+    expect(evaluateTeam(rows({ parent: FREE, teamPrice: 'none', assessments }))).toEqual({
       confirmed: true,
       unpaidEntryCount: 0,
     });
   });
 
   test('does not confirm a split-price team on the team payment alone', () => {
-    expect(evaluateTeam(rows({ season: SPLIT }))).toEqual({
+    expect(evaluateTeam(rows({ parent: SPLIT }))).toEqual({
       confirmed: false,
       unpaidEntryCount: 4,
     });
@@ -99,7 +99,7 @@ describe('evaluateTeam', () => {
   test('confirms a split-price team once every rostered player has paid the player price too', () => {
     const paidBy = (count: number) =>
       rows({
-        season: SPLIT,
+        parent: SPLIT,
         paidPlayerPrices: entries(count).map((rosterEntryId) => ({ rosterEntryId })),
       });
     expect(evaluateTeam(paidBy(3))).toEqual({ confirmed: false, unpaidEntryCount: 1 });
@@ -110,7 +110,7 @@ describe('evaluateTeam', () => {
     const paidPlayerPrices = [entry(1), entry(2), entry(3), entry(9)].map((rosterEntryId) => ({
       rosterEntryId,
     }));
-    expect(evaluateTeam(rows({ season: SPLIT, paidPlayerPrices }))).toEqual({
+    expect(evaluateTeam(rows({ parent: SPLIT, paidPlayerPrices }))).toEqual({
       confirmed: false,
       unpaidEntryCount: 1,
     });
@@ -171,7 +171,7 @@ describe('teamConfirmationReasons', () => {
   });
 
   test('gives "Team price due" for a split-price team whose entries are carried by player payments', () => {
-    const { confirmed } = evaluateTeam(rows({ season: SPLIT, teamPrice: 'due' }));
+    const { confirmed } = evaluateTeam(rows({ parent: SPLIT, teamPrice: 'due' }));
     expect(confirmed).toBe(false);
     expect(texts({ unpaidEntryCount: 0 }, 'due')).toEqual(['Team price due']);
   });

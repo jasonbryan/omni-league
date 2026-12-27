@@ -294,8 +294,8 @@ describe('the monthly run', () => {
     const world = await billWorld([]);
     await world.addGroups([
       { tournamentId: world.second, reason: 'shortfall', amountCents: 300 },
-      { tournamentId: world.gulf, reason: 'shortfall', count: 2, amountCents: 500 },
-      { reason: 'offline', amountCents: 200 },
+      { tournamentId: world.gulf, reason: 'free_season', count: 2, amountCents: 400 },
+      { reason: 'offline', amountCents: 300 },
     ]);
     expect(
       (await world.nextBill()).groups.map((group) => [
@@ -313,7 +313,7 @@ describe('the monthly run', () => {
 
     expect((await world.groups()).map(({ itemDescription }) => itemDescription)).toEqual([
       "Second Open · Fee a payment couldn't fully carry: 1 payment",
-      "Gulf Coast Beach Open · Fee a payment couldn't fully carry: 2 payments",
+      'Gulf Coast Beach Open · Free tournament: 2 players',
       'Coed 4s · Summer 2030 · Marked paid offline: 1 payment',
     ]);
   });

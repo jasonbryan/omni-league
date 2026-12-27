@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expectAccessible } from './support/a11y';
 import { baseURL, remoteBaseUrl } from './support/env';
@@ -150,7 +151,7 @@ test.describe('register a team for a tournament', () => {
   });
 });
 
-test('a captain registers a team for a tournament with a team price and pays it in one press, and the organizer sees it paid', async ({
+test('a captain registers a team for a tournament with a team price and pays it in one press, and the organizer sees it confirmed once a partner joins', async ({
   page,
   browser,
 }) => {
@@ -231,6 +232,36 @@ test('a captain registers a team for a tournament with a team price and pays it 
       text: 'applied',
     });
     await expect(payment.getByRole('status')).toHaveText(/^\s*Paid\s*Payment received\.\s*$/);
+    const confirmation = captainPage.getByTestId('team-confirmation');
+    await expect(confirmation.getByRole('listitem')).toHaveText(['Needs 1 more player']);
+
+    await page.goto(managementPath(tenant, OPEN));
+    const row = page.locator('#teams-list > li').filter({ hasText: 'Sand Crabs' });
+    await expect(row).toContainText('Not confirmed');
+    await expect(row).toContainText('Team price paid');
+
+    const partner = newUser('Partner');
+    const token = randomBytes(32).toString('base64url');
+    await convexRun('testing:addTeamInvite', {
+      teamId: /\/app\/teams\/(\w+)/.exec(captainPage.url())![1],
+      email: partner.email,
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      token,
+    });
+    const partnerPage = await otherUser(browser, partner);
+    try {
+      await partnerPage.goto(`/teams/join#${token}`);
+      await partnerPage.getByRole('button', { name: 'Accept invite' }).click();
+      await expect(partnerPage.getByRole('heading', { level: 1 })).toHaveText(
+        'You’re on Sand Crabs',
+      );
+    } finally {
+      await partnerPage.context().close();
+    }
+    // Both pages are still open and were not reloaded.
+    await expect(confirmation).toHaveText('Confirmed');
+    await expect(row.locator('[data-slot="badge"]')).toHaveText('Confirmed');
+    await expect(page.getByTestId('confirmed-count')).toHaveText('1 of 1 team confirmed');
 
     // The finished form and Checkout left no page of their own behind the team page.
     await captainPage.goBack();
@@ -238,10 +269,6 @@ test('a captain registers a team for a tournament with a team price and pays it 
   } finally {
     await captainPage.context().close();
   }
-
-  await page.goto(managementPath(tenant, OPEN));
-  const row = page.locator('#teams-list > li').filter({ hasText: 'Sand Crabs' });
-  await expect(row).toContainText('Team price paid');
 });
 
 test.describe('the waitlist of a full tournament: an organizer', () => {

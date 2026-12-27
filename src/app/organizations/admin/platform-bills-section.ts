@@ -7,6 +7,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -46,7 +47,7 @@ export class PayLink {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    @if (shown()) {
+    @if (hasShown()) {
       <section
         #section
         tabindex="-1"
@@ -145,8 +146,18 @@ export class PayLink {
 export class PlatformBillsSection {
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly retryHref = input.required<string>();
-  /** Whether the content above has its final height, so the section never moves once it shows. */
-  readonly shown = input.required<boolean>();
+  /** Whether the content above has its final height, so the section does not show and then move. */
+  readonly ready = input.required<boolean>();
+
+  /** Stays true for an organization, because the content above can load again when the connection returns. */
+  protected readonly hasShown = linkedSignal<
+    { organizationId: Id<'organizations'>; ready: boolean },
+    boolean
+  >({
+    source: () => ({ organizationId: this.organizationId(), ready: this.ready() }),
+    computation: ({ organizationId, ready }, before) =>
+      ready || (before?.source.organizationId === organizationId && before.value),
+  });
 
   private readonly query = injectQuery(api.billing.platformBills, () => ({
     organizationId: this.organizationId(),

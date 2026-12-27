@@ -13,6 +13,7 @@ import {
 import {
   deleteReportsOfGame,
   gameHasResult,
+  markFirstGame,
   refuseBracket,
   tournamentTeams,
 } from './tournamentBracket';
@@ -127,5 +128,6 @@ export async function replacePoolGames(
       gameCount++;
     }
   }
+  if (gameCount > 0) await markFirstGame(ctx, tournamentId);
   return gameCount;
 }

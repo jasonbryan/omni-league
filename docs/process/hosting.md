@@ -61,13 +61,13 @@ Every staging build clears the data and runs the internal action `seed:demo` (`c
 
 **Demo accounts.** Every address ends in `@demo.omni-league.test` and shares the password in `DEMO_ACCOUNT_PASSWORD`, which only the owner holds ([Owner setup, step 7](#owner-setup-one-time)):
 
-| Account      | Shows                                                                                                                                                          |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `admin@`     | Org admin of four organizations. Gulf Coast Sport & Social has data for most features; Port Aransas Beach Volleyball Club shows the empty state                |
-| `organizer@` | League organizer of one league and one tournament of Gulf Coast Sport & Social. The tournament has a team that has paid its team price and teams that have not |
-| `captain@`   | Captain of a team with a team price due, and of a team with a player price paid                                                                                |
-| `player@`    | A rostered player, the captain of a tournament team with a team price due, a waiting free agent, and a camp and training registrant                            |
-| `guardian@`  | A guardian of minors on teams, in camps, and on waitlists                                                                                                      |
+| Account      | Shows                                                                                                                                               |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin@`     | Org admin of four organizations. Gulf Coast Sport & Social has data for most features; Port Aransas Beach Volleyball Club shows the empty state     |
+| `organizer@` | League organizer of one league and one tournament of Gulf Coast Sport & Social. The tournament has a confirmed team and teams with a team price due |
+| `captain@`   | Captain of a team with a team price due, and of a team with a player price paid                                                                     |
+| `player@`    | A rostered player, the captain of a tournament team with a team price due, a waiting free agent, and a camp and training registrant                 |
+| `guardian@`  | A guardian of minors on teams, in camps, and on waitlists                                                                                           |
 
 Other demo people have a discarded random password, so nobody can sign in as them. Anyone who holds the shared password can change demo data until the next merge resets it.
 
@@ -108,9 +108,11 @@ The first production deploy validates every stored row against every field `conv
 
 The log line `Platform bill <id> does not match Stripe invoice <id>, which was not finalized or applied` means the invoice's account, currency, or total differs from the bill's. The bill stays `draft`, shown as "Preparing", and no money moves. The usual cause is a second invoice item for one group, left by a lost response.
 
+The same extra item on a bill of exactly 250 groups, Stripe's limit, makes Stripe refuse the last one. The log then says `Platform bill <id> was not sent: <reason>` every hour, and the fix is the same.
+
 In production only the owner can fix it, in the Stripe Dashboard:
 
-1. Open the draft invoice named in the log line and find the two items with the same `billedFeeGroupId` in their metadata.
+1. Open the draft invoice named in the log line, or in the bill's `stripeInvoiceId` (Convex dashboard, table `platformBills`), and find the two items with the same `billedFeeGroupId` in their metadata.
 2. Delete one of them, the one whose id is not in the group's `stripeInvoiceItemId` (Convex dashboard, table `billedFeeGroups`).
 3. Never delete the draft invoice itself: the bill keeps its id and could not be sent.
 
