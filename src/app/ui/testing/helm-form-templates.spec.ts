@@ -223,8 +223,15 @@ const FORMS: Record<string, Parts> = {
     labels: 5,
     descriptions: 6,
     errors: 5,
-    fieldSets: 1,
-    legends: 1,
+    fieldSets: 2,
+    legends: 2,
+  },
+  'src/app/organizations/league/season-price-fields.ts': {
+    inputs: 1,
+    fields: 1,
+    labels: 1,
+    descriptions: 2,
+    errors: 1,
   },
   'src/app/organizations/season-management/limit-edit-form.ts': {
     inputs: 1,

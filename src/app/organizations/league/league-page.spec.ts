@@ -14,6 +14,7 @@ import {
   COED,
   COED_AS_ORGANIZER,
   GET_ORGANIZER_CONTEXT,
+  GET_PRICING,
   GULF,
   LEAGUE_ROUTES,
   LEAGUE_URL,
@@ -178,6 +179,7 @@ describe('LeaguePage', () => {
         [ME, {}],
         [ME, {}],
         [LIST_FOR_ORGANIZER, { leagueId: COED.leagueId }],
+        [GET_PRICING, { leagueId: COED.leagueId }],
         [LIST_CUSTOM_LEVELS, { organizationId: COED.organizationId, sport: 'soccer' }],
         ...sidebarCounts,
       ];

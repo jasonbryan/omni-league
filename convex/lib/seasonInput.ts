@@ -5,6 +5,7 @@ import {
   hasControlOrBidiCharacter,
   hasVisibleCharacter,
 } from './nameCharacters';
+import type { PriceCode } from './price';
 import { isChoosableSlug, slugTakenMessage } from './slugs';
 import { ROSTER_SIZE_INPUT_MAX } from './sports';
 
@@ -15,7 +16,15 @@ export const MIN_MAX_TEAMS = 2;
 export const MAX_MAX_TEAMS = 200;
 
 export type SeasonField =
-  'name' | 'slug' | 'startDate' | 'endDate' | 'registrationDeadline' | 'maxTeams' | 'maxRosterSize';
+  | 'name'
+  | 'slug'
+  | 'startDate'
+  | 'endDate'
+  | 'registrationDeadline'
+  | 'maxTeams'
+  | 'maxRosterSize'
+  | 'teamPrice'
+  | 'playerPrice';
 
 export const SEASON_FIELDS: readonly SeasonField[] = [
   'name',
@@ -25,6 +34,8 @@ export const SEASON_FIELDS: readonly SeasonField[] = [
   'registrationDeadline',
   'maxTeams',
   'maxRosterSize',
+  'teamPrice',
+  'playerPrice',
 ];
 
 export type SeasonDateField = 'startDate' | 'endDate' | 'registrationDeadline';
@@ -43,7 +54,8 @@ export type SeasonInputCode =
   | 'maxTeamsInvalid'
   | 'maxTeamsBelowCount'
   | 'maxRosterSizeInvalid'
-  | 'maxRosterSizeBelowRoster';
+  | 'maxRosterSizeBelowRoster'
+  | PriceCode;
 
 export interface SeasonInputError {
   field: SeasonField;

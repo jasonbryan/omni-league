@@ -19,7 +19,7 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 - Each organization has one v2 `Account`: `dashboard: full`, `fees_collector: stripe`, `losses_collector: stripe`, with the `merchant` and `customer` configurations. Onboarding uses Stripe-hosted Account Links.
 - Player and team payments are **direct charges**: a Checkout Session created with the `Stripe-Account` header and `payment_intent_data.application_fee_amount`.
 - Only org admins of that organization start onboarding or read its status.
-- The connected account id comes only from Stripe's API response. No public function takes an account id, amount, fee, price, or currency as an argument.
+- The connected account id comes only from Stripe's API response. No public function takes an account id, amount, fee, or currency as an argument. Only an organizer's price edit (`seasons.create`, `seasons.setPrices`) takes a price, in cents; no payment function takes one.
 - The application fee is the **greater of** a percentage of the payment and a per-player floor for the roster entries and prepaid slots the payment pays for the first time (ADR 0012, "Application fee calculation"). Compute every fee, on Checkout and on a bill, with the one server helper `convex/payments/fee.ts`, never inline.
 - The helper uses integer cents only: the percentage in basis points (`APPLICATION_FEE_PERCENT_BPS`) and the floor in cents (`APPLICATION_FEE_FLOOR_CENTS`), both copied onto the season at publish. Round only the percentage part, once per payment, half up to the cent.
 - Read the three fee settings, `APPLICATION_FEE_PERCENT_BPS`, `APPLICATION_FEE_FLOOR_CENTS`, and `APPLICATION_FEE_SHOWN_TO_PAYER`, only through `feeSettings(env)` in `convex/payments/feeSettings.ts`, which checks them (ADR 0012, "Amendment: fee settings").
@@ -29,7 +29,7 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 
 ## Flows
 
-- Prices and amounts come from the server (Convex), never from the client.
+- A payment's price and amount come from the server (Convex), never from the client.
 - Prefer Stripe-hosted surfaces (Checkout, hosted onboarding, hosted invoice page) over collecting card or identity details in the app; card data never touches the system's code.
 - Every mutating Stripe API call sends an idempotency key derived from the system's own record id, `<operation>:<recordId>` (for example `checkout:<paymentId>`). Never a random key.
 - Write Stripe ids returned by a call back through an internal mutation before doing anything else, so a retry finds them.

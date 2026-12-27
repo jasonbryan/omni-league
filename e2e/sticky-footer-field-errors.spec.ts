@@ -587,6 +587,8 @@ const DESCRIBED_FORMS: DescribedFormRow[] = [
       'registration-deadline',
       'maximum-teams',
       'maximum-roster-size',
+      'team-price',
+      'player-price',
     ],
   },
   {

@@ -1,5 +1,5 @@
 import { computed, linkedSignal, signal, type Signal, type WritableSignal } from '@angular/core';
-import { form, required, type FieldTree } from '@angular/forms/signals';
+import { disabled, form, required, type FieldTree } from '@angular/forms/signals';
 import { ConvexError } from 'convex/values';
 import {
   checkSeasonFields,
@@ -8,6 +8,12 @@ import {
   type SeasonField,
   type SeasonInputError,
 } from '../../../../convex/lib/seasonInput';
+import {
+  checkSeasonPrices,
+  type SeasonPriceLimits,
+  type SeasonPrices,
+} from '../../../../convex/lib/seasonPricing';
+import { centsFromText, priceFieldText } from '../../../../convex/lib/price';
 import { slugify, slugTakenMessage } from '../../../../convex/lib/slugs';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { AnswerAtPress } from '../../core/forms/answer-at-press';
@@ -26,6 +32,8 @@ export interface SeasonTextModel {
   registrationDeadline: string;
   maxTeams: string;
   maxRosterSize: string;
+  teamPrice: string;
+  playerPrice: string;
 }
 
 export interface SeasonValues {
@@ -38,7 +46,15 @@ export interface SeasonValues {
   maxTeams?: number;
   /** Left out for no limit. */
   maxRosterSize?: number;
+  /** Left out for no price. */
+  teamPriceCents?: number;
+  /** Left out for no price. */
+  playerPriceCents?: number;
 }
+
+/** What `seasons.getPricing` answers; `undefined` until it has. */
+export type SeasonPricing =
+  { available: false } | ({ available: true; limits: SeasonPriceLimits } & SeasonPrices);
 
 export type SeasonFormAlertKind = 'offline' | 'failed';
 
@@ -84,7 +100,16 @@ const EMPTY: SeasonTextModel = {
   registrationDeadline: '',
   maxTeams: '',
   maxRosterSize: '',
+  teamPrice: '',
+  playerPrice: '',
 };
+
+function pricesFromText(text: Pick<SeasonTextModel, 'teamPrice' | 'playerPrice'>) {
+  return {
+    teamPriceCents: centsFromText(text.teamPrice),
+    playerPriceCents: centsFromText(text.playerPrice),
+  };
+}
 
 /** The rules and messages are `convex/lib/seasonInput.ts`, which `seasons.create` applies again. */
 export class SeasonForm {
@@ -108,15 +133,25 @@ export class SeasonForm {
 
   readonly reservedParts: Signal<{ before: string; after: string } | null>;
 
+  readonly pricesUnavailable: Signal<boolean>;
+  readonly priceLimits: Signal<SeasonPriceLimits | undefined>;
+
+  private pricesStarted = false;
   private readonly minimumRosterSize: () => number | undefined;
   private readonly slugAnswer: AnswerAtPress;
 
   constructor(
     minimumRosterSize: () => number | undefined = () => undefined,
     private readonly webAddress: WebAddressCheck = NOT_CHECKED,
+    private readonly pricing: () => SeasonPricing | undefined = () => undefined,
   ) {
     this.minimumRosterSize = minimumRosterSize;
     this.slugAnswer = new AnswerAtPress(webAddress, () => this.model().slug);
+    this.pricesUnavailable = computed(() => this.pricing()?.available === false);
+    this.priceLimits = computed(() => {
+      const pricing = this.pricing();
+      return pricing?.available ? pricing.limits : undefined;
+    });
     // `required` puts the attribute on the inputs; the messages are ours (`seasonInput.ts`), so the
     // form and `seasons.create` agree.
     this.fields = form(this.model, (path) => {
@@ -125,10 +160,12 @@ export class SeasonForm {
       required(path.startDate);
       required(path.endDate);
       required(path.registrationDeadline);
+      disabled(path.teamPrice, () => this.pricesUnavailable());
+      disabled(path.playerPrice, () => this.pricesUnavailable());
     });
     this.clientErrors = computed(() => {
       const m = this.model();
-      return checkSeasonFields({
+      const fields = checkSeasonFields({
         name: m.name,
         slug: m.slug,
         startDate: m.startDate,
@@ -138,6 +175,9 @@ export class SeasonForm {
         maxRosterSize: limitFromText(m.maxRosterSize),
         minimumRosterSize: this.minimumRosterSize(),
       });
+      return this.pricesUnavailable()
+        ? fields
+        : { ...fields, ...checkSeasonPrices(pricesFromText(m), this.priceLimits()) };
     });
     const sources: Record<SeasonField, () => unknown> = {
       name: () => this.model().name,
@@ -147,6 +187,8 @@ export class SeasonForm {
       registrationDeadline: () => this.model().registrationDeadline,
       maxTeams: () => this.model().maxTeams,
       maxRosterSize: () => this.model().maxRosterSize,
+      teamPrice: () => this.model().teamPrice,
+      playerPrice: () => this.model().playerPrice,
     };
     const slugChanged = () => this.fields.slug().dirty() || this.fields.name().dirty();
     const changed: Record<SeasonField, () => boolean> = {
@@ -157,6 +199,8 @@ export class SeasonForm {
       registrationDeadline: () => this.fields.registrationDeadline().dirty(),
       maxTeams: () => this.fields.maxTeams().dirty(),
       maxRosterSize: () => this.fields.maxRosterSize().dirty(),
+      teamPrice: () => this.fields.teamPrice().dirty(),
+      playerPrice: () => this.fields.playerPrice().dirty(),
     };
     this.shown = Object.fromEntries(
       SEASON_FIELDS.map((field) => [
@@ -198,6 +242,24 @@ export class SeasonForm {
     this.slugEdited.set(false);
     this.fields().reset();
     this.slugAnswer.release();
+    this.pricesStarted = false;
+    this.startFromLatestPrices();
+  }
+
+  /** Fills the prices once, when their answer arrives, and leaves a price the organizer has typed. */
+  startFromLatestPrices(): void {
+    const pricing = this.pricing();
+    if (this.pricesStarted || !pricing?.available) return;
+    this.pricesStarted = true;
+    this.model.update((m) => ({
+      ...m,
+      ...(!this.fields.teamPrice().dirty() && {
+        teamPrice: priceFieldText(pricing.teamPriceCents),
+      }),
+      ...(!this.fields.playerPrice().dirty() && {
+        playerPrice: priceFieldText(pricing.playerPriceCents),
+      }),
+    }));
   }
 
   left(field: SeasonField): void {
@@ -224,6 +286,9 @@ export class SeasonForm {
     const m = this.model();
     const maxTeams = limitFromText(m.maxTeams);
     const maxRosterSize = limitFromText(m.maxRosterSize);
+    const { teamPriceCents, playerPriceCents } = this.pricesUnavailable()
+      ? pricesFromText(EMPTY)
+      : pricesFromText(m);
     const values: SeasonValues = {
       name: m.name.trim(),
       slug: m.slug,
@@ -232,6 +297,8 @@ export class SeasonForm {
       registrationDeadline: m.registrationDeadline,
       ...(maxTeams !== undefined && { maxTeams }),
       ...(maxRosterSize !== undefined && { maxRosterSize }),
+      ...(teamPriceCents !== 0 && { teamPriceCents }),
+      ...(playerPriceCents !== 0 && { playerPriceCents }),
     };
     this.slugAnswer.hold();
     this.submitting.set(true);

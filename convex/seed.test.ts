@@ -15,10 +15,12 @@ import {
 import { searchWords } from './lib/searchQuery';
 import { checkCampSessionFields } from './lib/campSessionInput';
 import { checkSeasonFields } from './lib/seasonInput';
+import { checkSeasonPrices, seasonPriceLimits } from './lib/seasonPricing';
 import { WEEKDAY_NAMES, checkTrainingPattern, weekdayOf } from './lib/trainingPattern';
 import { DEMO_ORGANIZATION_SLUGS, isReservedSlug, isSlug } from './lib/slugs';
 import { sportName } from './lib/sports';
 import { insertLeague, insertLocation, insertTenant, defaultDivision } from './lib/tenantWrites';
+import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import schema from './schema';
 import * as seed from './seed';
 import {
@@ -374,6 +376,46 @@ describe('seed:demo', () => {
         minimumRosterSize: season.minimumRosterSize,
       }).toEqual(leagueDivision);
     }
+  });
+
+  test('prices three seasons, leaves the others free, and gives each published one the test fee settings', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    const rows = await t.run(async (ctx) => {
+      const seasons = await ctx.db.query('seasons').collect();
+      return Promise.all(
+        seasons.map(async (season) => ({
+          key: `${(await ctx.db.get('leagues', season.leagueId))!.slug} / ${season.slug}`,
+          season,
+        })),
+      );
+    });
+    const priced = Object.fromEntries(
+      rows
+        .filter(({ season }) => season.teamPriceCents ?? season.playerPriceCents)
+        .map(({ key, season }) => [key, [season.teamPriceCents, season.playerPriceCents]]),
+    );
+    expect(priced).toEqual({
+      'sunday-reverse-coed-4s / upcoming-season': [40000, undefined],
+      'sunday-reverse-coed-4s / later-season': [40000, undefined],
+      'coed-7v7-rec / upcoming-season': [undefined, 6000],
+    });
+    for (const { key, season } of rows) {
+      const { bps, floorCents, shownToPayer } = TEST_FEE_SETTINGS;
+      const published = season.status === 'published';
+      expect([season.feePercentBps, season.feeFloorCents, season.feeShownToPayer], key).toEqual(
+        published ? [bps, floorCents, shownToPayer] : [undefined, undefined, undefined],
+      );
+      expect(
+        checkSeasonPrices(season, seasonPriceLimits(floorCents, season.minimumRosterSize)),
+        key,
+      ).toEqual({});
+    }
+    const fours = rows.filter(({ key }) => key.startsWith('sunday-reverse-coed-4s'));
+    const latest = fours.reduce((a, b) => (a.season.startDate > b.season.startDate ? a : b));
+    expect(latest.key, 'the season the create form starts from').toBe(
+      'sunday-reverse-coed-4s / later-season',
+    );
   });
 
   test('leaves a season already under a demo slug alone, whatever its status, and inserts the other', async () => {

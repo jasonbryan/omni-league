@@ -5,10 +5,12 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
@@ -16,7 +18,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideCircleAlert, lucideGlobe, lucidePlus } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { formatLabel } from '../../../../convex/lib/divisions';
-import { api, injectMutation, injectOnline } from '../../core/data/convex';
+import { api, injectMutation, injectOnline, injectQuery } from '../../core/data/convex';
 import { injectSlugAvailability } from '../../core/forms/slug-availability';
 import { publicLeaguePath } from '../public-league/public-league-path';
 import { WebAddressPreview } from '../admin/web-address-preview';
@@ -29,6 +31,7 @@ import { STICKY_FOOTER_CLEARANCE, StickyFooter } from '../admin/sticky-footer';
 import { StickyFooterFocus } from '../admin/sticky-footer-focus';
 import type { OrganizerLeague } from './league-context';
 import { SEASON_FORM_ALERTS, SeasonForm, type SeasonField } from './season-form';
+import { SeasonPriceFields } from './season-price-fields';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
@@ -76,6 +79,8 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
   registrationDeadline: '#registration-deadline',
   maxTeams: '#maximum-teams',
   maxRosterSize: '#maximum-roster-size',
+  teamPrice: '#team-price',
+  playerPrice: '#player-price',
 };
 
 @Component({
@@ -90,6 +95,7 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
     HlmFieldSetImports,
     HlmInputImports,
     NgIcon,
+    SeasonPriceFields,
     StickyFooter,
     StickyFooterFocus,
     WebAddressPreview,
@@ -366,6 +372,16 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
             }
           </div>
         </fieldset>
+        <fieldset hlmFieldSet id="prices" aria-describedby="prices-hint">
+          <legend hlmFieldLegend variant="label">Prices</legend>
+          <app-season-price-fields
+            [fields]="form.fields"
+            [errors]="form.errors"
+            [limits]="form.priceLimits()"
+            [unavailable]="form.pricesUnavailable()"
+            (left)="form.left($event)"
+          />
+        </fieldset>
       </div>
       <div appStickyFooter>
         <div role="status" data-slot="created-status">
@@ -456,7 +472,14 @@ export class SeasonCreateForm {
     slug: (): string => this.form.model().slug,
     scope: () => ({ leagueId: this.leagueId() }),
   });
-  protected readonly form = new SeasonForm(() => this.minimumRosterSize(), this.webAddress);
+  private readonly pricing = injectQuery(api.seasons.getPricing, () => ({
+    leagueId: this.leagueId(),
+  }));
+  protected readonly form = new SeasonForm(
+    () => this.minimumRosterSize(),
+    this.webAddress,
+    () => (this.pricing.error() ? { available: false } : this.pricing.value()),
+  );
   protected readonly addressParent = computed(
     () => `${publicLeaguePath(this.organizationSlug(), this.leagueSlug())}/seasons`,
   );
@@ -492,6 +515,13 @@ export class SeasonCreateForm {
 
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
   private readonly submitButton = viewChild.required<ElementRef<HTMLButtonElement>>('submitButton');
+
+  constructor() {
+    effect(() => {
+      this.pricing.value();
+      untracked(() => this.form.startFromLatestPrices());
+    });
+  }
 
   protected describedBy(
     field: SeasonField,

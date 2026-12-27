@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ConvexError } from 'convex/values';
 import { MAX_SEASON_NAME_LENGTH, SEASON_MESSAGES } from '../../../../convex/lib/seasonInput';
+import { seasonPriceLimits } from '../../../../convex/lib/seasonPricing';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { AVAILABILITY_PAUSE_MS } from '../../core/forms/slug-availability';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
@@ -13,6 +14,7 @@ import {
   CREATE_SEASON,
   GULF,
   GET_ORGANIZER_CONTEXT,
+  GET_PRICING,
   LEAGUE_ROUTES,
   LEAGUE_URL,
   LIST_FOR_ORGANIZER,
@@ -29,6 +31,8 @@ import { expectPendingSpinner } from '../../ui/testing/spinner';
 
 const tokens = (value: string) => value.split(' ').sort();
 
+const PRICING = { available: true, limits: seasonPriceLimits(200, 4) };
+
 describe('SeasonCreateForm', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
@@ -41,6 +45,7 @@ describe('SeasonCreateForm', () => {
     o.subscription(GET_ORGANIZER_CONTEXT)!.emit(context);
     await o.flush();
     o.subscription(LIST_FOR_ORGANIZER)!.emit([]);
+    o.subscription(GET_PRICING)!.emit(PRICING);
     await o.flush();
   }
 
@@ -138,7 +143,7 @@ describe('SeasonCreateForm', () => {
       expect(text(formStatus())).toBe('');
     });
 
-    it('has Name, Web address, three native date fields, Maximum teams, and Maximum roster size, in focus order', async () => {
+    it('has Name, Web address, three native date fields, the limits, and the prices, in focus order', async () => {
       await open();
       const fields = [
         ['name', 'Name', 'text'],
@@ -164,6 +169,8 @@ describe('SeasonCreateForm', () => {
         'registration-deadline',
         'maximum-teams',
         'maximum-roster-size',
+        'team-price',
+        'player-price',
       ]);
     });
 
@@ -240,7 +247,9 @@ describe('SeasonCreateForm', () => {
       | 'end-date'
       | 'registration-deadline'
       | 'maximum-teams'
-      | 'maximum-roster-size';
+      | 'maximum-roster-size'
+      | 'team-price'
+      | 'player-price';
     type Errors = Partial<Record<Id, boolean>>;
 
     const DEADLINE_SPAN = 'sm:max-lg:col-span-2';
@@ -306,6 +315,21 @@ describe('SeasonCreateForm', () => {
         errors,
         { type: 'text', inputmode: 'numeric', name: 'form.maxRosterSize' },
         'maximum-roster-size-description',
+      ),
+      shapeOf('field-set', { id: 'prices', 'aria-describedby': 'prices-hint' }),
+      shapeOf('field-legend', { 'data-variant': 'label' }),
+      shapeOf('field-description', { id: 'prices-hint' }),
+      ...unit(
+        'team-price',
+        errors,
+        { type: 'text', inputmode: 'decimal', name: 'form.teamPrice' },
+        'team-price-description',
+      ),
+      ...unit(
+        'player-price',
+        errors,
+        { type: 'text', inputmode: 'decimal', name: 'form.playerPrice' },
+        'player-price-description',
       ),
     ];
 
@@ -668,6 +692,141 @@ describe('SeasonCreateForm', () => {
         expect(calls()).toEqual([]);
       },
     );
+  });
+
+  describe('the prices', () => {
+    const PRICED = { ...PRICING, teamPriceCents: 40000 };
+    const prices = () => page.querySelector<HTMLElement>('fieldset#prices')!;
+    const values = () => [input('team-price').value, input('player-price').value];
+
+    async function openWith(pricing?: unknown) {
+      o = await openAdmin(LEAGUE_ROUTES, LEAGUE_URL);
+      page = o.page;
+      o.acceptToken();
+      o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
+      await o.flush();
+      o.subscription(LIST_FOR_ORGANIZER)!.emit([]);
+      if (pricing) o.subscription(GET_PRICING)!.emit(pricing);
+      await o.flush();
+    }
+
+    async function leave(id: string) {
+      input(id).dispatchEvent(new Event('blur'));
+      await o.flush();
+    }
+
+    it('is a group after Limits with each price in USD, its minimum, and what a free season costs', async () => {
+      await open();
+      expect(prices().previousElementSibling?.id).toBe('limits');
+      expect(text(prices().querySelector('legend'))).toBe('Prices');
+      expect([...prices().querySelectorAll('label')].map(text)).toEqual([
+        'Team price (USD)',
+        'Player price (USD)',
+      ]);
+      expect(text(page.querySelector('#team-price-description'))).toBe(
+        'Blank for none, or at least $8.50.',
+      );
+      expect(text(page.querySelector('#player-price-description'))).toBe(
+        'Blank for none, or at least $2.50.',
+      );
+      expect(text(page.querySelector('#prices-hint'))).toBe(
+        'Free seasons: your organization is billed $2.00 per rostered player.',
+      );
+    });
+
+    it('starts at the latest season’s prices, and blank when there are none', async () => {
+      await openWith(PRICED);
+      expect(values()).toEqual(['400', '']);
+      TestBed.resetTestingModule();
+      await openWith(PRICING);
+      expect(values()).toEqual(['', '']);
+    });
+
+    it('keeps a price typed before the answer arrives, and fills the other', async () => {
+      await openWith();
+      expect(text(page.querySelector('#team-price-description'))).toBe('Blank for none.');
+      await type('team-price', '90');
+      o.subscription(GET_PRICING)!.emit({ ...PRICED, playerPriceCents: 6050 });
+      await o.flush();
+      expect(values()).toEqual(['90', '60.50']);
+    });
+
+    it('a later answer leaves the form alone, and the cleared form starts from it', async () => {
+      await openWith(PRICED);
+      await fill();
+      await type('team-price', '450');
+      await submit();
+      expect(calls()).toEqual([[CREATE_SEASON, { ...FALL_2026, teamPriceCents: 45000 }]]);
+      o.subscription(GET_PRICING)!.emit({ ...PRICING, teamPriceCents: 45000 });
+      await o.flush();
+      expect(values()).toEqual(['450', '']);
+      o.convex.calls[0].resolve({ seasonId: 'se_new' });
+      await o.flush();
+      expect(input('name').value).toBe('');
+      expect(values()).toEqual(['450', '']);
+      await leave('team-price');
+      expect(error('team-price')).toBeNull();
+    });
+
+    it('sends the prices it started from, and no price for a blank or $0', async () => {
+      await openWith(PRICED);
+      await fill();
+      await type('player-price', '$0');
+      await submit();
+      expect(calls()).toEqual([[CREATE_SEASON, { ...FALL_2026, teamPriceCents: 40000 }]]);
+    });
+
+    it('checks a price once it is left, then on each keystroke until it is valid', async () => {
+      await open();
+      await type('team-price', '5');
+      expect(error('team-price')).toBeNull();
+      await leave('team-price');
+      expect(error('team-price')).toBe('Use $0 for no team price, or at least $8.50.');
+      expect(input('team-price').getAttribute('aria-invalid')).toBe('true');
+      expect(input('team-price').getAttribute('aria-describedby')).toBe(
+        'team-price-description team-price-error',
+      );
+      await type('team-price', '8');
+      expect(error('team-price')).not.toBeNull();
+      await type('team-price', '8.50');
+      expect(error('team-price')).toBeNull();
+      await type('player-price', '2');
+      await leave('player-price');
+      expect(error('player-price')).toBe('Use $0 for no player price, or at least $2.50.');
+    });
+
+    it('a server refusal shows under its field, focused', async () => {
+      await open();
+      await fill();
+      await type('player-price', '3');
+      await submit();
+      const message = 'Use $0 for no player price, or at least $3.50.';
+      o.convex.calls[0].reject(
+        new ConvexError({ field: 'playerPrice', code: 'priceBelowMinimum', message }),
+      );
+      await o.flush();
+      expect(error('player-price')).toBe(message);
+      expect(document.activeElement).toBe(input('player-price'));
+    });
+
+    it('unavailable: says why, disables both prices, and the season is still created without them', async () => {
+      await openWith({ available: false });
+      expect(text(page.querySelector('#prices-hint'))).toBe(
+        "Payment settings aren't ready, so prices can't be set yet. Try again later.",
+      );
+      expect(input('team-price').disabled).toBe(true);
+      expect(input('player-price').disabled).toBe(true);
+      await fill();
+      await submit();
+      expect(calls()).toEqual([[CREATE_SEASON, FALL_2026]]);
+    });
+
+    it('a failed answer reads as unavailable', async () => {
+      await openWith();
+      o.subscription(GET_PRICING)!.fail(new Error('network'));
+      await o.flush();
+      expect(input('team-price').disabled).toBe(true);
+    });
   });
 
   describe('sending', () => {

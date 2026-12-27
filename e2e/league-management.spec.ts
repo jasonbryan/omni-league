@@ -572,6 +572,8 @@ test.describe('League management: the create-season form on a phone', () => {
         'A',
         'maximum-teams',
         'maximum-roster-size',
+        'team-price',
+        'player-price',
         'BUTTON',
       ]);
       expect(underTheFooter(seen)).toEqual([]);
@@ -667,6 +669,8 @@ test.describe('League management: the created status on a phone', () => {
       'A',
       'maximum-teams',
       'maximum-roster-size',
+      'team-price',
+      'player-price',
       'BUTTON',
     ]);
     expect(underTheFooter(seen)).toEqual([]);
@@ -878,6 +882,8 @@ test.describe('League management: the next step in the created status on a phone
         'A',
         'maximum-teams',
         'maximum-roster-size',
+        'team-price',
+        'player-price',
         ...action,
         'BUTTON',
       ]);

@@ -29,6 +29,7 @@ import {
   type Structure,
   type TournamentEditable,
 } from './tournamentEdit';
+import { requirePublishableFees, type SeasonFees } from './seasonPriceWrites';
 import type { SeasonStatus } from './seasonStatus';
 import { isChoosableSlug, isSlug, MAX_SLUG_LENGTH, MIN_SLUG_LENGTH, slugify } from './slugs';
 import { ROSTER_SIZE_INPUT_MAX, sportName, sportValidator, type Sport } from './sports';
@@ -1082,6 +1083,9 @@ export interface NewSeason {
   minimumRosterSize: number;
   maxTeams?: number;
   maxRosterSize?: number;
+  teamPriceCents?: number;
+  playerPriceCents?: number;
+  fees?: SeasonFees;
 }
 
 // Values are validated in `seasons.create`, not here, so a seed can hold a deadline on or after the
@@ -1108,6 +1112,9 @@ export async function insertSeason(
     waitlistCount: 0,
     ...(season.maxTeams !== undefined && { maxTeams: season.maxTeams }),
     ...(season.maxRosterSize !== undefined && { maxRosterSize: season.maxRosterSize }),
+    ...(season.teamPriceCents && { teamPriceCents: season.teamPriceCents }),
+    ...(season.playerPriceCents && { playerPriceCents: season.playerPriceCents }),
+    ...season.fees,
   });
   if (status === 'published') await countPublishedSeason(ctx, league._id);
   return seasonId;
@@ -1115,7 +1122,8 @@ export async function insertSeason(
 
 export async function publishSeason(ctx: MutationCtx, season: Doc<'seasons'>): Promise<void> {
   if (season.status === 'published') return;
-  await ctx.db.patch('seasons', season._id, { status: 'published' });
+  const fees = requirePublishableFees(season);
+  await ctx.db.patch('seasons', season._id, { status: 'published', ...fees });
   await countPublishedSeason(ctx, season.leagueId);
 }
 

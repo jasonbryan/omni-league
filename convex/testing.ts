@@ -498,6 +498,8 @@ export const seedSeason = internalMutation({
     minimumRosterSize: v.number(),
     maxTeams: v.optional(v.number()),
     maxRosterSize: v.optional(v.number()),
+    teamPriceCents: v.optional(v.number()),
+    playerPriceCents: v.optional(v.number()),
     status: v.optional(seasonStatusValidator),
   },
   returns: v.object({ slug: v.string() }),
@@ -993,6 +995,8 @@ const seasonSeedValidator = v.object({
   minimumRosterSize: v.number(),
   maxTeams: v.optional(v.number()),
   maxRosterSize: v.optional(v.number()),
+  teamPriceCents: v.optional(v.number()),
+  playerPriceCents: v.optional(v.number()),
   status: v.optional(seasonStatusValidator),
 });
 

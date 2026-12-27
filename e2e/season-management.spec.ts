@@ -636,6 +636,105 @@ test.describe('Season management: maximum teams', () => {
   });
 });
 
+test.describe('Season management: prices', () => {
+  const PRICED = 'priced-open';
+  const card = (page: Page) => page.locator('section[aria-labelledby="prices-heading"]');
+  const teamPrice = (page: Page) => page.getByTestId('team-price');
+
+  test('an org admin creates a season with a team price, and the next season starts from it', async ({
+    page,
+  }, testInfo) => {
+    const { tenant } = await asOrgAdmin(page);
+    await page.goto(`/app/organizations/${tenant.slug}/leagues/${LEAGUE_SLUG}`);
+    const field = page.locator('#team-price');
+    await expect(page.locator('#team-price-description')).toHaveText(
+      'Blank for none, or at least $8.50.',
+    );
+    await expect(field).toHaveValue('');
+    await page.locator('#name').fill('Winter Priced');
+    await page.locator('#start-date').fill(dateFromToday(60));
+    await page.locator('#end-date').fill(dateFromToday(120));
+    await page.locator('#registration-deadline').fill(dateFromToday(30));
+    await field.fill('5');
+    await field.press('Tab');
+    await expect(page.locator('#team-price-error')).toHaveText(
+      'Use $0 for no team price, or at least $8.50.',
+    );
+    await screenshot(page, testInfo, '288-create-price-error');
+    await field.fill('400');
+    await expect(page.locator('#team-price-error')).toHaveCount(0);
+    await page.getByRole('button', { name: /^Create draft season/ }).click();
+    await expect(page.locator('[data-slot="created-title"]')).toHaveText(
+      'Winter Priced created as a draft.',
+    );
+    await expect(field).toHaveValue('400');
+    await expect(page.locator('#player-price')).toHaveValue('');
+
+    await page.goto(seasonPath(tenant, 'winter-priced'));
+    await expect(teamPrice(page)).toHaveText('$400.00');
+    await expect(page.getByTestId('player-price')).toHaveText('None');
+    await screenshot(page, testInfo, '288-prices-card');
+  });
+
+  test('a league organizer changes a price, undoes it, and sees the prices lock when a team registers', async ({
+    page,
+  }, testInfo) => {
+    const organizer = newUser('Organizer');
+    await signUp(page, organizer);
+    const { tenant, batch } = leagues();
+    await seedBatch(batch, {
+      memberships: [
+        { email: organizer.email, role: 'leagueOrganizer', leagueSlugs: [LEAGUE_SLUG] },
+      ],
+      seasons: [
+        {
+          leagueSlug: LEAGUE_SLUG,
+          name: 'Priced Open',
+          slug: PRICED,
+          ...SEASON_DATES,
+          teamPriceCents: 40000,
+        },
+      ],
+    });
+    await page.goto(seasonPath(tenant, PRICED));
+    await card(page).getByRole('button', { name: 'Edit prices' }).click();
+    const field = page.locator('#edit-team-price');
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('400');
+    await screenshot(page, testInfo, '288-edit-prices');
+    await field.fill('450');
+    await card(page).getByRole('button', { name: 'Save changes' }).click();
+    const status = card(page).getByRole('status');
+    await expect(status).toContainText('Prices saved.');
+    await expect(status).toBeFocused();
+    await expect(teamPrice(page)).toHaveText('$450.00');
+
+    await status.getByRole('button', { name: /^Undo/ }).click();
+    await expect(status).toContainText('Prices restored.');
+    await expect(teamPrice(page)).toHaveText('$400.00');
+
+    const captain = newUser('Captain');
+    await seedBatch({
+      organizationSlug: tenant.slug,
+      accounts: [captain],
+      teams: [
+        {
+          leagueSlug: LEAGUE_SLUG,
+          seasonSlug: PRICED,
+          name: 'Sand Sharks',
+          captainEmail: captain.email,
+        },
+      ],
+    });
+    await expect(page.getByTestId('prices-note')).toHaveText(
+      'Prices are locked because a team or player has registered.',
+    );
+    await expect(card(page).getByRole('button', { name: 'Edit prices' })).toHaveCount(0);
+    await expect(teamPrice(page)).toHaveText('$400.00');
+    await screenshot(page, testInfo, '288-prices-locked');
+  });
+});
+
 test.describe('Season management: maximum roster size', () => {
   const CAP = 'roster-cap';
   const limits = (page: Page) => page.locator('section[aria-labelledby="limits-heading"]');

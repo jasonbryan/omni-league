@@ -10,8 +10,10 @@ import { provideIcons } from '@ng-icons/core';
 import { lucideGlobe } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
+import { SEASON_PRICE_LABELS } from '../../../../convex/lib/seasonPricing';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { ConfirmDialog, type ConfirmAlertView } from '../admin/confirm-dialog';
+import { priceRefusalOf, type PriceRefusal } from './season-price-text';
 
 export interface PublishSeasonTarget {
   seasonId: Id<'seasons'>;
@@ -26,15 +28,29 @@ export interface PublishSeasonOutcome {
   published: boolean;
 }
 
-type PublishAlert = 'failed' | 'offline';
+type PublishFailure = { kind: 'offline' } | { kind: 'failed'; refusal: PriceRefusal | null };
 
-function alertText(kind: PublishAlert, name: string): ConfirmAlertView {
-  return kind === 'offline'
-    ? { kind, description: `${name} is still a draft. Try again when you're connected.` }
+function failedDescription(refusal: PriceRefusal | null): string {
+  switch (refusal?.kind) {
+    case 'field':
+      return `${SEASON_PRICE_LABELS[refusal.field]}: ${refusal.message} Edit the prices, then publish.`;
+    case 'settings':
+      return "Payment settings aren't ready, so the season stays a draft. Try again later.";
+    default:
+      return 'Check your connection and try again.';
+  }
+}
+
+function alertText(failure: PublishFailure, name: string): ConfirmAlertView {
+  return failure.kind === 'offline'
+    ? {
+        kind: 'offline',
+        description: `${name} is still a draft. Try again when you're connected.`,
+      }
     : {
-        kind,
+        kind: 'failed',
         title: 'The season could not be published.',
-        description: 'Check your connection and try again.',
+        description: failedDescription(failure.refusal),
       };
 }
 
@@ -71,12 +87,12 @@ export class PublishSeasonDialog {
 
   protected readonly target = signal<PublishSeasonTarget | null>(null);
   protected readonly publishing = signal(false);
-  private readonly failure = signal<PublishAlert | null>(null);
+  private readonly failure = signal<PublishFailure | null>(null);
   protected readonly heading = computed(() => `Publish ${this.target()?.name}?`);
   protected readonly alert = computed(() => {
-    const kind = this.failure();
+    const failure = this.failure();
     const target = this.target();
-    return kind && target ? alertText(kind, target.name) : null;
+    return failure && target ? alertText(failure, target.name) : null;
   });
   protected readonly deadline = computed(() => {
     const target = this.target();
@@ -99,13 +115,17 @@ export class PublishSeasonDialog {
     const target = this.target();
     if (!target || this.publishing()) return;
     this.failure.set(null);
-    if (!this.online()) return this.fail('offline');
+    if (!this.online()) return this.fail({ kind: 'offline' });
     this.publishing.set(true);
     try {
       await this.publishSeason.run({ seasonId: target.seasonId });
     } catch (error) {
       this.publishing.set(false);
-      return this.fail(error instanceof ConvexOfflineError ? 'offline' : 'failed');
+      return this.fail(
+        error instanceof ConvexOfflineError
+          ? { kind: 'offline' }
+          : { kind: 'failed', refusal: priceRefusalOf(error) },
+      );
     }
     this.publishing.set(false);
     this.published = true;
@@ -122,8 +142,8 @@ export class PublishSeasonDialog {
     });
   }
 
-  private fail(kind: PublishAlert): void {
-    this.failure.set(kind);
+  private fail(failure: PublishFailure): void {
+    this.failure.set(failure);
     this.dialog().focusAlert();
   }
 }
