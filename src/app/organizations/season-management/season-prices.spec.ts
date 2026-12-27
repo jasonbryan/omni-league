@@ -9,6 +9,18 @@ import { EMPTY_SEASON, GET_VIEW, openSeason, SET_PRICES } from './testing/season
 const PRICED = { ...EMPTY_SEASON, teamPriceCents: 40000 };
 const UNAVAILABLE = "Payment settings aren't ready, so prices can't be set yet. Try again later.";
 
+interface Prices {
+  teamPriceCents: number;
+  playerPriceCents: number;
+}
+
+/** A save of `prices` over the ones the organizer last saw. */
+const sent = (prices: Prices, expected: Prices) => [
+  SET_PRICES,
+  { seasonId: 'se_summer27', ...prices, expected },
+];
+const changed = (current: Prices) =>
+  new ConvexError({ code: 'prices_changed', message: 'Server text', current: { ...current } });
 const locked = () => new ConvexError({ code: 'prices_locked', message: PRICES_LOCKED_MESSAGE });
 
 describe('SeasonPrices', () => {
@@ -190,7 +202,10 @@ describe('SeasonPrices', () => {
       await type('player-price', '');
       await press('Save');
       expect(calls()).toEqual([
-        [SET_PRICES, { seasonId: 'se_summer27', teamPriceCents: 100050, playerPriceCents: 0 }],
+        sent(
+          { teamPriceCents: 100050, playerPriceCents: 0 },
+          { teamPriceCents: 40000, playerPriceCents: 6000 },
+        ),
       ]);
       expect(text(button('Saving'))).toBe('Saving…');
       expect(button('Saving')!.getAttribute('aria-disabled')).toBe('true');
@@ -207,15 +222,38 @@ describe('SeasonPrices', () => {
       expect([field('team-price').value, field('player-price').value]).toEqual(['450', '60']);
       await press('Save');
       expect(calls()).toEqual([
-        [SET_PRICES, { seasonId: 'se_summer27', teamPriceCents: 45000, playerPriceCents: 6000 }],
+        sent(
+          { teamPriceCents: 45000, playerPriceCents: 6000 },
+          { teamPriceCents: 40000, playerPriceCents: 6000 },
+        ),
       ]);
       await show({ ...PRICED, teamPriceCents: 45000, playerPriceCents: 6000 });
       await answer(0);
       await press('Undo');
-      expect(calls()[1]).toEqual([
-        SET_PRICES,
-        { seasonId: 'se_summer27', teamPriceCents: 50000, playerPriceCents: 6000 },
-      ]);
+      expect(calls()[1]).toEqual(
+        sent(
+          { teamPriceCents: 50000, playerPriceCents: 6000 },
+          { teamPriceCents: 45000, playerPriceCents: 6000 },
+        ),
+      );
+    });
+
+    it('a price someone else saved over the typed one: the save is refused naming the current prices, and a second Save replaces the typed one only', async () => {
+      await open();
+      await saveTeamPrice('450');
+      await answer(0, changed({ teamPriceCents: 50000, playerPriceCents: 6000 }));
+      expect(text(alert())).toBe(
+        'The prices could not be saved. Someone else changed the prices while you were editing. Team price: $500.00. Player price: $60.00. Save again to replace them.',
+      );
+      expect(document.activeElement).toBe(alert());
+      expect(field('team-price').value).toBe('450');
+      await press('Save');
+      expect(calls()[1]).toEqual(
+        sent(
+          { teamPriceCents: 45000, playerPriceCents: 6000 },
+          { teamPriceCents: 50000, playerPriceCents: 6000 },
+        ),
+      );
     });
 
     it('a price the organizer cleared stays cleared when someone else changes it', async () => {
@@ -226,7 +264,10 @@ describe('SeasonPrices', () => {
       expect(field('player-price').value).toBe('');
       await press('Save');
       expect(calls()).toEqual([
-        [SET_PRICES, { seasonId: 'se_summer27', teamPriceCents: 40000, playerPriceCents: 0 }],
+        sent(
+          { teamPriceCents: 40000, playerPriceCents: 0 },
+          { teamPriceCents: 40000, playerPriceCents: 6000 },
+        ),
       ]);
     });
 
@@ -296,10 +337,12 @@ describe('SeasonPrices', () => {
       expect(prices()[0]).toEqual(['Team price', '$450.00']);
 
       await press('Undo');
-      expect(calls()[1]).toEqual([
-        SET_PRICES,
-        { seasonId: 'se_summer27', teamPriceCents: 40000, playerPriceCents: 0 },
-      ]);
+      expect(calls()[1]).toEqual(
+        sent(
+          { teamPriceCents: 40000, playerPriceCents: 0 },
+          { teamPriceCents: 45000, playerPriceCents: 0 },
+        ),
+      );
       expectPendingSpinner(button('Undoing'));
       await show(PRICED);
       await answer(1);
@@ -319,6 +362,17 @@ describe('SeasonPrices', () => {
       );
       expect(document.activeElement).toBe(alert());
       expect(prices()[0]).toEqual(['Team price', '$450.00']);
+      expect(button('Undo')).toBeUndefined();
+    });
+
+    it('a price another organizer changed since: a focused alert says so, and their price stays', async () => {
+      await saved();
+      await press('Undo');
+      await show({ ...PRICED, teamPriceCents: 50000 });
+      await answer(1, changed({ teamPriceCents: 50000, playerPriceCents: 0 }));
+      expect(text(alert())).toBe('Prices not restored. Someone else has changed the prices since.');
+      expect(document.activeElement).toBe(alert());
+      expect(prices()[0]).toEqual(['Team price', '$500.00']);
       expect(button('Undo')).toBeUndefined();
     });
 

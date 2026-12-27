@@ -279,6 +279,37 @@ describe('seasons.setPrices', () => {
   });
 });
 
+describe('a price another organizer has saved since', () => {
+  const save = (s: Setup, teamPriceCents: number, expectedTeamPriceCents: number) =>
+    s.organizer.mutation(api.seasons.setPrices, {
+      seasonId: s.publishedId,
+      teamPriceCents,
+      playerPriceCents: 0,
+      expected: { teamPriceCents: expectedTeamPriceCents, playerPriceCents: 0 },
+    });
+
+  test('refuses a save that expects the earlier price, names the current ones, and keeps them', async () => {
+    const s = await setup({ season: { teamPriceCents: 40000 } });
+    await setPrices(s, s.publishedId, 50000, 6000);
+    await expect(refusal(save(s, 45000, 40000))).resolves.toEqual({
+      code: 'prices_changed',
+      message: 'Someone else has changed the prices since.',
+      current: { teamPriceCents: 50000, playerPriceCents: 6000 },
+    });
+    expect(await pricesOf(s, s.publishedId)).toEqual({
+      teamPriceCents: 50000,
+      playerPriceCents: 6000,
+    });
+  });
+
+  test('takes a save that expects the current price, and the same save sent again', async () => {
+    const s = await setup({ season: { teamPriceCents: 40000 } });
+    await expect(save(s, 45000, 40000)).resolves.toBeNull();
+    await expect(save(s, 45000, 40000)).resolves.toBeNull();
+    expect(await pricesOf(s, s.publishedId)).toEqual({ teamPriceCents: 45000 });
+  });
+});
+
 describe('the price lock', () => {
   test('a published season with no registration is not locked', async () => {
     const s = await setup({ season: { teamPriceCents: 40000 } });

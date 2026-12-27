@@ -43,10 +43,12 @@ export async function setSeasonPrices(
   ctx: MutationCtx,
   season: Doc<'seasons'>,
   prices: Required<TeamPrices>,
+  expected: Required<TeamPrices> | undefined,
 ): Promise<void> {
   const fees = requirePriceChange(season, {
     fields: teamPriceFields(season.minimumRosterSize),
     prices,
+    expected,
     locked: await pricesLocked(ctx, season),
     lockedMessage: PRICES_LOCKED_MESSAGE,
   });
