@@ -29,6 +29,9 @@ const SECRET = {
   STRIPE_WEBHOOK_SECRET: 'sentinel-stripe-webhook-1a9c',
   STRIPE_CONNECT_WEBHOOK_SECRET: 'sentinel-stripe-connect-webhook-4d2e',
   STRIPE_API_KEY: 'sentinel-stripe-api-key-8f3b',
+  APPLICATION_FEE_PERCENT_BPS_WRONG: 'sentinel-fee-bps-6c1e',
+  APPLICATION_FEE_FLOOR_CENTS_WRONG: 'sentinel-fee-floor-2b7f',
+  APPLICATION_FEE_SHOWN_TO_PAYER_WRONG: 'sentinel-fee-shown-9d4a',
 };
 
 const VAPID_NAMES = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'];
@@ -47,8 +50,32 @@ const STRIPE_PRODUCTION = {
   STRIPE_CONNECT_WEBHOOK_SECRET: SECRET.STRIPE_CONNECT_WEBHOOK_SECRET,
 };
 
-// Production compares the key's prefix in memory; it reads no other value.
-const PRODUCTION_READS = ['STRIPE_SECRET_KEY'];
+const FEE_NAMES = [
+  'APPLICATION_FEE_PERCENT_BPS',
+  'APPLICATION_FEE_FLOOR_CENTS',
+  'APPLICATION_FEE_SHOWN_TO_PAYER',
+];
+
+// convex/payments/feeSettings.test.ts runs the same values, so the two copies of the rules agree.
+const FEE_VALID = {
+  APPLICATION_FEE_PERCENT_BPS: ['0', '750', '9999'],
+  APPLICATION_FEE_FLOOR_CENTS: ['0', '200', '9007199254740991'],
+  APPLICATION_FEE_SHOWN_TO_PAYER: ['true', 'false'],
+};
+const FEE_INVALID = {
+  APPLICATION_FEE_PERCENT_BPS: ['abc', '10000', '', ' ', '-1', '5.5', '1e3', ' 500'],
+  APPLICATION_FEE_FLOOR_CENTS: ['-1', '2.00', '', ' ', '1e3', '9007199254740992'],
+  APPLICATION_FEE_SHOWN_TO_PAYER: ['yes', 'TRUE', '', ' ', '1', 'true '],
+};
+
+const FEE_PRODUCTION = {
+  APPLICATION_FEE_PERCENT_BPS: '750',
+  APPLICATION_FEE_FLOOR_CENTS: '0',
+  APPLICATION_FEE_SHOWN_TO_PAYER: 'true',
+};
+
+// Production compares the key's prefix and the fee settings in memory; it reads no other value.
+const PRODUCTION_READS = ['STRIPE_SECRET_KEY', ...FEE_NAMES];
 
 function stubReader(vars) {
   const reads = [];
@@ -81,6 +108,7 @@ const ALLOWED_PRODUCTION = {
   EMAIL_REPLY_TO: SECRET.EMAIL_REPLY_TO,
   OWNER_ALERT_EMAIL: SECRET.OWNER_ALERT_EMAIL,
   ...STRIPE_PRODUCTION,
+  ...FEE_PRODUCTION,
 };
 
 async function run(mode, vars) {
@@ -457,11 +485,11 @@ describe('checkDeployEnv, Stripe variables', () => {
     });
   }
 
-  it('production passes with all three set and a live key, reading only the key', async () => {
+  it('production passes with all three set and a live key, reading only the key of them', async () => {
     const result = await run('production', ALLOWED_PRODUCTION);
     assert.equal(result.code, 0);
     assert.match(result.stdout, /PASS/);
-    assert.deepEqual(result.reads, ['STRIPE_SECRET_KEY']);
+    assert.deepEqual(result.reads, PRODUCTION_READS);
     assertNoValue(result);
   });
 
@@ -470,7 +498,88 @@ describe('checkDeployEnv, Stripe variables', () => {
     delete vars.STRIPE_SECRET_KEY;
     const reader = stubReader(vars);
     await checkDeployEnv('production', reader);
-    assert.deepEqual(reader.reads, []);
+    assert.deepEqual(reader.reads, FEE_NAMES);
+  });
+});
+
+describe('checkDeployEnv, application fee settings', () => {
+  for (const name of FEE_NAMES) {
+    it(`production fails naming ${name} when it is not set, without reading it`, async () => {
+      const vars = { ...ALLOWED_PRODUCTION };
+      delete vars[name];
+      const reader = stubReader(vars);
+      const failures = await checkDeployEnv('production', reader);
+      assert.equal(failures.length, 1);
+      assert.match(failures[0], new RegExp(`^${name} is not set`));
+      assert.ok(!reader.reads.includes(name));
+      const result = await run('production', vars);
+      assert.equal(result.code, 1);
+      assert.match(result.stderr, new RegExp(`FAIL ${name} is not set`));
+      assertNoValue(result);
+    });
+
+    for (const value of FEE_INVALID[name]) {
+      it(`production fails naming ${name} when it is ${JSON.stringify(value)}, and prints no value`, async () => {
+        const vars = { ...ALLOWED_PRODUCTION, [name]: value };
+        const failures = await checkDeployEnv('production', stubReader(vars));
+        assert.equal(failures.length, 1);
+        assert.match(failures[0], new RegExp(`^${name} is set but is not `));
+        const result = await run('production', vars);
+        assert.equal(result.code, 1);
+        assertNoValue(result);
+        // A printed value would make this output differ from a sentinel value's.
+        const sentinel = await run('production', {
+          ...ALLOWED_PRODUCTION,
+          [name]: SECRET[`${name}_WRONG`],
+        });
+        assert.equal(sentinel.code, 1);
+        assertNoValue(sentinel);
+        assert.equal(result.stderr, sentinel.stderr);
+        assert.equal(result.stdout, sentinel.stdout);
+      });
+    }
+
+    for (const value of FEE_VALID[name]) {
+      it(`production passes with ${name} of ${JSON.stringify(value)}`, async () => {
+        const result = await run('production', { ...ALLOWED_PRODUCTION, [name]: value });
+        assert.equal(result.code, 0);
+      });
+    }
+  }
+
+  for (const settings of [
+    {
+      APPLICATION_FEE_PERCENT_BPS: '750',
+      APPLICATION_FEE_FLOOR_CENTS: '0',
+      APPLICATION_FEE_SHOWN_TO_PAYER: 'true',
+    },
+    {
+      APPLICATION_FEE_PERCENT_BPS: '9999',
+      APPLICATION_FEE_FLOOR_CENTS: '0',
+      APPLICATION_FEE_SHOWN_TO_PAYER: 'false',
+    },
+  ]) {
+    it(`production passes with ${Object.values(settings).join(', ')}`, async () => {
+      const result = await run('production', { ...ALLOWED_PRODUCTION, ...settings });
+      assert.equal(result.code, 0);
+      assert.match(result.stdout, /PASS/);
+    });
+  }
+
+  it('production reports all three when none is set', async () => {
+    const vars = { ...ALLOWED_PRODUCTION };
+    for (const name of FEE_NAMES) delete vars[name];
+    const failures = await checkDeployEnv('production', stubReader(vars));
+    assert.deepEqual(
+      failures.map((line) => line.split(' ')[0]),
+      FEE_NAMES,
+    );
+  });
+
+  it('preview passes with none set, and reads none of them', async () => {
+    const result = await run('preview', ALLOWED_PREVIEW);
+    assert.equal(result.code, 0);
+    assert.deepEqual(result.reads, ['AUTH_EMAIL_DISABLED']);
   });
 });
 
@@ -530,7 +639,7 @@ describe('checkDeployEnv, required auth variables', () => {
     }
   });
 
-  it('reads only the values it compares: preview AUTH_EMAIL_DISABLED, production STRIPE_SECRET_KEY', async () => {
+  it('reads only the values it compares: preview AUTH_EMAIL_DISABLED, production the key and fee settings', async () => {
     const preview = stubReader(without(ALLOWED_PREVIEW, 'BETTER_AUTH_SECRET', 'SITE_URL'));
     await checkDeployEnv('preview', preview);
     assert.deepEqual(preview.reads, ['AUTH_EMAIL_DISABLED']);
