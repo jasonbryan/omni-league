@@ -139,4 +139,8 @@ Every screen passes automated axe checks and meets WCAG 2.2 AA: keyboard reachab
 
 ## Tests
 
-Each component and service with logic has a unit test. User-facing flows from acceptance criteria have an e2e test. Test runners are chosen via `gate:technology`.
+Each component and service with logic has a unit test. Test runners are chosen via `gate:technology`. A check goes to the first of these that can prove it:
+
+1. **`*.spec.ts`** (jsdom, `npm run test`): logic, bindings, and text. jsdom has no layout.
+2. **`*.browser.spec.ts`** (Chromium, `npm run test:browser`, [ADR 0016](../decisions/0016-component-tests-in-chromium.md)): size, position, focus, Tab order, and axe of one component, with the fakes of its unit spec. Helpers are in `src/app/core/testing/browser/`. A test never lets a link or form load another page, which ends the run.
+3. **e2e:** a main user journey across pages, server rendering, offline, and sign-in.
