@@ -52,7 +52,7 @@ function copyOf({ minorName, active }: OwnPayment, isOnlyEntry: boolean): Checko
   };
 }
 
-/** For anyone with an entry on a team in a season with a player price: their own, and each of their minors'. */
+/** For anyone with an entry on a team in a season or tournament with a player price: their own, and each of their minors'. */
 @Component({
   selector: 'app-player-price-section',
   imports: [CheckoutPanel, PaymentCard],

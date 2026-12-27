@@ -322,6 +322,8 @@ const teamForMemberValidator = v.object({
       hasPrice: v.optional(v.literal(true)),
       /** Set once a pool or bracket game has been made, also when none is left. */
       gamesCreated: v.optional(v.literal(true)),
+      /** Set once a start date that has come moved later. */
+      startMoved: v.optional(v.literal(true)),
       sport: v.optional(sportValidator),
       setsPerGame: v.optional(v.number()),
       /** What the previous frontend reads: the length of `reportableGames`. */
@@ -426,6 +428,7 @@ async function tournamentTeamForMember(
       startDate: tournament.startDate,
       ...(!chargesNothing(tournament) && { hasPrice: true }),
       ...(tournament.firstGameAt !== undefined && { gamesCreated: true }),
+      ...(tournament.firstStartAt !== undefined && { startMoved: true }),
       sport: tournament.sport,
       setsPerGame: setsPerGameOf(tournament),
       reportableGameCount: reportableGames.length,

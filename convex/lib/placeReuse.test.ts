@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { placePassesOn } from './placeReuse';
+import { startOfDateAtUtcMinus12 } from './registration';
 
 const START = { startDate: '2027-03-01' };
 
@@ -26,5 +27,14 @@ describe('placePassesOn', () => {
   test('a first game made after the start date changes nothing', () => {
     const tournament = { ...START, firstGameAt: Date.parse('2027-03-05T00:00:00Z') };
     expect(placePassesOn(tournament, Date.parse('2027-03-02T00:00:00Z'))).toBe(false);
+  });
+
+  test.each([
+    ['the last moment before the first start date came', '2027-02-10T11:59:59.999Z', true],
+    ['the moment it came', '2027-02-10T12:00:00Z', false],
+    ['later, before the start date it moved to', '2027-02-20T00:00:00Z', false],
+  ])('with a start date that has come and moved later, at %s', (_, at, passesOn) => {
+    const tournament = { ...START, firstStartAt: startOfDateAtUtcMinus12('2027-02-10') };
+    expect(placePassesOn(tournament, Date.parse(at))).toBe(passesOn);
   });
 });

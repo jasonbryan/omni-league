@@ -240,6 +240,8 @@ export default defineSchema({
     setsPerGame: v.optional(setsPerGameValidator),
     /** When the first pool or bracket game was made, kept through games made again; paid places stop passing on then. */
     firstGameAt: v.optional(v.number()),
+    /** When a start date first came that has moved later since; paid places stop passing on then. */
+    firstStartAt: v.optional(v.number()),
     /** Absent means none. */
     teamPriceCents: v.optional(v.number()),
     playerPriceCents: v.optional(v.number()),
