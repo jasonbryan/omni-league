@@ -1031,6 +1031,7 @@ describe('seed:demo', () => {
       'insertDemoInvite',
       'insertDemoMinor',
       'insertDemoPaidTeam',
+      'insertDemoPlayerPricedTeam',
       'insertDemoTeamInvites',
       'insertDemoTeamPayment',
       'insertDemoTeamPlayer',

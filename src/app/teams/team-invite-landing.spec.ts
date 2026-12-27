@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { forbiddenError, openAdmin } from '../organizations/admin/testing/admin-harness';
 import { TeamInviteLanding } from './team-invite-landing';
 import { TeamPage } from './team-page';
@@ -130,6 +131,25 @@ describe('TeamInviteLanding', () => {
       o.subscription('payments:configured')!.emit({ configured: true, simulated: true });
       await o.flush();
       expectLanded();
+    });
+
+    it('waits for the player price above the panel, and for the states on the roster', async () => {
+      for (const viewerOnTeam of [true, false]) {
+        await open(`${SHARKS_URL}#invite`);
+        await answerTeam({ ...SHARKS, viewerOnTeam, hasPlayerPrice: true });
+        await answerPending();
+        expect(landing().pending()).toBe(true);
+        o.subscription('payments:configured')?.emit({ configured: true, simulated: false });
+        o.subscription('payments:playerPayments')!.emit({
+          own: [],
+          rows: [],
+          availability: 'available',
+        });
+        await o.flush();
+        expectLanded();
+        scrolled.mockClear();
+        TestBed.resetTestingModule();
+      }
     });
 
     it('does not move again when the pending list changes after it landed', async () => {

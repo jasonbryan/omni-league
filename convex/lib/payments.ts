@@ -18,7 +18,7 @@ export const CHECKOUT_CHECKS_LIFETIME_MS = 14 * DAY_MS;
 
 export const PAYMENT_CURRENCY = 'usd';
 
-const paymentKindValidator = v.literal('team');
+const paymentKindValidator = v.union(v.literal('team'), v.literal('player'));
 
 const paymentStatusValidator = v.union(
   v.literal('pending'),
@@ -27,7 +27,7 @@ const paymentStatusValidator = v.union(
   v.literal('expired'),
 );
 
-type PaymentStatus = Infer<typeof paymentStatusValidator>;
+export type PaymentStatus = Infer<typeof paymentStatusValidator>;
 
 const checkoutLineItemsValidator = v.array(v.object({ name: v.string(), amount: v.number() }));
 
@@ -37,6 +37,8 @@ export const paymentFields = {
   teamId: v.id('teams'),
   payerUserId: v.id('users'),
   kind: paymentKindValidator,
+  /** The one entry a `player` payment covers. The entry may be gone, as on an assessment. */
+  rosterEntryId: v.optional(v.id('rosterEntries')),
   /** The account the session is created on, which stays when the organization connects another. */
   stripeAccountId: v.string(),
   amount: v.number(),
@@ -120,4 +122,32 @@ export function newestTeamPayment(
     )
     .order('desc')
     .first();
+}
+
+export function newestPlayerPayment(
+  ctx: Pick<QueryCtx, 'db'>,
+  rosterEntryId: Id<'rosterEntries'>,
+  status: PaymentStatus,
+): Promise<Doc<'payments'> | null> {
+  return ctx.db
+    .query('payments')
+    .withIndex('by_rosterEntryId_and_status', (q) =>
+      q.eq('rosterEntryId', rosterEntryId).eq('status', status),
+    )
+    .order('desc')
+    .first();
+}
+
+/** Every entry of the team with a player payment in this status, removed ones included. */
+export async function playerPaymentsOfTeam(
+  ctx: Pick<QueryCtx, 'db'>,
+  teamId: Id<'teams'>,
+  status: PaymentStatus,
+): Promise<Doc<'payments'>[]> {
+  return ctx.db
+    .query('payments')
+    .withIndex('by_teamId_and_kind_and_status', (q) =>
+      q.eq('teamId', teamId).eq('kind', 'player').eq('status', status),
+    )
+    .collect();
 }

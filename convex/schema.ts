@@ -756,6 +756,7 @@ export default defineSchema({
   // Written only through `convex/lib/paymentWrites.ts`. A team has at most one pending and one paid team payment.
   payments: defineTable(paymentFields)
     .index('by_teamId_and_kind_and_status', ['teamId', 'kind', 'status'])
+    .index('by_rosterEntryId_and_status', ['rosterEntryId', 'status'])
     .index('by_checkoutSessionId', ['checkoutSessionId'])
     .index('by_paymentIntentId', ['paymentIntentId']),
 

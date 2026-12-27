@@ -549,10 +549,11 @@ describe('team payments', () => {
       },
     );
 
-    test('takes only the team to pay for', () => {
+    test('takes only what is paid for: never an amount, a fee, a count, or an account', () => {
       expectTypeOf<FunctionArgs<typeof api.payments.start>>().toEqualTypeOf<{
-        kind: 'team';
-        teamId: Id<'teams'>;
+        kind: 'team' | 'player';
+        teamId?: Id<'teams'>;
+        rosterEntryId?: Id<'rosterEntries'>;
       }>();
     });
   });

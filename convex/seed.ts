@@ -25,7 +25,13 @@ import { insertMembership } from './lib/memberships';
 import { verifyPassword } from './lib/password';
 import type { Gender, StandardLevel } from './lib/divisions';
 import { newestTeamPayment } from './lib/payments';
-import { applyCheckoutSession, reserveTeamPayment, storeSession } from './lib/paymentWrites';
+import {
+  applyCheckoutSession,
+  reservePlayerPayment,
+  reserveTeamPayment,
+  storeSession,
+} from './lib/paymentWrites';
+import { pricedPlayers } from './lib/playerCharge';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { addCalendarDays, dateAtUtcMinus12 } from './lib/registration';
 import { findTrainingBySlugs } from './lib/trainingLookup';
@@ -1768,6 +1774,22 @@ const DEMO_PAID_TEAM = {
   },
 } as const;
 
+/** The player-priced team: captain@ has paid their player price, and the other two players owe theirs. */
+const DEMO_PLAYER_PRICED_TEAM = {
+  season: {
+    orgSlug: 'gulf-coast-sport-social',
+    leagueSlug: 'coed-7v7-rec',
+    seasonSlug: 'upcoming-season',
+  },
+  name: 'Net Six',
+  captainEmail: `captain@${DEMO_ACCOUNT_DOMAIN}`,
+  playerEmail: `abby.lund@${DEMO_ACCOUNT_DOMAIN}`,
+  guardianEmail: `guardian@${DEMO_ACCOUNT_DOMAIN}`,
+  minorName: 'Leo R.',
+  sessionId: 'cs_demo_net_six_captain',
+  paymentIntentId: 'pi_demo_net_six_captain',
+} as const;
+
 /**
  * Each account holds a place in one session, so the camp page reads "You're registered" for player@ and "Maya R. is registered" for
  * guardian@. maya.chen@ takes the only place of Beach Defense Camp, so its organization page row reads Full. Inserted once: any
@@ -2726,10 +2748,19 @@ async function payForDemoTeam(
   if ((await newestTeamPayment(ctx, team._id, 'paid')) !== null) return null;
 
   const payer = { userId: team.captainUserId, email: null };
-  const { _id: paymentId, checkoutSuccessUrl } = await reserveTeamPayment(ctx, priced, payer, {
+  const payment = await reserveTeamPayment(ctx, priced, payer, {
     stripeAccountId: account.stripeAccountId,
     siteUrl: STAGING_ORIGIN,
   });
+  await settleDemoPayment(ctx, payment, { sessionId, paymentIntentId });
+  return team;
+}
+
+async function settleDemoPayment(
+  ctx: MutationCtx,
+  { _id: paymentId, checkoutSuccessUrl }: Doc<'payments'>,
+  { sessionId, paymentIntentId }: Pick<DemoTeamPayment, 'sessionId' | 'paymentIntentId'>,
+): Promise<void> {
   await storeSession(ctx, paymentId, { sessionId, url: checkoutSuccessUrl });
   const payment = await ctx.db.get('payments', paymentId);
   if (payment === null) throw new Error('No payment has this id');
@@ -2742,7 +2773,6 @@ async function payForDemoTeam(
     paymentIntentId,
     result: 'paid',
   });
-  return team;
 }
 
 export const insertDemoTeamPayment = internalMutation({
@@ -2779,6 +2809,54 @@ export const insertDemoPaidTeam = internalMutation({
         addedByUserId: team.captainUserId,
       });
     }
+    return inserted;
+  },
+});
+
+/** The players and the payment come in the run that inserts the team, so nothing removed is put back. */
+export const insertDemoPlayerPricedTeam = internalMutation({
+  args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
+  returns: v.number(),
+  handler: async (ctx, { people }) => {
+    assertPreviewDeployment();
+    const demo = DEMO_PLAYER_PRICED_TEAM;
+    const found = await findSeasonBySlugs(ctx, demo.season);
+    if (!found) return 0;
+    const seasonId = found.season._id;
+    const inserted = await insertSeasonTeams(ctx, seasonId, [demo], people);
+    const team = await teamWithSortName(ctx, seasonId, demo.name);
+    if (inserted === 0 || !team) return inserted;
+
+    const userOf = async (email: string) => {
+      const authUserId = people.find((person) => person.email === email)?.authUserId;
+      if (authUserId === undefined) return null;
+      return ctx.db
+        .query('users')
+        .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
+        .unique();
+    };
+    const added = { source: 'invite', addedByUserId: team.captainUserId } as const;
+    const player = await userOf(demo.playerEmail);
+    if (player) await addRosterEntry(ctx, team, { ...added, userId: player._id });
+    const guardian = await userOf(demo.guardianEmail);
+    if (guardian) {
+      await addMinorEntry(ctx, team, {
+        ...added,
+        guardianUserId: guardian._id,
+        minorName: demo.minorName,
+      });
+    }
+
+    const entry = await adultEntryInSeason(ctx, seasonId, team.captainUserId);
+    const account = await connectedAccountOf(ctx, team.organizationId);
+    const priced = await pricedPlayers(ctx, team);
+    if (!entry || account?.stripeAccountId === undefined || priced === null) return inserted;
+    const payer = { userId: team.captainUserId, email: null };
+    const payment = await reservePlayerPayment(ctx, priced, entry, payer, {
+      stripeAccountId: account.stripeAccountId,
+      siteUrl: STAGING_ORIGIN,
+    });
+    await settleDemoPayment(ctx, payment, demo);
     return inserted;
   },
 });
@@ -3253,6 +3331,7 @@ export const demo = internalAction({
         }
         await ctx.runMutation(internal.seed.insertDemoTeamPayment, {});
         teams += await ctx.runMutation(internal.seed.insertDemoPaidTeam, { people });
+        teams += await ctx.runMutation(internal.seed.insertDemoPlayerPricedTeam, { people });
         for (const account of CAMP_REGISTRATION_ACCOUNTS) {
           const holder = people.find(
             (person) => person.email === DEMO_CAMP_REGISTRATIONS[account].email,

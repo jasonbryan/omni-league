@@ -49,6 +49,8 @@ import { isPlainClick } from '../shell/follow-link';
 import { initialsOf } from '../shell/initials';
 import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { AddMinorPanel } from './add-minor-panel';
+import { PlayerPriceBadge, type PlayerPriceState } from './player-price-badge';
+import { PlayerPriceSection } from './player-price-section';
 import { RemovePlayerDialog, type RemovePlayerOutcome } from './remove-player-dialog';
 import { removedText } from './remove-player-text';
 import { rosterCount } from './roster-count';
@@ -93,6 +95,8 @@ export interface TeamPageNavigationState {
     NgIcon,
     NotFoundView,
     NotSavedView,
+    PlayerPriceBadge,
+    PlayerPriceSection,
     RemovePlayerDialog,
     RenameMinorForm,
     RouterLink,
@@ -295,6 +299,14 @@ export interface TeamPageNavigationState {
                         [organizationName]="team.organization.name"
                       />
                     }
+                    @if (showsPlayerPrice()) {
+                      <app-player-price-section
+                        [payments]="playerPayments.value()"
+                        [failed]="playerPayments.error() !== undefined"
+                        [offline]="playerPaymentsOffline()"
+                        [organizationName]="team.organization.name"
+                      />
+                    }
                     @if (team.tournament && team.viewerIsCaptain && teamIdOf(); as id) {
                       <app-score-report-panel
                         [teamId]="id"
@@ -364,25 +376,38 @@ export interface TeamPageNavigationState {
                                     >
                                   }
                                 </h3>
-                                @if (player.isCaptain) {
-                                  <p
-                                    class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
-                                  >
-                                    <span hlmBadge variant="secondary"
-                                      ><ng-icon
-                                        name="lucideCrown"
-                                        data-icon="inline-start"
-                                        aria-hidden="true"
-                                      />Captain</span
-                                    >
-                                  </p>
-                                }
+                                <div class="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 empty:hidden">
+                                  @if (player.isCaptain) {
+                                    <p class="flex">
+                                      <span hlmBadge variant="secondary"
+                                        ><ng-icon
+                                          name="lucideCrown"
+                                          data-icon="inline-start"
+                                          aria-hidden="true"
+                                        />Captain</span
+                                      >
+                                    </p>
+                                  }
+                                  @if (player.minor) {
+                                    <p class="flex">
+                                      <span hlmBadge variant="outline">Minor</span>
+                                    </p>
+                                  }
+                                  @if (rowPriceState(player.rosterEntryId); as state) {
+                                    <p class="flex h-5" data-testid="player-price-state">
+                                      @if (state === 'loading') {
+                                        <span
+                                          hlmSkeleton
+                                          class="h-5 w-28 rounded-4xl"
+                                          aria-hidden="true"
+                                        ></span>
+                                      } @else {
+                                        <app-player-price-badge [state]="state" />
+                                      }
+                                    </p>
+                                  }
+                                </div>
                                 @if (player.minor; as minor) {
-                                  <p
-                                    class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
-                                  >
-                                    <span hlmBadge variant="outline">Minor</span>
-                                  </p>
                                   <p class="mt-1 text-sm text-muted-foreground">
                                     Guardian: {{ minor.guardianName }}
                                   </p>
@@ -567,12 +592,33 @@ export class TeamPage {
     return id ? { teamId: id } : skipToken;
   });
 
+  // Asked only where the team has a player price and the viewer may read it: anyone else is refused.
+  protected readonly playerPayments = injectQuery(api.payments.playerPayments, () => {
+    const id = this.teamIdOf();
+    return id && this.team()?.hasPlayerPrice ? { teamId: id } : skipToken;
+  });
+
   // Listed only while each query is asked, so a skipped one never turns its section into a line.
   protected readonly pendingOffline = injectOfflineWithoutAnswer(() =>
     this.teamIdOf() && this.team()?.viewerCanManage ? [this.pending] : [],
   );
+  protected readonly playerPaymentsOffline = injectOfflineWithoutAnswer(() =>
+    this.teamIdOf() && this.team()?.hasPlayerPrice ? [this.playerPayments] : [],
+  );
   protected readonly seasonTeamsOffline = injectOfflineWithoutAnswer(() =>
     this.teamIdOf() ? [this.seasonTeams] : [],
+  );
+
+  /** Someone who manages the team with no entry on it reads the states on the roster, and here only why they are missing. */
+  protected readonly showsPlayerPrice = computed(() => {
+    const team = this.team();
+    if (!team?.hasPlayerPrice) return false;
+    const noAnswer = this.playerPayments.error() !== undefined || this.playerPaymentsOffline();
+    return team.viewerOnTeam || noAnswer;
+  });
+
+  private readonly rowPriceStates = computed(
+    () => new Map(this.playerPayments.value()?.rows?.map((row) => [row.rosterEntryId, row.state])),
   );
 
   protected readonly viewerNote = computed(() => {
@@ -678,14 +724,20 @@ export class TeamPage {
   private readonly fullHeading = viewChild<ElementRef<HTMLElement>>('fullHeading');
   private readonly landing = inject(TeamInviteLanding);
   private readonly paymentSection = viewChild(TeamPaymentSection);
-  /** The payment and the pending list sit above the invite panel, so landing before they answer would leave the panel moving. */
+  /** The payments and the pending list sit above the invite panel, so landing before they answer would leave the panel moving. */
   private readonly landingStep = computed<'wait' | 'nothing' | 'land'>(() => {
     if (this.state() === 'loading') return 'wait';
     const team = this.team();
     if (!team?.viewerCanManage) return 'nothing';
     const paymentSettled = !team.hasTeamPayment || this.paymentSection()?.settled() === true;
     const answered = this.pending.value() !== undefined || this.pending.error() !== undefined;
-    return answered && paymentSettled ? 'land' : 'wait';
+    return answered && paymentSettled && this.playerPriceSettled() ? 'land' : 'wait';
+  });
+  private readonly playerPriceSection = viewChild(PlayerPriceSection);
+  private readonly playerPriceSettled = computed(() => {
+    if (!this.team()?.hasPlayerPrice) return true;
+    if (this.showsPlayerPrice()) return this.playerPriceSection()?.settled() === true;
+    return this.playerPayments.value() !== undefined;
   });
   private readonly statusFocused = signal(false);
   private readonly removeDialog = viewChild(RemovePlayerDialog);
@@ -738,6 +790,15 @@ export class TeamPage {
         { injector: this.injector },
       );
     });
+  }
+
+  /** `null` where the row shows no state: the viewer may not read it, or there is no answer. */
+  protected rowPriceState(rosterEntryId: Id<'rosterEntries'>): PlayerPriceState | 'loading' | null {
+    const team = this.team();
+    if (!team?.hasPlayerPrice || !team.viewerCanManage) return null;
+    if (this.playerPayments.error() !== undefined || this.playerPaymentsOffline()) return null;
+    if (this.playerPayments.value() === undefined) return 'loading';
+    return this.rowPriceStates().get(rosterEntryId) ?? null;
   }
 
   protected openRename(rosterEntryId: Id<'rosterEntries'>): void {

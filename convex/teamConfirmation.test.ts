@@ -657,6 +657,7 @@ describe('any order of writes', () => {
         teamPrice: now.payments.some(({ paidAt }) => paidAt !== undefined) ? 'paid' : 'due',
         rosteredEntryIds: now.entries.map(({ _id }) => _id),
         assessments: now.assessments,
+        paidPlayerPrices: [],
       });
       expect({
         confirmed: now.team.confirmedAt !== undefined,

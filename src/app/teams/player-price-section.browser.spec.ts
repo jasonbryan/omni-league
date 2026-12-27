@@ -1,0 +1,156 @@
+import { userEvent } from 'vitest/browser';
+import {
+  expectEveryControlInTabOrder,
+  expectNoAxeViolations,
+  expectReflow,
+  expectTouchTargets,
+} from '../core/testing/browser/accessible';
+import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
+import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
+import {
+  answerOf,
+  DUE,
+  FAILED,
+  FEE_SHOWN,
+  MANAGED_TEAM,
+  minors,
+  openLoadingPlayerPrice,
+  openPlayerPrice,
+  OWN_ENTRY,
+  PAID,
+  PENDING,
+  PLAYER_PAYMENT_ID,
+  PLAYER_PAYMENTS,
+  PROCESSING,
+  ROWS,
+  TEAM_PAYING,
+  type OwnPayment,
+  type PlayerPayments,
+} from './testing/player-price-harness';
+
+type Opened = Awaited<ReturnType<typeof openLoadingPlayerPrice>>;
+
+async function opening(): Promise<Opened> {
+  const o = await openPlayerPrice(answerOf([DUE]));
+  await userEvent.click(o.page.querySelector('[data-testid="player-price"] button')!);
+  await o.flush();
+  return o;
+}
+
+async function refused(): Promise<Opened> {
+  const o = await opening();
+  o.convex.calls[0].reject(new Error('Server Error'));
+  await o.flush();
+  return o;
+}
+
+async function offline(): Promise<Opened> {
+  const o = await openPlayerPrice(answerOf([DUE]));
+  setBrowserOnline(false);
+  await o.flush();
+  return o;
+}
+
+async function loadFailed(): Promise<Opened> {
+  const o = await openLoadingPlayerPrice();
+  o.subscription(PLAYER_PAYMENTS)!.fail(new Error('Server Error'));
+  await o.flush();
+  return o;
+}
+
+const answered =
+  (
+    own: OwnPayment[],
+    more?: Partial<PlayerPayments>,
+    options?: Parameters<typeof openPlayerPrice>[1],
+  ) =>
+  () =>
+    openPlayerPrice(answerOf(own, more), options);
+const managed = { team: MANAGED_TEAM };
+
+/** A player's page has no invite form; a manager's has it, and on a phone the link to it. */
+const PLAYER_STOPS = { phone: 7, desktop: 7 };
+const MANAGER_STOPS = { phone: 8, desktop: 7 };
+
+const STATES = [
+  { state: 'loading', open: () => openLoadingPlayerPrice(), stops: 0 },
+  { state: 'due', open: answered([DUE]), stops: 1 },
+  { state: 'due with a shown fee', open: answered([FEE_SHOWN]), stops: 1 },
+  { state: 'due for a player and a minor', open: answered([FEE_SHOWN, minors(DUE)]), stops: 2 },
+  { state: 'opening', open: opening, stops: 1 },
+  { state: 'processing', open: answered([PROCESSING]), stops: 0 },
+  {
+    state: 'received',
+    open: answered([PAID], {}, { query: `?playerPayment=${PLAYER_PAYMENT_ID}` }),
+    stops: 0,
+  },
+  { state: 'failed', open: answered([FAILED]), stops: 1 },
+  {
+    state: 'cancelled',
+    open: answered([PENDING], {}, { query: `?playerPayment=cancelled&entry=${OWN_ENTRY}` }),
+    stops: 1,
+  },
+  { state: 'team payment in progress', open: answered([TEAM_PAYING]), stops: 0 },
+  { state: 'unavailable', open: answered([DUE], { availability: 'unavailable' }), stops: 0 },
+  { state: 'not configured', open: answered([DUE], { availability: 'not_configured' }), stops: 0 },
+  { state: 'simulated', open: answered([minors(DUE)], {}, { simulated: true }), stops: 1 },
+  { state: 'refused', open: refused, stops: 1 },
+  { state: 'load error', open: loadFailed, stops: 1 },
+  { state: 'offline', open: offline, stops: 1 },
+  { state: 'roster states', open: answered([], { rows: ROWS }, managed), manager: true, stops: 0 },
+  {
+    state: 'roster states loading',
+    open: () => openLoadingPlayerPrice('', MANAGED_TEAM),
+    manager: true,
+    stops: 0,
+  },
+];
+
+describe('PlayerPriceSection in a browser', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  describe.each(STATES)('$state', ({ open, stops, manager }) => {
+    const pageStops = manager ? MANAGER_STOPS : PLAYER_STOPS;
+
+    it('passes axe, the Tab order, 44px targets, and reflow on a phone', async () => {
+      await setScreen(PHONE);
+      await useTouch();
+      const { page } = await open();
+      await settleLayout();
+      await expectNoAxeViolations(page);
+      expectTouchTargets(page);
+      await expectEveryControlInTabOrder(page, pageStops.phone + stops);
+      await expectReflow();
+    });
+
+    it('passes axe and the Tab order on a desktop', async () => {
+      await setScreen(DESKTOP);
+      const { page } = await open();
+      await settleLayout();
+      await expectNoAxeViolations(page);
+      await expectEveryControlInTabOrder(page, pageStops.desktop + stops);
+    });
+  });
+
+  it('keeps the height of the section when a due price loads', async () => {
+    await setScreen(PHONE);
+    await useTouch();
+    const player = await openLoadingPlayerPrice();
+    const section = () =>
+      player.page.querySelector('[data-testid="player-price"]')!.getBoundingClientRect().height;
+    const loading = section();
+    await player.answer(answerOf([DUE]));
+    expect(section()).toBe(loading);
+  });
+
+  it('keeps the height of the roster when its states load', async () => {
+    await setScreen(PHONE);
+    const organizer = await openLoadingPlayerPrice('', MANAGED_TEAM);
+    const roster = () =>
+      organizer.page.querySelector('[aria-labelledby="roster-heading"]')!.getBoundingClientRect()
+        .height;
+    const loading = roster();
+    await organizer.answer(answerOf([], { rows: ROWS }));
+    expect(roster()).toBe(loading);
+  });
+});

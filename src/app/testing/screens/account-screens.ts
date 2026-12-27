@@ -211,6 +211,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
       'teams:getForMember': {
         ...SHARKS,
         hasTeamPayment: true,
+        hasPlayerPrice: true,
         confirmation: {
           confirmed: false,
           reasons: [
@@ -228,6 +229,31 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         platformFeeCents: 2_000,
         availability: 'available',
       },
+      'payments:playerPayments': {
+        own: [
+          {
+            rosterEntryId: 're_1',
+            state: 'paid',
+            paymentId: 'payment_1',
+            priceCents: 3_000,
+            amountCents: 3_000,
+          },
+          {
+            rosterEntryId: 're_3',
+            minorName: 'Maya R.',
+            state: 'due',
+            paymentId: null,
+            priceCents: 3_000,
+            amountCents: 3_000,
+          },
+        ],
+        rows: [
+          { rosterEntryId: 're_1', state: 'paid' },
+          { rosterEntryId: 're_2', state: 'processing' },
+          { rosterEntryId: 're_3', state: 'due' },
+        ],
+        availability: 'available',
+      },
       'teams:listForSeasonMember': {
         rows: [
           { teamId: 'team_dig', name: 'Dig Deep', isViewerTeam: false },
@@ -240,7 +266,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         total: 1,
       },
     },
-    stops: { phone: 17, desktop: 16 },
+    stops: { phone: 18, desktop: 17 },
   },
   {
     name: 'the register a team page',

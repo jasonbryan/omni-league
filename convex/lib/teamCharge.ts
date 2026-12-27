@@ -1,25 +1,13 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { applicationFee, type CheckoutFee } from '../payments/fee';
-import { copiedFees } from './seasonPriceWrites';
-import type { SeasonFees } from './tenantWrites';
+import { pricedAt, type Priced } from './priced';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
-export interface PricedTeam {
-  team: Doc<'teams'>;
-  season: Doc<'seasons'>;
-  priceCents: number;
-  fees: SeasonFees;
-}
-
 /** `null` for a tournament team and for a season with no team price. */
-export async function pricedTeam(ctx: Ctx, team: Doc<'teams'>): Promise<PricedTeam | null> {
-  const season = team.seasonId === undefined ? null : await ctx.db.get('seasons', team.seasonId);
-  if (!season?.teamPriceCents) return null;
-  const fees = copiedFees(season);
-  if (fees === null) throw new Error('A season with a team price has no copied fee settings');
-  return { team, season, priceCents: season.teamPriceCents, fees };
+export function pricedTeam(ctx: Ctx, team: Doc<'teams'>): Promise<Priced | null> {
+  return pricedAt(ctx, team, 'teamPriceCents');
 }
 
 export interface TeamCharge {
@@ -32,7 +20,7 @@ export interface TeamCharge {
 /** The fee counts each place once: the entries no payment has paid for, and the places up to the minimum still empty. */
 export async function teamCharge(
   ctx: Ctx,
-  { team, season, priceCents, fees }: PricedTeam,
+  { team, season, priceCents, fees }: Priced,
 ): Promise<TeamCharge> {
   const entryIds: Id<'rosterEntries'>[] = [];
   let rostered = 0;
