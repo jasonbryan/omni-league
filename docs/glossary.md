@@ -134,7 +134,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 The rules are in [the requirements](product/requirements.md#payments) and [ADR 0012](decisions/0012-stripe-connect.md).
 
 - **Application fee:** the platform's cut of a payment to an organization: 5%, or the per-player floor for its roster entries when that is more.
-- **Billed fee:** a platform fee no player payment carries, which the organization owes.
+- **Billed fee:** a platform fee no player payment carries. The organization owes it on a **platform bill**.
 - **Billed fee cap:** the most an organization's unpaid billed fees may reach before it pays its first platform bill.
 - **Checkout check:** the server asking Stripe about a pending payment whose events may be lost.
 - **Class price / series price:** what a training program charges for one class, and for the whole series.
@@ -148,7 +148,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Offline payment:** a team price or a player price an organizer marks as paid outside the platform. The application fee still applies, as a **billed fee**.
 - **Payment:** money a player or captain pays an organization through Stripe.
 - **Per-player floor:** the minimum application fee for each roster entry, $2.00.
-- **Platform bill:** the monthly invoice the platform sends an organization for its billed fees.
+- **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An org admin pays it on Stripe.
 - **Player payment / team payment:** the payment of a player price for one roster entry, and of a team price by the captain.
 - **Player price / team price:** what a season or tournament charges each roster entry, and each team. A season with both has **split pricing**.
 - **Session price:** what a camp charges each registrant in one camp session.
@@ -167,7 +167,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Account link / account row:** the signed-in user's initials and name, in the public top bar and at the foot of the app shell's sidebar.
 - **Admin area:** the pages at `/app/organizations/<slug>` where org admins manage an organization.
 - **App shell:** the layout of the signed-in pages under `/app`, with a sidebar. Public pages use the public layout.
-- **Details page / Payments page:** the admin pages for an organization's place and logo, and for its Stripe account and platform bills.
+- **Details page / Payments page:** the admin pages for an organization's place and logo, and for its Stripe account, next platform bill, and platform bills.
 - **Find a program:** `/programs`, the public search page.
 - **Get set up:** the checklist of an organization's first steps on the admin Overview.
 - **Home sidebar:** the app shell's sidebar on `/app` and on pages with no sidebar of their own.

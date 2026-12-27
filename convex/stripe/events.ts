@@ -45,9 +45,10 @@ function parseEvent(body: string): ReceivedEvent {
   };
 }
 
-/** Someone looks into these. An organization's own sessions and refunds give the first one too. */
+/** Someone looks into these. An organization's own sessions and refunds give the first one too, and an invoice the owner made by hand the second. */
 const UNEXPECTED_OUTCOMES: ReadonlySet<StripeEventOutcome> = new Set([
   'ignored_unknown_payment',
+  'ignored_unknown_bill',
   'rejected_mismatch',
   'owner_review',
 ]);

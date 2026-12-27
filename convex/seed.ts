@@ -24,7 +24,7 @@ import { insertPendingInvite } from './lib/inviteWrites';
 import { insertMembership } from './lib/memberships';
 import { verifyPassword } from './lib/password';
 import type { Gender, StandardLevel } from './lib/divisions';
-import { newestTeamPayment } from './lib/payments';
+import { newestTeamPayment, PAYMENT_CURRENCY } from './lib/payments';
 import {
   applyCheckoutSession,
   applyDispute,
@@ -34,6 +34,8 @@ import {
   storeSession,
   type StripeObjectReport,
 } from './lib/paymentWrites';
+import { periodBefore } from './lib/platformBills';
+import { applyInvoice, insertDraftBill, storeInvoiceId } from './lib/platformBillWrites';
 import { pricedPlayers } from './lib/playerCharge';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { addCalendarDays, dateAtUtcMinus12 } from './lib/registration';
@@ -1107,6 +1109,7 @@ const resultValidator = v.object({
   trainings: v.number(),
   trainingClasses: v.number(),
   connectedAccounts: v.number(),
+  platformBills: v.number(),
 });
 
 // Refuses to write on production, even when run from the dashboard or the CLI.
@@ -1186,6 +1189,33 @@ async function insertDemoConnectedAccounts(ctx: MutationCtx): Promise<number> {
   return inserted;
 }
 
+/** Gulf Coast Sport & Social's bill of the month before, paid: an open one's link would lead nowhere. */
+async function insertDemoPlatformBill(ctx: MutationCtx): Promise<number> {
+  const organization = await organizationBySlug(ctx, 'gulf-coast-sport-social');
+  const account = organization && (await connectedAccountOf(ctx, organization._id));
+  if (!account?.stripeAccountId) return 0;
+  const { organizationId, stripeAccountId } = account;
+  const seeded = await ctx.db
+    .query('platformBills')
+    .withIndex('by_organizationId_and_period', (q) => q.eq('organizationId', organizationId))
+    .first();
+  if (seeded) return 0;
+  const amountCents = 1_200;
+  const id = 'in_demo_gulf_coast';
+  const platformBillId = await insertDraftBill(ctx, {
+    organizationId,
+    period: periodBefore(Date.now()),
+    stripeAccountId,
+    amountCents,
+  });
+  await storeInvoiceId(ctx, platformBillId, id);
+  await applyInvoice(ctx, platformBillId, {
+    ...{ id, status: 'paid', stripeAccountId, currency: PAYMENT_CURRENCY, total: amountCents },
+    ...{ hostedInvoiceUrl: null, dueAt: null },
+  });
+  return 1;
+}
+
 export const insertDemoData = internalMutation({
   args: {},
   returns: resultValidator,
@@ -1203,6 +1233,7 @@ export const insertDemoData = internalMutation({
       trainings: 0,
       trainingClasses: 0,
       connectedAccounts: 0,
+      platformBills: 0,
     };
     for (const tenant of DEMO) {
       const organization = await ensureOrganization(ctx, tenant);
@@ -1260,6 +1291,7 @@ export const insertDemoData = internalMutation({
       await ensureTrainingPublished(ctx, demo);
     }
     inserted.connectedAccounts = await insertDemoConnectedAccounts(ctx);
+    inserted.platformBills = await insertDemoPlatformBill(ctx);
     return inserted;
   },
 });

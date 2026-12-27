@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { api, components, internal } from './_generated/api';
 import type { Doc } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
@@ -9,6 +9,7 @@ import { isForbidden } from './lib/forbidden';
 import { authUserIdByEmail } from './lib/authUsers';
 import { hashInviteToken } from './lib/inviteToken';
 import { deleteMembership } from './lib/memberships';
+import { periodBefore } from './lib/platformBills';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { removeRosterEntry } from './lib/rosterWrites';
 import schema from './schema';
@@ -306,6 +307,7 @@ const DATA = {
   trainings: 2,
   trainingClasses: 12,
   connectedAccounts: 2,
+  platformBills: 1,
 };
 
 describe('seed:demo accounts: a new deployment', () => {
@@ -1375,6 +1377,41 @@ describe('seed:demo accounts: the next platform bill', () => {
   );
 
   test(
+    'admin@ sees one paid platform bill of $12.00 for the month before on Gulf Coast’s page and none on Rockport’s, also when the seed runs again a month later',
+    async () => {
+      const t = setup();
+      await run(t);
+      const admin = await as(t, EMAILS.admin);
+      const billsOf = async (slug: string) => {
+        const organization = await t.run((ctx) =>
+          ctx.db
+            .query('organizations')
+            .withIndex('by_slug', (q) => q.eq('slug', slug))
+            .unique(),
+        );
+        return admin.query(api.billing.platformBills, { organizationId: organization!._id });
+      };
+      const paid = {
+        period: periodBefore(Date.now()),
+        amountCents: 1_200,
+        status: 'paid',
+        dueAt: null,
+        hostedInvoiceUrl: null,
+      };
+      expect(await billsOf(GULF_COAST)).toEqual([paid]);
+      expect(await billsOf(ROCKPORT)).toEqual([]);
+
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 32 * 24 * 60 * 60 * 1000 });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      await t.mutation(internal.seed.insertDemoData, {});
+      expect(await billsOf(GULF_COAST)).toEqual([paid]);
+    },
+    TIMEOUT,
+  );
+
+  test(
     'a second run does not put back the partner a captain removed, or bill anyone again',
     async () => {
       const t = setup();
@@ -1789,6 +1826,7 @@ describe('seed:demo accounts: a second run', () => {
         trainings: 0,
         trainingClasses: 0,
         connectedAccounts: 0,
+        platformBills: 0,
         logos: 0,
         memberships: 0,
         invites: 0,

@@ -1,9 +1,11 @@
 import Stripe from 'stripe';
 import type { ActionCtx } from '../_generated/server';
 import { PAYMENT_CURRENCY, type CheckoutSessionParams } from '../lib/payments';
+import { BILL_DAYS_UNTIL_DUE, type StripeInvoice } from '../lib/platformBills';
 import { stripeSecretKey, usesFakeStripe } from '../lib/stripeConfig';
 import { FakeStripeGateway } from './fakeGateway';
 import { StripeGatewayError } from './gatewayError';
+import { stripeInvoiceOf } from './invoice';
 
 export {
   gatewayFailureReason,
@@ -63,6 +65,20 @@ export interface StripeCheckoutSessionState {
   paymentIntent: { id: string; status: string } | null;
 }
 
+export interface CreateInvoiceParams {
+  platformBillId: string;
+  /** The account to bill. The platform itself is the merchant. */
+  stripeAccountId: string;
+}
+
+export interface CreateInvoiceItemParams {
+  billedFeeGroupId: string;
+  stripeInvoiceId: string;
+  stripeAccountId: string;
+  description: string;
+  amountCents: number;
+}
+
 export interface StripeGateway {
   accounts: {
     create(params: CreateAccountParams, request: IdempotentRequest): Promise<StripeAccount>;
@@ -79,6 +95,15 @@ export interface StripeGateway {
       ): Promise<StripeCheckoutSession>;
       retrieve(sessionId: string, request: ConnectedRequest): Promise<StripeCheckoutSessionState>;
     };
+  };
+  invoices: {
+    /** A draft with no items, which Stripe never finalizes by itself. */
+    create(params: CreateInvoiceParams, request: IdempotentRequest): Promise<{ id: string }>;
+    retrieve(invoiceId: string): Promise<StripeInvoice>;
+    finalize(invoiceId: string, request: IdempotentRequest): Promise<StripeInvoice>;
+  };
+  invoiceItems: {
+    create(params: CreateInvoiceItemParams, request: IdempotentRequest): Promise<{ id: string }>;
   };
 }
 
@@ -236,6 +261,63 @@ class StripeApiGateway implements StripeGateway {
           paymentIntent: intent && { id: intent.id, status: intent.status },
         };
       },
+    },
+  };
+  readonly invoices = {
+    create: async (
+      { platformBillId, stripeAccountId }: CreateInvoiceParams,
+      { idempotencyKey }: IdempotentRequest,
+    ): Promise<{ id: string }> => {
+      const { id } = await stripeClient().invoices.create(
+        {
+          customer_account: stripeAccountId,
+          currency: PAYMENT_CURRENCY,
+          collection_method: 'send_invoice',
+          days_until_due: BILL_DAYS_UNTIL_DUE,
+          auto_advance: false,
+          pending_invoice_items_behavior: 'exclude',
+          payment_settings: { payment_method_types: ['card', 'us_bank_account'] },
+          metadata: { platformBillId },
+        },
+        { idempotencyKey },
+      );
+      return { id };
+    },
+
+    retrieve: async (invoiceId: string): Promise<StripeInvoice> =>
+      stripeInvoiceOf(await stripeClient().invoices.retrieve(invoiceId)),
+
+    finalize: async (
+      invoiceId: string,
+      { idempotencyKey }: IdempotentRequest,
+    ): Promise<StripeInvoice> =>
+      stripeInvoiceOf(
+        await stripeClient().invoices.finalizeInvoice(
+          invoiceId,
+          // Stripe emails the invoice only while it advances by itself.
+          { auto_advance: true },
+          { idempotencyKey },
+        ),
+      ),
+  };
+
+  readonly invoiceItems = {
+    create: async (
+      item: CreateInvoiceItemParams,
+      { idempotencyKey }: IdempotentRequest,
+    ): Promise<{ id: string }> => {
+      const { id } = await stripeClient().invoiceItems.create(
+        {
+          customer_account: item.stripeAccountId,
+          invoice: item.stripeInvoiceId,
+          amount: item.amountCents,
+          currency: PAYMENT_CURRENCY,
+          description: item.description,
+          metadata: { billedFeeGroupId: item.billedFeeGroupId },
+        },
+        { idempotencyKey },
+      );
+      return { id };
     },
   };
 }

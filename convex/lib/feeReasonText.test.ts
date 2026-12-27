@@ -1,7 +1,8 @@
-import { feeReasonText } from './next-bill-text';
+import { describe, expect, test } from 'vitest';
+import { feeReasonText } from './feeReasonText';
 
 describe('feeReasonText', () => {
-  it.each([
+  test.each([
     { reason: 'free_season', count: 1, shown: 'Free season: 1 player' },
     { reason: 'free_season', count: 3, shown: 'Free season: 3 players' },
     { reason: 'free_season', count: 1200, shown: 'Free season: 1,200 players' },

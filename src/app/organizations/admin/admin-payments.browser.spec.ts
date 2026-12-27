@@ -20,8 +20,11 @@ import {
   NEXT_BILL,
   NO_FEES,
   NOT_CONNECTED,
+  OPEN_BILL,
   openLoadingPayments,
   openPayments,
+  PAID_BILL,
+  PLATFORM_BILLS,
   RESTRICTED,
   REVIEWING,
   STATUS,
@@ -71,6 +74,37 @@ async function billFailed(): Promise<Opened> {
   await o.flush();
   return o;
 }
+
+async function platformBillsUnanswered(): Promise<Opened> {
+  const o = await billUnanswered();
+  await o.answerBill(NO_FEES);
+  return o;
+}
+
+async function platformBillsOffline(): Promise<Opened> {
+  const o = await platformBillsUnanswered();
+  setBrowserOnline(false);
+  await o.flush();
+  return o;
+}
+
+async function platformBillsFailed(): Promise<Opened> {
+  const o = await openPayments(ACTIVE);
+  o.subscription(PLATFORM_BILLS)!.fail(new Error('Server Error'));
+  await o.flush();
+  return o;
+}
+
+const EVERY_BILL = [
+  { ...OPEN_BILL, amountCents: 123_456_789 },
+  { ...OPEN_BILL, period: '2026-09' },
+  PAID_BILL,
+  ...(['draft', 'void', 'uncollectible'] as const).map((status, index) => ({
+    ...PAID_BILL,
+    status,
+    period: `2026-0${8 - index}`,
+  })),
+];
 
 const LONG_NAME =
   'Saltwater Shoreline Recreational Beach Volleyball Association of the Coastal Bend';
@@ -122,6 +156,14 @@ const STATES = [
   { state: 'next bill loading', open: billUnanswered, stops: 1 },
   { state: 'next bill unanswered offline', open: billOffline, stops: 1 },
   { state: 'next bill error', open: billFailed, stops: 2 },
+  {
+    state: 'platform bills of every status, two open',
+    open: () => openPayments(ACTIVE, { platformBills: EVERY_BILL }),
+    stops: 3,
+  },
+  { state: 'platform bills loading', open: platformBillsUnanswered, stops: 1 },
+  { state: 'platform bills unanswered offline', open: platformBillsOffline, stops: 1 },
+  { state: 'platform bills error', open: platformBillsFailed, stops: 2 },
 ];
 
 describe('AdminPayments in a browser', () => {
@@ -179,6 +221,54 @@ describe('AdminPayments in a browser', () => {
       await o.answerBill({ ...FEES, groups: [...FEES.groups, FEES.groups[0]] });
       await settleLayout();
       expect(Math.abs(section(o.page).offsetHeight - height)).toBeLessThanOrEqual(8);
+    });
+  });
+
+  describe('the platform bills', () => {
+    const NEXT = '[aria-labelledby="next-bill-heading"]';
+    const BILLS = '[aria-labelledby="platform-bills-heading"]';
+    const place = (page: HTMLElement, selector: string) => {
+      const section = page.querySelector<HTMLElement>(selector);
+      return section && Math.round(section.getBoundingClientRect().top + scrollY);
+    };
+
+    it.each([
+      { width: 'a phone', first: 'the next bill', screen: PHONE },
+      { width: 'a phone', first: 'the platform bills', screen: PHONE },
+      { width: 'a desktop', first: 'the next bill', screen: DESKTOP },
+      { width: 'a desktop', first: 'the platform bills', screen: DESKTOP },
+    ])('moves nothing on $width when $first come first', async ({ first, screen }) => {
+      await setScreen(screen);
+      const o = await billUnanswered();
+      await settleLayout();
+      const nextAt = place(o.page, NEXT);
+      const answerNext = () => o.answerBill(NO_FEES);
+      const answerBills = () => o.answerPlatformBills([OPEN_BILL, PAID_BILL]);
+      const seen: number[] = [];
+      for (const answer of first === 'the next bill'
+        ? [answerNext, answerBills]
+        : [answerBills, answerNext]) {
+        await answer();
+        await settleLayout();
+        expect(place(o.page, NEXT)).toBe(nextAt);
+        const at = place(o.page, BILLS);
+        if (at !== null) seen.push(at);
+      }
+      expect(seen.length).toBeGreaterThan(0);
+      expect(new Set(seen).size).toBe(1);
+    });
+
+    it('gives three rows the room its skeleton took', async () => {
+      await setScreen(PHONE);
+      const o = await platformBillsUnanswered();
+      await settleLayout();
+      const heightOf = () => o.page.querySelector<HTMLElement>(BILLS)!.offsetHeight;
+      const skeleton = heightOf();
+      await o.answerPlatformBills(
+        ['2026-11', '2026-10', '2026-09'].map((period) => ({ ...PAID_BILL, period })),
+      );
+      await settleLayout();
+      expect(heightOf()).toBe(skeleton);
     });
   });
 });

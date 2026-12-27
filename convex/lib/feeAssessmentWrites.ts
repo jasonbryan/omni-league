@@ -1,6 +1,6 @@
 // The only writer of `feeAssessments`, so a roster place is reserved by one payment at a time, and of
 // `billedFees` and `billedFeeGroups`, so a fee no payment carries is billed once and its group's totals hold.
-// Every exported write ends with the refresh, so a team's confirmation changes in the same transaction.
+// Every exported write but the two for a platform bill ends with the refresh, so a team's confirmation changes in the same transaction.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { applicationFee } from '../payments/fee';
@@ -262,7 +262,7 @@ async function recordBilledFee(
 ): Promise<Id<'billedFees'>> {
   const now = Date.now();
   const groupId = await addToPendingGroup(ctx, fee, now);
-  return ctx.db.insert('billedFees', { ...fee, groupId, status: 'pending', billedAt: now });
+  return ctx.db.insert('billedFees', { ...fee, groupId, billedAt: now });
 }
 
 async function addToPendingGroup(
@@ -293,6 +293,35 @@ async function addToPendingGroup(
     updatedAt,
   });
   return group._id;
+}
+
+/** Puts a waiting group on a bill for good, so the next fee of its season and reason opens another group. */
+export async function closeFeeGroup(
+  ctx: Pick<MutationCtx, 'db'>,
+  group: Doc<'billedFeeGroups'>,
+  bill: { platformBillId: Id<'platformBills'>; itemDescription: string },
+): Promise<void> {
+  if (group.status !== 'pending') throw new Error('Only a pending group can go on a bill');
+  await ctx.db.patch('billedFeeGroups', group._id, {
+    ...bill,
+    status: 'invoiced',
+    updatedAt: Date.now(),
+  });
+}
+
+/** The first id stays: a second item for the group is one too many, and the invoice's total shows it. */
+export async function storeInvoiceItem(
+  ctx: Pick<MutationCtx, 'db'>,
+  billedFeeGroupId: Id<'billedFeeGroups'>,
+  stripeInvoiceItemId: string,
+): Promise<void> {
+  const group = await ctx.db.get('billedFeeGroups', billedFeeGroupId);
+  if (group?.status !== 'invoiced') throw new Error('Only a group on a bill has an invoice item');
+  if (group.stripeInvoiceItemId !== undefined) return;
+  await ctx.db.patch('billedFeeGroups', billedFeeGroupId, {
+    stripeInvoiceItemId,
+    updatedAt: Date.now(),
+  });
 }
 
 /** The rostered entries no assessment names, longest on the roster first. */

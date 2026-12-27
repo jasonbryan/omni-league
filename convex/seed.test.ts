@@ -48,6 +48,7 @@ const ROWS = {
   trainings: 2,
   trainingClasses: 12,
   connectedAccounts: 2,
+  platformBills: 1,
 };
 const NO_ROWS = {
   organizations: 0,
@@ -61,6 +62,7 @@ const NO_ROWS = {
   trainings: 0,
   trainingClasses: 0,
   connectedAccounts: 0,
+  platformBills: 0,
 };
 
 async function counts(t: T) {
@@ -76,6 +78,7 @@ async function counts(t: T) {
     trainings: (await ctx.db.query('trainings').collect()).length,
     trainingClasses: (await ctx.db.query('trainingClasses').collect()).length,
     connectedAccounts: (await ctx.db.query('connectedAccounts').collect()).length,
+    platformBills: (await ctx.db.query('platformBills').collect()).length,
   }));
 }
 
@@ -787,6 +790,7 @@ describe('seed:demo', () => {
       trainings: ROWS.trainings,
       trainingClasses: ROWS.trainingClasses,
       connectedAccounts: ROWS.connectedAccounts,
+      platformBills: ROWS.platformBills,
     });
 
     const after = await snapshot(t);
@@ -921,6 +925,7 @@ describe('seed:demo', () => {
       trainings: ROWS.trainings,
       trainingClasses: ROWS.trainingClasses,
       connectedAccounts: ROWS.connectedAccounts,
+      platformBills: ROWS.platformBills,
     });
   });
 

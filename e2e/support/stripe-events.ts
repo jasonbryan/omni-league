@@ -24,6 +24,7 @@ export const STRIPE_WEBHOOK_ROUTES: readonly StripeWebhookRoute[] = [
   },
 ];
 
+export const PLATFORM_ROUTE = STRIPE_WEBHOOK_ROUTES.find(({ name }) => name === 'platform')!;
 export const CONNECT_ROUTE = STRIPE_WEBHOOK_ROUTES.find(({ name }) => name === 'connect')!;
 
 export function routeSecret(route: StripeWebhookRoute): string {

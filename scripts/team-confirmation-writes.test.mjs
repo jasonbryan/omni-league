@@ -12,6 +12,7 @@ const CONVEX = join(ROOT, 'convex');
 const ASSESSMENTS = 'convex/lib/feeAssessmentWrites.ts';
 const CONFIRMATION = 'convex/lib/teamConfirmation.ts';
 const OFFLINE = 'convex/payments/offline.ts';
+const BILLS = 'convex/lib/platformBillWrites.ts';
 const SCHEMA = 'convex/schema.ts';
 
 const WRITER_OF = new Map([
@@ -19,6 +20,7 @@ const WRITER_OF = new Map([
   ['billedFees', ASSESSMENTS],
   ['billedFeeGroups', ASSESSMENTS],
   ['offlinePayments', OFFLINE],
+  ['platformBills', BILLS],
 ]);
 const WRITES = new Set(['insert', 'patch', 'replace', 'delete']);
 const CONFIRMATION_FIELDS = new Set(['confirmedAt', 'unpaidEntryCount']);
@@ -76,12 +78,12 @@ function strayWrites(file, source) {
 }
 
 describe('team confirmation writes', () => {
-  it('come from one file for the assessments and billed fees, one for the offline payments, and one for the two team fields', () => {
+  it('come from one file for the assessments and billed fees, one for the offline payments, one for the platform bills, and one for the two team fields', () => {
     const files = sourceFiles(CONVEX).map((path) => [
       relative(ROOT, path),
       readFileSync(path, 'utf8'),
     ]);
-    for (const writer of [ASSESSMENTS, OFFLINE, CONFIRMATION]) {
+    for (const writer of [ASSESSMENTS, OFFLINE, BILLS, CONFIRMATION]) {
       assert.ok(
         files.some(([file]) => file === writer),
         writer,
@@ -98,6 +100,7 @@ describe('team confirmation writes', () => {
       strayWrites('convex/seed.ts', readFileSync(join(ROOT, path), 'utf8')).length;
     assert.ok(elsewhere(ASSESSMENTS) > 0);
     assert.ok(elsewhere(OFFLINE) > 0);
+    assert.ok(elsewhere(BILLS) > 0);
     assert.ok(elsewhere(CONFIRMATION) > 0);
   });
 
@@ -107,7 +110,7 @@ describe('team confirmation writes', () => {
       `await ctx.db.patch('feeAssessments', row._id, { status: 'carried' });`,
       `await ctx.db.replace('feeAssessments', row._id, row);`,
       `await ctx.db.delete('feeAssessments', row._id);`,
-      ...['billedFees', 'billedFeeGroups', 'offlinePayments'].flatMap((table) => [
+      ...['billedFees', 'billedFeeGroups', 'offlinePayments', 'platformBills'].flatMap((table) => [
         `await ctx.db.insert('${table}', row);`,
         `await ctx.db.patch('${table}', row._id, { amountCents: 0 });`,
         `await ctx.db.replace('${table}', row._id, row);`,
@@ -124,6 +127,8 @@ describe('team confirmation writes', () => {
     const mark = `await ctx.db.insert('offlinePayments', row);`;
     assert.deepEqual(strayWrites(ASSESSMENTS, mark), [`${ASSESSMENTS}:1`]);
     assert.deepEqual(strayWrites(OFFLINE, mark), []);
+    const close = `await ctx.db.patch('billedFeeGroups', group._id, { status: 'invoiced' });`;
+    assert.deepEqual(strayWrites(BILLS, close), [`${BILLS}:1`]);
   });
 
   it('leave reads, other tables, and the table reset alone', () => {

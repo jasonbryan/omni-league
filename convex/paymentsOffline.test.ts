@@ -169,9 +169,10 @@ describe('a team marked paid offline', () => {
       bps: 500,
       floorCents: 200,
       count: 4,
-      status: 'pending',
     });
-    expect(groups).toMatchObject([{ reason: 'offline', count: 1, amountCents: 2_000 }]);
+    expect(groups).toMatchObject([
+      { reason: 'offline', count: 1, amountCents: 2_000, status: 'pending' },
+    ]);
     expect(await world.places()).toEqual([
       'entry billed',
       'entry billed',

@@ -61,6 +61,16 @@ export async function connectedAccountByStripeId(
     .unique();
 }
 
+/** Whether the platform can send the organization a bill: Stripe has once let the account take payments. */
+export function canBeBilled(
+  account: Doc<'connectedAccounts'> | null,
+): account is Doc<'connectedAccounts'> & { stripeAccountId: string } {
+  return (
+    account?.stripeAccountId !== undefined &&
+    (account.status === 'active' || account.status === 'restricted')
+  );
+}
+
 export function isChecking({
   checkRequestedAt,
   checkedAt,

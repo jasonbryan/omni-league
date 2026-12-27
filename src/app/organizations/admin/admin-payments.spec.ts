@@ -18,11 +18,14 @@ import {
   NEXT_BILL,
   NO_FEES,
   NOT_CONNECTED,
+  OPEN_BILL,
   openLoadingPayments,
   openPayments,
+  PAID_BILL,
   PAYMENTS,
   PAYMENTS_ROUTES,
   PAYMENTS_URL,
+  PLATFORM_BILLS,
   RESTRICTED,
   REVIEWING,
   STATUS,
@@ -86,6 +89,7 @@ describe('AdminPayments', () => {
         [CONFIGURED, {}],
         [STATUS, ORGANIZATION],
         [NEXT_BILL, ORGANIZATION],
+        [PLATFORM_BILLS, ORGANIZATION],
       ]);
     });
 
@@ -179,6 +183,7 @@ describe('AdminPayments', () => {
       expect(text(main().querySelector('h1'))).toBe('You can’t manage this organization');
       expect(o.subscription(STATUS)).toBeUndefined();
       expect(o.subscription(NEXT_BILL)).toBeUndefined();
+      expect(o.subscription(PLATFORM_BILLS)).toBeUndefined();
     });
   });
 
@@ -310,6 +315,128 @@ describe('AdminPayments', () => {
       );
       expect(bill().querySelector('[data-slot="skeleton"], [role="status"]')).toBeNull();
       expect(text(status())).toBe(READY);
+    });
+  });
+
+  describe('the platform bills', () => {
+    const bills = () =>
+      main().querySelector<HTMLElement>('[aria-labelledby="platform-bills-heading"]');
+    const rows = () => [...bills()!.querySelectorAll('li')].map(text);
+    const payLinks = () => [...bills()!.querySelectorAll<HTMLAnchorElement>('li a')];
+    const LOADING = 'Loading your platform bills.';
+
+    async function openUnanswered() {
+      o = await openLoadingPayments();
+      await o.answer(ACTIVE);
+      await o.answerBill(NO_FEES);
+    }
+
+    it('says when there is none yet, under the next bill', async () => {
+      await open(ACTIVE);
+      expect(text(bills()!.querySelector('h2'))).toBe('Platform bills');
+      expect(text(bills())).toContain('No platform bills yet.');
+      const nextBill = main().querySelector('[aria-labelledby="next-bill-heading"]')!;
+      expect(nextBill.compareDocumentPosition(bills()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it.each([
+      { status: 'draft', shown: 'December 2026 Preparing $28.50' },
+      { status: 'paid', shown: 'December 2026 Paid $28.50' },
+      { status: 'void', shown: 'December 2026 Void $28.50' },
+      { status: 'uncollectible', shown: 'December 2026 Uncollectible $28.50' },
+    ] as const)('$status: says "$shown", with no link', async ({ status, shown }) => {
+      const closed = { ...OPEN_BILL, status, dueAt: null, hostedInvoiceUrl: null };
+      await open(ACTIVE, { platformBills: [closed] });
+      expect(rows()).toEqual([shown]);
+      expect(payLinks()).toEqual([]);
+    });
+
+    it('open: says when it is due, and opens Stripe’s page in a new tab', async () => {
+      await open(ACTIVE, { platformBills: [OPEN_BILL, PAID_BILL] });
+      expect(rows()).toEqual([
+        'December 2026 Open · Due Jan 15, 2027 $28.50 View and pay (new tab)',
+        'November 2026 Paid $12.00',
+      ]);
+      const [link, ...others] = payLinks();
+      expect(others).toEqual([]);
+      expect(link.href).toBe(OPEN_BILL.hostedInvoiceUrl);
+      expect(link.target).toBe('_blank');
+      expect(link.rel).toBe('noopener noreferrer');
+      const month = document.getElementById(link.getAttribute('aria-describedby')!);
+      expect(text(month)).toBe('December 2026');
+    });
+
+    it('turns to Paid with no reload, and keeps focus in the section when its link goes', async () => {
+      await open(ACTIVE, { platformBills: [OPEN_BILL] });
+      payLinks()[0].focus();
+      await o.answerPlatformBills([
+        { ...OPEN_BILL, status: 'paid', dueAt: null, hostedInvoiceUrl: null },
+      ]);
+      expect(rows()).toEqual(['December 2026 Paid $28.50']);
+      expect(document.activeElement).toBe(bills());
+    });
+
+    it('leaves focus alone when a bill is paid that the user is not on', async () => {
+      await open(DETAILS_DUE, { platformBills: [OPEN_BILL] });
+      button('Continue setup').focus();
+      await o.answerPlatformBills([
+        { ...OPEN_BILL, status: 'paid', dueAt: null, hostedInvoiceUrl: null },
+      ]);
+      expect(document.activeElement).toBe(button('Continue setup'));
+    });
+
+    it('shows a skeleton and says so while it loads, once what is above it has loaded', async () => {
+      o = await openLoadingPayments();
+      expect(bills()).toBeNull();
+      await o.answer(ACTIVE);
+      expect(bills()).toBeNull();
+      await o.answerBill(NO_FEES);
+      expect(text(bills()!.querySelector('[role="status"]'))).toBe(LOADING);
+      expect(bills()!.querySelectorAll('[data-slot="bill-skeleton-row"]')).toHaveLength(3);
+
+      await o.answerPlatformBills([PAID_BILL]);
+      expect(bills()!.querySelector('[data-slot="skeleton"], [role="status"]')).toBeNull();
+      expect(rows()).toHaveLength(1);
+    });
+
+    it('shows beside a next bill that failed', async () => {
+      o = await openLoadingPayments();
+      await o.answer(ACTIVE);
+      await o.answerPlatformBills([PAID_BILL]);
+      o.subscription(NEXT_BILL)!.fail(new Error('Server Error'));
+      await o.flush();
+      expect(rows()).toEqual(['November 2026 Paid $12.00']);
+    });
+
+    it('says when they did not load, with Try again, and keeps focus when they load after all', async () => {
+      await openUnanswered();
+      o.subscription(PLATFORM_BILLS)!.fail(new Error('Server Error'));
+      await o.flush();
+      const failure = bills()!.querySelector('[role="alert"]')!;
+      expect(text(failure)).toContain("Platform bills didn't load.");
+      const retry = failure.querySelector('a')!;
+      expect(text(retry)).toBe('Try again');
+      expect(retry.getAttribute('href')).toBe(PAYMENTS_URL);
+      expect(document.activeElement).toBe(document.body);
+
+      retry.focus();
+      await o.answerPlatformBills([PAID_BILL]);
+      expect(rows()).toHaveLength(1);
+      expect(document.activeElement).toBe(bills());
+    });
+
+    it('offline: keeps the last answer, and with none says when the bills show', async () => {
+      await openUnanswered();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(bills()!.querySelector('[data-slot="offline-line"]'))).toBe(
+        "Your platform bills show when you're connected.",
+      );
+      expect(bills()!.querySelector('[data-slot="skeleton"], [role="status"]')).toBeNull();
+
+      await o.answerPlatformBills([PAID_BILL]);
+      expect(rows()).toEqual(['November 2026 Paid $12.00']);
+      expect(bills()!.querySelector('[data-slot="offline-line"]')).toBeNull();
     });
   });
 

@@ -23,6 +23,7 @@ export const SEED_EXCEPTIONS: Readonly<Record<string, string>> = {
   testStripeCalls:
     'Written only by the fake gateway, under `IS_TEST` or on staging, when it is called.',
   testCheckoutSessions: 'Written only by tests under `IS_TEST`.',
+  testInvoices: 'Written only by the fake gateway under `IS_TEST`, when it is called.',
   stripeEvents:
     'Rows come only from Stripe deliveries; previews and staging have no webhook secret.',
 };

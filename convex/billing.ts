@@ -8,6 +8,12 @@ import {
   type BilledFeeReason,
   type NextBill,
 } from './lib/billedFees';
+import {
+  PLATFORM_BILL_LIMIT,
+  platformBillView,
+  platformBillViewValidator,
+  type PlatformBillView,
+} from './lib/platformBills';
 
 /** The fees waiting for the organization's next platform bill, by season and reason. */
 export const nextBill = query({
@@ -35,6 +41,21 @@ export const nextBill = query({
       totalCents: shown.reduce((sum, { group }) => sum + group.amountCents, 0),
       more: pending.length > NEXT_BILL_GROUP_LIMIT,
     };
+  },
+});
+
+/** The organization's newest bills, newest first. */
+export const platformBills = query({
+  args: { organizationId: v.id('organizations') },
+  returns: v.array(platformBillViewValidator),
+  handler: async (ctx, { organizationId }): Promise<PlatformBillView[]> => {
+    await requireOrgAdminOrForbidden(ctx, organizationId);
+    const bills = await ctx.db
+      .query('platformBills')
+      .withIndex('by_organizationId_and_period', (q) => q.eq('organizationId', organizationId))
+      .order('desc')
+      .take(PLATFORM_BILL_LIMIT);
+    return bills.map(platformBillView);
   },
 });
 
