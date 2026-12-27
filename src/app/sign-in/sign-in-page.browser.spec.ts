@@ -10,6 +10,7 @@ import { SignInPage } from './sign-in-page';
 
 const TOUCH_TARGET_PX = 44;
 const SHOW_PASSWORD = 'button[aria-controls="password"]';
+const FORGOT_LINK = '#forgot-password-link';
 const SUBMIT = 'button[type="submit"]';
 
 const tabStops = (topBarFind: string) => [
@@ -19,7 +20,7 @@ const tabStops = (topBarFind: string) => [
   '#email',
   '#password',
   SHOW_PASSWORD,
-  '#forgot-password-link',
+  FORGOT_LINK,
   SUBMIT,
   'main p a[href^="/sign-up"]',
   'footer a[href="/"]',
@@ -60,12 +61,12 @@ describe('SignInPage in a browser', () => {
     });
   }
 
-  it('gives every control a 44px target on a touch screen', async () => {
+  it('gives every form control a 44px target on a touch screen', async () => {
     await setScreen(PHONE);
     await useTouch();
     expect(matchMedia('(pointer: coarse)').matches).toBe(true);
     const page = await open();
-    for (const selector of ['#email', '#password', SHOW_PASSWORD, SUBMIT]) {
+    for (const selector of ['#email', '#password', SHOW_PASSWORD, FORGOT_LINK, SUBMIT]) {
       const { width, height } = page.querySelector(selector)!.getBoundingClientRect();
       expect(Math.min(width, height), selector).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
     }

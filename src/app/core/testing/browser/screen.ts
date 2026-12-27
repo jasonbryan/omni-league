@@ -42,6 +42,11 @@ export async function settleLayout(): Promise<void> {
   }
   const finite = document
     .getAnimations()
-    .filter(({ effect }) => effect && effect.getComputedTiming().endTime !== Infinity);
+    .filter(
+      ({ effect, playState, timeline }) =>
+        playState === 'running' &&
+        timeline === document.timeline &&
+        effect?.getComputedTiming().endTime !== Infinity,
+    );
   await Promise.all(finite.map(({ finished }) => finished.catch(() => undefined)));
 }
