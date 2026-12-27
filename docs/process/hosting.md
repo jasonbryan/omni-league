@@ -50,7 +50,7 @@ The staging deployment gets these Convex default preview variables when it is cr
 ^https://(deploy-preview-[1-9][0-9]*|main|[0-9a-f]{24})--charming-longma-28c00d\.netlify\.app$
 ```
 
-- **Changing a default.** Convex applies defaults only when it creates a deployment, so the owner also changes the value on the deployment `staging`. The [deploy check](#deploy-environment-check) reads names only, so it does not catch a changed value.
+- **Changing a default.** Convex applies defaults only when it creates a deployment, so the owner also changes the value on the deployment `staging`. The [deploy check](#deploy-environment-check) does not catch a changed `SITE_URL` or `PREVIEW_ORIGIN_PATTERN`.
 - **Optional:** without `DEMO_ACCOUNT_PASSWORD` the demo accounts are not created; without the `VAPID_*` variables the notifications page shows "Not available". `DEMO_ACCOUNT_PASSWORD` must not be set on production.
 - **Never set on staging:** `IS_TEST` (it turns on test-only functions and turns off the breached-password check and the per-IP limit), `GOOGLE_*`, `RESEND_API_KEY`, and `STRIPE_*`. So staging offers email and password sign-in only and sends no email.
 - **Payments are simulated on staging** by the fake Stripe gateway, only while `SITE_URL`, `PREVIEW_ORIGIN_PATTERN`, and `AUTH_EMAIL_DISABLED` have the values above ([ADR 0012, Amendment: simulated payments on staging](../decisions/0012-stripe-connect.md#amendment-simulated-payments-on-staging-2026-12-27)).
@@ -158,7 +158,7 @@ Netlify Edge Functions refuse filesystem access, `process.cwd()` included, and n
 
 ## Client-route shells
 
-The edge function answers `/sign-up` and everything under `/app` with the empty client shell, status 200, and `Cache-Control: public, max-age=0, must-revalidate`. No shared cache may keep it: it names the build's hashed files, which the next deploy deletes, so a stale copy is a blank page. `src/app/app.routes.server.spec.ts` guards this. No auth code runs on the server, and an unknown `/app` path gets the not-found view in the browser.
+The edge function answers every client route in `src/app/app.routes.server.ts` with the empty client shell, status 200, and `Cache-Control: public, max-age=0, must-revalidate`. No shared cache may keep it: it names the build's hashed files, which the next deploy deletes, so a stale copy is a blank page. `src/app/app.routes.server.spec.ts` guards this. No auth code runs on the server, and an unknown `/app` path gets the not-found view in the browser.
 
 ## Service worker
 

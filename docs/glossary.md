@@ -110,6 +110,8 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 
 - **Advance per pool:** how many teams go from each pool to the bracket.
 - **Bracket:** a tournament's elimination games, in rounds.
+- **Bracket type:** single elimination or double elimination.
+- **Bye:** a first-round place with no opponent. The team goes straight to the next round.
 - **Double elimination:** a bracket in which a team goes out after its second loss.
 - **Forfeit:** a game one team does not play. The other team wins with the sport's forfeit score.
 - **Game:** a single contest between two teams.
@@ -217,7 +219,7 @@ See [ADR 0013](decisions/0013-pwa-stack.md).
 
 See [Angular conventions, Rendering](conventions/angular.md#rendering).
 
-- **Client route / prerender route / server route:** a route rendered in the browser (`/app` and `/sign-up`), at build time, or at request time.
+- **Client route / prerender route / server route:** a route rendered in the browser (such as `/app` and the sign-in, sign-up, and link pages), at build time, or at request time.
 - **Client shell:** the empty HTML page the server sends for a client route.
 - **Edge function:** the Netlify function that runs the server entry for requests no static file answers.
 - **Hydration:** the browser taking over server-rendered HTML without rendering it again.
