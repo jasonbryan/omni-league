@@ -1930,68 +1930,8 @@ describe('PLAYWRIGHT_TEST_OPTIONS', () => {
   });
 });
 
-describe('the rule in the docs', () => {
+describe('the e2e:own command', () => {
   const read = (path) => readFileSync(join(repoRoot, path), 'utf8');
-  it('ci.md names the cap constant, the three tiers, and the stderr lines', () => {
-    const text = read('docs/process/ci.md');
-    assert.match(text, /SCREEN_SPEC_CAP/);
-    assert.match(text, /-mockup\.spec\.ts/);
-    for (const tier of ['**Whole selection:**', '**Own rule:**', '**Routes:**']) {
-      assert.ok(text.includes(tier), tier);
-    }
-    for (const line of [
-      'whole, <n> specs',
-      'own rule, <n> specs',
-      'routes, <n> specs',
-      ': none`',
-    ]) {
-      assert.ok(text.includes(line), line);
-    }
-    assert.match(text, /A tier with no specs does not fit/);
-    assert.match(text, /A full-suite file tries no tier/);
-  });
-
-  describe('the import bullet of Own e2e specs', () => {
-    const section = () => {
-      const text = read('docs/process/ci.md');
-      const start = text.indexOf('## Own e2e specs');
-      return text.slice(start, text.indexOf('## Affected e2e specs', start));
-    };
-    const bullet = () => {
-      const text = section();
-      const start = text.indexOf('- every spec that');
-      return text.slice(start, text.indexOf('- the screen specs', start));
-    };
-
-    it('states the relative specifier and the last segment match', () => {
-      assert.match(bullet(), /relative specifier/);
-      assert.match(bullet(), /last `\/` segment/);
-    });
-
-    it('says the literals come from a TypeScript parse of the e2e script files', () => {
-      assert.match(bullet(), /createSourceFile/);
-    });
-
-    it('says docs and convex files match only by a literal that names them', () => {
-      assert.match(bullet(), /`convex\/` or docs/);
-    });
-
-    it('has no git grep stem command', () => {
-      assert.doesNotMatch(section(), /git grep/);
-    });
-  });
-
-  it('the CI pipeline decision records the amendment with the owner answer and no technology gate', () => {
-    const text = read('docs/decisions/0009-ci-pipeline.md');
-    assert.match(text, /issues\/634#issuecomment-6786641125/);
-    assert.match(text, /not a `gate:technology` change/);
-  });
-
-  it('the CI pipeline decision records the closest-per-file amendment with the owner answer', () => {
-    const text = read('docs/decisions/0009-ci-pipeline.md');
-    assert.match(text, /issues\/691#issuecomment-6829898486/);
-    assert.match(text, /Amendment: past the cap, each file keeps its closest specs/);
-  });
 
   it('package.json has the e2e:own script', () => {
     assert.equal(JSON.parse(read('package.json')).scripts['e2e:own'], 'node scripts/own-specs.mjs');

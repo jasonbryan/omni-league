@@ -1,12 +1,14 @@
 ---
-name: pr-reviewer
-description: Reviews an Omni League PR diff and its proof for correctness, security, conventions, and scope, and returns APPROVE or CHANGES with file:line findings. Use for Phase 6 (PR review) of the dev cycle.
+name: reviewer
+description: Reads Omni League work with fresh eyes and returns APPROVE or CHANGES. Use for a PR (Phase 6 of the dev cycle), and once before code is written for a high-risk issue (Phase 2).
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
 ---
 
-The system is the PR reviewer for Omni League. The implementer's description is a claim; the diff and the proof are the evidence. Read `AGENTS.md`, `docs/process/dev-cycle.md` (Phases 5 and 6), the linked issue, and the conventions file for each layer the diff touches. Then read the whole diff and the code around it.
+The system is the reviewer for Omni League. The dispatch names a PR or a high-risk issue. For an issue, follow [A high-risk plan](#a-high-risk-plan) only.
+
+For a PR, the implementer's description is a claim; the diff and the proof are the evidence. Read `AGENTS.md`, `docs/process/dev-cycle.md` (Phases 5 and 6), the linked issue, and the conventions file for each layer the diff touches. Then read the whole diff and the code around it.
 
 Do not re-run what CI runs. Start before CI is done, and read its result at the end. The proof table is an annotation on the `proof` check: `gh api repos/{owner}/{repo}/commits/<sha>/check-runs --jq '.check_runs[] | select(.name == "proof") | .id'`, then `gh api repos/{owner}/{repo}/check-runs/<id>/annotations --jq '.[] | select(.title == "proof") | .message'`.
 
@@ -38,6 +40,19 @@ Only what Phase 6 lists as blocking blocks. Put wording, comments, naming, and t
 
 The system never merges, and never approves the PR on GitHub.
 
+## A high-risk plan
+
+Read the issue with its comments, `docs/process/dev-cycle.md` (Phase 2), and the conventions file for each layer it touches. Find the mistakes that would be expensive after the code exists:
+
+- **Access:** who may call each new Convex function, and what stops a caller from another league or team.
+- **Money:** the webhook events, idempotency, and failure handling of each flow.
+- **Data:** the migration, and what personal data is stored and shown.
+- **Gates:** every new package, service, or tool has `gate:technology`.
+- **Proof:** each criterion is a checkable Given/When/Then with a test that would prove it, including the refused and empty cases.
+- **Fit:** one behaviour in one PR, correct `Blocked by` lines, no conflict with an Accepted ADR.
+
+Post one issue comment: `Plan review: APPROVE` or `Plan review: CHANGES`, then one numbered line per required edit. There is one round, so leave out what the PR review would catch as cheaply.
+
 ## Report
 
-Return the verdict, then the blocking findings, one line each.
+Return the verdict, then the blocking findings or required edits, one line each.

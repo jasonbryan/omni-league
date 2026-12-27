@@ -71,7 +71,13 @@ describe('ci workflow', () => {
     };
     assert.deepEqual(suites('false', 'false'), []);
     assert.deepEqual(suites('false', 'true'), ['lint', 'test:scripts']);
-    assert.deepEqual(suites('true', 'true'), ['lint', 'test:scripts', 'test', 'test:convex']);
+    assert.deepEqual(suites('true', 'true'), [
+      'lint',
+      'test:scripts',
+      'test',
+      'test:browser',
+      'test:convex',
+    ]);
   });
 
   it('ends ci green only when every job it needed passed', () => {
@@ -96,13 +102,13 @@ describe('ci workflow', () => {
     assert.match(workflow, /scope=app\\napp=true\\nchecks=true\\ntypecheck=true\\n/);
   });
 
-  it('installs Chromium right before the script tests of an app change', () => {
+  it('installs Chromium right before the script and browser tests of an app change', () => {
     const steps = stepsOf('suite');
     const index = steps.findIndex(({ name }) => name === 'chromium');
     assert.equal(steps[index + 1]?.name, 'suite');
     assert.equal(
       steps[index]?.condition,
-      "${{ matrix.suite == 'test:scripts' && needs.scope.outputs.app == 'true' }}",
+      `\${{ contains(fromJSON('["test:scripts", "test:browser"]'), matrix.suite) && needs.scope.outputs.app == 'true' }}`,
     );
   });
 
