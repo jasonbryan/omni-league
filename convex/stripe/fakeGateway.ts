@@ -1,7 +1,8 @@
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import { internalMutation, internalQuery } from '../_generated/server';
-import { assertTestDeployment } from '../lib/testOnly';
+import { DEMO_CONNECTED_ACCOUNTS } from '../lib/demoConnectedAccounts';
+import { assertUsesFakeStripe } from '../lib/stripeConfig';
 import { stripeCallFields, type StripeCall } from '../lib/testStripeCalls';
 import type {
   CreateAccountLinkParams,
@@ -21,7 +22,7 @@ export const recordCall = internalMutation({
   args: stripeCallFields,
   returns: v.null(),
   handler: async (ctx, call) => {
-    assertTestDeployment();
+    assertUsesFakeStripe();
     await ctx.db.insert('testStripeCalls', call);
     return null;
   },
@@ -31,7 +32,7 @@ export const accountCreated = internalQuery({
   args: { account: v.string() },
   returns: v.boolean(),
   handler: async (ctx, { account }) => {
-    assertTestDeployment();
+    assertUsesFakeStripe();
     const created = await ctx.db
       .query('testStripeCalls')
       .withIndex('by_operation_and_account', (q) =>
@@ -79,6 +80,8 @@ export class FakeStripeGateway implements StripeGateway {
 
     retrieve: async (accountId: string): Promise<StripeAccountStatus> => {
       await this.record({ operation: 'accounts.retrieve', account: accountId });
+      const demo = DEMO_CONNECTED_ACCOUNTS.find(({ account }) => account.id === accountId);
+      if (demo !== undefined) return demo.account;
       const created = await this.ctx.runQuery(internal.stripe.fakeGateway.accountCreated, {
         account: accountId,
       });

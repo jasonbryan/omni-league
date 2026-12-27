@@ -106,6 +106,7 @@ import type * as lib_seedCallLimits from "../lib/seedCallLimits.js";
 import type * as lib_signInThrottle from "../lib/signInThrottle.js";
 import type * as lib_slugs from "../lib/slugs.js";
 import type * as lib_sports from "../lib/sports.js";
+import type * as lib_stagingDeployment from "../lib/stagingDeployment.js";
 import type * as lib_standings from "../lib/standings.js";
 import type * as lib_stripeConfig from "../lib/stripeConfig.js";
 import type * as lib_stripeEvents from "../lib/stripeEvents.js";
@@ -282,6 +283,7 @@ declare const fullApi: ApiFromModules<{
   "lib/signInThrottle": typeof lib_signInThrottle;
   "lib/slugs": typeof lib_slugs;
   "lib/sports": typeof lib_sports;
+  "lib/stagingDeployment": typeof lib_stagingDeployment;
   "lib/standings": typeof lib_standings;
   "lib/stripeConfig": typeof lib_stripeConfig;
   "lib/stripeEvents": typeof lib_stripeEvents;

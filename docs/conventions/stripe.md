@@ -5,13 +5,14 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 ## Keys and modes
 
 - Agents use test keys only (`sk_test_…`, `pk_test_…`) from a Stripe **sandbox** the owner created, stored as Convex environment variables, never in the repo.
-- Sandbox keys go only on owner-named cloud dev deployments. Previews and staging get no Stripe variable; the deploy check fails if one is set (ADR 0012, Decision 7).
+- Sandbox keys go only on owner-named cloud dev deployments. Previews and staging get no Stripe variable; the deploy check fails if one is set (ADR 0012, Decision 7). Staging runs on the fake gateway instead.
 - Live-mode keys, live webhook endpoints, and live product/price configuration belong to the owner and change only through `gate:production`.
 
 ## Client
 
 - Use the `stripe` package in Convex's default runtime: `new Stripe(key, { httpClient: Stripe.createFetchHttpClient(), apiVersion: '2026-09-30.endive' })`. No `"use node"` for Stripe code.
-- Every Stripe call goes through `convex/stripe/gateway.ts`. Under `IS_TEST` it returns the fake gateway; the real gateway throws `stripe_not_configured` before any network call when `STRIPE_SECRET_KEY` is unset.
+- Every Stripe call goes through `convex/stripe/gateway.ts`. It returns the fake gateway under `IS_TEST`, and on staging when `STRIPE_SECRET_KEY` is unset; `usesFakeStripe` in `convex/lib/stripeConfig.ts` is the one test for it ([ADR 0012, Amendment: simulated payments on staging](../decisions/0012-stripe-connect.md#amendment-simulated-payments-on-staging-2026-12-27)). Everywhere else the real gateway answers, and throws `stripe_not_configured` before any network call when the key is unset.
+- A function that only the fake gateway calls starts with `assertUsesFakeStripe`. A screen shows the simulation notice when `payments.configured` returns `simulated`.
 - External calls happen only in actions and HTTP actions (Convex conventions).
 
 ## Connect

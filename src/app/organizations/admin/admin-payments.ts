@@ -123,6 +123,12 @@ function statusText({ connected, requirementsAreDue }: Account): string {
           @if (notConfigured()) {
             <app-admin-alert kind="info" title="Payments are not configured on this deployment" />
           }
+          @if (simulated()) {
+            <app-admin-alert
+              kind="info"
+              title="Simulated payments: no real Stripe account or money is used on this site."
+            />
+          }
           <div role="status" class="flex flex-col gap-4">
             @if (loaded(); as account) {
               @if (checking()) {
@@ -277,6 +283,7 @@ export class AdminPayments {
     this.configured.value() === undefined ? undefined : this.account.value(),
   );
   protected readonly notConfigured = computed(() => this.configured.value()?.configured === false);
+  protected readonly simulated = computed(() => this.configured.value()?.simulated === true);
   protected readonly checking = computed(
     () => this.checkStatus.pending() || (this.account.value()?.checking ?? false),
   );

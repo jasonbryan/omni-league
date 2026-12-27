@@ -8,12 +8,16 @@ import { adminRoutes, COASTAL, GET_ADMIN_CONTEXT, openAdmin } from './admin-harn
 
 export type Account = FunctionReturnType<typeof api.stripeConnect.status>;
 
+export type Payments = FunctionReturnType<typeof api.payments.configured>;
+
 export const PAYMENTS_URL = `/app/organizations/${COASTAL.slug}/payments`;
 export const PAYMENTS_ROUTES = adminRoutes(AdminArea, [
   { path: 'payments', component: AdminPayments },
 ]);
 export const STATUS = 'stripeConnect:status';
 export const CONFIGURED = 'payments:configured';
+
+export const PAYMENTS: Payments = { configured: true, simulated: false };
 
 export const NOT_CONNECTED: Account = {
   connected: false,
@@ -37,8 +41,8 @@ export async function openLoadingPayments(query = '') {
   o.acceptToken();
   o.subscription(GET_ADMIN_CONTEXT)!.emit(COASTAL);
   await o.flush();
-  const answer = async (account: Account, configured = true) => {
-    o.subscription(CONFIGURED)!.emit({ configured });
+  const answer = async (account: Account, payments: Partial<Payments> = {}) => {
+    o.subscription(CONFIGURED)!.emit({ ...PAYMENTS, ...payments });
     o.subscription(STATUS)!.emit(account);
     await o.flush();
   };
@@ -47,9 +51,9 @@ export async function openLoadingPayments(query = '') {
 
 export async function openPayments(
   account: Account,
-  { query, configured }: { query?: string; configured?: boolean } = {},
+  { query, ...payments }: { query?: string } & Partial<Payments> = {},
 ) {
   const o = await openLoadingPayments(query);
-  await o.answer(account, configured);
+  await o.answer(account, payments);
   return o;
 }

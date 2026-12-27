@@ -1,6 +1,6 @@
 import Stripe from 'stripe';
 import type { ActionCtx } from '../_generated/server';
-import { isFakeStripeDeployment, stripeSecretKey } from '../lib/stripeConfig';
+import { stripeSecretKey, usesFakeStripe } from '../lib/stripeConfig';
 import { FakeStripeGateway } from './fakeGateway';
 import { StripeGatewayError } from './gatewayError';
 
@@ -52,7 +52,7 @@ export interface StripeGateway {
 export type StripeGatewayCtx = Pick<ActionCtx, 'runQuery' | 'runMutation'>;
 
 export function stripeGateway(ctx: StripeGatewayCtx): StripeGateway {
-  return isFakeStripeDeployment() ? new FakeStripeGateway(ctx) : new StripeApiGateway();
+  return usesFakeStripe() ? new FakeStripeGateway(ctx) : new StripeApiGateway();
 }
 
 function stripeClient(): Stripe {
