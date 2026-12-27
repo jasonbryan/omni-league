@@ -15,7 +15,8 @@ interface Promotion<EntryId> {
   name: string;
   /** Why this row cannot be promoted now, which is shown without asking the server. */
   blocked?: string | undefined;
-  promotedDescription: string;
+  /** Read once the place is given, so it names the program as it is then. */
+  promotedDescription: () => string;
 }
 
 export interface WaitlistPromotion<EntryId> {
@@ -93,7 +94,7 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
       await options.send(entryId);
       show({
         kind: 'promoted',
-        text: { title: `${name} has a place.`, description: promotedDescription },
+        text: { title: `${name} has a place.`, description: promotedDescription() },
       });
     } catch (error) {
       if (error instanceof ConvexOfflineError) showOffline(name);

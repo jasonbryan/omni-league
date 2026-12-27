@@ -348,7 +348,7 @@ export class CampWaitlist {
     return this.promotion.promote({
       entryId: row.campWaitlistEntryId,
       name: row.name,
-      promotedDescription: `Registered for ${this.sessionName()}.`,
+      promotedDescription: () => `Registered for ${this.sessionName()}.`,
     });
   }
 }

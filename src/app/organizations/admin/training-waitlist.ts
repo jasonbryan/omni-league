@@ -440,7 +440,7 @@ export class TrainingWaitlist {
       entryId: row.trainingWaitlistEntryId,
       name: row.name,
       blocked: row.canPromote ? undefined : this.blockedReason(row),
-      promotedDescription: `Registered for ${registeredFor} of ${this.trainingName()}.`,
+      promotedDescription: () => `Registered for ${registeredFor} of ${this.trainingName()}.`,
     });
   }
 
