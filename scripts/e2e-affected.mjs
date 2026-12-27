@@ -996,6 +996,11 @@ export const AREAS = [
     specs: TRAINING_PAGE,
   },
   {
+    name: 'register page shared files',
+    test: inDir('src/app/organizations/register-program/'),
+    specs: [...CAMP_PAGE, ...TRAINING_PAGE],
+  },
+  {
     name: 'camp register page',
     test: inDir('src/app/organizations/register-camp/'),
     specs: CAMP_PAGE,
