@@ -21,6 +21,8 @@ export const SEED_EXCEPTIONS: Readonly<Record<string, string>> = {
   authEmailDailyCounts: 'Send bookkeeping for verification and reset email, not demo content.',
   testEmailOutbox: 'Test-only state, written only under IS_TEST, not demo content.',
   testStripeCalls: 'Written only by the fake gateway under `IS_TEST`.',
+  stripeEvents:
+    'Rows come only from Stripe deliveries; previews and staging have no webhook secret.',
 };
 
 export function missingSeedTables(

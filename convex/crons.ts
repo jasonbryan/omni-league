@@ -12,6 +12,13 @@ crons.daily(
   {},
 );
 
+crons.daily(
+  'delete processed Stripe events older than 90 days',
+  { hourUTC: 9, minuteUTC: 47 },
+  internal.stripe.events.prune,
+  {},
+);
+
 // The UTC-12 day turns at 12:00 UTC.
 crons.daily(
   'mark programs that ended as no longer current',
