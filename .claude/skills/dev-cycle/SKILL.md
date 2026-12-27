@@ -5,18 +5,18 @@ description: Runs the Omni League development cycle by dispatching role agents. 
 
 The main session is the **orchestrator**. `docs/process/dev-cycle.md` defines the phases, labels, blocking rules, and limits; read it first and follow it. This file is only the order of dispatch.
 
-The orchestrator dispatches role agents, moves labels, merges, and reports. Planning, code, and review go to the role agents, so each gets a fresh context. It may write a small, clear issue itself.
+The orchestrator dispatches role agents, moves labels, merges, and reports. Planning, code, and review go to the role agents, so each gets a fresh context. It writes small issues and runs releases itself.
 
 ## Steps
 
 1. **Sync.** Fetch and fast-forward `main`. List open issues and PRs with their labels. Move issues whose gate PR the owner merged to `status:ready`. Look for an open `Nightly e2e failed on main` issue.
-2. **Finish before starting.** Move every open PR to its next step: merge what is green and approved, dispatch `implementer` for red checks or findings, dispatch `pr-reviewer` for a PR with no review.
+2. **Finish before starting.** Move every open PR to its next step: merge what is green and approved, dispatch `implementer` for red checks or findings, dispatch `reviewer` for a PR with no review.
 3. **Choose** (Choosing work). Take product work first and at most one upkeep issue. Run independent issues in parallel, within the limits in Parallel work.
-4. **Plan.** For a new requirement, dispatch `planner`. Dispatch `plan-reviewer` once, for high-risk issues only. For a gate, dispatch `planner` for the ADR and go on with other work.
+4. **Plan.** Write a small, clear issue yourself. Dispatch `planner` only for a requirement that becomes several issues. Dispatch `reviewer` once on a high-risk issue. For a gate, dispatch `planner` for the ADR and go on with other work.
 5. **Implement.** Set `status:in-progress` and dispatch `implementer` with `isolation: "worktree"` and the issue number.
-6. **Review.** When the PR opens, set `status:in-review` and dispatch `pr-reviewer` at once, while CI runs. On `CHANGES`, dispatch `implementer`, then `pr-reviewer` on that push only.
+6. **Review.** When the PR opens, set `status:in-review` and dispatch `reviewer` at once, while CI runs. On `CHANGES`, dispatch `implementer`, then `reviewer` on that push only.
 7. **Merge** (Phase 7) as soon as the checks are green and the review is `APPROVE`. Then go to step 2.
-8. **Release.** When the owner asks for one, dispatch `deployer`.
+8. **Release.** When the owner asks for one, follow Phase 8.
 9. **Report** per milestone, or at once when the owner must act.
 
 **Done when** every chosen issue is merged, waiting on the owner, or blocked with a question in the report.

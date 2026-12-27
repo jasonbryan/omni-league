@@ -54,7 +54,7 @@ describe('classify: PR into main', () => {
   const docsOnly = [
     ['docs/process/ci.md'],
     ['design/mockups/12-roster.html'],
-    ['.claude/agents/designer.md', '.claude/skills/dev-cycle/SKILL.md'],
+    ['.claude/agents/planner.md', '.claude/skills/dev-cycle/SKILL.md'],
     ['README.md', 'AGENTS.md'],
     ['docs/a.md', 'README.md', 'design/x.css'],
   ];

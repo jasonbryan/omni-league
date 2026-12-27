@@ -279,11 +279,12 @@ describe('sender options', () => {
 });
 
 describe('crons', () => {
-  test('keep the three existing crons and add reconcile, cleanup, and the daily digest', () => {
+  test('run exactly these jobs on these schedules', () => {
     const jobs = Object.values(crons.crons).map(({ name, schedule }) => ({ name, schedule }));
     expect(jobs).toEqual([
       { name: 'ipRateLimits:prune', schedule: { type: 'hourly' } },
       { name: 'push:pruneUnseen', schedule: { type: 'daily', hourUTC: 9, minuteUTC: 17 } },
+      { name: 'stripe/events:prune', schedule: { type: 'daily', hourUTC: 9, minuteUTC: 47 } },
       { name: 'programEnds:markEnded', schedule: { type: 'daily', hourUTC: 12, minuteUTC: 1 } },
       { name: 'authEmail:reconcile', schedule: { type: 'interval', minutes: 10 } },
       { name: 'authEmail:cleanup', schedule: { type: 'hourly', minuteUTC: 23 } },
