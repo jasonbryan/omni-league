@@ -57,6 +57,7 @@ import { RenameMinorForm, type RenameMinorOutcome } from './rename-minor-form';
 import { ScoreReportPanel } from './score-report-panel';
 import { TeamInviteLanding } from './team-invite-landing';
 import { TeamInvitePanel } from './team-invite-panel';
+import { TeamPaymentSection } from './team-payment-section';
 import { teamPath } from './team-paths';
 import { TeamPendingInvites } from './team-pending-invites';
 import { HlmCard } from '../ui/card';
@@ -99,6 +100,7 @@ export interface TeamPageNavigationState {
     ServerErrorView,
     Shell,
     TeamInvitePanel,
+    TeamPaymentSection,
     TeamPendingInvites,
   ],
   providers: [
@@ -276,6 +278,12 @@ export interface TeamPageNavigationState {
                 }
                 <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3">
                   <div class="flex flex-col gap-4 md:gap-6 lg:col-span-2">
+                    @if (team.hasTeamPayment && teamIdOf(); as id) {
+                      <app-team-payment-section
+                        [teamId]="id"
+                        [organizationName]="team.organization.name"
+                      />
+                    }
                     @if (team.tournament && team.viewerIsCaptain && teamIdOf(); as id) {
                       <app-score-report-panel
                         [teamId]="id"
@@ -658,12 +666,15 @@ export class TeamPage {
   private readonly fullSection = viewChild<ElementRef<HTMLElement>>('fullSection');
   private readonly fullHeading = viewChild<ElementRef<HTMLElement>>('fullHeading');
   private readonly landing = inject(TeamInviteLanding);
-  /** The pending list sits above the invite panel, so landing before it answers would leave the panel moving. */
+  private readonly paymentSection = viewChild(TeamPaymentSection);
+  /** The payment and the pending list sit above the invite panel, so landing before they answer would leave the panel moving. */
   private readonly landingStep = computed<'wait' | 'nothing' | 'land'>(() => {
     if (this.state() === 'loading') return 'wait';
-    if (!this.team()?.viewerCanManage) return 'nothing';
+    const team = this.team();
+    if (!team?.viewerCanManage) return 'nothing';
+    const paymentSettled = !team.hasTeamPayment || this.paymentSection()?.settled() === true;
     const answered = this.pending.value() !== undefined || this.pending.error() !== undefined;
-    return answered ? 'land' : 'wait';
+    return answered && paymentSettled ? 'land' : 'wait';
   });
   private readonly statusFocused = signal(false);
   private readonly removeDialog = viewChild(RemovePlayerDialog);

@@ -1,0 +1,121 @@
+import { type Infer, v } from 'convex/values';
+import type { Doc, Id } from '../_generated/dataModel';
+import type { QueryCtx } from '../_generated/server';
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+
+export const CHECKOUT_LIFETIME_MS = 35 * MINUTE_MS;
+/** Stripe refuses a session that expires in under 30 minutes; the request gets one more. */
+export const SHORTEST_CHECKOUT_MS = 31 * MINUTE_MS;
+/** After the session has expired, so its last event has had time to arrive. */
+export const FIRST_CHECKOUT_CHECK_MS = 15 * MINUTE_MS;
+export const CHECKOUT_CHECK_INTERVAL_MS = 15 * MINUTE_MS;
+export const BANK_PAYMENT_CHECK_INTERVAL_MS = DAY_MS;
+export const CHECKOUT_CHECKS_LIFETIME_MS = 14 * DAY_MS;
+
+export const PAYMENT_CURRENCY = 'usd';
+
+const paymentKindValidator = v.literal('team');
+
+const paymentStatusValidator = v.union(
+  v.literal('pending'),
+  v.literal('paid'),
+  v.literal('failed'),
+  v.literal('expired'),
+);
+
+type PaymentStatus = Infer<typeof paymentStatusValidator>;
+
+const checkoutLineItemsValidator = v.array(v.object({ name: v.string(), amount: v.number() }));
+
+export const paymentFields = {
+  organizationId: v.id('organizations'),
+  seasonId: v.id('seasons'),
+  teamId: v.id('teams'),
+  payerUserId: v.id('users'),
+  kind: paymentKindValidator,
+  /** The account the session is created on, which stays when the organization connects another. */
+  stripeAccountId: v.string(),
+  amount: v.number(),
+  currency: v.literal(PAYMENT_CURRENCY),
+  base: v.number(),
+  bps: v.number(),
+  floorCents: v.number(),
+  count: v.number(),
+  shownToPayer: v.boolean(),
+  percentPart: v.number(),
+  floorPart: v.number(),
+  owed: v.number(),
+  carried: v.number(),
+  shortfall: v.number(),
+  entriesCarried: v.number(),
+  slotsCarried: v.number(),
+  checkoutLineItems: checkoutLineItemsValidator,
+  /** Kept only while the payment is `pending`. */
+  checkoutCustomerEmail: v.optional(v.string()),
+  checkoutSuccessUrl: v.string(),
+  checkoutCancelUrl: v.string(),
+  checkoutExpiresAt: v.number(),
+  checkoutSessionId: v.optional(v.string()),
+  checkoutUrl: v.optional(v.string()),
+  /** Set when the payer has finished Checkout with a bank payment that Stripe has not settled. */
+  checkoutCompletedAt: v.optional(v.number()),
+  paymentIntentId: v.optional(v.string()),
+  status: paymentStatusValidator,
+  createdAt: v.number(),
+  paidAt: v.optional(v.number()),
+};
+
+export const feeAssessmentFields = {
+  organizationId: v.id('organizations'),
+  seasonId: v.id('seasons'),
+  teamId: v.id('teams'),
+  /** Absent on a prepaid slot. The entry may be gone: the assessment is the platform's fee record. */
+  rosterEntryId: v.optional(v.id('rosterEntries')),
+  paymentId: v.id('payments'),
+  status: v.union(v.literal('reserved'), v.literal('carried'), v.literal('prepaid_slot')),
+};
+
+export const checkoutSessionParamsValidator = v.object({
+  paymentId: v.id('payments'),
+  organizationId: v.id('organizations'),
+  lineItems: checkoutLineItemsValidator,
+  customerEmail: v.optional(v.string()),
+  successUrl: v.string(),
+  cancelUrl: v.string(),
+  expiresAt: v.number(),
+  applicationFee: v.number(),
+});
+
+export type CheckoutSessionParams = Infer<typeof checkoutSessionParamsValidator>;
+
+/** Only stored values, so every attempt sends Stripe the same body under the same key. */
+export function checkoutSessionParams(payment: Doc<'payments'>): CheckoutSessionParams {
+  return {
+    paymentId: payment._id,
+    organizationId: payment.organizationId,
+    lineItems: payment.checkoutLineItems,
+    ...(payment.checkoutCustomerEmail !== undefined && {
+      customerEmail: payment.checkoutCustomerEmail,
+    }),
+    successUrl: payment.checkoutSuccessUrl,
+    cancelUrl: payment.checkoutCancelUrl,
+    expiresAt: payment.checkoutExpiresAt,
+    applicationFee: payment.carried,
+  };
+}
+
+export function newestTeamPayment(
+  ctx: Pick<QueryCtx, 'db'>,
+  teamId: Id<'teams'>,
+  status: PaymentStatus,
+): Promise<Doc<'payments'> | null> {
+  return ctx.db
+    .query('payments')
+    .withIndex('by_teamId_and_kind_and_status', (q) =>
+      q.eq('teamId', teamId).eq('kind', 'team').eq('status', status),
+    )
+    .order('desc')
+    .first();
+}

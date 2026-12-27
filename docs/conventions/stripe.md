@@ -33,6 +33,7 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 - A payment's price and amount come from the server (Convex), never from the client.
 - Prefer Stripe-hosted surfaces (Checkout, hosted onboarding, hosted invoice page) over collecting card or identity details in the app; card data never touches the system's code.
 - Every mutating Stripe API call sends an idempotency key derived from the system's own record id, `<operation>:<recordId>` (for example `checkout:<paymentId>`). Never a random key.
+- A Checkout Session's parameters (line items, email, return URLs, expiry, and carried fee) are fixed on the payment when it is reserved, and every create sends the stored values, so a retry under the same key sends the same body.
 - Write Stripe ids returned by a call back through an internal mutation before doing anything else, so a retry finds them.
 
 ## Webhooks
@@ -45,7 +46,7 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 - Before applying a `checkout.session.*` event, check that the payment's organization owns `event.account` and that amount, currency, and session id match the stored payment.
 - State transitions are monotonic: never move `paid` back, and ignore events that arrive after a later state.
 - Call Stripe after the 2xx, from a scheduled internal action, not inside the route.
-- The database is updated from webhook events, not from the client's redirect after checkout; the redirect only shows status.
+- The database is updated from webhook events or the Checkout check (`payments.checkCheckout`, which asks Stripe about a payment whose events may be lost), never from the client's redirect after checkout; the redirect only shows status. Both go through `applyCheckoutSession`, with the same checks.
 - Handle at least: successful payment, failed payment, expiry, refund, and dispute for any flow that takes money; account status and disconnection for Connect; paid, failed, voided, and uncollectible for platform bills. ADR 0012, Decision 5 lists each event and its outcome.
 
 ## Tests

@@ -31,7 +31,8 @@ import {
   registerTournamentTeamOrJoinWaitlist,
   removeRosterEntry,
 } from './lib/rosterWrites';
-import { seasonStatusValidator } from './lib/seasonStatus';
+import { seasonFees } from './lib/seasonPriceWrites';
+import { seasonStatusValidator, type SeasonStatus } from './lib/seasonStatus';
 import { formatLabel, isPlayersPerSideOfSport } from './lib/divisions';
 import { programStatusValidator } from './lib/programs';
 import {
@@ -63,6 +64,7 @@ import {
   defaultDivision,
   type LeagueSeed,
   type LeagueSeedInput,
+  type SeasonFees,
 } from './lib/tenantWrites';
 import { refuseInvalidScore, tiesAllowedIn } from './lib/gameResults';
 import { poolValidator } from './lib/pools';
@@ -112,7 +114,12 @@ import {
   authModelValidator,
 } from './lib/testOnly';
 import { connectedAccountOf } from './lib/connectedAccounts';
-import { stripeCallValidator, type StripeCall } from './lib/testStripeCalls';
+import {
+  stripeCallValidator,
+  testCheckoutSessionFields,
+  type StripeCall,
+} from './lib/testStripeCalls';
+import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import schema from './schema';
 
 const OUTBOX_READ_LIMIT = 100;
@@ -158,6 +165,22 @@ export const readOrganizationStripeCalls = internalQuery({
     return rows
       .filter(({ account }) => account === connected?.stripeAccountId)
       .map(withoutSystemFields);
+  },
+});
+
+/** The state the Checkout check then reads for a session the fake gateway created. */
+export const setFakeCheckoutSession = internalMutation({
+  args: testCheckoutSessionFields,
+  returns: v.null(),
+  handler: async (ctx, session) => {
+    assertTestDeployment();
+    const stored = await ctx.db
+      .query('testCheckoutSessions')
+      .withIndex('by_sessionId', (q) => q.eq('sessionId', session.sessionId))
+      .unique();
+    if (stored) await ctx.db.replace('testCheckoutSessions', stored._id, session);
+    else await ctx.db.insert('testCheckoutSessions', session);
+    return null;
   },
 });
 
@@ -534,7 +557,7 @@ export const seedSeason = internalMutation({
       )
       .unique();
     if (!league) throw new Error(`No league has the slug ${JSON.stringify(leagueSlug)}`);
-    await insertSeason(ctx, league, withPlayersPerSide(league, season), status);
+    await insertSeason(ctx, league, seasonToInsert(league, season, status), status);
     return { slug: season.slug };
   },
 });
@@ -1041,23 +1064,28 @@ export const seedSeasons = internalMutation({
       .unique();
     if (!league) throw new Error(`No league has the slug ${JSON.stringify(leagueSlug)}`);
     for (const { status, ...season } of seasons) {
-      await insertSeason(ctx, league, withPlayersPerSide(league, season), status);
+      await insertSeason(ctx, league, seasonToInsert(league, season, status), status);
     }
     return { count: seasons.length };
   },
 });
 
-function withPlayersPerSide<S extends { playersPerSide?: number | undefined }>(
+function seasonToInsert<S extends { playersPerSide?: number | undefined }>(
   league: Doc<'leagues'>,
   season: S,
-): Omit<S, 'playersPerSide'> & { playersPerSide: number } {
+  status: SeasonStatus | undefined,
+): Omit<S, 'playersPerSide'> & { playersPerSide: number; fees?: SeasonFees } {
   const playersPerSide = season.playersPerSide ?? league.playersPerSide;
   if (!isPlayersPerSideOfSport(league.sport, playersPerSide)) {
     throw new Error(
       `${formatLabel(playersPerSide)} is not a format of ${league.sport}, the sport of league ${league.slug}`,
     );
   }
-  return { ...season, playersPerSide };
+  return {
+    ...season,
+    playersPerSide,
+    ...(status === 'published' && { fees: seasonFees(TEST_FEE_SETTINGS) }),
+  };
 }
 
 // Through the roster writer, so a seeded team keeps the counters and the one-team rule. Skips the registration window.
@@ -1715,7 +1743,7 @@ export const seedBatchRows = internalMutation({
     }
     for (const { leagueSlug, status, ...season } of rows.seasons ?? []) {
       const league = await leagueBySlug(ctx, organization, leagueSlug);
-      await insertSeason(ctx, league, withPlayersPerSide(league, season), status);
+      await insertSeason(ctx, league, seasonToInsert(league, season, status), status);
     }
     const teamIds = [];
     for (const team of rows.teams ?? []) {

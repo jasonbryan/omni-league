@@ -24,7 +24,9 @@ import { insertPendingInvite } from './lib/inviteWrites';
 import { insertMembership } from './lib/memberships';
 import { verifyPassword } from './lib/password';
 import type { Gender, StandardLevel } from './lib/divisions';
-import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
+import { newestTeamPayment } from './lib/payments';
+import { applyCheckoutSession, reserveTeamPayment, storeSession } from './lib/paymentWrites';
+import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { addCalendarDays, dateAtUtcMinus12 } from './lib/registration';
 import { findTrainingBySlugs } from './lib/trainingLookup';
 import { hasScheduledClass } from './lib/trainingPublicList';
@@ -55,6 +57,7 @@ import {
 import { findLeagueBySlugs, findSeasonBySlugs } from './lib/seasonLookup';
 import { seasonIsFull } from './lib/seasonInput';
 import { seasonFees } from './lib/seasonPriceWrites';
+import { pricedTeam } from './lib/teamCharge';
 import { teamSortName } from './lib/teamInput';
 import { tournamentIsFull } from './lib/tournamentInput';
 import {
@@ -1734,6 +1737,14 @@ const DEMO_MINOR = {
   minorName: 'Ava Lane',
 } as const;
 
+/** Paid once the captain and the demo minor are on the team, so 2 entries and 2 empty places are paid for. */
+const DEMO_TEAM_PAYMENT = {
+  teamName: DEMO_MINOR.teamName,
+  rosterCount: 2,
+  sessionId: 'cs_demo_block_party',
+  paymentIntentId: 'pi_demo_block_party',
+} as const;
+
 /**
  * Each account holds a place in one session, so the camp page reads "You're registered" for player@ and "Maya R. is registered" for
  * guardian@. maya.chen@ takes the only place of Beach Defense Camp, so its organization page row reads Full. Inserted once: any
@@ -2670,6 +2681,43 @@ export const insertDemoMinor = internalMutation({
   },
 });
 
+export const insertDemoTeamPayment = internalMutation({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => {
+    assertPreviewDeployment();
+    const found = await findSeasonBySlugs(ctx, DEMO_TEAM_SEASON);
+    const team = found
+      ? await teamWithSortName(ctx, found.season._id, DEMO_TEAM_PAYMENT.teamName)
+      : null;
+    if (team?.rosterCount !== DEMO_TEAM_PAYMENT.rosterCount) return false;
+    const account = await connectedAccountOf(ctx, team.organizationId);
+    const priced = await pricedTeam(ctx, team);
+    if (account?.stripeAccountId === undefined || priced === null) return false;
+    if ((await newestTeamPayment(ctx, team._id, 'paid')) !== null) return false;
+
+    const payer = { userId: team.captainUserId, email: null };
+    const { _id: paymentId, checkoutSuccessUrl } = await reserveTeamPayment(ctx, priced, payer, {
+      stripeAccountId: account.stripeAccountId,
+      siteUrl: STAGING_ORIGIN,
+    });
+    const { sessionId, paymentIntentId } = DEMO_TEAM_PAYMENT;
+    await storeSession(ctx, paymentId, { sessionId, url: checkoutSuccessUrl });
+    const payment = await ctx.db.get('payments', paymentId);
+    if (payment === null) throw new Error('No payment has this id');
+    await applyCheckoutSession(ctx, payment, {
+      organizationId: payment.organizationId,
+      stripeAccountId: payment.stripeAccountId,
+      sessionId,
+      amountTotal: payment.amount,
+      currency: payment.currency,
+      paymentIntentId,
+      result: 'paid',
+    });
+    return true;
+  },
+});
+
 export const insertDemoCampRegistration = internalMutation({
   args: { authUserId: v.string(), account: demoCampRegistrationValidator },
   returns: v.boolean(),
@@ -3138,6 +3186,7 @@ export const demo = internalAction({
             authUserId: guardian.authUserId,
           });
         }
+        await ctx.runMutation(internal.seed.insertDemoTeamPayment, {});
         for (const account of CAMP_REGISTRATION_ACCOUNTS) {
           const holder = people.find(
             (person) => person.email === DEMO_CAMP_REGISTRATIONS[account].email,

@@ -25,6 +25,11 @@ export interface ApplicationFee {
   shortfall: Cents;
 }
 
+/** A Checkout always has an amount. */
+export type CheckoutFee = ApplicationFee & { amount: Cents };
+
+export function applicationFee(input: ApplicationFeeInput & { checkout: true }): CheckoutFee;
+export function applicationFee(input: ApplicationFeeInput): ApplicationFee;
 export function applicationFee(input: ApplicationFeeInput): ApplicationFee {
   const { base, bps, floorCents, count, shownToPayer, checkout } = input;
   requireNonNegativeInteger('base', base);

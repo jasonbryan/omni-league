@@ -208,7 +208,15 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     signedIn: true,
     answers: {
       ...HOME,
-      'teams:getForMember': SHARKS,
+      'teams:getForMember': { ...SHARKS, hasTeamPayment: true },
+      'payments:teamPayment': {
+        state: 'due',
+        paymentId: null,
+        priceCents: 40_000,
+        amountCents: 42_000,
+        platformFeeCents: 2_000,
+        availability: 'available',
+      },
       'teams:listForSeasonMember': {
         rows: [
           { teamId: 'team_dig', name: 'Dig Deep', isViewerTeam: false },
@@ -221,7 +229,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         total: 1,
       },
     },
-    stops: { phone: 15, desktop: 14 },
+    stops: { phone: 16, desktop: 15 },
   },
   {
     name: 'the register a team page',

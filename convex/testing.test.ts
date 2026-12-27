@@ -245,6 +245,7 @@ describe('convex/testing.ts exports', () => {
       'seedTrainingWaitlistEntry',
       'seedWaitingFreeAgents',
       'seedWaitlistEntry',
+      'setFakeCheckoutSession',
       'setTeamPool',
       'setTournamentMaximumTeams',
       'setTournamentSetsPerGame',

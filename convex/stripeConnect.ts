@@ -21,7 +21,7 @@ import {
   isChecking,
 } from './lib/connectedAccounts';
 import { forbidden } from './lib/forbidden';
-import { StripeGatewayError, stripeGateway, type StripeAccountStatus } from './stripe/gateway';
+import { gatewayFailureReason, stripeGateway, type StripeAccountStatus } from './stripe/gateway';
 
 const CHECK_INTERVAL_MS = 10_000;
 /** Longer than Stripe's client waits for one answer (80 seconds). */
@@ -288,10 +288,9 @@ export const syncAccount = internalAction({
     try {
       account = await stripeGateway(ctx).accounts.retrieve(stripeAccountId);
     } catch (error) {
-      // Stripe's own message can quote part of a key.
-      const reason =
-        error instanceof StripeGatewayError ? error.code : (error as Error | undefined)?.name;
-      console.error(`Stripe account check failed for ${connectedAccountId}: ${reason}`);
+      console.error(
+        `Stripe account check failed for ${connectedAccountId}: ${gatewayFailureReason(error)}`,
+      );
       await ctx.runMutation(internal.stripeConnect.storeFailedCheck, {
         connectedAccountId,
         startedAt,

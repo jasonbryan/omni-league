@@ -45,37 +45,40 @@ function parseEvent(body: string): ReceivedEvent {
   };
 }
 
-interface Decision {
-  outcome: StripeEventOutcome;
-  handle?: (ctx: MutationCtx) => Promise<void>;
-}
+/** Outcomes a genuine delivery never has, so someone looks into the event. */
+const UNEXPECTED_OUTCOMES: ReadonlySet<StripeEventOutcome> = new Set([
+  'ignored_unknown_payment',
+  'rejected_mismatch',
+  'owner_review',
+]);
 
-async function decide(
+async function handle(
   ctx: MutationCtx,
   endpoint: StripeEndpoint,
   received: ReceivedEvent,
-): Promise<Decision> {
-  if (received.livemode !== isLiveDeployment()) return { outcome: 'ignored_livemode' };
-  return endpoint === 'connect' ? decideConnect(ctx, received) : decidePlatform(received);
+): Promise<StripeEventOutcome> {
+  if (received.livemode !== isLiveDeployment()) return 'ignored_livemode';
+  return endpoint === 'connect' ? handleConnect(ctx, received) : handlePlatform(ctx, received);
 }
 
 /** The platform's own events carry no account, so one that does has no checked owner here. */
-function decidePlatform({ type, account, event }: ReceivedEvent): Decision {
-  if (account !== undefined) return { outcome: 'ignored_unknown_account' };
-  const handler = PLATFORM_EVENT_HANDLERS.get(type);
-  if (handler === undefined) return { outcome: 'ignored_type' };
-  return { outcome: 'applied', handle: (ctx) => handler(ctx, event) };
-}
-
-async function decideConnect(
+async function handlePlatform(
   ctx: MutationCtx,
   { type, account, event }: ReceivedEvent,
-): Promise<Decision> {
+): Promise<StripeEventOutcome> {
+  if (account !== undefined) return 'ignored_unknown_account';
+  const handler = PLATFORM_EVENT_HANDLERS.get(type);
+  return handler === undefined ? 'ignored_type' : handler(ctx, event);
+}
+
+async function handleConnect(
+  ctx: MutationCtx,
+  { type, account, event }: ReceivedEvent,
+): Promise<StripeEventOutcome> {
   const owner = account === undefined ? null : await connectedAccountByStripeId(ctx, account);
-  if (owner === null) return { outcome: 'ignored_unknown_account' };
+  if (owner === null) return 'ignored_unknown_account';
   const handler = CONNECT_EVENT_HANDLERS.get(type);
-  if (handler === undefined) return { outcome: 'ignored_type' };
-  return { outcome: 'applied', handle: (handlerCtx) => handler(handlerCtx, event, owner) };
+  return handler === undefined ? 'ignored_type' : handler(ctx, event, owner);
 }
 
 // The route passes the verified body, never the parsed event: a Convex argument rejects an object
@@ -91,7 +94,7 @@ export const apply = internalMutation({
       .first();
     if (stored !== null) return 'duplicate';
 
-    const { outcome, handle } = await decide(ctx, endpoint, received);
+    const outcome = await handle(ctx, endpoint, received);
     await ctx.db.insert('stripeEvents', {
       eventId: received.id,
       endpoint,
@@ -101,7 +104,9 @@ export const apply = internalMutation({
       outcome,
       receivedAt: Date.now(),
     });
-    await handle?.(ctx);
+    if (UNEXPECTED_OUTCOMES.has(outcome)) {
+      console.warn(`Stripe event ${received.id} (${received.type}): ${outcome}`);
+    }
     return outcome;
   },
 });

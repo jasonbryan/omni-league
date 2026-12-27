@@ -24,6 +24,8 @@ export const STRIPE_WEBHOOK_ROUTES: readonly StripeWebhookRoute[] = [
   },
 ];
 
+export const CONNECT_ROUTE = STRIPE_WEBHOOK_ROUTES.find(({ name }) => name === 'connect')!;
+
 export function routeSecret(route: StripeWebhookRoute): string {
   const secret = process.env[route.secretVariable];
   if (secret === undefined || secret === '') {
@@ -35,7 +37,10 @@ export function routeSecret(route: StripeWebhookRoute): string {
 export function stripeTestEvent(
   route: StripeWebhookRoute,
   type: string,
-  account = 'acct_e2e_owned_by_nobody',
+  {
+    account = 'acct_e2e_owned_by_nobody',
+    object = { id: 'obj_e2e', object: 'test_object' },
+  }: { account?: string; object?: object } = {},
 ): object {
   return {
     id: `evt_e2e_${randomUUID().replaceAll('-', '')}`,
@@ -45,7 +50,7 @@ export function stripeTestEvent(
     livemode: false,
     type,
     ...(route.name === 'connect' ? { account } : {}),
-    data: { object: { id: 'obj_e2e', object: 'test_object' } },
+    data: { object },
   };
 }
 
@@ -71,4 +76,12 @@ export async function postStripeEvent(
     body,
   });
   return { status: response.status, text: await response.text() };
+}
+
+/** Posts the event as Stripe does, signed with the route's secret. */
+export function deliverStripeEvent(
+  route: StripeWebhookRoute,
+  event: object,
+): Promise<{ status: number; text: string }> {
+  return postStripeEvent(route, event, (body) => stripeSignature(body, routeSecret(route)));
 }

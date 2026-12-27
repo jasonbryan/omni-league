@@ -16,6 +16,8 @@ export const connectedAccountStatusValidator = v.union(
   ...ONBOARDED_STATUSES,
 );
 
+export type ConnectedAccountStatus = Infer<typeof connectedAccountStatusValidator>;
+
 export const connectedAccountViewValidator = v.object({
   connected: v.boolean(),
   status: v.union(v.null(), ...ONBOARDED_STATUSES),

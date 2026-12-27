@@ -1,10 +1,15 @@
 import Stripe from 'stripe';
 import type { ActionCtx } from '../_generated/server';
+import { PAYMENT_CURRENCY, type CheckoutSessionParams } from '../lib/payments';
 import { stripeSecretKey, usesFakeStripe } from '../lib/stripeConfig';
 import { FakeStripeGateway } from './fakeGateway';
 import { StripeGatewayError } from './gatewayError';
 
-export { StripeGatewayError, type StripeGatewayErrorCode } from './gatewayError';
+export {
+  gatewayFailureReason,
+  StripeGatewayError,
+  type StripeGatewayErrorCode,
+} from './gatewayError';
 
 // Each stripe minor pins a newer version; the webhook endpoints must use this one too.
 const STRIPE_API_VERSION = '2026-09-30.endive';
@@ -39,6 +44,25 @@ export interface StripeAccountLink {
   expiresAt: number;
 }
 
+/** Runs the call on a connected account. */
+export interface ConnectedRequest {
+  stripeAccount: string;
+}
+
+export interface StripeCheckoutSession {
+  id: string;
+  url: string;
+}
+
+export interface StripeCheckoutSessionState {
+  id: string;
+  status: string | null;
+  paymentStatus: string;
+  amountTotal: number | null;
+  currency: string | null;
+  paymentIntent: { id: string; status: string } | null;
+}
+
 export interface StripeGateway {
   accounts: {
     create(params: CreateAccountParams, request: IdempotentRequest): Promise<StripeAccount>;
@@ -46,6 +70,15 @@ export interface StripeGateway {
   };
   accountLinks: {
     create(params: CreateAccountLinkParams, request: IdempotentRequest): Promise<StripeAccountLink>;
+  };
+  checkout: {
+    sessions: {
+      create(
+        params: CheckoutSessionParams,
+        request: IdempotentRequest & ConnectedRequest,
+      ): Promise<StripeCheckoutSession>;
+      retrieve(sessionId: string, request: ConnectedRequest): Promise<StripeCheckoutSessionState>;
+    };
   };
 }
 
@@ -143,6 +176,66 @@ class StripeApiGateway implements StripeGateway {
         { idempotencyKey },
       );
       return { url: link.url, expiresAt: Date.parse(link.expires_at) };
+    },
+  };
+
+  readonly checkout = {
+    sessions: {
+      create: async (
+        params: CheckoutSessionParams,
+        { idempotencyKey, stripeAccount }: IdempotentRequest & ConnectedRequest,
+      ): Promise<StripeCheckoutSession> => {
+        const { id, url } = await stripeClient().checkout.sessions.create(
+          {
+            mode: 'payment',
+            ui_mode: 'hosted_page',
+            line_items: params.lineItems.map(({ name, amount }) => ({
+              quantity: 1,
+              price_data: {
+                currency: PAYMENT_CURRENCY,
+                unit_amount: amount,
+                product_data: { name },
+              },
+            })),
+            // Stripe refuses a fee of 0.
+            ...(params.applicationFee > 0 && {
+              payment_intent_data: { application_fee_amount: params.applicationFee },
+            }),
+            client_reference_id: params.paymentId,
+            metadata: { paymentId: params.paymentId, organizationId: params.organizationId },
+            ...(params.customerEmail !== undefined && { customer_email: params.customerEmail }),
+            // The fee was worked out on this amount, in this currency.
+            adaptive_pricing: { enabled: false },
+            success_url: params.successUrl,
+            cancel_url: params.cancelUrl,
+            expires_at: Math.floor(params.expiresAt / 1000),
+          },
+          { idempotencyKey, stripeAccount },
+        );
+        if (url === null) throw new Error('Stripe returned a Checkout Session with no URL');
+        return { id, url };
+      },
+
+      retrieve: async (
+        sessionId: string,
+        { stripeAccount }: ConnectedRequest,
+      ): Promise<StripeCheckoutSessionState> => {
+        const session = await stripeClient().checkout.sessions.retrieve(
+          sessionId,
+          { expand: ['payment_intent'] },
+          { stripeAccount },
+        );
+        const intent = session.payment_intent;
+        if (typeof intent === 'string') throw new Error('Stripe did not expand the PaymentIntent');
+        return {
+          id: session.id,
+          status: session.status,
+          paymentStatus: session.payment_status,
+          amountTotal: session.amount_total,
+          currency: session.currency,
+          paymentIntent: intent && { id: intent.id, status: intent.status },
+        };
+      },
     },
   };
 }
