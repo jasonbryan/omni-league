@@ -93,7 +93,7 @@ const FOOTER_LINK_CLASSES =
                 <h2 class="font-medium">Players</h2>
                 <ul
                   role="list"
-                  class="mt-2 text-muted-foreground md:mt-3 md:space-y-2 pointer-fine:space-y-2"
+                  class="mt-2 space-y-2 text-muted-foreground md:mt-3 max-md:pointer-coarse:space-y-0"
                 >
                   <li>
                     <a routerLink="/programs" [class]="footerLink">Find a program</a>
@@ -107,7 +107,7 @@ const FOOTER_LINK_CLASSES =
                 <h2 class="font-medium">Organizers</h2>
                 <ul
                   role="list"
-                  class="mt-2 text-muted-foreground md:mt-3 md:space-y-2 pointer-fine:space-y-2"
+                  class="mt-2 space-y-2 text-muted-foreground md:mt-3 max-md:pointer-coarse:space-y-0"
                 >
                   <li>
                     <a routerLink="/app/organizations/new" [class]="footerLink"
