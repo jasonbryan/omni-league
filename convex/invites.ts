@@ -10,7 +10,7 @@ import {
   type QueryCtx,
 } from './_generated/server';
 import { requireOrgAdmin, requireUser } from './lib/access';
-import { assignablePrograms, programsOfType } from './lib/assignedPrograms';
+import { assignablePrograms, programsOfType, programsOffered } from './lib/assignedPrograms';
 import { authEmailOf, authUserIdByEmail } from './lib/authUsers';
 import {
   checkInviteEmail,
@@ -19,7 +19,6 @@ import {
   INVITE_MESSAGES,
   INVITE_RESTORE_WINDOW_MS,
   NOTHING_OFFERED,
-  type ProgramOffers,
   type InviteInputError,
   type InviteRestoreError,
   type InviteRevokeError,
@@ -31,24 +30,6 @@ import { insertMembership } from './lib/memberships';
 import { roleValidator, type Role } from './lib/roles';
 
 export const PENDING_INVITES_LIMIT = 200;
-
-async function programsOffered(
-  ctx: Pick<QueryCtx, 'db'>,
-  organizationId: Id<'organizations'>,
-): Promise<ProgramOffers> {
-  const has = async (type: 'tournament' | 'camp' | 'training') =>
-    (await ctx.db
-      .query('programs')
-      .withIndex('by_organizationId_and_type_and_status_and_sortName', (q) =>
-        q.eq('organizationId', organizationId).eq('type', type),
-      )
-      .first()) !== null;
-  return {
-    tournaments: await has('tournament'),
-    camps: await has('camp'),
-    trainings: await has('training'),
-  };
-}
 
 function refuse(error: InviteInputError): never {
   // Spread: `ConvexError` data must be a plain object value, which an interface is not.

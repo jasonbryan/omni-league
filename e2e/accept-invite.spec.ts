@@ -7,7 +7,7 @@ import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
 import { interLoaded } from './support/inter-loaded';
-import { signUp } from './support/session';
+import { finishSignUp, signUp } from './support/session';
 import { dateFromToday, seedTenant, type Tenant } from './support/tenant';
 import { seedTournament } from './support/tournament';
 import { accountByEmail, newUser, seedUser, type TestUser } from './support/users';
@@ -138,6 +138,7 @@ test.describe('Accept invite: a visitor with no account', () => {
     await page.locator('#password').fill(user.password);
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
+    await finishSignUp(page, user);
     await expect(page).toHaveURL(`${baseURL}/invites/accept`, { timeout: 20_000 });
     await tokens;
 

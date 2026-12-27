@@ -5,7 +5,7 @@ import { convexRun } from './support/convex';
 import { expect, test } from './support/fixtures';
 import { homeHeading } from './support/home';
 import { gotoHydrated } from './support/hydrated';
-import { signUp } from './support/session';
+import { finishSignUp, signUp } from './support/session';
 import { seedTenant } from './support/tenant';
 import { newUser, seedUser } from './support/users';
 import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
@@ -139,6 +139,7 @@ test.describe('Back skips a finished form', () => {
       await page.locator('#password').fill(user.password);
       await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
       await page.getByRole('button', { name: /Create account/ }).click();
+      await finishSignUp(page, user);
       await expect(page).toHaveURL(`${baseURL}${leaguePath}`, { timeout: 20_000 });
       await page.goBack();
       await expect(page).toHaveURL(`${baseURL}${tenant.path}`);
@@ -153,6 +154,9 @@ test.describe('Back skips a finished form', () => {
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
   }
+
+  const checkEmailSignIn = (page: Page) =>
+    page.locator('app-check-your-email').getByRole('link', { name: 'Sign in', exact: true });
 
   async function expectOrganizationPage(page: Page, tenant: { path: string; name: string }) {
     await expect(page).toHaveURL(`${baseURL}${tenant.path}`);
@@ -170,6 +174,7 @@ test.describe('Back skips a finished form', () => {
       await page.getByRole('link', { name: 'Create an account' }).click();
       await expect(page).toHaveURL(/\/sign-up\?returnTo=/);
       await fillSignUp(page, user);
+      await finishSignUp(page, user);
       await expect(page).toHaveURL(`${baseURL}${leaguePath}`, { timeout: 20_000 });
       await page.goBack();
       await expectOrganizationPage(page, tenant);
@@ -209,30 +214,25 @@ test.describe('Back skips a finished form', () => {
     },
   );
 
-  test.describe('Sign in instead', () => {
-    test.use({ expectedFailedRequests: [{ status: 422, path: '/api/auth/sign-up/email' }] });
-
-    test(
-      'after sign-in reached through Sign in instead, Back shows the page before /sign-up',
-      VIEWPORT_AGNOSTIC,
-      async ({ page }) => {
-        const user = await seedUser();
-        const { tenant, leaguePath } = await seed();
-        await page.goto(tenant.path);
-        await page.goto(`/sign-up?returnTo=${encodeURIComponent(leaguePath)}`);
-        await fillSignUp(page, user);
-        await expect(page.getByText('An account with this email already exists')).toBeVisible();
-        await page.getByRole('link', { name: 'Sign in instead' }).click();
-        await expect(page).toHaveURL(/\/sign-in\?returnTo=/);
-        await page.locator('#email').fill(user.email);
-        await page.locator('#password').fill(user.password);
-        await page.getByRole('button', { name: /^Sign in/ }).click();
-        await expect(page).toHaveURL(`${baseURL}${leaguePath}`, { timeout: 20_000 });
-        await page.goBack();
-        await expectOrganizationPage(page, tenant);
-      },
-    );
-  });
+  test(
+    'after sign-in reached through Check your email, Back shows the page before /sign-up',
+    VIEWPORT_AGNOSTIC,
+    async ({ page }) => {
+      const user = await seedUser();
+      const { tenant, leaguePath } = await seed();
+      await page.goto(tenant.path);
+      await page.goto(`/sign-up?returnTo=${encodeURIComponent(leaguePath)}`);
+      await fillSignUp(page, user);
+      await checkEmailSignIn(page).click();
+      await expect(page).toHaveURL(/\/sign-in\?returnTo=/);
+      await expect(page.locator('#email')).toHaveValue(user.email);
+      await page.locator('#password').fill(user.password);
+      await page.getByRole('button', { name: /^Sign in/ }).click();
+      await expect(page).toHaveURL(`${baseURL}${leaguePath}`, { timeout: 20_000 });
+      await page.goBack();
+      await expectOrganizationPage(page, tenant);
+    },
+  );
 
   test.describe('the top bar Sign in link', () => {
     const topBarSignIn = (page: Page) => page.locator('header a[href^="/sign-in"]');

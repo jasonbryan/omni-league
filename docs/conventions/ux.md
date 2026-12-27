@@ -25,7 +25,7 @@ Every screen designs, builds, and tests each of these states that applies: **emp
 - Mobile first: build at 360px, then widen. No horizontal scroll at 320px (the axe helper's reflow check, `e2e/support/a11y.ts`).
 - Touch targets are at least 44 by 44 CSS px on touch screens (buttons, inputs, list links, pagination).
   - `src/styles/base.css` enlarges `data-slot="button"`, `data-slot="pagination-link"`, `data-slot="input"`, and the rows of check boxes and radio buttons on `pointer: coarse`. Any other link people tap (a sidebar or list link, the title link of a list row) carries `pointer-coarse:min-h-11`; a link inside running text is exempt.
-- On phones, a form taller than the screen keeps its primary action visible (sticky to the bottom of the form). The focused field keeps its description and its error above that footer, except the web address field's description on a create form, a chip group's description and error ([#1024](https://github.com/jasonbryan/omni-league/issues/1024)), and a check box group's error.
+- On phones, a form taller than the screen keeps its primary action visible (sticky to the bottom of the form). The focused field keeps its description and its error above that footer, and a focused chip or check box keeps its group's, except the web address field's description on a create form.
 - Spacing, radius, and colour come from tokens and the existing Tailwind scale; no one-off values.
 
 ## Navigation
@@ -48,7 +48,7 @@ Every screen designs, builds, and tests each of these states that applies: **emp
 
 ## UX checklist
 
-The implementer copies this list into the PR body and ticks it; the tester and PR reviewer check it. It covers what the PR adds or changes; mark an item N/A with the reason, or link the open issue for a gap that was already there.
+The implementer copies this list into the PR body and ticks it; the PR reviewer checks it. It covers what the PR adds or changes; mark an item N/A with the reason, or link the open issue for a gap that was already there.
 
 - [ ] The flow has no step the server or a default could take.
 - [ ] Each state that applies (empty, loading with a skeleton, error, offline, success) exists and is tested; the others are N/A with a reason.

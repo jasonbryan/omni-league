@@ -80,6 +80,7 @@ describe('sign-up-page.ts', () => {
 interface Parts {
   inputs?: number;
   nativeInputs?: number;
+  selects?: number;
   fields?: number;
   labels?: number;
   descriptions?: number;
@@ -131,19 +132,7 @@ const FORMS: Record<string, Parts> = {
     horizontal: 1,
     handWritten: ['field-set'],
   },
-  'src/app/organizations/admin/camp-create-form.ts': {
-    inputs: 3,
-    fields: 4,
-    labels: 4,
-    descriptions: 4,
-    errors: 4,
-    contents: 1,
-    fieldSets: 1,
-    legends: 1,
-    horizontal: 1,
-    handWritten: [],
-  },
-  'src/app/organizations/admin/training-create-form.ts': {
+  'src/app/organizations/admin/program-create-form.ts': {
     inputs: 4,
     fields: 5,
     labels: 5,
@@ -190,32 +179,42 @@ const FORMS: Record<string, Parts> = {
   },
   'src/app/organizations/admin/league-division-fields.ts': {
     inputs: 1,
+    selects: 1,
     fields: 2,
     labels: 2,
     descriptions: 2,
     errors: 2,
-    handWritten: ['input'],
   },
   'src/app/organizations/admin/custom-level-panel.ts': {
     inputs: 1,
+    selects: 1,
     fields: 2,
     labels: 2,
     descriptions: 2,
     errors: 2,
-    handWritten: ['input'],
   },
   'src/app/organizations/admin/chip-radio-group.ts': { errors: 1 },
   'src/app/organizations/admin/staff-invite-panel.ts': {
     inputs: 1,
-    fields: 5,
-    labels: 5,
-    descriptions: 5,
-    errors: 2,
-    contents: 3,
-    fieldSets: 2,
-    legends: 2,
+    fields: 4,
+    labels: 4,
+    descriptions: 4,
+    errors: 1,
+    contents: 2,
+    fieldSets: 1,
+    legends: 1,
     textareas: 1,
-    horizontal: 3,
+    horizontal: 2,
+  },
+  'src/app/organizations/admin/staff-assignment-picker.ts': {
+    fields: 1,
+    labels: 1,
+    descriptions: 1,
+    errors: 1,
+    contents: 1,
+    fieldSets: 1,
+    legends: 1,
+    horizontal: 1,
   },
   'src/app/organizations/admin/admin-logo.ts': { nativeInputs: 1, descriptions: 1, errors: 1 },
   'src/app/organizations/league/season-create-form.ts': {
@@ -298,6 +297,7 @@ describe.each(Object.entries(FORMS))('%s', (path, expected) => {
   const want = {
     inputs: 0,
     nativeInputs: 0,
+    selects: 0,
     fields: 0,
     labels: 0,
     descriptions: 0,
@@ -334,6 +334,8 @@ describe.each(Object.entries(FORMS))('%s', (path, expected) => {
   it('draws each part with its helm directive, and writes no slot or role of its own', () => {
     expect(count(source, /<input\b/g)).toBe(want.inputs + want.nativeInputs);
     expect(count(source, /<input\b[^>]*\bhlmInput\b/g)).toBe(want.inputs);
+    expect(count(source, /<select\b/g)).toBe(0);
+    expect(count(source, /<button\b[^>]*\bhlmSelectTrigger\b/g)).toBe(want.selects);
     expect(count(source, /<label\b[^>]*\bhlmFieldLabel\b/g)).toBe(want.labels);
     expect(count(source, /<div\b[^>]*\bhlmField\b(?!\w)/g)).toBe(want.fields);
     expect(count(source, /\bhlmFieldContent\b/g)).toBe(want.contents);

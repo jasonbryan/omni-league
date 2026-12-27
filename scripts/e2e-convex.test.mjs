@@ -1034,6 +1034,33 @@ describe('main setup (globalSetup)', () => {
     assert.deepEqual(first.clock.sleeps, [], 'a backend that is ready costs no wait');
   });
 
+  it('turns sending off with E2E_AUTH_EMAIL_DISABLED=true, and says so', async () => {
+    const { code, calls, output } = await setup({ env: { E2E_AUTH_EMAIL_DISABLED: 'true' } });
+    assert.equal(code, 0, output);
+    assert.deepEqual(
+      calls.map((args) => args.slice(0, 3).join(' ')),
+      [
+        'env set IS_TEST',
+        'env set SITE_URL',
+        'env set AUTH_EMAIL_DISABLED',
+        'env set BETTER_AUTH_SECRET',
+        'env set STRIPE_WEBHOOK_SECRET',
+        'env set STRIPE_CONNECT_WEBHOOK_SECRET',
+        'run testing:reset',
+      ],
+    );
+    assert.deepEqual(calls[2], ['env', 'set', 'AUTH_EMAIL_DISABLED', 'true']);
+    assert.match(output, /AUTH_EMAIL_DISABLED=true/);
+  });
+
+  it('leaves sending on for any other E2E_AUTH_EMAIL_DISABLED value', async () => {
+    for (const value of ['false', '1', '']) {
+      const { calls, output } = await setup({ env: { E2E_AUTH_EMAIL_DISABLED: value } });
+      assert.ok(!calls.some((args) => args[2] === 'AUTH_EMAIL_DISABLED'), value);
+      assert.doesNotMatch(output, /AUTH_EMAIL_DISABLED/);
+    }
+  });
+
   it('sets the secret when the random bytes would give a leading "-" in base64url', async () => {
     // 0xfb encodes to "-" as the first base64url character; the CLI reads such a value as an option.
     const bytes = Buffer.alloc(32, 0xfb);

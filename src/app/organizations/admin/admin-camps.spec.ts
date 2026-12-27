@@ -12,7 +12,7 @@ import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { AdminArea } from './admin-area';
 import { AdminCamps } from './admin-camps';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
-import { CampForm } from './camp-form';
+import { ProgramForm } from './program-form';
 import { ROW_TITLE_LINK } from './link-classes';
 import {
   adminRoutes,
@@ -24,6 +24,7 @@ import {
   text,
   expectPageAndShellSubscriptions,
   forbiddenError,
+  PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
 import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
 
@@ -138,6 +139,7 @@ describe('AdminCamps', () => {
         [GET_ADMIN_CONTEXT, { slug: COASTAL.slug }],
         [LIST_CAMPS, { organizationId: COASTAL.organizationId }],
         [LIST_FOR_ADMIN, { organizationId: COASTAL.organizationId }],
+        [PUBLISHABLE_TYPES, {}],
       ]);
     });
 
@@ -446,12 +448,12 @@ describe('AdminCamps', () => {
         await submit();
         asked().at(-1)!.emit(false);
         await o.flush();
-        const clear = Object.getOwnPropertyDescriptor(CampForm.prototype, 'clear')!.value as (
-          this: CampForm,
+        const clear = Object.getOwnPropertyDescriptor(ProgramForm.prototype, 'clear')!.value as (
+          this: ProgramForm,
         ) => void;
         const seen: (string | null)[] = [];
-        const spy = vi.spyOn(CampForm.prototype, 'clear').mockImplementation(function (
-          this: CampForm,
+        const spy = vi.spyOn(ProgramForm.prototype, 'clear').mockImplementation(function (
+          this: ProgramForm,
         ) {
           seen.push(this.errors.slug());
           clear.call(this);

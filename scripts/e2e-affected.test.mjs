@@ -124,6 +124,7 @@ describe('selectSpecs: mapped areas', () => {
       specsFor(['src/app/organizations/admin/invite-form.ts']),
       want(
         'e2e/accept-invite.spec.ts',
+        'e2e/organization-staff-role.spec.ts',
         'e2e/organization-staff-undo.spec.ts',
         'e2e/organization-staff.spec.ts',
         'e2e/validate-on-blur.spec.ts',
@@ -343,6 +344,23 @@ describe('selectSpecs: mapped areas', () => {
     );
     for (const file of ['src/app/sign-in/sign-in-page.ts', 'src/app/sign-up/sign-up-page.ts']) {
       assert.ok(specsFor([file]).includes('e2e/navigation-focus.spec.ts'), file);
+    }
+  });
+
+  it('maps the verification page files to their spec and every spec that signs up', () => {
+    for (const file of [
+      'src/app/verify-email/verify-email-page.ts',
+      'src/app/verify-email/check-your-email.ts',
+      'src/app/verify-email/capture-verification-token.ts',
+    ]) {
+      const specs = specsFor([file]);
+      for (const spec of [
+        'e2e/verify-email.spec.ts',
+        'e2e/sign-up.spec.ts',
+        'e2e/auth-session.spec.ts',
+      ]) {
+        assert.ok(specs.includes(spec), `${file}: ${spec}`);
+      }
     }
   });
 
@@ -636,6 +654,7 @@ describe('selectSpecs: mapped areas', () => {
         'e2e/accept-invite.spec.ts',
         'e2e/organization-staff-undo.spec.ts',
         'e2e/organization-staff.spec.ts',
+        'e2e/password-reset.spec.ts',
         ...sessionSpecs,
       ),
     );

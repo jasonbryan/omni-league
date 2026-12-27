@@ -1,11 +1,19 @@
 import type { Locator, Page } from '@playwright/test';
-import { expectAccessible, tabKey } from './support/a11y';
+import { axeScan, checkReflow, describeViolations, expectAccessible, tabKey } from './support/a11y';
 import { chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
+import { overlayPanes } from './support/overlay';
 import { screenshot } from './support/screenshot';
+import {
+  chooseSelectOption,
+  expectActiveOption,
+  selectOption,
+  selectTrigger,
+} from './support/select';
 import { signUp } from './support/session';
+import { expectOnScreen, PHONE } from './support/sticky-footer';
 import { seedTenant } from './support/tenant';
 import { newUser } from './support/users';
 
@@ -68,6 +76,7 @@ const chip = (page: Page, name: string) =>
     .filter({ has: page.getByRole('radio', { name, exact: true }) });
 const chipFace = (page: Page, name: string) =>
   radio(page, name).locator('xpath=ancestor::brn-radio');
+const ageGroup = (page: Page) => selectTrigger(form(page), 'Age group');
 const focusRingStyle = (face: Locator) => face.evaluate((el) => getComputedStyle(el).outlineStyle);
 
 test.describe('Leagues: the division', () => {
@@ -81,7 +90,7 @@ test.describe('Leagues: the division', () => {
     await expect(form(page).locator('#format input:checked')).toHaveCount(0);
     await expect(form(page).locator('#level input[type="radio"]')).toHaveCount(6);
     await expect(radio(page, 'Rec')).toBeChecked();
-    await expect(form(page).getByLabel('Age group')).toHaveValue('adult');
+    await expect(ageGroup(page)).toHaveText('Adult');
     await screenshot(page, testInfo, '300-league-form-defaults');
     await expectAccessible(page);
 
@@ -247,7 +256,7 @@ test.describe('Leagues: the division chips', () => {
     await page.keyboard.press(tabKey(page));
     await expect(form(page).getByRole('button', { name: 'Add a custom level' })).toBeFocused();
     await page.keyboard.press(tabKey(page));
-    await expect(form(page).getByLabel('Age group')).toBeFocused();
+    await expect(ageGroup(page)).toBeFocused();
   });
 
   test('a screen reader hears each group by its legend, each chip by its label, and the hint', async ({
@@ -269,7 +278,7 @@ test.describe('Leagues: the division chips', () => {
     await expect(form(page).getByRole('group', { name: 'Sport' })).toHaveAccessibleDescription(
       'The division options below are this sport’s.',
     );
-    await expect(form(page).getByRole('combobox', { name: 'Age group' })).toHaveValue('adult');
+    await expect(ageGroup(page)).toHaveText('Adult');
 
     await submit(page).click();
     await expect(format).toHaveAccessibleDescription(
@@ -404,5 +413,201 @@ test.describe('Leagues: the division chips', () => {
     await expect(form(page).locator('#format input:checked')).toHaveCount(0);
     await expect(radio(page, 'A')).toBeChecked();
     await expect(form(page).getByText('filled in from the name')).toHaveCount(0);
+  });
+});
+
+/** Age group renders once a sport is chosen. */
+async function openAgeGroup(page: Page) {
+  await openLeagues(page);
+  await chooseChip(chip(page, 'Beach volleyball'));
+}
+
+test.describe('Leagues: the Age group select', () => {
+  const ADULT_OPTIONS = ['Adult', '30+', '35+', '40+', '50+', '55+', '60+'];
+
+  test('lists its options in an Adult group and a Youth group, in today’s order', async ({
+    page,
+  }) => {
+    await openAgeGroup(page);
+    await ageGroup(page).click();
+    const adult = page.getByRole('group', { name: 'Adult', exact: true });
+    const youth = page.getByRole('group', { name: 'Youth', exact: true });
+    await expect(adult.getByRole('option')).toHaveText(ADULT_OPTIONS);
+    await expect(youth.getByRole('option')).toHaveText(
+      Array.from({ length: 14 }, (_, index) => `U${index + 6}`),
+    );
+    await expect(selectOption(page, 'Adult')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('draws the list in the overlay container, and a pointer choice shows its label', async ({
+    page,
+  }) => {
+    await openAgeGroup(page);
+    await ageGroup(page).click();
+    expect(await overlayPanes(page)).toEqual([{ inContainer: true, inPopover: false }]);
+    await selectOption(page, 'U12').click();
+    await expect(ageGroup(page)).toHaveText('U12');
+    await expect(ageGroup(page)).toBeFocused();
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+  });
+
+  test('Enter, Space, ArrowDown, and ArrowUp open the list on the chosen option, with focus on the trigger', async ({
+    page,
+  }) => {
+    await openAgeGroup(page);
+    const trigger = ageGroup(page);
+    await chooseSelectOption(page, trigger, '40+');
+    await trigger.focus();
+    for (const key of ['Enter', 'Space', 'ArrowDown', 'ArrowUp']) {
+      await page.keyboard.press(key);
+      await expect(trigger, key).toHaveAttribute('aria-expanded', 'true');
+      await expect(trigger, key).toBeFocused();
+      await expectActiveOption(trigger, '40+');
+      await page.keyboard.press('Escape');
+      await expect(trigger, key).toHaveAttribute('aria-expanded', 'false');
+      await expect(trigger, key).toBeFocused();
+    }
+  });
+
+  test('the arrows, Home, End, and a typed letter move the active option, and Enter chooses it', async ({
+    page,
+  }) => {
+    await openAgeGroup(page);
+    const trigger = ageGroup(page);
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expectActiveOption(trigger, 'Adult');
+    await page.keyboard.press('ArrowDown');
+    await expectActiveOption(trigger, '30+');
+    await page.keyboard.press('End');
+    await expectActiveOption(trigger, 'U19');
+    await page.keyboard.press('Home');
+    await expectActiveOption(trigger, 'Adult');
+    await page.keyboard.press('u');
+    await expectActiveOption(trigger, 'U6');
+    await page.keyboard.press('ArrowUp');
+    await expectActiveOption(trigger, '60+');
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(trigger).toHaveText('60+');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).toBeFocused();
+  });
+
+  test('Space chooses the active option and closes, and Escape closes without choosing', async ({
+    page,
+  }) => {
+    await openAgeGroup(page);
+    const trigger = ageGroup(page);
+    await trigger.focus();
+    await page.keyboard.press('ArrowDown');
+    await expectActiveOption(trigger, 'Adult');
+    await page.keyboard.press('ArrowDown');
+    await expectActiveOption(trigger, '30+');
+    await page.keyboard.press('Space');
+    await expect(trigger).toHaveText('30+');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press('ArrowDown');
+    await expectActiveOption(trigger, '30+');
+    await page.keyboard.press('ArrowDown');
+    await expectActiveOption(trigger, '35+');
+    await page.keyboard.press('Escape');
+    await expect(trigger).toHaveText('30+');
+    await expect(trigger).toBeFocused();
+  });
+
+  test('Tab closes the list without choosing and moves on', async ({ page }) => {
+    await openAgeGroup(page);
+    const trigger = ageGroup(page);
+    await trigger.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press(tabKey(page));
+    await expect(trigger).toHaveText('Adult');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).not.toBeFocused();
+  });
+
+  test('a choice made offline works, and Create offline shows the offline alert with the choice kept', async ({
+    page,
+    context,
+  }) => {
+    await openLeagues(page);
+    await page.locator('#name').fill('Sunday Night Sand');
+    await chooseChip(chip(page, 'Beach volleyball'));
+    await chooseChip(chip(page, '4v4'));
+    await page.getByRole('checkbox', { name: 'Pelican Shoals Sand Courts' }).click();
+    await context.setOffline(true);
+    try {
+      await chooseSelectOption(page, ageGroup(page), 'U12');
+      await expect(submit(page)).toHaveAttribute('aria-disabled', 'true');
+      // `force`: Playwright treats aria-disabled as not actionable, and the page must answer the press.
+      await submit(page).click({ force: true });
+      await expect(form(page).getByRole('alert')).toContainText(
+        "You're offline. Nothing was sent.",
+      );
+      await expect(ageGroup(page)).toHaveText('U12');
+    } finally {
+      await context.setOffline(false);
+    }
+  });
+
+  test('on a phone the open list stays in the viewport, shows the chosen option, and is not covered by the footer', async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE);
+    await openAgeGroup(page);
+    await chooseSelectOption(page, ageGroup(page), 'U15');
+    await ageGroup(page).focus();
+    await page.keyboard.press('Enter');
+    const content = page.locator('[data-slot="select-content"]');
+    await expectOnScreen(page, content);
+    const chosen = selectOption(page, 'U15');
+    const [list, row] = await Promise.all([content.boundingBox(), chosen.boundingBox()]);
+    expect(row!.y).toBeGreaterThanOrEqual(list!.y);
+    expect(row!.y + row!.height).toBeLessThanOrEqual(list!.y + list!.height);
+    expect(await checkReflow(page)).toMatchObject({ passed: true });
+  });
+
+  test('a press where the list is fading out reaches the page beneath it', async ({ page }) => {
+    await openAgeGroup(page);
+    await ageGroup(page).click();
+    const reached = await selectOption(page, 'U12').evaluate(
+      (option: HTMLElement) =>
+        new Promise<{ state: string | null; hitList: boolean }>((resolve) => {
+          const content = option.closest<HTMLElement>('[data-slot="select-content"]')!;
+          const box = option.getBoundingClientRect();
+          new MutationObserver((_, observer) => {
+            if (content.getAttribute('data-state') !== 'closed') return;
+            observer.disconnect();
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            resolve({
+              state: content.isConnected ? 'closed' : null,
+              hitList: Boolean(hit?.closest('.cdk-overlay-container')),
+            });
+          }).observe(content, { attributeFilter: ['data-state'] });
+          option.click();
+        }),
+    );
+    expect(reached).toEqual({ state: 'closed', hitList: false });
+    await expect(ageGroup(page)).toHaveText('U12');
+  });
+
+  test('passes axe with the list closed and with it open', async ({ page }) => {
+    await openAgeGroup(page);
+    await expectAccessible(page);
+    await ageGroup(page).click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page
+      .locator('[data-slot="select-content"]')
+      .evaluate((element) =>
+        Promise.all(
+          element.getAnimations({ subtree: true }).map((animation) => animation.finished),
+        ),
+      );
+    expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
   });
 });

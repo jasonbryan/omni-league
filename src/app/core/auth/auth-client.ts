@@ -7,7 +7,7 @@ export type AuthClient = ReturnType<typeof makeAuthClient>;
 
 export type AuthClientLike = Pick<
   AuthClient,
-  'useSession' | 'signUp' | 'signIn' | 'signOut' | 'convex' | 'getCookie'
+  'useSession' | 'signUp' | 'signIn' | 'signOut' | 'convex' | 'getCookie' | 'crossDomain'
 >;
 
 export const AUTH_BASE_URL = new InjectionToken<string | null>('AUTH_BASE_URL', {

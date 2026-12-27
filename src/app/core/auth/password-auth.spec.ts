@@ -25,8 +25,20 @@ describe('password-auth', () => {
     it('sends the 18+ confirmation with the trimmed email, and answers ok', async () => {
       await expect(
         requestSignUp(client(), { ...INPUT, email: '  maya.okafor@example.com ' }),
-      ).resolves.toEqual({ ok: true });
+      ).resolves.toEqual({ ok: true, signedIn: true });
       expect(fake.signUps).toEqual([{ ...INPUT, adultConfirmed: true }]);
+    });
+
+    it('answers signedIn false when the answer carries no session', async () => {
+      fake.signUpWithoutSession = true;
+      await expect(requestSignUp(client(), INPUT)).resolves.toEqual({ ok: true, signedIn: false });
+    });
+
+    it('sends the callbackURL it is given, and none when it is undefined', async () => {
+      await requestSignUp(client(), { ...INPUT, callbackURL: '/invites/accept' });
+      await requestSignUp(client(), { ...INPUT, callbackURL: undefined });
+      expect(fake.signUps[0]).toMatchObject({ callbackURL: '/invites/accept' });
+      expect(fake.signUps[1]).not.toHaveProperty('callbackURL');
     });
 
     it.each<[string, { status: number; code?: string; message?: string }, SignUpFailure]>([
@@ -173,6 +185,16 @@ describe('password-auth', () => {
         '429 inside the wait, without the seconds',
         { status: 429, code: 'TOO_MANY_ATTEMPTS' },
         { ok: false, error: 'throttled', retryAfterSeconds: 60 },
+      ],
+      [
+        '403 for an unverified account, after the password matched',
+        { status: 403, code: 'EMAIL_NOT_VERIFIED' },
+        { ok: false, error: 'unverified' },
+      ],
+      [
+        '403 with another code',
+        { status: 403, code: 'FORBIDDEN' },
+        { ok: false, error: 'unexpected' },
       ],
       [
         '429 at the hard limit',

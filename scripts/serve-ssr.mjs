@@ -16,6 +16,13 @@ const { netlifyAppEngineHandler } = await import(
   pathToFileURL(join(distDir, 'server', 'server.mjs')).href
 );
 
+// Kept in step with src/server-security-headers.ts, which the runner cannot import (it is bundled
+// into server.mjs), and with the [[headers]] rule for /* in netlify.toml.
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "frame-ancestors 'none'",
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'X-Frame-Options': 'DENY',
+};
 // Mirrors the [[headers]] paths in netlify.toml.
 const HASHED = /^\/(?:media\/.+|(?:main|chunk|polyfills)-[^/]+\.js|styles-[^/]+\.css)$/;
 const MIME = {
@@ -165,6 +172,7 @@ function staticHeaders(found, pathname) {
       ? 'public, max-age=31536000, immutable'
       : 'public, max-age=0, must-revalidate',
     'X-Content-Type-Options': 'nosniff',
+    ...SECURITY_HEADERS,
   };
 }
 

@@ -37,7 +37,8 @@ import type { AlertTexts } from './alert-text';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { HlmFieldImports } from '../../ui/field';
-import { HlmInputImports, INPUT_CLASSES } from '../../ui/input';
+import { HlmInputImports } from '../../ui/input';
+import { HlmSelectImports } from '../../ui/select';
 import { HlmSpinner } from '../../ui/spinner';
 
 export interface AddedCustomLevel {
@@ -82,6 +83,7 @@ function refusalOf(failure: unknown): CustomLevelInputError | null {
   imports: [
     HlmFieldImports,
     HlmInputImports,
+    HlmSelectImports,
     HlmSpinner,
     MousePressKeepsFocus,
     AdminAlert,
@@ -200,28 +202,33 @@ function refusalOf(failure: unknown): CustomLevelInputError | null {
         </div>
         <div hlmField [attr.data-matches-spartan-invalid]="standardError() ? 'true' : null">
           <label hlmFieldLabel for="custom-level-maps">Filters as</label>
-          <select
-            #standardSelect
-            id="custom-level-maps"
-            data-slot="input"
-            (change)="standardChosen($event)"
-            (blur)="shownStandard.left()"
-            [attr.aria-describedby]="
-              standardError()
-                ? 'custom-level-maps-description custom-level-maps-error'
-                : 'custom-level-maps-description'
-            "
-            [attr.aria-invalid]="standardError() ? 'true' : null"
-            [attr.data-matches-spartan-invalid]="standardError() ? 'true' : null"
-            [class]="selectClass"
+          <hlm-select
+            [value]="standard()"
+            [itemToString]="levelText"
+            (valueChange)="standardChosen($event)"
           >
-            <option value="" [selected]="standard() === ''">Choose a standard level</option>
-            @for (level of standardLevels(); track level) {
-              <option [value]="level" [selected]="standard() === level">
-                {{ label(level) }}
-              </option>
-            }
-          </select>
+            <button
+              #standardSelect
+              type="button"
+              brnSelectTrigger
+              hlmSelectTrigger
+              id="custom-level-maps"
+              [forceInvalid]="standardError() !== null"
+              (blur)="shownStandard.left()"
+              [attr.aria-describedby]="
+                standardError()
+                  ? 'custom-level-maps-description custom-level-maps-error'
+                  : 'custom-level-maps-description'
+              "
+            >
+              <span hlmSelectValue placeholder="Choose a standard level"></span>
+            </button>
+            <hlm-select-content *hlmSelectPortal>
+              @for (level of standardLevels(); track level) {
+                <hlm-select-item [value]="level">{{ label(level) }}</hlm-select-item>
+              }
+            </hlm-select-content>
+          </hlm-select>
           <p hlmFieldDescription id="custom-level-maps-description">
             Players who filter for this standard level find your {{ program() }}.
           </p>
@@ -275,7 +282,6 @@ export class CustomLevelPanel {
 
   protected readonly online = injectOnline();
   protected readonly alerts = PANEL_ALERTS;
-  protected readonly selectClass = INPUT_CLASSES;
   protected readonly addClass = `${PRIMARY_BUTTON} h-11 md:h-9`;
   protected readonly cancelClass = `${OUTLINE_BUTTON} h-11 md:h-9`;
 
@@ -294,6 +300,10 @@ export class CustomLevelPanel {
     this.program() === 'league' ? 'leagues' : 'leagues and tournaments',
   );
   protected readonly standardLevels = computed(() => levelsOfSport(this.sport()));
+  protected readonly levelText = (key: string): string => {
+    const level = this.standardLevels().find((candidate) => candidate === key);
+    return level ? levelLabel(level) : key;
+  };
 
   private readonly clientErrors = {
     name: computed(() => {
@@ -334,7 +344,12 @@ export class CustomLevelPanel {
 
   private readonly toggleButton = viewChild.required<ElementRef<HTMLButtonElement>>('toggle');
   private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameInput');
-  private readonly standardField = viewChild<ElementRef<HTMLSelectElement>>('standardSelect');
+  private readonly standardField = viewChild<unknown, ElementRef<HTMLButtonElement>>(
+    'standardSelect',
+    {
+      read: ElementRef,
+    },
+  );
   private readonly statusBox = viewChild<ElementRef<HTMLElement>>('statusBox');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
 
@@ -382,8 +397,8 @@ export class CustomLevelPanel {
     this.name.set((event.target as HTMLInputElement).value);
   }
 
-  protected standardChosen(event: Event): void {
-    this.standard.set((event.target as HTMLSelectElement).value);
+  protected standardChosen(level: string | null | undefined): void {
+    this.standard.set(level ?? UNCHOSEN);
   }
 
   protected enterInName(event: Event): void {

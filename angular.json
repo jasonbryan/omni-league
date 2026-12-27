@@ -42,7 +42,8 @@
               "__CONVEX_URL__": "null",
               "__CONVEX_SITE_URL__": "null",
               "__NOINDEX__": "false",
-              "__SERVICE_WORKER__": "false"
+              "__SERVICE_WORKER__": "false",
+              "__SUPPORT_EMAIL__": "''"
             }
           },
           "configurations": {

@@ -15,7 +15,7 @@ import {
   topSteps,
 } from './support/registered-rows';
 import { screenshot } from './support/screenshot';
-import { otherUser, signUp } from './support/session';
+import { finishSignUp, otherUser, signUp } from './support/session';
 import { dateFromToday, seedTenant } from './support/tenant';
 import {
   seedPublishedTraining,
@@ -181,6 +181,7 @@ test.describe('register for a training series', () => {
     await page.locator('#password').fill(user.password);
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
+    await finishSignUp(page, user);
     await expect(page).toHaveURL(`${baseURL}${registerPathOf(paths.adult)}`, { timeout: 20_000 });
     await expect(ageBox(page)).toBeVisible();
   });
@@ -712,6 +713,7 @@ test.describe('register for one class', () => {
     await page.locator('#password').fill(user.password);
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
+    await finishSignUp(page, user);
     await expect(page).toHaveURL(`${baseURL}${href}`, { timeout: 20_000 });
     await expect(ageBox(page)).toBeVisible();
   });

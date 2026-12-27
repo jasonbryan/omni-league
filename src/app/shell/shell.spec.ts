@@ -9,7 +9,9 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { CONVEX_CLIENT } from '../core/data/convex';
+import { CONVEX_CLIENT, ConvexConnection } from '../core/data/convex';
+import { OFFLINE_SIGNAL_DELAY_MS } from '../core/data/convex/connection';
+import { RELOAD_PAGE } from '../core/service-worker/app-updates';
 import { PageTitle } from '../core/page-title';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
 import { dispatchMouseDown } from '../core/testing/dispatch-event';
@@ -785,6 +787,307 @@ describe('Shell', () => {
         await press(harness);
         expect(loads).toBe(2);
         expect(views.attached).toHaveLength(1);
+      });
+
+      describe('the alert under the slim bar', () => {
+        const chunkFailure = () => new TypeError('Importing a module script failed.');
+
+        function controlledLoader(): {
+          loads: () => number;
+          succeed: () => void;
+          fail: (error?: Error) => void;
+        } {
+          let loads = 0;
+          let settle: { succeed(): void; fail(error: Error): void } | null = null;
+          const load = (): Promise<typeof import('./shell-sheet')> => {
+            loads++;
+            return new Promise((resolve, reject) => {
+              settle = { succeed: () => resolve(import('./shell-sheet')), fail: reject };
+            });
+          };
+          TestBed.configureTestingModule({
+            providers: [{ provide: LOAD_SHELL_SHEET, useValue: load }],
+          });
+          const current = () => {
+            if (!settle) throw new Error('no load is waiting');
+            return settle;
+          };
+          return {
+            loads: () => loads,
+            succeed: () => current().succeed(),
+            fail: (error = chunkFailure()) => current().fail(error),
+          };
+        }
+
+        const alertOf = (harness: RouterTestingHarness): HTMLElement | null =>
+          host(harness).querySelector<HTMLElement>('app-nav-load-alert [role="alert"]');
+
+        function alertButton(harness: RouterTestingHarness, name: string): HTMLButtonElement {
+          const button = [...(alertOf(harness)?.querySelectorAll('button') ?? [])].find(
+            (candidate) => candidate.textContent.includes(name),
+          );
+          if (!button) throw new Error(`no ${name} button in the alert`);
+          return button;
+        }
+
+        const buttonNames = (harness: RouterTestingHarness): string[] =>
+          [...(alertOf(harness)?.querySelectorAll('button') ?? [])].map((button) =>
+            button.textContent.trim(),
+          );
+
+        const descriptionOf = (harness: RouterTestingHarness): string =>
+          alertOf(harness)?.querySelector('[data-slot="alert-description"] p')?.textContent ?? '';
+
+        async function failFirstPress(
+          error?: Error,
+        ): Promise<{ harness: RouterTestingHarness; loader: ReturnType<typeof controlledLoader> }> {
+          const loader = controlledLoader();
+          const harness = await render(SidebarTestPage);
+          views = trackAppViews();
+          menuButton(harness).focus();
+          menuButton(harness).click();
+          loader.fail(error);
+          await flush();
+          await settle(harness);
+          return { harness, loader };
+        }
+
+        function setBrowserOnline(online: boolean): void {
+          vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(online);
+          window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+          TestBed.tick();
+        }
+
+        it('shows the title, the online text, Try again, and Reload, takes focus, and leaves the sheet shut', async () => {
+          const { harness } = await failFirstPress();
+          const handleError = vi.spyOn(TestBed.inject(ErrorHandler), 'handleError');
+          const alert = alertOf(harness);
+          expect(alert).not.toBeNull();
+          expect(alert?.querySelector('[data-slot="alert-title"]')?.textContent).toBe(
+            "Navigation couldn't load.",
+          );
+          expect(descriptionOf(harness)).toBe(
+            "Try again. If it still doesn't open, reload the page.",
+          );
+          expect(buttonNames(harness)).toEqual(['Try again', 'Reload']);
+          expect(document.activeElement).toBe(alert);
+          expect(menuButton(harness).getAttribute('aria-expanded')).toBe('false');
+          expect(views.attached).toEqual([]);
+          expectNoSheetLeft();
+          expect(handleError).not.toHaveBeenCalled();
+        });
+
+        it('shows the alert only below lg, after the offline note and before main', async () => {
+          const { harness } = await failFirstPress();
+          const alertHost = host(harness).querySelector('app-nav-load-alert');
+          expect(alertHost?.classList).toContain('lg:hidden');
+          expect(alertHost?.previousElementSibling?.localName).toBe('app-offline-note');
+          expect(alertHost?.nextElementSibling?.localName).toBe('main');
+        });
+
+        it('shows the alert for any failure, and the press still rejects', async () => {
+          const loader = controlledLoader();
+          const harness = await render(SidebarTestPage);
+          const shell = harness.fixture.debugElement.query(By.directive(Shell))
+            .componentInstance as { openSheet(): Promise<void> };
+
+          const press = shell.openSheet();
+          loader.fail(new TypeError('x is not a function'));
+          await expect(press).rejects.toThrow('x is not a function');
+          await settle(harness);
+
+          expect(alertOf(harness)).not.toBeNull();
+          expect(document.activeElement).toBe(alertOf(harness));
+        });
+
+        it('says the user is offline, with no Reload, and follows the connection while it shows', async () => {
+          const { harness } = await failFirstPress();
+          expect(buttonNames(harness)).toEqual(['Try again', 'Reload']);
+
+          setBrowserOnline(false);
+          await settle(harness);
+          expect(descriptionOf(harness)).toBe(
+            "You're offline. Navigation needs a connection the first time it opens. Try again when you're connected.",
+          );
+          expect(buttonNames(harness)).toEqual(['Try again']);
+          expect(alertButton(harness, 'Try again').getAttribute('aria-disabled')).toBeNull();
+
+          setBrowserOnline(true);
+          await settle(harness);
+          expect(descriptionOf(harness)).toBe(
+            "Try again. If it still doesn't open, reload the page.",
+          );
+          expect(buttonNames(harness)).toEqual(['Try again', 'Reload']);
+        });
+
+        it('says Omni League cannot be reached when the site answered and the socket is down', async () => {
+          const loader = controlledLoader();
+          const harness = await render(SidebarTestPage);
+          const client = TestBed.inject(CONVEX_CLIENT) as FakeConvexClient;
+          menuButton(harness).click();
+          loader.fail();
+          await flush();
+
+          vi.useFakeTimers();
+          try {
+            client.setConnected(false);
+            TestBed.inject(ConvexConnection).markSiteReached();
+            await vi.advanceTimersByTimeAsync(OFFLINE_SIGNAL_DELAY_MS + 1_000);
+          } finally {
+            vi.useRealTimers();
+          }
+          await settle(harness);
+
+          expect(descriptionOf(harness)).toBe(
+            "Can't reach Omni League right now. Navigation needs a connection the first time it opens. Try again when you're connected.",
+          );
+          expect(buttonNames(harness)).toEqual(['Try again']);
+        });
+
+        it('opens the sheet when Try again loads it, once however often the buttons are pressed meanwhile, and returns focus to the menu button on close', async () => {
+          const { harness, loader } = await failFirstPress();
+          const tryAgain = alertButton(harness, 'Try again');
+
+          tryAgain.click();
+          await settle(harness);
+          expect(loader.loads()).toBe(2);
+          expect(tryAgain.textContent.trim()).toBe('Loading…');
+          expect(tryAgain.getAttribute('aria-disabled')).toBe('true');
+          expect(tryAgain.querySelector('hlm-spinner')?.getAttribute('data-icon')).toBe(
+            'inline-start',
+          );
+          tryAgain.click();
+          menuButton(harness).click();
+          await settle(harness);
+          expect(loader.loads()).toBe(2);
+
+          loader.succeed();
+          await vi.waitFor(() => {
+            expect(dialog()).not.toBeNull();
+          });
+          await settle(harness);
+          expect(loader.loads()).toBe(2);
+          expect(alertOf(harness)).toBeNull();
+          expect(views.attached).toHaveLength(1);
+          expect(document.activeElement?.getAttribute('aria-label')).toBe('Close navigation');
+
+          dialog()?.querySelector<HTMLElement>('[aria-label="Close navigation"]')?.click();
+          await settle(harness);
+          expect(document.activeElement).toBe(menuButton(harness));
+        });
+
+        it('keeps the alert with Try again ready and focus on the alert when the load fails again', async () => {
+          const { harness, loader } = await failFirstPress();
+          const tryAgain = alertButton(harness, 'Try again');
+          tryAgain.focus();
+          tryAgain.click();
+          await settle(harness);
+          expect(tryAgain.getAttribute('aria-disabled')).toBe('true');
+
+          loader.fail();
+          await flush();
+          await settle(harness);
+
+          expect(loader.loads()).toBe(2);
+          expect(alertOf(harness)).not.toBeNull();
+          expect(alertButton(harness, 'Try again').textContent.trim()).toBe('Try again');
+          expect(alertButton(harness, 'Try again').getAttribute('aria-disabled')).toBeNull();
+          expect(document.activeElement).toBe(alertOf(harness));
+        });
+
+        it('shows Loading… on Try again when the menu button is pressed, then opens the sheet and removes the alert', async () => {
+          const { harness, loader } = await failFirstPress();
+
+          menuButton(harness).click();
+          await settle(harness);
+          const [tryAgain] = alertOf(harness)?.querySelectorAll('button') ?? [];
+          expect(tryAgain.textContent.trim()).toBe('Loading…');
+          expect(tryAgain.getAttribute('aria-disabled')).toBe('true');
+
+          loader.succeed();
+          await vi.waitFor(() => {
+            expect(dialog()).not.toBeNull();
+          });
+          await settle(harness);
+          expect(alertOf(harness)).toBeNull();
+        });
+
+        it('removes the alert when a navigation starts', async () => {
+          const { harness } = await failFirstPress();
+          await harness.navigateByUrl('/elsewhere');
+          await settle(harness);
+          expect(alertOf(harness)).toBeNull();
+        });
+
+        it('removes the alert, with no sheet, and focus on the menu button when Escape dropped Try again and the load then succeeds', async () => {
+          const { harness, loader } = await failFirstPress();
+          const tryAgain = alertButton(harness, 'Try again');
+          tryAgain.focus();
+          tryAgain.click();
+          tryAgain.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          loader.succeed();
+          await flush();
+          await settle(harness);
+
+          expect(alertOf(harness)).toBeNull();
+          expectNoSheetLeft();
+          expect(views.attached).toHaveLength(1);
+          expect(document.activeElement).toBe(menuButton(harness));
+        });
+
+        it('keeps the alert with Try again ready and leaves focus alone when Escape dropped Try again and the load then fails', async () => {
+          const { harness, loader } = await failFirstPress();
+          const tryAgain = alertButton(harness, 'Try again');
+          tryAgain.focus();
+          tryAgain.click();
+          tryAgain.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          await settle(harness);
+          expect(alertButton(harness, 'Try again').textContent.trim()).toBe('Try again');
+
+          loader.fail();
+          await flush();
+          await settle(harness);
+
+          expect(alertOf(harness)).not.toBeNull();
+          expect(alertButton(harness, 'Try again').getAttribute('aria-disabled')).toBeNull();
+          expect(document.activeElement).toBe(tryAgain);
+        });
+
+        it('reloads the page once when Reload is pressed', async () => {
+          const reload = vi.fn<() => void>();
+          TestBed.configureTestingModule({
+            providers: [{ provide: RELOAD_PAGE, useValue: reload }],
+          });
+          const { harness } = await failFirstPress();
+          alertButton(harness, 'Reload').click();
+          expect(reload).toHaveBeenCalledTimes(1);
+        });
+
+        for (const [name, drop] of [
+          [
+            'Escape',
+            (harness: RouterTestingHarness) =>
+              menuButton(harness).dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+              ),
+          ],
+          ['a navigation starting', (harness: RouterTestingHarness) => harness.navigateByUrl('/b')],
+          [
+            'the shell being destroyed',
+            (harness: RouterTestingHarness) => harness.fixture.destroy(),
+          ],
+        ] as const) {
+          it(`shows nothing when ${name} dropped the press and the load then fails`, async () => {
+            const loader = controlledLoader();
+            const harness = await render(SidebarTestPage, '/a');
+            menuButton(harness).click();
+            await drop(harness);
+            loader.fail();
+            await flush();
+            await settle(harness);
+            expect(host(harness).querySelector('app-nav-load-alert')).toBeNull();
+          });
+        }
       });
     });
 

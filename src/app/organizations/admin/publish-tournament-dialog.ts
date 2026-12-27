@@ -10,6 +10,10 @@ import { provideIcons } from '@ng-icons/core';
 import { lucideGlobe } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
+import {
+  isProgramTypeNotOpen,
+  programTypeNotOpenMessage,
+} from '../../../../convex/lib/programTypesOpen';
 import type { AlertTexts } from './alert-text';
 import { confirmAlertView, ConfirmDialog } from './confirm-dialog';
 
@@ -22,12 +26,16 @@ export interface PublishTournamentOutcome extends PublishTournamentTarget {
   published: boolean;
 }
 
-type PublishAlert = 'failed' | 'offline';
+type PublishAlert = 'failed' | 'notOpen' | 'offline';
 
 export const PUBLISH_TOURNAMENT_ALERTS = {
   failed: {
     title: 'The tournament could not be published.',
     description: 'Check your connection and try again.',
+  },
+  notOpen: {
+    title: 'The tournament could not be published.',
+    description: programTypeNotOpenMessage('tournament'),
   },
   offline: {
     description: "The tournament is still a draft. Try again when you're connected.",
@@ -68,6 +76,9 @@ export class PublishTournamentDialog {
   protected readonly heading = computed(() => `Publish ${this.target()?.name}?`);
   protected readonly alertView = computed(() => {
     const kind = this.alert();
+    if (kind === 'notOpen') {
+      return { kind: 'failed' as const, ...PUBLISH_TOURNAMENT_ALERTS.notOpen };
+    }
     return kind ? confirmAlertView(kind, PUBLISH_TOURNAMENT_ALERTS) : null;
   });
 
@@ -93,7 +104,7 @@ export class PublishTournamentDialog {
       await this.publishTournament.run({ tournamentId: target.tournamentId });
     } catch (failure) {
       this.publishing.set(false);
-      return this.fail(failure instanceof ConvexOfflineError ? 'offline' : 'failed');
+      return this.fail(failureKind(failure));
     }
     this.publishing.set(false);
     this.published = true;
@@ -110,4 +121,9 @@ export class PublishTournamentDialog {
     this.alert.set(kind);
     this.dialog().focusAlert();
   }
+}
+
+function failureKind(failure: unknown): PublishAlert {
+  if (failure instanceof ConvexOfflineError) return 'offline';
+  return isProgramTypeNotOpen(failure) ? 'notOpen' : 'failed';
 }

@@ -2,13 +2,33 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Checkbox } from '../../ui/checkbox/checkbox';
+import { HlmSelectImports } from '../../ui/select';
+import { stubSelectBrowserApis } from '../../ui/testing/select-browser-apis';
 import { ChangesInFlight } from '../changes-in-flight';
 import { PageSafety } from './page-safety';
 
 @Component({ template: '' })
 class EmptyPage {}
 
+@Component({
+  imports: [HlmSelectImports],
+  template: `
+    <hlm-select value="adult">
+      <button type="button" brnSelectTrigger hlmSelectTrigger id="age">
+        <span hlmSelectValue></span>
+      </button>
+      <hlm-select-content *hlmSelectPortal>
+        <hlm-select-item value="adult">Adult</hlm-select-item>
+        <hlm-select-item value="u10">U10</hlm-select-item>
+      </hlm-select-content>
+    </hlm-select>
+  `,
+})
+class AgeSelect {}
+
 describe('PageSafety', () => {
+  stubSelectBrowserApis();
+
   let safety: PageSafety;
   let added: HTMLElement[];
 
@@ -99,6 +119,22 @@ describe('PageSafety', () => {
 
     expect(onInput).not.toHaveBeenCalled();
     expect(safety.hasUnsavedField()).toBe(true);
+  });
+
+  it('counts a choice made in the select trigger, which fires no input event of its own', async () => {
+    const fixture = TestBed.createComponent(AgeSelect);
+    const root = fixture.nativeElement as HTMLElement;
+    add(root);
+    await fixture.whenStable();
+    const trigger = root.querySelector<HTMLElement>('button[brnSelectTrigger]')!;
+    trigger.click();
+    await fixture.whenStable();
+    expect(safety.hasUnsavedField()).toBe(false);
+
+    document.querySelectorAll<HTMLElement>('[role=option]')[1].click();
+
+    expect(safety.hasUnsavedField()).toBe(true);
+    expect(safety.isSafe()).toBe(false);
   });
 
   it('does not count a click on a plain button or a link', () => {

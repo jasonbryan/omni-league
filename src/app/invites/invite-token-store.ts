@@ -14,6 +14,9 @@ const TOKEN_SHAPE = /^[A-Za-z0-9_-]{1,128}$/;
  */
 export abstract class SessionTokenStore {
   protected abstract readonly key: string;
+  protected accepts(raw: string): boolean {
+    return TOKEN_SHAPE.test(raw);
+  }
   private readonly inBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly saves = signal(0);
 
@@ -24,7 +27,7 @@ export abstract class SessionTokenStore {
   save(raw: string): boolean {
     this.saves.update((count) => count + 1);
     this.clear();
-    if (!this.inBrowser || !TOKEN_SHAPE.test(raw)) return false;
+    if (!this.inBrowser || !this.accepts(raw)) return false;
     try {
       sessionStorage.setItem(this.key, raw);
       return true;
@@ -37,7 +40,7 @@ export abstract class SessionTokenStore {
     if (!this.inBrowser) return null;
     try {
       const stored = sessionStorage.getItem(this.key);
-      return stored !== null && TOKEN_SHAPE.test(stored) ? stored : null;
+      return stored !== null && this.accepts(stored) ? stored : null;
     } catch {
       return null;
     }

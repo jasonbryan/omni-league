@@ -21,8 +21,11 @@ import {
   formShapes,
   INVALID_ATTRIBUTES,
   inputShape,
+  selectTriggerShape,
   shapeOf,
 } from '../../ui/testing/form-shapes';
+import { stubSelectBrowserApis } from '../../ui/testing/select-browser-apis';
+import { chooseOption, openSelect, selectGroups } from '../../ui/testing/select-driver';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 
 const SUNDAY = {
@@ -87,6 +90,8 @@ describe('LeagueDetailsForm', () => {
   let o: Opened;
   let page: HTMLElement;
 
+  stubSelectBrowserApis();
+
   async function open(context: unknown = SUNDAY, seasons: unknown[] = SEASONS) {
     o = await openAdmin(LEAGUE_ROUTES, LEAGUE_URL);
     page = o.page;
@@ -97,6 +102,8 @@ describe('LeagueDetailsForm', () => {
     await o.flush();
   }
 
+  const ageGroupTrigger = () => page.querySelector<HTMLButtonElement>('button#details-age-group')!;
+  const ageGroupLabel = () => text(ageGroupTrigger());
   const section = () => page.querySelector<HTMLElement>('#details')!;
   const form = () => section().querySelector<HTMLFormElement>('form')!;
   const nameInput = () => page.querySelector<HTMLInputElement>('#league-name')!;
@@ -184,8 +191,19 @@ describe('LeagueDetailsForm', () => {
       expect(chip('gender', 'mens').checked).toBe(true);
       expect(chip('format', '4').checked).toBe(true);
       expect(chip('level', 'bb').checked).toBe(true);
-      expect(page.querySelector<HTMLSelectElement>('#details-age-group')!.value).toBe('over40');
+      expect(ageGroupLabel()).toBe('40+');
       expect(page.querySelector<HTMLInputElement>('#details-minimum-roster-size')!.value).toBe('6');
+    });
+
+    it('draws Age group as the helm select, named by its label, with Adult and Youth groups', async () => {
+      await open();
+      expect(page.querySelector('select')).toBeNull();
+      expect(ageGroupTrigger().hasAttribute('brnSelectTrigger')).toBe(true);
+      expect(ageGroupTrigger().getAttribute('role')).toBe('combobox');
+      expect(text(page.querySelector('label[for="details-age-group"]'))).toBe('Age group');
+      expect(ageGroupLabel()).toBe('Adult');
+      await openSelect(ageGroupTrigger(), () => o.harness.fixture.whenStable());
+      expect(selectGroups().map((group) => group.name)).toEqual(['Adult', 'Youth']);
     });
 
     it('keeps the minimum roster size behind its link until one is saved', async () => {
@@ -288,6 +306,10 @@ describe('LeagueDetailsForm', () => {
       });
       expect(o.subscription(LIST_CUSTOM_LEVELS)).toBeUndefined();
       expect(page.querySelector('app-custom-level-panel')).toBeNull();
+      expect(ageGroupTrigger().getAttribute('role')).toBe('combobox');
+      expect(page.querySelector('#custom-level-maps')).toBeNull();
+      expect(text(form())).not.toContain('Add a custom level');
+      expect(text(form())).not.toContain('Filters as');
       expect(chip('level', 'custom:cl_gold').checked).toBe(true);
       expect(text(page.querySelector('#details-level-description'))).toBe(
         'Standard levels for beach volleyball. Your custom levels: Gold (filters as A).',
@@ -473,7 +495,7 @@ describe('LeagueDetailsForm', () => {
       });
       await typeName('U12 Girls Fall Rec');
       await leaveName();
-      expect(page.querySelector<HTMLSelectElement>('#details-age-group')!.value).toBe('u12');
+      expect(ageGroupLabel()).toBe('U12');
       expect(text(section().querySelector('fieldset [role="status"]'))).toBe(
         'Age group was filled in from the name. Change any that are wrong.',
       );
@@ -495,7 +517,7 @@ describe('LeagueDetailsForm', () => {
       });
       await typeName('U10 Girls Select 2');
       await leaveName();
-      expect(page.querySelector<HTMLSelectElement>('#details-age-group')!.value).toBe('u10');
+      expect(ageGroupLabel()).toBe('U10');
       expect(text(section().querySelector('fieldset [role="status"]'))).toBe('');
     });
 
@@ -745,7 +767,7 @@ describe('LeagueDetailsForm', () => {
       expect(chip('gender', 'mens').checked).toBe(true);
       expect(chip('format', '6').checked).toBe(true);
       expect(chip('level', 'custom:cl_gold').checked).toBe(true);
-      expect(page.querySelector<HTMLSelectElement>('#details-age-group')!.value).toBe('over40');
+      expect(ageGroupLabel()).toBe('40+');
       expect(page.querySelector<HTMLInputElement>('#details-minimum-roster-size')!.value).toBe('8');
       await submit();
       expect(o.convex.calls[1].args).toEqual({
@@ -829,10 +851,7 @@ describe('LeagueDetailsForm', () => {
       page.querySelector(selector)!.getAttribute('aria-describedby')!.split(' ');
 
     async function chooseAgeGroup(key: string) {
-      const select = page.querySelector<HTMLSelectElement>('#details-age-group')!;
-      select.value = key;
-      select.dispatchEvent(new Event('change'));
-      await o.harness.fixture.whenStable();
+      await chooseOption(ageGroupTrigger(), key, () => o.harness.fixture.whenStable());
     }
 
     async function typeMinimum(value: string) {
@@ -881,7 +900,7 @@ describe('LeagueDetailsForm', () => {
         expect(chip('gender', 'mens').checked).toBe(true);
         expect(chip('format', '6').checked).toBe(true);
         expect(chip('level', 'a').checked).toBe(true);
-        expect(page.querySelector<HTMLSelectElement>('#details-age-group')!.value).toBe('over40');
+        expect(ageGroupLabel()).toBe('40+');
         expect(page.querySelector<HTMLInputElement>('#details-minimum-roster-size')!.value).toBe(
           '8',
         );
@@ -900,7 +919,7 @@ describe('LeagueDetailsForm', () => {
         o.convex.calls[0].resolve({ ...EARLIER, draftSeasons: [] });
         await o.flush();
         await live({ ageGroup: 'over40' }, 'Sunday Sand');
-        expect(page.querySelector<HTMLSelectElement>('#details-age-group')!.value).toBe('over40');
+        expect(ageGroupLabel()).toBe('40+');
         expect(text(status())).toContain('League details saved.');
       });
     });
@@ -1204,7 +1223,7 @@ describe('LeagueDetailsForm', () => {
         await live({ ageGroup: 'over40' }, 'Sunday Sand');
         o.convex.calls[1].reject(new Error('Server Error: secret'));
         await o.flush();
-        expect(page.querySelector<HTMLSelectElement>('#details-age-group')!.value).toBe('over40');
+        expect(ageGroupLabel()).toBe('40+');
       });
     });
 
@@ -1315,13 +1334,10 @@ describe('LeagueDetailsForm', () => {
     });
   });
   describe('the field markup the helm directives draw', () => {
-    const select = () => {
-      const age = inputShape('details-age-group', {
-        name: 'ageGroup',
+    const select = () =>
+      selectTriggerShape('details-age-group', {
         'aria-describedby': 'details-age-group-description',
       });
-      return { ...age, tag: 'select' };
-    };
 
     const shapes = (errors: {
       name?: boolean;

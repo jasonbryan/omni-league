@@ -27,6 +27,8 @@ const CLIENT_ROUTE_FILES = [
   'src/app/app.routes.app.ts',
   'src/app/app.routes.invites.ts',
   'src/app/app.routes.organizations.ts',
+  'src/app/app.routes.verify-email.ts',
+  'src/app/app.routes.reset-password.ts',
 ];
 const ROUTE_TABLE_FILES = [...CLIENT_ROUTE_FILES, 'src/app/app.routes.server.ts'];
 const withAlways = (...filters) => [...new Set([...ALWAYS, ...filters])].sort();
@@ -480,12 +482,26 @@ describe('the shared program page files', () => {
   });
 });
 
+describe('the admin camps and training tabs', () => {
+  it('runs the specs of both tabs for each file they share', () => {
+    for (const name of [
+      'admin-program-tab',
+      'program-tab',
+      'program-create-form',
+      'program-form',
+    ]) {
+      const specs = specsFor([`src/app/organizations/admin/${name}.ts`]);
+      for (const spec of ['organization-camps', 'organization-training']) {
+        assert.ok(specs.includes(specFile(spec)), `${name}: ${spec}`);
+      }
+    }
+  });
+});
+
 describe('the admin camp page specs', () => {
   const CAMP_PAGE_FILES = [
     'camp-add-session-landing',
     'camp-context',
-    'camp-create-form',
-    'camp-form',
     'camp-management',
     'camp-page',
     'camp-path',
@@ -547,8 +563,6 @@ describe('the admin sidebar counts specs', () => {
 describe('the training page specs', () => {
   const TRAINING_ADMIN_FILES = [
     'training-context',
-    'training-create-form',
-    'training-form',
     'training-management',
     'training-page',
     'training-path',
@@ -710,6 +724,8 @@ describe('the route tables', () => {
     redirectSignedIn: ['sign-in', 'sign-up', 'auth-session'],
     captureInviteToken: ['accept-invite'],
     captureTeamInviteToken: ['team-join'],
+    captureVerificationToken: ['verify-email'],
+    captureResetToken: ['password-reset'],
     redirectLeagues: ['find-a-program'],
   };
 
@@ -1133,6 +1149,37 @@ describe('Markdown under src/', () => {
   });
 });
 
+describe('the auth email status service and the support contact', () => {
+  const FILES = ['src/app/core/auth/sending-status.ts', 'src/app/core/auth/support-email.ts'];
+
+  it('select the verification and sign-up specs of the pages that import them, and keep now-at-deadlines out of the full suite', () => {
+    for (const file of FILES) {
+      const specs = specsFor([file]);
+      assert.ok(!specs.includes(FULL), file);
+      assert.ok(specs.includes(specFile('verify-email')), file);
+      assert.ok(specs.includes(specFile('sign-up')), file);
+    }
+    assert.ok(!specsFor(['src/app/core/now-at-deadlines.ts']).includes(FULL));
+  });
+
+  it('select the specs of a file that imports them', () => {
+    for (const file of FILES) {
+      const name = file.slice('src/app/core/auth/'.length, -'.ts'.length);
+      withRepo(
+        {
+          [file]: 'export const value = 1;\n',
+          'src/app/core/later-choice.ts': `import { value } from './auth/${name}';\n`,
+        },
+        (root) => {
+          const specs = specsFor([file], root);
+          assert.deepEqual(specs, specsFor(['src/app/core/later-choice.ts'], root), file);
+          assert.ok(specs.includes(specFile('league-management')), file);
+        },
+      );
+    }
+  });
+});
+
 describe('the files under src/app that run the full suite', () => {
   const MAIN_SERVER = 'reaches src/main.server.ts, which no file imports';
   const SHEET = 'reaches shell-sheet.ts, which a dynamic import() loads';
@@ -1142,9 +1189,11 @@ describe('the files under src/app that run the full suite', () => {
     'src/app/app.ts': MAIN_SERVER,
     'src/app/core/auth/auth-client.ts': MAIN_SERVER,
     'src/app/core/auth/auth.service.ts': MAIN_SERVER,
+    'src/app/core/auth/google-auth.ts': MAIN_SERVER,
     'src/app/core/auth/guards.ts':
       'imported only by app.routes.ts, and its redirects reach every signed-in and sign-in path',
     'src/app/core/auth/make-auth-client.ts': 'loaded with a dynamic import()',
+    'src/app/core/auth/one-time-token.ts': MAIN_SERVER,
     'src/app/core/auth/password-auth.ts': MAIN_SERVER,
     'src/app/core/auth/return-to.ts': 'imported only by guards.ts',
     'src/app/core/changes-in-flight.ts': MAIN_SERVER,
