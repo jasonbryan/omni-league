@@ -8,6 +8,7 @@
 - **Amended:** 2026-12-27: payment code may merge before the sandbox scratch test, which must pass before the first production release with payments ("Amendment: sandbox test before production").
 - **Amended:** 2026-12-27: staging runs on the fake gateway, marked as a simulation ("Amendment: simulated payments on staging"). Where Decision 7 or Recommendation row 7 disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1031: a Checkout Session expires 35 minutes after its payment is reserved; a scheduled Checkout check writes beside the webhook events; an event for a payment with no stored session id is rejected; and the fake gateway returns the `success_url` with no `session_id`. See "Amendment: Checkout expiry and check (2026-12-27)" at the end. Where Decisions 2, 5, 6, or 7 disagree with the amendment, the amendment applies.
+- **Amended:** 2026-12-27, by #1133: a Checkout started on staging finishes by itself, as paid. See "Amendment: a simulated Checkout finishes on staging (2026-12-27)" at the end. Where Decision 7 or the earlier amendments disagree with it, it applies.
 
 ## Context
 
@@ -609,3 +610,19 @@ Checked 2026-10-09.
 **Why.** Stripe refuses an `expires_at` under 30 minutes away, so a value of exactly 30 minutes fails on any delay and leaves no time to retry. A lost webhook delivery would otherwise hold a team's payment and its reserved places until someone resends the event from the Dashboard.
 
 **When the check stops.** It asks again every 15 minutes while the session is open or Stripe fails, and every 24 hours while a bank payment is in progress. It stops 14 days after the expiry, and as soon as the session does not match the payment, each with a log line that names the payment. After a mismatch the payment stays pending until someone acts on that line.
+
+## Amendment: a simulated Checkout finishes on staging (2026-12-27)
+
+The owner has not asked for or approved this. The project's coordinator chose it as an easily reversed default, so that the payment screens can be reviewed on staging before go-live, and the owner can reverse it. To reverse only this part, make `paymentsAvailability` in `convex/payments/availability.ts` treat simulated payments as not configured. To reverse the whole simulation, make `paymentsSimulated` in `convex/lib/stripeConfig.ts` return `false`.
+
+It extends "Amendment: simulated payments on staging" above.
+
+| Part of this ADR                                           | Was                                                                        | Now                                                                                                                                                   |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Decision 7, staging row, Payments                          | An org admin connects a pretend account, and paying reads "not configured" | Paying works too, through the fake gateway, for an organization whose account is `active`. The team page shows the simulation notice                  |
+| Checkout expiry and check, when the check first runs       | 15 minutes after the session expires                                       | The same, and on staging also 8 seconds after the session is stored, because no webhook reaches staging                                               |
+| Decision 7, what the fake returns for a session it created | `open` until a test sets another state                                     | The same under `IS_TEST`. On staging, `complete` and `paid`, with the recorded account and amount, `usd`, and the PaymentIntent `pi_fake_<paymentId>` |
+
+- **What marks it paid.** The Checkout check applies the fake's answer through `applyCheckoutSession`, with the same cross-checks as an event. No other code marks a payment paid, and no public function is added.
+- **Guard.** `paymentsSimulated()` alone decides the early check and the paid answer. The fake's `checkoutSession` query refuses first wherever the fake is not selected. So a payment left pending by the simulation stays pending if a key is set, or if any of the three staging values changes.
+- **Not simulated.** A failed, expired, cancelled, or bank payment, a refund, a dispute, and a platform bill. Stripe's Checkout page is never shown on staging. E2e covers those states under `IS_TEST`.

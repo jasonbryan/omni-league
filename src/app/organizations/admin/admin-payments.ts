@@ -33,6 +33,7 @@ import {
 } from '../../core/data/convex';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
 import { NotSavedView } from '../../offline/not-saved-view';
+import { SimulatedPaymentsNotice } from '../../payments/simulated-payments-notice';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { LOAD_PAGE } from '../../shell/follow-link';
 import { HlmAlert, HlmAlertTitle } from '../../ui/alert';
@@ -88,6 +89,7 @@ function statusText({ connected, requirementsAreDue }: Account): string {
     NgTemplateOutlet,
     NotSavedView,
     ServerErrorView,
+    SimulatedPaymentsNotice,
   ],
   providers: [
     provideIcons({ lucideCircleAlert, lucideCircleCheck, lucideExternalLink, lucideRotateCw }),
@@ -124,10 +126,7 @@ function statusText({ connected, requirementsAreDue }: Account): string {
             <app-admin-alert kind="info" title="Payments are not configured on this deployment" />
           }
           @if (simulated()) {
-            <app-admin-alert
-              kind="info"
-              title="Simulated payments: no real Stripe account or money is used on this site."
-            />
+            <app-simulated-payments-notice />
           }
           <div role="status" class="flex flex-col gap-4">
             @if (loaded(); as account) {

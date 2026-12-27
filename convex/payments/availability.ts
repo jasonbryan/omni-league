@@ -2,7 +2,7 @@ import { type Infer, v } from 'convex/values';
 import type { Doc } from '../_generated/dataModel';
 import { env } from '../_generated/server';
 import { PREVIEW_ORIGIN_PATTERN } from '../lib/previewOrigin';
-import { paymentsConfigured, paymentsSimulated } from '../lib/stripeConfig';
+import { paymentsConfigured } from '../lib/stripeConfig';
 
 export const paymentsAvailabilityValidator = v.union(
   v.literal('available'),
@@ -16,11 +16,6 @@ export type PaymentsAvailability = Infer<typeof paymentsAvailabilityValidator>;
 export function paymentsAvailability(
   account: Pick<Doc<'connectedAccounts'>, 'status'> | null,
 ): PaymentsAvailability {
-  if (takesCheckouts()) return account?.status === 'active' ? 'available' : 'unavailable';
+  if (paymentsConfigured()) return account?.status === 'active' ? 'available' : 'unavailable';
   return env.PREVIEW_ORIGIN_PATTERN === PREVIEW_ORIGIN_PATTERN ? 'not_configured' : 'unavailable';
-}
-
-// No webhook reaches simulated payments, so a Checkout started there would never finish.
-function takesCheckouts(): boolean {
-  return paymentsConfigured() && !paymentsSimulated();
 }

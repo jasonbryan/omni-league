@@ -7,7 +7,7 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import type { PaymentRefusal } from './lib/paymentRefusal';
-import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
+import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import { addRosterEntry, insertTournamentTeamWithCaptain } from './lib/rosterWrites';
 import { deleteUserRecord } from './lib/users';
 import {
@@ -532,12 +532,6 @@ describe('team payments', () => {
 
     test.each([
       ['a preview', { PREVIEW_ORIGIN_PATTERN }, 'payments_not_configured', 'not_configured'],
-      [
-        'staging, where payments are simulated',
-        { PREVIEW_ORIGIN_PATTERN, SITE_URL: STAGING_ORIGIN },
-        'payments_not_configured',
-        'not_configured',
-      ],
       ['any other deployment', {}, 'payments_unavailable', 'unavailable'],
     ] as const)(
       'with no Stripe key on %s, refuses with no request',

@@ -3,6 +3,11 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import type { api } from '../../core/data/convex';
 import { openAdmin } from '../../organizations/admin/testing/admin-harness';
+import {
+  CONFIGURED,
+  PAYMENTS,
+  type Payments,
+} from '../../organizations/admin/testing/payments-harness';
 import { LOAD_PAGE } from '../../shell/follow-link';
 import { TeamPage } from '../team-page';
 
@@ -60,15 +65,20 @@ export async function openLoadingTeamPayment(query = '', team: object = SHARKS) 
     total: 1,
   });
   await o.flush();
-  const answer = async (payment: TeamPayment | null) => {
+  const answer = async (payment: TeamPayment | null, payments: Partial<Payments> = {}) => {
+    o.subscription(CONFIGURED)?.emit({ ...PAYMENTS, ...payments });
     o.subscription(TEAM_PAYMENT)!.emit(payment);
     await o.flush();
   };
   return { ...o, opened, answer };
 }
 
-export async function openTeamPayment(payment: TeamPayment | null, query?: string) {
+export async function openTeamPayment(
+  payment: TeamPayment | null,
+  query?: string,
+  payments?: Partial<Payments>,
+) {
   const o = await openLoadingTeamPayment(query);
-  await o.answer(payment);
+  await o.answer(payment, payments);
   return o;
 }

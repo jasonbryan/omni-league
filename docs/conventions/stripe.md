@@ -12,7 +12,8 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 
 - Use the `stripe` package in Convex's default runtime: `new Stripe(key, { httpClient: Stripe.createFetchHttpClient(), apiVersion: '2026-09-30.endive' })`. No `"use node"` for Stripe code.
 - Every Stripe call goes through `convex/stripe/gateway.ts`. It returns the fake gateway under `IS_TEST`, and on staging when `STRIPE_SECRET_KEY` is unset; `usesFakeStripe` in `convex/lib/stripeConfig.ts` is the one test for it ([ADR 0012, Amendment: simulated payments on staging](../decisions/0012-stripe-connect.md#amendment-simulated-payments-on-staging-2026-12-27)). Everywhere else the real gateway answers, and throws `stripe_not_configured` before any network call when the key is unset.
-- A function that only the fake gateway calls starts with `assertUsesFakeStripe`. A screen shows the simulation notice when `payments.configured` returns `simulated`.
+- A function that only the fake gateway calls starts with `assertUsesFakeStripe`. A screen shows `SimulatedPaymentsNotice` when `payments.configured` returns `simulated`.
+- Two steps run only in the simulation, and `paymentsSimulated` alone decides both: `payments.storeCheckoutSession` schedules an early Checkout check, and the fake gateway answers it with a paid session. No other code asks whether payments are simulated before it changes a payment ([ADR 0012, Amendment: a simulated Checkout finishes on staging](../decisions/0012-stripe-connect.md#amendment-a-simulated-checkout-finishes-on-staging-2026-12-27)).
 - External calls happen only in actions and HTTP actions (Convex conventions).
 
 ## Connect

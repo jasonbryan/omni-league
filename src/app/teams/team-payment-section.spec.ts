@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import { text } from '../organizations/admin/testing/admin-harness';
+import { CONFIGURED, PAYMENTS } from '../organizations/admin/testing/payments-harness';
 import {
   DUE,
   FAILED,
@@ -21,6 +22,7 @@ import {
 
 const START = 'payments:start';
 const CHECKOUT = 'https://checkout.example.test/cs_1';
+const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
 const CANCELLED = "Payment not finished. Your team is registered; pay when you're ready.";
 
 describe('TeamPaymentSection', () => {
@@ -110,6 +112,62 @@ describe('TeamPaymentSection', () => {
     await open({ ...DUE, availability: 'not_configured' });
     expect(text(section())).toContain('Payments are not configured on this deployment.');
     expect(button()).toBeNull();
+  });
+
+  describe('the simulation notice', () => {
+    const STATES = [
+      { state: 'due', payment: DUE, says: 'Payment due' },
+      { state: 'processing', payment: PROCESSING, says: 'Payment processing…' },
+      { state: 'paid', payment: PAID, says: 'Paid' },
+    ];
+
+    it.each(STATES)(
+      '$state, where payments are simulated: is in the section',
+      async ({ payment, says }) => {
+        o = await openTeamPayment(payment, '', { simulated: true });
+        expect(text(section())).toContain(SIMULATED);
+        expect(status()).toBe(says);
+      },
+    );
+
+    it.each(STATES)(
+      '$state, where payments are real: is not on the page',
+      async ({ payment, says }) => {
+        o = await openTeamPayment(payment, '', { simulated: false });
+        expect(text(o.page)).not.toContain('Simulated');
+        expect(status()).toBe(says);
+      },
+    );
+
+    it('stays from the press to Paid, as the payer comes back to the page', async () => {
+      o = await openTeamPayment(PENDING, `?payment=${PAYMENT_ID}`, { simulated: true });
+      expect(status()).toBe('Payment processing…');
+      expect(text(section())).toContain(SIMULATED);
+      await o.answer(PAID, { simulated: true });
+      expect(status()).toBe('Paid Payment received.');
+      expect(text(section())).toContain(SIMULATED);
+    });
+
+    it('arrives with the payment, so nothing moves when it is the last to answer', async () => {
+      o = await openLoadingTeamPayment();
+      o.subscription(TEAM_PAYMENT)!.emit(DUE);
+      await o.flush();
+      expect(status()).toContain('Loading the team payment.');
+      expect(button()).toBeNull();
+      o.subscription(CONFIGURED)!.emit({ ...PAYMENTS, simulated: true });
+      await o.flush();
+      expect(text(section())).toContain(SIMULATED);
+      expect(text(button())).toBe('Pay $400.00');
+    });
+
+    it('is left out when its query fails, and the payment still shows', async () => {
+      o = await openLoadingTeamPayment();
+      o.subscription(TEAM_PAYMENT)!.emit(DUE);
+      o.subscription(CONFIGURED)!.fail(new Error('Server Error'));
+      await o.flush();
+      expect(text(section())).not.toContain('Simulated');
+      expect(text(button())).toBe('Pay $400.00');
+    });
   });
 
   describe('opening Checkout', () => {
