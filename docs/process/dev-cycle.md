@@ -12,16 +12,15 @@ In Claude Code, the main session orchestrates the cycle with the `/dev-cycle` sk
 
 ## Roles
 
-| Role          | Agent                       | Owns                                                                                                                            | Model, effort      |
-| ------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| Orchestrator  | main session (`/dev-cycle`) | Picks the next issue, dispatches, moves labels, merges, reports                                                                 | session's own      |
-| Planner       | `planner`                   | Turns a requirement into sliced issues; drafts ADRs                                                                             | `opus`, `high`     |
-| Plan reviewer | `plan-reviewer`             | Challenges a [high-risk](#2-plan-review) issue before code is written                                                           | `opus`, `high`     |
-| Designer      | `designer`                  | Builds an HTML mockup when the owner asks for one                                                                               | `opus`, `high`     |
-| Implementer   | `implementer`               | Writes the code and the proving tests, opens the PR, gets it green                                                              | `sonnet`, `high`   |
-| PR reviewer   | `pr-reviewer`               | Reads the diff, judges the proof, probes edge cases                                                                             | `opus`, `high`     |
-| Deployer      | `deployer`                  | Prepares and verifies releases                                                                                                  | `sonnet`, `medium` |
-| Owner         | the human                   | Merges gate PRs and changes to secrets or security policy ([Who merges](#who-merges)); reviews UI on staging; answers questions |                    |
+Work is split only where a fresh context helps: one agent builds a change from end to end, and another that did not write it checks it.
+
+| Role         | Agent                       | Owns                                                                                                                            | Model, effort    |
+| ------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Orchestrator | main session (`/dev-cycle`) | Picks the next issue, writes small issues, dispatches, moves labels, merges, releases, reports                                  | session's own    |
+| Planner      | `planner`                   | Turns a requirement into several sliced issues; drafts ADRs                                                                     | `opus`, `high`   |
+| Implementer  | `implementer`               | Writes the code and the proving tests, opens the PR, gets it green; builds a mockup when the owner asks for one                 | `sonnet`, `high` |
+| Reviewer     | `reviewer`                  | Reads the diff, judges the proof, probes edge cases; reads a [high-risk](#2-plan-review) issue once before code is written      | `opus`, `high`   |
+| Owner        | the human                   | Merges gate PRs and changes to secrets or security policy ([Who merges](#who-merges)); reviews UI on staging; answers questions |                  |
 
 ### Model and effort
 
@@ -82,7 +81,7 @@ Only a **high-risk** issue is reviewed before code is written. High-risk means i
 - `convex/schema.ts` or stored data;
 - personal data of players, guardians, or minors.
 
-The plan reviewer returns `APPROVE` or `CHANGES` once. The planner applies the edits and the issue is ready; there is no second round. An open disagreement about the product goes to the owner as `status:blocked`. Every other issue goes straight to `status:ready`.
+The reviewer returns `APPROVE` or `CHANGES` once. The planner applies the edits and the issue is ready; there is no second round. An open disagreement about the product goes to the owner as `status:blocked`. Every other issue goes straight to `status:ready`.
 
 ### 3. Gates
 
@@ -92,7 +91,7 @@ Otherwise it moves to `status:needs-approval`, and one gate PR is opened per gat
 
 - **`gate:technology`:** the planner writes `docs/decisions/NNNN-<slug>.md` from `docs/decisions/0000-template.md` with status `Accepted`, comparing at least two options. PR title `decision: <topic>`.
 
-New screens and visible UI changes need no gate and no mockup (owner, 2026-10-10). When the owner asks for a mockup, the designer writes `design/mockups/<issue>-<slug>.html`, a self-contained static page showing every state (empty, loading, error, populated) at mobile and desktop widths, in an ordinary `type:design` PR titled `design: <screen>` with no gate label, which the orchestrator merges like any reviewed PR after the designer applies the owner's comments.
+New screens and visible UI changes need no gate and no mockup (owner, 2026-10-10). When the owner asks for a mockup, the implementer writes `design/mockups/<issue>-<slug>.html`, a self-contained static page showing every state (empty, loading, error, populated) at mobile and desktop widths, in an ordinary `type:design` PR titled `design: <screen>` with no gate label, which the orchestrator merges like any reviewed PR after the implementer applies the owner's comments.
 
 Gate PRs carry the `gate:*` label, link the issue, and are never merged by an agent on its own judgement (see [Who merges](#who-merges)). The owner merges to approve, or comments with changes, which the authoring agent applies. On merge, the issue moves to `status:ready`.
 
@@ -136,7 +135,7 @@ The PR body maps each acceptance criterion to its test. For a screen, a changed 
 
 ### 6. PR review
 
-The PR reviewer starts when the PR opens, while CI runs, and reads the diff once. It asks:
+The reviewer starts when the PR opens, while CI runs, and reads the diff once. It asks:
 
 1. Does each criterion's test prove that criterion, or would it pass with the feature broken?
 2. What did the tests miss: wrong user, wrong league, empty data, two people at once, a repeated webhook, a lost connection?
@@ -162,8 +161,11 @@ A conflict goes back to the implementer, and the reviewer reads the resolution.
 ### 8. Deploy
 
 - **Staging.** Every merge to `main` updates `https://main--<site>.netlify.app` and resets it to the demo data ([hosting, Staging](hosting.md#staging)). No agent step is needed. The owner reviews UI there and requests changes as new issues.
-- **Production.** The deployer runs the full `E2E` workflow on the `main` SHA being released, once for Chromium and once with `webkit: true`. When both are green it opens a release PR from `main` into `production`, listing the merged PRs, schema migrations, and Stripe changes. The owner's merge approves and ships it (`gate:production`). The deployer then smoke-tests the production URL.
-- **Rollback.** If the smoke tests fail, the deployer opens a `type:bug` issue with the steps, and the owner runs them: Netlify **Publish deploy** of the previous build, then a revert on `production`.
+- **Production**, when the owner asks for a release:
+  1. Run the full `E2E` workflow on the `main` SHA being released, once for Chromium and once with `webkit: true`. A red run stops the release.
+  2. Open a release PR from `main` into `production` with the labels `gate:production` and `area:infra`. It lists the SHA, both runs, the PRs merged since the last release tag, each PR's Migration section in deploy order, and the Stripe changes. The owner's merge approves and ships it.
+  3. Smoke-test the production URL, then tag the release `vX.Y.Z`.
+- **Rollback.** If the smoke tests fail, the orchestrator opens a `type:bug` issue with the steps, and the owner runs them: Netlify **Publish deploy** of the previous build, then a revert on `production`.
 
 Hosting follows [ADR 0010](../decisions/0010-hosting-and-deployment.md); secrets are in [hosting, Where secrets live](hosting.md#where-secrets-live).
 
