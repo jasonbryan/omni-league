@@ -293,7 +293,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
     { phone: 2, desktop: 2 },
     {
       ...ADMIN,
-      'payments:configured': { configured: true },
+      'payments:configured': { configured: true, simulated: false },
       'stripeConnect:status': {
         connected: true,
         status: 'restricted',

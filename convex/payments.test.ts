@@ -28,25 +28,34 @@ afterEach(() => {
 });
 
 describe('payments.configured', () => {
-  test('returns only { configured: false } with no key and no IS_TEST', async () => {
+  test('is not configured with no key and no IS_TEST', async () => {
     for (const key of [undefined, '']) {
       vi.stubEnv('STRIPE_SECRET_KEY', key);
       const { a } = await setup();
-      expect(await a.query(api.payments.configured, {})).toEqual({ configured: false });
+      expect(await a.query(api.payments.configured, {})).toEqual({
+        configured: false,
+        simulated: false,
+      });
     }
   });
 
-  test('returns only { configured: true } under IS_TEST, with no key', async () => {
+  test('is configured and not simulated under IS_TEST, with no key', async () => {
     vi.stubEnv('IS_TEST', 'true');
     const { a } = await setup();
-    expect(await a.query(api.payments.configured, {})).toEqual({ configured: true });
+    expect(await a.query(api.payments.configured, {})).toEqual({
+      configured: true,
+      simulated: false,
+    });
   });
 
-  test('returns only { configured: true } when the key is set', async () => {
+  test('is configured and not simulated when the key is set', async () => {
     // Clearly fake and too short for Stripe's key format, so secret scanning never flags it.
     vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_fixture');
     const { a } = await setup();
-    expect(await a.query(api.payments.configured, {})).toEqual({ configured: true });
+    expect(await a.query(api.payments.configured, {})).toEqual({
+      configured: true,
+      simulated: false,
+    });
   });
 
   test('answers every signed-in user the same, since it takes no tenant', async () => {

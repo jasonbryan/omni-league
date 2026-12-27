@@ -1,6 +1,6 @@
 import { v } from 'convex/values';
 import { env } from '../_generated/server';
-import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './previewOrigin';
+import { isStagingDeployment } from './stagingDeployment';
 
 // Refuses unless `IS_TEST` is exactly "true", which only the local e2e backend sets.
 export function assertTestDeployment(): void {
@@ -9,14 +9,9 @@ export function assertTestDeployment(): void {
   }
 }
 
-// The staging deploy clears the demo data too. `SITE_URL` keeps a developer's
-// own deployment safe; the deploy environment check refuses the other two values on production.
+// The staging deploy clears the demo data too.
 export function assertResettableDeployment(): void {
-  const staging =
-    env.SITE_URL === STAGING_ORIGIN &&
-    env.PREVIEW_ORIGIN_PATTERN === PREVIEW_ORIGIN_PATTERN &&
-    env.AUTH_EMAIL_DISABLED === 'true';
-  if (!staging) assertTestDeployment();
+  if (!isStagingDeployment()) assertTestDeployment();
 }
 
 // Not in `convex/schema.ts`, so `reset` clears them through the component's adapter.

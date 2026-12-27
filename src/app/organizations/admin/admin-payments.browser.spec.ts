@@ -63,6 +63,12 @@ const STATES = [
     stops: 2,
   },
   { state: 'not configured', open: () => openPayments(ACTIVE, { configured: false }), stops: 0 },
+  {
+    state: 'simulated, not connected',
+    open: () => openPayments(NOT_CONNECTED, { simulated: true }),
+    stops: 1,
+  },
+  { state: 'simulated, active', open: () => openPayments(ACTIVE, { simulated: true }), stops: 0 },
   { state: 'offline', open: offline, stops: 1 },
   { state: 'start failure', open: startFailed, stops: 2 },
   { state: 'status error', open: statusFailed, stops: 1 },

@@ -6,6 +6,7 @@
 - **Date:** 2026-10-09 (Stripe docs, Stripe pricing pages, the npm registry, and GitHub releases checked 2026-10-09; merging the PR is the owner's acceptance). Revised the same day for the owner's greater-of fee decision.
 - **Amended:** 2026-12-06, by #1027: a third fee variable, `APPLICATION_FEE_SHOWN_TO_PAYER`; test values where the variables are unset on `IS_TEST` and preview deployments, and an error everywhere else; and a production deploy check of all three values. See "Amendment: fee settings (2026-12-06)" at the end. Where "Consequences" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27: payment code may merge before the sandbox scratch test, which must pass before the first production release with payments ("Amendment: sandbox test before production").
+- **Amended:** 2026-12-27: staging runs on the fake gateway, marked as a simulation ("Amendment: simulated payments on staging"). Where Decision 7 or Recommendation row 7 disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -546,6 +547,24 @@ The owner chose "Merge now, test before production", answering "Let payments cod
 - **What holds the release:** the first production release with payments (`gate:production`) lists a passing scratch test in Test evidence above. A release without it stops.
 - **Risk accepted:** invoicing an account, or `account.updated` for a v2 account, may behave differently from this ADR. The code built on it then changes before the release.
 - **No charge is possible meanwhile:** without a Stripe key, the real gateway refuses every call before it reaches the network.
+
+## Amendment: simulated payments on staging (2026-12-27)
+
+The owner has not asked for or approved this. The project's coordinator chose it as an easily reversed default, so that connecting an account can be reviewed on staging before go-live, and the owner can reverse it. To reverse it, make `paymentsSimulated` in `convex/lib/stripeConfig.ts` return `false`.
+
+| Part of this ADR                                                                   | Was                                                   | Now                                                                                                                                                                |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Decision 7, staging row, Payments                                                  | Disabled                                              | Simulated: the fake gateway, with a notice on the Payments page. Paying on staging comes with [#1133](https://github.com/jasonbryan/omni-league/issues/1133)       |
+| Decision 7, "One seam"                                                             | The fake only under `IS_TEST`                         | The fake under `IS_TEST`, or by the staging rule below                                                                                                             |
+| Decision 7, "Hosted payments are therefore never exercised on previews or staging" | Payment screens show only the "not configured" notice | Staging exercises the app's own steps on the fake gateway. Stripe itself, its hosted pages, and its webhooks are still never exercised there                       |
+| Recommendation row 7                                                               | The fake only in `ci`                                 | The fake under `IS_TEST` and on staging, plus locally signed events in `ci`; sandbox keys only on owner-named dev deployments; still no key on previews or staging |
+
+- **Selection rule.** Without `IS_TEST`, the factory returns the fake only when `STRIPE_SECRET_KEY` is unset and all three staging values hold: `SITE_URL` equals `STAGING_ORIGIN`, `PREVIEW_ORIGIN_PATTERN` equals the constant in `convex/lib/previewOrigin.ts`, and `AUTH_EMAIL_DISABLED` is `true`. `testing:reset` tests the same three through the same function, `isStagingDeployment`. A deployment with a key always gets the real gateway.
+- **Guard.** `recordCall` and `accountCreated`, the fake's own functions, check the same rule again and refuse everywhere else. The functions in `convex/testing.ts` still need `IS_TEST`, except `reset` and its batches.
+- **Production stays out.** Its `SITE_URL` is never the staging origin, so it cannot select the fake even if a dashboard change after a build sets the pattern and removes the key. The production deploy check also fails when `PREVIEW_ORIGIN_PATTERN` or `AUTH_EMAIL_DISABLED` is set, or the live key is missing.
+- **Which deployments match.** The three values are Convex default preview variables, so any preview deployment created with those defaults matches, not only `staging`. It holds no key, so no call can reach Stripe.
+- **No key and no webhook.** Staging still holds no Stripe variable, and both of its webhook routes still return 404.
+- **What holds the release is unchanged.** Real Stripe is still untested on staging, so the sandbox scratch test still holds the first production release with payments (the amendment above).
 
 ## Sources
 

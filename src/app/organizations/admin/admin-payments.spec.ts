@@ -17,6 +17,7 @@ import {
   NOT_CONNECTED,
   openLoadingPayments,
   openPayments,
+  PAYMENTS,
   PAYMENTS_ROUTES,
   PAYMENTS_URL,
   RESTRICTED,
@@ -37,6 +38,7 @@ const READY = 'Ready to take payments';
 const CHECKING = 'Checking with Stripe…';
 const UNREACHABLE = 'Stripe could not be reached. The status shown may be out of date.';
 const NOT_CONFIGURED = 'Payments are not configured on this deployment';
+const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
 
 describe('AdminPayments', () => {
   let o: Awaited<ReturnType<typeof openLoadingPayments>>;
@@ -128,6 +130,29 @@ describe('AdminPayments', () => {
       },
     );
 
+    it.each([
+      { state: 'not connected', account: NOT_CONNECTED, action: ['Connect Stripe'] },
+      { state: 'active', account: ACTIVE, action: [] },
+    ])(
+      'simulated, $state: says no real account or money is used, and links to no Stripe Dashboard',
+      async ({ account, action }) => {
+        await open(account, { simulated: true });
+        expect(text(card())).toContain(SIMULATED);
+        expect(text(main())).not.toContain(NOT_CONFIGURED);
+        expect(labels()).toEqual(action);
+        expect(text(card())).not.toContain('Stripe Dashboard');
+        expect(card().querySelector('a')).toBeNull();
+      },
+    );
+
+    it.each([{ configured: true }, { configured: false }])(
+      'not simulated, with $configured for configured: no simulation notice',
+      async ({ configured }) => {
+        await open(ACTIVE, { configured, simulated: false });
+        expect(text(main())).not.toContain('Simulated');
+      },
+    );
+
     it.each([STATUS, CONFIGURED])('a failed %s shows the error view', async (query) => {
       await open(ACTIVE);
       o.subscription(query)!.fail(new Error('Server Error'));
@@ -137,7 +162,7 @@ describe('AdminPayments', () => {
       expect(text(retry)).toBe('Try again');
       expect(retry.getAttribute('href')).toBe(PAYMENTS_URL);
 
-      o.subscription(query)!.emit(query === STATUS ? ACTIVE : { configured: true });
+      o.subscription(query)!.emit(query === STATUS ? ACTIVE : PAYMENTS);
       await o.flush();
       expect(text(status())).toBe(READY);
       expect(TestBed.inject(Title).getTitle()).toMatch(/^Payments \|/);
@@ -279,6 +304,17 @@ describe('AdminPayments', () => {
       expect(document.activeElement).toBe(document.body);
     });
 
+    it('on a simulation, comes back ready to take payments with the notice on the page', async () => {
+      await open(REVIEWING, { query: '?stripe=return', simulated: true });
+      expect(calls()).toEqual([['mutation', CHECK, ORGANIZATION]]);
+      o.convex.calls[0].resolve(null);
+      await update({ ...REVIEWING, checking: true });
+      await update(ACTIVE);
+      expect(text(status())).toBe(READY);
+      expect(text(card())).toContain(SIMULATED);
+      expect(url()).toBe(PAYMENTS_URL);
+    });
+
     it('?stripe=refresh starts one new link without a press', async () => {
       await open(DETAILS_DUE, { query: '?stripe=refresh' });
       expect(calls()).toEqual([['action', START, ORGANIZATION]]);
@@ -308,7 +344,7 @@ describe('AdminPayments', () => {
       { query: '?stripe=return', state: 'not configured', account: DETAILS_DUE, configured: false },
       { query: '', state: 'no parameter', account: DETAILS_DUE },
     ])('$query with $state asks nothing and leaves a clean address', async (given) => {
-      await open(given.account, { query: given.query, configured: given.configured });
+      await open(given.account, { query: given.query, configured: given.configured ?? true });
       expect(o.convex.calls).toEqual([]);
       expect(url()).toBe(PAYMENTS_URL);
     });
@@ -323,5 +359,5 @@ describeOfflineTab('AdminPayments with no answer while offline', {
   bar: 'Payments',
   retryHref: PAYMENTS_URL,
   loading: loadingStatus('Loading the Stripe account.'),
-  answers: { [CONFIGURED]: { configured: true }, [STATUS]: ACTIVE },
+  answers: { [CONFIGURED]: PAYMENTS, [STATUS]: ACTIVE },
 });

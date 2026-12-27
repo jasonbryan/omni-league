@@ -158,6 +158,36 @@ describe('testing:reset', () => {
 });
 
 describe('convex/testing.ts exports', () => {
+  const RUNS_ON_STAGING = [
+    'reset',
+    'resetAuthBatch',
+    'resetFilesBatch',
+    'resetScheduledBatch',
+    'resetSchemaBatch',
+  ];
+
+  test.each(Object.entries(testing).filter(([name]) => !RUNS_ON_STAGING.includes(name)))(
+    'testing:%s refuses on staging before it touches anything',
+    async (_, fn) => {
+      vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+      vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+      const { _handler: handler } = fn as unknown as {
+        _handler: (ctx: unknown, args: unknown) => unknown;
+      };
+      const untouchable = new Proxy(
+        {},
+        {
+          get: (_target, property) => {
+            throw new Error(`used ctx.${String(property)}`);
+          },
+        },
+      );
+      const call = Promise.resolve().then(() => handler(untouchable, {}));
+      await expect(call).rejects.toThrow(/IS_TEST/);
+    },
+  );
+
   test('every export is a registered internal function, so no client can call it', () => {
     const exports = Object.entries(testing);
     expect(exports.map(([name]) => name).sort()).toEqual([

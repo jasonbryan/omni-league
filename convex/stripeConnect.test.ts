@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 
 import { api, components, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { insertMembership } from './lib/memberships';
+import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import type { Role } from './lib/roles';
 import schema from './schema';
 import {
@@ -554,6 +555,83 @@ describe('stripeConnect.checkStatus', () => {
     await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
     expect(await scheduledCount(t)).toBe(0);
     expect(await rows(t)).toEqual(before);
+  });
+});
+
+describe('on staging, with no key', () => {
+  const fetchSpy = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.stubEnv('IS_TEST', undefined);
+    vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+    vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
+    vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+    fetchSpy.mockReset().mockRejectedValue(new Error('the network was called'));
+    vi.stubGlobal('fetch', fetchSpy);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('an org admin connects, comes back to the page, and the account can take payments', async () => {
+    const { t, organizationId, admin } = await organizationWithAdmin();
+
+    expect(await admin.action(api.stripeConnect.startOnboarding, { organizationId })).toEqual({
+      url: `${STAGING_ORIGIN}/app/organizations/gulf-coast/payments?stripe=return`,
+    });
+    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    await runScheduled(t);
+
+    expect(await admin.query(api.stripeConnect.status, { organizationId })).toEqual({
+      connected: true,
+      status: 'active',
+      requirementsAreDue: false,
+      checking: false,
+      checkFailed: false,
+    });
+    expect(await admin.query(api.payments.configured, {})).toEqual({
+      configured: true,
+      simulated: true,
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test('a check of each seeded demo account keeps what the seed gave it', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    const seeded = await rows(t);
+    expect(seeded.map(({ status, requirementsDue }) => [status, requirementsDue.length])).toEqual([
+      ['active', 0],
+      ['restricted', 2],
+    ]);
+    vi.setSystemTime(NOW + 60_000);
+
+    for (const { _id } of seeded) {
+      await t.action(internal.stripeConnect.syncAccount, { connectedAccountId: _id });
+    }
+
+    const checked = await rows(t);
+    expect(checked.every(({ checkedAt = 0 }) => checkedAt >= NOW + 60_000)).toBe(true);
+    const answers = ({ stripeAccountId, status, requirementsDue, checkFailed }: AccountRow) => ({
+      stripeAccountId,
+      status,
+      requirementsDue,
+      checkFailed,
+    });
+    expect(checked.map(answers)).toEqual(seeded.map(answers));
+    expect(checked.map(({ checkFailed }) => checkFailed)).toEqual([false, false]);
+  });
+
+  test('a stored account that nothing created fails its check, whatever its row says', async () => {
+    const { t, organizationId } = await organizationWithAdmin();
+    const connectedAccountId = await insertAccount(t, organizationId, {
+      stripeAccountId: 'acct_demo_unknown',
+      status: 'active',
+    });
+    await t.action(internal.stripeConnect.syncAccount, { connectedAccountId });
+    expect(await rows(t)).toMatchObject([{ status: 'active', checkFailed: true }]);
+    expect(vi.mocked(console.error).mock.calls.flat().join(' ')).toContain('resource_missing');
   });
 });
 
