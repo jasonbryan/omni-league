@@ -21,7 +21,7 @@ const NODE_REPORTER = join(ROOT, 'scripts', 'proof-node-reporter.mjs');
 const ERROR_LENGTH = 160;
 const ANSI = new RegExp(String.raw`\u001b\[[0-9;]*m`, 'g');
 
-/** @typedef {'convex' | 'angular' | 'scripts' | 'e2e'} Suite */
+/** @typedef {'convex' | 'browser' | 'angular' | 'scripts' | 'e2e'} Suite */
 /** @typedef {{ suite: Suite, file: string, title: string, passed: boolean, error: string }} Result */
 /** @typedef {{ suite: Suite, file: string, title: string, before: string, ran: boolean }} ProofRow */
 /** `broken` holds the load error of each test file that could not start. @typedef {{ results: Result[], broken: Map<string, string> }} Outcome */
@@ -30,6 +30,7 @@ const ANSI = new RegExp(String.raw`\u001b\[[0-9;]*m`, 'g');
 const SUITES = [
   ['e2e', /^e2e\/.*\.spec\.ts$/],
   ['convex', /^convex\/.*\.test\.ts$/],
+  ['browser', /^src\/.*\.browser\.spec\.ts$/],
   ['angular', /^src\/.*\.spec\.ts$/],
   ['scripts', /^scripts\/.*\.test\.mjs$/],
 ];
@@ -253,25 +254,31 @@ export function playwrightResults(report) {
   return results;
 }
 
-/** @param {string} cwd @param {string[]} files @param {string} out @returns {Outcome} */
-function runAngular(cwd, files, out) {
-  const report = join(out, 'angular.json');
+const ANGULAR_COMMANDS = {
+  angular: ['ng', 'test', '--watch=false'],
+  browser: ['ng', 'run', 'omni-league:test-browser'],
+};
+
+/** @param {'angular' | 'browser'} suite @param {string} cwd @param {string[]} files @param {string} out @returns {Outcome} */
+function runAngular(suite, cwd, files, out) {
+  const report = join(out, `${suite}.json`);
   rmSync(report, { force: true });
   const includes = files.map((file) => `--include=${file}`);
-  const args = ['ng', 'test', '--watch=false', ...includes];
+  const args = [...ANGULAR_COMMANDS[suite], ...includes];
   const output = run('npx', [...args, '--reporters=json', `--output-file=${report}`], { cwd });
   const json = readJson(report);
-  if (json !== undefined) return vitestOutcome(json, 'angular', cwd);
+  if (json !== undefined) return vitestOutcome(json, suite, cwd);
   const error = buildError(output);
   if (error === undefined) throw new Error('proof: the Angular tests ended without a report');
   // All specs share one build, so one that cannot compile hides the others.
-  if (files.length > 1) return merge(files.map((file) => runAngular(cwd, [file], out)));
+  if (files.length > 1) return merge(files.map((file) => runAngular(suite, cwd, [file], out)));
   return { results: [], broken: new Map([[files[0], error]]) };
 }
 
 /** @type {Record<Exclude<Suite, 'e2e'>, (cwd: string, files: string[], out: string) => Outcome>} */
 const RUNNERS = {
-  angular: runAngular,
+  angular: (cwd, files, out) => runAngular('angular', cwd, files, out),
+  browser: (cwd, files, out) => runAngular('browser', cwd, files, out),
   convex: (cwd, files, out) => {
     const report = join(out, 'convex.json');
     const args = ['vitest', 'run', '--config', 'vitest.config.mts', ...files];
@@ -383,7 +390,7 @@ export function main({ env = process.env } = {}) {
     return dir;
   };
   try {
-    const suites = /** @type {const} */ (['convex', 'angular', 'scripts']).filter(
+    const suites = /** @type {const} */ (['convex', 'angular', 'scripts', 'browser']).filter(
       (suite) => inSuite(suite).length > 0,
     );
     const e2eFiles = inSuite('e2e');
@@ -414,7 +421,10 @@ export function main({ env = process.env } = {}) {
       symlinkSync(join(ROOT, 'node_modules'), join(baseTree, 'node_modules'), 'dir');
       overlay(baseTree, base, isTestSide);
       for (const suite of suites) {
+        // The test-browser target is test setup, like the e2e harness below.
+        if (suite === 'browser') overlay(baseTree, base, (path) => path === 'angular.json');
         before.push(RUNNERS[suite](baseTree, inSuite(suite), outOf('before')));
+        if (suite === 'browser') git(baseTree, ['checkout', base, '--', 'angular.json']);
       }
       if (e2eTests.length > 0) {
         overlay(baseTree, base, (path) => E2E_HARNESS.test(path));
