@@ -19,7 +19,10 @@ const team = (name: string, rosterCount: number, reasons: object[] = []) => ({
 const TEAMS = [
   team('Block Party', 2, [PLAYERS]),
   team('Dig Dynasty', 4, [{ kind: 'team_price_processing', text: 'Team price processing' }]),
-  team('Dune Patrol', 4),
+  {
+    ...team('Dune Patrol', 4),
+    teamPriceAdjustment: 'Team price: Partly refunded ($20.00) · Disputed',
+  },
   team('Net Results', 5, [{ kind: 'fees', text: 'Fee due for 1 player' }]),
   team('Sand Sharks', 2, [PLAYERS, { kind: 'team_price_due', text: 'Team price due' }]),
 ];

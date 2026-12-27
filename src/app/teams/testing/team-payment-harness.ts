@@ -43,6 +43,7 @@ export const FEE_SHOWN: TeamPayment = { ...DUE, amountCents: 42_000, platformFee
 export const PENDING: TeamPayment = { ...DUE, state: 'pending', paymentId: PAYMENT_ID };
 export const PROCESSING: TeamPayment = { ...PENDING, state: 'processing' };
 export const PAID: TeamPayment = { ...PENDING, state: 'paid' };
+export const PARTLY_REFUNDED: TeamPayment = { ...PAID, adjustments: ['Partly refunded ($20.00)'] };
 export const FAILED: TeamPayment = { ...DUE, state: 'failed' };
 
 /** Opens the captain's page with the payment unanswered. `opened` collects the addresses it leaves for. */

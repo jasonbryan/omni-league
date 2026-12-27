@@ -162,17 +162,14 @@ export interface CheckoutSessionReport {
   result: CheckoutResult;
 }
 
-type CheckoutOutcome = Extract<
-  StripeEventOutcome,
-  'applied' | 'rejected_mismatch' | 'owner_review'
->;
+type PaymentOutcome = Extract<StripeEventOutcome, 'applied' | 'rejected_mismatch' | 'owner_review'>;
 
 /** What Stripe says about a session, from an event or from the Checkout check. */
 export async function applyCheckoutSession(
   ctx: MutationCtx,
   payment: Doc<'payments'>,
   report: CheckoutSessionReport,
-): Promise<CheckoutOutcome> {
+): Promise<PaymentOutcome> {
   if (!isOwnSession(payment, report)) return 'rejected_mismatch';
   if (payment.status === 'paid') return 'applied';
   if (payment.status !== 'pending') return report.result === 'paid' ? 'owner_review' : 'applied';
@@ -205,11 +202,93 @@ export async function applyCheckoutSession(
 
 function isOwnSession(payment: Doc<'payments'>, report: CheckoutSessionReport): boolean {
   return (
-    report.organizationId === payment.organizationId &&
-    report.stripeAccountId === payment.stripeAccountId &&
+    isOnOwnAccount(payment, report) &&
     payment.checkoutSessionId !== undefined &&
     report.sessionId === payment.checkoutSessionId &&
-    report.amountTotal === payment.amount &&
+    report.amountTotal === payment.amount
+  );
+}
+
+function isOnOwnAccount(
+  payment: Doc<'payments'>,
+  report: Pick<CheckoutSessionReport, 'organizationId' | 'stripeAccountId' | 'currency'>,
+): boolean {
+  return (
+    report.organizationId === payment.organizationId &&
+    report.stripeAccountId === payment.stripeAccountId &&
     report.currency === payment.currency
   );
+}
+
+/** What an event says about the charge of a payment, or a dispute of it. */
+export interface StripeObjectReport {
+  organizationId: Id<'organizations'>;
+  stripeAccountId: string;
+  amount: number;
+  currency: string;
+  /** When Stripe created the event, which says which of two is the newer. */
+  at: number;
+}
+
+export interface RefundReport extends StripeObjectReport {
+  /** Cents refunded in all, not by this refund alone. */
+  refundedAmount: number;
+}
+
+/** A refund changes nothing but its own fields: the platform keeps the fee, and an organizer decides who stays. */
+export async function applyRefund(
+  ctx: MutationCtx,
+  payment: Doc<'payments'>,
+  { refundedAmount, at, ...charge }: RefundReport,
+): Promise<PaymentOutcome> {
+  if (!isOnOwnAccount(payment, charge) || charge.amount !== payment.amount) {
+    return 'rejected_mismatch';
+  }
+  if (payment.status !== 'paid') return 'owner_review';
+  if (refundedAmount > (payment.refundedAmount ?? 0)) {
+    await ctx.db.patch('payments', payment._id, { refundedAmount, refundedAt: at });
+  }
+  return 'applied';
+}
+
+export interface DisputeReport extends StripeObjectReport {
+  disputeId: string;
+  status: NonNullable<Doc<'payments'>['disputeStatus']>;
+  needsResponse: boolean;
+  evidenceDueBy: number | null;
+}
+
+/** As a refund, a dispute changes nothing but its own fields. */
+export async function applyDispute(
+  ctx: MutationCtx,
+  payment: Doc<'payments'>,
+  report: DisputeReport,
+): Promise<PaymentOutcome> {
+  if (!isOnOwnAccount(payment, report) || report.amount > payment.amount) {
+    return 'rejected_mismatch';
+  }
+  if (payment.status !== 'paid') return 'owner_review';
+  if (supersedesDispute(payment, report)) {
+    await ctx.db.patch('payments', payment._id, {
+      disputeId: report.disputeId,
+      disputeAmount: report.amount,
+      disputeStatus: report.status,
+      disputeNeedsResponse: report.needsResponse,
+      disputeEvidenceDueBy: report.evidenceDueBy ?? undefined,
+      disputeEventCreated: report.at,
+    });
+  }
+  return 'applied';
+}
+
+function supersedesDispute(
+  { disputeId, disputeStatus, disputeEventCreated = 0 }: Doc<'payments'>,
+  report: DisputeReport,
+): boolean {
+  if (disputeId === undefined) return true;
+  const isFinished = disputeStatus !== 'open';
+  if (report.disputeId !== disputeId) return isFinished && report.at > disputeEventCreated;
+  // Stripe's times are whole seconds, so two events can share one; the finished state is then the later.
+  const reopens = isFinished && report.status === 'open';
+  return report.at > disputeEventCreated || (report.at === disputeEventCreated && !reopens);
 }

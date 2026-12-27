@@ -26,6 +26,7 @@ const SUBSCRIBED_EVENT_TYPES = [
   'checkout.session.expired',
   'charge.refunded',
   'charge.dispute.created',
+  'charge.dispute.updated',
   'charge.dispute.closed',
   'account.updated',
   'account.application.deauthorized',
@@ -428,13 +429,17 @@ describe('the event store, across both routes', () => {
       [...platform, ...connect].filter((type) => !SUBSCRIBED_EVENT_TYPES.includes(type)),
     ).toEqual([]);
     expect({ platform, connect }).toEqual({
-      platform: [],
+      platform: ['application_fee.refunded'],
       connect: [
         'account.updated',
         'checkout.session.completed',
         'checkout.session.async_payment_succeeded',
         'checkout.session.async_payment_failed',
         'checkout.session.expired',
+        'charge.refunded',
+        'charge.dispute.created',
+        'charge.dispute.updated',
+        'charge.dispute.closed',
       ],
     });
   });

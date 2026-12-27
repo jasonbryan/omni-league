@@ -269,6 +269,14 @@ function localDay(ms: number): string {
                             >
                           </p>
                         }
+                        @if (team.teamPriceAdjustment; as adjustment) {
+                          <p [class]="line">
+                            <ng-icon name="lucideInfo" [class]="lineIcon" aria-hidden="true" /><span
+                              data-slot="team-price-adjustment"
+                              >{{ adjustment }}</span
+                            >
+                          </p>
+                        }
                         @if (team.lines.invites; as invites) {
                           <p [class]="line">
                             <ng-icon name="lucideMail" [class]="lineIcon" aria-hidden="true" /><span

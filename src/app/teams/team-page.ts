@@ -414,6 +414,17 @@ export interface TeamPageNavigationState {
                                     </p>
                                   }
                                 </div>
+                                @for (
+                                  adjustment of rowAdjustments(player.rosterEntryId);
+                                  track $index
+                                ) {
+                                  <p
+                                    class="mt-1 text-sm text-muted-foreground"
+                                    data-testid="player-price-adjustment"
+                                  >
+                                    {{ adjustment }}
+                                  </p>
+                                }
                                 @if (player.minor; as minor) {
                                   <p class="mt-1 text-sm text-muted-foreground">
                                     Guardian: {{ minor.guardianName }}
@@ -649,8 +660,8 @@ export class TeamPage {
     computation: () => null,
   });
 
-  private readonly rowPriceStates = computed(
-    () => new Map(this.playerPayments.value()?.rows?.map((row) => [row.rosterEntryId, row.state])),
+  private readonly priceRows = computed(
+    () => new Map(this.playerPayments.value()?.rows?.map((row) => [row.rosterEntryId, row])),
   );
 
   protected readonly viewerNote = computed(() => {
@@ -833,7 +844,14 @@ export class TeamPage {
     if (!team?.hasPlayerPrice || !team.viewerCanManage) return null;
     if (this.playerPayments.error() !== undefined || this.playerPaymentsOffline()) return null;
     if (this.playerPayments.value() === undefined) return 'loading';
-    return this.rowPriceStates().get(rosterEntryId) ?? null;
+    return this.priceRows().get(rosterEntryId)?.state ?? null;
+  }
+
+  /** Refunds and disputes in words, beside a state; the server gives them to the organizers only. */
+  protected rowAdjustments(rosterEntryId: Id<'rosterEntries'>): readonly string[] {
+    return this.rowPriceState(rosterEntryId) === null
+      ? []
+      : (this.priceRows().get(rosterEntryId)?.adjustments ?? []);
   }
 
   protected isInactive(rosterEntryId: Id<'rosterEntries'>): boolean {
