@@ -83,7 +83,7 @@ const SKELETON_ROWS = [0, 1, 2];
             </p>
             @if (bill.more) {
               <p class="mt-2 text-sm text-muted-foreground">
-                More fees are waiting than this page shows. Your bill lists them all.
+                More fees are waiting than this page shows.
               </p>
             }
           } @else {

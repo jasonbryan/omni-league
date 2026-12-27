@@ -108,9 +108,11 @@ The first production deploy validates every stored row against every field `conv
 
 The log line `Platform bill <id> does not match Stripe invoice <id>, which was not finalized or applied` means the invoice's account, currency, or total differs from the bill's. The bill stays `draft`, shown as "Preparing", and no money moves. The usual cause is a second invoice item for one group, left by a lost response.
 
+The same extra item on a bill of exactly 250 groups, Stripe's limit, makes Stripe refuse the last one. The log then says `Platform bill <id> was not sent: <reason>` every hour, and the fix is the same.
+
 In production only the owner can fix it, in the Stripe Dashboard:
 
-1. Open the draft invoice named in the log line and find the two items with the same `billedFeeGroupId` in their metadata.
+1. Open the draft invoice named in the log line, or in the bill's `stripeInvoiceId` (Convex dashboard, table `platformBills`), and find the two items with the same `billedFeeGroupId` in their metadata.
 2. Delete one of them, the one whose id is not in the group's `stripeInvoiceItemId` (Convex dashboard, table `billedFeeGroups`).
 3. Never delete the draft invoice itself: the bill keeps its id and could not be sent.
 
