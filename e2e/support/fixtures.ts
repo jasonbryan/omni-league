@@ -7,7 +7,7 @@ import {
 import { LOCAL_BASE_URL, remoteBaseUrl } from './env';
 import { stubNetlifyDrawer } from './netlify-drawer';
 
-export interface ConsoleFixtureOptions {
+interface ConsoleFixtureOptions {
   expectedDocumentStatus: ExpectedDocumentStatus | undefined;
   expectedConvexErrors: readonly string[];
   expectedFailedRequests: readonly ExpectedFailedRequest[];
@@ -18,7 +18,7 @@ export interface ConsoleFixtureOptions {
   expectedConsoleWarnings: readonly (string | RegExp)[];
 }
 
-export interface NetlifyDrawerOptions {
+interface NetlifyDrawerOptions {
   /**
    * `false` leaves the context with no `context.route`, so its HTTP cache stays on, as in a user's
    * browser. Only for runs on `localhost` or on a deployed site while the Drawer is off, where the
@@ -27,12 +27,12 @@ export interface NetlifyDrawerOptions {
   netlifyDrawerStub: boolean;
 }
 
-export interface ConsoleFixtures {
+interface ConsoleFixtures {
   consoleGuard: ConsoleGuard;
   netlifyDrawer: void;
 }
 
-export interface WarmUpFixtures {
+interface WarmUpFixtures {
   webkitWarmUp: void;
 }
 

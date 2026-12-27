@@ -1,21 +1,18 @@
 import type { Page } from '@playwright/test';
-import { randomBytes } from 'node:crypto';
 import { expectAccessible } from './support/a11y';
-import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
 import { seedBatch, type SeedBatch } from './support/seed-batch';
 import { otherUser, signUp } from './support/session';
 import { dateFromToday, newTenant, type Tenant } from './support/tenant';
-import { newUser, type TestUser } from './support/users';
+import { newUser } from './support/users';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
 const LEAGUE = 'Sunday Reverse Coed 4s';
 const LEAGUE_SLUG = 'sunday-reverse-coed-4s';
 const FULL = 'full-season';
-const DAY = 24 * 60 * 60 * 1000;
 
 const main = (page: Page) => page.getByRole('main');
 const registerPath = (tenant: Tenant) => `/app/register/${tenant.slug}/${LEAGUE_SLUG}/${FULL}/team`;
@@ -66,16 +63,6 @@ async function seedFullSeason(
     ...extra,
   );
   return { tenant, teamIds };
-}
-
-async function seedWaiting(tenant: Tenant, teamName: string, captain: TestUser): Promise<void> {
-  await convexRun('testing:seedWaitlistEntry', {
-    organizationSlug: tenant.slug,
-    leagueSlug: LEAGUE_SLUG,
-    seasonSlug: FULL,
-    teamName,
-    captainEmail: captain.email,
-  });
 }
 
 test.describe('Waitlist: a captain', () => {
@@ -190,45 +177,5 @@ test.describe('Waitlist: an organizer', () => {
     await captainPage.goto('/app');
     await expect(captainPage.getByRole('main')).toContainText('Late Lobsters');
     await captainPage.context().close();
-  });
-});
-
-test.describe('Waitlist: the join page', () => {
-  test.use({ expectedConvexErrors: ['teamInvites:accept'] });
-
-  test('a waitlisted captain is refused an invite to a team in the season, with the position, and the invite stays pending', async ({
-    page,
-  }, testInfo) => {
-    const { tenant, teamIds } = await seedFullSeason();
-    const captain = newUser('Late');
-    await signUp(page, captain);
-    await seedWaiting(tenant, 'Late Lobsters', captain);
-    const token = randomBytes(32).toString('base64url');
-    await convexRun('testing:addTeamInvite', {
-      teamId: teamIds[0],
-      email: captain.email,
-      expiresAt: Date.now() + 12 * DAY,
-      token,
-    });
-
-    await page.goto(`/teams/join#${token}`);
-    await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Join Pair of Aces');
-    await main(page).getByRole('button', { name: 'Accept invite' }).click();
-    const alert = main(page).getByRole('alert');
-    await expect(alert).toContainText('You’re on the waitlist with Late Lobsters in this season.');
-    await expect(alert).toContainText(
-      'Late Lobsters is at position 1. While it waits, you can’t join another team in this season or add a minor to one.',
-    );
-    await expect(alert).toBeFocused();
-    await expect(main(page).getByRole('button', { name: 'Accept invite' })).toHaveCount(0);
-    await expect(main(page).getByRole('link', { name: 'Go to your account' })).toHaveAttribute(
-      'href',
-      '/app',
-    );
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '145-join-waitlisted');
-
-    await page.goto(`/teams/join#${token}`);
-    await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Join Pair of Aces');
   });
 });

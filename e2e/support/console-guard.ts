@@ -20,7 +20,7 @@ export interface ConsoleGuardOptions {
   expectedConsoleWarnings?: readonly (string | RegExp)[];
 }
 
-export interface VerifyOptions {
+interface VerifyOptions {
   skipped?: boolean;
 }
 

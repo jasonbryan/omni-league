@@ -221,7 +221,7 @@ describe('the test split', () => {
     return JSON.parse(readFileSync(dump, 'utf8'));
   }
 
-  it('splits every test into its own group, so a shard is cut by test and not by spec file', () => {
+  it('runs the tests of one spec file in parallel', () => {
     assert.equal(loadSplit().fullyParallel, true);
   });
 

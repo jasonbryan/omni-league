@@ -1,4 +1,4 @@
-export interface SocketResetCase {
+interface SocketResetCase {
   failure: string;
   browserName: string;
   type: string;
@@ -9,7 +9,7 @@ export interface SocketResetCase {
 const SOCKET_RESET =
   /^WebSocket connection to 'wss?:\/\/[^/'\s]+\/api\/[^/'\s]+\/sync' failed: Error receiving data: Connection reset by peer$/;
 
-export function isWebKitSocketReset(text: string): boolean {
+function isWebKitSocketReset(text: string): boolean {
   return SOCKET_RESET.test(text);
 }
 

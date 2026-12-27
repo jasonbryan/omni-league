@@ -9,7 +9,7 @@ The orchestrator dispatches role agents, moves labels, merges, and reports. Plan
 
 ## Steps
 
-1. **Sync.** Fetch and fast-forward `main`. List open issues and PRs with their labels. Move issues whose gate PR the owner merged to `status:ready`. Look for an open `Nightly e2e failed on main` issue.
+1. **Sync.** Fetch and fast-forward `main`. List open issues and PRs with their labels. Move issues whose gate PR the owner merged to `status:ready`.
 2. **Finish before starting.** Move every open PR to its next step: merge what is green and approved, dispatch `implementer` for red checks or findings, dispatch `reviewer` for a PR with no review.
 3. **Choose** (Choosing work). Take product work first and at most one upkeep issue. Run independent issues in parallel, within the limits in Parallel work.
 4. **Plan.** Write a small, clear issue yourself. Dispatch `planner` only for a requirement that becomes several issues. Dispatch `reviewer` once on a high-risk issue. For a gate, dispatch `planner` for the ADR and go on with other work.
@@ -23,7 +23,7 @@ The orchestrator dispatches role agents, moves labels, merges, and reports. Plan
 
 ## Never
 
-- Dispatch the full `E2E` workflow for a PR. The PR's own checks cover it.
+- Dispatch the `E2E` workflow for a PR. `ci` runs it.
 - Ask an agent to repeat a check that CI ran on the same commit.
 - Merge a PR with a `gate:*` label or in the owner-merge scope, unless the owner said in chat to merge that PR. Then comment the owner's words on it, quoted exactly, before merging.
 

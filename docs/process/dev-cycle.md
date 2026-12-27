@@ -50,10 +50,9 @@ any state ─► status:blocked  (question for the owner; returns to the prior s
 
 The orchestrator takes `status:ready` issues with no open `Blocked by` issue in this order:
 
-1. a red nightly run on `main`;
-2. what the owner named in chat;
-3. features and user-facing bugs, oldest first;
-4. upkeep, one issue at a time.
+1. what the owner named in chat;
+2. features and user-facing bugs, oldest first;
+3. upkeep, one issue at a time.
 
 **Upkeep limits.** A flaky or slow test gets one PR. If that PR does not settle it in one round, the issue records what was learned and waits. Findings outside a PR's scope become an issue only when a user would notice them.
 
@@ -110,11 +109,11 @@ The implementer works in its own worktree on branch `<type>/<issue>-<slug>`.
 - Use only accepted technology. Anything new goes back to [Gates](#3-gates).
 - A production build over the 500 kB `initial` budget moves the issue to `status:blocked` with `Needs owner: the initial bundle would be <n> kB, over the 500 kB budget. Trim or raise?`.
 - Update `convex/seed.ts` to match the Demo data criterion.
-- A new route or source directory adds its rule in `scripts/e2e-affected.mjs`.
+- Take the cheapest test that proves the criterion. An e2e test is for a main journey that needs the whole app ([CI, The E2E workflow](ci.md#the-e2e-workflow)).
 - While working, run only the tests of the files being changed. Before pushing, run `npm run format:check`, `npm run lint`, `npm run typecheck`, and `npm run proof`. CI runs everything else.
 - Open the PR **ready for review**, not as a draft, from the PR template with `Closes #<issue>`, so CI starts at once. Then fix what CI reports.
 
-**Done when:** `ci`, `proof`, and `own-specs` are green on the head.
+**Done when:** `ci` and `proof` are green on the head.
 
 ### 5. Proof
 
@@ -129,9 +128,9 @@ The implementer works in its own worktree on branch `<type>/<issue>-<slug>`.
 
 A browser suite that cannot start without the change counts for nothing, and the result says so; such a change needs a unit or Convex test too.
 
-The PR body maps each acceptance criterion to its test. For a screen, a changed e2e test covers the main path, and CI keeps its **recordings** at 360px and 1280px in the `proof-recordings` artifact of the run.
+The PR body maps each acceptance criterion to its test. For a screen, a component test in Chromium covers the layout, focus, and accessibility, and a changed e2e test keeps its **recording** in the `proof-recordings` artifact of the run.
 
-`Proof` shows that the change does what it claims. Two other checks show that it breaks nothing else: `ci` (all unit, component browser, Convex, and script tests) and `own-specs` (the browser tests of the screens it touches, [CI, Own e2e specs](ci.md#own-e2e-specs)). **Nobody dispatches the full `E2E` workflow for a PR.**
+`Proof` shows that the change does what it claims. `ci` shows that it breaks nothing else: it runs all unit, component browser, Convex, script, and e2e tests ([CI](ci.md)).
 
 ### 6. PR review
 
@@ -149,7 +148,7 @@ On `CHANGES`, the implementer fixes the findings and the reviewer reads only tha
 
 ### 7. Merge
 
-The orchestrator merges when `ci`, `proof`, and `own-specs` are `success` on the head (`skipped` and `cancelled` are not), the review is `APPROVE`, the PR has no `gate:*` label, and it is outside the [owner-merge scope](#who-merges).
+The orchestrator merges when `ci` and `proof` are `success` on the head (`skipped` and `cancelled` are not), the review is `APPROVE`, the PR has no `gate:*` label, and it is outside the [owner-merge scope](#who-merges).
 
 1. If the branch is behind `main`, update it. The checks run again on the new head. An update without conflicts keeps the approval.
 2. `gh pr merge <n> --squash --delete-branch --match-head-commit <sha>`.
@@ -162,21 +161,12 @@ A conflict goes back to the implementer, and the reviewer reads the resolution.
 
 - **Staging.** Every merge to `main` updates `https://main--<site>.netlify.app` and resets it to the demo data ([hosting, Staging](hosting.md#staging)). No agent step is needed. The owner reviews UI there and requests changes as new issues.
 - **Production**, when the owner asks for a release:
-  1. Run the full `E2E` workflow on the `main` SHA being released, once for Chromium and once with `webkit: true`. Confirm both runs are for that SHA; a red run stops the release.
-  2. Open a release PR from `main` into `production` with the labels `gate:production` and `area:infra`. It lists the SHA, both runs, the PRs merged since the last release tag, each PR's Migration section in deploy order, the Stripe changes, the [service worker release check](hosting.md#service-worker), and, before the first release, the checks in [First production deploy](hosting.md#first-production-deploy). The owner's merge approves and ships it.
+  1. Run the `E2E` workflow in WebKit on the `main` SHA being released: `gh workflow run E2E --ref main -f webkit=true`. Confirm the run is for that SHA; a red run stops the release. Chromium already ran in `ci`, on the PR and again on the release PR.
+  2. Open a release PR from `main` into `production` with the labels `gate:production` and `area:infra`. It lists the SHA, the WebKit run, the PRs merged since the last release tag, each PR's Migration section in deploy order, the Stripe changes, the [service worker release check](hosting.md#service-worker), and, before the first release, the checks in [First production deploy](hosting.md#first-production-deploy). The owner's merge approves and ships it.
   3. Smoke-test the production URL, then tag the release `vX.Y.Z`.
 - **Rollback.** If the smoke tests fail, the orchestrator opens a `type:bug` issue with the steps, and the owner runs them: Netlify **Publish deploy** of the previous build, then a revert on `production`.
 
 Hosting follows [ADR 0010](../decisions/0010-hosting-and-deployment.md); secrets are in [hosting, Where secrets live](hosting.md#where-secrets-live).
-
-## Nightly run
-
-The full e2e suite runs once a night on `main` and opens or updates the issue `Nightly e2e failed on main` when it fails ([CI](ci.md#affected-e2e-specs-and-the-nightly-run)). It is the net for a regression outside a PR's own specs. When that issue is open:
-
-- a test that fails again on a re-run is a regression. Fixing or reverting its PR comes before other merges, except docs;
-- a test that passes on a re-run is flaky and is [upkeep](#choosing-work).
-
-When work resumes after 60 days without activity, check `gh workflow list --all` for `disabled_inactivity` and enable each such workflow.
 
 ## Who merges
 
@@ -209,11 +199,11 @@ Sessions share one machine, and default ports (`ng serve` 4200, Convex local bac
 
 It never stops a process the system did not start, whether by name (`pkill`, `killall`) or by a PID found with `lsof`.
 
-Local e2e runs (`npm run e2e`, `e2e:own`, `e2e:affected`, `e2e:screenshots`, and `proof`) also share one machine-wide lock, a file at `~/.cache/omni-league/e2e.lock` that holds the PID of the run in progress. A second run waits and prints that PID, a lock whose process is gone is taken over (a PID reused by another process keeps the lock held until that process ends), and CI (a truthy `CI`) and runs against `E2E_BASE_URL` skip it; nobody deletes the file by hand.
+Local e2e runs (`npm run e2e` and `proof`) also share one machine-wide lock, a file at `~/.cache/omni-league/e2e.lock` that holds the PID of the run in progress. A second run waits and prints that PID, a lock whose process is gone is taken over (a PID reused by another process keeps the lock held until that process ends), and CI (a truthy `CI`) and runs against `E2E_BASE_URL` skip it; nobody deletes the file by hand.
 
 ### Cloud sessions
 
-A cloud session runs the browser tests itself: `npm run e2e:own` and `npm run proof` work there. The Convex CLI's downloads go through `scripts/convex-cli-proxy.mjs`, and Playwright uses the session's own Chromium. The session needs the Node version in `package.json` `devEngines`, from `nodejs.org`.
+A cloud session runs the browser tests itself: `npm run e2e` and `npm run proof` work there. The Convex CLI's downloads go through `scripts/convex-cli-proxy.mjs`, and Playwright uses the session's own Chromium. The session needs the Node version in `package.json` `devEngines`, from `nodejs.org`.
 
 ## Escalation
 

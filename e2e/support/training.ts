@@ -1,7 +1,7 @@
 import { convexRun } from './convex';
 import type { Sport, Tenant } from './tenant';
 
-export interface TrainingSeed {
+interface TrainingSeed {
   name: string;
   slug: string;
   sport?: Sport;
@@ -41,7 +41,7 @@ export async function setTrainingClassRegistered(
   });
 }
 
-export interface TrainingClassesSeed {
+interface TrainingClassesSeed {
   /** Sunday is 0; `firstDate` falls on it. */
   weekday: number;
   startTime: string;

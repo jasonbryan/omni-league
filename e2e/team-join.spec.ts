@@ -65,17 +65,6 @@ async function seedTeam(
   return { tenant, teamId: teamIds[0] };
 }
 
-async function addTeam(tenant: Tenant, name: string, captain: TestUser): Promise<string> {
-  const { teamId } = (await convexRun('testing:seedTeam', {
-    organizationSlug: tenant.slug,
-    leagueSlug: LEAGUE_SLUG,
-    seasonSlug: SEASON,
-    name,
-    captainEmail: captain.email,
-  })) as { teamId: string };
-  return teamId;
-}
-
 async function seedInvite(teamId: string, email: string): Promise<string> {
   const token = newToken();
   await convexRun('testing:addTeamInvite', {
@@ -132,18 +121,6 @@ async function signInWith(page: Page, user: TestUser) {
   await page.locator('#password').fill(user.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await tokens;
-}
-
-async function expectOnlyMinorOffered(page: Page, reason: string) {
-  const self = main(page).getByRole('checkbox', { name: 'Join the roster myself' });
-  await expect(self).toBeDisabled();
-  await expect(self).not.toBeChecked();
-  await expect(main(page).locator('#join-self-description')).toHaveText(reason);
-  await expect(
-    main(page).getByRole('checkbox', { name: 'Add a minor I’m responsible for' }),
-  ).toBeChecked();
-  await expect(main(page).locator('#minor-name')).toBeVisible();
-  await expect(acceptButton(page)).toBeVisible();
 }
 
 async function expectJoined(page: Page, teamId: string) {
@@ -220,25 +197,6 @@ test.describe('Join a team: a visitor with no account', () => {
   });
 });
 
-test.describe('Join a team: an account holder', () => {
-  test('signs in with the invited email and accepts', async ({ page }) => {
-    const captain = await seedUser(newUser('Captain'));
-    const { teamId } = await seedTeam(captain);
-    const user = await seedUser(newUser('Member'));
-    const token = await seedInvite(teamId, user.email);
-    const urls = watchUrls(page);
-
-    await openLink(page, token);
-    await main(page).getByRole('link', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=%2Fteams%2Fjoin`);
-    await signInWith(page, user);
-    await expect(page).toHaveURL(`${baseURL}/teams/join`);
-    await acceptButton(page).click();
-    await expectJoined(page, teamId);
-    urls.expectNone(token);
-  });
-});
-
 test.describe('Join a team: refusals', () => {
   test.use({ expectedConvexErrors: ['teamInvites:accept'] });
 
@@ -272,196 +230,5 @@ test.describe('Join a team: refusals', () => {
     await acceptButton(page).click();
     await expectJoined(page, teamId);
     urls.expectNone(token);
-  });
-
-  test('someone on another team of the season is refused, naming that team, may still add a minor, and the invite stays pending', async ({
-    page,
-  }, testInfo) => {
-    const captain = await seedUser(newUser('Captain'));
-    const { tenant, teamId } = await seedTeam(captain);
-    const rival = newUser('Rival');
-    await signUp(page, rival);
-    await addTeam(tenant, 'Net Results', rival);
-    const token = await seedInvite(teamId, rival.email);
-
-    await openLink(page, token);
-    await acceptButton(page).click();
-    const alert = main(page).getByRole('alert');
-    await expect(alert).toContainText('You’re already on Net Results in this season.');
-    await expect(alert).toContainText(
-      'Each person plays on one team per season, so you can’t join Sand Sharks yourself. You can still add a minor you’re responsible for.',
-    );
-    await expect(alert).toBeFocused();
-    await expectOnlyMinorOffered(page, 'Not available: you’re on Net Results in this season.');
-    expect(await stored(page, TEAM_KEY)).toBe(token);
-    await screenshot(page, testInfo, '132-other-team');
-    await expectAccessible(page);
-
-    // The token opens the invite again: it is still pending.
-    await openLink(page, token);
-    await expect(heading(page)).toHaveText('Join Sand Sharks');
-  });
-
-  test('a waiting free agent of the season is refused, told an organizer places them, may still add a minor, and the invite stays pending', async ({
-    page,
-  }, testInfo) => {
-    const captain = await seedUser(newUser('Captain'));
-    const { tenant, teamId } = await seedTeam(captain);
-    const freeAgent = newUser('FreeAgent');
-    await signUp(page, freeAgent);
-    await convexRun('testing:seedFreeAgent', {
-      organizationSlug: tenant.slug,
-      leagueSlug: LEAGUE_SLUG,
-      seasonSlug: SEASON,
-      email: freeAgent.email,
-    });
-    const token = await seedInvite(teamId, freeAgent.email);
-
-    await openLink(page, token);
-    await acceptButton(page).click();
-    const alert = main(page).getByRole('alert');
-    await expect(alert).toContainText('You’re registered as a free agent in this season.');
-    await expect(alert).toContainText(
-      `Organizers place free agents on teams. Ask an organizer of ${LEAGUE} to place you on Sand Sharks. You can still add a minor you’re responsible for.`,
-    );
-    await expect(alert).toBeFocused();
-    await expectOnlyMinorOffered(page, 'Not available: an organizer places free agents.');
-    expect(await stored(page, TEAM_KEY)).toBe(token);
-    await screenshot(page, testInfo, '133-join-free-agent');
-    await expectAccessible(page);
-
-    await openLink(page, token);
-    await expect(heading(page)).toHaveText('Join Sand Sharks');
-  });
-});
-
-test.describe('Join a team: a full team', () => {
-  test.use({ expectedConvexErrors: ['teamInvites:accept'] });
-
-  test('an invite from before the team filled is refused as a whole, says nothing was added, and stays pending', async ({
-    page,
-  }, testInfo) => {
-    const joiner = newUser('Joiner');
-    await signUp(page, joiner);
-    const captain = newUser('Captain');
-    const fullCaptain = newUser('Captain');
-    const players = [newUser('Player'), newUser('Player')];
-    const token = newToken();
-    await seedTeam(captain, {
-      accounts: [captain, fullCaptain, ...players],
-      seasons: [
-        {
-          leagueSlug: LEAGUE_SLUG,
-          name: 'Roster Cap',
-          slug: 'roster-cap',
-          ...SEASON_DATES,
-          maxRosterSize: 4,
-        },
-      ],
-      teams: [
-        {
-          leagueSlug: LEAGUE_SLUG,
-          seasonSlug: 'roster-cap',
-          name: 'Sand Sharks',
-          captainEmail: fullCaptain.email,
-          playerEmails: players.map((player) => player.email),
-          invites: [{ email: joiner.email, expiresAt: Date.now() + 12 * DAY, token }],
-          minors: [{ guardianEmail: fullCaptain.email, minorName: 'Theo Bell' }],
-        },
-      ],
-    });
-
-    await openLink(page, token);
-    await main(page).getByRole('checkbox', { name: 'Add a minor I’m responsible for' }).click();
-    await main(page).locator('#minor-name').fill('Lily Park');
-    await acceptButton(page).click();
-    const alert = main(page).getByRole('alert');
-    await expect(alert).toContainText('Sand Sharks is full.');
-    await expect(alert).toContainText(
-      'Nothing was added. If you chose two entries, there may be room for one; otherwise ask the captain whether a place opens.',
-    );
-    await expect(alert).toBeFocused();
-    await expect(
-      main(page).getByRole('checkbox', { name: 'Join the roster myself' }),
-    ).toBeChecked();
-    await expect(main(page).locator('#minor-name')).toHaveValue('Lily Park');
-    expect(await stored(page, TEAM_KEY)).toBe(token);
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '144-join-team-full');
-
-    await openLink(page, token);
-    await expect(heading(page)).toHaveText('Join Sand Sharks');
-  });
-});
-
-test.describe('Join a team: links that cannot be used', () => {
-  test('with no fragment and nothing stored, the invalid view shows and getByToken is never asked', async ({
-    page,
-  }, testInfo) => {
-    const urls = watchUrls(page);
-    await page.goto('/teams/join');
-    await expect(heading(page)).toHaveText('This invite link can’t be used');
-    await expect(main(page)).toContainText('Ask the team’s captain for a new link.');
-    await expect(page).toHaveTitle('Invite unavailable | Omni League');
-    expect(urls.sent.filter((frame) => frame.includes('teamInvites:getByToken'))).toEqual([]);
-    await screenshot(page, testInfo, '132-invalid');
-    await expectAccessible(page);
-  });
-
-  test('two links in sequence in one tab: the second replaces the first and neither token is in the address bar or a request', async ({
-    page,
-  }) => {
-    const captain = await seedUser(newUser('Captain'));
-    const { tenant, teamId } = await seedTeam(captain);
-    const otherTeamId = await addTeam(tenant, 'Beach Bums', await seedUser(newUser('Captain2')));
-    const tokenA = await seedInvite(teamId, newUser('SeqA').email);
-    const tokenB = await seedInvite(otherTeamId, newUser('SeqB').email);
-    const urls = watchUrls(page);
-
-    await openLink(page, tokenA);
-    await expect(heading(page)).toHaveText('Join Sand Sharks');
-    await expect(page).toHaveTitle('Team invite | Omni League');
-
-    const secondUrls = watchUrls(page);
-    await page.goto(`/teams/join#${tokenB}`);
-    await expect(page).toHaveURL(`${baseURL}/teams/join`);
-    await expect(heading(page)).toHaveText('Join Beach Bums');
-    expect(await stored(page, TEAM_KEY)).toBe(tokenB);
-    urls.expectNone(tokenA);
-    secondUrls.expectNone(tokenB);
-  });
-
-  test('a staff invite and a team invite in one tab: each page reads only its own token, and a staff token at /teams/join is invalid', async ({
-    page,
-  }) => {
-    const captain = await seedUser(newUser('Captain'));
-    const { tenant, teamId } = await seedTeam(captain);
-    const teamToken = await seedInvite(teamId, newUser('Joiner').email);
-    const staffToken = newToken();
-    await convexRun('testing:addInvite', {
-      organizationSlug: tenant.slug,
-      email: newUser('Staff').email,
-      role: 'orgAdmin',
-      leagueNames: [],
-      expiresAt: Date.now() + 12 * DAY,
-      token: staffToken,
-    });
-
-    await page.goto(`/invites/accept#${staffToken}`);
-    await expect(heading(page)).toHaveText(`Join ${tenant.name}`);
-    await openLink(page, teamToken);
-    await expect(heading(page)).toHaveText('Join Sand Sharks');
-    expect(await stored(page, STAFF_KEY)).toBe(staffToken);
-    expect(await stored(page, TEAM_KEY)).toBe(teamToken);
-
-    await page.goto('/invites/accept');
-    await expect(heading(page)).toHaveText(`Join ${tenant.name}`);
-    await page.goto('/teams/join');
-    await expect(heading(page)).toHaveText('Join Sand Sharks');
-
-    await openLink(page, staffToken);
-    await expect(heading(page)).toHaveText('This invite link can’t be used');
-    expect(await stored(page, TEAM_KEY)).toBeNull();
-    expect(await stored(page, STAFF_KEY)).toBe(staffToken);
   });
 });

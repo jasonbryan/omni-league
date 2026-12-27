@@ -18,6 +18,7 @@
 - **Amended:** 2026-11-24 (#866): job `e2e` runs 16 shards, and the Playwright config sets `fullyParallel: true` so a shard is cut by test and not by spec file. See "Amendment: per-test split and 16 shards (2026-11-24)" at the end. Where the 2026-11-05 amendment says Playwright assigns whole files, that `fullyParallel` would change the order of tests, that the job has 10 shards, or that `e2e-production` is unchanged, this amendment applies.
 - **Amended:** 2026-11-25 (#868): the three Chromium installs pass no `--with-deps`, a launch check runs `npx playwright install-deps` only when a library is missing, and the install step limit follows a fallback-only rule (16 minutes, unchanged). See "Amendment: Chromium installs skip apt (2026-11-25)" at the end. Where the 2026-11-10 amendment sizes the Chromium limit from the `--with-deps` fetch, this amendment applies; the rule stays for `e2e webkit`.
 - **Amended:** 2026-12-26: a second PR workflow, `proof.yml`, runs the changed tests with and without the change and the PR's own e2e specs on every push, and PRs open ready instead of draft. The tester role and the batch run are dropped, and `ci` is split into jobs that run side by side. See "Amendment: proof and own specs on every PR (2026-12-26)" at the end. Where the sections above keep e2e off PRs, keep PRs draft until merge, or rely on a tester's local run, this amendment applies.
+- **Amended:** 2026-12-27 (#1119): `ci` runs the whole e2e suite on every PR that changes the app, after the suite was cut to its main journeys. The nightly run, the shards, `own-specs`, and the scripts that select specs are removed. See "Amendment: the whole e2e suite on every PR (2026-12-27)" at the end. Where the sections above say otherwise, this amendment applies.
 
 ## Context
 
@@ -1100,3 +1101,27 @@ The owner's direction, in chat on 2026-12-26:
 **What a PR loses.** No second agent runs the app by hand; the reviewer probes for missed cases instead. WebKit runs only before a release, so a Safari-only fault can stay on staging until then. A regression outside the own specs is found by the next nightly run instead of within 5 merges.
 
 **Technology.** No new package, action, or service: Playwright, Vitest, and `node:test` as accepted, and actions already in the inventory. `proof` has `pull-requests: read` to read the reason in the PR body; nothing in the workflow can write.
+
+## Amendment: the whole e2e suite on every PR (2026-12-27)
+
+Issue #1119. The owner's words, in chat on 2026-12-26: "e2e testing seems like its too much", and "If they are new novel ideas or approaches then we want to implement them."
+
+[ADR 0016](0016-component-tests-in-chromium.md) moved the checks of layout, focus, and accessibility to component tests in Chromium. The e2e suite then keeps one test for each main journey, each on one screen size, and is small enough to run whole.
+
+| Item                      | Before                                                                  | After                                                              |
+| ------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Tests                     | 2,449, or 4,373 runs over two screen sizes                              | 168, each run once                                                 |
+| E2e on a PR               | the specs a script selects, in up to 16 shards (check `own-specs`)      | every spec, in the jobs `e2e` and `e2e-production`, called by `ci` |
+| Production-build specs    | nightly                                                                 | on every PR that changes the app                                   |
+| `convex/_generated` drift | nightly                                                                 | on every PR that changes the app                                   |
+| Nightly run               | 16 shards on `main`, a gate for quiet nights, and an issue on a failure | none                                                               |
+| WebKit                    | before a production release                                             | before a production release                                        |
+| Checks to merge           | `ci`, `proof`, `own-specs`                                              | `ci`, `proof`                                                      |
+
+**Why `ci` calls `e2e.yml`.** A called workflow keeps the steps in one file for the PR and for the WebKit dispatch, and `ci` stays the one required check.
+
+**Why no nightly run.** It was the net for a regression outside a PR's own specs. A PR now runs every spec, and it merges only when it is not behind `main`, so a night would test a tree that a PR already tested.
+
+**What this gives up.** The dropped checks are listed in the pull request of this amendment. A fault that shows only at a second screen size, or only in a rare state of a journey, is caught by a component, unit, or Convex test, or not at all.
+
+**Technology.** No new package, action, or service.

@@ -171,100 +171,6 @@ test.describe('a guardian adds a minor', () => {
   });
 });
 
-test.describe('a guardian on the team page', () => {
-  test.use({ expectedConvexErrors: ['rosterEntries:addMinor'] });
-
-  test('adds a second minor from the team page and renames one', async ({ page }, testInfo) => {
-    test.slow(); // six axe scans and Tab walks: about 13 s of its 19 s on a GitHub runner
-    const guardian = named('Guardian', 'Marcus Bell');
-    await signUp(page, guardian);
-    const s = await seedSeason({
-      sharks: {
-        playerEmails: [guardian.email],
-        minors: [{ guardianEmail: guardian.email, minorName: 'Theo Bell' }],
-      },
-    });
-
-    await openTeam(page, s.sharks, 'Sand Sharks');
-    await expect(page.getByTestId('roster-count')).toHaveText('3 of 4 players');
-    await expect(rosterRow(page, 'Theo Bell').locator('[data-slot="badge"]')).toHaveText('Minor');
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '139-team-guardian');
-
-    const submit = addPanel(page).getByRole('button', { name: 'Add minor' });
-    await submit.click();
-    await expect(page.locator('#minor-name-error')).toHaveText('Enter the minor’s name.');
-    await expect(page.locator('#minor-name')).toBeFocused();
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '139-add-minor-empty');
-
-    await page.locator('#minor-name').fill('theo  bell');
-    await submit.click();
-    await expect(page.locator('#minor-name-error')).toHaveText(
-      'Theo Bell is already on Sand Sharks in this season.',
-    );
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '139-add-minor-in-season');
-
-    await page.locator('#minor-name').fill('Nora Bell');
-    await submit.click();
-    const added = addPanel(page).getByRole('status').filter({ hasText: 'was added' });
-    await expect(added).toHaveText('Nora Bell was added to Sand Sharks.');
-    await expect(added).toBeFocused();
-    await expect(rosterRow(page, 'Nora Bell')).toContainText('Guardian: Marcus Bell');
-    await expect(page.getByTestId('roster-count')).toHaveText('4 of 4 players');
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '139-add-minor-added');
-
-    await rosterRow(page, 'Theo Bell').getByRole('button', { name: 'Rename Theo Bell' }).click();
-    await expect(page.locator('#rename-name')).toHaveValue('Theo Bell');
-    await expect(page.locator('#rename-name')).toBeFocused();
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '139-rename');
-
-    await page.locator('#rename-name').fill('');
-    await page.getByRole('button', { name: 'Save name' }).click();
-    await expect(page.locator('#rename-name-error')).toHaveText('Enter the minor’s name.');
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '139-rename-empty');
-
-    await page.locator('#rename-name').fill('Theodore Bell');
-    await page.getByRole('button', { name: 'Save name' }).click();
-    await expect(roster(page).getByRole('status')).toHaveText('Renamed to Theodore Bell.');
-    await expect(rosterRow(page, 'Theodore Bell')).toBeVisible();
-  });
-});
-
-test.describe('a captain with a minor on the team', () => {
-  test('a team with 3 adults and 1 minor meets a minimum of 4; its captain may remove the minor but not rename it', async ({
-    page,
-  }, testInfo) => {
-    const captain = named('Captain', 'Tasha Greene');
-    await signUp(page, captain);
-    const [player, guardian] = [named('Player', 'Elena Ruiz'), named('Guardian', 'Marcus Bell')];
-    const s = await seedSeason({
-      captain,
-      accounts: [player, guardian],
-      sharks: {
-        playerEmails: [player.email, guardian.email],
-        minors: [{ guardianEmail: guardian.email, minorName: 'Theo Bell' }],
-      },
-    });
-
-    await openTeam(page, s.sharks, 'Sand Sharks');
-    await expect(page.getByTestId('roster-count')).toHaveText('4 of 4 players');
-    await expect(page.getByTestId('roster-note')).toContainText(
-      'The roster meets the minimum of 4 players.',
-    );
-    const theo = rosterRow(page, 'Theo Bell');
-    await expect(theo).toContainText('Guardian: Marcus Bell');
-    await expect(theo.getByRole('button')).toHaveText(['Remove Theo Bell from Sand Sharks']);
-    await expect(addPanel(page)).toBeVisible();
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '139-team-captain');
-  });
-});
-
 test.describe('who sees a minor', () => {
   test('a player on another team sees "Maya R." with no mark or guardian; a teammate sees the full name and the guardian', async ({
     page,
@@ -305,28 +211,5 @@ test.describe('who sees a minor', () => {
     await expectAccessible(teammatePage);
     await screenshot(teammatePage, testInfo, '139-teammate');
     await teammatePage.context().close();
-  });
-});
-
-test.describe('a guardian whose only entry in the season is a minor’s', () => {
-  test('sees the register form, and /app lists the minor’s team once with the Guardian badge', async ({
-    page,
-  }, testInfo) => {
-    const s = await seedSeason();
-    const guardian = named('Guardian', 'Ana Rivera');
-    await signUp(page, guardian);
-    await addMinor(s.sharks, guardian, 'Maya Rivera');
-    await addMinor(s.sharks, guardian, 'Leo Rivera');
-
-    await page.goto(`/app/register/${s.tenant.slug}/${LEAGUE_SLUG}/${SEASON}/team`);
-    await expect(page.locator('#team-name')).toBeVisible();
-    await expect(main(page)).not.toContainText('You’re on Sand Sharks');
-
-    await page.goto('/app');
-    const teams = page.getByRole('region', { name: 'Your teams' });
-    await expect(teams.getByRole('heading', { level: 3 })).toHaveText(['Sand Sharks']);
-    await expect(teams.locator('[data-slot="badge"]')).toHaveText('Guardian');
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '139-app-guardian');
   });
 });

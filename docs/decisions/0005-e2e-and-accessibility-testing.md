@@ -13,6 +13,7 @@
 - **Amended:** by #830: the `convex` webServer is ready at the first `Convex functions ready!`, not when `/version` responds. See "Amendment: backend readiness (#830)" at the end. Where "E2E backend" step 4 says otherwise, the amendment applies.
 - **Amended:** by #870: a call from a test, and `node scripts/e2e-convex.mjs run`, is one HTTP request to the local backend, not a `convex run` CLI process. See "Amendment: seed calls over HTTP (#870)" at the end. Where "Seeding and reset" says "Per test: … through `npx convex run`", or gives "about 1 s per CLI call", the amendment applies.
 - **Amended:** by [ADR 0016](0016-component-tests-in-chromium.md): layout, focus, and axe checks of one component run as component tests in Chromium, not in e2e.
+- **Amended:** by #1119: every test runs once, on a phone, or on a desktop when it passes `DESKTOP`. Where the sections below run each test at both widths, or tag tests as raw-HTTP or viewport-agnostic, this applies. When the suite runs is in [ADR 0009](0009-ci-pipeline.md), "Amendment: the whole e2e suite on every PR".
 
 ## Context
 

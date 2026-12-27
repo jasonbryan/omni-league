@@ -176,9 +176,15 @@ jobs:
           SUITE: ${{ matrix.suite }}
         run: npm run "$SUITE"
 
+  e2e:
+    name: e2e
+    needs: scope
+    if: ${{ needs.scope.outputs.app == 'true' }}
+    uses: ./.github/workflows/e2e.yml
+
   ci:
     name: ci
-    needs: [scope, static, suite]
+    needs: [scope, static, suite, e2e]
     # always(): GitHub counts a skipped required check as passed, so a draft or cancelled run must
     # fail here.
     if: ${{ always() && github.event_name != 'push' }}
@@ -191,9 +197,12 @@ jobs:
           STATIC: ${{ needs.static.result }}
           SUITES: ${{ needs.scope.outputs.suites }}
           SUITE: ${{ needs.suite.result }}
+          APP: ${{ needs.scope.outputs.app }}
+          E2E: ${{ needs.e2e.result }}
         run: |
-          echo "scope: $SCOPE, static: $STATIC, suites $SUITES: $SUITE"
+          echo "scope: $SCOPE, static: $STATIC, suites $SUITES: $SUITE, app $APP: e2e $E2E"
           if [ "$SCOPE" != "success" ] || [ "$STATIC" != "success" ]; then exit 1; fi
+          if [ "$APP" = "true" ] && [ "$E2E" != "success" ]; then exit 1; fi
           if [ "$SUITES" = "[]" ]; then exit 0; fi
           [ "$SUITE" = "success" ]
 

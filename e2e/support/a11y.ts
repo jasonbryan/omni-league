@@ -5,11 +5,11 @@ import { expect, test, type Page } from '@playwright/test';
 type AxeResults = Awaited<ReturnType<AxeBuilder['analyze']>>;
 type Result = AxeResults['violations'][number];
 
-export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-export const REFLOW_WIDTH = 320;
+const REFLOW_WIDTH = 320;
 
-export interface AxeScanOptions {
+interface AxeScanOptions {
   /**
    * Rules to disable. Only per rule, each with a one-line why at the call site. Prefer `exclude`
    * for a single known element.
@@ -19,7 +19,7 @@ export interface AxeScanOptions {
   exclude?: string[];
 }
 
-export interface TabWalkOptions {
+interface TabWalkOptions {
   /**
    * Expected focus order as CSS selectors (each must match one element). Unset: the order must
    * follow the DOM order of the sequentially focusable elements.
@@ -28,27 +28,27 @@ export interface TabWalkOptions {
   maxSteps?: number;
 }
 
-export interface TabWalkSettle {
+interface TabWalkSettle {
   description: string;
   first: 'outside the viewport' | `covered by ${string}`;
   waitedMs: number;
   outcome: 'settled' | 'still failing' | 'focus moved';
 }
 
-export interface TabWalkResult {
+interface TabWalkResult {
   order: string[];
   failures: string[];
   settles: TabWalkSettle[];
 }
 
-export interface ReflowResult {
+interface ReflowResult {
   width: number;
   scrollWidth: number;
   clientWidth: number;
   passed: boolean;
 }
 
-export type AccessibilityOptions = AxeScanOptions & TabWalkOptions;
+type AccessibilityOptions = AxeScanOptions & TabWalkOptions;
 
 export async function axeScan(page: Page, options: AxeScanOptions = {}): Promise<AxeResults> {
   let builder = new AxeBuilder({ page }).withTags(AXE_TAGS);
@@ -294,7 +294,7 @@ const inView = (info: StepInfo): boolean => info.inViewport && info.unobscured;
  * WebKit scrolls a control into view a few ms after it moves focus, and a smooth scroll or a sliding
  * bar takes longer, so 2.4.11 fails only what is still outside or covered after this limit.
  */
-export const SETTLE_LIMIT_MS = 1500;
+const SETTLE_LIMIT_MS = 1500;
 const SETTLE_POLL_MS = 50;
 
 /**
@@ -398,7 +398,7 @@ function defaultMaxSteps(focusableCount: number, dateFieldCount: number): number
  * restore does not scroll. A control that was focused by a tap or a click shows its focus ring
  * again afterwards, since a script-called `focus()` after key presses matches `:focus-visible`.
  */
-export async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise<TabWalkResult> {
+async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise<TabWalkResult> {
   const domOrder = await page.evaluate(setUpWalk, WALK_KEY);
   const failures: string[] = [];
   const tab = tabKey(page);

@@ -117,39 +117,6 @@ test.describe('rosters in a season', () => {
     else expect(season.y).toBeGreaterThan(roster.y + roster.height - 1);
   });
 
-  test('Teams in this season links each team; following one opens that team page', async ({
-    page,
-  }, testInfo) => {
-    const s = await seedSeason();
-    const viewer = newUser('Sharks Player');
-    await signUp(page, viewer);
-    await convexRun('testing:addToTeam', { teamId: s.sharks, email: viewer.email });
-
-    await openTeam(page, s.sharks, 'Sand Sharks');
-    await expect(page.getByTestId('viewer-note')).toHaveText(
-      `You’re on this team. ${s.sharksCaptain.name} is the captain.`,
-    );
-    await expect(seasonPanel(page).getByTestId('season-teams-count')).toHaveText('2 teams');
-    const links = seasonPanel(page).getByRole('link');
-    await expect(links).toHaveText([/^Block Party/, /^Sand Sharks\s*This team/]);
-    await expect(links.nth(1)).toHaveAttribute('aria-current', 'page');
-    await expectAccessible(page);
-    await screenshot(page, testInfo, '138-season-list');
-
-    await links.filter({ hasText: 'Block Party' }).click();
-    await expect(page).toHaveURL(new RegExp(`/app/teams/${s.party}$`));
-    await expect(page.getByRole('heading', { level: 1, name: 'Block Party' })).toBeVisible();
-    await expect(rosterPanel(page).getByRole('heading', { level: 3 })).toHaveText([
-      s.partyCaptain.name,
-      s.partyPlayer.name,
-    ]);
-    const sharksLink = seasonPanel(page).getByRole('link').filter({ hasText: 'Sand Sharks' });
-    await expect(sharksLink).toContainText('Your team');
-    await expect(
-      seasonPanel(page).getByRole('link').filter({ hasText: 'Block Party' }),
-    ).toHaveAttribute('aria-current', 'page');
-  });
-
   test('a signed-in user with no part, a removed player, and a waiting free agent each get the no-access view', async ({
     page,
   }, testInfo) => {

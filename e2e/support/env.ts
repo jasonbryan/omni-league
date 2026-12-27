@@ -27,7 +27,7 @@ export const LOCAL_BUILD_ONLY =
 
 const RUN_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
-export interface RunOutput {
+interface RunOutput {
   outputDir: string;
   jsonReport: string;
   htmlReport: string;
@@ -55,7 +55,7 @@ export function runOutput(runName: string | undefined): RunOutput {
 
 // Claude Code cloud sessions ship one Chromium, which can be another build than Playwright pins, and
 // their network refuses Playwright's download host.
-export const CLOUD_SESSION_CHROMIUM = '/opt/pw-browsers/chromium';
+export const CLOUD_SESSION_CHROMIUM = '/opt/pw-browsers/chromium_headless_shell';
 
 export function chromiumExecutable({
   pinned = chromium.executablePath(),

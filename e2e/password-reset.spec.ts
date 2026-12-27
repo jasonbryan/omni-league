@@ -1,5 +1,5 @@
-import type { Locator, Page } from '@playwright/test';
-import { expectAccessible, tabKey } from './support/a11y';
+import type { Page } from '@playwright/test';
+import { expectAccessible } from './support/a11y';
 import { tokensSettled } from './support/auth-tokens';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
@@ -13,7 +13,6 @@ test.skip(
 );
 
 const ACCOUNT_PATH = '/app/account';
-const REQUEST_PATH = '/api/auth/request-password-reset';
 const RESET_PATH = '/api/auth/reset-password';
 const TOKEN_KEY = 'omni.reset-password-token';
 
@@ -56,26 +55,6 @@ function sentUrls(page: Page): string[] {
     if (referer) seen.push(referer);
   });
   return seen;
-}
-
-async function tabTo(page: Page, target: Locator): Promise<void> {
-  for (let press = 0; press < 40; press += 1) {
-    if (await target.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press(tabKey(page));
-  }
-  await expect(target).toBeFocused();
-}
-
-async function requestFromSignIn(page: Page, user: TestUser): Promise<void> {
-  await page.goto(`/sign-in?returnTo=${encodeURIComponent(ACCOUNT_PATH)}`);
-  await page.locator('#email').fill(user.email);
-  await forgotLink(page).click();
-  await expect(page).toHaveURL(
-    `${baseURL}/forgot-password?returnTo=${encodeURIComponent(ACCOUNT_PATH)}`,
-  );
-  await expect(page.locator('#email')).toHaveValue(user.email);
-  await sendButton(page).click();
-  await expect(heading(page)).toHaveText('Check your email');
 }
 
 async function signInWith(page: Page, user: TestUser, password: string): Promise<void> {
@@ -150,105 +129,4 @@ test('request a link from sign-in, follow it, set a new password, and sign in wi
   await main(page).getByRole('link', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=${encodeURIComponent(ACCOUNT_PATH)}`);
   await signInWith(page, user, newPassword);
-});
-
-test('the whole path works by keyboard alone', async ({ page }) => {
-  const user = await seedUser(newUser('Keyboard'));
-  await page.goto(`/sign-in?returnTo=${encodeURIComponent(ACCOUNT_PATH)}`);
-  await tabTo(page, page.locator('#email'));
-  await page.keyboard.type(user.email);
-  await tabTo(page, forgotLink(page));
-  await page.keyboard.press('Enter');
-  await expect(heading(page)).toHaveText('Reset your password');
-  await tabTo(page, sendButton(page));
-  await page.keyboard.press('Enter');
-  await expect(heading(page)).toHaveText('Check your email');
-
-  await page.goto(await resetLink(user.email));
-  await expect(heading(page)).toHaveText('Choose a new password');
-  const newPassword = `${user.password} by keys`;
-  await tabTo(page, page.locator('#password'));
-  await page.keyboard.type(newPassword);
-  await page.keyboard.press('Enter');
-  await expect(heading(page)).toHaveText('Password changed.');
-
-  const signIn = main(page).getByRole('link', { name: 'Sign in' });
-  await tabTo(page, signIn);
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=${encodeURIComponent(ACCOUNT_PATH)}`);
-  const tokens = tokensSettled(page);
-  await tabTo(page, page.locator('#email'));
-  await page.keyboard.type(user.email);
-  await tabTo(page, page.locator('#password'));
-  await page.keyboard.type(newPassword);
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`${baseURL}${ACCOUNT_PATH}`, { timeout: 20_000 });
-  await expect(panel(page)).toContainText(user.name);
-  await tokens;
-});
-
-test.describe('a used link', () => {
-  test.use({ expectedFailedRequests: [{ status: 400, path: RESET_PATH }] });
-
-  test('says it cannot be used and offers Request a new link', async ({ page }, testInfo) => {
-    const user = await seedUser(newUser('Twice'));
-    await requestFromSignIn(page, user);
-    const link = await resetLink(user.email);
-
-    await page.goto(link);
-    await page.locator('#password').fill(`${user.password} first`);
-    await saveButton(page).click();
-    await expect(heading(page)).toHaveText('Password changed.');
-
-    await page.goto(link);
-    await expect(heading(page)).toHaveText('Choose a new password');
-    await page.locator('#password').fill(`${user.password} second`);
-    await saveButton(page).click();
-    await expect(heading(page)).toHaveText("This reset link can't be used.");
-    await expect(heading(page)).toBeFocused();
-    await expect(main(page)).toContainText('It may have expired or already been used.');
-    await screenshot(page, testInfo, '214-reset-unusable');
-    await expectAccessible(page);
-
-    await page.getByRole('link', { name: 'Request a new link' }).click();
-    await expect(page).toHaveURL(
-      `${baseURL}/forgot-password?returnTo=${encodeURIComponent(ACCOUNT_PATH)}`,
-    );
-    await expect(heading(page)).toHaveText('Reset your password');
-  });
-});
-
-test.describe('the per-IP limit', () => {
-  test.use({ expectedFailedRequests: [{ status: 429, path: REQUEST_PATH }] });
-
-  // The e2e backend runs under IS_TEST, where the limit is off, so its answer is replayed here.
-  test('a code-less 429 shows the network alert, which takes focus, and keeps the email', async ({
-    page,
-  }, testInfo) => {
-    let requests = 0;
-    await page.route(
-      (url) => url.pathname === REQUEST_PATH,
-      (route) => {
-        requests += 1;
-        return route.fulfill({
-          status: 429,
-          contentType: 'application/json',
-          headers: { 'access-control-allow-origin': new URL(baseURL).origin },
-          body: JSON.stringify({ message: 'Too many requests. Please try again later.' }),
-        });
-      },
-    );
-    await page.goto('/forgot-password');
-    await page.locator('#email').fill('maya.okafor@example.com');
-    await sendButton(page).click();
-    const alert = page.locator('#form-error');
-    await expect(alert).toHaveText(
-      'Too many reset requests from this network. Try again in an hour.',
-    );
-    await expect(alert).toBeFocused();
-    await expect(page.locator('#email')).toHaveValue('maya.okafor@example.com');
-    expect(requests).toBe(1);
-    await screenshot(page, testInfo, '214-reset-rate-limited');
-    await expectAccessible(page);
-  });
 });

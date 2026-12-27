@@ -2,7 +2,7 @@ import { convexRun } from './convex';
 import type { Tenant } from './tenant';
 import type { TestUser } from './users';
 
-export type TrainingParticipant = { kind: 'self' } | { kind: 'minor'; minorName: string };
+type TrainingParticipant = { kind: 'self' } | { kind: 'minor'; minorName: string };
 
 /**
  * Skips the rules of registering, the places included. The series takes a place in every class; `date` names the one class instead.

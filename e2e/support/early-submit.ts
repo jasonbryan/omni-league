@@ -22,7 +22,7 @@ export function documentRequests(page: Page): readonly string[] {
 
 const BOOTSTRAP_LOG = 'Angular is running in development mode';
 
-export interface HeldPage {
+interface HeldPage {
   release: () => void;
 }
 
@@ -72,32 +72,6 @@ export async function gotoUnhydrated(
     })
     .toBe(true);
   return { release };
-}
-
-export interface HeldDocument {
-  requests: readonly string[];
-  isRequested: () => boolean;
-  release: () => void;
-}
-
-export async function holdDocument(page: Page, target: string): Promise<HeldDocument> {
-  const requests = documentRequests(page);
-  let requested = false;
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(
-    (url) => url.pathname + url.search === target,
-    async (route) => {
-      if (route.request().isNavigationRequest()) {
-        requested = true;
-        await released;
-      }
-      await route.fallback();
-    },
-  );
-  return { requests, isRequested: () => requested, release };
 }
 
 const SETTLE_MS = 1_000;

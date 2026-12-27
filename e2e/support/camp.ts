@@ -1,7 +1,7 @@
 import { convexRun } from './convex';
-import { seedTenant, type Sport, type Tenant, type TenantSeed } from './tenant';
+import { type Sport, type Tenant } from './tenant';
 
-export interface CampSeed {
+interface CampSeed {
   name: string;
   slug: string;
   sport?: Sport;
@@ -50,7 +50,7 @@ export async function seedCampSession(
   });
 }
 
-export interface CampPageSeed extends CampSeed {
+interface CampPageSeed extends CampSeed {
   sessions: (CampSessionSeed & { name: string })[];
   status?: 'draft' | 'published';
 }
@@ -67,14 +67,4 @@ export async function seedPublishedCamp(tenant: Tenant, camp: CampPageSeed): Pro
     });
   }
   return `${tenant.path}/camps/${slug}`;
-}
-
-/** The tenant of `seed`, then its camps, so each names locations in `seed.locations`. Local runs only. */
-export async function seedTenantWithCamps(
-  seed: TenantSeed,
-  camps: CampPageSeed[],
-): Promise<Tenant> {
-  const tenant = await seedTenant(seed);
-  for (const camp of camps) await seedPublishedCamp(tenant, camp);
-  return tenant;
 }

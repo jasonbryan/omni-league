@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
-import { RAW_HTTP } from './support/raw-http';
 import {
   postStripeEvent,
   routeSecret,
@@ -19,14 +18,14 @@ test.describe('Stripe webhook routes on the local backend', () => {
   );
 
   for (const route of STRIPE_WEBHOOK_ROUTES) {
-    test(`${route.path} answers 200 to an event signed with its own secret`, RAW_HTTP, async () => {
+    test(`${route.path} answers 200 to an event signed with its own secret`, async () => {
       const response = await postStripeEvent(route, stripeTestEvent(route, 'test.e2e'), (body) =>
         stripeSignature(body, routeSecret(route)),
       );
       expect(response).toEqual({ status: 200, text: OUTCOME[route.name] });
     });
 
-    test(`${route.path} answers 400 to a bad signature`, RAW_HTTP, async () => {
+    test(`${route.path} answers 400 to a bad signature`, async () => {
       const wrongSecret = randomBytes(32).toString('hex');
       const response = await postStripeEvent(route, stripeTestEvent(route, 'test.e2e'), (body) =>
         stripeSignature(body, wrongSecret),
