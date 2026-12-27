@@ -73,7 +73,10 @@ export interface PoolPlay extends PoolSetup {
   kept: Map<Id<'teams'>, Pool>;
 }
 
-/** For reading only: `pools` also holds each `kept` team, in its place in the seed order, which `poolSetup` leaves out so that nothing places one. */
+/**
+ * For reading only: `pools` also holds each `kept` team, in its place in the seed order, which `poolSetup` leaves out so that nothing places one.
+ * Once a pool game has a result the pools cannot change, so a confirmed team that has games but no pool stays in the pool of its games.
+ */
 export async function poolPlay(ctx: ReadCtx, tournament: Doc<'tournaments'>): Promise<PoolPlay> {
   const setup = await poolSetup(ctx, tournament);
   const games = await poolGames(ctx, tournament._id);
@@ -90,7 +93,13 @@ export async function poolPlay(ctx: ReadCtx, tournament: Doc<'tournaments'>): Pr
     kept.set(team._id, pool);
     pools.set(pool, inSeedOrder([...(pools.get(pool) ?? []), team]));
   }
-  return { ...setup, games, kept, pools: inPoolOrder(pools) };
+  const settled = poolHasResult(games);
+  const unassigned = setup.unassigned.filter((team) => {
+    const pool = settled ? playsIn.get(team._id) : undefined;
+    if (pool !== undefined) pools.set(pool, inSeedOrder([...(pools.get(pool) ?? []), team]));
+    return pool === undefined;
+  });
+  return { ...setup, games, kept, unassigned, pools: inPoolOrder(pools) };
 }
 
 export interface PoolChange {

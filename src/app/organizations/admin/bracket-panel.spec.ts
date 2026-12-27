@@ -641,6 +641,16 @@ describe('BracketPanel', () => {
       expect(document.activeElement).toBe(dialogButton('Cancel'));
     });
 
+    it.each([
+      [0, false],
+      [1, true],
+    ])('the recreate question says when teams are left out: %s', async (unconfirmedCount, says) => {
+      await open(CLOSED, setupOf(THREE, { bracket: BRACKET, unconfirmedCount }));
+      createButton()!.click();
+      await o.flush();
+      expect(text(dialog())?.includes("Teams that aren't confirmed are left out.")).toBe(says);
+    });
+
     it('without a bracket: Create is aria-disabled and a press sends no createBracket, until the move answers', async () => {
       await open(CLOSED, setupOf(THREE));
       moveButton('Bravo', 'up').click();

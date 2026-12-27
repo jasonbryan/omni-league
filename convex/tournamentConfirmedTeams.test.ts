@@ -307,6 +307,31 @@ describe('a team in a created pool game that stops being confirmed', () => {
   });
 
   describe('when the teams are split again', () => {
+    test('keeps its standing when it is paid for after the results', async () => {
+      const w = await playingPools();
+      const last = w.teamIds[7];
+      await w.t.run(async (ctx) => {
+        const userId = await ctx.db.insert('users', {
+          authUserId: 'auth-late',
+          name: 'Late',
+          adultConfirmedAt: 1,
+        });
+        await addRosterEntry(ctx, (await ctx.db.get('teams', last))!, {
+          userId,
+          source: 'invite',
+          addedByUserId: userId,
+        });
+      });
+      await split(w);
+      await playEveryGame(w);
+      const before = (await publicPage(w)).pools;
+      await confirm(w, last);
+
+      expect((await publicPage(w)).pools).toEqual(before);
+      expect(await pools(w)).toMatchObject({ gamesCurrent: true, unassigned: [] });
+      expect((await poolBracket(w)).ranked).toHaveLength(8);
+    });
+
     test('has its pool back after Undo, and plays on in it once it is confirmed again', async () => {
       const w = await playingPools();
       await joinUnpaid(w);

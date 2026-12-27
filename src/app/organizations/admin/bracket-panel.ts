@@ -306,6 +306,9 @@ interface SeedRow {
       (closed)="dialogClosed()"
     >
       <p>The bracket is replaced using the seeds above. No result has been entered.</p>
+      @if (unconfirmed()) {
+        <p class="mt-2">Teams that aren't confirmed are left out.</p>
+      }
     </app-confirm-dialog>
   `,
 })
