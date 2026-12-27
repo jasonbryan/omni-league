@@ -406,9 +406,16 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the season management page',
     `${LEAGUE_URL}/seasons/summer-2027`,
-    { phone: 9, desktop: 9 },
+    { phone: 11, desktop: 11 },
     {
       ...LEAGUE_ANSWERS,
+      'payments:offlineQuote': {
+        name: 'Bravo',
+        priceCents: 40_000,
+        feeCents: 2_000,
+        refusal: null,
+        viewerIsOrgAdmin: true,
+      },
       'seasons:getOrganizerView': {
         seasonId: 'se_summer27',
         name: 'Summer 2027',
@@ -421,11 +428,12 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         minimumRosterSize: 4,
         teams: TEAMS.map((team, index) =>
           index === 0
-            ? { ...team, confirmed: true, reasons: [] }
+            ? { ...team, confirmed: true, reasons: [], teamPrice: 'paid_offline' }
             : {
                 ...team,
                 confirmed: false,
                 reasons: [{ kind: 'team_price_due', text: 'Team price due' }],
+                teamPrice: 'due',
               },
         ),
         teamCount: TEAMS.length,

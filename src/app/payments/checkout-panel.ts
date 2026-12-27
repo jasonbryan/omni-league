@@ -56,6 +56,8 @@ type Status = 'due' | 'cancelled' | 'teamPaying' | 'processing' | 'paid' | 'fail
 type Failure =
   'offline' | 'expiring' | 'teamPaying' | 'processing' | 'notOpened' | 'registeredNotOpened';
 
+const PAID_ANOTHER_WAY = 'Paid the organizer another way? Ask them to mark it paid offline.';
+
 const CHECKOUT_NOT_OPENED = "Checkout didn't open. Try again.";
 
 function failureOf(error: unknown): Failure {
@@ -111,7 +113,7 @@ function failureOf(error: unknown): Failure {
                 name="lucideCircleCheck"
                 class="shrink-0 text-base text-primary"
                 aria-hidden="true"
-              />Paid
+              />{{ payment()?.paidOffline ? 'Paid offline' : 'Paid' }}
             </p>
             @if (justReceived()) {
               <p class="mt-1">Payment received.</p>
@@ -136,6 +138,13 @@ function failureOf(error: unknown): Failure {
         } @else if (status() !== 'paid' && status() !== 'teamPaying') {
           <p class="mt-1 text-sm text-muted-foreground">{{ untilPaid }}</p>
         }
+      }
+      @if (status() === null) {
+        <div hlmSkeleton class="mt-1 w-fit rounded-md text-sm" aria-hidden="true">
+          <span class="invisible">{{ paidAnotherWay }}</span>
+        </div>
+      } @else if (owes()) {
+        <p class="mt-1 text-sm text-muted-foreground">{{ paidAnotherWay }}</p>
       }
     </div>
     @if (shownFailure(); as failure) {
@@ -220,9 +229,10 @@ export class CheckoutPanel {
         ? progress.paymentId
         : (previous?.value ?? this.returnedWith()),
   });
-  protected readonly justReceived = computed(
-    () => this.processedId() === this.progress()?.paymentId,
-  );
+  protected readonly justReceived = computed(() => {
+    const paymentId = this.progress()?.paymentId ?? null;
+    return paymentId !== null && this.processedId() === paymentId;
+  });
 
   private readonly available = computed(() => this.payment()?.availability === 'available');
   protected readonly status = computed<Status | null>(() => {
@@ -267,6 +277,7 @@ export class CheckoutPanel {
 
   protected readonly usd = formatUsd;
   protected readonly teamPaying = TEAM_PAYING;
+  protected readonly paidAnotherWay = PAID_ANOTHER_WAY;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly feeId = computed(() => {
     const { teamId, rosterEntryId } = this.target();

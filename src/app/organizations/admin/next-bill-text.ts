@@ -14,6 +14,7 @@ const KNOWN_REASONS: Record<BilledFeeReason, ReasonText> = {
     other: 'players',
   },
   shortfall: { label: "Fee a payment couldn't fully carry", one: 'payment', other: 'payments' },
+  offline: { label: 'Marked paid offline', one: 'payment', other: 'payments' },
 };
 const REASONS = new Map<string, ReasonText>(Object.entries(KNOWN_REASONS));
 

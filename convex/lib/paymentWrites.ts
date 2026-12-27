@@ -53,7 +53,7 @@ export async function reservePlayerPayment(
 ): Promise<Doc<'payments'>> {
   const { heldByTeamPayment, count, fee } = await playerCharge(ctx, priced, entry);
   if (heldByTeamPayment) throw paymentRefused('payment_in_progress');
-  const isLateAddition = count === 1 && (await teamPricePaid(ctx, priced.team._id));
+  const isLateAddition = count === 1 && (await teamPricePaid(ctx, priced.team._id)) !== null;
   return reservePayment(ctx, priced, payer, origin, {
     kind: isLateAddition ? 'late_addition' : 'player',
     rosterEntryId: entry._id,

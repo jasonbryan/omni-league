@@ -512,7 +512,7 @@ describe('a confirmation cannot be gamed', () => {
     expect(await stored()).toEqual(before);
   });
 
-  test('no public function takes a confirmation, a fee assessment, a billed fee, a refund, a dispute, or, outside the forms that create them, a minimum or a season’s dates', async () => {
+  test('no public function takes a confirmation, a fee assessment, a billed fee, an offline payment, a refund, a dispute, or, outside the forms that create them, a minimum or a season’s dates', async () => {
     interface ArgValue {
       type: string;
       value?: unknown;
@@ -526,10 +526,15 @@ describe('a confirmation cannot be gamed', () => {
     ];
     const isAdjustment = (field: string) => /^(refundedA|dispute)/.test(field);
     const DATES = ['startDate', 'endDate', 'registrationDeadline'];
-    const TABLES: unknown[] = ['feeAssessments', 'billedFees', 'billedFeeGroups'];
+    const TABLES: unknown[] = [
+      'feeAssessments',
+      'billedFees',
+      'billedFeeGroups',
+      'offlinePayments',
+    ];
     const LITERALS: unknown[] = [
       ...['reserved', 'carried', 'prepaid_slot', 'billed'],
-      ...['late_addition', 'free_season', 'team_only_late_addition', 'shortfall'],
+      ...['late_addition', 'free_season', 'team_only_late_addition', 'shortfall', 'offline'],
     ];
     const found: string[] = [];
     const minimums = new Set<string>();

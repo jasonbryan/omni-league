@@ -1,0 +1,242 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { provideIcons } from '@ng-icons/core';
+import { lucideBanknote } from '@ng-icons/lucide';
+import {
+  api,
+  ConvexOfflineError,
+  injectMutation,
+  injectOnline,
+  injectQuery,
+  skipToken,
+} from '../core/data/convex';
+import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
+import { AdminAlert } from '../organizations/admin/admin-alert';
+import { adminPath } from '../organizations/admin/admin-path';
+import { ConfirmDialog, type ConfirmAlertView } from '../organizations/admin/confirm-dialog';
+import { OUTLINE_BUTTON } from '../ui/button/button-classes';
+import { HlmSkeleton } from '../ui/skeleton';
+import {
+  offlineConditionText,
+  offlineFeeText,
+  offlineRefusalOf,
+  offlineRefusalText,
+  type MarkOfflineTarget,
+  type OfflineQuote,
+  type OfflineRefusal,
+} from './mark-offline-text';
+
+export interface MarkOfflineOutcome {
+  target: MarkOfflineTarget;
+  /** The fee billed; `null` when the dialog was cancelled. */
+  feeCents: number | null;
+}
+
+type Failure = { kind: 'offline' } | { kind: 'failed'; refusal: OfflineRefusal | null };
+
+@Component({
+  selector: 'app-mark-offline-dialog',
+  imports: [AdminAlert, ConfirmDialog, HlmSkeleton, RouterLink],
+  providers: [provideIcons({ lucideBanknote })],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <app-confirm-dialog
+      icon="lucideBanknote"
+      cancelId="mark-offline-cancel"
+      confirmLabel="Mark paid offline"
+      pendingLabel="Marking…"
+      [heading]="heading()"
+      [pending]="marking()"
+      [alert]="alert()"
+      [confirmDisabled]="quote() === undefined"
+      [withoutConfirm]="refusal() !== null"
+      (confirmed)="mark()"
+      (closed)="onClosed()"
+    >
+      @if (refusal() === null) {
+        <p class="mb-2">{{ condition() }}</p>
+      }
+      <div role="status">
+        @if (refusal() !== null) {
+          @if (!failureSaysWhy()) {
+            <p>{{ refusalText() }}</p>
+          }
+        } @else if (quote(); as quote) {
+          <p>{{ feeText(quote.feeCents ?? 0) }}</p>
+        } @else if (loading()) {
+          <span class="sr-only">Loading the fee…</span>
+          <div hlmSkeleton class="mx-auto w-fit rounded-md sm:mx-0" aria-hidden="true">
+            <span class="invisible">{{ feeText(1) }}</span>
+          </div>
+        }
+      </div>
+      @if (setUpHref(); as href) {
+        <p class="mt-2">
+          Finish it on the
+          <a [routerLink]="href" class="underline underline-offset-4 hover:text-foreground"
+            >Payments page</a
+          >.
+        </p>
+      }
+      @if (quoteFailed()) {
+        <app-admin-alert class="mt-3" kind="error" title="The fee didn't load." />
+        <button
+          type="button"
+          data-slot="button"
+          [class]="outlineButton + ' mt-3'"
+          (click)="askAgain()"
+        >
+          Try again
+        </button>
+      }
+    </app-confirm-dialog>
+  `,
+})
+export class MarkOfflineDialog {
+  private readonly injector = inject(Injector);
+  private readonly markOffline = injectMutation(api.payments.markOffline);
+
+  readonly organizationSlug = input.required<string>();
+  readonly dismissed = output<MarkOfflineOutcome>();
+
+  private readonly online = injectOnline();
+  private readonly target = signal<MarkOfflineTarget | null>(null);
+  private readonly asking = signal(false);
+  private readonly query = injectQuery(api.payments.offlineQuote, () => {
+    const target = this.target();
+    return this.asking() && target ? argsOf(target) : skipToken;
+  });
+  private readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.query]);
+
+  protected readonly marking = signal(false);
+  private readonly feeBilled = signal<number | null>(null);
+  private readonly failure = signal<Failure | null>(null);
+
+  /** Kept from the press on: the price reads as paid before the press has its answer. */
+  protected readonly quote = linkedSignal<
+    { value: OfflineQuote | undefined; kept: boolean },
+    OfflineQuote | undefined
+  >({
+    source: () => ({
+      value: this.query.value(),
+      kept: this.marking() || this.feeBilled() !== null,
+    }),
+    computation: ({ value, kept }, previous) => (kept && previous ? previous.value : value),
+  });
+  protected readonly quoteFailed = computed(() => this.query.error() !== undefined);
+  protected readonly loading = computed(() => !this.quoteFailed() && !this.offlineWithoutAnswer());
+  protected readonly refusal = computed(() => this.quote()?.refusal ?? null);
+
+  private readonly subject = computed(() => {
+    const { kind, name } = this.target() ?? { kind: 'team' as const, name: '' };
+    return { kind, name: this.quote()?.name ?? name };
+  });
+  protected readonly heading = computed(() => `Mark ${this.subject().name} paid offline?`);
+  protected readonly condition = computed(() =>
+    offlineConditionText(this.subject(), this.quote()?.priceCents ?? null),
+  );
+  protected readonly refusalText = computed(() => this.textOf(this.refusal()));
+  protected readonly setUpHref = computed(() =>
+    this.refusal()?.code === 'billing_unavailable' && this.quote()?.viewerIsOrgAdmin
+      ? adminPath(this.organizationSlug(), 'payments')
+      : null,
+  );
+  /** The alert that holds focus names the refusal already. */
+  protected readonly failureSaysWhy = computed(() => {
+    const failure = this.failure();
+    return failure?.kind === 'failed' && this.textOf(failure.refusal) === this.refusalText();
+  });
+  protected readonly alert = computed<ConfirmAlertView | null>(() => {
+    const failure = this.failure();
+    if (!this.online() || failure?.kind === 'offline') {
+      return {
+        kind: 'offline',
+        description: 'Nothing was marked. Try again when you’re connected.',
+      };
+    }
+    if (failure === null) return null;
+    return {
+      kind: 'failed',
+      title: "It wasn't marked.",
+      description: this.textOf(failure.refusal) ?? 'Try again.',
+    };
+  });
+
+  protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly feeText = offlineFeeText;
+
+  private readonly dialog = viewChild.required(ConfirmDialog);
+
+  readonly isOpen = computed(() => this.dialog().isOpen());
+
+  open(target: MarkOfflineTarget): void {
+    this.failure.set(null);
+    this.feeBilled.set(null);
+    this.target.set(target);
+    this.asking.set(true);
+    this.dialog().open();
+  }
+
+  protected async mark(): Promise<void> {
+    const target = this.target();
+    if (!target || this.marking()) return;
+    this.failure.set(null);
+    if (!this.online()) return this.fail({ kind: 'offline' });
+    if (this.quote() === undefined || this.refusal() !== null) return;
+    this.marking.set(true);
+    try {
+      const { feeCents } = await this.markOffline.run(argsOf(target));
+      this.feeBilled.set(feeCents);
+    } catch (error) {
+      this.marking.set(false);
+      return this.fail(
+        error instanceof ConvexOfflineError
+          ? { kind: 'offline' }
+          : { kind: 'failed', refusal: offlineRefusalOf(error) },
+      );
+    }
+    this.marking.set(false);
+    this.dialog().close();
+  }
+
+  /** The button goes while the fee loads, so focus moves off it first. */
+  protected askAgain(): void {
+    this.dialog().focusCancel();
+    this.asking.set(false);
+    afterNextRender(() => this.asking.set(this.isOpen()), { injector: this.injector });
+  }
+
+  protected onClosed(): void {
+    this.asking.set(false);
+    const target = this.target();
+    if (target) this.dismissed.emit({ target, feeCents: this.feeBilled() });
+  }
+
+  private textOf(refusal: OfflineRefusal | null): string | null {
+    const viewerIsOrgAdmin = this.quote()?.viewerIsOrgAdmin === true;
+    return refusal && offlineRefusalText(refusal, this.subject(), viewerIsOrgAdmin);
+  }
+
+  private fail(failure: Failure): void {
+    this.failure.set(failure);
+    this.dialog().focusAlert();
+  }
+}
+
+function argsOf(target: MarkOfflineTarget) {
+  return target.kind === 'team'
+    ? { teamId: target.teamId }
+    : { rosterEntryId: target.rosterEntryId };
+}

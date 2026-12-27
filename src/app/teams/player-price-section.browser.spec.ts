@@ -18,10 +18,12 @@ import {
   LATE_TEAM,
   MANAGED_TEAM,
   minors,
+  OFFLINE_ROWS,
   openLoadingPlayerPrice,
   openPlayerPrice,
   OWN_ENTRY,
   PAID,
+  PAID_OFFLINE,
   PENDING,
   PLAYER_PAYMENT_ID,
   PLAYER_PAYMENTS,
@@ -100,6 +102,7 @@ const STATES = [
     open: answered([ADJUSTED, { ...minors(DUE), adjustments: ['Earlier payment: Refunded'] }]),
     stops: 1,
   },
+  { state: 'paid offline', open: answered([PAID_OFFLINE]), stops: 0 },
   { state: 'failed', open: answered([FAILED]), stops: 1 },
   {
     state: 'cancelled',
@@ -119,6 +122,12 @@ const STATES = [
   { state: 'load error', open: loadFailed, stops: 1, addMinor: 1 },
   { state: 'offline', open: offline, stops: 1 },
   { state: 'roster states', open: answered([], { rows: ROWS }, managed), manager: true, stops: 0 },
+  {
+    state: 'roster states of an organizer who can mark a price paid offline',
+    open: answered([], { rows: OFFLINE_ROWS, viewerCanMarkOffline: true }, managed),
+    manager: true,
+    stops: 1,
+  },
   {
     state: 'roster states with refunds and disputes',
     open: answered([], { rows: ADJUSTED_ROWS }, managed),
@@ -193,5 +202,17 @@ describe('PlayerPriceSection in a browser', () => {
     const loading = roster();
     await organizer.answer(answerOf([], { rows: ROWS }));
     expect(roster()).toBe(loading);
+  });
+
+  it('keeps the height of the roster on a desktop when a price can be marked paid offline', async () => {
+    await setScreen(DESKTOP);
+    const roster = MANAGED_TEAM.roster.map((row) => ({ ...row, viewerCanRemove: true }));
+    const organizer = await openLoadingPlayerPrice('', { ...MANAGED_TEAM, roster });
+    const height = () =>
+      organizer.page.querySelector('[aria-labelledby="roster-heading"]')!.getBoundingClientRect()
+        .height;
+    const loading = height();
+    await organizer.answer(answerOf([], { rows: OFFLINE_ROWS, viewerCanMarkOffline: true }));
+    expect(height()).toBe(loading);
   });
 });

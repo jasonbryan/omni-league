@@ -11,6 +11,7 @@ import {
   openLoadingTeamPayment,
   openTeamPayment,
   PAID,
+  PAID_OFFLINE,
   PARTLY_REFUNDED,
   PAYMENT_ID,
   PENDING,
@@ -25,6 +26,8 @@ const START = 'payments:start';
 const CHECKOUT = 'https://checkout.example.test/cs_1';
 const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
 const CANCELLED = "Payment not finished. Your team is registered; pay when you're ready.";
+
+const PAID_ANOTHER_WAY = 'Paid the organizer another way? Ask them to mark it paid offline.';
 
 describe('TeamPaymentSection', () => {
   let o: Awaited<ReturnType<typeof openLoadingTeamPayment>>;
@@ -91,6 +94,23 @@ describe('TeamPaymentSection', () => {
     expect(text(button())).toBe('Pay $420.00');
     const fee = document.getElementById(button()!.getAttribute('aria-describedby')!);
     expect(text(fee)).toBe('Includes a $20.00 platform fee.');
+  });
+
+  it('paid offline: says so, with no Pay and no word of a payment received', async () => {
+    await open(PAID_OFFLINE);
+    expect(status()).toBe('Paid offline');
+    expect(button()).toBeNull();
+    expect(text(section())).not.toContain(PAID_ANOTHER_WAY);
+  });
+
+  it.each([
+    { state: 'due', payment: DUE, shown: true },
+    { state: 'failed', payment: FAILED, shown: true },
+    { state: 'processing', payment: PROCESSING, shown: false },
+    { state: 'paid', payment: PAID, shown: false },
+  ])('$state: tells a captain who paid another way whom to ask: $shown', async (check) => {
+    await open(check.payment);
+    expect(text(section())!.includes(PAID_ANOTHER_WAY)).toBe(check.shown);
   });
 
   it('failed: says so and offers to pay again', async () => {

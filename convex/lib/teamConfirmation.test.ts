@@ -72,6 +72,11 @@ describe('evaluateTeam', () => {
     },
   );
 
+  test('confirms a team whose team price is marked paid offline', () => {
+    const assessments = entries(4).map((id) => assessed(id, 'billed'));
+    expect(evaluateTeam(rows({ teamPrice: 'paid_offline', assessments })).confirmed).toBe(true);
+  });
+
   test('confirms a team in a season with no price once its entries are paid', () => {
     expect(evaluateTeam(rows({ season: FREE, teamPrice: 'none' })).confirmed).toBe(true);
   });

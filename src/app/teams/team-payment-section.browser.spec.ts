@@ -14,6 +14,7 @@ import {
   openLoadingTeamPayment,
   openTeamPayment,
   PAID,
+  PAID_OFFLINE,
   PARTLY_REFUNDED,
   PAYMENT_ID,
   PENDING,
@@ -72,6 +73,7 @@ const STATES = [
   { state: 'opening', open: opening, stops: 1 },
   { state: 'processing', open: answered(PROCESSING), stops: 0 },
   { state: 'received', open: answered(PAID, `?payment=${PAYMENT_ID}`), stops: 0 },
+  { state: 'paid offline', open: answered(PAID_OFFLINE), stops: 0 },
   { state: 'partly refunded', open: answered(PARTLY_REFUNDED), stops: 0 },
   {
     state: 'refunded, with a lost dispute',

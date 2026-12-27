@@ -1138,6 +1138,40 @@ describe('seed:demo accounts: the demo team payments', () => {
   );
 });
 
+describe('seed:demo accounts: the team marked paid offline', () => {
+  test(
+    'is Dig Dynasty, marked by organizer@ once, for its two players and two free places',
+    async () => {
+      const t = setup();
+      await run(t);
+      await run(t);
+      const { marks, places, markedBy } = await t.run(async (ctx) => {
+        const rows = await ctx.db.query('offlinePayments').collect();
+        return {
+          marks: rows,
+          places: (await ctx.db.query('feeAssessments').collect()).filter(
+            ({ offlinePaymentId }) => offlinePaymentId === rows[0]._id,
+          ),
+          markedBy: await ctx.db.get('users', rows[0].markedByUserId),
+        };
+      });
+      expect(marks).toHaveLength(1);
+      expect(marks[0]).toMatchObject({
+        ...{ kind: 'team', base: 40_000, count: 4, owed: 2_000 },
+        ...{ entriesBilled: 2, slotsBilled: 2 },
+      });
+      expect(markedBy?.name).toBe('Demo Organizer');
+      expect(places.map((row) => `${row.rosterEntryId ? 'entry' : 'slot'} ${row.status}`)).toEqual([
+        'entry billed',
+        'entry billed',
+        'slot billed',
+        'slot billed',
+      ]);
+    },
+    TIMEOUT,
+  );
+});
+
 describe('seed:demo accounts: the player-priced team', () => {
   test(
     'captain@ has paid on Net Six, guardian@ sees Pay for Leo R. only, and admin@ sees every state, once',
@@ -1238,7 +1272,7 @@ describe('seed:demo accounts: confirmed teams', () => {
         ]),
       ).toEqual([
         ['Block Party', false, ['Needs 2 more players']],
-        ['Dig Dynasty', false, ['Needs 2 more players', 'Team price due']],
+        ['Dig Dynasty', false, ['Needs 2 more players']],
         ['Dune Patrol', true, []],
         ['Net Results', false, ['Needs 3 more players', 'Team price due']],
         ['Sand Sharks', false, ['Needs 2 more players', 'Team price due']],
@@ -1248,6 +1282,13 @@ describe('seed:demo accounts: confirmed teams', () => {
           words ? [[name, words]] : [],
         ),
       ).toEqual([['Dune Patrol', 'Team price: Disputed']]);
+      expect(season?.teams.map(({ name, teamPrice }) => [name, teamPrice])).toEqual([
+        ['Block Party', 'paid'],
+        ['Dig Dynasty', 'paid_offline'],
+        ['Dune Patrol', 'paid'],
+        ['Net Results', 'due'],
+        ['Sand Sharks', 'due'],
+      ]);
 
       const dunePatrol = await organizer.query(api.teams.getForMember, {
         teamId: season!.teams.find(({ name }) => name === 'Dune Patrol')!.teamId,
@@ -1268,7 +1309,7 @@ describe('seed:demo accounts: confirmed teams', () => {
 
 describe('seed:demo accounts: the next platform bill', () => {
   test(
-    'admin@ sees a late addition and three free-season players on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',
+    'admin@ sees a late addition, a team marked paid offline, and three free-season players on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',
     async () => {
       const t = setup();
       await run(t);
@@ -1309,6 +1350,13 @@ describe('seed:demo accounts: the next platform bill', () => {
             amountCents: 200,
           },
           {
+            leagueName: 'Sunday Reverse Coed 4s',
+            seasonName: 'Upcoming season',
+            reason: 'offline',
+            count: 1,
+            amountCents: 2_000,
+          },
+          {
             leagueName: 'Thursday Night Coed 2s',
             seasonName: 'Upcoming season',
             reason: 'free_season',
@@ -1316,7 +1364,7 @@ describe('seed:demo accounts: the next platform bill', () => {
             amountCents: 600,
           },
         ],
-        totalCents: 800,
+        totalCents: 2_800,
         more: false,
       });
       for (const slug of [ROCKPORT, PORT_ARANSAS]) {

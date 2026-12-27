@@ -42,6 +42,36 @@ export async function reserveAssessments(
   await refreshTeamConfirmation(ctx, payment.teamId);
 }
 
+/** Bills what an offline payment owes, once, and writes the places it is the first to pay for. Answers the billed fee, or `null` when nothing is owed. */
+export async function billOffline(
+  ctx: MutationCtx,
+  payment: Doc<'offlinePayments'>,
+  { entryIds, slots }: ReservedPlaces,
+): Promise<Id<'billedFees'> | null> {
+  const { _id: offlinePaymentId, organizationId, seasonId, teamId } = payment;
+  const { base, bps, floorCents, count, owed } = payment;
+  const billedFeeId =
+    owed === 0
+      ? null
+      : await recordBilledFee(ctx, {
+          ...{ organizationId, seasonId, base, bps, floorCents, count },
+          reason: 'offline',
+          offlinePaymentId,
+          amountCents: owed,
+        });
+  const row = {
+    ...{ organizationId, seasonId, teamId, offlinePaymentId },
+    ...(billedFeeId !== null && { billedFeeId }),
+    status: 'billed' as const,
+  };
+  for (const rosterEntryId of entryIds) {
+    await ctx.db.insert('feeAssessments', { ...row, rosterEntryId });
+  }
+  for (let slot = 0; slot < slots; slot++) await ctx.db.insert('feeAssessments', row);
+  await refreshTeamConfirmation(ctx, teamId);
+  return billedFeeId;
+}
+
 type SettledPayment = Pick<Doc<'payments'>, '_id' | 'teamId'>;
 
 /** Call it once the payment is stored as paid: the refresh reads the payment too. */
@@ -91,7 +121,8 @@ async function releasePlaces(
   season: Doc<'seasons'>,
 ): Promise<void> {
   for (const row of await assessmentsOf(ctx, teamId)) {
-    const { _id, organizationId, seasonId, rosterEntryId, status, paymentId, billedFeeId } = row;
+    const { _id, organizationId, seasonId, rosterEntryId, status } = row;
+    const { paymentId, billedFeeId, offlinePaymentId } = row;
     if (rosterEntryId === undefined || row.releasedAt !== undefined) continue;
     if (!isPaidAssessment(row) || !(await leftBeforeStart(ctx, rosterEntryId, season))) continue;
     await ctx.db.patch('feeAssessments', _id, { releasedAt: Date.now() });
@@ -102,6 +133,7 @@ async function releasePlaces(
       status: status === 'billed' ? 'billed' : 'prepaid_slot',
       ...(paymentId !== undefined && { paymentId }),
       ...(billedFeeId !== undefined && { billedFeeId }),
+      ...(offlinePaymentId !== undefined && { offlinePaymentId }),
       releasedFromAssessmentId: _id,
     });
   }
@@ -217,7 +249,11 @@ type NewBilledFee = Pick<
   Doc<'billedFees'>,
   'organizationId' | 'seasonId' | 'reason' | 'amountCents' | 'base' | 'bps' | 'floorCents' | 'count'
 > &
-  ({ rosterEntryId: Id<'rosterEntries'> } | { paymentId: Id<'payments'> });
+  (
+    | { rosterEntryId: Id<'rosterEntries'> }
+    | { paymentId: Id<'payments'> }
+    | { offlinePaymentId: Id<'offlinePayments'> }
+  );
 
 /** The only insert into `billedFees`, so each one is in its group's totals. */
 async function recordBilledFee(

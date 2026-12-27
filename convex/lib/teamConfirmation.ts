@@ -2,7 +2,12 @@
 import { v, type Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { newestTeamPayment, playerPaymentsOfTeam } from './payments';
+import {
+  offlinePlayerPayment,
+  offlinePlayerPaymentsOfTeam,
+  offlineTeamPayment,
+} from './offlinePayments';
+import { newestPlayerPayment, newestTeamPayment, playerPaymentsOfTeam } from './payments';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type PricedSeason = Pick<
@@ -11,14 +16,14 @@ type PricedSeason = Pick<
 >;
 
 /** `none` for a season with no team price. */
-export type TeamPriceState = 'none' | 'due' | 'processing' | 'paid';
+export type TeamPriceState = 'none' | 'due' | 'processing' | 'paid' | 'paid_offline';
 
 export interface TeamRows {
   season: PricedSeason;
   teamPrice: TeamPriceState;
   rosteredEntryIds: readonly Id<'rosterEntries'>[];
   assessments: readonly Pick<Doc<'feeAssessments'>, 'rosterEntryId' | 'status'>[];
-  /** The entries whose player price is paid. */
+  /** The entries whose player price is paid, online or offline. */
   paidPlayerPrices: readonly Pick<Doc<'payments'>, 'rosterEntryId'>[];
 }
 
@@ -95,11 +100,12 @@ export function evaluateTeam({
   const isPaid = (entryId: Id<'rosterEntries'>) =>
     feePaid.has(entryId) && (!season.playerPriceCents || pricePaid.has(entryId));
   const unpaidEntryCount = rosteredEntryIds.filter((entryId) => !isPaid(entryId)).length;
+  const teamPriceDue = teamPrice === 'due' || teamPrice === 'processing';
   return {
     confirmed:
       rosteredEntryIds.length >= season.minimumRosterSize &&
       unpaidEntryCount === 0 &&
-      (teamPrice === 'none' || teamPrice === 'paid'),
+      !teamPriceDue,
     unpaidEntryCount,
   };
 }
@@ -158,8 +164,21 @@ export function teamConfirmationReasons(
   return reasons;
 }
 
-export async function teamPricePaid(ctx: ReadCtx, teamId: Id<'teams'>): Promise<boolean> {
-  return (await newestTeamPayment(ctx, teamId, 'paid')) !== null;
+export type PricePaid = 'checkout' | 'offline';
+
+/** The one answer to whether a team price is paid, and how; `null` while it is not. */
+export async function teamPricePaid(ctx: ReadCtx, teamId: Id<'teams'>): Promise<PricePaid | null> {
+  if ((await newestTeamPayment(ctx, teamId, 'paid')) !== null) return 'checkout';
+  return (await offlineTeamPayment(ctx, teamId)) === null ? null : 'offline';
+}
+
+/** As `teamPricePaid`, for the player price of one entry. */
+export async function playerPricePaid(
+  ctx: ReadCtx,
+  rosterEntryId: Id<'rosterEntries'>,
+): Promise<PricePaid | null> {
+  if ((await newestPlayerPayment(ctx, rosterEntryId, 'paid')) !== null) return 'checkout';
+  return (await offlinePlayerPayment(ctx, rosterEntryId)) === null ? null : 'offline';
 }
 
 /** With no player price to pay, a player added past the places the team has paid for is billed to the organization. */
@@ -168,7 +187,7 @@ export async function billsLateAdditions(
   teamId: Id<'teams'>,
   { teamPriceCents, playerPriceCents }: PricedSeason,
 ): Promise<boolean> {
-  return !!teamPriceCents && !playerPriceCents && (await teamPricePaid(ctx, teamId));
+  return !!teamPriceCents && !playerPriceCents && (await teamPricePaid(ctx, teamId)) !== null;
 }
 
 /** Whether adding this many players would bill the organization for at least one late addition. */
@@ -182,13 +201,14 @@ export async function newEntriesBilledAsLateAdditions(
   return (await freePrepaidSlots(ctx, team._id)) < newEntryCount;
 }
 
-async function teamPriceState(
+export async function teamPriceState(
   ctx: ReadCtx,
   teamId: Id<'teams'>,
   { teamPriceCents }: PricedSeason,
 ): Promise<TeamPriceState> {
   if (!teamPriceCents) return 'none';
-  if (await teamPricePaid(ctx, teamId)) return 'paid';
+  const paid = await teamPricePaid(ctx, teamId);
+  if (paid !== null) return paid === 'offline' ? 'paid_offline' : 'paid';
   const pending = await newestTeamPayment(ctx, teamId, 'pending');
   return pending?.checkoutCompletedAt === undefined ? 'due' : 'processing';
 }
@@ -227,7 +247,10 @@ export async function writeTeamConfirmation(
     rosteredEntryIds: entries.map(({ _id }) => _id),
     assessments,
     paidPlayerPrices: season.playerPriceCents
-      ? await playerPaymentsOfTeam(ctx, teamId, 'paid')
+      ? [
+          ...(await playerPaymentsOfTeam(ctx, teamId, 'paid')),
+          ...(await offlinePlayerPaymentsOfTeam(ctx, teamId)),
+        ]
       : [],
   });
   if (confirmed === (team.confirmedAt !== undefined) && unpaidEntryCount === team.unpaidEntryCount)

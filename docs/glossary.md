@@ -145,7 +145,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Fee settings:** the application fee's percentage, floor, and visibility, set on each deployment.
 - **Free season:** a season with no team price and no player price.
 - **Next platform bill:** the list, on the Payments page, of billed fees waiting for the next platform bill.
-- **Offline payment:** a team or roster entry an organizer marks as paid outside the platform. The application fee still applies.
+- **Offline payment:** a team price or a player price an organizer marks as paid outside the platform. The application fee still applies, as a **billed fee**.
 - **Payment:** money a player or captain pays an organization through Stripe.
 - **Per-player floor:** the minimum application fee for each roster entry, $2.00.
 - **Platform bill:** the monthly invoice the platform sends an organization for its billed fees.

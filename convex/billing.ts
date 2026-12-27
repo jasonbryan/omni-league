@@ -59,6 +59,7 @@ const REASON_ORDER: Record<BilledFeeReason, number> = {
   free_season: 0,
   team_only_late_addition: 1,
   shortfall: 2,
+  offline: 3,
 };
 
 function byLeagueSeasonAndReason(a: SeasonGroup, b: SeasonGroup): number {

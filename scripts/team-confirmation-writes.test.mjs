@@ -11,9 +11,15 @@ const ROOT = join(import.meta.dirname, '..');
 const CONVEX = join(ROOT, 'convex');
 const ASSESSMENTS = 'convex/lib/feeAssessmentWrites.ts';
 const CONFIRMATION = 'convex/lib/teamConfirmation.ts';
+const OFFLINE = 'convex/payments/offline.ts';
 const SCHEMA = 'convex/schema.ts';
 
-const FEE_TABLES = new Set(['feeAssessments', 'billedFees', 'billedFeeGroups']);
+const WRITER_OF = new Map([
+  ['feeAssessments', ASSESSMENTS],
+  ['billedFees', ASSESSMENTS],
+  ['billedFeeGroups', ASSESSMENTS],
+  ['offlinePayments', OFFLINE],
+]);
 const WRITES = new Set(['insert', 'patch', 'replace', 'delete']);
 const CONFIRMATION_FIELDS = new Set(['confirmedAt', 'unpaidEntryCount']);
 
@@ -25,13 +31,15 @@ function sourceFiles(dir) {
   });
 }
 
-const isFeeWrite = (node) =>
+/** The one file that may make this write; `undefined` for anything but a write to a table with one writer. */
+const writerOf = (node) =>
   ts.isCallExpression(node) &&
   ts.isPropertyAccessExpression(node.expression) &&
   WRITES.has(node.expression.name.text) &&
   node.arguments[0] !== undefined &&
-  ts.isStringLiteralLike(node.arguments[0]) &&
-  FEE_TABLES.has(node.arguments[0].text);
+  ts.isStringLiteralLike(node.arguments[0])
+    ? WRITER_OF.get(node.arguments[0].text)
+    : undefined;
 
 /** An object that carries the field, whether it is written here or passed to something that writes it. */
 const setsConfirmationField = (node) => {
@@ -54,8 +62,9 @@ function strayWrites(file, source) {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const found = [];
   const visit = (node) => {
+    const writer = writerOf(node);
     const stray =
-      (file !== ASSESSMENTS && isFeeWrite(node)) ||
+      (writer !== undefined && writer !== file) ||
       (file !== CONFIRMATION && file !== SCHEMA && setsConfirmationField(node));
     if (stray) {
       found.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
@@ -67,12 +76,12 @@ function strayWrites(file, source) {
 }
 
 describe('team confirmation writes', () => {
-  it('come from one file for the assessments and billed fees, and one for the two team fields', () => {
+  it('come from one file for the assessments and billed fees, one for the offline payments, and one for the two team fields', () => {
     const files = sourceFiles(CONVEX).map((path) => [
       relative(ROOT, path),
       readFileSync(path, 'utf8'),
     ]);
-    for (const writer of [ASSESSMENTS, CONFIRMATION]) {
+    for (const writer of [ASSESSMENTS, OFFLINE, CONFIRMATION]) {
       assert.ok(
         files.some(([file]) => file === writer),
         writer,
@@ -84,10 +93,11 @@ describe('team confirmation writes', () => {
     );
   });
 
-  it('are found in the two writers themselves, so the check sees the calls it looks for', () => {
+  it('are found in the writers themselves, so the check sees the calls it looks for', () => {
     const elsewhere = (path) =>
       strayWrites('convex/seed.ts', readFileSync(join(ROOT, path), 'utf8')).length;
     assert.ok(elsewhere(ASSESSMENTS) > 0);
+    assert.ok(elsewhere(OFFLINE) > 0);
     assert.ok(elsewhere(CONFIRMATION) > 0);
   });
 
@@ -97,7 +107,7 @@ describe('team confirmation writes', () => {
       `await ctx.db.patch('feeAssessments', row._id, { status: 'carried' });`,
       `await ctx.db.replace('feeAssessments', row._id, row);`,
       `await ctx.db.delete('feeAssessments', row._id);`,
-      ...['billedFees', 'billedFeeGroups'].flatMap((table) => [
+      ...['billedFees', 'billedFeeGroups', 'offlinePayments'].flatMap((table) => [
         `await ctx.db.insert('${table}', row);`,
         `await ctx.db.patch('${table}', row._id, { amountCents: 0 });`,
         `await ctx.db.replace('${table}', row._id, row);`,
@@ -111,6 +121,9 @@ describe('team confirmation writes', () => {
     for (const line of stray) {
       assert.deepEqual(strayWrites('convex/teams.ts', line), ['convex/teams.ts:1'], line);
     }
+    const mark = `await ctx.db.insert('offlinePayments', row);`;
+    assert.deepEqual(strayWrites(ASSESSMENTS, mark), [`${ASSESSMENTS}:1`]);
+    assert.deepEqual(strayWrites(OFFLINE, mark), []);
   });
 
   it('leave reads, other tables, and the table reset alone', () => {

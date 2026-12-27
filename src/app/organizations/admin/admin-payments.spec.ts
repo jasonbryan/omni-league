@@ -186,7 +186,7 @@ describe('AdminPayments', () => {
     const bill = () => main().querySelector<HTMLElement>('[aria-labelledby="next-bill-heading"]')!;
     const rows = () => [...bill().querySelectorAll('li')].map(text);
     const LOADING = 'Loading the next platform bill.';
-    const NONE = 'Nothing to bill yet. Fees for free seasons appear here.';
+    const NONE = 'Nothing to bill yet. Fees for free seasons and offline payments appear here.';
     const MORE = 'More fees are waiting than this page shows. Your bill lists them all.';
 
     async function openUnanswered() {
@@ -224,6 +224,18 @@ describe('AdminPayments', () => {
       expect(text(bill())).toContain(NONE);
       expect(rows()).toEqual([]);
       expect(text(bill())).not.toContain('Total');
+    });
+
+    it('names the payments an organizer marked paid offline', async () => {
+      const offline = {
+        ...FEES.groups[0],
+        reason: 'offline',
+        count: 2,
+        amountCents: 2_300,
+      } as const;
+      await open(ACTIVE, { bill: { groups: [offline], totalCents: 2_300, more: false } });
+      expect(rows()).toEqual(['Coed 7v7 Rec · Spring 2027 Marked paid offline: 2 payments $23.00']);
+      expect(text(bill())).toContain('Total $23.00');
     });
 
     it('says when more fees wait than it shows', async () => {

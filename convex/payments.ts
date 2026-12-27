@@ -6,15 +6,19 @@ import {
   env,
   internalAction,
   internalMutation,
+  mutation,
   query,
   type ActionCtx,
   type MutationCtx,
   type QueryCtx,
 } from './_generated/server';
 import {
+  hasOrgAdminRole,
   organizesTeam,
   requireCaptainOrForbidden,
+  requireEntryOrganizerOrForbidden,
   requireOwnEntryOrForbidden,
+  requireTeamOrganizerOrForbidden,
   requireUser,
 } from './lib/access';
 import { authEmailOf } from './lib/authUsers';
@@ -22,6 +26,7 @@ import { connectedAccountOf } from './lib/connectedAccounts';
 import { refreshTeamConfirmation } from './lib/feeAssessmentWrites';
 import { forbidden } from './lib/forbidden';
 import { adjustmentText, playerAdjustments } from './lib/paymentAdjustments';
+import { offlinePlayerPaymentsOfTeam } from './lib/offlinePayments';
 import { paymentRefused } from './lib/paymentRefusal';
 import {
   BANK_PAYMENT_CHECK_INTERVAL_MS,
@@ -53,7 +58,15 @@ import { rosteredEntriesInTeamParent } from './lib/rosterWrites';
 import { shownCharge, shownChargeFields, type ShownCharge } from './lib/shownCharge';
 import { paymentsConfigured, paymentsSimulated } from './lib/stripeConfig';
 import { pricedTeam, teamCharge } from './lib/teamCharge';
+import { playerPricePaid, teamPricePaid, type PricePaid } from './lib/teamConfirmation';
 import { paymentsAvailability, paymentsAvailabilityValidator } from './payments/availability';
+import {
+  offlineQuoteValidator,
+  quoteOffline,
+  recordOfflinePayment,
+  type OfflineQuote,
+  type OfflineTarget,
+} from './payments/offline';
 import { newEntryQuoteValidator, quoteNewEntry } from './payments/playerEntry';
 import {
   gatewayFailureReason,
@@ -71,7 +84,11 @@ export const configured = query({
   },
 });
 
+/** Beside `paid`, for a price an organizer marked paid offline, so a page from before the mark still shows it paid. */
+const paidOfflineField = { paidOffline: v.optional(v.literal(true)) };
+
 const paymentFields = {
+  ...paidOfflineField,
   paymentId: v.union(v.null(), v.id('payments')),
   ...shownChargeFields,
   /** Refunds and disputes in words, each a line of its own, so a page from before a new word still shows it. */
@@ -102,6 +119,8 @@ export const teamPayment = query({
     const priced = await pricedTeam(ctx, team);
     if (priced === null) return null;
     const shown = await shownPayment(
+      await teamPricePaid(ctx, teamId),
+      priced,
       (status) => newestTeamPayment(ctx, teamId, status),
       async () => shownCharge(priced, (await teamCharge(ctx, priced)).fee),
     );
@@ -141,11 +160,14 @@ const playerPaymentsValidator = v.object({
       v.object({
         rosterEntryId: v.id('rosterEntries'),
         state: playerPriceStateValidator,
+        ...paidOfflineField,
         /** For the league's organizers: a player's refund or dispute is not the captain's to see. */
         adjustments: paymentFields.adjustments,
       }),
     ),
   ),
+  /** Set for the league's organizers, who may mark a player's price paid offline; a captain may not. */
+  viewerCanMarkOffline: v.optional(v.literal(true)),
   availability: paymentsAvailabilityValidator,
   /** For another entry the caller adds; `null` for someone with no entry, who may not add one. */
   newEntry: v.union(v.null(), newEntryQuoteValidator),
@@ -179,6 +201,7 @@ export const playerPayments = query({
         })),
       ),
       ...(seesEveryRow && { rows: await playerPriceStates(ctx, teamId, organizes) }),
+      ...(organizes && { viewerCanMarkOffline: true as const }),
       availability: paymentsAvailability(account),
       newEntry: ownEntries.length > 0 ? await quoteNewEntry(ctx, priced) : null,
     };
@@ -200,6 +223,8 @@ async function ownPlayerPayment(
 ): Promise<OwnPlayerPayment> {
   const charge = await playerCharge(ctx, priced, entry);
   const shown = await shownPayment(
+    await playerPricePaid(ctx, entry._id),
+    priced,
     (status) => newestPlayerPayment(ctx, entry._id, status),
     () => shownCharge(priced, charge.fee),
   );
@@ -218,13 +243,14 @@ async function playerPriceStates(
   teamId: Id<'teams'>,
   withAdjustments: boolean,
 ): Promise<NonNullable<PlayerPayments['rows']>> {
-  const [entries, paid, pending] = await Promise.all([
+  const [entries, paid, pending, offline] = await Promise.all([
     ctx.db
       .query('rosterEntries')
       .withIndex('by_teamId_and_status', (q) => q.eq('teamId', teamId).eq('status', 'rostered'))
       .collect(),
     playerPaymentsOfTeam(ctx, teamId, 'paid'),
     playerPaymentsOfTeam(ctx, teamId, 'pending'),
+    offlinePlayerPaymentsOfTeam(ctx, teamId),
   ]);
   const paidIds = new Set(paid.map(({ rosterEntryId }) => rosterEntryId));
   const processingIds = new Set(
@@ -232,10 +258,16 @@ async function playerPriceStates(
       .filter(({ checkoutCompletedAt }) => checkoutCompletedAt !== undefined)
       .map(({ rosterEntryId }) => rosterEntryId),
   );
+  const offlineIds = new Set(offline.map(({ rosterEntryId }) => rosterEntryId));
+  const stateOf = ({ _id }: Doc<'rosterEntries'>) => {
+    if (offlineIds.has(_id)) return { state: 'paid' as const, paidOffline: true as const };
+    if (paidIds.has(_id)) return { state: 'paid' as const };
+    return { state: processingIds.has(_id) ? ('processing' as const) : ('due' as const) };
+  };
   const adjustments = await playerAdjustments(ctx, teamId, withAdjustments ? entries : []);
   return entries.map((entry) => ({
     rosterEntryId: entry._id,
-    state: paidIds.has(entry._id) ? 'paid' : processingIds.has(entry._id) ? 'processing' : 'due',
+    ...stateOf(entry),
     ...adjustmentsOf(adjustments, entry),
   }));
 }
@@ -243,9 +275,16 @@ async function playerPriceStates(
 type NewestPayment = (status: PaymentStatus) => Promise<Doc<'payments'> | null>;
 
 async function shownPayment(
+  pricePaid: PricePaid | null,
+  { priceCents }: Priced,
   newest: NewestPayment,
   chargeNow: () => ShownCharge | Promise<ShownCharge>,
 ): Promise<Omit<TeamPayment, 'availability'>> {
+  if (pricePaid === 'offline') {
+    // The organizer took the price itself, so no fee is shown even where a Checkout shows one.
+    const charge = { paymentId: null, priceCents, amountCents: priceCents };
+    return { state: 'paid', paidOffline: true, ...charge };
+  }
   const [paid, pending, failed, expired] = await Promise.all([
     newest('paid'),
     newest('pending'),
@@ -373,6 +412,7 @@ async function reserveForTeam(ctx: MutationCtx, teamId: Id<'teams'>): Promise<Re
   const priced = await pricedTeam(ctx, team);
   if (priced === null) throw paymentRefused('not_priced');
   return reserveCheckout(ctx, user, team, {
+    pricePaid: () => teamPricePaid(ctx, teamId),
     newest: (status) => newestTeamPayment(ctx, teamId, status),
     reserve: (payer, origin) => reserveTeamPayment(ctx, priced, payer, origin),
   });
@@ -387,6 +427,7 @@ async function reserveForPlayer(
   const priced = await pricedPlayers(ctx, team);
   if (priced === null) throw paymentRefused('not_priced');
   return reserveCheckout(ctx, user, team, {
+    pricePaid: () => playerPricePaid(ctx, rosterEntryId),
     newest: (status) => newestPlayerPayment(ctx, rosterEntryId, status),
     requirePlace: async () => {
       // A place the team has paid for is taken first, so the entry's fee is not charged again.
@@ -399,6 +440,7 @@ async function reserveForPlayer(
 }
 
 interface CheckoutSubject {
+  pricePaid: () => Promise<PricePaid | null>;
   newest: NewestPayment;
   requirePlace?: () => Promise<void>;
   reserve: (payer: PaymentPayer, origin: CheckoutOrigin) => Promise<Doc<'payments'>>;
@@ -409,9 +451,9 @@ async function reserveCheckout(
   ctx: MutationCtx,
   user: Doc<'users'>,
   team: Doc<'teams'>,
-  { newest, requirePlace, reserve: reservePayment }: CheckoutSubject,
+  { pricePaid, newest, requirePlace, reserve: reservePayment }: CheckoutSubject,
 ): Promise<ReservedCheckout> {
-  if ((await newest('paid')) !== null) throw paymentRefused('already_paid');
+  if ((await pricePaid()) !== null) throw paymentRefused('already_paid');
   const pending = await newest('pending');
   if (pending?.checkoutCompletedAt !== undefined) throw paymentRefused('payment_processing');
   await requirePlace?.();
@@ -460,6 +502,50 @@ function createCheckout(payment: Doc<'payments'>): ReservedCheckout {
     params: checkoutSessionParams(payment),
   };
 }
+
+/** Convex takes no union as the whole argument, so `requireOfflineTarget` refuses what the union would. */
+const offlineTargetArgs = {
+  teamId: v.optional(v.id('teams')),
+  rosterEntryId: v.optional(v.id('rosterEntries')),
+};
+
+async function requireOfflineTarget(
+  ctx: QueryCtx,
+  { teamId, rosterEntryId }: ObjectType<typeof offlineTargetArgs>,
+): Promise<{ user: Doc<'users'>; target: OfflineTarget }> {
+  if (teamId !== undefined && rosterEntryId === undefined) {
+    const { user, team } = await requireTeamOrganizerOrForbidden(ctx, teamId);
+    return { user, target: { kind: 'team', team } };
+  }
+  if (rosterEntryId !== undefined && teamId === undefined) {
+    const { user, team, entry } = await requireEntryOrganizerOrForbidden(ctx, rosterEntryId);
+    return { user, target: { kind: 'player', team, entry } };
+  }
+  throw new Error('An offline payment is for one team or for one roster entry');
+}
+
+/** What marking the price paid offline would bill the organization, or why it can't be marked. */
+export const offlineQuote = query({
+  args: offlineTargetArgs,
+  returns: offlineQuoteValidator,
+  handler: async (ctx, args): Promise<OfflineQuote> => {
+    const { target } = await requireOfflineTarget(ctx, args);
+    return {
+      ...(await quoteOffline(ctx, target)),
+      viewerIsOrgAdmin: await hasOrgAdminRole(ctx, target.team.organizationId),
+    };
+  },
+});
+
+/** Records that the team price or the player price was paid outside the platform, and bills the fee. It can't be undone. */
+export const markOffline = mutation({
+  args: offlineTargetArgs,
+  returns: v.object({ feeCents: v.number() }),
+  handler: async (ctx, args): Promise<{ feeCents: number }> => {
+    const { user, target } = await requireOfflineTarget(ctx, args);
+    return { feeCents: await recordOfflinePayment(ctx, target, user._id) };
+  },
+});
 
 export const storeCheckoutSession = internalMutation({
   args: { paymentId: v.id('payments'), sessionId: v.string(), url: v.string() },

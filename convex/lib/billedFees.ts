@@ -6,6 +6,7 @@ const reasonValidator = v.union(
   v.literal('free_season'),
   v.literal('team_only_late_addition'),
   v.literal('shortfall'),
+  v.literal('offline'),
 );
 
 export type BilledFeeReason = Infer<typeof reasonValidator>;
@@ -17,10 +18,12 @@ export const billedFeeFields = {
   organizationId: v.id('organizations'),
   seasonId: v.id('seasons'),
   reason: reasonValidator,
-  /** The entry the fee was billed for, except for a `shortfall`. It may be gone: the fee is still owed. */
+  /** The entry the fee was billed for, except for a `shortfall` and an `offline` fee. It may be gone: the fee is still owed. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
   /** The payment of a `shortfall`. */
   paymentId: v.optional(v.id('payments')),
+  /** The mark of an `offline` fee. */
+  offlinePaymentId: v.optional(v.id('offlinePayments')),
   amountCents: v.number(),
   /** What the amount was calculated from. */
   base: v.number(),

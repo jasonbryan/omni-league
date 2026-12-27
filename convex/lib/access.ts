@@ -181,6 +181,28 @@ export async function canManageTeamOf(
 }
 
 /** An unknown team and another organization's look alike. */
+export async function requireTeamOrganizerOrForbidden(
+  ctx: Ctx,
+  teamId: Id<'teams'>,
+): Promise<{ user: Doc<'users'>; team: Doc<'teams'> }> {
+  const user = await requireUser(ctx);
+  const team = await ctx.db.get('teams', teamId);
+  if (!team || !(await organizesTeam(ctx, user._id, team))) throw forbidden();
+  return { user, team };
+}
+
+/** For the organizers of the entry's team. */
+export async function requireEntryOrganizerOrForbidden(
+  ctx: Ctx,
+  rosterEntryId: Id<'rosterEntries'>,
+): Promise<{ user: Doc<'users'>; team: Doc<'teams'>; entry: Doc<'rosterEntries'> }> {
+  await requireUser(ctx);
+  const entry = await ctx.db.get('rosterEntries', rosterEntryId);
+  if (!entry) throw forbidden();
+  return { ...(await requireTeamOrganizerOrForbidden(ctx, entry.teamId)), entry };
+}
+
+/** An unknown team and another organization's look alike. */
 export async function requireCaptainOrForbidden(
   ctx: Ctx,
   teamId: Id<'teams'>,

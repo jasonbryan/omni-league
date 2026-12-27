@@ -105,8 +105,10 @@ export const feeAssessmentFields = {
   rosterEntryId: v.optional(v.id('rosterEntries')),
   /** Absent on a `billed` place, which no payment pays for. */
   paymentId: v.optional(v.id('payments')),
-  /** Set on a `billed` place. */
+  /** Set on a `billed` place, except where its offline payment owed nothing. */
   billedFeeId: v.optional(v.id('billedFees')),
+  /** Set on a `billed` place that an offline payment pays for. */
+  offlinePaymentId: v.optional(v.id('offlinePayments')),
   status: v.union(
     v.literal('reserved'),
     v.literal('carried'),

@@ -63,6 +63,7 @@ export const FEE_SHOWN: OwnPayment = { ...DUE, amountCents: 6_300, platformFeeCe
 export const PENDING: OwnPayment = { ...DUE, state: 'pending', paymentId: PLAYER_PAYMENT_ID };
 export const PROCESSING: OwnPayment = { ...PENDING, state: 'processing' };
 export const PAID: OwnPayment = { ...PENDING, state: 'paid' };
+export const PAID_OFFLINE: OwnPayment = { ...PAID, paymentId: null, paidOffline: true };
 /** The most a payment can say: a refund and a dispute, after an earlier payment with both too. */
 export const ADJUSTMENTS = [
   'Partly refunded ($20.00) · Disputed',
@@ -87,6 +88,12 @@ export const NEW_ENTRY: NonNullable<PlayerPayments['newEntry']> = {
 
 export const ROWS: PlayerPayments['rows'] = [
   { rosterEntryId: CAPTAIN_ENTRY, state: 'paid' },
+  { rosterEntryId: OWN_ENTRY, state: 'due' },
+  { rosterEntryId: MINOR_ENTRY, state: 'processing' },
+];
+
+export const OFFLINE_ROWS: PlayerPayments['rows'] = [
+  { rosterEntryId: CAPTAIN_ENTRY, state: 'paid', paidOffline: true },
   { rosterEntryId: OWN_ENTRY, state: 'due' },
   { rosterEntryId: MINOR_ENTRY, state: 'processing' },
 ];

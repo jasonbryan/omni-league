@@ -12,6 +12,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
+  lucideBanknote,
   lucideCalendarClock,
   lucideCalendarDays,
   lucideCircleCheck,
@@ -24,11 +25,14 @@ import {
   lucideUsers,
   lucideUsersRound,
 } from '@ng-icons/lucide';
+import type { Id } from '../../../../convex/_generated/dataModel';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { seasonPriceRules } from '../../../../convex/lib/seasonPricing';
 import { sportName } from '../../../../convex/lib/sports';
 import { everyTeamPrice } from '../../../../convex/lib/teamPricing';
 import { api, injectMutation } from '../../core/data/convex';
+import { MarkOfflineDialog, type MarkOfflineOutcome } from '../../payments/mark-offline-dialog';
+import { markedOfflineText } from '../../payments/mark-offline-text';
 import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { teamPath } from '../../teams/team-paths';
 import { HlmBreadcrumbImports } from '../../ui/breadcrumb';
@@ -90,6 +94,7 @@ function localDay(ms: number): string {
     HlmBadge,
     HlmBreadcrumbImports,
     HlmCard,
+    MarkOfflineDialog,
     NgIcon,
     PlaceFreeAgentDialog,
     RouterLink,
@@ -99,6 +104,7 @@ function localDay(ms: number): string {
   ],
   providers: [
     provideIcons({
+      lucideBanknote,
       lucideCalendarClock,
       lucideCalendarDays,
       lucideCircleCheck,
@@ -115,7 +121,7 @@ function localDay(ms: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'block mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8',
-    '[attr.inert]': 'placeOpen() ? "" : null',
+    '[attr.inert]': 'placeOpen() || markOfflineOpen() ? "" : null',
   },
   template: `
     @if (league(); as league) {
@@ -229,13 +235,23 @@ function localDay(ms: number): string {
             [class]="panel + ' lg:col-span-2'"
           >
             <div [class]="panelHead">
-              <h2 id="teams-heading" class="font-semibold">Teams</h2>
+              <h2 id="teams-heading" tabindex="-1" class="font-semibold">Teams</h2>
               @if (confirmedCount(); as confirmedCount) {
                 <p data-testid="confirmed-count" class="text-sm text-muted-foreground tabular-nums">
                   {{ confirmedCount }}
                 </p>
               }
             </div>
+            @if (markedOffline(); as marked) {
+              <div [class]="panelNote">
+                <app-admin-alert
+                  #markedNotice
+                  kind="success"
+                  [title]="marked.title"
+                  [description]="marked.description"
+                />
+              </div>
+            }
             @if (teams().length > 0) {
               <ul id="teams-list" role="list" class="divide-y divide-border">
                 @for (team of teams(); track team.teamId) {
@@ -269,6 +285,15 @@ function localDay(ms: number): string {
                             >
                           </p>
                         }
+                        @if (team.teamPrice === 'paid_offline') {
+                          <p [class]="line">
+                            <ng-icon
+                              name="lucideBanknote"
+                              [class]="lineIcon"
+                              aria-hidden="true"
+                            /><span data-slot="team-price-offline">Team price paid offline</span>
+                          </p>
+                        }
                         @if (team.teamPriceAdjustment; as adjustment) {
                           <p [class]="line">
                             <ng-icon name="lucideInfo" [class]="lineIcon" aria-hidden="true" /><span
@@ -287,6 +312,24 @@ function localDay(ms: number): string {
                         }
                       </div>
                     </div>
+                    @if (team.teamPrice === 'due') {
+                      <div class="w-full sm:w-auto">
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          data-slot="button"
+                          [attr.data-mark-offline-team-id]="team.teamId"
+                          [class]="outlineButton"
+                          (click)="openMarkOffline(team)"
+                        >
+                          <ng-icon
+                            name="lucideBanknote"
+                            data-icon="inline-start"
+                            aria-hidden="true"
+                          />Mark paid offline<span class="sr-only"> for {{ team.name }}</span>
+                        </button>
+                      </div>
+                    }
                   </li>
                 }
               </ul>
@@ -432,6 +475,10 @@ function localDay(ms: number): string {
           [maxRosterSize]="season.maxRosterSize"
           (dismissed)="placeDismissed($event)"
         />
+        <app-mark-offline-dialog
+          [organizationSlug]="orgSlug()"
+          (dismissed)="markOfflineDismissed($event)"
+        />
       }
     }
   `,
@@ -474,6 +521,7 @@ export class SeasonManagement {
   protected readonly dates = seasonDates;
   protected readonly day = formatCalendarDate;
 
+  protected readonly orgSlug = this.context.orgSlug;
   protected readonly leagueHref = computed(() =>
     leaguePath(this.context.orgSlug(), this.context.leagueSlug()),
   );
@@ -540,6 +588,36 @@ export class SeasonManagement {
   private readonly placedNotice = viewChild<AdminAlert>('placedNotice');
   protected readonly placeOpen = computed(() => this.placeDialog()?.isOpen() ?? false);
   protected readonly placed = signal<AlertText | null>(null);
+
+  private readonly markOfflineDialog = viewChild(MarkOfflineDialog);
+  private readonly markedNotice = viewChild<AdminAlert>('markedNotice');
+  protected readonly markOfflineOpen = computed(() => this.markOfflineDialog()?.isOpen() ?? false);
+  protected readonly markedOffline = signal<AlertText | null>(null);
+
+  protected openMarkOffline({ teamId, name }: { teamId: Id<'teams'>; name: string }): void {
+    this.markedOffline.set(null);
+    this.markOfflineDialog()?.open({ kind: 'team', teamId, name });
+  }
+
+  /** A mark moves focus to the status, because the row's button is gone; a cancel puts it back on the button, or on the heading when the team has paid since. */
+  protected markOfflineDismissed({ target, feeCents }: MarkOfflineOutcome): void {
+    if (feeCents !== null) {
+      this.markedOffline.set(markedOfflineText(target.name, feeCents));
+      afterNextRender(() => this.markedNotice()?.focus(), { injector: this.injector });
+      return;
+    }
+    if (target.kind !== 'team') return;
+    afterNextRender(
+      () => {
+        const host: HTMLElement = this.host.nativeElement;
+        const button = host.querySelector<HTMLElement>(
+          `button[data-mark-offline-team-id="${target.teamId}"]`,
+        );
+        (button ?? host.querySelector<HTMLElement>('#teams-heading'))?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
 
   protected openPlace(row: { freeAgentId: SeasonFreeAgentId; name: string }): void {
     this.placed.set(null);

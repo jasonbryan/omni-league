@@ -282,6 +282,52 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     stops: { phone: 18, desktop: 17 },
   },
   {
+    name: 'the team page of an organizer',
+    url: '/app/teams/team_sharks',
+    today: TODAY,
+    signedIn: true,
+    answers: {
+      ...HOME,
+      'teams:getForMember': {
+        ...SHARKS,
+        season: { ...SHARKS.season, startDate: '2027-06-06', hasPrice: true },
+        roster: [
+          player(1, 'Tasha Greene', { isCaptain: true, viewerCanRemove: false }),
+          ...SHARKS.roster.slice(1),
+        ],
+        hasPlayerPrice: true,
+        viewerIsCaptain: false,
+        viewerOnTeam: false,
+        viewerTeamName: null,
+      },
+      'payments:configured': { configured: true, simulated: false },
+      'payments:playerPayments': {
+        own: [],
+        rows: [
+          { rosterEntryId: 're_1', state: 'paid', paidOffline: true },
+          { rosterEntryId: 're_2', state: 'due' },
+          { rosterEntryId: 're_3', state: 'due' },
+        ],
+        availability: 'available',
+        newEntry: null,
+        viewerCanMarkOffline: true,
+      },
+      'payments:offlineQuote': {
+        name: 'Devon Park',
+        priceCents: 3_000,
+        feeCents: null,
+        refusal: { code: 'billing_unavailable' },
+        viewerIsOrgAdmin: true,
+      },
+      'teams:listForSeasonMember': {
+        rows: [{ teamId: 'team_sharks', name: 'Sand Sharks', isViewerTeam: false }],
+        total: 1,
+      },
+      'teamInvites:listPending': { rows: [], total: 0 },
+    },
+    stops: { phone: 13, desktop: 12 },
+  },
+  {
     name: 'the register a team page',
     url: `${REGISTER_PATH}/team`,
     today: TODAY,
