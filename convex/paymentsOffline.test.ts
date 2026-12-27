@@ -68,6 +68,11 @@ async function refusal(call: Promise<unknown>): Promise<unknown> {
   return failure instanceof ConvexError ? failure.data : (failure as Error).message;
 }
 
+/** A refusal is a `ConvexError`; any other error is a crash. */
+function ignoreRefusal(error: unknown): void {
+  if (!(error instanceof ConvexError)) throw error;
+}
+
 const newest = async (world: PaymentWorld) => (await world.payments()).at(-1)!;
 
 const marks = (world: PaymentWorld) =>
@@ -307,7 +312,6 @@ describe('a roster entry marked paid offline', () => {
   test('bills the fee of one player price, and reads paid offline to the player and the managers', async () => {
     const { world, rosterEntryId } = await playerWorld();
     const seen = async (who: Person) => (await world.playerPayments(who))!;
-    expect((await seen(world.leagueOrganizer)).viewerCanMarkOffline).toBe(true);
 
     expect(await mark(world, { rosterEntryId })).toEqual({ feeCents: 300 });
 
@@ -766,17 +770,70 @@ describe('who may mark', () => {
     await mark(world);
     await mark(world, { rosterEntryId });
 
-    const captain = await world.playerPayments(world.captain);
-    expect(captain).not.toHaveProperty('viewerCanMarkOffline');
     const teammate = await world.playerPayments(world.traveller);
     expect(teammate).not.toHaveProperty('rows');
     expect(teammate).toMatchObject({ own: [{ state: 'due' }] });
     expect(JSON.stringify(teammate)).not.toMatch(/offline/i);
     expect(await refusal(world.playerPayments(world.rival))).toEqual({ code: FORBIDDEN_CODE });
+    const page = (who: Person) =>
+      world.as(who).query(api.teams.getForMember, { teamId: world.teamId });
     for (const who of [world.traveller, world.rival]) {
-      const page = await world.as(who).query(api.teams.getForMember, { teamId: world.teamId });
-      expect(JSON.stringify(page)).not.toMatch(/offline|fee|bill/i);
+      expect(JSON.stringify(await page(who))).not.toMatch(/offline|fee|bill/i);
     }
+    expect(JSON.stringify((await page(world.captain))!.roster)).not.toMatch(/offline/i);
+    for (const who of [world.leagueOrganizer, world.admin]) {
+      expect(JSON.stringify((await page(who))!.roster), who.name).toMatch(/viewerCanMarkOffline/);
+    }
+  });
+
+  test('the roster offers a mark on the prices that read due, and a mark refuses the rest as paid or processing', async () => {
+    const world = await paymentWorld(PLAYER_ONLY);
+    const captainsEntry = await world.entryOf(world.captain);
+    const openCheckout = await world.join(world.player);
+    const processing = await world.join(world.traveller);
+    const paidOnline = await world.join(world.guardian);
+    const paidOffline = await world.join(world.guardian, 'Leo Ray');
+    await world.startPlayer(world.guardian, paidOnline);
+    await deliver(world, checkoutEvent(await newest(world), 'completed'));
+    await world.startPlayer(world.traveller, processing);
+    await deliver(world, checkoutEvent(await newest(world), 'completed', UNSETTLED));
+    await world.startPlayer(world.player, openCheckout);
+    await mark(world, { rosterEntryId: paidOffline });
+
+    const { roster } = (await world
+      .as(world.leagueOrganizer)
+      .query(api.teams.getForMember, { teamId: world.teamId }))!;
+    const { rows } = (await world.playerPayments(world.leagueOrganizer))!;
+    const offered = roster.filter((row) => row.viewerCanMarkOffline);
+    const due = [captainsEntry, openCheckout].sort();
+    expect(offered.map((row) => row.rosterEntryId).sort()).toEqual(due);
+    expect(
+      rows!
+        .filter(({ state }) => state === 'due')
+        .map((row) => row.rosterEntryId)
+        .sort(),
+    ).toEqual(due);
+    const codes = roster.map(async ({ rosterEntryId }) => {
+      const { refusal: refused } = await quote(world, { rosterEntryId });
+      return [rosterEntryId, refused?.code];
+    });
+    expect(Object.fromEntries(await Promise.all(codes))).toEqual({
+      [captainsEntry]: undefined,
+      [openCheckout]: 'payment_in_progress',
+      [processing]: 'payment_processing',
+      [paidOnline]: 'already_paid',
+      [paidOffline]: 'already_paid',
+    });
+  });
+
+  test('the roster of a team with no player price offers no mark', async () => {
+    const world = await paymentWorld();
+    await world.join(world.player);
+    const page = await world
+      .as(world.leagueOrganizer)
+      .query(api.teams.getForMember, { teamId: world.teamId });
+    expect(page!.roster).toHaveLength(2);
+    expect(JSON.stringify(page!.roster)).not.toMatch(/offline/i);
   });
 });
 
@@ -872,7 +929,7 @@ describe('any order of marking, joining, leaving, and paying', () => {
     });
     const markEntry = async () => {
       const entry = await t.run((ctx) => anEntry(ctx));
-      if (entry) await mark(world, { rosterEntryId: entry._id }).catch(() => undefined);
+      if (entry) await mark(world, { rosterEntryId: entry._id }).catch(ignoreRefusal);
     };
     const steps = [
       join,
@@ -899,12 +956,12 @@ describe('any order of marking, joining, leaving, and paying', () => {
         if (user && user._id !== world.captain.userId) await deleteUserRecord(ctx, user.authUserId);
       }),
       async () => {
-        await mark(world).catch(() => undefined);
+        await mark(world).catch(ignoreRefusal);
       },
       markEntry,
       markEntry,
       async () => {
-        await world.start().catch(() => undefined);
+        await world.start().catch(ignoreRefusal);
       },
       async () => {
         const payer = await t.run(async (ctx) => {
@@ -912,7 +969,7 @@ describe('any order of marking, joining, leaving, and paying', () => {
           const user = entry && (await ctx.db.get('users', entry.userId));
           return user && { user, entryId: entry._id };
         });
-        if (payer) await world.startPlayer(payer.user, payer.entryId).catch(() => undefined);
+        if (payer) await world.startPlayer(payer.user, payer.entryId).catch(ignoreRefusal);
       },
       send('completed'),
       send('async_payment_failed'),

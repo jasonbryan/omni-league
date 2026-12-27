@@ -51,6 +51,17 @@ export const MANAGED_TEAM = { ...PLAYER_TEAM, viewerCanManage: true, viewerOnTea
 /** `PLAYER_TEAM` once its team price is paid, with the player and Leo R. added past the places it paid for. */
 export const LATE_TEAM = { ...PLAYER_TEAM, inactiveEntryIds: [OWN_ENTRY, MINOR_ENTRY] };
 
+/** `MANAGED_TEAM` as an organizer of the league reads it, with these entries' player price due. */
+export const organizedTeam = (...dueEntryIds: Id<'rosterEntries'>[]) => ({
+  ...MANAGED_TEAM,
+  roster: MANAGED_TEAM.roster.map((row) => ({
+    ...row,
+    viewerCanRename: row.minor !== null,
+    viewerCanRemove: !row.isCaptain,
+    ...(dueEntryIds.some((id) => id === row.rosterEntryId) && { viewerCanMarkOffline: true }),
+  })),
+});
+
 export const DUE: OwnPayment = {
   rosterEntryId: OWN_ENTRY,
   active: true,

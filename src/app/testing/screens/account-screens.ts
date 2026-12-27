@@ -293,7 +293,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         season: { ...SHARKS.season, startDate: '2027-06-06', hasPrice: true },
         roster: [
           player(1, 'Tasha Greene', { isCaptain: true, viewerCanRemove: false }),
-          ...SHARKS.roster.slice(1),
+          ...SHARKS.roster.slice(1).map((row) => ({ ...row, viewerCanMarkOffline: true })),
         ],
         hasPlayerPrice: true,
         viewerIsCaptain: false,
@@ -310,7 +310,6 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         ],
         availability: 'available',
         newEntry: null,
-        viewerCanMarkOffline: true,
       },
       'payments:offlineQuote': {
         name: 'Devon Park',

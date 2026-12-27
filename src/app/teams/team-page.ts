@@ -439,10 +439,10 @@ export interface TeamPageNavigationState {
                               @if (
                                 player.viewerCanRename ||
                                 player.viewerCanRemove ||
-                                canMarkOffline(player.rosterEntryId)
+                                canMarkOffline(player)
                               ) {
                                 <div class="flex w-full flex-wrap gap-2 ps-12 sm:w-auto sm:ps-0">
-                                  @if (canMarkOffline(player.rosterEntryId)) {
+                                  @if (canMarkOffline(player)) {
                                     <button
                                       type="button"
                                       aria-haspopup="dialog"
@@ -882,11 +882,15 @@ export class TeamPage {
     return row?.paidOffline ? 'paid_offline' : (row?.state ?? null);
   }
 
-  /** For the league's organizers: a captain who manages the team may not. */
-  protected canMarkOffline(rosterEntryId: Id<'rosterEntries'>): boolean {
+  /** The roster's answer decides, so the button is in the first render; a payment state that says the price is not due takes it away. */
+  protected canMarkOffline(player: {
+    rosterEntryId: Id<'rosterEntries'>;
+    viewerCanMarkOffline?: true;
+  }): boolean {
+    if (!player.viewerCanMarkOffline) return false;
     return (
-      this.playerPayments.value()?.viewerCanMarkOffline === true &&
-      this.rowPriceState(rosterEntryId) === 'due'
+      this.playerPayments.value() === undefined ||
+      this.priceRows().get(player.rosterEntryId)?.state === 'due'
     );
   }
 

@@ -15,8 +15,11 @@ type PricedSeason = Pick<
   'minimumRosterSize' | 'teamPriceCents' | 'playerPriceCents'
 >;
 
+/** An organizer may mark a `due` price paid offline. */
+export type PriceState = 'due' | 'processing' | 'paid' | 'paid_offline';
+
 /** `none` for a season with no team price. */
-export type TeamPriceState = 'none' | 'due' | 'processing' | 'paid' | 'paid_offline';
+export type TeamPriceState = 'none' | PriceState;
 
 export interface TeamRows {
   season: PricedSeason;
@@ -181,6 +184,34 @@ export async function playerPricePaid(
   return (await offlinePlayerPayment(ctx, rosterEntryId)) === null ? null : 'offline';
 }
 
+/** The one rule for the state of a price, from how it was paid and its open payment. */
+export function priceState(
+  paid: PricePaid | null,
+  pending: Pick<Doc<'payments'>, 'checkoutCompletedAt'> | null,
+): PriceState {
+  if (paid !== null) return paid === 'offline' ? 'paid_offline' : 'paid';
+  return pending?.checkoutCompletedAt === undefined ? 'due' : 'processing';
+}
+
+/** The `priceState` of the player price of any entry of the team, from one read of the team's payments. */
+export async function playerPriceStates(
+  ctx: ReadCtx,
+  teamId: Id<'teams'>,
+): Promise<(rosterEntryId: Id<'rosterEntries'>) => PriceState> {
+  const [paid, pending, offline] = await Promise.all([
+    playerPaymentsOfTeam(ctx, teamId, 'paid'),
+    playerPaymentsOfTeam(ctx, teamId, 'pending'),
+    offlinePlayerPaymentsOfTeam(ctx, teamId),
+  ]);
+  const paidAs = new Map([
+    ...offline.map(({ rosterEntryId }) => [rosterEntryId, 'offline'] as const),
+    ...paid.map(({ rosterEntryId }) => [rosterEntryId, 'checkout'] as const),
+  ]);
+  const pendingOf = new Map(pending.map((payment) => [payment.rosterEntryId, payment]));
+  return (rosterEntryId) =>
+    priceState(paidAs.get(rosterEntryId) ?? null, pendingOf.get(rosterEntryId) ?? null);
+}
+
 /** With no player price to pay, a player added past the places the team has paid for is billed to the organization. */
 export async function billsLateAdditions(
   ctx: ReadCtx,
@@ -207,10 +238,10 @@ export async function teamPriceState(
   { teamPriceCents }: PricedSeason,
 ): Promise<TeamPriceState> {
   if (!teamPriceCents) return 'none';
-  const paid = await teamPricePaid(ctx, teamId);
-  if (paid !== null) return paid === 'offline' ? 'paid_offline' : 'paid';
-  const pending = await newestTeamPayment(ctx, teamId, 'pending');
-  return pending?.checkoutCompletedAt === undefined ? 'due' : 'processing';
+  return priceState(
+    await teamPricePaid(ctx, teamId),
+    await newestTeamPayment(ctx, teamId, 'pending'),
+  );
 }
 
 /** Reads the stored state, so a page never works out for itself whether a team is confirmed. */

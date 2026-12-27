@@ -12,7 +12,12 @@ import { newestPlayerPayment, newestTeamPayment, type PaymentStatus } from '../l
 import { playerCharge, pricedPlayers } from '../lib/playerCharge';
 import { billedFee, type Priced } from '../lib/priced';
 import { pricedTeam, teamCharge } from '../lib/teamCharge';
-import { playerPricePaid, teamPricePaid, type PricePaid } from '../lib/teamConfirmation';
+import {
+  playerPricePaid,
+  priceState,
+  teamPricePaid,
+  type PricePaid,
+} from '../lib/teamConfirmation';
 import type { ApplicationFee } from './fee';
 
 type Ctx = Pick<QueryCtx, 'db'>;
@@ -66,14 +71,12 @@ async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
   const { priced, paid, newest, placesOf } = await subjectOf(ctx, target);
   if (priced === null) return { refusal: { code: 'not_priced' }, priceCents: null };
   const refused = (refusal: OfflineRefusal) => ({ refusal, priceCents: priced.priceCents });
-  if (paid !== null) return refused({ code: 'already_paid' });
   const pending = await newest('pending');
-  if (pending !== null) {
-    return refused({
-      code:
-        pending.checkoutCompletedAt === undefined ? 'payment_in_progress' : 'payment_processing',
-    });
+  const state = priceState(paid, pending);
+  if (state !== 'due') {
+    return refused({ code: state === 'processing' ? 'payment_processing' : 'already_paid' });
   }
+  if (pending !== null) return refused({ code: 'payment_in_progress' });
   const places = await placesOf(priced);
   if (places === 'held_by_team_payment') {
     const teamPayment = await newestTeamPayment(ctx, target.team._id, 'pending');

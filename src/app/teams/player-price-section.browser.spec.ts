@@ -1,4 +1,5 @@
 import { userEvent } from 'vitest/browser';
+import type { Id } from '../../../convex/_generated/dataModel';
 import {
   expectEveryControlInTabOrder,
   expectNoAxeViolations,
@@ -6,21 +7,25 @@ import {
   expectTouchTargets,
 } from '../core/testing/browser/accessible';
 import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
+import { text } from '../organizations/admin/testing/admin-harness';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import {
   ADJUSTED,
   ADJUSTED_ROWS,
   answerOf,
+  CAPTAIN_ENTRY,
   DUE,
   FAILED,
   FEE_SHOWN,
   inactive,
   LATE_TEAM,
   MANAGED_TEAM,
+  MINOR_ENTRY,
   minors,
   OFFLINE_ROWS,
   openLoadingPlayerPrice,
   openPlayerPrice,
+  organizedTeam,
   OWN_ENTRY,
   PAID,
   PAID_OFFLINE,
@@ -124,9 +129,9 @@ const STATES = [
   { state: 'roster states', open: answered([], { rows: ROWS }, managed), manager: true, stops: 0 },
   {
     state: 'roster states of an organizer who can mark a price paid offline',
-    open: answered([], { rows: OFFLINE_ROWS, viewerCanMarkOffline: true }, managed),
+    open: answered([], { rows: OFFLINE_ROWS }, { team: organizedTeam(OWN_ENTRY) }),
     manager: true,
-    stops: 1,
+    stops: 4,
   },
   {
     state: 'roster states with refunds and disputes',
@@ -204,15 +209,54 @@ describe('PlayerPriceSection in a browser', () => {
     expect(roster()).toBe(loading);
   });
 
-  it('keeps the height of the roster on a desktop when a price can be marked paid offline', async () => {
-    await setScreen(DESKTOP);
-    const roster = MANAGED_TEAM.roster.map((row) => ({ ...row, viewerCanRemove: true }));
-    const organizer = await openLoadingPlayerPrice('', { ...MANAGED_TEAM, roster });
-    const height = () =>
-      organizer.page.querySelector('[aria-labelledby="roster-heading"]')!.getBoundingClientRect()
-        .height;
-    const loading = height();
-    await organizer.answer(answerOf([], { rows: OFFLINE_ROWS, viewerCanMarkOffline: true }));
-    expect(height()).toBe(loading);
+  describe.each([
+    { screen: 'a phone', size: PHONE },
+    { screen: 'a desktop', size: DESKTOP },
+  ])('on $screen', ({ size }) => {
+    it.each<{ what: string; due: Id<'rosterEntries'>[]; rows: PlayerPayments['rows'] }>([
+      {
+        what: 'a player and a minor owe',
+        due: [OWN_ENTRY, MINOR_ENTRY],
+        rows: [
+          { rosterEntryId: CAPTAIN_ENTRY, state: 'paid' },
+          { rosterEntryId: OWN_ENTRY, state: 'due' },
+          { rosterEntryId: MINOR_ENTRY, state: 'due' },
+        ],
+      },
+      {
+        what: 'only the captain owes',
+        due: [CAPTAIN_ENTRY],
+        rows: [
+          { rosterEntryId: CAPTAIN_ENTRY, state: 'due' },
+          { rosterEntryId: OWN_ENTRY, state: 'paid', paidOffline: true },
+          { rosterEntryId: MINOR_ENTRY, state: 'paid' },
+        ],
+      },
+    ])(
+      'moves no row and no button of an organizer’s roster as the payments load: $what',
+      async ({ due, rows }) => {
+        await setScreen(size);
+        if (size === PHONE) await useTouch();
+        const { page, answer } = await openLoadingPlayerPrice('', organizedTeam(...due));
+        await settleLayout();
+        const places = () =>
+          [
+            ...page.querySelectorAll(
+              '[aria-labelledby="roster-heading"] :is(li, li h3, li button)',
+            ),
+          ].map((element) => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            const what = element.matches('li') ? 'row' : text(element);
+            return { what, x, y, width, height };
+          });
+        const loading = places();
+        await answer(answerOf([], { rows }));
+        await settleLayout();
+        expect(places()).toEqual(loading);
+        expect(loading.filter((place) => place.what?.startsWith('Mark paid offline'))).toHaveLength(
+          due.length,
+        );
+      },
+    );
   });
 });

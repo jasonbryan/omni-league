@@ -19,6 +19,7 @@ import {
   minors,
   openLoadingPlayerPrice,
   openPlayerPrice,
+  organizedTeam,
   OFFLINE_ROWS,
   OWN_ENTRY,
   PAID,
@@ -31,7 +32,6 @@ import {
   ROWS,
   TEAM_PAYING,
   type OwnPayment,
-  type PlayerPayments,
 } from './testing/player-price-harness';
 import { DUE as TEAM_DUE, TEAM_PAYMENT, TEAM_URL } from './testing/team-payment-harness';
 
@@ -40,6 +40,8 @@ const NOT_TAKING = "Gulf Coast Sport & Social isn't taking payments yet.";
 const NOT_CONFIGURED = 'Payments are not configured on this deployment.';
 const WAIT = "Your team's payment is in progress. Pay once it's done.";
 const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
+
+const paidRow = <Row extends object>(row: Row) => ({ ...row, state: 'paid' as const });
 
 describe('PlayerPriceSection', () => {
   let o: Awaited<ReturnType<typeof openLoadingPlayerPrice>>;
@@ -218,7 +220,6 @@ describe('PlayerPriceSection', () => {
   });
 
   describe('a player price paid offline, for an organizer', () => {
-    const MARKS = { viewerCanMarkOffline: true } as const;
     const markButtons = () =>
       [...o.page.querySelectorAll('[aria-labelledby="roster-heading"] li')].map((row) =>
         [...row.querySelectorAll('button')].find((candidate) =>
@@ -232,10 +233,10 @@ describe('PlayerPriceSection', () => {
     const notice = () =>
       o.page.querySelector<HTMLElement>('[aria-labelledby="roster-heading"] [data-slot="alert"]');
 
-    async function openRoster(more: Partial<PlayerPayments> = MARKS) {
-      o = await openPlayerPrice(answerOf([], { rows: OFFLINE_ROWS, ...more }), {
-        team: MANAGED_TEAM,
-      });
+    const OWES = organizedTeam(OWN_ENTRY);
+
+    async function openRoster(team: object = OWES) {
+      o = await openPlayerPrice(answerOf([], { rows: OFFLINE_ROWS }), { team });
     }
 
     async function openDialog() {
@@ -260,8 +261,53 @@ describe('PlayerPriceSection', () => {
       expect(markButton().getAttribute('aria-haspopup')).toBe('dialog');
     });
 
+    const offered = () => markButtons().map((candidate) => candidate !== undefined);
+    const DUE_ROW = [false, true, false];
+    const NO_ROW = [false, false, false];
+
+    it('offers the mark before the payment states answer, and keeps the same button once they do', async () => {
+      o = await openLoadingPlayerPrice('', OWES);
+      expect(offered()).toEqual(DUE_ROW);
+      const shown = markButton();
+      await o.answer(answerOf([], { rows: OFFLINE_ROWS }));
+      expect(offered()).toEqual(DUE_ROW);
+      expect(markButton()).toBe(shown);
+    });
+
+    it.each([
+      { why: 'fail to load', stop: () => o.subscription(PLAYER_PAYMENTS)!.fail(new Error('x')) },
+      { why: 'wait for a connection', stop: () => setBrowserOnline(false) },
+    ])('still offers the mark when the payment states $why', async ({ stop }) => {
+      o = await openLoadingPlayerPrice('', OWES);
+      stop();
+      await o.flush();
+      expect(rowStates()).toEqual(['', '', '']);
+      expect(offered()).toEqual(DUE_ROW);
+    });
+
+    it.each([
+      { says: 'paid', payments: answerOf([], { rows: ROWS!.map(paidRow) }) },
+      { says: 'gone from the roster', payments: answerOf([], { rows: [] }) },
+      { says: 'without a price', payments: null },
+    ])('takes the mark away once when the payments say the entry is $says first', async (first) => {
+      o = await openLoadingPlayerPrice('', OWES);
+      await o.answer(first.payments);
+      expect(offered()).toEqual(NO_ROW);
+      o.subscription('teams:getForMember')!.emit(organizedTeam());
+      await o.flush();
+      expect(offered()).toEqual(NO_ROW);
+    });
+
+    it('waits for the roster when the payments say first that a price is due', async () => {
+      await openRoster(organizedTeam());
+      expect(offered()).toEqual(NO_ROW);
+      o.subscription('teams:getForMember')!.emit(OWES);
+      await o.flush();
+      expect(offered()).toEqual(DUE_ROW);
+    });
+
     it('a captain who manages the team, but not the league, cannot mark it', async () => {
-      await openRoster({});
+      await openRoster(MANAGED_TEAM);
       expect(rowStates()).toEqual(['Paid offline', 'Payment due', 'Processing']);
       expect(markButtons()).toEqual([undefined, undefined, undefined]);
     });
@@ -283,7 +329,6 @@ describe('PlayerPriceSection', () => {
       await o.answer(
         answerOf([], {
           rows: [{ rosterEntryId: OWN_ENTRY, state: 'paid', paidOffline: true }],
-          ...MARKS,
         }),
       );
       call.resolve({ feeCents: 300 });
@@ -308,7 +353,7 @@ describe('PlayerPriceSection', () => {
 
     it('Cancel after the player paid online moves focus to the Roster heading', async () => {
       await openDialog();
-      await o.answer(answerOf([], { rows: [], ...MARKS }));
+      await o.answer(answerOf([], { rows: [] }));
       inDialog('Cancel').click();
       await o.flush();
       expect(document.activeElement).toBe(o.page.querySelector('#roster-heading'));

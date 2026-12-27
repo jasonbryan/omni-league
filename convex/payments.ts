@@ -26,7 +26,6 @@ import { connectedAccountOf } from './lib/connectedAccounts';
 import { refreshTeamConfirmation } from './lib/feeAssessmentWrites';
 import { forbidden } from './lib/forbidden';
 import { adjustmentText, playerAdjustments } from './lib/paymentAdjustments';
-import { offlinePlayerPaymentsOfTeam } from './lib/offlinePayments';
 import { paymentRefused } from './lib/paymentRefusal';
 import {
   BANK_PAYMENT_CHECK_INTERVAL_MS,
@@ -37,7 +36,6 @@ import {
   FIRST_CHECKOUT_CHECK_MS,
   newestPlayerPayment,
   newestTeamPayment,
-  playerPaymentsOfTeam,
   SHORTEST_CHECKOUT_MS,
   SIMULATED_CHECKOUT_CHECK_MS,
   type PaymentStatus,
@@ -58,7 +56,13 @@ import { rosteredEntriesInTeamParent } from './lib/rosterWrites';
 import { shownCharge, shownChargeFields, type ShownCharge } from './lib/shownCharge';
 import { paymentsConfigured, paymentsSimulated } from './lib/stripeConfig';
 import { pricedTeam, teamCharge } from './lib/teamCharge';
-import { playerPricePaid, teamPricePaid, type PricePaid } from './lib/teamConfirmation';
+import {
+  playerPricePaid,
+  playerPriceStates,
+  rosteredEntriesOf,
+  teamPricePaid,
+  type PricePaid,
+} from './lib/teamConfirmation';
 import { paymentsAvailability, paymentsAvailabilityValidator } from './payments/availability';
 import {
   offlineQuoteValidator,
@@ -166,8 +170,6 @@ const playerPaymentsValidator = v.object({
       }),
     ),
   ),
-  /** Set for the league's organizers, who may mark a player's price paid offline; a captain may not. */
-  viewerCanMarkOffline: v.optional(v.literal(true)),
   availability: paymentsAvailabilityValidator,
   /** For another entry the caller adds; `null` for someone with no entry, who may not add one. */
   newEntry: v.union(v.null(), newEntryQuoteValidator),
@@ -200,8 +202,7 @@ export const playerPayments = query({
           ...adjustmentsOf(ownAdjustments, entry),
         })),
       ),
-      ...(seesEveryRow && { rows: await playerPriceStates(ctx, teamId, organizes) }),
-      ...(organizes && { viewerCanMarkOffline: true as const }),
+      ...(seesEveryRow && { rows: await playerPriceRows(ctx, teamId, organizes) }),
       availability: paymentsAvailability(account),
       newEntry: ownEntries.length > 0 ? await quoteNewEntry(ctx, priced) : null,
     };
@@ -238,38 +239,24 @@ async function ownPlayerPayment(
   };
 }
 
-async function playerPriceStates(
+async function playerPriceRows(
   ctx: QueryCtx,
   teamId: Id<'teams'>,
   withAdjustments: boolean,
 ): Promise<NonNullable<PlayerPayments['rows']>> {
-  const [entries, paid, pending, offline] = await Promise.all([
-    ctx.db
-      .query('rosterEntries')
-      .withIndex('by_teamId_and_status', (q) => q.eq('teamId', teamId).eq('status', 'rostered'))
-      .collect(),
-    playerPaymentsOfTeam(ctx, teamId, 'paid'),
-    playerPaymentsOfTeam(ctx, teamId, 'pending'),
-    offlinePlayerPaymentsOfTeam(ctx, teamId),
+  const [entries, stateOf] = await Promise.all([
+    rosteredEntriesOf(ctx, teamId),
+    playerPriceStates(ctx, teamId),
   ]);
-  const paidIds = new Set(paid.map(({ rosterEntryId }) => rosterEntryId));
-  const processingIds = new Set(
-    pending
-      .filter(({ checkoutCompletedAt }) => checkoutCompletedAt !== undefined)
-      .map(({ rosterEntryId }) => rosterEntryId),
-  );
-  const offlineIds = new Set(offline.map(({ rosterEntryId }) => rosterEntryId));
-  const stateOf = ({ _id }: Doc<'rosterEntries'>) => {
-    if (offlineIds.has(_id)) return { state: 'paid' as const, paidOffline: true as const };
-    if (paidIds.has(_id)) return { state: 'paid' as const };
-    return { state: processingIds.has(_id) ? ('processing' as const) : ('due' as const) };
-  };
   const adjustments = await playerAdjustments(ctx, teamId, withAdjustments ? entries : []);
-  return entries.map((entry) => ({
-    rosterEntryId: entry._id,
-    ...stateOf(entry),
-    ...adjustmentsOf(adjustments, entry),
-  }));
+  return entries.map((entry) => {
+    const state = stateOf(entry._id);
+    return {
+      rosterEntryId: entry._id,
+      ...(state === 'paid_offline' ? { state: 'paid', paidOffline: true } : { state }),
+      ...adjustmentsOf(adjustments, entry),
+    };
+  });
 }
 
 type NewestPayment = (status: PaymentStatus) => Promise<Doc<'payments'> | null>;
