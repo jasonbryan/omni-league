@@ -58,7 +58,7 @@ jobs:
         run: |
           suites='[]'
           if [ "$CHECKS" = "true" ]; then suites='["lint","test:scripts"]'; fi
-          if [ "$APP" = "true" ]; then suites='["lint","test:scripts","test","test:convex"]'; fi
+          if [ "$APP" = "true" ]; then suites='["lint","test:scripts","test","test:browser","test:convex"]'; fi
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
 
   static:
@@ -164,10 +164,10 @@ jobs:
           node-version-file: package.json
       - name: install
         run: npm ci
-      # build-icons.test.mjs re-renders the icons in Chromium, and skips that check without it.
+      # test:browser runs in Chromium. build-icons.test.mjs re-renders the icons in it, and skips that check without it.
       # The launch check fails here, where a missing library would otherwise skip that test.
       - name: chromium
-        if: ${{ matrix.suite == 'test:scripts' && needs.scope.outputs.app == 'true' }}
+        if: ${{ contains(fromJSON('["test:scripts", "test:browser"]'), matrix.suite) && needs.scope.outputs.app == 'true' }}
         run: |
           npx playwright install --only-shell chromium
           node scripts/chromium-launch.mjs

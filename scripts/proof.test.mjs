@@ -36,6 +36,7 @@ describe('which files count', () => {
   it('names the suite of a test file', () => {
     assert.equal(suiteOf('convex/leagues.test.ts'), 'convex');
     assert.equal(suiteOf('src/app/a.spec.ts'), 'angular');
+    assert.equal(suiteOf('src/app/a.browser.spec.ts'), 'browser');
     assert.equal(suiteOf('scripts/proof.test.mjs'), 'scripts');
     assert.equal(suiteOf('e2e/harness/a.spec.ts'), 'e2e');
     assert.equal(suiteOf('convex/leagues.ts'), undefined);
