@@ -291,7 +291,7 @@ It starts and stops its own SSR server, and leaves the kill-switch build in `dis
 E2E_PWA_UPDATE=1 E2E_BASE_URL=http://localhost:4101 npx playwright test e2e/pwa-update.spec.ts --project=chromium-mobile
 ```
 
-The tester runs it, and the release check lists it next to `e2e/pwa.spec.ts`.
+The nightly `e2e-production` job runs it, and the release check lists it next to `e2e/pwa.spec.ts`.
 
 **Netlify Drawer.** The Drawer script changes `index.csr.html` after the build, so ngsw's hash check fails where it is injected, and the worker falls back to the network there: the app works, but not offline. The Drawer is off for Deploy Previews and Branch deploys: owner decision 2026-10-09 ([PR #87](https://github.com/jasonbryan/omni-league/pull/87#issuecomment-6086158597)); setting observed off 2026-11-09 (no `/.netlify/scripts/cdp` in the HTML of `/`, `/sign-up`, and `/app` on staging). Offline and update evidence from a preview counts only once the owner confirms the setting ([ADR 0013](../decisions/0013-pwa-stack.md), Owner questions 1); until then it comes from a local production build. The guard test `e2e/harness/netlify-drawer.spec.ts` ("the Netlify Drawer stays off") fails on a remote run if the Drawer comes back, because the e2e stub hides it from every other test.
 
@@ -396,10 +396,10 @@ It reads the token from `CONVEX_TEAM_TOKEN` in the environment, or prompts for i
 Chromium only, both widths, no secrets (previews are public):
 
 ```sh
-# Tester, Phase 5: the PR's preview
+# On demand: a PR's preview
 E2E_BASE_URL=https://deploy-preview-<n>--charming-longma-28c00d.netlify.app npm run e2e -- e2e/smoke.spec.ts e2e/cache-key.spec.ts
 
-# Deployer, Phase 8: staging after a merge
+# On demand: staging
 E2E_BASE_URL=https://main--charming-longma-28c00d.netlify.app npm run e2e -- e2e/smoke.spec.ts
 ```
 
