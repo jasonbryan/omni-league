@@ -143,6 +143,8 @@ The first production deploy validates every stored row against every field `conv
 
 **Before the first release with payments.** This is any release whose production deployment holds `STRIPE_SECRET_KEY`. The release waits until its PR links a passing sandbox scratch test in [ADR 0012, Test evidence](../decisions/0012-stripe-connect.md#test-evidence).
 
+**Cold-start check, still open.** The first production release waits for a full pass of the cold-start check in [ADR 0010, Consequences](../decisions/0010-hosting-and-deployment.md#consequences): three fresh deploys with no CPU-limit error in Netlify's edge-function log. No full pass is on record.
+
 **If the deploy fails schema validation.** Nothing is published. The owner stops the release, empties every table, which is the state the first release expects, runs the no-rows check again, and deploys again. Keeping such a row instead needs a new expand, backfill, and contract change for that field, planned at that time.
 
 **Program types production keeps closed.** Production cannot publish tournaments, camps, or training programs, so it takes no registration for them, until each type's payment slice adds it to `PROGRAM_TYPES_WITH_PAYMENTS` in `convex/lib/programTypesOpen.ts` ([#1088](https://github.com/jasonbryan/omni-league/issues/1088)). Leagues and seasons publish as usual.

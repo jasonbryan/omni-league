@@ -81,7 +81,7 @@ Only a **high-risk** issue is reviewed before code is written. High-risk means i
 - `convex/schema.ts` or stored data;
 - personal data of players, guardians, or minors.
 
-The reviewer returns `APPROVE` or `CHANGES` once. The planner applies the edits and the issue is ready; there is no second round. An open disagreement about the product goes to the owner as `status:blocked`. Every other issue goes straight to `status:ready`.
+The reviewer returns `APPROVE` or `CHANGES` once. Whoever wrote the issue applies the edits and the issue is ready; there is no second round. An open disagreement about the product goes to the owner as `status:blocked`. Every other issue goes straight to `status:ready`.
 
 ### 3. Gates
 
@@ -162,8 +162,8 @@ A conflict goes back to the implementer, and the reviewer reads the resolution.
 
 - **Staging.** Every merge to `main` updates `https://main--<site>.netlify.app` and resets it to the demo data ([hosting, Staging](hosting.md#staging)). No agent step is needed. The owner reviews UI there and requests changes as new issues.
 - **Production**, when the owner asks for a release:
-  1. Run the full `E2E` workflow on the `main` SHA being released, once for Chromium and once with `webkit: true`. A red run stops the release.
-  2. Open a release PR from `main` into `production` with the labels `gate:production` and `area:infra`. It lists the SHA, both runs, the PRs merged since the last release tag, each PR's Migration section in deploy order, and the Stripe changes. The owner's merge approves and ships it.
+  1. Run the full `E2E` workflow on the `main` SHA being released, once for Chromium and once with `webkit: true`. Confirm both runs are for that SHA; a red run stops the release.
+  2. Open a release PR from `main` into `production` with the labels `gate:production` and `area:infra`. It lists the SHA, both runs, the PRs merged since the last release tag, each PR's Migration section in deploy order, the Stripe changes, the [service worker release check](hosting.md#service-worker), and, before the first release, the checks in [First production deploy](hosting.md#first-production-deploy). The owner's merge approves and ships it.
   3. Smoke-test the production URL, then tag the release `vX.Y.Z`.
 - **Rollback.** If the smoke tests fail, the orchestrator opens a `type:bug` issue with the steps, and the owner runs them: Netlify **Publish deploy** of the previous build, then a revert on `production`.
 

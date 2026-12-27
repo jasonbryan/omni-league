@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "angular-cli": {
-      "command": "npx",
-      "args": ["ng", "mcp", "--read-only"]
+      "command": "node",
+      "args": ["node_modules/@angular/cli/bin/ng.js", "mcp", "--read-only"]
     }
   }
 }
