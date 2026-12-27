@@ -22,8 +22,6 @@ export class CampTab extends ProgramTab {
   readonly section = 'camps';
   readonly title = 'Camps';
   readonly icon = 'lucideTent';
-  readonly noun = 'camp';
-  readonly plural = 'camps';
   readonly text = {
     intro: 'A camp is run in dated sessions, for an age range.',
     listHeading: 'Camps',
