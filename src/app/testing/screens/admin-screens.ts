@@ -1,0 +1,357 @@
+import type { NamedScreen } from './screen';
+import { CAMP, CAMP_URL, SESSIONS } from '../../organizations/admin/testing/camp-harness';
+import {
+  ALL_PROGRAM_TYPES,
+  COASTAL,
+  COASTAL_LOCATIONS,
+} from '../../organizations/admin/testing/admin-harness';
+import {
+  CLASSES,
+  SCHEDULED_TRAINING,
+  TRAINING_URL,
+} from '../../organizations/admin/testing/training-harness';
+import { COED, LEAGUE_URL, SEASONS } from '../../organizations/league/testing/league-harness';
+
+const TODAY = '2027-01-02';
+const BASE = `/app/organizations/${COASTAL.slug}`;
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.parse(`${TODAY}T18:00:00Z`);
+
+const LEAGUES = ['Coed 7v7 Rec', 'Sunday Reverse Coed 4s'].map((name, i) => ({
+  leagueId: `lg_${i}`,
+  name,
+  slug: name.toLowerCase().replaceAll(' ', '-'),
+  sportName: 'Soccer',
+  status: i === 0 ? 'published' : 'draft',
+  locationNames: ['Redfish Flats Fields'],
+}));
+
+const TOURNAMENT_ROW = {
+  tournamentId: 'tn_winter',
+  name: 'Winter Doubles Classic',
+  slug: 'winter-doubles-classic',
+  startDate: '2027-01-16',
+  endDate: '2027-01-17',
+  status: 'draft',
+};
+
+const CAMP_ROW = {
+  campId: 'cp_junior',
+  programId: 'pg_junior',
+  name: 'Junior Beach Volleyball Camp',
+  slug: 'junior-beach-volleyball-camp',
+  minimumAge: 9,
+  maximumAge: 14,
+  status: 'draft',
+  sessionCount: 1,
+};
+
+const TRAINING_ROW = {
+  trainingId: 'tr_serving',
+  programId: 'pg_serving',
+  name: 'Tuesday Serving Clinic',
+  slug: 'tuesday-serving-clinic',
+  coachName: 'Dana Ruiz',
+  status: 'draft',
+};
+
+const NONE = { total: 0, capped: false };
+
+const ADMIN = {
+  'users:me': { name: 'Maya Okafor', email: 'maya.okafor@example.com', emailVerified: true },
+  'programs:publishableTypes': ALL_PROGRAM_TYPES,
+  'organizations:getAdminContext': COASTAL,
+  'organizations:listMine': [{ ...COASTAL, role: 'orgAdmin', leagues: [] }],
+  'leagues:publishedCount': 1,
+  'leagues:draftCount': 1,
+  'locations:listForAdmin': COASTAL_LOCATIONS,
+  'memberships:staffCount': 2,
+};
+
+const OVERVIEW = {
+  ...ADMIN,
+  'organizations:getAttention': {
+    draftSeasons: { items: [], ...NONE },
+    leaguesWithoutSeason: {
+      items: [{ leagueId: 'lg_0', name: 'Coed 7v7 Rec', slug: 'coed-7v7-rec' }],
+      total: 1,
+      capped: false,
+    },
+    pendingInvites: { soonest: [], ...NONE },
+  },
+  'seasons:listOpenForOrganization': [
+    {
+      name: 'Spring 2027',
+      slug: 'spring-2027',
+      startDate: '2027-03-01',
+      endDate: '2027-05-30',
+      registrationDeadline: '2027-02-15',
+      minimumRosterSize: 4,
+      isFull: false,
+      league: {
+        name: 'Coed 7v7 Rec',
+        slug: 'coed-7v7-rec',
+        sportName: 'Soccer',
+        locationNames: [],
+      },
+    },
+  ],
+};
+
+const TOURNAMENT = {
+  tournamentId: 'tn_winter',
+  organizationId: COASTAL.organizationId,
+  role: 'orgAdmin',
+  status: 'draft',
+  organization: { name: COASTAL.name, slug: COASTAL.slug },
+  name: 'Winter Doubles Classic',
+  slug: 'winter-doubles-classic',
+  sportName: 'Beach volleyball',
+  divisionLabel: 'Coed · 2v2 · Open',
+  locations: [{ name: 'Pelican Shoals Sand Courts', address: '2150 Pelican Shoals Dr' }],
+  startDate: '2027-01-16',
+  endDate: '2027-01-17',
+  registrationDeadline: '2027-01-09',
+  minimumRosterSize: 2,
+  maximumTeams: 16,
+  sport: 'beachVolleyball',
+  teamCount: 3,
+  setsPerGame: 1,
+  bracketCreated: true,
+};
+
+const TEAMS = ['Alpha', 'Bravo', 'Charlie'].map((name) => ({
+  teamId: `tm_${name}`,
+  name,
+  captainName: `Captain of ${name}`,
+  rosterCount: 2,
+  pendingInviteCount: 0,
+}));
+const placed = ({ teamId, name }: { teamId: string; name: string }) => ({ teamId, name });
+const NOT_PLAYED = { winnerTeamId: null, result: null, locked: false, reports: [] };
+
+const TOURNAMENT_ANSWERS = {
+  ...ADMIN,
+  'tournaments:getForManagement': TOURNAMENT,
+  'waitlist:listForTournament': {
+    rows: [
+      {
+        waitlistEntryId: 'wl_0',
+        teamName: 'Late Lobsters',
+        captainName: 'Lee Park',
+        captainEmail: 'lee.park@example.com',
+        requestedAt: NOW - DAY,
+      },
+    ],
+    waitlistCount: 1,
+  },
+  'teams:listForTournamentOrganizer': { rows: TEAMS, teamCount: TEAMS.length },
+  'tournamentGames:getSetup': {
+    seeds: TEAMS.map(({ teamId, name, rosterCount }) => ({ teamId, name, rosterCount })),
+    unconfirmedCount: 0,
+    bracket: {
+      hasResult: false,
+      winner: null,
+      rounds: [
+        {
+          round: 1,
+          name: 'Semifinals',
+          games: [
+            {
+              ...NOT_PLAYED,
+              gameId: 'g_1',
+              slot: 1,
+              teams: [placed(TEAMS[0]), null],
+              winnerTeamId: TEAMS[0].teamId,
+            },
+            { ...NOT_PLAYED, gameId: 'g_2', slot: 2, teams: [placed(TEAMS[1]), placed(TEAMS[2])] },
+          ],
+        },
+        {
+          round: 2,
+          name: 'Final',
+          games: [{ ...NOT_PLAYED, gameId: 'g_3', slot: 1, teams: [placed(TEAMS[0]), null] }],
+        },
+      ],
+    },
+  },
+};
+
+const GUARDIAN = { name: 'Demo Guardian', email: 'guardian@example.test' };
+const REGISTRANTS = [
+  { registrationId: 're_maya', name: 'Maya R.', guardian: GUARDIAN, registeredAt: NOW - DAY },
+  { registrationId: 're_pat', name: 'Pat Player', registeredAt: NOW - DAY },
+];
+
+const LEAGUE_ANSWERS = {
+  ...ADMIN,
+  'leagues:getOrganizerContext': COED,
+  'seasons:listForOrganizer': SEASONS,
+  'customLevels:listForSport': [],
+};
+
+const admin = (
+  name: string,
+  url: string,
+  stops: NamedScreen['stops'],
+  answers: Record<string, unknown>,
+): NamedScreen => ({
+  name,
+  url,
+  today: TODAY,
+  signedIn: true,
+  answers,
+  stops,
+});
+
+export const ADMIN_SCREENS: NamedScreen[] = [
+  admin('the admin overview', BASE, { phone: 6, desktop: 6 }, OVERVIEW),
+  admin('the admin locations tab', `${BASE}/locations`, { phone: 7, desktop: 6 }, ADMIN),
+  admin('the admin details tab', `${BASE}/details`, { phone: 4, desktop: 4 }, ADMIN),
+  admin(
+    'the admin leagues tab',
+    `${BASE}/leagues`,
+    { phone: 11, desktop: 10 },
+    {
+      ...ADMIN,
+      'leagues:listForAdmin': LEAGUES,
+      'leagues:isSlugAvailable': true,
+      'customLevels:listForSport': [],
+    },
+  ),
+  admin(
+    'the admin tournaments tab',
+    `${BASE}/tournaments`,
+    { phone: 13, desktop: 12 },
+    {
+      ...ADMIN,
+      'tournaments:listForOrganization': [TOURNAMENT_ROW],
+      'tournaments:isSlugAvailable': true,
+    },
+  ),
+  admin(
+    'the admin camps tab',
+    `${BASE}/camps`,
+    { phone: 11, desktop: 10 },
+    {
+      ...ADMIN,
+      'camps:listForOrganization': [CAMP_ROW],
+      'camps:isSlugAvailable': true,
+    },
+  ),
+  admin(
+    'the admin training tab',
+    `${BASE}/training`,
+    { phone: 12, desktop: 11 },
+    {
+      ...ADMIN,
+      'trainings:listForOrganization': [TRAINING_ROW],
+      'trainings:isSlugAvailable': true,
+    },
+  ),
+  admin(
+    'the admin staff tab',
+    `${BASE}/staff`,
+    { phone: 12, desktop: 11 },
+    {
+      ...ADMIN,
+      'invites:pendingCount': 1,
+      'invites:listPending': [
+        {
+          inviteId: 'inv_dana',
+          email: 'dana.whitlock@example.com',
+          role: 'leagueOrganizer',
+          leagueNames: ['Coed 7v7 Rec'],
+          expiresAt: NOW + 12 * DAY,
+        },
+      ],
+      'memberships:listForOrganization': [
+        {
+          membershipId: 'mem_2',
+          name: 'Maya Okafor',
+          email: 'maya.okafor@example.com',
+          role: 'orgAdmin',
+          leagueNames: [],
+          isYou: true,
+        },
+        {
+          membershipId: 'mem_3',
+          name: 'Priya Natarajan',
+          email: 'priya.natarajan@example.com',
+          role: 'leagueOrganizer',
+          leagueNames: ['Sunday Reverse Coed 4s'],
+          isYou: false,
+        },
+      ],
+      'leagues:listForAdmin': LEAGUES,
+      'tournaments:listForOrganization': [TOURNAMENT_ROW],
+      'camps:listForOrganization': [CAMP_ROW],
+      'trainings:listForOrganization': [TRAINING_ROW],
+    },
+  ),
+  admin('the league management page', LEAGUE_URL, { phone: 25, desktop: 24 }, LEAGUE_ANSWERS),
+  admin(
+    'the season management page',
+    `${LEAGUE_URL}/seasons/summer-2027`,
+    { phone: 9, desktop: 9 },
+    {
+      ...LEAGUE_ANSWERS,
+      'seasons:getOrganizerView': {
+        seasonId: 'se_summer27',
+        name: 'Summer 2027',
+        slug: 'summer-2027',
+        status: 'published',
+        startDate: '2027-06-06',
+        endDate: '2027-08-29',
+        registrationDeadline: '2027-05-23',
+        formatName: '7v7',
+        minimumRosterSize: 4,
+        teams: TEAMS,
+        teamCount: TEAMS.length,
+      },
+      'freeAgents:listForOrganizer': {
+        rows: [
+          {
+            freeAgentId: 'fa_0',
+            name: 'Devon Park',
+            email: 'devon.park@example.com',
+            registeredAt: NOW - DAY,
+          },
+        ],
+        hasMore: false,
+      },
+      'waitlist:listForOrganizer': { rows: [], waitlistCount: 0 },
+    },
+  ),
+  admin(
+    'the tournament management page',
+    `${BASE}/tournaments/winter-doubles-classic`,
+    { phone: 21, desktop: 21 },
+    TOURNAMENT_ANSWERS,
+  ),
+  admin(
+    'the camp management page',
+    CAMP_URL,
+    { phone: 25, desktop: 25 },
+    {
+      ...ADMIN,
+      'camps:getForManagement': CAMP,
+      'campSessions:listForCamp': SESSIONS,
+      'campRegistrations:listForSession': REGISTRANTS,
+      'campWaitlist:listForSession': [
+        { campWaitlistEntryId: 'cw_lee', name: 'Lee Park', requestedAt: NOW - DAY },
+      ],
+    },
+  ),
+  admin(
+    'the training management page',
+    TRAINING_URL,
+    { phone: 15, desktop: 15 },
+    {
+      ...ADMIN,
+      'trainings:getForManagement': SCHEDULED_TRAINING,
+      'trainingClasses:listForTraining': CLASSES,
+      'trainingRegistrations:listForClass': REGISTRANTS.map((row) => ({ ...row, kind: 'series' })),
+    },
+  ),
+];

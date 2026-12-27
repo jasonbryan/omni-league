@@ -35,7 +35,7 @@ export async function useTouch(): Promise<void> {
  */
 export async function settleLayout(): Promise<void> {
   let last = scrollY;
-  for (let still = 0, frame = 0; still < 3 && frame < 60; frame++) {
+  for (let still = 0, frame = 0; still < 2 && frame < 60; frame++) {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     still = scrollY === last ? still + 1 : 0;
     last = scrollY;
