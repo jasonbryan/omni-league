@@ -377,6 +377,8 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         isFull: false,
         team: null,
         waitlist: null,
+        teamPayment: null,
+        payments: null,
       },
     },
     stops: { phone: 3, desktop: 3 },

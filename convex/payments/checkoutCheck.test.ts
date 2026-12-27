@@ -9,16 +9,18 @@ import {
   deliver,
   MINUTE,
   NOW,
+  PARENTS,
   paymentWorld,
   stubPaymentEnv,
   waitingChecks,
   type PaymentWorld,
+  type PaymentWorldOptions,
 } from '../paymentWorld.setup';
 
 type SessionState = Omit<FunctionArgs<typeof internal.testing.setFakeCheckoutSession>, 'sessionId'>;
 
-async function worldWithCheckout() {
-  const world = await paymentWorld();
+async function checkoutWorld(parent: PaymentWorldOptions['parent']) {
+  const world = await paymentWorld({ parent, minimumRosterSize: 4 });
   await world.start();
   return { world, payment: await world.onlyPayment() };
 }
@@ -61,7 +63,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the Checkout check', () => {
+describe.each(PARENTS)('the Checkout check of a team payment in a %s', (parent) => {
+  const worldWithCheckout = () => checkoutWorld(parent);
+
   test('runs by itself 15 minutes after the expiry, and the next press starts a new payment', async () => {
     const { world, payment } = await worldWithCheckout();
     await setSession(world, payment, { status: 'expired', paymentStatus: 'unpaid' });

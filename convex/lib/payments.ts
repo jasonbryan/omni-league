@@ -1,6 +1,7 @@
 import { type Infer, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { parentIdFields } from './parent';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -45,7 +46,7 @@ const checkoutLineItemsValidator = v.array(v.object({ name: v.string(), amount: 
 
 export const paymentFields = {
   organizationId: v.id('organizations'),
-  seasonId: v.id('seasons'),
+  ...parentIdFields,
   teamId: v.id('teams'),
   payerUserId: v.id('users'),
   kind: paymentKindValidator,
@@ -99,7 +100,7 @@ export const paymentFields = {
 
 export const feeAssessmentFields = {
   organizationId: v.id('organizations'),
-  seasonId: v.id('seasons'),
+  ...parentIdFields,
   teamId: v.id('teams'),
   /** Absent on a free place. The entry may be gone: the assessment is the platform's fee record. */
   rosterEntryId: v.optional(v.id('rosterEntries')),

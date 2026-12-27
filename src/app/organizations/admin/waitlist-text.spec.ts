@@ -88,6 +88,16 @@ describe('waitlist text', () => {
       title: 'Late Lobsters could not be promoted.',
       description: 'The tournament is full. Raise the maximum teams first.',
     });
+    expect(
+      promoteFailureText(
+        { kind: 'paymentsUnavailable', organizationName: 'Coastal Bend Rec Club' },
+        'Late Lobsters',
+        'Rosa Delgado',
+        'tournament',
+      ).description,
+    ).toBe(
+      "Coastal Bend Rec Club isn't taking payments yet, so teams can't be moved into this tournament.",
+    );
     expect(promotedText('Late Lobsters', 'Rosa Delgado', 5, 6, 'tournament').description).toBe(
       'Rosa Delgado is its captain and can invite players. The tournament has 5 of 6 teams.',
     );

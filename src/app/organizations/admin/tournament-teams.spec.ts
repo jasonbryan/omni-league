@@ -14,6 +14,7 @@ const PUBLISHED: TeamsTournament = {
   minimumRosterSize: 2,
   teamCount: 4,
 };
+const PRICED: TeamsTournament = { ...PUBLISHED, teamPriceCents: 8_000 };
 const DRAFT: TeamsTournament = { ...PUBLISHED, status: 'draft', teamCount: 0 };
 
 const row = (id: string, name: string, more: object = {}) => ({
@@ -117,6 +118,25 @@ describe('TournamentTeams', () => {
       expectBadge(badges[1], 'outline-destructive', 'default');
     });
 
+    it('shows each team price state under the roster, and no such line with no team price', () => {
+      const host = draw(
+        ready([
+          row('tm_crabs', 'Sand Crabs', { teamPrice: 'due', pendingInviteCount: 1 }),
+          row('tm_net', 'Net Results', { teamPrice: 'processing' }),
+          row('tm_set', 'Sunrise Setters', { teamPrice: 'paid' }),
+          row('tm_dig', 'Dig Dynasty'),
+        ]),
+        PRICED,
+      );
+      const lines = items(host).map((item) => [...item.querySelectorAll('p')].slice(2).map(text));
+      expect(lines).toEqual([
+        ['Team price due', '1 pending invite'],
+        ['Team price processing'],
+        ['Team price paid'],
+        [],
+      ]);
+    });
+
     it('gives the team link the touch target size', () => {
       const link = items(draw(ready()))[0].querySelector('h3 a')!;
       expect(link.classList).toContain('pointer-coarse:min-h-11');
@@ -158,6 +178,11 @@ describe('TournamentTeams', () => {
       const host = draw({ status: 'loading' }, { ...PUBLISHED, teamCount: 3 });
       expect(host.querySelectorAll('[data-slot="teams-skeleton-row"]')).toHaveLength(3);
       expectSkeletonBoxes(section(host), { 'rounded-md': 9 });
+    });
+
+    it('draws a team price line in each skeleton row when the tournament has a team price', () => {
+      const host = draw({ status: 'loading' }, { ...PRICED, teamCount: 3 });
+      expectSkeletonBoxes(section(host), { 'rounded-md': 12 });
     });
 
     it('draws at most 128 skeleton rows', () => {

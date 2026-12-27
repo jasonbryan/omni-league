@@ -46,6 +46,7 @@ import { publicTeamPrices } from './lib/publicPrices';
 import { dateAtUtcMinus12, registrationIsOpen } from './lib/registration';
 import { roleValidator } from './lib/roles';
 import { findOrganizationBySlug } from './lib/seasonLookup';
+import { shownChargeValidator } from './lib/shownCharge';
 import { tournamentDetailsValidator } from './lib/tournamentDetails';
 import type { TeamPrices } from './lib/teamPricing';
 import {
@@ -97,6 +98,8 @@ import {
   publishTournament,
   updateTournamentDetails,
 } from './lib/tenantWrites';
+import { paymentsAvailabilityValidator } from './payments/availability';
+import { teamPlacePayment } from './payments/teamPlace';
 
 export const ADMIN_TOURNAMENTS_LIMIT = 200;
 
@@ -682,7 +685,7 @@ const registrationTeamValidator = v.object({
 });
 
 /** The register route's one query. It returns no tournament id: `teams.registerForTournament` finds the tournament from the same slugs. */
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published tournament's public fields, plus the caller's own team found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null`.
+// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published tournament's public fields, plus the caller's own team found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null`. A signed-in caller also gets the tournament's team price and a three-value payments availability; a signed-out caller gets `null` for both.
 export const getForRegistration = query({
   args: tournamentSlugsValidator.fields,
   returns: v.union(
@@ -699,6 +702,8 @@ export const getForRegistration = query({
       isFull: v.boolean(),
       team: v.union(v.null(), registrationTeamValidator),
       waitlist: v.union(v.null(), v.object({ teamName: v.string(), position: v.number() })),
+      teamPayment: v.union(v.null(), shownChargeValidator),
+      payments: v.union(v.null(), paymentsAvailabilityValidator),
     }),
   ),
   handler: async (ctx, { orgSlug, tournamentSlug }) => {
@@ -712,6 +717,7 @@ export const getForRegistration = query({
     const entry = user ? await adultEntryInTournament(ctx, tournament._id, user._id) : null;
     const team = entry ? await ctx.db.get('teams', entry.teamId) : null;
     const waiting = user ? await waitingEntryInTournament(ctx, tournament._id, user._id) : null;
+    const placePayment = user && (await teamPlacePayment(ctx, tournament));
     return {
       organizationName: organization.name,
       name: program.name,
@@ -735,6 +741,8 @@ export const getForRegistration = query({
         teamName: waiting.teamName,
         position: await waitlistPosition(ctx, waiting),
       },
+      teamPayment: placePayment?.teamPayment ?? null,
+      payments: placePayment?.payments ?? null,
     };
   },
 });

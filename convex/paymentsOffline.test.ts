@@ -12,7 +12,6 @@ import {
   addMinorEntry,
   insertTeamInvite,
   insertTeamWithCaptain,
-  insertTournamentTeamWithCaptain,
   removeRosterEntry,
 } from './lib/rosterWrites';
 import { evaluateTeam } from './lib/teamConfirmation';
@@ -550,18 +549,29 @@ describe('a mark is refused, and writes nothing', () => {
     await expectRefused(free, team(free), { code: 'not_priced' });
   });
 
-  test('for a tournament team', async () => {
-    const world = await paymentWorld();
-    const teamId = await world.t.run(async (ctx) =>
-      insertTournamentTeamWithCaptain(ctx, (await ctx.db.get('tournaments', world.gulf))!, {
-        name: 'Sand Crabs',
-        captainUserId: world.captain.userId,
-      }),
-    );
-    expect(await refusal(mark(world, { teamId }, world.assignedOrganizer))).toEqual({
-      code: 'not_priced',
-    });
-    expect(await refusal(mark(world, { teamId }))).toEqual({ code: FORBIDDEN_CODE });
+  test('for a tournament team and its entries, whatever the tournament charges', async () => {
+    const world = await paymentWorld({ parent: 'tournament', teamPriceCents: 8_000 });
+    const rosterEntryId = await world.entryOf(world.captain);
+    const notPriced = { code: 'not_priced' } as const;
+    for (const playerPriceCents of [undefined, 3_000]) {
+      await world.patchParent({ playerPriceCents });
+      for (const target of [team(world), { rosterEntryId }]) {
+        for (const who of [world.admin, world.assignedOrganizer]) {
+          expect(await refusal(mark(world, target, who))).toEqual(notPriced);
+          expect(await quote(world, target, who)).toMatchObject({
+            priceCents: null,
+            feeCents: null,
+            refusal: notPriced,
+          });
+        }
+        expect(await refusal(mark(world, target, world.otherOrganizer))).toEqual({
+          code: FORBIDDEN_CODE,
+        });
+      }
+    }
+    expect(await marks(world)).toEqual([]);
+    expect(await world.places()).toEqual([]);
+    expect(await world.billed()).toEqual({ fees: [], groups: [] });
   });
 
   test('for a team that paid online, or is marked already', async () => {

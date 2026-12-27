@@ -800,10 +800,11 @@ export default defineSchema({
     .index('by_paymentId', ['paymentId'])
     .index('by_groupId', ['groupId']),
 
-  // The fees of one season and reason. One `pending` row at most waits for the next platform bill; a bill closes it, and later fees open another.
+  // The fees of one season or tournament and reason. One `pending` row at most waits for the next platform bill; a bill closes it, and later fees open another.
   billedFeeGroups: defineTable(billedFeeGroupFields)
     .index('by_organizationId_and_status', ['organizationId', 'status'])
     .index('by_seasonId_and_reason_and_status', ['seasonId', 'reason', 'status'])
+    .index('by_tournamentId_and_reason_and_status', ['tournamentId', 'reason', 'status'])
     .index('by_platformBillId', ['platformBillId']),
 
   // Written only through `convex/lib/platformBillWrites.ts`, and never deleted. At most one per organization and period.

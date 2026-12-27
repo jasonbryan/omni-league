@@ -41,6 +41,8 @@ const OPEN = {
   isFull: false,
   team: null,
   waitlist: null,
+  teamPayment: null,
+  payments: null,
 };
 const FULL = { ...OPEN, isFull: true };
 const WAITLISTED = { ...FULL, waitlist: { teamName: 'Late Lobsters', position: 2 } };

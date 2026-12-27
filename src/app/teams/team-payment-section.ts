@@ -15,7 +15,7 @@ const COPY: CheckoutCopy = {
   expiring: "This team's last checkout is still closing. Try again later.",
 };
 
-/** For the captain of a team in a priced season. */
+/** For the captain of a team in a season or tournament with a team price. */
 @Component({
   selector: 'app-team-payment-section',
   imports: [CheckoutPanel, PaymentCard],

@@ -18,7 +18,7 @@ type PricedSeason = Pick<
 /** An organizer may mark a `due` price paid offline. */
 export type PriceState = 'due' | 'processing' | 'paid' | 'paid_offline';
 
-/** `none` for a season with no team price. */
+/** `none` for a season or tournament with no team price. */
 export type TeamPriceState = 'none' | PriceState;
 
 export interface TeamRows {
@@ -235,7 +235,7 @@ export async function newEntriesBilledAsLateAdditions(
 export async function teamPriceState(
   ctx: ReadCtx,
   teamId: Id<'teams'>,
-  { teamPriceCents }: PricedSeason,
+  { teamPriceCents }: Pick<PricedSeason, 'teamPriceCents'>,
 ): Promise<TeamPriceState> {
   if (!teamPriceCents) return 'none';
   return priceState(

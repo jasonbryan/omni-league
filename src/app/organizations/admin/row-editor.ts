@@ -330,9 +330,13 @@ export class RowEditor {
       return;
     }
     this.undoing.set(true);
+    const undone = this.model().seen;
     try {
       await undo();
-      this.model.update((model) => ({ ...model, seen: this.restored.value }));
+      // Another organizer's value can arrive before this answer, and then the row no longer holds the restored one.
+      this.model.update((model) =>
+        model.seen === undone ? { ...model, seen: this.restored.value } : model,
+      );
       this.outcome.set({ text: this.restored.status, undo: null });
       // The Undo button that had focus is gone.
       this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());

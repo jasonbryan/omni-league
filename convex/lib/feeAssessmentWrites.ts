@@ -5,6 +5,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { applicationFee } from '../payments/fee';
 import type { BilledFeeReason } from './billedFees';
+import { parentFieldsOf, type ParentFields } from './parent';
 import { placePassesOn } from './placeReuse';
 import { isFreeSeason } from './seasonPricing';
 import { copiedFees, type CopiedFees } from './priceWrites';
@@ -25,12 +26,12 @@ export interface ReservedPlaces {
 
 export async function reserveAssessments(
   ctx: MutationCtx,
-  payment: Pick<Doc<'payments'>, '_id' | 'organizationId' | 'seasonId' | 'teamId'>,
+  payment: Pick<Doc<'payments'>, '_id' | 'organizationId' | 'seasonId' | 'tournamentId' | 'teamId'>,
   { entryIds, slots }: ReservedPlaces,
 ): Promise<void> {
   const row = {
     organizationId: payment.organizationId,
-    seasonId: payment.seasonId,
+    ...parentFieldsOf(payment),
     teamId: payment.teamId,
     paymentId: payment._id,
     status: 'reserved' as const,
@@ -121,14 +122,14 @@ async function releasePlaces(
   season: Doc<'seasons'>,
 ): Promise<void> {
   for (const row of await assessmentsOf(ctx, teamId)) {
-    const { _id, organizationId, seasonId, rosterEntryId, status } = row;
+    const { _id, organizationId, rosterEntryId, status } = row;
     const { paymentId, billedFeeId, offlinePaymentId } = row;
     if (rosterEntryId === undefined || row.releasedAt !== undefined) continue;
     if (!isPaidAssessment(row) || !(await leftBeforeStart(ctx, rosterEntryId, season))) continue;
     await ctx.db.patch('feeAssessments', _id, { releasedAt: Date.now() });
     await ctx.db.insert('feeAssessments', {
       organizationId,
-      seasonId,
+      ...parentFieldsOf(row),
       teamId,
       status: status === 'billed' ? 'billed' : 'prepaid_slot',
       ...(paymentId !== undefined && { paymentId }),
@@ -143,11 +144,11 @@ async function releasePlaces(
 export async function leftBeforeStart(
   ctx: Pick<QueryCtx, 'db'>,
   rosterEntryId: Id<'rosterEntries'>,
-  season: Doc<'seasons'>,
+  parent: Pick<Doc<'seasons'>, 'startDate'>,
 ): Promise<boolean> {
   const entry = await ctx.db.get('rosterEntries', rosterEntryId);
   const leftAt = entry === null ? Date.now() : entry.removedAt;
-  return leftAt !== undefined && placePassesOn(season, leftAt);
+  return leftAt !== undefined && placePassesOn(parent, leftAt);
 }
 
 async function fillFreeSlots(ctx: Pick<MutationCtx, 'db'>, teamId: Id<'teams'>): Promise<void> {
@@ -234,7 +235,7 @@ async function billShortfall(
   if (billed !== null) return;
   await recordBilledFee(ctx, {
     organizationId: payment.organizationId,
-    seasonId: payment.seasonId,
+    ...parentFieldsOf(payment),
     reason: 'shortfall',
     paymentId: payment._id,
     amountCents: payment.shortfall,
@@ -247,8 +248,9 @@ async function billShortfall(
 
 type NewBilledFee = Pick<
   Doc<'billedFees'>,
-  'organizationId' | 'seasonId' | 'reason' | 'amountCents' | 'base' | 'bps' | 'floorCents' | 'count'
+  'organizationId' | 'reason' | 'amountCents' | 'base' | 'bps' | 'floorCents' | 'count'
 > &
+  ParentFields &
   (
     | { rosterEntryId: Id<'rosterEntries'> }
     | { paymentId: Id<'payments'> }
@@ -267,19 +269,16 @@ async function recordBilledFee(
 
 async function addToPendingGroup(
   ctx: Pick<MutationCtx, 'db'>,
-  { organizationId, seasonId, reason, amountCents }: NewBilledFee,
+  fee: NewBilledFee,
   updatedAt: number,
 ): Promise<Id<'billedFeeGroups'>> {
-  const group = await ctx.db
-    .query('billedFeeGroups')
-    .withIndex('by_seasonId_and_reason_and_status', (q) =>
-      q.eq('seasonId', seasonId).eq('reason', reason).eq('status', 'pending'),
-    )
-    .first();
+  const { organizationId, reason, amountCents } = fee;
+  const parent = parentFieldsOf(fee);
+  const group = await pendingGroup(ctx, parent, reason);
   if (group === null) {
     return ctx.db.insert('billedFeeGroups', {
       organizationId,
-      seasonId,
+      ...parent,
       reason,
       count: 1,
       amountCents,
@@ -295,7 +294,27 @@ async function addToPendingGroup(
   return group._id;
 }
 
-/** Puts a waiting group on a bill for good, so the next fee of its season and reason opens another group. */
+/** The index follows the parent: every tournament's group has the same absent `seasonId`, so the season index would find another tournament's. */
+function pendingGroup(
+  ctx: Pick<QueryCtx, 'db'>,
+  parent: ParentFields,
+  reason: BilledFeeReason,
+): Promise<Doc<'billedFeeGroups'> | null> {
+  const groups = ctx.db.query('billedFeeGroups');
+  return 'tournamentId' in parent
+    ? groups
+        .withIndex('by_tournamentId_and_reason_and_status', (q) =>
+          q.eq('tournamentId', parent.tournamentId).eq('reason', reason).eq('status', 'pending'),
+        )
+        .first()
+    : groups
+        .withIndex('by_seasonId_and_reason_and_status', (q) =>
+          q.eq('seasonId', parent.seasonId).eq('reason', reason).eq('status', 'pending'),
+        )
+        .first();
+}
+
+/** Puts a waiting group on a bill for good, so the next fee of its season or tournament and reason opens another group. */
 export async function closeFeeGroup(
   ctx: Pick<MutationCtx, 'db'>,
   group: Doc<'billedFeeGroups'>,

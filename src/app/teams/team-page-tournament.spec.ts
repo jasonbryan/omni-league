@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import { openAdmin, text } from '../organizations/admin/testing/admin-harness';
 import { TeamPage } from './team-page';
+import { DUE, openTeamPayment } from './testing/team-payment-harness';
 
 const GET = 'teams:getForMember';
 const LIST = 'teams:listForSeasonMember';
@@ -71,6 +72,22 @@ describe('TeamPage: a tournament team', () => {
       ['Gulf Coast Sport & Social', '/organizations/gulf-coast-sport-social'],
     ]);
     expect(document.title).toBe('Sand Crabs | Omni League');
+  });
+
+  it('gives a captain whose Checkout did not open the reason in a focused alert, beside Pay', async () => {
+    o = await openTeamPayment(DUE, '?payment=not_opened', undefined, {
+      ...CRABS,
+      hasTeamPayment: true,
+    });
+    const section = main().querySelector<HTMLElement>('app-team-payment-section')!;
+    const alert = section.querySelector<HTMLElement>('[role="alert"]');
+    expect(text(alert)).toBe(
+      "Checkout didn't open. Your team is registered. Press Pay to try again.",
+    );
+    expect(document.activeElement).toBe(alert);
+    expect([...section.querySelectorAll('button')].map((button) => text(button))).toEqual([
+      'Pay $400.00',
+    ]);
   });
 
   it('renders from an answer that also carries the stand-in season and league, linking the tournament and not the season', async () => {

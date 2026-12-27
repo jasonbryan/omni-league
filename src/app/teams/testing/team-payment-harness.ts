@@ -79,8 +79,9 @@ export async function openTeamPayment(
   payment: TeamPayment | null,
   query?: string,
   payments?: Partial<Payments>,
+  team?: object,
 ) {
-  const o = await openLoadingTeamPayment(query);
+  const o = await openLoadingTeamPayment(query, team);
   await o.answer(payment, payments);
   return o;
 }

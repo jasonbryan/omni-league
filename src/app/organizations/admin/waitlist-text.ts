@@ -55,7 +55,7 @@ export function promoteFailureText(
     case 'paymentsUnavailable':
       return {
         title,
-        description: `${failure.organizationName} isn't taking payments yet, so teams can't be moved into this season.`,
+        description: `${failure.organizationName} isn't taking payments yet, so teams can't be moved into this ${subject}.`,
       };
     case 'failed':
       return { title, description: 'Check your connection and try again.' };

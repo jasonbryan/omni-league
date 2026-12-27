@@ -35,7 +35,7 @@ export interface Person {
   userId: Id<'users'>;
 }
 
-const NEW_TOURNAMENT = {
+export const NEW_TOURNAMENT = {
   sport: 'beachVolleyball' as const,
   division: {
     gender: 'coed' as const,

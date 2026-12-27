@@ -167,6 +167,18 @@ describe('SessionPriceEditor in a camp session row', () => {
     expect(sent()[2][1]).toMatchObject({ priceCents: 16000, expected: { priceCents: 12000 } });
   });
 
+  it('saves over the price another organizer set just before Undo answered', async () => {
+    await open();
+    await saved();
+    await undo();
+    await emit({ ...PRICED, priceCents: 20000 });
+    o.convex.calls[1].resolve(null);
+    await o.flush();
+    expect(input().value).toBe('200');
+    await save('160');
+    expect(sent()[2][1]).toMatchObject({ priceCents: 16000, expected: { priceCents: 20000 } });
+  });
+
   it('sends 0 for a price that is cleared', async () => {
     await open();
     await save('');

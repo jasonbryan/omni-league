@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
+  lucideInfo,
   lucideMail,
   lucideTriangleAlert,
   lucideUserRound,
@@ -24,7 +25,7 @@ export type { TeamsView } from './tournament-context';
 /** What the section reads of the tournament: the count and the status are known before the teams answer. */
 export type TeamsTournament = Pick<
   ManagedTournament,
-  'status' | 'maximumTeams' | 'minimumRosterSize' | 'teamCount'
+  'status' | 'maximumTeams' | 'minimumRosterSize' | 'teamCount' | 'teamPriceCents'
 >;
 
 const PANEL = 'overflow-hidden';
@@ -48,6 +49,7 @@ const DRAFT_EMPTY_TEXT = 'Teams can register once the tournament is published.';
   imports: [AdminAlert, HlmBadge, HlmCard, HlmSkeleton, NgIcon, OfflineLine, RouterLink],
   providers: [
     provideIcons({
+      lucideInfo,
       lucideMail,
       lucideTriangleAlert,
       lucideUserRound,
@@ -96,6 +98,15 @@ const DRAFT_EMPTY_TEXT = 'Teams can register once the tournament is published.';
                         class="rounded-md h-3.5 w-36 max-w-full"
                       ></div>
                     </div>
+                    @if (tournament().teamPriceCents) {
+                      <div class="flex h-5 items-center">
+                        <div
+                          hlmSkeleton
+                          aria-hidden="true"
+                          class="rounded-md h-3.5 w-28 max-w-full"
+                        ></div>
+                      </div>
+                    }
                   </div>
                 </div>
               }
@@ -165,6 +176,14 @@ const DRAFT_EMPTY_TEXT = 'Teams can register once the tournament is published.';
                         >{{ team.lines.roster }}</span
                       >
                     </p>
+                    @if (team.priceLine; as priceLine) {
+                      <p [class]="line">
+                        <ng-icon name="lucideInfo" [class]="lineIcon" aria-hidden="true" /><span
+                          data-slot="team-price"
+                          >{{ priceLine }}</span
+                        >
+                      </p>
+                    }
                     @if (team.lines.invites; as invites) {
                       <p [class]="line">
                         <ng-icon name="lucideMail" [class]="lineIcon" aria-hidden="true" /><span
@@ -219,6 +238,7 @@ export class TournamentTeams {
       ...team,
       path: teamPath(team.teamId),
       captainLine: team.captainName === '' ? 'No captain' : `Captain: ${team.captainName}`,
+      priceLine: team.teamPrice && `Team price ${team.teamPrice}`,
       lines: teamRowLines(team.rosterCount, minimumRosterSize, team.pendingInviteCount),
     }));
   });

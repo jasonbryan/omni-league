@@ -3,9 +3,16 @@ import Stripe from 'stripe';
 import { vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
+import type { MutationCtx } from './_generated/server';
 import type { ConnectedAccountStatus } from './lib/connectedAccounts';
-import { addMinorEntry, addRosterEntry, insertTeamWithCaptain } from './lib/rosterWrites';
-import { feesOf } from './lib/priceWrites';
+import {
+  addMinorEntry,
+  addRosterEntry,
+  insertTeamWithCaptain,
+  insertTournamentTeamWithCaptain,
+  type NewTeam,
+} from './lib/rosterWrites';
+import { feesOf, type CopiedFees } from './lib/priceWrites';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { OPEN_NOW, tournamentWorld, type Person } from './tournamentWorld.setup';
 
@@ -29,19 +36,32 @@ export function stubPaymentEnv(): void {
   vi.stubEnv('STRIPE_WEBHOOK_SECRET', PLATFORM_SECRET);
 }
 
-interface PaymentWorldOptions {
-  /** `null` for a season with no team price. */
+/** What can charge a team price. */
+export const PARENTS = ['season', 'tournament'] as const;
+
+export interface PaymentWorldOptions {
+  /** What Sand Sharks plays in and pays. */
+  parent?: (typeof PARENTS)[number];
+  /** `null` for no team price. */
   teamPriceCents?: number | null;
   playerPriceCents?: number;
   feeShownToPayer?: boolean;
-  /** The floor the season copied when it was published. */
+  /** The floor the season or tournament copied when it was published. */
   feeFloorCents?: number;
   minimumRosterSize?: number;
   rostered?: number;
 }
 
-/** Sand Sharks, of `captain`, in a priced season of organization A, whose Stripe account is active. */
+type ParentPatch = Partial<
+  Pick<
+    Doc<'seasons'>,
+    'teamPriceCents' | 'playerPriceCents' | 'minimumRosterSize' | 'startDate' | keyof CopiedFees
+  >
+>;
+
+/** Sand Sharks, of `captain`, in a priced season or tournament of organization A, whose Stripe account is active. */
 export async function paymentWorld({
+  parent = 'season',
   teamPriceCents = 40_000,
   playerPriceCents,
   feeShownToPayer = false,
@@ -50,9 +70,17 @@ export async function paymentWorld({
   rostered = 1,
 }: PaymentWorldOptions = {}) {
   const world = await tournamentWorld();
-  const { t, as, season, captain } = world;
+  const { t, as, season, gulf, captain } = world;
+  const patchParent = (ctx: MutationCtx, fields: ParentPatch) =>
+    parent === 'season'
+      ? ctx.db.patch('seasons', season, fields)
+      : ctx.db.patch('tournaments', gulf, fields);
+  const insertTeam = async (ctx: MutationCtx, team: NewTeam) =>
+    parent === 'season'
+      ? insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', season))!, team)
+      : insertTournamentTeamWithCaptain(ctx, (await ctx.db.get('tournaments', gulf))!, team);
   const teamId = await t.run(async (ctx) => {
-    await ctx.db.patch('seasons', season, {
+    await patchParent(ctx, {
       teamPriceCents: teamPriceCents ?? undefined,
       playerPriceCents,
       ...(minimumRosterSize !== undefined && { minimumRosterSize }),
@@ -77,10 +105,7 @@ export async function paymentWorld({
         updatedAt: NOW,
       });
     }
-    const id = await insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', season))!, {
-      name: 'Sand Sharks',
-      captainUserId: captain.userId,
-    });
+    const id = await insertTeam(ctx, { name: 'Sand Sharks', captainUserId: captain.userId });
     for (let player = 1; player < rostered; player++) {
       const userId = await ctx.db.insert('users', {
         authUserId: `auth-player-${player}`,
@@ -100,7 +125,12 @@ export async function paymentWorld({
   const target = { kind: 'team' as const, teamId };
   return {
     ...world,
+    parent,
     teamId,
+    /** What names the season or tournament on every payment and fee row. */
+    parentFields: parent === 'season' ? { seasonId: season } : { tournamentId: gulf },
+    parentName: parent === 'season' ? 'Summer 2030' : 'Gulf Coast Beach Open',
+    patchParent: (fields: ParentPatch) => t.run((ctx) => patchParent(ctx, fields)),
     start: (who: Pick<Person, 'authUserId' | 'name'> = captain) =>
       as(who).action(api.payments.start, target),
     teamPayment: (who: Pick<Person, 'authUserId' | 'name'> = captain) =>
@@ -109,6 +139,9 @@ export async function paymentWorld({
       as(who).action(api.payments.start, { kind: 'player', rosterEntryId }),
     playerPayments: (who: Pick<Person, 'authUserId' | 'name'>) =>
       as(who).query(api.payments.playerPayments, { teamId }),
+    /** Another team in what Sand Sharks plays in. */
+    addTeam: (who: Pick<Person, 'userId'>, name: string): Promise<Id<'teams'>> =>
+      t.run((ctx) => insertTeam(ctx, { name, captainUserId: who.userId })),
     /** Adds the person, or a minor under them, to the team. */
     join: (who: Pick<Person, 'userId'>, minorName?: string) =>
       t.run(async (ctx) => {

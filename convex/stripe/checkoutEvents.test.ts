@@ -8,17 +8,19 @@ import {
   deliver,
   NOW,
   OTHER_ACCOUNT,
+  PARENTS,
   paymentWorld,
   stubPaymentEnv,
   waitingChecks,
   type PaymentWorld,
+  type PaymentWorldOptions,
 } from '../paymentWorld.setup';
 
 const RESERVED = ['entry reserved', 'slot reserved', 'slot reserved', 'slot reserved'];
 const CARRIED = ['entry carried', 'slot prepaid_slot', 'slot prepaid_slot', 'slot prepaid_slot'];
 
-async function worldWithCheckout(options?: Parameters<typeof paymentWorld>[0]) {
-  const world = await paymentWorld(options);
+async function worldWithCheckout(options?: PaymentWorldOptions) {
+  const world = await paymentWorld({ minimumRosterSize: 4, ...options });
   await world.start();
   return { world, payment: await world.onlyPayment() };
 }
@@ -50,9 +52,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Checkout Session events', () => {
+describe.each(PARENTS)('Checkout Session events of a team payment in a %s', (parent) => {
   test('a paid Checkout marks the payment paid and carries its places, once', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
     const event = checkoutEvent(payment, 'completed');
 
     expect(await deliver(world, event)).toEqual(applied);
@@ -69,7 +71,7 @@ describe('Checkout Session events', () => {
   });
 
   test('a bad signature answers 400 and changes nothing', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
 
     const answer = await deliver(world, checkoutEvent(payment, 'completed'), { secret: 'wrong' });
 
@@ -78,7 +80,7 @@ describe('Checkout Session events', () => {
   });
 
   test('a bank payment stays pending until it settles', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
 
     expect(await deliver(world, checkoutEvent(payment, 'completed', unpaid))).toEqual(applied);
     const processing = await world.onlyPayment();
@@ -94,7 +96,7 @@ describe('Checkout Session events', () => {
   });
 
   test('a bank payment that settles before its Checkout is reported complete stays paid', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
 
     await deliver(world, checkoutEvent(payment, 'async_payment_succeeded'));
     const paid = await world.onlyPayment();
@@ -107,7 +109,7 @@ describe('Checkout Session events', () => {
     ['async_payment_failed', 'failed'],
     ['expired', 'expired'],
   ] as const)('%s closes the payment as %s and frees its places', async (type, status) => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
 
     expect(await deliver(world, checkoutEvent(payment, type))).toEqual(applied);
 
@@ -118,7 +120,7 @@ describe('Checkout Session events', () => {
   });
 
   test('nothing changes a paid payment', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
     await deliver(world, checkoutEvent(payment, 'completed'));
     const paid = await world.onlyPayment();
 
@@ -133,7 +135,7 @@ describe('Checkout Session events', () => {
   test.each(['expired', 'async_payment_failed'] as const)(
     'a paid event after %s changes nothing and asks for a review',
     async (type) => {
-      const { world, payment } = await worldWithCheckout();
+      const { world, payment } = await worldWithCheckout({ parent });
       await deliver(world, checkoutEvent(payment, type));
       const closed = await world.onlyPayment();
 
@@ -149,7 +151,7 @@ describe('Checkout Session events', () => {
   );
 
   test('an expiry does not free the places of a bank payment in progress', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
     await deliver(world, checkoutEvent(payment, 'completed', unpaid));
 
     await deliver(world, checkoutEvent(payment, 'expired'));
@@ -168,7 +170,7 @@ describe('Checkout Session events', () => {
     ['no amount', { session: { amount_total: null } }],
     ['another currency', { session: { currency: 'eur' } }],
   ])('rejects %s and changes nothing', async (_, options) => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
 
     const event = checkoutEvent(payment, 'completed', { id: 'evt_mismatch', ...options });
 
@@ -180,7 +182,7 @@ describe('Checkout Session events', () => {
   });
 
   test('rejects an event for a payment whose session is not stored yet', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
     const event = checkoutEvent(payment, 'completed');
     await world.patchPayment(payment._id, { checkoutSessionId: undefined });
 
@@ -189,7 +191,7 @@ describe('Checkout Session events', () => {
   });
 
   test('ignores a session that names no payment', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
 
     for (const metadata of [
       null,
@@ -206,7 +208,7 @@ describe('Checkout Session events', () => {
   });
 
   test('ignores an account no organization has', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
 
     const event = checkoutEvent(payment, 'completed', { account: 'acct_of_nobody' });
 
@@ -215,7 +217,7 @@ describe('Checkout Session events', () => {
   });
 
   test('applies two events at the same time once', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment } = await worldWithCheckout({ parent });
 
     await Promise.all([
       deliver(world, checkoutEvent(payment, 'completed')),
@@ -225,7 +227,9 @@ describe('Checkout Session events', () => {
     const { status } = await world.onlyPayment();
     expect(await world.places()).toEqual(status === 'paid' ? CARRIED : []);
   });
+});
 
+describe('a season team whose roster changes while its payment is pending', () => {
   test.each(['removed from the roster', 'whose account is deleted'] as const)(
     'keeps the fee record of a player %s while the payment is pending, and passes their place on',
     async (how) => {
@@ -275,4 +279,20 @@ describe('Checkout Session events', () => {
     ]);
     expect(await waitingChecks(world)).toHaveLength(1);
   });
+});
+
+test('a partner who joins a tournament team that has paid is charged and billed nothing', async () => {
+  const { world, payment } = await worldWithCheckout({
+    parent: 'tournament',
+    minimumRosterSize: 2,
+  });
+  await deliver(world, checkoutEvent(payment, 'completed'));
+  const paid = await world.onlyPayment();
+
+  await world.join(world.player);
+
+  expect(await world.payments()).toEqual([paid]);
+  expect(await world.places()).toEqual(['entry carried', 'slot prepaid_slot']);
+  expect(await world.billed()).toEqual({ fees: [], groups: [] });
+  expect(await world.playerPayments(world.player)).toBeNull();
 });

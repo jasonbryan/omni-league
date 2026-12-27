@@ -243,6 +243,24 @@ describe('AdminPayments', () => {
       expect(text(bill())).toContain('Total $23.00');
     });
 
+    it('names a tournament alone, with no league or season', async () => {
+      const tournament = {
+        leagueName: 'Coastal Bend Rec Club',
+        seasonName: 'Winter Doubles Classic',
+        tournamentName: 'Winter Doubles Classic',
+        reason: 'shortfall',
+        count: 1,
+        amountCents: 400,
+      } as const;
+      await open(ACTIVE, {
+        bill: { groups: [tournament, FEES.groups[0]], totalCents: 1_000, more: false },
+      });
+      expect(rows()).toEqual([
+        "Winter Doubles Classic Fee a payment couldn't fully carry: 1 payment $4.00",
+        'Coed 7v7 Rec · Spring 2027 Free season: 3 players $6.00',
+      ]);
+    });
+
     it('says when more fees wait than it shows', async () => {
       await open(ACTIVE, { bill: { ...FEES, more: true } });
       expect(text(bill())).toContain('Total shown $10.00');

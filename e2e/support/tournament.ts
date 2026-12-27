@@ -13,6 +13,7 @@ export interface TournamentSeed {
   registrationDeadline?: string;
   maximumTeams?: number;
   status?: 'draft' | 'published';
+  teamPriceCents?: number;
 }
 
 /** Skips the rules of `tournaments.create`. Local runs only. */
@@ -29,6 +30,9 @@ export async function seedTournament(tenant: Tenant, tournament: TournamentSeed)
     registrationDeadline: tournament.registrationDeadline ?? '2025-12-01',
     maximumTeams: tournament.maximumTeams ?? 16,
     status: tournament.status ?? 'published',
+    ...(tournament.teamPriceCents !== undefined && {
+      teamPriceCents: tournament.teamPriceCents,
+    }),
   })) as { slug: string };
   return `${tenant.path}/tournaments/${slug}`;
 }

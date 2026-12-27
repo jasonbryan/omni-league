@@ -11,6 +11,7 @@ import {
 } from './_generated/server';
 import { canBeBilled, connectedAccountOf } from './lib/connectedAccounts';
 import { closeFeeGroup, storeInvoiceItem } from './lib/feeAssessmentWrites';
+import { feeGroupParent } from './lib/feeGroupParent';
 import { feeReasonText } from './lib/feeReasonText';
 import {
   isInvoiceOfBill,
@@ -94,11 +95,12 @@ async function itemDescriptionOf(
   ctx: Pick<QueryCtx, 'db'>,
   group: Doc<'billedFeeGroups'>,
 ): Promise<string> {
-  const season = await ctx.db.get('seasons', group.seasonId);
-  const league = season && (await ctx.db.get('leagues', season.leagueId));
-  return [league?.name, season?.name, feeReasonText(group)]
-    .filter((part) => part !== undefined)
-    .join(' · ');
+  const parent = await feeGroupParent(ctx, group);
+  const names =
+    parent.kind === 'tournament'
+      ? [parent.program?.name]
+      : [parent.league?.name, parent.season?.name];
+  return [...names, feeReasonText(group)].filter((part) => part !== undefined).join(' · ');
 }
 
 const unsentBillValidator = v.object({

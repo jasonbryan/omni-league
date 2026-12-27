@@ -62,7 +62,7 @@ const SKELETON_ROWS = [0, 1, 2];
                 <li class="flex items-start justify-between gap-4 py-3">
                   <div class="min-w-0">
                     <p class="font-medium wrap-anywhere">
-                      {{ group.leagueName }} · {{ group.seasonName }}
+                      {{ group.tournamentName ?? group.leagueName + ' · ' + group.seasonName }}
                     </p>
                     <p class="text-sm text-muted-foreground">{{ feeReasonText(group) }}</p>
                   </div>

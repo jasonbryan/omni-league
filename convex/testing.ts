@@ -593,6 +593,7 @@ export const seedTournament = internalMutation({
     status: v.optional(programStatusValidator),
     bracketType: v.optional(bracketTypeValidator),
     grandFinal: v.optional(grandFinalValidator),
+    teamPriceCents: v.optional(v.number()),
   },
   returns: v.object({ slug: v.string() }),
   handler: async (ctx, { organizationSlug, locationNames, division, status, ...tournament }) => {

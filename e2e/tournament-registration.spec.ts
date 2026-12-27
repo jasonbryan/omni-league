@@ -5,6 +5,7 @@ import { convexRun } from './support/convex';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
 import { finishSignUp, otherUser, signUp } from './support/session';
+import { CONNECT_ROUTE, deliverStripeEvent, stripeTestEvent } from './support/stripe-events';
 import { dateFromToday, seedTenant, type Tenant } from './support/tenant';
 import { seedTournament } from './support/tournament';
 import { newUser, seedUser, type TestUser } from './support/users';
@@ -147,6 +148,100 @@ test.describe('register a team for a tournament', () => {
       page.getByRole('heading', { level: 1, name: 'Gulf Coast Beach Open' }),
     ).toBeVisible();
   });
+});
+
+test('a captain registers a team for a tournament with a team price and pays it in one press, and the organizer sees it paid', async ({
+  page,
+  browser,
+}) => {
+  const captain = newUser('Captain');
+  const admin = newUser('Admin');
+  const [captainPage] = await Promise.all([otherUser(browser, captain), signUp(page, admin)]);
+  const tenant = await seedTenant({
+    name: 'E2E Tournament Payment',
+    locations: [
+      { name: 'North Beach Sand Courts', address: '3500 Sandcourt Ln, Corpus Christi, TX' },
+    ],
+  });
+  const tournamentPage = await seedTournament(tenant, {
+    name: 'Gulf Coast Beach Open',
+    slug: OPEN,
+    locations: ['North Beach Sand Courts'],
+    division: { gender: 'coed', playersPerSide: 2, level: 'open', ageGroup: 'adult' },
+    startDate: dateFromToday(30),
+    endDate: dateFromToday(31),
+    registrationDeadline: dateFromToday(20),
+    teamPriceCents: 8_000,
+  });
+  await convexRun('testing:addMembership', {
+    organizationSlug: tenant.slug,
+    email: admin.email,
+    role: 'orgAdmin',
+  });
+  const stripeCalls = async () =>
+    (await convexRun('testing:readOrganizationStripeCalls', {
+      organizationSlug: tenant.slug,
+    })) as { operation: string; account: string; idempotencyKey?: string }[];
+
+  await page.goto(`/app/organizations/${tenant.slug}/payments`);
+  await page.getByRole('button', { name: 'Connect Stripe' }).click();
+  await expect(page.getByRole('region', { name: 'Stripe account' }).getByRole('status')).toHaveText(
+    'Ready to take payments',
+  );
+  const [{ account }] = await stripeCalls();
+
+  try {
+    await captainPage.goto(tournamentPage);
+    await card(captainPage).getByRole('link', { name: 'Register a team' }).click();
+    await teamName(captainPage).fill('Sand Crabs');
+    await captainPage.getByRole('button', { name: 'Register and pay $80.00' }).click();
+    // The fake Stripe sends the browser straight back.
+    await captainPage.waitForURL(/\/app\/teams\/\w+\?payment=\w+$/);
+    await expect(captainPage.getByRole('heading', { level: 1 })).toHaveText('Sand Crabs');
+    const payment = captainPage.getByRole('region', { name: 'Team payment' });
+    await expect(payment.getByRole('status')).toHaveText('Payment processing…');
+
+    const checkouts = (await stripeCalls()).filter(({ operation }) =>
+      operation.startsWith('checkout.'),
+    );
+    expect(checkouts).toEqual([
+      {
+        operation: 'checkout.sessions.create',
+        account,
+        idempotencyKey: expect.stringMatching(/^checkout:\w+$/),
+        amount: 8_000,
+        fee: 400,
+      },
+    ]);
+    const paymentId = checkouts[0].idempotencyKey!.replace('checkout:', '');
+    const completed = stripeTestEvent(CONNECT_ROUTE, 'checkout.session.completed', {
+      account,
+      object: {
+        id: `cs_fake_${paymentId}`,
+        object: 'checkout.session',
+        payment_status: 'paid',
+        amount_total: 8_000,
+        currency: 'usd',
+        payment_intent: 'pi_e2e_tournament',
+        metadata: { paymentId },
+      },
+    });
+    expect(await deliverStripeEvent(CONNECT_ROUTE, completed)).toEqual({
+      status: 200,
+      text: 'applied',
+    });
+    await expect(payment.getByRole('status')).toHaveText(/^\s*Paid\s*Payment received\.\s*$/);
+
+    // The finished form and Checkout left no page of their own behind the team page.
+    await captainPage.goBack();
+    await expect(captainPage).toHaveURL(`${baseURL}${tournamentPage}`);
+  } finally {
+    await captainPage.context().close();
+  }
+
+  await page.goto(managementPath(tenant, OPEN));
+  const row = page.locator('#teams-list > li').filter({ hasText: 'Sand Crabs' });
+  await expect(row).toContainText('Team price paid');
 });
 
 test.describe('the waitlist of a full tournament: an organizer', () => {

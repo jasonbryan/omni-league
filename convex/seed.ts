@@ -1818,6 +1818,14 @@ const DEMO_TEAM_PAYMENT = {
   paymentIntentId: 'pi_demo_block_party',
 } as const;
 
+/** Paid while the captain is alone, so the partner's place is paid for too. */
+const DEMO_TOURNAMENT_PAYMENT = {
+  teamName: 'Beach Bombers',
+  rosterCount: 1,
+  sessionId: 'cs_demo_beach_bombers',
+  paymentIntentId: 'pi_demo_beach_bombers',
+} as const;
+
 /**
  * The confirmed team of `DEMO_TEAM_SEASON`. The captain pays while alone on the roster, the players then
  * fill the 3 paid places, as players who accept an invite after the payment do, and the last one is a
@@ -2816,10 +2824,9 @@ interface DemoTeamPayment {
 /** Answers the paid team, or `null` when it has paid already or is not ready to. */
 async function payForDemoTeam(
   ctx: MutationCtx,
-  { teamName, rosterCount, sessionId, paymentIntentId }: DemoTeamPayment,
+  team: Doc<'teams'> | null,
+  { rosterCount, sessionId, paymentIntentId }: DemoTeamPayment,
 ): Promise<Doc<'teams'> | null> {
-  const found = await findSeasonBySlugs(ctx, DEMO_TEAM_SEASON);
-  const team = found ? await teamWithSortName(ctx, found.season._id, teamName) : null;
   if (team?.rosterCount !== rosterCount) return null;
   const account = await connectedAccountOf(ctx, team.organizationId);
   const priced = await pricedTeam(ctx, team);
@@ -2872,7 +2879,27 @@ export const insertDemoTeamPayment = internalMutation({
   returns: v.boolean(),
   handler: async (ctx) => {
     assertPreviewDeployment();
-    return (await payForDemoTeam(ctx, DEMO_TEAM_PAYMENT)) !== null;
+    const found = await findSeasonBySlugs(ctx, DEMO_TEAM_SEASON);
+    const team = found && (await teamWithSortName(ctx, found.season._id, DEMO_MINOR.teamName));
+    return (await payForDemoTeam(ctx, team, DEMO_TEAM_PAYMENT)) !== null;
+  },
+});
+
+export const insertDemoTournamentPayment = internalMutation({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => {
+    assertPreviewDeployment();
+    const tournament = await demoTournament(ctx, DEMO_TOURNAMENT);
+    if (!tournament) return false;
+    const { teamName } = DEMO_TOURNAMENT_PAYMENT;
+    const team = await ctx.db
+      .query('teams')
+      .withIndex('by_tournamentId_and_sortName', (q) =>
+        q.eq('tournamentId', tournament._id).eq('sortName', teamSortName(teamName)),
+      )
+      .first();
+    return (await payForDemoTeam(ctx, team, DEMO_TOURNAMENT_PAYMENT)) !== null;
   },
 });
 
@@ -2905,7 +2932,8 @@ export const insertDemoPaidTeam = internalMutation({
     const found = await findSeasonBySlugs(ctx, DEMO_TEAM_SEASON);
     if (!found) return 0;
     const inserted = await insertSeasonTeams(ctx, found.season._id, [DEMO_PAID_TEAM], people);
-    const team = await payForDemoTeam(ctx, DEMO_PAID_TEAM.payment);
+    const unpaid = await teamWithSortName(ctx, found.season._id, DEMO_PAID_TEAM.payment.teamName);
+    const team = await payForDemoTeam(ctx, unpaid, DEMO_PAID_TEAM.payment);
     if (!team) return inserted;
     const payment = await newestTeamPayment(ctx, team._id, 'paid');
     if (payment === null) throw new Error('The demo team has no paid payment');
@@ -3456,6 +3484,7 @@ export const demo = internalAction({
           });
         }
         await ctx.runMutation(internal.seed.insertDemoTeamPayment, {});
+        await ctx.runMutation(internal.seed.insertDemoTournamentPayment, {});
         const organizer = people.find(({ email }) => email === DEMO_OFFLINE_PAYMENT.organizerEmail);
         if (organizer) {
           await ctx.runMutation(internal.seed.insertDemoOfflinePayment, {
