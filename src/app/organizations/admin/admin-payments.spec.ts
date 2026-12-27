@@ -134,12 +134,14 @@ describe('AdminPayments', () => {
       { state: 'not connected', account: NOT_CONNECTED, action: ['Connect Stripe'] },
       { state: 'active', account: ACTIVE, action: [] },
     ])(
-      'simulated, $state: says no real account or money is used, and works as usual',
+      'simulated, $state: says no real account or money is used, and links to no Stripe Dashboard',
       async ({ account, action }) => {
         await open(account, { simulated: true });
         expect(text(card())).toContain(SIMULATED);
         expect(text(main())).not.toContain(NOT_CONFIGURED);
         expect(labels()).toEqual(action);
+        expect(text(card())).not.toContain('Stripe Dashboard');
+        expect(card().querySelector('a')).toBeNull();
       },
     );
 
@@ -342,7 +344,7 @@ describe('AdminPayments', () => {
       { query: '?stripe=return', state: 'not configured', account: DETAILS_DUE, configured: false },
       { query: '', state: 'no parameter', account: DETAILS_DUE },
     ])('$query with $state asks nothing and leaves a clean address', async (given) => {
-      await open(given.account, { query: given.query, configured: given.configured });
+      await open(given.account, { query: given.query, configured: given.configured ?? true });
       expect(o.convex.calls).toEqual([]);
       expect(url()).toBe(PAYMENTS_URL);
     });
