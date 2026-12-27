@@ -1,4 +1,5 @@
 export const NETLIFY_SITE = 'charming-longma-28c00d';
+export const STAGING_ORIGIN = `https://main--${NETLIFY_SITE}.netlify.app`;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
