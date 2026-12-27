@@ -869,6 +869,11 @@ export const AREAS = [
     specs: ['waitlist', 'season-management', 'tournament-registration'],
   },
   {
+    name: 'admin camp and training waitlists',
+    test: named('src/app/organizations/admin/', ['waitlist-promotion', 'guardian-line']),
+    specs: ['organization-camps', 'organization-training', 'camp-page', 'training-page'],
+  },
+  {
     name: 'admin bracket and pools panels',
     test: named('src/app/organizations/admin/', [
       'bracket-panel',
@@ -917,6 +922,25 @@ export const AREAS = [
       'organization-leagues',
       'organization-staff',
       'league-management',
+    ],
+  },
+  {
+    name: 'admin camps and training tabs',
+    test: named('src/app/organizations/admin/', [
+      'admin-camps',
+      'admin-training',
+      'admin-program-tab',
+      'program-tab',
+      'program-create-form',
+      'program-form',
+    ]),
+    specs: [
+      'organization-camps',
+      'organization-training',
+      'navigation-focus',
+      'web-address-availability',
+      'web-address-order-and-hold',
+      'sticky-footer-field-errors',
     ],
   },
   {
@@ -989,6 +1013,11 @@ export const AREAS = [
     name: 'public training page',
     test: inDir('src/app/organizations/public-training/'),
     specs: TRAINING_PAGE,
+  },
+  {
+    name: 'register page shared files',
+    test: inDir('src/app/organizations/register-program/'),
+    specs: [...CAMP_PAGE, ...TRAINING_PAGE],
   },
   {
     name: 'camp register page',
