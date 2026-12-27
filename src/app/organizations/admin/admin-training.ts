@@ -18,8 +18,6 @@ export class TrainingTab extends ProgramTab {
   readonly section = 'training';
   readonly title = 'Training';
   readonly icon = 'lucideDumbbell';
-  readonly noun = 'training program';
-  readonly plural = 'training programs';
   readonly text = {
     intro: 'A training program runs weekly classes led by a coach.',
     listHeading: 'Training programs',
