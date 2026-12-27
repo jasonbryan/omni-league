@@ -1020,7 +1020,7 @@ describe('invites.listPending', () => {
 });
 
 describe('memberships.listForOrganization', () => {
-  test('lists the organization’s members with name, email, role, and league names', async () => {
+  test('lists the organization’s members with name, email, role, and league names and ids', async () => {
     const s = await setup();
     const rows = await s.asAdminA.query(api.memberships.listForOrganization, {
       organizationId: s.organizationA,
@@ -1050,6 +1050,7 @@ describe('memberships.listForOrganization', () => {
         email: 'organizer-a@example.test',
         role: 'leagueOrganizer',
         leagueNames: ['Coed 7v7'],
+        leagueIds: [s.coed],
         isYou: false,
       },
     ]);

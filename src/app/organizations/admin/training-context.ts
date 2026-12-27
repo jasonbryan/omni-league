@@ -7,6 +7,7 @@ import { isForbidden } from '../../../../convex/lib/forbidden';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
+import { injectPublishableType } from './publishable-type';
 
 export type ManagedTraining = NonNullable<
   FunctionReturnType<typeof api.trainings.getForManagement>
@@ -52,7 +53,10 @@ export class TrainingContext {
   /** Only the program: the classes are a section, and a page whose heading is known stays. */
   readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.result]);
 
-  readonly state = computed<TrainingState>(() => {
+  private readonly publishable = injectPublishableType('training');
+  readonly publishClosed = this.publishable.closed;
+
+  private readonly frameState = computed<TrainingState>(() => {
     const error = this.result.error();
     if (error) return isForbidden(error) ? 'forbidden' : 'error';
     const value = this.result.value();
@@ -60,18 +64,28 @@ export class TrainingContext {
     return value === null ? 'not-found' : 'ready';
   });
 
+  // The page waits for the answer, so the draft alert's text does not change once it shows.
+  readonly state = computed<TrainingState>(() => {
+    const frame = this.frameState();
+    return frame === 'ready' && this.publishable.waiting() ? 'loading' : frame;
+  });
+
+  private readonly answered = computed(() =>
+    this.frameState() === 'ready' ? (this.result.value() ?? null) : null,
+  );
+
   readonly training = computed<ManagedTraining | null>(() =>
     this.state() === 'ready' ? (this.result.value() ?? null) : null,
   );
 
   private readonly classesQuery = injectQuery(api.trainingClasses.listForTraining, () => {
-    const training = this.training();
+    const training = this.answered();
     return training ? { trainingId: training.trainingId } : skipToken;
   });
 
   // Listed only once the program has answered, so the skipped query never turns the section into a line.
   private readonly classesOffline = injectOfflineWithoutAnswer(() =>
-    this.training() ? [this.classesQuery] : [],
+    this.answered() ? [this.classesQuery] : [],
   );
 
   readonly classes = computed<ClassesView>(() => {

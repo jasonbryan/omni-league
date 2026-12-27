@@ -16,38 +16,28 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideCircleAlert, lucidePlus } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { SPORT_NAMES, type Sport } from '../../../../convex/lib/sports';
-import { api, injectMutation, injectOnline } from '../../core/data/convex';
+import { injectOnline } from '../../core/data/convex';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { injectSlugAvailability } from '../../core/forms/slug-availability';
 import { Checkbox } from '../../ui/checkbox';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
 import { HlmSpinner } from '../../ui/spinner';
+import type { AlertTexts } from './alert-text';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { PRIMARY_BUTTON } from './button-classes';
-import { TRAINING_FORM_ALERTS, TrainingForm, type TrainingField } from './training-form';
+import { ProgramForm, type ProgramField, type ProgramFormAlertKind } from './program-form';
+import { ProgramTab } from './program-tab';
 import { ChipRadioGroup, type ChipOption } from './chip-radio-group';
 import { CREATED_STATUS, CREATED_TITLE } from './footer-status';
-import { SCHEDULE_FRAGMENT } from './training-schedule-landing';
-import { trainingPath } from './training-path';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
 import { WebAddressStatus } from './web-address-status';
 
 const AGE_FIELDS = [
-  {
-    field: 'minimumAge',
-    id: 'minimum-age',
-    label: 'Ages from',
-    description: 'The youngest age, from 4 to 99. Leave blank for no minimum.',
-  },
-  {
-    field: 'maximumAge',
-    id: 'maximum-age',
-    label: 'Ages to',
-    description: 'The oldest age, from 4 to 99. Leave blank for no maximum.',
-  },
+  { field: 'minimumAge', id: 'minimum-age', label: 'Ages from' },
+  { field: 'maximumAge', id: 'maximum-age', label: 'Ages to' },
 ] as const;
 
 const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
@@ -56,7 +46,7 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
 };
 
 @Component({
-  selector: 'app-training-create-form',
+  selector: 'app-program-create-form',
   imports: [
     HlmSpinner,
     MousePressKeepsFocus,
@@ -81,8 +71,8 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
     <form
       appStickyFooterFocus
       novalidate
-      aria-labelledby="create-training-heading"
-      aria-describedby="create-training-note"
+      [attr.aria-labelledby]="'create-' + tab.kind + '-heading'"
+      [attr.aria-describedby]="'create-' + tab.kind + '-note'"
       class="px-4 py-4 md:px-5 md:py-5"
       (submit)="submit($event)"
       (input)="edited()"
@@ -104,8 +94,8 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
           />
         }
       }
-      <p id="create-training-note" class="mb-5 text-sm text-muted-foreground">
-        New training programs start as drafts, which only your staff see.
+      <p [id]="'create-' + tab.kind + '-note'" class="mb-5 text-sm text-muted-foreground">
+        New {{ tab.plural }} start as drafts, which only your staff see.
       </p>
       <div hlmFieldGroup [class]="clearanceClass">
         <div
@@ -129,7 +119,7 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
             [attr.data-matches-spartan-invalid]="form.errors.name() ? 'true' : null"
           />
           <p hlmFieldDescription id="name-description">
-            The name players know it by, such as Tuesday Serving Clinic. Up to 100 characters.
+            The name players know it by, such as {{ tab.text.nameExample }}. Up to 100 characters.
           </p>
           @if (form.errors.name(); as error) {
             <div hlmFieldError id="name-error">
@@ -252,41 +242,43 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
             </div>
           }
         </fieldset>
-        <div
-          hlmField
-          [attr.data-matches-spartan-invalid]="form.errors.coachName() ? 'true' : null"
-          [attr.data-invalid]="form.errors.coachName() ? 'true' : null"
-        >
-          <label hlmFieldLabel for="coach-name">Coach</label>
-          <input
-            hlmInput
-            #coachName
-            id="coach-name"
-            type="text"
-            autocomplete="off"
-            [formField]="form.fields.coachName"
-            (blur)="form.left('coachName')"
-            [attr.aria-describedby]="
-              describedBy('coachName', 'coach-name-description', 'coach-name')
-            "
-            [attr.aria-invalid]="form.errors.coachName() ? 'true' : null"
-            [attr.data-invalid]="form.errors.coachName() ? 'true' : null"
+        @if (tab.offersCoach) {
+          <div
+            hlmField
             [attr.data-matches-spartan-invalid]="form.errors.coachName() ? 'true' : null"
-          />
-          <p hlmFieldDescription id="coach-name-description">
-            The person who leads the classes. A name only, up to 100 characters.
-          </p>
-          @if (form.errors.coachName(); as error) {
-            <div hlmFieldError id="coach-name-error">
-              <ng-icon
-                name="lucideCircleAlert"
-                class="mt-0.5 shrink-0 text-base"
-                aria-hidden="true"
-              />
-              <span>{{ error }}</span>
-            </div>
-          }
-        </div>
+            [attr.data-invalid]="form.errors.coachName() ? 'true' : null"
+          >
+            <label hlmFieldLabel for="coach-name">Coach</label>
+            <input
+              hlmInput
+              #coachName
+              id="coach-name"
+              type="text"
+              autocomplete="off"
+              [formField]="form.fields.coachName"
+              (blur)="form.left('coachName')"
+              [attr.aria-describedby]="
+                describedBy('coachName', 'coach-name-description', 'coach-name')
+              "
+              [attr.aria-invalid]="form.errors.coachName() ? 'true' : null"
+              [attr.data-invalid]="form.errors.coachName() ? 'true' : null"
+              [attr.data-matches-spartan-invalid]="form.errors.coachName() ? 'true' : null"
+            />
+            <p hlmFieldDescription id="coach-name-description">
+              The person who leads the classes. A name only, up to 100 characters.
+            </p>
+            @if (form.errors.coachName(); as error) {
+              <div hlmFieldError id="coach-name-error">
+                <ng-icon
+                  name="lucideCircleAlert"
+                  class="mt-0.5 shrink-0 text-base"
+                  aria-hidden="true"
+                />
+                <span>{{ error }}</span>
+              </div>
+            }
+          </div>
+        }
         <div class="grid gap-6 sm:grid-cols-2">
           @for (age of ageFields; track age.field) {
             <div
@@ -308,7 +300,9 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
                 [attr.data-invalid]="form.errors[age.field]() ? 'true' : null"
                 [attr.data-matches-spartan-invalid]="form.errors[age.field]() ? 'true' : null"
               />
-              <p hlmFieldDescription [id]="age.id + '-description'">{{ age.description }}</p>
+              <p hlmFieldDescription [id]="age.id + '-description'">
+                {{ tab.text.ages[age.field] }}
+              </p>
               @if (form.errors[age.field](); as error) {
                 <div hlmFieldError [id]="age.id + '-error'">
                   <ng-icon
@@ -336,10 +330,10 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
                   >{{ created.name }} created.</span
                 >
                 <a
-                  [routerLink]="trainingHref(created.slug)"
-                  [fragment]="scheduleFragment"
+                  [routerLink]="tab.programPath(created.slug)"
+                  [fragment]="tab.text.nextStep.fragment"
                   class="inline-flex items-center font-medium underline underline-offset-4 pointer-coarse:min-h-11"
-                  >Schedule classes</a
+                  >{{ tab.text.nextStep.label }}</a
                 >
               </div>
             </div>
@@ -355,40 +349,48 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
           [attr.aria-disabled]="form.submitting() || !online() ? 'true' : null"
         >
           @if (form.submitting()) {
-            <hlm-spinner data-icon="inline-start" />Creating training program…
+            <hlm-spinner data-icon="inline-start" />Creating {{ tab.noun }}…
           } @else {
             <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create draft
-            training program
+            {{ tab.noun }}
           }
         </button>
       </div>
       <p role="status" class="sr-only">
-        {{ form.submitting() ? 'Creating the training program.' : '' }}
+        {{ form.submitting() ? 'Creating the ' + tab.noun + '.' : '' }}
       </p>
     </form>
   `,
 })
-export class TrainingCreateForm {
+export class ProgramCreateForm {
+  protected readonly tab = inject(ProgramTab);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly create = injectMutation(api.trainings.create);
 
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly organizationName = input.required<string>();
-  readonly organizationSlug = input.required<string>();
   readonly locations = input.required<readonly { locationId: Id<'locations'>; name: string }[]>();
 
   protected readonly online = injectOnline();
   private readonly webAddress = injectSlugAvailability({
-    query: api.trainings.isSlugAvailable,
+    query: this.tab.slugQuery,
     slug: (): string => this.form.model().slug,
     scope: () => ({ organizationId: this.organizationId() }),
   });
-  protected readonly form = new TrainingForm(
+  protected readonly form = new ProgramForm(
+    this.tab.rules,
     () => this.locations().map((l) => l.locationId),
     this.webAddress,
   );
-  protected readonly alerts = TRAINING_FORM_ALERTS;
+  protected readonly alerts = {
+    failed: {
+      title: `The ${this.tab.noun} could not be created.`,
+      description: 'Check your connection and try again.',
+    },
+    offline: {
+      description: "Your details are still here. Try again when you're connected.",
+    },
+  } as const satisfies AlertTexts<ProgramFormAlertKind>;
   protected readonly ageFields = AGE_FIELDS;
   protected readonly sports: readonly ChipOption[] = (Object.keys(SPORT_NAMES) as Sport[]).map(
     (key) => ({ key, label: SPORT_NAMES[key] }),
@@ -400,12 +402,10 @@ export class TrainingCreateForm {
   protected readonly createdTitleClass = CREATED_TITLE;
 
   protected readonly created = signal<{ name: string; slug: string } | null>(null);
-  protected readonly scheduleFragment = SCHEDULE_FRAGMENT;
-  protected readonly trainingHref = (slug: string) => trainingPath(this.organizationSlug(), slug);
 
   private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('name');
   private readonly slugInput = viewChild.required<ElementRef<HTMLInputElement>>('slug');
-  private readonly coachInput = viewChild.required<ElementRef<HTMLInputElement>>('coachName');
+  private readonly coachInput = viewChild<ElementRef<HTMLInputElement>>('coachName');
   private readonly sportGroup = viewChild<ChipRadioGroup>('sportGroup');
   private readonly locationBoxes = viewChildren(Checkbox);
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
@@ -421,7 +421,7 @@ export class TrainingCreateForm {
   }
 
   protected describedBy(
-    field: TrainingField,
+    field: ProgramField,
     description: string | null,
     errorId: string = field,
   ): string | null {
@@ -450,7 +450,7 @@ export class TrainingCreateForm {
     this.created.set(null);
     const organizationId = this.organizationId();
     const outcome = await this.form.submit(this.online(), (values) =>
-      this.create.run({ organizationId, ...values }),
+      this.tab.create(organizationId, values),
     );
     if (outcome.sent) {
       this.created.set({ name: outcome.values.name, slug: outcome.values.slug });
@@ -463,7 +463,7 @@ export class TrainingCreateForm {
     }
   }
 
-  private focusField(field: TrainingField): void {
+  private focusField(field: ProgramField): void {
     switch (field) {
       case 'name':
         this.nameInput().nativeElement.focus();
@@ -478,7 +478,7 @@ export class TrainingCreateForm {
         this.locationBoxes()[0]?.focus();
         break;
       case 'coachName':
-        this.coachInput().nativeElement.focus();
+        this.coachInput()?.nativeElement.focus();
         break;
       default:
         this.host.nativeElement.querySelector<HTMLElement>(AGE_FOCUS_SELECTOR[field])?.focus();

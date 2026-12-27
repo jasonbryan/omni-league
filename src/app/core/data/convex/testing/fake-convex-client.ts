@@ -28,6 +28,17 @@ export class FakeConvexClient implements ConvexClientLike {
     return this.subscriptions.filter((s) => s.active);
   }
 
+  private readonly standingAnswers = new Map<string, unknown>();
+
+  answerEvery(name: string, value: unknown): void {
+    this.standingAnswers.set(name, value);
+    for (const sub of this.activeSubscriptions) if (sub.name === name) sub.emit(value);
+  }
+
+  stopAnswering(name: string): void {
+    this.standingAnswers.delete(name);
+  }
+
   readonly onUpdate = ((
     query: FunctionReference<'query'>,
     args: unknown,
@@ -46,6 +57,7 @@ export class FakeConvexClient implements ConvexClientLike {
       },
     };
     this.subscriptions.push(sub);
+    if (this.standingAnswers.has(sub.name)) sub.emit(this.standingAnswers.get(sub.name));
     const unsubscribe = () => {
       sub.active = false;
     };

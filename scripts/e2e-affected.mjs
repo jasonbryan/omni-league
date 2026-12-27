@@ -16,7 +16,12 @@ const LEAGUE_ADMIN = [
   'organization-leagues-publish-states',
 ];
 const LOCATION_ADMIN = ['organization-admin', 'sign-in-admin'];
-const STAFF = ['organization-staff', 'organization-staff-undo', 'accept-invite'];
+const STAFF = [
+  'organization-staff',
+  'organization-staff-undo',
+  'organization-staff-role',
+  'accept-invite',
+];
 const ADMIN = [
   ...new Set([
     'organization-admin',
@@ -122,6 +127,11 @@ export const ROUTE_SPECS = {
   'sign-in': ['sign-in', 'auth-session', 'after-sign-in'],
   'invites/accept': ['accept-invite'],
   'invites/accept/': ['accept-invite'],
+  'verify-email': ['verify-email'],
+  'verify-email/': ['verify-email'],
+  'forgot-password': ['password-reset'],
+  'reset-password': ['password-reset'],
+  'reset-password/': ['password-reset'],
   'teams/join': TEAM_JOIN,
   'teams/join/': TEAM_JOIN,
   app: ['auth-session'],
@@ -151,6 +161,7 @@ export const ROUTE_SPECS = {
   'app/organizations/:orgSlug/camps/:campSlug': [
     'organization-camps',
     'camp-page',
+    'program-types-closed',
     'after-sign-in',
   ],
   'app/organizations/:orgSlug/training/:trainingSlug/register': TRAINING_REGISTRATION,
@@ -166,7 +177,7 @@ export const ROUTE_SPECS = {
   'app/organizations/:slug/tournaments': ['organization-tournaments'],
   'app/organizations/:slug/camps': ['organization-camps'],
   'app/organizations/:slug/training': ['organization-training'],
-  'app/organizations/:slug/staff': ['organization-staff'],
+  'app/organizations/:slug/staff': ['organization-staff', 'organization-staff-role'],
   'app/organizations/:slug/details': ['organization-details'],
   'app/register/:orgSlug/:leagueSlug/:seasonSlug/team': TEAM_REGISTRATION,
   'app/register/:orgSlug/:leagueSlug/:seasonSlug/free-agent': TEAM_REGISTRATION,
@@ -345,6 +356,8 @@ const CLIENT_ROUTE_TABLES = [
   'src/app/app.routes.app.ts',
   'src/app/app.routes.invites.ts',
   'src/app/app.routes.organizations.ts',
+  'src/app/app.routes.verify-email.ts',
+  'src/app/app.routes.reset-password.ts',
 ];
 const ROUTE_TABLES = new Set([...CLIENT_ROUTE_TABLES, 'src/app/app.routes.server.ts']);
 // `import type`, `export … from`, `export * from`, and multi-line named imports all end in `from '…'`.
@@ -696,6 +709,8 @@ const inDir =
   (file) =>
     dirs.some((dir) => file.startsWith(dir));
 const named = (dir, names) => (file) => names.some((name) => file === `${dir}${name}.ts`);
+
+const AUTH_EMAIL_SCREEN_INPUTS = ['sending-status', 'support-email'];
 const matching = (pattern) => (file) => pattern.test(file);
 
 /** @type {Rule[]} */
@@ -842,8 +857,12 @@ export const AREAS = [
     name: 'admin staff',
     test: named('src/app/organizations/admin/', [
       'admin-staff',
+      'assignment-choice',
       'invite-form',
+      'staff-assignment-picker',
       'staff-invite-panel',
+      'staff-members',
+      'staff-organizer-form',
       'format-day',
     ]),
     specs: [...STAFF, 'validate-on-blur'],
@@ -853,6 +872,11 @@ export const AREAS = [
     name: 'admin waitlist panel',
     test: named('src/app/organizations/admin/', ['waitlist-panel', 'waitlist-text']),
     specs: ['waitlist', 'season-management', 'tournament-registration'],
+  },
+  {
+    name: 'admin camp and training waitlists',
+    test: named('src/app/organizations/admin/', ['waitlist-promotion', 'guardian-line']),
+    specs: ['organization-camps', 'organization-training', 'camp-page', 'training-page'],
   },
   {
     name: 'admin bracket and pools panels',
@@ -903,6 +927,25 @@ export const AREAS = [
       'organization-leagues',
       'organization-staff',
       'league-management',
+    ],
+  },
+  {
+    name: 'admin camps and training tabs',
+    test: named('src/app/organizations/admin/', [
+      'admin-camps',
+      'admin-training',
+      'admin-program-tab',
+      'program-tab',
+      'program-create-form',
+      'program-form',
+    ]),
+    specs: [
+      'organization-camps',
+      'organization-training',
+      'navigation-focus',
+      'web-address-availability',
+      'web-address-order-and-hold',
+      'sticky-footer-field-errors',
     ],
   },
   {
@@ -977,6 +1020,11 @@ export const AREAS = [
     specs: TRAINING_PAGE,
   },
   {
+    name: 'register page shared files',
+    test: inDir('src/app/organizations/register-program/'),
+    specs: [...CAMP_PAGE, ...TRAINING_PAGE],
+  },
+  {
     name: 'camp register page',
     test: inDir('src/app/organizations/register-camp/'),
     specs: CAMP_PAGE,
@@ -1021,6 +1069,17 @@ export const AREAS = [
     specs: [...LEAGUE_PAGE, ...SPORT_VIEW, ...FIND_PAGE, 'page-control-widths'],
   },
   {
+    // Neither renders anything itself, so a change selects the specs of the files that import them, and none while no file does.
+    name: 'auth email status and support contact',
+    test: named('src/app/core/auth/', AUTH_EMAIL_SCREEN_INPUTS),
+    specs: [],
+    derive: (graph) => ({
+      filesToSelect: AUTH_EMAIL_SCREEN_INPUTS.flatMap((name) => [
+        ...(graph.importers.get(`src/app/core/auth/${name}.ts`) ?? []),
+      ]),
+    }),
+  },
+  {
     // The cancel rule of the jump on the Leagues page and of the landing on the league management page.
     name: 'later-choice helper',
     test: named('src/app/core/', ['later-choice']),
@@ -1058,6 +1117,22 @@ export const AREAS = [
   },
   { name: 'sign-in page', test: inDir('src/app/sign-in/'), specs: [SESSION] },
   { name: 'sign-up page', test: inDir('src/app/sign-up/'), specs: [SESSION] },
+  // Every sign-up ends on this page while sending is on, so the specs that sign up cover it too.
+  {
+    name: 'verify-email page',
+    test: inDir('src/app/verify-email/'),
+    specs: ['verify-email', SESSION],
+  },
+  {
+    name: 'forgot-password page',
+    test: inDir('src/app/forgot-password/'),
+    specs: ['password-reset'],
+  },
+  {
+    name: 'reset-password page',
+    test: inDir('src/app/reset-password/'),
+    specs: ['password-reset'],
+  },
   {
     name: 'account page',
     test: inDir('src/app/account/'),
@@ -1304,6 +1379,17 @@ export const AREAS = [
         'trainingWaitlistWrites',
       ])(file),
     specs: ['organization-training', ...TRAINING_PAGE],
+  },
+  {
+    name: 'convex publishable program types',
+    test: (file) =>
+      named('convex/', ['programs'])(file) || named('convex/lib/', ['programTypesOpen'])(file),
+    specs: [
+      'organization-tournaments',
+      'organization-camps',
+      'organization-training',
+      'program-types-closed',
+    ],
   },
   {
     name: 'convex tournament bracket',

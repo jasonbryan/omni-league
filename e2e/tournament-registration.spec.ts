@@ -5,7 +5,7 @@ import { baseURL, remoteBaseUrl } from './support/env';
 import { convexRun } from './support/convex';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
-import { otherUser, signUp } from './support/session';
+import { finishSignUp, otherUser, signUp } from './support/session';
 import { dateFromToday, seedTenant, type Tenant } from './support/tenant';
 import { seedTournament } from './support/tournament';
 import { newUser, seedUser, type TestUser } from './support/users';
@@ -109,6 +109,7 @@ test.describe('register a team for a tournament', () => {
     await page.locator('#password').fill(user.password);
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
+    await finishSignUp(page, user);
     await expect(page).toHaveURL(`${baseURL}${path}`, { timeout: 20_000 });
 
     await expect(
@@ -548,6 +549,7 @@ test.describe('invites and joining a tournament team', () => {
     await page.locator('#password').fill(partner.password);
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
+    await finishSignUp(page, partner);
     await expect(page).toHaveURL(`${baseURL}/teams/join`, { timeout: 20_000 });
     await expectAccessible(page);
     await screenshot(page, testInfo, '370-join-ready');

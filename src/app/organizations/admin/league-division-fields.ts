@@ -32,7 +32,8 @@ import { CustomLevelPanel, type AddedCustomLevel } from './custom-level-panel';
 import { FieldNoteText } from './field-note';
 import { LeagueDivision } from './league-division';
 import { HlmFieldImports } from '../../ui/field';
-import { HlmInputImports, INPUT_CLASSES } from '../../ui/input';
+import { HlmInputImports } from '../../ui/input';
+import { HlmSelectImports } from '../../ui/select';
 
 const CUSTOM_KEY_PREFIX = 'custom:';
 
@@ -60,6 +61,7 @@ export interface OwnCustomLevel {
     FieldNoteText,
     HlmFieldImports,
     HlmInputImports,
+    HlmSelectImports,
     NgIcon,
   ],
   providers: [provideIcons({ lucideCircleAlert, lucidePlus })],
@@ -169,29 +171,35 @@ export interface OwnCustomLevel {
     </div>
     <div hlmField [attr.data-matches-spartan-invalid]="errors().ageGroup() ? 'true' : null">
       <label hlmFieldLabel [attr.for]="ids().ageGroup">Age group</label>
-      <select
-        #ageGroup
-        [id]="ids().ageGroup"
-        name="ageGroup"
-        data-slot="input"
-        (change)="ageGroupChosen($event)"
-        [attr.aria-describedby]="
-          describedBy(ids().ageGroup, division().notes.ageGroup(), errors().ageGroup())
-        "
-        [attr.aria-invalid]="errors().ageGroup() ? 'true' : null"
-        [attr.data-matches-spartan-invalid]="errors().ageGroup() ? 'true' : null"
-        [class]="selectClass"
+      <hlm-select
+        [value]="division().ageGroup()"
+        [itemToString]="ageGroupText"
+        (valueChange)="ageGroupChosen($event)"
       >
-        @for (group of ageGroups; track group.label) {
-          <optgroup [label]="group.label">
-            @for (option of group.options; track option.key) {
-              <option [value]="option.key" [selected]="division().ageGroup() === option.key">
-                {{ option.label }}
-              </option>
-            }
-          </optgroup>
-        }
-      </select>
+        <button
+          #ageGroup
+          type="button"
+          brnSelectTrigger
+          hlmSelectTrigger
+          [id]="ids().ageGroup"
+          [forceInvalid]="errors().ageGroup() !== null"
+          [attr.aria-describedby]="
+            describedBy(ids().ageGroup, division().notes.ageGroup(), errors().ageGroup())
+          "
+        >
+          <span hlmSelectValue></span>
+        </button>
+        <hlm-select-content *hlmSelectPortal>
+          @for (group of ageGroups; track group.label) {
+            <div hlmSelectGroup>
+              <span hlmSelectLabel>{{ group.label }}</span>
+              @for (option of group.options; track option.key) {
+                <hlm-select-item [value]="option.key">{{ option.label }}</hlm-select-item>
+              }
+            </div>
+          }
+        </hlm-select-content>
+      </hlm-select>
       <p hlmFieldDescription [id]="ids().ageGroup + '-description'">
         Adult unless the {{ program() }} is for an age bracket, such as 40+, or a youth group, such
         as U10.
@@ -234,7 +242,8 @@ export class LeagueDivisionFields {
     { label: 'Youth', options: AGE_GROUPS.filter((group) => isYouth(group.key)) },
   ];
   protected readonly rosterSizeMax = ROSTER_SIZE_INPUT_MAX;
-  protected readonly selectClass = INPUT_CLASSES;
+  protected readonly ageGroupText = (key: string): string =>
+    AGE_GROUPS.find((candidate) => candidate.key === key)?.label ?? key;
 
   protected readonly ids = computed(() => {
     const prefix = this.idPrefix();
@@ -251,7 +260,9 @@ export class LeagueDivisionFields {
   private readonly levelGroup = viewChild<ChipRadioGroup>('levelGroup');
   private readonly customLevelPanel = viewChild(CustomLevelPanel);
   private readonly minimumInput = viewChild<ElementRef<HTMLInputElement>>('minimum');
-  private readonly ageGroupSelect = viewChild<ElementRef<HTMLSelectElement>>('ageGroup');
+  private readonly ageGroupSelect = viewChild<unknown, ElementRef<HTMLButtonElement>>('ageGroup', {
+    read: ElementRef,
+  });
 
   protected readonly formatOptions = computed<readonly ChipOption[]>(() =>
     playersPerSideOfSport(this.sport()).map((count) => ({
@@ -333,8 +344,7 @@ export class LeagueDivisionFields {
     this.division().chooseCustomLevel({ customLevelId, standardLevel });
   }
 
-  protected ageGroupChosen(event: Event): void {
-    const key = (event.target as HTMLSelectElement).value;
+  protected ageGroupChosen(key: string | null | undefined): void {
     const ageGroup = AGE_GROUPS.find((candidate) => candidate.key === key);
     if (ageGroup) this.division().setAgeGroup(ageGroup.key);
   }

@@ -1,6 +1,6 @@
 # Manual WCAG 2.2 AA checklist
 
-The tester copies the block below into the `Test: PASS` comment of every UI PR (dev cycle Phase 5) and marks each item `pass`, `fail`, or `N/A` with a short note. It lists every criterion that [ADR 0005](../decisions/0005-e2e-and-accessibility-testing.md#wcag-22-aa-coverage) checks fully or partly by hand. The automated part (axe with the ADR tags, the 320px reflow check, and the Tab walk) runs in the e2e suite through the axe helper; this list covers what those cannot judge. Review the axe `incomplete` results attached to the e2e report (`axe-results`) under 1.4.3.
+For a new screen or a new kind of control, the PR reviewer works through the block below (dev cycle Phase 6) and marks each item `pass`, `fail`, or `N/A` with a short note. It lists every criterion that [ADR 0005](../decisions/0005-e2e-and-accessibility-testing.md#wcag-22-aa-coverage) checks fully or partly by hand. The automated part (axe with the ADR tags, the 320px reflow check, and the Tab walk) runs in the e2e suite through the axe helper; this list covers what those cannot judge. Review the axe `incomplete` results attached to the e2e report (`axe-results`) under 1.4.3.
 
 Check at 360px and 1280px wide, with the keyboard only where the item is about keyboard use. If an item's source in ADR 0005 changes, the ADR wins and this list is updated.
 

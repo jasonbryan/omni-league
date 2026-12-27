@@ -949,6 +949,8 @@ describe('convex/lib', () => {
   // Every non-test file under convex/lib that runs the full suite, and why. A file that moves in or
   // out of this list changes how much a pull request tests, so the list changes with it.
   const CONVEX_LIB_FULL = {
+    'authEmail.ts': 'imported by convex/auth.ts and convex/schema.ts',
+    'authEmailTemplates.ts': 'reached from convex/auth.ts',
     'authOrigins.ts': 'imported by convex/auth.ts',
     'divisions.ts': 'reached from convex/testing.ts',
     'freeAgent.ts': 'imported by convex/schema.ts',
@@ -967,6 +969,7 @@ describe('convex/lib', () => {
     'previewOrigin.ts': 'loaded with import() by scripts/e2e-convex.mjs',
     'programs.ts': 'imported by convex/schema.ts',
     'registration.ts': 'imported by convex/lib/tenantWrites.ts',
+    'returnTo.ts': 'imported by convex/auth.ts',
     'roles.ts': 'imported by convex/testing.ts',
     'seasonStatus.ts': 'imported by convex/testing.ts',
     'seedCallLimits.ts': 'imported by convex/testing.ts',
@@ -978,6 +981,7 @@ describe('convex/lib', () => {
     'testStripeCalls.ts': 'imported by convex/schema.ts',
     'tournamentEdit.ts': 'imported by convex/schema.ts',
     'tournamentLookup.ts': 'imported by convex/testing.ts',
+    'unverifiedAccounts.ts': 'imported by convex/auth.ts',
     'userName.ts': 'imported by convex/auth.ts',
     'users.ts': 'imported by convex/auth.ts',
   };

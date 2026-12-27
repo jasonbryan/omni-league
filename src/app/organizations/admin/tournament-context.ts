@@ -7,6 +7,7 @@ import { isForbidden } from '../../../../convex/lib/forbidden';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
+import { injectPublishableType } from './publishable-type';
 
 export type ManagedTournament = NonNullable<
   FunctionReturnType<typeof api.tournaments.getForManagement>
@@ -141,11 +142,16 @@ export class TournamentContext {
     this.playsPools() ? [this.poolBracketQuery] : [],
   );
 
+  private readonly publishable = injectPublishableType('tournament');
+  readonly publishClosed = this.publishable.closed;
+
+  // The page waits for the publishable types too, so the draft alert's text does not change once it shows.
   readonly state = computed<TournamentState>(() => {
     const frame = this.frameState();
     if (frame !== 'ready') return frame;
     const waiting =
-      this.waitlistQuery.value() === undefined && this.waitlistQuery.error() === undefined;
+      (this.waitlistQuery.value() === undefined && this.waitlistQuery.error() === undefined) ||
+      this.publishable.waiting();
     return waiting ? 'loading' : 'ready';
   });
 

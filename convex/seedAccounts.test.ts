@@ -338,6 +338,34 @@ describe('seed:demo accounts: a new deployment', () => {
   );
 
   test(
+    'with sending on, creates every account and fictional user verified and sends no email',
+    async () => {
+      vi.stubEnv('AUTH_EMAIL_DISABLED', undefined);
+      const t = setup();
+      await run(t);
+      const authUsers = await authRows(t, 'user');
+      expect(authUsers.length).toBeGreaterThan(Object.keys(EMAILS).length);
+      for (const user of authUsers) expect(user['emailVerified'], String(user['email'])).toBe(true);
+      expect(await t.run((ctx) => ctx.db.query('authEmailSends').collect())).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'marks a demo account that exists unverified with the demo password verified',
+    async () => {
+      vi.stubEnv('AUTH_EMAIL_DISABLED', undefined);
+      const t = setup();
+      await signUp(t, EMAILS.player, PASSWORD);
+      expect((await signIn(t, EMAILS.player)).status).toBe(403);
+      const result = await run(t);
+      expect(result.accounts.player).toBe('exists');
+      expect((await signIn(t, EMAILS.player)).status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  test(
     'gives each account its memberships and the one pending invite',
     async () => {
       const t = setup();
@@ -1373,6 +1401,8 @@ describe('seed:demo accounts: an address someone else holds', () => {
   test(
     'a different password gives conflict, no membership, and leaves the hash and sessions',
     async () => {
+      // Sending off, so the other holder's sign-up makes the session this test keeps an eye on.
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       const t = setup();
       await signUp(t, EMAILS.organizer, OTHER_PASSWORD);
       const hashes = async () =>
@@ -1432,8 +1462,8 @@ describe('seed:demo accounts: an address someone else holds', () => {
       expect((await authRows(t, 'account')).map((a) => a['userId'])).not.toContain(
         players[0]?.['_id'],
       );
-      // One per sign-up: four demo accounts, the three fictional captains, the four fictional free agents, the removed player, the four bracket partners, and the four pool partners.
-      expect(await authRows(t, 'session')).toHaveLength(20);
+      // With sending on, a sign-up makes no session.
+      expect(await authRows(t, 'session')).toEqual([]);
       expect(await membershipsOf(t, EMAILS.player)).toEqual([]);
     },
     TIMEOUT,

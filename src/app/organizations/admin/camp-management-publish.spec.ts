@@ -320,6 +320,23 @@ describe('CampManagement publishing', () => {
       expect(badge()).toBe('Draft');
     });
 
+    it('a refusal because production keeps camps closed says so in the open dialog, with focus on it', async () => {
+      await pressPublish();
+      dialogButton('Publish camp').click();
+      await o.flush();
+      o.convex.calls[0].reject(new ConvexError({ code: 'program_type_not_open' }));
+      await o.flush();
+      const alert = dialog()!.querySelector<HTMLElement>('[role="alert"]')!;
+      expect(text(alert.querySelector('[data-slot="alert-title"]'))).toBe(
+        'The camp could not be published.',
+      );
+      expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
+        "Camps can't be published yet. Registration for camps opens once online payments for them are ready.",
+      );
+      expect(document.activeElement).toBe(alert);
+      expect(text(main().querySelector('[data-slot="badge"]'))).toBe('Draft');
+    });
+
     it('any other failure shows what to do, never the error message, and Publish can be pressed again', async () => {
       await pressPublish();
       dialogButton('Publish camp').click();

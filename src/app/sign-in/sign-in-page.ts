@@ -12,15 +12,25 @@ import {
   type Signal,
 } from '@angular/core';
 import { FormField, form, required, validate } from '@angular/forms/signals';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert, lucideEye, lucideEyeOff, lucideWifiOff } from '@ng-icons/lucide';
-import { ipLimitTitle } from '../../../convex/lib/ipRateLimit';
-import { tooManyAttemptsMessage } from '../../../convex/lib/signInThrottle';
 import { AuthService } from '../core/auth/auth.service';
 import { requestSignIn, type SignInResult } from '../core/auth/password-auth';
 import { injectContinueToReturnTo } from '../core/auth/continue-to-return-to';
-import { returnToOrApp } from '../core/auth/return-to';
+import { googleCallbackUrls, returnToOrApp, verificationCallbackUrl } from '../core/auth/return-to';
+import {
+  type GoogleReturnError,
+  googleReturnError,
+  requestGoogleSignIn,
+} from '../core/auth/google-auth';
+import { GoogleSignInStatus } from '../core/auth/google-sign-in-status';
+import { ContinueWithGoogle } from './continue-with-google';
+import { MESSAGES, type ResettableAlert, resetAlert, throttleAlert } from './sign-in-messages';
+import { SendingStatus } from '../core/auth/sending-status';
+import { EMAIL_SHAPE } from '../core/auth/email-shape';
+import { ResendEmail } from '../verify-email/resend-email';
+import { SupportContact } from '../verify-email/support-contact';
 import { injectOfflineTitle, injectOnline } from '../core/data/convex';
 import { ShownUntilValid } from '../core/forms/shown-errors';
 import { PublicLayout } from '../public-layout/public-layout';
@@ -31,27 +41,7 @@ import { HlmFieldImports } from '../ui/field';
 import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 
-/** An email address as Better Auth's server checks it (zod 4 `z.email()`), so the page refuses exactly what the server would. */
-const EMAIL =
-  /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
-
-export const MESSAGES = {
-  emailEmpty: 'Enter your email address.',
-  emailMalformed: 'Enter an email address like name@example.com.',
-  passwordEmpty: 'Enter your password.',
-  incorrectTitle: 'Email or password is incorrect.',
-  incorrectDescription: 'Check both and try again.',
-  throttledDescription:
-    'Sign-in for this email address is paused after several incorrect passwords.',
-  lockedTitle: 'Password sign-in is locked for this email address.',
-  lockedDescription:
-    'There have been too many incorrect attempts. Contact the Omni League team to unlock it.',
-  rateLimitedTitle: ipLimitTitle,
-  rateLimitedDescription: 'Several sign-ins came from this network in a short time.',
-  unexpectedTitle: 'Sign-in could not be completed.',
-  unexpectedDescription: 'Check your connection and try again.',
-  offlineDescription: "Your details are still here. Try again when you're connected.",
-} as const;
+export { MESSAGES };
 
 type FieldName = 'email' | 'password';
 const FIELDS: readonly FieldName[] = ['email', 'password'];
@@ -61,7 +51,24 @@ interface SignInModel {
   password: string;
 }
 
-type FormAlert = { title: string; description: string } | 'offline';
+type FormAlert =
+  | { title: string; description: string }
+  | ResettableAlert
+  | 'offline'
+  | { unverified: string }
+  | { google: GoogleReturnError };
+
+function googleAlert(error: string | null): FormAlert | null {
+  const google = googleReturnError(error);
+  return google === null ? null : { google };
+}
+
+/** The address the sign-up page passes in navigation state, so the field is filled after verifying elsewhere. */
+function emailFromState(state: unknown): string {
+  if (typeof state !== 'object' || state === null) return '';
+  const email: unknown = (state as Record<string, unknown>)['email'];
+  return typeof email === 'string' ? email : '';
+}
 
 // Class strings are the approved mockup's, written as static attributes so Angular sets them before the element is inserted: a `[class]` binding could land after the first style pass, and `transition-all` would then animate it.
 // The buttons carry `buttonVariants` output unmerged, as the mockup draws it, so `border-transparent` stays beside `border-border` and the outline button shows no edge.
@@ -70,6 +77,7 @@ type FormAlert = { title: string; description: string } | 'offline';
 @Component({
   selector: 'app-sign-in-page',
   imports: [
+    ContinueWithGoogle,
     HlmSpinner,
     MousePressKeepsFocus,
     FormField,
@@ -80,6 +88,8 @@ type FormAlert = { title: string; description: string } | 'offline';
     NgIcon,
     RouterLink,
     PublicLayout,
+    ResendEmail,
+    SupportContact,
   ],
   providers: [provideIcons({ lucideCircleAlert, lucideEye, lucideEyeOff, lucideWifiOff })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -114,13 +124,78 @@ type FormAlert = { title: string; description: string } | 'offline';
                   [name]="alert === 'offline' ? 'lucideWifiOff' : 'lucideCircleAlert'"
                   aria-hidden="true"
                 />
-                <div hlmAlertTitle>
-                  {{ alert === 'offline' ? offlineTitle() : alert.title }}
-                </div>
-                <div hlmAlertDescription>
-                  {{ alert === 'offline' ? messages.offlineDescription : alert.description }}
-                </div>
+                @if (alert === 'offline') {
+                  <div hlmAlertTitle>{{ offlineTitle() }}</div>
+                  <div hlmAlertDescription>{{ messages.offlineDescription }}</div>
+                } @else if ('google' in alert) {
+                  @switch (alert.google) {
+                    @case ('no-account') {
+                      <div hlmAlertTitle>{{ messages.googleNoAccountTitle }}</div>
+                      <div hlmAlertDescription>
+                        <p>
+                          <a
+                            routerLink="/sign-up"
+                            [queryParams]="{ returnTo: signUpReturnTo }"
+                            [replaceUrl]="true"
+                            class="font-medium"
+                            >{{ messages.googleNoAccountLink }}</a>.
+                        </p>
+                      </div>
+                    }
+                    @case ('password-account') {
+                      <div hlmAlertTitle>{{ messages.googlePasswordAccountTitle }}</div>
+                      <div hlmAlertDescription>
+                        {{ messages.googlePasswordAccountDescription }}
+                      </div>
+                    }
+                    @case ('google-email-not-verified') {
+                      <div hlmAlertTitle>{{ messages.googleEmailNotVerifiedTitle }}</div>
+                      <div hlmAlertDescription>
+                        <p>
+                          {{ messages.googleEmailNotVerifiedLead }}
+                          <a
+                            routerLink="/sign-up"
+                            [queryParams]="{ returnTo: signUpReturnTo }"
+                            [replaceUrl]="true"
+                            class="font-medium"
+                            >{{ messages.googleEmailNotVerifiedLink }}</a>.
+                        </p>
+                      </div>
+                    }
+                    @default {
+                      <div hlmAlertTitle>{{ messages.googleFailedTitle }}</div>
+                      <div hlmAlertDescription>{{ messages.googleFailedDescription }}</div>
+                    }
+                  }
+                } @else if ('unverified' in alert) {
+                  <div hlmAlertTitle>{{ messages.unverifiedTitle }}</div>
+                  <div hlmAlertDescription>
+                    <p>{{ messages.unverifiedDescription(alert.unverified) }}</p>
+                  </div>
+                } @else if (resetText(); as reset) {
+                  <div hlmAlertTitle>{{ alert.title }}</div>
+                  <div hlmAlertDescription>
+                    <p>
+                      {{ reset.description }}&ngsp;<a
+                        routerLink="/forgot-password"
+                        [queryParams]="{ returnTo: signUpReturnTo }"
+                        [state]="forgotState()"
+                        class="font-medium"
+                        >{{ messages.resetLink }}</a
+                      >&ngsp;{{ reset.tail }}
+                    </p>
+                  </div>
+                } @else {
+                  <div hlmAlertTitle>{{ alert.title }}</div>
+                  <div hlmAlertDescription>{{ alert.description }}</div>
+                }
               </div>
+              @if (unverifiedEmail(); as unverified) {
+                <div class="-mt-2 mb-5">
+                  <app-resend-email [email]="unverified" [callbackURL]="callbackURL" />
+                  <app-support-contact class="mt-3" />
+                </div>
+              }
             }
             <div hlmFieldGroup>
               <div
@@ -217,6 +292,21 @@ type FormAlert = { title: string; description: string } | 'offline';
                 </p>
               </div>
             </div>
+            @if (forgotLinkSpaceKept()) {
+              <!-- Sized for the link while the email status loads, so the submit button does not shift. -->
+              <p class="mt-3 flex min-h-5 text-sm pointer-coarse:min-h-11">
+                @if (sendingOn()) {
+                  <a
+                    id="forgot-password-link"
+                    routerLink="/forgot-password"
+                    [queryParams]="{ returnTo: signUpReturnTo }"
+                    [state]="forgotState()"
+                    class="inline-flex items-center rounded-sm font-medium text-primary underline underline-offset-4 pointer-coarse:min-h-11"
+                    >{{ messages.forgotPassword }}</a
+                  >
+                }
+              </p>
+            }
             <button
               type="submit"
               appMousePressKeepsFocus
@@ -232,6 +322,11 @@ type FormAlert = { title: string; description: string } | 'offline';
               }
             </button>
             <p role="status" class="sr-only">{{ submitting() ? 'Signing in.' : '' }}</p>
+            <app-continue-with-google
+              [pending]="googlePending()"
+              [dimmed]="!online() || submitting()"
+              (pressed)="continueWithGoogle()"
+            />
           </form>
           <p class="border-t border-border bg-muted/50 px-5 py-4 text-center text-sm md:px-8">
             New to Omni League?
@@ -251,29 +346,58 @@ type FormAlert = { title: string; description: string } | 'offline';
 export class SignInPage {
   private readonly auth = inject(AuthService);
   private readonly injector = inject(Injector);
-  private readonly returnTo = inject(ActivatedRoute).snapshot.queryParamMap.get('returnTo');
+  private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
+  private readonly returnTo = this.query.get('returnTo');
   private readonly continueToReturnTo = injectContinueToReturnTo();
+  private readonly google = inject(GoogleSignInStatus);
 
   protected readonly signUpReturnTo = returnToOrApp(this.returnTo);
+  protected readonly callbackURL = verificationCallbackUrl(this.returnTo);
 
-  private readonly model = signal<SignInModel>({ email: '', password: '' });
+  private readonly model = signal<SignInModel>({
+    email: emailFromState(inject(Router).currentNavigation()?.extras.state),
+    password: '',
+  });
   protected readonly fields = form(this.model, (path) => {
     required(path.email, { message: MESSAGES.emailEmpty });
     validate(path.email, ({ value }) => {
       const email = value().trim();
       if (email === '') return { kind: 'blank', message: MESSAGES.emailEmpty };
-      return EMAIL.test(email) ? undefined : { kind: 'email', message: MESSAGES.emailMalformed };
+      return EMAIL_SHAPE.test(email)
+        ? undefined
+        : { kind: 'email', message: MESSAGES.emailMalformed };
     });
     // No length check: older passwords are not re-checked against today's policy.
     required(path.password, { message: MESSAGES.passwordEmpty });
   });
 
   protected readonly messages = MESSAGES;
+  private readonly sendingStatus = inject(SendingStatus);
+  protected readonly sendingOn = computed(() => this.sendingStatus.status()?.enabled === true);
+  protected readonly forgotLinkSpaceKept = computed(
+    () => this.sendingStatus.status()?.enabled !== false,
+  );
+  /** The address goes in navigation state, so it never reaches a URL. */
+  protected readonly forgotState = computed(() => ({ email: this.model().email.trim() }));
   protected readonly online = injectOnline();
   protected readonly offlineTitle = injectOfflineTitle();
   protected readonly showPassword = signal(false);
   protected readonly submitting = signal(false);
-  protected readonly formAlert = signal<FormAlert | null>(null);
+  protected readonly googlePending = signal(false);
+  protected readonly formAlert = signal<FormAlert | null>(googleAlert(this.query.get('error')));
+  protected readonly unverifiedEmail = computed(() => {
+    const alert = this.formAlert();
+    return typeof alert === 'object' && alert !== null && 'unverified' in alert
+      ? alert.unverified
+      : null;
+  });
+  protected readonly resetText = computed(() => {
+    const alert = this.formAlert();
+    if (!this.sendingOn() || typeof alert !== 'object' || alert === null || !('reset' in alert)) {
+      return null;
+    }
+    return alert.reset;
+  });
 
   private readonly clientErrors: Record<FieldName, Signal<string | null>> = {
     email: computed(() => this.fields.email().errors()[0]?.message ?? null),
@@ -311,7 +435,7 @@ export class SignInPage {
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.submitting()) return;
+    if (this.submitting() || this.googlePending()) return;
     this.formAlert.set(null);
     this.showPassword.set(false);
 
@@ -343,35 +467,54 @@ export class SignInPage {
     this.showFailure(result);
   }
 
+  protected async continueWithGoogle(): Promise<void> {
+    if (this.submitting() || this.googlePending()) return;
+    this.formAlert.set(null);
+    if (!this.online()) {
+      this.formAlert.set('offline');
+      this.focusAfterRender('alert');
+      return;
+    }
+    this.googlePending.set(true);
+    const result = await this.auth.continueWithGoogle(requestGoogleSignIn, {
+      ...googleCallbackUrls(this.returnTo),
+      signUp: false,
+    });
+    this.googlePending.set(false);
+    if (result.ok) return;
+    this.formAlert.set(
+      result.error === 'rate-limited'
+        ? { title: MESSAGES.rateLimitedTitle, description: MESSAGES.rateLimitedDescription }
+        : { google: 'failed' },
+    );
+    this.focusAfterRender('alert');
+  }
+
   private showFailure(result: Exclude<SignInResult, { ok: true }>): void {
     switch (result.error) {
       case 'invalid-email':
         this.serverEmailError.set(MESSAGES.emailMalformed);
         this.focusAfterRender('email');
         return;
+      case 'unverified':
+        this.formAlert.set({ unverified: this.model().email.trim() });
+        break;
       case 'incorrect':
+        // Shown on every such answer, so it says nothing about whether the address has an account.
         this.formAlert.set({
           title: MESSAGES.incorrectTitle,
-          description: MESSAGES.incorrectDescription,
+          description:
+            this.google.enabled() === true
+              ? `${MESSAGES.incorrectDescription} ${MESSAGES.googleHint}`
+              : MESSAGES.incorrectDescription,
         });
         break;
       case 'throttled':
-        this.formAlert.set({
-          title: tooManyAttemptsMessage(result.retryAfterSeconds),
-          description: MESSAGES.throttledDescription,
-        });
-        break;
       case 'locked':
-        this.formAlert.set({
-          title: MESSAGES.lockedTitle,
-          description: MESSAGES.lockedDescription,
-        });
+        this.formAlert.set(resetAlert(result));
         break;
       case 'rate-limited':
-        this.formAlert.set({
-          title: MESSAGES.rateLimitedTitle,
-          description: MESSAGES.rateLimitedDescription,
-        });
+        this.formAlert.set(throttleAlert(result));
         break;
       case 'unexpected':
         this.formAlert.set({

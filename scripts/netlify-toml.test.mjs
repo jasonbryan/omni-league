@@ -152,3 +152,46 @@ describe('netlify.toml install files', () => {
     });
   }
 });
+
+// Edge-function responses get the same values from `netlifyAppEngineHandler`
+// (`src/server-security-headers.ts`), since Netlify applies no `[[headers]]` rule to them.
+describe('netlify.toml security headers', () => {
+  const rules = headerRules();
+
+  it('one rule for /* sets exactly the opener and framing headers', () => {
+    const all = rules.filter((r) => r.for === '/*');
+    assert.deepEqual(all, [
+      {
+        for: '/*',
+        values: {
+          'Cross-Origin-Opener-Policy': 'same-origin',
+          'Content-Security-Policy': "frame-ancestors 'none'",
+          'X-Frame-Options': 'DENY',
+        },
+      },
+    ]);
+  });
+
+  it('no other rule sets any of them, so no file gets a header twice', () => {
+    const names = ['Cross-Origin-Opener-Policy', 'Content-Security-Policy', 'X-Frame-Options'];
+    const others = rules.filter(
+      (r) => r.for !== '/*' && names.some((name) => Object.hasOwn(r.values, name)),
+    );
+    assert.deepEqual(others, []);
+  });
+
+  it('keeps the manifest and immutable-cache rules as they are', () => {
+    const immutable = { 'Cache-Control': 'public, max-age=31536000, immutable' };
+    assert.deepEqual(
+      rules.filter((r) => r.for !== '/*'),
+      [
+        { for: '/manifest.webmanifest', values: { 'Content-Type': 'application/manifest+json' } },
+        { for: '/media/*', values: immutable },
+        { for: '/main-*.js', values: immutable },
+        { for: '/chunk-*.js', values: immutable },
+        { for: '/polyfills-*.js', values: immutable },
+        { for: '/styles-*.css', values: immutable },
+      ],
+    );
+  });
+});

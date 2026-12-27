@@ -962,13 +962,20 @@ describe('main setup (globalSetup)', () => {
   }
 
   const withoutTargetFile = (args) => args.slice(0, -2);
-  async function setup({ fail, failures = {}, stderr, clock = fakeClock(), randomBytes } = {}) {
+  async function setup({
+    fail,
+    failures = {},
+    stderr,
+    clock = fakeClock(),
+    randomBytes,
+    env = {},
+  } = {}) {
     const dir = projectDir({ config: LOCAL_CONFIG });
     const calls = [];
     const lines = [];
     const remaining = new Map(Object.entries(fail ? { ...failures, [fail]: Infinity } : failures));
     const code = await main(['setup'], {
-      env: {},
+      env,
       projectDir: dir,
       instanceName: async () => 'anonymous-agent',
       ...(randomBytes && { randomBytes }),
@@ -1022,6 +1029,31 @@ describe('main setup (globalSetup)', () => {
     const second = await setup();
     assert.notEqual(second.calls[2][3], secret);
     assert.deepEqual(first.clock.sleeps, [], 'a backend that is ready costs no wait');
+  });
+
+  it('turns sending off with E2E_AUTH_EMAIL_DISABLED=true, and says so', async () => {
+    const { code, calls, output } = await setup({ env: { E2E_AUTH_EMAIL_DISABLED: 'true' } });
+    assert.equal(code, 0, output);
+    assert.deepEqual(
+      calls.map((args) => args.slice(0, 3).join(' ')),
+      [
+        'env set IS_TEST',
+        'env set SITE_URL',
+        'env set AUTH_EMAIL_DISABLED',
+        'env set BETTER_AUTH_SECRET',
+        'run testing:reset',
+      ],
+    );
+    assert.deepEqual(calls[2], ['env', 'set', 'AUTH_EMAIL_DISABLED', 'true']);
+    assert.match(output, /AUTH_EMAIL_DISABLED=true/);
+  });
+
+  it('leaves sending on for any other E2E_AUTH_EMAIL_DISABLED value', async () => {
+    for (const value of ['false', '1', '']) {
+      const { calls, output } = await setup({ env: { E2E_AUTH_EMAIL_DISABLED: value } });
+      assert.ok(!calls.some((args) => args[2] === 'AUTH_EMAIL_DISABLED'), value);
+      assert.doesNotMatch(output, /AUTH_EMAIL_DISABLED/);
+    }
   });
 
   it('sets the secret when the random bytes would give a leading "-" in base64url', async () => {

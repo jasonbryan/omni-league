@@ -182,10 +182,13 @@ describe('native controls outside src/app/ui', () => {
     );
   });
 
-  it('passes a select only in a pending file', () => {
-    const [pending] = PENDING;
-    assert.deepEqual(scan('<select></select>', pending), []);
+  it('has no pending file, so a select is found in every file', () => {
+    assert.deepEqual(PENDING, []);
     assert.equal(scan('<select></select>').length, 1);
+    assert.equal(
+      scan('<select></select>', 'src/app/organizations/admin/custom-level-panel.ts').length,
+      1,
+    );
   });
 
   it('lists pending files and exception files by repo-relative src/app path', () => {

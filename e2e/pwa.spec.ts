@@ -165,6 +165,18 @@ test.describe('service worker (production build)', () => {
     expect(page.url()).toBe(url);
   });
 
+  test('a navigation the worker answers carries Cross-Origin-Opener-Policy: same-origin', async ({
+    page,
+  }, testInfo) => {
+    skipUnlessMobile(testInfo);
+    await installWorker(page);
+
+    const response = await page.goto('/never-visited/opener-policy');
+
+    expect(response?.fromServiceWorker()).toBe(true);
+    expect(await response?.headerValue('cross-origin-opener-policy')).toBe('same-origin');
+  });
+
   test('caches only the asset URLs ngsw.json lists, and nothing from Convex or /api/', async ({
     page,
   }, testInfo) => {

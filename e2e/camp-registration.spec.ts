@@ -14,7 +14,7 @@ import {
   expectOwnRowGrowsOnce,
 } from './support/registered-rows';
 import { screenshot } from './support/screenshot';
-import { otherUser, signUp } from './support/session';
+import { finishSignUp, otherUser, signUp } from './support/session';
 import { dateFromToday, seedTenant, type Tenant } from './support/tenant';
 import { newUser } from './support/users';
 
@@ -187,6 +187,7 @@ test.describe('register for a camp session', () => {
     await page.locator('#password').fill(user.password);
     await page.getByRole('checkbox', { name: 'I am 18 or older' }).click();
     await page.getByRole('button', { name: /Create account/ }).click();
+    await finishSignUp(page, user);
     await expect(page).toHaveURL(`${baseURL}${path}`, { timeout: 20_000 });
     await expect(page.getByRole('heading', { level: 1, name: ADULT.name })).toBeVisible();
     await expect(ageBox(page)).toBeVisible();

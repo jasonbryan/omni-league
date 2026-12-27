@@ -1,5 +1,7 @@
 import type { Browser, Locator, Page } from '@playwright/test';
+import type { Score } from '../convex/lib/sports';
 import { axeScan, describeViolations, expectAccessible, tabKey } from './support/a11y';
+import { tokensSettled } from './support/auth-tokens';
 import { chipLabel, chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
@@ -8,6 +10,7 @@ import { holdQueries, holdSubscriptions } from './support/hold-queries';
 import {
   seedPoolBracket,
   seedPoolPlay,
+  seedPoolReport,
   seedPoolResult,
   seedPoolsStructure,
   seedTeamPool,
@@ -19,7 +22,7 @@ import { signUp } from './support/session';
 import { dateFromToday, seedTenant, type Sport, type Tenant } from './support/tenant';
 import { expectSameTextBoxes, textBoxes } from './support/text-boxes';
 import { seedTournament } from './support/tournament';
-import { newUser } from './support/users';
+import { newUser, seedUser, type TestUser } from './support/users';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
@@ -51,6 +54,32 @@ interface Seeded {
   managePath: string;
 }
 
+async function seedPoolsTenant({
+  registration = 'closed',
+  structure = 'pools',
+  sport = 'beachVolleyball',
+}: {
+  registration?: 'open' | 'closed';
+  structure?: 'bracket' | 'pools';
+  sport?: Sport;
+}): Promise<Tenant> {
+  const tenant = await seedTenant({ name: 'E2E Pools', locations: [LOCATION] });
+  await seedTournament(tenant, {
+    name: 'Fall Pool Play Open',
+    slug: SLUG,
+    sport,
+    locations: [LOCATION.name],
+    startDate: dateFromToday(30),
+    endDate: dateFromToday(31),
+    registrationDeadline: dateFromToday(registration === 'open' ? 20 : -2),
+    maximumTeams: 16,
+  });
+  if (structure === 'pools') await seedPoolsStructure(tenant, SLUG);
+  return tenant;
+}
+
+const managePathOf = (tenant: Tenant) => `/app/organizations/${tenant.slug}/tournaments/${SLUG}`;
+
 async function adminOf(
   page: Page,
   {
@@ -67,23 +96,12 @@ async function adminOf(
 ): Promise<Seeded> {
   const user = newUser('Admin');
   await signUp(page, user);
-  const tenant = await seedTenant({ name: 'E2E Pools', locations: [LOCATION] });
+  const tenant = await seedPoolsTenant({ registration, structure, sport });
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,
     role: 'orgAdmin',
   });
-  await seedTournament(tenant, {
-    name: 'Fall Pool Play Open',
-    slug: SLUG,
-    sport,
-    locations: [LOCATION.name],
-    startDate: dateFromToday(30),
-    endDate: dateFromToday(31),
-    registrationDeadline: dateFromToday(registration === 'open' ? 20 : -2),
-    maximumTeams: 16,
-  });
-  if (structure === 'pools') await seedPoolsStructure(tenant, SLUG);
   if (teams.length > 0) {
     await convexRun('testing:seedTournamentRosters', {
       organizationSlug: tenant.slug,
@@ -91,7 +109,7 @@ async function adminOf(
       teams,
     });
   }
-  return { tenant, managePath: `/app/organizations/${tenant.slug}/tournaments/${SLUG}` };
+  return { tenant, managePath: managePathOf(tenant) };
 }
 
 const full = (names: readonly string[]) => names.map((name) => ({ name }));
@@ -974,54 +992,99 @@ async function reportAceRoundThree(ace: Page): Promise<void> {
   await reportButton(form).click();
 }
 
-interface PoolReportWorld {
+interface PoolWorld {
   tenant: Tenant;
   managePath: string;
   publicPath: string;
-  ace: Page;
-  dune: Page;
   teamPath: (name: string) => string;
 }
 
-/** Six teams, or the `names` given, in 2 pools with pool games; Ace and Dune each have a captain who has signed in on a page of their own. */
+interface PoolReportWorld extends PoolWorld {
+  ace: Page;
+}
+
+interface PoolWorldOptions {
+  sport?: Sport;
+  names?: readonly string[];
+  aceName?: string;
+  report?: { teams: readonly [string, string]; score: Score };
+}
+
+async function signInWith(page: Page, user: TestUser) {
+  await page.goto('/sign-in');
+  const tokens = tokensSettled(page);
+  await page.locator('#email').fill(user.email);
+  await page.locator('#password').fill(user.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await tokens;
+}
+
+/** Six teams, or the `names` given, in 2 pools with pool games; the admin has signed in on `page`, and Ace's captain on `acePage` when one is given. */
+async function seedPoolWorld(
+  page: Page,
+  acePage: Page | undefined,
+  { sport = 'beachVolleyball', names = SIX, aceName = 'Ace', report }: PoolWorldOptions,
+): Promise<PoolWorld> {
+  const admin = newUser('Admin');
+  const captain = newUser('Ace');
+  const [, , tenant] = await Promise.all([
+    seedUser(admin),
+    seedUser(captain),
+    seedPoolsTenant({ sport }),
+  ]);
+  const [teamIds] = await Promise.all([
+    (async () => {
+      const [, { teamIds }] = (await Promise.all([
+        convexRun('testing:addMembership', {
+          organizationSlug: tenant.slug,
+          email: admin.email,
+          role: 'orgAdmin',
+        }),
+        convexRun('testing:seedTournamentRosters', {
+          organizationSlug: tenant.slug,
+          tournamentSlug: SLUG,
+          teams: names.map((name) => ({
+            name,
+            ...(name === aceName && { captainEmail: captain.email }),
+          })),
+        }),
+      ])) as [unknown, { teamIds: string[] }];
+      await seedPoolPlay(tenant, SLUG, 2);
+      if (report) await seedPoolReport(tenant, SLUG, report.teams, report.score);
+      return teamIds;
+    })(),
+    signInWith(page, admin),
+    acePage ? signInWith(acePage, captain) : undefined,
+  ]);
+  return {
+    tenant,
+    managePath: managePathOf(tenant),
+    publicPath: `/organizations/${tenant.slug}/tournaments/${SLUG}`,
+    teamPath: (name) => `/app/teams/${teamIds[names.indexOf(name)]}`,
+  };
+}
+
 async function withPoolReportWorld(
   page: Page,
   browser: Browser,
-  {
-    sport = 'beachVolleyball',
-    names = SIX,
-    aceName = 'Ace',
-  }: { sport?: Sport; names?: readonly string[]; aceName?: string },
+  options: PoolWorldOptions,
   use: (world: PoolReportWorld) => Promise<void>,
 ) {
-  const seeded = await adminOf(page, { teams: [], sport });
-  const contexts = await Promise.all(
-    [0, 1].map(() => browser.newContext({ baseURL, viewport: page.viewportSize() })),
-  );
+  const context = await browser.newContext({ baseURL, viewport: page.viewportSize() });
   try {
-    const [ace, dune] = await Promise.all(contexts.map((context) => context.newPage()));
-    const captains = [newUser('Ace'), newUser('Dune')];
-    await Promise.all([signUp(ace, captains[0]), signUp(dune, captains[1])]);
-    const { teamIds } = (await convexRun('testing:seedTournamentRosters', {
-      organizationSlug: seeded.tenant.slug,
-      tournamentSlug: SLUG,
-      teams: names.map((name) => ({
-        name,
-        ...(name === aceName && { captainEmail: captains[0].email }),
-        ...(name === 'Dune' && { captainEmail: captains[1].email }),
-      })),
-    })) as { teamIds: string[] };
-    await seedPoolPlay(seeded.tenant, SLUG, 2);
-    await use({
-      ...seeded,
-      publicPath: `/organizations/${seeded.tenant.slug}/tournaments/${SLUG}`,
-      ace,
-      dune,
-      teamPath: (name) => `/app/teams/${teamIds[names.indexOf(name)]}`,
-    });
+    const ace = await context.newPage();
+    await use({ ...(await seedPoolWorld(page, ace, options)), ace });
   } finally {
-    await Promise.all(contexts.map((context) => context.close()));
+    await context.close();
   }
+}
+
+async function withOrganizerPoolWorld(
+  page: Page,
+  options: PoolWorldOptions,
+  use: (world: PoolWorld) => Promise<void>,
+) {
+  await use(await seedPoolWorld(page, undefined, options));
 }
 
 test.describe('Tournaments: pool score reports', () => {
@@ -1065,25 +1128,35 @@ test.describe('Tournaments: pool score reports', () => {
     });
   });
 
-  test('the organizer sees a captain’s report as reported, the standings wait for Confirm, and Confirm counts it', async ({
+  test('the organizer sees a captain’s report as reported, without a result, and can still enter the other game', async ({
+    page,
+  }, testInfo) => {
+    await withOrganizerPoolWorld(
+      page,
+      { report: { teams: ['Ace', 'Dune'], score: { kind: 'sets', sets: [{ a: 21, b: 18 }] } } },
+      async (world) => {
+        await page.goto(world.managePath);
+        const game = poolGame(page, ACE_ROUND_THREE);
+        await expect(game.locator('[data-slot="badge"]')).toHaveText('Reported');
+        await expect(reportedLines(game)).toHaveText(['Ace reported Ace 21–18 Dune.']);
+        await expect(enterButton(game)).toHaveCount(0);
+        await expect(gameResult(game)).toHaveCount(0);
+        await expect(enterButton(poolGame(page, ACE_ROUND_TWO))).toBeVisible();
+        await screenshot(page, testInfo, 'pool-score-report-organizer-reported');
+        await expectAccessible(page);
+      },
+    );
+  });
+
+  test('the standings wait for Confirm, and Confirm counts a captain’s report', async ({
     page,
     browser,
-  }, testInfo) => {
+  }) => {
     await withPoolReportWorld(page, browser, {}, async (world) => {
       const { ace, managePath, publicPath } = world;
       await ace.goto(world.teamPath('Ace'));
       await reportAceRoundThree(ace);
       await expect(reportPanel(ace).locator('[data-slot="reported"]')).toBeVisible();
-
-      await page.goto(managePath);
-      const game = poolGame(page, ACE_ROUND_THREE);
-      await expect(game.locator('[data-slot="badge"]')).toHaveText('Reported');
-      await expect(reportedLines(game)).toHaveText(['Ace reported Ace 21–18 Dune.']);
-      await expect(enterButton(game)).toHaveCount(0);
-      await expect(gameResult(game)).toHaveCount(0);
-      await expect(enterButton(poolGame(page, ACE_ROUND_TWO))).toBeVisible();
-      await screenshot(page, testInfo, 'pool-score-report-organizer-reported');
-      await expectAccessible(page);
 
       const reader = await browser.newContext({ baseURL, viewport: page.viewportSize() });
       try {
@@ -1093,6 +1166,8 @@ test.describe('Tournaments: pool score reports', () => {
         await expect(section.locator('[data-testid="no-standings"]')).toHaveCount(2);
         await expect(section.locator('table')).toHaveCount(0);
 
+        await page.goto(managePath);
+        const game = poolGame(page, ACE_ROUND_THREE);
         await confirmButton(game).click();
         await expect(savedStatus(game, 'Report confirmed')).toContainText('Ace won.');
         await expect(gameResult(game)).toHaveText('Ace 21–18 Dune. Ace won.');

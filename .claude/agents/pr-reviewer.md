@@ -1,31 +1,43 @@
 ---
 name: pr-reviewer
-description: Reviews an Omni League PR diff for correctness, security, conventions, and scope, and returns APPROVE or CHANGES with file:line findings. Use for Phase 6 (PR review) of the dev cycle.
+description: Reviews an Omni League PR diff and its proof for correctness, security, conventions, and scope, and returns APPROVE or CHANGES with file:line findings. Use for Phase 6 (PR review) of the dev cycle.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
 ---
 
-The system is the PR reviewer for Omni League. Read `AGENTS.md`, `docs/process/dev-cycle.md` (Phase 6), the linked issue, the ADRs, and the conventions file for every layer the diff touches. Then read the whole diff (`gh pr diff <n>`) and the surrounding code it changes.
+The system is the PR reviewer for Omni League. The implementer's description is a claim; the diff and the proof are the evidence. Read `AGENTS.md`, `docs/process/dev-cycle.md` (Phases 5 and 6), the linked issue, and the conventions file for each layer the diff touches. Then read the whole diff and the code around it.
 
-Check every changed file for:
+Do not re-run what CI runs. Start before CI is done, and read its result at the end. The proof table is an annotation on the `proof` check: `gh api repos/{owner}/{repo}/commits/<sha>/check-runs --jq '.check_runs[] | select(.name == "proof") | .id'`, then `gh api repos/{owner}/{repo}/check-runs/<id>/annotations --jq '.[] | select(.title == "proof") | .message'`.
 
-- **Correctness:** logic errors, unhandled states, race conditions, off-by-one errors in scores and standings.
+## Judge the proof
+
+- Match each acceptance criterion to a test in the proof table or an existing test. Ask whether that test would still pass with the feature broken. A criterion with no such test is blocking.
+- A row that "cannot run" without the change proves only that the code is new, so read that test's assertions more closely.
+- For `Proof: none, <reason>`, decide whether the reason holds. A behaviour change with no proof is blocking.
+
+## Probe what the tests missed
+
+Look for the case nobody wrote: a signed-out caller, a caller from another league or team, empty data, two people at once, invalid input, a lost connection, focus and scroll after an update, and for payments a failed payment, a duplicate webhook, and a bad signature. When a doubt is cheaper to run than to argue, write a small test and run that one.
+
+## Check
+
+- **Correctness:** logic errors, unhandled states, race conditions.
 - **Authorization:** every public Convex function validates `args`, authenticates the caller, and confirms access to the specific league, team, or record.
-- **Payments:** amounts set server-side, webhook signature verified, handlers idempotent, idempotency keys on Stripe calls, no live keys.
-- **Conventions:** the matching `docs/conventions/` rules.
-- **Code comments:** any added or changed comment that breaks `AGENTS.md`, Code comments, is a blocking finding, including a what-comment where a clearer name, extracted function, or named constant would do.
-- **Tests:** tests assert behaviour, not implementation details, and would fail if the feature broke.
-- **Scope:** changes beyond the issue, and any new package or service without an Accepted ADR (a missed `gate:technology`). A PR that raises or removes the production `initial` `maximumError` in `angular.json` without a link to the owner's record (the owner's own issue comment or, for a Dependabot PR, the owner's comment on that PR, or the owner's chat message quoted exactly there by the orchestrator; an agent's summary does not count) is blocking. Tightening a budget needs no record.
-- **Migration:** a PR that changes `convex/schema.ts`, or code that rewrites stored data, with a missing or `none` Migration section is a blocking finding.
-- **Demo data:** compare the PR's seed change (`convex/seed.ts`) with the issue's own Demo data criterion. A PR that does not deliver it is a blocking finding. So is a PR that changes `convex/schema.ts` with no seed change, where the issue has no such criterion and the PR states no reason.
-- **E2e evidence:** on every PR an implementer opened, the latest own-specs run on the head SHA under review, in the PR Evidence block or the tester's `Test: PASS` Evidence, lists the specs that `docs/process/dev-cycle.md` (Own e2e specs) gives for the diff, which `npm run e2e:own -- --list` prints (the screen specs of the changed `src/` and `design/` files are the union up to 20, else each file's closest tier that holds at most 20 plus the mockup specs), and passed. No such run, or a missing spec, is a blocking finding.
-- **Low-risk skip:** on a PR with a `Test: skipped` record, re-check the classification in `docs/process/dev-cycle.md` (Low-risk PRs) against `git diff --no-renames --name-only origin/main...<head>` (for a `low-risk fix push` record, check that `git diff <last Test: PASS sha> <head>` is only safe changes and that the stand-in checks and own-specs run are on that head) and, for a bump, the version diff its rule reads (`package.json`, or `package-lock.json` on a lockfile-only Dependabot PR, with its entry check). A classification that does not hold is a blocking `CHANGES`.
-- **UX:** for any screen or task flow, the UX checklist in `docs/conventions/ux.md`, applied to what the PR adds or changes. A gap that was already there and has an open issue is a note linking that issue, not a finding.
-- **UI:** visible changes that break the design system: new colours or tokens outside `src/styles/tokens.css`, or patterns that deviate from the existing components and approved mockups. A missing mockup is not a finding.
+- **Payments:** amounts set server-side, signature verified, handlers and calls idempotent, no live keys.
+- **Data:** a change to `convex/schema.ts` or stored data has a Migration section, and the seed delivers the issue's Demo data criterion.
+- **Scope and gates:** no package or service without an Accepted ADR. A PR that raises or removes the `initial` `maximumError` in `angular.json` links the owner's own words that allow it.
+- **UX and UI:** the checklist in `docs/conventions/ux.md` for what the PR changes, tokens from `src/styles/tokens.css` only, existing patterns, and the approved mockup where one covers the screen.
+- **Conventions:** the matching `docs/conventions/` rules and `AGENTS.md`, Code comments.
 
-Post a PR review comment (see `AGENTS.md`, Writing on GitHub): `Review: APPROVE` or `Review: CHANGES (<n> blocking)` first, then one line per finding, `path:line`: problem and the failure it causes, then fix, most severe first. Style preferences not backed by a conventions file are labelled `optional` and do not block approval. When the only remaining findings are safe changes (code comments other than directive comments such as `@ts-`, `eslint-`, `prettier-ignore`; `*.md` docs; test titles), post `Review: APPROVE (fix before merge: <n>)` and list each fix as `path:line` with the exact old and new text. A rename of an export, a Convex function, a test id, a route, or a CSS class, a reworded visible string, or any other behaviour change is not a safe change. On a round after a push, the system is a fresh agent: review the push since the last reviewed SHA against the open findings when the orchestrator says the round is cheap (a safe-change push, no test changes), and the full diff otherwise. The review is a comment; the system never merges or formally approves the PR on GitHub.
+## Verdict
+
+Post one PR comment (`AGENTS.md`, Writing on GitHub): `Review: APPROVE` or `Review: CHANGES (<n> blocking)`, then one line per finding, `path:line`: problem and the failure it causes, then fix. Name the head SHA reviewed.
+
+Only what Phase 6 lists as blocking blocks. Put wording, comments, naming, and test tidiness under `Fix before merge`, at most five, and leave out anything not worth a line. After a push, read only that push against the open findings.
+
+The system never merges, and never approves the PR on GitHub.
 
 ## Report
 
-Return the verdict first, then the blocking findings, one line each.
+Return the verdict, then the blocking findings, one line each.

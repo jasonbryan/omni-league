@@ -745,7 +745,10 @@ describe('AuthService', () => {
       client.storedCookie = '';
       const auth = configure();
       await loaded();
-      await expect(auth.authenticate(requestSignUp, INPUT)).resolves.toEqual({ ok: true });
+      await expect(auth.authenticate(requestSignUp, INPUT)).resolves.toEqual({
+        ok: true,
+        signedIn: true,
+      });
       expect(auth.signedIn()).toBe(true);
       expect(client.sessionListeners).toBe(1);
       expect(auth.signedIn()).toBe(true);
@@ -1505,7 +1508,7 @@ describe('AuthService', () => {
 
           client.nextToken = 'jwt-new-session';
           release();
-          await expect(result).resolves.toEqual({ ok: true });
+          await expect(result).resolves.toMatchObject({ ok: true });
           expect(auth.signedIn()).toBe(true);
           expect(auth.authEpoch()).toBe(1);
           await expect(auth.fetchToken({ forceRefreshToken: false })).resolves.toBe(
@@ -1891,10 +1894,38 @@ describe('AuthService', () => {
     it('is signed in at once after a sign-up, before the session store refetches', async () => {
       const auth = configure();
       client.emitSession(null);
-      await expect(auth.authenticate(requestSignUp, INPUT)).resolves.toEqual({ ok: true });
+      await expect(auth.authenticate(requestSignUp, INPUT)).resolves.toEqual({
+        ok: true,
+        signedIn: true,
+      });
       // Known at once, so the /app guard lets it through.
       expect(auth.signedIn()).toBe(true);
       await expect(auth.isSignedIn()).resolves.toBe(true);
+    });
+
+    it('stays signed out after a sign-up whose answer carries no session', async () => {
+      client.storedCookie = '';
+      const auth = configure();
+      await expect(auth.isSignedIn()).resolves.toBe(false);
+      client.signUpWithoutSession = true;
+      await expect(auth.authenticate(requestSignUp, INPUT)).resolves.toEqual({
+        ok: true,
+        signedIn: false,
+      });
+      expect(auth.signedIn()).toBe(false);
+      expect(client.sessionListeners).toBe(0);
+    });
+
+    it('stays signed out after a sign-in refused as unverified', async () => {
+      client.storedCookie = '';
+      const auth = configure();
+      await expect(auth.isSignedIn()).resolves.toBe(false);
+      client.nextSignInError = { status: 403, code: 'EMAIL_NOT_VERIFIED' };
+      await expect(auth.authenticate(requestSignIn, CREDENTIALS)).resolves.toEqual({
+        ok: false,
+        error: 'unverified',
+      });
+      expect(auth.signedIn()).toBe(false);
     });
 
     it('is signed in at once after a sign-in, before the session store refetches', async () => {
@@ -1992,6 +2023,46 @@ describe('AuthService', () => {
         error: 'unexpected',
       });
       expect(request).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('adoptStoredSession', () => {
+    it('answers true at once when this tab is already signed in', async () => {
+      const auth = configure();
+      client.emitSession({ id: 's1' });
+      await expect(auth.adoptStoredSession()).resolves.toBe(true);
+    });
+
+    it('answers false with no stored session, and asks the server nothing', async () => {
+      client.storedCookie = '';
+      const auth = configure();
+      await expect(auth.adoptStoredSession()).resolves.toBe(false);
+      expect(client.sessionListeners).toBe(0);
+    });
+
+    it('adopts a session another tab stored after this tab loaded, once the server confirms it', async () => {
+      client.storedCookie = '';
+      const auth = configure();
+      await expect(auth.isSignedIn()).resolves.toBe(false);
+      client.storedCookie = 'better-auth.session_token=other-tab';
+      const adopted = auth.adoptStoredSession();
+      await loaded();
+      expect(client.sessionListeners).toBe(1);
+      client.emitSession({ id: 's2' });
+      await expect(adopted).resolves.toBe(true);
+      expect(auth.signedIn()).toBe(true);
+    });
+
+    it('answers false when the server refuses the stored session', async () => {
+      client.storedCookie = '';
+      const auth = configure();
+      await expect(auth.isSignedIn()).resolves.toBe(false);
+      client.storedCookie = 'better-auth.session_token=stale';
+      const adopted = auth.adoptStoredSession();
+      await loaded();
+      client.emitError({ status: 401, statusText: 'Unauthorized' });
+      await expect(adopted).resolves.toBe(false);
+      expect(auth.signedIn()).toBe(false);
     });
   });
 
