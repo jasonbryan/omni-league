@@ -127,8 +127,8 @@ const FORMS: Record<string, Parts> = {
     descriptions: 5,
     errors: 5,
     contents: 1,
-    fieldSets: 1,
-    legends: 1,
+    fieldSets: 2,
+    legends: 2,
     horizontal: 1,
     handWritten: ['field-set'],
   },
@@ -226,7 +226,7 @@ const FORMS: Record<string, Parts> = {
     fieldSets: 2,
     legends: 2,
   },
-  'src/app/organizations/league/season-price-fields.ts': {
+  'src/app/organizations/prices/price-fields.ts': {
     inputs: 1,
     fields: 1,
     labels: 1,

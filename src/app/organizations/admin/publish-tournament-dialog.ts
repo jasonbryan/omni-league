@@ -14,8 +14,10 @@ import {
   isProgramTypeNotOpen,
   programTypeNotOpenMessage,
 } from '../../../../convex/lib/programTypesOpen';
+import { teamPriceFields } from '../../../../convex/lib/teamPricing';
+import { publishRefusalText } from '../prices/price-text';
 import type { AlertTexts } from './alert-text';
-import { confirmAlertView, ConfirmDialog } from './confirm-dialog';
+import { confirmAlertView, ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
 
 export interface PublishTournamentTarget {
   tournamentId: Id<'tournaments'>;
@@ -42,6 +44,9 @@ export const PUBLISH_TOURNAMENT_ALERTS = {
   },
 } as const satisfies AlertTexts<PublishAlert>;
 
+const OFFLINE = confirmAlertView('offline', PUBLISH_TOURNAMENT_ALERTS);
+const PRICED_TOURNAMENT = { noun: 'tournament', fields: teamPriceFields(1) };
+
 @Component({
   selector: 'app-publish-tournament-dialog',
   imports: [ConfirmDialog],
@@ -55,7 +60,7 @@ export const PUBLISH_TOURNAMENT_ALERTS = {
       pendingLabel="Publishing…"
       [heading]="heading()"
       [pending]="publishing()"
-      [alert]="alertView()"
+      [alert]="alert()"
       (confirmed)="publish()"
       (closed)="onClosed()"
     >
@@ -72,15 +77,8 @@ export class PublishTournamentDialog {
 
   protected readonly target = signal<PublishTournamentTarget | null>(null);
   protected readonly publishing = signal(false);
-  private readonly alert = signal<PublishAlert | null>(null);
+  protected readonly alert = signal<ConfirmAlertView | null>(null);
   protected readonly heading = computed(() => `Publish ${this.target()?.name}?`);
-  protected readonly alertView = computed(() => {
-    const kind = this.alert();
-    if (kind === 'notOpen') {
-      return { kind: 'failed' as const, ...PUBLISH_TOURNAMENT_ALERTS.notOpen };
-    }
-    return kind ? confirmAlertView(kind, PUBLISH_TOURNAMENT_ALERTS) : null;
-  });
 
   private readonly dialog = viewChild.required(ConfirmDialog);
   private published = false;
@@ -98,13 +96,13 @@ export class PublishTournamentDialog {
     const target = this.target();
     if (!target || this.publishing()) return;
     this.alert.set(null);
-    if (!this.online()) return this.fail('offline');
+    if (!this.online()) return this.fail(OFFLINE);
     this.publishing.set(true);
     try {
       await this.publishTournament.run({ tournamentId: target.tournamentId });
     } catch (failure) {
       this.publishing.set(false);
-      return this.fail(failureKind(failure));
+      return this.fail(failureView(failure));
     }
     this.publishing.set(false);
     this.published = true;
@@ -117,13 +115,21 @@ export class PublishTournamentDialog {
     this.dismissed.emit({ ...target, published: this.published });
   }
 
-  private fail(kind: PublishAlert): void {
-    this.alert.set(kind);
+  private fail(view: ConfirmAlertView): void {
+    this.alert.set(view);
     this.dialog().focusAlert();
   }
 }
 
-function failureKind(failure: unknown): PublishAlert {
-  if (failure instanceof ConvexOfflineError) return 'offline';
-  return isProgramTypeNotOpen(failure) ? 'notOpen' : 'failed';
+function failureView(failure: unknown): ConfirmAlertView {
+  if (failure instanceof ConvexOfflineError) return OFFLINE;
+  if (isProgramTypeNotOpen(failure)) {
+    return { kind: 'failed', ...PUBLISH_TOURNAMENT_ALERTS.notOpen };
+  }
+  const { title, description } = PUBLISH_TOURNAMENT_ALERTS.failed;
+  return {
+    kind: 'failed',
+    title,
+    description: publishRefusalText(failure, PRICED_TOURNAMENT) ?? description,
+  };
 }

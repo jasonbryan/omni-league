@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideCalendarDays,
+  lucideCircleDollarSign,
   lucideClock,
   lucideMapPin,
   lucideShirt,
@@ -16,6 +17,7 @@ import { PRIMARY_BUTTON_LARGE } from '../../ui/button/button-classes';
 import { HlmCard } from '../../ui/card';
 import { seasonDateParts } from '../league/season-dates';
 import { organizationPath } from '../organization-path';
+import { teamPriceLine } from '../program-price-lines';
 import {
   CRUMB_LINK,
   CRUMB_LIST,
@@ -43,7 +45,14 @@ const FACT_ICON =
     SavedCopyNote,
   ],
   providers: [
-    provideIcons({ lucideCalendarDays, lucideClock, lucideMapPin, lucideShirt, lucideUsers }),
+    provideIcons({
+      lucideCalendarDays,
+      lucideCircleDollarSign,
+      lucideClock,
+      lucideMapPin,
+      lucideShirt,
+      lucideUsers,
+    }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -158,6 +167,19 @@ const FACT_ICON =
                 <time [attr.datetime]="tournament().registrationDeadline">{{ closes() }}</time>
               </dd>
             </div>
+            @if (price(); as price) {
+              <div [class]="fact">
+                <dt class="text-sm text-muted-foreground">
+                  <span [class]="factIcon"
+                    ><ng-icon
+                      name="lucideCircleDollarSign"
+                      class="text-lg"
+                      aria-hidden="true" /></span
+                  >Price
+                </dt>
+                <dd data-slot="price" class="mt-0.5 font-medium">{{ price }}</dd>
+              </div>
+            }
             @if (tournament().locations.length) {
               <div [class]="fact">
                 <dt class="text-sm text-muted-foreground">
@@ -210,6 +232,7 @@ export class PublicTournamentContent {
   protected readonly closes = computed(() =>
     formatCalendarDate(this.tournament().registrationDeadline),
   );
+  protected readonly price = computed(() => teamPriceLine(this.tournament()));
   protected readonly locationsLabel = computed(() =>
     this.tournament().locations.length === 1 ? 'Location' : 'Locations',
   );

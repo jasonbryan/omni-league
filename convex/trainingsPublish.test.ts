@@ -225,7 +225,9 @@ describe('trainings.publish', () => {
       ),
     ).toMatchObject([{ _id: s.tuesday.programId, type: 'training' }]);
     const published = after.trainings.find((row) => row._id === s.tuesday.trainingId);
+    const copied = { feePercentBps: 500, feeFloorCents: 200, feeShownToPayer: false };
     expect(published).toMatchObject({
+      ...copied,
       status: 'published',
       sport: 'beachVolleyball',
       lastClassDate: '2027-02-16',
@@ -238,7 +240,12 @@ describe('trainings.publish', () => {
       trainings: after.trainings.map((row) =>
         row._id === s.tuesday.trainingId ? { ...row, status: 'draft' as const } : row,
       ),
-    }).toEqual(before);
+    }).toEqual({
+      ...before,
+      trainings: before.trainings.map((row) =>
+        row._id === s.tuesday.trainingId ? { ...row, ...copied } : row,
+      ),
+    });
   });
 
   test('keeps the words a search finds the program by, without division words', async () => {
@@ -429,6 +436,9 @@ describe('trainings.getPublicPage', () => {
           placesLeft: 0,
         },
       ],
+      seriesPriceCents: 0,
+      classPriceCents: 0,
+      feeShownToPayer: false,
     });
   });
 

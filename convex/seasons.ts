@@ -14,12 +14,13 @@ import {
   SEASON_MESSAGES,
   type SeasonInputError,
 } from './lib/seasonInput';
-import type { SeasonPrices } from './lib/seasonPricing';
+import { publicTeamPrices } from './lib/publicPrices';
+import type { TeamPrices } from './lib/teamPricing';
 import {
   currentPriceLimits,
   pricesLocked,
   requireNewSeasonPrices,
-  requirePublishableFees,
+  requirePublishableSeason,
   setSeasonPrices,
 } from './lib/seasonPriceWrites';
 import { pageOf, pageRows, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
@@ -31,7 +32,6 @@ import {
   publicSeasonsValidator,
   type PublicOpenSeasons,
   type PublicSeasonPage,
-  type PublicSeasonPrices,
   type PublicSeasons,
 } from './lib/publicPage';
 import { leagueDivisionLabel } from './lib/leagueDivision';
@@ -135,7 +135,7 @@ const priceLimitsValidator = v.object({
   minimumPlayerPriceCents: v.number(),
 });
 
-function pricesOf({ teamPriceCents, playerPriceCents }: Doc<'seasons'>): SeasonPrices {
+function pricesOf({ teamPriceCents, playerPriceCents }: Doc<'seasons'>): TeamPrices {
   return {
     ...(teamPriceCents !== undefined && { teamPriceCents }),
     ...(playerPriceCents !== undefined && { playerPriceCents }),
@@ -222,7 +222,7 @@ export const publish = mutation({
     const { league } = await requireLeagueOrganizer(ctx, season.leagueId);
     if (season.status === 'published') return null;
     if (league.status !== 'published') throw new Error('Publish the league first');
-    await publishSeason(ctx, season, requirePublishableFees(season));
+    await publishSeason(ctx, season, requirePublishableSeason(season));
     return null;
   },
 });
@@ -343,15 +343,6 @@ export const getOrganizerView = query({
   },
 });
 
-/** Never the fee's rate or floor, which are between the platform and the organization. */
-function publicPrices({ teamPriceCents, playerPriceCents, feeShownToPayer }: Doc<'seasons'>) {
-  return {
-    teamPriceCents: teamPriceCents ?? 0,
-    playerPriceCents: playerPriceCents ?? 0,
-    ...(feeShownToPayer !== undefined && { feeShownToPayer }),
-  } satisfies PublicSeasonPrices;
-}
-
 const EMPTY_LIST = { rows: [], page: 1, pageCount: 0, total: 0 };
 
 // eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
@@ -419,7 +410,7 @@ export const getPublicPage = query({
       minimumRosterSize: season.minimumRosterSize,
       isFull: seasonIsFull(season),
       ...(season.maxTeams !== undefined && { maxTeams: season.maxTeams }),
-      ...publicPrices(season),
+      ...publicTeamPrices(season),
     };
   },
 });
@@ -481,7 +472,7 @@ export const listOpenForOrganization = query({
         registrationDeadline: season.registrationDeadline,
         minimumRosterSize: season.minimumRosterSize,
         isFull: seasonIsFull(season),
-        ...publicPrices(season),
+        ...publicTeamPrices(season),
         league,
       });
     }

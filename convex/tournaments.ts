@@ -41,10 +41,19 @@ import {
   type PublicTournaments,
   type PublicTournamentPage,
 } from './lib/publicPage';
+import { currentFloorCents } from './lib/priceWrites';
+import { publicTeamPrices } from './lib/publicPrices';
 import { dateAtUtcMinus12, registrationIsOpen } from './lib/registration';
 import { roleValidator } from './lib/roles';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { tournamentDetailsValidator } from './lib/tournamentDetails';
+import type { TeamPrices } from './lib/teamPricing';
+import {
+  requireNewTournamentPrices,
+  requirePublishableTournament,
+  setTournamentPrices,
+  tournamentPricesLocked,
+} from './lib/tournamentPriceWrites';
 import {
   findTournamentBySlugs,
   tournamentDetails,
@@ -95,6 +104,18 @@ export const OPEN_TOURNAMENTS_READ_LIMIT = 50;
 
 const EMPTY_LIST = { rows: [], page: 1, pageCount: 0, total: 0 };
 
+const optionalPriceFields = {
+  teamPriceCents: v.optional(v.number()),
+  playerPriceCents: v.optional(v.number()),
+};
+
+const everyPrice = { teamPriceCents: v.number(), playerPriceCents: v.number() };
+
+const pricesOf = ({ teamPriceCents, playerPriceCents }: Doc<'tournaments'>): TeamPrices => ({
+  ...(teamPriceCents !== undefined && { teamPriceCents }),
+  ...(playerPriceCents !== undefined && { playerPriceCents }),
+});
+
 function refuse(error: TournamentInputError, extra: object = {}): never {
   // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error, ...extra });
@@ -132,6 +153,7 @@ export const create = mutation({
     structure: v.optional(structureValidator),
     bracketType: v.optional(bracketTypeValidator),
     grandFinal: v.optional(grandFinalValidator),
+    ...optionalPriceFields,
   },
   returns: v.object({ tournamentId: v.id('tournaments') }),
   handler: async (ctx, args) => {
@@ -154,6 +176,7 @@ export const create = mutation({
       }),
     );
     if (refusal) refuse(refusal);
+    requireNewTournamentPrices(args, args.playersPerSide);
     const customLevel = await ownCustomLevel(
       ctx,
       args.organizationId,
@@ -195,8 +218,41 @@ export const create = mutation({
       ...(args.structure && { structure: args.structure }),
       ...(args.bracketType && { bracketType: args.bracketType }),
       ...(args.grandFinal && { grandFinal: args.grandFinal }),
+      ...(args.teamPriceCents !== undefined && { teamPriceCents: args.teamPriceCents }),
+      ...(args.playerPriceCents !== undefined && { playerPriceCents: args.playerPriceCents }),
     });
     return { tournamentId };
+  },
+});
+
+/** What the create form needs before the tournament exists: the floor its lowest prices come from. */
+export const getPricing = query({
+  args: { organizationId: v.id('organizations') },
+  returns: v.union(
+    v.object({ available: v.literal(false) }),
+    v.object({ available: v.literal(true), floorCents: v.number() }),
+  ),
+  handler: async (ctx, { organizationId }) => {
+    await requireOrgAdmin(ctx, organizationId);
+    const floorCents = currentFloorCents();
+    return floorCents === null
+      ? { available: false as const }
+      : { available: true as const, floorCents };
+  },
+});
+
+export const setPrices = mutation({
+  args: {
+    tournamentId: v.id('tournaments'),
+    ...everyPrice,
+    // What the organizer last saw, so a save never replaces a price someone else has set unseen.
+    expected: v.object(everyPrice),
+  },
+  returns: v.null(),
+  handler: async (ctx, { tournamentId, expected, ...prices }) => {
+    const { tournament } = await requireTournamentOrganizer(ctx, tournamentId);
+    await setTournamentPrices(ctx, tournament, prices, expected);
+    return null;
   },
 });
 
@@ -270,7 +326,7 @@ export const publish = mutation({
     const { program } = await requireProgramOrganizer(ctx, tournament.programId);
     if (program.status === 'published') return null;
     assertProgramTypeOpen(env, 'tournament');
-    await publishTournament(ctx, tournament);
+    await publishTournament(ctx, tournament, requirePublishableTournament(tournament));
     return null;
   },
 });
@@ -504,6 +560,10 @@ export const getForManagement = query({
       grandFinal: grandFinalValidator,
       /** The grand final has a result, so its setting is locked. */
       grandFinalLocked: v.boolean(),
+      ...optionalPriceFields,
+      pricesLocked: v.boolean(),
+      pricesAvailable: v.boolean(),
+      priceLimits: v.optional(v.object({ floorCents: v.number() })),
       ...tournamentDetailsValidator.fields,
     }),
   ),
@@ -519,6 +579,7 @@ export const getForManagement = query({
     }
     const { membership } = await requireProgramOrganizerOrForbidden(ctx, found.program);
     const stage = await firstGameStage(ctx, found.tournament._id);
+    const floorCents = currentFloorCents(found.tournament);
     return {
       tournamentId: found.tournament._id,
       organizationId: organization._id,
@@ -533,6 +594,10 @@ export const getForManagement = query({
       bracketType: found.tournament.bracketType,
       grandFinal: found.tournament.grandFinal ?? DEFAULT_GRAND_FINAL,
       grandFinalLocked: await grandFinalHasResult(ctx, found.tournament),
+      ...pricesOf(found.tournament),
+      pricesLocked: tournamentPricesLocked(found.tournament),
+      pricesAvailable: floorCents !== null,
+      ...(floorCents !== null && { priceLimits: { floorCents } }),
       ...(await tournamentDetails(ctx, organization, found)),
     };
   },
@@ -556,6 +621,7 @@ export const getForCopy = query({
       structure: v.union(v.literal('bracket'), v.literal('pools')),
       bracketType: bracketTypeValidator,
       grandFinal: v.optional(grandFinalValidator),
+      ...optionalPriceFields,
     }),
   ),
   handler: async (ctx, { organizationSlug, slug }) => {
@@ -581,6 +647,7 @@ export const getForCopy = query({
       structure: tournament.structure,
       bracketType: tournament.bracketType,
       ...(tournament.grandFinal && { grandFinal: tournament.grandFinal }),
+      ...pricesOf(tournament),
     };
   },
 });
@@ -600,6 +667,7 @@ export const getPublicPage = query({
     return {
       ...(await tournamentDetails(ctx, organization, found)),
       isFull: tournamentIsFull(found.tournament),
+      ...publicTeamPrices(found.tournament),
       ...(bracket && { bracket }),
       ...(pools && { pools }),
     };
@@ -813,6 +881,7 @@ export const listOpenForOrganization = query({
       cards.push({
         ...(await publicTournamentRow(ctx, organization, tournament, program)),
         minimumRosterSize: tournament.minimumRosterSize,
+        ...publicTeamPrices(tournament),
       });
     }
     return cards;

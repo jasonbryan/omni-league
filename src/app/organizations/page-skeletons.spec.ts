@@ -92,14 +92,14 @@ describe('page skeletons', () => {
         'tournament',
         PROGRAMS.tournament.skeleton,
         PROGRAMS.tournament.inputs,
-        { 'rounded-md': 14, 'rounded-lg': 4 },
+        { 'rounded-md': 16, 'rounded-lg': 5 },
       ],
       ['camp', PROGRAMS.camp.skeleton, PROGRAMS.camp.inputs, { 'rounded-md': 18, 'rounded-lg': 2 }],
       [
         'training',
         PROGRAMS.training.skeleton,
         PROGRAMS.training.inputs,
-        { 'rounded-md': 20, 'rounded-lg': 3 },
+        { 'rounded-md': 22, 'rounded-lg': 4 },
       ],
       [
         'season given names',
@@ -592,6 +592,7 @@ describe('page skeletons', () => {
       ...FACT,
       ...FACT,
       ...FACT,
+      ...FACT,
     ];
     const listBody = (facts: Element5[][]): Element5[] => [
       plain('div', 'border-t border-border'),
@@ -671,7 +672,7 @@ describe('page skeletons', () => {
         false,
         [
           ...header('training', 'Loading the training program.', 'w-32', 'Training', false),
-          ...listBody([FACT, FACT, FACT]),
+          ...listBody([FACT, FACT, FACT, FACT]),
         ],
       ],
       [
@@ -680,7 +681,7 @@ describe('page skeletons', () => {
         true,
         [
           ...header('training', 'Loading the training program.', 'w-32', 'Training', true),
-          ...listBody([FACT, FACT, FACT]),
+          ...listBody([FACT, FACT, FACT, FACT]),
         ],
       ],
     ])('the %s skeleton lists these elements, in this order', (_, program, named, expected) => {

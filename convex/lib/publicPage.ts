@@ -282,14 +282,22 @@ export const publicSeasonsValidator = publicListValidator(publicSeasonValidator)
 
 export type PublicSeasons = Infer<typeof publicSeasonsValidator>;
 
-// Optional so a copy saved before they existed stays valid. The queries always return both prices, 0 for none, so a copy without them has an unknown price.
-const publicSeasonPricesValidator = v.object({
+// Optional so a copy saved before they existed stays valid. The queries always return every price, 0 for none, so a copy without them has an unknown price.
+const publicTeamPricesValidator = v.object({
   teamPriceCents: v.optional(v.number()),
   playerPriceCents: v.optional(v.number()),
   feeShownToPayer: v.optional(v.boolean()),
 });
 
-export type PublicSeasonPrices = Infer<typeof publicSeasonPricesValidator>;
+export type PublicTeamPrices = Infer<typeof publicTeamPricesValidator>;
+
+const publicTrainingPricesValidator = v.object({
+  seriesPriceCents: v.optional(v.number()),
+  classPriceCents: v.optional(v.number()),
+  feeShownToPayer: v.optional(v.boolean()),
+});
+
+export type PublicTrainingPrices = Infer<typeof publicTrainingPricesValidator>;
 
 // `divisionLabel`, `locations`, `upcomingSeasons`, `registrationDeadline`, and `isFull` are optional so a copy saved before they existed stays valid.
 export const publicSeasonPageValidator = v.object({
@@ -322,7 +330,7 @@ export const publicSeasonPageValidator = v.object({
   minimumRosterSize: v.number(),
   isFull: v.optional(v.boolean()),
   maxTeams: v.optional(v.number()),
-  ...publicSeasonPricesValidator.fields,
+  ...publicTeamPricesValidator.fields,
 });
 
 export type PublicSeasonPage = Infer<typeof publicSeasonPageValidator>;
@@ -343,7 +351,7 @@ const publicOpenSeasonValidator = v.object({
   registrationDeadline: v.string(),
   minimumRosterSize: v.number(),
   isFull: v.optional(v.boolean()),
-  ...publicSeasonPricesValidator.fields,
+  ...publicTeamPricesValidator.fields,
   league: v.object({
     name: v.string(),
     slug: v.string(),
@@ -419,6 +427,7 @@ export type PublicPool = Infer<typeof publicPoolValidator>;
 // `isFull`, `bracket`, and `pools` are optional so a copy saved before they existed stays valid.
 export const publicTournamentPageValidator = v.object({
   ...tournamentDetailsValidator.fields,
+  ...publicTeamPricesValidator.fields,
   isFull: v.optional(v.boolean()),
   bracket: v.optional(publicBracketValidator),
   pools: v.optional(v.array(publicPoolValidator)),
@@ -474,6 +483,7 @@ export const publicTrainingPageValidator = v.object({
   allowSingleRegistration: v.optional(v.boolean()),
   // Set only while someone waits for the series, so a page saved before it existed reads as one that has no waitlist.
   seriesWaitlist: v.optional(v.boolean()),
+  ...publicTrainingPricesValidator.fields,
   classes: v.array(
     v.object({
       // Optional so a page saved before it existed stays valid; the registration link needs it.
@@ -508,7 +518,11 @@ export const publicTournamentsValidator = publicListValidator(v.object(publicTou
 export type PublicTournaments = Infer<typeof publicTournamentsValidator>;
 
 export const publicOpenTournamentsValidator = v.array(
-  v.object({ ...publicTournamentRowFields, minimumRosterSize: v.number() }),
+  v.object({
+    ...publicTournamentRowFields,
+    minimumRosterSize: v.number(),
+    ...publicTeamPricesValidator.fields,
+  }),
 );
 
 export type PublicOpenTournaments = Infer<typeof publicOpenTournamentsValidator>;

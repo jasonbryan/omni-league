@@ -35,6 +35,7 @@ const LIST_TOURNAMENTS = 'tournaments:listForOrganization';
 const CREATE = 'tournaments:create';
 const IS_AVAILABLE = 'tournaments:isSlugAvailable';
 const GET_FOR_COPY = 'tournaments:getForCopy';
+const GET_PRICING = 'tournaments:getPricing';
 const tokens = (value: string) => value.split(' ').sort();
 
 const TOURNAMENTS = [
@@ -143,6 +144,7 @@ describe('AdminTournaments', () => {
         [GET_ADMIN_CONTEXT, { slug: COASTAL.slug }],
         [LIST_TOURNAMENTS, { organizationId: COASTAL.organizationId }],
         [LIST_FOR_ADMIN, { organizationId: COASTAL.organizationId }],
+        [GET_PRICING, { organizationId: COASTAL.organizationId }],
         [PUBLISHABLE_TYPES, {}],
       ]);
     });
@@ -615,6 +617,113 @@ describe('AdminTournaments', () => {
     });
   });
 
+  describe('the prices', () => {
+    const teamPriceError = 'Use $0 for no team price, or at least $8.50.';
+    const hint = () => text(form().querySelector('#prices-hint'));
+    const description = (id: string) => text(form().querySelector(`#${id}-description`));
+
+    async function openPriced(pricing: unknown = { available: true, floorCents: 200 }) {
+      await open(TOURNAMENTS);
+      o.subscription(GET_PRICING)!.emit(pricing);
+      await o.flush();
+    }
+
+    it('names the lowest prices, the team’s from the format, and what a free tournament costs', async () => {
+      await openPriced();
+      expect(hint()).toBe(
+        'Free tournaments: your organization is billed $2.00 per rostered player.',
+      );
+      expect(description('team-price')).toBe('Blank for none.');
+      expect(description('player-price')).toBe('Blank for none, or at least $2.50.');
+      await choose('sport-beachVolleyball');
+      await choose('format-2');
+      expect(description('team-price')).toBe('Blank for none, or at least $4.50.');
+    });
+
+    it('sends each price in cents, and leaves a blank one out', async () => {
+      await openPriced();
+      await fill();
+      await type('team-price', '80');
+      await submit();
+      expect(calls()).toEqual([['tournaments:create', { ...VALID_ARGS, teamPriceCents: 8000 }]]);
+    });
+
+    it('a price the format allows shows its error as soon as a larger format is chosen', async () => {
+      await openPriced();
+      await fill();
+      await type('team-price', '4.50');
+      await leave('team-price');
+      expect(error('team-price')).toBeNull();
+      await choose('format-4');
+      expect(error('team-price')).toBe(teamPriceError);
+      await submit();
+      expect(document.activeElement).toBe(input('team-price'));
+      expect(calls()).toEqual([]);
+      await choose('format-2');
+      expect(error('team-price')).toBeNull();
+    });
+
+    it('the server refusing a price shows its message under that field, focused, values kept', async () => {
+      await openPriced();
+      await fill();
+      await type('team-price', '80');
+      await submit();
+      const message = 'Use $0 for no team price, or at least $90.50.';
+      o.convex.calls[0].reject(
+        new ConvexError({ field: 'teamPrice', code: 'priceBelowMinimum', message }),
+      );
+      await o.flush();
+      expect(error('team-price')).toBe(message);
+      expect(document.activeElement).toBe(input('team-price'));
+      expect(input('team-price').value).toBe('80');
+    });
+
+    it('the server refusing the payment settings says so, not to check the connection', async () => {
+      await openPriced();
+      await fill();
+      await type('team-price', '80');
+      await submit();
+      o.convex.calls[0].reject(new ConvexError({ code: 'fee_settings_unset' }));
+      await o.flush();
+      expect(text(form().querySelector('[role="alert"]'))).toBe(
+        "The tournament could not be created. Payment settings aren't ready, so prices can't be set yet. Try again later.",
+      );
+    });
+
+    it.each([
+      ['are not ready', () => o.subscription(GET_PRICING)!.emit({ available: false })],
+      ['fail to load', () => o.subscription(GET_PRICING)!.fail(new Error('Server Error'))],
+    ])(
+      'payment settings that %s: blank, disabled fields that say why, and the form still creates with no price',
+      async (_, answerPricing) => {
+        await open(TOURNAMENTS);
+        await type('team-price', '80');
+        answerPricing();
+        await o.flush();
+        expect(hint()).toBe(
+          "Payment settings aren't ready, so prices can't be set yet. Try again later.",
+        );
+        for (const id of ['team-price', 'player-price']) {
+          expect([input(id).disabled, input(id).value], id).toEqual([true, '']);
+        }
+        await fill();
+        await submit();
+        expect(calls()).toEqual([['tournaments:create', VALID_ARGS]]);
+      },
+    );
+
+    it('a created tournament clears the prices', async () => {
+      await openPriced();
+      await fill();
+      await type('team-price', '80');
+      await submit();
+      o.convex.calls[0].resolve(null);
+      await o.flush();
+      expect(input('team-price').value).toBe('');
+      expect(error('team-price')).toBeNull();
+    });
+  });
+
   describe('filling the division from the name', () => {
     const divisionStatus = () =>
       text(form().querySelector('fieldset [role="status"]:not(.sr-only)'));
@@ -750,6 +859,15 @@ describe('AdminTournaments', () => {
         expect(input(id).value, id).toBe('');
       }
       for (const id of ['name', 'slug']) expect(error(id), id).toBeNull();
+    });
+
+    it('starts with the prices of the source, and the new tournament sends them', async () => {
+      await openCopy({ ...COPY, teamPriceCents: 8000, playerPriceCents: 4050 });
+      expect([input('team-price').value, input('player-price').value]).toEqual(['80', '40.50']);
+      await type('start-date', '2027-02-13');
+      await type('registration-deadline', '2027-02-06');
+      await submit();
+      expect(calls()[0][1]).toMatchObject({ teamPriceCents: 8000, playerPriceCents: 4050 });
     });
 
     it('says what was copied and what was not, above the fields', async () => {

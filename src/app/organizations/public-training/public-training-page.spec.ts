@@ -243,7 +243,20 @@ describe('PublicTrainingPage populated', () => {
     expect(links.map((link) => text(link))).toEqual(['Join the waitlist for the series']);
   });
 
-  it('writes no price, which the page does not hold', () => {
+  it.each([
+    [
+      'both prices',
+      { seriesPriceCents: 12000, classPriceCents: 2000 },
+      'Series $120.00 · One class $20.00',
+    ],
+    ['Free with no price', { seriesPriceCents: 0, classPriceCents: 0 }, 'Free'],
+  ])('shows %s', async (_, prices, line) => {
+    emit({ ...TUESDAY_CLINIC, ...prices });
+    await settle(harness);
+    expect(spaced(host(harness).querySelector('main [data-slot="price"]'))).toBe(line);
+  });
+
+  it('shows no price for a copy saved before training had prices', () => {
     expect(text(host(harness).querySelector('main'))).not.toMatch(/\$|price|fee/i);
   });
 

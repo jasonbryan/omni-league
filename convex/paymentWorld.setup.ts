@@ -5,7 +5,7 @@ import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { ConnectedAccountStatus } from './lib/connectedAccounts';
 import { addMinorEntry, addRosterEntry, insertTeamWithCaptain } from './lib/rosterWrites';
-import { seasonFees } from './lib/seasonPriceWrites';
+import { feesOf } from './lib/priceWrites';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { OPEN_NOW, tournamentWorld, type Person } from './tournamentWorld.setup';
 
@@ -54,7 +54,7 @@ export async function paymentWorld({
       teamPriceCents: teamPriceCents ?? undefined,
       playerPriceCents,
       ...(minimumRosterSize !== undefined && { minimumRosterSize }),
-      ...seasonFees({
+      ...feesOf({
         ...TEST_FEE_SETTINGS,
         floorCents: feeFloorCents,
         shownToPayer: feeShownToPayer,

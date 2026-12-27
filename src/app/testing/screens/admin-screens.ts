@@ -120,6 +120,10 @@ const TOURNAMENT = {
   teamCount: 3,
   setsPerGame: 1,
   bracketCreated: true,
+  teamPriceCents: 8000,
+  pricesLocked: true,
+  pricesAvailable: true,
+  priceLimits: { floorCents: 200 },
 };
 
 const TEAMS = ['Alpha', 'Bravo', 'Charlie'].map((name) => ({
@@ -330,11 +334,12 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin tournaments tab',
     `${BASE}/tournaments`,
-    { phone: 13, desktop: 12 },
+    { phone: 15, desktop: 14 },
     {
       ...ADMIN,
       'tournaments:listForOrganization': [TOURNAMENT_ROW],
       'tournaments:isSlugAvailable': true,
+      'tournaments:getPricing': { available: true, floorCents: 200 },
     },
   ),
   admin(
@@ -498,7 +503,12 @@ export const ADMIN_SCREENS: NamedScreen[] = [
     { phone: 15, desktop: 15 },
     {
       ...ADMIN,
-      'trainings:getForManagement': SCHEDULED_TRAINING,
+      'trainings:getForManagement': {
+        ...SCHEDULED_TRAINING,
+        seriesPriceCents: 12000,
+        classPriceCents: 2000,
+        pricesLocked: true,
+      },
       'trainingClasses:listForTraining': CLASSES,
       'trainingRegistrations:listForClass': REGISTRANTS.map((row) => ({ ...row, kind: 'series' })),
     },

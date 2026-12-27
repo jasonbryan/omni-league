@@ -1923,6 +1923,43 @@ describe('seed:demo seasons dated from the run', () => {
     }
   });
 
+  test('prices one tournament and one training program, leaves the others free, and gives each published one the test fee settings', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    const { tournaments, trainings } = await t.run(async (ctx) => ({
+      tournaments: await ctx.db.query('tournaments').collect(),
+      trainings: await ctx.db.query('trainings').collect(),
+    }));
+    for (const { status, feePercentBps, feeFloorCents, feeShownToPayer } of [
+      ...tournaments,
+      ...trainings,
+    ]) {
+      expect([feePercentBps, feeFloorCents, feeShownToPayer]).toEqual(
+        status === 'published' ? [500, 200, false] : [undefined, undefined, undefined],
+      );
+    }
+    expect(
+      tournaments.map(({ teamPriceCents, playerPriceCents }) => [teamPriceCents, playerPriceCents]),
+    ).toEqual(
+      expect.arrayContaining([
+        [8000, undefined],
+        [undefined, undefined],
+      ]),
+    );
+    expect(tournaments.filter(({ teamPriceCents }) => teamPriceCents)).toHaveLength(1);
+    expect(
+      trainings.map(({ seriesPriceCents, classPriceCents }) => [seriesPriceCents, classPriceCents]),
+    ).toEqual([
+      [12000, 2000],
+      [undefined, undefined],
+    ]);
+    const tournament = await t.query(api.tournaments.getPublicPage, {
+      orgSlug: GULF_COAST,
+      tournamentSlug: 'gulf-coast-beach-open',
+    });
+    expect(tournament).toMatchObject({ teamPriceCents: 8000, playerPriceCents: 0 });
+  });
+
   test('shows the public league pages their card, statuses, and empty state', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});

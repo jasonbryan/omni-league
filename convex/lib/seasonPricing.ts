@@ -1,21 +1,8 @@
 // Imports only files that import nothing from the server, so the app can import it.
-import { checkPrice, minimumPriceCents } from './price';
+import { minimumPriceCents } from './price';
+import { checkPrices, isFree, samePrices, type PriceRule } from './priceFields';
 import type { SeasonInputError } from './seasonInput';
-
-export type SeasonPriceField = 'teamPrice' | 'playerPrice';
-
-export const SEASON_PRICE_FIELDS: readonly SeasonPriceField[] = ['teamPrice', 'playerPrice'];
-
-export const SEASON_PRICE_LABELS: Record<SeasonPriceField, string> = {
-  teamPrice: 'Team price',
-  playerPrice: 'Player price',
-};
-
-/** Absent and 0 are both no price. */
-export interface SeasonPrices {
-  teamPriceCents?: number | undefined;
-  playerPriceCents?: number | undefined;
-}
+import { teamPriceFields, type TeamPriceField, type TeamPrices } from './teamPricing';
 
 export interface SeasonPriceLimits {
   floorCents: number;
@@ -23,18 +10,17 @@ export interface SeasonPriceLimits {
   minimumPlayerPriceCents: number;
 }
 
-export const PRICES_LOCKED_CODE = 'prices_locked';
 export const PRICES_LOCKED_MESSAGE = "Prices can't change after a team or player has registered.";
 
-export function isFreeSeason({ teamPriceCents, playerPriceCents }: SeasonPrices): boolean {
-  return !teamPriceCents && !playerPriceCents;
+const [TEAM_PRICE, PLAYER_PRICE] = teamPriceFields(1);
+const FIELDS = [TEAM_PRICE, PLAYER_PRICE];
+
+export function isFreeSeason(prices: TeamPrices): boolean {
+  return isFree(prices, FIELDS);
 }
 
-export function sameSeasonPrices(a: SeasonPrices, b: SeasonPrices): boolean {
-  return (
-    (a.teamPriceCents ?? 0) === (b.teamPriceCents ?? 0) &&
-    (a.playerPriceCents ?? 0) === (b.playerPriceCents ?? 0)
-  );
+export function sameSeasonPrices(a: TeamPrices, b: TeamPrices): boolean {
+  return samePrices(a, b, FIELDS);
 }
 
 export function seasonPriceLimits(
@@ -49,20 +35,18 @@ export function seasonPriceLimits(
 }
 
 /** `limits` is undefined while the page waits for them. */
-export function checkSeasonPrices(
-  { teamPriceCents = 0, playerPriceCents = 0 }: SeasonPrices,
+export function seasonPriceRules(
   limits: SeasonPriceLimits | undefined,
-): Partial<Record<SeasonPriceField, SeasonInputError>> {
-  const errors: Partial<Record<SeasonPriceField, SeasonInputError>> = {};
-  const teamPrice = checkPrice(teamPriceCents, {
-    name: 'team price',
-    minimumCents: limits?.minimumTeamPriceCents,
-  });
-  if (teamPrice) errors.teamPrice = { field: 'teamPrice', ...teamPrice };
-  const playerPrice = checkPrice(playerPriceCents, {
-    name: 'player price',
-    minimumCents: limits?.minimumPlayerPriceCents,
-  });
-  if (playerPrice) errors.playerPrice = { field: 'playerPrice', ...playerPrice };
-  return errors;
+): readonly PriceRule<TeamPriceField>[] {
+  return [
+    { ...TEAM_PRICE, minimumCents: limits?.minimumTeamPriceCents },
+    { ...PLAYER_PRICE, minimumCents: limits?.minimumPlayerPriceCents },
+  ];
+}
+
+export function checkSeasonPrices(
+  prices: TeamPrices,
+  limits: SeasonPriceLimits | undefined,
+): Partial<Record<TeamPriceField, SeasonInputError>> {
+  return checkPrices(prices, seasonPriceRules(limits));
 }

@@ -267,6 +267,32 @@ describe('TrainingManagement publishing', () => {
       expect(badge()).toBe('Draft');
     });
 
+    it.each([
+      [
+        'a price',
+        {
+          field: 'classPrice',
+          code: 'priceBelowMinimum',
+          message: 'Use $0 for no class price, or at least $2.50.',
+        },
+        'Class price: Use $0 for no class price, or at least $2.50. Edit the prices, then publish.',
+      ],
+      [
+        'the payment settings',
+        { code: 'fee_settings_unset' },
+        "Payment settings aren't ready, so the training program stays a draft. Try again later.",
+      ],
+    ])('a refusal over %s names it, not the connection', async (_, data, why) => {
+      await pressPublish();
+      dialogButton('Publish training program').click();
+      await o.flush();
+      o.convex.calls[0].reject(new ConvexError(data));
+      await o.flush();
+      const alert = dialog()!.querySelector<HTMLElement>('[role="alert"]')!;
+      expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(why);
+      expect(document.activeElement).toBe(alert);
+    });
+
     it('a refusal because production keeps training programs closed says so in the open dialog, with focus on it', async () => {
       await pressPublish();
       dialogButton('Publish training program').click();

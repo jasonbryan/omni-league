@@ -55,7 +55,7 @@ import {
   type RegistrationCard,
   type ViewerTeam,
 } from './public-season-registration';
-import { seasonPriceLine } from '../season-price-line';
+import { teamPriceLine } from '../program-price-lines';
 import { BADGE_TEXT, FULL_BADGE_TEXT } from '../season-status';
 import type { PublicSeasonView } from './public-season-view';
 
@@ -481,7 +481,7 @@ export class PublicSeasonContent {
     const deadline = this.season().registrationDeadline;
     return deadline === undefined ? undefined : formatCalendarDate(deadline);
   });
-  protected readonly price = computed(() => seasonPriceLine(this.season()));
+  protected readonly price = computed(() => teamPriceLine(this.season()));
   protected readonly teamSize = computed(() => {
     const { league, minimumRosterSize } = this.season();
     const need = `teams need at least ${minimumRosterSize} players`;

@@ -500,6 +500,84 @@ describe('ConvexSavedCopies', () => {
       });
     });
 
+    describe('a tournament or training program saved before it had prices', () => {
+      const program = {
+        name: 'Program',
+        slug: 'program',
+        sportName: 'Beach volleyball',
+      };
+      const organization = { name: 'Org', slug: 'org' };
+      const dates = {
+        startDate: '2027-06-12',
+        endDate: '2027-06-13',
+        registrationDeadline: '2027-06-05',
+        minimumRosterSize: 2,
+        divisionLabel: 'Coed · 2v2 · Open',
+      };
+      const pattern = {
+        weekday: 2,
+        startTime: '18:00',
+        endTime: '19:00',
+        firstDate: '2027-02-02',
+        weeks: 3,
+        registrationDeadline: '2027-02-01',
+      };
+      const teamPrices = { teamPriceCents: 8000, playerPriceCents: 0, feeShownToPayer: false };
+      const read = (query: typeof listedAnyArgs, args: Record<string, string>, value: Value) => {
+        plantSavedCopy(query, args, value, START);
+        return store.read(query, args)?.value;
+      };
+      const query = (name: string) =>
+        makeFunctionReference<'query', Record<string, unknown>, unknown>(name);
+
+      it.each<[string, string, Record<string, string>, (prices: object) => Value, object]>([
+        [
+          'the tournament page',
+          'tournaments:getPublicPage',
+          { orgSlug: 'org', tournamentSlug: 'program' },
+          (prices) => ({
+            ...program,
+            ...dates,
+            organization,
+            locations: [],
+            maximumTeams: 16,
+            ...prices,
+          }),
+          teamPrices,
+        ],
+        [
+          'the list of open tournaments',
+          'tournaments:listOpenForOrganization',
+          { orgSlug: 'org' },
+          (prices) => [{ ...program, ...dates, locationNames: [], ...prices }],
+          teamPrices,
+        ],
+        [
+          'the training page',
+          'trainings:getPublicPage',
+          { orgSlug: 'org', trainingSlug: 'program' },
+          (prices) => ({
+            ...program,
+            organization,
+            coachName: 'Dana Ruiz',
+            locations: [],
+            pattern,
+            classes: [],
+            ...prices,
+          }),
+          { seriesPriceCents: 12000, classPriceCents: 2000, feeShownToPayer: false },
+        ],
+      ])(
+        'is used for %s, as is one with prices, but not one with a price of the wrong type',
+        (_, name, args, copy, prices) => {
+          expect(read(query(name), args, copy({}))).toEqual(copy({}));
+          expect(read(query(name), args, copy(prices))).toEqual(copy(prices));
+          const wrong = Object.fromEntries(Object.keys(prices).map((key) => [key, '80']));
+          expect(read(query(name), args, copy(wrong))).toBeUndefined();
+        },
+      );
+    });
+
     it('uses a list with extra fields inside its rows', () => {
       const leagues = list([{ ...league, logo: 'x' }]);
       const locations = list([{ ...location, lat: 1.5 }]);

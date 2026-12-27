@@ -15,37 +15,34 @@ import {
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePencil, lucideUndo2 } from '@ng-icons/lucide';
-import { formatUsd } from '../../../../convex/lib/price';
-import {
-  isFreeSeason,
-  sameSeasonPrices,
-  SEASON_PRICE_LABELS,
-} from '../../../../convex/lib/seasonPricing';
-import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
+import { centsOf, isFree, samePrices } from '../../../../convex/lib/priceFields';
+import { ConvexOfflineError, injectOnline } from '../../core/data/convex';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { OUTLINE_BUTTON } from '../admin/button-classes';
-import { priceRefusalOf, PRICES_UNAVAILABLE } from '../league/season-price-text';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSpinner } from '../../ui/spinner';
 import { PriceEditForm, type PriceChange } from './price-edit-form';
-import type { OrganizerSeason } from './season-context';
-
-const PRICES_LOCKED_NOTE = 'Prices are locked because a team or player has registered.';
+import {
+  amountText,
+  priceFieldId,
+  priceRefusalOf,
+  PRICES_UNAVAILABLE,
+  pricesText,
+} from './price-text';
+import type { ProgramPricing, SavePrices } from './program-pricing';
 
 // The card clips instead of hiding overflow, which would make it the sticky footer's scroll container.
-const PANEL = 'mt-6 overflow-clip';
+const PANEL = 'overflow-clip';
 
 type Notice =
   | ({ kind: 'saved' | 'undoOffline' | 'undoFailed' } & PriceChange)
   | { kind: 'restored' }
   | { kind: 'undoRefused'; message: string };
 
-const amount = (cents: number | undefined) => (cents ? formatUsd(cents) : 'None');
-
 @Component({
-  selector: 'app-season-prices',
+  selector: 'app-prices-card',
   imports: [
     AdminAlert,
     AdminOfflineAlert,
@@ -60,14 +57,14 @@ const amount = (cents: number | undefined) => (cents ? formatUsd(cents) : 'None'
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    <section hlmCard size="bare" aria-labelledby="prices-heading" [class]="panel">
+    <section hlmCard size="bare" aria-labelledby="prices-heading" [class]="panel()">
       <div
         class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
       >
         <div class="flex flex-wrap items-center gap-2">
           <h2 #heading id="prices-heading" tabindex="-1" class="font-semibold">Prices</h2>
           @if (free()) {
-            <span hlmBadge variant="secondary">Free season</span>
+            <span hlmBadge variant="secondary">{{ pricing().texts.free }}</span>
           }
         </div>
         @if (editable() && !editing()) {
@@ -138,9 +135,8 @@ const amount = (cents: number | undefined) => (cents ? formatUsd(cents) : 'None'
       }
       @if (editing()) {
         <app-price-edit-form
-          [seasonId]="season().seasonId"
-          [prices]="season()"
-          [limits]="season().priceLimits"
+          [pricing]="pricing()"
+          [save]="save()"
           (cancelled)="closeEdit()"
           (saved)="savedPrices($event)"
         />
@@ -191,60 +187,45 @@ const amount = (cents: number | undefined) => (cents ? formatUsd(cents) : 'None'
     </ng-template>
   `,
 })
-export class SeasonPrices {
+export class PricesCard {
   private readonly injector = inject(Injector);
-  private readonly setPrices = injectMutation(api.seasons.setPrices);
 
-  readonly season =
-    input.required<
-      Pick<
-        OrganizerSeason,
-        | 'seasonId'
-        | 'teamPriceCents'
-        | 'playerPriceCents'
-        | 'pricesLocked'
-        | 'pricesAvailable'
-        | 'priceLimits'
-      >
-    >();
+  readonly pricing = input.required<ProgramPricing>();
+  readonly save = input.required<SavePrices>();
 
-  protected readonly panel = PANEL;
+  /** For a page whose cards carry their own margin; elsewhere the host element takes it. */
+  readonly margin = input('');
+
+  protected readonly panel = computed(() => `${this.margin()} ${PANEL}`.trim());
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly online = injectOnline();
   protected readonly editing = signal(false);
   protected readonly undoing = signal(false);
   protected readonly notice = signal<Notice | null>(null);
 
-  protected readonly free = computed(() => isFreeSeason(this.season()));
+  protected readonly free = computed(() => isFree(this.pricing().prices, this.pricing().rules));
   protected readonly rows = computed(() => {
-    const { teamPriceCents, playerPriceCents } = this.season();
-    return [
-      {
-        label: SEASON_PRICE_LABELS.teamPrice,
-        amount: amount(teamPriceCents),
-        testId: 'team-price',
-      },
-      {
-        label: SEASON_PRICE_LABELS.playerPrice,
-        amount: amount(playerPriceCents),
-        testId: 'player-price',
-      },
-    ];
+    const { prices, rules } = this.pricing();
+    return rules.map(({ field, label }) => ({
+      label,
+      amount: amountText(centsOf(prices, field)),
+      testId: priceFieldId(field),
+    }));
   });
   protected readonly note = computed(() => {
-    const { pricesLocked, pricesAvailable } = this.season();
-    if (pricesLocked) return PRICES_LOCKED_NOTE;
-    return pricesAvailable ? null : PRICES_UNAVAILABLE;
+    const { locked, available, texts } = this.pricing();
+    if (locked) return texts.lockedNote;
+    return available ? null : PRICES_UNAVAILABLE;
   });
   protected readonly editable = computed(() => this.note() === null);
 
-  /** Someone else's save leaves the season holding neither set of prices, and Undo would revert it. */
+  /** Someone else's save leaves the program holding neither set of prices, and Undo would revert it. */
   protected readonly undoable = computed<PriceChange | null>(() => {
     const notice = this.notice();
     if (!notice || !('previous' in notice)) return null;
-    const held = this.season();
+    const { prices: held, rules } = this.pricing();
     const holdsEither =
-      sameSeasonPrices(held, notice.written) || sameSeasonPrices(held, notice.previous);
+      samePrices(held, notice.written, rules) || samePrices(held, notice.previous, rules);
     return holdsEither ? notice : null;
   });
 
@@ -259,7 +240,7 @@ export class SeasonPrices {
   }
 
   protected savedDescription({ written }: PriceChange): string {
-    return `Team price: ${amount(written.teamPriceCents)}. Player price: ${amount(written.playerPriceCents)}.`;
+    return pricesText(written, this.pricing().rules);
   }
 
   protected openEdit(): void {
@@ -268,7 +249,7 @@ export class SeasonPrices {
     this.editing.set(true);
   }
 
-  /** The season can have locked while the form was open, and then it has no Edit. */
+  /** The prices can have locked while the form was open, and then it has no Edit. */
   protected closeEdit(): void {
     this.editing.set(false);
     this.focusAfterRender(() => (this.editButton() ?? this.heading()).nativeElement.focus());
@@ -284,7 +265,7 @@ export class SeasonPrices {
     if (!this.online()) return this.show({ kind: 'undoOffline', previous, written });
     this.undoing.set(true);
     try {
-      await this.setPrices.run({ seasonId: this.season().seasonId, ...previous });
+      await this.save()({ prices: previous, expected: written });
     } catch (failure) {
       this.undoing.set(false);
       return this.showUndoFailure(failure, { previous, written });
@@ -303,7 +284,8 @@ export class SeasonPrices {
     if (failure instanceof ConvexOfflineError) {
       return this.show({ kind: 'undoOffline', ...change });
     }
-    const refusal = priceRefusalOf(failure);
+    const { rules, texts } = this.pricing();
+    const refusal = priceRefusalOf(failure, rules, texts);
     this.show(
       refusal
         ? { kind: 'undoRefused', message: refusal.message }

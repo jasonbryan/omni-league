@@ -24,7 +24,7 @@ const TEXT: Record<PublicProgramType, ProgramText> = {
   training: { crumb: 'Training', loading: 'Loading the training program.' },
 };
 
-const FACT_COUNTS: Record<PublicProgramType, number> = { tournament: 4, camp: 2, training: 3 };
+const FACT_COUNTS: Record<PublicProgramType, number> = { tournament: 5, camp: 2, training: 4 };
 const SESSION_ROWS = [1, 2, 3];
 
 /** Its heading sits where the page's `h1` does, so the page replaces it without a jump. */

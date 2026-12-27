@@ -2,22 +2,17 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { FormField, type FieldTree } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert } from '@ng-icons/lucide';
-import {
-  SEASON_PRICE_FIELDS,
-  SEASON_PRICE_LABELS,
-  type SeasonPriceField,
-  type SeasonPriceLimits,
-} from '../../../../convex/lib/seasonPricing';
+import type { PriceRule } from '../../../../convex/lib/priceFields';
 import { HlmFieldImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
-import { freeSeasonHint, priceDescription, PRICES_UNAVAILABLE } from './season-price-text';
+import { priceDescription, priceFieldId, PRICES_UNAVAILABLE, type PriceTexts } from './price-text';
 
 // The hint takes two lines in a narrow form, so the fields stay where they are when it arrives.
 const ROOM_FOR_HINT = 'min-h-10.5 sm:max-lg:min-h-5.25';
 
-/** The hint and the two price fields, for the caller's own group, which names the hint in its `aria-describedby`. */
+/** The hint and the price fields, for the caller's own group, which names the hint in its `aria-describedby`. */
 @Component({
-  selector: 'app-season-price-fields',
+  selector: 'app-price-fields',
   imports: [FormField, HlmFieldImports, HlmInputImports, NgIcon],
   providers: [provideIcons({ lucideCircleAlert })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -60,40 +55,39 @@ const ROOM_FOR_HINT = 'min-h-10.5 sm:max-lg:min-h-5.25';
     }
   `,
 })
-export class SeasonPriceFields {
+export class PriceFields<F extends string = string> {
   readonly idPrefix = input('');
-  readonly fields = input.required<Record<SeasonPriceField, FieldTree<string>>>();
-  readonly errors = input.required<Record<SeasonPriceField, () => string | null>>();
+  readonly rules = input.required<readonly PriceRule<F>[]>();
+  readonly fields = input.required<Readonly<Record<NoInfer<F>, FieldTree<string> | undefined>>>();
+  readonly errors = input.required<Readonly<Record<NoInfer<F>, () => string | null>>>();
+  readonly texts = input.required<PriceTexts>();
   /** Undefined until the server has answered. */
-  readonly limits = input.required<SeasonPriceLimits | undefined>();
+  readonly floorCents = input.required<number | undefined>();
   readonly unavailable = input(false);
-  readonly left = output<SeasonPriceField>();
+  readonly left = output<F>();
 
   protected readonly hint = computed(() => {
     if (this.unavailable()) return PRICES_UNAVAILABLE;
-    const limits = this.limits();
-    return limits ? freeSeasonHint(limits.floorCents) : '';
+    const floorCents = this.floorCents();
+    return floorCents === undefined ? '' : this.texts().freeHint(floorCents);
   });
   protected readonly hintClass = computed(() => (this.hint() === '' ? ROOM_FOR_HINT : ''));
 
-  protected readonly rows = computed(() => {
-    const limits = this.limits();
-    const minimums = {
-      teamPrice: limits?.minimumTeamPriceCents,
-      playerPrice: limits?.minimumPlayerPriceCents,
-    };
-    return SEASON_PRICE_FIELDS.map((field) => {
-      const id = `${this.idPrefix()}${field === 'teamPrice' ? 'team-price' : 'player-price'}`;
+  protected readonly rows = computed(() =>
+    this.rules().flatMap(({ field, label, minimumCents }) => {
+      const tree = this.fields()[field];
+      if (!tree) return [];
+      const id = `${this.idPrefix()}${priceFieldId(field)}`;
       const error = this.errors()[field]();
       return {
         field,
         id,
         error,
-        tree: this.fields()[field],
-        label: `${SEASON_PRICE_LABELS[field]} (USD)`,
-        description: priceDescription(minimums[field]),
+        tree,
+        label: `${label} (USD)`,
+        description: priceDescription(minimumCents),
         describedBy: `${id}-description${error ? ` ${id}-error` : ''}`,
       };
-    });
-  });
+    }),
+  );
 }

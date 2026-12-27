@@ -769,12 +769,16 @@ describe('tournaments.publish', () => {
     expect(after.programs.filter((program) => program.type === 'tournament')).toMatchObject([
       { status: 'published' },
     ]);
-    expect(after.tournaments).toMatchObject([{ status: 'published' }]);
+    const copied = { feePercentBps: 500, feeFloorCents: 200, feeShownToPayer: false };
+    expect(after.tournaments).toMatchObject([{ status: 'published', ...copied }]);
     expect({
       ...after,
       programs: asDraft(after.programs),
       tournaments: after.tournaments.map((row) => ({ ...row, status: 'draft' as const })),
-    }).toEqual(before);
+    }).toEqual({
+      ...before,
+      tournaments: before.tournaments.map((row) => ({ ...row, ...copied })),
+    });
   });
 
   test('publishing a published tournament changes nothing', async () => {
@@ -883,6 +887,9 @@ describe('tournaments.getForManagement', () => {
       bracketType: 'single',
       grandFinal: 'ifNecessary',
       grandFinalLocked: false,
+      pricesLocked: false,
+      pricesAvailable: true,
+      priceLimits: { floorCents: 200 },
     });
   });
 
@@ -1323,6 +1330,9 @@ describe('tournaments.getPublicPage', () => {
       minimumRosterSize: 2,
       maximumTeams: 16,
       isFull: false,
+      teamPriceCents: 0,
+      playerPriceCents: 0,
+      feeShownToPayer: false,
     });
   });
 
@@ -1624,6 +1634,8 @@ describe('tournaments.listOpenForOrganization', () => {
         registrationDeadline: inDays(23),
         minimumRosterSize: 2,
         isFull: false,
+        teamPriceCents: 0,
+        playerPriceCents: 0,
       },
     ]);
   });

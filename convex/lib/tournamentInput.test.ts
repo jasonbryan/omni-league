@@ -152,6 +152,8 @@ describe('TOURNAMENT_FIELDS', () => {
       'endDate',
       'registrationDeadline',
       'maximumTeams',
+      'teamPrice',
+      'playerPrice',
     ]);
   });
 });

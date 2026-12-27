@@ -621,6 +621,38 @@ describe('seed:demo accounts: the demo teams', () => {
   );
 
   test(
+    'shows organizer@ and admin@ the locked prices of the Gulf Coast Beach Open and the Tuesday Serving Clinic',
+    async () => {
+      const t = setup();
+      await run(t);
+      const organizer = await as(t, EMAILS.organizer);
+      await expect(
+        organizer.query(api.tournaments.getForManagement, {
+          orgSlug: GULF_COAST,
+          tournamentSlug: 'gulf-coast-beach-open',
+        }),
+      ).resolves.toMatchObject({
+        teamPriceCents: 8000,
+        pricesLocked: true,
+        pricesAvailable: true,
+        priceLimits: { floorCents: 200 },
+      });
+      const admin = await as(t, EMAILS.admin);
+      await expect(
+        admin.query(api.trainings.getForManagement, {
+          orgSlug: GULF_COAST,
+          trainingSlug: 'tuesday-serving-clinic',
+        }),
+      ).resolves.toMatchObject({
+        seriesPriceCents: 12000,
+        classPriceCents: 2000,
+        pricesLocked: true,
+      });
+    },
+    TIMEOUT,
+  );
+
+  test(
     'puts five teams in sunday-reverse-coed-4s / upcoming-season, Sand Sharks captained by captain@ with player@ joined by invite',
     async () => {
       const t = setup();

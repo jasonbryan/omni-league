@@ -6,9 +6,8 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { applicationFee } from '../payments/fee';
 import type { BilledFeeReason } from './billedFees';
 import { isFreeSeason } from './seasonPricing';
-import { copiedFees } from './seasonPriceWrites';
+import { copiedFees, type CopiedFees } from './priceWrites';
 import { isPaidAssessment, seasonTeam, writeTeamConfirmation } from './teamConfirmation';
-import type { SeasonFees } from './tenantWrites';
 
 export interface ReservedPlaces {
   entryIds: readonly Id<'rosterEntries'>[];
@@ -102,7 +101,7 @@ async function billUnassessedEntries(
 async function billEntryFloor(
   ctx: Pick<MutationCtx, 'db'>,
   { _id: rosterEntryId, teamId }: Doc<'rosterEntries'>,
-  { season, fees }: { season: Doc<'seasons'>; fees: SeasonFees },
+  { season, fees }: { season: Doc<'seasons'>; fees: CopiedFees },
   reason: BilledFeeReason,
 ): Promise<void> {
   const calculation = {
