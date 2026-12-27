@@ -193,6 +193,12 @@ describe('PlayerPriceSection', () => {
       expect(text(section())).toContain(YOURS);
     });
 
+    it('leaves it out while the team payment is in progress, which may pay for the place first', async () => {
+      await open([inactive(TEAM_PAYING)]);
+      expect(status()).toBe(WAIT);
+      expect(text(section())).not.toContain('active on the team');
+    });
+
     it('loses the line and the badge when the payment is received, with no reload', async () => {
       o = await openPlayerPrice(answerOf([inactive(PROCESSING)]), { team: LATE_TEAM });
       o.subscription(PLAYER_PAYMENTS)!.emit(answerOf([PAID]));

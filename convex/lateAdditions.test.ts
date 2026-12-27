@@ -555,6 +555,23 @@ describe('the place of a player who leaves before the season starts', () => {
     await world.startPlayer(world.player, entryId);
     expect(await newest(world)).toMatchObject({ kind: 'player', count: 0 });
   });
+
+  test('is not waited for by a new player while only the leaver’s own payment is pending', async () => {
+    const { world } = await paidWorld(SPLIT);
+    const leaving = await accept(world, world.player);
+    await world.startPlayer(world.player, leaving);
+    await remove(world, leaving);
+    await world.join(world.rival);
+    const entryId = await world.entryOf(world.rival);
+
+    expect(await ownEntry(world, world.rival)).toMatchObject({ state: 'due', active: false });
+    await world.startPlayer(world.rival, entryId);
+    expect(await newest(world)).toMatchObject({
+      kind: 'late_addition',
+      rosterEntryId: entryId,
+      count: 1,
+    });
+  });
 });
 
 const rowsOfPayment = async (world: PaymentWorld, paymentId: Id<'payments'>) =>

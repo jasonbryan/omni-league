@@ -130,7 +130,7 @@ function failureOf(error: unknown): Failure {
           <div hlmSkeleton class="mt-1 w-fit rounded-md text-sm" aria-hidden="true">
             <span class="invisible">{{ untilPaid }}</span>
           </div>
-        } @else if (status() !== 'paid') {
+        } @else if (status() !== 'paid' && status() !== 'teamPaying') {
           <p class="mt-1 text-sm text-muted-foreground">{{ untilPaid }}</p>
         }
       }
