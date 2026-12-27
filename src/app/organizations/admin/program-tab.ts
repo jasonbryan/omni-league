@@ -1,6 +1,7 @@
 import type { Signal } from '@angular/core';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import type { api, QueryRef } from '../../core/data/convex';
+import type { PlacesProgramType } from './program-nouns';
 import type { ProgramCreateValues, ProgramFormRules } from './program-form';
 
 export interface ProgramRow {
@@ -25,13 +26,11 @@ export interface ProgramTabText {
 
 /** What the admin tab of one program type, and its create form, need to know about that type. */
 export abstract class ProgramTab {
-  abstract readonly kind: 'camp' | 'training';
+  abstract readonly kind: PlacesProgramType;
   /** The tab's segment in the address, and the start of its list's ids. */
   abstract readonly section: 'camps' | 'training';
   abstract readonly title: string;
   abstract readonly icon: 'lucideTent' | 'lucideDumbbell';
-  abstract readonly noun: string;
-  abstract readonly plural: string;
   abstract readonly text: ProgramTabText;
   abstract readonly offersCoach: boolean;
 
