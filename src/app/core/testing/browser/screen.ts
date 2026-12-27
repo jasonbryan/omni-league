@@ -1,4 +1,4 @@
-import { onTestFinished } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 
 export const PHONE = { width: 360, height: 640 } as const;
@@ -17,15 +17,17 @@ export async function setScreen({ width, height }: Size): Promise<void> {
   await page.viewport(width, height);
 }
 
-const emulateTouch = (enabled: boolean) =>
-  (cdp() as DevTools).send('Emulation.setTouchEmulationEnabled', { enabled });
+async function emulateTouch(enabled: boolean): Promise<void> {
+  await (cdp() as DevTools).send('Emulation.setTouchEmulationEnabled', { enabled });
+  // The command's answer does not promise that the page's media queries have changed yet.
+  const pointer = enabled ? 'coarse' : 'fine';
+  await vi.waitUntil(() => matchMedia(`(pointer: ${pointer})`).matches);
+}
 
 /** Makes `pointer: coarse` match, as on a phone, until the test ends. */
 export async function useTouch(): Promise<void> {
   // Spec files share one browser page, so touch would stay on for the next file.
-  onTestFinished(async () => {
-    await emulateTouch(false);
-  });
+  onTestFinished(() => emulateTouch(false));
   await emulateTouch(true);
 }
 
