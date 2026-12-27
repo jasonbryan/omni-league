@@ -499,6 +499,20 @@ describe('the shortfall of a tournament payment', () => {
       return { teamId, tournamentId };
     });
 
+  /** A season of the same organization whose first payment leaves the same fee waiting. */
+  const addSeasonShortfall = (world: PaymentWorld) =>
+    world.t.run(async (ctx) => {
+      await ctx.db.patch('seasons', world.season, {
+        teamPriceCents: 450,
+        minimumRosterSize: 4,
+        ...feesOf(TEST_FEE_SETTINGS),
+      });
+      return await insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', world.season))!, {
+        name: 'Dig Deep',
+        captainUserId: world.stranger.userId,
+      });
+    });
+
   test('is billed once, and every row names the tournament and no season', async () => {
     const { world, payment } = await paidTournament();
     expect(payment).toMatchObject({ amount: 450, owed: 800, carried: 400, shortfall: 400 });
@@ -522,9 +536,11 @@ describe('the shortfall of a tournament payment', () => {
     await world.patchParent({ minimumRosterSize: 4 });
     const secondTeam = await world.addTeam(world.stranger, 'Net Results');
     const { tournamentId, teamId } = await addForeignShortfall(world);
+    const seasonTeam = await addSeasonShortfall(world);
     for (const [who, paidTeam] of [
       [world.rival, teamId],
       [world.stranger, secondTeam],
+      [world.stranger, seasonTeam],
     ] as const) {
       await world.as(who).action(api.payments.start, { kind: 'team', teamId: paidTeam });
       await deliver(world, checkoutEvent((await world.payments()).at(-1)!, 'completed'));
@@ -532,20 +548,28 @@ describe('the shortfall of a tournament payment', () => {
 
     const { groups } = await world.billed();
     expect(
-      groups.map(({ organizationId, tournamentId: id, count, amountCents }) => [
+      groups.map(({ organizationId, tournamentId: id, seasonId, count, amountCents }) => [
         organizationId,
-        id,
+        id ?? seasonId,
         count,
         amountCents,
       ]),
     ).toEqual([
       [world.a, world.gulf, 2, 800],
       [world.b, tournamentId, 1, 400],
+      [world.a, world.season, 1, 400],
     ]);
     const billOf = (who: Person, organizationId: Id<'organizations'>) =>
       world.as(who).query(api.billing.nextBill, { organizationId });
     expect(await billOf(world.admin, world.a)).toEqual({
       groups: [
+        {
+          leagueName: 'Coed 4s',
+          seasonName: 'Summer 2030',
+          reason: 'shortfall',
+          count: 1,
+          amountCents: 400,
+        },
         {
           leagueName: 'Org A',
           seasonName: 'Gulf Coast Beach Open',
@@ -555,7 +579,7 @@ describe('the shortfall of a tournament payment', () => {
           amountCents: 800,
         },
       ],
-      totalCents: 800,
+      totalCents: 1_200,
       more: false,
     });
     expect(await billOf(world.foreignAdmin, world.b)).toEqual({
