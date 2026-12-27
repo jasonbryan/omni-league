@@ -32,6 +32,7 @@ import { OfflineLine } from '../offline/offline-line';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
+import { SimulatedPaymentsNotice } from '../payments/simulated-payments-notice';
 import { LOAD_PAGE } from '../shell/follow-link';
 import { HlmAlert, HlmAlertTitle } from '../ui/alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
@@ -71,12 +72,13 @@ function failureOf(error: unknown): Failure {
     HlmSpinner,
     NgIcon,
     OfflineLine,
+    SimulatedPaymentsNotice,
   ],
   providers: [provideIcons({ lucideCircleAlert, lucideCircleCheck })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block', '(window:pageshow)': 'pageShown($event)' },
   template: `
-    @if (query.value() !== null) {
+    @if (loaded() !== null) {
       <section
         #section
         tabindex="-1"
@@ -101,8 +103,11 @@ function failureOf(error: unknown): Failure {
           } @else if (offlineWithoutAnswer()) {
             <app-offline-line text="The team payment shows when you're connected." />
           } @else {
+            @if (loaded() && simulated()) {
+              <app-simulated-payments-notice />
+            }
             <div>
-              @if (query.value(); as payment) {
+              @if (loaded(); as payment) {
                 <p class="font-medium tabular-nums">Team price {{ usd(payment.priceCents) }}</p>
               } @else {
                 <div hlmSkeleton class="w-fit rounded-md font-medium" aria-hidden="true">
@@ -160,7 +165,7 @@ function failureOf(error: unknown): Failure {
                 <app-admin-alert #alert kind="error" [title]="failureTitle[failure]" />
               }
             }
-            @if (query.value(); as payment) {
+            @if (loaded(); as payment) {
               @if (canPay()) {
                 <div>
                   <button
@@ -217,12 +222,24 @@ export class TeamPaymentSection {
   protected readonly query = injectQuery(api.payments.teamPayment, () => ({
     teamId: this.teamId(),
   }));
+  private readonly configured = injectQuery(api.payments.configured, {});
   protected readonly online = injectOnline();
-  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.query]);
+  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [
+    this.query,
+    this.configured,
+  ]);
+  protected readonly simulated = computed(() => this.configured.value()?.simulated === true);
+  /** Waits until the notice above the payment is known, so the payment never moves down for it. */
+  protected readonly loaded = computed(() => {
+    const payment = this.query.value();
+    const noticeKnown =
+      this.configured.value() !== undefined || this.configured.error() !== undefined;
+    return payment === null || noticeKnown ? payment : undefined;
+  });
   /** Nothing below the section moves any more. */
   readonly settled = computed(
     () =>
-      this.query.value() !== undefined ||
+      this.loaded() !== undefined ||
       this.query.error() !== undefined ||
       this.offlineWithoutAnswer(),
   );
@@ -232,7 +249,7 @@ export class TeamPaymentSection {
   private readonly cancelled = signal(this.returnedWith === CANCELLED);
 
   private readonly progress = computed(() => {
-    const payment = this.query.value();
+    const payment = this.loaded();
     if (!payment) return null;
     const { state, paymentId } = payment;
     const returned = state === 'pending' && paymentId === this.returnedWith;
@@ -253,7 +270,7 @@ export class TeamPaymentSection {
     () => this.processedId() === this.progress()?.paymentId,
   );
 
-  private readonly available = computed(() => this.query.value()?.availability === 'available');
+  private readonly available = computed(() => this.loaded()?.availability === 'available');
   protected readonly status = computed<Status | null>(() => {
     // Read in every state, so a payment is seen processing before it is seen paid.
     this.processedId();
@@ -271,7 +288,7 @@ export class TeamPaymentSection {
   protected readonly canPay = computed(() => this.owes() && this.available());
 
   protected readonly noPaymentsTitle = computed(() =>
-    this.query.value()?.availability === 'not_configured'
+    this.loaded()?.availability === 'not_configured'
       ? 'Payments are not configured on this deployment.'
       : `${this.organizationName()} isn't taking payments yet.`,
   );
@@ -338,7 +355,7 @@ export class TeamPaymentSection {
   private cleanAddressOnceAnswered(): void {
     if (this.returnedWith === null) return;
     const answered = effect(() => {
-      if (!this.query.value()) return;
+      if (!this.loaded()) return;
       answered.destroy();
       untracked(
         () =>

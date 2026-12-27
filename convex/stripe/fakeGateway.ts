@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import { internalMutation, internalQuery } from '../_generated/server';
 import { DEMO_CONNECTED_ACCOUNTS } from '../lib/demoConnectedAccounts';
-import { assertUsesFakeStripe } from '../lib/stripeConfig';
+import { assertUsesFakeStripe, paymentsSimulated } from '../lib/stripeConfig';
 import { PAYMENT_CURRENCY, type CheckoutSessionParams } from '../lib/payments';
 import {
   checkoutPaymentStatusValidator,
@@ -59,7 +59,7 @@ const checkoutSessionValidator = v.object({
   paymentIntentStatus: v.union(v.null(), v.string()),
 });
 
-/** The session a create on this account returned: open, unless a test has set another state. */
+/** The session a create on this account returned: paid in the simulation, else open until a test sets it. */
 export const checkoutSession = internalQuery({
   args: { sessionId: v.string(), account: v.string() },
   returns: v.union(v.null(), checkoutSessionValidator),
@@ -74,6 +74,14 @@ export const checkoutSession = internalQuery({
       )
       .first();
     if (created?.account !== account || created.amount === undefined) return null;
+    if (paymentsSimulated()) {
+      return {
+        status: 'complete' as const,
+        paymentStatus: 'paid' as const,
+        amountTotal: created.amount,
+        paymentIntentStatus: 'succeeded',
+      };
+    }
     const set = await ctx.db
       .query('testCheckoutSessions')
       .withIndex('by_sessionId', (q) => q.eq('sessionId', sessionId))

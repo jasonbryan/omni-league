@@ -209,6 +209,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     answers: {
       ...HOME,
       'teams:getForMember': { ...SHARKS, hasTeamPayment: true },
+      'payments:configured': { configured: true, simulated: false },
       'payments:teamPayment': {
         state: 'due',
         paymentId: null,

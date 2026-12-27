@@ -10,6 +10,8 @@ export const CHECKOUT_LIFETIME_MS = 35 * MINUTE_MS;
 export const SHORTEST_CHECKOUT_MS = 31 * MINUTE_MS;
 /** After the session has expired, so its last event has had time to arrive. */
 export const FIRST_CHECKOUT_CHECK_MS = 15 * MINUTE_MS;
+/** No event reaches staging. The payer's page loads again first, so it shows the payment processing. */
+export const SIMULATED_CHECKOUT_CHECK_MS = 8_000;
 export const CHECKOUT_CHECK_INTERVAL_MS = 15 * MINUTE_MS;
 export const BANK_PAYMENT_CHECK_INTERVAL_MS = DAY_MS;
 export const CHECKOUT_CHECKS_LIFETIME_MS = 14 * DAY_MS;

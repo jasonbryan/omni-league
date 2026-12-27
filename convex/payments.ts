@@ -23,6 +23,7 @@ import {
   FIRST_CHECKOUT_CHECK_MS,
   newestTeamPayment,
   SHORTEST_CHECKOUT_MS,
+  SIMULATED_CHECKOUT_CHECK_MS,
 } from './lib/payments';
 import {
   applyCheckoutSession,
@@ -239,7 +240,15 @@ function createCheckout(payment: Doc<'payments'>): ReservedCheckout {
 export const storeCheckoutSession = internalMutation({
   args: { paymentId: v.id('payments'), sessionId: v.string(), url: v.string() },
   returns: v.boolean(),
-  handler: (ctx, { paymentId, ...session }) => storeSession(ctx, paymentId, session),
+  handler: async (ctx, { paymentId, ...session }): Promise<boolean> => {
+    const stored = await storeSession(ctx, paymentId, session);
+    if (stored && paymentsSimulated()) {
+      await ctx.scheduler.runAfter(SIMULATED_CHECKOUT_CHECK_MS, internal.payments.checkCheckout, {
+        paymentId,
+      });
+    }
+    return stored;
+  },
 });
 
 const dueCheckValidator = v.object({

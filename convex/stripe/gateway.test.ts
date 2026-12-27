@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
 import type { CheckoutSessionParams } from '../lib/payments';
+import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from '../lib/previewOrigin';
 import schema from '../schema';
 import { modules } from '../test.setup';
 import { StripeGatewayError, stripeGateway, type StripeGatewayCtx } from './gateway';
@@ -303,6 +304,45 @@ describe('fake gateway, with IS_TEST "true"', () => {
 
     expect(id).toBe(`acct_fake_${ORG_A}`);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('fake Checkout Sessions on staging, with no key', () => {
+  beforeEach(() => {
+    vi.stubEnv('IS_TEST', undefined);
+    vi.stubEnv('STRIPE_SECRET_KEY', undefined);
+    vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+    vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
+    vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+  });
+
+  test('retrieve reads a created session as paid, with the amount and PaymentIntent of its payment', async () => {
+    const { gateway } = setup();
+    const { id } = await gateway.checkout.sessions.create(CHECKOUT, CHECKOUT_REQUEST);
+
+    expect(await gateway.checkout.sessions.retrieve(id, { stripeAccount: 'acct_a' })).toEqual({
+      id,
+      status: 'complete',
+      paymentStatus: 'paid',
+      amountTotal: 42_000,
+      currency: 'usd',
+      paymentIntent: { id: `pi_fake_${PAYMENT}`, status: 'succeeded' },
+    });
+  });
+
+  test('retrieve throws resource_missing for a session no create made on the account', async () => {
+    const { gateway } = setup();
+    const { id } = await gateway.checkout.sessions.create(CHECKOUT, CHECKOUT_REQUEST);
+
+    for (const [sessionId, stripeAccount] of [
+      [id, 'acct_b'],
+      ['cs_fake_other', 'acct_a'],
+      ['cs_live_1', 'acct_a'],
+    ] as const) {
+      await expect(
+        gateway.checkout.sessions.retrieve(sessionId, { stripeAccount }),
+      ).rejects.toThrow('resource_missing');
+    }
   });
 });
 

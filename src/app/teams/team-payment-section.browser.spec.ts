@@ -55,6 +55,11 @@ async function loadFailed(): Promise<Opened> {
 }
 
 const answered = (payment: TeamPayment, query?: string) => () => openTeamPayment(payment, query);
+const simulated = (payment: TeamPayment) => async () => {
+  const o = await openTeamPayment(payment, '', { simulated: true });
+  expect(o.page.textContent).toContain('Simulated payments:');
+  return o;
+};
 
 /** The team page's own links and buttons. A phone also has the link to the invite form. */
 const PAGE_STOPS = { phone: 10, desktop: 9 };
@@ -70,6 +75,9 @@ const STATES = [
   { state: 'cancelled', open: answered(PENDING, '?payment=cancelled'), stops: 1 },
   { state: 'unavailable', open: answered({ ...DUE, availability: 'unavailable' }), stops: 0 },
   { state: 'not configured', open: answered({ ...DUE, availability: 'not_configured' }), stops: 0 },
+  { state: 'simulated, due', open: simulated(DUE), stops: 1 },
+  { state: 'simulated, processing', open: simulated(PROCESSING), stops: 0 },
+  { state: 'simulated, paid', open: simulated(PAID), stops: 0 },
   { state: 'refused', open: refused, stops: 1 },
   { state: 'load error', open: loadFailed, stops: 1 },
   { state: 'offline', open: offline, stops: 1 },

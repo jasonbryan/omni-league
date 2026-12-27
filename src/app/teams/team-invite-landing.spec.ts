@@ -1,6 +1,7 @@
 import { forbiddenError, openAdmin } from '../organizations/admin/testing/admin-harness';
 import { TeamInviteLanding } from './team-invite-landing';
 import { TeamPage } from './team-page';
+import { DUE } from './testing/team-payment-harness';
 
 const GET = 'teams:getForMember';
 const LIST_PENDING = 'teamInvites:listPending';
@@ -115,6 +116,18 @@ describe('TeamInviteLanding', () => {
       await answerPending();
       expect(landing().pending()).toBe(true);
       o.subscription('payments:teamPayment')!.fail(new Error('connect ECONNREFUSED'));
+      await o.flush();
+      expectLanded();
+    });
+
+    it('waits for the simulation notice, which would push the panel down', async () => {
+      await open(`${SHARKS_URL}#invite`);
+      await answerTeam({ ...SHARKS, hasTeamPayment: true });
+      await answerPending();
+      o.subscription('payments:teamPayment')!.emit(DUE);
+      await o.flush();
+      expect(landing().pending()).toBe(true);
+      o.subscription('payments:configured')!.emit({ configured: true, simulated: true });
       await o.flush();
       expectLanded();
     });

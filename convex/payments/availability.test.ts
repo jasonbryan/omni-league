@@ -5,7 +5,13 @@ import { paymentsAvailability } from './availability';
 const ACTIVE = { status: 'active' } as const;
 
 beforeEach(() => {
-  for (const name of ['IS_TEST', 'STRIPE_SECRET_KEY', 'PREVIEW_ORIGIN_PATTERN', 'SITE_URL']) {
+  for (const name of [
+    'IS_TEST',
+    'STRIPE_SECRET_KEY',
+    'PREVIEW_ORIGIN_PATTERN',
+    'SITE_URL',
+    'AUTH_EMAIL_DISABLED',
+  ]) {
     vi.stubEnv(name, undefined);
   }
 });
@@ -13,6 +19,14 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
 });
+
+function expectFollowsTheAccount() {
+  expect(paymentsAvailability(ACTIVE)).toBe('available');
+  expect(paymentsAvailability(null)).toBe('unavailable');
+  for (const status of ['creating', 'onboarding', 'restricted'] as const) {
+    expect(paymentsAvailability({ status })).toBe('unavailable');
+  }
+}
 
 describe('paymentsAvailability', () => {
   test.each([
@@ -22,20 +36,22 @@ describe('paymentsAvailability', () => {
     vi.stubEnv(name, value);
     vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
 
-    expect(paymentsAvailability(ACTIVE)).toBe('available');
-    expect(paymentsAvailability(null)).toBe('unavailable');
-    for (const status of ['creating', 'onboarding', 'restricted'] as const) {
-      expect(paymentsAvailability({ status })).toBe('unavailable');
-    }
+    expectFollowsTheAccount();
   });
 
-  test('is not configured on a preview and on staging with no key, whatever the account', () => {
+  test('follows the account on staging with no key', () => {
     vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
-    for (const siteUrl of [undefined, STAGING_ORIGIN]) {
-      vi.stubEnv('SITE_URL', siteUrl);
-      expect(paymentsAvailability(ACTIVE)).toBe('not_configured');
-      expect(paymentsAvailability(null)).toBe('not_configured');
-    }
+    vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+    vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+
+    expectFollowsTheAccount();
+  });
+
+  test('is not configured on a preview with no key, whatever the account', () => {
+    vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
+
+    expect(paymentsAvailability(ACTIVE)).toBe('not_configured');
+    expect(paymentsAvailability(null)).toBe('not_configured');
   });
 
   test('is unavailable with no key anywhere else, so production never reads as not configured', () => {
