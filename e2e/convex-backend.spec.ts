@@ -31,10 +31,9 @@ function convexUrlLiterals(files: string[]): Map<string, string[]> {
 
 test.describe('local Convex backend', () => {
   test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend');
-  // Desktop Chromium is the chromium-desktop project (the mobile projects set isMobile).
   test.skip(
-    ({ browserName, isMobile }) => browserName !== 'chromium' || isMobile,
-    'no viewport: chromium-desktop only',
+    ({ browserName }) => browserName !== 'chromium',
+    'opens no page, so one browser is enough',
   );
 
   test('testing:ping answers "ok" (IS_TEST is set on the local backend)', async () => {

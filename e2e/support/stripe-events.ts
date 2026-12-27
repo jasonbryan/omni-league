@@ -9,7 +9,7 @@ export const STRIPE_WEBHOOK_SECRET_VARIABLES = [
 
 type SecretVariable = (typeof STRIPE_WEBHOOK_SECRET_VARIABLES)[number];
 
-export interface StripeWebhookRoute {
+interface StripeWebhookRoute {
   name: 'platform' | 'connect';
   path: string;
   secretVariable: SecretVariable;

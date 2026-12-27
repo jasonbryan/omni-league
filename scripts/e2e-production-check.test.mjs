@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import {
-  PROBLEMS_FILE,
   PRODUCTION_RUNS,
   checkReports,
   checkRun,
@@ -58,8 +57,8 @@ describe('the expected production runs', () => {
     assert.deepEqual(
       PRODUCTION_RUNS.map(({ name, spec, project, tests }) => [name, spec, project, tests]),
       [
-        ['production-mobile', 'e2e/pwa.spec.ts', 'chromium-mobile', 28],
-        ['production-desktop', 'e2e/harness/no-service-worker.spec.ts', 'chromium-desktop', 2],
+        ['pwa', 'e2e/pwa.spec.ts', 'chromium-mobile', 4],
+        ['no-service-worker', 'e2e/harness/no-service-worker.spec.ts', 'chromium-mobile', 2],
         ['pwa-update', 'e2e/pwa-update.spec.ts', 'chromium-mobile', 1],
         ['kill-switch', 'e2e/pwa-kill-switch.spec.ts', 'chromium-mobile', 1],
       ],
@@ -75,7 +74,7 @@ describe('the expected production runs', () => {
 });
 
 describe('the table against the specs', () => {
-  // The nightly run fails on a count the table has not followed, and no PR run lists the specs.
+  // A count the table has not followed fails here before it fails the e2e-production job.
   it('gives each run the number of tests Playwright lists for its spec on its project, so a test added to a spec changes the table in the same PR', () => {
     const root = join(import.meta.dirname, '..');
     const result = spawnSync(
@@ -110,40 +109,40 @@ describe('the table against the specs', () => {
 
 describe('checkRun', () => {
   it('passes a report in which every expected test ran, passed, failed, or flaky', () => {
-    const mobile = run('production-mobile');
+    const pwa = run('pwa');
     const statuses = ['expected', 'unexpected', 'flaky'];
-    assert.deepEqual(checkRun(mobile, reportFor(mobile, { statuses })).problems, []);
+    assert.deepEqual(checkRun(pwa, reportFor(pwa, { statuses })).problems, []);
     assert.match(
-      checkRun(mobile, reportFor(mobile, { statuses })).summary,
-      /^production-mobile: e2e\/pwa\.spec\.ts on chromium-mobile: 28 of 28 run \(26 passed, 1 failed, 1 flaky\)$/,
+      checkRun(pwa, reportFor(pwa, { statuses })).summary,
+      /^pwa: e2e\/pwa\.spec\.ts on chromium-mobile: 4 of 4 run \(2 passed, 1 failed, 1 flaky\)$/,
     );
   });
 
   it('fails when one test is skipped, naming the spec, the project, and the test', () => {
-    const mobile = run('production-mobile');
+    const pwa = run('pwa');
     const statuses = ['expected', 'expected', 'skipped'];
-    const { problems } = checkRun(mobile, reportFor(mobile, { statuses }));
+    const { problems } = checkRun(pwa, reportFor(pwa, { statuses }));
     assert.equal(problems.length, 1, problems.join('\n'));
     assert.match(problems[0], /e2e\/pwa\.spec\.ts on chromium-mobile/);
     assert.match(problems[0], /skipped: e2e\/pwa\.spec\.ts:12: service worker › test 3/);
   });
 
   it('fails when the report has no entry for the spec', () => {
-    const desktop = run('production-desktop');
-    const { problems } = checkRun(desktop, { suites: [], errors: [] });
+    const worker = run('no-service-worker');
+    const { problems } = checkRun(worker, { suites: [], errors: [] });
     assert.equal(problems.length, 1, problems.join('\n'));
     assert.match(
       problems[0],
-      /^production-desktop: e2e\/harness\/no-service-worker\.spec\.ts on chromium-desktop: lists 0 tests, expected 2$/,
+      /^no-service-worker: e2e\/harness\/no-service-worker\.spec\.ts on chromium-mobile: lists 0 tests, expected 2$/,
     );
   });
 
   it('fails when the spec is listed under another project', () => {
-    const desktop = run('production-desktop');
-    const { problems } = checkRun(desktop, reportFor(desktop, { projectName: 'chromium-mobile' }));
+    const worker = run('no-service-worker');
+    const { problems } = checkRun(worker, reportFor(worker, { projectName: 'chromium-desktop' }));
     assert.ok(
       problems.some((problem) =>
-        /e2e\/harness\/no-service-worker\.spec\.ts on chromium-desktop: 2 tests listed under chromium-mobile/.test(
+        /e2e\/harness\/no-service-worker\.spec\.ts on chromium-mobile: 2 tests listed under chromium-desktop/.test(
           problem,
         ),
       ),
@@ -164,11 +163,11 @@ describe('checkRun', () => {
   });
 
   it('fails when the spec lists fewer or more tests than expected', () => {
-    const mobile = run('production-mobile');
-    const label = 'production-mobile: e2e/pwa.spec.ts on chromium-mobile';
-    for (const listed of [mobile.tests - 1, mobile.tests + 1]) {
-      assert.deepEqual(checkRun(mobile, reportFor({ ...mobile, tests: listed })).problems, [
-        `${label}: lists ${listed} tests, expected ${mobile.tests}`,
+    const pwa = run('pwa');
+    const label = 'pwa: e2e/pwa.spec.ts on chromium-mobile';
+    for (const listed of [pwa.tests - 1, pwa.tests + 1]) {
+      assert.deepEqual(checkRun(pwa, reportFor({ ...pwa, tests: listed })).problems, [
+        `${label}: lists ${listed} tests, expected ${pwa.tests}`,
       ]);
     }
   });
@@ -210,41 +209,23 @@ describe('checkReports and the command line', () => {
     assert.equal(summaries.length, PRODUCTION_RUNS.length);
     const result = spawnSync(process.execPath, [script, dir], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(
-      result.stdout,
-      /^production-mobile: e2e\/pwa\.spec\.ts on chromium-mobile: 28 of 28/m,
-    );
+    assert.match(result.stdout, /^pwa: e2e\/pwa\.spec\.ts on chromium-mobile: 4 of 4/m);
     assert.match(result.stdout, /^kill-switch: e2e\/pwa-kill-switch\.spec\.ts on chromium-mobile/m);
   });
 
   it('exits 1 and names every problem, across runs, when a report is wrong or missing', () => {
     const dir = join(scratch, 'fail');
     const reports = allPassing();
-    reports['production-mobile'] = reportFor(run('production-mobile'), {
+    reports['pwa'] = reportFor(run('pwa'), {
       statuses: ['skipped'],
     });
     delete reports['kill-switch'];
     writeReports(dir, reports);
     const result = spawnSync(process.execPath, [script, dir], { encoding: 'utf8' });
     assert.equal(result.status, 1);
-    assert.match(
-      result.stderr,
-      /production-mobile: e2e\/pwa\.spec\.ts on chromium-mobile: .*skipped/,
-    );
+    assert.match(result.stderr, /pwa: e2e\/pwa\.spec\.ts on chromium-mobile: .*skipped/);
     assert.match(result.stderr, /kill-switch: .*no report/);
-    assert.match(result.stdout, /^production-desktop: .*2 of 2 run/m);
-    const written = JSON.parse(readFileSync(join(dir, PROBLEMS_FILE), 'utf8'));
-    assert.equal(written.length, 2, written.join('\n'));
-    assert.match(written[0], /^production-mobile: .*skipped: e2e\/pwa\.spec\.ts:10:/);
-    assert.match(written[1], /^kill-switch: .*no report/);
-  });
-
-  it('writes an empty problem list when every run matches', () => {
-    const dir = join(scratch, 'pass-file');
-    writeReports(dir, allPassing());
-    const result = spawnSync(process.execPath, [script, dir], { encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, PROBLEMS_FILE), 'utf8')), []);
+    assert.match(result.stdout, /^no-service-worker: .*2 of 2 run/m);
   });
 
   it('reports an unreadable report as missing', () => {

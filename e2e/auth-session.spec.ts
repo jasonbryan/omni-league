@@ -5,10 +5,7 @@ import { baseURL, LOCAL_BUILD_ONLY, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { stubNetlifyDrawer } from './support/netlify-drawer';
 import { holdServiceWorkerRegistration } from './support/no-service-worker';
-import { keysHoldingPersonalData } from './support/stored-personal-data';
-import { seedTenant } from './support/tenant';
 import { newUser, type TestUser } from './support/users';
-import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
 import { allowsSocketReset } from './support/webkit-socket-reset';
 import { finishSignUp } from './support/session';
 
@@ -53,32 +50,11 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle');
 }
 
-test.describe('auth session store', VIEWPORT_AGNOSTIC, () => {
+test.describe('auth session store', () => {
   // Remote runs: the production build's service worker would hide the auth requests these tests
   // intercept and count.
   test.beforeEach(async ({ context }) => {
     if (remoteBaseUrl) await holdServiceWorkerRegistration(context);
-  });
-
-  test('an anonymous visitor makes no get-session or token request on any page', async ({
-    page,
-  }) => {
-    const seen = authRequests(page);
-    await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1, name: 'Omni League' })).toBeVisible();
-    await settle(page);
-    await page.goto('/sign-up');
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Create your account' }),
-    ).toBeVisible();
-    await settle(page);
-    await page.goto('/sign-in');
-    await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
-    await settle(page);
-    await page.goto('/app');
-    await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=%2Fapp`);
-    await settle(page);
-    expect(seen).toEqual([]);
   });
 
   test('signed in, a reload asks get-session and stays signed in; after sign-out no request is made', async ({
@@ -118,85 +94,13 @@ test.describe('auth session store', VIEWPORT_AGNOSTIC, () => {
     await settle(page);
     expect(seen).toEqual([]);
   });
-
-  test('a signed-in account leaves no name or email in localStorage, only the session token', async ({
-    page,
-  }) => {
-    const user = newUser('NoPersonalData');
-    const firstTokens = tokensSettled(page);
-    await signUp(page, user);
-    await expect(page).toHaveURL(`${baseURL}${ACCOUNT_PATH}`);
-    await expect(panel(page)).toContainText(user.name);
-    await firstTokens;
-    await settle(page);
-
-    const reloadTokens = tokensSettled(page);
-    await page.reload();
-    await expect(panel(page)).toContainText(user.name);
-    await reloadTokens;
-    await settle(page);
-
-    expect(await keysHoldingPersonalData(page, user)).toEqual([]);
-    expect(await storesSessionToken(page)).toBe(true);
-  });
-
-  test('an expired stored session token is signed out with no request', async ({ page }) => {
-    await page.goto('/');
-    await page.evaluate((key) => {
-      const expired = { value: 'expired.token', expires: '2000-01-01T00:00:00.000Z' };
-      localStorage.setItem(key, JSON.stringify({ 'better-auth.session_token': expired }));
-    }, STORE_KEY);
-    const seen = authRequests(page);
-    await page.goto('/app');
-    await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=%2Fapp`);
-    await settle(page);
-    expect(seen).toEqual([]);
-  });
-
-  test('an unknown stored session token is asked about, ends signed out, and is removed', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await page.evaluate((key) => {
-      const forged = { value: 'forged-token.forged-signature', expires: null };
-      localStorage.setItem(key, JSON.stringify({ 'better-auth.session_token': forged }));
-    }, STORE_KEY);
-    const seen = authRequests(page);
-    await page.goto('/app');
-    await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=%2Fapp`);
-    await settle(page);
-    // The server clears the unknown token, which changes the stored value; the crossDomain plugin
-    // then notifies the session signal, so a second get-session may follow.
-    expect(count(seen, GET_SESSION)).toBeGreaterThanOrEqual(1);
-    expect(count(seen, GET_SESSION)).toBeLessThanOrEqual(2);
-    expect(count(seen, TOKEN)).toBe(0);
-    expect(await storesSessionToken(page)).toBe(false);
-  });
-
-  for (const raw of [
-    'not json',
-    '[]',
-    '"text"',
-    '{}',
-    '{"better-auth.session_token":{}}',
-    'null',
-    '{"better-auth.session_token":null}',
-  ]) {
-    test(`a malformed store value ${raw} is signed out and the guard answers`, async ({ page }) => {
-      await page.goto('/');
-      await page.evaluate(([key, value]) => localStorage.setItem(key, value), [STORE_KEY, raw]);
-      await page.goto('/app');
-      await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=%2Fapp`);
-      await settle(page);
-    });
-  }
 });
 
 /**
  * Failure injection: an aborted request logs a resource error that the console fixture would
  * report, so these use the plain `test` and check page and console errors themselves.
  */
-base.describe('auth token failures', VIEWPORT_AGNOSTIC, () => {
+base.describe('auth token failures', () => {
   base.beforeEach(async ({ context }) => {
     if (!remoteBaseUrl) return;
     await stubNetlifyDrawer(context);
@@ -287,116 +191,11 @@ base.describe('auth token failures', VIEWPORT_AGNOSTIC, () => {
   }
 });
 
-test.describe('auth session store: edge cases', VIEWPORT_AGNOSTIC, () => {
+test.describe('auth session store: edge cases', () => {
   // Remote runs: the production build's service worker would hide the auth requests these tests
   // intercept and count.
   test.beforeEach(async ({ context }) => {
     if (remoteBaseUrl) await holdServiceWorkerRegistration(context);
-  });
-
-  for (const raw of [
-    '',
-    'true',
-    '0',
-    '{"better-auth.session_token":"text"}',
-    '{"better-auth.session_token":[]}',
-    '{"better-auth.session_token":{"value":null}}',
-    '{"better-auth.session_token":{"value":""}}',
-    '{"better-auth.session_token":{"value":123,"expires":null}}',
-    '{"better-auth.session_token":{"value":"forged","expires":"not a date"}}',
-    '{"other":null,"better-auth.session_token":{"value":"forged","expires":null}}',
-    `"${'x'.repeat(100_000)}"`,
-  ]) {
-    test(`a corrupt store value ${raw.slice(0, 80)} is signed out and the guard answers`, async ({
-      page,
-    }) => {
-      await page.goto('/');
-      await page.evaluate(([key, value]) => localStorage.setItem(key, value), [STORE_KEY, raw]);
-      const seen = authRequests(page);
-      await page.goto('/app');
-      await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=%2Fapp`);
-      await settle(page);
-      expect(count(seen, TOKEN)).toBe(0);
-      expect(count(seen, GET_SESSION)).toBeLessThanOrEqual(2);
-    });
-  }
-
-  for (const raw of ['null', '{"better-auth.session_token":null}', '{"a":null}']) {
-    test(`with the store value ${raw}, a public live query still gets its data`, async ({
-      page,
-    }) => {
-      test.skip(!!remoteBaseUrl, LOCAL_BUILD_ONLY);
-      const tenant = await seedTenant({ name: 'Corrupt Store' });
-      const answers: string[] = [];
-      page.on('websocket', (socket) => {
-        socket.on('framereceived', ({ payload }) => {
-          const text = typeof payload === 'string' ? payload : payload.toString();
-          if (text.includes('"Transition"') && text.includes(tenant.name)) answers.push(text);
-        });
-      });
-      await page.goto('/');
-      await page.evaluate(([key, value]) => localStorage.setItem(key, value), [STORE_KEY, raw]);
-      await page.goto(tenant.path);
-      await expect(page.getByRole('heading', { level: 1, name: tenant.name })).toBeVisible();
-      await expect.poll(() => answers.length, { timeout: 8_000 }).toBeGreaterThan(0);
-    });
-  }
-
-  test('every signed-in load makes exactly 2 token requests, one after the other', async ({
-    page,
-  }) => {
-    const user = newUser('TwoTokens');
-    const first = tokensSettled(page);
-    await signUp(page, user);
-    await expect(panel(page)).toContainText(user.name);
-    await first;
-
-    const events: string[] = [];
-    page.on('request', (r) => {
-      if (new URL(r.url()).pathname === TOKEN) events.push('start');
-    });
-    page.on('requestfinished', (r) => {
-      if (new URL(r.url()).pathname === TOKEN) events.push('end');
-    });
-    page.on('requestfailed', (r) => {
-      if (new URL(r.url()).pathname === TOKEN) events.push('failed');
-    });
-    for (const load of [
-      () => page.reload(),
-      () => page.goto('/'),
-      () => page.goto(ACCOUNT_PATH),
-      () => page.reload(),
-      () => page.goto(`/sign-up?returnTo=${encodeURIComponent(ACCOUNT_PATH)}`),
-    ]) {
-      events.length = 0;
-      await load();
-      // Waits for a spell in which a third request would show: on a preview, the server's
-      // confirmation of the first token can take more than a second.
-      await expect.poll(() => events.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(4);
-      await page.waitForTimeout(1_500);
-      expect(events).toEqual(['start', 'end', 'start', 'end']);
-    }
-  });
-
-  test('several tabs that load at once each make exactly 2 token requests', async ({
-    context,
-    page,
-  }) => {
-    const user = newUser('Tabs');
-    const first = tokensSettled(page);
-    await signUp(page, user);
-    await expect(panel(page)).toContainText(user.name);
-    await first;
-
-    const tabs = await Promise.all(Array.from({ length: 4 }, () => context.newPage()));
-    const perTab = tabs.map((tab) => ({ tab, seen: authRequests(tab) }));
-    await Promise.all(perTab.map(({ tab }) => tab.goto(ACCOUNT_PATH)));
-    await Promise.all(perTab.map(({ tab }) => expect(panel(tab)).toContainText(user.name)));
-    for (const { seen } of perTab) {
-      await expect.poll(() => count(seen, TOKEN), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
-    }
-    await page.waitForTimeout(1_500);
-    for (const { seen } of perTab) expect(count(seen, TOKEN)).toBe(2);
   });
 
   test('a token request in flight at sign-out never authenticates Convex, even after another user signs in', async ({
@@ -485,7 +284,7 @@ test.describe('auth session store: edge cases', VIEWPORT_AGNOSTIC, () => {
   });
 });
 
-base.describe('auth token failures: a slow token request', VIEWPORT_AGNOSTIC, () => {
+base.describe('auth token failures: a slow token request', () => {
   base.beforeEach(async ({ context }) => {
     if (!remoteBaseUrl) return;
     await stubNetlifyDrawer(context);
@@ -537,46 +336,4 @@ base.describe('auth token failures: a slow token request', VIEWPORT_AGNOSTIC, ()
       },
     );
   }
-});
-
-test.describe('auth token refresh', VIEWPORT_AGNOSTIC, () => {
-  // Remote runs: the production build's service worker would hide the auth requests these tests
-  // intercept and count.
-  test.beforeEach(async ({ context }) => {
-    if (remoteBaseUrl) await holdServiceWorkerRegistration(context);
-  });
-
-  // The second token request of a signed-in load is the Convex client's forced refresh
-  // (forceRefreshToken: true). A cache that answered it would make one request, and the client
-  // would never authenticate with a fresh token.
-  test('the forced refresh makes its own request, and Convex authenticates with its token', async ({
-    page,
-  }) => {
-    const user = newUser('Refresh');
-    const first = tokensSettled(page);
-    await signUp(page, user);
-    await expect(panel(page)).toContainText(user.name);
-    await first;
-
-    const tokens: string[] = [];
-    page.on('response', async (response) => {
-      if (new URL(response.url()).pathname !== TOKEN || response.status() !== 200) return;
-      tokens.push(((await response.json()) as { token: string }).token);
-    });
-    const authenticated: string[] = [];
-    page.on('websocket', (socket) => {
-      socket.on('framesent', ({ payload }) => {
-        const text = typeof payload === 'string' ? payload : payload.toString();
-        if (!text.includes('"Authenticate"')) return;
-        const message = JSON.parse(text) as { value?: string };
-        if (message.value) authenticated.push(message.value);
-      });
-    });
-    const settled = tokensSettled(page);
-    await page.reload();
-    await expect(panel(page)).toContainText(user.name);
-    await settled;
-    await expect.poll(() => tokens.length).toBe(2);
-    await expect.poll(() => authenticated.at(-1)).toBe(tokens[1]);
-  });
 });

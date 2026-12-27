@@ -1,5 +1,5 @@
 // It runs two production builds and its own SSR server, and waits out the 30 s registration window
-// (about 2 minutes in all), so `npm run e2e` skips it and the nightly `e2e-production` job runs it.
+// (about 2 minutes in all), so `npm run e2e` skips it and the `e2e-production` job runs it.
 // Run it with no Convex URL (`CONVEX_URL` unset and absent from `.env.local`) and a free port:
 //
 //   E2E_KILL_SWITCH=1 E2E_BASE_URL=http://localhost:4100 npx playwright test e2e/pwa-kill-switch.spec.ts
@@ -104,8 +104,7 @@ test.describe('service worker kill switch (local production builds)', () => {
     page,
     browser,
     consoleGuard,
-  }, testInfo) => {
-    test.skip(testInfo.project.name !== 'chromium-mobile', 'one browser project only');
+  }) => {
     test.setTimeout(10 * 60_000);
     if (port === undefined) throw new Error('no port');
     const original = await readFile(ANGULAR_JSON, 'utf8');

@@ -4,8 +4,7 @@ import { expect } from './fixtures';
 
 type HydrationLog = Pick<ConsoleGuard, 'hydrated' | 'hydrationCount'>;
 
-export type HydratedOptions =
-  { page?: undefined; after?: undefined } | { page: Page; after?: number };
+type HydratedOptions = { page?: undefined; after?: undefined } | { page: Page; after?: number };
 
 /**
  * Angular replays a click made before hydration but does not stop the browser following the

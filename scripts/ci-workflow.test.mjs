@@ -38,8 +38,9 @@ function runStep(jobName, step, env) {
 }
 
 describe('ci workflow', () => {
-  it('runs no e2e step and has no schedule: the e2e suite runs in e2e.yml', () => {
-    assert.doesNotMatch(workflow, /npm run e2e|e2e-convex|schedule:/);
+  it('runs the whole e2e suite for an app change, through e2e.yml', () => {
+    assert.match(job('e2e'), /^ {4}if: \$\{\{ needs\.scope\.outputs\.app == 'true' \}\}$/m);
+    assert.match(job('e2e'), /^ {4}uses: \.\/\.github\/workflows\/e2e\.yml$/m);
   });
 
   it('runs the app-only static checks only for app scope', () => {
@@ -81,19 +82,25 @@ describe('ci workflow', () => {
   });
 
   it('ends ci green only when every job it needed passed', () => {
-    const status = (SCOPE, STATIC, SUITES, SUITE) =>
-      runStep('ci', 'result', { SCOPE, STATIC, SUITES, SUITE }).status;
+    const status = (SCOPE, STATIC, SUITES, SUITE, APP = 'false', E2E = 'skipped') =>
+      runStep('ci', 'result', { SCOPE, STATIC, SUITES, SUITE, APP, E2E }).status;
+    assert.equal(status('success', 'success', '["lint"]', 'success', 'true', 'success'), 0);
     assert.equal(status('success', 'success', '["lint"]', 'success'), 0);
     assert.equal(status('success', 'success', '[]', 'skipped'), 0);
     for (const result of ['failure', 'cancelled', 'skipped']) {
       assert.equal(status('success', 'success', '["lint"]', result), 1, `suite ${result}`);
       assert.equal(status('success', result, '[]', 'skipped'), 1, `static ${result}`);
+      assert.equal(
+        status('success', 'success', '["lint"]', 'success', 'true', result),
+        1,
+        `e2e ${result}`,
+      );
       assert.equal(status(result, 'skipped', '', 'skipped'), 1, `scope ${result}`);
     }
   });
 
   it('runs the ci check on a draft and after a cancelled or failed job, because a skipped check passes', () => {
-    assert.match(job('ci'), /^ {4}needs: \[scope, static, suite\]$/m);
+    assert.match(job('ci'), /^ {4}needs: \[scope, static, suite, e2e\]$/m);
     assert.match(job('ci'), /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' \}\}$/m);
   });
 
@@ -133,7 +140,8 @@ describe('ci workflow', () => {
       job('scope'),
       /^ {4}if: \$\{\{ github\.event_name != 'push' && !github\.event\.pull_request\.draft \}\}$/m,
     );
-    for (const name of ['static', 'suite']) assert.match(job(name), /^ {4}needs: scope$/m, name);
+    for (const name of ['static', 'suite', 'e2e'])
+      assert.match(job(name), /^ {4}needs: scope$/m, name);
   });
 
   it('keeps warm-cache to pushes to main', () => {

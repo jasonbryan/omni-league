@@ -64,8 +64,8 @@ async function expectPng(request: APIRequestContext, path: string, size: string)
 
 test.describe('install to the Home Screen', () => {
   test.skip(
-    ({ browserName, isMobile }) => browserName !== 'chromium' || isMobile,
-    'chromium-desktop only',
+    ({ browserName }) => browserName !== 'chromium',
+    'the parsed manifest comes from Chromium',
   );
 
   test('head tags, manifest, icons, and the parsed manifest', async ({

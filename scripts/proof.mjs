@@ -37,7 +37,7 @@ const SUITES = [
 
 const TEST_SUPPORT = /^(?:e2e|scripts\/fixtures)\/|^src\/(?:.*\/)?testing\/|^convex\/testing\.ts$/;
 const E2E_HARNESS =
-  /^(?:playwright\.config\.ts|scripts\/(?:e2e[\w-]*|convex-cli-proxy|host-suspend|own-specs|serve-ssr)\.mjs)$/;
+  /^(?:playwright\.config\.ts|scripts\/(?:e2e[\w-]*|convex-cli-proxy|host-suspend|serve-ssr)\.mjs)$/;
 
 /** @param {string} path @returns {Suite | undefined} */
 export function suiteOf(path) {

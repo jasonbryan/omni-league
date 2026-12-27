@@ -5,7 +5,7 @@ import { DEMO, DEMO_CAMPS, DEMO_RUN_SEASONS, DEMO_TOURNAMENTS } from '../../conv
 import type { PublicOpenSeasonRows } from '../../src/app/organizations/organization-path';
 import { compare, openSeasonsBySoonestDeadline } from '../../src/app/organizations/season-status';
 
-export interface ExpectedOpenCard {
+interface ExpectedOpenCard {
   title: string;
   subtitle: string;
 }
@@ -15,22 +15,6 @@ type SeasonFields = Pick<
   OpenSeasonRow,
   'name' | 'slug' | 'startDate' | 'endDate' | 'registrationDeadline' | 'minimumRosterSize'
 >;
-
-/**
- * The Registration open cards that `seed:demo` gives an organization's page at `nowMs`, in page
- * order. Every demo season is dated from `runMs`, the time the seed ran, which is `nowMs` unless a
- * kept deployment was seeded earlier.
- */
-export function expectedOpenCards(
-  orgSlug: string,
-  nowMs: number,
-  runMs = nowMs,
-): ExpectedOpenCard[] {
-  return openSeasonRows(orgSlug, nowMs, runMs).map((row) => ({
-    title: row.league.name,
-    subtitle: row.name,
-  }));
-}
 
 function openSeasonRows(orgSlug: string, nowMs: number, runMs: number): OpenSeasonRow[] {
   const tenant = DEMO.find((t) => t.organization.slug === orgSlug);

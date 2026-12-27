@@ -11,21 +11,6 @@ export async function seedPoolsStructure(tenant: Tenant, tournamentSlug: string)
   });
 }
 
-/** Puts a team in a pool as another organizer's move does, without the page's knowing. Local runs only. */
-export async function seedTeamPool(
-  tenant: Tenant,
-  tournamentSlug: string,
-  teamName: string,
-  pool: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H',
-): Promise<void> {
-  await convexRun('testing:setTeamPool', {
-    organizationSlug: tenant.slug,
-    tournamentSlug,
-    teamName,
-    pool,
-  });
-}
-
 /** Splits the confirmed teams into pools and creates their games, as the organizer's two buttons do. Local runs only. */
 export async function seedPoolPlay(
   tenant: Tenant,
@@ -39,7 +24,7 @@ export async function seedPoolPlay(
   });
 }
 
-export type SeededPoolResult = { score: Score } | { forfeitTeamName: string };
+type SeededPoolResult = { score: Score } | { forfeitTeamName: string };
 
 /** One pool result through the writer the organizer's page uses; `score.a` is the first named team's. Local runs only. */
 export async function seedPoolResult(
@@ -53,21 +38,6 @@ export async function seedPoolResult(
     tournamentSlug,
     teams: [...teams],
     ...result,
-  });
-}
-
-/** A team's report of its pool game as the captain's page stores it; `score.a` is the first named team's. Local runs only. */
-export async function seedPoolReport(
-  tenant: Tenant,
-  tournamentSlug: string,
-  teams: readonly [string, string],
-  score: Score,
-): Promise<void> {
-  await convexRun('testing:seedScoreReport', {
-    organizationSlug: tenant.slug,
-    tournamentSlug,
-    teams: [...teams],
-    score,
   });
 }
 

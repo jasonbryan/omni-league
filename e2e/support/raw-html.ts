@@ -1,6 +1,6 @@
 import type { APIRequestContext } from '@playwright/test';
 
-export interface RawHtmlResponse {
+interface RawHtmlResponse {
   status: number;
   headers: Record<string, string>;
   html: string;

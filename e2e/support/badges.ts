@@ -1,7 +1,6 @@
 import { expect, type Locator } from '@playwright/test';
 
 export const SIGNED_IN_BADGE_HEIGHT = 20;
-export const PUBLIC_BADGE_HEIGHT = 22;
 
 const HEIGHT_TOLERANCE = 0.5;
 const OUTLINED_VARIANTS = new Set(['outline', 'outline-destructive', 'outline-muted']);

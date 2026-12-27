@@ -1,5 +1,5 @@
 // It runs two production builds and its own SSR server, and waits out the 30 s registration window
-// twice (about 4 minutes in all), so `npm run e2e` skips it and the nightly `e2e-production` job runs
+// twice (about 4 minutes in all), so `npm run e2e` skips it and the `e2e-production` job runs
 // it. Run it with a free port:
 //
 //   E2E_PWA_UPDATE=1 E2E_BASE_URL=http://localhost:4101 npx playwright test e2e/pwa-update.spec.ts --project=chromium-mobile
@@ -181,8 +181,7 @@ test.describe('a new version of the app (local production builds)', () => {
   test('loads by itself with no prompt, waits with the prompt while input is unsaved, and replaces a version whose deployment is gone', async ({
     browser,
     consoleGuard,
-  }, testInfo) => {
-    test.skip(testInfo.project.name !== 'chromium-mobile', 'one browser project only');
+  }) => {
     test.setTimeout(12 * 60_000);
     if (port === undefined) throw new Error('no port');
 

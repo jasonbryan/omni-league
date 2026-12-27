@@ -6,17 +6,12 @@ import { dirname, join } from 'node:path';
  * `-<browser>` is added for a browser other than Chromium, because `webkit-mobile` and
  * `chromium-mobile` share the 360 px width and two workers would otherwise write the same file.
  */
-export function screenshotFile(
-  rootDir: string,
-  name: string,
-  width: number,
-  browserName: string,
-): string {
+function screenshotFile(rootDir: string, name: string, width: number, browserName: string): string {
   const browser = browserName === 'chromium' ? '' : `-${browserName}`;
   return join(rootDir, 'screenshots', `${name}-${width}${browser}.png`);
 }
 
-export const nextFrames = (): Promise<void> =>
+const nextFrames = (): Promise<void> =>
   new Promise((resolve) => {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -56,7 +51,7 @@ const WEBKIT_CAPTURE_LIMIT_PX = 32767;
  * the document height, so a touch page is captured as one viewport resized to the document. The two
  * frames let resize handlers such as CDK `reposition` move popups.
  */
-export async function capturePage(page: Page): Promise<Buffer> {
+async function capturePage(page: Page): Promise<Buffer> {
   const viewport = page.viewportSize();
   const chromium = page.context().browser()?.browserType().name() === 'chromium';
   const extent = viewport && chromium ? await page.evaluate(measurePage) : undefined;

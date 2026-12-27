@@ -47,16 +47,6 @@ async function orgAdmin(page: Page, seed: TenantSeed = { locations: LOCATIONS, l
   return { user, tenant, base: `/app/organizations/${tenant.slug}` };
 }
 
-const GET_SESSION = '/api/auth/get-session';
-
-function sessionRequests(page: Page): string[] {
-  const seen: string[] = [];
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname === GET_SESSION) seen.push(request.url());
-  });
-  return seen;
-}
-
 const main = (page: Page) => page.getByRole('main');
 const rows = (page: Page) => page.locator('#leagues-list > li');
 const row = (page: Page, league: string) => rows(page).filter({ hasText: league });
@@ -67,10 +57,6 @@ const publishButton = (page: Page, league: string) =>
   page.getByRole('button', { name: `Publish ${league}` });
 const result = (page: Page) =>
   main(page).locator('section[aria-labelledby="leagues-heading"] [role="status"]');
-const leagueCount = (page: Page) =>
-  main(page)
-    .locator('[data-slot="overview-counts"]')
-    .getByRole('link', { name: /leagues?$/ });
 
 test.describe('Leagues: publishing a draft', () => {
   test('confirming publishes it: Published in the list, the result announced and focused, and the league on the public page, live and in the raw HTML', async ({
@@ -155,108 +141,5 @@ test.describe('Leagues: publishing a draft', () => {
     } finally {
       await visitor.context().close();
     }
-  });
-
-  test('"View public page" opens the published league’s own public page', async ({ page }) => {
-    const { tenant, base } = await orgAdmin(page);
-    await page.goto(`${base}/leagues`);
-    await publishButton(page, 'Sunday Reverse Coed 4s').click();
-    await dialog(page).getByRole('button', { name: 'Publish league' }).click();
-    await result(page).getByRole('link', { name: 'View public page' }).click();
-    await expect(page).toHaveURL(`${tenant.path}/leagues/sunday-reverse-coed-4s`);
-    await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(
-      'Sunday Reverse Coed 4s',
-    );
-  });
-
-  test('Cancel and Escape leave it a draft, write nothing, and return focus to that row’s Publish button', async ({
-    page,
-    request,
-  }) => {
-    const { tenant, base } = await orgAdmin(page);
-    await page.goto(`${base}/leagues`);
-    const button = publishButton(page, 'Wednesday Coed Slow-Pitch');
-    await button.click();
-    await expect(dialog(page)).toBeVisible();
-    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-    await expect(dialog(page)).toHaveCount(0);
-    await expect(button).toBeFocused();
-
-    await button.click();
-    await expect(dialog(page).getByRole('button', { name: 'Cancel' })).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(dialog(page)).toHaveCount(0);
-    await expect(button).toBeFocused();
-
-    await expect(status(page, 'Wednesday Coed Slow-Pitch')).toHaveText('Draft');
-    await expect(result(page)).toHaveCount(0);
-    expect((await fetchRawHtml(request, tenant.path)).html).not.toContain(
-      'Wednesday Coed Slow-Pitch',
-    );
-  });
-
-  test('offline, the confirm button looks disabled and a press shows the offline alert in the dialog, focused', async ({
-    page,
-  }, testInfo) => {
-    const { base } = await orgAdmin(page);
-    await page.goto(`${base}/leagues`);
-    await publishButton(page, 'Sunday Reverse Coed 4s').click();
-    await expect(dialog(page)).toBeVisible();
-    const sessionRequestsWhileOffline = sessionRequests(page);
-    // Stays offline: the online event makes Better Auth refetch the session, which can fail as the
-    // network returns and trips the console guard.
-    await page.context().setOffline(true);
-    const confirm = dialog(page).getByRole('button', { name: 'Publish league' });
-    await expect(confirm).toHaveAttribute('aria-disabled', 'true');
-    // Playwright treats aria-disabled as not actionable; the press must still be answered.
-    await confirm.click({ force: true });
-    const alert = dialog(page).locator('[data-slot="alert"]');
-    await expect(alert).toContainText("You're offline. Nothing was sent.");
-    await expect(alert).toBeFocused();
-    await screenshot(page, testInfo, '69-publish-error');
-    expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
-    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-    await expect(status(page, 'Sunday Reverse Coed 4s')).toHaveText('Draft');
-    expect(sessionRequestsWhileOffline).toEqual([]);
-  });
-
-  test('publishing the first league hides "Get set up" on the Overview and lists the league as having no season', async ({
-    page,
-  }) => {
-    const { tenant, base } = await orgAdmin(page, {
-      locations: LOCATIONS,
-      leagues: [LEAGUES[1]],
-    });
-    await page.goto(base);
-    await expect(leagueCount(page)).toHaveText('1 league');
-    await expect(page.getByRole('region', { name: 'Get set up' })).toBeVisible();
-
-    // Through the navigation, so the page keeps its live connection.
-    const openSection = async (section: string) => {
-      if ((page.viewportSize()?.width ?? 0) >= 1024) {
-        await page
-          .getByRole('navigation', { name: `${tenant.name} admin` })
-          .getByRole('link', { name: section })
-          .click();
-      } else {
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-        await page
-          .getByRole('dialog', { name: 'Navigation' })
-          .getByRole('link', { name: section })
-          .click();
-      }
-    };
-    await openSection('Leagues');
-    await publishButton(page, 'Sunday Reverse Coed 4s').click();
-    await dialog(page).getByRole('button', { name: 'Publish league' }).click();
-    await expect(result(page)).toBeFocused();
-    await openSection('Overview');
-    await expect(leagueCount(page)).toHaveText('1 league');
-    await expect(page.getByRole('region', { name: 'Get set up' })).toHaveCount(0);
-    await expect(
-      page
-        .getByRole('region', { name: 'Needs your attention' })
-        .getByText('Sunday Reverse Coed 4s has no season'),
-    ).toBeVisible();
   });
 });

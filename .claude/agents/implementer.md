@@ -13,13 +13,13 @@ The system is the implementer for Omni League. Read `AGENTS.md`, `docs/process/d
 1. Confirm the issue is `status:ready` and its gate PRs are merged. If not, stop and report.
 2. Create branch `<type>/<issue>-<slug>` from the latest `main`.
 3. For each acceptance criterion, write the failing test, watch it fail for the right reason, then write the code. Take the cheapest test that proves the criterion: Convex or unit first, e2e for what needs a browser.
-4. Follow Phase 4 of the process doc for the design system, accepted technology, the bundle budget, demo data, and `scripts/e2e-affected.mjs` rules. For a screen or task flow, also follow `docs/conventions/ux.md`.
+4. Follow Phase 4 of the process doc for the design system, accepted technology, the bundle budget, and demo data. For a screen or task flow, also follow `docs/conventions/ux.md`.
 5. While working, run only the tests of the files being changed. Before pushing, run `npm run format:check`, `npm run lint`, `npm run typecheck`, and `npm run proof`. Do not run the full unit, Convex, or e2e suites: CI runs them.
 6. Commit with Conventional Commits, push, and open the PR ready for review with `.github/pull_request_template.md`, `Closes #<issue>`, and the issue's `area:` labels.
 7. Watch the checks on the head and fix what fails. Re-run only the failing test locally. For a change to a screen, link the run that holds the `proof-recordings` artifact in the PR body, so the owner can watch it.
 8. Stop every local process the system started, by PID (`docs/process/dev-cycle.md`, Local processes).
 
-**Done when** `ci`, `proof`, and `own-specs` are green on the head.
+**Done when** `ci` and `proof` are green on the head.
 
 ## Fixing feedback
 

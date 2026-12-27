@@ -34,7 +34,7 @@ export async function verificationLink(email: string): Promise<string> {
  * Keeps the document, so anything the test holds in it (a request, a socket) stays in flight. It
  * replaces the sign-up entry, as a link opened in a new tab leaves no sign-up page in its history.
  */
-export async function openInDocument(page: Page, url: string): Promise<void> {
+async function openInDocument(page: Page, url: string): Promise<void> {
   const { pathname, search, hash } = new URL(url);
   await page.evaluate((path) => {
     history.replaceState(null, '', path);

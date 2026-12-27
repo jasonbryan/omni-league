@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 const CONVEX_SOCKET = /\/api\/[^/]+\/sync$/;
 
-export interface RefusedSocket {
+interface RefusedSocket {
   refuse: boolean;
 }
 

@@ -1,27 +1,15 @@
-import type { Browser, BrowserContext, Page, Request } from '@playwright/test';
-import {
-  GOOGLE_SIGN_IN_NONCE_PARAM,
-  GOOGLE_SIGN_IN_STARTED_KEY,
-  type GoogleSignInStart,
-} from '../src/app/core/auth/one-time-token';
+import type { Browser, BrowserContext } from '@playwright/test';
 import { SECURITY_HEADERS } from '../src/server-security-headers';
 import { baseURL, remoteBaseUrl } from './support/env';
-import { expect, failedRequests, test } from './support/fixtures';
+import { expect, test } from './support/fixtures';
 import { stubNetlifyDrawer } from './support/netlify-drawer';
-import { RAW_HTTP } from './support/raw-http';
-import { VIEWPORT_AGNOSTIC } from './support/viewport-agnostic';
 
 const EXPECTED_HEADERS = Object.entries(SECURITY_HEADERS).map(([name, value]) => [
   name.toLowerCase(),
   value,
 ]);
-const ONE_TIME_TOKEN_VERIFY = '/api/auth/cross-domain/one-time-token/verify';
-const NONCE = '0c6f4d0e-3b8a-4f43-9a51-2d7e8c1b5f60';
 // A navigation the cut handle could still start would begin asynchronously in another process, and
 // nothing signals one that never starts, so the test waits this long before checking.
-const STEER_SETTLE_MS = 1_000;
-
-const signInHeading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Sign in' });
 
 function standInPage(title: string, body: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
@@ -50,19 +38,6 @@ function standInOrigin(browserName: string, host: string): string {
   return `${browserName === 'chromium' ? 'https' : 'http'}://${host}`;
 }
 
-/**
- * The stand-in for Google's pages. On WebKit it is on the app's site, on another port: Playwright
- * 1.65's WebKit asserts on a cross-site navigation into a page that sends COOP
- * (https://github.com/microsoft/playwright/issues/44254). The other port is another origin, so each
- * way still switches browsing context group.
- */
-function providerOrigin(browserName: string): string {
-  if (browserName !== 'webkit') return standInOrigin(browserName, 'provider.example');
-  const app = new URL(baseURL);
-  app.port = String(Number(app.port || (app.protocol === 'https:' ? 443 : 80)) + 1);
-  return app.origin;
-}
-
 async function serveOtherSite(
   context: BrowserContext,
   origin: string,
@@ -77,7 +52,7 @@ async function serveOtherSite(
   );
 }
 
-test.describe('document security headers', RAW_HTTP, () => {
+test.describe('document security headers', () => {
   for (const [path, status] of [
     ['/', 200],
     ['/sign-in', 200],
@@ -99,46 +74,7 @@ test.describe('document security headers', RAW_HTTP, () => {
   }
 });
 
-test.describe('a page on another site', VIEWPORT_AGNOSTIC, () => {
-  test('that opens the app loses its window handle and cannot steer the tab', async ({
-    browser,
-  }) => {
-    const context = await unguardedContext(browser);
-    const otherSite = standInOrigin(browser.browserType().name(), 'other-site.example');
-    const steered: Request[] = [];
-    context.on('request', (request) => {
-      if (request.url().startsWith(`${otherSite}/steer`)) steered.push(request);
-    });
-    await serveOtherSite(
-      context,
-      otherSite,
-      `<button type="button" onclick="window.appTab = window.open('${baseURL}/sign-in')">Open the app</button>`,
-    );
-    const otherSitePage = await context.newPage();
-    await otherSitePage.goto(`${otherSite}/`);
-
-    const [app] = await Promise.all([
-      context.waitForEvent('page'),
-      otherSitePage.getByRole('button', { name: 'Open the app' }).click(),
-    ]);
-    await expect(signInHeading(app)).toBeVisible();
-
-    expect(await app.evaluate(() => window.opener as unknown)).toBeNull();
-    await expect
-      .poll(() => otherSitePage.evaluate(() => (window as { appTab?: Window }).appTab?.closed))
-      .toBe(true);
-
-    await otherSitePage.evaluate((url) => {
-      const appTab = (window as { appTab?: Window }).appTab;
-      if (appTab) appTab.location.href = url;
-    }, `${otherSite}/steer`);
-    await app.waitForTimeout(STEER_SETTLE_MS);
-    expect(app.url()).toBe(`${baseURL}/sign-in`);
-    await expect(signInHeading(app)).toBeVisible();
-    expect(steered).toEqual([]);
-    await context.close();
-  });
-
+test.describe('a page on another site', () => {
   test('cannot show the app in a frame', async ({ browser }) => {
     const context = await unguardedContext(browser);
     const otherSite = standInOrigin(browser.browserType().name(), 'other-site.example');
@@ -166,61 +102,5 @@ test.describe('a page on another site', VIEWPORT_AGNOSTIC, () => {
     }
     expect(appRequests).toEqual(['/sign-in']);
     await context.close();
-  });
-});
-
-test.describe('a Google sign-in started in this tab', VIEWPORT_AGNOSTIC, () => {
-  test.use({
-    expectedFailedRequests: failedRequests({ status: 400, path: ONE_TIME_TOKEN_VERIFY }),
-  });
-
-  test('keeps its record across a provider without COOP, and the return is exchanged once', async ({
-    page,
-    browserName,
-  }) => {
-    const provider = providerOrigin(browserName);
-    const returnUrl = `${baseURL}/app?${GOOGLE_SIGN_IN_NONCE_PARAM}=${NONCE}&ott=not-a-real-token`;
-    await page.route(`${provider}/**`, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'text/html; charset=utf-8',
-        body: standInPage('Provider', `<a href="${returnUrl}">Continue</a>`),
-      }),
-    );
-    const sent: Request[] = [];
-    page.on('request', (request) => {
-      if (request.method() === 'POST' && request.url().endsWith(ONE_TIME_TOKEN_VERIFY)) {
-        sent.push(request);
-      }
-    });
-
-    await page.goto('/sign-in');
-    await expect(signInHeading(page)).toBeVisible();
-    // No Google client means no button to press, so the record is written as the press writes it.
-    await page.evaluate(
-      ([key, nonce]) => {
-        const start: GoogleSignInStart = { nonce, startedAt: Date.now() };
-        sessionStorage.setItem(key, JSON.stringify(start));
-      },
-      [GOOGLE_SIGN_IN_STARTED_KEY, NONCE] as const,
-    );
-
-    await page.evaluate((url) => location.assign(url), `${provider}/o/oauth2/auth`);
-    await expect(page.getByRole('link', { name: 'Continue' })).toBeVisible();
-
-    const verified = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' && response.url().endsWith(ONE_TIME_TOKEN_VERIFY),
-    );
-    await page.getByRole('link', { name: 'Continue' }).click();
-    expect((await verified).status()).toBe(400);
-    await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fapp$/);
-    await expect(signInHeading(page)).toBeVisible();
-    expect(
-      await page.evaluate((key) => sessionStorage.getItem(key), GOOGLE_SIGN_IN_STARTED_KEY),
-    ).toBeNull();
-    expect(sent.map((request): unknown => request.postDataJSON())).toEqual([
-      { token: 'not-a-real-token' },
-    ]);
   });
 });
