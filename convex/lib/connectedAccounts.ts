@@ -59,7 +59,7 @@ export async function connectedAccountByStripeId(
     .unique();
 }
 
-function isChecking({
+export function isChecking({
   checkRequestedAt,
   checkedAt,
   checkFailed,

@@ -27,6 +27,7 @@ const SITE_URL = 'https://omni.example.test';
 const CONNECT_SECRET = 'connect-signing-secret';
 const PLATFORM_SECRET = 'platform-signing-secret';
 const ACCOUNT = 'acct_stored';
+const CHECK_WINDOW_MS = 120_000;
 
 type AccountRow = Doc<'connectedAccounts'>;
 
@@ -113,6 +114,13 @@ const retrieves = async (t: Test) =>
 const runScheduled = (t: Test) => t.finishAllScheduledFunctions(vi.runAllTimers);
 const scheduledCount = (t: Test) =>
   t.run(async (ctx) => (await ctx.db.system.query('_scheduled_functions').collect()).length);
+const scheduledChecks = (t: Test) =>
+  t.run(
+    async (ctx) =>
+      (await ctx.db.system.query('_scheduled_functions').collect()).filter(({ name }) =>
+        name.includes('syncAccount'),
+      ).length,
+  );
 
 function mockGateway() {
   const gateway = {
@@ -447,6 +455,67 @@ describe('a check of the account with Stripe', () => {
     expect(await view()).toMatchObject({ status: 'active', checking: false, checkFailed: false });
   });
 
+  test('a check that never records a result ends as failed, and Check again starts another', async () => {
+    const gateway = mockGateway();
+    const { t, organizationId, admin } = await organizationWithAdmin();
+    await insertAccount(t, organizationId, { status: 'active' });
+    const view = () => admin.query(api.stripeConnect.status, { organizationId });
+    gateway.retrieve.mockReturnValueOnce(new Promise(() => undefined));
+
+    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    await vi.advanceTimersByTimeAsync(CHECK_WINDOW_MS - 1);
+    expect(await view()).toMatchObject({ checking: true, checkFailed: false });
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.waitFor(async () =>
+      expect(await view()).toMatchObject({ status: 'active', checking: false, checkFailed: true }),
+    );
+
+    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    expect(await view()).toMatchObject({ checking: true, checkFailed: false });
+    expect(await scheduledChecks(t)).toBe(2);
+  });
+
+  test('an earlier check that succeeds after the requested one failed does not bring `checking` back', async () => {
+    const gateway = mockGateway();
+    const { t, organizationId, admin } = await organizationWithAdmin();
+    const rowId = await insertAccount(t, organizationId);
+    let answerEarlier: (status: StripeAccountStatus) => void = () => undefined;
+    gateway.retrieve.mockReturnValueOnce(new Promise((resolve) => (answerEarlier = resolve)));
+    const earlier = sync(t, rowId);
+    await vi.waitFor(() => expect(gateway.retrieve).toHaveBeenCalledTimes(1));
+
+    vi.setSystemTime(NOW + 1000);
+    gateway.retrieve.mockRejectedValueOnce(new Error('timeout'));
+    await admin.mutation(api.stripeConnect.checkStatus, { organizationId });
+    await runScheduled(t);
+    answerEarlier(answer(true));
+    await earlier;
+
+    expect(await admin.query(api.stripeConnect.status, { organizationId })).toMatchObject({
+      status: 'active',
+      checking: false,
+      checkFailed: true,
+    });
+  });
+
+  test('the end of an old request leaves a newer check and a stored result alone', async () => {
+    const { t, organizationId } = await organizationWithAdmin();
+    const connectedAccountId = await insertAccount(t, organizationId, {
+      checkRequestedAt: NOW + 1000,
+    });
+    const expire = (requestedAt: number) =>
+      t.mutation(internal.stripeConnect.expireCheck, { connectedAccountId, requestedAt });
+
+    await expire(NOW);
+    expect(await rows(t)).toMatchObject([{ checkFailed: false }]);
+
+    await t.run((ctx) =>
+      ctx.db.patch('connectedAccounts', connectedAccountId, { checkedAt: NOW + 1000 }),
+    );
+    await expire(NOW + 1000);
+    expect(await rows(t)).toMatchObject([{ checkFailed: false }]);
+  });
+
   test('a failed check never logs what Stripe said', async () => {
     const gateway = mockGateway();
     const { t, organizationId } = await organizationWithAdmin();
@@ -466,15 +535,15 @@ describe('stripeConnect.checkStatus', () => {
     await check();
     vi.setSystemTime(NOW + 9_000);
     await check();
-    expect(await scheduledCount(t)).toBe(1);
+    expect(await scheduledChecks(t)).toBe(1);
 
     await t.run((ctx) => ctx.db.patch('connectedAccounts', rowId, { checkFailed: true }));
     await check();
-    expect(await scheduledCount(t)).toBe(2);
+    expect(await scheduledChecks(t)).toBe(2);
 
     vi.setSystemTime(NOW + 20_000);
     await check();
-    expect(await scheduledCount(t)).toBe(3);
+    expect(await scheduledChecks(t)).toBe(3);
   });
 
   test('schedules nothing with no row or a row with no account', async () => {

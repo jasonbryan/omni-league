@@ -18,11 +18,14 @@ import {
   connectedAccountOf,
   connectedAccountView,
   connectedAccountViewValidator,
+  isChecking,
 } from './lib/connectedAccounts';
 import { forbidden } from './lib/forbidden';
 import { StripeGatewayError, stripeGateway, type StripeAccountStatus } from './stripe/gateway';
 
 const CHECK_INTERVAL_MS = 10_000;
+/** Longer than Stripe's client waits for one answer (80 seconds). */
+const CHECK_WINDOW_MS = 120_000;
 
 const organizationArgs = { organizationId: v.id('organizations') };
 const connectedAccountArgs = { connectedAccountId: v.id('connectedAccounts') };
@@ -198,6 +201,25 @@ export const checkStatus = mutation({
     await ctx.scheduler.runAfter(0, internal.stripeConnect.syncAccount, {
       connectedAccountId: row._id,
     });
+    await ctx.scheduler.runAfter(CHECK_WINDOW_MS, internal.stripeConnect.expireCheck, {
+      connectedAccountId: row._id,
+      requestedAt: now,
+    });
+    return null;
+  },
+});
+
+/** A scheduled action that stops early is never run again, so it cannot report its own failure. */
+export const expireCheck = internalMutation({
+  args: { ...connectedAccountArgs, requestedAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { connectedAccountId, requestedAt }) => {
+    const row = await ctx.db.get('connectedAccounts', connectedAccountId);
+    if (row?.checkRequestedAt !== requestedAt || !isChecking(row)) return null;
+    await ctx.db.patch('connectedAccounts', connectedAccountId, {
+      checkFailed: true,
+      updatedAt: Date.now(),
+    });
     return null;
   },
 });
@@ -223,12 +245,13 @@ export const storeCheck = internalMutation({
     const row = await ctx.db.get('connectedAccounts', connectedAccountId);
     if (row === null) return null;
     if (row.checkedAt !== undefined && startedAt < row.checkedAt) return null;
+    const answersRequest = row.checkRequestedAt === undefined || startedAt >= row.checkRequestedAt;
     const wasActive = row.status === 'active' || row.status === 'restricted';
     await ctx.db.patch('connectedAccounts', connectedAccountId, {
       status: cardPaymentsActive ? 'active' : wasActive ? 'restricted' : 'onboarding',
       requirementsDue,
       checkedAt: startedAt,
-      checkFailed: false,
+      checkFailed: row.checkFailed && !answersRequest,
       updatedAt: Date.now(),
     });
     return null;
