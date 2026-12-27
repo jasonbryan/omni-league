@@ -51,6 +51,7 @@ function deriveWithoutClassifier(root) {
 describe('classify: PR into main', () => {
   const docsOnly = [
     ['docs/process/ci.md'],
+    ['docs/glossary.md'],
     ['design/mockups/12-roster.html'],
     ['.claude/agents/planner.md', '.claude/skills/dev-cycle/SKILL.md'],
     ['README.md', 'AGENTS.md'],
@@ -111,7 +112,6 @@ describe('classify: PR into main', () => {
     ['.github/workflows/e2e.yml'],
     ['scripts/ci-scope.mjs', 'scripts/ci-scope.test.mjs'],
     ['docs/a.md', '.github/workflows/ci.yml'],
-    ['docs/glossary.md'],
     ['docs/process/hosting.md'],
   ];
   for (const files of app) {

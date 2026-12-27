@@ -13,7 +13,7 @@ const ROOT_MARKDOWN = /^[^/]+\.md$/;
 const CI_FILES = ['.github/workflows/ci.yml', '.github/workflows/e2e.yml', 'scripts/ci-scope.mjs'];
 
 // Docs that Convex and Angular tests read: a change to one must run those tests.
-export const APP_TEST_INPUTS = ['docs/glossary.md', 'docs/process/hosting.md'];
+export const APP_TEST_INPUTS = ['docs/process/hosting.md'];
 
 // Docs and design files that script tests read: a change to one must run `test:scripts`.
 export const TOOLING_TEST_INPUTS = [

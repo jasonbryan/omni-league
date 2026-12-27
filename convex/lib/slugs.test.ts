@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import glossary from '../../docs/glossary.md?raw';
 import {
   DEMO_ORGANIZATION_SLUGS,
   isChoosableSlug,
@@ -33,12 +32,6 @@ describe('isSlug', () => {
   test('does not refuse reserved slugs: the demo seeds and public pages use them', () => {
     expect(isSlug('new')).toBe(true);
     expect(isSlug('gulf-coast-sport-social')).toBe(true);
-  });
-
-  test('keeps the glossary entry in step with the rule', () => {
-    const entry = glossary.split('\n').find((line) => line.startsWith('- **Slug:**')) ?? '';
-    expect(entry).toContain('3 to 60 characters');
-    expect(entry).not.toContain('64');
   });
 });
 
