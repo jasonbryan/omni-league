@@ -949,17 +949,24 @@ export const AREAS = [
     ],
   },
   {
+    name: 'admin camp and training pages, shared files',
+    test: named('src/app/organizations/admin/', [
+      'program-frame',
+      'program-nouns',
+      'publish-program-dialog',
+    ]),
+    specs: ['organization-camps', 'organization-training', 'camp-page', 'training-page'],
+  },
+  {
     // camp-page.spec.ts drives the admin camp page, which the admin area's specs leave out.
     name: 'admin camp page',
-    test: matching(/^src\/app\/organizations\/admin\/(?:camp-[\w-]+|publish-camp-dialog)\.ts$/),
+    test: matching(/^src\/app\/organizations\/admin\/camp-[\w-]+\.ts$/),
     specs: [...ADMIN, 'camp-page'],
   },
   {
     // training-page.spec.ts drives the admin training page, which the admin area's specs leave out.
     name: 'admin training page',
-    test: matching(
-      /^src\/app\/organizations\/admin\/(?:training-[\w-]+|publish-training-dialog)\.ts$/,
-    ),
+    test: matching(/^src\/app\/organizations\/admin\/training-[\w-]+\.ts$/),
     specs: [...ADMIN, ...TRAINING_PAGE],
   },
   { name: 'admin area', test: inDir('src/app/organizations/admin/'), specs: ADMIN },
