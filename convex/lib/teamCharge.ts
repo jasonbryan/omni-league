@@ -1,12 +1,12 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import type { CheckoutFee } from '../payments/fee';
-import { checkoutFee, pricedAt, type Priced, type SeasonPrice } from './priced';
+import { checkoutFee, pricedAt, type ParentPrice, type Priced } from './priced';
 import { freePrepaidSlots } from './teamConfirmation';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
-/** `null` for a tournament team and for a season with no team price. */
+/** `null` for a team whose season or tournament has no team price. */
 export function pricedTeam(ctx: Ctx, team: Doc<'teams'>): Promise<Priced | null> {
   return pricedAt(ctx, team, 'teamPriceCents');
 }
@@ -35,12 +35,12 @@ export async function teamCharge(ctx: Ctx, { team, ...price }: Priced): Promise<
 }
 
 /** The fee `teamCharge` gives a team that has only its captain. */
-export function newTeamFee(price: SeasonPrice): CheckoutFee {
+export function newTeamFee(price: ParentPrice): CheckoutFee {
   return checkoutFee(price, 1 + emptySlots(price, 1));
 }
 
-function emptySlots({ season }: SeasonPrice, taken: number): number {
-  return Math.max(0, season.minimumRosterSize - taken);
+function emptySlots({ parent }: ParentPrice, taken: number): number {
+  return Math.max(0, parent.minimumRosterSize - taken);
 }
 
 async function isAssessed(ctx: Ctx, rosterEntryId: Id<'rosterEntries'>): Promise<boolean> {

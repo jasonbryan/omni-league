@@ -477,6 +477,8 @@ describe('tournaments.getForRegistration', () => {
       isFull: false,
       team: null,
       waitlist: null,
+      teamPayment: null,
+      payments: null,
     });
   });
 

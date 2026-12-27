@@ -36,7 +36,7 @@ export async function reserveTeamPayment(
   const { entryIds, slots, fee } = await teamCharge(ctx, priced);
   return reservePayment(ctx, priced, payer, origin, {
     kind: 'team',
-    item: `${priced.season.name} team price: ${priced.team.name}`,
+    item: `${priced.parent.name} team price: ${priced.team.name}`,
     fee,
     places: { entryIds, slots },
     returnParameter: 'payment',
@@ -58,7 +58,7 @@ export async function reservePlayerPayment(
     kind: isLateAddition ? 'late_addition' : 'player',
     rosterEntryId: entry._id,
     // Names the team and never the player, who may be a minor.
-    item: `${priced.season.name} player price: ${priced.team.name}`,
+    item: `${priced.parent.name} player price: ${priced.team.name}`,
     fee,
     places: { entryIds: count === 1 ? [entry._id] : [], slots: 0 },
     returnParameter: 'playerPayment',
@@ -78,7 +78,7 @@ interface Purchase {
 
 async function reservePayment(
   ctx: MutationCtx,
-  { team, season, priceCents, fees }: Priced,
+  { team, parent, priceCents, fees }: Priced,
   payer: PaymentPayer,
   { stripeAccountId, siteUrl }: CheckoutOrigin,
   { kind, rosterEntryId, item, fee, places, returnParameter, cancelledQuery = '' }: Purchase,
@@ -87,7 +87,7 @@ async function reservePayment(
   const teamPage = new URL(`/app/teams/${team._id}`, siteUrl).href;
   const paymentId = await ctx.db.insert('payments', {
     organizationId: team.organizationId,
-    seasonId: season._id,
+    ...parent.fields,
     teamId: team._id,
     payerUserId: payer.userId,
     kind,

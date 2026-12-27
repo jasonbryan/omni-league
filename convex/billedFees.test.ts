@@ -19,7 +19,7 @@ import {
   removeRosterEntry,
 } from './lib/rosterWrites';
 import { feesOf } from './lib/priceWrites';
-import { insertSeason } from './lib/tenantWrites';
+import { insertDraftTournament, insertSeason } from './lib/tenantWrites';
 import { deleteUserRecord } from './lib/users';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import {
@@ -33,7 +33,7 @@ import {
   stubPaymentEnv,
   type PaymentWorld,
 } from './paymentWorld.setup';
-import { emailOf, type Person } from './tournamentWorld.setup';
+import { emailOf, NEW_TOURNAMENT, type Person } from './tournamentWorld.setup';
 
 const SEASON_SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'summer-2030' };
 const FLOOR = 200;
@@ -468,6 +468,124 @@ describe('the shortfall of a payment', () => {
     const event = checkoutEvent(payment, 'completed');
     expect((await deliver(world, event, { secret: 'wrong' })).status).toBe(400);
     expect(await world.billed()).toEqual(NOTHING);
+  });
+});
+
+describe('the shortfall of a tournament payment', () => {
+  /** A $4.50 team price that the floors of four entries do not fit in: $4.00 is carried and $4.00 is not. */
+  async function paidTournament() {
+    const world = await paymentWorld({ parent: 'tournament', teamPriceCents: 450, rostered: 4 });
+    await world.start();
+    const payment = await world.onlyPayment();
+    await deliver(world, checkoutEvent(payment, 'completed'));
+    return { world, payment };
+  }
+
+  /** A tournament of organization B whose first payment left the same fee waiting. */
+  const addForeignShortfall = (world: PaymentWorld) =>
+    world.t.run(async (ctx) => {
+      const { _id: locationId } = (await ctx.db
+        .query('locations')
+        .withIndex('by_organizationId_and_name', (q) => q.eq('organizationId', world.b))
+        .first())!;
+      const tournamentId = await insertDraftTournament(ctx, world.b, {
+        ...NEW_TOURNAMENT,
+        name: 'Bay Area Slam',
+        slug: 'bay-area-slam',
+        locationIds: [locationId],
+      });
+      await ctx.db.patch('tournaments', tournamentId, {
+        teamPriceCents: 450,
+        ...feesOf(TEST_FEE_SETTINGS),
+      });
+      const teamId = await insertTournamentTeamWithCaptain(
+        ctx,
+        (await ctx.db.get('tournaments', tournamentId))!,
+        { name: 'Foghorns', captainUserId: world.rival.userId },
+      );
+      for (const { userId } of [world.rivalPlayer, world.guardian, world.traveller]) {
+        await addRosterEntry(ctx, (await ctx.db.get('teams', teamId))!, {
+          userId,
+          source: 'invite',
+          addedByUserId: world.rival.userId,
+        });
+      }
+      return { teamId, tournamentId };
+    });
+
+  test('is billed once, and every row names the tournament and no season', async () => {
+    const { world, payment } = await paidTournament();
+    expect(payment).toMatchObject({ amount: 450, owed: 800, carried: 400, shortfall: 400 });
+
+    const { fees, groups } = await world.billed();
+
+    expect(fees).toHaveLength(1);
+    expect(fees[0]).toMatchObject({ reason: 'shortfall', paymentId: payment._id, count: 4 });
+    expect(fees[0].amountCents).toBe(400);
+    expect(totals({ fees, groups })).toEqual(SHORTFALL_TOTALS);
+    const assessments = await world.t.run((ctx) => ctx.db.query('feeAssessments').collect());
+    expect(assessments).toHaveLength(4);
+    for (const row of [payment, ...assessments, ...fees, ...groups]) {
+      expect(row).toMatchObject({ organizationId: world.a, tournamentId: world.gulf });
+      expect(row).not.toHaveProperty('seasonId');
+    }
+  });
+
+  test('joins its own group, never one of another tournament or of a season', async () => {
+    const { world } = await paidTournament();
+    await world.patchParent({ minimumRosterSize: 4 });
+    const secondTeam = await world.addTeam(world.stranger, 'Net Results');
+    const { tournamentId, teamId } = await addForeignShortfall(world);
+    for (const [who, paidTeam] of [
+      [world.rival, teamId],
+      [world.stranger, secondTeam],
+    ] as const) {
+      await world.as(who).action(api.payments.start, { kind: 'team', teamId: paidTeam });
+      await deliver(world, checkoutEvent((await world.payments()).at(-1)!, 'completed'));
+    }
+
+    const { groups } = await world.billed();
+    expect(
+      groups.map(({ organizationId, tournamentId: id, count, amountCents }) => [
+        organizationId,
+        id,
+        count,
+        amountCents,
+      ]),
+    ).toEqual([
+      [world.a, world.gulf, 2, 800],
+      [world.b, tournamentId, 1, 400],
+    ]);
+    const billOf = (who: Person, organizationId: Id<'organizations'>) =>
+      world.as(who).query(api.billing.nextBill, { organizationId });
+    expect(await billOf(world.admin, world.a)).toEqual({
+      groups: [
+        {
+          leagueName: 'Org A',
+          seasonName: 'Gulf Coast Beach Open',
+          tournamentName: 'Gulf Coast Beach Open',
+          reason: 'shortfall',
+          count: 2,
+          amountCents: 800,
+        },
+      ],
+      totalCents: 800,
+      more: false,
+    });
+    expect(await billOf(world.foreignAdmin, world.b)).toEqual({
+      groups: [
+        {
+          leagueName: 'Org B',
+          seasonName: 'Bay Area Slam',
+          tournamentName: 'Bay Area Slam',
+          reason: 'shortfall',
+          count: 1,
+          amountCents: 400,
+        },
+      ],
+      totalCents: 400,
+      more: false,
+    });
   });
 });
 

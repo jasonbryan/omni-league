@@ -14,6 +14,7 @@
 - **Amended:** 2026-12-27, by #1038: a refund or a dispute is stored in fields beside a payment that stays `paid`, and the Connect route also takes `charge.dispute.updated`. See "Amendment: refunds and disputes beside a paid payment (2026-12-27)" at the end. Where Decision 5 or "Fee rules mapped to Stripe objects" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1037: an offline payment is a row of its own, final, and billed when it is recorded. See "Amendment: offline payments (2026-12-27)" at the end. Where Decision 3, "Fee rules mapped to Stripe objects", or the fee table disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1039: the monthly run attaches each invoice item to a draft invoice it has already created, and a run that stops anywhere resumes from the stored ids. See "Amendment: the monthly run (2026-12-27)" at the end. Where Decisions 3 or 5, "Fee rules mapped to Stripe objects", or Recommendation row 3 disagree with the amendment, the amendment applies.
+- **Amended:** 2026-12-27, by #1044: the parent of a payment and of its fee records is a season or a tournament. See "Amendment: a season or a tournament (2026-12-27)" at the end. Where "one invoice item per season and reason" or "Fee rules mapped to Stripe objects" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -715,3 +716,16 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 **After Stripe forgets a key.** A response lost more than 24 hours ago can leave an unused draft, which is never finalized, or a second item on the invoice. The invoice is finalized only when its total equals the bill's, so a second item stops it until the owner deletes that item ([hosting, A platform bill that does not match](../process/hosting.md#a-platform-bill-that-does-not-match)).
 
 **Not yet proven.** The sandbox scratch test must show that Stripe invoices a v2 `customer_account`, returns `customer_account` on the invoice and its events, accepts items attached by invoice id, and emits `invoice.sent` after the finalize.
+
+## Amendment: a season or a tournament (2026-12-27)
+
+#1044 lets a captain pay a tournament's team price through the code that charges a season's.
+
+| Part of this ADR                                                                                           | Was                                      | Now                                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "Fee rules mapped to Stripe objects", `payments`, `feeAssessments`, `billedFees`, `billedFeeGroups` parent | `seasonId`                               | Exactly one of `seasonId` and `tournamentId`                                                                                                                                                                                         |
+| "Amendment: one invoice item per season and reason", the group                                             | One pending group per season and reason  | One per season or tournament and reason. Each parent has its own index, because every tournament's row has the same missing `seasonId`, so the season's index would return a group of another tournament, or of another organization |
+| "Amendment: the monthly run", the item description                                                         | League, season, and reason               | The same for a season. For a tournament, its name and the reason                                                                                                                                                                     |
+| "Application fee calculation", the count of a team payment                                                 | The larger of the roster and the minimum | The same. A tournament's minimum is its players per side, so a 2v2 team pays for 2 places                                                                                                                                            |
+
+**Not yet.** Until #1045, a tournament's player price and an offline payment of its team price are refused, and a late addition to its team bills nothing. So `offlinePayments` rows name a season only.

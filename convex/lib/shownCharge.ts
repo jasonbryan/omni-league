@@ -1,6 +1,6 @@
 import { v, type Infer } from 'convex/values';
 import type { CheckoutFee } from '../payments/fee';
-import type { SeasonPrice } from './priced';
+import type { ParentPrice } from './priced';
 
 /** What a payer is told before they pay. */
 export const shownChargeFields = {
@@ -14,7 +14,7 @@ export const shownChargeValidator = v.object(shownChargeFields);
 export type ShownCharge = Infer<typeof shownChargeValidator>;
 
 export function shownCharge(
-  { priceCents, fees }: Pick<SeasonPrice, 'priceCents' | 'fees'>,
+  { priceCents, fees }: Pick<ParentPrice, 'priceCents' | 'fees'>,
   { amount, owed }: Pick<CheckoutFee, 'amount' | 'owed'>,
 ): ShownCharge {
   return {

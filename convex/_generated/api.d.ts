@@ -52,6 +52,7 @@ import type * as lib_demoConnectedAccounts from "../lib/demoConnectedAccounts.js
 import type * as lib_divisions from "../lib/divisions.js";
 import type * as lib_doubleBracket from "../lib/doubleBracket.js";
 import type * as lib_feeAssessmentWrites from "../lib/feeAssessmentWrites.js";
+import type * as lib_feeGroupParent from "../lib/feeGroupParent.js";
 import type * as lib_feeReasonText from "../lib/feeReasonText.js";
 import type * as lib_forbidden from "../lib/forbidden.js";
 import type * as lib_freeAgent from "../lib/freeAgent.js";
@@ -76,6 +77,7 @@ import type * as lib_nameCharacters from "../lib/nameCharacters.js";
 import type * as lib_offlinePayments from "../lib/offlinePayments.js";
 import type * as lib_organizationInput from "../lib/organizationInput.js";
 import type * as lib_organizationLogo from "../lib/organizationLogo.js";
+import type * as lib_parent from "../lib/parent.js";
 import type * as lib_password from "../lib/password.js";
 import type * as lib_paymentAdjustments from "../lib/paymentAdjustments.js";
 import type * as lib_paymentRefusal from "../lib/paymentRefusal.js";
@@ -266,6 +268,7 @@ declare const fullApi: ApiFromModules<{
   "lib/divisions": typeof lib_divisions;
   "lib/doubleBracket": typeof lib_doubleBracket;
   "lib/feeAssessmentWrites": typeof lib_feeAssessmentWrites;
+  "lib/feeGroupParent": typeof lib_feeGroupParent;
   "lib/feeReasonText": typeof lib_feeReasonText;
   "lib/forbidden": typeof lib_forbidden;
   "lib/freeAgent": typeof lib_freeAgent;
@@ -290,6 +293,7 @@ declare const fullApi: ApiFromModules<{
   "lib/offlinePayments": typeof lib_offlinePayments;
   "lib/organizationInput": typeof lib_organizationInput;
   "lib/organizationLogo": typeof lib_organizationLogo;
+  "lib/parent": typeof lib_parent;
   "lib/password": typeof lib_password;
   "lib/paymentAdjustments": typeof lib_paymentAdjustments;
   "lib/paymentRefusal": typeof lib_paymentRefusal;

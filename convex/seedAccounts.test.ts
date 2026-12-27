@@ -14,6 +14,7 @@ import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { removeRosterEntry } from './lib/rosterWrites';
 import schema from './schema';
 import seedSource from './seed.ts?raw';
+import { DEMO_TOURNAMENT } from './seed';
 import { DEMO_LOGO_ORGANIZATION_SLUG, demoLogoBytes } from './seedAssets';
 import { modules } from './test.setup';
 
@@ -1054,7 +1055,7 @@ describe('seed:demo accounts: the demo guardian', () => {
 
 describe('seed:demo accounts: the demo team payments', () => {
   test(
-    'pays for Block Party and Dune Patrol once, and leaves Sand Sharks due',
+    'pays for Block Party, Dune Patrol and the tournament team Beach Bombers once, and leaves Sand Sharks and Sand Crabs due',
     async () => {
       const t = setup();
       await run(t);
@@ -1063,9 +1064,7 @@ describe('seed:demo accounts: the demo team payments', () => {
       const rows = await t.run(async (ctx) => ({
         payments: await ctx.db.query('payments').collect(),
         assessments: await ctx.db.query('feeAssessments').collect(),
-        teams: (await ctx.db.query('teams').collect()).filter(
-          ({ seasonId }) => seasonId !== undefined,
-        ),
+        teams: await ctx.db.query('teams').collect(),
       }));
       const paidFor = (teamName: string) => {
         const { _id } = rows.teams.find(({ name }) => name === teamName)!;
@@ -1078,7 +1077,7 @@ describe('seed:demo accounts: the demo team payments', () => {
         };
       };
 
-      expect(rows.payments.filter(({ kind }) => kind === 'team')).toHaveLength(2);
+      expect(rows.payments.filter(({ kind }) => kind === 'team')).toHaveLength(3);
       const paid = {
         status: 'paid',
         stripeAccountId: 'acct_demo_gulf_coast',
@@ -1126,6 +1125,27 @@ describe('seed:demo accounts: the demo team payments', () => {
         'entry prepaid_slot',
         'entry prepaid_slot',
         'entry prepaid_slot',
+      ]);
+
+      const beachBombers = paidFor('Beach Bombers');
+      expect(beachBombers.payments).toMatchObject([
+        {
+          ...{ status: 'paid', stripeAccountId: 'acct_demo_gulf_coast', base: 8_000, count: 2 },
+          ...{ amount: 8_000, owed: 400, carried: 400, shortfall: 0 },
+          checkoutSessionId: 'cs_demo_beach_bombers',
+          paymentIntentId: 'pi_demo_beach_bombers',
+        },
+      ]);
+      expect(beachBombers.payments[0].tournamentId).toBeDefined();
+      expect(beachBombers.places).toEqual(['entry carried', 'slot prepaid_slot']);
+      const listed = await (
+        await as(t, EMAILS.organizer)
+      ).query(api.teams.listForTournamentOrganizer, DEMO_TOURNAMENT);
+      expect(listed!.rows.map(({ name, teamPrice }) => [name, teamPrice])).toEqual([
+        ['Beach Bombers', 'paid'],
+        ['Sand Crabs', 'due'],
+        ['Set Point', 'due'],
+        ['Spike Squad', 'due'],
       ]);
 
       const captain = await as(t, EMAILS.captain);

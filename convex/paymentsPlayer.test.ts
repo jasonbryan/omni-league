@@ -6,11 +6,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import type { PaymentRefusal } from './lib/paymentRefusal';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
-import {
-  insertTeamWithCaptain,
-  insertTournamentTeamWithCaptain,
-  removeRosterEntry,
-} from './lib/rosterWrites';
+import { insertTeamWithCaptain, removeRosterEntry } from './lib/rosterWrites';
 import { deleteUserRecord } from './lib/users';
 import {
   ACCOUNT,
@@ -273,27 +269,27 @@ describe('payments.start for a roster entry', () => {
       await expectRefused(world, pay, code('not_rostered'));
     });
 
-    test('a season with no player price, and a tournament team', async () => {
+    test('a season with no player price', async () => {
       const { world, pay } = await playerWorld({});
       await expectRefused(world, pay, code('not_priced'));
       expect(await world.playerPayments(world.player)).toBeNull();
-      const { teamId, entryId } = await world.t.run(async (ctx) => {
-        const id = await insertTournamentTeamWithCaptain(
-          ctx,
-          (await ctx.db.get('tournaments', world.gulf))!,
-          { name: 'Sand Crabs', captainUserId: world.captain.userId },
+    });
+
+    test('an entry of a tournament, whatever the tournament charges', async () => {
+      for (const teamPriceCents of [null, 8_000]) {
+        const world = await paymentWorld({
+          parent: 'tournament',
+          teamPriceCents,
+          playerPriceCents: 3_000,
+        });
+        const entryId = await world.entryOf(world.captain);
+        await expectRefused(
+          world,
+          () => world.startPlayer(world.captain, entryId),
+          code('not_priced'),
         );
-        const entries = await ctx.db.query('rosterEntries').collect();
-        return { teamId: id, entryId: entries.find((row) => row.teamId === id)!._id };
-      });
-      await expectRefused(
-        world,
-        () => world.startPlayer(world.captain, entryId),
-        code('not_priced'),
-      );
-      expect(
-        await world.as(world.captain).query(api.payments.playerPayments, { teamId }),
-      ).toBeNull();
+        expect(await world.playerPayments(world.captain)).toBeNull();
+      }
     });
 
     test('a deployment with no SITE_URL', async () => {

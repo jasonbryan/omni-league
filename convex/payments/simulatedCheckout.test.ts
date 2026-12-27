@@ -9,6 +9,7 @@ import {
   ACCOUNT,
   MINUTE,
   NOW,
+  PARENTS,
   paymentWorld,
   stubPaymentEnv,
   waitingChecks,
@@ -86,33 +87,36 @@ afterEach(() => {
 });
 
 describe('a Checkout on staging, with no key', () => {
-  test('is paid by itself 8 seconds after the press, with every place carried and no network', async () => {
-    const world = await paymentWorld();
-    expect(await world.teamPayment()).toMatchObject({ state: 'due', availability: 'available' });
+  test.each(PARENTS)(
+    'is paid by itself 8 seconds after the press in a %s, with every place carried and no network',
+    async (parent) => {
+      const world = await paymentWorld({ parent, minimumRosterSize: 4 });
+      expect(await world.teamPayment()).toMatchObject({ state: 'due', availability: 'available' });
 
-    const { url } = await world.start();
+      const { url } = await world.start();
 
-    const payment = await world.onlyPayment();
-    expect(url).toBe(`${STAGING_ORIGIN}/app/teams/${world.teamId}?payment=${payment._id}`);
-    await advance(world, 7 * SECOND);
-    expect(await world.teamPayment()).toMatchObject({ state: 'pending', paymentId: payment._id });
-    expect(await world.places()).toEqual(RESERVED);
+      const payment = await world.onlyPayment();
+      expect(url).toBe(`${STAGING_ORIGIN}/app/teams/${world.teamId}?payment=${payment._id}`);
+      await advance(world, 7 * SECOND);
+      expect(await world.teamPayment()).toMatchObject({ state: 'pending', paymentId: payment._id });
+      expect(await world.places()).toEqual(RESERVED);
 
-    await advance(world, 2 * SECOND);
+      await advance(world, 2 * SECOND);
 
-    expect(await world.teamPayment()).toMatchObject({ state: 'paid', paymentId: payment._id });
-    expect(await world.onlyPayment()).toMatchObject({
-      status: 'paid',
-      paymentIntentId: `pi_fake_${payment._id}`,
-    });
-    expect(await world.places()).toEqual([
-      'entry carried',
-      'slot prepaid_slot',
-      'slot prepaid_slot',
-      'slot prepaid_slot',
-    ]);
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
+      expect(await world.teamPayment()).toMatchObject({ state: 'paid', paymentId: payment._id });
+      expect(await world.onlyPayment()).toMatchObject({
+        status: 'paid',
+        paymentIntentId: `pi_fake_${payment._id}`,
+      });
+      expect(await world.places()).toEqual([
+        'entry carried',
+        'slot prepaid_slot',
+        'slot prepaid_slot',
+        'slot prepaid_slot',
+      ]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
 
   test('takes a guardian’s payment for their minor from Pay to paid, on the page they came from', async () => {
     const world = await paymentWorld({ teamPriceCents: null, playerPriceCents: 6_000 });

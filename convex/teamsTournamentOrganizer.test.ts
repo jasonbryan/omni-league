@@ -1,11 +1,12 @@
 /// <reference types="vite/client" />
 import { ConvexError } from 'convex/values';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import { addRosterEntry } from './lib/rosterWrites';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { findTournamentBySlugs } from './lib/tournamentLookup';
+import { checkoutEvent, deliver, paymentWorld, stubPaymentEnv } from './paymentWorld.setup';
 import {
   OPEN_NOW,
   TOURNAMENT_SLUGS,
@@ -30,7 +31,7 @@ const register = (s: TournamentWorld, who: Person, name: string, tournamentSlug?
     name,
   });
 
-const list = (s: TournamentWorld, who: Person | null, slugs = TOURNAMENT_SLUGS) =>
+const list = (s: Pick<TournamentWorld, 't' | 'as'>, who: Person | null, slugs = TOURNAMENT_SLUGS) =>
   (who ? s.as(who) : s.t).query(api.teams.listForTournamentOrganizer, slugs);
 
 // Dig Dynasty's captain account is deleted, so its row has no captain name.
@@ -86,6 +87,36 @@ describe('teams.listForTournamentOrganizer', () => {
     for (const who of [s.admin, s.assignedOrganizer]) {
       expect(await list(s, who)).toEqual(expected);
     }
+  });
+
+  test('gives each row its team price, due, then processing, then paid, to the people who run the tournament', async () => {
+    vi.useFakeTimers({ now: OPEN_NOW });
+    stubPaymentEnv();
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const world = await paymentWorld({ parent: 'tournament', teamPriceCents: 8_000 });
+    await world.addTeam(world.rival, 'Net Results');
+    const states = async (who: Person) =>
+      (await list(world, who))!.rows.map(({ name, teamPrice }) => [name, teamPrice]);
+    const unpaid = ['Net Results', 'due'];
+    expect(await states(world.admin)).toEqual([unpaid, ['Sand Sharks', 'due']]);
+
+    await world.start();
+    const payment = await world.onlyPayment();
+    expect(await states(world.admin)).toEqual([unpaid, ['Sand Sharks', 'due']]);
+    await deliver(
+      world,
+      checkoutEvent(payment, 'completed', { session: { payment_status: 'unpaid' } }),
+    );
+    expect(await states(world.admin)).toEqual([unpaid, ['Sand Sharks', 'processing']]);
+    await deliver(world, checkoutEvent(payment, 'async_payment_succeeded'));
+    for (const who of [world.admin, world.assignedOrganizer]) {
+      expect(await states(who)).toEqual([unpaid, ['Sand Sharks', 'paid']]);
+    }
+    expect(await list(world, world.otherOrganizer).catch(refusalOf)).toEqual({
+      code: FORBIDDEN_CODE,
+    });
   });
 
   test('lists the teams of a full tournament and leaves the waiting team out', async () => {

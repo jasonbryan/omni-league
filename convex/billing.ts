@@ -8,6 +8,7 @@ import {
   type BilledFeeReason,
   type NextBill,
 } from './lib/billedFees';
+import { feeGroupParent } from './lib/feeGroupParent';
 import {
   PLATFORM_BILL_LIMIT,
   platformBillView,
@@ -15,7 +16,7 @@ import {
   type PlatformBillView,
 } from './lib/platformBills';
 
-/** The fees waiting for the organization's next platform bill, by season and reason. */
+/** The fees waiting for the organization's next platform bill, by season or tournament and reason. */
 export const nextBill = query({
   args: { organizationId: v.id('organizations') },
   returns: nextBillValidator,
@@ -28,12 +29,11 @@ export const nextBill = query({
       )
       .take(NEXT_BILL_GROUP_LIMIT + 1);
     const shown = await Promise.all(
-      pending.slice(0, NEXT_BILL_GROUP_LIMIT).map((group) => withSeason(ctx, group)),
+      pending.slice(0, NEXT_BILL_GROUP_LIMIT).map((group) => namedGroup(ctx, group)),
     );
     return {
-      groups: shown.sort(byLeagueSeasonAndReason).map(({ group, season, league }) => ({
-        leagueName: league.name,
-        seasonName: season.name,
+      groups: shown.sort(byNameDateAndReason).map(({ group, names }) => ({
+        ...names,
         reason: group.reason,
         count: group.count,
         amountCents: group.amountCents,
@@ -59,21 +59,43 @@ export const platformBills = query({
   },
 });
 
-interface SeasonGroup {
+interface NamedGroup {
   group: Doc<'billedFeeGroups'>;
-  season: Doc<'seasons'>;
-  league: Doc<'leagues'>;
+  names: Pick<NextBill['groups'][number], 'leagueName' | 'seasonName' | 'tournamentName'>;
+  sortName: string;
+  startDate: string;
 }
 
-async function withSeason(
+async function namedGroup(
   ctx: Pick<QueryCtx, 'db'>,
   group: Doc<'billedFeeGroups'>,
-): Promise<SeasonGroup> {
-  const season = await ctx.db.get('seasons', group.seasonId);
-  if (!season) throw new Error('No season has this id');
-  const league = await ctx.db.get('leagues', season.leagueId);
-  if (!league) throw new Error('No league has this id');
-  return { group, season, league };
+): Promise<NamedGroup> {
+  const parent = await feeGroupParent(ctx, group);
+  if (parent.kind === 'season') {
+    const { league, season } = parent;
+    if (!season) throw new Error('No season has this id');
+    if (!league) throw new Error('No league has this id');
+    return {
+      group,
+      names: { leagueName: league.name, seasonName: season.name },
+      sortName: league.sortName,
+      startDate: season.startDate,
+    };
+  }
+  const { program, tournament } = parent;
+  const organization = await ctx.db.get('organizations', group.organizationId);
+  if (!tournament || !program) throw new Error('No tournament has this id');
+  if (!organization) throw new Error('No organization has this id');
+  return {
+    group,
+    names: {
+      leagueName: organization.name,
+      seasonName: program.name,
+      tournamentName: program.name,
+    },
+    sortName: program.sortName,
+    startDate: tournament.startDate,
+  };
 }
 
 const REASON_ORDER: Record<BilledFeeReason, number> = {
@@ -83,10 +105,10 @@ const REASON_ORDER: Record<BilledFeeReason, number> = {
   offline: 3,
 };
 
-function byLeagueSeasonAndReason(a: SeasonGroup, b: SeasonGroup): number {
+function byNameDateAndReason(a: NamedGroup, b: NamedGroup): number {
   return (
-    compare(a.league.sortName, b.league.sortName) ||
-    compare(a.season.startDate, b.season.startDate) ||
+    compare(a.sortName, b.sortName) ||
+    compare(a.startDate, b.startDate) ||
     REASON_ORDER[a.group.reason] - REASON_ORDER[b.group.reason]
   );
 }

@@ -1,4 +1,5 @@
 import { onTestFinished, vi } from 'vitest';
+import type { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '../../core/data/convex';
@@ -11,62 +12,105 @@ import {
 import { REPLACE_PAGE } from '../../payments/checkout-after-form';
 import { LOAD_PAGE } from '../../shell/follow-link';
 import { RegisterTeamPage } from '../register-team-page';
+import { RegisterTournamentTeamPage } from '../register-tournament-team-page';
 
-type Registration = NonNullable<FunctionReturnType<typeof api.seasons.getForRegistration>>;
+type SeasonAnswer = NonNullable<FunctionReturnType<typeof api.seasons.getForRegistration>>;
+type TournamentAnswer = NonNullable<FunctionReturnType<typeof api.tournaments.getForRegistration>>;
+/** What both answers share, so one test can change either. */
+type Prices = Pick<TournamentAnswer, 'teamPayment' | 'payments' | 'isFull' | 'team' | 'waitlist'>;
 
-export const GET_REGISTRATION = 'seasons:getForRegistration';
-export const REGISTER = 'teams:register';
 export const START = 'payments:start';
 export const CHECKOUT = 'https://checkout.example.test/cs_1';
-export const REGISTER_URL =
-  '/app/register/gulf-coast-sport-social/sunday-reverse-coed-4s/summer-2027/team';
-export const SEASON_PATH =
-  '/organizations/gulf-coast-sport-social/leagues/sunday-reverse-coed-4s/seasons/summer-2027';
 
-export const PRICED: Registration = {
+export const FEE_SHOWN = {
+  teamPayment: { priceCents: 40_000, amountCents: 42_000, platformFeeCents: 2_000 },
+} satisfies Partial<Prices>;
+export const FULL = { isFull: true } satisfies Partial<Prices>;
+export const UNAVAILABLE = { payments: 'unavailable' } satisfies Partial<Prices>;
+export const NOT_CONFIGURED = { payments: 'not_configured' } satisfies Partial<Prices>;
+export const NO_PRICE = { teamPayment: null, payments: null } satisfies Partial<Prices>;
+/** What the page's query answers once the press has registered the team, while Checkout opens. */
+export const REGISTERED = {
+  team: { teamId: 'team_sharks' as never, name: 'Sand Sharks', isCaptain: true, rosterCount: 1 },
+} satisfies Partial<Prices>;
+
+const PRICED = {
   organizationName: 'Gulf Coast Sport & Social',
-  leagueName: 'Sunday Reverse Coed 4s',
-  seasonName: 'Summer 2027',
   startDate: '2027-06-06',
   endDate: '2027-08-29',
   registrationDeadline: '2027-05-23',
-  formatName: '4v4',
   minimumRosterSize: 4,
   isFull: false,
   team: null,
-  freeAgent: null,
   waitlist: null,
   teamPayment: { priceCents: 40_000, amountCents: 40_000 },
-  playerPayment: null,
   payments: 'available',
-};
-export const PRICED_FEE_SHOWN: Registration = {
+} as const;
+
+const PRICED_SEASON: SeasonAnswer = {
   ...PRICED,
-  teamPayment: { priceCents: 40_000, amountCents: 42_000, platformFeeCents: 2_000 },
+  leagueName: 'Sunday Reverse Coed 4s',
+  seasonName: 'Summer 2027',
+  formatName: '4v4',
+  freeAgent: null,
+  playerPayment: null,
 };
-export const PRICED_FULL: Registration = { ...PRICED, isFull: true, maxTeams: 8 };
-export const PRICED_UNAVAILABLE: Registration = { ...PRICED, payments: 'unavailable' };
-export const PRICED_NOT_CONFIGURED: Registration = { ...PRICED, payments: 'not_configured' };
-export const PLAYER_PRICED: Registration = {
+
+const PRICED_TOURNAMENT: TournamentAnswer = {
   ...PRICED,
+  name: 'Gulf Coast Beach Open',
+  divisionLabel: 'Coed · 4v4 · Open',
+  maximumTeams: 16,
+};
+
+export const PLAYER_PRICED: Partial<SeasonAnswer> = {
   teamPayment: null,
   playerPayment: { priceCents: 6_000, amountCents: 6_000 },
 };
-export const PLAYER_PRICED_FEE_SHOWN: Registration = {
-  ...PLAYER_PRICED,
+export const PLAYER_PRICED_FEE_SHOWN: Partial<SeasonAnswer> = {
+  teamPayment: null,
   playerPayment: { priceCents: 6_000, amountCents: 6_300, platformFeeCents: 300 },
 };
-export const FREE: Registration = { ...PRICED, teamPayment: null, payments: null };
 
-/** What the season answers once the press has registered the team, while Checkout opens. */
-export const REGISTERED: Registration = {
-  ...PRICED,
-  team: { teamId: 'team_sharks' as never, name: 'Sand Sharks', isCaptain: true, rosterCount: 1 },
+interface RegisterPage<Answer> {
+  subject: 'season' | 'tournament';
+  priced: Answer;
+  registration: string;
+  register: string;
+  route: string;
+  component: Type<unknown>;
+  url: string;
+  /** The public page the form came from. */
+  parentPath: string;
+}
+
+export const SEASON: RegisterPage<SeasonAnswer> = {
+  subject: 'season',
+  priced: PRICED_SEASON,
+  registration: 'seasons:getForRegistration',
+  register: 'teams:register',
+  route: 'app/register/:orgSlug/:leagueSlug/:seasonSlug/team',
+  component: RegisterTeamPage,
+  url: '/app/register/gulf-coast-sport-social/sunday-reverse-coed-4s/summer-2027/team',
+  parentPath:
+    '/organizations/gulf-coast-sport-social/leagues/sunday-reverse-coed-4s/seasons/summer-2027',
+};
+
+export const TOURNAMENT: RegisterPage<TournamentAnswer> = {
+  subject: 'tournament',
+  priced: PRICED_TOURNAMENT,
+  registration: 'tournaments:getForRegistration',
+  register: 'teams:registerForTournamentOrWaitlist',
+  route: 'app/organizations/:orgSlug/tournaments/:tournamentSlug/register',
+  component: RegisterTournamentTeamPage,
+  url: '/app/organizations/gulf-coast-sport-social/tournaments/gulf-coast-beach-open/register',
+  parentPath: '/organizations/gulf-coast-sport-social/tournaments/gulf-coast-beach-open',
 };
 
 /** `replaced` and `loaded` collect the addresses the page leaves for, in place of itself and after itself. */
-export async function openRegister(
-  registration: Registration,
+export async function openRegister<Answer>(
+  { priced, registration, register, route, component, url }: RegisterPage<Answer>,
+  first: Partial<Answer> = {},
   payments: Partial<Payments> | null = {},
 ) {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-05-01T18:00:00Z') });
@@ -83,23 +127,21 @@ export async function openRegister(
   });
   const o = await openAdmin(
     [
-      {
-        path: 'app/register/:orgSlug/:leagueSlug/:seasonSlug/team',
-        component: RegisterTeamPage,
-      },
+      { path: route, component },
       { path: '**', component: Elsewhere },
     ],
-    REGISTER_URL,
+    url,
   );
   await o.flush();
   o.acceptToken();
   await o.flush();
-  const answer = async (value: Registration) => {
-    o.subscription(GET_REGISTRATION)!.emit(value);
+  /** The page's query answers with the priced season or tournament, changed as given. */
+  const answer = async (changes: Partial<Answer> = {}) => {
+    o.subscription(registration)!.emit({ ...priced, ...changes });
     await o.flush();
   };
   if (payments !== null) o.convex.answerEvery(CONFIGURED, { ...PAYMENTS, ...payments });
-  await answer(registration);
+  await answer(first);
 
   const submitButton = () => o.page.querySelector<HTMLButtonElement>('button[type="submit"]');
   const press = async (name = 'Sand Sharks') => {
@@ -112,10 +154,10 @@ export async function openRegister(
     await o.flush();
   };
   const callsOf = (name: string) => o.convex.calls.filter((call) => call.name === name);
-  /** The server registers the team; the season's own answer comes with it. */
+  /** The server registers the team; the page's own answer comes with it. */
   const registered = async () => {
-    o.subscription(GET_REGISTRATION)!.emit(REGISTERED);
-    callsOf(REGISTER).at(-1)!.resolve({
+    o.subscription(registration)!.emit({ ...priced, ...REGISTERED });
+    callsOf(register).at(-1)!.resolve({
       status: 'registered',
       teamId: 'team_sharks',
       rosterEntryId: 're_1',

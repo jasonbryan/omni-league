@@ -2,6 +2,7 @@ import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
+import type { MutationCtx } from './_generated/server';
 import { insertTournamentTeamWithCaptain } from './lib/rosterWrites';
 import { NOW, setupWithPeople, type SetupWithPeople } from './trainingRegistrations.setup';
 import { OPEN_NOW, TOURNAMENT_SLUGS, tournamentWorld } from './tournamentWorld.setup';
@@ -60,6 +61,19 @@ interface Program {
   lowest: readonly [number, string];
 }
 
+function takesPayments(ctx: MutationCtx, organizationId: Id<'organizations'>) {
+  return ctx.db.insert('connectedAccounts', {
+    organizationId,
+    stripeAccountId: 'acct_programs',
+    contactEmail: 'owner@example.com',
+    status: 'active',
+    requirementsDue: [],
+    linkAttempts: 1,
+    checkFailed: false,
+    updatedAt: Date.now(),
+  });
+}
+
 const TEAM = ([teamPriceCents, playerPriceCents]: Pair) => ({ teamPriceCents, playerPriceCents });
 const TRAINING = ([seriesPriceCents, classPriceCents]: Pair) => ({
   seriesPriceCents,
@@ -97,6 +111,7 @@ async function tournament(status: 'draft' | 'published'): Promise<Program> {
       'a team': () =>
         w.t.run(async (ctx) => {
           const row = (await ctx.db.get('tournaments', tournamentId))!;
+          await takesPayments(ctx, row.organizationId);
           await insertTournamentTeamWithCaptain(ctx, row, {
             name: 'Sharks',
             captainUserId: w.captain.userId,
@@ -479,26 +494,32 @@ describe('what a signed-out visitor reads', () => {
 test.each([
   ['free', 0],
   ['priced', 8000],
-])('a team in a %s tournament owes and pays nothing', async (_, teamPriceCents) => {
-  vi.setSystemTime(OPEN_NOW);
-  const w = await tournamentWorld();
-  if (teamPriceCents) {
-    await w.as(w.admin).mutation(api.tournaments.setPrices, {
-      tournamentId: w.draft,
-      ...TEAM([teamPriceCents, 0]),
-      expected: TEAM([0, 0]),
+])(
+  'a team that registers in a %s tournament writes no fee and no payment by itself',
+  async (_, teamPriceCents) => {
+    vi.setSystemTime(OPEN_NOW);
+    const w = await tournamentWorld();
+    if (teamPriceCents) {
+      await w.as(w.admin).mutation(api.tournaments.setPrices, {
+        tournamentId: w.draft,
+        ...TEAM([teamPriceCents, 0]),
+        expected: TEAM([0, 0]),
+      });
+    }
+    await w.as(w.admin).mutation(api.tournaments.publish, { tournamentId: w.draft });
+    await w.t.run(async (ctx) => {
+      await takesPayments(ctx, (await ctx.db.get('tournaments', w.draft))!.organizationId);
     });
-  }
-  await w.as(w.admin).mutation(api.tournaments.publish, { tournamentId: w.draft });
-  await w.as(w.captain).mutation(api.teams.registerForTournament, {
-    ...TOURNAMENT_SLUGS,
-    tournamentSlug: 'draft-open',
-    name: 'Sharks',
-  });
-  const written = await w.t.run(async (ctx) => [
-    await ctx.db.query('feeAssessments').collect(),
-    await ctx.db.query('billedFees').collect(),
-    await ctx.db.query('payments').collect(),
-  ]);
-  expect(written).toEqual([[], [], []]);
-});
+    await w.as(w.captain).mutation(api.teams.registerForTournament, {
+      ...TOURNAMENT_SLUGS,
+      tournamentSlug: 'draft-open',
+      name: 'Sharks',
+    });
+    const written = await w.t.run(async (ctx) => [
+      await ctx.db.query('feeAssessments').collect(),
+      await ctx.db.query('billedFees').collect(),
+      await ctx.db.query('payments').collect(),
+    ]);
+    expect(written).toEqual([[], [], []]);
+  },
+);

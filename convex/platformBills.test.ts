@@ -68,7 +68,9 @@ vi.mock('./stripe/gateway', async (importOriginal) => {
 const RUN_AT = Date.parse('2030-06-01T06:07:00Z');
 const PERIOD = '2030-05';
 
-type NewGroup = Partial<Pick<Doc<'billedFeeGroups'>, 'organizationId' | 'count'>> & {
+type NewGroup = Partial<
+  Pick<Doc<'billedFeeGroups'>, 'organizationId' | 'tournamentId' | 'count'>
+> & {
   reason?: BilledFeeReason;
   amountCents: number;
 };
@@ -82,7 +84,8 @@ async function billWorld(groups: readonly NewGroup[] = TWO_GROUPS) {
     t.run(async (ctx) => {
       for (const { organizationId = world.a, reason = 'free_season', count = 1, ...group } of added)
         await ctx.db.insert('billedFeeGroups', {
-          ...{ organizationId, seasonId: world.season, reason, count, status: 'pending' },
+          ...{ organizationId, reason, count, status: 'pending' },
+          ...(group.tournamentId === undefined && { seasonId: world.season }),
           ...group,
           updatedAt: RUN_AT,
         });
@@ -285,6 +288,44 @@ describe('the monthly run', () => {
       const bill = bills.find(({ _id }) => _id === platformBillId);
       expect(bill?.organizationId).toBe(organizationId);
     }
+  });
+
+  test('names a tournament by its own name, beside a season, on the item and on the next bill', async () => {
+    const world = await billWorld([]);
+    await world.addGroups([
+      { tournamentId: world.second, reason: 'shortfall', amountCents: 300 },
+      { tournamentId: world.gulf, reason: 'shortfall', count: 2, amountCents: 500 },
+      { reason: 'offline', amountCents: 200 },
+    ]);
+    expect(
+      (await world.nextBill()).groups.map((group) => [
+        group.leagueName,
+        group.seasonName,
+        group.tournamentName,
+      ]),
+    ).toEqual([
+      ['Coed 4s', 'Summer 2030', undefined],
+      ['Org A', 'Gulf Coast Beach Open', 'Gulf Coast Beach Open'],
+      ['Org A', 'Second Open', 'Second Open'],
+    ]);
+
+    await world.close();
+
+    expect((await world.groups()).map(({ itemDescription }) => itemDescription)).toEqual([
+      "Second Open · Fee a payment couldn't fully carry: 1 payment",
+      "Gulf Coast Beach Open · Fee a payment couldn't fully carry: 2 payments",
+      'Coed 4s · Summer 2030 · Marked paid offline: 1 payment',
+    ]);
+  });
+
+  test('leaves out the name of a tournament that is gone, and still bills its fee', async () => {
+    const world = await billWorld([]);
+    await world.addGroups([{ tournamentId: world.gulf, reason: 'shortfall', amountCents: 500 }]);
+    await world.t.run((ctx) => ctx.db.delete('tournaments', world.gulf));
+    await world.close();
+    expect((await world.groups()).map(({ itemDescription }) => itemDescription)).toEqual([
+      "Fee a payment couldn't fully carry: 1 payment",
+    ]);
   });
 
   test('run again in the same month, it adds no bill, invoice, or item', async () => {

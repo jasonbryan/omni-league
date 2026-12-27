@@ -126,9 +126,16 @@ const TOURNAMENT = {
   priceLimits: { floorCents: 200 },
 };
 
-const TEAMS = ['Alpha', 'Bravo', 'Charlie'].map((name) => ({
+const TEAMS = (
+  [
+    ['Alpha', 'paid'],
+    ['Bravo', 'processing'],
+    ['Charlie', 'due'],
+  ] as const
+).map(([name, teamPrice]) => ({
   teamId: `tm_${name}`,
   name,
+  teamPrice,
   captainName: `Captain of ${name}`,
   rosterCount: 2,
   pendingInviteCount: 0,

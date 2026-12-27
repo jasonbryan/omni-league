@@ -19,6 +19,7 @@ import {
   type MinorLimitRefusal,
   type NothingChosenRefusal,
 } from './minorName';
+import { parentFieldsOf } from './parent';
 import type { RosterEntrySource } from './rosterEntry';
 import { WAITLIST_READ_LIMIT } from './waitlist';
 import {
@@ -585,6 +586,7 @@ export async function insertTournamentTeamWithCaptain(
   }
   await assertTournamentTeamNameFree(ctx, current._id, newTeam.name, null);
   await assertTournamentCaptainHasNoPlace(ctx, current._id, newTeam.captainUserId);
+  await assertTeamPlacePayable(ctx, current);
   return insertTournamentTeam(ctx, current, newTeam);
 }
 
@@ -606,6 +608,7 @@ export async function registerTournamentTeamOrJoinWaitlist(
   await assertTournamentTeamNameFree(ctx, current._id, newTeam.name, null);
   await assertTournamentCaptainHasNoPlace(ctx, current._id, newTeam.captainUserId);
   if (!tournamentIsFull(current)) {
+    await assertTeamPlacePayable(ctx, current);
     return { status: 'registered', teamId: await insertTournamentTeam(ctx, current, newTeam) };
   }
   const entryId = await ctx.db.insert('waitlistEntries', {
@@ -698,6 +701,7 @@ export async function promoteTournamentWaitlistEntry(
   if (await bracketExists(ctx, tournament._id)) {
     refuse({ code: 'bracketCreated', message: TEAM_MESSAGES.promoteBracketCreated });
   }
+  await assertTeamPlacePayable(ctx, tournament);
   if (!tournamentHasRoom(tournament)) {
     refuse({ code: 'noRoom', message: TEAM_MESSAGES.noRoomInTournament });
   }
@@ -717,14 +721,6 @@ export async function promoteTournamentWaitlistEntry(
   await ctx.db.patch('waitlistEntries', entry._id, { promotedTeamId: teamId });
   const after = await currentTournament(ctx, tournament._id);
   return { teamId, teamCount: after.teamCount ?? 0, maximumTeams: after.maximumTeams };
-}
-
-function parentFieldsOf(
-  team: Doc<'teams'>,
-): { seasonId: Id<'seasons'> } | { tournamentId: Id<'tournaments'> } {
-  return team.tournamentId !== undefined
-    ? { tournamentId: team.tournamentId }
-    : { seasonId: seasonIdOf(team) };
 }
 
 export interface NewRosterEntry {

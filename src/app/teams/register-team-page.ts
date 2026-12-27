@@ -60,6 +60,7 @@ import { HlmFieldImports } from '../ui/field';
 import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 import { RegisterCard, RegisterSkeleton } from './register-card';
+import { injectRegisterPayments, registerRefusal, waitlistPriceLine } from './register-payments';
 import {
   registerTeamState,
   registrationClosedLine,
@@ -80,10 +81,6 @@ export const REGISTER_MESSAGES = {
   waitlistTitle: 'This season is full, so your team joins the waitlist.',
   waitlistDescription:
     'Waiting teams keep their place in line. If a place opens, an organizer moves a team from the waitlist into the season, and you become its captain.',
-  waitlistPrice: ({ amountCents, platformFeeCents }: ShownCharge) =>
-    platformFeeCents === undefined
-      ? `If your team gets a place, the team price of ${formatUsd(amountCents)} is due.`
-      : `If your team gets a place, ${formatUsd(amountCents)} is due: the team price and a ${formatUsd(platformFeeCents)} platform fee.`,
   waitlistedTitle: (team: string, position: number) =>
     `${team} is on the waitlist, position ${position}.`,
   waitlistedDescription: (position: number) => {
@@ -102,16 +99,8 @@ export const REGISTER_MESSAGES = {
     `${organization} isn't taking payments yet, so teams can't register for this season.`,
 } as const;
 
-type Season = NonNullable<FunctionReturnType<typeof api.seasons.getForRegistration>>;
-type ShownCharge = NonNullable<Season['teamPayment']>;
-
 /** What the page shows after a refused submit, before the query catches up. */
 type Refusal = 'closed' | 'onTeam' | 'waiting' | 'waitlisted' | 'paymentsUnavailable';
-
-interface RefusalSource {
-  slugs: unknown;
-  payments: Season['payments'] | undefined;
-}
 
 type PageState = RegisterTeamState | 'payments-unavailable' | 'error';
 
@@ -515,24 +504,14 @@ export class RegisterTeamPage {
 
   protected readonly season = computed(() => this.registration.value() ?? null);
 
-  private readonly takesPayments = computed(() => this.season()?.payments === 'available');
-  private readonly configured = injectQuery(api.payments.configured, () =>
-    this.takesPayments() ? {} : skipToken,
-  );
-  protected readonly simulated = computed(() => this.configured.value()?.simulated === true);
+  private readonly availability = computed(() => this.season()?.payments);
+  private readonly payments = injectRegisterPayments(this.availability);
+  protected readonly simulated = this.payments.simulated;
   protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() =>
-    this.takesPayments() ? [this.registration, this.configured] : [this.registration],
+    this.payments.available() ? [this.registration, this.payments.configured] : [this.registration],
   );
 
-  private readonly refusal = linkedSignal<RefusalSource, Refusal | null>({
-    source: () => ({ slugs: this.slugs(), payments: this.season()?.payments }),
-    computation: (now, before) => {
-      if (!before || before.source.slugs !== now.slugs) return null;
-      const paymentsResumed =
-        before.source.payments === 'unavailable' && now.payments !== 'unavailable';
-      return before.value === 'paymentsUnavailable' && paymentsResumed ? null : before.value;
-    },
-  });
+  private readonly refusal = registerRefusal<Refusal>(this.slugs, this.availability);
   protected readonly refused = computed(() => this.refusal() !== null);
 
   private readonly firstState = computed(() =>
@@ -556,13 +535,10 @@ export class RegisterTeamPage {
     const refusal = this.refusal();
     if (refusal === 'waiting' || refusal === 'closed' || refusal === 'waitlisted') return refusal;
     if (state === 'full') return state;
-    if (refusal === 'paymentsUnavailable' || this.season()?.payments === 'unavailable') {
+    if (refusal === 'paymentsUnavailable' || this.availability() === 'unavailable') {
       return 'payments-unavailable';
     }
-    // The form waits for the notice above its button, so the button never moves down for it.
-    const noticeKnown =
-      this.configured.value() !== undefined || this.configured.error() !== undefined;
-    return this.takesPayments() && !noticeKnown ? 'loading' : state;
+    return this.payments.noticePending() ? 'loading' : state;
   });
 
   protected readonly joinsWaitlist = computed(() => this.state() === 'full');
@@ -570,14 +546,14 @@ export class RegisterTeamPage {
   /** What the press pays; `null` when it pays nothing. */
   protected readonly payment = computed(() => {
     const season = this.season();
-    if (!season || !this.takesPayments() || this.joinsWaitlist()) return null;
+    if (!season || !this.payments.available() || this.joinsWaitlist()) return null;
     return season.teamPayment ?? season.playerPayment ?? null;
   });
 
   protected readonly waitlistPrice = computed(() => {
     const season = this.season();
     if (!season?.teamPayment || season.payments === 'not_configured') return null;
-    return REGISTER_MESSAGES.waitlistPrice(season.teamPayment);
+    return waitlistPriceLine(season.teamPayment);
   });
 
   /** The mutation's answer, shown until the query holds the new entry. */

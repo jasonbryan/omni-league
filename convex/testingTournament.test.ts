@@ -92,6 +92,19 @@ describe('testing:seedTournament', () => {
     });
   });
 
+  test('charges the team price it is given', async () => {
+    const t = await seeded();
+    await t.mutation(internal.testing.seedTournament, {
+      ...TOURNAMENT,
+      status: 'published',
+      teamPriceCents: 8_000,
+    });
+    const slugs = { orgSlug: 'e2e-org-t1u2', tournamentSlug: 'gulf-coast-beach-open' };
+    expect(await t.query(api.tournaments.getPublicPage, slugs)).toMatchObject({
+      teamPriceCents: 8_000,
+    });
+  });
+
   test('holds a double-elimination bracket type and a grand final when given, and single elimination otherwise', async () => {
     const t = await seeded();
     await t.mutation(internal.testing.seedTournament, TOURNAMENT);
