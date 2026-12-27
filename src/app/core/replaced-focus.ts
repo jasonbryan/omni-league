@@ -79,7 +79,8 @@ export class MainFocusRecord {
 
 export function focusWhenReplacing(heading: () => HTMLElement): void {
   focusHeadingIfPressedElementLeft(heading);
-  focusMainOnDestroyIfHoldingFocus();
+  const record = inject(MainFocusRecord);
+  keepFocusWhenDestroyed(() => record.focusMain());
 }
 
 function focusHeadingIfPressedElementLeft(heading: () => HTMLElement): void {
@@ -91,7 +92,8 @@ function focusHeadingIfPressedElementLeft(heading: () => HTMLElement): void {
   });
 }
 
-function focusMainOnDestroyIfHoldingFocus(): void {
+/** Runs `moveFocus` when the calling component goes with the focused element inside it. */
+export function keepFocusWhenDestroyed(moveFocus: () => void): void {
   const record = inject(MainFocusRecord);
   const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   const environment = inject(EnvironmentInjector);
@@ -101,7 +103,7 @@ function focusMainOnDestroyIfHoldingFocus(): void {
     afterNextRender(
       {
         read: () => {
-          if (record.focusFellWithRemovedElement()) record.focusMain();
+          if (record.focusFellWithRemovedElement()) moveFocus();
         },
       },
       { injector: environment },

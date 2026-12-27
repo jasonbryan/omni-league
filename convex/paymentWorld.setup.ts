@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { ConnectedAccountStatus } from './lib/connectedAccounts';
-import { addRosterEntry, insertTeamWithCaptain } from './lib/rosterWrites';
+import { addMinorEntry, addRosterEntry, insertTeamWithCaptain } from './lib/rosterWrites';
 import { seasonFees } from './lib/seasonPriceWrites';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { OPEN_NOW, tournamentWorld, type Person } from './tournamentWorld.setup';
@@ -28,7 +28,9 @@ export function stubPaymentEnv(): void {
 }
 
 interface PaymentWorldOptions {
-  teamPriceCents?: number;
+  /** `null` for a season with no team price. */
+  teamPriceCents?: number | null;
+  playerPriceCents?: number;
   feeShownToPayer?: boolean;
   rostered?: number;
 }
@@ -36,6 +38,7 @@ interface PaymentWorldOptions {
 /** Sand Sharks, of `captain`, in a priced season of organization A, whose Stripe account is active. */
 export async function paymentWorld({
   teamPriceCents = 40_000,
+  playerPriceCents,
   feeShownToPayer = false,
   rostered = 1,
 }: PaymentWorldOptions = {}) {
@@ -43,7 +46,8 @@ export async function paymentWorld({
   const { t, as, season, captain } = world;
   const teamId = await t.run(async (ctx) => {
     await ctx.db.patch('seasons', season, {
-      teamPriceCents,
+      teamPriceCents: teamPriceCents ?? undefined,
+      playerPriceCents,
       ...seasonFees({ ...TEST_FEE_SETTINGS, shownToPayer: feeShownToPayer }),
     });
     for (const [organizationId, stripeAccountId] of [
@@ -89,6 +93,24 @@ export async function paymentWorld({
       as(who).action(api.payments.start, target),
     teamPayment: (who: Pick<Person, 'authUserId' | 'name'> = captain) =>
       as(who).query(api.payments.teamPayment, { teamId }),
+    startPlayer: (who: Pick<Person, 'authUserId' | 'name'>, rosterEntryId: Id<'rosterEntries'>) =>
+      as(who).action(api.payments.start, { kind: 'player', rosterEntryId }),
+    playerPayments: (who: Pick<Person, 'authUserId' | 'name'>) =>
+      as(who).query(api.payments.playerPayments, { teamId }),
+    /** Adds the person, or a minor under them, to the team. */
+    join: (who: Pick<Person, 'userId'>, minorName?: string) =>
+      t.run(async (ctx) => {
+        const team = (await ctx.db.get('teams', teamId))!;
+        const added = { source: 'invite', addedByUserId: who.userId } as const;
+        return minorName === undefined
+          ? addRosterEntry(ctx, team, { ...added, userId: who.userId })
+          : addMinorEntry(ctx, team, { ...added, guardianUserId: who.userId, minorName });
+      }),
+    entryOf: (who: Pick<Person, 'userId'>) =>
+      t.run(async (ctx) => {
+        const entries = await ctx.db.query('rosterEntries').collect();
+        return entries.find((row) => row.userId === who.userId && row.teamId === teamId)!._id;
+      }),
     payments,
     onlyPayment: async (): Promise<Doc<'payments'>> => {
       const rows = await payments();

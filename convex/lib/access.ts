@@ -191,6 +191,19 @@ export async function requireCaptainOrForbidden(
   return { user, team };
 }
 
+/** The adult themself, or a minor's guardian, whose id the entry carries. An unknown entry and another person's look alike. */
+export async function requireOwnEntryOrForbidden(
+  ctx: Ctx,
+  rosterEntryId: Id<'rosterEntries'>,
+): Promise<{ user: Doc<'users'>; entry: Doc<'rosterEntries'>; team: Doc<'teams'> }> {
+  const user = await getCurrentUser(ctx);
+  const entry = await ctx.db.get('rosterEntries', rosterEntryId);
+  if (!user || entry?.userId !== user._id) throw forbidden();
+  const team = await ctx.db.get('teams', entry.teamId);
+  if (!team) throw forbidden();
+  return { user, entry, team };
+}
+
 export async function requireTeamManager(ctx: Ctx, team: Doc<'teams'>): Promise<Doc<'users'>> {
   const user = await requireUser(ctx);
   if (!(await canManageTeamOf(ctx, user._id, team))) throw new Error('Not allowed');

@@ -2,24 +2,85 @@
 // reserved places, so they are carried or released exactly once.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
-import { carryAssessments, releaseAssessments, reserveAssessments } from './feeAssessmentWrites';
+import type { CheckoutFee } from '../payments/fee';
+import {
+  carryAssessments,
+  releaseAssessments,
+  reserveAssessments,
+  type ReservedPlaces,
+} from './feeAssessmentWrites';
+import { paymentRefused } from './paymentRefusal';
 import { CHECKOUT_LIFETIME_MS, PAYMENT_CURRENCY } from './payments';
+import { playerCharge } from './playerCharge';
+import type { Priced } from './priced';
 import type { StripeEventOutcome } from './stripeEvents';
-import { teamCharge, type PricedTeam } from './teamCharge';
+import { teamCharge } from './teamCharge';
 
-export interface TeamPaymentPayer {
+export interface PaymentPayer {
   userId: Id<'users'>;
   email: string | null;
 }
 
+export interface CheckoutOrigin {
+  stripeAccountId: string;
+  siteUrl: string;
+}
+
 export async function reserveTeamPayment(
   ctx: MutationCtx,
-  priced: PricedTeam,
-  payer: TeamPaymentPayer,
-  { stripeAccountId, siteUrl }: { stripeAccountId: string; siteUrl: string },
+  priced: Priced,
+  payer: PaymentPayer,
+  origin: CheckoutOrigin,
 ): Promise<Doc<'payments'>> {
-  const { team, season, priceCents, fees } = priced;
-  const { entryIds, slots, count, fee } = await teamCharge(ctx, priced);
+  const { entryIds, slots, fee } = await teamCharge(ctx, priced);
+  return reservePayment(ctx, priced, payer, origin, {
+    kind: 'team',
+    item: `${priced.season.name} team price: ${priced.team.name}`,
+    fee,
+    places: { entryIds, slots },
+    returnParameter: 'payment',
+  });
+}
+
+/** The entry's charge is read here, after any earlier payment of the entry has closed. */
+export async function reservePlayerPayment(
+  ctx: MutationCtx,
+  priced: Priced,
+  entry: Doc<'rosterEntries'>,
+  payer: PaymentPayer,
+  origin: CheckoutOrigin,
+): Promise<Doc<'payments'>> {
+  const { heldByTeamPayment, count, fee } = await playerCharge(ctx, priced, entry);
+  if (heldByTeamPayment) throw paymentRefused('payment_in_progress');
+  return reservePayment(ctx, priced, payer, origin, {
+    kind: 'player',
+    rosterEntryId: entry._id,
+    // Names the team and never the player, who may be a minor.
+    item: `${priced.season.name} player price: ${priced.team.name}`,
+    fee,
+    places: { entryIds: count === 1 ? [entry._id] : [], slots: 0 },
+    returnParameter: 'playerPayment',
+    cancelledQuery: `&entry=${entry._id}`,
+  });
+}
+
+interface Purchase {
+  kind: Doc<'payments'>['kind'];
+  rosterEntryId?: Id<'rosterEntries'>;
+  item: string;
+  fee: CheckoutFee;
+  places: ReservedPlaces;
+  returnParameter: string;
+  cancelledQuery?: string;
+}
+
+async function reservePayment(
+  ctx: MutationCtx,
+  { team, season, priceCents, fees }: Priced,
+  payer: PaymentPayer,
+  { stripeAccountId, siteUrl }: CheckoutOrigin,
+  { kind, rosterEntryId, item, fee, places, returnParameter, cancelledQuery = '' }: Purchase,
+): Promise<Doc<'payments'>> {
   const now = Date.now();
   const teamPage = new URL(`/app/teams/${team._id}`, siteUrl).href;
   const paymentId = await ctx.db.insert('payments', {
@@ -27,34 +88,35 @@ export async function reserveTeamPayment(
     seasonId: season._id,
     teamId: team._id,
     payerUserId: payer.userId,
-    kind: 'team',
+    kind,
+    ...(rosterEntryId !== undefined && { rosterEntryId }),
     stripeAccountId,
     currency: PAYMENT_CURRENCY,
     base: priceCents,
     bps: fees.feePercentBps,
     floorCents: fees.feeFloorCents,
-    count,
+    count: places.entryIds.length + places.slots,
     shownToPayer: fees.feeShownToPayer,
     ...fee,
-    entriesCarried: entryIds.length,
-    slotsCarried: slots,
+    entriesCarried: places.entryIds.length,
+    slotsCarried: places.slots,
     checkoutLineItems: [
-      { name: `${season.name} team price: ${team.name}`, amount: priceCents },
+      { name: item, amount: priceCents },
       ...(fees.feeShownToPayer && fee.owed > 0 ? [{ name: 'Platform fee', amount: fee.owed }] : []),
     ],
     ...(payer.email !== null && { checkoutCustomerEmail: payer.email }),
     checkoutSuccessUrl: teamPage,
-    checkoutCancelUrl: `${teamPage}?payment=cancelled`,
+    checkoutCancelUrl: `${teamPage}?${returnParameter}=cancelled${cancelledQuery}`,
     checkoutExpiresAt: now + CHECKOUT_LIFETIME_MS,
     status: 'pending',
     createdAt: now,
   });
   await ctx.db.patch('payments', paymentId, {
-    checkoutSuccessUrl: `${teamPage}?payment=${paymentId}`,
+    checkoutSuccessUrl: `${teamPage}?${returnParameter}=${paymentId}`,
   });
   const payment = await ctx.db.get('payments', paymentId);
   if (payment === null) throw new Error('No payment has this id');
-  await reserveAssessments(ctx, payment, { entryIds, slots });
+  await reserveAssessments(ctx, payment, places);
   return payment;
 }
 

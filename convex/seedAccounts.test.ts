@@ -7,7 +7,7 @@ import { isForbidden } from './lib/forbidden';
 import { authUserIdByEmail } from './lib/authUsers';
 import { hashInviteToken } from './lib/inviteToken';
 import { deleteMembership } from './lib/memberships';
-import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
+import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { removeRosterEntry } from './lib/rosterWrites';
 import schema from './schema';
 import seedSource from './seed.ts?raw';
@@ -35,8 +35,8 @@ const FICTIONAL_FREE_AGENTS = [
 ] as const;
 const PLACED_FREE_AGENT = `nia.brooks@${DOMAIN}`;
 const REMOVED_PLAYER = `rio.santos@${DOMAIN}`;
-/** The five demo accounts, the three fictional captains, the four fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, and the four more partners of the Fall Pool Play Open teams. */
 const PAID_TEAM_CAPTAIN = `rosa.delgado@${DOMAIN}`;
+/** The five demo accounts, the three fictional captains, the captain of the paid team, the four fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, and the four more partners of the Fall Pool Play Open teams. */
 const USERS = 22;
 const INVITED = `invited@${DOMAIN}`;
 const PASSWORD = 'throwaway demo passphrase 2026';
@@ -317,7 +317,7 @@ describe('seed:demo accounts: a new deployment', () => {
         logos: 1,
         memberships: 5,
         invites: 1,
-        teams: 41,
+        teams: 42,
         teamInvites: 4,
         freeAgents: 6,
         campRegistrations: 3,
@@ -780,7 +780,7 @@ describe('seed:demo accounts: the demo teams', () => {
       await t.mutation(internal.seed.insertDemoData, {});
       expect(await t.mutation(internal.seed.insertDemoTeams, { captains: [] })).toBe(0);
       const first = await run(t);
-      expect(first.teams).toBe(41);
+      expect(first.teams).toBe(42);
       vi.stubEnv('DEMO_ACCOUNT_PASSWORD', undefined);
       expect((await run(t)).teams).toBe(0);
       vi.stubEnv('DEMO_ACCOUNT_PASSWORD', PASSWORD);
@@ -971,7 +971,10 @@ describe('seed:demo accounts: the demo guardian', () => {
           (entry) => entry.minorName !== undefined,
         ),
       );
-      expect(minors).toMatchObject([{ minorName: 'Ava Lane', status: 'rostered' }]);
+      expect(minors).toMatchObject([
+        { minorName: 'Ava Lane', status: 'rostered' },
+        { minorName: 'Leo R.', status: 'rostered' },
+      ]);
       const teams = await t.run((ctx) => ctx.db.query('teams').collect());
       const entries = await t.run((ctx) => ctx.db.query('rosterEntries').collect());
       for (const team of teams) {
@@ -986,8 +989,11 @@ describe('seed:demo accounts: the demo guardian', () => {
 
       const guardian = await as(t, EMAILS.guardian);
       const mine = await guardian.query(api.teams.listMine, {});
-      expect(mine.map((row) => [row.teamName, row.role])).toEqual([['Block Party', 'guardian']]);
-      const blockParty = mine[0].teamId;
+      expect(mine.map((row) => [row.teamName, row.role]).sort()).toEqual([
+        ['Block Party', 'guardian'],
+        ['Net Six', 'guardian'],
+      ]);
+      const blockParty = mine.find((row) => row.teamName === 'Block Party')!.teamId;
       const own = await guardian.query(api.teams.getForMember, { teamId: blockParty });
       expect(own?.roster.find((row) => row.minor !== null)).toMatchObject({
         name: 'Ava Lane',
@@ -1029,7 +1035,7 @@ describe('seed:demo accounts: the demo team payments', () => {
         };
       };
 
-      expect(rows.payments).toHaveLength(2);
+      expect(rows.payments.filter(({ kind }) => kind === 'team')).toHaveLength(2);
       const paid = {
         status: 'paid',
         stripeAccountId: 'acct_demo_gulf_coast',
@@ -1079,6 +1085,68 @@ describe('seed:demo accounts: the demo team payments', () => {
       expect(
         await captain.query(api.payments.teamPayment, { teamId: sandSharks.teamId }),
       ).toMatchObject({ state: 'due', priceCents: 40_000, availability: 'not_configured' });
+    },
+    TIMEOUT,
+  );
+});
+
+describe('seed:demo accounts: the player-priced team', () => {
+  test(
+    'captain@ has paid on Net Six, guardian@ sees Pay for Leo R. only, and admin@ sees every state, once',
+    async () => {
+      const t = setup();
+      await run(t);
+      await run(t);
+      const { team, payments, places } = await t.run(async (ctx) => {
+        const netSix = (await ctx.db.query('teams').collect()).filter(
+          ({ name }) => name === 'Net Six',
+        );
+        const ofTeam = ({ teamId }: { teamId: string }) => teamId === netSix[0]._id;
+        expect(netSix).toHaveLength(1);
+        return {
+          team: netSix[0],
+          payments: (await ctx.db.query('payments').collect()).filter(ofTeam),
+          places: (await ctx.db.query('feeAssessments').collect()).filter(ofTeam),
+        };
+      });
+      expect(payments).toHaveLength(1);
+      expect(payments[0]).toMatchObject({
+        kind: 'player',
+        status: 'paid',
+        stripeAccountId: 'acct_demo_gulf_coast',
+        checkoutSessionId: 'cs_demo_net_six_captain',
+        paymentIntentId: 'pi_demo_net_six_captain',
+        base: 6_000,
+        count: 1,
+        percentPart: 300,
+        floorPart: 200,
+        owed: 300,
+        carried: 300,
+        shortfall: 0,
+      });
+      expect(payments[0].checkoutCustomerEmail).toBeUndefined();
+      expect(places.map(({ status, rosterEntryId }) => [status, rosterEntryId])).toEqual([
+        ['carried', payments[0].rosterEntryId],
+      ]);
+
+      // The rest of what makes a deployment staging, where payments are simulated.
+      vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+      const seenBy = async (email: string) =>
+        (await as(t, email)).query(api.payments.playerPayments, { teamId: team._id });
+      const captain = await seenBy(EMAILS.captain);
+      expect(captain).toMatchObject({ own: [{ state: 'paid' }], availability: 'available' });
+      expect(captain!.rows!.map(({ state }) => state)).toEqual(['paid', 'due', 'due']);
+      const guardian = await seenBy(EMAILS.guardian);
+      expect(guardian).toMatchObject({
+        own: [{ state: 'due', minorName: 'Leo R.', amountCents: 6_000 }],
+        availability: 'available',
+      });
+      expect(guardian).not.toHaveProperty('rows');
+      const admin = await seenBy(EMAILS.admin);
+      expect(admin!.own).toEqual([]);
+      expect(admin!.rows).toEqual(captain!.rows);
+      expect(await refused(() => seenBy(EMAILS.player))).toBe(true);
     },
     TIMEOUT,
   );
@@ -1171,7 +1239,7 @@ describe('seed:demo accounts: the demo free agents', () => {
         expect((await signIn(t, email)).status).toBe(401);
       }
       const { rosterEntries } = await appRows(t);
-      expect(rosterEntries).toHaveLength(75);
+      expect(rosterEntries).toHaveLength(78);
 
       expect((await run(t)).freeAgents).toBe(0);
       expect(await demoFreeAgents(t)).toEqual(expected);

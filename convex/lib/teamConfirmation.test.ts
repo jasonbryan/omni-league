@@ -23,6 +23,7 @@ const rows = (over: Partial<TeamRows>): TeamRows => ({
   teamPrice: 'paid',
   rosteredEntryIds: entries(4),
   assessments: entries(4).map((id) => assessed(id, 'carried')),
+  paidPlayerPrices: [],
   ...over,
 });
 
@@ -78,6 +79,26 @@ describe('evaluateTeam', () => {
     expect(evaluateTeam(rows({ season: SPLIT }))).toEqual({
       confirmed: false,
       unpaidEntryCount: 4,
+    });
+  });
+
+  test('confirms a split-price team once every rostered player has paid the player price too', () => {
+    const paidBy = (count: number) =>
+      rows({
+        season: SPLIT,
+        paidPlayerPrices: entries(count).map((rosterEntryId) => ({ rosterEntryId })),
+      });
+    expect(evaluateTeam(paidBy(3))).toEqual({ confirmed: false, unpaidEntryCount: 1 });
+    expect(evaluateTeam(paidBy(4))).toEqual({ confirmed: true, unpaidEntryCount: 0 });
+  });
+
+  test('ignores the paid price of a player who is no longer rostered', () => {
+    const paidPlayerPrices = [entry(1), entry(2), entry(3), entry(9)].map((rosterEntryId) => ({
+      rosterEntryId,
+    }));
+    expect(evaluateTeam(rows({ season: SPLIT, paidPlayerPrices }))).toEqual({
+      confirmed: false,
+      unpaidEntryCount: 1,
     });
   });
 });

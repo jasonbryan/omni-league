@@ -2,7 +2,7 @@
 import { v, type Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { newestTeamPayment } from './payments';
+import { newestTeamPayment, playerPaymentsOfTeam } from './payments';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type PricedSeason = Pick<
@@ -18,6 +18,8 @@ export interface TeamRows {
   teamPrice: TeamPriceState;
   rosteredEntryIds: readonly Id<'rosterEntries'>[];
   assessments: readonly Pick<Doc<'feeAssessments'>, 'rosterEntryId' | 'status'>[];
+  /** The entries whose player price is paid. */
+  paidPlayerPrices: readonly Pick<Doc<'payments'>, 'rosterEntryId'>[];
 }
 
 export interface TeamEvaluation {
@@ -34,12 +36,14 @@ export function evaluateTeam({
   teamPrice,
   rosteredEntryIds,
   assessments,
+  paidPlayerPrices,
 }: TeamRows): TeamEvaluation {
-  const paid = new Set(assessments.filter(isPaidAssessment).map((row) => row.rosterEntryId));
-  // An assessment covers the platform's fee, never a player price, which no payment kind collects.
-  const unpaidEntryCount = season.playerPriceCents
-    ? rosteredEntryIds.length
-    : rosteredEntryIds.filter((entryId) => !paid.has(entryId)).length;
+  const feePaid = new Set(assessments.filter(isPaidAssessment).map((row) => row.rosterEntryId));
+  const pricePaid = new Set(paidPlayerPrices.map((row) => row.rosterEntryId));
+  // An assessment covers the platform's fee, which a team payment can pay, never the player price.
+  const isPaid = (entryId: Id<'rosterEntries'>) =>
+    feePaid.has(entryId) && (!season.playerPriceCents || pricePaid.has(entryId));
+  const unpaidEntryCount = rosteredEntryIds.filter((entryId) => !isPaid(entryId)).length;
   return {
     confirmed:
       rosteredEntryIds.length >= season.minimumRosterSize &&
@@ -153,6 +157,9 @@ export async function writeTeamConfirmation(
     teamPrice: await teamPriceState(ctx, teamId, season),
     rosteredEntryIds: entries.map(({ _id }) => _id),
     assessments,
+    paidPlayerPrices: season.playerPriceCents
+      ? await playerPaymentsOfTeam(ctx, teamId, 'paid')
+      : [],
   });
   if (confirmed === (team.confirmedAt !== undefined) && unpaidEntryCount === team.unpaidEntryCount)
     return;

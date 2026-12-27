@@ -114,6 +114,26 @@ describe('a Checkout on staging, with no key', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  test('takes a guardian’s payment for their minor from Pay to paid, on the page they came from', async () => {
+    const world = await paymentWorld({ teamPriceCents: null, playerPriceCents: 6_000 });
+    const entryId = await world.join(world.guardian, 'Leo Ray');
+    expect(await world.playerPayments(world.guardian)).toMatchObject({
+      own: [{ state: 'due', amountCents: 6_000 }],
+      availability: 'available',
+    });
+
+    const { url } = await world.startPlayer(world.guardian, entryId);
+
+    const { _id: paymentId } = await world.onlyPayment();
+    expect(url).toBe(`${STAGING_ORIGIN}/app/teams/${world.teamId}?playerPayment=${paymentId}`);
+    await advance(world, PAST_EARLY_CHECK_MS);
+    expect(await world.playerPayments(world.guardian)).toMatchObject({
+      own: [{ state: 'paid', paymentId }],
+    });
+    expect(await world.places()).toEqual(['entry carried']);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   test('stays as it is when the check runs again', async () => {
     const { world, payment } = await stagingWithCheckout();
     await advance(world, PAST_EARLY_CHECK_MS);

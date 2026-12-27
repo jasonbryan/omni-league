@@ -1,0 +1,370 @@
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { ConvexError } from 'convex/values';
+import { text } from '../organizations/admin/testing/admin-harness';
+import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
+import { CONFIGURED, PAYMENTS } from '../organizations/admin/testing/payments-harness';
+import {
+  answerOf,
+  DUE,
+  FAILED,
+  FEE_SHOWN,
+  MANAGED_TEAM,
+  MINOR_ENTRY,
+  minors,
+  openLoadingPlayerPrice,
+  openPlayerPrice,
+  OWN_ENTRY,
+  PAID,
+  PENDING,
+  PLAYER_PAYMENT_ID,
+  PLAYER_PAYMENTS,
+  PLAYER_TEAM,
+  PROCESSING,
+  ROWS,
+  TEAM_PAYING,
+  type OwnPayment,
+} from './testing/player-price-harness';
+import { DUE as TEAM_DUE, TEAM_PAYMENT, TEAM_URL } from './testing/team-payment-harness';
+
+const CHECKOUT = 'https://checkout.example.test/cs_1';
+const NOT_TAKING = "Gulf Coast Sport & Social isn't taking payments yet.";
+const NOT_CONFIGURED = 'Payments are not configured on this deployment.';
+const WAIT = "Your team's payment is in progress. Pay once it's done.";
+const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
+
+describe('PlayerPriceSection', () => {
+  let o: Awaited<ReturnType<typeof openLoadingPlayerPrice>>;
+
+  async function open(own: OwnPayment[], query?: string) {
+    o = await openPlayerPrice(answerOf(own), { query });
+  }
+
+  const section = () => o.page.querySelector<HTMLElement>('[data-testid="player-price"]')!;
+  const panels = () => [...section().querySelectorAll<HTMLElement>('app-checkout-panel')];
+  const status = (index = 0) => text(panels()[index].querySelector('[role="status"]'));
+  const alert = () => section().querySelector<HTMLElement>('[role="alert"]');
+  const button = (index = 0) => panels()[index]?.querySelector('button') ?? null;
+  const address = () => TestBed.inject(Router).url;
+  const rowStates = () =>
+    [...o.page.querySelectorAll('[aria-labelledby="roster-heading"] li')].map(
+      (row) => text(row.querySelector('[data-testid="player-price-state"]')) ?? '',
+    );
+
+  async function pressPay(index = 0) {
+    button(index)!.focus();
+    button(index)!.click();
+    await o.flush();
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  describe('who sees it', () => {
+    it('is not on a page with no player price, or an opponent’s, and asks nothing', async () => {
+      o = await openLoadingPlayerPrice('', { ...PLAYER_TEAM, hasPlayerPrice: undefined });
+      expect(section()).toBeNull();
+      expect(o.subscription(PLAYER_PAYMENTS)).toBeUndefined();
+      expect(rowStates()).toEqual(['', '', '']);
+    });
+
+    it('goes when the season no longer has a player price', async () => {
+      o = await openPlayerPrice(null);
+      expect(section()).toBeNull();
+    });
+
+    it('is not shown to an organizer with no entry, who reads each state on the roster', async () => {
+      o = await openLoadingPlayerPrice('', MANAGED_TEAM);
+      expect(section()).toBeNull();
+      expect(
+        o.page.querySelectorAll('[data-testid="player-price-state"] [data-slot="skeleton"]'),
+      ).toHaveLength(3);
+      await o.answer(answerOf([], { rows: ROWS }));
+      expect(section()).toBeNull();
+      expect(rowStates()).toEqual(['Paid', 'Payment due', 'Processing']);
+    });
+
+    it('tells that organizer when the states did not load, and drops their place', async () => {
+      o = await openLoadingPlayerPrice('', MANAGED_TEAM);
+      o.subscription(PLAYER_PAYMENTS)!.fail(new Error('Server Error'));
+      await o.flush();
+      expect(text(alert())).toBe("Payment details didn't load.");
+      expect(o.page.querySelector('[data-testid="player-price-state"]')).toBeNull();
+    });
+
+    it('gives a teammate no state on any roster row', async () => {
+      await open([DUE]);
+      expect(rowStates()).toEqual(['', '', '']);
+    });
+
+    it.each(['unavailable', 'not_configured'] as const)(
+      'the roster states read the same while payments are %s',
+      async (availability) => {
+        o = await openPlayerPrice(answerOf([], { rows: ROWS, availability }), {
+          team: MANAGED_TEAM,
+        });
+        expect(rowStates()).toEqual(['Paid', 'Payment due', 'Processing']);
+      },
+    );
+  });
+
+  describe('each state', () => {
+    it.each([
+      { state: 'due', payment: DUE, says: 'Payment due', pay: 'Pay $60.00' },
+      { state: 'pending', payment: PENDING, says: 'Payment due', pay: 'Pay $60.00' },
+      { state: 'failed', payment: FAILED, says: 'Payment failed. Try again.', pay: 'Pay $60.00' },
+      { state: 'processing', payment: PROCESSING, says: 'Payment processing…', pay: '' },
+      { state: 'paid', payment: PAID, says: 'Paid', pay: '' },
+      { state: 'a team payment in progress', payment: TEAM_PAYING, says: WAIT, pay: '' },
+    ])('$state', async ({ payment, says, pay }) => {
+      await open([payment]);
+      expect(text(section())).toContain('Player price $60.00');
+      expect(status()).toBe(says);
+      expect(text(button()) ?? '').toBe(pay);
+    });
+
+    it('a shown fee is in the amount and named under it, also while the payment is pending', async () => {
+      await open([FEE_SHOWN]);
+      expect(text(button())).toBe('Pay $63.00');
+      const fee = document.getElementById(button()!.getAttribute('aria-describedby')!);
+      expect(text(fee)).toBe('Includes a $3.00 platform fee.');
+      const small = { ...PENDING, priceCents: 3_000, amountCents: 3_200, platformFeeCents: 200 };
+      await o.answer(answerOf([small]));
+      expect(text(button())).toBe('Pay $32.00');
+    });
+
+    it.each([
+      ['unavailable', NOT_TAKING],
+      ['not_configured', NOT_CONFIGURED],
+    ] as const)('%s: a notice stands only where Pay would', async (availability, notice) => {
+      for (const payment of [DUE, FAILED]) {
+        o = await openPlayerPrice(answerOf([payment], { availability }));
+        expect(text(section())).toContain(notice);
+        expect(status()).toBe('Payment due');
+        expect(button()).toBeNull();
+        TestBed.resetTestingModule();
+      }
+      for (const [payment, says] of [
+        [PAID, 'Paid'],
+        [PROCESSING, 'Payment processing…'],
+        [TEAM_PAYING, WAIT],
+      ] as const) {
+        o = await openPlayerPrice(answerOf([payment], { availability }));
+        expect(text(section())).not.toContain(notice);
+        expect(status()).toBe(says);
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('names the simulation where payments are simulated', async () => {
+      o = await openPlayerPrice(answerOf([minors(DUE)]), { simulated: true });
+      expect(text(section())).toContain(SIMULATED);
+      expect(text(button())).toBe('Pay $60.00');
+      await o.answer(answerOf([minors(DUE)]), { simulated: false });
+      expect(text(section())).not.toContain('Simulated');
+    });
+  });
+
+  describe('a guardian who also plays', () => {
+    it('has a price, a state, and a Pay for each entry, told apart by name', async () => {
+      await open([PAID, minors(DUE)]);
+      expect(panels().map((panel) => text(panel.querySelector('p')))).toEqual([
+        'Player price $60.00',
+        'Player price for Leo R. $60.00',
+      ]);
+      expect([status(0), status(1)]).toEqual(['Paid', 'Payment due']);
+      await o.answer(answerOf([DUE, minors(DUE)]));
+      expect(panels().map((_, index) => text(button(index)))).toEqual([
+        'Pay $60.00 for yourself',
+        'Pay $60.00 for Leo R.',
+      ]);
+    });
+
+    it('pays for the pressed entry only, and the other stays due', async () => {
+      await open([DUE, minors(DUE)]);
+      await pressPay(1);
+      expect(text(button(1))).toBe('Opening checkout…');
+      expect(text(button(0))).toBe('Pay $60.00 for yourself');
+      expect(o.convex.calls.map(({ name, args }) => [name, args])).toEqual([
+        ['payments:start', { kind: 'player', rosterEntryId: MINOR_ENTRY }],
+      ]);
+      o.convex.calls[0].resolve({ url: CHECKOUT });
+      await o.flush();
+      expect(o.opened).toEqual([CHECKOUT]);
+    });
+
+    it('shows a refusal on the pressed entry only', async () => {
+      await open([DUE, minors(DUE)]);
+      await pressPay(1);
+      o.convex.calls[0].reject(new Error('Server Error'));
+      await o.flush();
+      expect(panels()[0].querySelector('[role="alert"]')).toBeNull();
+      expect(text(panels()[1].querySelector('[role="alert"]'))).toBe(
+        "Checkout didn't open. Try again.",
+      );
+      expect(document.activeElement).toBe(alert());
+    });
+  });
+
+  describe('opening Checkout', () => {
+    it.each([
+      ['checkout_expiring', 'Your last checkout is still closing. Try again later.'],
+      ['payment_processing', "Your payment is processing. There's nothing more to pay."],
+      ['payment_in_progress', WAIT],
+      ['not_rostered', "Checkout didn't open. Try again."],
+    ])('refused %s: a focused alert says so, and Pay is back', async (code, title) => {
+      await open([DUE]);
+      await pressPay();
+      expect(button()!.getAttribute('aria-disabled')).toBe('true');
+      o.convex.calls[0].reject(new ConvexError({ code }));
+      await o.flush();
+      expect(text(alert())).toBe(title);
+      expect(document.activeElement).toBe(alert());
+      expect(text(button())).toBe('Pay $60.00');
+    });
+
+    it('offline: looks disabled, and a press sends nothing and says so', async () => {
+      await open([DUE]);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(button()!.getAttribute('aria-disabled')).toBe('true');
+      await pressPay();
+      expect(text(alert())).toContain("Checkout was not opened. Try again when you're connected.");
+      expect(o.convex.calls).toEqual([]);
+    });
+
+    it('moves focus to the section when the pressed Pay gives way to the team’s payment, or to an error', async () => {
+      await open([DUE]);
+      button()!.focus();
+      await o.answer(answerOf([TEAM_PAYING]));
+      expect(document.activeElement).toBe(section());
+
+      await o.answer(answerOf([DUE]));
+      button()!.focus();
+      o.subscription(PLAYER_PAYMENTS)!.fail(new Error('Server Error'));
+      await o.flush();
+      expect(button()).toBeNull();
+      expect(document.activeElement).toBe(section());
+    });
+
+    it('moves focus to the section when the entry of the focused Pay is removed', async () => {
+      await open([DUE, minors(DUE)]);
+      button(1)!.focus();
+      await o.answer(answerOf([DUE]));
+      expect(document.activeElement).toBe(section());
+    });
+  });
+
+  describe('back from Checkout', () => {
+    it('reads as processing until the payment is paid, says it was received, and cleans the address', async () => {
+      await open([PENDING], `?playerPayment=${PLAYER_PAYMENT_ID}`);
+      expect(status()).toBe('Payment processing…');
+      expect(button()).toBeNull();
+      expect(address()).toBe(TEAM_URL);
+      await o.answer(answerOf([PAID]));
+      expect(status()).toBe('Paid Payment received.');
+    });
+
+    it('says the payment was received when its event came first', async () => {
+      await open([PAID], `?playerPayment=${PLAYER_PAYMENT_ID}`);
+      expect(status()).toBe('Paid Payment received.');
+    });
+
+    it('marks only the entry the payment is for', async () => {
+      await open(
+        [{ ...PENDING, paymentId: 'payment_own' as never }, minors(PENDING)],
+        `?playerPayment=${PLAYER_PAYMENT_ID}`,
+      );
+      expect([status(0), status(1)]).toEqual(['Payment due', 'Payment processing…']);
+    });
+
+    it('cancelled: says so on the entry in the address only, with Pay, until the next press', async () => {
+      await open([DUE, minors(PENDING)], `?playerPayment=cancelled&entry=${MINOR_ENTRY}`);
+      expect([status(0), status(1)]).toEqual([
+        'Payment due',
+        "Payment not finished. Leo R. is on the team; pay when you're ready.",
+      ]);
+      expect(address()).toBe(TEAM_URL);
+      await pressPay(1);
+      expect(status(1)).toBe('Payment due');
+    });
+
+    it('cancelled for the player: says they are on the team', async () => {
+      await open([PENDING], `?playerPayment=cancelled&entry=${OWN_ENTRY}`);
+      expect(status()).toBe("Payment not finished. You're on the team; pay when you're ready.");
+      expect(text(button())).toBe('Pay $60.00');
+    });
+
+    it.each([
+      `?playerPayment=payment_other`,
+      `?playerPayment=cancelled&entry=re_other`,
+      `?playerPayment=cancelled`,
+    ])('an address that names nothing of the viewer’s changes nothing: %s', async (query) => {
+      await open([PENDING], query);
+      expect(status()).toBe('Payment due');
+      expect(address()).toBe(TEAM_URL);
+    });
+
+    it('replaces the address once the payments answer, so Back and a reload do not replay it', async () => {
+      o = await openLoadingPlayerPrice(`?playerPayment=cancelled&entry=${OWN_ENTRY}`);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+      expect(address()).toContain('playerPayment=cancelled');
+      await o.answer(answerOf([PENDING]));
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(navigate.mock.calls[0]?.[1]).toMatchObject({ replaceUrl: true });
+    });
+
+    it.each([
+      {
+        query: '?payment=cancelled',
+        team: "Payment not finished. Your team is registered; pay when you're ready.",
+        player: 'Payment due',
+      },
+      {
+        query: `?playerPayment=cancelled&entry=${OWN_ENTRY}`,
+        team: 'Payment due',
+        player: "Payment not finished. You're on the team; pay when you're ready.",
+      },
+    ])('the team’s and the player’s return stay apart: $query', async ({ query, team, player }) => {
+      const captain = { ...PLAYER_TEAM, hasTeamPayment: true, viewerIsCaptain: true };
+      o = await openLoadingPlayerPrice(query, captain);
+      o.subscription(TEAM_PAYMENT)!.emit(TEAM_DUE);
+      await o.answer(answerOf([DUE]));
+      expect(text(o.page.querySelector('[data-testid="team-payment"] [role="status"]'))).toBe(team);
+      expect(status()).toBe(player);
+      expect(address()).toBe(TEAM_URL);
+    });
+  });
+
+  describe('with no answer', () => {
+    it('shows a skeleton and says so, until the notice above the price is known too', async () => {
+      o = await openLoadingPlayerPrice();
+      expect(status()).toContain('Loading the player price.');
+      o.subscription(PLAYER_PAYMENTS)!.emit(answerOf([DUE]));
+      await o.flush();
+      expect(status()).toContain('Loading the player price.');
+      expect(button()).toBeNull();
+      o.subscription(CONFIGURED)!.emit(PAYMENTS);
+      await o.flush();
+      expect(status()).toBe('Payment due');
+    });
+
+    it('a failure says so inside the section, and the rest of the page stays', async () => {
+      o = await openLoadingPlayerPrice(`?playerPayment=${PLAYER_PAYMENT_ID}`);
+      o.subscription(PLAYER_PAYMENTS)!.fail(new Error('Server Error'));
+      await o.flush();
+      expect(text(alert())).toBe("Payment details didn't load.");
+      expect(section().querySelector('a')!.getAttribute('href')).toBe(
+        `${TEAM_URL}?playerPayment=${PLAYER_PAYMENT_ID}`,
+      );
+      expect(text(o.page.querySelector('#roster-heading'))).toBe('Roster');
+    });
+
+    it('offline shows a line in place of the skeleton', async () => {
+      o = await openLoadingPlayerPrice();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(section())).toContain("The player price shows when you're connected.");
+      expect(section().querySelector('[data-slot="skeleton"]')).toBeNull();
+    });
+  });
+});
