@@ -247,10 +247,17 @@ const POOLS_ANSWERS = {
   },
 };
 
+const PRICE_LIMITS = {
+  floorCents: 200,
+  minimumTeamPriceCents: 850,
+  minimumPlayerPriceCents: 250,
+};
+
 const LEAGUE_ANSWERS = {
   ...ADMIN,
   'leagues:getOrganizerContext': COED,
   'seasons:listForOrganizer': SEASONS,
+  'seasons:getPricing': { available: true, limits: PRICE_LIMITS, teamPriceCents: 40000 },
   'customLevels:listForSport': [],
 };
 
@@ -361,7 +368,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
       'trainings:listForOrganization': [TRAINING_ROW],
     },
   ),
-  admin('the league management page', LEAGUE_URL, { phone: 25, desktop: 24 }, LEAGUE_ANSWERS),
+  admin('the league management page', LEAGUE_URL, { phone: 27, desktop: 26 }, LEAGUE_ANSWERS),
   admin(
     'the season management page',
     `${LEAGUE_URL}/seasons/summer-2027`,
@@ -380,6 +387,10 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         minimumRosterSize: 4,
         teams: TEAMS,
         teamCount: TEAMS.length,
+        teamPriceCents: 40000,
+        pricesLocked: true,
+        pricesAvailable: true,
+        priceLimits: PRICE_LIMITS,
       },
       'freeAgents:listForOrganizer': {
         rows: [
