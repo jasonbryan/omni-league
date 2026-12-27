@@ -132,7 +132,7 @@ describe('TeamPaymentSection', () => {
       {
         reason: 'the last Checkout is closing',
         error: new ConvexError({ code: 'checkout_expiring' }),
-        title: 'Your last checkout is closing. Try again in a minute.',
+        title: "This team's last checkout is still closing. Try again later.",
       },
       {
         reason: 'a payment is processing',

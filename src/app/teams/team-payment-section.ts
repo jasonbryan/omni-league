@@ -43,7 +43,7 @@ type Status = 'due' | 'cancelled' | 'processing' | 'paid' | 'failed';
 type Failure = 'offline' | 'expiring' | 'processing' | 'notOpened';
 
 const FAILURE_TITLE: Record<Exclude<Failure, 'offline'>, string> = {
-  expiring: 'Your last checkout is closing. Try again in a minute.',
+  expiring: "This team's last checkout is still closing. Try again later.",
   processing: "Your payment is processing. There's nothing more to pay.",
   notOpened: "Checkout didn't open. Try again.",
 };
