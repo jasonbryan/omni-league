@@ -1780,13 +1780,14 @@ const DEMO_TEAM_PAYMENT = {
 } as const;
 
 /**
- * The confirmed team of `DEMO_TEAM_SEASON`. The captain pays while alone on the roster, and the players
- * then fill the 3 paid places, as players who accept an invite after the payment do.
+ * The confirmed team of `DEMO_TEAM_SEASON`. The captain pays while alone on the roster, the players then
+ * fill the 3 paid places, as players who accept an invite after the payment do, and the last one is a
+ * late addition, billed to the organization.
  */
 const DEMO_PAID_TEAM = {
   name: 'Dune Patrol',
   captainEmail: DEMO_PAID_TEAM_CAPTAIN.email,
-  playerEmails: DEMO_BRACKET_PARTNERS.slice(0, 3).map(({ email }) => email),
+  playerEmails: DEMO_BRACKET_PARTNERS.map(({ email }) => email),
   payment: {
     teamName: 'Dune Patrol',
     rosterCount: 1,

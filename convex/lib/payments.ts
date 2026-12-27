@@ -18,7 +18,19 @@ export const CHECKOUT_CHECKS_LIFETIME_MS = 14 * DAY_MS;
 
 export const PAYMENT_CURRENCY = 'usd';
 
-const paymentKindValidator = v.union(v.literal('team'), v.literal('player'));
+const paymentKindValidator = v.union(
+  v.literal('team'),
+  v.literal('player'),
+  v.literal('late_addition'),
+);
+
+type PaymentKind = Infer<typeof paymentKindValidator>;
+
+/** Both pay a player price. A `late_addition` is also the first to pay for a place past those the team paid for. */
+export const PLAYER_PAYMENT_KINDS = [
+  'player',
+  'late_addition',
+] as const satisfies readonly PaymentKind[];
 
 const paymentStatusValidator = v.union(
   v.literal('pending'),
@@ -37,7 +49,7 @@ export const paymentFields = {
   teamId: v.id('teams'),
   payerUserId: v.id('users'),
   kind: paymentKindValidator,
-  /** The one entry a `player` payment covers. The entry may be gone, as on an assessment. */
+  /** The one entry a payment of a `PLAYER_PAYMENT_KINDS` kind covers. The entry may be gone, as on an assessment. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
   /** The account the session is created on, which stays when the organization connects another. */
   stripeAccountId: v.string(),
@@ -75,11 +87,11 @@ export const feeAssessmentFields = {
   organizationId: v.id('organizations'),
   seasonId: v.id('seasons'),
   teamId: v.id('teams'),
-  /** Absent on a prepaid slot. The entry may be gone: the assessment is the platform's fee record. */
+  /** Absent on a free place. The entry may be gone: the assessment is the platform's fee record. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
-  /** Absent on a `billed` entry, which no payment pays for. */
+  /** Absent on a `billed` place, which no payment pays for. */
   paymentId: v.optional(v.id('payments')),
-  /** Set on a `billed` entry. */
+  /** Set on a `billed` place. */
   billedFeeId: v.optional(v.id('billedFees')),
   status: v.union(
     v.literal('reserved'),
@@ -87,6 +99,10 @@ export const feeAssessmentFields = {
     v.literal('prepaid_slot'),
     v.literal('billed'),
   ),
+  /** Set once the place has passed on from the entry named here, which left before the season started. */
+  releasedAt: v.optional(v.number()),
+  /** On the place that took over from a released one. */
+  releasedFromAssessmentId: v.optional(v.id('feeAssessments')),
 };
 
 export const checkoutSessionParamsValidator = v.object({
@@ -152,10 +168,15 @@ export async function playerPaymentsOfTeam(
   teamId: Id<'teams'>,
   status: PaymentStatus,
 ): Promise<Doc<'payments'>[]> {
-  return ctx.db
-    .query('payments')
-    .withIndex('by_teamId_and_kind_and_status', (q) =>
-      q.eq('teamId', teamId).eq('kind', 'player').eq('status', status),
-    )
-    .collect();
+  const ofEachKind = await Promise.all(
+    PLAYER_PAYMENT_KINDS.map((kind) =>
+      ctx.db
+        .query('payments')
+        .withIndex('by_teamId_and_kind_and_status', (q) =>
+          q.eq('teamId', teamId).eq('kind', kind).eq('status', status),
+        )
+        .collect(),
+    ),
+  );
+  return ofEachKind.flat();
 }

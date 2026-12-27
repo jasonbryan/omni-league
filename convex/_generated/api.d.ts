@@ -76,6 +76,7 @@ import type * as lib_password from "../lib/password.js";
 import type * as lib_paymentRefusal from "../lib/paymentRefusal.js";
 import type * as lib_paymentWrites from "../lib/paymentWrites.js";
 import type * as lib_payments from "../lib/payments.js";
+import type * as lib_placeReuse from "../lib/placeReuse.js";
 import type * as lib_playerCharge from "../lib/playerCharge.js";
 import type * as lib_poolBracket from "../lib/poolBracket.js";
 import type * as lib_pools from "../lib/pools.js";
@@ -277,6 +278,7 @@ declare const fullApi: ApiFromModules<{
   "lib/paymentRefusal": typeof lib_paymentRefusal;
   "lib/paymentWrites": typeof lib_paymentWrites;
   "lib/payments": typeof lib_payments;
+  "lib/placeReuse": typeof lib_placeReuse;
   "lib/playerCharge": typeof lib_playerCharge;
   "lib/poolBracket": typeof lib_poolBracket;
   "lib/pools": typeof lib_pools;

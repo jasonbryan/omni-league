@@ -213,6 +213,8 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
       ...HOME,
       'teams:getForMember': {
         ...SHARKS,
+        season: { ...SHARKS.season, startDate: '2027-06-06', hasPrice: true },
+        inactiveEntryIds: ['re_3'],
         hasTeamPayment: true,
         hasPlayerPrice: true,
         confirmation: {
@@ -236,6 +238,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         own: [
           {
             rosterEntryId: 're_1',
+            active: true,
             state: 'paid',
             paymentId: 'payment_1',
             priceCents: 3_000,
@@ -243,6 +246,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
           },
           {
             rosterEntryId: 're_3',
+            active: false,
             minorName: 'Maya R.',
             state: 'due',
             paymentId: null,

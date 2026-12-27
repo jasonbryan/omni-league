@@ -17,6 +17,8 @@ import { removeFailureOf, removeFailureText, type RemoveFailure } from './remove
 export interface RemovePlayerTarget {
   rosterEntryId: Id<'rosterEntries'>;
   name: string;
+  /** What happens to the place that was paid for; `null` with nothing to say. */
+  paidPlace: string | null;
 }
 
 export interface RemovePlayerOutcome extends RemovePlayerTarget {
@@ -42,6 +44,9 @@ export interface RemovePlayerOutcome extends RemovePlayerTarget {
       (closed)="onClosed()"
     >
       <p>They’ll lose access to the team page. You can invite them again later.</p>
+      @if (target()?.paidPlace; as paidPlace) {
+        <p class="mt-2">{{ paidPlace }}</p>
+      }
     </app-confirm-dialog>
   `,
 })

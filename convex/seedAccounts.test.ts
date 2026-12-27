@@ -662,12 +662,13 @@ describe('seed:demo accounts: the demo teams', () => {
         teams: {
           'Dune Patrol': {
             captain: PAID_TEAM_CAPTAIN,
-            rosterCount: 4,
+            rosterCount: 5,
             roster: [
               [PAID_TEAM_CAPTAIN, 'rostered', 'captain'],
               [`kai.mendoza@${DOMAIN}`, 'rostered', 'invite'],
               [`zoe.hartley@${DOMAIN}`, 'rostered', 'invite'],
               [`omar.haddad@${DOMAIN}`, 'rostered', 'invite'],
+              [`ines.costa@${DOMAIN}`, 'rostered', 'invite'],
             ],
           },
           'Net Results': {
@@ -1112,6 +1113,7 @@ describe('seed:demo accounts: the demo team payments', () => {
         },
       ]);
       expect(dunePatrol.places).toEqual([
+        'entry billed',
         'entry carried',
         'entry prepaid_slot',
         'entry prepaid_slot',
@@ -1187,6 +1189,15 @@ describe('seed:demo accounts: the player-priced team', () => {
       expect(admin!.own).toEqual([]);
       expect(admin!.rows).toEqual(captain!.rows);
       expect(await refused(() => seenBy(EMAILS.player))).toBe(true);
+
+      const inactiveFor = async (email: string) => {
+        const page = await (await as(t, email)).query(api.teams.getForMember, { teamId: team._id });
+        return page!.roster
+          .filter(({ rosterEntryId }) => page!.inactiveEntryIds.includes(rosterEntryId))
+          .map(({ name }) => name);
+      };
+      expect(await inactiveFor(EMAILS.captain)).toEqual(['Abby Lund', 'Leo R.']);
+      expect(await inactiveFor(EMAILS.guardian)).toEqual(['Leo R.']);
     },
     TIMEOUT,
   );
@@ -1218,6 +1229,11 @@ describe('seed:demo accounts: confirmed teams', () => {
         ['Sand Sharks', false, ['Needs 2 more players', 'Team price due']],
       ]);
 
+      const dunePatrol = await organizer.query(api.teams.getForMember, {
+        teamId: season!.teams.find(({ name }) => name === 'Dune Patrol')!.teamId,
+      });
+      expect(dunePatrol).toMatchObject({ rosterCount: 5, inactiveEntryIds: [] });
+
       const captain = await as(t, EMAILS.captain);
       const { teamId } = season!.teams.find(({ name }) => name === 'Sand Sharks')!;
       const sandSharks = await captain.query(api.teams.getForMember, { teamId });
@@ -1230,9 +1246,9 @@ describe('seed:demo accounts: confirmed teams', () => {
   );
 });
 
-describe('seed:demo accounts: the free season on the next platform bill', () => {
+describe('seed:demo accounts: the next platform bill', () => {
   test(
-    'admin@ sees three billed players on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',
+    'admin@ sees a late addition and three free-season players on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',
     async () => {
       const t = setup();
       await run(t);
@@ -1266,6 +1282,13 @@ describe('seed:demo accounts: the free season on the next platform bill', () => 
       expect(await billOf(GULF_COAST)).toEqual({
         groups: [
           {
+            leagueName: 'Sunday Reverse Coed 4s',
+            seasonName: 'Upcoming season',
+            reason: 'team_only_late_addition',
+            count: 1,
+            amountCents: 200,
+          },
+          {
             leagueName: 'Thursday Night Coed 2s',
             seasonName: 'Upcoming season',
             reason: 'free_season',
@@ -1273,7 +1296,7 @@ describe('seed:demo accounts: the free season on the next platform bill', () => 
             amountCents: 600,
           },
         ],
-        totalCents: 600,
+        totalCents: 800,
         more: false,
       });
       for (const slug of [ROCKPORT, PORT_ARANSAS]) {
@@ -1363,7 +1386,7 @@ describe('seed:demo accounts: the demo free agents', () => {
         expect((await signIn(t, email)).status).toBe(401);
       }
       const { rosterEntries } = await appRows(t);
-      expect(rosterEntries).toHaveLength(79);
+      expect(rosterEntries).toHaveLength(80);
 
       expect((await run(t)).freeAgents).toBe(0);
       expect(await demoFreeAgents(t)).toEqual(expected);

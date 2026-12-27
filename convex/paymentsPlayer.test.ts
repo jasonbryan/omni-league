@@ -541,6 +541,7 @@ describe('payments.playerPayments', () => {
       own: [
         {
           rosterEntryId: entryId,
+          active: false,
           state: 'due',
           paymentId: null,
           priceCents: 6_000,
@@ -860,12 +861,12 @@ describe('any order of team and player payments', () => {
         for (const { status } of held(payment)) {
           expect(status === 'reserved').toBe(payment.status === 'pending');
         }
-        if (payment.kind === 'player' && payment.count === 0 && payment.status === 'paid') {
+        if (payment.kind !== 'team' && payment.count === 0 && payment.status === 'paid') {
           expect(named).toContain(payment.rosterEntryId);
         }
       }
       const paidEntries = payments
-        .filter(({ kind, status }) => kind === 'player' && status === 'paid')
+        .filter(({ kind, status }) => kind !== 'team' && status === 'paid')
         .map(({ rosterEntryId }) => rosterEntryId);
       expect(new Set(paidEntries).size).toBe(paidEntries.length);
     }

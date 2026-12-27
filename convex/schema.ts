@@ -774,7 +774,7 @@ export default defineSchema({
     .index('by_paymentIntentId', ['paymentIntentId']),
 
   // Written only through `convex/lib/feeAssessmentWrites.ts`. A roster entry with no row has not been assessed.
-  // Removing an entry, or deleting the account behind it, keeps its row.
+  // Removing an entry, or deleting the account behind it, keeps its row; before the season starts, a new free row takes over its place.
   feeAssessments: defineTable(feeAssessmentFields)
     .index('by_rosterEntryId', ['rosterEntryId'])
     .index('by_paymentId', ['paymentId'])

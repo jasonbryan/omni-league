@@ -7,7 +7,7 @@ export type NewEntryQuote = NonNullable<PlayerPayments['newEntry']>;
 
 /**
  * What the player price means for a press that adds someone to a team: `none` pays nothing and says nothing, `covered`
- * takes a place the team payment has paid for while no payment can be taken, and `unavailable` can't add anyone.
+ * takes a place that is already paid for while no payment can be taken, and `unavailable` can't add anyone.
  */
 export type NewEntryPayment = 'none' | 'pay' | 'teamPaying' | 'covered' | 'unavailable';
 
@@ -31,7 +31,7 @@ export function newEntryNote(
   if (!quote) return null;
   if (payment === 'teamPaying') return TEAM_PAYING;
   if (payment === 'covered') {
-    return `Your team's payment covers this place. Pay the ${formatUsd(quote.priceCents)} player price ${payAt} once ${organizationName} takes payments.`;
+    return `Your team has a place ready. Pay the ${formatUsd(quote.priceCents)} player price ${payAt} once ${organizationName} takes payments.`;
   }
   return payment === 'pay' && quote.platformFeeCents !== undefined
     ? `Includes a ${formatUsd(quote.platformFeeCents)} platform fee.`

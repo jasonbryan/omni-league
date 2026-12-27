@@ -126,6 +126,39 @@ describe('TeamPage: removing a player', () => {
     expect(calls()).toEqual([]);
   });
 
+  describe('the paid place of the player', () => {
+    const PRICED = { startDate: '2027-03-01', hasPrice: true };
+    const LEAVES = 'They’ll lose access to the team page. You can invite them again later.';
+    const PASSES_ON =
+      'Their place is paid for, and the season hasn’t started (it starts Mar 1, 2027), so it passes to the next player who needs one.';
+    const STAYS =
+      'Their place is paid for, but the season has started, so it doesn’t pass to another player.';
+    const says = async (at: string, more: object = {}) => {
+      await open({ ...SHARKS, season: { ...SHARKS.season, ...PRICED }, ...more });
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse(at));
+      removeButton(1)!.click();
+      await o.flush();
+      const lines = dialog()!.querySelectorAll('[data-slot="alert-dialog-description"] p');
+      return [...lines].map(text);
+    };
+
+    it('passes on until the season’s start date has begun in every time zone', async () => {
+      expect(await says('2027-03-01T11:59:59Z')).toEqual([LEAVES, PASSES_ON]);
+    });
+
+    it('stays with the player from then on', async () => {
+      expect(await says('2027-03-01T12:00:00Z')).toEqual([LEAVES, STAYS]);
+    });
+
+    it.each([
+      ['a player who is not active', { inactiveEntryIds: ['re_2'] }],
+      ['a free season', { season: { ...SHARKS.season, startDate: PRICED.startDate } }],
+      ['a tournament team', { season: SHARKS.season, tournament: { name: 'Open', slug: 'open' } }],
+    ])('is not mentioned for %s', async (_, more) => {
+      expect(await says('2027-02-01T00:00:00Z', more)).toEqual([LEAVES]);
+    });
+  });
+
   it('removes: "Removing…" while it runs, then a status above the roster with focus on it', async () => {
     await openDialog();
     await confirm();

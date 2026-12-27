@@ -8,6 +8,11 @@ interface ReasonText {
 
 const KNOWN_REASONS: Record<BilledFeeReason, ReasonText> = {
   free_season: { label: 'Free season', one: 'player', other: 'players' },
+  team_only_late_addition: {
+    label: 'Player added after the team paid',
+    one: 'player',
+    other: 'players',
+  },
   shortfall: { label: "Fee a payment couldn't fully carry", one: 'payment', other: 'payments' },
 };
 const REASONS = new Map<string, ReasonText>(Object.entries(KNOWN_REASONS));

@@ -1,4 +1,5 @@
 import { ConvexError } from 'convex/values';
+import { placePassesOn } from '../../../convex/lib/placeReuse';
 import type { AlertText, OfflineAlertText } from '../organizations/admin/alert-text';
 
 export type RemoveFailure =
@@ -6,6 +7,30 @@ export type RemoveFailure =
 
 export type RemoveAlertView =
   ({ kind: 'offline' } & OfflineAlertText) | ({ kind: 'failed' } & AlertText);
+
+/** What the team page says about its season; a tournament team's stand-in has no dates. */
+export interface TeamSeason {
+  startDate?: string;
+  hasPrice?: true;
+}
+
+const DAY = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** `null` where nobody on the team has paid for a place: a free season's fees are only the organization's to know. */
+export function paidPlaceText(season: TeamSeason | undefined, nowMs: number): string | null {
+  if (season?.startDate === undefined || !season.hasPrice) return null;
+  const { startDate } = season;
+  if (!placePassesOn({ startDate }, nowMs)) {
+    return 'Their place is paid for, but the season has started, so it doesn’t pass to another player.';
+  }
+  const day = DAY.format(new Date(`${startDate}T00:00:00Z`));
+  return `Their place is paid for, and the season hasn’t started (it starts ${day}), so it passes to the next player who needs one.`;
+}
 
 /** Only a refusal's code is read: any other failure's message is server detail the page never shows. */
 export function removeFailureOf(error: unknown): RemoveFailure {

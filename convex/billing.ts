@@ -55,7 +55,11 @@ async function withSeason(
   return { group, season, league };
 }
 
-const REASON_ORDER: Record<BilledFeeReason, number> = { free_season: 0, shortfall: 1 };
+const REASON_ORDER: Record<BilledFeeReason, number> = {
+  free_season: 0,
+  team_only_late_addition: 1,
+  shortfall: 2,
+};
 
 function byLeagueSeasonAndReason(a: SeasonGroup, b: SeasonGroup): number {
   return (

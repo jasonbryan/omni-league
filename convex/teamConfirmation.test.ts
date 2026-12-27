@@ -156,8 +156,15 @@ describe('prepaid slots', () => {
 
     await accept(world, world.guardian, 'Leo Ray');
 
-    expect((await holders(world)).at(-1)).toBe('Name guardian');
-    expect(await shown(world)).toEqual(['Fee due for 1 player']);
+    expect((await holders(world)).slice(3)).toEqual(['Name guardian', 'Leo Ray']);
+    expect(await world.places()).toEqual([
+      'entry billed',
+      'entry carried',
+      'entry carried',
+      'entry carried',
+      'entry prepaid_slot',
+    ]);
+    expect(await shown(world)).toEqual(['Confirmed']);
   });
 
   test('a placed free agent and a minor added from the team page each take a slot', async () => {
@@ -186,14 +193,23 @@ describe('prepaid slots', () => {
     expect(await shown(world)).toEqual(['Confirmed']);
   });
 
-  test('a fifth player on a confirmed team with no free slot leaves it unconfirmed', async () => {
-    const world = await confirmedWorld();
+  test('a player past the slots of a confirmed team leaves it unconfirmed until they pay a player price', async () => {
+    const world = await paymentWorld({ playerPriceCents: 6_000, minimumRosterSize: 1 });
+    await pay(world);
+    const payPlayer = async (who: Person) => {
+      await world.startPlayer(who, (await entryOf(world, who))._id);
+      await deliver(world, checkoutEvent((await world.payments()).at(-1)!, 'completed'));
+    };
+    await payPlayer(world.captain);
+    expect(await shown(world)).toEqual(['Confirmed']);
 
     await accept(world, world.player);
 
     expect(await teamOf(world)).toMatchObject({ unpaidEntryCount: 1 });
     expect((await teamOf(world)).confirmedAt).toBeUndefined();
     expect(await shown(world)).toEqual(['Fee due for 1 player']);
+    await payPlayer(world.player);
+    expect(await shown(world)).toEqual(['Confirmed']);
   });
 
   test('pending invites hold no slot and count as no player', async () => {
@@ -242,7 +258,7 @@ describe('the team price', () => {
 });
 
 describe('leaving a confirmed team', () => {
-  test('removing a player ends the confirmation and keeps the assessment and its slot', async () => {
+  test('removing a player ends the confirmation, keeps the assessment, and frees its slot', async () => {
     const world = await paymentWorld({ rostered: 3 });
     await pay(world);
     await accept(world, world.player);
@@ -253,7 +269,7 @@ describe('leaving a confirmed team', () => {
 
     expect((await teamOf(world)).confirmedAt).toBeUndefined();
     expect(await shown(world)).toEqual(['Needs 1 more player']);
-    expect((await holders(world)).at(-1)).toBe('Name player');
+    expect((await holders(world)).slice(-2)).toEqual(['Name player', null]);
   });
 
   test('deleting a player’s account completes and ends the confirmation', async () => {
@@ -267,7 +283,13 @@ describe('leaving a confirmed team', () => {
     expect(await world.t.run((ctx) => ctx.db.get('users', world.player.userId))).toBeNull();
     expect((await teamOf(world)).confirmedAt).toBeUndefined();
     expect(await shown(world)).toEqual(['Needs 1 more player']);
-    expect(await world.places()).toHaveLength(4);
+    expect(await world.places()).toEqual([
+      'entry carried',
+      'entry carried',
+      'entry carried',
+      'entry prepaid_slot',
+      'slot prepaid_slot',
+    ]);
   });
 
   test('deleting a guardian’s account counts their own entry and their minors’ out at once', async () => {
@@ -334,8 +356,14 @@ describe('writes at the same time', () => {
       world.as(world.rival).mutation(api.teamInvites.accept, { token: tokens[1] }),
     ]);
 
-    expect(await shown(world)).toEqual(['Fee due for 1 player']);
-    expect(await world.places()).toHaveLength(4);
+    expect(await world.places()).toEqual([
+      'entry billed',
+      'entry carried',
+      'entry carried',
+      'entry carried',
+      'entry prepaid_slot',
+    ]);
+    expect(await shown(world)).toEqual(['Confirmed']);
   });
 });
 
@@ -484,7 +512,7 @@ describe('a confirmation cannot be gamed', () => {
     expect(await stored()).toEqual(before);
   });
 
-  test('no public function takes a confirmation, a fee assessment, a billed fee, or, outside the league forms, a minimum', async () => {
+  test('no public function takes a confirmation, a fee assessment, a billed fee, or, outside the forms that create them, a minimum or a season’s dates', async () => {
     interface ArgValue {
       type: string;
       value?: unknown;
@@ -492,11 +520,15 @@ describe('a confirmation cannot be gamed', () => {
       keys?: ArgValue;
       values?: { fieldType: ArgValue };
     }
-    const FIELDS = ['confirmation', 'confirmed', 'confirmedAt', 'unpaidEntryCount'];
+    const FIELDS = [
+      ...['confirmation', 'confirmed', 'confirmedAt', 'unpaidEntryCount'],
+      ...['releasedAt', 'releasedFromAssessmentId'],
+    ];
+    const DATES = ['startDate', 'endDate', 'registrationDeadline'];
     const TABLES: unknown[] = ['feeAssessments', 'billedFees', 'billedFeeGroups'];
     const LITERALS: unknown[] = [
       ...['reserved', 'carried', 'prepaid_slot', 'billed'],
-      ...['free_season', 'shortfall'],
+      ...['late_addition', 'free_season', 'team_only_late_addition', 'shortfall'],
     ];
     const found: string[] = [];
     const minimums = new Set<string>();
@@ -522,6 +554,14 @@ describe('a confirmation cannot be gamed', () => {
         found.push(`${name} ${String(arg.value)}`);
       }
     };
+    /** A passed start date that could move would let a paid place pass on again. */
+    const editsSeasonDates = (args: ArgValue) => {
+      const fields = Object.entries(args.value as Record<string, { fieldType: ArgValue }>);
+      return (
+        fields.some(([, { fieldType }]) => fieldType.tableName === 'seasons') &&
+        fields.some(([field]) => DATES.includes(field))
+      );
+    };
     let walked = 0;
     for (const [path, load] of Object.entries(modules)) {
       if (path.startsWith('./_generated/')) continue;
@@ -529,7 +569,10 @@ describe('a confirmation cannot be gamed', () => {
         const fn = exported as { isPublic?: boolean; exportArgs?: () => string } | null;
         if (!fn?.isPublic || !fn.exportArgs) continue;
         walked += 1;
-        visit(`${path.slice(2, -3)}.${name}`, JSON.parse(fn.exportArgs()) as ArgValue);
+        const args = JSON.parse(fn.exportArgs()) as ArgValue;
+        const functionName = `${path.slice(2, -3)}.${name}`;
+        visit(functionName, args);
+        if (args.type === 'object' && editsSeasonDates(args)) found.push(`${functionName} dates`);
       }
     }
 

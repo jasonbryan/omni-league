@@ -2,7 +2,11 @@ import { type Infer, v } from 'convex/values';
 
 export const NEXT_BILL_GROUP_LIMIT = 200;
 
-const reasonValidator = v.union(v.literal('free_season'), v.literal('shortfall'));
+const reasonValidator = v.union(
+  v.literal('free_season'),
+  v.literal('team_only_late_addition'),
+  v.literal('shortfall'),
+);
 
 export type BilledFeeReason = Infer<typeof reasonValidator>;
 
@@ -13,7 +17,7 @@ export const billedFeeFields = {
   organizationId: v.id('organizations'),
   seasonId: v.id('seasons'),
   reason: reasonValidator,
-  /** The entry of a `free_season` fee. It may be gone: the fee is still owed. */
+  /** The entry the fee was billed for, except for a `shortfall`. It may be gone: the fee is still owed. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
   /** The payment of a `shortfall`. */
   paymentId: v.optional(v.id('payments')),
