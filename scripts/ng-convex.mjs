@@ -8,7 +8,6 @@ import { builtStylesheetProblems } from './dark-exclusion.mjs';
 import { checkServerBundle } from './edge-bundle.mjs';
 import { builtHelmVariantProblems } from './helm-variant-exclusion.mjs';
 import { noindexForContext, writeNoindexHeaders } from './noindex.mjs';
-import { writeStagingSlotFile } from './staging-slot-file.mjs';
 import { supportEmailForContext } from './support-email.mjs';
 import { serviceWorkerDefine, swConfigCheck } from './sw-config-check.mjs';
 
@@ -171,9 +170,6 @@ async function afterBuild() {
   console.log(
     'helm-variant-exclusion: PASS (no excluded helm variant rule in the built stylesheet)',
   );
-  if (await writeStagingSlotFile(browserDir, process.env)) {
-    console.log(`staging slot: ${process.env.STAGING_SLOT}`);
-  }
   if (!noindex) return;
   try {
     await writeNoindexHeaders(browserDir);

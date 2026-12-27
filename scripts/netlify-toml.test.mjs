@@ -14,78 +14,37 @@ function command(context) {
   return /^\s*command\s*=\s*"((?:[^"\\]|\\.)*)"\s*$/m.exec(body)?.[1];
 }
 
-const PREVIEW = {
-  'deploy-preview': { name: String.raw`\"pr-$REVIEW_ID\"`, flag: '--preview-create' },
-  'branch-deploy': { name: String.raw`\"$STAGING_SLOT\"`, flag: '--preview-create' },
-};
-
 // The app registers the service worker only when `scripts/ng-convex.mjs` passes
 // `__SERVICE_WORKER__=true`; a plain `ng build` keeps angular.json's `false`, so a
 // deploy built that way would ship the worker but never register it, and skip sw-config-check.
 describe('netlify.toml builds through npm run build', () => {
-  for (const context of ['deploy-preview', 'branch-deploy', 'production']) {
+  const staging = readFileSync(join(import.meta.dirname, 'deploy-staging.mjs'), 'utf8');
+
+  for (const [context, script] of [
+    ['staging', staging],
+    ['production', command('production') ?? ''],
+  ]) {
     it(`${context} builds with npm run build and never with ng build`, () => {
-      const cmd = command(context);
-      assert.ok(cmd, `[context.${context}] has a command`);
-      assert.match(cmd, /--cmd 'npm run build'/);
-      assert.doesNotMatch(cmd, /\bng build\b/);
+      assert.match(script, /--cmd 'npm run build'/);
+      assert.doesNotMatch(script, /\bng build\b/);
     });
   }
 });
 
-describe('netlify.toml demo seed', () => {
-  for (const [context, { name, flag }] of Object.entries(PREVIEW)) {
-    it(`${context} runs seed:demo on its preview after the deploy and the environment check`, () => {
-      const cmd = command(context);
-      assert.ok(cmd, `[context.${context}] has a command`);
-      const steps = cmd.split(' && ');
-      const deploy = steps.findIndex((step) => step.startsWith('npx convex deploy '));
-      const check = steps.indexOf(
-        `node scripts/check-deploy-env.mjs preview --preview-name ${name}`,
-      );
-      const seed = steps.indexOf(`npx convex run seed:demo --preview-name ${name}`);
-      assert.ok(deploy >= 0, '`npx convex deploy` is a step');
-      assert.ok(
-        steps[deploy].includes(`${flag} ${name}`),
-        `the deploy targets the preview ${name} with ${flag}`,
-      );
-      assert.ok(check > deploy, 'the environment check runs after the deploy');
-      assert.ok(seed > check, 'seed:demo runs after the environment check, on the same preview');
-      assert.equal(cmd.match(/seed:demo/g)?.length, 1);
-    });
-  }
-
-  it('every preview context recreates its backend, and production names none', () => {
-    const recreating = Object.keys(PREVIEW).filter((context) =>
-      /--preview-create\b/.test(command(context) ?? ''),
-    );
-    assert.deepEqual(recreating, ['deploy-preview', 'branch-deploy']);
-    assert.doesNotMatch(command('production') ?? '', /--preview-(create|name)/);
+describe('netlify.toml contexts', () => {
+  it('skips the build of a pull request', () => {
+    assert.match(toml, /^\[context\.deploy-preview\]\n {2}ignore = "exit 0"$/m);
+    assert.equal(command('deploy-preview'), undefined);
   });
 
-  it('staging picks its slot first, and a failed script fails the build', () => {
-    const cmd = command('branch-deploy');
-    assert.ok(cmd, '[context.branch-deploy] has a command');
-    const steps = cmd.split(' && ');
-    assert.deepEqual(steps.slice(0, 3), [
-      'npm ci',
-      String.raw`STAGING_SLOT=\"$(node scripts/staging-slot.mjs)\"`,
-      'export STAGING_SLOT',
-    ]);
-    assert.doesNotMatch(cmd, /export STAGING_SLOT=\$\(/);
-    assert.doesNotMatch(cmd, /--preview-name \\"\$HEAD\\"/);
-    assert.doesNotMatch(cmd, /\$HEAD/);
+  it('deploys staging with its own script', () => {
+    assert.equal(command('branch-deploy'), 'npm ci && node scripts/deploy-staging.mjs');
   });
 
-  it('deploy previews keep one deployment per PR', () => {
-    assert.match(command('deploy-preview'), /--preview-create \\"pr-\$REVIEW_ID\\"/);
-  });
-
-  it('no context passes --preview-run (it would seed before the deploy environment check)', () => {
-    const lines = toml
-      .split('\n')
-      .filter((line) => !line.trimStart().startsWith('#') && /--preview-run/.test(line));
-    assert.deepEqual(lines, []);
+  it('production checks its environment before it deploys', () => {
+    const steps = (command('production') ?? '').split(' && ');
+    assert.deepEqual(steps.slice(0, 2), ['npm ci', 'node scripts/check-deploy-env.mjs production']);
+    assert.match(steps[2] ?? '', /^npx convex deploy /);
   });
 
   it('production never seeds and never runs a function', () => {
@@ -93,13 +52,7 @@ describe('netlify.toml demo seed', () => {
     assert.ok(cmd, '[context.production] has a command');
     assert.doesNotMatch(cmd, /seed:/);
     assert.doesNotMatch(cmd, /convex run/);
-  });
-
-  it('no other line of netlify.toml names the seed outside a comment', () => {
-    const lines = toml
-      .split('\n')
-      .filter((line) => !line.trimStart().startsWith('#') && /seed:|convex run/.test(line));
-    assert.equal(lines.length, 2);
+    assert.doesNotMatch(cmd, /--preview|deploy-staging/);
   });
 });
 
