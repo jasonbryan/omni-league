@@ -9,7 +9,7 @@
 - **Amended:** 2026-12-27: staging runs on the fake gateway, marked as a simulation ("Amendment: simulated payments on staging"). Where Decision 7 or Recommendation row 7 disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1031: a Checkout Session expires 35 minutes after its payment is reserved; a scheduled Checkout check writes beside the webhook events; an event for a payment with no stored session id is rejected; and the fake gateway returns the `success_url` with no `session_id`. See "Amendment: Checkout expiry and check (2026-12-27)" at the end. Where Decisions 2, 5, 6, or 7 disagree with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1133: a Checkout started on staging finishes by itself, as paid. See "Amendment: a simulated Checkout finishes on staging (2026-12-27)" at the end. Where Decision 7 or the earlier amendments disagree with it, it applies.
-- **Amended:** 2026-12-27, by #1035: a billed fee is recorded with no Stripe call, and the monthly run makes one invoice item for each season and reason. See "Amendment: one invoice item per season and reason (2026-12-27)" at the end. Where Decisions 3 or 5 disagree with the amendment, the amendment applies.
+- **Amended:** 2026-12-27, by #1035: a billed fee is recorded with no Stripe call, and the monthly run makes one invoice item for each season and reason. See "Amendment: one invoice item per season and reason (2026-12-27)" at the end. Where Decisions 3 or 5, "Application fee calculation", or "Fee rules mapped to Stripe objects" disagree with the amendment, the amendment applies.
 
 ## Context
 
