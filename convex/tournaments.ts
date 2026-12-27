@@ -685,7 +685,7 @@ const registrationTeamValidator = v.object({
 });
 
 /** The register route's one query. It returns no tournament id: `teams.registerForTournament` finds the tournament from the same slugs. */
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published tournament's public fields, plus the caller's own team found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null`. A signed-in caller also gets the tournament's team price and a three-value payments availability; a signed-out caller gets `null` for both.
+// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published tournament's public fields, plus the caller's own team found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null`. A signed-in caller also gets the tournament's team price or player price and a three-value payments availability; a signed-out caller gets `null` for all three.
 export const getForRegistration = query({
   args: tournamentSlugsValidator.fields,
   returns: v.union(
@@ -703,6 +703,7 @@ export const getForRegistration = query({
       team: v.union(v.null(), registrationTeamValidator),
       waitlist: v.union(v.null(), v.object({ teamName: v.string(), position: v.number() })),
       teamPayment: v.union(v.null(), shownChargeValidator),
+      playerPayment: v.union(v.null(), shownChargeValidator),
       payments: v.union(v.null(), paymentsAvailabilityValidator),
     }),
   ),
@@ -717,7 +718,6 @@ export const getForRegistration = query({
     const entry = user ? await adultEntryInTournament(ctx, tournament._id, user._id) : null;
     const team = entry ? await ctx.db.get('teams', entry.teamId) : null;
     const waiting = user ? await waitingEntryInTournament(ctx, tournament._id, user._id) : null;
-    const placePayment = user && (await teamPlacePayment(ctx, tournament));
     return {
       organizationName: organization.name,
       name: program.name,
@@ -741,8 +741,9 @@ export const getForRegistration = query({
         teamName: waiting.teamName,
         position: await waitlistPosition(ctx, waiting),
       },
-      teamPayment: placePayment?.teamPayment ?? null,
-      payments: placePayment?.payments ?? null,
+      ...(user
+        ? await teamPlacePayment(ctx, tournament)
+        : { teamPayment: null, playerPayment: null, payments: null }),
     };
   },
 });

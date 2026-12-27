@@ -64,7 +64,7 @@ describe('teams.registerForTournamentOrWaitlist', () => {
     vi.useFakeTimers({ now: OPEN_NOW });
     const s = await tournamentWorld();
     const result = await join(s, s.captain, 'Sand Crabs');
-    expect(result).toEqual({ status: 'registered', teamId: ANY_ID });
+    expect(result).toEqual({ status: 'registered', teamId: ANY_ID, rosterEntryId: ANY_ID });
     const { teams, waiting, tournament } = await snapshot(s);
     expect(teams).toHaveLength(1);
     expect(waiting).toHaveLength(0);
@@ -521,7 +521,11 @@ describe('a tournament waitlist counter across joins and promotions', () => {
     const after = await snapshot(s);
     expect(after.tournament).toMatchObject({ teamCount: MAXIMUM_TEAMS + 2, waitlistCount: 0 });
     expect(await waitingRows(s)).toEqual({ rows: [], waitlistCount: 0 });
-    expect(await join(s, s.stranger, 'Walk Ins')).toEqual({ status: 'registered', teamId: ANY_ID });
+    expect(await join(s, s.stranger, 'Walk Ins')).toEqual({
+      status: 'registered',
+      teamId: ANY_ID,
+      rosterEntryId: ANY_ID,
+    });
   });
 
   test('decrements a counter that was never set by recounting the waiting entries', async () => {

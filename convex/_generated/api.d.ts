@@ -77,6 +77,7 @@ import type * as lib_nameCharacters from "../lib/nameCharacters.js";
 import type * as lib_offlinePayments from "../lib/offlinePayments.js";
 import type * as lib_organizationInput from "../lib/organizationInput.js";
 import type * as lib_organizationLogo from "../lib/organizationLogo.js";
+import type * as lib_organizerTeam from "../lib/organizerTeam.js";
 import type * as lib_parent from "../lib/parent.js";
 import type * as lib_password from "../lib/password.js";
 import type * as lib_paymentAdjustments from "../lib/paymentAdjustments.js";
@@ -293,6 +294,7 @@ declare const fullApi: ApiFromModules<{
   "lib/offlinePayments": typeof lib_offlinePayments;
   "lib/organizationInput": typeof lib_organizationInput;
   "lib/organizationLogo": typeof lib_organizationLogo;
+  "lib/organizerTeam": typeof lib_organizerTeam;
   "lib/parent": typeof lib_parent;
   "lib/password": typeof lib_password;
   "lib/paymentAdjustments": typeof lib_paymentAdjustments;

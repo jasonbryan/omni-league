@@ -19,7 +19,7 @@ import {
   removeRosterEntry,
 } from './lib/rosterWrites';
 import { feesOf } from './lib/priceWrites';
-import { insertDraftTournament, insertSeason } from './lib/tenantWrites';
+import { insertDraftTournament, insertSeason, publishTournament } from './lib/tenantWrites';
 import { deleteUserRecord } from './lib/users';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import {
@@ -29,13 +29,17 @@ import {
   MINUTE,
   NOW,
   OTHER_ACCOUNT,
+  PARENTS,
   paymentWorld,
+  promoteTeam,
+  registerTeam,
+  SEASON_SLUGS,
+  setMaxTeams,
   stubPaymentEnv,
   type PaymentWorld,
 } from './paymentWorld.setup';
 import { emailOf, NEW_TOURNAMENT, type Person } from './tournamentWorld.setup';
 
-const SEASON_SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'summer-2030' };
 const FLOOR = 200;
 
 beforeEach(() => {
@@ -110,16 +114,19 @@ const freeTotals = (count: number, floor = FLOOR) => [
 const NOTHING = { fees: [], groups: [] };
 const SHORTFALL_TOTALS = [{ reason: 'shortfall', count: 1, amountCents: 400 }];
 
-describe('a free season', () => {
+describe.each(PARENTS)('a free %s', (parent) => {
+  const freeWorldHere = (options: Parameters<typeof paymentWorld>[0] = {}) =>
+    freeWorld({ parent, ...options });
+
   test('bills the captain’s entry the floor when the team registers', async () => {
-    const world = await freeWorld();
+    const world = await freeWorldHere();
 
     const { fees, groups } = await world.billed();
     const captain = await world.entryOf(world.captain);
     expect(fees).toHaveLength(1);
     expect(fees[0]).toMatchObject({
       organizationId: world.a,
-      seasonId: world.season,
+      ...world.parentFields,
       reason: 'free_season',
       rosterEntryId: captain,
       amountCents: FLOOR,
@@ -133,7 +140,7 @@ describe('a free season', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]).toMatchObject({
       organizationId: world.a,
-      seasonId: world.season,
+      ...world.parentFields,
       reason: 'free_season',
       count: 1,
       amountCents: FLOOR,
@@ -152,7 +159,7 @@ describe('a free season', () => {
   });
 
   test('bills a player who accepts, and confirms the team at its minimum', async () => {
-    const world = await freeWorld();
+    const world = await freeWorldHere();
 
     await accept(world, world.player);
 
@@ -162,76 +169,60 @@ describe('a free season', () => {
   });
 
   test('bills a guardian and the minor who joins with them once each', async () => {
-    const world = await freeWorld();
+    const world = await freeWorldHere();
     await accept(world, world.guardian, 'Leo Ray');
     expect(await billedNames(world)).toEqual(['Name captain', 'Name guardian', 'Leo Ray']);
     expect(totals(await world.billed())).toEqual(freeTotals(3));
   });
 
-  test('bills a minor added from the team page and a placed free agent once each', async () => {
-    const world = await freeWorld();
+  test('bills a minor added from the team page once', async () => {
+    const world = await freeWorldHere();
     await world
       .as(world.captain)
       .mutation(api.rosterEntries.addMinor, { teamId: world.teamId, minorName: 'Leo Ray' });
-    await world.as(world.player).mutation(api.freeAgents.register, SEASON_SLUGS);
+    expect(await billedNames(world)).toEqual(['Name captain', 'Leo Ray']);
     expect(totals(await world.billed())).toEqual(freeTotals(2));
-
-    const freeAgentId = await world.t.run(
-      async (ctx) => (await ctx.db.query('freeAgents').first())!._id,
-    );
-    await world
-      .as(world.admin)
-      .mutation(api.freeAgents.place, { freeAgentId, teamId: world.teamId });
-
-    expect(await billedNames(world)).toEqual(['Name captain', 'Leo Ray', 'Name player']);
-    expect(totals(await world.billed())).toEqual(freeTotals(3));
   });
 
   test('bills nothing for a waiting team until it is promoted', async () => {
-    const world = await freeWorld();
-    await world.t.run((ctx) => ctx.db.patch('seasons', world.season, { maxTeams: 1 }));
-    const waiting = await world
-      .as(world.rival)
-      .mutation(api.teams.register, { ...SEASON_SLUGS, name: 'Late Lobsters' });
-    expect(waiting.status).toBe('waitlisted');
+    const world = await freeWorldHere();
+    await setMaxTeams(world, 1);
+    expect((await registerTeam(world, world.rival)).status).toBe('waitlisted');
     expect(totals(await world.billed())).toEqual(freeTotals(1));
 
-    const waitlistEntryId = await world.t.run(async (ctx) => {
-      await ctx.db.patch('seasons', world.season, { maxTeams: 2 });
-      return (await ctx.db.query('waitlistEntries').first())!._id;
-    });
-    await world.as(world.admin).mutation(api.waitlist.promote, { waitlistEntryId });
+    await setMaxTeams(world, 2);
+    const waitlistEntryId = await world.t.run(
+      async (ctx) => (await ctx.db.query('waitlistEntries').first())!._id,
+    );
+    await promoteTeam(world, waitlistEntryId);
 
     expect(await billedNames(world)).toEqual(['Name captain', 'Name rival']);
     expect(totals(await world.billed())).toEqual(freeTotals(2));
   });
 
-  test('bills nothing for a pending invite or a waiting free agent', async () => {
-    const world = await freeWorld();
+  test('bills nothing for a pending invite', async () => {
+    const world = await freeWorldHere();
     await invite(world, world.player);
-    await world.as(world.rival).mutation(api.freeAgents.register, SEASON_SLUGS);
     expect(await billedNames(world)).toEqual(['Name captain']);
     expect(totals(await world.billed())).toEqual(freeTotals(1));
   });
 
-  test('bills the floor the season copied, not the one set now', async () => {
+  test('bills the floor copied at publish, not the one set now', async () => {
     vi.stubEnv('APPLICATION_FEE_FLOOR_CENTS', '300');
-    const world = await freeWorld({ rostered: 2 });
+    const world = await freeWorldHere({ rostered: 2 });
     expect(totals(await world.billed())).toEqual(freeTotals(2));
 
-    const dearer = await freeWorld({ feeFloorCents: 350, rostered: 2 });
+    const dearer = await freeWorldHere({ feeFloorCents: 350, rostered: 2 });
     expect(totals(await dearer.billed())).toEqual(freeTotals(2, 350));
   });
 
   test('bills entries that joined with no fee once, at the team’s next roster change', async () => {
-    const world = await freeWorld();
-    await world.t.run((ctx) =>
-      ctx.db.patch('seasons', world.season, { feePercentBps: undefined, feeFloorCents: undefined }),
-    );
+    const world = await freeWorldHere();
+    await world.patchParent({ feePercentBps: undefined, feeFloorCents: undefined });
     await world.join(world.player);
     expect(await billedNames(world)).toEqual(['Name captain']);
 
-    await world.t.run((ctx) => ctx.db.patch('seasons', world.season, feesOf(TEST_FEE_SETTINGS)));
+    await world.patchParent(feesOf(TEST_FEE_SETTINGS));
     await world.join(world.rival);
 
     expect(await billedNames(world)).toEqual(['Name captain', 'Name player', 'Name rival']);
@@ -239,7 +230,7 @@ describe('a free season', () => {
   });
 
   test('two players who accept at once are billed once each, in one group', async () => {
-    const world = await freeWorld();
+    const world = await freeWorldHere();
     const tokens = [await invite(world, world.player), await invite(world, world.rival)];
 
     await Promise.all([
@@ -258,7 +249,7 @@ describe('a free season', () => {
   test.each(['removed by the captain', 'whose account is deleted'] as const)(
     'keeps what it billed for a player %s, whose place goes to the next one',
     async (how) => {
-      const world = await freeWorld();
+      const world = await freeWorldHere();
       await accept(world, world.player);
       const rows = async () => ({
         ...(await world.billed()),
@@ -291,15 +282,13 @@ describe('a free season', () => {
   );
 
   test('with no copied fee settings, bills nothing and never throws, also while an account is deleted', async () => {
-    const world = await freeWorld();
+    const world = await freeWorldHere();
     const before = await world.billed();
-    await world.t.run((ctx) =>
-      ctx.db.patch('seasons', world.season, {
-        feePercentBps: undefined,
-        feeFloorCents: undefined,
-        feeShownToPayer: undefined,
-      }),
-    );
+    await world.patchParent({
+      feePercentBps: undefined,
+      feeFloorCents: undefined,
+      feeShownToPayer: undefined,
+    });
     await world.join(world.player);
     await world.join(world.rival);
 
@@ -311,11 +300,11 @@ describe('a free season', () => {
   });
 
   test('bills a teammate’s unbilled entry inside an account deletion, with nothing but the database', async () => {
-    const world = await freeWorld();
-    await world.t.run((ctx) => ctx.db.patch('seasons', world.season, { feeFloorCents: undefined }));
+    const world = await freeWorldHere();
+    await world.patchParent({ feeFloorCents: undefined });
     await world.join(world.player);
     await world.join(world.rival);
-    await world.t.run((ctx) => ctx.db.patch('seasons', world.season, { feeFloorCents: FLOOR }));
+    await world.patchParent({ feeFloorCents: FLOOR });
 
     await world.t.run((ctx) => deleteUserRecord({ db: ctx.db }, world.rival.authUserId));
 
@@ -324,31 +313,28 @@ describe('a free season', () => {
   });
 });
 
-describe('a season or tournament that is not a free season', () => {
+test('a free season bills a placed free agent once, and nothing while they wait', async () => {
+  const world = await freeWorld();
+  await world.as(world.player).mutation(api.freeAgents.register, SEASON_SLUGS);
+  expect(totals(await world.billed())).toEqual(freeTotals(1));
+
+  const freeAgentId = await world.t.run(
+    async (ctx) => (await ctx.db.query('freeAgents').first())!._id,
+  );
+  await world.as(world.admin).mutation(api.freeAgents.place, { freeAgentId, teamId: world.teamId });
+
+  expect(await billedNames(world)).toEqual(['Name captain', 'Name player']);
+  expect(totals(await world.billed())).toEqual(freeTotals(2));
+});
+
+describe.each(PARENTS)('a %s with a price', (parent) => {
   test.each([
     ['a team price', { teamPriceCents: 40_000 }],
     ['a player price', { teamPriceCents: null, playerPriceCents: 3_000 }],
     ['both prices', { teamPriceCents: 40_000, playerPriceCents: 3_000 }],
-  ])('bills no entry of a season with %s', async (_, prices) => {
-    const world = await paymentWorld({ ...prices, rostered: 2 });
+  ])('bills no entry with %s', async (_, prices) => {
+    const world = await paymentWorld({ ...prices, parent, minimumRosterSize: 4, rostered: 2 });
     await accept(world, world.player);
-    expect(await world.billed()).toEqual(NOTHING);
-  });
-
-  test('bills no entry of a tournament', async () => {
-    const world = await paymentWorld();
-    await world.t.run(async (ctx) => {
-      const teamId = await insertTournamentTeamWithCaptain(
-        ctx,
-        (await ctx.db.get('tournaments', world.gulf))!,
-        { name: 'Sand Crabs', captainUserId: world.captain.userId },
-      );
-      await addRosterEntry(ctx, (await ctx.db.get('teams', teamId))!, {
-        userId: world.player.userId,
-        source: 'invite',
-        addedByUserId: world.captain.userId,
-      });
-    });
     expect(await world.billed()).toEqual(NOTHING);
   });
 });
@@ -589,16 +575,11 @@ describe('the shortfall of a tournament payment', () => {
   });
 });
 
-describe('who learns of a billed fee', () => {
+describe.each(PARENTS)('who learns of a billed fee of a %s', (parent) => {
   test('no player does: the team page gives a captain, a teammate, and an opponent no fee, price, or bill', async () => {
-    const world = await freeWorld();
+    const world = await freeWorld({ parent });
     await accept(world, world.player);
-    await world.t.run(async (ctx) =>
-      insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', world.season))!, {
-        name: 'Net Results',
-        captainUserId: world.rival.userId,
-      }),
-    );
+    await world.addTeam(world.rival, 'Net Results');
     for (const who of [world.captain, world.player, world.rival]) {
       const team = await world.as(who).query(api.teams.getForMember, { teamId: world.teamId });
       expect(team?.name).toBe('Sand Sharks');
@@ -647,6 +628,78 @@ async function addFreeSeason(
     return { seasonId, teamId };
   });
 }
+
+/** As `addFreeSeason`, for a tournament. */
+async function addFreeTournament(
+  world: PaymentWorld,
+  { name, startDate }: { name: string; startDate: string },
+  captain: Id<'users'>,
+): Promise<{ tournamentId: Id<'tournaments'>; teamId: Id<'teams'> }> {
+  return world.t.run(async (ctx) => {
+    const { _id: locationId } = (await ctx.db
+      .query('locations')
+      .withIndex('by_organizationId_and_name', (q) => q.eq('organizationId', world.a))
+      .first())!;
+    const tournamentId = await insertDraftTournament(ctx, world.a, {
+      ...NEW_TOURNAMENT,
+      name,
+      slug: name.toLowerCase().replaceAll(' ', '-'),
+      startDate,
+      endDate: '2031-12-30',
+      locationIds: [locationId],
+    });
+    await publishTournament(
+      ctx,
+      (await ctx.db.get('tournaments', tournamentId))!,
+      feesOf(TEST_FEE_SETTINGS),
+    );
+    const teamId = await insertTournamentTeamWithCaptain(
+      ctx,
+      (await ctx.db.get('tournaments', tournamentId))!,
+      { name: 'Free Birds', captainUserId: captain },
+    );
+    return { tournamentId, teamId };
+  });
+}
+
+describe('two free tournaments and a free season', () => {
+  test('each has its own group, whose fees name it and nothing else', async () => {
+    const world = await freeWorld({ parent: 'tournament' });
+    await world.join(world.player);
+    const other = await addFreeTournament(
+      world,
+      { name: 'Reef Rally', startDate: '2030-07-01' },
+      world.rival.userId,
+    );
+    const season = await addFreeSeason(
+      world,
+      { name: 'Fall 2030', startDate: '2030-09-01' },
+      world.stranger.userId,
+    );
+
+    const { fees, groups } = await world.billed();
+    expect(
+      groups.map(({ tournamentId, seasonId, count, amountCents }) => ({
+        tournamentId,
+        seasonId,
+        count,
+        amountCents,
+      })),
+    ).toEqual([
+      { tournamentId: world.gulf, seasonId: undefined, count: 2, amountCents: 400 },
+      { tournamentId: other.tournamentId, seasonId: undefined, count: 1, amountCents: 200 },
+      { tournamentId: undefined, seasonId: season.seasonId, count: 1, amountCents: 200 },
+    ]);
+    expect(
+      fees.map(({ groupId, tournamentId, seasonId }) => [groupId, tournamentId, seasonId]),
+    ).toEqual([
+      [groups[0]._id, world.gulf, undefined],
+      [groups[0]._id, world.gulf, undefined],
+      [groups[1]._id, other.tournamentId, undefined],
+      [groups[2]._id, undefined, season.seasonId],
+    ]);
+  });
+});
 
 describe('billing.nextBill', () => {
   const nextBill = (world: PaymentWorld, who: Person, organizationId = world.a) =>
@@ -750,18 +803,19 @@ function randomFrom(seed: number): (below: number) => number {
   };
 }
 
-describe('any order of writes', () => {
+describe.each(PARENTS)('any order of writes to two of a %s', (parent) => {
   const SEEDS = Array.from({ length: 12 }, (_, seed) => seed + 1);
   const STEPS = 30;
 
   test.each(SEEDS)(
-    'bills every free-season place and every paid shortfall once (sequence %i)',
+    'bills every free place and every paid shortfall once (sequence %i)',
     async (seed) => {
       const pick = randomFrom(seed);
       // A player price too low for the floor, so every paid player payment leaves a shortfall.
-      const world = await paymentWorld({ teamPriceCents: null, playerPriceCents: 210 });
+      const world = await paymentWorld({ parent, teamPriceCents: null, playerPriceCents: 210 });
       const { t } = world;
-      const free = await addFreeSeason(
+      const addFree = parent === 'season' ? addFreeSeason : addFreeTournament;
+      const { teamId: freeTeamId } = await addFree(
         world,
         { name: 'Fall 2030', startDate: '2030-09-01' },
         world.rival.userId,
@@ -779,13 +833,13 @@ describe('any order of writes', () => {
       const onFreeTeam =
         (write: (ctx: MutationCtx, team: Doc<'teams'>) => Promise<unknown>) => () =>
           t.run(async (ctx) => {
-            await write(ctx, (await ctx.db.get('teams', free.teamId))!);
+            await write(ctx, (await ctx.db.get('teams', freeTeamId))!);
           });
       const anEntry = async (ctx: MutationCtx) => {
         const rostered = await ctx.db
           .query('rosterEntries')
           .withIndex('by_teamId_and_status', (q) =>
-            q.eq('teamId', free.teamId).eq('status', 'rostered'),
+            q.eq('teamId', freeTeamId).eq('status', 'rostered'),
           )
           .collect();
         return rostered.length === 0 ? null : rostered[pick(rostered.length)];
@@ -814,7 +868,9 @@ describe('any order of writes', () => {
           });
         }),
         onFreeTeam(async (ctx, team) => {
-          const season = (await ctx.db.get('seasons', free.seasonId))!;
+          // Only a season has free agents.
+          if (team.seasonId === undefined) return;
+          const season = (await ctx.db.get('seasons', team.seasonId))!;
           const freeAgent = await insertFreeAgent(ctx, season, (await newUser(ctx)).userId);
           await placeFreeAgent(ctx, freeAgent, team, world.admin.userId);
         }),
@@ -854,17 +910,22 @@ describe('any order of writes', () => {
           const own = inGroup(group);
           expect(group.count).toBe(own.length);
           expect(group.amountCents).toBe(own.reduce((sum, fee) => sum + fee.amountCents, 0));
-          for (const { reason, seasonId, organizationId } of own) {
-            expect([reason, seasonId, organizationId]).toEqual([
+          for (const { reason, seasonId, tournamentId, organizationId } of own) {
+            expect([reason, seasonId, tournamentId, organizationId]).toEqual([
               group.reason,
               group.seasonId,
+              group.tournamentId,
               group.organizationId,
             ]);
           }
         }
-        expect(new Set(groups.map(({ reason, seasonId }) => `${seasonId} ${reason}`)).size).toBe(
-          groups.length,
-        );
+        expect(
+          new Set(
+            groups.map(
+              ({ reason, seasonId, tournamentId }) => `${seasonId ?? tournamentId} ${reason}`,
+            ),
+          ).size,
+        ).toBe(groups.length);
         expect(groups.flatMap(inGroup)).toHaveLength(fees.length);
 
         const { entries, places } = await t.run(async (ctx) => ({
@@ -879,10 +940,10 @@ describe('any order of writes', () => {
         expect(billedPlaces.map(({ billedFeeId }) => billedFeeId).toSorted()).toEqual(
           fees.flatMap(({ _id, rosterEntryId }) => (rosterEntryId ? [_id] : [])).toSorted(),
         );
-        for (const { _id, seasonId, status } of entries) {
+        for (const { _id, teamId, status } of entries) {
           if (status !== 'rostered') continue;
           expect(billedPlaces.filter(({ rosterEntryId }) => rosterEntryId === _id)).toHaveLength(
-            seasonId === free.seasonId ? 1 : 0,
+            teamId === freeTeamId ? 1 : 0,
           );
         }
         const owing = (await world.payments()).filter(

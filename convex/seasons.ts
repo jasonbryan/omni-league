@@ -14,8 +14,7 @@ import {
   SEASON_MESSAGES,
   type SeasonInputError,
 } from './lib/seasonInput';
-import { adjustmentText } from './lib/paymentAdjustments';
-import { newestTeamPayment } from './lib/payments';
+import { organizerTeamFees, teamPriceAdjustmentValidator } from './lib/organizerTeam';
 import { publicTeamPrices } from './lib/publicPrices';
 import type { TeamPrices } from './lib/teamPricing';
 import {
@@ -49,11 +48,7 @@ import { isChoosableSlug } from './lib/slugs';
 import { formatLabel } from './lib/divisions';
 import { sportName, sportValidator } from './lib/sports';
 import { shownChargeValidator } from './lib/shownCharge';
-import {
-  confirmationFields,
-  teamConfirmationReasons,
-  teamPriceState,
-} from './lib/teamConfirmation';
+import { confirmationFields } from './lib/teamConfirmation';
 import { insertSeason, publishSeason, seasonSlugTaken } from './lib/tenantWrites';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import {
@@ -291,8 +286,7 @@ const organizerTeamValidator = v.object({
       v.literal('paid_offline'),
     ),
   ),
-  /** Words for a refund or a dispute of the team's payment. */
-  teamPriceAdjustment: v.optional(v.string()),
+  teamPriceAdjustment: teamPriceAdjustmentValidator,
 });
 
 export const getOrganizerView = query({
@@ -334,19 +328,13 @@ export const getOrganizerView = query({
     const rows = [];
     for (const team of teams) {
       const captain = await ctx.db.get('users', team.captainUserId);
-      const paid = season.teamPriceCents ? await newestTeamPayment(ctx, team._id, 'paid') : null;
-      const adjustment = paid && adjustmentText(paid);
-      const teamPrice = await teamPriceState(ctx, team._id, season);
       rows.push({
         teamId: team._id,
         name: team.name,
         captainName: captain?.name ?? '',
         rosterCount: team.rosterCount,
         pendingInviteCount: team.pendingInviteCount,
-        confirmed: team.confirmedAt !== undefined,
-        reasons: teamConfirmationReasons(team, season, teamPrice),
-        ...(teamPrice !== 'none' && { teamPrice }),
-        ...(adjustment !== null && { teamPriceAdjustment: `Team price: ${adjustment}` }),
+        ...(await organizerTeamFees(ctx, team, season)),
       });
     }
     return {

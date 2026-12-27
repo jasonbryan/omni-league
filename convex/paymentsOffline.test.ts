@@ -1038,7 +1038,7 @@ describe('any order of marking, joining, leaving, and paying', () => {
       const isPaid = (row: object) => !('status' in row) || row.status === 'paid';
       expect({ confirmed: confirmedAt !== undefined, unpaidEntryCount }).toEqual(
         evaluateTeam({
-          season,
+          parent: season,
           teamPrice: !season.teamPriceCents ? 'none' : teamPaid.some(isPaid) ? 'paid' : 'due',
           rosteredEntryIds: entries
             .filter(({ status }) => status === 'rostered')

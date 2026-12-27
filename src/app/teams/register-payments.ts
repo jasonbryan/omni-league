@@ -1,7 +1,11 @@
 import { computed, linkedSignal, type Signal, type WritableSignal } from '@angular/core';
 import type { FunctionReturnType } from 'convex/server';
+import type { Id } from '../../../convex/_generated/dataModel';
 import { formatUsd } from '../../../convex/lib/price';
 import { api, injectQuery, skipToken } from '../core/data/convex';
+import type { injectCheckoutAfterForm } from '../payments/checkout-after-form';
+import { NOT_OPENED, REGISTER_NOT_OPENED } from '../payments/checkout-return';
+import { teamPath } from './team-paths';
 
 type SeasonAnswer = NonNullable<FunctionReturnType<typeof api.seasons.getForRegistration>>;
 type Payments = SeasonAnswer['payments'] | undefined;
@@ -11,6 +15,28 @@ export function waitlistPriceLine({ amountCents, platformFeeCents }: ShownCharge
   return platformFeeCents === undefined
     ? `If your team gets a place, the team price of ${formatUsd(amountCents)} is due.`
     : `If your team gets a place, ${formatUsd(amountCents)} is due: the team price and a ${formatUsd(platformFeeCents)} platform fee.`;
+}
+
+interface Registered {
+  teamId: Id<'teams'>;
+  rosterEntryId?: Id<'rosterEntries'>;
+}
+
+type Checkout = Parameters<ReturnType<typeof injectCheckoutAfterForm>>;
+
+/** The Checkout of the team price, or of the captain's own player price; `null` with no entry to pay for. */
+export function registerCheckout(
+  { teamId, rosterEntryId }: Registered,
+  price: 'team' | 'player',
+): Checkout | null {
+  if (price === 'team') {
+    return [{ kind: 'team', teamId }, `${teamPath(teamId)}?payment=${NOT_OPENED}`];
+  }
+  if (rosterEntryId === undefined) return null;
+  return [
+    { kind: 'player', rosterEntryId },
+    `${teamPath(teamId)}?playerPayment=${REGISTER_NOT_OPENED}&entry=${rosterEntryId}`,
+  ];
 }
 
 export function injectRegisterPayments(payments: Signal<Payments>) {

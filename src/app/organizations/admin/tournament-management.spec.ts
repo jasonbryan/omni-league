@@ -57,13 +57,16 @@ const team = (i: number, name: string, more: object = {}) => ({
   captainName: `Captain ${i}`,
   rosterCount: 1,
   pendingInviteCount: 0,
+  confirmed: false,
+  reasons: [{ kind: 'players', text: 'Needs 1 more player' }],
   ...more,
 });
+const CONFIRMED = { rosterCount: 2, confirmed: true, reasons: [] };
 const FOUR_TEAMS = {
   rows: [
     team(0, 'Dig Dynasty'),
     team(1, 'Net Results'),
-    team(2, 'Sand Crabs', { rosterCount: 2 }),
+    team(2, 'Sand Crabs', CONFIRMED),
     team(3, 'Sunrise Setters', { pendingInviteCount: 1 }),
   ],
   teamCount: 4,
@@ -684,11 +687,14 @@ describe('TournamentManagement', () => {
         '1 of 2 players · 1 more needed',
       ]);
       expect(rows().map((row) => text(row.querySelector('[data-slot="badge"]')) ?? null)).toEqual([
-        'Below minimum',
-        'Below minimum',
-        null,
-        'Below minimum',
+        'Not confirmed',
+        'Not confirmed',
+        'Confirmed',
+        'Not confirmed',
       ]);
+      expect(text(section().querySelector('[data-testid="confirmed-count"]'))).toBe(
+        '1 of 4 teams confirmed',
+      );
       expect(text(rows()[3].querySelector('[data-slot="invites"]'))).toBe('1 pending invite');
     });
 
@@ -728,7 +734,7 @@ describe('TournamentManagement', () => {
           FOUR_TEAMS.rows[0],
           FOUR_TEAMS.rows[1],
           team(4, 'Pelican Posse'),
-          team(2, 'Sand Crabs', { rosterCount: 3, pendingInviteCount: 0 }),
+          team(2, 'Sand Crabs', { ...CONFIRMED, rosterCount: 3 }),
           FOUR_TEAMS.rows[3],
         ].sort((a, b) => a.name.localeCompare(b.name)),
         teamCount: 5,
@@ -742,7 +748,7 @@ describe('TournamentManagement', () => {
         'Sunrise Setters',
       ]);
       expect(text(rows()[3].querySelector('[data-slot="roster"]'))).toBe('3 players · minimum 2');
-      expect(rows()[3].querySelector('[data-slot="badge"]')).toBeNull();
+      expect(text(rows()[3].querySelector('[data-slot="badge"]'))).toBe('Confirmed');
     });
 
     it('a failed answer shows its own error with Try again, and the rest of the page stays', async () => {

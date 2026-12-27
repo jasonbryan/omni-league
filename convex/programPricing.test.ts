@@ -80,9 +80,17 @@ const TRAINING = ([seriesPriceCents, classPriceCents]: Pair) => ({
   classPriceCents,
 });
 
+/** Published before a tournament copied the fee settings. */
 async function tournament(status: 'draft' | 'published'): Promise<Program> {
   vi.setSystemTime(OPEN_NOW);
   const w = await tournamentWorld();
+  await w.t.run((ctx) =>
+    ctx.db.patch('tournaments', w.gulf, {
+      feePercentBps: undefined,
+      feeFloorCents: undefined,
+      feeShownToPayer: undefined,
+    }),
+  );
   const tournamentId = status === 'draft' ? w.draft : w.gulf;
   const tournamentSlug = status === 'draft' ? 'draft-open' : TOURNAMENT_SLUGS.tournamentSlug;
   const callers = {
@@ -492,11 +500,11 @@ describe('what a signed-out visitor reads', () => {
 });
 
 test.each([
-  ['free', 0],
-  ['priced', 8000],
+  { name: 'free', teamPriceCents: 0, billed: 1 },
+  { name: 'priced', teamPriceCents: 8000, billed: 0 },
 ])(
-  'a team that registers in a %s tournament writes no fee and no payment by itself',
-  async (_, teamPriceCents) => {
+  'a team that registers in a published $name tournament writes no payment, and bills $billed entries',
+  async ({ teamPriceCents, billed }) => {
     vi.setSystemTime(OPEN_NOW);
     const w = await tournamentWorld();
     if (teamPriceCents) {
@@ -516,10 +524,10 @@ test.each([
       name: 'Sharks',
     });
     const written = await w.t.run(async (ctx) => [
-      await ctx.db.query('feeAssessments').collect(),
-      await ctx.db.query('billedFees').collect(),
-      await ctx.db.query('payments').collect(),
+      (await ctx.db.query('feeAssessments').collect()).length,
+      (await ctx.db.query('billedFees').collect()).length,
+      (await ctx.db.query('payments').collect()).length,
     ]);
-    expect(written).toEqual([[], [], []]);
+    expect(written).toEqual([billed, billed, 0]);
   },
 );

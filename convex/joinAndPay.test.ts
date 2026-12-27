@@ -6,25 +6,34 @@ import type { Doc, Id } from './_generated/dataModel';
 import type { ConnectedAccountStatus } from './lib/connectedAccounts';
 import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
-import { insertFreeAgent, insertTeamInvite, registerTeamOrJoinWaitlist } from './lib/rosterWrites';
+import { insertFreeAgent, insertTeamInvite } from './lib/rosterWrites';
 import {
   checkoutEvent,
   DAY,
   deliver,
   NOW,
+  PARENTS,
   paymentWorld,
+  promoteTeam as promote,
+  registerTeam as register,
+  registrationRoute,
+  removeAccount,
+  SEASON_SLUGS,
+  setMaxTeams,
   stubPaymentEnv,
+  waitingWithRoom,
   type PaymentWorld,
 } from './paymentWorld.setup';
 import { emailOf, type Person } from './tournamentWorld.setup';
 
 type Options = Parameters<typeof paymentWorld>[0];
 
-const PLAYER_PRICED = { teamPriceCents: null, playerPriceCents: 6_000 } as const;
-const SPLIT = { teamPriceCents: 40_000, playerPriceCents: 3_000 } as const;
+const FREE = { teamPriceCents: null, minimumRosterSize: 4 } as const;
+const PLAYER_PRICED = { ...FREE, playerPriceCents: 6_000 } as const;
+const TEAM_PRICED = { teamPriceCents: 40_000, minimumRosterSize: 4 } as const;
+const SPLIT = { ...TEAM_PRICED, playerPriceCents: 3_000 } as const;
 /** Its team payment pays for the captain and one place. */
 const SPLIT_ONE_SLOT = { ...SPLIT, minimumRosterSize: 2 } as const;
-const SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'summer-2030' };
 const UNAVAILABLE = { code: 'payments_unavailable', organizationName: 'Org A' };
 
 async function inviteTo({ t, teamId, captain }: PaymentWorld, who: Person): Promise<string> {
@@ -51,11 +60,7 @@ const accept = (
 const addMinor = ({ as, teamId }: PaymentWorld, who: Person, minorName = 'Leo Ray') =>
   as(who).mutation(api.rosterEntries.addMinor, { teamId, minorName });
 
-const register = ({ as }: PaymentWorld, who: Person, name = 'Net Results') =>
-  as(who).mutation(api.teams.register, { ...SLUGS, name });
-
-const routeOf = ({ as }: PaymentWorld, who: Person) =>
-  as(who).query(api.seasons.getForRegistration, SLUGS);
+const routeOf = (world: PaymentWorld, who: Person) => registrationRoute(world.as(who), world);
 
 async function inviteAnswer({ t }: PaymentWorld, token: string) {
   const answer = await t.query(api.teamInvites.getByToken, { token });
@@ -63,6 +68,7 @@ async function inviteAnswer({ t }: PaymentWorld, token: string) {
   return answer;
 }
 
+/** Only a season has free agents. */
 const freeAgentOf = ({ t, season }: PaymentWorld, who: Person): Promise<Id<'freeAgents'>> =>
   t.run(
     async (ctx) =>
@@ -74,29 +80,6 @@ const place = (
   freeAgentId: Id<'freeAgents'>,
   who: Person = admin,
 ) => as(who).mutation(api.freeAgents.place, { freeAgentId, teamId });
-
-const promote = (
-  { as, admin }: PaymentWorld,
-  waitlistEntryId: Id<'waitlistEntries'>,
-  who: Person = admin,
-) => as(who).mutation(api.waitlist.promote, { waitlistEntryId });
-
-const setMaxTeams = ({ t, season }: PaymentWorld, maxTeams: number) =>
-  t.run((ctx) => ctx.db.patch('seasons', season, { maxTeams }));
-
-/** The rival's team waits for a place, and the season then has room for it. */
-async function waitingWithRoom(world: PaymentWorld): Promise<Id<'waitlistEntries'>> {
-  await setMaxTeams(world, 1);
-  const entryId = await world.t.run(async (ctx) => {
-    await registerTeamOrJoinWaitlist(ctx, (await ctx.db.get('seasons', world.season))!, {
-      name: 'Late Lobsters',
-      captainUserId: world.rival.userId,
-    });
-    return (await ctx.db.query('waitlistEntries').unique())!._id;
-  });
-  await setMaxTeams(world, 3);
-  return entryId;
-}
 
 async function payForTeam(world: PaymentWorld): Promise<void> {
   await world.start();
@@ -131,6 +114,8 @@ const written = ({ t }: PaymentWorld) =>
     freeAgents: await ctx.db.query('freeAgents').collect(),
     waitlistEntries: await ctx.db.query('waitlistEntries').collect(),
     seasons: await ctx.db.query('seasons').collect(),
+    tournaments: await ctx.db.query('tournaments').collect(),
+    billedFees: await ctx.db.query('billedFees').collect(),
     payments: await ctx.db.query('payments').collect(),
     feeAssessments: await ctx.db.query('feeAssessments').collect(),
   }));
@@ -143,15 +128,6 @@ async function refusal(call: Promise<unknown>): Promise<unknown> {
   return failure instanceof ConvexError ? failure.data : failure;
 }
 
-const removeAccount = ({ t, a }: PaymentWorld) =>
-  t.run(async (ctx) => {
-    const row = await ctx.db
-      .query('connectedAccounts')
-      .withIndex('by_organizationId', (q) => q.eq('organizationId', a))
-      .unique();
-    await ctx.db.delete('connectedAccounts', row!._id);
-  });
-
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   stubPaymentEnv();
@@ -162,7 +138,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('what an entry that joins a team is charged', () => {
+describe.each(PARENTS)('what an entry that joins a %s team is charged', (parent) => {
   const PRICES: {
     name: string;
     options: Options;
@@ -209,7 +185,7 @@ describe('what an entry that joins a team is charged', () => {
   test.each(PRICES)(
     'the invite names the amount of the Checkout: $name',
     async ({ options, teamPaid, kind = 'player', amount, fee, shownFee }) => {
-      const world = await paymentWorld(options);
+      const world = await paymentWorld({ ...options, parent });
       if (teamPaid) await payForTeam(world);
       const token = await inviteTo(world, world.player);
       const { playerPayment, payments } = await inviteAnswer(world, token);
@@ -233,7 +209,7 @@ describe('what an entry that joins a team is charged', () => {
   test.each(PRICES)(
     'the team page names the amount of the Checkout for a minor: $name',
     async ({ options, teamPaid, kind = 'player', amount, fee, shownFee }) => {
-      const world = await paymentWorld(options);
+      const world = await paymentWorld({ ...options, parent });
       if (teamPaid) await payForTeam(world);
       const { newEntry } = (await world.playerPayments(world.captain))!;
       expect(newEntry!.amountCents).toBe(amount);
@@ -248,9 +224,9 @@ describe('what an entry that joins a team is charged', () => {
   );
 });
 
-describe('an invitee', () => {
+describe.each(PARENTS)('an invitee to a %s team', (parent) => {
   test('who joins with a minor gets an entry for each, and the minor’s price stays due', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     const token = await inviteTo(world, world.guardian);
     const joined = await accept(world, world.guardian, token, { minorName: 'Leo Ray' });
     expect(new Set(await rostered(world))).toEqual(
@@ -270,7 +246,7 @@ describe('an invitee', () => {
   });
 
   test('who joins with a minor takes the last paid place, so the price they saw is theirs', async () => {
-    const world = await paymentWorld(SPLIT_ONE_SLOT);
+    const world = await paymentWorld({ ...SPLIT_ONE_SLOT, parent });
     await payForTeam(world);
     const token = await inviteTo(world, world.guardian);
     const quote = (await inviteAnswer(world, token)).playerPayment!;
@@ -284,7 +260,7 @@ describe('an invitee', () => {
   });
 
   test('who adds only a minor pays for the minor', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     const token = await inviteTo(world, world.guardian);
     const joined = await accept(world, world.guardian, token, {
       joinSelf: false,
@@ -296,7 +272,7 @@ describe('an invitee', () => {
   });
 
   test('is told to wait while the team’s own payment may pay for the place', async () => {
-    const world = await paymentWorld(SPLIT);
+    const world = await paymentWorld({ ...SPLIT, parent });
     const token = await inviteTo(world, world.player);
     await world.start();
     expect((await inviteAnswer(world, token)).playerPayment).toMatchObject({
@@ -313,7 +289,7 @@ describe('an invitee', () => {
   });
 
   test('is on the team once and has one Checkout however often each step is sent', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     const token = await inviteTo(world, world.player);
     const answers = await Promise.allSettled([
       accept(world, world.player, token),
@@ -338,7 +314,7 @@ describe('an invitee', () => {
   });
 
   test('stays on the team and pays later when the Checkout does not open, or expires', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     const { rosterEntryId } = await accept(
       world,
       world.player,
@@ -357,21 +333,21 @@ describe('an invitee', () => {
     await start();
     expect((await world.payments()).map(({ status }) => status)).toEqual(['expired', 'pending']);
   });
-
-  test('of a full team is refused, with no entry and nothing to pay', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
-    const token = await inviteTo(world, world.guardian);
-    await world.t.run((ctx) => ctx.db.patch('seasons', world.season, { maxRosterSize: 2 }));
-    const before = await written(world);
-    expect(
-      await refusal(accept(world, world.guardian, token, { minorName: 'Leo Ray' })),
-    ).toMatchObject({ code: 'teamFull' });
-    expect(await written(world)).toEqual(before);
-  });
 });
 
-test('a minor added twice is on the team once', async () => {
+test('an invite of a full season team is refused, with no entry and nothing to pay', async () => {
   const world = await paymentWorld(PLAYER_PRICED);
+  const token = await inviteTo(world, world.guardian);
+  await world.t.run((ctx) => ctx.db.patch('seasons', world.season, { maxRosterSize: 2 }));
+  const before = await written(world);
+  expect(
+    await refusal(accept(world, world.guardian, token, { minorName: 'Leo Ray' })),
+  ).toMatchObject({ code: 'teamFull' });
+  expect(await written(world)).toEqual(before);
+});
+
+test.each(PARENTS)('a minor added twice to a %s team is on it once', async (parent) => {
+  const world = await paymentWorld({ ...PLAYER_PRICED, parent });
   await addMinor(world, world.captain);
   expect(await refusal(addMinor(world, world.captain))).toMatchObject({
     field: 'minorName',
@@ -380,7 +356,7 @@ test('a minor added twice is on the team once', async () => {
   expect(await rostered(world)).toHaveLength(2);
 });
 
-describe('a captain who registers a team in a season with a player price', () => {
+describe.each(PARENTS)('a captain who registers a team in a %s with a player price', (parent) => {
   test.each([
     { name: 'absorbed', shown: false, quote: { priceCents: 6_000, amountCents: 6_000 } },
     {
@@ -389,14 +365,14 @@ describe('a captain who registers a team in a season with a player price', () =>
       quote: { priceCents: 6_000, amountCents: 6_300, platformFeeCents: 300 },
     },
   ])('is charged what the page named for their own entry: $name', async ({ shown, quote }) => {
-    const world = await paymentWorld({ ...PLAYER_PRICED, feeShownToPayer: shown });
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent, feeShownToPayer: shown });
     expect(await routeOf(world, world.rival)).toMatchObject({
       teamPayment: null,
       playerPayment: quote,
       payments: 'available',
     });
     const registered = await register(world, world.rival);
-    if (registered.status !== 'registered') throw new Error('The season is full');
+    if (registered.status !== 'registered') throw new Error('There is no place');
     await world.startPlayer(world.rival, registered.rosterEntryId);
 
     expect(await world.onlyPayment()).toMatchObject({
@@ -409,7 +385,7 @@ describe('a captain who registers a team in a season with a player price', () =>
   });
 
   test('pays the team price first where there is one, so the player price is not quoted', async () => {
-    const world = await paymentWorld(SPLIT);
+    const world = await paymentWorld({ ...SPLIT, parent });
     expect(await routeOf(world, world.rival)).toMatchObject({
       teamPayment: { priceCents: 40_000 },
       playerPayment: null,
@@ -418,16 +394,16 @@ describe('a captain who registers a team in a season with a player price', () =>
   });
 
   test('is told nothing about prices or payments while signed out', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
-    expect(await world.t.query(api.seasons.getForRegistration, SLUGS)).toMatchObject({
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
+    expect(await registrationRoute(world.t, world)).toMatchObject({
       teamPayment: null,
       playerPayment: null,
       payments: null,
     });
   });
 
-  test('joins the waitlist of a full season, and nothing is charged', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
+  test('joins the waitlist when there is no place, and nothing is charged', async () => {
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     await setMaxTeams(world, 1);
     expect(await register(world, world.rival)).toEqual({ status: 'waitlisted', position: 1 });
     expect(await world.payments()).toEqual([]);
@@ -447,57 +423,81 @@ const CAUSES: { cause: string; stop: (world: PaymentWorld) => unknown }[] = [
   },
 ];
 
-describe.each(CAUSES)('while the organization takes no payments: $cause', ({ stop }) => {
-  test('nobody joins, is added, is placed, or is promoted, and nothing is written', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
-    const token = await inviteTo(world, world.player);
-    const freeAgentId = await freeAgentOf(world, world.traveller);
-    const waitlistEntryId = await waitingWithRoom(world);
-    await stop(world);
-    const before = await written(world);
+const CLOSED = PARENTS.flatMap((parent) => CAUSES.map((cause) => ({ parent, ...cause })));
 
-    expect((await inviteAnswer(world, token)).payments).toBe('unavailable');
-    expect(await refusal(accept(world, world.player, token))).toEqual(UNAVAILABLE);
-    expect(await refusal(addMinor(world, world.captain))).toEqual(UNAVAILABLE);
-    expect(await refusal(place(world, freeAgentId))).toEqual(UNAVAILABLE);
-    expect(await refusal(promote(world, waitlistEntryId))).toEqual(UNAVAILABLE);
-    expect(await written(world)).toEqual(before);
-  });
+describe.each(CLOSED)(
+  'while the organization of a $parent takes no payments: $cause',
+  ({ parent, stop }) => {
+    test('nobody joins, is added, or is promoted, and nothing is written', async () => {
+      const world = await paymentWorld({ ...PLAYER_PRICED, parent });
+      const token = await inviteTo(world, world.player);
+      const waitlistEntryId = await waitingWithRoom(world, { name: 'Late Lobsters', maximum: 3 });
+      await stop(world);
+      const before = await written(world);
 
-  test('no team registers, and nothing is written', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
-    await stop(world);
-    const before = await written(world);
-    expect((await routeOf(world, world.rival))!.payments).toBe('unavailable');
-    expect(await refusal(register(world, world.rival))).toEqual(UNAVAILABLE);
-    expect(await written(world)).toEqual(before);
-  });
-
-  test('a team still joins the waitlist of a full season, and a free agent still registers', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
-    await setMaxTeams(world, 1);
-    await stop(world);
-    expect(await register(world, world.rival)).toEqual({ status: 'waitlisted', position: 1 });
-    expect(await world.as(world.stranger).mutation(api.freeAgents.register, SLUGS)).toMatchObject({
-      status: 'waiting',
+      expect((await inviteAnswer(world, token)).payments).toBe('unavailable');
+      expect(await refusal(accept(world, world.player, token))).toEqual(UNAVAILABLE);
+      expect(await refusal(addMinor(world, world.captain))).toEqual(UNAVAILABLE);
+      expect(await refusal(promote(world, waitlistEntryId))).toEqual(UNAVAILABLE);
+      expect(await written(world)).toEqual(before);
     });
-  });
-});
 
-describe('while the organization takes no payments', () => {
+    test('no team registers, and nothing is written', async () => {
+      const world = await paymentWorld({ ...PLAYER_PRICED, parent });
+      await stop(world);
+      const before = await written(world);
+      expect((await routeOf(world, world.rival))!.payments).toBe('unavailable');
+      expect(await refusal(register(world, world.rival))).toEqual(UNAVAILABLE);
+      expect(await written(world)).toEqual(before);
+    });
+
+    test('a team still joins the waitlist when there is no place', async () => {
+      const world = await paymentWorld({ ...PLAYER_PRICED, parent });
+      await setMaxTeams(world, 1);
+      await stop(world);
+      expect(await register(world, world.rival)).toEqual({ status: 'waitlisted', position: 1 });
+    });
+  },
+);
+
+describe.each(CAUSES)(
+  'while the organization of a season takes no payments: $cause',
+  ({ stop }) => {
+    test('a free agent registers, and is not placed', async () => {
+      const world = await paymentWorld(PLAYER_PRICED);
+      const freeAgentId = await freeAgentOf(world, world.traveller);
+      await stop(world);
+      const before = await written(world);
+      expect(await refusal(place(world, freeAgentId))).toEqual(UNAVAILABLE);
+      expect(await written(world)).toEqual(before);
+      expect(
+        await world.as(world.stranger).mutation(api.freeAgents.register, SEASON_SLUGS),
+      ).toMatchObject({ status: 'waiting' });
+    });
+  },
+);
+
+interface WayToJoin {
+  way: string;
+  enter: (world: PaymentWorld) => Promise<unknown>;
+}
+
+const PLACED_FREE_AGENT: WayToJoin = {
+  way: 'a placed free agent',
+  enter: async (world) => place(world, await freeAgentOf(world, world.traveller)),
+};
+
+describe.each(PARENTS)('while the organization of a %s takes no payments', (parent) => {
   test('a caller with no right to the team is refused as before, and learns nothing', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     const token = await inviteTo(world, world.player);
-    const freeAgentId = await freeAgentOf(world, world.traveller);
-    const waitlistEntryId = await waitingWithRoom(world);
+    const waitlistEntryId = await waitingWithRoom(world, { name: 'Late Lobsters', maximum: 3 });
     await world.setAccountStatus('restricted');
 
     expect(await refusal(accept(world, world.stranger, token))).toEqual({ code: 'emailMismatch' });
     expect(await refusal(accept(world, world.player, 'not-a-token'))).toEqual({ code: 'invalid' });
     for (const call of [
       addMinor(world, world.stranger),
-      place(world, freeAgentId, world.foreignAdmin),
-      place(world, freeAgentId, world.captain),
       promote(world, waitlistEntryId, world.foreignAdmin),
     ]) {
       expect(await refusal(call)).not.toBeInstanceOf(ConvexError);
@@ -505,25 +505,19 @@ describe('while the organization takes no payments', () => {
     }
   });
 
-  const PAID_PLACE: {
-    way: string;
-    enter: (world: PaymentWorld) => Promise<unknown>;
-  }[] = [
+  const PAID_PLACE: WayToJoin[] = [
     {
       way: 'a player who accepts',
       enter: async (world) => accept(world, world.player, await inviteTo(world, world.player)),
     },
     { way: 'a minor', enter: (world) => addMinor(world, world.captain) },
-    {
-      way: 'a placed free agent',
-      enter: async (world) => place(world, await freeAgentOf(world, world.traveller)),
-    },
+    ...(parent === 'season' ? [PLACED_FREE_AGENT] : []),
   ];
 
   test.each(PAID_PLACE)(
     '$way takes the place a team payment has paid for, and no more',
     async ({ enter }) => {
-      const world = await paymentWorld(SPLIT_ONE_SLOT);
+      const world = await paymentWorld({ ...SPLIT_ONE_SLOT, parent });
       await payForTeam(world);
       await world.setAccountStatus('restricted');
       await enter(world);
@@ -538,14 +532,15 @@ describe('while the organization takes no payments', () => {
       expect((await inviteAnswer(world, token)).playerPayment!.freePrepaidSlots).toBe(0);
       expect(await refusal(accept(world, world.guardian, token))).toEqual(UNAVAILABLE);
       expect(await refusal(addMinor(world, world.captain, 'Maya Ray'))).toEqual(UNAVAILABLE);
-      expect(await refusal(place(world, await freeAgentOf(world, world.stranger)))).toEqual(
-        UNAVAILABLE,
-      );
+      if (parent === 'season') {
+        const freeAgentId = await freeAgentOf(world, world.stranger);
+        expect(await refusal(place(world, freeAgentId))).toEqual(UNAVAILABLE);
+      }
     },
   );
 
   test('one paid place takes one of two entries, and an invite for both writes nothing', async () => {
-    const world = await paymentWorld(SPLIT_ONE_SLOT);
+    const world = await paymentWorld({ ...SPLIT_ONE_SLOT, parent });
     await payForTeam(world);
     await world.setAccountStatus('restricted');
     const token = await inviteTo(world, world.guardian);
@@ -558,7 +553,7 @@ describe('while the organization takes no payments', () => {
   });
 
   test('two paid places take a person and their minor', async () => {
-    const world = await paymentWorld(SPLIT);
+    const world = await paymentWorld({ ...SPLIT, parent });
     await payForTeam(world);
     await world.setAccountStatus('restricted');
     const token = await inviteTo(world, world.guardian);
@@ -569,67 +564,82 @@ describe('while the organization takes no payments', () => {
   });
 
   test.each([
-    { name: 'only a team price', options: {} },
-    { name: 'no price', options: { teamPriceCents: null } },
-  ])('a team in a season with $name takes players, and its invite says nothing', async (season) => {
-    const world = await paymentWorld(season.options);
+    { name: 'only a team price', options: TEAM_PRICED },
+    { name: 'no price', options: FREE },
+  ])('a team with $name takes players, and its invite says nothing', async ({ options }) => {
+    const world = await paymentWorld({ ...options, parent });
     const token = await inviteTo(world, world.player);
-    const freeAgentId = await freeAgentOf(world, world.traveller);
     await removeAccount(world);
     expect(await inviteAnswer(world, token)).toMatchObject({ playerPayment: null, payments: null });
     await accept(world, world.player, token);
     await addMinor(world, world.captain);
-    await place(world, freeAgentId);
-    expect(await rostered(world)).toHaveLength(4);
+    if (parent === 'season') await place(world, await freeAgentOf(world, world.traveller));
+    expect(await rostered(world)).toHaveLength(parent === 'season' ? 4 : 3);
   });
 });
 
-test('an invite names no account status, id, or requirement', async () => {
+test('a free agent is placed only by the season’s own organizers while no payments are taken', async () => {
   const world = await paymentWorld(PLAYER_PRICED);
+  const freeAgentId = await freeAgentOf(world, world.traveller);
   await world.setAccountStatus('restricted');
-  const answer = await inviteAnswer(world, await inviteTo(world, world.player));
-  expect(answer.playerPayment).toEqual({
-    priceCents: 6_000,
-    amountCents: 6_000,
-    freePrepaidSlots: 0,
-    teamPaymentInProgress: false,
-  });
-  expect(JSON.stringify(answer)).not.toMatch(/acct_|restricted|requirement/i);
+  for (const who of [world.foreignAdmin, world.captain]) {
+    const failure = await refusal(place(world, freeAgentId, who));
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(ConvexError);
+  }
 });
 
-test('someone whose only entry is a minor’s is quoted the next entry', async () => {
-  const world = await paymentWorld(PLAYER_PRICED);
-  await world.join(world.guardian, 'Leo Ray');
-  expect((await world.playerPayments(world.guardian))!.newEntry).toMatchObject({
-    amountCents: 6_000,
-  });
-  expect((await world.playerPayments(world.admin))!.newEntry).toBeNull();
-});
+test.each(PARENTS)(
+  'an invite to a %s team names no account status, id, or requirement',
+  async (parent) => {
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
+    await world.setAccountStatus('restricted');
+    const answer = await inviteAnswer(world, await inviteTo(world, world.player));
+    expect(answer.playerPayment).toEqual({
+      priceCents: 6_000,
+      amountCents: 6_000,
+      freePrepaidSlots: 0,
+      teamPaymentInProgress: false,
+    });
+    expect(JSON.stringify(answer)).not.toMatch(/acct_|restricted|requirement/i);
+  },
+);
 
-describe('on a deployment with no Stripe key', () => {
+test.each(PARENTS)(
+  'someone whose only entry on a %s team is a minor’s is quoted the next entry',
+  async (parent) => {
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
+    await world.join(world.guardian, 'Leo Ray');
+    expect((await world.playerPayments(world.guardian))!.newEntry).toMatchObject({
+      amountCents: 6_000,
+    });
+    expect((await world.playerPayments(world.admin))!.newEntry).toBeNull();
+  },
+);
+
+describe.each(PARENTS)('for a %s on a deployment with no Stripe key', (parent) => {
   const onPreview = () => {
     vi.stubEnv('IS_TEST', undefined);
     vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
   };
 
-  test('a preview adds people as in a free season, with no Stripe call', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
+  test('a preview adds people as with no price, with no Stripe call', async () => {
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     const token = await inviteTo(world, world.player);
-    const freeAgentId = await freeAgentOf(world, world.traveller);
-    const waitlistEntryId = await waitingWithRoom(world);
+    const waitlistEntryId = await waitingWithRoom(world, { name: 'Late Lobsters', maximum: 3 });
     onPreview();
     expect((await inviteAnswer(world, token)).payments).toBe('not_configured');
     await accept(world, world.player, token);
     await addMinor(world, world.captain);
-    await place(world, freeAgentId);
+    if (parent === 'season') await place(world, await freeAgentOf(world, world.traveller));
     await promote(world, waitlistEntryId);
     expect(await register(world, world.stranger)).toMatchObject({ status: 'registered' });
-    expect(await rostered(world)).toHaveLength(4);
+    expect(await rostered(world)).toHaveLength(parent === 'season' ? 4 : 3);
     expect(await world.t.run((ctx) => ctx.db.query('testStripeCalls').collect())).toEqual([]);
   });
 
   test('staging, where payments are simulated, follows the account', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     const token = await inviteTo(world, world.player);
     onPreview();
     vi.stubEnv('SITE_URL', STAGING_ORIGIN);

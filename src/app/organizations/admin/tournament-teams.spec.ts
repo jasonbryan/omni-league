@@ -17,21 +17,30 @@ const PUBLISHED: TeamsTournament = {
 const PRICED: TeamsTournament = { ...PUBLISHED, teamPriceCents: 8_000 };
 const DRAFT: TeamsTournament = { ...PUBLISHED, status: 'draft', teamCount: 0 };
 
+const NEEDS_ONE = { kind: 'players' as const, text: 'Needs 1 more player' };
+const DUE = { kind: 'team_price_due' as const, text: 'Team price due' };
+const PROCESSING = { kind: 'team_price_processing' as const, text: 'Team price processing' };
+const FEES = { kind: 'fees' as const, text: 'Fee due for 1 player' };
+
 const row = (id: string, name: string, more: object = {}) => ({
   teamId: id as Id<'teams'>,
   name,
   captainName: `Captain of ${name}`,
   rosterCount: 1,
   pendingInviteCount: 0,
+  confirmed: false,
+  reasons: [NEEDS_ONE],
   ...more,
 });
+const CONFIRMED = { rosterCount: 2, confirmed: true, reasons: [] };
 const ROWS = [
-  row('tm_crabs', 'Sand Crabs', { rosterCount: 2 }),
+  row('tm_crabs', 'Sand Crabs', CONFIRMED),
   row('tm_dig', 'Dig Dynasty', { captainName: '', pendingInviteCount: 1 }),
   row('tm_net', 'Net Results', { pendingInviteCount: 2 }),
   row('tm_set', 'Sunrise Setters'),
 ];
-const ready = (rows = ROWS, teamCount = rows.length): TeamsView => ({
+type Rows = Extract<TeamsView, { status: 'ready' }>['teams']['rows'];
+const ready = (rows: Rows = ROWS, teamCount = rows.length): TeamsView => ({
   status: 'ready',
   teams: { rows, teamCount },
 });
@@ -107,24 +116,41 @@ describe('TournamentTeams', () => {
       ]);
     });
 
-    it('marks each team below the minimum with a destructive outline badge, and none at it', () => {
+    it('marks each team Confirmed or Not confirmed', () => {
       const badges = items(draw(ready())).map((item) => item.querySelector('[data-slot="badge"]'));
-      expect(badges.map((badge) => text(badge) ?? null)).toEqual([
-        null,
-        'Below minimum',
-        'Below minimum',
-        'Below minimum',
+      expect(badges.map(text)).toEqual([
+        'Confirmed',
+        'Not confirmed',
+        'Not confirmed',
+        'Not confirmed',
       ]);
       expectBadge(badges[1], 'outline-destructive', 'default');
     });
 
-    it('shows each team price state under the roster, and no such line with no team price', () => {
+    it('counts the confirmed teams above the list', () => {
+      const count = (host: HTMLElement) =>
+        text(host.querySelector('[data-testid="confirmed-count"]'));
+      const host = draw(ready());
+      expect(count(host)).toBe('1 of 4 teams confirmed');
+      const [strip, list] = ['[data-testid="confirmed-count"]', '#teams-list'].map((selector) =>
+        host.querySelector(selector)!,
+      );
+      expect(strip.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(count(draw(ready([ROWS[0]])))).toBe('1 of 1 team confirmed');
+    });
+
+    it('says once what each team still needs, and that a team price is paid', () => {
       const host = draw(
         ready([
-          row('tm_crabs', 'Sand Crabs', { teamPrice: 'due', pendingInviteCount: 1 }),
-          row('tm_net', 'Net Results', { teamPrice: 'processing' }),
-          row('tm_set', 'Sunrise Setters', { teamPrice: 'paid' }),
-          row('tm_dig', 'Dig Dynasty'),
+          row('tm_crabs', 'Sand Crabs', {
+            teamPrice: 'due',
+            reasons: [NEEDS_ONE, DUE],
+            pendingInviteCount: 1,
+          }),
+          row('tm_net', 'Net Results', { teamPrice: 'processing', reasons: [PROCESSING] }),
+          row('tm_set', 'Sunrise Setters', { ...CONFIRMED, teamPrice: 'paid' }),
+          row('tm_ace', 'Ace Chasers', { teamPrice: 'paid', reasons: [FEES] }),
+          row('tm_dig', 'Dig Dynasty', { ...CONFIRMED }),
         ]),
         PRICED,
       );
@@ -133,8 +159,25 @@ describe('TournamentTeams', () => {
         ['Team price due', '1 pending invite'],
         ['Team price processing'],
         ['Team price paid'],
+        ['Team price paid', 'Fee due for 1 player'],
         [],
       ]);
+    });
+
+    it('adds a refund or dispute of the team price to a team that stays Confirmed', () => {
+      const teamPriceAdjustment = 'Team price: Partly refunded ($20.00) · Disputed';
+      const [item] = items(
+        draw(
+          ready([
+            row('tm_crabs', 'Sand Crabs', { ...CONFIRMED, teamPrice: 'paid', teamPriceAdjustment }),
+          ]),
+          PRICED,
+        ),
+      );
+      expect(text(item.querySelector('[data-slot="badge"]'))).toBe('Confirmed');
+      expect(text(item.querySelector('[data-slot="team-price-adjustment"]'))).toBe(
+        teamPriceAdjustment,
+      );
     });
 
     it('gives the team link the touch target size', () => {
@@ -174,16 +217,27 @@ describe('TournamentTeams', () => {
       expect(host.querySelector('[data-slot="team-count"]')).toBeNull();
     });
 
-    it('draws a skeleton row for each team the tournament holds: its name, captain line, and roster line', () => {
+    it('draws a skeleton row for each team the tournament holds: its name, captain line, and roster line, under the count’s', () => {
       const host = draw({ status: 'loading' }, { ...PUBLISHED, teamCount: 3 });
       expect(host.querySelectorAll('[data-slot="teams-skeleton-row"]')).toHaveLength(3);
-      expectSkeletonBoxes(section(host), { 'rounded-md': 9 });
+      expectSkeletonBoxes(section(host), { 'rounded-md': 10 });
     });
 
-    it('draws a team price line in each skeleton row when the tournament has a team price', () => {
-      const host = draw({ status: 'loading' }, { ...PRICED, teamCount: 3 });
-      expectSkeletonBoxes(section(host), { 'rounded-md': 12 });
-    });
+    it.each([
+      { prices: 'a team price', tournament: PRICED, boxes: 13 },
+      {
+        prices: 'a player price',
+        tournament: { ...PUBLISHED, playerPriceCents: 4_000 },
+        boxes: 13,
+      },
+      { prices: 'both prices', tournament: { ...PRICED, playerPriceCents: 4_000 }, boxes: 16 },
+    ])(
+      'draws a line for each price in each skeleton row, with $prices',
+      ({ tournament, boxes }) => {
+        const host = draw({ status: 'loading' }, { ...tournament, teamCount: 3 });
+        expectSkeletonBoxes(section(host), { 'rounded-md': boxes });
+      },
+    );
 
     it('draws at most 128 skeleton rows', () => {
       const host = draw({ status: 'loading' }, { ...PUBLISHED, teamCount: 500 });

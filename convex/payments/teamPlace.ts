@@ -1,9 +1,10 @@
 import type { QueryCtx } from '../_generated/server';
 import type { ParentDoc } from '../lib/parent';
 import { newEntryFee } from '../lib/playerCharge';
-import { chargesPrice, parentPrice } from '../lib/priced';
+import { parentPrice } from '../lib/priced';
 import { shownCharge, type ShownCharge } from '../lib/shownCharge';
 import { newTeamFee } from '../lib/teamCharge';
+import { chargesNothing } from '../lib/teamPricing';
 import type { PaymentsAvailability } from './availability';
 import { assertTakesPayments, availabilityOf } from './takesPayments';
 
@@ -34,6 +35,6 @@ export async function teamPlacePayment(ctx: Ctx, parent: ParentDoc): Promise<Tea
 
 /** Every way a team takes a place in a season or a tournament calls this before its first write. */
 export async function assertTeamPlacePayable(ctx: Ctx, parent: ParentDoc): Promise<void> {
-  if (!chargesPrice(parent, 'teamPriceCents') && !chargesPrice(parent, 'playerPriceCents')) return;
+  if (chargesNothing(parent)) return;
   await assertTakesPayments(ctx, parent.organizationId);
 }

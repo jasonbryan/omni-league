@@ -786,7 +786,7 @@ describe('seed:demo accounts: the demo teams', () => {
         teamCount: 4,
         captains: {
           'Sand Crabs': [EMAILS.player, 2],
-          'Beach Bombers': [FICTIONAL_CAPTAINS[0], 1],
+          'Beach Bombers': [FICTIONAL_CAPTAINS[0], 2],
           'Set Point': [FICTIONAL_CAPTAINS[1], 1],
           'Spike Squad': [FICTIONAL_CAPTAINS[2], 1],
         },
@@ -1137,16 +1137,30 @@ describe('seed:demo accounts: the demo team payments', () => {
         },
       ]);
       expect(beachBombers.payments[0].tournamentId).toBeDefined();
-      expect(beachBombers.places).toEqual(['entry carried', 'slot prepaid_slot']);
+      expect(beachBombers.places).toEqual(['entry carried', 'entry prepaid_slot']);
       const listed = await (
         await as(t, EMAILS.organizer)
       ).query(api.teams.listForTournamentOrganizer, DEMO_TOURNAMENT);
-      expect(listed!.rows.map(({ name, teamPrice }) => [name, teamPrice])).toEqual([
-        ['Beach Bombers', 'paid'],
-        ['Sand Crabs', 'due'],
-        ['Set Point', 'due'],
-        ['Spike Squad', 'due'],
+      expect(
+        listed!.rows.map(({ name, teamPrice, confirmed, reasons }) => [
+          name,
+          teamPrice,
+          confirmed,
+          reasons.map(({ text }) => text),
+        ]),
+      ).toEqual([
+        ['Beach Bombers', 'paid', true, []],
+        ['Sand Crabs', 'due', false, ['Team price due']],
+        ['Set Point', 'due', false, ['Needs 1 more player', 'Team price due']],
+        ['Spike Squad', 'due', false, ['Needs 1 more player', 'Team price due']],
       ]);
+      const free = await (
+        await as(t, EMAILS.admin)
+      ).query(api.teams.listForTournamentOrganizer, {
+        ...DEMO_TOURNAMENT,
+        tournamentSlug: 'labor-day-sand-slam',
+      });
+      expect(free!.rows.map(({ confirmed }) => confirmed)).toEqual(free!.rows.map(() => true));
 
       const captain = await as(t, EMAILS.captain);
       const sandSharks = (await captain.query(api.teams.listMine, {})).find(
@@ -1331,7 +1345,7 @@ describe('seed:demo accounts: confirmed teams', () => {
 
 describe('seed:demo accounts: the next platform bill', () => {
   test(
-    'admin@ sees a late addition, a team marked paid offline, and three free-season players on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',
+    'admin@ sees a late addition, a team marked paid offline, and the players of a free season and of free tournaments on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',
     async () => {
       const t = setup();
       await run(t);
@@ -1362,8 +1376,21 @@ describe('seed:demo accounts: the next platform bill', () => {
         );
         return admin.query(api.billing.nextBill, { organizationId: organization!._id });
       };
+      const freeTournament = (name: string, count: number) => ({
+        leagueName: 'Gulf Coast Sport & Social',
+        seasonName: name,
+        tournamentName: name,
+        reason: 'free_season',
+        count,
+        amountCents: count * 200,
+      });
       expect(await billOf(GULF_COAST)).toEqual({
         groups: [
+          freeTournament('Double Trouble Doubles', 12),
+          freeTournament('Fall Pool Play Open', 16),
+          freeTournament('Gulf Coast King of the Beach', 4),
+          freeTournament('Harvest Pools Classic', 12),
+          freeTournament('Labor Day Sand Slam', 12),
           {
             leagueName: 'Sunday Reverse Coed 4s',
             seasonName: 'Upcoming season',
@@ -1386,7 +1413,7 @@ describe('seed:demo accounts: the next platform bill', () => {
             amountCents: 600,
           },
         ],
-        totalCents: 2_800,
+        totalCents: 14_000,
         more: false,
       });
       for (const slug of [ROCKPORT, PORT_ARANSAS]) {
@@ -1511,7 +1538,7 @@ describe('seed:demo accounts: the demo free agents', () => {
         expect((await signIn(t, email)).status).toBe(401);
       }
       const { rosterEntries } = await appRows(t);
-      expect(rosterEntries).toHaveLength(80);
+      expect(rosterEntries).toHaveLength(81);
 
       expect((await run(t)).freeAgents).toBe(0);
       expect(await demoFreeAgents(t)).toEqual(expected);
@@ -2117,6 +2144,10 @@ describe('seed:demo accounts: the production guard', () => {
     [
       'insertDemoTournamentInvites',
       (t) => t.mutation(internal.seed.insertDemoTournamentInvites, { people: [] }),
+    ],
+    [
+      'insertDemoTournamentPayment',
+      (t) => t.mutation(internal.seed.insertDemoTournamentPayment, { people: [] }),
     ],
   ];
 

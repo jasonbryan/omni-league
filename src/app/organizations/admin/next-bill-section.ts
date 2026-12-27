@@ -6,6 +6,7 @@ import {
   input,
   viewChild,
 } from '@angular/core';
+import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { feeReasonText } from '../../../../convex/lib/feeReasonText';
 import { formatUsd } from '../../../../convex/lib/price';
@@ -17,6 +18,8 @@ import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON } from './button-classes';
+
+type Group = FunctionReturnType<typeof api.billing.nextBill>['groups'][number];
 
 const SKELETON_ROWS = [0, 1, 2];
 
@@ -64,7 +67,7 @@ const SKELETON_ROWS = [0, 1, 2];
                     <p class="font-medium wrap-anywhere">
                       {{ group.tournamentName ?? group.leagueName + ' · ' + group.seasonName }}
                     </p>
-                    <p class="text-sm text-muted-foreground">{{ feeReasonText(group) }}</p>
+                    <p class="text-sm text-muted-foreground">{{ reasonText(group) }}</p>
                   </div>
                   <p data-slot="amount" class="shrink-0 tabular-nums">
                     {{ formatUsd(group.amountCents) }}
@@ -85,7 +88,8 @@ const SKELETON_ROWS = [0, 1, 2];
             }
           } @else {
             <p class="mt-4">
-              Nothing to bill yet. Fees for free seasons and offline payments appear here.
+              Nothing to bill yet. Fees for free seasons, free tournaments, and offline payments
+              appear here.
             </p>
           }
         } @else if (offline()) {
@@ -141,7 +145,12 @@ export class NextBillSection {
   /** False while the skeleton shows, whose height an answer can change. */
   readonly settled = computed(() => this.bill() !== undefined || this.failed() || this.offline());
 
-  protected readonly feeReasonText = feeReasonText;
+  protected readonly reasonText = ({ reason, count, tournamentName }: Group) =>
+    feeReasonText({
+      reason,
+      count,
+      parent: tournamentName === undefined ? 'season' : 'tournament',
+    });
   protected readonly formatUsd = formatUsd;
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly skeletonRows = SKELETON_ROWS;

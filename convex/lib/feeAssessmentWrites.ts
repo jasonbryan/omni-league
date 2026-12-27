@@ -5,9 +5,8 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { applicationFee } from '../payments/fee';
 import type { BilledFeeReason } from './billedFees';
-import { parentFieldsOf, type ParentFields } from './parent';
-import { placePassesOn } from './placeReuse';
-import { isFreeSeason } from './seasonPricing';
+import { isTournament, parentFieldsOf, type ParentDoc, type ParentFields } from './parent';
+import { placePassesOn, type PlaceReuseLimits } from './placeReuse';
 import { copiedFees, type CopiedFees } from './priceWrites';
 import {
   assessmentsOf,
@@ -15,9 +14,10 @@ import {
   isFreeSlot,
   isPaidAssessment,
   rosteredEntriesOf,
-  seasonTeam,
+  teamAndParent,
   writeTeamConfirmation,
 } from './teamConfirmation';
+import { chargesNothing } from './teamPricing';
 
 export interface ReservedPlaces {
   entryIds: readonly Id<'rosterEntries'>[];
@@ -97,21 +97,21 @@ export async function releaseAssessments(
 }
 
 /**
- * Frees the paid places of players who left before the season started, gives the free places to the
+ * Frees the paid places of players who left while places still pass on, gives the free places to the
  * rostered entries no payment has assessed, bills the organization for the entries it owes for, then
- * stores whether the team is confirmed. A gone team or season is left alone, because account deletion
- * calls it and must not throw.
+ * stores whether the team is confirmed. A gone team, season, or tournament is left alone, because
+ * account deletion calls it and must not throw.
  */
 export async function refreshTeamConfirmation(
   ctx: Pick<MutationCtx, 'db'>,
   teamId: Id<'teams'>,
 ): Promise<void> {
-  const found = await seasonTeam(ctx, teamId);
+  const found = await teamAndParent(ctx, teamId);
   if (!found) return;
-  await releasePlaces(ctx, teamId, found.season);
+  await releasePlaces(ctx, teamId, found.parent);
   await fillFreeSlots(ctx, teamId);
-  const reason = await unassessedBilledAs(ctx, teamId, found.season);
-  if (reason !== null) await billUnassessedEntries(ctx, teamId, found.season, reason);
+  const reason = await unassessedBilledAs(ctx, teamId, found.parent);
+  if (reason !== null) await billUnassessedEntries(ctx, teamId, found.parent, reason);
   await writeTeamConfirmation(ctx, found);
 }
 
@@ -119,13 +119,13 @@ export async function refreshTeamConfirmation(
 async function releasePlaces(
   ctx: Pick<MutationCtx, 'db'>,
   teamId: Id<'teams'>,
-  season: Doc<'seasons'>,
+  parent: PlaceReuseLimits,
 ): Promise<void> {
   for (const row of await assessmentsOf(ctx, teamId)) {
     const { _id, organizationId, rosterEntryId, status } = row;
     const { paymentId, billedFeeId, offlinePaymentId } = row;
     if (rosterEntryId === undefined || row.releasedAt !== undefined) continue;
-    if (!isPaidAssessment(row) || !(await leftBeforeStart(ctx, rosterEntryId, season))) continue;
+    if (!isPaidAssessment(row) || !(await leftInTime(ctx, rosterEntryId, parent))) continue;
     await ctx.db.patch('feeAssessments', _id, { releasedAt: Date.now() });
     await ctx.db.insert('feeAssessments', {
       organizationId,
@@ -140,15 +140,15 @@ async function releasePlaces(
   }
 }
 
-/** An entry is gone once its account is deleted, which looks at the team again in the same transaction. */
-export async function leftBeforeStart(
+/** Whether the player left while places still pass on. An entry is gone once its account is deleted, which looks at the team again in the same transaction. */
+export async function leftInTime(
   ctx: Pick<QueryCtx, 'db'>,
   rosterEntryId: Id<'rosterEntries'>,
-  parent: Pick<Doc<'seasons'>, 'startDate'>,
+  limits: PlaceReuseLimits,
 ): Promise<boolean> {
   const entry = await ctx.db.get('rosterEntries', rosterEntryId);
   const leftAt = entry === null ? Date.now() : entry.removedAt;
-  return leftAt !== undefined && placePassesOn(parent, leftAt);
+  return leftAt !== undefined && placePassesOn(limits, leftAt);
 }
 
 async function fillFreeSlots(ctx: Pick<MutationCtx, 'db'>, teamId: Id<'teams'>): Promise<void> {
@@ -167,31 +167,31 @@ async function fillFreeSlots(ctx: Pick<MutationCtx, 'db'>, teamId: Id<'teams'>):
 async function unassessedBilledAs(
   ctx: Pick<QueryCtx, 'db'>,
   teamId: Id<'teams'>,
-  season: Doc<'seasons'>,
+  parent: ParentDoc,
 ): Promise<BilledFeeReason | null> {
-  if (isFreeSeason(season)) return 'free_season';
-  return (await billsLateAdditions(ctx, teamId, season)) ? 'team_only_late_addition' : null;
+  if (chargesNothing(parent)) return 'free_season';
+  return (await billsLateAdditions(ctx, teamId, parent)) ? 'team_only_late_addition' : null;
 }
 
-/** A season without copied fee settings was never published, so nothing is owed yet. */
+/** Without copied fee settings it was never published, so nothing is owed yet. */
 async function billUnassessedEntries(
   ctx: Pick<MutationCtx, 'db'>,
   teamId: Id<'teams'>,
-  season: Doc<'seasons'>,
+  parent: ParentDoc,
   reason: BilledFeeReason,
 ): Promise<void> {
-  const fees = copiedFees(season);
+  const fees = copiedFees(parent);
   if (fees === null) return;
   const entries = await unassessedEntries(ctx, teamId, await assessmentsOf(ctx, teamId));
   for (const entry of entries) {
-    await billEntryFloor(ctx, entry, { season, fees }, reason);
+    await billEntryFloor(ctx, entry, { parent, fees }, reason);
   }
 }
 
 async function billEntryFloor(
   ctx: Pick<MutationCtx, 'db'>,
   { _id: rosterEntryId, teamId }: Doc<'rosterEntries'>,
-  { season, fees }: { season: Doc<'seasons'>; fees: CopiedFees },
+  { parent, fees }: { parent: ParentDoc; fees: CopiedFees },
   reason: BilledFeeReason,
 ): Promise<void> {
   const calculation = {
@@ -205,7 +205,10 @@ async function billEntryFloor(
     shownToPayer: fees.feeShownToPayer,
     checkout: false,
   });
-  const owner = { organizationId: season.organizationId, seasonId: season._id };
+  const owner = {
+    organizationId: parent.organizationId,
+    ...(isTournament(parent) ? { tournamentId: parent._id } : { seasonId: parent._id }),
+  };
   const billedFeeId = await recordBilledFee(ctx, {
     ...owner,
     ...calculation,

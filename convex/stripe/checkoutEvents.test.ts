@@ -292,7 +292,7 @@ test('a partner who joins a tournament team that has paid is charged and billed 
   await world.join(world.player);
 
   expect(await world.payments()).toEqual([paid]);
-  expect(await world.places()).toEqual(['entry carried', 'slot prepaid_slot']);
+  expect(await world.places()).toEqual(['entry carried', 'entry prepaid_slot']);
   expect(await world.billed()).toEqual({ fees: [], groups: [] });
   expect(await world.playerPayments(world.player)).toBeNull();
 });

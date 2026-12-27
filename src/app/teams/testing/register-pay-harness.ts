@@ -17,7 +17,10 @@ import { RegisterTournamentTeamPage } from '../register-tournament-team-page';
 type SeasonAnswer = NonNullable<FunctionReturnType<typeof api.seasons.getForRegistration>>;
 type TournamentAnswer = NonNullable<FunctionReturnType<typeof api.tournaments.getForRegistration>>;
 /** What both answers share, so one test can change either. */
-type Prices = Pick<TournamentAnswer, 'teamPayment' | 'payments' | 'isFull' | 'team' | 'waitlist'>;
+type Prices = Pick<
+  TournamentAnswer,
+  'teamPayment' | 'playerPayment' | 'payments' | 'isFull' | 'team' | 'waitlist'
+>;
 
 export const START = 'payments:start';
 export const CHECKOUT = 'https://checkout.example.test/cs_1';
@@ -44,6 +47,7 @@ const PRICED = {
   team: null,
   waitlist: null,
   teamPayment: { priceCents: 40_000, amountCents: 40_000 },
+  playerPayment: null,
   payments: 'available',
 } as const;
 
@@ -53,7 +57,6 @@ const PRICED_SEASON: SeasonAnswer = {
   seasonName: 'Summer 2027',
   formatName: '4v4',
   freeAgent: null,
-  playerPayment: null,
 };
 
 const PRICED_TOURNAMENT: TournamentAnswer = {
@@ -63,14 +66,14 @@ const PRICED_TOURNAMENT: TournamentAnswer = {
   maximumTeams: 16,
 };
 
-export const PLAYER_PRICED: Partial<SeasonAnswer> = {
+export const PLAYER_PRICED = {
   teamPayment: null,
   playerPayment: { priceCents: 6_000, amountCents: 6_000 },
-};
-export const PLAYER_PRICED_FEE_SHOWN: Partial<SeasonAnswer> = {
+} satisfies Partial<Prices>;
+export const PLAYER_PRICED_FEE_SHOWN = {
   teamPayment: null,
   playerPayment: { priceCents: 6_000, amountCents: 6_300, platformFeeCents: 300 },
-};
+} satisfies Partial<Prices>;
 
 interface RegisterPage<Answer> {
   subject: 'season' | 'tournament';

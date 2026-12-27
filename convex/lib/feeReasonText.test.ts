@@ -22,6 +22,20 @@ describe('feeReasonText', () => {
     { reason: 'offline', count: 2, shown: 'Marked paid offline: 2 payments' },
     { reason: 'a_later_reason', count: 2, shown: 'Other platform fees: 2 fees' },
   ])('says "$shown"', ({ reason, count, shown }) => {
-    expect(feeReasonText({ reason, count })).toBe(shown);
+    expect(feeReasonText({ reason, count, parent: 'season' })).toBe(shown);
+  });
+
+  test.each([
+    { reason: 'free_season', count: 1, shown: 'Free tournament: 1 player' },
+    { reason: 'free_season', count: 2, shown: 'Free tournament: 2 players' },
+    { reason: 'shortfall', count: 1, shown: "Fee a payment couldn't fully carry: 1 payment" },
+    {
+      reason: 'team_only_late_addition',
+      count: 1,
+      shown: 'Player added after the team paid: 1 player',
+    },
+    { reason: 'a_later_reason', count: 2, shown: 'Other platform fees: 2 fees' },
+  ])('says "$shown" of a tournament', ({ reason, count, shown }) => {
+    expect(feeReasonText({ reason, count, parent: 'tournament' })).toBe(shown);
   });
 });

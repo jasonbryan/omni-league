@@ -1,21 +1,21 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { applicationFee, type ApplicationFee, type CheckoutFee } from '../payments/fee';
-import { isTournament, parentFieldsOf, type ParentDoc, type ParentFields } from './parent';
+import { isTournament, parentOf, type ParentDoc, type ParentFields } from './parent';
+import { placeReuseLimits, type PlaceReuseLimits } from './placeReuse';
 import { copiedFees, type CopiedFees } from './priceWrites';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 type PriceName = 'teamPriceCents' | 'playerPriceCents';
 
 /** What a payment and its fee need of the season or the tournament that charges the price. */
-export interface PricedParent {
+export interface PricedParent extends PlaceReuseLimits {
   /** Names it on every payment and fee row. */
   fields: ParentFields;
   /** A tournament's is its program's. */
   name: string;
   organizationId: Id<'organizations'>;
   minimumRosterSize: number;
-  startDate: string;
 }
 
 /** A price a season or a tournament charges, with the fee settings it copied at publish. */
@@ -29,28 +29,22 @@ export interface Priced extends ParentPrice {
   team: Doc<'teams'>;
 }
 
-/** Whether it charges this price. A tournament's player price can't be paid yet, so it counts as none. */
-export function chargesPrice(parent: ParentDoc, price: PriceName): boolean {
-  if (price === 'playerPriceCents' && isTournament(parent)) return false;
-  return !!parent[price];
-}
-
-/** `null` where `chargesPrice` is false. */
+/** `null` where it does not charge this price. */
 export async function parentPrice(
   ctx: Ctx,
   parent: ParentDoc,
   price: PriceName,
 ): Promise<ParentPrice | null> {
   const priceCents = parent[price];
-  if (!priceCents || !chargesPrice(parent, price)) return null;
+  if (!priceCents) return null;
   const fees = copiedFees(parent);
   if (fees === null) throw new Error('A price has no copied fee settings');
-  const { organizationId, minimumRosterSize, startDate } = parent;
+  const { organizationId, minimumRosterSize } = parent;
   const [fields, name] = isTournament(parent)
     ? [{ tournamentId: parent._id }, await programName(ctx, parent.programId)]
     : [{ seasonId: parent._id }, parent.name];
   return {
-    parent: { fields, name, organizationId, minimumRosterSize, startDate },
+    parent: { fields, name, organizationId, minimumRosterSize, ...placeReuseLimits(parent) },
     priceCents,
     fees,
   };
@@ -68,11 +62,7 @@ export async function pricedAt(
   team: Doc<'teams'>,
   price: PriceName,
 ): Promise<Priced | null> {
-  const fields = parentFieldsOf(team);
-  const parent =
-    'tournamentId' in fields
-      ? await ctx.db.get('tournaments', fields.tournamentId)
-      : await ctx.db.get('seasons', fields.seasonId);
+  const parent = await parentOf(ctx, team);
   const charged = parent && (await parentPrice(ctx, parent, price));
   return charged && { ...charged, team };
 }

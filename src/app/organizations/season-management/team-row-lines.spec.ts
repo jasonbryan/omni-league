@@ -1,23 +1,19 @@
 import { teamRowLines } from './team-row-lines';
 
 describe('teamRowLines', () => {
-  it('says how many more a team below the minimum needs, and marks it', () => {
+  it('says how many more a team below the minimum needs', () => {
     expect(teamRowLines(2, 4, 0)).toEqual({
       roster: '2 of 4 players · 2 more needed',
-      belowMinimum: true,
       invites: null,
     });
   });
 
   it('gives "N of M players" for a team at the minimum', () => {
-    expect(teamRowLines(4, 4, 0)).toMatchObject({ roster: '4 of 4 players', belowMinimum: false });
+    expect(teamRowLines(4, 4, 0)).toMatchObject({ roster: '4 of 4 players' });
   });
 
   it('gives the count and the minimum for a team above it', () => {
-    expect(teamRowLines(6, 4, 0)).toMatchObject({
-      roster: '6 players · minimum 4',
-      belowMinimum: false,
-    });
+    expect(teamRowLines(6, 4, 0)).toMatchObject({ roster: '6 players · minimum 4' });
   });
 
   it('counts pending invites, one and many, and leaves the line out at none', () => {

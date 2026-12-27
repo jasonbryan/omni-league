@@ -191,7 +191,8 @@ describe('AdminPayments', () => {
     const bill = () => main().querySelector<HTMLElement>('[aria-labelledby="next-bill-heading"]')!;
     const rows = () => [...bill().querySelectorAll('li')].map(text);
     const LOADING = 'Loading the next platform bill.';
-    const NONE = 'Nothing to bill yet. Fees for free seasons and offline payments appear here.';
+    const NONE =
+      'Nothing to bill yet. Fees for free seasons, free tournaments, and offline payments appear here.';
     const MORE = 'More fees are waiting than this page shows. Your bill lists them all.';
 
     async function openUnanswered() {
@@ -259,6 +260,20 @@ describe('AdminPayments', () => {
         "Winter Doubles Classic Fee a payment couldn't fully carry: 1 payment $4.00",
         'Coed 7v7 Rec · Spring 2027 Free season: 3 players $6.00',
       ]);
+    });
+
+    it('names a free tournament', async () => {
+      const tournament = {
+        leagueName: 'Coastal Bend Rec Club',
+        seasonName: 'Winter Doubles Classic',
+        tournamentName: 'Winter Doubles Classic',
+        reason: 'free_season',
+        count: 2,
+        amountCents: 400,
+      } as const;
+      await open(ACTIVE, { bill: { groups: [tournament], totalCents: 400, more: false } });
+      expect(rows()).toEqual(['Winter Doubles Classic Free tournament: 2 players $4.00']);
+      expect(text(bill())).toContain('Total $4.00');
     });
 
     it('says when more fees wait than it shows', async () => {

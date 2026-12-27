@@ -378,6 +378,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         team: null,
         waitlist: null,
         teamPayment: null,
+        playerPayment: null,
         payments: null,
       },
     },

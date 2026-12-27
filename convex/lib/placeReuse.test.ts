@@ -12,4 +12,19 @@ describe('placePassesOn', () => {
   ])('at %s', (_, at, passesOn) => {
     expect(placePassesOn(START, Date.parse(at))).toBe(passesOn);
   });
+
+  const FIRST_GAME = '2027-02-20T09:00:00Z';
+  test.each([
+    ['the last moment before the first game', '2027-02-20T08:59:59.999Z', true],
+    ['the moment the first game is made', FIRST_GAME, false],
+    ['later, before the start date', '2027-02-21T00:00:00Z', false],
+  ])('in a tournament with games, at %s', (_, at, passesOn) => {
+    const tournament = { ...START, firstGameAt: Date.parse(FIRST_GAME) };
+    expect(placePassesOn(tournament, Date.parse(at))).toBe(passesOn);
+  });
+
+  test('a first game made after the start date changes nothing', () => {
+    const tournament = { ...START, firstGameAt: Date.parse('2027-03-05T00:00:00Z') };
+    expect(placePassesOn(tournament, Date.parse('2027-03-02T00:00:00Z'))).toBe(false);
+  });
 });

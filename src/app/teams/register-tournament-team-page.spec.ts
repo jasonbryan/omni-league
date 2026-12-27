@@ -42,6 +42,7 @@ const OPEN = {
   team: null,
   waitlist: null,
   teamPayment: null,
+  playerPayment: null,
   payments: null,
 };
 const FULL = { ...OPEN, isFull: true };

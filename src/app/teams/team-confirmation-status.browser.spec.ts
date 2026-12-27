@@ -23,9 +23,17 @@ import { TeamPage } from './team-page';
 const PLAYERS = { kind: 'players', text: 'Needs 3 more players' };
 const PRICE_DUE = { kind: 'team_price_due', text: 'Team price due' };
 
-async function open(reasons: object[], payment: TeamPayment = PAID) {
+/** Its heading has one link fewer: a season's league and season are two. */
+const IN_TOURNAMENT = {
+  league: undefined,
+  season: undefined,
+  tournament: { name: 'Gulf Coast Beach Open', slug: 'gulf-coast-beach-open' },
+};
+
+async function open(reasons: object[], payment: TeamPayment = PAID, parent: object = {}) {
   const o = await openLoadingTeamPayment('', {
     ...SHARKS,
+    ...parent,
     confirmation: { confirmed: reasons.length === 0, reasons },
   });
   await o.answer(payment);
@@ -66,6 +74,12 @@ const STATES = [
     words: 'Fees due for 2 players',
     show: () => open([{ kind: 'fees', text: 'Fees due for 2 players' }]),
     stops: 0,
+  },
+  {
+    state: 'a tournament team, needs players, team price due',
+    words: 'Team price due',
+    show: () => open([PLAYERS, PRICE_DUE], DUE, IN_TOURNAMENT),
+    stops: 1,
   },
   { state: 'offline', words: 'Needs 3 more players', show: offline, stops: 2 },
 ];

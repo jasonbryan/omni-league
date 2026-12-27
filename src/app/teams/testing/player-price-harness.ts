@@ -46,6 +46,17 @@ export const PLAYER_TEAM = {
   viewerIsCaptain: false,
   viewerCanManage: false,
 };
+export const TOURNAMENT_TEAM = {
+  ...PLAYER_TEAM,
+  league: undefined,
+  season: undefined,
+  tournament: {
+    name: 'Gulf Coast Beach Open',
+    slug: 'gulf-coast-beach-open',
+    startDate: '2027-01-09',
+    hasPrice: true,
+  },
+};
 export const MANAGED_TEAM = { ...PLAYER_TEAM, viewerCanManage: true, viewerOnTeam: false };
 
 /** `PLAYER_TEAM` once its team price is paid, with the player and Leo R. added past the places it paid for. */

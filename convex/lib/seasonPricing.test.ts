@@ -1,10 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import {
-  checkSeasonPrices,
-  isFreeSeason,
-  sameSeasonPrices,
-  seasonPriceLimits,
-} from './seasonPricing';
+import { checkSeasonPrices, sameSeasonPrices, seasonPriceLimits } from './seasonPricing';
+import { chargesNothing } from './teamPricing';
 
 const LIMITS = seasonPriceLimits(200, 4);
 
@@ -45,10 +41,10 @@ describe('checkSeasonPrices', () => {
 });
 
 describe('comparing prices', () => {
-  test('a season with neither price is free', () => {
-    expect(isFreeSeason({})).toBe(true);
-    expect(isFreeSeason({ teamPriceCents: 0, playerPriceCents: 0 })).toBe(true);
-    expect(isFreeSeason({ playerPriceCents: 6000 })).toBe(false);
+  test('neither price charges nothing', () => {
+    expect(chargesNothing({})).toBe(true);
+    expect(chargesNothing({ teamPriceCents: 0, playerPriceCents: 0 })).toBe(true);
+    expect(chargesNothing({ playerPriceCents: 6000 })).toBe(false);
   });
 
   test('no price and $0 are the same', () => {

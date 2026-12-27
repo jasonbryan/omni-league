@@ -6,7 +6,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import type { PaymentRefusal } from './lib/paymentRefusal';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
-import { insertTeamWithCaptain, removeRosterEntry } from './lib/rosterWrites';
+import { removeRosterEntry } from './lib/rosterWrites';
 import { deleteUserRecord } from './lib/users';
 import {
   ACCOUNT,
@@ -16,6 +16,7 @@ import {
   MINUTE,
   NOW,
   OTHER_ACCOUNT,
+  PARENTS,
   paymentWorld,
   refundEvent,
   SITE_URL,
@@ -24,8 +25,12 @@ import {
   type PaymentWorld,
 } from './paymentWorld.setup';
 
-const PLAYER_PRICED = { teamPriceCents: null, playerPriceCents: 6_000 } as const;
-const SPLIT = { teamPriceCents: 40_000, playerPriceCents: 3_000 } as const;
+const PLAYER_PRICED = {
+  teamPriceCents: null,
+  playerPriceCents: 6_000,
+  minimumRosterSize: 4,
+} as const;
+const SPLIT = { teamPriceCents: 40_000, playerPriceCents: 3_000, minimumRosterSize: 4 } as const;
 const UNSETTLED = { session: { payment_status: 'unpaid' } };
 
 async function refusal(call: Promise<unknown>): Promise<unknown> {
@@ -38,9 +43,14 @@ async function refusal(call: Promise<unknown>): Promise<unknown> {
 
 const code = (value: PaymentRefusal) => value;
 
-/** Sand Sharks with `player` on it, in a season with a player price. */
-async function playerWorld(options: Parameters<typeof paymentWorld>[0] = PLAYER_PRICED) {
-  const world = await paymentWorld(options);
+type Parent = PaymentWorld['parent'];
+
+/** Sand Sharks with `player` on it, in a season or tournament with a player price. */
+async function playerWorld(
+  parent: Parent,
+  options: Parameters<typeof paymentWorld>[0] = PLAYER_PRICED,
+) {
+  const world = await paymentWorld({ ...options, parent });
   const entryId = await world.join(world.player);
   return { world, entryId, pay: () => world.startPlayer(world.player, entryId) };
 }
@@ -78,9 +88,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('payments.start for a roster entry', () => {
+describe.each(PARENTS)('payments.start for a roster entry of a %s', (parent) => {
   test('reserves the entry and opens one Checkout on the organization account', async () => {
-    const { world, entryId, pay } = await playerWorld();
+    const { world, entryId, pay } = await playerWorld(parent);
 
     const { url } = await pay();
 
@@ -111,7 +121,7 @@ describe('payments.start for a roster entry', () => {
       shortfall: 0,
       entriesCarried: 1,
       slotsCarried: 0,
-      checkoutLineItems: [{ name: 'Summer 2030 player price: Sand Sharks', amount: 6_000 }],
+      checkoutLineItems: [{ name: `${world.parentName} player price: Sand Sharks`, amount: 6_000 }],
       checkoutSuccessUrl: url,
       checkoutCancelUrl: `${page}?playerPayment=cancelled&entry=${entryId}`,
     });
@@ -123,7 +133,7 @@ describe('payments.start for a roster entry', () => {
   });
 
   test('charges the floor when it is larger than the percentage', async () => {
-    const { world, pay } = await playerWorld({ ...PLAYER_PRICED, playerPriceCents: 3_000 });
+    const { world, pay } = await playerWorld(parent, { ...PLAYER_PRICED, playerPriceCents: 3_000 });
     await pay();
     expect(await world.calls()).toMatchObject([{ amount: 3_000, fee: 200 }]);
     expect(await world.onlyPayment()).toMatchObject({ count: 1, percentPart: 150, floorPart: 200 });
@@ -135,7 +145,7 @@ describe('payments.start for a roster entry', () => {
   ])(
     'adds a shown fee of $fee, and the page shows the same amount before and during the payment',
     async ({ playerPriceCents, amount, fee }) => {
-      const { world, pay } = await playerWorld({
+      const { world, pay } = await playerWorld(parent, {
         ...PLAYER_PRICED,
         playerPriceCents,
         feeShownToPayer: true,
@@ -159,7 +169,7 @@ describe('payments.start for a roster entry', () => {
   );
 
   test('sends Stripe the payer’s email and nothing that names the minor', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     const entryId = await world.join(world.guardian, 'Leopold Quillfeather');
     vi.stubEnv('IS_TEST', undefined);
     // Clearly fake and too short for Stripe's key format, so secret scanning never flags it.
@@ -176,7 +186,7 @@ describe('payments.start for a roster entry', () => {
     const { _id: paymentId } = await world.onlyPayment();
     const page = `${SITE_URL}/app/teams/${world.teamId}`;
     expect(sent.get('line_items[0][price_data][product_data][name]')).toBe(
-      'Summer 2030 player price: Sand Sharks',
+      `${world.parentName} player price: Sand Sharks`,
     );
     expect(sent.get('customer_email')).toBe('guardian@example.test');
     expect(sent.get('success_url')).toBe(`${page}?playerPayment=${paymentId}`);
@@ -188,7 +198,7 @@ describe('payments.start for a roster entry', () => {
   });
 
   test('opens the same Checkout on a second press, and once for two at the same time', async () => {
-    const { world, pay } = await playerWorld();
+    const { world, pay } = await playerWorld(parent);
 
     const [first, second] = await Promise.all([pay(), pay()]);
 
@@ -202,7 +212,7 @@ describe('payments.start for a roster entry', () => {
   });
 
   test('replaces a payment with no session that is too close to its expiry for Stripe', async () => {
-    const { world, entryId, pay } = await playerWorld();
+    const { world, entryId, pay } = await playerWorld(parent);
     await pay();
     const first = await world.onlyPayment();
     await world.patchPayment(first._id, { checkoutSessionId: undefined, checkoutUrl: undefined });
@@ -233,14 +243,14 @@ describe('payments.start for a roster entry', () => {
     }
 
     test('a Checkout past its expiry until it has closed', async () => {
-      const { world, pay } = await playerWorld();
+      const { world, pay } = await playerWorld(parent);
       await pay();
       vi.setSystemTime((await world.onlyPayment()).checkoutExpiresAt);
       await expectRefused(world, pay, code('checkout_expiring'));
     });
 
     test('a bank payment in progress', async () => {
-      const { world, pay } = await playerWorld();
+      const { world, pay } = await playerWorld(parent);
       await pay();
       await deliver(world, checkoutEvent(await world.onlyPayment(), 'completed', UNSETTLED));
       await expectRefused(world, pay, code('payment_processing'));
@@ -248,52 +258,35 @@ describe('payments.start for a roster entry', () => {
     });
 
     test('an entry whose player price is paid', async () => {
-      const { world, pay } = await playerWorld();
+      const { world, pay } = await playerWorld(parent);
       await pay();
       await deliver(world, checkoutEvent(await world.onlyPayment(), 'completed'));
       await expectRefused(world, pay, code('already_paid'));
     });
 
     test('an entry a pending team payment has reserved', async () => {
-      const { world, pay } = await playerWorld(SPLIT);
+      const { world, pay } = await playerWorld(parent, SPLIT);
       await world.start();
       await expectRefused(world, pay, code('payment_in_progress'));
       expect(await ownState(world)).toEqual(['team_payment_in_progress']);
     });
 
     test('a removed entry', async () => {
-      const { world, entryId, pay } = await playerWorld();
+      const { world, entryId, pay } = await playerWorld(parent);
       await world.t.run(async (ctx) =>
         removeRosterEntry(ctx, (await ctx.db.get('rosterEntries', entryId))!, world.captain.userId),
       );
       await expectRefused(world, pay, code('not_rostered'));
     });
 
-    test('a season with no player price', async () => {
-      const { world, pay } = await playerWorld({});
+    test('no player price', async () => {
+      const { world, pay } = await playerWorld(parent, {});
       await expectRefused(world, pay, code('not_priced'));
       expect(await world.playerPayments(world.player)).toBeNull();
     });
 
-    test('an entry of a tournament, whatever the tournament charges', async () => {
-      for (const teamPriceCents of [null, 8_000]) {
-        const world = await paymentWorld({
-          parent: 'tournament',
-          teamPriceCents,
-          playerPriceCents: 3_000,
-        });
-        const entryId = await world.entryOf(world.captain);
-        await expectRefused(
-          world,
-          () => world.startPlayer(world.captain, entryId),
-          code('not_priced'),
-        );
-        expect(await world.playerPayments(world.captain)).toBeNull();
-      }
-    });
-
     test('a deployment with no SITE_URL', async () => {
-      const { world, pay } = await playerWorld();
+      const { world, pay } = await playerWorld(parent);
       vi.stubEnv('SITE_URL', undefined);
       await expectRefused(world, pay, code('site_url_unset'));
     });
@@ -301,7 +294,7 @@ describe('payments.start for a roster entry', () => {
     test.each(['creating', 'onboarding', 'restricted'] as const)(
       'an organization whose account is %s',
       async (status) => {
-        const { world, pay } = await playerWorld();
+        const { world, pay } = await playerWorld(parent);
         await world.setAccountStatus(status);
         await expectRefused(world, pay, code('payments_unavailable'));
         expect(await world.playerPayments(world.player)).toMatchObject({
@@ -311,7 +304,7 @@ describe('payments.start for a roster entry', () => {
     );
 
     test('an organization with no account', async () => {
-      const { world, pay } = await playerWorld();
+      const { world, pay } = await playerWorld(parent);
       await world.t.run(async (ctx) => {
         for (const row of await ctx.db.query('connectedAccounts').collect()) {
           await ctx.db.delete('connectedAccounts', row._id);
@@ -326,7 +319,7 @@ describe('payments.start for a roster entry', () => {
     ] as const)(
       'with no Stripe key on %s, where a paid entry still reads paid',
       async (_, variables, expected, availability) => {
-        const { world, pay } = await playerWorld();
+        const { world, pay } = await playerWorld(parent);
         const captainEntry = await world.entryOf(world.captain);
         await world.startPlayer(world.captain, captainEntry);
         await deliver(world, checkoutEvent(await world.onlyPayment(), 'completed'));
@@ -351,7 +344,7 @@ describe('payments.start for a roster entry', () => {
     );
 
     test('arguments that name both a team and an entry, neither, the wrong one, or an amount', async () => {
-      const { world, entryId } = await playerWorld(SPLIT);
+      const { world, entryId } = await playerWorld(parent, SPLIT);
       const { teamId } = world;
       const mixed = [
         { kind: 'player', rosterEntryId: entryId, teamId },
@@ -376,7 +369,7 @@ describe('payments.start for a roster entry', () => {
 
   describe('with a team price too', () => {
     test('charges only the percentage once the team payment has paid for the entry', async () => {
-      const { world, entryId, pay } = await playerWorld(SPLIT);
+      const { world, entryId, pay } = await playerWorld(parent, SPLIT);
       const team = await payForTeam(world);
       const before = await assessmentOf(world, entryId);
       expect(before).toEqual([{ status: 'carried', paymentId: team._id }]);
@@ -393,7 +386,7 @@ describe('payments.start for a roster entry', () => {
     });
 
     test('charges only the percentage for an entry that filled a prepaid slot', async () => {
-      const world = await paymentWorld(SPLIT);
+      const world = await paymentWorld({ ...SPLIT, parent });
       await payForTeam(world);
       const entryId = await world.join(world.player);
 
@@ -404,7 +397,7 @@ describe('payments.start for a roster entry', () => {
     });
 
     test('takes a free prepaid slot first when the entry holds none yet', async () => {
-      const { world, entryId, pay } = await playerWorld(SPLIT);
+      const { world, entryId, pay } = await playerWorld(parent, SPLIT);
       await payForTeam(world);
       await world.t.run(async (ctx) => {
         const rows = await ctx.db.query('feeAssessments').collect();
@@ -424,7 +417,7 @@ describe('payments.start for a roster entry', () => {
     });
 
     test('waits for a pending team payment whose empty place the entry may take', async () => {
-      const world = await paymentWorld(SPLIT);
+      const world = await paymentWorld({ ...SPLIT, parent });
       await world.start();
       const team = await world.onlyPayment();
       const entryId = await world.join(world.player);
@@ -445,7 +438,7 @@ describe('payments.start for a roster entry', () => {
     });
 
     test('may pay again once the team payment expires', async () => {
-      const { world, pay } = await playerWorld(SPLIT);
+      const { world, pay } = await playerWorld(parent, SPLIT);
       await world.start();
       await deliver(world, checkoutEvent(await world.onlyPayment(), 'expired'));
       await pay();
@@ -453,7 +446,7 @@ describe('payments.start for a roster entry', () => {
     });
 
     test('a replaced payment waits when the team has started paying meanwhile, and stays as it was', async () => {
-      const { world, pay } = await playerWorld(SPLIT);
+      const { world, pay } = await playerWorld(parent, SPLIT);
       await pay();
       const first = await world.onlyPayment();
       await world.patchPayment(first._id, { checkoutSessionId: undefined, checkoutUrl: undefined });
@@ -469,7 +462,7 @@ describe('payments.start for a roster entry', () => {
 
     test('a team payment and a player payment at the same time pay for the entry once', async () => {
       for (const teamFirst of [true, false]) {
-        const { world, entryId, pay } = await playerWorld(SPLIT);
+        const { world, entryId, pay } = await playerWorld(parent, SPLIT);
         const outcomes = Promise.allSettled(
           teamFirst ? [world.start(), pay()] : [pay(), world.start()],
         );
@@ -487,20 +480,49 @@ describe('payments.start for a roster entry', () => {
   });
 });
 
-describe('access', () => {
+describe('a 2v2 tournament', () => {
+  test('charges a partner who joins the player price once, with the floor in its fee', async () => {
+    const world = await paymentWorld({
+      parent: 'tournament',
+      teamPriceCents: null,
+      playerPriceCents: 4_000,
+    });
+    const entryId = await world.join(world.player);
+    await world.startPlayer(world.player, entryId);
+
+    const payment = await world.onlyPayment();
+    expect(payment).toMatchObject({ count: 1, tournamentId: world.gulf });
+    expect(payment).not.toHaveProperty('seasonId');
+    expect(await world.calls()).toMatchObject([{ amount: 4_000, fee: 200 }]);
+    await deliver(world, checkoutEvent(payment, 'completed'));
+    expect(await ownState(world)).toEqual(['paid']);
+    expect(await world.billed()).toEqual({ fees: [], groups: [] });
+  });
+
+  test('takes the percentage alone from a captain whose place the team price has paid for', async () => {
+    const world = await paymentWorld({
+      parent: 'tournament',
+      teamPriceCents: 8_000,
+      playerPriceCents: 2_000,
+    });
+    await payForTeam(world);
+
+    await world.startPlayer(world.captain, await world.entryOf(world.captain));
+
+    expect(await newest(world)).toMatchObject({ count: 0 });
+    expect((await world.calls()).at(-1)).toMatchObject({ amount: 2_000, fee: 100 });
+  });
+});
+
+describe.each(PARENTS)('access to a player payment of a %s', (parent) => {
   test('only the entry’s own adult, or the minor’s guardian, may pay', async () => {
-    const { world, entryId } = await playerWorld();
+    const { world, entryId } = await playerWorld(parent);
     const minorEntry = await world.join(world.guardian, 'Leo Ray');
-    await world.t.run(async (ctx) =>
-      insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', world.season))!, {
-        name: 'Net Results',
-        captainUserId: world.rival.userId,
-      }),
-    );
+    await world.addTeam(world.rival, 'Net Results');
     const others = [
       world.captain,
       world.rival,
-      world.leagueOrganizer,
+      world.organizer,
       world.admin,
       world.foreignAdmin,
       world.stranger,
@@ -524,15 +546,15 @@ describe('access', () => {
   });
 
   test('an entry that is gone reads as forbidden', async () => {
-    const { world, entryId, pay } = await playerWorld();
+    const { world, entryId, pay } = await playerWorld(parent);
     await world.t.run((ctx) => ctx.db.delete('rosterEntries', entryId));
     expect(await refusal(pay())).toBe(FORBIDDEN_CODE);
   });
 });
 
-describe('payments.playerPayments', () => {
+describe.each(PARENTS)('payments.playerPayments of a %s team', (parent) => {
   test('gives a teammate and a guardian only their own entries, with no other row', async () => {
-    const { world, entryId } = await playerWorld();
+    const { world, entryId } = await playerWorld(parent);
     const minorEntry = await world.join(world.guardian, 'Leo Ray');
 
     expect(await world.playerPayments(world.player)).toEqual({
@@ -559,8 +581,8 @@ describe('payments.playerPayments', () => {
     expect(guardian!.own).toMatchObject([{ rosterEntryId: minorEntry, minorName: 'Leo Ray' }]);
   });
 
-  test('gives the captain, the league’s organizer, and an org admin every row, with a state and nothing else', async () => {
-    const { world, entryId, pay } = await playerWorld();
+  test('gives the captain, its organizer, and an org admin every row, with a state and nothing else', async () => {
+    const { world, entryId, pay } = await playerWorld(parent);
     const minorEntry = await world.join(world.guardian, 'Leo Ray');
     const captainEntry = await world.entryOf(world.captain);
     await pay();
@@ -568,7 +590,7 @@ describe('payments.playerPayments', () => {
     await world.startPlayer(world.guardian, minorEntry);
     await deliver(world, checkoutEvent(await newest(world), 'completed', UNSETTLED));
 
-    for (const who of [world.captain, world.leagueOrganizer, world.admin]) {
+    for (const who of [world.captain, world.organizer, world.admin]) {
       const answer = await world.playerPayments(who);
       expect(answer!.rows).toEqual([
         { rosterEntryId: captainEntry, state: 'due' },
@@ -589,7 +611,7 @@ describe('payments.playerPayments', () => {
 
     /** `player` and the minor Leo Ray have paid; the payment of `whose` is partly refunded, then disputed. */
     async function adjustedWorld(whose: 'player' | 'minor') {
-      const { world, entryId, pay } = await playerWorld();
+      const { world, entryId, pay } = await playerWorld(parent);
       const minorEntry = await world.join(world.guardian, 'Leo Ray');
       await pay();
       await deliver(world, checkoutEvent(await newest(world), 'completed'));
@@ -603,13 +625,13 @@ describe('payments.playerPayments', () => {
       return { world, entryId, minorEntry };
     }
 
-    test('gives the words to the payer, the league’s organizer, and an org admin', async () => {
+    test('gives the words to the payer, its organizer, and an org admin', async () => {
       const { world, entryId } = await adjustedWorld('player');
 
       expect((await world.playerPayments(world.player))!.own).toMatchObject([
         { rosterEntryId: entryId, state: 'paid', adjustments: [WORDS] },
       ]);
-      for (const who of [world.leagueOrganizer, world.admin]) {
+      for (const who of [world.organizer, world.admin]) {
         const { rows } = (await world.playerPayments(who))!;
         expect(rows!.filter((row) => 'adjustments' in row)).toEqual([
           { rosterEntryId: entryId, state: 'paid', adjustments: [WORDS] },
@@ -627,12 +649,7 @@ describe('payments.playerPayments', () => {
 
     test('gives the captain, a teammate, and an opponent none of it, from any read', async () => {
       const { world, entryId } = await adjustedWorld('player');
-      await world.t.run(async (ctx) => {
-        await insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', world.season))!, {
-          name: 'Net Results',
-          captainUserId: world.rival.userId,
-        });
-      });
+      await world.addTeam(world.rival, 'Net Results');
 
       const captain = await world.playerPayments(world.captain);
       expect(captain!.rows).toContainEqual({ rosterEntryId: entryId, state: 'paid' });
@@ -648,12 +665,12 @@ describe('payments.playerPayments', () => {
       expect(await refusal(world.playerPayments(world.rival))).toBe(FORBIDDEN_CODE);
     });
 
-    test('gives a captain who also organizes the league the words', async () => {
+    test('gives a captain who also organizes it the words', async () => {
       const { world, entryId } = await adjustedWorld('player');
       await world.t.run((ctx) =>
-        ctx.db.patch('teams', world.teamId, { captainUserId: world.leagueOrganizer.userId }),
+        ctx.db.patch('teams', world.teamId, { captainUserId: world.organizer.userId }),
       );
-      expect((await world.playerPayments(world.leagueOrganizer))!.rows).toContainEqual({
+      expect((await world.playerPayments(world.organizer))!.rows).toContainEqual({
         rosterEntryId: entryId,
         state: 'paid',
         adjustments: [WORDS],
@@ -663,7 +680,7 @@ describe('payments.playerPayments', () => {
 
   describe('of someone rostered again after a removal', () => {
     async function rosteredAgain(who: 'player' | 'minor', newName = 'leo  ray') {
-      const world = await paymentWorld(PLAYER_PRICED);
+      const world = await paymentWorld({ ...PLAYER_PRICED, parent });
       const person = who === 'player' ? world.player : world.guardian;
       const first = await world.join(person, who === 'minor' ? 'Leo Ray' : undefined);
       await world.startPlayer(person, first);
@@ -697,7 +714,7 @@ describe('payments.playerPayments', () => {
     });
 
     test('a payment whose player deleted their account is recorded and shown to nobody', async () => {
-      const { world, entryId, pay } = await playerWorld();
+      const { world, entryId, pay } = await playerWorld(parent);
       await pay();
       await deliver(world, checkoutEvent(await world.onlyPayment(), 'completed'));
       await world.t.run((ctx) => deleteUserRecord(ctx, world.player.authUserId));
@@ -713,13 +730,8 @@ describe('payments.playerPayments', () => {
   });
 
   test('refuses everyone else', async () => {
-    const { world, entryId } = await playerWorld();
-    await world.t.run(async (ctx) => {
-      await insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', world.season))!, {
-        name: 'Net Results',
-        captainUserId: world.rival.userId,
-      });
-    });
+    const { world, entryId } = await playerWorld(parent);
+    await world.addTeam(world.rival, 'Net Results');
     for (const who of [world.rival, world.otherOrganizer, world.foreignAdmin, world.stranger]) {
       expect(await refusal(world.playerPayments(who)), who.name).toBe(FORBIDDEN_CODE);
     }
@@ -733,7 +745,7 @@ describe('payments.playerPayments', () => {
   });
 
   test('keeps a guardian’s own payment and their minor’s apart', async () => {
-    const world = await paymentWorld(PLAYER_PRICED);
+    const world = await paymentWorld({ ...PLAYER_PRICED, parent });
     const own = await world.join(world.guardian);
     await world.join(world.guardian, 'Leo Ray');
 
@@ -752,17 +764,12 @@ describe('payments.playerPayments', () => {
   });
 
   test('is on the team page of those who may read it, and never on an opponent’s', async () => {
-    const { world } = await playerWorld();
-    await world.t.run(async (ctx) => {
-      await insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', world.season))!, {
-        name: 'Net Results',
-        captainUserId: world.rival.userId,
-      });
-    });
+    const { world } = await playerWorld(parent);
+    await world.addTeam(world.rival, 'Net Results');
     const page = (who: typeof world.player) =>
       world.as(who).query(api.teams.getForMember, { teamId: world.teamId });
 
-    for (const who of [world.captain, world.player, world.leagueOrganizer, world.admin]) {
+    for (const who of [world.captain, world.player, world.organizer, world.admin]) {
       expect((await page(who))?.hasPlayerPrice, who.name).toBe(true);
     }
     const opponent = await page(world.rival);
@@ -776,16 +783,14 @@ describe('payments.playerPayments', () => {
       'viewerCanRemove',
       'viewerCanRename',
     ]);
-    await world.t.run((ctx) =>
-      ctx.db.patch('seasons', world.season, { playerPriceCents: undefined }),
-    );
+    await world.patchParent({ playerPriceCents: undefined });
     expect(await page(world.player)).not.toHaveProperty('hasPlayerPrice');
   });
 });
 
-describe('events about a player payment', () => {
+describe.each(PARENTS)('events about a player payment of a %s', (parent) => {
   async function pendingPayment() {
-    const { world, entryId, pay } = await playerWorld();
+    const { world, entryId, pay } = await playerWorld(parent);
     await pay();
     return { world, entryId, payment: await world.onlyPayment() };
   }
@@ -884,7 +889,7 @@ describe('events about a player payment', () => {
   );
 });
 
-describe('the team’s confirmation', () => {
+describe.each(PARENTS)('the confirmation of a %s team', (parent) => {
   const teamOf = (world: PaymentWorld) =>
     world.t.run(async (ctx) => (await ctx.db.get('teams', world.teamId))!);
 
@@ -898,8 +903,8 @@ describe('the team’s confirmation', () => {
   test.each([
     ['a player price only', PLAYER_PRICED],
     ['a team price and a player price', SPLIT],
-  ])('follows the last player’s payment in a season with %s', async (_, prices) => {
-    const world = await paymentWorld(prices);
+  ])('follows the last player’s payment with %s', async (_, prices) => {
+    const world = await paymentWorld({ ...prices, parent });
     const joined = [world.player, world.rival, world.traveller];
     for (const who of joined) await world.join(who);
     if (prices.teamPriceCents !== null) await payForTeam(world);
@@ -926,12 +931,12 @@ function randomFrom(seed: number): (below: number) => number {
   };
 }
 
-describe('any order of team and player payments', () => {
+describe.each(PARENTS)('any order of team and player payments in a %s', (parent) => {
   const SEEDS = Array.from({ length: 16 }, (_, seed) => seed + 1);
 
   test.each(SEEDS)('pays for each place once (sequence %i)', async (seed) => {
     const pick = randomFrom(seed);
-    const world = await paymentWorld(SPLIT);
+    const world = await paymentWorld({ ...SPLIT, parent });
     const waiting = [world.player, world.rival, world.rivalPlayer, world.stranger, world.traveller];
     const joined = [world.captain];
     const anyPayment = async () => {

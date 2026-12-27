@@ -17,6 +17,7 @@ import {
   PLAYER_PAYMENTS,
   PLAYER_TEAM,
   TEAM_PAYING,
+  TOURNAMENT_TEAM,
   type PlayerPayments,
 } from './testing/player-price-harness';
 
@@ -93,6 +94,14 @@ describe('adding a minor in a season with a player price', () => {
     expect(o.opened).toEqual([CHECKOUT]);
     expect(o.convex.calls).toHaveLength(2);
     expect(label()).toBe('Opening checkout…');
+  });
+
+  it('a tournament’s player price is paid the same way', async () => {
+    await open({}, TOURNAMENT_TEAM);
+    expect(label()).toBe('Add and pay $60.00');
+    await press();
+    await adds();
+    expect(calls().slice(1)).toEqual([[START, { kind: 'player', rosterEntryId: NEW_MINOR }]]);
   });
 
   it('back from Checkout in the browser’s own copy of the page, the form is empty and ready', async () => {

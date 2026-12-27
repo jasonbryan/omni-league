@@ -8,10 +8,12 @@ export type RemoveFailure =
 export type RemoveAlertView =
   ({ kind: 'offline' } & OfflineAlertText) | ({ kind: 'failed' } & AlertText);
 
-/** What the team page says about its season; a tournament team's stand-in has no dates. */
-export interface TeamSeason {
+/** What the team page says about the team's season or tournament. */
+export interface PaidPlaceParent {
+  kind: 'season' | 'tournament';
   startDate?: string;
   hasPrice?: true;
+  gamesCreated?: true;
 }
 
 const DAY = new Intl.DateTimeFormat('en-US', {
@@ -21,15 +23,20 @@ const DAY = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
-/** `null` where nobody on the team has paid for a place: a free season's fees are only the organization's to know. */
-export function paidPlaceText(season: TeamSeason | undefined, nowMs: number): string | null {
-  if (season?.startDate === undefined || !season.hasPrice) return null;
-  const { startDate } = season;
+/** `null` where nobody on the team has paid for a place: a free season's or tournament's fees are only the organization's to know. */
+export function paidPlaceText(
+  { kind, startDate, hasPrice, gamesCreated }: PaidPlaceParent,
+  nowMs: number,
+): string | null {
+  if (startDate === undefined || !hasPrice) return null;
   if (!placePassesOn({ startDate }, nowMs)) {
-    return 'Their place is paid for, but the season has started, so it doesn’t pass to another player.';
+    return `Their place is paid for, but the ${kind} has started, so it doesn’t pass to another player.`;
+  }
+  if (gamesCreated) {
+    return `Their place is paid for, but the ${kind}’s games are made, so it doesn’t pass to another player.`;
   }
   const day = DAY.format(new Date(`${startDate}T00:00:00Z`));
-  return `Their place is paid for, and the season hasn’t started (it starts ${day}), so it passes to the next player who needs one.`;
+  return `Their place is paid for, and the ${kind} hasn’t started (it starts ${day}), so it passes to the next player who needs one.`;
 }
 
 /** Only a refusal's code is read: any other failure's message is server detail the page never shows. */
