@@ -561,7 +561,7 @@ Checked 2026-10-09.
 
 ## Amendment: fee settings (2026-12-06)
 
-#1027 adds the fee helper `convex/payments/fee.ts` and the settings it is given, `convex/payments/feeSettings.ts`. This ADR's Open 3 to 5 are [requirements](../product/requirements.md#open) Open 2 to 4: the fee percentage, the per-player floor, and whether the fee is shown to the payer.
+#1027 adds the fee helper `convex/payments/fee.ts` and the settings it is given, `convex/payments/feeSettings.ts`. This ADR's Open 3 to 5 are [requirements](../product/requirements.md#open) Open 2 to 4: the fee percentage, the per-player floor, and whether the fee is shown to the payer. The owner answered them on 2026-12-07 ([requirements, Fee values](../product/requirements.md#payments)).
 
 | Point                                 | Was                                                                                                          | Now                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -571,6 +571,6 @@ Checked 2026-10-09.
 | Set but invalid                       | Not stated                                                                                                   | `feeSettings` throws `fee_settings_invalid` naming the variable, on every deployment, including for an empty or whitespace value. An invalid value never reads as the test value. No error names a value                                                                                                                                   |
 | Production deploy check               | The three `STRIPE_*` names and the key's prefix                                                              | Also fails when any of the three fee variables is unset or breaks its rule. The values are not secrets, but they are compared in memory and never printed. `scripts/check-deploy-env.mjs` keeps its own copy of the rules, because Node cannot resolve the extension-less imports of `feeSettings.ts`; both test files run the same values |
 
-**Why.** The owner's answers to Open 2 to 4 then change values, not code. Production does not run the deploy check before the deploy until #281, so until then `fee_settings_unset` and `fee_settings_invalid` stop a season's publish rather than the deploy, and production never prices with the test values.
+**Why.** A later change of the owner's [fee values](../product/requirements.md#payments) changes a variable, not code. Production runs the deploy check before the deploy, and `fee_settings_unset` and `fee_settings_invalid` stop a season's publish as a second guard, so production never prices with the test values.
 
-**Unchanged.** The sandbox scratch test still runs before the first payment slice merges.
+**The sandbox scratch test** runs before the first production release with payments (the amendment above).

@@ -18,7 +18,6 @@
     "serve:ssr": "node scripts/serve-ssr.mjs",
     "design:css": "node scripts/inline-mockup-kit.mjs",
     "icons": "node scripts/build-icons.mjs",
-    "previews:clean": "node scripts/clean-previews.mjs",
     "lint": "eslint . --max-warnings=0 && node scripts/comment-refs.mjs && node scripts/radius-classes.mjs",
     "lint:fix": "eslint . --fix",
     "format": "prettier . --write",

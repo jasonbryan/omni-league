@@ -639,7 +639,7 @@ describe('checkDeployEnv, required auth variables', () => {
     }
   });
 
-  it('reads no value: preview reads only AUTH_EMAIL_DISABLED, production only the key and fee settings', async () => {
+  it('reads only the values it compares: preview AUTH_EMAIL_DISABLED, production the key and fee settings', async () => {
     const preview = stubReader(without(ALLOWED_PREVIEW, 'BETTER_AUTH_SECRET', 'SITE_URL'));
     await checkDeployEnv('preview', preview);
     assert.deepEqual(preview.reads, ['AUTH_EMAIL_DISABLED']);

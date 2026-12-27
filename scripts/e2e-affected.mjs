@@ -731,12 +731,7 @@ export const AREAS = [
     name: 'GitHub files other than ci.yml',
     test: (file) =>
       inDir('.github/ISSUE_TEMPLATE/')(file) ||
-      [
-        '.github/pull_request_template.md',
-        '.github/dependabot.yml',
-        '.github/workflows/clean-previews.yml',
-        '.github/workflows/staging-rebuild.yml',
-      ].includes(file),
+      ['.github/pull_request_template.md', '.github/dependabot.yml'].includes(file),
     specs: [],
   },
 

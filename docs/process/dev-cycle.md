@@ -161,8 +161,7 @@ A conflict goes back to the implementer, and the reviewer reads the resolution.
 
 ### 8. Deploy
 
-- **Previews.** Every PR gets `https://deploy-preview-<n>--<site>.netlify.app` with its own Convex deployment `pr-<n>`, deleted when the PR closes ([hosting, Cleanup](hosting.md#cleanup)).
-- **Staging.** Every merge to `main` updates `https://main--<site>.netlify.app` and resets it to the demo data ([hosting, Staging reset](hosting.md#staging-reset)). No agent step is needed. The owner reviews UI there and requests changes as new issues.
+- **Staging.** Every merge to `main` updates `https://main--<site>.netlify.app` and resets it to the demo data ([hosting, Staging](hosting.md#staging)). No agent step is needed. The owner reviews UI there and requests changes as new issues.
 - **Production.** The deployer runs the full `E2E` workflow on the `main` SHA being released, once for Chromium and once with `webkit: true`. When both are green it opens a release PR from `main` into `production`, listing the merged PRs, schema migrations, and Stripe changes. The owner's merge approves and ships it (`gate:production`). The deployer then smoke-tests the production URL.
 - **Rollback.** If the smoke tests fail, the deployer opens a `type:bug` issue with the steps, and the owner runs them: Netlify **Publish deploy** of the previous build, then a revert on `production`.
 
