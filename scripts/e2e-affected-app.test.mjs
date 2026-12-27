@@ -482,12 +482,26 @@ describe('the shared program page files', () => {
   });
 });
 
+describe('the admin camps and training tabs', () => {
+  it('runs the specs of both tabs for each file they share', () => {
+    for (const name of [
+      'admin-program-tab',
+      'program-tab',
+      'program-create-form',
+      'program-form',
+    ]) {
+      const specs = specsFor([`src/app/organizations/admin/${name}.ts`]);
+      for (const spec of ['organization-camps', 'organization-training']) {
+        assert.ok(specs.includes(specFile(spec)), `${name}: ${spec}`);
+      }
+    }
+  });
+});
+
 describe('the admin camp page specs', () => {
   const CAMP_PAGE_FILES = [
     'camp-add-session-landing',
     'camp-context',
-    'camp-create-form',
-    'camp-form',
     'camp-management',
     'camp-page',
     'camp-path',
@@ -549,8 +563,6 @@ describe('the admin sidebar counts specs', () => {
 describe('the training page specs', () => {
   const TRAINING_ADMIN_FILES = [
     'training-context',
-    'training-create-form',
-    'training-form',
     'training-management',
     'training-page',
     'training-path',
