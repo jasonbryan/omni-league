@@ -104,7 +104,12 @@ import {
   insertTrainingClassRegistration,
   insertTrainingSeriesRegistration,
 } from './lib/trainingRegistrationWrites';
-import { assertTestDeployment, AUTH_COMPONENT_TABLES, authModelValidator } from './lib/testOnly';
+import {
+  assertResettableDeployment,
+  assertTestDeployment,
+  AUTH_COMPONENT_TABLES,
+  authModelValidator,
+} from './lib/testOnly';
 import { stripeCallValidator } from './lib/testStripeCalls';
 import schema from './schema';
 
@@ -177,7 +182,7 @@ export const reset = internalAction({
   args: {},
   returns: resetCountsValidator,
   handler: async (ctx): Promise<Infer<typeof resetCountsValidator>> => {
-    assertTestDeployment();
+    assertResettableDeployment();
     let documents = 0;
     for (const table of Object.keys(schema.tables)) {
       for (;;) {
@@ -222,7 +227,7 @@ export const resetSchemaBatch = internalMutation({
   args: { table: v.string() },
   returns: v.number(),
   handler: async (ctx, { table }) => {
-    assertTestDeployment();
+    assertResettableDeployment();
     if (!Object.hasOwn(schema.tables, table)) {
       throw new Error(`No table named ${JSON.stringify(table)} in the schema`);
     }
@@ -238,7 +243,7 @@ export const resetAuthBatch = internalMutation({
   args: { model: authModelValidator },
   returns: v.number(),
   handler: async (ctx, { model }) => {
-    assertTestDeployment();
+    assertResettableDeployment();
     // The component's generated return type is `any`. Deleted documents leave the index, so every
     // call starts from the beginning.
     const { count } = (await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
@@ -253,7 +258,7 @@ export const resetScheduledBatch = internalMutation({
   args: { cursor: v.union(v.null(), v.string()) },
   returns: v.object({ cancelled: v.number(), cursor: v.string(), isDone: v.boolean() }),
   handler: async (ctx, { cursor }) => {
-    assertTestDeployment();
+    assertResettableDeployment();
     const { page, continueCursor, isDone } = await ctx.db.system
       .query('_scheduled_functions')
       .paginate({ numItems: RESET_BATCH, cursor });
@@ -272,7 +277,7 @@ export const resetFilesBatch = internalMutation({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
-    assertTestDeployment();
+    assertResettableDeployment();
     const files = await ctx.db.system.query('_storage').take(RESET_BATCH);
     for (const file of files) await ctx.storage.delete(file._id);
     return files.length;

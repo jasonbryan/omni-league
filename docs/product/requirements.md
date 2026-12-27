@@ -267,9 +267,9 @@ Owner answers. ADRs that apply them go through `gate:technology`; only `Accepted
 - **Auth budget (#7):** the auth provider's free tier at launch.
 - **Accounts (#7):** adults only at launch. Minors appear as roster entries managed by a guardian or organizer, or as camp and training registrants under a guardian. Adults need an account to join a team or register (see Accounts, players, and guardians).
 - **Hosting budget (#9):** up to about $25/month for hosting and Convex combined; the terms of both the host and the Convex plan must allow commercial use.
-- **Previews (#9):** every PR gets a preview deployment with its own Convex backend.
+- **Previews:** pull requests get no preview deployment (owner, 2026-12-26, replacing #9). The owner reviews on staging.
 - **Domain (#9):** the host's default domain until the first production release.
-- **Staging (#15):** the deploy of the `main` branch at https://main--charming-longma-28c00d.netlify.app, distinct from per-PR previews ([ADR 0010](../decisions/0010-hosting-and-deployment.md)).
+- **Staging (#15):** the deploy of the `main` branch at https://main--charming-longma-28c00d.netlify.app ([ADR 0010](../decisions/0010-hosting-and-deployment.md)).
 - **Domain (#7):** bought before the first production release; needed for verification and password-reset emails. No project-owned sending domain is needed during development.
 
 ## Open
