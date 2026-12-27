@@ -14,6 +14,19 @@ const PANEL = 'overflow-hidden';
     <div hlmSkeleton aria-hidden="true" class="rounded-md h-4 w-56 max-w-full"></div>
     <div hlmSkeleton aria-hidden="true" class="rounded-md mt-3 h-8 w-44"></div>
     <div hlmSkeleton aria-hidden="true" class="rounded-md mt-3 h-5 w-64 max-w-full"></div>
+    <div aria-hidden="true" hlmCard size="bare" class="${PANEL} mt-6">
+      <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
+        <div hlmSkeleton aria-hidden="true" class="rounded-md h-5 w-16"></div>
+      </div>
+      <div class="divide-y divide-border">
+        @for (row of priceRows; track row) {
+          <div class="flex justify-between gap-3 px-4 py-3.5 md:px-5">
+            <div hlmSkeleton aria-hidden="true" class="rounded-md h-6 w-24"></div>
+            <div hlmSkeleton aria-hidden="true" class="rounded-md h-6 w-16"></div>
+          </div>
+        }
+      </div>
+    </div>
     <div class="mt-6 grid grid-cols-2 gap-3 md:gap-4">
       @for (tile of tiles; track tile) {
         <div aria-hidden="true" hlmCard size="bare" class="px-3 py-3 md:px-4 md:py-4">
@@ -75,6 +88,7 @@ const PANEL = 'overflow-hidden';
   `,
 })
 export class SeasonLoading {
+  protected readonly priceRows = [1, 2];
   protected readonly tiles = [1, 2];
   protected readonly teamRows = [1, 2, 3];
   protected readonly freeAgentRows = [1, 2];

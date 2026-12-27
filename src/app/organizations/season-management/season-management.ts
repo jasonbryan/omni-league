@@ -43,6 +43,7 @@ import { PlaceFreeAgentDialog, type PlaceFreeAgentOutcome } from './place-free-a
 import { placedText } from './place-free-agent-text';
 import { SeasonContext, type SeasonFreeAgents } from './season-context';
 import { SeasonLimits } from './season-limits';
+import { SeasonPrices } from './season-prices';
 import { seasonManagementPath } from './season-management-path';
 import { teamRowLines } from './team-row-lines';
 import { HlmCard } from '../../ui/card';
@@ -86,6 +87,7 @@ function localDay(ms: number): string {
     PlaceFreeAgentDialog,
     RouterLink,
     SeasonLimits,
+    SeasonPrices,
     WaitlistPanel,
   ],
   providers: [
@@ -176,6 +178,7 @@ function localDay(ms: number): string {
           [largestRoster]="season.largestRoster"
           [waitlistCount]="waitlistCount()"
         />
+        <app-season-prices [season]="season" />
         <dl class="mt-6 grid grid-cols-3 gap-3 md:gap-4">
           <div hlmCard size="bare" [class]="tile">
             <dt [class]="tileLabel">

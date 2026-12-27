@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import {
   requireLeagueOrganizer,
@@ -14,6 +14,14 @@ import {
   SEASON_MESSAGES,
   type SeasonInputError,
 } from './lib/seasonInput';
+import type { SeasonPrices } from './lib/seasonPricing';
+import {
+  currentPriceLimits,
+  pricesLocked,
+  requireNewSeasonPrices,
+  requirePublishableFees,
+  setSeasonPrices,
+} from './lib/seasonPriceWrites';
 import { pageOf, pageRows, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
 import { leagueLocationNames, leagueLocations } from './lib/publicLeague';
 import { leagueUpcomingSeasons } from './lib/publicSeason';
@@ -80,6 +88,8 @@ export const create = mutation({
     registrationDeadline: v.string(),
     maxTeams: v.optional(v.number()),
     maxRosterSize: v.optional(v.number()),
+    teamPriceCents: v.optional(v.number()),
+    playerPriceCents: v.optional(v.number()),
   },
   returns: v.object({ seasonId: v.id('seasons') }),
   handler: async (ctx, args) => {
@@ -87,6 +97,7 @@ export const create = mutation({
     const minimumRosterSize = league.minimumRosterSize ?? league.playersPerSide;
     const refusal = firstSeasonError(checkSeasonFields({ ...args, minimumRosterSize }));
     if (refusal) refuse(refusal);
+    requireNewSeasonPrices(args, minimumRosterSize);
     if (await seasonSlugTaken(ctx, league._id, args.slug)) {
       refuse({
         field: 'slug',
@@ -104,8 +115,67 @@ export const create = mutation({
       minimumRosterSize,
       ...(args.maxTeams !== undefined && { maxTeams: args.maxTeams }),
       ...(args.maxRosterSize !== undefined && { maxRosterSize: args.maxRosterSize }),
+      ...(args.teamPriceCents !== undefined && { teamPriceCents: args.teamPriceCents }),
+      ...(args.playerPriceCents !== undefined && { playerPriceCents: args.playerPriceCents }),
     });
     return { seasonId };
+  },
+});
+
+const priceFields = {
+  teamPriceCents: v.optional(v.number()),
+  playerPriceCents: v.optional(v.number()),
+};
+
+const priceLimitsValidator = v.object({
+  floorCents: v.number(),
+  minimumTeamPriceCents: v.number(),
+  minimumPlayerPriceCents: v.number(),
+});
+
+function pricesOf({ teamPriceCents, playerPriceCents }: Doc<'seasons'>): SeasonPrices {
+  return {
+    ...(teamPriceCents !== undefined && { teamPriceCents }),
+    ...(playerPriceCents !== undefined && { playerPriceCents }),
+  };
+}
+
+/** What the create form needs before the season exists: the lowest prices, and the latest season's prices to start from. */
+export const getPricing = query({
+  args: { leagueId: v.id('leagues') },
+  returns: v.union(
+    v.object({ available: v.literal(false) }),
+    v.object({ available: v.literal(true), limits: priceLimitsValidator, ...priceFields }),
+  ),
+  handler: async (ctx, { leagueId }) => {
+    const { league } = await requireLeagueOrganizer(ctx, leagueId);
+    const minimumRosterSize = league.minimumRosterSize ?? league.playersPerSide;
+    const limits = currentPriceLimits({ minimumRosterSize });
+    if (!limits) return { available: false as const };
+    const latest = await ctx.db
+      .query('seasons')
+      .withIndex('by_leagueId_and_startDate', (q) => q.eq('leagueId', leagueId))
+      .order('desc')
+      .first();
+    return { available: true as const, limits, ...(latest && pricesOf(latest)) };
+  },
+});
+
+export const setPrices = mutation({
+  args: {
+    seasonId: v.id('seasons'),
+    teamPriceCents: v.number(),
+    playerPriceCents: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { seasonId, teamPriceCents, playerPriceCents }) => {
+    // Signed in first, so an unknown season and another organization's season look alike.
+    await requireUser(ctx);
+    const season = await ctx.db.get('seasons', seasonId);
+    if (!season) throw new Error('Not allowed');
+    await requireLeagueOrganizer(ctx, season.leagueId);
+    await setSeasonPrices(ctx, season, { teamPriceCents, playerPriceCents });
+    return null;
   },
 });
 
@@ -148,10 +218,9 @@ export const publish = mutation({
     const season = await ctx.db.get('seasons', seasonId);
     if (!season) throw new Error('Not allowed');
     const { league } = await requireLeagueOrganizer(ctx, season.leagueId);
-    if (season.status !== 'published' && league.status !== 'published') {
-      throw new Error('Publish the league first');
-    }
-    await publishSeason(ctx, season);
+    if (season.status === 'published') return null;
+    if (league.status !== 'published') throw new Error('Publish the league first');
+    await publishSeason(ctx, season, requirePublishableFees(season));
     return null;
   },
 });
@@ -219,6 +288,10 @@ export const getOrganizerView = query({
       maxTeams: v.optional(v.number()),
       maxRosterSize: v.optional(v.number()),
       largestRoster: v.optional(v.object({ name: v.string(), rosterCount: v.number() })),
+      ...priceFields,
+      pricesLocked: v.boolean(),
+      pricesAvailable: v.boolean(),
+      priceLimits: v.optional(priceLimitsValidator),
     }),
   ),
   handler: async (ctx, slugs) => {
@@ -227,6 +300,7 @@ export const getOrganizerView = query({
     const { league, season } = found;
     if (!(await requireSeasonOrganizerOrForbidden(ctx, league, season))) return null;
     const largest = await largestRoster(ctx, season._id);
+    const priceLimits = currentPriceLimits(season);
     const teams = await ctx.db
       .query('teams')
       .withIndex('by_seasonId_and_sortName', (q) => q.eq('seasonId', season._id))
@@ -257,6 +331,10 @@ export const getOrganizerView = query({
       ...(season.maxTeams !== undefined && { maxTeams: season.maxTeams }),
       ...(season.maxRosterSize !== undefined && { maxRosterSize: season.maxRosterSize }),
       ...(largest && { largestRoster: { name: largest.name, rosterCount: largest.rosterCount } }),
+      ...pricesOf(season),
+      pricesLocked: await pricesLocked(ctx, season),
+      pricesAvailable: priceLimits !== null,
+      ...(priceLimits && { priceLimits }),
     };
   },
 });

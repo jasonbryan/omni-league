@@ -522,6 +522,13 @@ export default defineSchema({
     maxRosterSize: v.optional(v.number()),
     /** The `waiting` waitlist entries, kept by `convex/lib/rosterWrites.ts`. */
     waitlistCount: v.number(),
+    /** Absent means none. A season with neither price is a free season. */
+    teamPriceCents: v.optional(v.number()),
+    playerPriceCents: v.optional(v.number()),
+    /** The fee settings copied when the season was published, so a later change never alters it. */
+    feePercentBps: v.optional(v.number()),
+    feeFloorCents: v.optional(v.number()),
+    feeShownToPayer: v.optional(v.boolean()),
     /** The league's sport, which never changes. */
     sport: sportValidator,
   })

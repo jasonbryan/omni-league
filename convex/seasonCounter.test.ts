@@ -23,6 +23,8 @@ function setup() {
 
 type T = ReturnType<typeof setup>;
 
+const FEES = { feePercentBps: 500, feeFloorCents: 200, feeShownToPayer: false };
+
 const season = (n: number): NewSeason => ({
   name: `Season ${n}`,
   slug: `season-${n}`,
@@ -125,7 +127,7 @@ describe('leagues.publishedSeasonCount: the writers', () => {
 
     const publish = () =>
       t.run(async (ctx) => {
-        await publishSeason(ctx, (await ctx.db.get('seasons', seasonId))!);
+        await publishSeason(ctx, (await ctx.db.get('seasons', seasonId))!, FEES);
       });
     await publish();
     expect(await stored(t, league._id)).toBe(1);

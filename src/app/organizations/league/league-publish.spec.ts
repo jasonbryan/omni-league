@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { ConvexError } from 'convex/values';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { overlayPanes, removePopoverApi, stubPopoverApi } from '../../ui/testing/overlay-panes';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
@@ -305,6 +306,39 @@ describe('LeagueManagement: publishing a season', () => {
       expect(text(dialogButton('Publish season'))).toBe('Publish season');
       expect(text(rows()[0].querySelector('[data-slot="badge"]'))).toBe('Draft');
       expect(notice()).toBeNull();
+    });
+
+    it.each([
+      [
+        'a price below the minimum',
+        {
+          field: 'teamPrice',
+          code: 'priceBelowMinimum',
+          message: 'Use $0 for no team price, or at least $8.50.',
+        },
+        'Team price: Use $0 for no team price, or at least $8.50. Edit the prices, then publish.',
+      ],
+      [
+        'unset payment settings',
+        { code: 'fee_settings_unset' },
+        "Payment settings aren't ready, so the season stays a draft. Try again later.",
+      ],
+      [
+        'invalid payment settings',
+        { code: 'fee_settings_invalid' },
+        "Payment settings aren't ready, so the season stays a draft. Try again later.",
+      ],
+    ])('says what to do about %s, focused, and leaves the season Draft', async (_, data, why) => {
+      await open();
+      await pressPublish(0);
+      dialogButton('Publish season').click();
+      await o.flush();
+      o.convex.calls[0].reject(new ConvexError(data));
+      await o.flush();
+      const alert = dialog()!.querySelector<HTMLElement>('[role="alert"]')!;
+      expect(text(alert)).toBe(`The season could not be published. ${why}`);
+      expect(document.activeElement).toBe(alert);
+      expect(publishButton(0)).not.toBeNull();
     });
 
     it('titles the failure alert with its heading above its description', async () => {

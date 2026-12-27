@@ -71,6 +71,8 @@ const VIEW = {
     team('tm_sharks', 'Sand Sharks', 4, 2),
   ],
   teamCount: 3,
+  pricesLocked: true,
+  pricesAvailable: true,
 };
 
 const freeAgent = (i: number) => ({
@@ -134,13 +136,14 @@ describe('SeasonPage', () => {
     it('draws every placeholder through the skeleton, each with its own radius', async () => {
       o = await openAdmin(ROUTES, URL);
       TestBed.tick();
-      expectSkeletonBoxes(o.page.querySelector('main')!, { 'rounded-md': 24 });
+      expectSkeletonBoxes(o.page.querySelector('main')!, { 'rounded-md': 29 });
     });
 
     it('draws the tile and panel placeholders as bare helm cards, the size and position of the cards they stand for', async () => {
       o = await openAdmin(ROUTES, URL);
       TestBed.tick();
       expectBareCards(o.page.querySelector('app-season-loading')!, [
+        'overflow-hidden mt-6',
         'px-3 py-3 md:px-4 md:py-4',
         'px-3 py-3 md:px-4 md:py-4',
         'overflow-hidden lg:col-span-2',
@@ -279,9 +282,10 @@ describe('SeasonPage', () => {
       await open(COED, VIEW, FREE_AGENTS);
     });
 
-    it('draws the limits, tiles, and panels as bare helm cards', () => {
+    it('draws the limits, prices, tiles, and panels as bare helm cards', () => {
       expectBareCards(page.querySelector('main')!, [
         'mt-6 overflow-hidden',
+        'mt-6 overflow-clip',
         'px-3 py-3 md:px-4 md:py-4',
         'px-3 py-3 md:px-4 md:py-4',
         'px-3 py-3 md:px-4 md:py-4',

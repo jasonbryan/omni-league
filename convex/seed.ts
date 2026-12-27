@@ -52,6 +52,7 @@ import {
 } from './lib/rosterWrites';
 import { findLeagueBySlugs, findSeasonBySlugs } from './lib/seasonLookup';
 import { seasonIsFull } from './lib/seasonInput';
+import { seasonFees } from './lib/seasonPriceWrites';
 import { teamSortName } from './lib/teamInput';
 import { tournamentIsFull } from './lib/tournamentInput';
 import {
@@ -75,6 +76,7 @@ import {
 import type { BracketType, Structure } from './lib/tournamentEdit';
 import { DEMO_LOGO_ORGANIZATION_SLUG, demoLogoBytes } from './seedAssets';
 import type { SeasonStatus } from './lib/seasonStatus';
+import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { scoreWinnerSide, type Score, type Sport } from './lib/sports';
 import {
   findCustomLevel,
@@ -532,6 +534,8 @@ interface RunSeason {
   status?: SeasonStatus;
   maxRosterSize?: number;
   maxTeams?: number;
+  teamPriceCents?: number;
+  playerPriceCents?: number;
 }
 
 // Dated from the run, so each new deployment shows three seasons with registration open, one in
@@ -547,6 +551,7 @@ export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
     startDaysFromRun: 193,
     endDaysFromRun: 256,
     status: 'draft',
+    teamPriceCents: 40000,
   },
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -569,6 +574,7 @@ export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
     startDaysFromRun: 95,
     endDaysFromRun: 179,
     maxRosterSize: 6,
+    teamPriceCents: 40000,
   },
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -579,6 +585,7 @@ export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
     deadlineDaysFromRun: 77,
     startDaysFromRun: 91,
     endDaysFromRun: 175,
+    playerPriceCents: 6000,
   },
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -634,6 +641,9 @@ function runSeason(demo: RunSeason, today: string): NewSeason {
     minimumRosterSize: demo.playersPerSide,
     ...(demo.maxRosterSize !== undefined && { maxRosterSize: demo.maxRosterSize }),
     ...(demo.maxTeams !== undefined && { maxTeams: demo.maxTeams }),
+    ...(demo.teamPriceCents !== undefined && { teamPriceCents: demo.teamPriceCents }),
+    ...(demo.playerPriceCents !== undefined && { playerPriceCents: demo.playerPriceCents }),
+    ...(demo.status !== 'draft' && { fees: seasonFees(TEST_FEE_SETTINGS) }),
   };
 }
 
