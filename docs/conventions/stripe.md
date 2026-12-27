@@ -40,6 +40,7 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 - The signature is verified against the raw body before anything else (`constructEventAsync` with the SubtleCrypto provider). Invalid or missing: 400, nothing recorded or logged.
 - Both routes share one processed-event store, `stripeEvents`, keyed by event id. One internal mutation checks the id, records the event, and applies the change in the same transaction. A duplicate returns 200 and changes nothing.
 - Check `event.livemode` against the deployment. Map `event.account` to exactly one organization; unknown accounts change nothing.
+- A handler is registered for one route, in `convex/stripe/handlers.ts`: a platform handler never runs for an event that carries an `account`, and a Connect handler gets the row of the organization that owns it.
 - Before applying a `checkout.session.*` event, check that the payment's organization owns `event.account` and that amount, currency, and session id match the stored payment.
 - State transitions are monotonic: never move `paid` back, and ignore events that arrive after a later state.
 - Call Stripe after the 2xx, from a scheduled internal action, not inside the route.

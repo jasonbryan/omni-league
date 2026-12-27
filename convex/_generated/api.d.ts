@@ -42,7 +42,9 @@ import type * as lib_campRegistrationsMine from "../lib/campRegistrationsMine.js
 import type * as lib_campSessionInput from "../lib/campSessionInput.js";
 import type * as lib_campWaitlist from "../lib/campWaitlist.js";
 import type * as lib_campWaitlistWrites from "../lib/campWaitlistWrites.js";
+import type * as lib_connectedAccounts from "../lib/connectedAccounts.js";
 import type * as lib_customLevelInput from "../lib/customLevelInput.js";
+import type * as lib_demoConnectedAccounts from "../lib/demoConnectedAccounts.js";
 import type * as lib_divisions from "../lib/divisions.js";
 import type * as lib_doubleBracket from "../lib/doubleBracket.js";
 import type * as lib_forbidden from "../lib/forbidden.js";
@@ -161,6 +163,7 @@ import type * as stripe_gateway from "../stripe/gateway.js";
 import type * as stripe_gatewayError from "../stripe/gatewayError.js";
 import type * as stripe_handlers from "../stripe/handlers.js";
 import type * as stripe_webhook from "../stripe/webhook.js";
+import type * as stripeConnect from "../stripeConnect.js";
 import type * as teamInvites from "../teamInvites.js";
 import type * as teams from "../teams.js";
 import type * as testing from "../testing.js";
@@ -215,7 +218,9 @@ declare const fullApi: ApiFromModules<{
   "lib/campSessionInput": typeof lib_campSessionInput;
   "lib/campWaitlist": typeof lib_campWaitlist;
   "lib/campWaitlistWrites": typeof lib_campWaitlistWrites;
+  "lib/connectedAccounts": typeof lib_connectedAccounts;
   "lib/customLevelInput": typeof lib_customLevelInput;
+  "lib/demoConnectedAccounts": typeof lib_demoConnectedAccounts;
   "lib/divisions": typeof lib_divisions;
   "lib/doubleBracket": typeof lib_doubleBracket;
   "lib/forbidden": typeof lib_forbidden;
@@ -334,6 +339,7 @@ declare const fullApi: ApiFromModules<{
   "stripe/gatewayError": typeof stripe_gatewayError;
   "stripe/handlers": typeof stripe_handlers;
   "stripe/webhook": typeof stripe_webhook;
+  stripeConnect: typeof stripeConnect;
   teamInvites: typeof teamInvites;
   teams: typeof teams;
   testing: typeof testing;

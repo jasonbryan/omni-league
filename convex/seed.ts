@@ -13,6 +13,8 @@ import {
 import { ADULT_CONFIRMATION_FIELD, createAuth } from './auth';
 import { authUserIdByEmail } from './lib/authUsers';
 import { CAMP_SESSIONS_LIMIT, findCampBySlugs } from './lib/campLookup';
+import { connectedAccountOf } from './lib/connectedAccounts';
+import { DEMO_CONNECTED_ACCOUNTS } from './lib/demoConnectedAccounts';
 import { SELF_PARTICIPANT } from './lib/individualRegistration';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
@@ -1075,6 +1077,7 @@ const resultValidator = v.object({
   campSessions: v.number(),
   trainings: v.number(),
   trainingClasses: v.number(),
+  connectedAccounts: v.number(),
 });
 
 // Refuses to write on production, even when run from the dashboard or the CLI.
@@ -1132,6 +1135,28 @@ async function ensureCustomLevels(
   return inserted;
 }
 
+async function insertDemoConnectedAccounts(ctx: MutationCtx): Promise<number> {
+  let inserted = 0;
+  for (const { organizationSlug, account } of DEMO_CONNECTED_ACCOUNTS) {
+    const organization = await organizationBySlug(ctx, organizationSlug);
+    if (!organization || (await connectedAccountOf(ctx, organization._id))) continue;
+    const now = Date.now();
+    await ctx.db.insert('connectedAccounts', {
+      organizationId: organization._id,
+      stripeAccountId: account.id,
+      contactEmail: DEMO_ACCOUNTS.admin.email,
+      status: account.cardPaymentsActive ? 'active' : 'restricted',
+      requirementsDue: account.requirementsDue,
+      linkAttempts: 1,
+      checkedAt: now,
+      checkFailed: false,
+      updatedAt: now,
+    });
+    inserted++;
+  }
+  return inserted;
+}
+
 export const insertDemoData = internalMutation({
   args: {},
   returns: resultValidator,
@@ -1148,6 +1173,7 @@ export const insertDemoData = internalMutation({
       campSessions: 0,
       trainings: 0,
       trainingClasses: 0,
+      connectedAccounts: 0,
     };
     for (const tenant of DEMO) {
       const organization = await ensureOrganization(ctx, tenant);
@@ -1204,6 +1230,7 @@ export const insertDemoData = internalMutation({
       inserted.trainingClasses += await ensureTrainingClasses(ctx, demo, today);
       await ensureTrainingPublished(ctx, demo);
     }
+    inserted.connectedAccounts = await insertDemoConnectedAccounts(ctx);
     return inserted;
   },
 });

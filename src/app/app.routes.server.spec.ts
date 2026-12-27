@@ -34,6 +34,7 @@ import { CampPage } from './organizations/admin/camp-page';
 import { AdminStaff } from './organizations/admin/admin-staff';
 import { TournamentPage } from './organizations/admin/tournament-page';
 import { AdminDetails } from './organizations/admin/admin-details';
+import { AdminPayments } from './organizations/admin/admin-payments';
 import { SeasonPage } from './organizations/season-management/season-page';
 import { LeaguePage } from './organizations/league/league-page';
 import { AdminLocations } from './organizations/admin/admin-locations';
@@ -379,6 +380,7 @@ describe('Route tables', () => {
       'training',
       'staff',
       'details',
+      'payments',
     ]);
     expect(admin?.children?.[0]?.pathMatch).toBe('full');
     expect(await admin?.children?.[0]?.loadComponent?.()).toBe(AdminOverview);
@@ -389,6 +391,7 @@ describe('Route tables', () => {
     expect(await admin?.children?.[5]?.loadComponent?.()).toBe(AdminTraining);
     expect(await admin?.children?.[6]?.loadComponent?.()).toBe(AdminStaff);
     expect(await admin?.children?.[7]?.loadComponent?.()).toBe(AdminDetails);
+    expect(await admin?.children?.[8]?.loadComponent?.()).toBe(AdminPayments);
     expect(account?.path).toBe('');
     expect(account?.title).toBe('Home | Omni League');
     expect(account?.canActivate).toEqual([requireSignedIn]);

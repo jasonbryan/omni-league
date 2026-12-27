@@ -6,14 +6,18 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { internal } from '../_generated/api';
 import crons from '../crons';
 import schema from '../schema';
-import { modules } from '../test.setup';
+import { modules, organizationRequiredFields } from '../test.setup';
 
-const { TEST_TYPE, testHandler } = vi.hoisted(() => ({
+const { TEST_TYPE, testHandler, connectHandler } = vi.hoisted(() => ({
   TEST_TYPE: 'test.object.updated',
   testHandler: vi.fn<(ctx: unknown, event: unknown) => Promise<void>>(),
+  connectHandler: vi.fn<(ctx: unknown, event: unknown, owner: unknown) => Promise<void>>(),
 }));
 
-vi.mock('./handlers', () => ({ STRIPE_EVENT_HANDLERS: new Map([[TEST_TYPE, testHandler]]) }));
+vi.mock('./handlers', () => ({
+  PLATFORM_EVENT_HANDLERS: new Map([[TEST_TYPE, testHandler]]),
+  CONNECT_EVENT_HANDLERS: new Map([[TEST_TYPE, connectHandler]]),
+}));
 
 const SUBSCRIBED_EVENT_TYPES = [
   'checkout.session.completed',
@@ -71,6 +75,11 @@ interface EventOptions {
   object?: Record<string, unknown>;
 }
 
+function accountOf(route: Route, { account }: EventOptions): { account?: string } {
+  if (account !== undefined) return { account };
+  return route === CONNECT ? { account: 'acct_owned_by_nobody' } : {};
+}
+
 function stripeEvent(route: Route, options: EventOptions = {}) {
   sequence += 1;
   return {
@@ -80,7 +89,7 @@ function stripeEvent(route: Route, options: EventOptions = {}) {
     created: Math.floor(Date.now() / 1000),
     livemode: options.livemode ?? false,
     type: options.type ?? TEST_TYPE,
-    ...(route === CONNECT ? { account: options.account ?? 'acct_owned_by_nobody' } : {}),
+    ...accountOf(route, options),
     data: { object: options.object ?? { id: 'obj_1', object: 'test_object', note: MARKER } },
     pending_webhooks: 1,
     request: { id: null, idempotency_key: null },
@@ -135,6 +144,28 @@ async function deliver(t: Test, route: Route, event: object, options: DeliveryOp
   return { status: response.status, text: await response.text(), header: header ?? '', body };
 }
 
+const KNOWN_ACCOUNT = 'acct_known';
+
+async function insertKnownAccount(t: Test) {
+  return t.run(async (ctx) => {
+    const organizationId = await ctx.db.insert('organizations', {
+      ...organizationRequiredFields('Gulf Coast'),
+      name: 'Gulf Coast',
+      slug: 'gulf-coast',
+    });
+    return ctx.db.insert('connectedAccounts', {
+      organizationId,
+      stripeAccountId: KNOWN_ACCOUNT,
+      contactEmail: 'admin@example.test',
+      status: 'onboarding',
+      requirementsDue: [],
+      linkAttempts: 1,
+      checkFailed: false,
+      updatedAt: 0,
+    });
+  });
+}
+
 const storedEvents = (t: Test) => t.run((ctx) => ctx.db.query('stripeEvents').collect());
 
 function captureConsole(): string[] {
@@ -153,6 +184,8 @@ beforeEach(() => {
   for (const [name, value] of Object.entries(SECRETS)) vi.stubEnv(name, value);
   testHandler.mockReset();
   testHandler.mockResolvedValue(undefined);
+  connectHandler.mockReset();
+  connectHandler.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -354,12 +387,47 @@ describe('the event store, across both routes', () => {
     expect((await storedEvents(t)).map((row) => row.outcome)).toEqual(['applied']);
   });
 
-  test('the production handler map holds only subscribed event types, and none yet', async () => {
-    const { STRIPE_EVENT_HANDLERS } =
+  test('runs the Connect handler with the row of the organization that owns the account', async () => {
+    const t = setup();
+    const connectedAccountId = await insertKnownAccount(t);
+    const event = stripeEvent(CONNECT, { account: KNOWN_ACCOUNT });
+
+    expect((await deliver(t, CONNECT, event)).text).toBe('applied');
+    expect((await deliver(t, CONNECT, event)).text).toBe('duplicate');
+
+    expect(connectHandler).toHaveBeenCalledTimes(1);
+    expect(connectHandler.mock.calls[0]?.[2]).toMatchObject({ _id: connectedAccountId });
+    expect(testHandler).not.toHaveBeenCalled();
+  });
+
+  test('answers `ignored_type` for a type with no handler on a known account', async () => {
+    const t = setup();
+    await insertKnownAccount(t);
+    const event = stripeEvent(CONNECT, { account: KNOWN_ACCOUNT, type: 'test.unhandled' });
+    expect((await deliver(t, CONNECT, event)).text).toBe('ignored_type');
+    expect(connectHandler).not.toHaveBeenCalled();
+  });
+
+  test('runs no handler for a platform event that carries an account, stored or not', async () => {
+    const t = setup();
+    await insertKnownAccount(t);
+    for (const account of [KNOWN_ACCOUNT, 'acct_owned_by_nobody']) {
+      const response = await deliver(t, PLATFORM, stripeEvent(PLATFORM, { account }));
+      expect(response).toMatchObject({ status: 200, text: 'ignored_unknown_account' });
+    }
+    expect(testHandler).not.toHaveBeenCalled();
+    expect(connectHandler).not.toHaveBeenCalled();
+  });
+
+  test('the production handlers cover only subscribed event types, each on its own route', async () => {
+    const { PLATFORM_EVENT_HANDLERS, CONNECT_EVENT_HANDLERS } =
       await vi.importActual<typeof import('./handlers')>('./handlers');
-    const types = [...STRIPE_EVENT_HANDLERS.keys()];
-    expect(types.filter((type) => !SUBSCRIBED_EVENT_TYPES.includes(type))).toEqual([]);
-    expect(types).toEqual([]);
+    const platform = [...PLATFORM_EVENT_HANDLERS.keys()];
+    const connect = [...CONNECT_EVENT_HANDLERS.keys()];
+    expect(
+      [...platform, ...connect].filter((type) => !SUBSCRIBED_EVENT_TYPES.includes(type)),
+    ).toEqual([]);
+    expect({ platform, connect }).toEqual({ platform: [], connect: ['account.updated'] });
   });
 });
 

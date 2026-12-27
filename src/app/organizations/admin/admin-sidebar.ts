@@ -6,6 +6,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideBuilding2,
   lucideChevronsUpDown,
+  lucideCreditCard,
   lucideDumbbell,
   lucideGlobe,
   lucideLayoutDashboard,
@@ -39,6 +40,7 @@ import { adminPath } from './admin-path';
     provideIcons({
       lucideBuilding2,
       lucideChevronsUpDown,
+      lucideCreditCard,
       lucideGlobe,
       lucideDumbbell,
       lucideLayoutDashboard,
@@ -165,6 +167,7 @@ export class AdminSidebar {
         link('Locations', 'lucideMapPin', 'locations', this.counts.locations()),
         link('Staff', 'lucideUsers', 'staff', this.counts.staff()),
         link('Details', 'lucideBuilding2', 'details', null),
+        link('Payments', 'lucideCreditCard', 'payments', null),
       ],
     };
   });

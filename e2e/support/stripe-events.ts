@@ -32,7 +32,11 @@ export function routeSecret(route: StripeWebhookRoute): string {
   return secret;
 }
 
-export function stripeTestEvent(route: StripeWebhookRoute, type: string): object {
+export function stripeTestEvent(
+  route: StripeWebhookRoute,
+  type: string,
+  account = 'acct_e2e_owned_by_nobody',
+): object {
   return {
     id: `evt_e2e_${randomUUID().replaceAll('-', '')}`,
     object: 'event',
@@ -40,7 +44,7 @@ export function stripeTestEvent(route: StripeWebhookRoute, type: string): object
     created: Math.floor(Date.now() / 1000),
     livemode: false,
     type,
-    ...(route.name === 'connect' ? { account: 'acct_e2e_owned_by_nobody' } : {}),
+    ...(route.name === 'connect' ? { account } : {}),
     data: { object: { id: 'obj_e2e', object: 'test_object' } },
   };
 }

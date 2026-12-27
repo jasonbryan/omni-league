@@ -288,6 +288,22 @@ export const ADMIN_SCREENS: NamedScreen[] = [
     },
   ),
   admin(
+    'the admin payments tab',
+    `${BASE}/payments`,
+    { phone: 2, desktop: 2 },
+    {
+      ...ADMIN,
+      'payments:configured': { configured: true },
+      'stripeConnect:status': {
+        connected: true,
+        status: 'restricted',
+        requirementsAreDue: true,
+        checking: false,
+        checkFailed: true,
+      },
+    },
+  ),
+  admin(
     'the admin leagues tab',
     `${BASE}/leagues`,
     { phone: 11, desktop: 10 },
