@@ -5,6 +5,7 @@
 import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { refreshTeamConfirmation } from './feeAssessmentWrites';
 import {
   MAX_MINORS_PER_GUARDIAN_IN_SEASON,
   MINOR_MESSAGES,
@@ -746,6 +747,7 @@ export async function addRosterEntry(
     addedByUserId: entry.addedByUserId,
   });
   await changeRosterCount(ctx, team._id, 1);
+  await refreshTeamConfirmation(ctx, team._id);
   return entryId;
 }
 
@@ -818,6 +820,7 @@ export async function addMinorEntry(
     addedByUserId: entry.addedByUserId,
   });
   await changeRosterCount(ctx, team._id, 1);
+  await refreshTeamConfirmation(ctx, team._id);
   return entryId;
 }
 
@@ -920,6 +923,7 @@ export async function removeRosterEntry(
     removedByUserId,
   });
   await changeRosterCount(ctx, entry.teamId, -1);
+  await refreshTeamConfirmation(ctx, entry.teamId);
   // A minor's entry carries the guardian's id, and the guardian's own placement is not the minor's.
   // A tournament has no free agents.
   if (isMinorEntry(entry) || entry.seasonId === undefined) return;
@@ -1211,6 +1215,7 @@ async function handOverCaptainedTeams(ctx: DeletionCtx, userId: Id<'users'>): Pr
 }
 
 async function deleteUserRosterEntries(ctx: DeletionCtx, userId: Id<'users'>): Promise<void> {
+  const changedTeams = new Set<Id<'teams'>>();
   for (;;) {
     const batch = await ctx.db
       .query('rosterEntries')
@@ -1223,9 +1228,11 @@ async function deleteUserRosterEntries(ctx: DeletionCtx, userId: Id<'users'>): P
       const team = await ctx.db.get('teams', entry.teamId);
       if (!team) continue;
       await ctx.db.patch('teams', team._id, { rosterCount: Math.max(0, team.rosterCount - 1) });
+      changedTeams.add(team._id);
     }
-    if (batch.length < USER_ROWS_BATCH) return;
+    if (batch.length < USER_ROWS_BATCH) break;
   }
+  for (const teamId of changedTeams) await refreshTeamConfirmation(ctx, teamId);
 }
 
 async function deleteUserFreeAgents(ctx: DeletionCtx, userId: Id<'users'>): Promise<void> {

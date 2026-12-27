@@ -36,7 +36,8 @@ const FICTIONAL_FREE_AGENTS = [
 const PLACED_FREE_AGENT = `nia.brooks@${DOMAIN}`;
 const REMOVED_PLAYER = `rio.santos@${DOMAIN}`;
 /** The five demo accounts, the three fictional captains, the four fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, and the four more partners of the Fall Pool Play Open teams. */
-const USERS = 21;
+const PAID_TEAM_CAPTAIN = `rosa.delgado@${DOMAIN}`;
+const USERS = 22;
 const INVITED = `invited@${DOMAIN}`;
 const PASSWORD = 'throwaway demo passphrase 2026';
 const OTHER_PASSWORD = 'a different throwaway phrase 2026';
@@ -316,7 +317,7 @@ describe('seed:demo accounts: a new deployment', () => {
         logos: 1,
         memberships: 5,
         invites: 1,
-        teams: 40,
+        teams: 41,
         teamInvites: 4,
         freeAgents: 6,
         campRegistrations: 3,
@@ -608,13 +609,23 @@ describe('seed:demo accounts: the demo teams', () => {
   );
 
   test(
-    'puts four teams in sunday-reverse-coed-4s / upcoming-season, Sand Sharks captained by captain@ with player@ joined by invite',
+    'puts five teams in sunday-reverse-coed-4s / upcoming-season, Sand Sharks captained by captain@ with player@ joined by invite',
     async () => {
       const t = setup();
       await run(t);
       expect(await demoTeams(t)).toEqual({
-        teamCount: 4,
+        teamCount: 5,
         teams: {
+          'Dune Patrol': {
+            captain: PAID_TEAM_CAPTAIN,
+            rosterCount: 4,
+            roster: [
+              [PAID_TEAM_CAPTAIN, 'rostered', 'captain'],
+              [`kai.mendoza@${DOMAIN}`, 'rostered', 'invite'],
+              [`zoe.hartley@${DOMAIN}`, 'rostered', 'invite'],
+              [`omar.haddad@${DOMAIN}`, 'rostered', 'invite'],
+            ],
+          },
           'Net Results': {
             captain: FICTIONAL_CAPTAINS[0],
             rosterCount: 1,
@@ -769,12 +780,12 @@ describe('seed:demo accounts: the demo teams', () => {
       await t.mutation(internal.seed.insertDemoData, {});
       expect(await t.mutation(internal.seed.insertDemoTeams, { captains: [] })).toBe(0);
       const first = await run(t);
-      expect(first.teams).toBe(40);
+      expect(first.teams).toBe(41);
       vi.stubEnv('DEMO_ACCOUNT_PASSWORD', undefined);
       expect((await run(t)).teams).toBe(0);
       vi.stubEnv('DEMO_ACCOUNT_PASSWORD', PASSWORD);
       expect((await run(t)).teams).toBe(0);
-      expect(Object.keys((await demoTeams(t)).teams)).toHaveLength(4);
+      expect(Object.keys((await demoTeams(t)).teams)).toHaveLength(5);
     },
     TIMEOUT,
   );
@@ -936,10 +947,11 @@ describe('seed:demo accounts: the demo teams', () => {
       await signUp(t, EMAILS.captain, OTHER_PASSWORD);
       const result = await run(t);
       expect(result.accounts.captain).toBe('conflict');
-      expect(result.teams).toBe(39);
+      expect(result.teams).toBe(40);
       expect(Object.keys((await demoTeams(t)).teams).sort()).toEqual([
         'Block Party',
         'Dig Dynasty',
+        'Dune Patrol',
         'Net Results',
       ]);
     },
@@ -991,29 +1003,36 @@ describe('seed:demo accounts: the demo guardian', () => {
   );
 });
 
-describe('seed:demo accounts: the demo team payment', () => {
+describe('seed:demo accounts: the demo team payments', () => {
   test(
-    'pays for Block Party once, and leaves Sand Sharks due',
+    'pays for Block Party and Dune Patrol once, and leaves Sand Sharks due',
     async () => {
       const t = setup();
       await run(t);
       await run(t);
 
-      const { payments, assessments, blockParty } = await t.run(async (ctx) => ({
+      const rows = await t.run(async (ctx) => ({
         payments: await ctx.db.query('payments').collect(),
         assessments: await ctx.db.query('feeAssessments').collect(),
-        blockParty: (await ctx.db.query('teams').collect()).filter(
-          ({ name, seasonId }) => name === 'Block Party' && seasonId !== undefined,
+        teams: (await ctx.db.query('teams').collect()).filter(
+          ({ seasonId }) => seasonId !== undefined,
         ),
       }));
+      const paidFor = (teamName: string) => {
+        const { _id } = rows.teams.find(({ name }) => name === teamName)!;
+        return {
+          payments: rows.payments.filter(({ teamId }) => teamId === _id),
+          places: rows.assessments
+            .filter(({ teamId }) => teamId === _id)
+            .map((row) => `${row.rosterEntryId ? 'entry' : 'slot'} ${row.status}`)
+            .sort(),
+        };
+      };
 
-      expect(payments).toHaveLength(1);
-      expect(payments[0]).toMatchObject({
-        teamId: blockParty[0]._id,
+      expect(rows.payments).toHaveLength(2);
+      const paid = {
         status: 'paid',
         stripeAccountId: 'acct_demo_gulf_coast',
-        checkoutSessionId: 'cs_demo_block_party',
-        paymentIntentId: 'pi_demo_block_party',
         base: 40_000,
         amount: 40_000,
         count: 4,
@@ -1022,13 +1041,35 @@ describe('seed:demo accounts: the demo team payment', () => {
         owed: 2_000,
         carried: 2_000,
         shortfall: 0,
-      });
-      expect(payments[0].checkoutCustomerEmail).toBeUndefined();
-      expect(assessments.map(({ status }) => status).sort()).toEqual([
-        'carried',
-        'carried',
-        'prepaid_slot',
-        'prepaid_slot',
+      };
+      const blockParty = paidFor('Block Party');
+      expect(blockParty.payments).toMatchObject([
+        {
+          ...paid,
+          checkoutSessionId: 'cs_demo_block_party',
+          paymentIntentId: 'pi_demo_block_party',
+        },
+      ]);
+      expect(blockParty.payments[0].checkoutCustomerEmail).toBeUndefined();
+      expect(blockParty.places).toEqual([
+        'entry carried',
+        'entry carried',
+        'slot prepaid_slot',
+        'slot prepaid_slot',
+      ]);
+      const dunePatrol = paidFor('Dune Patrol');
+      expect(dunePatrol.payments).toMatchObject([
+        {
+          ...paid,
+          checkoutSessionId: 'cs_demo_dune_patrol',
+          paymentIntentId: 'pi_demo_dune_patrol',
+        },
+      ]);
+      expect(dunePatrol.places).toEqual([
+        'entry carried',
+        'entry prepaid_slot',
+        'entry prepaid_slot',
+        'entry prepaid_slot',
       ]);
 
       const captain = await as(t, EMAILS.captain);
@@ -1038,6 +1079,44 @@ describe('seed:demo accounts: the demo team payment', () => {
       expect(
         await captain.query(api.payments.teamPayment, { teamId: sandSharks.teamId }),
       ).toMatchObject({ state: 'due', priceCents: 40_000, availability: 'not_configured' });
+    },
+    TIMEOUT,
+  );
+});
+
+describe('seed:demo accounts: confirmed teams', () => {
+  test(
+    'shows organizer@ five teams with only Dune Patrol confirmed, and captain@ why Sand Sharks is not',
+    async () => {
+      const t = setup();
+      await run(t);
+      const organizer = await as(t, EMAILS.organizer);
+      const season = await organizer.query(api.seasons.getOrganizerView, {
+        orgSlug: GULF_COAST,
+        leagueSlug: 'sunday-reverse-coed-4s',
+        seasonSlug: 'upcoming-season',
+      });
+      expect(
+        season?.teams.map(({ name, confirmed, reasons }) => [
+          name,
+          confirmed,
+          reasons.map(({ text }) => text),
+        ]),
+      ).toEqual([
+        ['Block Party', false, ['Needs 2 more players']],
+        ['Dig Dynasty', false, ['Needs 2 more players', 'Team price due']],
+        ['Dune Patrol', true, []],
+        ['Net Results', false, ['Needs 3 more players', 'Team price due']],
+        ['Sand Sharks', false, ['Needs 2 more players', 'Team price due']],
+      ]);
+
+      const captain = await as(t, EMAILS.captain);
+      const { teamId } = season!.teams.find(({ name }) => name === 'Sand Sharks')!;
+      const sandSharks = await captain.query(api.teams.getForMember, { teamId });
+      expect(sandSharks?.confirmation?.reasons.map(({ text }) => text)).toEqual([
+        'Needs 2 more players',
+        'Team price due',
+      ]);
     },
     TIMEOUT,
   );
@@ -1092,7 +1171,7 @@ describe('seed:demo accounts: the demo free agents', () => {
         expect((await signIn(t, email)).status).toBe(401);
       }
       const { rosterEntries } = await appRows(t);
-      expect(rosterEntries).toHaveLength(71);
+      expect(rosterEntries).toHaveLength(75);
 
       expect((await run(t)).freeAgents).toBe(0);
       expect(await demoFreeAgents(t)).toEqual(expected);

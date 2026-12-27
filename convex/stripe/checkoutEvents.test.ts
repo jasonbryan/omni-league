@@ -248,7 +248,7 @@ describe('Checkout Session events', () => {
     },
   );
 
-  test('leaves a player who joined while the payment was pending without a place', async () => {
+  test('gives a player who joined while the payment was pending one of its empty places', async () => {
     const { world, payment } = await worldWithCheckout();
     await world.t.run(async (ctx) => {
       await addRosterEntry(ctx, (await ctx.db.get('teams', world.teamId))!, {
@@ -260,7 +260,12 @@ describe('Checkout Session events', () => {
 
     await deliver(world, checkoutEvent(payment, 'completed'));
 
-    expect(await world.places()).toEqual(CARRIED);
+    expect(await world.places()).toEqual([
+      'entry carried',
+      'entry prepaid_slot',
+      'slot prepaid_slot',
+      'slot prepaid_slot',
+    ]);
     expect(await waitingChecks(world)).toHaveLength(1);
   });
 });

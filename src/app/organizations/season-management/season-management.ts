@@ -16,9 +16,9 @@ import {
   lucideCalendarDays,
   lucideCircleCheck,
   lucideCircleDashed,
+  lucideInfo,
   lucideListOrdered,
   lucideMail,
-  lucideTriangleAlert,
   lucideUserPlus,
   lucideUserRound,
   lucideUsers,
@@ -26,6 +26,7 @@ import {
 } from '@ng-icons/lucide';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { sportName } from '../../../../convex/lib/sports';
+import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { teamPath } from '../../teams/team-paths';
 import { HlmBreadcrumbImports } from '../../ui/breadcrumb';
 import { AdminAlert } from '../admin/admin-alert';
@@ -80,6 +81,7 @@ function localDay(ms: number): string {
   selector: 'app-season-management',
   imports: [
     AdminAlert,
+    ConfirmationBadge,
     HlmBadge,
     HlmBreadcrumbImports,
     HlmCard,
@@ -96,9 +98,9 @@ function localDay(ms: number): string {
       lucideCalendarDays,
       lucideCircleCheck,
       lucideCircleDashed,
+      lucideInfo,
       lucideListOrdered,
       lucideMail,
-      lucideTriangleAlert,
       lucideUserPlus,
       lucideUserRound,
       lucideUsers,
@@ -221,6 +223,11 @@ function localDay(ms: number): string {
           >
             <div [class]="panelHead">
               <h2 id="teams-heading" class="font-semibold">Teams</h2>
+              @if (confirmedCount(); as confirmedCount) {
+                <p data-testid="confirmed-count" class="text-sm text-muted-foreground tabular-nums">
+                  {{ confirmedCount }}
+                </p>
+              }
             </div>
             @if (teams().length > 0) {
               <ul id="teams-list" role="list" class="divide-y divide-border">
@@ -231,15 +238,7 @@ function localDay(ms: number): string {
                         <h3 class="me-1 font-medium">
                           <a [routerLink]="team.path" [class]="rowLink">{{ team.name }}</a>
                         </h3>
-                        @if (team.lines.belowMinimum) {
-                          <span hlmBadge variant="outline-destructive"
-                            ><ng-icon
-                              name="lucideTriangleAlert"
-                              data-icon="inline-start"
-                              aria-hidden="true"
-                            />Below minimum</span
-                          >
-                        }
+                        <app-confirmation-badge [confirmed]="team.confirmed" />
                       </div>
                       <div class="mt-1.5 flex flex-col gap-1">
                         <p [class]="line">
@@ -255,6 +254,14 @@ function localDay(ms: number): string {
                             >{{ team.lines.roster }}</span
                           >
                         </p>
+                        @for (reason of team.feeReasons; track reason.kind) {
+                          <p [class]="line">
+                            <ng-icon name="lucideInfo" [class]="lineIcon" aria-hidden="true" /><span
+                              data-slot="reason"
+                              >{{ reason.text }}</span
+                            >
+                          </p>
+                        }
                         @if (team.lines.invites; as invites) {
                           <p [class]="line">
                             <ng-icon name="lucideMail" [class]="lineIcon" aria-hidden="true" /><span
@@ -474,7 +481,18 @@ export class SeasonManagement {
       path: teamPath(team.teamId),
       captainLine: team.captainName === '' ? 'No captain' : `Captain: ${team.captainName}`,
       lines: teamRowLines(team.rosterCount, season.minimumRosterSize, team.pendingInviteCount),
+      // The roster line already says how many players the team needs.
+      feeReasons: team.reasons.filter(({ kind }) => kind !== 'players'),
     }));
+  });
+
+  /** Left out when the list is empty or shows only the first teams, since the rest are not counted. */
+  protected readonly confirmedCount = computed(() => {
+    const season = this.season();
+    const total = season?.teams.length ?? 0;
+    if (!season || total === 0 || season.teamCount > total) return null;
+    const confirmed = season.teams.filter((team) => team.confirmed).length;
+    return `${confirmed} of ${total} ${total === 1 ? 'team' : 'teams'} confirmed`;
   });
 
   protected readonly freeAgentRows = computed(() =>

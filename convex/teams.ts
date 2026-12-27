@@ -36,6 +36,7 @@ import {
 } from './lib/teamInput';
 import { reportableGameViewsOfTeam } from './lib/scoreReports';
 import { scoreValidator, sportValidator } from './lib/sports';
+import { confirmationFields, teamConfirmation } from './lib/teamConfirmation';
 import { bracketExists } from './lib/tournamentBracket';
 import { MAX_MAXIMUM_TEAMS } from './lib/tournamentInput';
 import { findTournamentBySlugs, tournamentSlugsValidator } from './lib/tournamentLookup';
@@ -316,6 +317,8 @@ const teamForMemberValidator = v.object({
   /** The caller has their own entry or a minor's entry on this team. */
   viewerOnTeam: v.boolean(),
   viewerTeamName: v.union(v.null(), v.string()),
+  /** Set only for a season team's captain and its league's organizers. */
+  confirmation: v.optional(v.object(confirmationFields)),
 });
 
 async function teamById(ctx: Pick<QueryCtx, 'db'>, rawTeamId: string) {
@@ -411,6 +414,7 @@ export const getForMember = query({
       viewerCanManage,
       viewerOnTeam: reader.rosteredTeamIds.has(seasonTeam._id),
       viewerTeamName: await ownTeamName(ctx, reader),
+      ...(viewerCanManage && { confirmation: await teamConfirmation(ctx, seasonTeam, season) }),
     };
   },
 });

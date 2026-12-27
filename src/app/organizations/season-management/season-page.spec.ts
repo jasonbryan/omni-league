@@ -53,7 +53,18 @@ const team = (teamId: string, name: string, rosterCount: number, pendingInviteCo
   captainName: `Captain of ${name}`,
   rosterCount,
   pendingInviteCount,
+  confirmed: true,
+  reasons: [] as { kind: string; text: string }[],
 });
+
+const DIG_DEEP = {
+  ...team('tm_dig', 'Dig Deep', 2, 1),
+  confirmed: false,
+  reasons: [
+    { kind: 'players', text: 'Needs 2 more players' },
+    { kind: 'team_price_due', text: 'Team price due' },
+  ],
+};
 
 const VIEW = {
   seasonId: 'se_summer27',
@@ -65,11 +76,7 @@ const VIEW = {
   registrationDeadline: '2027-05-23',
   formatName: '7v7',
   minimumRosterSize: 4,
-  teams: [
-    team('tm_block', 'Block Party', 6),
-    team('tm_dig', 'Dig Deep', 2, 1),
-    team('tm_sharks', 'Sand Sharks', 4, 2),
-  ],
+  teams: [team('tm_block', 'Block Party', 6), DIG_DEEP, team('tm_sharks', 'Sand Sharks', 4, 2)],
   teamCount: 3,
   pricesLocked: true,
   pricesAvailable: true,
@@ -136,7 +143,7 @@ describe('SeasonPage', () => {
     it('draws every placeholder through the skeleton, each with its own radius', async () => {
       o = await openAdmin(ROUTES, URL);
       TestBed.tick();
-      expectSkeletonBoxes(o.page.querySelector('main')!, { 'rounded-md': 29 });
+      expectSkeletonBoxes(o.page.querySelector('main')!, { 'rounded-md': 30 });
     });
 
     it('draws the tile and panel placeholders as bare helm cards, the size and position of the cards they stand for', async () => {
@@ -329,7 +336,7 @@ describe('SeasonPage', () => {
       expect(text(page.querySelector('[data-testid="free-agent-count"]'))).toBe('2');
     });
 
-    it('lists each team with a link, captain, roster against the minimum, pending invites, and the below-minimum mark', () => {
+    it('lists each team with a link, captain, roster against the minimum, pending invites, and whether it is confirmed', () => {
       const rows = teamRows();
       expect(rows.map((row) => text(row.querySelector('h3 a')))).toEqual([
         'Block Party',
@@ -348,12 +355,28 @@ describe('SeasonPage', () => {
         '2 pending invites',
       ]);
       expect(rows.map((row) => text(row.querySelector('[data-slot="badge"]')) ?? null)).toEqual([
-        null,
-        'Below minimum',
-        null,
+        'Confirmed',
+        'Not confirmed',
+        'Confirmed',
       ]);
+      expectBadge(rows[0].querySelector('[data-slot="badge"]'), 'default', 'default');
       expectBadge(rows[1].querySelector('[data-slot="badge"]'), 'outline-destructive', 'default');
       expect(text(rows[1])).toContain('Captain: Captain of Dig Deep');
+    });
+
+    it('gives the fee reasons on the row, and leaves the missing players to the roster line', () => {
+      const reasons = teamRows().map((row) =>
+        [...row.querySelectorAll('[data-slot="reason"]')].map((reason) => text(reason)),
+      );
+      expect(reasons).toEqual([[], ['Team price due'], []]);
+      expect(text(teamRows()[1])).not.toContain('Needs');
+    });
+
+    it('counts the confirmed teams above the list', () => {
+      const count = page.querySelector('[data-testid="confirmed-count"]')!;
+      expect(text(count)).toBe('2 of 3 teams confirmed');
+      const list = page.querySelector('#teams-list')!;
+      expect(count.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('lists the free agents in the order given, each with an email link and the date', () => {
@@ -403,6 +426,7 @@ describe('SeasonPage', () => {
         'Showing the first 3 of 214 teams.',
       );
       expect(text(page.querySelector('[data-testid="team-count"]'))).toBe('214');
+      expect(page.querySelector('[data-testid="confirmed-count"]')).toBeNull();
     });
   });
 
@@ -426,6 +450,7 @@ describe('SeasonPage', () => {
       const teams = page.querySelector('section[aria-labelledby="teams-heading"]');
       expect(text(teams)).toContain('No teams yet');
       expect(text(teams)).toContain('Teams appear here when captains register them.');
+      expect(page.querySelector('[data-testid="confirmed-count"]')).toBeNull();
     });
 
     it('free agents and no team: no Place on team, and a note above the list says why', async () => {

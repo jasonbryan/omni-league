@@ -1368,6 +1368,12 @@ const DEMO_POOL_PARTNERS = [
   { email: `dev.kapoor@${DEMO_ACCOUNT_DOMAIN}`, name: 'Dev Kapoor' },
 ] as const;
 
+/** The captain of `DEMO_PAID_TEAM`, signed up as the captains are. */
+const DEMO_PAID_TEAM_CAPTAIN = {
+  email: `rosa.delgado@${DEMO_ACCOUNT_DOMAIN}`,
+  name: 'Rosa Delgado',
+} as const;
+
 const FICTIONAL_PEOPLE: readonly { email: string; name: string }[] = [
   ...DEMO_CAPTAINS,
   ...DEMO_FREE_AGENT_PEOPLE,
@@ -1375,6 +1381,7 @@ const FICTIONAL_PEOPLE: readonly { email: string; name: string }[] = [
   DEMO_REMOVED_PLAYER,
   ...DEMO_BRACKET_PARTNERS,
   ...DEMO_POOL_PARTNERS,
+  DEMO_PAID_TEAM_CAPTAIN,
 ];
 
 /** player@ waits in another season than its team's, so the one-place rule holds. */
@@ -1743,6 +1750,22 @@ const DEMO_TEAM_PAYMENT = {
   rosterCount: 2,
   sessionId: 'cs_demo_block_party',
   paymentIntentId: 'pi_demo_block_party',
+} as const;
+
+/**
+ * The confirmed team of `DEMO_TEAM_SEASON`. The captain pays while alone on the roster, and the players
+ * then fill the 3 paid places, as players who accept an invite after the payment do.
+ */
+const DEMO_PAID_TEAM = {
+  name: 'Dune Patrol',
+  captainEmail: DEMO_PAID_TEAM_CAPTAIN.email,
+  playerEmails: DEMO_BRACKET_PARTNERS.slice(0, 3).map(({ email }) => email),
+  payment: {
+    teamName: 'Dune Patrol',
+    rosterCount: 1,
+    sessionId: 'cs_demo_dune_patrol',
+    paymentIntentId: 'pi_demo_dune_patrol',
+  },
 } as const;
 
 /**
@@ -2681,40 +2704,82 @@ export const insertDemoMinor = internalMutation({
   },
 });
 
+interface DemoTeamPayment {
+  teamName: string;
+  /** The payment is made once the roster has this many entries. */
+  rosterCount: number;
+  sessionId: string;
+  paymentIntentId: string;
+}
+
+/** Answers the paid team, or `null` when it has paid already or is not ready to. */
+async function payForDemoTeam(
+  ctx: MutationCtx,
+  { teamName, rosterCount, sessionId, paymentIntentId }: DemoTeamPayment,
+): Promise<Doc<'teams'> | null> {
+  const found = await findSeasonBySlugs(ctx, DEMO_TEAM_SEASON);
+  const team = found ? await teamWithSortName(ctx, found.season._id, teamName) : null;
+  if (team?.rosterCount !== rosterCount) return null;
+  const account = await connectedAccountOf(ctx, team.organizationId);
+  const priced = await pricedTeam(ctx, team);
+  if (account?.stripeAccountId === undefined || priced === null) return null;
+  if ((await newestTeamPayment(ctx, team._id, 'paid')) !== null) return null;
+
+  const payer = { userId: team.captainUserId, email: null };
+  const { _id: paymentId, checkoutSuccessUrl } = await reserveTeamPayment(ctx, priced, payer, {
+    stripeAccountId: account.stripeAccountId,
+    siteUrl: STAGING_ORIGIN,
+  });
+  await storeSession(ctx, paymentId, { sessionId, url: checkoutSuccessUrl });
+  const payment = await ctx.db.get('payments', paymentId);
+  if (payment === null) throw new Error('No payment has this id');
+  await applyCheckoutSession(ctx, payment, {
+    organizationId: payment.organizationId,
+    stripeAccountId: payment.stripeAccountId,
+    sessionId,
+    amountTotal: payment.amount,
+    currency: payment.currency,
+    paymentIntentId,
+    result: 'paid',
+  });
+  return team;
+}
+
 export const insertDemoTeamPayment = internalMutation({
   args: {},
   returns: v.boolean(),
   handler: async (ctx) => {
     assertPreviewDeployment();
-    const found = await findSeasonBySlugs(ctx, DEMO_TEAM_SEASON);
-    const team = found
-      ? await teamWithSortName(ctx, found.season._id, DEMO_TEAM_PAYMENT.teamName)
-      : null;
-    if (team?.rosterCount !== DEMO_TEAM_PAYMENT.rosterCount) return false;
-    const account = await connectedAccountOf(ctx, team.organizationId);
-    const priced = await pricedTeam(ctx, team);
-    if (account?.stripeAccountId === undefined || priced === null) return false;
-    if ((await newestTeamPayment(ctx, team._id, 'paid')) !== null) return false;
+    return (await payForDemoTeam(ctx, DEMO_TEAM_PAYMENT)) !== null;
+  },
+});
 
-    const payer = { userId: team.captainUserId, email: null };
-    const { _id: paymentId, checkoutSuccessUrl } = await reserveTeamPayment(ctx, priced, payer, {
-      stripeAccountId: account.stripeAccountId,
-      siteUrl: STAGING_ORIGIN,
-    });
-    const { sessionId, paymentIntentId } = DEMO_TEAM_PAYMENT;
-    await storeSession(ctx, paymentId, { sessionId, url: checkoutSuccessUrl });
-    const payment = await ctx.db.get('payments', paymentId);
-    if (payment === null) throw new Error('No payment has this id');
-    await applyCheckoutSession(ctx, payment, {
-      organizationId: payment.organizationId,
-      stripeAccountId: payment.stripeAccountId,
-      sessionId,
-      amountTotal: payment.amount,
-      currency: payment.currency,
-      paymentIntentId,
-      result: 'paid',
-    });
-    return true;
+/** The players join in the run that pays, so a removed one is not put back. Answers the teams inserted. */
+export const insertDemoPaidTeam = internalMutation({
+  args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
+  returns: v.number(),
+  handler: async (ctx, { people }) => {
+    assertPreviewDeployment();
+    const found = await findSeasonBySlugs(ctx, DEMO_TEAM_SEASON);
+    if (!found) return 0;
+    const inserted = await insertSeasonTeams(ctx, found.season._id, [DEMO_PAID_TEAM], people);
+    const team = await payForDemoTeam(ctx, DEMO_PAID_TEAM.payment);
+    if (!team) return inserted;
+    for (const email of DEMO_PAID_TEAM.playerEmails) {
+      const authUserId = people.find((person) => person.email === email)?.authUserId;
+      if (authUserId === undefined) continue;
+      const user = await ctx.db
+        .query('users')
+        .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
+        .unique();
+      if (!user || (await adultEntryInSeason(ctx, found.season._id, user._id))) continue;
+      await addRosterEntry(ctx, team, {
+        userId: user._id,
+        source: 'invite',
+        addedByUserId: team.captainUserId,
+      });
+    }
+    return inserted;
   },
 });
 
@@ -3187,6 +3252,7 @@ export const demo = internalAction({
           });
         }
         await ctx.runMutation(internal.seed.insertDemoTeamPayment, {});
+        teams += await ctx.runMutation(internal.seed.insertDemoPaidTeam, { people });
         for (const account of CAMP_REGISTRATION_ACCOUNTS) {
           const holder = people.find(
             (person) => person.email === DEMO_CAMP_REGISTRATIONS[account].email,

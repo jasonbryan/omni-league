@@ -230,6 +230,8 @@ describe('seasons.getOrganizerView', () => {
   test('gives an org admin the season header and its teams by name, with captain, roster, and pending invites', async () => {
     const s = await setup();
     const { sharks, dig, block } = await populate(s);
+    const needs = (count: number) => ({ kind: 'players', text: `Needs ${count} more players` });
+    const fees = (words: string) => ({ kind: 'fees', text: words });
     expect(await view(s, 'admin-a')).toEqual({
       seasonId: s.summerId,
       name: 'Summer 2030',
@@ -247,6 +249,8 @@ describe('seasons.getOrganizerView', () => {
           captainName: 'Name cap-block',
           rosterCount: 1,
           pendingInviteCount: 0,
+          confirmed: false,
+          reasons: [needs(3), fees('Fee due for 1 player')],
         },
         {
           teamId: dig._id,
@@ -254,6 +258,8 @@ describe('seasons.getOrganizerView', () => {
           captainName: 'Name cap-dig',
           rosterCount: 2,
           pendingInviteCount: 2,
+          confirmed: false,
+          reasons: [needs(2), fees('Fees due for 2 players')],
         },
         {
           teamId: sharks._id,
@@ -261,6 +267,8 @@ describe('seasons.getOrganizerView', () => {
           captainName: 'Name cap-sharks',
           rosterCount: 4,
           pendingInviteCount: 0,
+          confirmed: false,
+          reasons: [fees('Fees due for 4 players')],
         },
       ],
       teamCount: 3,

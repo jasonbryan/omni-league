@@ -82,7 +82,7 @@ export async function closeUnpaid(
 ): Promise<void> {
   if (payment.status !== 'pending') throw new Error('Only a pending payment can close unpaid');
   await ctx.db.patch('payments', payment._id, { status, checkoutCustomerEmail: undefined });
-  await releaseAssessments(ctx, payment._id);
+  await releaseAssessments(ctx, payment);
 }
 
 /** `processing` is a finished Checkout whose bank payment has not settled. */
@@ -126,7 +126,7 @@ export async function applyCheckoutSession(
         paidAt: Date.now(),
         ...(report.paymentIntentId !== null && { paymentIntentId: report.paymentIntentId }),
       });
-      await carryAssessments(ctx, payment._id);
+      await carryAssessments(ctx, payment);
       break;
     case 'failed':
       await closeUnpaid(ctx, payment, 'failed');

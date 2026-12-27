@@ -500,6 +500,13 @@ describe('teams.getForMember', () => {
       viewerCanManage: true,
       viewerOnTeam: true,
       viewerTeamName: 'Sand Sharks',
+      confirmation: {
+        confirmed: false,
+        reasons: [
+          { kind: 'players', text: 'Needs 2 more players' },
+          { kind: 'fees', text: 'Fees due for 2 players' },
+        ],
+      },
     });
     expect(JSON.stringify(team)).not.toContain('@');
   });

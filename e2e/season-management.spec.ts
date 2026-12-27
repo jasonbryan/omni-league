@@ -153,8 +153,10 @@ test.describe('Season management: an org admin', () => {
     await expect(dig).toContainText('Captain: E2E Captain');
     await expect(dig.locator('[data-slot="roster"]')).toHaveText('2 of 4 players · 2 more needed');
     await expect(dig.locator('[data-slot="invites"]')).toHaveText('1 pending invite');
-    await expect(dig.getByText('Below minimum')).toBeVisible();
-    await expect(teamRows(page).getByText('Below minimum')).toHaveCount(1);
+    await expect(teamRows(page).locator('[data-slot="badge"]')).toHaveText(
+      Array(3).fill('Not confirmed'),
+    );
+    await expect(page.getByTestId('confirmed-count')).toHaveText('0 of 3 teams confirmed');
     await expectBadges(main(page).locator('[data-slot="badge"]'), SIGNED_IN_BADGE_HEIGHT);
     await expect(dig.locator('[data-slot="badge"]')).toHaveAttribute(
       'data-variant',

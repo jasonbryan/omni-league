@@ -1,7 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
-import { signUp } from './support/session';
+import { seedBatch } from './support/seed-batch';
+import { otherUser, signUp } from './support/session';
 import {
   CONNECT_ROUTE,
   deliverStripeEvent,
@@ -26,7 +28,10 @@ interface StripeCall {
   fee?: number;
 }
 
-test('a captain pays the team price and sees it paid once Stripe says so', async ({ page }) => {
+test('a captain pays the team price, and the team is confirmed once the last player accepts', async ({
+  page,
+  browser,
+}) => {
   // The captain also runs the organization, so one account does both halves of the journey.
   const captain = newUser('Captain');
   await signUp(page, captain);
@@ -50,13 +55,26 @@ test('a captain pays the team price and sees it paid once Stripe says so', async
     email: captain.email,
     role: 'orgAdmin',
   });
-  const { teamId } = (await convexRun('testing:seedTeam', {
+  const [otherCaptain, anotherCaptain, ...players] = Array.from({ length: 4 }, () =>
+    newUser('Player'),
+  );
+  const inSeason = { leagueSlug: LEAGUE_SLUG, seasonSlug: SEASON_SLUG };
+  const {
+    teamIds: [teamId],
+  } = await seedBatch({
     organizationSlug: tenant.slug,
-    leagueSlug: LEAGUE_SLUG,
-    seasonSlug: SEASON_SLUG,
-    name: 'Sand Sharks',
-    captainEmail: captain.email,
-  })) as { teamId: string };
+    accounts: [otherCaptain, anotherCaptain, ...players],
+    teams: [
+      {
+        ...inSeason,
+        name: 'Sand Sharks',
+        captainEmail: captain.email,
+        playerEmails: players.map(({ email }) => email),
+      },
+      { ...inSeason, name: 'Block Party', captainEmail: otherCaptain.email },
+      { ...inSeason, name: 'Dig Deep', captainEmail: anotherCaptain.email },
+    ],
+  });
   const calls = async () =>
     (await convexRun('testing:readOrganizationStripeCalls', {
       organizationSlug: tenant.slug,
@@ -72,6 +90,11 @@ test('a captain pays the team price and sees it paid once Stripe says so', async
   await page.goto(teamPage);
   const payment = main.getByRole('region', { name: 'Team payment' });
   await expect(payment.getByRole('status')).toHaveText('Payment due');
+  const confirmation = main.getByTestId('team-confirmation');
+  await expect(confirmation.getByRole('listitem')).toHaveText([
+    'Needs 1 more player',
+    'Team price due',
+  ]);
   await payment.getByRole('button', { name: 'Pay $400.00' }).click();
 
   // The fake Stripe sends the browser straight back.
@@ -120,4 +143,44 @@ test('a captain pays the team price and sees it paid once Stripe says so', async
   await page.reload();
   await expect(payment.getByRole('status')).toHaveText('Paid');
   await expect(payment.getByRole('button')).toHaveCount(0);
+
+  await expect(confirmation).toContainText('Not confirmed');
+  await expect(confirmation.getByRole('listitem')).toHaveText(['Needs 1 more player']);
+  await confirmation.getByRole('link', { name: 'Needs 1 more player' }).click();
+  await expect(page.locator('#email')).toBeFocused();
+
+  const lastPlayer = newUser('Last Player');
+  const token = randomBytes(32).toString('base64url');
+  await convexRun('testing:addTeamInvite', {
+    teamId,
+    email: lastPlayer.email,
+    expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+    token,
+  });
+  const lastPlayerPage = await otherUser(browser, lastPlayer);
+  try {
+    await lastPlayerPage.goto(`/teams/join#${token}`);
+    await lastPlayerPage.getByRole('button', { name: 'Accept invite' }).click();
+    await expect(lastPlayerPage.getByRole('heading', { level: 1 })).toHaveText(
+      'You’re on Sand Sharks',
+    );
+  } finally {
+    await lastPlayerPage.context().close();
+  }
+  // The captain's page is still open and was not reloaded.
+  await expect(confirmation).toHaveText('Confirmed');
+
+  await page.goto(
+    `/app/organizations/${tenant.slug}/leagues/${LEAGUE_SLUG}/seasons/${SEASON_SLUG}`,
+  );
+  await expect(page.getByTestId('confirmed-count')).toHaveText('1 of 3 teams confirmed');
+  await expect(page.locator('#teams-list [data-slot="badge"]')).toHaveText([
+    'Not confirmed',
+    'Not confirmed',
+    'Confirmed',
+  ]);
+  await expect(page.locator('#teams-list [data-slot="reason"]')).toHaveText([
+    'Team price due',
+    'Team price due',
+  ]);
 });

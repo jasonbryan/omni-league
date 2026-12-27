@@ -401,7 +401,15 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         registrationDeadline: '2027-05-23',
         formatName: '7v7',
         minimumRosterSize: 4,
-        teams: TEAMS,
+        teams: TEAMS.map((team, index) =>
+          index === 0
+            ? { ...team, confirmed: true, reasons: [] }
+            : {
+                ...team,
+                confirmed: false,
+                reasons: [{ kind: 'team_price_due', text: 'Team price due' }],
+              },
+        ),
         teamCount: TEAMS.length,
         teamPriceCents: 40000,
         pricesLocked: true,

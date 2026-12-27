@@ -208,7 +208,17 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     signedIn: true,
     answers: {
       ...HOME,
-      'teams:getForMember': { ...SHARKS, hasTeamPayment: true },
+      'teams:getForMember': {
+        ...SHARKS,
+        hasTeamPayment: true,
+        confirmation: {
+          confirmed: false,
+          reasons: [
+            { kind: 'players', text: 'Needs 1 more player' },
+            { kind: 'team_price_due', text: 'Team price due' },
+          ],
+        },
+      },
       'payments:configured': { configured: true, simulated: false },
       'payments:teamPayment': {
         state: 'due',
@@ -230,7 +240,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         total: 1,
       },
     },
-    stops: { phone: 16, desktop: 15 },
+    stops: { phone: 17, desktop: 16 },
   },
   {
     name: 'the register a team page',

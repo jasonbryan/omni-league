@@ -1,0 +1,683 @@
+/// <reference types="vite/client" />
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { api } from './_generated/api';
+import type { Doc, Id } from './_generated/dataModel';
+import type { MutationCtx } from './_generated/server';
+import { refreshTeamConfirmation } from './lib/feeAssessmentWrites';
+import { hashInviteToken } from './lib/inviteToken';
+import {
+  acceptTeamInvite,
+  addMinorEntry,
+  addRosterEntry,
+  insertFreeAgent,
+  insertTeamInvite,
+  insertTeamWithCaptain,
+  insertTournamentTeamWithCaptain,
+  placeFreeAgent,
+  removeRosterEntry,
+} from './lib/rosterWrites';
+import { evaluateTeam } from './lib/teamConfirmation';
+import { tournamentTeams } from './lib/tournamentBracket';
+import { deleteUserRecord } from './lib/users';
+import {
+  checkoutEvent,
+  DAY,
+  deliver,
+  NOW,
+  paymentWorld,
+  stubPaymentEnv,
+  type PaymentWorld,
+} from './paymentWorld.setup';
+import { modules } from './test.setup';
+import { emailOf, type Person } from './tournamentWorld.setup';
+
+const SEASON_SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'summer-2030' };
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
+  stubPaymentEnv();
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+const teamOf = (world: PaymentWorld): Promise<Doc<'teams'>> =>
+  world.t.run(async (ctx) => (await ctx.db.get('teams', world.teamId))!);
+
+/** What the team page shows the captain, or another viewer who may manage the team. */
+async function shown(world: PaymentWorld, viewer: Person = world.captain) {
+  const team = await world.as(viewer).query(api.teams.getForMember, { teamId: world.teamId });
+  const { confirmed, reasons } = team!.confirmation!;
+  return confirmed ? ['Confirmed'] : reasons.map(({ text }) => text);
+}
+
+async function invite(world: PaymentWorld, who: Person): Promise<string> {
+  const token = `token-${who.name}`;
+  await world.t.run(async (ctx) => {
+    await insertTeamInvite(ctx, (await ctx.db.get('teams', world.teamId))!, {
+      email: emailOf(who.name),
+      tokenHash: await hashInviteToken(token),
+      expiresAt: NOW + DAY,
+      invitedByUserId: world.captain.userId,
+    });
+  });
+  return token;
+}
+
+async function accept(world: PaymentWorld, who: Person, minorName?: string) {
+  const token = await invite(world, who);
+  await world
+    .as(who)
+    .mutation(api.teamInvites.accept, { token, ...(minorName !== undefined && { minorName }) });
+}
+
+async function pay(world: PaymentWorld): Promise<Doc<'payments'>> {
+  await world.start();
+  const payment = await world.onlyPayment();
+  await deliver(world, checkoutEvent(payment, 'completed'));
+  return payment;
+}
+
+/** The person whose entry each assessment names, in the order the rows were written. */
+const holders = (world: PaymentWorld) =>
+  world.t.run(async (ctx) => {
+    const names = [];
+    for (const row of await ctx.db.query('feeAssessments').collect()) {
+      const entry = row.rosterEntryId && (await ctx.db.get('rosterEntries', row.rosterEntryId));
+      const user = entry && (await ctx.db.get('users', entry.userId));
+      names.push(user ? (entry.minorName ?? user.name) : null);
+    }
+    return names;
+  });
+
+const entryOf = (world: PaymentWorld, who: Person) =>
+  world.t.run(async (ctx) =>
+    (await ctx.db.query('rosterEntries').collect()).find(
+      (entry) => entry.userId === who.userId && entry.minorName === undefined,
+    )!,
+  );
+
+const confirmedWorld = async () => {
+  const world = await paymentWorld({ rostered: 4 });
+  await pay(world);
+  expect(await shown(world)).toEqual(['Confirmed']);
+  return world;
+};
+
+describe('prepaid slots', () => {
+  test('each player who accepts after the payment takes a slot, and the third confirms the team', async () => {
+    const world = await paymentWorld();
+    await pay(world);
+    expect(await shown(world)).toEqual(['Needs 3 more players']);
+
+    await accept(world, world.player);
+    await accept(world, world.rival);
+    expect(await shown(world)).toEqual(['Needs 1 more player']);
+    expect((await teamOf(world)).confirmedAt).toBeUndefined();
+
+    vi.setSystemTime(NOW + 5_000);
+    await accept(world, world.rivalPlayer);
+
+    expect(await teamOf(world)).toMatchObject({ confirmedAt: NOW + 5_000, unpaidEntryCount: 0 });
+    expect(await shown(world)).toEqual(['Confirmed']);
+    expect(await holders(world)).toEqual([
+      'Name captain',
+      'Name player',
+      'Name rival',
+      'Name rival-player',
+    ]);
+  });
+
+  test('players who accept while the payment is pending take slots when it is paid', async () => {
+    const world = await paymentWorld();
+    await world.start();
+    await accept(world, world.player);
+    await accept(world, world.rival);
+    expect(await world.places()).toEqual([
+      'entry reserved',
+      'slot reserved',
+      'slot reserved',
+      'slot reserved',
+    ]);
+
+    await deliver(world, checkoutEvent(await world.onlyPayment(), 'completed'));
+
+    expect(await holders(world)).toEqual(['Name captain', 'Name player', 'Name rival', null]);
+    expect(await shown(world)).toEqual(['Needs 1 more player']);
+  });
+
+  test('a guardian takes the last slot before the minor who joins with them', async () => {
+    const world = await paymentWorld({ rostered: 3 });
+    await pay(world);
+
+    await accept(world, world.guardian, 'Leo Ray');
+
+    expect((await holders(world)).at(-1)).toBe('Name guardian');
+    expect(await shown(world)).toEqual(['Fee due for 1 player']);
+  });
+
+  test('a placed free agent and a minor added from the team page each take a slot', async () => {
+    const world = await paymentWorld({ rostered: 2 });
+    await pay(world);
+    const freeAgentId = await world.t.run(
+      async (ctx) =>
+        (
+          await insertFreeAgent(
+            ctx,
+            (await ctx.db.get('seasons', world.season))!,
+            world.player.userId,
+          )
+        )._id,
+    );
+
+    await world
+      .as(world.admin)
+      .mutation(api.freeAgents.place, { freeAgentId, teamId: world.teamId });
+    expect(await shown(world)).toEqual(['Needs 1 more player']);
+    await world
+      .as(world.captain)
+      .mutation(api.rosterEntries.addMinor, { teamId: world.teamId, minorName: 'Leo Ray' });
+
+    expect((await holders(world)).slice(2)).toEqual(['Name player', 'Leo Ray']);
+    expect(await shown(world)).toEqual(['Confirmed']);
+  });
+
+  test('a fifth player on a confirmed team with no free slot leaves it unconfirmed', async () => {
+    const world = await confirmedWorld();
+
+    await accept(world, world.player);
+
+    expect(await teamOf(world)).toMatchObject({ unpaidEntryCount: 1 });
+    expect((await teamOf(world)).confirmedAt).toBeUndefined();
+    expect(await shown(world)).toEqual(['Fee due for 1 player']);
+  });
+
+  test('pending invites hold no slot and count as no player', async () => {
+    const world = await paymentWorld();
+    await pay(world);
+    for (const who of [world.player, world.rival, world.rivalPlayer]) await invite(world, who);
+
+    expect(await shown(world)).toEqual(['Needs 3 more players']);
+    expect(await holders(world)).toEqual(['Name captain', null, null, null]);
+  });
+});
+
+describe('the team price', () => {
+  const unsettled = { session: { payment_status: 'unpaid' } };
+
+  test('is due, then processing, then due again after the bank payment fails', async () => {
+    const world = await paymentWorld({ rostered: 4 });
+    expect(await shown(world)).toEqual(['Team price due']);
+
+    await world.start();
+    expect(await shown(world)).toEqual(['Team price due']);
+    const payment = await world.onlyPayment();
+    await deliver(world, checkoutEvent(payment, 'completed', unsettled));
+    expect(await shown(world)).toEqual(['Team price processing']);
+
+    await deliver(world, checkoutEvent(payment, 'async_payment_failed'));
+    expect(await shown(world)).toEqual(['Team price due']);
+  });
+
+  test('is due again after the Checkout expires', async () => {
+    const world = await paymentWorld({ rostered: 4 });
+    await world.start();
+    await deliver(world, checkoutEvent(await world.onlyPayment(), 'expired'));
+    expect(await shown(world)).toEqual(['Team price due']);
+    expect((await teamOf(world)).confirmedAt).toBeUndefined();
+  });
+
+  test('confirms the team once a bank payment settles', async () => {
+    const world = await paymentWorld({ rostered: 4 });
+    await world.start();
+    const payment = await world.onlyPayment();
+    await deliver(world, checkoutEvent(payment, 'completed', unsettled));
+    await deliver(world, checkoutEvent(payment, 'async_payment_succeeded'));
+    expect(await shown(world)).toEqual(['Confirmed']);
+  });
+});
+
+describe('leaving a confirmed team', () => {
+  test('removing a player ends the confirmation and keeps the assessment and its slot', async () => {
+    const world = await paymentWorld({ rostered: 3 });
+    await pay(world);
+    await accept(world, world.player);
+    expect(await shown(world)).toEqual(['Confirmed']);
+    const entry = await entryOf(world, world.player);
+
+    await world.as(world.captain).mutation(api.rosterEntries.remove, { rosterEntryId: entry._id });
+
+    expect((await teamOf(world)).confirmedAt).toBeUndefined();
+    expect(await shown(world)).toEqual(['Needs 1 more player']);
+    expect((await holders(world)).at(-1)).toBe('Name player');
+  });
+
+  test('deleting a player’s account completes and ends the confirmation', async () => {
+    const world = await paymentWorld({ rostered: 3 });
+    await pay(world);
+    await accept(world, world.player);
+    expect(await shown(world)).toEqual(['Confirmed']);
+
+    await world.t.run((ctx) => deleteUserRecord(ctx, world.player.authUserId));
+
+    expect(await world.t.run((ctx) => ctx.db.get('users', world.player.userId))).toBeNull();
+    expect((await teamOf(world)).confirmedAt).toBeUndefined();
+    expect(await shown(world)).toEqual(['Needs 1 more player']);
+    expect(await world.places()).toHaveLength(4);
+  });
+
+  test('deleting a guardian’s account counts their own entry and their minors’ out at once', async () => {
+    const world = await paymentWorld({ rostered: 2 });
+    await pay(world);
+    await accept(world, world.guardian, 'Leo Ray');
+    expect(await shown(world)).toEqual(['Confirmed']);
+
+    await world.t.run((ctx) => deleteUserRecord(ctx, world.guardian.authUserId));
+
+    expect(await teamOf(world)).toMatchObject({ rosterCount: 2, unpaidEntryCount: 0 });
+    expect(await shown(world)).toEqual(['Needs 2 more players']);
+  });
+
+  test('an account whose team or season is gone can still be deleted', async () => {
+    const world = await confirmedWorld();
+    await accept(world, world.player);
+    await world.t.run((ctx) => ctx.db.delete('seasons', world.season));
+    await world.t.run((ctx) => deleteUserRecord(ctx, world.player.authUserId));
+    await world.t.run((ctx) => ctx.db.delete('teams', world.teamId));
+    await world.t.run((ctx) => deleteUserRecord(ctx, world.captain.authUserId));
+
+    expect(await world.t.run((ctx) => ctx.db.get('users', world.captain.userId))).toBeNull();
+  });
+});
+
+describe('a refresh', () => {
+  test('writes nothing for a team that is gone, and does not throw', async () => {
+    const world = await paymentWorld({ rostered: 3 });
+    await pay(world);
+    const before = await holders(world);
+    await world.t.run((ctx) => ctx.db.delete('teams', world.teamId));
+
+    await world.t.run((ctx) => refreshTeamConfirmation(ctx, world.teamId));
+
+    expect(await holders(world)).toEqual(before);
+  });
+});
+
+describe('writes at the same time', () => {
+  test('an accept and the payment event confirm the team in either order', async () => {
+    for (const acceptFirst of [true, false]) {
+      const world = await paymentWorld({ rostered: 3 });
+      await world.start();
+      const event = checkoutEvent(await world.onlyPayment(), 'completed');
+      const token = await invite(world, world.player);
+      const join = () => world.as(world.player).mutation(api.teamInvites.accept, { token });
+      const settle = () => deliver(world, event);
+
+      await Promise.all(acceptFirst ? [join(), settle()] : [settle(), join()]);
+
+      expect(await shown(world)).toEqual(['Confirmed']);
+      expect((await holders(world)).at(-1)).toBe('Name player');
+    }
+  });
+
+  test('two players who accept at once share one free slot between them', async () => {
+    const world = await paymentWorld({ rostered: 3 });
+    await pay(world);
+    const tokens = [await invite(world, world.player), await invite(world, world.rival)];
+
+    await Promise.all([
+      world.as(world.player).mutation(api.teamInvites.accept, { token: tokens[0] }),
+      world.as(world.rival).mutation(api.teamInvites.accept, { token: tokens[1] }),
+    ]);
+
+    expect(await shown(world)).toEqual(['Fee due for 1 player']);
+    expect(await world.places()).toHaveLength(4);
+  });
+});
+
+describe('a tournament team', () => {
+  test('keeps its bracket rule, and no confirmation is stored or returned', async () => {
+    const world = await paymentWorld();
+    const { teamId, player } = await world.t.run(async (ctx) => {
+      const id = await insertTournamentTeamWithCaptain(
+        ctx,
+        (await ctx.db.get('tournaments', world.gulf))!,
+        { name: 'Sand Crabs', captainUserId: world.captain.userId },
+      );
+      const entryId = await addRosterEntry(ctx, (await ctx.db.get('teams', id))!, {
+        userId: world.player.userId,
+        source: 'invite',
+        addedByUserId: world.captain.userId,
+      });
+      return { teamId: id, player: (await ctx.db.get('rosterEntries', entryId))! };
+    });
+    const state = () =>
+      world.t.run(async (ctx) => {
+        const { seeds } = await tournamentTeams(
+          ctx,
+          (await ctx.db.get('tournaments', world.gulf))!,
+        );
+        const { confirmedAt, unpaidEntryCount } = (await ctx.db.get('teams', teamId))!;
+        return { seeds: seeds.map(({ name }) => name), confirmedAt, unpaidEntryCount };
+      });
+
+    expect(await state()).toEqual({ seeds: ['Sand Crabs'] });
+    const page = await world.as(world.captain).query(api.teams.getForMember, { teamId });
+    expect(page?.viewerCanManage).toBe(true);
+    expect(page).not.toHaveProperty('confirmation');
+
+    await world.t.run((ctx) => removeRosterEntry(ctx, player, world.captain.userId));
+    expect(await state()).toEqual({ seeds: [] });
+  });
+});
+
+describe('who sees why a team is not confirmed', () => {
+  test('the captain and the league’s organizers do', async () => {
+    const world = await paymentWorld({ rostered: 2 });
+    for (const who of [world.captain, world.admin, world.leagueOrganizer]) {
+      const team = await world.as(who).query(api.teams.getForMember, { teamId: world.teamId });
+      expect(team?.confirmation).toEqual({
+        confirmed: false,
+        reasons: [
+          { kind: 'players', text: 'Needs 2 more players' },
+          { kind: 'team_price_due', text: 'Team price due' },
+        ],
+      });
+    }
+  });
+
+  test('a teammate and a player on another team do not, and other people are refused', async () => {
+    const world = await paymentWorld();
+    await accept(world, world.player);
+    await world.t.run(async (ctx) =>
+      insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', world.season))!, {
+        name: 'Net Results',
+        captainUserId: world.rival.userId,
+      }),
+    );
+    for (const who of [world.player, world.rival]) {
+      const team = await world.as(who).query(api.teams.getForMember, { teamId: world.teamId });
+      expect(team?.name).toBe('Sand Sharks');
+      expect(team).not.toHaveProperty('confirmation');
+    }
+    for (const who of [world.otherOrganizer, world.foreignAdmin, world.stranger]) {
+      await expect(
+        world.as(who).query(api.teams.getForMember, { teamId: world.teamId }),
+      ).rejects.toThrow();
+    }
+  });
+});
+
+describe('the organizer’s season list', () => {
+  test('gives each team its state and reasons, and refuses another league’s organizer', async () => {
+    const world = await confirmedWorld();
+    await world.t.run(async (ctx) => {
+      const season = (await ctx.db.get('seasons', world.season))!;
+      await insertTeamWithCaptain(ctx, season, {
+        name: 'Net Results',
+        captainUserId: world.rival.userId,
+      });
+    });
+
+    const view = await world
+      .as(world.leagueOrganizer)
+      .query(api.seasons.getOrganizerView, SEASON_SLUGS);
+
+    expect(
+      view?.teams.map(({ name, confirmed, reasons }) => ({ name, confirmed, reasons })),
+    ).toEqual([
+      {
+        name: 'Net Results',
+        confirmed: false,
+        reasons: [
+          { kind: 'players', text: 'Needs 3 more players' },
+          { kind: 'team_price_due', text: 'Team price due' },
+        ],
+      },
+      { name: 'Sand Sharks', confirmed: true, reasons: [] },
+    ]);
+    for (const who of [world.otherOrganizer, world.foreignAdmin]) {
+      await expect(
+        world.as(who).query(api.seasons.getOrganizerView, SEASON_SLUGS),
+      ).rejects.toThrow();
+    }
+  });
+});
+
+describe('a confirmation cannot be gamed', () => {
+  test('lowering the league’s minimum, or undoing with a published season, changes no team', async () => {
+    const world = await paymentWorld({ rostered: 2 });
+    await pay(world);
+    const stored = () =>
+      world.t.run(async (ctx) => ({
+        minimum: (await ctx.db.get('seasons', world.season))!.minimumRosterSize,
+        team: await ctx.db.get('teams', world.teamId),
+      }));
+    const before = await stored();
+    expect(before.minimum).toBe(4);
+    const league = await world.t.run(async (ctx) =>
+      ctx.db.get('leagues', (await ctx.db.get('seasons', world.season))!.leagueId),
+    );
+    const { _id: leagueId, name, gender, level, ageGroup } = league!;
+    const organizer = world.as(world.leagueOrganizer);
+
+    const earlier = await organizer.mutation(api.leagues.update, {
+      leagueId,
+      name,
+      gender,
+      level,
+      ageGroup,
+      playersPerSide: 2,
+      minimumRosterSize: 2,
+    });
+    expect(await stored()).toEqual(before);
+
+    await organizer.mutation(api.leagues.undoUpdate, {
+      leagueId,
+      ...earlier,
+      draftSeasons: [{ seasonId: world.season, playersPerSide: 2, minimumRosterSize: 2 }],
+    });
+    expect(await stored()).toEqual(before);
+  });
+
+  test('no public function takes a confirmation, a fee assessment, or, outside the league forms, a minimum', async () => {
+    interface ArgValue {
+      type: string;
+      value?: unknown;
+      tableName?: string;
+      keys?: ArgValue;
+      values?: { fieldType: ArgValue };
+    }
+    const FIELDS = ['confirmation', 'confirmed', 'confirmedAt', 'unpaidEntryCount'];
+    const STATUSES: unknown[] = ['reserved', 'carried', 'prepaid_slot'];
+    const found: string[] = [];
+    const minimums = new Set<string>();
+    const visit = (name: string, arg: ArgValue): void => {
+      if (arg.type === 'object') {
+        for (const [field, { fieldType }] of Object.entries(
+          arg.value as Record<string, { fieldType: ArgValue }>,
+        )) {
+          if (FIELDS.includes(field)) found.push(`${name} ${field}`);
+          if (field === 'minimumRosterSize') minimums.add(name);
+          visit(name, fieldType);
+        }
+      } else if (arg.type === 'union') {
+        for (const member of arg.value as ArgValue[]) visit(name, member);
+      } else if (arg.type === 'array') {
+        visit(name, arg.value as ArgValue);
+      } else if (arg.type === 'record') {
+        if (arg.keys) visit(name, arg.keys);
+        if (arg.values) visit(name, arg.values.fieldType);
+      } else if (arg.type === 'id' && arg.tableName === 'feeAssessments') {
+        found.push(`${name} feeAssessments id`);
+      } else if (arg.type === 'literal' && STATUSES.includes(arg.value)) {
+        found.push(`${name} ${String(arg.value)}`);
+      }
+    };
+    let walked = 0;
+    for (const [path, load] of Object.entries(modules)) {
+      if (path.startsWith('./_generated/')) continue;
+      for (const [name, exported] of Object.entries((await load()) as Record<string, unknown>)) {
+        const fn = exported as { isPublic?: boolean; exportArgs?: () => string } | null;
+        if (!fn?.isPublic || !fn.exportArgs) continue;
+        walked += 1;
+        visit(`${path.slice(2, -3)}.${name}`, JSON.parse(fn.exportArgs()) as ArgValue);
+      }
+    }
+
+    expect(walked).toBeGreaterThan(100);
+    expect(found).toEqual([]);
+    expect([...minimums].sort()).toEqual([
+      'leagues.create',
+      'leagues.undoUpdate',
+      'leagues.update',
+    ]);
+  });
+});
+
+/** A small seeded generator, so a failing sequence runs again the same way. */
+function randomFrom(seed: number): (below: number) => number {
+  let state = seed;
+  return (below) => {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return Math.floor((state / 2_147_483_648) * below);
+  };
+}
+
+describe('any order of writes', () => {
+  const SEEDS = Array.from({ length: 16 }, (_, seed) => seed + 1);
+  const STEPS = 25;
+
+  test.each(SEEDS)('keeps the stored state equal to the rows (sequence %i)', async (seed) => {
+    const pick = randomFrom(seed);
+    const world = await paymentWorld();
+    const { t, teamId } = world;
+    const firstHolder = new Map<Id<'feeAssessments'>, Id<'rosterEntries'>>();
+    let people = 0;
+
+    const newUser = (ctx: MutationCtx) => {
+      people += 1;
+      return ctx.db.insert('users', {
+        authUserId: `auth-sequence-${people}`,
+        name: `Player ${people}`,
+        adultConfirmedAt: 1,
+      });
+    };
+    const onTeam = (write: (ctx: MutationCtx, team: Doc<'teams'>) => Promise<unknown>) => () =>
+      t.run(async (ctx) => {
+        await write(ctx, (await ctx.db.get('teams', teamId))!);
+      });
+    const anEntry = async (ctx: MutationCtx) => {
+      const rostered = await ctx.db
+        .query('rosterEntries')
+        .withIndex('by_teamId_and_status', (q) => q.eq('teamId', teamId).eq('status', 'rostered'))
+        .collect();
+      return rostered.length === 0 ? null : rostered[pick(rostered.length)];
+    };
+    const join = (withMinor: boolean) =>
+      onTeam(async (ctx, team) => {
+        const userId = await newUser(ctx);
+        const inviteId = await insertTeamInvite(ctx, team, {
+          email: `sequence-${people}@example.test`,
+          tokenHash: `hash-${people}`,
+          expiresAt: Date.now() + DAY,
+          invitedByUserId: team.captainUserId,
+        });
+        await acceptTeamInvite(ctx, inviteId, userId, {
+          joinSelf: true,
+          minorName: withMinor ? `Minor ${people}` : null,
+        });
+      });
+    const send =
+      (type: Parameters<typeof checkoutEvent>[1], options?: Parameters<typeof checkoutEvent>[2]) =>
+      async () => {
+        const started = (await world.payments()).filter((row) => row.checkoutSessionId);
+        if (started.length === 0) return;
+        const event = checkoutEvent(started[pick(started.length)], type, options);
+        await deliver(world, event);
+        if (pick(2) === 0) await deliver(world, event);
+      };
+    const steps = [
+      join(false),
+      join(true),
+      onTeam(async (ctx, team) => {
+        const entry = await anEntry(ctx);
+        if (!entry) return;
+        people += 1;
+        await addMinorEntry(ctx, team, {
+          guardianUserId: entry.userId,
+          minorName: `Minor ${people}`,
+          source: 'guardian',
+          addedByUserId: entry.userId,
+        });
+      }),
+      onTeam(async (ctx, team) => {
+        const season = (await ctx.db.get('seasons', world.season))!;
+        const freeAgent = await insertFreeAgent(ctx, season, await newUser(ctx));
+        await placeFreeAgent(ctx, freeAgent, team, world.admin.userId);
+      }),
+      onTeam(async (ctx) => {
+        const entry = await anEntry(ctx);
+        if (entry) await removeRosterEntry(ctx, entry, world.admin.userId);
+      }),
+      onTeam(async (ctx) => {
+        const entry = await anEntry(ctx);
+        const user = entry && (await ctx.db.get('users', entry.userId));
+        // The captain stays, so someone can start the payment.
+        if (user && user._id !== world.captain.userId) await deleteUserRecord(ctx, user.authUserId);
+      }),
+      async () => {
+        await world.start().catch(() => undefined);
+      },
+      send('completed'),
+      send('completed', { session: { payment_status: 'unpaid' } }),
+      send('async_payment_succeeded'),
+      send('async_payment_failed'),
+      send('expired'),
+    ];
+
+    for (let step = 0; step < STEPS; step++) {
+      vi.advanceTimersByTime(1_000);
+      await steps[pick(steps.length)]();
+      const now = await t.run(async (ctx) => ({
+        team: (await ctx.db.get('teams', teamId))!,
+        season: (await ctx.db.get('seasons', world.season))!,
+        entries: (await ctx.db.query('rosterEntries').collect()).filter(
+          ({ status }) => status === 'rostered',
+        ),
+        assessments: await ctx.db.query('feeAssessments').collect(),
+        payments: await ctx.db.query('payments').collect(),
+      }));
+      const expected = evaluateTeam({
+        season: now.season,
+        teamPrice: now.payments.some(({ paidAt }) => paidAt !== undefined) ? 'paid' : 'due',
+        rosteredEntryIds: now.entries.map(({ _id }) => _id),
+        assessments: now.assessments,
+      });
+      expect({
+        confirmed: now.team.confirmedAt !== undefined,
+        unpaidEntryCount: now.team.unpaidEntryCount,
+      }).toEqual(expected);
+
+      const named = now.assessments.flatMap(({ rosterEntryId }) => rosterEntryId ?? []);
+      expect(new Set(named).size).toBe(named.length);
+      const kept = new Map(now.assessments.map((row) => [row._id, row.rosterEntryId]));
+      for (const [slot, holder] of firstHolder) {
+        // A payment that closes unpaid takes its reserved rows with it.
+        if (kept.has(slot)) expect(kept.get(slot)).toBe(holder);
+      }
+      for (const { _id, status, rosterEntryId } of now.assessments) {
+        if (status !== 'reserved' && rosterEntryId && !firstHolder.has(_id)) {
+          firstHolder.set(_id, rosterEntryId);
+        }
+      }
+      const reasons = await shown(world, world.admin);
+      expect(reasons).not.toEqual([]);
+      expect(reasons.includes('Confirmed')).toBe(expected.confirmed);
+    }
+  });
+});
