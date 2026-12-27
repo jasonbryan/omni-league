@@ -375,7 +375,7 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
         <fieldset hlmFieldSet id="prices" aria-describedby="prices-hint">
           <legend hlmFieldLegend variant="label">Prices</legend>
           <app-season-price-fields
-            [fields]="form.fields"
+            [fields]="form.priceFields()"
             [errors]="form.errors"
             [limits]="form.priceLimits()"
             [unavailable]="form.pricesUnavailable()"

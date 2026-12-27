@@ -6,12 +6,14 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   type OnInit,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { form } from '@angular/forms/signals';
@@ -169,16 +171,24 @@ export class PriceEditForm implements OnInit {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    effect(() => {
+      const prices = this.prices();
+      untracked(() => this.followPrices(prices));
+    });
   }
 
-  /** Starts from the prices when Edit was pressed, so a live change while the organizer types does not overwrite their text. */
   ngOnInit(): void {
-    const { teamPriceCents, playerPriceCents } = this.prices();
-    this.model.set({
-      teamPrice: priceFieldText(teamPriceCents),
-      playerPrice: priceFieldText(playerPriceCents),
-    });
     this.focusField('teamPrice');
+  }
+
+  /** Save sends both prices, so one the organizer has not typed in must hold what the season has now. */
+  private followPrices({ teamPriceCents, playerPriceCents }: SeasonPrices): void {
+    this.model.update((typed) => ({
+      teamPrice: this.fields.teamPrice().dirty() ? typed.teamPrice : priceFieldText(teamPriceCents),
+      playerPrice: this.fields.playerPrice().dirty()
+        ? typed.playerPrice
+        : priceFieldText(playerPriceCents),
+    }));
   }
 
   protected cancel(): void {

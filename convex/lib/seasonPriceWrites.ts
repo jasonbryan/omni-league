@@ -11,10 +11,7 @@ import {
   type SeasonPriceLimits,
   type SeasonPrices,
 } from './seasonPricing';
-
-export type SeasonFees = Required<
-  Pick<Doc<'seasons'>, 'feePercentBps' | 'feeFloorCents' | 'feeShownToPayer'>
->;
+import type { SeasonFees } from './tenantWrites';
 
 export function seasonFees({ bps, floorCents, shownToPayer }: FeeSettings): SeasonFees {
   return { feePercentBps: bps, feeFloorCents: floorCents, feeShownToPayer: shownToPayer };

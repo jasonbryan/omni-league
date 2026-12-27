@@ -6,9 +6,11 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -250,6 +252,12 @@ export class SeasonPrices {
   private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
   private readonly noticeAlert = viewChild<AdminAlert | AdminOfflineAlert>('noticeAlert');
 
+  constructor() {
+    effect(() => {
+      if (!this.editable()) this.moveFocusFromEdit();
+    });
+  }
+
   protected savedDescription({ written }: PriceChange): string {
     return `Team price: ${amount(written.teamPriceCents)}. Player price: ${amount(written.playerPriceCents)}.`;
   }
@@ -283,6 +291,12 @@ export class SeasonPrices {
     }
     this.undoing.set(false);
     this.show({ kind: 'restored' });
+  }
+
+  /** Runs before the template removes the button, which would drop focus to the page. */
+  private moveFocusFromEdit(): void {
+    if (!untracked(this.editButton)?.nativeElement.matches(':focus')) return;
+    this.focusAfterRender(() => this.heading().nativeElement.focus({ preventScroll: true }));
   }
 
   private showUndoFailure(failure: unknown, change: PriceChange): void {

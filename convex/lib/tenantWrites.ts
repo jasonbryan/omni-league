@@ -29,7 +29,6 @@ import {
   type Structure,
   type TournamentEditable,
 } from './tournamentEdit';
-import { requirePublishableFees, type SeasonFees } from './seasonPriceWrites';
 import type { SeasonStatus } from './seasonStatus';
 import { isChoosableSlug, isSlug, MAX_SLUG_LENGTH, MIN_SLUG_LENGTH, slugify } from './slugs';
 import { ROSTER_SIZE_INPUT_MAX, sportName, sportValidator, type Sport } from './sports';
@@ -1073,6 +1072,10 @@ export async function publishLeague(ctx: MutationCtx, league: Doc<'leagues'>): P
   await countLeagueInSport(ctx, league.organizationId, league.sport, league.locationIds);
 }
 
+export type SeasonFees = Required<
+  Pick<Doc<'seasons'>, 'feePercentBps' | 'feeFloorCents' | 'feeShownToPayer'>
+>;
+
 export interface NewSeason {
   name: string;
   slug: string;
@@ -1120,9 +1123,12 @@ export async function insertSeason(
   return seasonId;
 }
 
-export async function publishSeason(ctx: MutationCtx, season: Doc<'seasons'>): Promise<void> {
+export async function publishSeason(
+  ctx: MutationCtx,
+  season: Doc<'seasons'>,
+  fees: SeasonFees,
+): Promise<void> {
   if (season.status === 'published') return;
-  const fees = requirePublishableFees(season);
   await ctx.db.patch('seasons', season._id, { status: 'published', ...fees });
   await countPublishedSeason(ctx, season.leagueId);
 }

@@ -95,6 +95,20 @@ describe('SeasonPrices', () => {
       expect(note()).toBe('Prices are locked because a team or player has registered.');
     });
 
+    it('a registration that locks the prices moves focus from Edit to the heading, and leaves focus elsewhere alone', async () => {
+      await open();
+      button('Edit')!.focus();
+      await show({ ...PRICED, pricesLocked: true });
+      expect(button('Edit')).toBeUndefined();
+      expect(document.activeElement).toBe(card.querySelector('#prices-heading'));
+
+      await show(PRICED);
+      const elsewhere = o.page.querySelector<HTMLElement>('a[href]')!;
+      elsewhere.focus();
+      await show({ ...PRICED, pricesLocked: true });
+      expect(document.activeElement).toBe(elsewhere);
+    });
+
     it('unavailable: the prices, why, and no Edit', async () => {
       await open({ ...PRICED, pricesAvailable: false, priceLimits: undefined });
       expect(prices()[0]).toEqual(['Team price', '$400.00']);
@@ -183,6 +197,37 @@ describe('SeasonPrices', () => {
       expectPendingSpinner(button('Saving'));
       await press('Saving');
       expect(calls()).toHaveLength(1);
+    });
+
+    it('a price someone else saves meanwhile replaces the one not typed in, and Save keeps it', async () => {
+      await open();
+      await press('Edit');
+      await type('team-price', '450');
+      await show({ ...PRICED, teamPriceCents: 50000, playerPriceCents: 6000 });
+      expect([field('team-price').value, field('player-price').value]).toEqual(['450', '60']);
+      await press('Save');
+      expect(calls()).toEqual([
+        [SET_PRICES, { seasonId: 'se_summer27', teamPriceCents: 45000, playerPriceCents: 6000 }],
+      ]);
+      await show({ ...PRICED, teamPriceCents: 45000, playerPriceCents: 6000 });
+      await answer(0);
+      await press('Undo');
+      expect(calls()[1]).toEqual([
+        SET_PRICES,
+        { seasonId: 'se_summer27', teamPriceCents: 50000, playerPriceCents: 6000 },
+      ]);
+    });
+
+    it('a price the organizer cleared stays cleared when someone else changes it', async () => {
+      await open({ ...PRICED, playerPriceCents: 6000 });
+      await press('Edit');
+      await type('player-price', '');
+      await show({ ...PRICED, playerPriceCents: 7000 });
+      expect(field('player-price').value).toBe('');
+      await press('Save');
+      expect(calls()).toEqual([
+        [SET_PRICES, { seasonId: 'se_summer27', teamPriceCents: 40000, playerPriceCents: 0 }],
+      ]);
     });
 
     it('a server refusal shows under its field, focused, and goes once the price changes', async () => {

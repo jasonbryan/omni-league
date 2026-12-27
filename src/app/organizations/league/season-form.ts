@@ -10,6 +10,7 @@ import {
 } from '../../../../convex/lib/seasonInput';
 import {
   checkSeasonPrices,
+  type SeasonPriceField,
   type SeasonPriceLimits,
   type SeasonPrices,
 } from '../../../../convex/lib/seasonPricing';
@@ -20,6 +21,7 @@ import { AnswerAtPress } from '../../core/forms/answer-at-press';
 import { ShownUntilValid } from '../../core/forms/shown-errors';
 import { NOT_CHECKED, type WebAddressCheck } from '../../core/forms/slug-availability';
 import type { AlertTexts } from '../admin/alert-text';
+import { priceRefusalOf, PRICES_UNAVAILABLE } from './season-price-text';
 
 export { SEASON_FIELDS };
 export type { SeasonField };
@@ -56,12 +58,16 @@ export interface SeasonValues {
 export type SeasonPricing =
   { available: false } | ({ available: true; limits: SeasonPriceLimits } & SeasonPrices);
 
-export type SeasonFormAlertKind = 'offline' | 'failed';
+export type SeasonFormAlertKind = 'offline' | 'failed' | 'pricesUnavailable';
 
 export const SEASON_FORM_ALERTS = {
   failed: {
     title: 'The season could not be created.',
     description: 'Check your connection and try again.',
+  },
+  pricesUnavailable: {
+    title: 'The season could not be created.',
+    description: PRICES_UNAVAILABLE,
   },
   offline: {
     description: "Your season details are still here. Try again when you're connected.",
@@ -104,7 +110,11 @@ const EMPTY: SeasonTextModel = {
   playerPrice: '',
 };
 
-function pricesFromText(text: Pick<SeasonTextModel, 'teamPrice' | 'playerPrice'>) {
+type PriceTexts = Pick<SeasonTextModel, SeasonPriceField>;
+
+const NO_PRICES: PriceTexts = { teamPrice: '', playerPrice: '' };
+
+function pricesFromText(text: PriceTexts) {
   return {
     teamPriceCents: centsFromText(text.teamPrice),
     playerPriceCents: centsFromText(text.playerPrice),
@@ -135,7 +145,11 @@ export class SeasonForm {
 
   readonly pricesUnavailable: Signal<boolean>;
   readonly priceLimits: Signal<SeasonPriceLimits | undefined>;
+  /** Blank and disabled while prices are unavailable; the typed text stays in `model` for when they are back. */
+  readonly priceFields: Signal<Record<SeasonPriceField, FieldTree<string>>>;
 
+  /** The price texts the season would be created with. */
+  private readonly priceTexts: Signal<PriceTexts>;
   private pricesStarted = false;
   private readonly minimumRosterSize: () => number | undefined;
   private readonly slugAnswer: AnswerAtPress;
@@ -160,12 +174,13 @@ export class SeasonForm {
       required(path.startDate);
       required(path.endDate);
       required(path.registrationDeadline);
-      disabled(path.teamPrice, () => this.pricesUnavailable());
-      disabled(path.playerPrice, () => this.pricesUnavailable());
     });
+    const blankPrices = form(signal(NO_PRICES), (path) => disabled(path));
+    this.priceFields = computed(() => (this.pricesUnavailable() ? blankPrices : this.fields));
+    this.priceTexts = computed(() => (this.pricesUnavailable() ? NO_PRICES : this.model()));
     this.clientErrors = computed(() => {
       const m = this.model();
-      const fields = checkSeasonFields({
+      const errors = checkSeasonFields({
         name: m.name,
         slug: m.slug,
         startDate: m.startDate,
@@ -175,9 +190,10 @@ export class SeasonForm {
         maxRosterSize: limitFromText(m.maxRosterSize),
         minimumRosterSize: this.minimumRosterSize(),
       });
-      return this.pricesUnavailable()
-        ? fields
-        : { ...fields, ...checkSeasonPrices(pricesFromText(m), this.priceLimits()) };
+      return {
+        ...errors,
+        ...checkSeasonPrices(pricesFromText(this.priceTexts()), this.priceLimits()),
+      };
     });
     const sources: Record<SeasonField, () => unknown> = {
       name: () => this.model().name,
@@ -187,8 +203,8 @@ export class SeasonForm {
       registrationDeadline: () => this.model().registrationDeadline,
       maxTeams: () => this.model().maxTeams,
       maxRosterSize: () => this.model().maxRosterSize,
-      teamPrice: () => this.model().teamPrice,
-      playerPrice: () => this.model().playerPrice,
+      teamPrice: () => this.priceTexts().teamPrice,
+      playerPrice: () => this.priceTexts().playerPrice,
     };
     const slugChanged = () => this.fields.slug().dirty() || this.fields.name().dirty();
     const changed: Record<SeasonField, () => boolean> = {
@@ -286,9 +302,7 @@ export class SeasonForm {
     const m = this.model();
     const maxTeams = limitFromText(m.maxTeams);
     const maxRosterSize = limitFromText(m.maxRosterSize);
-    const { teamPriceCents, playerPriceCents } = this.pricesUnavailable()
-      ? pricesFromText(EMPTY)
-      : pricesFromText(m);
+    const { teamPriceCents, playerPriceCents } = pricesFromText(this.priceTexts());
     const values: SeasonValues = {
       name: m.name.trim(),
       slug: m.slug,
@@ -323,7 +337,8 @@ export class SeasonForm {
       });
       return { sent: false, focus: refusal.field };
     }
-    return this.showAlert('failed');
+    const settingsRefused = priceRefusalOf(failure)?.kind === 'settings';
+    return this.showAlert(settingsRefused ? 'pricesUnavailable' : 'failed');
   }
 
   private showAlert(alert: SeasonFormAlertKind): SeasonSubmitOutcome {

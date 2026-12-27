@@ -163,6 +163,16 @@ describe('SeasonPrices in a browser', () => {
     },
   );
 
+  it('prices that lock while Edit has focus leave focus on the heading', async () => {
+    await setScreen(DESKTOP);
+    await open();
+    button('Edit').focus();
+    o.subscription(GET_VIEW)!.emit({ ...PRICED, pricesLocked: true });
+    await o.flush();
+    await settleLayout();
+    expect(document.activeElement).toBe(card.querySelector('#prices-heading'));
+  });
+
   it('a refused Undo puts its alert on a phone’s screen', async () => {
     await setScreen(PHONE);
     await edit('450');

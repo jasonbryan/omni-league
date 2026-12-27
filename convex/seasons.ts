@@ -19,6 +19,7 @@ import {
   currentPriceLimits,
   pricesLocked,
   requireNewSeasonPrices,
+  requirePublishableFees,
   setSeasonPrices,
 } from './lib/seasonPriceWrites';
 import { pageOf, pageRows, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
@@ -217,10 +218,9 @@ export const publish = mutation({
     const season = await ctx.db.get('seasons', seasonId);
     if (!season) throw new Error('Not allowed');
     const { league } = await requireLeagueOrganizer(ctx, season.leagueId);
-    if (season.status !== 'published' && league.status !== 'published') {
-      throw new Error('Publish the league first');
-    }
-    await publishSeason(ctx, season);
+    if (season.status === 'published') return null;
+    if (league.status !== 'published') throw new Error('Publish the league first');
+    await publishSeason(ctx, season, requirePublishableFees(season));
     return null;
   },
 });

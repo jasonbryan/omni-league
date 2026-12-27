@@ -827,6 +827,56 @@ describe('SeasonCreateForm', () => {
       await o.flush();
       expect(input('team-price').disabled).toBe(true);
     });
+
+    it('shows both prices blank while they are unavailable, sends none, and brings the typed text back', async () => {
+      await openWith(PRICED);
+      await fill();
+      await type('team-price', '450');
+      o.subscription(GET_PRICING)!.fail(new Error('network'));
+      await o.flush();
+      expect(values()).toEqual(['', '']);
+      await submit();
+      expect(calls()).toEqual([[CREATE_SEASON, FALL_2026]]);
+      o.convex.calls[0].reject(new Error('network'));
+      o.subscription(GET_PRICING)!.emit(PRICED);
+      await o.flush();
+      expect(input('team-price').disabled).toBe(false);
+      expect(values()).toEqual(['450', '']);
+    });
+
+    it('a server refusal under a price goes when prices become unavailable', async () => {
+      await open();
+      await fill();
+      await type('team-price', '9');
+      await submit();
+      const message = 'Use $0 for no team price, or at least $12.50.';
+      o.convex.calls[0].reject(
+        new ConvexError({ field: 'teamPrice', code: 'priceBelowMinimum', message }),
+      );
+      await o.flush();
+      expect(error('team-price')).toBe(message);
+      o.subscription(GET_PRICING)!.emit({ available: false });
+      await o.flush();
+      expect(error('team-price')).toBeNull();
+    });
+
+    it.each(['fee_settings_unset', 'fee_settings_invalid'])(
+      'a create refused with %s says the payment settings are not ready, and keeps the typed price',
+      async (code) => {
+        await open();
+        await fill();
+        await type('team-price', '400');
+        await submit();
+        o.convex.calls[0].reject(new ConvexError({ code }));
+        await o.flush();
+        const alert = form().querySelector<HTMLElement>('[data-slot="alert"]');
+        expect(text(alert)).toBe(
+          "The season could not be created. Payment settings aren't ready, so prices can't be set yet. Try again later.",
+        );
+        expect(document.activeElement).toBe(alert);
+        expect(input('team-price').value).toBe('400');
+      },
+    );
   });
 
   describe('sending', () => {

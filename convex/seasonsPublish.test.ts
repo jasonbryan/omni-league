@@ -302,10 +302,10 @@ describe('seasons.publish', () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
       const published = (await ctx.db.get('seasons', s.publishedL))!;
-      await publishSeason(ctx, published);
+      await publishSeason(ctx, published, { ...FEES, feeFloorCents: 300 });
       expect(await ctx.db.get('seasons', s.publishedL)).toEqual(published);
       const draft = (await ctx.db.get('seasons', s.seasonL))!;
-      await publishSeason(ctx, draft);
+      await publishSeason(ctx, draft, FEES);
       expect(await ctx.db.get('seasons', s.seasonL)).toEqual({
         ...draft,
         status: 'published',
