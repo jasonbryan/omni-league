@@ -8,7 +8,8 @@ import { openScreen } from '../../core/testing/browser/open-screen';
 import { DESKTOP, PHONE, setScreen, useTouch } from '../../core/testing/browser/screen';
 import { SCREENS } from './screen-list';
 
-describe.each(SCREENS)('$name', (screen) => {
+// `$name` would cut a long name short, and two screens would share a title.
+describe.each(SCREENS.map((screen) => [screen.name, screen] as const))('%s', (_name, screen) => {
   it('passes axe, the Tab order, 44px targets, and reflow on a phone', async () => {
     await setScreen(PHONE);
     await useTouch();

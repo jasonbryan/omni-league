@@ -34,6 +34,10 @@ const EVERY_SIZE = [
   { screen: 'the team page of a captain', button: /^Remove/ },
 ];
 
+/** `$screen` in a title would be cut short, and two dialogs would share a title. */
+const titled = (overlays: { screen: string; button: RegExp }[]) =>
+  overlays.map((overlay) => [`opens ${overlay.button} on ${overlay.screen}`, overlay] as const);
+
 const nameOf = (button: HTMLElement) =>
   (button.getAttribute('aria-label') ?? button.textContent ?? '').replace(/\s+/g, ' ').trim();
 
@@ -75,9 +79,9 @@ async function expectEscapeReturnsFocusTo(button: HTMLElement) {
 }
 
 describe('overlays', () => {
-  it.each([...PHONE_ONLY, ...EVERY_SIZE])(
-    'opens $button on $screen on a phone: in view, axe, 44px targets, and focus',
-    async ({ screen, button: name }) => {
+  it.each(titled([...PHONE_ONLY, ...EVERY_SIZE]))(
+    '%s on a phone: in view, axe, 44px targets, and focus',
+    async (_title, { screen, button: name }) => {
       await setScreen(PHONE);
       await useTouch();
       const button = await open(screen, name);
@@ -89,9 +93,9 @@ describe('overlays', () => {
     },
   );
 
-  it.each([...DESKTOP_ONLY, ...EVERY_SIZE])(
-    'opens $button on $screen on a desktop: in view, axe, and focus',
-    async ({ screen, button: name }) => {
+  it.each(titled([...DESKTOP_ONLY, ...EVERY_SIZE]))(
+    '%s on a desktop: in view, axe, and focus',
+    async (_title, { screen, button: name }) => {
       await setScreen(DESKTOP);
       const button = await open(screen, name);
       expectInView(dialog()!);
