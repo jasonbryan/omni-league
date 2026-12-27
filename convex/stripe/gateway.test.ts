@@ -42,6 +42,19 @@ const CHECKOUT: CheckoutSessionParams = {
 };
 const CHECKOUT_REQUEST = { idempotencyKey: `checkout:${PAYMENT}`, stripeAccount: 'acct_a' };
 
+const BILL = 'k17billa';
+const INVOICE = { platformBillId: BILL, stripeAccountId: 'acct_a' };
+const INVOICE_REQUEST = { idempotencyKey: `invoice:${BILL}` };
+const ITEM = {
+  billedFeeGroupId: 'k17groupa',
+  stripeInvoiceId: `in_fake_${BILL}`,
+  stripeAccountId: 'acct_a',
+  description: 'Coed 4s · Summer 2030 · Free season: 3 players',
+  amountCents: 600,
+};
+const ITEM_REQUEST = { idempotencyKey: `invoice-item:${ITEM.billedFeeGroupId}` };
+const FINALIZE_REQUEST = { idempotencyKey: `invoice-finalize:${BILL}` };
+
 function setup() {
   const t = convexTest(schema, modules);
   betterAuthTest.register(t, 'betterAuth');
@@ -272,6 +285,85 @@ describe('fake gateway, with IS_TEST "true"', () => {
         gateway.checkout.sessions.retrieve(sessionId, { stripeAccount }),
       ).rejects.toThrow('resource_missing');
     }
+  });
+
+  test('an invoice totals its items, replays each repeated key, and is finalized once', async () => {
+    const { gateway, calls } = setup();
+    const id = `in_fake_${BILL}`;
+    const second = {
+      ...ITEM,
+      billedFeeGroupId: 'k17groupb',
+      amountCents: 250,
+    };
+    const create = async () => {
+      expect(await gateway.invoices.create(INVOICE, INVOICE_REQUEST)).toEqual({ id });
+      expect(await gateway.invoiceItems.create(ITEM, ITEM_REQUEST)).toEqual({
+        id: 'ii_fake_k17groupa',
+      });
+    };
+    await create();
+    const draft = {
+      id,
+      status: 'draft',
+      stripeAccountId: 'acct_a',
+      currency: 'usd',
+      total: 600,
+      hostedInvoiceUrl: null,
+      dueAt: NOW + 14 * 24 * 60 * 60 * 1000,
+    };
+    expect(await gateway.invoices.retrieve(id)).toEqual(draft);
+    await gateway.invoiceItems.create(second, { idempotencyKey: 'invoice-item:k17groupb' });
+    await create();
+
+    const open = {
+      ...draft,
+      status: 'open',
+      total: 850,
+      hostedInvoiceUrl: `https://invoice.example.test/${id}`,
+    };
+    expect(await gateway.invoices.finalize(id, FINALIZE_REQUEST)).toEqual(open);
+    expect(await gateway.invoices.finalize(id, FINALIZE_REQUEST)).toEqual(open);
+    expect(await gateway.invoices.retrieve(id)).toEqual(open);
+    await expect(
+      gateway.invoices.finalize(id, { idempotencyKey: 'invoice-finalize:other' }),
+    ).rejects.toThrow('Only a draft invoice is finalized');
+    expect((await calls()).slice(0, 2)).toEqual([
+      { operation: 'invoices.create', account: 'acct_a', ...INVOICE_REQUEST },
+      { operation: 'invoiceItems.create', account: 'acct_a', ...ITEM_REQUEST, amount: 600 },
+    ]);
+  });
+
+  test('refuses an invoice key that comes back with other parameters, and forgets one after a day', async () => {
+    const { gateway } = setup();
+    await gateway.invoices.create(INVOICE, INVOICE_REQUEST);
+    await gateway.invoiceItems.create(ITEM, ITEM_REQUEST);
+    const other = 'other parameters';
+    await expect(
+      gateway.invoices.create({ ...INVOICE, stripeAccountId: 'acct_b' }, INVOICE_REQUEST),
+    ).rejects.toThrow(other);
+    await expect(
+      gateway.invoiceItems.create({ ...ITEM, description: 'Renamed' }, ITEM_REQUEST),
+    ).rejects.toThrow(other);
+
+    vi.setSystemTime(NOW + 24 * 60 * 60 * 1000 + FIVE_MINUTES);
+    expect(await gateway.invoiceItems.create(ITEM, ITEM_REQUEST)).toEqual({
+      id: 'ii_fake_k17groupa_2',
+    });
+    expect((await gateway.invoices.retrieve(ITEM.stripeInvoiceId)).total).toBe(1_200);
+    expect(await gateway.invoices.create(INVOICE, INVOICE_REQUEST)).toEqual({
+      id: `in_fake_${BILL}_2`,
+    });
+  });
+
+  test('an invoice no create returned, or of another account, is resource_missing', async () => {
+    const { gateway } = setup();
+    const missing = 'resource_missing';
+    await expect(gateway.invoices.retrieve('in_other')).rejects.toThrow(missing);
+    await expect(gateway.invoices.finalize('in_other', FINALIZE_REQUEST)).rejects.toThrow(missing);
+    await gateway.invoices.create(INVOICE, INVOICE_REQUEST);
+    await expect(
+      gateway.invoiceItems.create({ ...ITEM, stripeAccountId: 'acct_b' }, ITEM_REQUEST),
+    ).rejects.toThrow(missing);
   });
 
   test('testing:reset clears the recorded calls', async () => {
@@ -638,6 +730,123 @@ describe('real Checkout Sessions, without IS_TEST', () => {
   });
 });
 
+describe('real invoices, without IS_TEST', () => {
+  beforeEach(() => {
+    vi.stubEnv('STRIPE_SECRET_KEY', TEST_KEY);
+  });
+
+  const DUE_SECONDS = NOW / 1000 + 14 * 24 * 60 * 60;
+  const STRIPE_INVOICE = {
+    id: 'in_1',
+    object: 'invoice',
+    status: 'open',
+    customer: 'cus_1',
+    customer_account: 'acct_a',
+    currency: 'usd',
+    total: 600,
+    hosted_invoice_url: 'https://invoice.stripe.com/i/in_1',
+    due_date: DUE_SECONDS,
+  };
+  const ANSWER = {
+    id: 'in_1',
+    status: 'open',
+    stripeAccountId: 'acct_a',
+    currency: 'usd',
+    total: 600,
+    hostedInvoiceUrl: 'https://invoice.stripe.com/i/in_1',
+    dueAt: DUE_SECONDS * 1000,
+  };
+
+  /** What the one request sent, as the platform itself: no `Stripe-Account`. */
+  function sent(fetchSpy: ReturnType<typeof stubFetch>) {
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [[input, init]] = fetchSpy.mock.calls;
+    const headers = requestHeaders(fetchSpy, 0);
+    expect(headers.has('Stripe-Account')).toBe(false);
+    return {
+      request: `${init?.method ?? 'GET'} ${requestUrl(input).pathname}`,
+      key: headers.get('Idempotency-Key'),
+      body: Object.fromEntries(new URLSearchParams((init?.body as string | undefined) ?? '')),
+    };
+  }
+
+  test('create bills the account by an emailed invoice, as a draft that takes no other waiting item', async () => {
+    const fetchSpy = stubFetch(() => stripeResponse({ ...STRIPE_INVOICE, status: 'draft' }));
+
+    const created = await stripeGateway(NO_DATABASE).invoices.create(INVOICE, INVOICE_REQUEST);
+
+    expect(created).toEqual({ id: 'in_1' });
+    expect(sent(fetchSpy)).toEqual({
+      request: 'POST /v1/invoices',
+      key: `invoice:${BILL}`,
+      body: {
+        customer_account: 'acct_a',
+        currency: 'usd',
+        collection_method: 'send_invoice',
+        days_until_due: '14',
+        auto_advance: 'false',
+        pending_invoice_items_behavior: 'exclude',
+        'payment_settings[payment_method_types][0]': 'card',
+        'payment_settings[payment_method_types][1]': 'us_bank_account',
+        'metadata[platformBillId]': BILL,
+      },
+    });
+  });
+
+  test('an item is attached to the invoice by its id', async () => {
+    const fetchSpy = stubFetch(() => stripeResponse({ id: 'ii_1', object: 'invoiceitem' }));
+
+    const created = await stripeGateway(NO_DATABASE).invoiceItems.create(
+      { ...ITEM, stripeInvoiceId: 'in_1' },
+      ITEM_REQUEST,
+    );
+
+    expect(created).toEqual({ id: 'ii_1' });
+    expect(sent(fetchSpy)).toEqual({
+      request: 'POST /v1/invoiceitems',
+      key: `invoice-item:${ITEM.billedFeeGroupId}`,
+      body: {
+        customer_account: 'acct_a',
+        invoice: 'in_1',
+        amount: '600',
+        currency: 'usd',
+        description: ITEM.description,
+        'metadata[billedFeeGroupId]': ITEM.billedFeeGroupId,
+      },
+    });
+  });
+
+  test('finalize lets Stripe advance the invoice, so that it is emailed', async () => {
+    const fetchSpy = stubFetch(() => stripeResponse(STRIPE_INVOICE));
+
+    const finalized = await stripeGateway(NO_DATABASE).invoices.finalize('in_1', FINALIZE_REQUEST);
+
+    expect(finalized).toEqual(ANSWER);
+    expect(sent(fetchSpy)).toEqual({
+      request: 'POST /v1/invoices/in_1/finalize',
+      key: `invoice-finalize:${BILL}`,
+      body: { auto_advance: 'true' },
+    });
+  });
+
+  test.each([
+    { given: {}, answer: {} },
+    {
+      given: { status: 'draft', hosted_invoice_url: null, due_date: null, customer_account: null },
+      answer: { status: 'draft', hostedInvoiceUrl: null, dueAt: null, stripeAccountId: null },
+    },
+    { given: { status: 'a_later_status' }, answer: { status: null } },
+  ])('retrieve reads $given', async ({ given, answer }) => {
+    const fetchSpy = stubFetch(() => stripeResponse({ ...STRIPE_INVOICE, ...given }));
+
+    expect(await stripeGateway(NO_DATABASE).invoices.retrieve('in_1')).toEqual({
+      ...ANSWER,
+      ...answer,
+    });
+    expect(sent(fetchSpy)).toEqual({ request: 'GET /v1/invoices/in_1', key: null, body: {} });
+  });
+});
+
 describe('test-only functions, without IS_TEST "true"', () => {
   test('testing:readStripeCalls, testing:reset, testing:setFakeCheckoutSession, and the fake record functions refuse to run', async () => {
     const t = convexTest(schema, modules);
@@ -661,5 +870,16 @@ describe('test-only functions, without IS_TEST "true"', () => {
         paymentStatus: 'unpaid',
       }),
     ).rejects.toThrow(/IS_TEST/);
+    const { createInvoice, createInvoiceItem, finalizeInvoice, retrieveInvoice } =
+      internal.stripe.fakeGateway;
+    const invoiceId = ITEM.stripeInvoiceId;
+    for (const refused of [
+      t.mutation(createInvoice, { platformBillId: BILL, account: 'acct_a', ...INVOICE_REQUEST }),
+      t.mutation(createInvoiceItem, { ...ITEM, ...ITEM_REQUEST }),
+      t.mutation(finalizeInvoice, { invoiceId, ...FINALIZE_REQUEST }),
+      t.query(retrieveInvoice, { invoiceId }),
+    ]) {
+      await expect(refused).rejects.toThrow(/IS_TEST/);
+    }
   });
 });

@@ -49,4 +49,18 @@ crons.daily(
   {},
 );
 
+crons.monthly(
+  'close the platform bills of the month before',
+  { day: 1, hourUTC: 6, minuteUTC: 7 },
+  internal.platformBills.closeBills,
+  {},
+);
+
+crons.hourly(
+  'send the platform bills Stripe has not finalized',
+  { minuteUTC: 41 },
+  internal.platformBills.sendDraftBills,
+  {},
+);
+
 export default crons;

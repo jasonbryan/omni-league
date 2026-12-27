@@ -7,6 +7,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { feeReasonText } from '../../../../convex/lib/feeReasonText';
 import { formatUsd } from '../../../../convex/lib/price';
 import { api, injectQuery } from '../../core/data/convex';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
@@ -16,7 +17,6 @@ import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON } from './button-classes';
-import { feeReasonText } from './next-bill-text';
 
 const SKELETON_ROWS = [0, 1, 2];
 
@@ -137,6 +137,9 @@ export class NextBillSection {
   protected readonly bill = this.query.value;
   protected readonly failed = computed(() => this.query.error() !== undefined);
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.query]);
+
+  /** False while the skeleton shows, whose height an answer can change. */
+  readonly settled = computed(() => this.bill() !== undefined || this.failed() || this.offline());
 
   protected readonly feeReasonText = feeReasonText;
   protected readonly formatUsd = formatUsd;

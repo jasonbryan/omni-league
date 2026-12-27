@@ -11,9 +11,6 @@ const reasonValidator = v.union(
 
 export type BilledFeeReason = Infer<typeof reasonValidator>;
 
-/** Waiting for the next platform bill. */
-const statusValidator = v.literal('pending');
-
 export const billedFeeFields = {
   organizationId: v.id('organizations'),
   seasonId: v.id('seasons'),
@@ -30,8 +27,8 @@ export const billedFeeFields = {
   bps: v.number(),
   floorCents: v.number(),
   count: v.number(),
+  /** Whether the fee is on a platform bill is in its group. */
   groupId: v.id('billedFeeGroups'),
-  status: statusValidator,
   billedAt: v.number(),
 };
 
@@ -42,7 +39,12 @@ export const billedFeeGroupFields = {
   /** The fees in the group, and their sum. */
   count: v.number(),
   amountCents: v.number(),
-  status: statusValidator,
+  /** `pending` waits for the next platform bill. An `invoiced` group is on one for good, and that bill's status says whether it was paid. */
+  status: v.union(v.literal('pending'), v.literal('invoiced')),
+  /** Set with `invoiced`. The description is fixed then, so a retry sends Stripe the same item. */
+  platformBillId: v.optional(v.id('platformBills')),
+  itemDescription: v.optional(v.string()),
+  stripeInvoiceItemId: v.optional(v.string()),
   updatedAt: v.number(),
 };
 

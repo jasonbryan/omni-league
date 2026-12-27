@@ -113,6 +113,7 @@ import {
   authModelValidator,
 } from './lib/testOnly';
 import { connectedAccountOf } from './lib/connectedAccounts';
+import { periodBefore } from './lib/platformBills';
 import {
   stripeCallValidator,
   testCheckoutSessionFields,
@@ -164,6 +165,21 @@ export const readOrganizationStripeCalls = internalQuery({
     return rows
       .filter(({ account }) => account === connected?.stripeAccountId)
       .map(withoutSystemFields);
+  },
+});
+
+/** Closes and sends one organization's platform bill, as the monthly run does for every organization. */
+export const closePlatformBill = internalMutation({
+  args: { organizationSlug: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { organizationSlug }) => {
+    assertTestDeployment();
+    const { _id: organizationId } = await organizationBySlug(ctx, organizationSlug);
+    await ctx.scheduler.runAfter(0, internal.platformBills.closeBill, {
+      organizationId,
+      period: periodBefore(Date.now()),
+    });
+    return null;
   },
 });
 

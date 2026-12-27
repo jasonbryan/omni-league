@@ -9,6 +9,7 @@ import { ageGroupValidator, genderValidator, standardLevelValidator } from './li
 import { billedFeeFields, billedFeeGroupFields } from './lib/billedFees';
 import { connectedAccountFields } from './lib/connectedAccounts';
 import { offlinePaymentFields } from './lib/offlinePayments';
+import { platformBillFields } from './lib/platformBills';
 import { feeAssessmentFields, paymentFields } from './lib/payments';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import { participantValidator } from './lib/individualRegistration';
@@ -20,7 +21,11 @@ import { roleValidator } from './lib/roles';
 import { rosterEntrySourceValidator, rosterEntryStatusValidator } from './lib/rosterEntry';
 import { seasonStatusValidator } from './lib/seasonStatus';
 import { stripeEventFields } from './lib/stripeEvents';
-import { stripeCallFields, testCheckoutSessionFields } from './lib/testStripeCalls';
+import {
+  stripeCallFields,
+  testCheckoutSessionFields,
+  testInvoiceFields,
+} from './lib/testStripeCalls';
 import { scoreValidator, sportCountsValidator, sportValidator } from './lib/sports';
 import {
   bracketTypeValidator,
@@ -795,14 +800,25 @@ export default defineSchema({
     .index('by_paymentId', ['paymentId'])
     .index('by_groupId', ['groupId']),
 
-  // One row for each organization, season, and reason that waits for the next platform bill, kept with its `billedFees`.
+  // The fees of one season and reason. One `pending` row at most waits for the next platform bill; a bill closes it, and later fees open another.
   billedFeeGroups: defineTable(billedFeeGroupFields)
     .index('by_organizationId_and_status', ['organizationId', 'status'])
-    .index('by_seasonId_and_reason_and_status', ['seasonId', 'reason', 'status']),
+    .index('by_seasonId_and_reason_and_status', ['seasonId', 'reason', 'status'])
+    .index('by_platformBillId', ['platformBillId']),
+
+  // Written only through `convex/lib/platformBillWrites.ts`, and never deleted. At most one per organization and period.
+  platformBills: defineTable(platformBillFields)
+    .index('by_organizationId_and_period', ['organizationId', 'period'])
+    .index('by_stripeInvoiceId', ['stripeInvoiceId'])
+    .index('by_status', ['status']),
 
   testStripeCalls: defineTable(stripeCallFields)
     .index('by_operation_and_account', ['operation', 'account'])
     .index('by_idempotencyKey', ['idempotencyKey']),
 
   testCheckoutSessions: defineTable(testCheckoutSessionFields).index('by_sessionId', ['sessionId']),
+
+  testInvoices: defineTable(testInvoiceFields)
+    .index('by_invoiceId', ['invoiceId'])
+    .index('by_idempotencyKey', ['idempotencyKey']),
 });

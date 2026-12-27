@@ -201,6 +201,7 @@ describe('convex/testing.ts exports', () => {
       'addToTeam',
       'assignForeignLeague',
       'cancelSeededTrainingClasses',
+      'closePlatformBill',
       'ping',
       'publishSeededCamp',
       'publishSeededTraining',

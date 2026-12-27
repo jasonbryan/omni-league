@@ -12,6 +12,8 @@ export type Payments = FunctionReturnType<typeof api.payments.configured>;
 
 export type NextBill = FunctionReturnType<typeof api.billing.nextBill>;
 
+export type PlatformBill = FunctionReturnType<typeof api.billing.platformBills>[number];
+
 export const PAYMENTS_URL = `/app/organizations/${COASTAL.slug}/payments`;
 export const PAYMENTS_ROUTES = adminRoutes(AdminArea, [
   { path: 'payments', component: AdminPayments },
@@ -19,6 +21,7 @@ export const PAYMENTS_ROUTES = adminRoutes(AdminArea, [
 export const STATUS = 'stripeConnect:status';
 export const CONFIGURED = 'payments:configured';
 export const NEXT_BILL = 'billing:nextBill';
+export const PLATFORM_BILLS = 'billing:platformBills';
 
 export const PAYMENTS: Payments = { configured: true, simulated: false };
 
@@ -56,6 +59,21 @@ export const FEES: NextBill = {
   more: false,
 };
 
+export const PAID_BILL: PlatformBill = {
+  period: '2026-11',
+  amountCents: 1_200,
+  status: 'paid',
+  dueAt: null,
+  hostedInvoiceUrl: null,
+};
+export const OPEN_BILL: PlatformBill = {
+  period: '2026-12',
+  amountCents: 2_850,
+  status: 'open',
+  dueAt: Date.parse('2027-01-15T18:00:00Z'),
+  hostedInvoiceUrl: 'https://invoice.example.test/in_december',
+};
+
 /** Opens the page with its queries unanswered. `opened` collects the addresses it leaves for. */
 export async function openLoadingPayments(query = '') {
   const opened: string[] = [];
@@ -75,7 +93,11 @@ export async function openLoadingPayments(query = '') {
     o.subscription(NEXT_BILL)!.emit(bill);
     await o.flush();
   };
-  return { ...o, opened, answer, answerBill };
+  const answerPlatformBills = async (bills: PlatformBill[]) => {
+    o.subscription(PLATFORM_BILLS)!.emit(bills);
+    await o.flush();
+  };
+  return { ...o, opened, answer, answerBill, answerPlatformBills };
 }
 
 export async function openPayments(
@@ -83,11 +105,13 @@ export async function openPayments(
   {
     query,
     bill = NO_FEES,
+    platformBills = [],
     ...payments
-  }: { query?: string; bill?: NextBill } & Partial<Payments> = {},
+  }: { query?: string; bill?: NextBill; platformBills?: PlatformBill[] } & Partial<Payments> = {},
 ) {
   const o = await openLoadingPayments(query);
   await o.answer(account, payments);
   await o.answerBill(bill);
+  await o.answerPlatformBills(platformBills);
   return o;
 }

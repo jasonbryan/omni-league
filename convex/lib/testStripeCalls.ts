@@ -1,4 +1,5 @@
 import { type Infer, v } from 'convex/values';
+import { platformBillFields } from './platformBills';
 
 export const stripeOperationValidator = v.union(
   v.literal('accounts.create'),
@@ -6,6 +7,10 @@ export const stripeOperationValidator = v.union(
   v.literal('accounts.retrieve'),
   v.literal('checkout.sessions.create'),
   v.literal('checkout.sessions.retrieve'),
+  v.literal('invoices.create'),
+  v.literal('invoices.retrieve'),
+  v.literal('invoices.finalize'),
+  v.literal('invoiceItems.create'),
 );
 
 export type StripeOperation = Infer<typeof stripeOperationValidator>;
@@ -37,4 +42,28 @@ export const testCheckoutSessionFields = {
   paymentStatus: checkoutPaymentStatusValidator,
   /** Absent for a session with no PaymentIntent. */
   paymentIntentStatus: v.optional(v.string()),
+};
+
+/** What a create was sent with its key, and when: Stripe replays a key for a day and refuses it with other parameters. */
+const testKeyFields = {
+  idempotencyKey: v.string(),
+  params: v.string(),
+  createdAt: v.number(),
+};
+
+/** An invoice the fake gateway created, which totals its own items. */
+export const testInvoiceFields = {
+  ...testKeyFields,
+  invoiceId: v.string(),
+  account: v.string(),
+  status: platformBillFields.status,
+  finalizeKey: v.optional(v.string()),
+  items: v.array(
+    v.object({
+      ...testKeyFields,
+      itemId: v.string(),
+      description: v.string(),
+      amountCents: v.number(),
+    }),
+  ),
 };

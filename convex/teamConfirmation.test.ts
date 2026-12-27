@@ -512,7 +512,7 @@ describe('a confirmation cannot be gamed', () => {
     expect(await stored()).toEqual(before);
   });
 
-  test('no public function takes a confirmation, a fee assessment, a billed fee, an offline payment, a refund, a dispute, or, outside the forms that create them, a minimum or a season’s dates', async () => {
+  test('no public function takes a confirmation, a fee assessment, a billed fee, an offline payment, a platform bill, a refund, a dispute, or, outside the forms that create them, a minimum or a season’s dates', async () => {
     interface ArgValue {
       type: string;
       value?: unknown;
@@ -531,6 +531,7 @@ describe('a confirmation cannot be gamed', () => {
       'billedFees',
       'billedFeeGroups',
       'offlinePayments',
+      'platformBills',
     ];
     const LITERALS: unknown[] = [
       ...['reserved', 'carried', 'prepaid_slot', 'billed'],

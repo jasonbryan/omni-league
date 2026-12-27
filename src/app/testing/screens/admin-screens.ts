@@ -294,7 +294,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin payments tab',
     `${BASE}/payments`,
-    { phone: 2, desktop: 2 },
+    { phone: 3, desktop: 3 },
     {
       ...ADMIN,
       'payments:configured': { configured: true, simulated: false },
@@ -318,6 +318,22 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         totalCents: 600,
         more: false,
       },
+      'billing:platformBills': [
+        {
+          period: '2026-12',
+          amountCents: 2_850,
+          status: 'open',
+          dueAt: Date.parse('2027-01-15T18:00:00Z'),
+          hostedInvoiceUrl: 'https://invoice.example.test/in_december',
+        },
+        {
+          period: '2026-11',
+          amountCents: 1_200,
+          status: 'paid',
+          dueAt: null,
+          hostedInvoiceUrl: null,
+        },
+      ],
     },
   ),
   admin(

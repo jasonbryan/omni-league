@@ -429,7 +429,14 @@ describe('the event store, across both routes', () => {
       [...platform, ...connect].filter((type) => !SUBSCRIBED_EVENT_TYPES.includes(type)),
     ).toEqual([]);
     expect({ platform, connect }).toEqual({
-      platform: ['application_fee.refunded'],
+      platform: [
+        'application_fee.refunded',
+        'invoice.finalized',
+        'invoice.paid',
+        'invoice.payment_failed',
+        'invoice.voided',
+        'invoice.marked_uncollectible',
+      ],
       connect: [
         'account.updated',
         'checkout.session.completed',

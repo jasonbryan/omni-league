@@ -1,4 +1,4 @@
-import type { BilledFeeReason } from '../../../../convex/lib/billedFees';
+import type { BilledFeeReason } from './billedFees';
 
 interface ReasonText {
   label: string;

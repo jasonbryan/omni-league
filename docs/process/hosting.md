@@ -104,6 +104,18 @@ The first production deploy validates every stored row against every field `conv
 
 **Program types production keeps closed.** Production cannot publish tournaments, camps, or training programs, so it takes no registration for them, until each type's payment slice adds it to `PROGRAM_TYPES_WITH_PAYMENTS` in `convex/lib/programTypesOpen.ts` ([#1088](https://github.com/jasonbryan/omni-league/issues/1088)). Leagues and seasons publish as usual.
 
+## A platform bill that does not match
+
+The log line `Platform bill <id> does not match Stripe invoice <id>, which was not finalized or applied` means the invoice's account, currency, or total differs from the bill's. The bill stays `draft`, shown as "Preparing", and no money moves. The usual cause is a second invoice item for one group, left by a lost response.
+
+In production only the owner can fix it, in the Stripe Dashboard:
+
+1. Open the draft invoice named in the log line and find the two items with the same `billedFeeGroupId` in their metadata.
+2. Delete one of them, the one whose id is not in the group's `stripeInvoiceItemId` (Convex dashboard, table `billedFeeGroups`).
+3. Never delete the draft invoice itself: the bill keeps its id and could not be sent.
+
+The next hourly run finalizes the invoice, and Stripe emails it.
+
 ## Web Push keys
 
 Each deployment that sends push notifications has its own VAPID key pair ([ADR 0013](../decisions/0013-pwa-stack.md) section 6):

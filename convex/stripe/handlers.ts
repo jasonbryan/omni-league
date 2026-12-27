@@ -5,6 +5,7 @@ import type { MutationCtx } from '../_generated/server';
 import type { StripeEventOutcome } from '../lib/stripeEvents';
 import { applyDisputeEvent, applyRefundEvent } from './adjustmentEvents';
 import { applyCheckoutEvent } from './checkoutEvents';
+import { applyInvoiceEvent } from './invoiceEvents';
 
 /**
  * Runs in the transaction that records the event with the outcome it returns. Stripe does not order its events and can send
@@ -34,6 +35,11 @@ const flagFeeRefund: PlatformEventHandler = () => Promise.resolve('owner_review'
 
 export const PLATFORM_EVENT_HANDLERS: ReadonlyMap<string, PlatformEventHandler> = new Map([
   ['application_fee.refunded', flagFeeRefund],
+  ['invoice.finalized', applyInvoiceEvent],
+  ['invoice.paid', applyInvoiceEvent],
+  ['invoice.payment_failed', applyInvoiceEvent],
+  ['invoice.voided', applyInvoiceEvent],
+  ['invoice.marked_uncollectible', applyInvoiceEvent],
 ]);
 
 export const CONNECT_EVENT_HANDLERS: ReadonlyMap<string, ConnectEventHandler> = new Map([

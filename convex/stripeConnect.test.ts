@@ -135,6 +135,8 @@ function mockGateway() {
     accounts: { create: gateway.createAccount, retrieve: gateway.retrieve },
     accountLinks: { create: gateway.createLink },
     checkout: { sessions: { create: vi.fn(), retrieve: vi.fn() } },
+    invoices: { create: vi.fn(), retrieve: vi.fn(), finalize: vi.fn() },
+    invoiceItems: { create: vi.fn() },
   });
   return gateway;
 }

@@ -30,3 +30,8 @@ export function assertUsesFakeStripe(): void {
 export function paymentsConfigured(): boolean {
   return usesFakeStripe() || stripeSecretKey() !== undefined;
 }
+
+/** Whether organizations get platform bills. A simulated invoice would lead nowhere. */
+export function billsPlatformFees(): boolean {
+  return paymentsConfigured() && !paymentsSimulated();
+}

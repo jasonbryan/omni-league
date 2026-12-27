@@ -128,7 +128,6 @@ describe('a free season', () => {
       floorCents: FLOOR,
       count: 1,
       groupId: groups[0]._id,
-      status: 'pending',
       billedAt: NOW,
     });
     expect(groups).toHaveLength(1);
@@ -375,7 +374,6 @@ describe('the shortfall of a payment', () => {
       bps: 500,
       floorCents: FLOOR,
       count: 6,
-      status: 'pending',
     });
     expect(billed.fees[0]).not.toHaveProperty('rosterEntryId');
     expect(totals(billed)).toEqual(SHORTFALL_TOTALS);

@@ -2,7 +2,7 @@
 import { ConvexError, v, type Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { connectedAccountOf } from '../lib/connectedAccounts';
+import { canBeBilled, connectedAccountOf } from '../lib/connectedAccounts';
 import {
   billOffline,
   refreshTeamConfirmation,
@@ -85,8 +85,7 @@ async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
       teamPayment: teamPayment?.checkoutCompletedAt === undefined ? 'open' : 'processing',
     });
   }
-  const account = await connectedAccountOf(ctx, target.team.organizationId);
-  if (account?.status !== 'active' && account?.status !== 'restricted') {
+  if (!canBeBilled(await connectedAccountOf(ctx, target.team.organizationId))) {
     return refused({ code: 'billing_unavailable' });
   }
   const count = places.entryIds.length + places.slots;

@@ -47,6 +47,7 @@ import { adminPath } from './admin-path';
 import { injectAdminTabOffline } from './admin-tab-offline';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { NextBillSection } from './next-bill-section';
+import { PlatformBillsSection } from './platform-bills-section';
 
 type Account = FunctionReturnType<typeof api.stripeConnect.status>;
 type Step = 'start' | 'check';
@@ -90,6 +91,7 @@ function statusText({ connected, requirementsAreDue }: Account): string {
     NgIcon,
     NgTemplateOutlet,
     NotSavedView,
+    PlatformBillsSection,
     ServerErrorView,
     SimulatedPaymentsNotice,
   ],
@@ -252,9 +254,16 @@ function statusText({ connected, requirementsAreDue }: Account): string {
         </div>
       </section>
       <app-next-bill-section
+        #nextBill
         class="mt-6 max-w-xl"
         [organizationId]="organization.organizationId"
         [retryHref]="path()"
+      />
+      <app-platform-bills-section
+        class="mt-6 max-w-xl"
+        [organizationId]="organization.organizationId"
+        [retryHref]="path()"
+        [shown]="loaded() !== undefined && nextBill.settled()"
       />
     }
   `,

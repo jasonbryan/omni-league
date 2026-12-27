@@ -10,6 +10,7 @@ const STORED_OUTCOMES = [
   v.literal('ignored_livemode'),
   v.literal('ignored_unknown_account'),
   v.literal('ignored_unknown_payment'),
+  v.literal('ignored_unknown_bill'),
   v.literal('rejected_mismatch'),
   v.literal('owner_review'),
 ] as const;

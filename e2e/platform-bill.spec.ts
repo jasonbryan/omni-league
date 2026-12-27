@@ -4,6 +4,7 @@ import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { seedBatch } from './support/seed-batch';
 import { otherUser, signUp } from './support/session';
+import { deliverStripeEvent, PLATFORM_ROUTE, stripeTestEvent } from './support/stripe-events';
 import { dateFromToday, seedTenant } from './support/tenant';
 import { newUser } from './support/users';
 
@@ -12,7 +13,35 @@ test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex bac
 const LEAGUE_SLUG = 'thursday-night-coed-2s';
 const SEASON_SLUG = 'summer-open';
 
-test('a player joins a free season: the team is confirmed, and only the org admin sees the fee on the next bill', async ({
+interface StripeCall {
+  operation: string;
+  account: string;
+  idempotencyKey: string;
+}
+
+/** What Stripe sends once the organization has paid the invoice of its bill. */
+async function invoicePaidEvent(organizationSlug: string, total: number) {
+  const calls = (await convexRun('testing:readOrganizationStripeCalls', {
+    organizationSlug,
+  })) as StripeCall[];
+  const { account, idempotencyKey } = calls.find(
+    ({ operation }) => operation === 'invoices.create',
+  )!;
+  return stripeTestEvent(PLATFORM_ROUTE, 'invoice.paid', {
+    object: {
+      id: `in_fake_${idempotencyKey.replace('invoice:', '')}`,
+      object: 'invoice',
+      status: 'paid',
+      customer_account: account,
+      currency: 'usd',
+      total,
+      hosted_invoice_url: null,
+      due_date: null,
+    },
+  });
+}
+
+test('a player joins a free season: the team is confirmed, and only the org admin sees the fee on the next bill, then the platform bill turn from open to paid', async ({
   page,
   browser,
 }) => {
@@ -96,6 +125,30 @@ test('a player joins a free season: the team is confirmed, and only the org admi
       await expect(team.getByRole('region', { name: 'Roster' })).toContainText(player.name);
       await expect(team).not.toContainText(/\$|\bfees?\b|\bbill/i);
     }
+
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Connect Stripe' }).click();
+    // The fake Stripe sends the browser straight back.
+    await expect(
+      main.getByRole('region', { name: 'Stripe account' }).getByRole('status'),
+    ).toHaveText('Ready to take payments');
+    const platformBills = main.getByRole('region', { name: 'Platform bills' });
+    await expect(platformBills).toContainText('No platform bills yet.');
+
+    await convexRun('testing:closePlatformBill', { organizationSlug: tenant.slug });
+    const platformBill = platformBills.getByRole('listitem');
+    await expect(platformBill).toContainText(/Open · Due \w+ \d+, \d{4}\s*\$4\.00/);
+    const pay = platformBill.getByRole('link', { name: 'View and pay (new tab)' });
+    await expect(pay).toHaveAttribute('href', /^https:\/\/invoice\.example\.test\/in_fake_/);
+    await expect(bill).toContainText('Nothing to bill yet.');
+
+    const paid = await invoicePaidEvent(tenant.slug, 400);
+    expect(await deliverStripeEvent(PLATFORM_ROUTE, paid)).toEqual({
+      status: 200,
+      text: 'applied',
+    });
+    await expect(platformBill).toContainText(/Paid\s*\$4\.00/);
+    await expect(pay).toHaveCount(0);
   } finally {
     await captainPage.context().close();
     await playerPage.context().close();
