@@ -274,7 +274,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin details tab',
     `${BASE}/details`,
-    { phone: 4, desktop: 4 },
+    { phone: 5, desktop: 5 },
     {
       ...ADMIN,
       'organizations:getAdminContext': { ...COASTAL, logoUrl: LOGO },

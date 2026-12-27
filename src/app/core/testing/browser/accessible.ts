@@ -1,5 +1,5 @@
 import axe from 'axe-core';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { setScreen, settleLayout } from './screen';
 
@@ -82,7 +82,10 @@ async function expectTabWalk(root: HTMLElement, stops: HTMLElement[]): Promise<v
       expect(describeElement(focused), `Tab stop ${index + 1}`).toBe(name);
       expect(focused === stop, `Tab stop ${index + 1} is ${name}`).toBe(true);
       expect(ringOf(focused), `focus ring of ${name}`).not.toBe(resting[index]);
-      expect(isUncovered(faceOf(focused)), `${name} is in view when focused`).toBe(true);
+      // An error under the field just left moves the page once more after the focus scroll.
+      await vi.waitFor(() =>
+        expect(isUncovered(faceOf(focused)), `${name} is in view when focused`).toBe(true),
+      );
     }
     focused = await tabToNext(focused);
     // Chromium leaves the page, or starts again at its first stop when the frame around it has none.
