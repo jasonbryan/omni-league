@@ -2,6 +2,7 @@ import { expect, onTestFinished, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from '../../../app.routes';
 import { AuthService } from '../../auth/auth.service';
 import { FakeAuthClient, provideFakeAuthClient } from '../../auth/testing/fake-auth-client';
@@ -39,6 +40,7 @@ export async function openScreen(screen: Screen): Promise<HTMLElement> {
       provideFakeAuthClient(auth),
       { provide: CONVEX_CLIENT, useValue: convex },
       provideRouter(routes),
+      provideServiceWorker('ngsw-worker.js', { enabled: false }),
     ],
   });
   auth.emitSession(screen.signedIn ? { id: 's1' } : null);

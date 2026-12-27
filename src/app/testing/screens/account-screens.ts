@@ -1,5 +1,7 @@
 import type { NamedScreen } from './screen';
 import { INVITE_TOKEN_KEY, TEAM_INVITE_TOKEN_KEY } from '../../invites/invite-token-store';
+import { VERIFICATION_TOKEN_KEY } from '../../verify-email/verification-token-store';
+import { verificationToken } from '../../verify-email/testing/token';
 import { RESET_TOKEN_KEY } from '../../reset-password/reset-token-store';
 
 const TODAY = '2027-05-01';
@@ -160,6 +162,36 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     signedIn: true,
     answers: HOME,
     stops: { phone: 1, desktop: 1 },
+  },
+  {
+    name: 'the notifications page',
+    url: '/app/notifications',
+    today: TODAY,
+    signedIn: true,
+    answers: {
+      ...HOME,
+      'push:getConfig': { vapidPublicKey: 'key' },
+      'push:getMyDeviceStatus': null,
+    },
+    stops: { phone: 2, desktop: 2 },
+  },
+  {
+    name: 'the not-found page of a signed-in user',
+    url: '/app/no-such-page',
+    today: TODAY,
+    signedIn: true,
+    answers: HOME,
+    stops: { phone: 1, desktop: 1 },
+  },
+  {
+    name: 'the verify email page',
+    url: '/verify-email',
+    today: TODAY,
+    stored: {
+      [VERIFICATION_TOKEN_KEY]: verificationToken('maya.okafor@example.com', EXPIRES / 1000),
+    },
+    answers: { 'authEmail:sendingStatus': { enabled: true, paused: false, resumesAt: null } },
+    stops: { phone: 3, desktop: 3 },
   },
   {
     name: 'the create organization page',

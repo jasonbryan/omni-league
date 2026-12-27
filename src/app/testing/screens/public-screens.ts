@@ -25,6 +25,7 @@ import {
   queryResults,
   SAND,
   sandResults,
+  sportQueryResults,
 } from '../../organizations/testing/pages';
 
 const SENDING_ON = { 'authEmail:sendingStatus': { enabled: true } };
@@ -81,6 +82,13 @@ export const PUBLIC_SCREENS: NamedScreen[] = [
     today: OPEN_DAY,
     answers: queryResults(GULF_COAST),
     stops: { phone: 10, desktop: 11 },
+  },
+  {
+    name: 'the sport view of an organization',
+    url: `${ORG_PATH}/sports/soccer`,
+    today: OPEN_DAY,
+    answers: sportQueryResults(GULF_COAST, 'soccer'),
+    stops: { phone: 7, desktop: 10 },
   },
   {
     name: 'a paged organization page',

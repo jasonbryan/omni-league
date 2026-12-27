@@ -22,6 +22,13 @@ const EVERY_SIZE = [
   { screen: 'the league management page', button: /^Publish/ },
   { screen: 'the season management page', button: /^Place on team/ },
   { screen: 'the tournament management page', button: /^Publish/ },
+  { screen: 'the management page of a tournament with a bracket', button: /^Recreate bracket$/ },
+  { screen: 'the management page of a tournament with pools', button: /^Recreate pool games$/ },
+  {
+    screen: 'the management page of a tournament with pools and a bracket',
+    button: /^Recreate bracket$/,
+  },
+  { screen: 'the admin details tab', button: /^Remove logo$/ },
   { screen: 'the camp management page', button: /^Publish/ },
   { screen: 'the training management page', button: /^Publish/ },
   { screen: 'the team page of a captain', button: /^Remove/ },
@@ -34,7 +41,7 @@ const dialog = () => document.querySelector<HTMLElement>(DIALOG);
 
 async function open(screen: string, name: RegExp): Promise<HTMLElement> {
   const root = await openScreen(screenNamed(screen));
-  const button = [...root.querySelectorAll<HTMLElement>('button[aria-haspopup="dialog"]')].find(
+  const button = [...root.querySelectorAll<HTMLElement>('button')].find(
     (candidate) => candidate.checkVisibility() && name.test(nameOf(candidate)),
   );
   expect(button, `a button named ${name}`).toBeDefined();

@@ -55,6 +55,8 @@ const TRAINING_ROW = {
   status: 'draft',
 };
 
+const LOGO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"/>')}`;
+
 const NONE = { total: 0, capped: false };
 
 const ADMIN = {
@@ -183,6 +185,68 @@ const REGISTRANTS = [
   { registrationId: 're_pat', name: 'Pat Player', registeredAt: NOW - DAY },
 ];
 
+const PLAYED_TOURNAMENT = {
+  ...TOURNAMENT,
+  status: 'published',
+  startDate: '2026-12-12',
+  endDate: '2026-12-13',
+  registrationDeadline: '2026-12-05',
+};
+const SETUP = TOURNAMENT_ANSWERS['tournamentGames:getSetup'];
+const POOL_SIZE = 3;
+const POOL_TEAMS = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'].map((name, i) => ({
+  teamId: `tm_${name}`,
+  name,
+  rosterCount: 2,
+  seed: i + 1,
+}));
+const POOLS = [
+  { pool: 'A', teams: POOL_TEAMS.slice(0, POOL_SIZE) },
+  { pool: 'B', teams: POOL_TEAMS.slice(POOL_SIZE) },
+];
+
+const POOLS_ANSWERS = {
+  ...TOURNAMENT_ANSWERS,
+  'tournaments:getForManagement': {
+    ...PLAYED_TOURNAMENT,
+    structure: 'pools',
+    poolGamesCreated: true,
+  },
+  'tournamentGames:getPools': {
+    confirmedCount: POOL_TEAMS.length,
+    unconfirmedCount: 0,
+    pools: POOLS.map(({ pool, teams }) => ({
+      pool,
+      teams,
+      games: [
+        {
+          ...NOT_PLAYED,
+          gameId: `pg_${pool}`,
+          round: 1,
+          slot: 1,
+          teams: teams.slice(0, 2).map(placed),
+        },
+      ],
+    })),
+    seeds: POOL_TEAMS,
+    unassigned: [],
+    gamesCreated: true,
+    gamesCurrent: true,
+    hasResult: false,
+  },
+  'tournamentGames:getPoolBracket': {
+    poolCount: POOLS.length,
+    smallestPool: POOL_SIZE,
+    gamesCreated: true,
+    gamesWithoutResult: 0,
+    ranked: POOLS.flatMap(({ pool, teams }) =>
+      teams.map((team, i) => ({ ...placed(team), pool, place: i + 1, tie: null })),
+    ),
+    bracketSeeds: POOL_TEAMS.map(({ teamId }) => teamId),
+    bracket: SETUP.bracket,
+  },
+};
+
 const LEAGUE_ANSWERS = {
   ...ADMIN,
   'leagues:getOrganizerContext': COED,
@@ -207,7 +271,15 @@ const admin = (
 export const ADMIN_SCREENS: NamedScreen[] = [
   admin('the admin overview', BASE, { phone: 6, desktop: 6 }, OVERVIEW),
   admin('the admin locations tab', `${BASE}/locations`, { phone: 7, desktop: 6 }, ADMIN),
-  admin('the admin details tab', `${BASE}/details`, { phone: 4, desktop: 4 }, ADMIN),
+  admin(
+    'the admin details tab',
+    `${BASE}/details`,
+    { phone: 4, desktop: 4 },
+    {
+      ...ADMIN,
+      'organizations:getAdminContext': { ...COASTAL, logoUrl: LOGO },
+    },
+  ),
   admin(
     'the admin leagues tab',
     `${BASE}/leagues`,
@@ -328,6 +400,35 @@ export const ADMIN_SCREENS: NamedScreen[] = [
     `${BASE}/tournaments/winter-doubles-classic`,
     { phone: 21, desktop: 21 },
     TOURNAMENT_ANSWERS,
+  ),
+  admin(
+    'the management page of a tournament with a bracket',
+    `${BASE}/tournaments/winter-doubles-classic`,
+    { phone: 22, desktop: 22 },
+    { ...TOURNAMENT_ANSWERS, 'tournaments:getForManagement': PLAYED_TOURNAMENT },
+  ),
+  admin(
+    'the management page of a tournament with pools',
+    `${BASE}/tournaments/winter-doubles-classic`,
+    { phone: 47, desktop: 47 },
+    {
+      ...POOLS_ANSWERS,
+      'tournamentGames:getPools': {
+        ...POOLS_ANSWERS['tournamentGames:getPools'],
+        gamesCurrent: false,
+      },
+      'tournamentGames:getPoolBracket': {
+        ...POOLS_ANSWERS['tournamentGames:getPoolBracket'],
+        bracketSeeds: [],
+        bracket: null,
+      },
+    },
+  ),
+  admin(
+    'the management page of a tournament with pools and a bracket',
+    `${BASE}/tournaments/winter-doubles-classic`,
+    { phone: 52, desktop: 52 },
+    POOLS_ANSWERS,
   ),
   admin(
     'the camp management page',

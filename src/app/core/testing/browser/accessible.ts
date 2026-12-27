@@ -10,6 +10,7 @@ const MOST_TABS_IN_ONE_FIELD = 6;
 export const TOUCH_TARGET_PX = 44;
 // Chromium rounds a layout length down to 1/64px.
 const SUBPIXEL = 1 / 64;
+const ROW_END_PX = 4;
 
 const describeElement = (element: Element) =>
   `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ''} "${(
@@ -24,12 +25,14 @@ const describeElement = (element: Element) =>
 /** A chip's radio is visually hidden: its label is what the user sees. */
 export const faceOf = (control: HTMLElement): HTMLElement => control.closest('label') ?? control;
 
+const drawnRing = ({ outlineStyle, outlineWidth, outlineColor, boxShadow }: CSSStyleDeclaration) =>
+  `${outlineStyle === 'none' ? 'none' : `${outlineStyle} ${outlineWidth} ${outlineColor}`} ${boxShadow}`;
+
+/** A link stretched over its card draws its ring on `::after`. */
 const ringOf = (control: HTMLElement) =>
   [faceOf(control), ...faceOf(control).querySelectorAll('*')]
-    .map((part) => {
-      const style = getComputedStyle(part);
-      return `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.boxShadow}`;
-    })
+    .flatMap((part) => [getComputedStyle(part), getComputedStyle(part, '::after')])
+    .map(drawnRing)
     .join('|');
 
 /** Whether the centre of any of the element's line boxes is on screen with nothing over it. */
@@ -137,13 +140,25 @@ export async function expectEveryControlInTabOrder(
   await expectTabWalk(root, controlsOf(root));
 }
 
-/** The label row of a check box or radio button takes the tap. */
+const CHECKABLE = '[role="checkbox"], input[type="radio"], input[type="checkbox"]';
+
+const rowOf = (checkable: HTMLElement) =>
+  checkable.closest<HTMLElement>('[data-slot="field"][data-orientation="horizontal"], label') ??
+  checkable;
+
 function touchTargetOf(control: HTMLElement): HTMLElement {
-  if (control.matches('[role="checkbox"], input[type="radio"], input[type="checkbox"]')) {
-    return control.closest('[data-slot="field"][data-orientation="horizontal"], label') ?? control;
-  }
+  if (control.matches(CHECKABLE)) return rowOf(control);
   const stretched = getComputedStyle(control, '::after').position === 'absolute';
   return stretched ? ((control.offsetParent as HTMLElement | null) ?? control) : control;
+}
+
+/** Whether a tap at the right end of its row, far from the box itself, reaches the control. */
+function takesTapOnRow(checkable: HTMLElement): boolean {
+  const row = rowOf(checkable);
+  row.scrollIntoView({ block: 'center' });
+  const { right, top, height } = row.getBoundingClientRect();
+  const hit = document.elementFromPoint(right - ROW_END_PX, top + height / 2);
+  return hit !== null && (checkable.contains(hit) || hit.closest('label')?.control === checkable);
 }
 
 const plainText = (element: Element | null) =>
@@ -155,7 +170,10 @@ const isTextLink = (control: HTMLElement) =>
   (getComputedStyle(control).display === 'inline' &&
     plainText(control.parentElement) !== plainText(control));
 
-/** Every control is at least 44px by 44px. The test turns touch on first. */
+/**
+ * Every control is at least 44px by 44px, and the whole row of a check box or radio button takes the
+ * tap. The test turns touch on first.
+ */
 export function expectTouchTargets(root: HTMLElement): void {
   expect(matchMedia('(pointer: coarse)').matches, 'the screen is a touch screen').toBe(true);
   const small = controlsOf(root)
@@ -165,6 +183,10 @@ export function expectTouchTargets(root: HTMLElement): void {
     .filter(({ box }) => Math.min(box.width, box.height) + SUBPIXEL < TOUCH_TARGET_PX)
     .map(({ control, box }) => `${describeElement(control)} ${box.width}x${box.height}`);
   expect(small, `controls under ${TOUCH_TARGET_PX}px`).toEqual([]);
+  const deaf = [...root.querySelectorAll<HTMLElement>(CHECKABLE)]
+    .filter((checkable) => isShown(rowOf(checkable)) && !takesTapOnRow(checkable))
+    .map(describeElement);
+  expect(deaf, 'check boxes and radio buttons whose row takes no tap').toEqual([]);
 }
 
 /** No horizontal scroll at 320px (1.4.10). Leaves the screen at that width. */
