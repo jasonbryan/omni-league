@@ -795,7 +795,7 @@ Netlify scheduled functions were considered and rejected. Netlify runs them only
 
 **Retry.** The trigger step uses `curl --retry 2`. If a response is lost, the retry can queue a second build. That is harmless: it gives two flips in a row.
 
-**60-day limit.** In a public repository, GitHub turns scheduled workflows off after 60 days with no repository activity, and they stay off after commits resume. This affects `staging-rebuild.yml`, `e2e.yml`, and `clean-previews.yml`. The two deploy workflows are gone ([2026-12-26 amendment](#amendment-one-permanent-staging-no-pr-previews-2026-12-26)); for `e2e.yml`, see [Nightly run](../process/dev-cycle.md#nightly-run).
+**60-day limit.** In a public repository, GitHub turns scheduled workflows off after 60 days with no repository activity, and they stay off after commits resume. This affected `staging-rebuild.yml` and `clean-previews.yml`, which are gone ([2026-12-26 amendment](#amendment-one-permanent-staging-no-pr-previews-2026-12-26)). No workflow is scheduled now.
 
 **Sources.** [Netlify build hooks](https://docs.netlify.com/build/configure-builds/build-hooks/), [Netlify scheduled functions](https://docs.netlify.com/build/functions/scheduled-functions/), [GitHub, events that trigger workflows: schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), [Convex preview deployments](https://docs.convex.dev/production/hosting/preview-deployments).
 

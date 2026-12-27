@@ -6,10 +6,9 @@ CI is one workflow, `.github/workflows/ci.yml` (name `CI`), with one check that 
 
 ## Required check
 
-| Check name | Source                                                   | Required |
-| ---------- | -------------------------------------------------------- | -------- |
-| `e2e`      | [The E2E workflow](#the-e2e-workflow), for an app change |
-| `ci`       | GitHub Actions                                           | Yes      |
+| Check name | Source         | Required |
+| ---------- | -------------- | -------- |
+| `ci`       | GitHub Actions | Yes      |
 
 Nothing else is required. The workflow's job `warm-cache` appears on every PR as a **skipped** check (0 billed minutes) and is not required. The jobs of the `E2E` workflow show as `e2e / e2e` and `e2e / e2e-production`; `ci` fails when one of them fails.
 
@@ -44,6 +43,7 @@ The `ci` workflow does not run on pushes to `main` (only `warm-cache` does), so 
 | `scope`                                                       | The classifier above, and the list of suites it asks for                                                                                                                                                                                                              |
 | `static`                                                      | `release age` (every npm Dependabot cooldown window equals `.npmrc` `min-release-age`), `npm ci`, `format:check`, `audit signatures`, `typecheck`, `build` (fails when the initial bundle passes 500 kB), and `actionlint`. Each runs even when an earlier one failed |
 | `lint`, `test:scripts`, `test`, `test:browser`, `test:convex` | One suite each. On an app change `test:scripts` first installs Chromium and checks that it launches (`scripts/chromium-launch.mjs`), because the icon test skips itself without a browser; `test:browser` does the same                                               |
+| `e2e`                                                         | [The E2E workflow](#the-e2e-workflow), for an app change                                                                                                                                                                                                              |
 | `ci`                                                          | The result: green only when every job the scope asked for is `success`. It also runs, and fails, on a draft and after a cancelled job, because GitHub counts a skipped required check as passed                                                                       |
 
 **A `workflow_dispatch` run on a PR head posts a `ci` check for that SHA.** It shows in `gh pr checks` like a PR run, so a dispatch made after the last PR run becomes the latest `ci` on that head.
