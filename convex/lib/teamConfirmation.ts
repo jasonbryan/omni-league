@@ -28,7 +28,7 @@ export interface TeamEvaluation {
 }
 
 export function isPaidAssessment({ status }: Pick<Doc<'feeAssessments'>, 'status'>): boolean {
-  return status === 'carried' || status === 'prepaid_slot';
+  return status === 'carried' || status === 'prepaid_slot' || status === 'billed';
 }
 
 export function evaluateTeam({

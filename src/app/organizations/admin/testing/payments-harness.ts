@@ -10,12 +10,15 @@ export type Account = FunctionReturnType<typeof api.stripeConnect.status>;
 
 export type Payments = FunctionReturnType<typeof api.payments.configured>;
 
+export type NextBill = FunctionReturnType<typeof api.billing.nextBill>;
+
 export const PAYMENTS_URL = `/app/organizations/${COASTAL.slug}/payments`;
 export const PAYMENTS_ROUTES = adminRoutes(AdminArea, [
   { path: 'payments', component: AdminPayments },
 ]);
 export const STATUS = 'stripeConnect:status';
 export const CONFIGURED = 'payments:configured';
+export const NEXT_BILL = 'billing:nextBill';
 
 export const PAYMENTS: Payments = { configured: true, simulated: false };
 
@@ -30,6 +33,28 @@ export const REVIEWING: Account = { ...NOT_CONNECTED, connected: true, status: '
 export const DETAILS_DUE: Account = { ...REVIEWING, requirementsAreDue: true };
 export const RESTRICTED: Account = { ...DETAILS_DUE, status: 'restricted' };
 export const ACTIVE: Account = { ...REVIEWING, status: 'active' };
+
+export const NO_FEES: NextBill = { groups: [], totalCents: 0, more: false };
+export const FEES: NextBill = {
+  groups: [
+    {
+      leagueName: 'Coed 7v7 Rec',
+      seasonName: 'Spring 2027',
+      reason: 'free_season',
+      count: 3,
+      amountCents: 600,
+    },
+    {
+      leagueName: 'Sunday Reverse Coed 4s',
+      seasonName: 'Fall 2027',
+      reason: 'shortfall',
+      count: 1,
+      amountCents: 400,
+    },
+  ],
+  totalCents: 1_000,
+  more: false,
+};
 
 /** Opens the page with its queries unanswered. `opened` collects the addresses it leaves for. */
 export async function openLoadingPayments(query = '') {
@@ -46,14 +71,23 @@ export async function openLoadingPayments(query = '') {
     o.subscription(STATUS)!.emit(account);
     await o.flush();
   };
-  return { ...o, opened, answer };
+  const answerBill = async (bill: NextBill) => {
+    o.subscription(NEXT_BILL)!.emit(bill);
+    await o.flush();
+  };
+  return { ...o, opened, answer, answerBill };
 }
 
 export async function openPayments(
   account: Account,
-  { query, ...payments }: { query?: string } & Partial<Payments> = {},
+  {
+    query,
+    bill = NO_FEES,
+    ...payments
+  }: { query?: string; bill?: NextBill } & Partial<Payments> = {},
 ) {
   const o = await openLoadingPayments(query);
   await o.answer(account, payments);
+  await o.answerBill(bill);
   return o;
 }

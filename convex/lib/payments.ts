@@ -77,8 +77,16 @@ export const feeAssessmentFields = {
   teamId: v.id('teams'),
   /** Absent on a prepaid slot. The entry may be gone: the assessment is the platform's fee record. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
-  paymentId: v.id('payments'),
-  status: v.union(v.literal('reserved'), v.literal('carried'), v.literal('prepaid_slot')),
+  /** Absent on a `billed` entry, which no payment pays for. */
+  paymentId: v.optional(v.id('payments')),
+  /** Set on a `billed` entry. */
+  billedFeeId: v.optional(v.id('billedFees')),
+  status: v.union(
+    v.literal('reserved'),
+    v.literal('carried'),
+    v.literal('prepaid_slot'),
+    v.literal('billed'),
+  ),
 };
 
 export const checkoutSessionParamsValidator = v.object({

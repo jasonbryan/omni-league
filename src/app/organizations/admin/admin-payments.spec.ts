@@ -14,6 +14,9 @@ import {
   ACTIVE,
   CONFIGURED,
   DETAILS_DUE,
+  FEES,
+  NEXT_BILL,
+  NO_FEES,
   NOT_CONNECTED,
   openLoadingPayments,
   openPayments,
@@ -82,15 +85,16 @@ describe('AdminPayments', () => {
         [GET_ADMIN_CONTEXT, { slug: COASTAL.slug }],
         [CONFIGURED, {}],
         [STATUS, ORGANIZATION],
+        [NEXT_BILL, ORGANIZATION],
       ]);
     });
 
     it('shows a skeleton and says so while the answers load', async () => {
       o = await openLoadingPayments();
       expect(text(status())).toBe('Loading the Stripe account.');
-      expect(main().querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+      expect(card().querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
       await o.answer(ACTIVE);
-      expect(main().querySelector('[data-slot="skeleton"]')).toBeNull();
+      expect(card().querySelector('[data-slot="skeleton"]')).toBeNull();
     });
 
     it.each([
@@ -174,6 +178,126 @@ describe('AdminPayments', () => {
       await o.flush();
       expect(text(main().querySelector('h1'))).toBe('You can’t manage this organization');
       expect(o.subscription(STATUS)).toBeUndefined();
+      expect(o.subscription(NEXT_BILL)).toBeUndefined();
+    });
+  });
+
+  describe('the next platform bill', () => {
+    const bill = () => main().querySelector<HTMLElement>('[aria-labelledby="next-bill-heading"]')!;
+    const rows = () => [...bill().querySelectorAll('li')].map(text);
+    const LOADING = 'Loading the next platform bill.';
+    const NONE = 'Nothing to bill yet. Fees for free seasons appear here.';
+    const MORE = 'More fees are waiting than this page shows. Your bill lists them all.';
+
+    async function openUnanswered() {
+      o = await openLoadingPayments();
+      await o.answer(ACTIVE);
+    }
+
+    it.each([
+      { state: 'not connected', account: NOT_CONNECTED },
+      { state: 'details due', account: DETAILS_DUE },
+      { state: 'nothing due', account: REVIEWING },
+      { state: 'restricted', account: RESTRICTED },
+      { state: 'active', account: ACTIVE },
+      { state: 'not configured', account: NOT_CONNECTED, configured: false },
+    ])(
+      '$state: lists each season’s fees and their total',
+      async ({ account, configured = true }) => {
+        await open(account, { configured, bill: FEES });
+        expect(text(bill().querySelector('h2'))).toBe('Next platform bill');
+        expect(text(bill())).toContain(
+          "Platform fees that no player payment covered. They go on your organization's next monthly platform bill.",
+        );
+        expect(rows()).toEqual([
+          'Coed 7v7 Rec · Spring 2027 Free season: 3 players $6.00',
+          "Sunday Reverse Coed 4s · Fall 2027 Fee a payment couldn't fully carry: 1 payment $4.00",
+        ]);
+        expect(text(bill())).toContain('Total $10.00');
+        expect(text(bill())).not.toContain(MORE);
+        expect(card().compareDocumentPosition(bill())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      },
+    );
+
+    it('says when nothing waits, with no total', async () => {
+      await open(ACTIVE, { bill: NO_FEES });
+      expect(text(bill())).toContain(NONE);
+      expect(rows()).toEqual([]);
+      expect(text(bill())).not.toContain('Total');
+    });
+
+    it('says when more fees wait than it shows', async () => {
+      await open(ACTIVE, { bill: { ...FEES, more: true } });
+      expect(text(bill())).toContain('Total shown $10.00');
+      expect(text(bill())).toContain(MORE);
+    });
+
+    it('changes the row and the total when a player joins, with no reload', async () => {
+      await open(ACTIVE, { bill: { ...FEES, groups: [FEES.groups[0]], totalCents: 600 } });
+      await o.answerBill({
+        groups: [{ ...FEES.groups[0], count: 4, amountCents: 800 }],
+        totalCents: 800,
+        more: false,
+      });
+      expect(rows()).toEqual(['Coed 7v7 Rec · Spring 2027 Free season: 4 players $8.00']);
+      expect(text(bill())).toContain('Total $8.00');
+    });
+
+    it('shows three skeleton rows and says so while it loads, beside the account', async () => {
+      await openUnanswered();
+      expect(text(status())).toBe(READY);
+      expect(text(bill().querySelector('[role="status"]'))).toBe(LOADING);
+      expect(bill().querySelectorAll('[data-slot="bill-skeleton-row"]')).toHaveLength(3);
+      await o.answerBill(FEES);
+      expect(bill().querySelector('[data-slot="skeleton"], [role="status"]')).toBeNull();
+    });
+
+    it('a failed bill says so without taking focus, and the account’s button still works', async () => {
+      await open(DETAILS_DUE, { bill: FEES });
+      button('Continue setup').focus();
+      o.subscription(NEXT_BILL)!.fail(new Error('Server Error'));
+      await o.flush();
+
+      const failure = bill().querySelector('[role="alert"]')!;
+      expect(text(failure)).toContain("Next platform bill didn't load.");
+      const retry = failure.querySelector('a')!;
+      expect(text(retry)).toBe('Try again');
+      expect(retry.getAttribute('href')).toBe(PAYMENTS_URL);
+      expect(rows()).toEqual([]);
+      expect(document.activeElement).toBe(button('Continue setup'));
+      expect(text(status())).toBe(NEEDS_DETAILS);
+
+      await press('Continue setup');
+      expect(calls()).toEqual([['action', START, ORGANIZATION]]);
+    });
+
+    it('keeps focus in the section when the bill loads after all', async () => {
+      await open(ACTIVE);
+      o.subscription(NEXT_BILL)!.fail(new Error('Server Error'));
+      await o.flush();
+      bill().querySelector<HTMLElement>('[role="alert"] a')!.focus();
+      await o.answerBill(FEES);
+      expect(rows()).toHaveLength(2);
+      expect(document.activeElement).toBe(bill());
+    });
+
+    it('offline: keeps the last answer', async () => {
+      await open(ACTIVE, { bill: FEES });
+      setBrowserOnline(false);
+      await o.flush();
+      expect(rows()).toHaveLength(2);
+      expect(bill().querySelector('[data-slot="offline-line"]')).toBeNull();
+    });
+
+    it('offline with no answer: says when the bill shows, in place of the skeleton', async () => {
+      await openUnanswered();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(bill().querySelector('[data-slot="offline-line"]'))).toBe(
+        "The next platform bill shows when you're connected.",
+      );
+      expect(bill().querySelector('[data-slot="skeleton"], [role="status"]')).toBeNull();
+      expect(text(status())).toBe(READY);
     });
   });
 

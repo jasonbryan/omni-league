@@ -1,8 +1,14 @@
-// The only writer of `feeAssessments`, so a roster place is reserved by one payment at a time.
+// The only writer of `feeAssessments`, so a roster place is reserved by one payment at a time, and of
+// `billedFees` and `billedFeeGroups`, so a fee no payment carries is billed once and its group's totals hold.
 // Every exported write ends with the refresh, so a team's confirmation changes in the same transaction.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { applicationFee } from '../payments/fee';
+import type { BilledFeeReason } from './billedFees';
+import { isFreeSeason } from './seasonPricing';
+import { copiedFees } from './seasonPriceWrites';
 import { isPaidAssessment, seasonTeam, writeTeamConfirmation } from './teamConfirmation';
+import type { SeasonFees } from './tenantWrites';
 
 export interface ReservedPlaces {
   entryIds: readonly Id<'rosterEntries'>[];
@@ -31,16 +37,14 @@ export async function reserveAssessments(
 type SettledPayment = Pick<Doc<'payments'>, '_id' | 'teamId'>;
 
 /** Call it once the payment is stored as paid: the refresh reads the payment too. */
-export async function carryAssessments(
-  ctx: MutationCtx,
-  { _id, teamId }: SettledPayment,
-): Promise<void> {
-  for (const row of await reservedBy(ctx, _id)) {
+export async function carryAssessments(ctx: MutationCtx, payment: Doc<'payments'>): Promise<void> {
+  for (const row of await reservedBy(ctx, payment._id)) {
     await ctx.db.patch('feeAssessments', row._id, {
       status: row.rosterEntryId === undefined ? 'prepaid_slot' : 'carried',
     });
   }
-  await refreshTeamConfirmation(ctx, teamId);
+  await billShortfall(ctx, payment);
+  await refreshTeamConfirmation(ctx, payment.teamId);
 }
 
 export async function releaseAssessments(
@@ -54,8 +58,9 @@ export async function releaseAssessments(
 }
 
 /**
- * Gives the free slots to the rostered entries no payment has assessed, then stores whether the team
- * is confirmed. A gone team or season is left alone, because account deletion calls it and must not throw.
+ * Gives the free slots to the rostered entries no payment has assessed, bills those of a free season,
+ * then stores whether the team is confirmed. A gone team or season is left alone, because account
+ * deletion calls it and must not throw.
  */
 export async function refreshTeamConfirmation(
   ctx: Pick<MutationCtx, 'db'>,
@@ -64,18 +69,156 @@ export async function refreshTeamConfirmation(
   const found = await seasonTeam(ctx, teamId);
   if (!found) return;
   await fillFreeSlots(ctx, teamId);
+  if (isFreeSeason(found.season)) await billUnassessedEntries(ctx, teamId, found.season);
   await writeTeamConfirmation(ctx, found);
 }
 
 async function fillFreeSlots(ctx: Pick<MutationCtx, 'db'>, teamId: Id<'teams'>): Promise<void> {
-  const assessments = await ctx.db
-    .query('feeAssessments')
-    .withIndex('by_teamId_and_status', (q) => q.eq('teamId', teamId))
-    .collect();
+  const assessments = await assessmentsOf(ctx, teamId);
   const freeSlots = assessments
     .filter((row) => row.rosterEntryId === undefined && isPaidAssessment(row))
     .sort((a, b) => a._creationTime - b._creationTime);
   if (freeSlots.length === 0) return;
+  const waiting = await unassessedEntries(ctx, teamId, assessments);
+  for (const [index, slot] of freeSlots.slice(0, waiting.length).entries()) {
+    await ctx.db.patch('feeAssessments', slot._id, { rosterEntryId: waiting[index]._id });
+  }
+}
+
+/** A season without copied fee settings was never published, so nothing is owed yet. */
+async function billUnassessedEntries(
+  ctx: Pick<MutationCtx, 'db'>,
+  teamId: Id<'teams'>,
+  season: Doc<'seasons'>,
+): Promise<void> {
+  const fees = copiedFees(season);
+  if (fees === null) return;
+  const entries = await unassessedEntries(ctx, teamId, await assessmentsOf(ctx, teamId));
+  for (const entry of entries) {
+    await billEntryFloor(ctx, entry, { season, fees }, 'free_season');
+  }
+}
+
+async function billEntryFloor(
+  ctx: Pick<MutationCtx, 'db'>,
+  { _id: rosterEntryId, teamId }: Doc<'rosterEntries'>,
+  { season, fees }: { season: Doc<'seasons'>; fees: SeasonFees },
+  reason: BilledFeeReason,
+): Promise<void> {
+  const calculation = {
+    base: 0,
+    bps: fees.feePercentBps,
+    floorCents: fees.feeFloorCents,
+    count: 1,
+  };
+  const { shortfall } = applicationFee({
+    ...calculation,
+    shownToPayer: fees.feeShownToPayer,
+    checkout: false,
+  });
+  const owner = { organizationId: season.organizationId, seasonId: season._id };
+  const billedFeeId = await recordBilledFee(ctx, {
+    ...owner,
+    ...calculation,
+    reason,
+    rosterEntryId,
+    amountCents: shortfall,
+  });
+  await ctx.db.insert('feeAssessments', {
+    ...owner,
+    teamId,
+    rosterEntryId,
+    billedFeeId,
+    status: 'billed',
+  });
+}
+
+/** Once per payment, whichever path marks it paid. */
+async function billShortfall(
+  ctx: Pick<MutationCtx, 'db'>,
+  payment: Doc<'payments'>,
+): Promise<void> {
+  if (payment.shortfall === 0) return;
+  const billed = await ctx.db
+    .query('billedFees')
+    .withIndex('by_paymentId', (q) => q.eq('paymentId', payment._id))
+    .first();
+  if (billed !== null) return;
+  await recordBilledFee(ctx, {
+    organizationId: payment.organizationId,
+    seasonId: payment.seasonId,
+    reason: 'shortfall',
+    paymentId: payment._id,
+    amountCents: payment.shortfall,
+    base: payment.base,
+    bps: payment.bps,
+    floorCents: payment.floorCents,
+    count: payment.count,
+  });
+}
+
+type NewBilledFee = Pick<
+  Doc<'billedFees'>,
+  'organizationId' | 'seasonId' | 'reason' | 'amountCents' | 'base' | 'bps' | 'floorCents' | 'count'
+> &
+  ({ rosterEntryId: Id<'rosterEntries'> } | { paymentId: Id<'payments'> });
+
+/** The only insert into `billedFees`, so each one is in its group's totals. */
+async function recordBilledFee(
+  ctx: Pick<MutationCtx, 'db'>,
+  fee: NewBilledFee,
+): Promise<Id<'billedFees'>> {
+  const now = Date.now();
+  const groupId = await addToPendingGroup(ctx, fee, now);
+  return ctx.db.insert('billedFees', { ...fee, groupId, status: 'pending', billedAt: now });
+}
+
+async function addToPendingGroup(
+  ctx: Pick<MutationCtx, 'db'>,
+  { organizationId, seasonId, reason, amountCents }: NewBilledFee,
+  updatedAt: number,
+): Promise<Id<'billedFeeGroups'>> {
+  const group = await ctx.db
+    .query('billedFeeGroups')
+    .withIndex('by_seasonId_and_reason_and_status', (q) =>
+      q.eq('seasonId', seasonId).eq('reason', reason).eq('status', 'pending'),
+    )
+    .first();
+  if (group === null) {
+    return ctx.db.insert('billedFeeGroups', {
+      organizationId,
+      seasonId,
+      reason,
+      count: 1,
+      amountCents,
+      status: 'pending',
+      updatedAt,
+    });
+  }
+  await ctx.db.patch('billedFeeGroups', group._id, {
+    count: group.count + 1,
+    amountCents: group.amountCents + amountCents,
+    updatedAt,
+  });
+  return group._id;
+}
+
+function assessmentsOf(
+  ctx: Pick<QueryCtx, 'db'>,
+  teamId: Id<'teams'>,
+): Promise<Doc<'feeAssessments'>[]> {
+  return ctx.db
+    .query('feeAssessments')
+    .withIndex('by_teamId_and_status', (q) => q.eq('teamId', teamId))
+    .collect();
+}
+
+/** The rostered entries no assessment names, longest on the roster first. */
+async function unassessedEntries(
+  ctx: Pick<QueryCtx, 'db'>,
+  teamId: Id<'teams'>,
+  assessments: readonly Doc<'feeAssessments'>[],
+): Promise<Doc<'rosterEntries'>[]> {
   const assessed = new Set(assessments.map(({ rosterEntryId }) => rosterEntryId));
   const rostered = await ctx.db
     .query('rosterEntries')
@@ -83,12 +226,7 @@ async function fillFreeSlots(ctx: Pick<MutationCtx, 'db'>, teamId: Id<'teams'>):
     .collect();
   // The index gives the order the entries were written in, which the stable sort keeps for a guardian
   // and a minor added at the same moment.
-  const waiting = rostered
-    .filter(({ _id }) => !assessed.has(_id))
-    .sort((a, b) => a.addedAt - b.addedAt);
-  for (const [index, slot] of freeSlots.slice(0, waiting.length).entries()) {
-    await ctx.db.patch('feeAssessments', slot._id, { rosterEntryId: waiting[index]._id });
-  }
+  return rostered.filter(({ _id }) => !assessed.has(_id)).sort((a, b) => a.addedAt - b.addedAt);
 }
 
 async function reservedBy(

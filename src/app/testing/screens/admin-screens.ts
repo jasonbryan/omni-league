@@ -301,6 +301,19 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         checking: false,
         checkFailed: true,
       },
+      'billing:nextBill': {
+        groups: [
+          {
+            leagueName: 'Coed 7v7 Rec',
+            seasonName: 'Spring 2027',
+            reason: 'free_season',
+            count: 3,
+            amountCents: 600,
+          },
+        ],
+        totalCents: 600,
+        more: false,
+      },
     },
   ),
   admin(

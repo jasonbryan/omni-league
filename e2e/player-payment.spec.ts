@@ -70,7 +70,8 @@ test('a player joins by invite and pays the player price, and only the captain s
     const admin = captainPage.getByRole('main');
     await captainPage.goto(`/app/organizations/${tenant.slug}/payments`);
     await admin.getByRole('button', { name: 'Connect Stripe' }).click();
-    await expect(admin.getByRole('status')).toHaveText('Ready to take payments');
+    const stripeAccount = admin.getByRole('region', { name: 'Stripe account' });
+    await expect(stripeAccount.getByRole('status')).toHaveText('Ready to take payments');
     const [{ account }] = await calls();
 
     const player = newUser('Joining Player');

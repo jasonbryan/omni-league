@@ -6,6 +6,7 @@ import {
   authEmailSuppressionReasonValidator,
 } from './lib/authEmail';
 import { ageGroupValidator, genderValidator, standardLevelValidator } from './lib/divisions';
+import { billedFeeFields, billedFeeGroupFields } from './lib/billedFees';
 import { connectedAccountFields } from './lib/connectedAccounts';
 import { feeAssessmentFields, paymentFields } from './lib/payments';
 import { freeAgentStatusValidator } from './lib/freeAgent';
@@ -753,7 +754,7 @@ export default defineSchema({
     .index('by_eventId', ['eventId'])
     .index('by_receivedAt', ['receivedAt']),
 
-  // Written only through `convex/lib/paymentWrites.ts`. A team has at most one pending and one paid team payment.
+  // Written only through `convex/lib/paymentWrites.ts`. At most one pending and one paid payment per team, and per roster entry.
   payments: defineTable(paymentFields)
     .index('by_teamId_and_kind_and_status', ['teamId', 'kind', 'status'])
     .index('by_rosterEntryId_and_status', ['rosterEntryId', 'status'])
@@ -766,6 +767,17 @@ export default defineSchema({
     .index('by_rosterEntryId', ['rosterEntryId'])
     .index('by_paymentId', ['paymentId'])
     .index('by_teamId_and_status', ['teamId', 'status']),
+
+  // The fees no payment carries, which the organization owes. Written only through `convex/lib/feeAssessmentWrites.ts`, and never taken back.
+  billedFees: defineTable(billedFeeFields)
+    .index('by_rosterEntryId', ['rosterEntryId'])
+    .index('by_paymentId', ['paymentId'])
+    .index('by_groupId', ['groupId']),
+
+  // One row for each organization, season, and reason that waits for the next platform bill, kept with its `billedFees`.
+  billedFeeGroups: defineTable(billedFeeGroupFields)
+    .index('by_organizationId_and_status', ['organizationId', 'status'])
+    .index('by_seasonId_and_reason_and_status', ['seasonId', 'reason', 'status']),
 
   testStripeCalls: defineTable(stripeCallFields)
     .index('by_operation_and_account', ['operation', 'account'])

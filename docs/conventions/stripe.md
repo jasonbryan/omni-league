@@ -27,7 +27,7 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 - Read the three fee settings, `APPLICATION_FEE_PERCENT_BPS`, `APPLICATION_FEE_FLOOR_CENTS`, and `APPLICATION_FEE_SHOWN_TO_PAYER`, only through `feeSettings(env)` in `convex/payments/feeSettings.ts`, which checks them (ADR 0012, "Amendment: fee settings").
 - `application_fee_amount` must be positive and below the charge. Send at most `amount − 50` cents and bill the rest as a shortfall. Omit the parameter when the carried fee is 0.
 - Store the fee inputs and parts on the payment record, so every fee can be recomputed from it.
-- Fees that no payment carries are **billed**: a pending invoice item on the organization's account (`customer_account`), invoiced monthly. Each item carries its final amount; nothing is recomputed at invoice time.
+- Fees that no payment carries are **billed**: a `billedFees` row, written only by `convex/lib/feeAssessmentWrites.ts` in the transaction that makes the fee owed, with no Stripe call. The monthly run turns each `billedFeeGroups` row (one per season and reason) into one invoice item on the organization's account (`customer_account`), with the sum of its fees. Nothing is recomputed at invoice time ([ADR 0012, Amendment: one invoice item per season and reason](../decisions/0012-stripe-connect.md#amendment-one-invoice-item-per-season-and-reason-2026-12-27)).
 
 ## Flows
 

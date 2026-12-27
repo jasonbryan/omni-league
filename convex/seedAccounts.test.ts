@@ -3,6 +3,8 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, components, internal } from './_generated/api';
+import type { Doc } from './_generated/dataModel';
+import type { QueryCtx } from './_generated/server';
 import { isForbidden } from './lib/forbidden';
 import { authUserIdByEmail } from './lib/authUsers';
 import { hashInviteToken } from './lib/inviteToken';
@@ -36,8 +38,8 @@ const FICTIONAL_FREE_AGENTS = [
 const PLACED_FREE_AGENT = `nia.brooks@${DOMAIN}`;
 const REMOVED_PLAYER = `rio.santos@${DOMAIN}`;
 const PAID_TEAM_CAPTAIN = `rosa.delgado@${DOMAIN}`;
-/** The five demo accounts, the three fictional captains, the captain of the paid team, the four fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, and the four more partners of the Fall Pool Play Open teams. */
-const USERS = 22;
+/** The five demo accounts, the three fictional captains, the captain of the paid team, the four fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, and the partner of Pair of Aces. */
+const USERS = 23;
 const INVITED = `invited@${DOMAIN}`;
 const PASSWORD = 'throwaway demo passphrase 2026';
 const OTHER_PASSWORD = 'a different throwaway phrase 2026';
@@ -585,6 +587,16 @@ describe('seed:demo accounts: a new deployment', () => {
 });
 
 describe('seed:demo accounts: the demo teams', () => {
+  /** The entry of the player who joined Sand Sharks by invite. */
+  async function invitedShark(ctx: Pick<QueryCtx, 'db'>): Promise<Doc<'rosterEntries'>> {
+    const sharks = (await ctx.db.query('teams').collect()).find(
+      ({ name }) => name === 'Sand Sharks',
+    );
+    return (await ctx.db.query('rosterEntries').collect()).find(
+      (row) => row.source === 'invite' && row.status === 'rostered' && row.teamId === sharks?._id,
+    )!;
+  }
+
   test(
     'shows organizer@ locked prices on the season with teams, and open ones on the later draft',
     async () => {
@@ -687,12 +699,10 @@ describe('seed:demo accounts: the demo teams', () => {
         isCaptain: false,
       });
       const { entry, sharks } = await t.run(async (ctx) => ({
-        entry: (await ctx.db.query('rosterEntries').collect()).find(
-          (row) => row.source === 'invite' && row.status === 'rostered' && row.seasonId,
-        ),
+        entry: await invitedShark(ctx),
         sharks: (await ctx.db.query('teams').collect()).find((row) => row.name === 'Sand Sharks'),
       }));
-      expect(entry?.addedByUserId).toBe(sharks?.captainUserId);
+      expect(entry.addedByUserId).toBe(sharks?.captainUserId);
       // Each fictional captain's password was random and discarded.
       for (const email of FICTIONAL_CAPTAINS) {
         expect((await signIn(t, email)).status).toBe(401);
@@ -818,9 +828,7 @@ describe('seed:demo accounts: the demo teams', () => {
       const t = setup();
       await run(t);
       await t.run(async (ctx) => {
-        const entry = (await ctx.db.query('rosterEntries').collect()).find(
-          (row) => row.source === 'invite' && row.status === 'rostered' && row.seasonId,
-        )!;
+        const entry = await invitedShark(ctx);
         await removeRosterEntry(ctx, entry, entry.addedByUserId);
       });
       await run(t);
@@ -1190,6 +1198,90 @@ describe('seed:demo accounts: confirmed teams', () => {
   );
 });
 
+describe('seed:demo accounts: the free season on the next platform bill', () => {
+  test(
+    'admin@ sees three billed players on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',
+    async () => {
+      const t = setup();
+      await run(t);
+      await run(t);
+      const admin = await as(t, EMAILS.admin);
+      const season = { leagueSlug: 'thursday-night-coed-2s', seasonSlug: 'upcoming-season' };
+      const view = await admin.query(api.seasons.getOrganizerView, {
+        orgSlug: GULF_COAST,
+        ...season,
+      });
+      expect(
+        view?.teams.map(({ name, confirmed, reasons }) => [
+          name,
+          confirmed,
+          reasons.map(({ text }) => text),
+        ]),
+      ).toEqual([
+        ['Pair of Aces', true, []],
+        ['Two Tall', false, ['Needs 1 more player']],
+      ]);
+
+      const billOf = async (slug: string) => {
+        const organization = await t.run((ctx) =>
+          ctx.db
+            .query('organizations')
+            .withIndex('by_slug', (q) => q.eq('slug', slug))
+            .unique(),
+        );
+        return admin.query(api.billing.nextBill, { organizationId: organization!._id });
+      };
+      expect(await billOf(GULF_COAST)).toEqual({
+        groups: [
+          {
+            leagueName: 'Thursday Night Coed 2s',
+            seasonName: 'Upcoming season',
+            reason: 'free_season',
+            count: 3,
+            amountCents: 600,
+          },
+        ],
+        totalCents: 600,
+        more: false,
+      });
+      for (const slug of [ROCKPORT, PORT_ARANSAS]) {
+        expect(await billOf(slug), slug).toEqual({ groups: [], totalCents: 0, more: false });
+      }
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a second run does not put back the partner a captain removed, or bill anyone again',
+    async () => {
+      const t = setup();
+      await run(t);
+      const billed = () => t.run((ctx) => ctx.db.query('billedFees').collect());
+      const before = await billed();
+      await t.run(async (ctx) => {
+        const partner = (await ctx.db.query('users').collect()).find(
+          ({ name }) => name === 'Ivy Lang',
+        )!;
+        const entry = (await ctx.db.query('rosterEntries').collect()).find(
+          ({ userId }) => userId === partner._id,
+        )!;
+        await removeRosterEntry(ctx, entry, entry.addedByUserId);
+      });
+
+      await run(t);
+
+      expect(await billed()).toEqual(before);
+      const team = await t.run(async (ctx) =>
+        (await ctx.db.query('teams').collect()).find(
+          ({ name, seasonId }) => name === 'Pair of Aces' && seasonId !== undefined,
+        ),
+      );
+      expect(team?.rosterCount).toBe(1);
+    },
+    TIMEOUT,
+  );
+});
+
 describe('seed:demo accounts: the demo free agents', () => {
   async function demoFreeAgents(t: T) {
     return t.run(async (ctx) => {
@@ -1239,7 +1331,7 @@ describe('seed:demo accounts: the demo free agents', () => {
         expect((await signIn(t, email)).status).toBe(401);
       }
       const { rosterEntries } = await appRows(t);
-      expect(rosterEntries).toHaveLength(78);
+      expect(rosterEntries).toHaveLength(79);
 
       expect((await run(t)).freeAgents).toBe(0);
       expect(await demoFreeAgents(t)).toEqual(expected);

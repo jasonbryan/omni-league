@@ -83,7 +83,8 @@ test('a captain pays the team price, and the team is confirmed once the last pla
   const main = page.getByRole('main');
   await page.goto(`/app/organizations/${tenant.slug}/payments`);
   await main.getByRole('button', { name: 'Connect Stripe' }).click();
-  await expect(main.getByRole('status')).toHaveText('Ready to take payments');
+  const stripeAccount = main.getByRole('region', { name: 'Stripe account' });
+  await expect(stripeAccount.getByRole('status')).toHaveText('Ready to take payments');
   const [{ account }] = await calls();
 
   const teamPage = `/app/teams/${teamId}`;

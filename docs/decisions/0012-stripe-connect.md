@@ -9,6 +9,7 @@
 - **Amended:** 2026-12-27: staging runs on the fake gateway, marked as a simulation ("Amendment: simulated payments on staging"). Where Decision 7 or Recommendation row 7 disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1031: a Checkout Session expires 35 minutes after its payment is reserved; a scheduled Checkout check writes beside the webhook events; an event for a payment with no stored session id is rejected; and the fake gateway returns the `success_url` with no `session_id`. See "Amendment: Checkout expiry and check (2026-12-27)" at the end. Where Decisions 2, 5, 6, or 7 disagree with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1133: a Checkout started on staging finishes by itself, as paid. See "Amendment: a simulated Checkout finishes on staging (2026-12-27)" at the end. Where Decision 7 or the earlier amendments disagree with it, it applies.
+- **Amended:** 2026-12-27, by #1035: a billed fee is recorded with no Stripe call, and the monthly run makes one invoice item for each season and reason. See "Amendment: one invoice item per season and reason (2026-12-27)" at the end. Where Decisions 3 or 5, "Application fee calculation", or "Fee rules mapped to Stripe objects" disagree with the amendment, the amendment applies.
 
 ## Context
 
@@ -626,3 +627,22 @@ It extends "Amendment: simulated payments on staging" above.
 - **What marks it paid.** The Checkout check applies the fake's answer through `applyCheckoutSession`, with the same cross-checks as an event. No other code marks a payment paid, and no public function is added.
 - **Guard.** `paymentsSimulated()` alone decides the early check and the paid answer. The fake's `checkoutSession` query refuses first wherever the fake is not selected. So a payment left pending by the simulation stays pending if a key is set, or if any of the three staging values changes.
 - **Not simulated.** A failed, expired, cancelled, or bank payment, a refund, a dispute, and a platform bill. Stripe's Checkout page is never shown on staging. E2e covers those states under `IS_TEST`.
+
+## Amendment: one invoice item per season and reason (2026-12-27)
+
+#1035 records the first billed fees: the floor of each free-season roster entry, and the shortfall of each paid payment. Billing one is a database write in the transaction that makes the fee owed. The fees of one season and reason share a `billedFeeGroups` row, and the monthly run (#1039) turns each group into one invoice item.
+
+| Part of this ADR                                     | Was                                                                                         | Now                                                                                                                                                                                 |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Decision 3A, first bullet                            | Each fee becomes a pending invoice item when it is billed, key `invoice-item:<billedFeeId>` | Each fee is a `billedFees` row with no Stripe call. At the monthly run, each pending group becomes one invoice item with the sum of its fees, key `invoice-item:<billedFeeGroupId>` |
+| Decision 3, "When a fee is billed"                   | It becomes a `billedFees` record and a pending invoice item at that moment                  | It becomes a `billedFees` record, counted in its group, at that moment                                                                                                              |
+| "Monthly platform bill"                              | Each billed fee is one pending invoice item, described by its season and reason             | Each season and reason is one invoice item. The per-player detail stays in `billedFees`. The total is still the sum of amounts fixed when billed, with nothing recomputed           |
+| "Fee rules mapped to Stripe objects", `billedFees`   | Holds the invoice item id                                                                   | Holds its `groupId`. `billedFeeGroups` holds the organization, season, reason, count, amount, and status, and later the invoice item id                                             |
+| Decision 5, idempotency key of "Create invoice item" | `invoice-item:<billedFeeId>`                                                                | `invoice-item:<billedFeeGroupId>`                                                                                                                                                   |
+| Decision 5, `account.application.deauthorized`       | Pending invoice items are invoiced at once                                                  | Pending groups are invoiced at once                                                                                                                                                 |
+
+**Why.** Stripe allows at most 250 invoice items on an invoice ([invoice items](https://docs.stripe.com/api/invoiceitems/create)), so one item per fee would refuse the bill of a free season with 300 players. A free-season fee is also billed wherever a team's confirmation is refreshed, account deletion included, and that code can only use the database.
+
+**The run closes a group first.** #1039 moves a group out of `pending` in a mutation before it calls Stripe, so a fee billed during the run opens a new group. It stores the item id on the group before invoicing, so a retry after Stripe's 24-hour key window finds the id.
+
+Recommendation row 3 is unchanged: one-off monthly invoices to the customer-configured account.

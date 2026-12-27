@@ -33,7 +33,8 @@ test('an org admin connects Stripe and comes back ready to take payments', async
   await main.getByRole('button', { name: 'Connect Stripe' }).click();
   // The fake Stripe sends the browser straight back.
   await page.waitForURL(/\?stripe=return$/);
-  await expect(main.getByRole('status')).toHaveText('Ready to take payments');
+  const stripeAccount = main.getByRole('region', { name: 'Stripe account' });
+  await expect(stripeAccount.getByRole('status')).toHaveText('Ready to take payments');
   await expect(page).toHaveURL(`${baseURL}${payments}`);
   await expect(main.getByRole('link', { name: /Open Stripe Dashboard/ })).toBeVisible();
 

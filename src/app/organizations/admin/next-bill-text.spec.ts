@@ -1,0 +1,14 @@
+import { feeReasonText } from './next-bill-text';
+
+describe('feeReasonText', () => {
+  it.each([
+    { reason: 'free_season', count: 1, shown: 'Free season: 1 player' },
+    { reason: 'free_season', count: 3, shown: 'Free season: 3 players' },
+    { reason: 'free_season', count: 1200, shown: 'Free season: 1,200 players' },
+    { reason: 'shortfall', count: 1, shown: "Fee a payment couldn't fully carry: 1 payment" },
+    { reason: 'shortfall', count: 2, shown: "Fee a payment couldn't fully carry: 2 payments" },
+    { reason: 'a_later_reason', count: 2, shown: 'Other platform fees: 2 fees' },
+  ])('says "$shown"', ({ reason, count, shown }) => {
+    expect(feeReasonText({ reason, count })).toBe(shown);
+  });
+});

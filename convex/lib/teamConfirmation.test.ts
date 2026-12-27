@@ -75,6 +75,14 @@ describe('evaluateTeam', () => {
     expect(evaluateTeam(rows({ season: FREE, teamPrice: 'none' })).confirmed).toBe(true);
   });
 
+  test('counts an entry whose fee is billed to the organization as paid', () => {
+    const assessments = entries(4).map((id) => assessed(id, 'billed'));
+    expect(evaluateTeam(rows({ season: FREE, teamPrice: 'none', assessments }))).toEqual({
+      confirmed: true,
+      unpaidEntryCount: 0,
+    });
+  });
+
   test('does not confirm a split-price team on the team payment alone', () => {
     expect(evaluateTeam(rows({ season: SPLIT }))).toEqual({
       confirmed: false,

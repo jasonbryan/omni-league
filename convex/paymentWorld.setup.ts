@@ -32,6 +32,9 @@ interface PaymentWorldOptions {
   teamPriceCents?: number | null;
   playerPriceCents?: number;
   feeShownToPayer?: boolean;
+  /** The floor the season copied when it was published. */
+  feeFloorCents?: number;
+  minimumRosterSize?: number;
   rostered?: number;
 }
 
@@ -40,6 +43,8 @@ export async function paymentWorld({
   teamPriceCents = 40_000,
   playerPriceCents,
   feeShownToPayer = false,
+  feeFloorCents = TEST_FEE_SETTINGS.floorCents,
+  minimumRosterSize,
   rostered = 1,
 }: PaymentWorldOptions = {}) {
   const world = await tournamentWorld();
@@ -48,7 +53,12 @@ export async function paymentWorld({
     await ctx.db.patch('seasons', season, {
       teamPriceCents: teamPriceCents ?? undefined,
       playerPriceCents,
-      ...seasonFees({ ...TEST_FEE_SETTINGS, shownToPayer: feeShownToPayer }),
+      ...(minimumRosterSize !== undefined && { minimumRosterSize }),
+      ...seasonFees({
+        ...TEST_FEE_SETTINGS,
+        floorCents: feeFloorCents,
+        shownToPayer: feeShownToPayer,
+      }),
     });
     for (const [organizationId, stripeAccountId] of [
       [world.a, ACCOUNT],
@@ -125,6 +135,12 @@ export async function paymentWorld({
           .map((row) => `${row.rosterEntryId === undefined ? 'slot' : 'entry'} ${row.status}`)
           .sort(),
       ),
+    /** What the organizations owe that no payment carries, in the order it was billed. */
+    billed: () =>
+      t.run(async (ctx) => ({
+        fees: await ctx.db.query('billedFees').collect(),
+        groups: await ctx.db.query('billedFeeGroups').collect(),
+      })),
     calls: () => t.query(internal.testing.readStripeCalls),
     setAccountStatus: (status: ConnectedAccountStatus) =>
       t.run(async (ctx) => {
