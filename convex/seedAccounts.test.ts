@@ -35,8 +35,8 @@ const FICTIONAL_FREE_AGENTS = [
 ] as const;
 const PLACED_FREE_AGENT = `nia.brooks@${DOMAIN}`;
 const REMOVED_PLAYER = `rio.santos@${DOMAIN}`;
-/** The five demo accounts, the three fictional captains, the four fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, and the four more partners of the Fall Pool Play Open teams. */
 const PAID_TEAM_CAPTAIN = `rosa.delgado@${DOMAIN}`;
+/** The five demo accounts, the three fictional captains, the captain of the paid team, the four fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, and the four more partners of the Fall Pool Play Open teams. */
 const USERS = 22;
 const INVITED = `invited@${DOMAIN}`;
 const PASSWORD = 'throwaway demo passphrase 2026';
