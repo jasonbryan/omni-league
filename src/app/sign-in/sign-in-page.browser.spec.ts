@@ -4,11 +4,10 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { FakeAuthClient, provideFakeAuthClient } from '../core/auth/testing/fake-auth-client';
 import { CONVEX_CLIENT } from '../core/data/convex';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
-import { expectAccessible } from '../core/testing/browser/accessible';
+import { expectAccessible, TOUCH_TARGET_PX } from '../core/testing/browser/accessible';
 import { DESKTOP, PHONE, setScreen, useTouch } from '../core/testing/browser/screen';
 import { SignInPage } from './sign-in-page';
 
-const TOUCH_TARGET_PX = 44;
 const SHOW_PASSWORD = 'button[aria-controls="password"]';
 const FORGOT_LINK = '#forgot-password-link';
 const SUBMIT = 'button[type="submit"]';

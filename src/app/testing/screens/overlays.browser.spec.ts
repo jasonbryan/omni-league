@@ -1,0 +1,128 @@
+import { userEvent } from 'vitest/browser';
+import { expectNoAxeViolations, expectTouchTargets } from '../../core/testing/browser/accessible';
+import { openScreen } from '../../core/testing/browser/open-screen';
+import {
+  DESKTOP,
+  PHONE,
+  setScreen,
+  settleLayout,
+  useTouch,
+} from '../../core/testing/browser/screen';
+import { screenNamed } from './screen-list';
+
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
+
+const PHONE_ONLY = [
+  { screen: 'the admin overview', button: /^Open navigation$/ },
+  { screen: 'an organization page with filters', button: /^Filters/ },
+];
+const DESKTOP_ONLY = [{ screen: 'an organization page with filters', button: /^Gender/ }];
+const EVERY_SIZE = [
+  { screen: 'the admin leagues tab', button: /^Publish/ },
+  { screen: 'the league management page', button: /^Publish/ },
+  { screen: 'the season management page', button: /^Place on team/ },
+  { screen: 'the tournament management page', button: /^Publish/ },
+  { screen: 'the management page of a tournament with a bracket', button: /^Recreate bracket$/ },
+  { screen: 'the management page of a tournament with pools', button: /^Recreate pool games$/ },
+  {
+    screen: 'the management page of a tournament with pools and a bracket',
+    button: /^Recreate bracket$/,
+  },
+  { screen: 'the admin details tab', button: /^Remove logo$/ },
+  { screen: 'the camp management page', button: /^Publish/ },
+  { screen: 'the training management page', button: /^Publish/ },
+  { screen: 'the team page of a captain', button: /^Remove/ },
+];
+
+/** `$screen` in a title would be cut short, and two dialogs would share a title. */
+const titled = (overlays: { screen: string; button: RegExp }[]) =>
+  overlays.map((overlay) => [`opens ${overlay.button} on ${overlay.screen}`, overlay] as const);
+
+const nameOf = (button: HTMLElement) =>
+  (button.getAttribute('aria-label') ?? button.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+const dialog = () => document.querySelector<HTMLElement>(DIALOG);
+
+async function open(screen: string, name: RegExp): Promise<HTMLElement> {
+  const root = await openScreen(screenNamed(screen));
+  const button = [...root.querySelectorAll<HTMLElement>('button')].find(
+    (candidate) => candidate.checkVisibility() && name.test(nameOf(candidate)),
+  );
+  expect(button, `a button named ${name}`).toBeDefined();
+  await userEvent.click(button!);
+  await vi.waitFor(() => expect(dialog()).not.toBeNull());
+  await settleLayout();
+  return button!;
+}
+
+function expectInView(element: HTMLElement) {
+  const { left, top, right, bottom } = element.getBoundingClientRect();
+  expect(Math.min(left, top), 'the left and top edges').toBeGreaterThanOrEqual(0);
+  expect(right, 'the right edge').toBeLessThanOrEqual(innerWidth);
+  expect(bottom, 'the bottom edge').toBeLessThanOrEqual(innerHeight);
+}
+
+async function expectFocusStaysInside() {
+  const stops = dialog()!.querySelectorAll('a[href], button, input').length;
+  for (let press = 0; press <= stops; press++) {
+    expect(dialog()!.contains(document.activeElement), `focus after ${press} Tabs`).toBe(true);
+    await userEvent.tab();
+  }
+}
+
+async function expectEscapeReturnsFocusTo(button: HTMLElement) {
+  await userEvent.keyboard('{Escape}');
+  await vi.waitFor(() => {
+    expect(dialog()).toBeNull();
+    expect(document.activeElement === button, 'focus is back on the button').toBe(true);
+  });
+}
+
+describe('overlays', () => {
+  it.each(titled([...PHONE_ONLY, ...EVERY_SIZE]))(
+    '%s on a phone: in view, axe, 44px targets, and focus',
+    async (_title, { screen, button: name }) => {
+      await setScreen(PHONE);
+      await useTouch();
+      const button = await open(screen, name);
+      expectInView(dialog()!);
+      await expectNoAxeViolations(dialog()!);
+      expectTouchTargets(dialog()!);
+      await expectFocusStaysInside();
+      await expectEscapeReturnsFocusTo(button);
+    },
+  );
+
+  it.each(titled([...DESKTOP_ONLY, ...EVERY_SIZE]))(
+    '%s on a desktop: in view, axe, and focus',
+    async (_title, { screen, button: name }) => {
+      await setScreen(DESKTOP);
+      const button = await open(screen, name);
+      expectInView(dialog()!);
+      await expectNoAxeViolations(dialog()!);
+      await expectFocusStaysInside();
+      await expectEscapeReturnsFocusTo(button);
+    },
+  );
+
+  it('opens a select list in view with 44px options on a phone', async () => {
+    await setScreen(PHONE);
+    await useTouch();
+    const root = await openScreen(screenNamed('the league management page'));
+    const trigger = root.querySelector<HTMLElement>('#details-age-group')!;
+    await userEvent.click(trigger);
+    await vi.waitFor(() => expect(document.querySelector('[role="option"]')).not.toBeNull());
+    await settleLayout();
+    const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
+    expectInView(list);
+    await expectNoAxeViolations(list);
+    for (const option of list.querySelectorAll('[role="option"]')) {
+      expect(
+        option.getBoundingClientRect().height,
+        nameOf(option as HTMLElement),
+      ).toBeGreaterThanOrEqual(44);
+    }
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
+  });
+});
