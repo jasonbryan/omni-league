@@ -372,6 +372,20 @@ describe('SeasonPage', () => {
       expect(text(teamRows()[1])).not.toContain('Needs');
     });
 
+    it('gives the words of a refund or a dispute on the team’s row, which stays confirmed', async () => {
+      const words = () =>
+        teamRows().map(
+          (row) => text(row.querySelector('[data-slot="team-price-adjustment"]')) ?? null,
+        );
+      expect(words()).toEqual([null, null, null]);
+      const [blockParty, ...others] = VIEW.teams;
+      const disputed = { ...blockParty, teamPriceAdjustment: 'Team price: Disputed' };
+      o.subscription(GET_VIEW)!.emit({ ...VIEW, teams: [disputed, ...others] });
+      await o.flush();
+      expect(words()).toEqual(['Team price: Disputed', null, null]);
+      expect(text(teamRows()[0].querySelector('[data-slot="badge"]'))).toBe('Confirmed');
+    });
+
     it('counts the confirmed teams above the list', () => {
       const count = page.querySelector('[data-testid="confirmed-count"]')!;
       expect(text(count)).toBe('2 of 3 teams confirmed');

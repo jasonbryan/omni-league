@@ -263,6 +263,47 @@ describe('adding a minor in a season with a player price', () => {
       expect(calls().map(([name]) => name)).toEqual([ADD]);
     });
 
+    it('refused before the page says that the paid place is gone: a focused alert, then the notice', async () => {
+      const newEntry = { ...NEW_ENTRY, freePrepaidSlots: 1 };
+      const alert = () => panel().querySelector<HTMLElement>('form [role="alert"]');
+      await open({ availability: 'unavailable', newEntry });
+      await press();
+      o.convex.calls[0].reject(
+        new ConvexError({
+          code: 'payments_unavailable',
+          organizationName: 'Gulf Coast Sport & Social',
+        }),
+      );
+      await o.flush();
+      expect(text(alert())).toBe(
+        'The minor could not be added. Check your connection and try again.',
+      );
+      expect(document.activeElement).toBe(alert());
+      expect(nameField().value).toBe('Maya Ray');
+
+      submitButton()!.focus();
+      submitButton()!.click();
+      await o.flush();
+      expect(alert()).toBeNull();
+      expect(calls()).toHaveLength(2);
+      o.convex.calls[1].reject(
+        new ConvexError({
+          code: 'payments_unavailable',
+          organizationName: 'Gulf Coast Sport & Social',
+        }),
+      );
+      await o.flush();
+      expect(document.activeElement).toBe(alert());
+
+      await o.answer(answerOf([PAID], { availability: 'unavailable' }));
+      expect(panel().querySelector('form')).toBeNull();
+      expect(text(notice())).toBe(REFUSED);
+      expect(document.activeElement).toBe(notice());
+      await o.answer(answerOf([PAID]));
+      expect(nameField().value).toBe('Maya Ray');
+      expect(alert()).toBeNull();
+    });
+
     it('a refusal after the page loaded shows the notice, whose alert takes focus, until payments open', async () => {
       await open();
       await press();

@@ -3,6 +3,7 @@ import { internal } from '../_generated/api';
 import type { Doc } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import type { StripeEventOutcome } from '../lib/stripeEvents';
+import { applyDisputeEvent, applyRefundEvent } from './adjustmentEvents';
 import { applyCheckoutEvent } from './checkoutEvents';
 
 /**
@@ -28,7 +29,12 @@ const checkAccount: ConnectEventHandler = async (ctx, _event, { _id }) => {
   return 'applied';
 };
 
-export const PLATFORM_EVENT_HANDLERS: ReadonlyMap<string, PlatformEventHandler> = new Map();
+/** The system never refunds a fee, so this one was refunded by hand in the platform's Dashboard. */
+const flagFeeRefund: PlatformEventHandler = () => Promise.resolve('owner_review');
+
+export const PLATFORM_EVENT_HANDLERS: ReadonlyMap<string, PlatformEventHandler> = new Map([
+  ['application_fee.refunded', flagFeeRefund],
+]);
 
 export const CONNECT_EVENT_HANDLERS: ReadonlyMap<string, ConnectEventHandler> = new Map([
   ['account.updated', checkAccount],
@@ -36,4 +42,8 @@ export const CONNECT_EVENT_HANDLERS: ReadonlyMap<string, ConnectEventHandler> = 
   ['checkout.session.async_payment_succeeded', applyCheckoutEvent],
   ['checkout.session.async_payment_failed', applyCheckoutEvent],
   ['checkout.session.expired', applyCheckoutEvent],
+  ['charge.refunded', applyRefundEvent],
+  ['charge.dispute.created', applyDisputeEvent],
+  ['charge.dispute.updated', applyDisputeEvent],
+  ['charge.dispute.closed', applyDisputeEvent],
 ]);

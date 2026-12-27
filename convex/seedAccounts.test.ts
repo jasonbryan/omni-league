@@ -1110,8 +1110,14 @@ describe('seed:demo accounts: the demo team payments', () => {
           ...paid,
           checkoutSessionId: 'cs_demo_dune_patrol',
           paymentIntentId: 'pi_demo_dune_patrol',
+          disputeId: 'du_demo_dune_patrol',
+          disputeAmount: 40_000,
+          disputeStatus: 'open',
+          disputeNeedsResponse: true,
         },
       ]);
+      const { disputeEventCreated, disputeEvidenceDueBy } = dunePatrol.payments[0];
+      expect(disputeEvidenceDueBy! - disputeEventCreated!).toBe(14 * 24 * 60 * 60 * 1000);
       expect(dunePatrol.places).toEqual([
         'entry billed',
         'entry carried',
@@ -1165,6 +1171,8 @@ describe('seed:demo accounts: the player-priced team', () => {
         owed: 300,
         carried: 300,
         shortfall: 0,
+        refundedAmount: 2_000,
+        refundedAt: expect.any(Number) as number,
       });
       expect(payments[0].checkoutCustomerEmail).toBeUndefined();
       expect(places.map(({ status, rosterEntryId }) => [status, rosterEntryId])).toEqual([
@@ -1177,7 +1185,11 @@ describe('seed:demo accounts: the player-priced team', () => {
       const seenBy = async (email: string) =>
         (await as(t, email)).query(api.payments.playerPayments, { teamId: team._id });
       const captain = await seenBy(EMAILS.captain);
-      expect(captain).toMatchObject({ own: [{ state: 'paid' }], availability: 'available' });
+      const refunded = { adjustments: ['Partly refunded ($20.00)'] };
+      expect(captain).toMatchObject({
+        own: [{ state: 'paid', ...refunded }],
+        availability: 'available',
+      });
       expect(captain!.rows!.map(({ state }) => state)).toEqual(['paid', 'due', 'due']);
       const guardian = await seenBy(EMAILS.guardian);
       expect(guardian).toMatchObject({
@@ -1187,7 +1199,10 @@ describe('seed:demo accounts: the player-priced team', () => {
       expect(guardian).not.toHaveProperty('rows');
       const admin = await seenBy(EMAILS.admin);
       expect(admin!.own).toEqual([]);
-      expect(admin!.rows).toEqual(captain!.rows);
+      expect(admin!.rows).toEqual([
+        { ...captain!.rows![0], ...refunded },
+        ...captain!.rows!.slice(1),
+      ]);
       expect(await refused(() => seenBy(EMAILS.player))).toBe(true);
 
       const inactiveFor = async (email: string) => {
@@ -1228,6 +1243,11 @@ describe('seed:demo accounts: confirmed teams', () => {
         ['Net Results', false, ['Needs 3 more players', 'Team price due']],
         ['Sand Sharks', false, ['Needs 2 more players', 'Team price due']],
       ]);
+      expect(
+        season?.teams.flatMap(({ name, teamPriceAdjustment: words }) =>
+          words ? [[name, words]] : [],
+        ),
+      ).toEqual([['Dune Patrol', 'Team price: Disputed']]);
 
       const dunePatrol = await organizer.query(api.teams.getForMember, {
         teamId: season!.teams.find(({ name }) => name === 'Dune Patrol')!.teamId,

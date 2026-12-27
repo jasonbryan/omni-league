@@ -16,10 +16,12 @@ import {
   ACCOUNT,
   checkoutEvent,
   deliver,
+  disputeEvent,
   MINUTE,
   NOW,
   OTHER_ACCOUNT,
   paymentWorld,
+  refundEvent,
   SITE_URL,
   stubPaymentEnv,
   waitingChecks,
@@ -583,6 +585,135 @@ describe('payments.playerPayments', () => {
       expect(answer!.newEntry === null).toBe(who !== world.captain);
       expect(JSON.stringify(answer)).not.toContain('Leo');
     }
+  });
+
+  describe('with a refund and a dispute', () => {
+    const WORDS = 'Partly refunded ($20.00) · Disputed';
+    const ANY_WORD = /refund|dispute/i;
+
+    /** `player` and the minor Leo Ray have paid; the payment of `whose` is partly refunded, then disputed. */
+    async function adjustedWorld(whose: 'player' | 'minor') {
+      const { world, entryId, pay } = await playerWorld();
+      const minorEntry = await world.join(world.guardian, 'Leo Ray');
+      await pay();
+      await deliver(world, checkoutEvent(await newest(world), 'completed'));
+      await world.startPlayer(world.guardian, minorEntry);
+      const session = { payment_intent: 'pi_minor' };
+      await deliver(world, checkoutEvent(await newest(world), 'completed', { session }));
+      const [player, minor] = await world.payments();
+      const payment = whose === 'player' ? player : minor;
+      await deliver(world, refundEvent(payment, { amount_refunded: 2_000 }));
+      await deliver(world, disputeEvent(payment, 'created'));
+      return { world, entryId, minorEntry };
+    }
+
+    test('gives the words to the payer, the league’s organizer, and an org admin', async () => {
+      const { world, entryId } = await adjustedWorld('player');
+
+      expect((await world.playerPayments(world.player))!.own).toMatchObject([
+        { rosterEntryId: entryId, state: 'paid', adjustments: [WORDS] },
+      ]);
+      for (const who of [world.leagueOrganizer, world.admin]) {
+        const { rows } = (await world.playerPayments(who))!;
+        expect(rows!.filter((row) => 'adjustments' in row)).toEqual([
+          { rosterEntryId: entryId, state: 'paid', adjustments: [WORDS] },
+        ]);
+      }
+    });
+
+    test('gives a guardian the words of their minor’s payment', async () => {
+      const { world, minorEntry } = await adjustedWorld('minor');
+      expect((await world.playerPayments(world.guardian))!.own).toMatchObject([
+        { rosterEntryId: minorEntry, minorName: 'Leo Ray', adjustments: [WORDS] },
+      ]);
+      expect(JSON.stringify(await world.playerPayments(world.player))).not.toMatch(ANY_WORD);
+    });
+
+    test('gives the captain, a teammate, and an opponent none of it, from any read', async () => {
+      const { world, entryId } = await adjustedWorld('player');
+      await world.t.run(async (ctx) => {
+        await insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', world.season))!, {
+          name: 'Net Results',
+          captainUserId: world.rival.userId,
+        });
+      });
+
+      const captain = await world.playerPayments(world.captain);
+      expect(captain!.rows).toContainEqual({ rosterEntryId: entryId, state: 'paid' });
+      const reads = [captain, await world.playerPayments(world.guardian)];
+      for (const who of [world.captain, world.guardian, world.rival]) {
+        const team = { teamId: world.teamId };
+        reads.push(
+          (await world.as(who).query(api.teams.getForMember, team)) as never,
+          (await world.as(who).query(api.teams.listForSeasonMember, team)) as never,
+        );
+      }
+      expect(JSON.stringify(reads)).not.toMatch(ANY_WORD);
+      expect(await refusal(world.playerPayments(world.rival))).toBe(FORBIDDEN_CODE);
+    });
+
+    test('gives a captain who also organizes the league the words', async () => {
+      const { world, entryId } = await adjustedWorld('player');
+      await world.t.run((ctx) =>
+        ctx.db.patch('teams', world.teamId, { captainUserId: world.leagueOrganizer.userId }),
+      );
+      expect((await world.playerPayments(world.leagueOrganizer))!.rows).toContainEqual({
+        rosterEntryId: entryId,
+        state: 'paid',
+        adjustments: [WORDS],
+      });
+    });
+  });
+
+  describe('of someone rostered again after a removal', () => {
+    async function rosteredAgain(who: 'player' | 'minor', newName = 'leo  ray') {
+      const world = await paymentWorld(PLAYER_PRICED);
+      const person = who === 'player' ? world.player : world.guardian;
+      const first = await world.join(person, who === 'minor' ? 'Leo Ray' : undefined);
+      await world.startPlayer(person, first);
+      await deliver(world, checkoutEvent(await world.onlyPayment(), 'completed'));
+      await world.t.run(async (ctx) =>
+        removeRosterEntry(ctx, (await ctx.db.get('rosterEntries', first))!, world.captain.userId),
+      );
+      const again = await world.join(person, who === 'minor' ? newName : undefined);
+      await deliver(world, refundEvent(await world.onlyPayment(), {}));
+      return { world, person, again };
+    }
+
+    test.each(['player', 'minor'] as const)(
+      'the refund of the payment before it shows beside the price that is due (%s)',
+      async (who) => {
+        const { world, person, again } = await rosteredAgain(who);
+        const words = { state: 'due', adjustments: ['Earlier payment: Refunded'] };
+        expect((await world.playerPayments(person))!.own).toMatchObject([
+          { rosterEntryId: again, ...words },
+        ]);
+        expect((await world.playerPayments(world.admin))!.rows).toContainEqual({
+          rosterEntryId: again,
+          ...words,
+        });
+      },
+    );
+
+    test('another minor of the same guardian does not get it', async () => {
+      const { world, person } = await rosteredAgain('minor', 'Mia Ray');
+      expect((await world.playerPayments(person))!.own[0]).not.toHaveProperty('adjustments');
+    });
+
+    test('a payment whose player deleted their account is recorded and shown to nobody', async () => {
+      const { world, entryId, pay } = await playerWorld();
+      await pay();
+      await deliver(world, checkoutEvent(await world.onlyPayment(), 'completed'));
+      await world.t.run((ctx) => deleteUserRecord(ctx, world.player.authUserId));
+      expect(await world.t.run((ctx) => ctx.db.get('rosterEntries', entryId))).toBeNull();
+
+      const event = refundEvent(await world.onlyPayment(), {});
+      expect((await deliver(world, event)).text).toBe('applied');
+
+      expect((await world.onlyPayment()).refundedAmount).toBe(6_000);
+      const { rows } = (await world.playerPayments(world.admin))!;
+      expect(rows!.filter((row) => 'adjustments' in row)).toEqual([]);
+    });
   });
 
   test('refuses everyone else', async () => {

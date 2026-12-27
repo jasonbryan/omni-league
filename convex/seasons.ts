@@ -14,6 +14,8 @@ import {
   SEASON_MESSAGES,
   type SeasonInputError,
 } from './lib/seasonInput';
+import { adjustmentText } from './lib/paymentAdjustments';
+import { newestTeamPayment } from './lib/payments';
 import { publicTeamPrices } from './lib/publicPrices';
 import type { TeamPrices } from './lib/teamPricing';
 import {
@@ -273,6 +275,8 @@ const organizerTeamValidator = v.object({
   rosterCount: v.number(),
   pendingInviteCount: v.number(),
   ...confirmationFields,
+  /** Words for a refund or a dispute of the team's payment. */
+  teamPriceAdjustment: v.optional(v.string()),
 });
 
 export const getOrganizerView = query({
@@ -314,6 +318,8 @@ export const getOrganizerView = query({
     const rows = [];
     for (const team of teams) {
       const captain = await ctx.db.get('users', team.captainUserId);
+      const paid = season.teamPriceCents ? await newestTeamPayment(ctx, team._id, 'paid') : null;
+      const adjustment = paid && adjustmentText(paid);
       rows.push({
         teamId: team._id,
         name: team.name,
@@ -321,6 +327,7 @@ export const getOrganizerView = query({
         rosterCount: team.rosterCount,
         pendingInviteCount: team.pendingInviteCount,
         ...(await teamConfirmation(ctx, team, season)),
+        ...(adjustment !== null && { teamPriceAdjustment: `Team price: ${adjustment}` }),
       });
     }
     return {

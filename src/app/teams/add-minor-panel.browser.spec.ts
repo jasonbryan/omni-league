@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values';
 import { userEvent } from 'vitest/browser';
 import {
   expectEveryControlInTabOrder,
@@ -52,6 +53,23 @@ async function notOpened(): Promise<Opened> {
   return o;
 }
 
+const COVERED: Partial<PlayerPayments> = {
+  availability: 'unavailable',
+  newEntry: { ...NEW_ENTRY, freePrepaidSlots: 1 },
+};
+
+/** The place went to someone else, and the payments do not say so yet. */
+async function refusedWhileCovered(): Promise<Opened> {
+  const o = await openPlayerPrice(answerOf([PAID], COVERED));
+  await userEvent.fill(panel(o).querySelector('#minor-name')!, 'Leo Ray');
+  await userEvent.click(panel(o).querySelector('button')!);
+  await o.flush();
+  o.convex.calls[0].reject(new ConvexError({ code: 'payments_unavailable' }));
+  await o.flush();
+  expect(panel(o).querySelector('form [role="alert"]')).toBe(document.activeElement);
+  return o;
+}
+
 /** The page's own controls, without the panel's field and button. */
 const PAGE_STOPS = 5;
 
@@ -65,11 +83,8 @@ const STATES = [
     open: open({ newEntry: { ...NEW_ENTRY, teamPaymentInProgress: true } }),
     stops: 2,
   },
-  {
-    state: 'covered',
-    open: open({ availability: 'unavailable', newEntry: { ...NEW_ENTRY, freePrepaidSlots: 1 } }),
-    stops: 2,
-  },
+  { state: 'covered', open: open(COVERED), stops: 2 },
+  { state: 'refused while covered', open: refusedWhileCovered, stops: 2 },
   { state: 'unavailable', open: open({ availability: 'unavailable' }), stops: 0 },
 ];
 

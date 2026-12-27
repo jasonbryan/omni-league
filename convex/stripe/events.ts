@@ -45,7 +45,7 @@ function parseEvent(body: string): ReceivedEvent {
   };
 }
 
-/** Outcomes a genuine delivery never has, so someone looks into the event. */
+/** Someone looks into these. An organization's own sessions and refunds give the first one too. */
 const UNEXPECTED_OUTCOMES: ReadonlySet<StripeEventOutcome> = new Set([
   'ignored_unknown_payment',
   'rejected_mismatch',

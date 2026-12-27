@@ -27,9 +27,12 @@ import type { Gender, StandardLevel } from './lib/divisions';
 import { newestTeamPayment } from './lib/payments';
 import {
   applyCheckoutSession,
+  applyDispute,
+  applyRefund,
   reservePlayerPayment,
   reserveTeamPayment,
   storeSession,
+  type StripeObjectReport,
 } from './lib/paymentWrites';
 import { pricedPlayers } from './lib/playerCharge';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
@@ -1782,7 +1785,7 @@ const DEMO_TEAM_PAYMENT = {
 /**
  * The confirmed team of `DEMO_TEAM_SEASON`. The captain pays while alone on the roster, the players then
  * fill the 3 paid places, as players who accept an invite after the payment do, and the last one is a
- * late addition, billed to the organization.
+ * late addition, billed to the organization. The payment is then disputed, which leaves the team confirmed.
  */
 const DEMO_PAID_TEAM = {
   name: 'Dune Patrol',
@@ -1794,9 +1797,12 @@ const DEMO_PAID_TEAM = {
     sessionId: 'cs_demo_dune_patrol',
     paymentIntentId: 'pi_demo_dune_patrol',
   },
+  disputeId: 'du_demo_dune_patrol',
 } as const;
 
-/** The player-priced team: captain@ has paid their player price, and the other two players owe theirs. */
+const DEMO_DISPUTE_RESPONSE_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** The player-priced team: captain@ has paid their player price and got part of it back, and the other two players owe theirs. */
 const DEMO_PLAYER_PRICED_TEAM = {
   season: {
     orgSlug: 'gulf-coast-sport-social',
@@ -1810,6 +1816,7 @@ const DEMO_PLAYER_PRICED_TEAM = {
   minorName: 'Leo R.',
   sessionId: 'cs_demo_net_six_captain',
   paymentIntentId: 'pi_demo_net_six_captain',
+  refundedAmount: 2_000,
 } as const;
 
 /**
@@ -2789,7 +2796,7 @@ async function settleDemoPayment(
   ctx: MutationCtx,
   { _id: paymentId, checkoutSuccessUrl }: Doc<'payments'>,
   { sessionId, paymentIntentId }: Pick<DemoTeamPayment, 'sessionId' | 'paymentIntentId'>,
-): Promise<void> {
+): Promise<Doc<'payments'>> {
   await storeSession(ctx, paymentId, { sessionId, url: checkoutSuccessUrl });
   const payment = await ctx.db.get('payments', paymentId);
   if (payment === null) throw new Error('No payment has this id');
@@ -2802,6 +2809,19 @@ async function settleDemoPayment(
     paymentIntentId,
     result: 'paid',
   });
+  const paid = await ctx.db.get('payments', paymentId);
+  if (paid === null) throw new Error('No payment has this id');
+  return paid;
+}
+
+/** What Stripe would report about the charge of a demo payment, now. */
+function demoChargeReport({
+  organizationId,
+  stripeAccountId,
+  amount,
+  currency,
+}: Doc<'payments'>): StripeObjectReport {
+  return { organizationId, stripeAccountId, amount, currency, at: Date.now() };
 }
 
 export const insertDemoTeamPayment = internalMutation({
@@ -2824,6 +2844,16 @@ export const insertDemoPaidTeam = internalMutation({
     const inserted = await insertSeasonTeams(ctx, found.season._id, [DEMO_PAID_TEAM], people);
     const team = await payForDemoTeam(ctx, DEMO_PAID_TEAM.payment);
     if (!team) return inserted;
+    const payment = await newestTeamPayment(ctx, team._id, 'paid');
+    if (payment === null) throw new Error('The demo team has no paid payment');
+    const charge = demoChargeReport(payment);
+    await applyDispute(ctx, payment, {
+      ...charge,
+      disputeId: DEMO_PAID_TEAM.disputeId,
+      status: 'open',
+      needsResponse: true,
+      evidenceDueBy: charge.at + DEMO_DISPUTE_RESPONSE_MS,
+    });
     for (const email of DEMO_PAID_TEAM.playerEmails) {
       const authUserId = people.find((person) => person.email === email)?.authUserId;
       if (authUserId === undefined) continue;
@@ -2885,7 +2915,11 @@ export const insertDemoPlayerPricedTeam = internalMutation({
       stripeAccountId: account.stripeAccountId,
       siteUrl: STAGING_ORIGIN,
     });
-    await settleDemoPayment(ctx, payment, demo);
+    const paid = await settleDemoPayment(ctx, payment, demo);
+    await applyRefund(ctx, paid, {
+      ...demoChargeReport(paid),
+      refundedAmount: demo.refundedAmount,
+    });
     return inserted;
   },
 });

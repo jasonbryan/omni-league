@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values';
 import { userEvent } from 'vitest/browser';
 import {
   expectEveryControlInTabOrder,
@@ -7,6 +8,7 @@ import {
 } from '../core/testing/browser/accessible';
 import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
 import {
+  ACCEPT,
   COVERED,
   FEE_SHOWN,
   openJoin,
@@ -42,6 +44,17 @@ async function onePlaceForTwo(): Promise<Opened> {
   return o;
 }
 
+/** The place went to someone else, and the invite does not say so yet. */
+async function refusedWhileCovered(): Promise<Opened> {
+  const o = await openJoin(COVERED);
+  await userEvent.click(o.submitButton()!);
+  await o.flush();
+  o.callsOf(ACCEPT)[0].reject(new ConvexError({ code: 'payments_unavailable' }));
+  await o.flush();
+  expect(o.page.querySelector('form [role="alert"]')).toBe(document.activeElement);
+  return o;
+}
+
 /** The two choices and the button, with the minor's name when it is asked for, or the notice's link. */
 const STATES = [
   { state: 'pay', open: () => openJoin(PRICED), stops: 3 },
@@ -51,6 +64,7 @@ const STATES = [
   { state: 'team payment in progress', open: () => openJoin(TEAM_PAYING), stops: 3 },
   { state: 'covered', open: () => openJoin(COVERED), stops: 3 },
   { state: 'one place for two', open: onePlaceForTwo, stops: 4 },
+  { state: 'refused while covered', open: refusedWhileCovered, stops: 3 },
   { state: 'unavailable', open: () => openJoin(UNAVAILABLE), stops: 1 },
 ];
 

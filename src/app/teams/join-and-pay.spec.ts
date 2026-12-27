@@ -31,6 +31,10 @@ const WAIT = "Your team's payment is in progress. Pay once it's done.";
 const IS_COVERED =
   'Your team has a place ready. Pay the $30.00 player price from the team page once Gulf Coast Sport & Social takes payments.';
 const ONE_PLACE = 'One place is free right now. Choose yourself or your minor.';
+const TWO_COVERED = {
+  ...COVERED,
+  playerPayment: { ...COVERED.playerPayment!, freePrepaidSlots: 2 },
+};
 const unavailable = () =>
   new ConvexError({
     code: 'payments_unavailable',
@@ -247,6 +251,55 @@ describe('joining a team in a season with a player price', () => {
       expect(sessionStorage.getItem(TEAM_INVITE_TOKEN_KEY)).toBe(TOKEN);
     });
 
+    describe('refused before the invite says that the paid place is gone', () => {
+      const FAILED = 'The invite could not be accepted.';
+      const alert = () => form()!.querySelector<HTMLElement>('app-invite-alert [role="alert"]');
+      const refusedFirst = async () => {
+        await o.press();
+        o.callsOf(ACCEPT)[0].reject(unavailable());
+        await o.flush();
+      };
+
+      it('one person on the last place reads a focused alert, then the notice', async () => {
+        o = await openJoin(COVERED);
+        await refusedFirst();
+        expect(text(alert()!.querySelector('[data-slot="alert-title"]'))).toBe(FAILED);
+        expect(document.activeElement).toBe(alert());
+        expect(label()).toBe('Accept invite');
+
+        await o.answer(UNAVAILABLE);
+        expect(form()).toBeNull();
+        expect(text(notice())).toBe(REFUSED);
+        expect(document.activeElement).toBe(notice());
+      });
+
+      it('a person and their minor on two places read it too, and the next press says one is left', async () => {
+        o = await openJoin(TWO_COVERED);
+        await o.choose({ minorName: 'Leo Ray' });
+        await refusedFirst();
+        expect(text(alert()!.querySelector('[data-slot="alert-title"]'))).toBe(FAILED);
+        expect(document.activeElement).toBe(alert());
+        expect(o.page.querySelector('#choices-error')).toBeNull();
+
+        await o.answer(COVERED);
+        expect(text(alert()!.querySelector('[data-slot="alert-title"]'))).toBe(FAILED);
+        expect(document.activeElement).toBe(alert());
+        await o.press();
+        expect(o.callsOf(ACCEPT)).toHaveLength(1);
+        expect(text(o.page.querySelector('#choices-error'))).toBe(ONE_PLACE);
+        expect(alert()).toBeNull();
+        expect(document.activeElement).toBe(o.page.querySelector('#join-self'));
+      });
+
+      it('the alert goes with the next press', async () => {
+        o = await openJoin(COVERED);
+        await refusedFirst();
+        await o.press();
+        expect(o.callsOf(ACCEPT)).toHaveLength(2);
+        expect(alert()).toBeNull();
+      });
+    });
+
     it('a place that is already paid for can still be taken', async () => {
       o = await openJoin(COVERED);
       expect(label()).toBe('Accept invite');
@@ -275,11 +328,7 @@ describe('joining a team in a season with a player price', () => {
     });
 
     it('two such places are enough for both, unless one is taken as they press', async () => {
-      const two = {
-        ...COVERED,
-        playerPayment: { ...COVERED.playerPayment!, freePrepaidSlots: 2 },
-      };
-      o = await openJoin(two);
+      o = await openJoin(TWO_COVERED);
       await o.choose({ minorName: 'Leo Ray' });
       await o.press();
       await o.answer(COVERED);

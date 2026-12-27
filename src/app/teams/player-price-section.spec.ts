@@ -5,6 +5,8 @@ import { text } from '../organizations/admin/testing/admin-harness';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import { CONFIGURED, PAYMENTS } from '../organizations/admin/testing/payments-harness';
 import {
+  ADJUSTED,
+  ADJUSTED_ROWS,
   answerOf,
   DUE,
   FAILED,
@@ -53,6 +55,13 @@ describe('PlayerPriceSection', () => {
       (row) => text(row.querySelector('[data-testid="player-price-state"]')) ?? '',
     );
 
+  const rowAdjustments = () =>
+    [...o.page.querySelectorAll('[aria-labelledby="roster-heading"] li')].map((row) =>
+      [...row.querySelectorAll('[data-testid="player-price-adjustment"]')].map((line) =>
+        text(line),
+      ),
+    );
+
   async function pressPay(index = 0) {
     button(index)!.focus();
     button(index)!.click();
@@ -93,6 +102,18 @@ describe('PlayerPriceSection', () => {
       expect(o.page.querySelector('[data-testid="player-price-state"]')).toBeNull();
     });
 
+    it('gives that organizer the words of a refund or a dispute on the player’s row', async () => {
+      o = await openPlayerPrice(answerOf([], { rows: ROWS }), { team: MANAGED_TEAM });
+      expect(rowAdjustments()).toEqual([[], [], []]);
+      await o.answer(answerOf([], { rows: ADJUSTED_ROWS }));
+      expect(rowAdjustments()).toEqual([
+        ['Partly refunded ($20.00) · Disputed', 'Earlier payment: Refunded · Dispute lost'],
+        [],
+        ['Dispute lost'],
+      ]);
+      expect(rowStates()).toEqual(['Paid', 'Payment due', 'Paid']);
+    });
+
     it('gives a teammate no state on any roster row', async () => {
       await open([DUE]);
       expect(rowStates()).toEqual(['', '', '']);
@@ -122,6 +143,21 @@ describe('PlayerPriceSection', () => {
       expect(text(section())).toContain('Player price $60.00');
       expect(status()).toBe(says);
       expect(text(button()) ?? '').toBe(pay);
+    });
+
+    it('gives each entry’s own refund and dispute, also of an earlier payment while one is due', async () => {
+      const earlier = { ...minors(DUE), adjustments: ['Earlier payment: Refunded'] };
+      await open([ADJUSTED, earlier]);
+      const lines = (index: number) =>
+        [...panels()[index].querySelectorAll('[role="status"] p')].map((line) => text(line));
+      expect(lines(0)).toEqual([
+        'Paid',
+        'Partly refunded ($20.00) · Disputed',
+        'Earlier payment: Refunded · Dispute lost',
+      ]);
+      expect(lines(1)).toEqual(['Payment due', 'Earlier payment: Refunded']);
+      expect(text(button(1))).toBe('Pay $60.00 for Leo R.');
+      expect(rowAdjustments()).toEqual([[], [], []]);
     });
 
     it('a shown fee is in the amount and named under it, also while the payment is pending', async () => {

@@ -68,6 +68,7 @@ import { MinorNameForm, minorNameRefusalOf, type MinorNameError } from './minor-
 import { HlmCard } from '../ui/card';
 import { HlmSkeleton } from '../ui/skeleton';
 import { PageTitle } from '../core/page-title';
+import { keepFocusWhenAlertGoes } from '../core/replaced-focus';
 
 interface TeamInviteSummary extends Pick<
   Extract<FunctionReturnType<typeof api.teamInvites.getByToken>, { status: 'valid' }>,
@@ -112,6 +113,12 @@ interface RefusalText {
   title: string;
   description: string;
 }
+
+const NOT_ACCEPTED: RefusalText = {
+  alert: 'error',
+  title: 'The invite could not be accepted.',
+  description: 'Check your connection and try again.',
+};
 
 /** These refusals leave the invite pending but nothing to press here. */
 const SETTLED: ReadonlySet<Refusal['kind']> = new Set(['alreadyOnTeam', 'onWaitlist']);
@@ -906,12 +913,11 @@ export class JoinTeamPage {
           description:
             'Nothing was added. If you chose two entries, there may be room for one; otherwise ask the captain whether a place opens.',
         };
+      case 'paymentsUnavailable':
+        // Refused before the invite says that its paid places are gone, which the page can't name yet.
+        return this.entryPayment() === 'covered' && !this.choiceError() ? NOT_ACCEPTED : null;
       case 'failed':
-        return {
-          alert: 'error',
-          title: 'The invite could not be accepted.',
-          description: 'Check your connection and try again.',
-        };
+        return NOT_ACCEPTED;
       default:
         return null;
     }
@@ -932,6 +938,9 @@ export class JoinTeamPage {
   });
 
   private readonly alert = viewChild<InviteAlert | InviteOfflineAlert>('alert');
+  private readonly alertHost = viewChild<string, ElementRef<HTMLElement>>('alert', {
+    read: ElementRef,
+  });
   private readonly notice = viewChild<ElementRef<HTMLElement>>('notice');
   private readonly joinSelfBox = viewChild<Checkbox>('joinSelfBox');
   private readonly addMinorBox = viewChild<Checkbox>('addMinorBox');
@@ -939,6 +948,10 @@ export class JoinTeamPage {
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
 
   constructor() {
+    keepFocusWhenAlertGoes(
+      () => this.alertHost()?.nativeElement,
+      () => this.notice()?.nativeElement,
+    );
     void this.auth.isSignedIn().then(() => this.sessionKnown.set(true));
     effect(() => {
       const view = this.view();
