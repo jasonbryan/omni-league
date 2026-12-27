@@ -55,7 +55,6 @@ export type OfflineTarget =
   | { kind: 'player'; team: Doc<'teams'>; entry: Doc<'rosterEntries'> };
 
 interface OfflineCharge {
-  seasonId: Id<'seasons'>;
   priced: Priced;
   places: ReservedPlaces;
   fee: ApplicationFee;
@@ -69,9 +68,8 @@ async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
   if (target.kind === 'player' && target.entry.status !== 'rostered') {
     return { refusal: { code: 'not_rostered' }, priceCents: null };
   }
-  const { seasonId } = target.team;
   const { priced, paid, newest, placesOf } = await subjectOf(ctx, target);
-  if (priced === null || seasonId === undefined) {
+  if (priced === null) {
     return { refusal: { code: 'not_priced' }, priceCents: null };
   }
   const refused = (refusal: OfflineRefusal) => ({ refusal, priceCents: priced.priceCents });
@@ -93,7 +91,7 @@ async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
     return refused({ code: 'billing_unavailable' });
   }
   const count = places.entryIds.length + places.slots;
-  return { refusal: null, charge: { seasonId, priced, places, fee: billedFee(priced, count) } };
+  return { refusal: null, charge: { priced, places, fee: billedFee(priced, count) } };
 }
 
 interface Subject {
@@ -155,10 +153,10 @@ export async function recordOfflinePayment(
   await refreshTeamConfirmation(ctx, target.team._id);
   const assessed = await assessMark(ctx, target);
   if (assessed.refusal !== null) throw new ConvexError(assessed.refusal);
-  const { seasonId, priced, places, fee } = assessed.charge;
+  const { priced, places, fee } = assessed.charge;
   const offlinePaymentId = await ctx.db.insert('offlinePayments', {
     organizationId: priced.team.organizationId,
-    seasonId,
+    ...priced.parent.fields,
     teamId: priced.team._id,
     kind: target.kind,
     ...(target.kind === 'player' && { rosterEntryId: target.entry._id }),

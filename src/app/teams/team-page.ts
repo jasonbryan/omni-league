@@ -580,6 +580,7 @@ export interface TeamPageNavigationState {
               @if (team.hasPlayerPrice && team.viewerCanManage) {
                 <app-mark-offline-dialog
                   [organizationSlug]="team.organization.slug"
+                  [program]="team.tournament ? 'tournament' : 'season'"
                   (dismissed)="markOfflineDismissed($event)"
                 />
               }

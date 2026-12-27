@@ -6,6 +6,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { BRACKET_MESSAGES } from './lib/bracket';
 import { SCORE_MESSAGES, type Score } from './lib/sports';
 import {
+  CONFIRMED_TEAM,
   TOURNAMENT_SLUGS,
   tournamentWorld,
   type Person,
@@ -50,7 +51,7 @@ async function world() {
         name,
         sortName: name.toLowerCase(),
         captainUserId: captain.userId,
-        rosterCount: 2,
+        ...CONFIRMED_TEAM,
         pendingInviteCount: 0,
         createdAt,
       }),
@@ -696,7 +697,7 @@ describe('scoreReports.forTeam', () => {
         name: 'Solo',
         sortName: 'solo',
         captainUserId: s.captain.userId,
-        rosterCount: 2,
+        ...CONFIRMED_TEAM,
         pendingInviteCount: 0,
         createdAt: 1,
       }),

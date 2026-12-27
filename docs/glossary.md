@@ -117,11 +117,11 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Game:** a single contest between two teams.
 - **Grand final:** the last game of a double-elimination bracket, with a deciding game if the organizer chose one.
 - **Losers' bracket / winners' bracket:** in double elimination, the games between teams that have lost once, and between teams that have not lost.
-- **Pool:** a group of a tournament's teams that each play every other once, before the bracket.
+- **Pool:** a group of a tournament's confirmed teams that each play every other once, before the bracket.
 - **Result:** the score that settles a game, entered or confirmed by an organizer.
 - **Schedule:** the games of a season, published by organizers.
 - **Score report:** a captain's report of a score. It changes nothing until an organizer confirms or corrects it.
-- **Seed:** a team's place in the bracket order, 1 being the top seed. Not the demo seed.
+- **Seed:** a confirmed team's place in the bracket order, 1 being the top seed. Not the demo seed.
 - **Sets per game:** how many sets a beach volleyball tournament game has, 1 or 3.
 - **Standings:** the ranking of teams in a season or pool, by the sport's rules in `convex/lib/standings.ts`.
 - **Stat line:** one player's recorded statistics for one game.
@@ -145,7 +145,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Fee settings:** the application fee's percentage, floor, and visibility, set on each deployment.
 - **Free season / free tournament:** a season or tournament with no team price and no player price.
 - **Next platform bill:** the list, on the Payments page, of billed fees waiting for the next platform bill.
-- **Offline payment:** a team price or a player price an organizer marks as paid outside the platform. The application fee still applies, as a **billed fee**.
+- **Offline payment:** a team price or a player price, in a season or a tournament, that an organizer marks as paid outside the platform. The application fee still applies, as a **billed fee**.
 - **Payment:** money a player or captain pays an organization through Stripe.
 - **Per-player floor:** the minimum application fee for each roster entry, $2.00.
 - **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An org admin pays it on Stripe.

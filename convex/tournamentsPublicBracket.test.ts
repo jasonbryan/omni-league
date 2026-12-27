@@ -3,7 +3,12 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { forfeitScore, scoreWinnerSide, type Score } from './lib/sports';
-import { TOURNAMENT_SLUGS, tournamentWorld, type TournamentWorld } from './tournamentWorld.setup';
+import {
+  CONFIRMED_TEAM,
+  TOURNAMENT_SLUGS,
+  tournamentWorld,
+  type TournamentWorld,
+} from './tournamentWorld.setup';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -36,7 +41,7 @@ function addTeam(s: TournamentWorld, name: string) {
       name,
       sortName: name.toLowerCase(),
       captainUserId: s.captain.userId,
-      rosterCount: 2,
+      ...CONFIRMED_TEAM,
       pendingInviteCount: 0,
       createdAt: registeredAt,
     });

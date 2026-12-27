@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import {
   BRACKET_MESSAGES,
   inSeedOrder,
-  isConfirmedTeam,
   MIN_BRACKET_TEAMS,
   planBracket,
   roundCount,
@@ -184,14 +183,6 @@ describe('roundName', () => {
     expect(roundName(1, 3)).toBe('Quarterfinals');
     expect(roundName(1, 5)).toBe('Round of 32');
     expect(roundName(2, 5)).toBe('Round of 16');
-  });
-});
-
-describe('isConfirmedTeam', () => {
-  test('a team is confirmed once its roster reaches the minimum roster size', () => {
-    expect(isConfirmedTeam({ rosterCount: 1 }, 2)).toBe(false);
-    expect(isConfirmedTeam({ rosterCount: 2 }, 2)).toBe(true);
-    expect(isConfirmedTeam({ rosterCount: 3 }, 2)).toBe(true);
   });
 });
 

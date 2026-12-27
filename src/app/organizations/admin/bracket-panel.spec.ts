@@ -305,17 +305,48 @@ describe('BracketPanel', () => {
       expect(panel().querySelector('#seed-list')?.tagName).toBe('OL');
     });
 
-    it('says how many teams are left out for having too few players', async () => {
-      await open(OPEN, setupOf(THREE, { unconfirmedCount: 2 }));
+    it.each([
+      [1, "1 team isn't confirmed, so it is not seeded. See the team list"],
+      [2, "2 teams aren't confirmed, so they are not seeded. See the team list"],
+    ])('says how many teams are left out for not being confirmed: %s', async (count, note) => {
+      await open(OPEN, setupOf(THREE, { unconfirmedCount: count }));
+      expect(text(panel().querySelector('[data-slot="unconfirmed"]'))).toBe(note);
+    });
+
+    it('takes the organizer from the note to the team list, on the same page', async () => {
+      await open(OPEN, setupOf(THREE, { unconfirmedCount: 1 }));
+      const link = panel().querySelector<HTMLAnchorElement>('[data-slot="unconfirmed"] a')!;
+      expect(link.getAttribute('href')).toBe(`${URL}#teams`);
+      // jsdom has no scrollIntoView.
+      const scrolled = vi.fn();
+      page.querySelector('#teams')!.scrollIntoView = scrolled;
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(true);
+      expect(scrolled).toHaveBeenCalledOnce();
+      expect(document.activeElement).toBe(page.querySelector('#teams-heading'));
+    });
+
+    it('with teams and none confirmed says how many, under the empty state', async () => {
+      await open(OPEN, setupOf([], { unconfirmedCount: 2 }));
+      expect(panel().querySelector('[data-slot="empty"]')).not.toBeNull();
       expect(text(panel().querySelector('[data-slot="unconfirmed"]'))).toBe(
-        '2 teams have fewer than 2 players, so they are not seeded.',
+        "2 teams aren't confirmed, so they are not seeded. See the team list",
       );
+    });
+
+    it('keeps the bracket on the page when none of its teams is confirmed any more', async () => {
+      await open(CLOSED, setupOf([], { unconfirmedCount: 3, bracket: BRACKET }));
+      expect(panel().querySelector('[data-slot="empty"]')).toBeNull();
+      expect(panel().querySelector('#bracket-rounds')).not.toBeNull();
+      expect(reason()).toBe('A bracket needs at least 2 confirmed teams.');
+      expect(text(panel().querySelector('[data-slot="unconfirmed"]'))).toContain('3 teams');
     });
 
     it('with no confirmed team shows the empty state with the reason, and no Create', async () => {
       await open(OPEN, setupOf([]));
       expect(text(panel().querySelector('[data-slot="empty"]'))).toBe(
-        'No confirmed teams yet A team is confirmed once 2 players are on its roster. Confirmed teams appear here as seeds. A bracket needs at least 2 confirmed teams.',
+        'No confirmed teams yet A team is confirmed once it has 2 players and its fees are paid. Confirmed teams appear here as seeds. A bracket needs at least 2 confirmed teams.',
       );
       expect(rows()).toHaveLength(0);
       expect(createButton()).toBeNull();

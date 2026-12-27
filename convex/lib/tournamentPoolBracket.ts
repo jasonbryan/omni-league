@@ -4,7 +4,7 @@ import { POOL_MESSAGES } from './pools';
 import { checkAdvancing, seedsFromPools, type PoolSeed, type PoolStanding } from './poolBracket';
 import type { Sport } from './sports';
 import { gameHasResult, replaceBracketGames } from './tournamentBracket';
-import { poolGames, poolSetup, refusePool, type PoolSetup } from './tournamentPools';
+import { poolPlay, refusePool, type PoolSetup } from './tournamentPools';
 
 export interface PoolResults {
   gameCount: number;
@@ -34,14 +34,15 @@ export async function poolResults(
   tournament: Doc<'tournaments'>,
   sport: Sport,
 ): Promise<PoolResults> {
-  const setup = await poolSetup(ctx, tournament);
-  const games = await poolGames(ctx, tournament._id);
-  const standings = poolStandings(setup, games);
-  const teamOf = new Map<string, Doc<'teams'>>(setup.seeds.map((team) => [team._id, team]));
+  const { games, pools } = await poolPlay(ctx, tournament);
+  const standings = poolStandings({ pools }, games);
+  const teamOf = new Map<string, Doc<'teams'>>(
+    [...pools.values()].flat().map((team) => [team._id, team]),
+  );
   return {
     gameCount: games.length,
     withoutResult: games.filter((game) => !gameHasResult(game)).length,
-    poolSizes: [...setup.pools.values()].map((teams) => teams.length),
+    poolSizes: [...pools.values()].map((teams) => teams.length),
     ranked: seedsFromPools(sport, standings).map((seed) => ({
       ...seed,
       team: teamOf.get(seed.teamId)!,
@@ -82,6 +83,13 @@ export async function replaceBracketFromPools(
   const advancingCount = advancePerPool * results.poolSizes.length;
   const advancing = results.ranked.slice(0, advancingCount).map((seed) => seed.team);
   const seeds = seedOrder ? chosenOrder(results, advancePerPool, seedOrder) : advancing;
+  const blocking = seeds.find((team) => team.confirmedAt === undefined);
+  if (blocking) {
+    refusePool({
+      code: 'notConfirmed',
+      message: POOL_MESSAGES.notConfirmedToAdvance(blocking.name),
+    });
+  }
   // `teams.seed` stays the split's order, which the pool tables keep for teams that nothing separates.
   const gameCount = await replaceBracketGames(ctx, tournament, seeds, replaced);
   return { gameCount, teamCount: seeds.length };

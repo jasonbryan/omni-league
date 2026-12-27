@@ -58,6 +58,7 @@ export const POOL_REFUSAL_CODES = [
   'advancingInvalid',
   'standingsChanged',
   'poolsFrozen',
+  'notConfirmed',
 ] as const;
 
 export type PoolRefusalCode = (typeof POOL_REFUSAL_CODES)[number];
@@ -98,6 +99,10 @@ export const POOL_MESSAGES = {
   advancingInvalid: (advance: number) =>
     `Choose ${advance} ${advance === 1 ? 'team' : 'teams'} from each pool, each from its own pool.`,
   poolsFrozen: 'The bracket is created, so pool results cannot change.',
+  notConfirmedToMove: (teamName: string) =>
+    `${teamName} isn't confirmed, so it can't move to another pool.`,
+  notConfirmedToAdvance: (teamName: string) =>
+    `${teamName} isn't confirmed, so it can't go in the bracket. See the team list for what it needs, or choose another team from its pool.`,
 } as const;
 
 /** Seeds from 1, in the order the pools take them: one row at a time, each row running the other way from the last. */

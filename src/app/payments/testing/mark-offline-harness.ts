@@ -10,6 +10,7 @@ import { OFFLINE_QUOTE, type OfflineQuote } from './offline-quote';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<app-mark-offline-dialog
     organizationSlug="gulf-coast-sport-social"
+    program="season"
     (dismissed)="outcomes.push($event)"
   />`,
 })

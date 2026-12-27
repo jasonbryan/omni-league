@@ -8,6 +8,7 @@ import { FORBIDDEN_CODE } from './lib/forbidden';
 import { POOL_MESSAGES } from './lib/pools';
 import type { Score } from './lib/sports';
 import {
+  CONFIRMED_TEAM,
   TOURNAMENT_SLUGS,
   tournamentWorld,
   type Person,
@@ -49,7 +50,7 @@ async function world() {
           name: `Team ${String(number).padStart(2, '0')}`,
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
-          rosterCount: 2,
+          ...CONFIRMED_TEAM,
           pendingInviteCount: 0,
           createdAt: registeredAt,
         }),
@@ -263,7 +264,7 @@ describe('tournamentGames.createBracketFromPools', () => {
         name: 'Elsewhere',
         sortName: 'elsewhere',
         captainUserId: s.captain.userId,
-        rosterCount: 2,
+        ...CONFIRMED_TEAM,
         pendingInviteCount: 0,
         createdAt: 5,
       }),
@@ -681,7 +682,7 @@ async function playedWorld(teamCount: number, poolCount: number) {
           name: `Team ${String(number).padStart(2, '0')}`,
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
-          rosterCount: 2,
+          ...CONFIRMED_TEAM,
           pendingInviteCount: 0,
           createdAt: registeredAt,
         }),

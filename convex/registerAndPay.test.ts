@@ -334,9 +334,12 @@ describe('a tournament with a team price', () => {
 
   test('says that the bracket is created before it says that payments are closed', async () => {
     const world = await tournament({ minimumRosterSize: 1 });
-    await world.addTeam(world.guardian, 'Dig Dynasty');
+    const second = await world.addTeam(world.guardian, 'Dig Dynasty');
     const entryId = await waitingWithRoom(world);
     vi.setSystemTime(NOW + 5 * DAY);
+    for (const teamId of [world.teamId, second]) {
+      await world.as(world.admin).mutation(api.payments.markOffline, { teamId });
+    }
     await world
       .as(world.admin)
       .mutation(api.tournamentGames.createBracket, { tournamentId: world.gulf });

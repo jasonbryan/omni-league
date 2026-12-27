@@ -1154,6 +1154,14 @@ describe('seed:demo accounts: the demo team payments', () => {
         ['Set Point', 'due', false, ['Needs 1 more player', 'Team price due']],
         ['Spike Squad', 'due', false, ['Needs 1 more player', 'Team price due']],
       ]);
+      const organizer = await as(t, EMAILS.organizer);
+      const sandCrabs = listed!.rows.find(({ name }) => name === 'Sand Crabs')!;
+      expect(
+        await organizer.query(api.payments.offlineQuote, { teamId: sandCrabs.teamId }),
+      ).toMatchObject({ priceCents: 8_000, feeCents: 400, refusal: null });
+      const seeds = await organizer.query(api.tournamentGames.getSetup, DEMO_TOURNAMENT);
+      expect(seeds!.seeds.map(({ name }) => name)).toEqual(['Beach Bombers']);
+      expect(seeds!.unconfirmedCount).toBe(3);
       const free = await (
         await as(t, EMAILS.admin)
       ).query(api.teams.listForTournamentOrganizer, {

@@ -66,12 +66,16 @@ export function createdText(
   };
 }
 
-export function unconfirmedNote(count: number, minimumRosterSize: number): string {
-  return `${count} ${count === 1 ? 'team has' : 'teams have'} fewer than ${minimumRosterSize} players, so ${count === 1 ? 'it is' : 'they are'} not seeded.`;
+export function notConfirmedText(count: number): string {
+  return count === 1 ? "1 team isn't confirmed" : `${count} teams aren't confirmed`;
+}
+
+export function unconfirmedNote(count: number): string {
+  return `${notConfirmedText(count)}, so ${count === 1 ? 'it is' : 'they are'} not seeded.`;
 }
 
 export function emptySeedsText(minimumRosterSize: number): string {
-  return `A team is confirmed once ${minimumRosterSize} players are on its roster. Confirmed teams appear here as seeds.`;
+  return `A team is confirmed once it has ${minimumRosterSize} players and its fees are paid. Confirmed teams appear here as seeds.`;
 }
 
 export function playersText(rosterCount: number): string {

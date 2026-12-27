@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ConvexError } from 'convex/values';
 import type { Routes } from '@angular/router';
+import { POOL_MESSAGES } from '../../../../convex/lib/pools';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { TournamentPage } from './tournament-page';
@@ -303,6 +304,38 @@ describe('PoolBracketPanel', () => {
       expect(names()).toHaveLength(6);
       await chooseAdvance(1);
       expect(names()).toEqual(['Team 01', 'Team 02']);
+    });
+  });
+
+  describe('a team that is not confirmed', () => {
+    const RANKED = SIX.map((team) =>
+      team.teamId === 'tm_3' ? { ...team, notConfirmed: true } : team,
+    );
+    const badges = () => rows().map((row) => text(row.querySelector('[data-slot="badge"]')));
+
+    it('reads "Not confirmed" beside its seed and in Who advances', async () => {
+      await open(setupOf({ ranked: RANKED }));
+      expect(badges()).toEqual([undefined, undefined, 'Not confirmed', undefined]);
+      const labels = [...panel().querySelectorAll('[data-slot="advancing"] label')].map(text);
+      expect(labels).toEqual([
+        'Team 01 Pool A, 1st',
+        'Team 03 Pool A, 2nd · Not confirmed',
+        'Team 05 Pool A, 3rd',
+        'Team 02 Pool B, 1st',
+        'Team 04 Pool B, 2nd',
+        'Team 06 Pool B, 3rd',
+      ]);
+    });
+
+    it('shows the refusal that names it, in an alert that takes focus', async () => {
+      await open(setupOf({ ranked: RANKED }));
+      createButton()!.click();
+      await o.flush();
+      const message = POOL_MESSAGES.notConfirmedToAdvance('Team 03');
+      o.convex.calls[0].reject(new ConvexError({ code: 'notConfirmed', message }));
+      await o.flush();
+      expect(text(alerts()[0])).toContain(message);
+      expect(alerts()[0].contains(document.activeElement)).toBe(true);
     });
   });
 

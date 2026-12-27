@@ -5,7 +5,12 @@ import type { Id } from './_generated/dataModel';
 import { type Score, type Sport } from './lib/sports';
 import { STANDINGS_TIEBREAKER_NOTES } from './lib/standings';
 import { poolResults } from './lib/tournamentPoolBracket';
-import { TOURNAMENT_SLUGS, tournamentWorld, type TournamentWorld } from './tournamentWorld.setup';
+import {
+  CONFIRMED_TEAM,
+  TOURNAMENT_SLUGS,
+  tournamentWorld,
+  type TournamentWorld,
+} from './tournamentWorld.setup';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -42,7 +47,7 @@ async function worldWithPools(sport: Sport = 'beachVolleyball', createGames = tr
           name: `Team ${String(number).padStart(2, '0')}`,
           sortName: `team ${number}`,
           captainUserId: s.captain.userId,
-          rosterCount: 2,
+          ...CONFIRMED_TEAM,
           pendingInviteCount: 0,
           createdAt: registeredAt,
         });
@@ -272,13 +277,15 @@ describe('tournaments.getPublicPage: pool order follows the bracket', () => {
     ]);
   });
 
-  test('leaves a team that is no longer confirmed out of the table and the bracket’s results, and keeps its game', async () => {
+  test('keeps a team that is no longer confirmed in the table and the bracket’s results', async () => {
     const { s, teamIds } = await worldWithPools();
     await play(s, teamIds, [4, 1], [21, 15]);
     await play(s, teamIds, [4, 5], [21, 10]);
-    await s.t.run((ctx) => ctx.db.patch('teams', teamIds[3], { rosterCount: 0 }));
+    await s.t.run((ctx) =>
+      ctx.db.patch('teams', teamIds[3], { rosterCount: 0, confirmedAt: undefined }),
+    );
     const [a] = (await poolsOf(s))!;
-    expect(a.standings.map((row) => row.name)).toEqual(['Team 01', 'Team 05']);
+    expect(a.standings.map((row) => row.name)).toEqual(['Team 04', 'Team 01', 'Team 05']);
     expect(a.games).toHaveLength(3);
     expect(a.games.flatMap((game) => game.teams)).toContain('Team 04');
     const results = await s.t.run(async (ctx) =>
@@ -286,7 +293,7 @@ describe('tournaments.getPublicPage: pool order follows the bracket', () => {
     );
     expect(
       results.ranked.filter((seed) => seed.pool === 'A').map((seed) => seed.team.name),
-    ).toEqual(['Team 01', 'Team 05']);
+    ).toEqual(['Team 04', 'Team 01', 'Team 05']);
   });
 });
 

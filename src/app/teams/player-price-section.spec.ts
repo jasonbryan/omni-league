@@ -3,7 +3,12 @@ import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import { text } from '../organizations/admin/testing/admin-harness';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
-import { MARK_OFFLINE, OFFLINE_QUOTE, offlineQuote } from '../payments/testing/offline-quote';
+import {
+  MARK_OFFLINE,
+  OFFLINE_QUOTE,
+  offlineQuote,
+  refusedQuote,
+} from '../payments/testing/offline-quote';
 import { CONFIGURED, PAYMENTS } from '../organizations/admin/testing/payments-harness';
 import {
   ADJUSTED,
@@ -235,6 +240,8 @@ describe('PlayerPriceSection', () => {
       o.page.querySelector<HTMLElement>('[aria-labelledby="roster-heading"] [data-slot="alert"]');
 
     const OWES = organizedTeam(OWN_ENTRY);
+    const { league, season, tournament } = TOURNAMENT_TEAM;
+    const IN_TOURNAMENT = { league, season, tournament };
 
     async function openRoster(team: object = OWES) {
       o = await openPlayerPrice(answerOf([], { rows: OFFLINE_ROWS }), { team });
@@ -250,6 +257,20 @@ describe('PlayerPriceSection', () => {
       );
       await o.flush();
     }
+
+    it.each([
+      { program: 'season', team: OWES },
+      { program: 'tournament', team: { ...OWES, ...IN_TOURNAMENT } },
+    ])('names the $program whose player price is gone', async ({ program, team }) => {
+      await openRoster(team);
+      markButton().click();
+      await o.flush();
+      o.subscription(OFFLINE_QUOTE)!.emit(refusedQuote('Demo Player', { code: 'not_priced' }));
+      await o.flush();
+      expect(text(dialog()!.querySelector('[role="status"]'))).toBe(
+        `This ${program} has no player price.`,
+      );
+    });
 
     it('reads as paid offline on the row, and only the row that owes it can be marked', async () => {
       await openRoster();

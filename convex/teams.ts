@@ -441,7 +441,7 @@ async function tournamentTeamForMember(
     league: { name: organization.name, slug: organization.slug },
     minimumRosterSize: tournament.minimumRosterSize,
     rosterCount: team.rosterCount,
-    roster: await rosterOf(ctx, team, reader, viewerCanManage),
+    roster: await rosterOf(ctx, team, reader, viewerCanManage, tournament),
     ...(await teamFeesFor(ctx, team, tournament, {
       userId: reader.user._id,
       isCaptain: viewerIsCaptain,
@@ -566,6 +566,8 @@ const tournamentOrganizerTeamsValidator = v.object({
       reasons: v.optional(confirmationFields.reasons),
       /** Set when the tournament has a team price. */
       teamPrice: v.optional(v.union(v.literal('due'), v.literal('processing'), v.literal('paid'))),
+      /** Set beside `paid`, which is all the previous frontend reads. */
+      teamPricePaidOffline: v.optional(v.literal(true)),
       teamPriceAdjustment: teamPriceAdjustmentValidator,
     }),
   ),
@@ -578,10 +580,11 @@ async function tournamentTeamFees(
   tournament: Doc<'tournaments'>,
 ) {
   const { teamPrice, ...fees } = await organizerTeamFees(ctx, team, tournament);
+  const paidOffline = teamPrice === 'paid_offline';
   return {
     ...fees,
-    // The previous frontend reads no state for a price paid offline.
-    ...(teamPrice && { teamPrice: teamPrice === 'paid_offline' ? ('paid' as const) : teamPrice }),
+    ...(teamPrice && { teamPrice: paidOffline ? ('paid' as const) : teamPrice }),
+    ...(paidOffline && { teamPricePaidOffline: true as const }),
   };
 }
 
@@ -638,11 +641,11 @@ async function rosterOf(
   team: Doc<'teams'>,
   reader: TeamReader,
   viewerCanManage: boolean,
-  season?: Doc<'seasons'>,
+  { playerPriceCents }: Pick<ParentDoc, 'playerPriceCents'>,
 ) {
   const viewerId = reader.user._id;
   const priceStateOf =
-    reader.organizes && season?.playerPriceCents ? await playerPriceStates(ctx, team._id) : null;
+    reader.organizes && playerPriceCents ? await playerPriceStates(ctx, team._id) : null;
   const markOfflineOf = ({ _id }: Doc<'rosterEntries'>) =>
     priceStateOf?.(_id) === 'due' && { viewerCanMarkOffline: true as const };
   // Requirements, Accounts: players on other teams see a minor's first name and last initial.

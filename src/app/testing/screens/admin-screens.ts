@@ -161,6 +161,13 @@ const TOURNAMENT_ANSWERS = {
     waitlistCount: 1,
   },
   'teams:listForTournamentOrganizer': { rows: TEAMS, teamCount: TEAMS.length },
+  'payments:offlineQuote': {
+    name: 'Charlie',
+    priceCents: 8000,
+    feeCents: 400,
+    refusal: null,
+    viewerIsOrgAdmin: true,
+  },
   'tournamentGames:getSetup': {
     seeds: TEAMS.map(({ teamId, name, rosterCount }) => ({ teamId, name, rosterCount })),
     unconfirmedCount: 0,
@@ -213,6 +220,10 @@ const POOL_TEAMS = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'].map
   rosterCount: 2,
   seed: i + 1,
 }));
+const NOT_CONFIRMED_TEAM = {
+  ...{ teamId: 'tm_Golf', name: 'Golf', rosterCount: 1 },
+  ...{ seed: 0, notConfirmed: true },
+};
 const POOLS = [
   { pool: 'A', teams: POOL_TEAMS.slice(0, POOL_SIZE) },
   { pool: 'B', teams: POOL_TEAMS.slice(POOL_SIZE) },
@@ -484,27 +495,44 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the tournament management page',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 21, desktop: 21 },
+    { phone: 22, desktop: 22 },
     TOURNAMENT_ANSWERS,
   ),
   admin(
     'the management page of a tournament with a bracket',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 22, desktop: 22 },
+    { phone: 23, desktop: 23 },
     { ...TOURNAMENT_ANSWERS, 'tournaments:getForManagement': PLAYED_TOURNAMENT },
+  ),
+  admin(
+    'the management page of a tournament with no confirmed team',
+    `${BASE}/tournaments/winter-doubles-classic`,
+    { phone: 20, desktop: 20 },
+    {
+      ...TOURNAMENT_ANSWERS,
+      'tournaments:getForManagement': { ...PLAYED_TOURNAMENT, bracketCreated: false },
+      'tournamentGames:getSetup': { seeds: [], unconfirmedCount: 3, bracket: null },
+    },
   ),
   admin(
     'the management page of a tournament with pools',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 47, desktop: 47 },
+    { phone: 50, desktop: 50 },
     {
       ...POOLS_ANSWERS,
       'tournamentGames:getPools': {
         ...POOLS_ANSWERS['tournamentGames:getPools'],
+        pools: POOLS_ANSWERS['tournamentGames:getPools'].pools.map((pool) =>
+          pool.pool === 'A' ? { ...pool, teams: [...pool.teams, NOT_CONFIRMED_TEAM] } : pool,
+        ),
+        unconfirmedCount: 2,
         gamesCurrent: false,
       },
       'tournamentGames:getPoolBracket': {
         ...POOLS_ANSWERS['tournamentGames:getPoolBracket'],
+        ranked: POOLS_ANSWERS['tournamentGames:getPoolBracket'].ranked.map((team) =>
+          team.name === 'Bravo' ? { ...team, notConfirmed: true } : team,
+        ),
         bracketSeeds: [],
         bracket: null,
       },
@@ -513,7 +541,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the management page of a tournament with pools and a bracket',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 52, desktop: 52 },
+    { phone: 53, desktop: 53 },
     POOLS_ANSWERS,
   ),
   admin(

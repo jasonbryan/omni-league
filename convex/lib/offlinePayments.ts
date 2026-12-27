@@ -1,13 +1,14 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { parentIdFields } from './parent';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
 /** A price an organizer recorded as paid outside the platform. It has no status, because a mark is never taken back. */
 export const offlinePaymentFields = {
   organizationId: v.id('organizations'),
-  seasonId: v.id('seasons'),
+  ...parentIdFields,
   teamId: v.id('teams'),
   kind: v.union(v.literal('team'), v.literal('player')),
   /** Set on a `player` mark. The entry may be gone: the mark is the platform's fee record. */

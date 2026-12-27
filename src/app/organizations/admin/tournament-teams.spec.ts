@@ -1,14 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { FakeAuthClient, provideFakeAuthClient } from '../../core/auth/testing/fake-auth-client';
+import { CONVEX_CLIENT } from '../../core/data/convex';
+import { FakeConvexClient } from '../../core/data/convex/testing/fake-convex-client';
 import { expectBadge } from '../../ui/testing/badge';
 import { expectBareCard } from '../../ui/testing/card';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
+import { OUTLINE_BUTTON } from './button-classes';
 import { text } from './testing/admin-harness';
 import { TournamentTeams, type TeamsTournament, type TeamsView } from './tournament-teams';
 
 const RETRY = '/app/organizations/coastal-bend/tournaments/winter-doubles-classic';
 const PUBLISHED: TeamsTournament = {
+  organization: { name: 'Coastal Bend Rec Club', slug: 'coastal-bend' },
   status: 'published',
   maximumTeams: 16,
   minimumRosterSize: 2,
@@ -59,7 +64,15 @@ const section = (host: HTMLElement) =>
 const items = (host: HTMLElement) => [...host.querySelectorAll('#teams-list > li')];
 
 describe('TournamentTeams', () => {
-  beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
+  beforeEach(() =>
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideFakeAuthClient(new FakeAuthClient()),
+        { provide: CONVEX_CLIENT, useValue: new FakeConvexClient() },
+      ],
+    }),
+  );
 
   describe('with teams', () => {
     it('is a bare card headed Teams, with the count against the maximum', () => {
@@ -162,6 +175,35 @@ describe('TournamentTeams', () => {
         ['Team price paid', 'Fee due for 1 player'],
         [],
       ]);
+    });
+
+    it('offers to mark the team price paid offline only where it is due, and says which was', () => {
+      const host = draw(
+        ready([
+          row('tm_crabs', 'Sand Crabs', { teamPrice: 'due', reasons: [NEEDS_ONE, DUE] }),
+          row('tm_net', 'Net Results', { teamPrice: 'processing', reasons: [PROCESSING] }),
+          row('tm_ace', 'Ace Chasers', { ...CONFIRMED, teamPrice: 'paid' }),
+          row('tm_set', 'Sunrise Setters', {
+            ...CONFIRMED,
+            ...{ teamPrice: 'paid', teamPricePaidOffline: true },
+          }),
+          row('tm_dig', 'Dig Dynasty', CONFIRMED),
+        ]),
+        PRICED,
+      );
+      expect(items(host).map((item) => text(item.querySelector('button')) ?? null)).toEqual([
+        'Mark paid offline for Sand Crabs',
+        null,
+        null,
+        null,
+        null,
+      ]);
+      expect(
+        items(host).map((item) => text(item.querySelector('[data-slot="team-price"]'))),
+      ).toEqual([undefined, undefined, 'Team price paid', 'Team price paid offline', undefined]);
+      const button = host.querySelector('#teams-list button')!;
+      expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(button.className.split(' ').sort()).toEqual(OUTLINE_BUTTON.split(' ').sort());
     });
 
     it('adds a refund or dispute of the team price to a team that stays Confirmed', () => {

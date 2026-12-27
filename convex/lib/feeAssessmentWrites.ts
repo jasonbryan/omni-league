@@ -49,19 +49,22 @@ export async function billOffline(
   payment: Doc<'offlinePayments'>,
   { entryIds, slots }: ReservedPlaces,
 ): Promise<Id<'billedFees'> | null> {
-  const { _id: offlinePaymentId, organizationId, seasonId, teamId } = payment;
+  const { _id: offlinePaymentId, organizationId, teamId } = payment;
+  const parent = parentFieldsOf(payment);
   const { base, bps, floorCents, count, owed } = payment;
   const billedFeeId =
     owed === 0
       ? null
       : await recordBilledFee(ctx, {
-          ...{ organizationId, seasonId, base, bps, floorCents, count },
+          ...{ organizationId, base, bps, floorCents, count },
+          ...parent,
           reason: 'offline',
           offlinePaymentId,
           amountCents: owed,
         });
   const row = {
-    ...{ organizationId, seasonId, teamId, offlinePaymentId },
+    ...{ organizationId, teamId, offlinePaymentId },
+    ...parent,
     ...(billedFeeId !== null && { billedFeeId }),
     status: 'billed' as const,
   };

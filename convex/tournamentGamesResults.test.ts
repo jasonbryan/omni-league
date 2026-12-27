@@ -6,6 +6,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { BRACKET_MESSAGES } from './lib/bracket';
 import { SCORE_MESSAGES, type Score, type Sport } from './lib/sports';
 import {
+  CONFIRMED_TEAM,
   TOURNAMENT_SLUGS,
   tournamentWorld,
   type Person,
@@ -50,7 +51,7 @@ async function world(teamNames: readonly string[] = FIVE) {
           name,
           sortName: name.toLowerCase(),
           captainUserId: s.captain.userId,
-          rosterCount: 2,
+          ...CONFIRMED_TEAM,
           pendingInviteCount: 0,
           createdAt: registeredAt,
         }),

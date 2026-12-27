@@ -7,7 +7,7 @@ import type { Sport } from './sports';
 import { STANDINGS_TIEBREAKER_NOTES, standingsCells, standingsColumns } from './standings';
 import { gameHasResult } from './tournamentBracket';
 import { poolStandings } from './tournamentPoolBracket';
-import { poolGames, poolSetup } from './tournamentPools';
+import { poolPlay } from './tournamentPools';
 
 type Game = Doc<'tournamentGames'>;
 type PublicGame = PublicPool['games'][number];
@@ -17,9 +17,9 @@ export async function publicPools(
   tournament: Doc<'tournaments'>,
   sport: Sport,
 ): Promise<PublicPool[] | undefined> {
-  const games = await poolGames(ctx, tournament._id);
+  const setup = await poolPlay(ctx, tournament);
+  const { games } = setup;
   if (games.length === 0) return undefined;
-  const setup = await poolSetup(ctx, tournament);
   const names = new Map<string, string>(
     [...setup.seeds, ...(await teamsOf(ctx, games)).values()].map((team) => [team._id, team.name]),
   );
