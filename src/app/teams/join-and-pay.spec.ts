@@ -29,7 +29,7 @@ const REFUSED =
   "Gulf Coast Sport & Social isn't taking payments yet, so you can't join this team. Your invite is still open. Try this link again later.";
 const WAIT = "Your team's payment is in progress. Pay once it's done.";
 const IS_COVERED =
-  "Your team's payment covers this place. Pay the $30.00 player price from the team page once Gulf Coast Sport & Social takes payments.";
+  'Your team has a place ready. Pay the $30.00 player price from the team page once Gulf Coast Sport & Social takes payments.';
 const ONE_PLACE = 'One place is free right now. Choose yourself or your minor.';
 const unavailable = () =>
   new ConvexError({
@@ -247,7 +247,7 @@ describe('joining a team in a season with a player price', () => {
       expect(sessionStorage.getItem(TEAM_INVITE_TOKEN_KEY)).toBe(TOKEN);
     });
 
-    it('a place the team payment has paid for can still be taken', async () => {
+    it('a place that is already paid for can still be taken', async () => {
       o = await openJoin(COVERED);
       expect(label()).toBe('Accept invite');
       expect(notes()).toEqual([IS_COVERED]);

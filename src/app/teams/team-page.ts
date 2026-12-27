@@ -52,7 +52,7 @@ import { AddMinorPanel } from './add-minor-panel';
 import { PlayerPriceBadge, type PlayerPriceState } from './player-price-badge';
 import { PlayerPriceSection } from './player-price-section';
 import { RemovePlayerDialog, type RemovePlayerOutcome } from './remove-player-dialog';
-import { removedText } from './remove-player-text';
+import { paidPlaceText, removedText } from './remove-player-text';
 import { rosterCount } from './roster-count';
 import { SeasonTeamsPanel } from './season-teams-panel';
 import { RenameMinorForm, type RenameMinorOutcome } from './rename-minor-form';
@@ -306,6 +306,7 @@ export interface TeamPageNavigationState {
                         [offline]="playerPaymentsOffline()"
                         [organizationName]="team.organization.name"
                         [notOpenedEntry]="notOpenedEntry()"
+                        [firstEntryInactive]="firstOwnEntryInactive()"
                       />
                     }
                     @if (team.tournament && team.viewerIsCaptain && teamIdOf(); as id) {
@@ -392,6 +393,11 @@ export interface TeamPageNavigationState {
                                   @if (player.minor) {
                                     <p class="flex">
                                       <span hlmBadge variant="outline">Minor</span>
+                                    </p>
+                                  }
+                                  @if (isInactive(player.rosterEntryId)) {
+                                    <p class="flex" data-testid="not-active">
+                                      <span hlmBadge variant="outline-muted">Not active</span>
                                     </p>
                                   }
                                   @if (rowPriceState(player.rosterEntryId); as state) {
@@ -619,6 +625,16 @@ export class TeamPage {
     this.teamIdOf() ? [this.seasonTeams] : [],
   );
 
+  private readonly inactiveEntries = computed(() => new Set(this.team()?.inactiveEntryIds));
+
+  protected readonly firstOwnEntryInactive = computed(() => {
+    const team = this.team();
+    const own = team?.roster.find((player) => player.isViewer);
+    if (own) return this.isInactive(own.rosterEntryId);
+    // Everyone else gets only their minors' entries in the list.
+    return !team?.viewerCanManage && this.inactiveEntries().size > 0;
+  });
+
   /** Someone who manages the team with no entry on it reads the states on the roster, and here only why they are missing. */
   protected readonly showsPlayerPrice = computed(() => {
     const team = this.team();
@@ -820,6 +836,10 @@ export class TeamPage {
     return this.rowPriceStates().get(rosterEntryId) ?? null;
   }
 
+  protected isInactive(rosterEntryId: Id<'rosterEntries'>): boolean {
+    return this.inactiveEntries().has(rosterEntryId);
+  }
+
   protected openRename(rosterEntryId: Id<'rosterEntries'>): void {
     this.rosterNotice.set(null);
     this.renaming.set(rosterEntryId);
@@ -844,7 +864,11 @@ export class TeamPage {
 
   protected openRemove(player: { rosterEntryId: Id<'rosterEntries'>; name: string }): void {
     this.rosterNotice.set(null);
-    this.removeDialog()?.open({ rosterEntryId: player.rosterEntryId, name: player.name });
+    const { rosterEntryId, name } = player;
+    const paidPlace = this.isInactive(rosterEntryId)
+      ? null
+      : paidPlaceText(this.team()?.season, Date.now());
+    this.removeDialog()?.open({ rosterEntryId, name, paidPlace });
   }
 
   /** A removal focuses the status, because the row and its Remove are gone. */

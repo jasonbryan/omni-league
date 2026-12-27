@@ -48,8 +48,12 @@ export const PLAYER_TEAM = {
 };
 export const MANAGED_TEAM = { ...PLAYER_TEAM, viewerCanManage: true, viewerOnTeam: false };
 
+/** `PLAYER_TEAM` once its team price is paid, with the player and Leo R. added past the places it paid for. */
+export const LATE_TEAM = { ...PLAYER_TEAM, inactiveEntryIds: [OWN_ENTRY, MINOR_ENTRY] };
+
 export const DUE: OwnPayment = {
   rosterEntryId: OWN_ENTRY,
+  active: true,
   state: 'due',
   paymentId: null,
   priceCents: 6_000,
@@ -61,6 +65,7 @@ export const PROCESSING: OwnPayment = { ...PENDING, state: 'processing' };
 export const PAID: OwnPayment = { ...PENDING, state: 'paid' };
 export const FAILED: OwnPayment = { ...DUE, state: 'failed' };
 export const TEAM_PAYING: OwnPayment = { ...DUE, state: 'team_payment_in_progress' };
+export const inactive = (payment: OwnPayment): OwnPayment => ({ ...payment, active: false });
 export const minors = (payment: OwnPayment): OwnPayment => ({
   ...payment,
   rosterEntryId: MINOR_ENTRY,

@@ -27,6 +27,7 @@ import {
   findSeasonBySlugs,
   seasonSlugsValidator,
 } from './lib/seasonLookup';
+import { isFreeSeason } from './lib/seasonPricing';
 import {
   checkTeamName,
   SEASON_NOT_FOUND_CODE,
@@ -36,7 +37,12 @@ import {
 } from './lib/teamInput';
 import { reportableGameViewsOfTeam } from './lib/scoreReports';
 import { scoreValidator, sportValidator } from './lib/sports';
-import { confirmationFields, teamConfirmation } from './lib/teamConfirmation';
+import {
+  activeRosterEntryIds,
+  confirmationFields,
+  rosteredEntriesOf,
+  teamConfirmation,
+} from './lib/teamConfirmation';
 import { bracketExists } from './lib/tournamentBracket';
 import { MAX_MAXIMUM_TEAMS } from './lib/tournamentInput';
 import { findTournamentBySlugs, tournamentSlugsValidator } from './lib/tournamentLookup';
@@ -289,7 +295,15 @@ const teamForMemberValidator = v.object({
   organization: v.object({ name: v.string(), slug: v.string() }),
   /** A tournament team's `season` and `league` are stand-ins for the previous frontend; `tournament` marks the team. */
   league: v.optional(v.object({ name: v.string(), slug: v.string() })),
-  season: v.optional(v.object({ name: v.string(), slug: v.string() })),
+  season: v.optional(
+    v.object({
+      name: v.string(),
+      slug: v.string(),
+      /** Absent on a tournament team's stand-in. */
+      startDate: v.optional(v.string()),
+      hasPrice: v.optional(v.literal(true)),
+    }),
+  ),
   tournament: v.optional(
     v.object({
       name: v.string(),
@@ -315,6 +329,8 @@ const teamForMemberValidator = v.object({
   maxRosterSize: v.optional(v.number()),
   rosterCount: v.number(),
   roster: v.array(rosterRowValidator),
+  /** The rostered players whose place is not paid for. A viewer who does not manage the team gets only their own and their minors'. */
+  inactiveEntryIds: v.array(v.id('rosterEntries')),
   viewerIsCaptain: v.boolean(),
   /** Set only for the captain of a team whose season has a team price, so no other page asks for a payment. */
   hasTeamPayment: v.optional(v.literal(true)),
@@ -383,6 +399,7 @@ async function tournamentTeamForMember(
     minimumRosterSize: tournament.minimumRosterSize,
     rosterCount: team.rosterCount,
     roster: await rosterOf(ctx, team, reader, viewerCanManage),
+    inactiveEntryIds: [],
     viewerIsCaptain,
     viewerCanManage,
     viewerOnTeam: reader.rosteredTeamIds.has(team._id),
@@ -412,11 +429,17 @@ export const getForMember = query({
       name: seasonTeam.name,
       organization: { name: organization.name, slug: organization.slug },
       league: { name: league.name, slug: league.slug },
-      season: { name: season.name, slug: season.slug },
+      season: {
+        name: season.name,
+        slug: season.slug,
+        startDate: season.startDate,
+        ...(!isFreeSeason(season) && { hasPrice: true }),
+      },
       minimumRosterSize: season.minimumRosterSize,
       ...(season.maxRosterSize !== undefined && { maxRosterSize: season.maxRosterSize }),
       rosterCount: seasonTeam.rosterCount,
       roster: await rosterOf(ctx, seasonTeam, reader, viewerCanManage),
+      inactiveEntryIds: await inactiveEntryIdsFor(ctx, seasonTeam, user._id, viewerCanManage),
       viewerIsCaptain,
       ...(viewerIsCaptain && season.teamPriceCents !== undefined && { hasTeamPayment: true }),
       ...((viewerOnTeam || viewerCanManage) &&
@@ -529,6 +552,18 @@ export const listForTournamentOrganizer = query({
     };
   },
 });
+
+async function inactiveEntryIdsFor(
+  ctx: Pick<QueryCtx, 'db'>,
+  team: Doc<'teams'>,
+  viewerId: Id<'users'>,
+  viewerCanManage: boolean,
+): Promise<Id<'rosterEntries'>[]> {
+  const active = await activeRosterEntryIds(ctx, team);
+  return (await rosteredEntriesOf(ctx, team._id))
+    .filter(({ _id, userId }) => !active.has(_id) && (viewerCanManage || userId === viewerId))
+    .map(({ _id }) => _id);
+}
 
 async function rosterOf(
   ctx: Pick<QueryCtx, 'db'>,

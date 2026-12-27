@@ -100,14 +100,16 @@ test('a guardian joins with a minor and pays in one press, pays for the minor la
     await expect(page).toHaveURL(`${baseURL}${teamPage}`);
 
     await captainPage.goto(teamPage);
-    const priceState = (name: string) =>
+    const rosterRow = (name: string) =>
       admin
         .getByRole('region', { name: 'Roster' })
         .getByRole('listitem')
-        .filter({ has: captainPage.getByRole('heading', { level: 3, name, exact: true }) })
-        .getByTestId('player-price-state');
+        .filter({ has: captainPage.getByRole('heading', { level: 3, name, exact: true }) });
+    const priceState = (name: string) => rosterRow(name).getByTestId('player-price-state');
+    const notActive = (name: string) => rosterRow(name).getByText('Not active');
     await expect(priceState(player.name)).toHaveText('Payment due');
     await expect(priceState('Leo Ray')).toHaveText('Payment due');
+    await expect(notActive(player.name)).toBeVisible();
 
     const checkoutCalls = async () =>
       (await calls()).filter(({ operation }) => operation.startsWith('checkout.'));
@@ -144,6 +146,8 @@ test('a guardian joins with a minor and pays in one press, pays for the minor la
       'Payment due',
     ]);
     await expect(priceState(player.name)).toHaveText('Paid');
+    await expect(notActive(player.name)).toHaveCount(0);
+    await expect(notActive('Leo Ray')).toBeVisible();
 
     await price.getByRole('button', { name: 'Pay $60.00 for Leo Ray' }).click();
     await expect(price.getByRole('status')).toHaveText(['Paid', 'Payment processing…']);
@@ -165,7 +169,7 @@ test('a guardian joins with a minor and pays in one press, pays for the minor la
     ).toBeVisible();
     await expect(opponentView.getByTestId('player-price')).toHaveCount(0);
     await expect(opponentView.getByTestId('player-price-state')).toHaveCount(0);
-    await expect(opponentView).not.toContainText(/\$|Paid|Payment/);
+    await expect(opponentView).not.toContainText(/\$|Paid|Payment|Not active/);
   } finally {
     await captainPage.context().close();
     await opponentPage.context().close();

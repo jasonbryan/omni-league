@@ -32,7 +32,10 @@ import { PaymentCard } from './payment-card';
 
 type PlayerPayments = NonNullable<FunctionReturnType<typeof api.payments.playerPayments>>;
 
-export type Payment = Omit<PlayerPayments['own'][number], 'rosterEntryId' | 'minorName'> &
+export type Payment = Omit<
+  PlayerPayments['own'][number],
+  'rosterEntryId' | 'minorName' | 'active'
+> &
   Pick<PlayerPayments, 'availability'>;
 
 /** What differs between the prices a Checkout can be opened for. */
@@ -43,6 +46,8 @@ export interface CheckoutCopy {
   expiring: string;
   /** For a payer whose Checkout did not open from the form that registered them. */
   registeredNotOpened?: string;
+  /** What paying changes, shown until the price is paid. */
+  untilPaid?: string;
   /** Ends the button's name for a screen reader, when the page has more than one Pay. */
   payFor?: string;
 }
@@ -120,6 +125,15 @@ function failureOf(error: unknown): Failure {
           }
         }
       </div>
+      @if (copy().untilPaid; as untilPaid) {
+        @if (status() === null) {
+          <div hlmSkeleton class="mt-1 w-fit rounded-md text-sm" aria-hidden="true">
+            <span class="invisible">{{ untilPaid }}</span>
+          </div>
+        } @else if (status() !== 'paid') {
+          <p class="mt-1 text-sm text-muted-foreground">{{ untilPaid }}</p>
+        }
+      }
     </div>
     @if (shownFailure(); as failure) {
       @if (failure === 'offline') {

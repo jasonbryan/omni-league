@@ -5,6 +5,16 @@ describe('feeReasonText', () => {
     { reason: 'free_season', count: 1, shown: 'Free season: 1 player' },
     { reason: 'free_season', count: 3, shown: 'Free season: 3 players' },
     { reason: 'free_season', count: 1200, shown: 'Free season: 1,200 players' },
+    {
+      reason: 'team_only_late_addition',
+      count: 1,
+      shown: 'Player added after the team paid: 1 player',
+    },
+    {
+      reason: 'team_only_late_addition',
+      count: 2,
+      shown: 'Player added after the team paid: 2 players',
+    },
     { reason: 'shortfall', count: 1, shown: "Fee a payment couldn't fully carry: 1 payment" },
     { reason: 'shortfall', count: 2, shown: "Fee a payment couldn't fully carry: 2 payments" },
     { reason: 'a_later_reason', count: 2, shown: 'Other platform fees: 2 fees' },

@@ -257,7 +257,7 @@ describe('a free season', () => {
   });
 
   test.each(['removed by the captain', 'whose account is deleted'] as const)(
-    'keeps what it billed for a player %s, and looks at the team again',
+    'keeps what it billed for a player %s, whose place goes to the next one',
     async (how) => {
       const world = await freeWorld();
       await accept(world, world.player);
@@ -274,11 +274,19 @@ describe('a free season', () => {
         await world.as(world.captain).mutation(api.rosterEntries.remove, { rosterEntryId });
       }
 
-      expect(await rows()).toEqual(before);
+      const after = await rows();
+      const [captains, players] = before.assessments;
+      expect(after).toEqual({
+        ...before,
+        assessments: [
+          captains,
+          { ...players, releasedAt: expect.any(Number) as number },
+          after.assessments[2],
+        ],
+      });
       expect(await confirmation(world)).toEqual(['Needs 1 more player']);
       await accept(world, world.rival);
-      expect((await billedNames(world)).at(-1)).toBe('Name rival');
-      expect(totals(await world.billed())).toEqual(freeTotals(3));
+      expect(totals(await world.billed())).toEqual(freeTotals(2));
       expect(await confirmation(world)).toEqual(['Confirmed']);
     },
   );
@@ -631,7 +639,7 @@ describe('any order of writes', () => {
   const STEPS = 30;
 
   test.each(SEEDS)(
-    'bills every free-season entry and every paid shortfall once (sequence %i)',
+    'bills every free-season place and every paid shortfall once (sequence %i)',
     async (seed) => {
       const pick = randomFrom(seed);
       // A player price too low for the floor, so every paid player payment leaves a shortfall.
@@ -743,11 +751,23 @@ describe('any order of writes', () => {
         );
         expect(groups.flatMap(inGroup)).toHaveLength(fees.length);
 
-        const entries = await t.run((ctx) => ctx.db.query('rosterEntries').collect());
+        const { entries, places } = await t.run(async (ctx) => ({
+          entries: await ctx.db.query('rosterEntries').collect(),
+          places: await ctx.db.query('feeAssessments').collect(),
+        }));
+        const billedPlaces = places.filter(
+          ({ status, releasedAt }) => status === 'billed' && releasedAt === undefined,
+        );
         const billedEntries = fees.flatMap(({ rosterEntryId }) => rosterEntryId ?? []);
         expect(new Set(billedEntries).size).toBe(billedEntries.length);
-        for (const { _id, seasonId } of entries) {
-          expect(billedEntries.includes(_id)).toBe(seasonId === free.seasonId);
+        expect(billedPlaces.map(({ billedFeeId }) => billedFeeId).toSorted()).toEqual(
+          fees.flatMap(({ _id, rosterEntryId }) => (rosterEntryId ? [_id] : [])).toSorted(),
+        );
+        for (const { _id, seasonId, status } of entries) {
+          if (status !== 'rostered') continue;
+          expect(billedPlaces.filter(({ rosterEntryId }) => rosterEntryId === _id)).toHaveLength(
+            seasonId === free.seasonId ? 1 : 0,
+          );
         }
         const owing = (await world.payments()).filter(
           ({ status, shortfall }) => status === 'paid' && shortfall > 0,

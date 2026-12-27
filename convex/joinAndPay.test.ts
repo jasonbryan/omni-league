@@ -2,7 +2,7 @@
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import type { ConnectedAccountStatus } from './lib/connectedAccounts';
 import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
@@ -167,6 +167,7 @@ describe('what an entry that joins a team is charged', () => {
     name: string;
     options: Options;
     teamPaid?: boolean;
+    kind?: Doc<'payments'>['kind'];
     amount: number;
     fee: number;
     shownFee?: number;
@@ -191,6 +192,7 @@ describe('what an entry that joins a team is charged', () => {
       name: 'a place past those the team payment has paid for',
       options: { ...SPLIT, feeShownToPayer: true, minimumRosterSize: 1 },
       teamPaid: true,
+      kind: 'late_addition',
       amount: 3_200,
       fee: 200,
       shownFee: 200,
@@ -206,7 +208,7 @@ describe('what an entry that joins a team is charged', () => {
 
   test.each(PRICES)(
     'the invite names the amount of the Checkout: $name',
-    async ({ options, teamPaid, amount, fee, shownFee }) => {
+    async ({ options, teamPaid, kind = 'player', amount, fee, shownFee }) => {
       const world = await paymentWorld(options);
       if (teamPaid) await payForTeam(world);
       const token = await inviteTo(world, world.player);
@@ -219,7 +221,7 @@ describe('what an entry that joins a team is charged', () => {
       await world.startPlayer(world.player, rosterEntryId!);
 
       const payment = await newest(world);
-      expect(payment).toMatchObject({ kind: 'player', rosterEntryId, amount });
+      expect(payment).toMatchObject({ kind, rosterEntryId, amount });
       expect(await lastCall(world)).toMatchObject({
         idempotencyKey: `checkout:${payment._id}`,
         amount,
@@ -230,7 +232,7 @@ describe('what an entry that joins a team is charged', () => {
 
   test.each(PRICES)(
     'the team page names the amount of the Checkout for a minor: $name',
-    async ({ options, teamPaid, amount, fee, shownFee }) => {
+    async ({ options, teamPaid, kind = 'player', amount, fee, shownFee }) => {
       const world = await paymentWorld(options);
       if (teamPaid) await payForTeam(world);
       const { newEntry } = (await world.playerPayments(world.captain))!;
@@ -240,7 +242,7 @@ describe('what an entry that joins a team is charged', () => {
       const { rosterEntryId } = await addMinor(world, world.captain);
       await world.startPlayer(world.captain, rosterEntryId);
 
-      expect(await newest(world)).toMatchObject({ kind: 'player', rosterEntryId, amount });
+      expect(await newest(world)).toMatchObject({ kind, rosterEntryId, amount });
       expect(await lastCall(world)).toMatchObject({ amount, fee });
     },
   );

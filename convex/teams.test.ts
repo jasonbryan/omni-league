@@ -476,9 +476,10 @@ describe('teams.getForMember', () => {
       name: 'Sand Sharks',
       organization: { name: 'Org A', slug: 'org-a' },
       league: { name: 'Coed 4s', slug: 'coed-4s' },
-      season: { name: 'Summer 2030', slug: 'summer-2030' },
+      season: { name: 'Summer 2030', slug: 'summer-2030', startDate: '2030-06-01' },
       minimumRosterSize: 4,
       rosterCount: 2,
+      inactiveEntryIds: [captainEntry?._id, playerEntry?._id],
       roster: [
         {
           rosterEntryId: captainEntry?._id,

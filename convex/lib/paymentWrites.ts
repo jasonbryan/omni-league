@@ -15,6 +15,7 @@ import { playerCharge } from './playerCharge';
 import type { Priced } from './priced';
 import type { StripeEventOutcome } from './stripeEvents';
 import { teamCharge } from './teamCharge';
+import { teamPricePaid } from './teamConfirmation';
 
 export interface PaymentPayer {
   userId: Id<'users'>;
@@ -52,8 +53,9 @@ export async function reservePlayerPayment(
 ): Promise<Doc<'payments'>> {
   const { heldByTeamPayment, count, fee } = await playerCharge(ctx, priced, entry);
   if (heldByTeamPayment) throw paymentRefused('payment_in_progress');
+  const isLateAddition = count === 1 && (await teamPricePaid(ctx, priced.team._id));
   return reservePayment(ctx, priced, payer, origin, {
-    kind: 'player',
+    kind: isLateAddition ? 'late_addition' : 'player',
     rosterEntryId: entry._id,
     // Names the team and never the player, who may be a minor.
     item: `${priced.season.name} player price: ${priced.team.name}`,

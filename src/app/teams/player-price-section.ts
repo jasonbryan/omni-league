@@ -30,7 +30,9 @@ const COPY: CheckoutCopy = {
   registeredNotOpened: notOpened("You're on the team."),
 };
 
-function copyOf({ minorName }: OwnPayment, isOnlyEntry: boolean): CheckoutCopy {
+const activeOncePaid = (who: string) => `${who} be active on the team once this is paid.`;
+
+function copyOf({ minorName, active }: OwnPayment, isOnlyEntry: boolean): CheckoutCopy {
   const copy =
     minorName === undefined
       ? COPY
@@ -40,7 +42,13 @@ function copyOf({ minorName }: OwnPayment, isOnlyEntry: boolean): CheckoutCopy {
           cancelled: `Payment not finished. ${minorName} is on the team; pay when you're ready.`,
           registeredNotOpened: notOpened(`${minorName} is on the team.`),
         };
-  return isOnlyEntry ? copy : { ...copy, payFor: minorName ?? 'yourself' };
+  return {
+    ...copy,
+    ...(!active && {
+      untilPaid: activeOncePaid(minorName === undefined ? "You'll" : `${minorName} will`),
+    }),
+    ...(!isOnlyEntry && { payFor: minorName ?? 'yourself' }),
+  };
 }
 
 /** For anyone with an entry on a team in a season with a player price: their own, and each of their minors'. */
@@ -73,7 +81,7 @@ function copyOf({ minorName }: OwnPayment, isOnlyEntry: boolean): CheckoutCopy {
           <app-checkout-panel
             [target]="loadingTarget"
             [payment]="undefined"
-            [copy]="loadingCopy"
+            [copy]="loadingCopy()"
             [organizationName]="organizationName()"
             [returnedWith]="null"
           />
@@ -88,6 +96,8 @@ export class PlayerPriceSection {
   readonly failed = input.required<boolean>();
   readonly offline = input.required<boolean>();
   readonly organizationName = input.required<string>();
+  /** Whether the first of the viewer's entries is not active, which the page knows before the payments load. */
+  readonly firstEntryInactive = input.required<boolean>();
   /** An entry added on this page whose Checkout did not open. */
   readonly notOpenedEntry = input.required<OwnPayment['rosterEntryId'] | null>();
 
@@ -128,7 +138,10 @@ export class PlayerPriceSection {
   });
 
   protected readonly loadingTarget = { kind: 'player' as const };
-  protected readonly loadingCopy = COPY;
+  protected readonly loadingCopy = computed<CheckoutCopy>(() => ({
+    ...COPY,
+    ...(this.firstEntryInactive() && { untilPaid: activeOncePaid("You'll") }),
+  }));
   protected readonly retryHref = inject(Router).url;
 
   /** The address names the entry of a Checkout the payer left or that did not open; a payment's id names its own. */

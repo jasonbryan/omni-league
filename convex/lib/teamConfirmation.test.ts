@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { Doc, Id } from '../_generated/dataModel';
 import {
   evaluateTeam,
+  isEntryActive,
   teamConfirmationReasons,
   type TeamPriceState,
   type TeamRows,
@@ -108,6 +109,23 @@ describe('evaluateTeam', () => {
       confirmed: false,
       unpaidEntryCount: 1,
     });
+  });
+});
+
+describe('isEntryActive', () => {
+  test.each([
+    ['carried', true],
+    ['prepaid_slot', true],
+    ['billed', true],
+    ['reserved', false],
+  ] as const)('a rostered player whose place is %s', (status, active) => {
+    expect(isEntryActive({ status: 'rostered' }, { status })).toBe(active);
+    expect(isEntryActive({ status: 'removed' }, { status })).toBe(false);
+  });
+
+  test('not a player whose place nobody has paid for', () => {
+    expect(isEntryActive({ status: 'rostered' }, null)).toBe(false);
+    expect(isEntryActive({ status: 'rostered' }, undefined)).toBe(false);
   });
 });
 

@@ -249,14 +249,14 @@ describe('adding a minor in a season with a player price', () => {
       expect(panel().querySelector('form')).toBeNull();
     });
 
-    it('a place the team payment has paid for can still be taken', async () => {
+    it('a place that is already paid for can still be taken', async () => {
       await open({
         availability: 'unavailable',
         newEntry: { ...NEW_ENTRY, priceCents: 3_000, freePrepaidSlots: 1 },
       });
       expect(label()).toBe('Add minor');
       expect(note()).toBe(
-        "Your team's payment covers this place. Pay the $30.00 player price here once Gulf Coast Sport & Social takes payments.",
+        'Your team has a place ready. Pay the $30.00 player price here once Gulf Coast Sport & Social takes payments.',
       );
       await press();
       await adds();

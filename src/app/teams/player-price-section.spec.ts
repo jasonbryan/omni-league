@@ -9,6 +9,8 @@ import {
   DUE,
   FAILED,
   FEE_SHOWN,
+  inactive,
+  LATE_TEAM,
   MANAGED_TEAM,
   MINOR_ENTRY,
   minors,
@@ -161,6 +163,51 @@ describe('PlayerPriceSection', () => {
       expect(text(button())).toBe('Pay $60.00');
       await o.answer(answerOf([minors(DUE)]), { simulated: false });
       expect(text(section())).not.toContain('Simulated');
+    });
+  });
+
+  describe('an entry that is not active', () => {
+    const YOURS = "You'll be active on the team once this is paid.";
+    const LEOS = 'Leo R. will be active on the team once this is paid.';
+    const notActive = () =>
+      [...o.page.querySelectorAll('[aria-labelledby="roster-heading"] li')].map(
+        (row) => text(row.querySelector('[data-testid="not-active"]')) ?? '',
+      );
+
+    it('says what paying changes, for the player and for their minor, and marks their rows', async () => {
+      o = await openPlayerPrice(answerOf([inactive(DUE), inactive(minors(DUE))]), {
+        team: LATE_TEAM,
+      });
+      expect([status(0), status(1)]).toEqual(['Payment due', 'Payment due']);
+      expect(text(panels()[0])).toContain(YOURS);
+      expect(text(panels()[1])).toContain(LEOS);
+      expect(notActive()).toEqual(['', 'Not active', 'Not active']);
+    });
+
+    it.each([
+      { state: 'pending', payment: PENDING },
+      { state: 'failed', payment: FAILED },
+      { state: 'processing', payment: PROCESSING },
+    ])('still says so while the payment is $state', async ({ payment }) => {
+      await open([inactive(payment)]);
+      expect(text(section())).toContain(YOURS);
+    });
+
+    it('loses the line and the badge when the payment is received, with no reload', async () => {
+      o = await openPlayerPrice(answerOf([inactive(PROCESSING)]), { team: LATE_TEAM });
+      o.subscription(PLAYER_PAYMENTS)!.emit(answerOf([PAID]));
+      o.subscription('teams:getForMember')!.emit({ ...LATE_TEAM, inactiveEntryIds: [MINOR_ENTRY] });
+      await o.flush();
+      expect(status()).toBe('Paid Payment received.');
+      expect(text(section())).not.toContain('active on the team');
+      expect(notActive()).toEqual(['', '', 'Not active']);
+    });
+
+    it('says nothing of it to a player whose place is paid for while their price is due', async () => {
+      await open([DUE]);
+      expect(status()).toBe('Payment due');
+      expect(text(section())).not.toContain('active on the team');
+      expect(notActive()).toEqual(['', '', '']);
     });
   });
 

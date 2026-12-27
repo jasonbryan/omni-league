@@ -16,7 +16,7 @@ const MOST_NEW_ENTRIES = 2;
 /** What the next roster entry of a team is charged. */
 export const newEntryQuoteValidator = v.object({
   ...shownChargeFields,
-  /** The places a team payment has paid for that nobody has taken, up to `MOST_NEW_ENTRIES`. */
+  /** The places already paid for that nobody has taken, up to `MOST_NEW_ENTRIES`. */
   freePrepaidSlots: v.number(),
   /** The entry can't be paid for yet, because the team's own payment may pay for its place. */
   teamPaymentInProgress: v.boolean(),
@@ -34,7 +34,7 @@ export const newEntryPaymentFields = {
 export type NewEntryPayment = ObjectType<typeof newEntryPaymentFields>;
 
 export async function quoteNewEntry(ctx: Ctx, price: Priced): Promise<NewEntryQuote> {
-  const { freeSlots, heldByTeamPayment } = await newEntryPlace(ctx, price.team._id);
+  const { freeSlots, heldByTeamPayment } = await newEntryPlace(ctx, price);
   return {
     ...shownCharge(price, newEntryFee(price, freeSlots)),
     freePrepaidSlots: Math.min(freeSlots, MOST_NEW_ENTRIES),
@@ -51,7 +51,7 @@ export async function newEntryPayment(ctx: Ctx, team: Doc<'teams'>): Promise<New
   };
 }
 
-/** Every way an entry joins an existing team calls this before its first write. An entry a team payment has paid for needs no payment to take its place. */
+/** Every way an entry joins an existing team calls this before its first write. An entry whose place is already paid for needs no payment to take it. */
 export async function assertEntriesPayable(
   ctx: Ctx,
   team: Doc<'teams'>,

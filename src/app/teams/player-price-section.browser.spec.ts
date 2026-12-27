@@ -12,6 +12,8 @@ import {
   DUE,
   FAILED,
   FEE_SHOWN,
+  inactive,
+  LATE_TEAM,
   MANAGED_TEAM,
   minors,
   openLoadingPlayerPrice,
@@ -79,6 +81,11 @@ const STATES = [
   { state: 'due', open: answered([DUE]), stops: 1 },
   { state: 'due with a shown fee', open: answered([FEE_SHOWN]), stops: 1 },
   { state: 'due for a player and a minor', open: answered([FEE_SHOWN, minors(DUE)]), stops: 2 },
+  {
+    state: 'due for a player and a minor who are not active',
+    open: answered([inactive(FEE_SHOWN), inactive(minors(DUE))], {}, { team: LATE_TEAM }),
+    stops: 2,
+  },
   { state: 'opening', open: opening, stops: 1 },
   { state: 'processing', open: answered([PROCESSING]), stops: 0 },
   {
@@ -105,6 +112,16 @@ const STATES = [
   { state: 'load error', open: loadFailed, stops: 1, addMinor: 1 },
   { state: 'offline', open: offline, stops: 1 },
   { state: 'roster states', open: answered([], { rows: ROWS }, managed), manager: true, stops: 0 },
+  {
+    state: 'roster states of players who are not active',
+    open: answered(
+      [],
+      { rows: ROWS },
+      { team: { ...MANAGED_TEAM, inactiveEntryIds: LATE_TEAM.inactiveEntryIds } },
+    ),
+    manager: true,
+    stops: 0,
+  },
   {
     state: 'roster states loading',
     open: () => openLoadingPlayerPrice('', MANAGED_TEAM),
@@ -140,14 +157,17 @@ describe('PlayerPriceSection in a browser', () => {
     });
   });
 
-  it('keeps the height of the section when a due price loads', async () => {
+  it.each([
+    { who: 'an active player', team: undefined, payment: DUE },
+    { who: 'a player who is not active', team: LATE_TEAM, payment: inactive(DUE) },
+  ])('keeps the height of the section when the due price of $who loads', async (shown) => {
     await setScreen(PHONE);
     await useTouch();
-    const player = await openLoadingPlayerPrice();
+    const player = await openLoadingPlayerPrice('', shown.team);
     const section = () =>
       player.page.querySelector('[data-testid="player-price"]')!.getBoundingClientRect().height;
     const loading = section();
-    await player.answer(answerOf([DUE]));
+    await player.answer(answerOf([shown.payment]));
     expect(section()).toBe(loading);
   });
 

@@ -5,9 +5,18 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { applicationFee } from '../payments/fee';
 import type { BilledFeeReason } from './billedFees';
+import { placePassesOn } from './placeReuse';
 import { isFreeSeason } from './seasonPricing';
 import { copiedFees, type CopiedFees } from './priceWrites';
-import { isFreeSlot, seasonTeam, writeTeamConfirmation } from './teamConfirmation';
+import {
+  assessmentsOf,
+  billsLateAdditions,
+  isFreeSlot,
+  isPaidAssessment,
+  rosteredEntriesOf,
+  seasonTeam,
+  writeTeamConfirmation,
+} from './teamConfirmation';
 
 export interface ReservedPlaces {
   entryIds: readonly Id<'rosterEntries'>[];
@@ -57,9 +66,10 @@ export async function releaseAssessments(
 }
 
 /**
- * Gives the free slots to the rostered entries no payment has assessed, bills those of a free season,
- * then stores whether the team is confirmed. A gone team or season is left alone, because account
- * deletion calls it and must not throw.
+ * Frees the paid places of players who left before the season started, gives the free places to the
+ * rostered entries no payment has assessed, bills the organization for the entries it owes for, then
+ * stores whether the team is confirmed. A gone team or season is left alone, because account deletion
+ * calls it and must not throw.
  */
 export async function refreshTeamConfirmation(
   ctx: Pick<MutationCtx, 'db'>,
@@ -67,9 +77,45 @@ export async function refreshTeamConfirmation(
 ): Promise<void> {
   const found = await seasonTeam(ctx, teamId);
   if (!found) return;
+  await releasePlaces(ctx, teamId, found.season);
   await fillFreeSlots(ctx, teamId);
-  if (isFreeSeason(found.season)) await billUnassessedEntries(ctx, teamId, found.season);
+  const reason = await unassessedBilledAs(ctx, teamId, found.season);
+  if (reason !== null) await billUnassessedEntries(ctx, teamId, found.season, reason);
   await writeTeamConfirmation(ctx, found);
+}
+
+/** The row keeps naming the player who left, so one free place, with what paid for it, takes over from it. */
+async function releasePlaces(
+  ctx: Pick<MutationCtx, 'db'>,
+  teamId: Id<'teams'>,
+  season: Doc<'seasons'>,
+): Promise<void> {
+  for (const row of await assessmentsOf(ctx, teamId)) {
+    const { _id, organizationId, seasonId, rosterEntryId, status, paymentId, billedFeeId } = row;
+    if (rosterEntryId === undefined || row.releasedAt !== undefined) continue;
+    if (!isPaidAssessment(row) || !(await leftBeforeStart(ctx, rosterEntryId, season))) continue;
+    await ctx.db.patch('feeAssessments', _id, { releasedAt: Date.now() });
+    await ctx.db.insert('feeAssessments', {
+      organizationId,
+      seasonId,
+      teamId,
+      status: status === 'billed' ? 'billed' : 'prepaid_slot',
+      ...(paymentId !== undefined && { paymentId }),
+      ...(billedFeeId !== undefined && { billedFeeId }),
+      releasedFromAssessmentId: _id,
+    });
+  }
+}
+
+/** An entry is gone once its account is deleted, which looks at the team again in the same transaction. */
+export async function leftBeforeStart(
+  ctx: Pick<QueryCtx, 'db'>,
+  rosterEntryId: Id<'rosterEntries'>,
+  season: Doc<'seasons'>,
+): Promise<boolean> {
+  const entry = await ctx.db.get('rosterEntries', rosterEntryId);
+  const leftAt = entry === null ? Date.now() : entry.removedAt;
+  return leftAt !== undefined && placePassesOn(season, leftAt);
 }
 
 async function fillFreeSlots(ctx: Pick<MutationCtx, 'db'>, teamId: Id<'teams'>): Promise<void> {
@@ -84,17 +130,28 @@ async function fillFreeSlots(ctx: Pick<MutationCtx, 'db'>, teamId: Id<'teams'>):
   }
 }
 
+/** `null` where a player's entry waits for a payment instead. */
+async function unassessedBilledAs(
+  ctx: Pick<QueryCtx, 'db'>,
+  teamId: Id<'teams'>,
+  season: Doc<'seasons'>,
+): Promise<BilledFeeReason | null> {
+  if (isFreeSeason(season)) return 'free_season';
+  return (await billsLateAdditions(ctx, teamId, season)) ? 'team_only_late_addition' : null;
+}
+
 /** A season without copied fee settings was never published, so nothing is owed yet. */
 async function billUnassessedEntries(
   ctx: Pick<MutationCtx, 'db'>,
   teamId: Id<'teams'>,
   season: Doc<'seasons'>,
+  reason: BilledFeeReason,
 ): Promise<void> {
   const fees = copiedFees(season);
   if (fees === null) return;
   const entries = await unassessedEntries(ctx, teamId, await assessmentsOf(ctx, teamId));
   for (const entry of entries) {
-    await billEntryFloor(ctx, entry, { season, fees }, 'free_season');
+    await billEntryFloor(ctx, entry, { season, fees }, reason);
   }
 }
 
@@ -202,16 +259,6 @@ async function addToPendingGroup(
   return group._id;
 }
 
-function assessmentsOf(
-  ctx: Pick<QueryCtx, 'db'>,
-  teamId: Id<'teams'>,
-): Promise<Doc<'feeAssessments'>[]> {
-  return ctx.db
-    .query('feeAssessments')
-    .withIndex('by_teamId_and_status', (q) => q.eq('teamId', teamId))
-    .collect();
-}
-
 /** The rostered entries no assessment names, longest on the roster first. */
 async function unassessedEntries(
   ctx: Pick<QueryCtx, 'db'>,
@@ -219,10 +266,7 @@ async function unassessedEntries(
   assessments: readonly Doc<'feeAssessments'>[],
 ): Promise<Doc<'rosterEntries'>[]> {
   const assessed = new Set(assessments.map(({ rosterEntryId }) => rosterEntryId));
-  const rostered = await ctx.db
-    .query('rosterEntries')
-    .withIndex('by_teamId_and_status', (q) => q.eq('teamId', teamId).eq('status', 'rostered'))
-    .collect();
+  const rostered = await rosteredEntriesOf(ctx, teamId);
   // The index gives the order the entries were written in, which the stable sort keeps for a guardian
   // and a minor added at the same moment.
   return rostered.filter(({ _id }) => !assessed.has(_id)).sort((a, b) => a.addedAt - b.addedAt);

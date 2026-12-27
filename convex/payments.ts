@@ -109,6 +109,8 @@ export const teamPayment = query({
 
 const ownPlayerPaymentValidator = v.object({
   rosterEntryId: v.id('rosterEntries'),
+  /** Whether the entry's place is paid for, which the team's payment can do before its player price is paid. */
+  active: v.boolean(),
   /** Set on a minor's entry, which only its guardian reads here. */
   minorName: v.optional(v.string()),
   state: v.union(paymentStateValidator, v.literal('team_payment_in_progress')),
@@ -173,6 +175,7 @@ async function ownPlayerPayment(
   const isDue = shown.state === 'due' || shown.state === 'failed';
   return {
     rosterEntryId: entry._id,
+    active: charge.active,
     ...(entry.minorName !== undefined && { minorName: entry.minorName }),
     ...shown,
     ...(isDue && charge.heldByTeamPayment && { state: 'team_payment_in_progress' as const }),
