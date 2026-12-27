@@ -80,6 +80,10 @@ export const REGISTER_MESSAGES = {
   waitlistTitle: 'This season is full, so your team joins the waitlist.',
   waitlistDescription:
     'Waiting teams keep their place in line. If a place opens, an organizer moves a team from the waitlist into the season, and you become its captain.',
+  waitlistPrice: ({ amountCents, platformFeeCents }: ShownCharge) =>
+    platformFeeCents === undefined
+      ? `If your team gets a place, the team price of ${formatUsd(amountCents)} is due.`
+      : `If your team gets a place, ${formatUsd(amountCents)} is due: the team price and a ${formatUsd(platformFeeCents)} platform fee.`,
   waitlistedTitle: (team: string, position: number) =>
     `${team} is on the waitlist, position ${position}.`,
   waitlistedDescription: (position: number) => {
@@ -98,8 +102,16 @@ export const REGISTER_MESSAGES = {
     `${organization} isn't taking payments yet, so teams can't register for this season.`,
 } as const;
 
+type Season = NonNullable<FunctionReturnType<typeof api.seasons.getForRegistration>>;
+type ShownCharge = NonNullable<Season['teamPayment']>;
+
 /** What the page shows after a refused submit, before the query catches up. */
 type Refusal = 'closed' | 'onTeam' | 'waiting' | 'waitlisted' | 'paymentsUnavailable';
+
+interface RefusalSource {
+  slugs: unknown;
+  payments: Season['payments'] | undefined;
+}
 
 type PageState = RegisterTeamState | 'payments-unavailable' | 'error';
 
@@ -355,7 +367,10 @@ function nameRefusalOf(data: Record<string, unknown>): NameRefusal | null {
                             {{ messages.waitlistTitle }}
                           </div>
                           <div hlmAlertDescription>
-                            {{ messages.waitlistDescription }}
+                            <p>{{ messages.waitlistDescription }}</p>
+                            @if (waitlistPrice(); as line) {
+                              <p>{{ line }}</p>
+                            }
                           </div>
                         </div>
                       } @else {
@@ -509,9 +524,14 @@ export class RegisterTeamPage {
     this.takesPayments() ? [this.registration, this.configured] : [this.registration],
   );
 
-  private readonly refusal = linkedSignal<unknown, Refusal | null>({
-    source: this.slugs,
-    computation: () => null,
+  private readonly refusal = linkedSignal<RefusalSource, Refusal | null>({
+    source: () => ({ slugs: this.slugs(), payments: this.season()?.payments }),
+    computation: (now, before) => {
+      if (!before || before.source.slugs !== now.slugs) return null;
+      const paymentsResumed =
+        before.source.payments === 'unavailable' && now.payments !== 'unavailable';
+      return before.value === 'paymentsUnavailable' && paymentsResumed ? null : before.value;
+    },
   });
   protected readonly refused = computed(() => this.refusal() !== null);
 
@@ -552,6 +572,12 @@ export class RegisterTeamPage {
     const season = this.season();
     if (!season || !this.takesPayments() || this.joinsWaitlist()) return null;
     return season.teamPayment ?? season.playerPayment ?? null;
+  });
+
+  protected readonly waitlistPrice = computed(() => {
+    const season = this.season();
+    if (!season?.teamPayment || season.payments === 'not_configured') return null;
+    return REGISTER_MESSAGES.waitlistPrice(season.teamPayment);
   });
 
   /** The mutation's answer, shown until the query holds the new entry. */

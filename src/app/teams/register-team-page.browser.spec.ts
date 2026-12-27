@@ -39,6 +39,11 @@ const STATES = [
   { state: 'pay the player price', open: () => openRegister(PLAYER_PRICED_FEE_SHOWN), stops: 3 },
   { state: 'opening Checkout', open: opening, stops: 3 },
   { state: 'waitlist', open: () => openRegister(PRICED_FULL), stops: 3 },
+  {
+    state: 'waitlist with a shown fee',
+    open: () => openRegister({ ...PRICED_FEE_SHOWN, isFull: true, maxTeams: 8 }),
+    stops: 3,
+  },
   { state: 'unavailable', open: () => openRegister(PRICED_UNAVAILABLE), stops: 2 },
 ];
 

@@ -260,6 +260,53 @@ describe('registering a team in a season with a team price', () => {
       expect(form()).toBeNull();
       expect(o.callsOf(START)).toEqual([]);
     });
+
+    it('after a refusal, the form comes back with its name once the season takes payments again', async () => {
+      o = await openRegister(PRICED);
+      await o.press();
+      o.callsOf(REGISTER)[0].reject(new ConvexError({ code: 'payments_unavailable' }));
+      await o.flush();
+      await o.answer({ ...PRICED, minimumRosterSize: 5 });
+      expect(text(alert())).toBe(UNAVAILABLE);
+
+      await o.answer(PRICED_UNAVAILABLE);
+      expect(text(alert())).toBe(UNAVAILABLE);
+      expect(document.activeElement).toBe(alert());
+
+      await o.answer(PRICED);
+      expect(alert()).toBeNull();
+      expect(label()).toBe('Register and pay $400.00');
+      expect(o.page.querySelector<HTMLInputElement>('#team-name')!.value).toBe('Sand Sharks');
+    });
+  });
+
+  describe('the waitlist note of a full season', () => {
+    const note = () => text(o.page.querySelector('form [role="note"]'));
+
+    it.each(['available', 'unavailable'] as const)(
+      'says what is due if the team gets a place, while payments are %s',
+      async (payments) => {
+        o = await openRegister({ ...PRICED_FULL, payments });
+        expect(note()).toContain('If your team gets a place, the team price of $400.00 is due.');
+        expect(note()).not.toContain('platform fee');
+      },
+    );
+
+    it('names a fee shown to the payer', async () => {
+      o = await openRegister({ ...PRICED_FEE_SHOWN, isFull: true, maxTeams: 8 });
+      expect(note()).toContain(
+        'If your team gets a place, $420.00 is due: the team price and a $20.00 platform fee.',
+      );
+    });
+
+    it.each([
+      { name: 'where payments are not configured', registration: PRICED_NOT_CONFIGURED },
+      { name: 'with no team price', registration: FREE },
+    ])('names no amount $name', async ({ registration }) => {
+      o = await openRegister({ ...registration, isFull: true, maxTeams: 8 });
+      expect(note()).toContain('This season is full, so your team joins the waitlist.');
+      expect(note()).not.toContain('$');
+    });
   });
 
   it.each([
@@ -270,7 +317,6 @@ describe('registering a team in a season with a team price', () => {
     async ({ registration }) => {
       o = await openRegister(registration);
       expect(label()).toBe('Join the waitlist');
-      expect(text(form())).not.toContain('$');
       await o.press();
       expect(label()).toBe('Joining the waitlist…');
       o.callsOf(REGISTER)[0].resolve({ status: 'waitlisted', position: 1 });
