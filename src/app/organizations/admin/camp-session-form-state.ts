@@ -2,17 +2,22 @@ import { computed, signal, type Signal, type WritableSignal, linkedSignal } from
 import { form, required, type FieldTree } from '@angular/forms/signals';
 import { ConvexError } from 'convex/values';
 import {
-  CAMP_SESSION_FIELDS,
+  CAMP_SESSION_FIELDS as SESSION_FIELDS,
   checkCampSessionFields,
-  type CampSessionField,
-  type CampSessionInputError,
+  type CampSessionField as SessionField,
 } from '../../../../convex/lib/campSessionInput';
+import { CAMP_SESSION_PRICE_FIELDS } from '../../../../convex/lib/campSessionPricing';
+import { priceRules } from '../../../../convex/lib/priceFields';
 import { limitFromText } from '../../../../convex/lib/seasonInput';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { ShownUntilValid } from '../../core/forms/shown-errors';
+import { NewPrices } from '../prices/new-prices';
+import { arePaymentSettingsRefused, PRICES_UNAVAILABLE } from '../prices/price-text';
 import type { AlertTexts } from './alert-text';
 
-export type { CampSessionField };
+export type CampSessionField = SessionField | 'price';
+
+const CAMP_SESSION_FIELDS: readonly CampSessionField[] = [...SESSION_FIELDS, 'price'];
 
 export interface CampSessionTextModel {
   name: string;
@@ -22,6 +27,7 @@ export interface CampSessionTextModel {
   dailyStartTime: string;
   dailyEndTime: string;
   places: string;
+  price: string;
 }
 
 export interface CampSessionSend {
@@ -32,14 +38,20 @@ export interface CampSessionSend {
   dailyStartTime?: string;
   dailyEndTime?: string;
   places: number;
+  /** Left out for no price. */
+  priceCents?: number;
 }
 
-export type CampSessionFormAlertKind = 'offline' | 'failed';
+export type CampSessionFormAlertKind = 'offline' | 'failed' | 'pricesUnavailable';
 
 export const CAMP_SESSION_FORM_ALERTS = {
   failed: {
     title: 'The session could not be added.',
     description: 'Check your connection and try again.',
+  },
+  pricesUnavailable: {
+    title: 'The session could not be added.',
+    description: PRICES_UNAVAILABLE,
   },
   offline: {
     description: "Your details are still here. Try again when you're connected.",
@@ -59,6 +71,7 @@ const EMPTY: CampSessionTextModel = {
   dailyStartTime: '',
   dailyEndTime: '',
   places: '',
+  price: '',
 };
 
 /** The fields whose rule reads another field, so a change to that one can fix or break this one. */
@@ -69,34 +82,41 @@ const READS: Partial<Record<CampSessionField, readonly (keyof CampSessionTextMod
   dailyEndTime: ['dailyStartTime', 'dailyEndTime'],
 };
 
-function inputErrorOf(failure: unknown): CampSessionInputError | null {
+interface FieldRefusal {
+  field: CampSessionField;
+  message: string;
+}
+
+function inputErrorOf(failure: unknown): FieldRefusal | null {
   if (!(failure instanceof ConvexError)) return null;
   const data: unknown = failure.data;
   if (typeof data !== 'object' || data === null) return null;
-  const { field, code, message } = data as Record<string, unknown>;
+  const { field, message } = data as Record<string, unknown>;
   if (typeof field !== 'string' || !(CAMP_SESSION_FIELDS as readonly string[]).includes(field)) {
     return null;
   }
-  if (typeof code !== 'string' || typeof message !== 'string') return null;
-  return { field: field as CampSessionField, code: code as CampSessionInputError['code'], message };
+  return typeof message === 'string' ? { field: field as CampSessionField, message } : null;
 }
 
 const timeOrNothing = (text: string): string | undefined => (text === '' ? undefined : text);
 
-/** The rules and messages are `convex/lib/campSessionInput.ts`, which `campSessions.add` applies again. */
+/** The rules and messages are `convex/lib/campSessionInput.ts` and `campSessionPricing.ts`, which `campSessions.add` applies again. */
 export class CampSessionFormState {
   readonly model: WritableSignal<CampSessionTextModel> = signal({ ...EMPTY });
   readonly fields: FieldTree<CampSessionTextModel>;
   readonly submitting = signal(false);
   readonly alert = signal<CampSessionFormAlertKind | null>(null);
 
-  private readonly clientErrors: Signal<Partial<Record<CampSessionField, CampSessionInputError>>>;
+  readonly prices: NewPrices<'price'>;
+
+  private readonly clientErrors: Signal<Partial<Record<CampSessionField, { message: string }>>>;
   private readonly shown: Record<CampSessionField, ShownUntilValid>;
   private readonly serverErrors: Record<CampSessionField, WritableSignal<string | null>>;
 
   readonly errors: Record<CampSessionField, Signal<string | null>>;
 
-  constructor() {
+  /** The floor is undefined while the payment settings are not ready. */
+  constructor(floorCents: () => number | undefined) {
     // `required` puts the attribute on the inputs; the messages come from `campSessionInput.ts`, so the form and `campSessions.add` agree.
     this.fields = form(this.model, (path) => {
       required(path.name);
@@ -105,9 +125,16 @@ export class CampSessionFormState {
       required(path.registrationDeadline);
       required(path.places);
     });
+    this.prices = new NewPrices({
+      fields: ['price'],
+      typed: this.model,
+      trees: () => this.fields,
+      unavailable: () => floorCents() === undefined,
+      rules: () => priceRules(CAMP_SESSION_PRICE_FIELDS, floorCents()),
+    });
     this.clientErrors = computed(() => {
       const m = this.model();
-      return checkCampSessionFields({
+      const errors = checkCampSessionFields({
         name: m.name,
         startDate: m.startDate,
         endDate: m.endDate,
@@ -116,6 +143,7 @@ export class CampSessionFormState {
         dailyEndTime: timeOrNothing(m.dailyEndTime),
         places: limitFromText(m.places),
       });
+      return { ...errors, ...this.prices.errors() };
     });
     this.shown = Object.fromEntries(
       CAMP_SESSION_FIELDS.map((field) => [
@@ -144,13 +172,14 @@ export class CampSessionFormState {
     }
   }
 
-  /** Keeps what the next session of the camp probably shares: its times and places. */
+  /** Keeps what the next session of the camp probably shares: its times, places, and price. */
   clear(): void {
     this.model.update((m) => ({
       ...EMPTY,
       dailyStartTime: m.dailyStartTime,
       dailyEndTime: m.dailyEndTime,
       places: m.places,
+      price: m.price,
     }));
     this.fields().reset();
   }
@@ -182,6 +211,7 @@ export class CampSessionFormState {
       ...(dailyStartTime !== undefined && { dailyStartTime }),
       ...(dailyEndTime !== undefined && { dailyEndTime }),
       places: limitFromText(m.places)!,
+      ...this.prices.values(),
     };
     this.submitting.set(true);
     try {
@@ -201,7 +231,7 @@ export class CampSessionFormState {
       this.serverErrors[refusal.field].set(refusal.message);
       return { sent: false, focus: refusal.field };
     }
-    return this.showAlert('failed');
+    return this.showAlert(arePaymentSettingsRefused(failure) ? 'pricesUnavailable' : 'failed');
   }
 
   private showAlert(alert: CampSessionFormAlertKind): CampSessionSubmitOutcome {

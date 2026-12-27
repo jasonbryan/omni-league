@@ -80,7 +80,7 @@ import {
 import { HlmSkeleton } from '../ui/skeleton';
 import { publicLeaguePath, publicSeasonPath } from './public-league/public-league-path';
 import { publicPageNames } from './public-league/public-page-names';
-import { teamPriceLine } from './program-price-lines';
+import { campSessionPriceLine, teamPriceLine } from './program-price-lines';
 import { closesText, compare, FULL_BADGE_TEXT, leagueSeasonStatus } from './season-status';
 import { hasSportChoice, SportChips } from './sport-chips';
 import { sportsCommaList, sportsInSentence } from './sport-list';
@@ -1037,7 +1037,7 @@ export class OrganizationOverview {
         deadline: session.registrationDeadline,
         dates: seasonDates(session.startDate, session.endDate),
         teams: `${campAgesLabel(session.minimumAge, session.maximumAge)}, ${placesLeftText(session.placesLeft)}`,
-        price: undefined,
+        price: campSessionPriceLine(session, session),
         where: session.locationNames.join(', '),
         closes: closesText(session.registrationDeadline),
         full,

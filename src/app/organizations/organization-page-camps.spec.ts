@@ -651,6 +651,26 @@ describe('the Registration open section with camp sessions', () => {
     expect(text(links[1])).toBe('Register for Junior Beach Volleyball Camp, Week 2');
   });
 
+  it.each([
+    ['its price', { priceCents: 15000, feeShownToPayer: false }, ['$150.00']],
+    [
+      'the platform fee the payer pays',
+      { priceCents: 15000, feeShownToPayer: true },
+      ['$150.00 plus a platform fee'],
+    ],
+    ['Free with no price', { priceCents: 0, feeShownToPayer: false }, ['Free']],
+    ['no price for a copy saved before sessions had prices', {}, []],
+  ])('shows on a camp card %s', async (_, prices, line) => {
+    const harness = await open();
+    await emit(harness, queryResults(withCamps([JUNIOR], [{ ...WEEK_2, ...prices }])));
+    expect([...cards(harness)[0].querySelectorAll('ul li')].map(text)).toEqual([
+      'Jul 12 – Jul 16, 2027',
+      'Ages 9 to 14, 1 place left',
+      ...line,
+      'North Beach Sand Courts',
+    ]);
+  });
+
   it('draws a full open session with the Full badge, no places left, the waitlist closing line, and the Register button', async () => {
     const harness = await open();
     await emit(harness, queryResults(withCamps([JUNIOR], [{ ...WEEK_2, placesLeft: 0 }])));

@@ -5,6 +5,7 @@ import {
   lucideCalendarClock,
   lucideCalendarDays,
   lucideCircleCheck,
+  lucideCircleDollarSign,
   lucideClock,
   lucideListOrdered,
   lucideMapPin,
@@ -26,6 +27,7 @@ import { OUTLINE_BUTTON } from '../../ui/button/button-classes';
 import { HlmCard } from '../../ui/card';
 import { seasonDateParts } from '../league/season-dates';
 import { organizationPath } from '../organization-path';
+import { campSessionPriceLine } from '../program-price-lines';
 import { registeredLine } from '../registered-line';
 import { registerCampPath } from '../register-camp/register-camp-path';
 import {
@@ -59,6 +61,7 @@ function waitingLine(participant: Participant, position: number): string {
       lucideCalendarClock,
       lucideCalendarDays,
       lucideCircleCheck,
+      lucideCircleDollarSign,
       lucideClock,
       lucideListOrdered,
       lucideMapPin,
@@ -137,6 +140,15 @@ function waitingLine(participant: Participant, position: number): string {
                       >{{ session.status.places }}</span
                     >
                   </p>
+                  @if (session.price; as price) {
+                    <p data-slot="session-price" class="${SESSION_LINE}">
+                      <ng-icon
+                        name="lucideCircleDollarSign"
+                        class="${SESSION_ICON}"
+                        aria-hidden="true"
+                      /><span>{{ price }}</span>
+                    </p>
+                  }
                   <p class="${SESSION_LINE}">
                     <ng-icon
                       name="lucideCalendarClock"
@@ -296,6 +308,7 @@ export class PublicCampContent {
         status: campSessionStatus(session, this.now()),
         dates: seasonDateParts(session.startDate, session.endDate),
         times: campSessionTimes(session.dailyStartTime, session.dailyEndTime),
+        price: campSessionPriceLine(session, camp),
         closes: formatCalendarDate(session.registrationDeadline),
         registeredLine: registeredLine(registered, children),
         waitingLines: waiting.map(({ participant, position }) =>

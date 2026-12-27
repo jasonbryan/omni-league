@@ -14,7 +14,7 @@ import {
   type Prices,
 } from './priceFields';
 
-/** The fee settings a season, tournament or training program keeps from its publish on. */
+/** The fee settings a season, tournament, camp or training program keeps from its publish on. */
 export type CopiedFees = Required<
   Pick<Doc<'seasons'>, 'feePercentBps' | 'feeFloorCents' | 'feeShownToPayer'>
 >;
@@ -60,12 +60,13 @@ function refuseInvalidPrices(
   prices: Prices,
   fields: readonly PriceField[],
   floorCents: number,
+  about: Readonly<Record<string, string>> = {},
 ): void {
   const errors = checkPrices(prices, priceRules(fields, floorCents));
   for (const { field } of fields) {
     const refusal = errors[field];
     // Spread: `ConvexError` data must be a plain object value, which an interface is not.
-    if (refusal) throw new ConvexError({ ...refusal });
+    if (refusal) throw new ConvexError({ ...refusal, ...about });
   }
 }
 
@@ -75,10 +76,14 @@ export function requireNewPrices(prices: Prices, fields: readonly PriceField[]):
   refuseInvalidPrices(prices, fields, requireFeeSettings().floorCents);
 }
 
-/** The fee settings a draft takes when it is published. */
-export function requirePublishableFees(held: Prices, fields: readonly PriceField[]): CopiedFees {
+/** The fee settings a draft takes when it is published. A refusal carries `about`, which says whose price it is. */
+export function requirePublishableFees(
+  held: Prices,
+  fields: readonly PriceField[],
+  about?: Readonly<Record<string, string>>,
+): CopiedFees {
   const settings = requireFeeSettings();
-  refuseInvalidPrices(held, fields, settings.floorCents);
+  refuseInvalidPrices(held, fields, settings.floorCents, about);
   return feesOf(settings);
 }
 

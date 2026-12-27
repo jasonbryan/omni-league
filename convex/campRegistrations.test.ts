@@ -874,6 +874,7 @@ describe('camps.getPublicPage with registrations', () => {
       'endDate',
       'name',
       'placesLeft',
+      'priceCents',
       'registrationDeadline',
       'sessionId',
       'startDate',

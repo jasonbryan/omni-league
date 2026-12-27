@@ -494,11 +494,11 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the camp management page',
     CAMP_URL,
-    { phone: 25, desktop: 25 },
+    { phone: 30, desktop: 30 },
     {
       ...ADMIN,
       'camps:getForManagement': CAMP,
-      'campSessions:listForCamp': SESSIONS,
+      'campSessions:listForCamp': SESSIONS.map((row) => ({ ...row, priceCents: 15000 })),
       'campRegistrations:listForSession': REGISTRANTS,
       'campWaitlist:listForSession': [
         { campWaitlistEntryId: 'cw_lee', name: 'Lee Park', requestedAt: NOW - DAY },

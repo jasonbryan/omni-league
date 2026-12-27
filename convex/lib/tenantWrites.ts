@@ -757,6 +757,7 @@ export interface NewCampSession {
   dailyEndTime?: string | undefined;
   places: number;
   registrationDeadline: string;
+  priceCents?: number | undefined;
 }
 
 // The caller has checked access and the input.
@@ -765,11 +766,12 @@ export async function insertCampSession(
   camp: Doc<'camps'>,
   session: NewCampSession,
 ): Promise<Id<'campSessions'>> {
-  const { dailyStartTime, dailyEndTime, ...fixed } = session;
+  const { dailyStartTime, dailyEndTime, priceCents, ...fixed } = session;
   const id = await ctx.db.insert('campSessions', {
     ...fixed,
     ...(dailyStartTime !== undefined && { dailyStartTime }),
     ...(dailyEndTime !== undefined && { dailyEndTime }),
+    ...(priceCents && { priceCents }),
     campId: camp._id,
     organizationId: camp.organizationId,
     registeredCount: 0,
@@ -818,7 +820,11 @@ async function refreshCamp(
   await syncProgramEnd(ctx, program, lastSessionEndDate);
 }
 
-export async function publishCamp(ctx: MutationCtx, camp: Doc<'camps'>): Promise<void> {
+export async function publishCamp(
+  ctx: MutationCtx,
+  camp: Doc<'camps'>,
+  fees?: CopiedFees,
+): Promise<void> {
   const program = await ctx.db.get('programs', camp.programId);
   if (program?.organizationId !== camp.organizationId) {
     throw new Error(`Camp ${camp._id} has no program of its organization`);
@@ -831,6 +837,7 @@ export async function publishCamp(ctx: MutationCtx, camp: Doc<'camps'>): Promise
   if (program.status !== 'published' || program.searchText !== searchText) {
     await ctx.db.patch('programs', program._id, { status: 'published', searchText });
   }
+  if (fees && program.status !== 'published') await ctx.db.patch('camps', camp._id, fees);
   await refreshCamp(ctx, camp._id, 0);
 }
 

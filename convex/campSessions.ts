@@ -10,6 +10,7 @@ import {
   type CampSessionInputError,
 } from './lib/campSessionInput';
 import { CAMP_SESSIONS_LIMIT } from './lib/campLookup';
+import { sessionPriceLocked, setSessionPrice, takeNewSessionPrice } from './lib/campPriceWrites';
 import { deleteCampSession, insertCampSession } from './lib/tenantWrites';
 
 function refuse(error: CampSessionInputError): never {
@@ -27,6 +28,7 @@ export const add = mutation({
     dailyEndTime: v.optional(v.string()),
     places: v.number(),
     registrationDeadline: v.string(),
+    priceCents: v.optional(v.number()),
   },
   returns: v.object({ campSessionId: v.id('campSessions') }),
   handler: async (ctx, { campId, ...values }) => {
@@ -40,6 +42,7 @@ export const add = mutation({
         message: CAMP_SESSION_MESSAGES.sessionLimit,
       });
     }
+    await takeNewSessionPrice(ctx, camp, values);
     const campSessionId = await insertCampSession(ctx, camp, {
       ...values,
       name: values.name.trim(),
@@ -62,6 +65,8 @@ export const listForCamp = query({
       registrationDeadline: v.string(),
       registeredCount: v.number(),
       waitlistCount: v.number(),
+      priceCents: v.optional(v.number()),
+      priceLocked: v.boolean(),
     }),
   ),
   handler: async (ctx, { campId }) => {
@@ -81,6 +86,8 @@ export const listForCamp = query({
       registrationDeadline: session.registrationDeadline,
       registeredCount: session.registeredCount,
       waitlistCount: session.waitlistCount,
+      ...(session.priceCents !== undefined && { priceCents: session.priceCents }),
+      priceLocked: sessionPriceLocked(session),
     }));
   },
 });
@@ -94,6 +101,21 @@ export const updatePlaces = mutation({
     if (refusal) refuse(refusal);
     await ctx.db.patch('campSessions', campSessionId, { places });
     return { previousPlaces: session.places };
+  },
+});
+
+export const setPrice = mutation({
+  args: {
+    campSessionId: v.id('campSessions'),
+    priceCents: v.number(),
+    // What the organizer last saw, so a save never replaces a price someone else has set unseen.
+    expected: v.object({ priceCents: v.number() }),
+  },
+  returns: v.null(),
+  handler: async (ctx, { campSessionId, expected, ...prices }) => {
+    const { camp, campSession } = await requireCampSessionOrganizer(ctx, campSessionId);
+    await setSessionPrice(ctx, camp, campSession, prices, expected);
+    return null;
   },
 });
 

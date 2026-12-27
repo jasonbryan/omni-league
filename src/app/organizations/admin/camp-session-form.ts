@@ -18,6 +18,8 @@ import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
 import { HlmSpinner } from '../../ui/spinner';
+import { PriceFields } from '../prices/price-fields';
+import { CAMP_SESSION_PRICE_TEXTS } from '../prices/price-text';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { PRIMARY_BUTTON } from './button-classes';
@@ -71,6 +73,7 @@ const FOCUS_SELECTOR: Record<CampSessionField, string> = {
   dailyStartTime: '#daily-start-time',
   dailyEndTime: '#daily-end-time',
   places: '#places',
+  price: '#price',
 };
 
 @Component({
@@ -85,6 +88,7 @@ const FOCUS_SELECTOR: Record<CampSessionField, string> = {
     HlmSpinner,
     MousePressKeepsFocus,
     NgIcon,
+    PriceFields,
     StickyFooter,
     StickyFooterFocus,
   ],
@@ -252,6 +256,18 @@ const FOCUS_SELECTOR: Record<CampSessionField, string> = {
             </div>
           }
         </div>
+        <fieldset hlmFieldSet aria-describedby="prices-hint">
+          <legend hlmFieldLegend class="sr-only">Price</legend>
+          <app-price-fields
+            [rules]="form.prices.rules()"
+            [fields]="form.prices.fields()"
+            [errors]="form.errors"
+            [texts]="priceTexts"
+            [floorCents]="floorCents()"
+            [unavailable]="form.prices.unavailable()"
+            (left)="form.left($event)"
+          />
+        </fieldset>
       </div>
       <div appStickyFooter>
         <div role="status" data-slot="added-status">
@@ -288,10 +304,13 @@ export class CampSessionForm {
   private readonly add = injectMutation(api.campSessions.add);
 
   readonly campId = input.required<Id<'camps'>>();
+  /** Undefined while the payment settings are not ready. */
+  readonly floorCents = input.required<number | undefined>();
 
   protected readonly online = injectOnline();
-  protected readonly form = new CampSessionFormState();
+  protected readonly form = new CampSessionFormState(this.floorCents);
   protected readonly alerts = CAMP_SESSION_FORM_ALERTS;
+  protected readonly priceTexts = CAMP_SESSION_PRICE_TEXTS;
   protected readonly dates = DATES;
   protected readonly times = TIMES;
 

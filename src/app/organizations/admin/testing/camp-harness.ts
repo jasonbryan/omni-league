@@ -21,6 +21,7 @@ export const LIST_SESSIONS = 'campSessions:listForCamp';
 export const ADD_SESSION = 'campSessions:add';
 export const REMOVE_SESSION = 'campSessions:remove';
 export const UPDATE_PLACES = 'campSessions:updatePlaces';
+export const SET_PRICE = 'campSessions:setPrice';
 export const PUBLISH_CAMP = 'camps:publish';
 export const LIST_MINE = 'organizations:listMine';
 export const CAMP_ARGS = { orgSlug: COASTAL.slug, campSlug: 'junior-beach-volleyball-camp' };
@@ -44,6 +45,7 @@ export const CAMP = {
     },
   ],
   sessionCount: 3,
+  priceLimits: { floorCents: 200 },
 };
 
 export const PUBLISHED_CAMP = { ...CAMP, status: 'published' };
@@ -62,6 +64,7 @@ export function session(change: Record<string, unknown> = {}) {
     registrationDeadline: '2027-07-01',
     registeredCount: 0,
     waitlistCount: 0,
+    priceLocked: false,
     ...change,
   };
 }
@@ -76,6 +79,7 @@ export const SESSIONS = [
     registrationDeadline: '2027-07-08',
     places: 1,
     registeredCount: 1,
+    priceLocked: true,
   }),
   session({
     campSessionId: 'cs_week3',

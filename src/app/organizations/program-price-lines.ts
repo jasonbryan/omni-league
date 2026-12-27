@@ -3,12 +3,12 @@ import type { PublicTeamPrices, PublicTrainingPrices } from '../../../convex/lib
 
 /** Undefined for a copy saved before programs had prices: the program may cost something, so it cannot read "Free". */
 function knownPriceLine(
-  prices: readonly { label: string; cents: number | undefined }[],
+  prices: readonly { label?: string; cents: number | undefined }[],
   feeShownToPayer: boolean | undefined,
 ): string | undefined {
   if (prices.every(({ cents }) => cents === undefined)) return undefined;
   return priceLine(
-    prices.map(({ label, cents = 0 }) => ({ label, cents })),
+    prices.map(({ cents = 0, ...price }) => ({ ...price, cents })),
     feeShownToPayer,
   );
 }
@@ -32,4 +32,12 @@ export function trainingPriceLine(prices: PublicTrainingPrices): string | undefi
     ],
     prices.feeShownToPayer,
   );
+}
+
+/** A camp session has one price, so its line needs no label. */
+export function campSessionPriceLine(
+  { priceCents }: { priceCents?: number },
+  { feeShownToPayer }: { feeShownToPayer?: boolean },
+): string | undefined {
+  return knownPriceLine([{ cents: priceCents }], feeShownToPayer);
 }

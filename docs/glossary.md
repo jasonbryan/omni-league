@@ -151,6 +151,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Platform bill:** the monthly invoice the platform sends an organization for its billed fees.
 - **Player payment / team payment:** the payment of a player price for one roster entry, and of a team price by the captain.
 - **Player price / team price:** what a season or tournament charges each roster entry, and each team. A season with both has **split pricing**.
+- **Session price:** what a camp charges each registrant in one camp session.
 - **Prepaid slot:** a roster place that is paid for and that nobody has taken.
 - **Price line:** the one text that says what a program costs, or "Free".
 - **Price lock:** the rule that prices cannot change once someone has registered.

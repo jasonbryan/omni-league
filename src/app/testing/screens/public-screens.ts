@@ -4,6 +4,7 @@ import { ORGANIZATIONS } from '../../find/testing/organizations-data';
 import {
   CAMP_PATH,
   campQueryResults,
+  JUNIOR_CAMP,
   WEEK_1,
 } from '../../organizations/public-camp/testing/camp-data';
 import { leagueQueryResults } from '../../organizations/public-league/testing/league-data';
@@ -151,7 +152,11 @@ export const PUBLIC_SCREENS: NamedScreen[] = [
     today: '2027-06-01',
     signedIn: true,
     answers: {
-      ...campQueryResults(),
+      ...campQueryResults({
+        ...JUNIOR_CAMP,
+        sessions: JUNIOR_CAMP.sessions.map((session) => ({ ...session, priceCents: 15000 })),
+        feeShownToPayer: true,
+      }),
       'users:me': { name: 'Maya Okafor' },
       'campRegistrations:listMineForCamp': [WEEK_1],
       'campRegistrations:listMyMinorsForCamp': [],

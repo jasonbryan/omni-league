@@ -500,7 +500,7 @@ describe('ConvexSavedCopies', () => {
       });
     });
 
-    describe('a tournament or training program saved before it had prices', () => {
+    describe('a tournament, camp, or training program saved before it had prices', () => {
       const program = {
         name: 'Program',
         slug: 'program',
@@ -513,6 +513,13 @@ describe('ConvexSavedCopies', () => {
         registrationDeadline: '2027-06-05',
         minimumRosterSize: 2,
         divisionLabel: 'Coed · 2v2 · Open',
+      };
+      const ages = { minimumAge: 9, maximumAge: 14 };
+      const sessionDates = {
+        startDate: '2027-07-05',
+        endDate: '2027-07-09',
+        registrationDeadline: '2027-07-01',
+        placesLeft: 15,
       };
       const pattern = {
         weekday: 2,
@@ -551,6 +558,35 @@ describe('ConvexSavedCopies', () => {
           { orgSlug: 'org' },
           (prices) => [{ ...program, ...dates, locationNames: [], ...prices }],
           teamPrices,
+        ],
+        [
+          'the camp page',
+          'camps:getPublicPage',
+          { orgSlug: 'org', campSlug: 'program' },
+          (prices) => ({
+            ...program,
+            ...ages,
+            organization,
+            locations: [],
+            sessions: [{ sessionId: 'cs1', name: 'Week 1', ...sessionDates, ...prices }],
+          }),
+          { priceCents: 15000 },
+        ],
+        [
+          'the list of open camp sessions',
+          'camps:listOpenForOrganization',
+          { orgSlug: 'org' },
+          (prices) => [
+            {
+              ...program,
+              ...ages,
+              ...sessionDates,
+              sessionName: 'Week 1',
+              locationNames: [],
+              ...prices,
+            },
+          ],
+          { priceCents: 15000, feeShownToPayer: false },
         ],
         [
           'the training page',

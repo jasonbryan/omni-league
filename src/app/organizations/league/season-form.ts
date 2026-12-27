@@ -9,7 +9,7 @@ import {
   type SeasonInputError,
 } from '../../../../convex/lib/seasonInput';
 import { seasonPriceRules, type SeasonPriceLimits } from '../../../../convex/lib/seasonPricing';
-import type { TeamPrices } from '../../../../convex/lib/teamPricing';
+import type { TeamPriceField, TeamPrices } from '../../../../convex/lib/teamPricing';
 import { priceFieldText } from '../../../../convex/lib/price';
 import { slugify, slugTakenMessage } from '../../../../convex/lib/slugs';
 import { ConvexOfflineError } from '../../core/data/convex';
@@ -17,7 +17,7 @@ import { AnswerAtPress } from '../../core/forms/answer-at-press';
 import { ShownUntilValid } from '../../core/forms/shown-errors';
 import { NOT_CHECKED, type WebAddressCheck } from '../../core/forms/slug-availability';
 import type { AlertTexts } from '../admin/alert-text';
-import { NewTeamPrices } from '../prices/new-team-prices';
+import { NewPrices } from '../prices/new-prices';
 import { arePaymentSettingsRefused, PRICES_UNAVAILABLE } from '../prices/price-text';
 
 export { SEASON_FIELDS };
@@ -129,7 +129,7 @@ export class SeasonForm {
 
   readonly reservedParts: Signal<{ before: string; after: string } | null>;
 
-  readonly prices: NewTeamPrices;
+  readonly prices: NewPrices<TeamPriceField>;
   readonly floorCents: Signal<number | undefined>;
 
   private pricesStarted = false;
@@ -157,7 +157,8 @@ export class SeasonForm {
       required(path.endDate);
       required(path.registrationDeadline);
     });
-    this.prices = new NewTeamPrices({
+    this.prices = new NewPrices({
+      fields: ['teamPrice', 'playerPrice'],
       typed: this.model,
       trees: () => this.fields,
       unavailable: () => this.pricing()?.available === false,

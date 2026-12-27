@@ -337,6 +337,32 @@ describe('CampManagement publishing', () => {
       expect(text(main().querySelector('[data-slot="badge"]'))).toBe('Draft');
     });
 
+    it.each([
+      [
+        'a session price under the lowest, naming the session',
+        {
+          field: 'price',
+          code: 'priceTooLow',
+          sessionName: 'Week 2',
+          message: 'Use $0 for no session price, or at least $2.50.',
+        },
+        'Week 2: Use $0 for no session price, or at least $2.50. Edit the prices, then publish.',
+      ],
+      [
+        'payment settings that are not ready',
+        { code: 'fee_settings_invalid', message: 'Server text' },
+        "Payment settings aren't ready, so the camp stays a draft. Try again later.",
+      ],
+    ])('a refusal because of %s', async (_, refusal, description) => {
+      await pressPublish();
+      dialogButton('Publish camp').click();
+      await o.flush();
+      o.convex.calls[0].reject(new ConvexError(refusal));
+      await o.flush();
+      expect(text(dialog()!.querySelector('[data-slot="alert-description"]'))).toBe(description);
+      expect(badge()).toBe('Draft');
+    });
+
     it('any other failure shows what to do, never the error message, and Publish can be pressed again', async () => {
       await pressPublish();
       dialogButton('Publish camp').click();

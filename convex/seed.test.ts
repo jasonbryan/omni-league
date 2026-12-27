@@ -1747,6 +1747,30 @@ describe('seed:demo camp sessions', () => {
     );
   });
 
+  test('prices one session of two camps, shows the others free, and gives each published camp the test fee settings', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    const pricesOf = async (campSlug: string) => {
+      const page = await t.query(api.camps.getPublicPage, {
+        orgSlug: 'gulf-coast-sport-social',
+        campSlug,
+      });
+      return page!.sessions.map(({ name, priceCents }) => [name, priceCents]);
+    };
+    expect(await pricesOf('adult-beach-skills-camp')).toEqual([['Week 1', 15000]]);
+    expect(await pricesOf('junior-beach-volleyball-camp')).toEqual([
+      ['Week 1', 0],
+      ['Week 2', 12000],
+      ['Week 3', 0],
+      ['Week 4', 0],
+    ]);
+    expect(await pricesOf('beach-defense-camp')).toEqual([['Week 1', 0]]);
+    const camps = await t.run((ctx) => ctx.db.query('camps').collect());
+    for (const camp of camps) {
+      expect(camp.feeFloorCents, camp.status).toBe(camp.status === 'published' ? 200 : undefined);
+    }
+  });
+
   test('publishes the Junior Beach Volleyball Camp when it is a draft with sessions', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});

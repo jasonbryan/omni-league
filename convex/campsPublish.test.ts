@@ -195,6 +195,7 @@ describe('camps.publish', () => {
     expect(
       after.programs.filter((program) => program.type === 'camp' && program.status === 'published'),
     ).toMatchObject([{ _id: s.junior.programId, type: 'camp' }]);
+    const copied = { feePercentBps: 500, feeFloorCents: 200, feeShownToPayer: false };
     expect({
       ...after,
       camps: after.camps.map((camp) =>
@@ -203,7 +204,12 @@ describe('camps.publish', () => {
       programs: after.programs.map((program) =>
         program._id === s.junior.programId ? { ...program, status: 'draft' as const } : program,
       ),
-    }).toEqual(before);
+    }).toEqual({
+      ...before,
+      camps: before.camps.map((camp) =>
+        camp._id === s.junior.campId ? { ...camp, ...copied } : camp,
+      ),
+    });
     expect(after.camps.find((camp) => camp._id === s.junior.campId)?.status).toBe('published');
   });
 
@@ -334,6 +340,7 @@ describe('camps.getPublicPage', () => {
         { name: 'bravo Beach', address: '2 Bravo St' },
         { name: 'Alpha Field', address: '1 Alpha St' },
       ],
+      feeShownToPayer: false,
       sessions: [
         {
           sessionId: expect.any(String) as string,
@@ -343,6 +350,7 @@ describe('camps.getPublicPage', () => {
           dailyStartTime: '09:00',
           dailyEndTime: '12:00',
           placesLeft: 15,
+          priceCents: 0,
           registrationDeadline: '2027-07-01',
         },
         {
@@ -353,6 +361,7 @@ describe('camps.getPublicPage', () => {
           dailyStartTime: '09:00',
           dailyEndTime: '12:00',
           placesLeft: 20,
+          priceCents: 0,
           registrationDeadline: '2027-07-08',
         },
         {
@@ -361,6 +370,7 @@ describe('camps.getPublicPage', () => {
           startDate: '2027-07-19',
           endDate: '2027-07-23',
           placesLeft: 0,
+          priceCents: 0,
           registrationDeadline: '2027-07-15',
         },
       ],

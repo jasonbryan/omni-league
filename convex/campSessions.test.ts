@@ -322,6 +322,7 @@ describe('campSessions.listForCamp', () => {
       registrationDeadline: '2027-07-05',
       registeredCount: 0,
       waitlistCount: 0,
+      priceLocked: false,
     });
   });
 
@@ -580,6 +581,7 @@ describe('camps.getForManagement', () => {
       maximumAge: 14,
       locations: [{ name: 'Alpha Field', address: '1 Alpha St' }],
       sessionCount: 0,
+      priceLimits: { floorCents: 200 },
     });
   });
 

@@ -10,6 +10,7 @@ import {
 import { provideIcons } from '@ng-icons/core';
 import { lucideGlobe } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
+import { CAMP_SESSION_PRICE_FIELDS } from '../../../../convex/lib/campSessionPricing';
 import { ConvexOfflineError, injectOnline } from '../../core/data/convex';
 import {
   isProgramTypeNotOpen,
@@ -22,7 +23,7 @@ import { PROGRAM_NOUNS, type PlacesProgramType } from './program-nouns';
 
 const PRICE_FIELDS: Readonly<
   Record<PlacesProgramType, readonly { field: string; label: string }[]>
-> = { camp: [], training: TRAINING_PRICE_FIELDS };
+> = { camp: CAMP_SESSION_PRICE_FIELDS, training: TRAINING_PRICE_FIELDS };
 
 interface PublishTarget {
   name: string;

@@ -288,6 +288,15 @@ describe('CampManagement', () => {
       expect(page.querySelector('#add-session')).toBeNull();
     });
 
+    it('shows each session’s price, and Free for one with none', async () => {
+      await open(CAMP, [session({ priceCents: 15000 }), session({ campSessionId: 'cs_week2' })]);
+      expect(
+        [...sessionsCard().querySelectorAll('[data-slot="session-price"]')].map((line) =>
+          text(line),
+        ),
+      ).toEqual(['$150.00', 'Free']);
+    });
+
     it('shows the form once the sessions answer', async () => {
       await open(CAMP);
       o.subscription(LIST_SESSIONS)!.emit(SESSIONS);
@@ -514,6 +523,33 @@ describe('CampManagement', () => {
           places: 20,
           registrationDeadline: '2027-07-19',
         });
+      });
+
+      it('Undo adds a priced session back with its price', async () => {
+        o.subscription(LIST_SESSIONS)!.emit([session({ priceCents: 12000 }), ...SESSIONS.slice(1)]);
+        await o.flush();
+        await removed();
+        undoButton().click();
+        await o.flush();
+        expect(o.convex.calls[1].args).toMatchObject({ name: 'Week 1', priceCents: 12000 });
+      });
+
+      it('an Undo refused because of the price says why and keeps Undo', async () => {
+        await removed();
+        undoButton().click();
+        await o.flush();
+        o.convex.calls[1].reject(
+          new ConvexError({
+            field: 'price',
+            code: 'priceTooLow',
+            message: 'Use $0 for no session price, or at least $3.50.',
+          }),
+        );
+        await o.flush();
+        expect(text(status())).toBe(
+          'Week 1 deleted.Undo Week 1 could not be restored. Use $0 for no session price, or at least $3.50.',
+        );
+        expect(undoButton()).toBeDefined();
       });
 
       it('a failed Undo says so under the status and keeps Undo', async () => {

@@ -787,6 +787,7 @@ describe('camps.listOpenForOrganization', () => {
         endDate: inDays(18),
         registrationDeadline: inDays(10),
         placesLeft: 20,
+        priceCents: 0,
       },
     ]);
   });

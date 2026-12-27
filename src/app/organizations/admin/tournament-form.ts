@@ -8,7 +8,7 @@ import { priceFieldText } from '../../../../convex/lib/price';
 import { limitFromText } from '../../../../convex/lib/seasonInput';
 import { slugify, slugTakenMessage } from '../../../../convex/lib/slugs';
 import type { Sport } from '../../../../convex/lib/sports';
-import { teamPriceRules } from '../../../../convex/lib/teamPricing';
+import { teamPriceRules, type TeamPriceField } from '../../../../convex/lib/teamPricing';
 import type { BracketType, GrandFinal, Structure } from '../../../../convex/lib/tournamentEdit';
 import {
   checkTournamentFields,
@@ -20,7 +20,7 @@ import { ConvexOfflineError, type api } from '../../core/data/convex';
 import { focusLeftGroup, ShownUntilValid } from '../../core/forms/shown-errors';
 import { AnswerAtPress } from '../../core/forms/answer-at-press';
 import { NOT_CHECKED, type WebAddressCheck } from '../../core/forms/slug-availability';
-import { NewTeamPrices } from '../prices/new-team-prices';
+import { NewPrices } from '../prices/new-prices';
 import { arePaymentSettingsRefused, PRICES_UNAVAILABLE } from '../prices/price-text';
 import type { AlertTexts } from './alert-text';
 import { LeagueDivision } from './league-division';
@@ -155,7 +155,7 @@ export class TournamentForm {
 
   readonly reservedParts: Signal<{ before: string; after: string } | null>;
 
-  readonly prices: NewTeamPrices;
+  readonly prices: NewPrices<TeamPriceField>;
   readonly floorCents: Signal<number | undefined>;
 
   constructor(
@@ -177,7 +177,8 @@ export class TournamentForm {
       const answer = pricing();
       return answer?.available ? answer.floorCents : undefined;
     });
-    this.prices = new NewTeamPrices({
+    this.prices = new NewPrices({
+      fields: ['teamPrice', 'playerPrice'],
       typed: this.model,
       trees: () => this.fields,
       unavailable: () => pricing()?.available === false,
