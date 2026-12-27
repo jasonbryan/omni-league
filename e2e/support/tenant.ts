@@ -111,6 +111,8 @@ export interface SeasonSeed {
   minimumRosterSize?: number;
   maxTeams?: number;
   maxRosterSize?: number;
+  teamPriceCents?: number;
+  playerPriceCents?: number;
   status?: 'draft' | 'published';
 }
 
@@ -125,6 +127,8 @@ export function seasonArgs(season: SeasonSeed) {
     minimumRosterSize: season.minimumRosterSize ?? season.playersPerSide ?? 4,
     ...(season.maxTeams !== undefined && { maxTeams: season.maxTeams }),
     ...(season.maxRosterSize !== undefined && { maxRosterSize: season.maxRosterSize }),
+    ...(season.teamPriceCents !== undefined && { teamPriceCents: season.teamPriceCents }),
+    ...(season.playerPriceCents !== undefined && { playerPriceCents: season.playerPriceCents }),
     status: season.status ?? 'published',
   };
 }

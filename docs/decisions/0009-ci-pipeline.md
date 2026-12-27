@@ -1110,7 +1110,7 @@ Issue #1119. The owner's words, in chat on 2026-12-26: "e2e testing seems like i
 
 | Item                      | Before                                                                  | After                                                              |
 | ------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Tests                     | 2,449, or 4,373 runs over two screen sizes                              | 166, each run once                                                 |
+| Tests                     | 2,449, or 4,373 runs over two screen sizes                              | 168, each run once                                                 |
 | E2e on a PR               | the specs a script selects, in up to 16 shards (check `own-specs`)      | every spec, in the jobs `e2e` and `e2e-production`, called by `ci` |
 | Production-build specs    | nightly                                                                 | on every PR that changes the app                                   |
 | `convex/_generated` drift | nightly                                                                 | on every PR that changes the app                                   |

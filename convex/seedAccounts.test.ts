@@ -584,6 +584,29 @@ describe('seed:demo accounts: a new deployment', () => {
 
 describe('seed:demo accounts: the demo teams', () => {
   test(
+    'shows organizer@ locked prices on the season with teams, and open ones on the later draft',
+    async () => {
+      const t = setup();
+      await run(t);
+      const organizer = await as(t, EMAILS.organizer);
+      const prices = async (seasonSlug: string) => {
+        const season = await organizer.query(api.seasons.getOrganizerView, {
+          orgSlug: GULF_COAST,
+          leagueSlug: 'sunday-reverse-coed-4s',
+          seasonSlug,
+        });
+        return { teamPriceCents: season?.teamPriceCents, pricesLocked: season?.pricesLocked };
+      };
+      expect(await prices('upcoming-season')).toEqual({
+        teamPriceCents: 40000,
+        pricesLocked: true,
+      });
+      expect(await prices('later-season')).toEqual({ teamPriceCents: 40000, pricesLocked: false });
+    },
+    TIMEOUT,
+  );
+
+  test(
     'puts four teams in sunday-reverse-coed-4s / upcoming-season, Sand Sharks captained by captain@ with player@ joined by invite',
     async () => {
       const t = setup();

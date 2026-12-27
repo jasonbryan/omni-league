@@ -1,11 +1,21 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { describe, expect, test } from 'vitest';
+import { ConvexError } from 'convex/values';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { insertSeason, insertTenant, publishSeason, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
 import { modules } from './test.setup';
+
+const FEES = { feePercentBps: 500, feeFloorCents: 200, feeShownToPayer: false };
+
+beforeEach(() => {
+  vi.stubEnv('IS_TEST', 'true');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const identity = (authUserId: string) => ({
   subject: authUserId,
@@ -130,7 +140,7 @@ const statusOf = (t: Setup['t'], id: Id<'seasons'>) =>
   t.run(async (ctx) => (await ctx.db.get('seasons', id))?.status);
 
 describe('seasons.publish', () => {
-  test('an org admin publishes a draft season of a published league: only its status changes', async () => {
+  test('an org admin publishes a draft season of a published league: its status changes and it takes the fee settings', async () => {
     const s = await setup();
     const before = await seasons(s.t);
     await expect(s.adminA.mutation(api.seasons.publish, { seasonId: s.seasonL })).resolves.toBe(
@@ -140,6 +150,7 @@ describe('seasons.publish', () => {
     expect(after.find((season) => season._id === s.seasonL)).toEqual({
       ...before.find((season) => season._id === s.seasonL)!,
       status: 'published',
+      ...FEES,
     });
     expect(after.filter((season) => season._id !== s.seasonL)).toEqual(
       before.filter((season) => season._id !== s.seasonL),
@@ -291,11 +302,15 @@ describe('seasons.publish', () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
       const published = (await ctx.db.get('seasons', s.publishedL))!;
-      await publishSeason(ctx, published);
+      await publishSeason(ctx, published, { ...FEES, feeFloorCents: 300 });
       expect(await ctx.db.get('seasons', s.publishedL)).toEqual(published);
       const draft = (await ctx.db.get('seasons', s.seasonL))!;
-      await publishSeason(ctx, draft);
-      expect(await ctx.db.get('seasons', s.seasonL)).toEqual({ ...draft, status: 'published' });
+      await publishSeason(ctx, draft, FEES);
+      expect(await ctx.db.get('seasons', s.seasonL)).toEqual({
+        ...draft,
+        status: 'published',
+        ...FEES,
+      });
     });
   });
 });
@@ -317,6 +332,7 @@ describe('seasons.publish edge cases', () => {
     expect(after.find((season) => season._id === s.seasonL)).toEqual({
       ...before.find((season) => season._id === s.seasonL)!,
       status: 'published',
+      ...FEES,
     });
     expect(after.filter((season) => season._id !== s.seasonL)).toEqual(
       before.filter((season) => season._id !== s.seasonL),
@@ -396,5 +412,69 @@ describe('seasons.publish edge cases', () => {
     await expect(s.adminB.query(api.seasons.listForOrganizer, { leagueId })).rejects.toThrow(
       'Not allowed',
     );
+  });
+});
+
+describe('seasons.publish and the season’s prices', () => {
+  const seasonOf = (s: Setup) => s.t.run(async (ctx) => (await ctx.db.get('seasons', s.seasonL))!);
+
+  const feesOf = async (s: Setup) => {
+    const { feePercentBps, feeFloorCents, feeShownToPayer } = await seasonOf(s);
+    return { feePercentBps, feeFloorCents, feeShownToPayer };
+  };
+
+  const setPrices = (s: Setup, teamPriceCents: number) =>
+    s.adminA.mutation(api.seasons.setPrices, {
+      seasonId: s.seasonL,
+      teamPriceCents,
+      playerPriceCents: 0,
+    });
+
+  const publish = (s: Setup) => s.adminA.mutation(api.seasons.publish, { seasonId: s.seasonL });
+
+  async function expectRefusedAndUnchanged(s: Setup, data: unknown) {
+    const before = { seasons: await seasons(s.t), leagues: await leagues(s.t) };
+    const error: unknown = await publish(s).then(
+      () => null,
+      (failure: unknown) => failure,
+    );
+    expect(error).toBeInstanceOf(ConvexError);
+    expect((error as ConvexError<{ code: string }>).data).toEqual(data);
+    expect({ seasons: await seasons(s.t), leagues: await leagues(s.t) }).toEqual(before);
+    expect(await statusOf(s.t, s.seasonL)).toBe('draft');
+    expect(await feesOf(s)).toEqual({});
+  }
+
+  test('keeps the fee settings it was published with after they change, through a repeat publish and a price save', async () => {
+    const s = await setup();
+    await publish(s);
+    vi.stubEnv('APPLICATION_FEE_PERCENT_BPS', '700');
+    vi.stubEnv('APPLICATION_FEE_FLOOR_CENTS', '300');
+    vi.stubEnv('APPLICATION_FEE_SHOWN_TO_PAYER', 'true');
+    await publish(s);
+    expect(await feesOf(s)).toEqual(FEES);
+    await setPrices(s, 40000);
+    expect(await feesOf(s)).toEqual(FEES);
+  });
+
+  test('a price below the minimum of a floor raised since is refused under its field, and the season stays a draft', async () => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.patch('seasons', s.seasonL, { minimumRosterSize: 4 }));
+    await setPrices(s, 850);
+    vi.stubEnv('APPLICATION_FEE_FLOOR_CENTS', '300');
+    await expectRefusedAndUnchanged(s, {
+      field: 'teamPrice',
+      code: 'priceBelowMinimum',
+      message: 'Use $0 for no team price, or at least $12.50.',
+    });
+  });
+
+  test.each([
+    ['fee_settings_invalid', () => vi.stubEnv('APPLICATION_FEE_FLOOR_CENTS', 'abc')],
+    ['fee_settings_unset', () => vi.stubEnv('IS_TEST', undefined)],
+  ])('refuses %s, and the season stays a draft', async (code, breakSettings) => {
+    const s = await setup();
+    breakSettings();
+    await expectRefusedAndUnchanged(s, { code });
   });
 });

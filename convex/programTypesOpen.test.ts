@@ -350,6 +350,9 @@ describe('publishing a type production keeps closed', () => {
   });
 
   test('on a production-like deployment, leagues and seasons publish', async () => {
+    vi.stubEnv('APPLICATION_FEE_PERCENT_BPS', '500');
+    vi.stubEnv('APPLICATION_FEE_FLOOR_CENTS', '200');
+    vi.stubEnv('APPLICATION_FEE_SHOWN_TO_PAYER', 'false');
     const s = await setup();
     await expect(
       s.adminA.mutation(api.leagues.publish, { leagueId: s.leagueId }),
