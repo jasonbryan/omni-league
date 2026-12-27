@@ -3,14 +3,23 @@ import { internal } from '../_generated/api';
 import { internalMutation, internalQuery } from '../_generated/server';
 import { DEMO_CONNECTED_ACCOUNTS } from '../lib/demoConnectedAccounts';
 import { assertUsesFakeStripe } from '../lib/stripeConfig';
-import { stripeCallFields, type StripeCall } from '../lib/testStripeCalls';
+import { PAYMENT_CURRENCY, type CheckoutSessionParams } from '../lib/payments';
+import {
+  checkoutPaymentStatusValidator,
+  checkoutSessionStatusValidator,
+  stripeCallFields,
+  type StripeCall,
+} from '../lib/testStripeCalls';
 import type {
+  ConnectedRequest,
   CreateAccountLinkParams,
   CreateAccountParams,
   IdempotentRequest,
   StripeAccount,
   StripeAccountLink,
   StripeAccountStatus,
+  StripeCheckoutSession,
+  StripeCheckoutSessionState,
   StripeGateway,
   StripeGatewayCtx,
 } from './gateway';
@@ -43,18 +52,59 @@ export const accountCreated = internalQuery({
   },
 });
 
-const ACCOUNT_CREATE_KEY_PREFIX = 'account-create:';
+const checkoutSessionValidator = v.object({
+  status: checkoutSessionStatusValidator,
+  paymentStatus: checkoutPaymentStatusValidator,
+  amountTotal: v.number(),
+  paymentIntentStatus: v.union(v.null(), v.string()),
+});
 
-function organizationIdFromKey({ idempotencyKey }: IdempotentRequest): string {
-  const organizationId = idempotencyKey.startsWith(ACCOUNT_CREATE_KEY_PREFIX)
-    ? idempotencyKey.slice(ACCOUNT_CREATE_KEY_PREFIX.length)
-    : '';
-  if (organizationId === '') {
+/** The session a create on this account returned: open, unless a test has set another state. */
+export const checkoutSession = internalQuery({
+  args: { sessionId: v.string(), account: v.string() },
+  returns: v.union(v.null(), checkoutSessionValidator),
+  handler: async (ctx, { sessionId, account }) => {
+    assertUsesFakeStripe();
+    const paymentId = afterPrefix(sessionId, CHECKOUT_SESSION_PREFIX);
+    if (paymentId === null) return null;
+    const created = await ctx.db
+      .query('testStripeCalls')
+      .withIndex('by_idempotencyKey', (q) =>
+        q.eq('idempotencyKey', `${CHECKOUT_KEY_PREFIX}${paymentId}`),
+      )
+      .first();
+    if (created?.account !== account || created.amount === undefined) return null;
+    const set = await ctx.db
+      .query('testCheckoutSessions')
+      .withIndex('by_sessionId', (q) => q.eq('sessionId', sessionId))
+      .unique();
+    return {
+      status: set?.status ?? 'open',
+      paymentStatus: set?.paymentStatus ?? 'unpaid',
+      amountTotal: created.amount,
+      paymentIntentStatus: set?.paymentIntentStatus ?? null,
+    };
+  },
+});
+
+const ACCOUNT_CREATE_KEY_PREFIX = 'account-create:';
+const CHECKOUT_KEY_PREFIX = 'checkout:';
+const CHECKOUT_SESSION_PREFIX = 'cs_fake_';
+
+function afterPrefix(value: string, prefix: string): string | null {
+  return value.startsWith(prefix) && value.length > prefix.length
+    ? value.slice(prefix.length)
+    : null;
+}
+
+function recordIdFromKey(idempotencyKey: string, prefix: string, record: string): string {
+  const id = afterPrefix(idempotencyKey, prefix);
+  if (id === null) {
     throw new Error(
-      `The fake Stripe gateway needs the idempotency key "${ACCOUNT_CREATE_KEY_PREFIX}<organizationId>"; got "${idempotencyKey}"`,
+      `The fake Stripe gateway needs the idempotency key "${prefix}<${record}>"; got "${idempotencyKey}"`,
     );
   }
-  return organizationId;
+  return id;
 }
 
 export function fakeAccountId(organizationId: string): string {
@@ -69,7 +119,9 @@ export class FakeStripeGateway implements StripeGateway {
       _params: CreateAccountParams,
       request: IdempotentRequest,
     ): Promise<StripeAccount> => {
-      const id = fakeAccountId(organizationIdFromKey(request));
+      const id = fakeAccountId(
+        recordIdFromKey(request.idempotencyKey, ACCOUNT_CREATE_KEY_PREFIX, 'organizationId'),
+      );
       await this.record({
         operation: 'accounts.create',
         account: id,
@@ -102,6 +154,53 @@ export class FakeStripeGateway implements StripeGateway {
       });
       // Stripe's hosted onboarding is skipped: the browser comes straight back to the app.
       return { url: params.returnUrl, expiresAt: Date.now() + ACCOUNT_LINK_LIFETIME_MS };
+    },
+  };
+
+  readonly checkout = {
+    sessions: {
+      create: async (
+        params: CheckoutSessionParams,
+        { idempotencyKey, stripeAccount }: IdempotentRequest & ConnectedRequest,
+      ): Promise<StripeCheckoutSession> => {
+        const paymentId = recordIdFromKey(idempotencyKey, CHECKOUT_KEY_PREFIX, 'paymentId');
+        await this.record({
+          operation: 'checkout.sessions.create',
+          account: stripeAccount,
+          idempotencyKey,
+          amount: params.lineItems.reduce((total, { amount }) => total + amount, 0),
+          ...(params.applicationFee > 0 && { fee: params.applicationFee }),
+        });
+        // Stripe's Checkout page is skipped: the browser goes straight to where a payer comes back.
+        return { id: `${CHECKOUT_SESSION_PREFIX}${paymentId}`, url: params.successUrl };
+      },
+
+      retrieve: async (
+        sessionId: string,
+        { stripeAccount }: ConnectedRequest,
+      ): Promise<StripeCheckoutSessionState> => {
+        await this.record({ operation: 'checkout.sessions.retrieve', account: stripeAccount });
+        const session = await this.ctx.runQuery(internal.stripe.fakeGateway.checkoutSession, {
+          sessionId,
+          account: stripeAccount,
+        });
+        if (session === null) throw new StripeGatewayError('resource_missing');
+        const { status, paymentStatus, amountTotal, paymentIntentStatus } = session;
+        return {
+          id: sessionId,
+          status,
+          paymentStatus,
+          amountTotal,
+          currency: PAYMENT_CURRENCY,
+          paymentIntent:
+            paymentIntentStatus === null
+              ? null
+              : {
+                  id: `pi_fake_${sessionId.slice(CHECKOUT_SESSION_PREFIX.length)}`,
+                  status: paymentIntentStatus,
+                },
+        };
+      },
     },
   };
 

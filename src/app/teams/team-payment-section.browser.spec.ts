@@ -1,0 +1,112 @@
+import { userEvent } from 'vitest/browser';
+import {
+  expectEveryControlInTabOrder,
+  expectNoAxeViolations,
+  expectReflow,
+  expectTouchTargets,
+} from '../core/testing/browser/accessible';
+import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
+import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
+import {
+  DUE,
+  FAILED,
+  FEE_SHOWN,
+  openLoadingTeamPayment,
+  openTeamPayment,
+  PAID,
+  PAYMENT_ID,
+  PENDING,
+  PROCESSING,
+  TEAM_PAYMENT,
+  type TeamPayment,
+} from './testing/team-payment-harness';
+
+type Opened = Awaited<ReturnType<typeof openLoadingTeamPayment>>;
+
+const payButton = ({ page }: Opened) =>
+  page.querySelector<HTMLElement>('[data-testid="team-payment"] button')!;
+
+async function opening(): Promise<Opened> {
+  const o = await openTeamPayment(DUE);
+  await userEvent.click(payButton(o));
+  await o.flush();
+  return o;
+}
+
+async function refused(): Promise<Opened> {
+  const o = await opening();
+  o.convex.calls[0].reject(new Error('Server Error'));
+  await o.flush();
+  return o;
+}
+
+async function offline(): Promise<Opened> {
+  const o = await openTeamPayment(DUE);
+  setBrowserOnline(false);
+  await o.flush();
+  return o;
+}
+
+async function loadFailed(): Promise<Opened> {
+  const o = await openLoadingTeamPayment();
+  o.subscription(TEAM_PAYMENT)!.fail(new Error('Server Error'));
+  await o.flush();
+  return o;
+}
+
+const answered = (payment: TeamPayment, query?: string) => () => openTeamPayment(payment, query);
+
+/** The team page's own links and buttons. A phone also has the link to the invite form. */
+const PAGE_STOPS = { phone: 10, desktop: 9 };
+
+const STATES = [
+  { state: 'loading', open: () => openLoadingTeamPayment(), stops: 0 },
+  { state: 'due', open: answered(DUE), stops: 1 },
+  { state: 'due with a shown fee', open: answered(FEE_SHOWN), stops: 1 },
+  { state: 'opening', open: opening, stops: 1 },
+  { state: 'processing', open: answered(PROCESSING), stops: 0 },
+  { state: 'received', open: answered(PAID, `?payment=${PAYMENT_ID}`), stops: 0 },
+  { state: 'failed', open: answered(FAILED), stops: 1 },
+  { state: 'cancelled', open: answered(PENDING, '?payment=cancelled'), stops: 1 },
+  { state: 'unavailable', open: answered({ ...DUE, availability: 'unavailable' }), stops: 0 },
+  { state: 'not configured', open: answered({ ...DUE, availability: 'not_configured' }), stops: 0 },
+  { state: 'refused', open: refused, stops: 1 },
+  { state: 'load error', open: loadFailed, stops: 1 },
+  { state: 'offline', open: offline, stops: 1 },
+];
+
+describe('TeamPaymentSection in a browser', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  describe.each(STATES)('$state', ({ open, stops }) => {
+    it('passes axe, the Tab order, 44px targets, and reflow on a phone', async () => {
+      await setScreen(PHONE);
+      await useTouch();
+      const { page } = await open();
+      await settleLayout();
+      await expectNoAxeViolations(page);
+      expectTouchTargets(page);
+      await expectEveryControlInTabOrder(page, PAGE_STOPS.phone + stops);
+      await expectReflow();
+    });
+
+    it('passes axe and the Tab order on a desktop', async () => {
+      await setScreen(DESKTOP);
+      const { page } = await open();
+      await settleLayout();
+      await expectNoAxeViolations(page);
+      await expectEveryControlInTabOrder(page, PAGE_STOPS.desktop + stops);
+    });
+  });
+
+  it('keeps its height when a due payment loads', async () => {
+    await setScreen(PHONE);
+    await useTouch();
+    const o = await openLoadingTeamPayment();
+    const height = () =>
+      o.page.querySelector('[data-testid="team-payment"]')!.getBoundingClientRect().height;
+    const loading = height();
+    await o.answer(DUE);
+    expect(height()).toBe(loading);
+  });
+});

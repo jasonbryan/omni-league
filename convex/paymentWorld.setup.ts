@@ -1,0 +1,187 @@
+/// <reference types="vite/client" />
+import Stripe from 'stripe';
+import { vi } from 'vitest';
+import { api, internal } from './_generated/api';
+import type { Doc, Id } from './_generated/dataModel';
+import type { ConnectedAccountStatus } from './lib/connectedAccounts';
+import { addRosterEntry, insertTeamWithCaptain } from './lib/rosterWrites';
+import { seasonFees } from './lib/seasonPriceWrites';
+import { TEST_FEE_SETTINGS } from './payments/feeSettings';
+import { OPEN_NOW, tournamentWorld, type Person } from './tournamentWorld.setup';
+
+export const NOW = OPEN_NOW;
+export const MINUTE = 60_000;
+export const DAY = 24 * 60 * MINUTE;
+
+export const SITE_URL = 'https://omni.example.test';
+export const ACCOUNT = 'acct_org_a';
+export const OTHER_ACCOUNT = 'acct_org_b';
+export const CONNECT_SECRET = 'connect-signing-secret';
+
+/** The environment of a test deployment, where the fake gateway answers. */
+export function stubPaymentEnv(): void {
+  vi.stubEnv('IS_TEST', 'true');
+  vi.stubEnv('SITE_URL', SITE_URL);
+  vi.stubEnv('STRIPE_SECRET_KEY', undefined);
+  vi.stubEnv('PREVIEW_ORIGIN_PATTERN', undefined);
+  vi.stubEnv('STRIPE_CONNECT_WEBHOOK_SECRET', CONNECT_SECRET);
+}
+
+interface PaymentWorldOptions {
+  teamPriceCents?: number;
+  feeShownToPayer?: boolean;
+  rostered?: number;
+}
+
+/** Sand Sharks, of `captain`, in a priced season of organization A, whose Stripe account is active. */
+export async function paymentWorld({
+  teamPriceCents = 40_000,
+  feeShownToPayer = false,
+  rostered = 1,
+}: PaymentWorldOptions = {}) {
+  const world = await tournamentWorld();
+  const { t, as, season, captain } = world;
+  const teamId = await t.run(async (ctx) => {
+    await ctx.db.patch('seasons', season, {
+      teamPriceCents,
+      ...seasonFees({ ...TEST_FEE_SETTINGS, shownToPayer: feeShownToPayer }),
+    });
+    for (const [organizationId, stripeAccountId] of [
+      [world.a, ACCOUNT],
+      [world.b, OTHER_ACCOUNT],
+    ] as const) {
+      await ctx.db.insert('connectedAccounts', {
+        organizationId,
+        stripeAccountId,
+        contactEmail: 'admin@example.test',
+        status: 'active',
+        requirementsDue: [],
+        linkAttempts: 1,
+        checkFailed: false,
+        updatedAt: NOW,
+      });
+    }
+    const id = await insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', season))!, {
+      name: 'Sand Sharks',
+      captainUserId: captain.userId,
+    });
+    for (let player = 1; player < rostered; player++) {
+      const userId = await ctx.db.insert('users', {
+        authUserId: `auth-player-${player}`,
+        name: `Player ${player}`,
+        adultConfirmedAt: 1,
+      });
+      await addRosterEntry(ctx, (await ctx.db.get('teams', id))!, {
+        userId,
+        source: 'invite',
+        addedByUserId: userId,
+      });
+    }
+    return id;
+  });
+
+  const payments = () => t.run((ctx) => ctx.db.query('payments').collect());
+  const target = { kind: 'team' as const, teamId };
+  return {
+    ...world,
+    teamId,
+    start: (who: Pick<Person, 'authUserId' | 'name'> = captain) =>
+      as(who).action(api.payments.start, target),
+    teamPayment: (who: Pick<Person, 'authUserId' | 'name'> = captain) =>
+      as(who).query(api.payments.teamPayment, { teamId }),
+    payments,
+    onlyPayment: async (): Promise<Doc<'payments'>> => {
+      const rows = await payments();
+      if (rows.length !== 1) throw new Error(`Expected one payment, found ${rows.length}`);
+      return rows[0];
+    },
+    /** `status` and whether the row names a roster entry, sorted. */
+    places: (paymentId?: Id<'payments'>) =>
+      t.run(async (ctx) =>
+        (await ctx.db.query('feeAssessments').collect())
+          .filter((row) => paymentId === undefined || row.paymentId === paymentId)
+          .map((row) => `${row.rosterEntryId === undefined ? 'slot' : 'entry'} ${row.status}`)
+          .sort(),
+      ),
+    calls: () => t.query(internal.testing.readStripeCalls),
+    setAccountStatus: (status: ConnectedAccountStatus) =>
+      t.run(async (ctx) => {
+        const row = await ctx.db
+          .query('connectedAccounts')
+          .withIndex('by_organizationId', (q) => q.eq('organizationId', world.a))
+          .unique();
+        await ctx.db.patch('connectedAccounts', row!._id, { status });
+      }),
+    patchPayment: (paymentId: Id<'payments'>, fields: Partial<Doc<'payments'>>) =>
+      t.run((ctx) => ctx.db.patch('payments', paymentId, fields)),
+  };
+}
+
+export type PaymentWorld = Awaited<ReturnType<typeof paymentWorld>>;
+
+let sequence = 0;
+
+type SessionEvent = 'completed' | 'async_payment_succeeded' | 'async_payment_failed' | 'expired';
+
+interface CheckoutEventOptions {
+  id?: string;
+  account?: string;
+  /** Replaces fields of the payment's own session. */
+  session?: Record<string, unknown>;
+}
+
+/** A signed event about the payment's Checkout Session, as Stripe would send it. */
+export function checkoutEvent(
+  payment: Doc<'payments'>,
+  type: SessionEvent,
+  { id, account = payment.stripeAccountId, session = {} }: CheckoutEventOptions = {},
+) {
+  sequence += 1;
+  return {
+    id: id ?? `evt_checkout_${sequence}`,
+    object: 'event',
+    livemode: false,
+    type: `checkout.session.${type}`,
+    account,
+    data: {
+      object: {
+        id: payment.checkoutSessionId,
+        object: 'checkout.session',
+        status: type === 'expired' ? 'expired' : 'complete',
+        payment_status: type === 'completed' ? 'paid' : 'unpaid',
+        amount_total: payment.amount,
+        currency: payment.currency,
+        payment_intent: 'pi_1',
+        metadata: { paymentId: payment._id, organizationId: payment.organizationId },
+        ...session,
+      },
+    },
+  };
+}
+
+export async function deliver(
+  { t }: Pick<PaymentWorld, 't'>,
+  event: object,
+  { secret = CONNECT_SECRET }: { secret?: string } = {},
+): Promise<{ status: number; text: string }> {
+  const body = JSON.stringify(event);
+  const signature = await Stripe.webhooks.generateTestHeaderStringAsync({
+    payload: body,
+    secret,
+    cryptoProvider: Stripe.createSubtleCryptoProvider(),
+  });
+  const response = await t.fetch('/stripe/webhook/connect', {
+    method: 'POST',
+    headers: { 'Stripe-Signature': signature },
+    body,
+  });
+  return { status: response.status, text: await response.text() };
+}
+
+/** The Checkout checks still waiting to run, by time. */
+export const waitingChecks = ({ t }: Pick<PaymentWorld, 't'>): Promise<number[]> =>
+  t.run(async (ctx) =>
+    (await ctx.db.system.query('_scheduled_functions').collect())
+      .filter(({ name, state }) => name.includes('checkCheckout') && state.kind === 'pending')
+      .map(({ scheduledTime }) => scheduledTime),
+  );

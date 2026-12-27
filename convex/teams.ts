@@ -310,6 +310,8 @@ const teamForMemberValidator = v.object({
   rosterCount: v.number(),
   roster: v.array(rosterRowValidator),
   viewerIsCaptain: v.boolean(),
+  /** Set only for the captain of a team whose season has a team price, so no other page asks for a payment. */
+  hasTeamPayment: v.optional(v.literal(true)),
   viewerCanManage: v.boolean(),
   /** The caller has their own entry or a minor's entry on this team. */
   viewerOnTeam: v.boolean(),
@@ -394,6 +396,7 @@ export const getForMember = query({
     const organization = await ctx.db.get('organizations', seasonTeam.organizationId);
     if (!season || !organization) return null;
     const viewerCanManage = await canManageTeam(ctx, user._id, seasonTeam, league);
+    const viewerIsCaptain = seasonTeam.captainUserId === user._id;
     return {
       name: seasonTeam.name,
       organization: { name: organization.name, slug: organization.slug },
@@ -403,7 +406,8 @@ export const getForMember = query({
       ...(season.maxRosterSize !== undefined && { maxRosterSize: season.maxRosterSize }),
       rosterCount: seasonTeam.rosterCount,
       roster: await rosterOf(ctx, seasonTeam, reader, viewerCanManage),
-      viewerIsCaptain: seasonTeam.captainUserId === user._id,
+      viewerIsCaptain,
+      ...(viewerIsCaptain && season.teamPriceCents !== undefined && { hasTeamPayment: true }),
       viewerCanManage,
       viewerOnTeam: reader.rosteredTeamIds.has(seasonTeam._id),
       viewerTeamName: await ownTeamName(ctx, reader),

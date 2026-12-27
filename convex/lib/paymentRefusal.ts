@@ -1,0 +1,23 @@
+// Imports only `convex/values`, so the app can import it.
+import { ConvexError } from 'convex/values';
+
+export type PaymentRefusal =
+  | 'not_priced'
+  | 'already_paid'
+  | 'payment_processing'
+  | 'payments_unavailable'
+  | 'payments_not_configured'
+  | 'site_url_unset'
+  | 'checkout_expiring'
+  | 'checkout_replaced'
+  | 'checkout_failed';
+
+export function paymentRefused(code: PaymentRefusal): ConvexError<{ code: PaymentRefusal }> {
+  return new ConvexError({ code });
+}
+
+export function isPaymentRefusal(failure: unknown, code: PaymentRefusal): boolean {
+  if (!(failure instanceof ConvexError)) return false;
+  const data: unknown = failure.data;
+  return typeof data === 'object' && data !== null && (data as { code?: unknown }).code === code;
+}

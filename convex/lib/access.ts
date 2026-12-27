@@ -180,6 +180,17 @@ export async function canManageTeamOf(
   return team.captainUserId === userId || (await organizesTeam(ctx, userId, team));
 }
 
+/** An unknown team and another organization's look alike. */
+export async function requireCaptainOrForbidden(
+  ctx: Ctx,
+  teamId: Id<'teams'>,
+): Promise<{ user: Doc<'users'>; team: Doc<'teams'> }> {
+  const user = await getCurrentUser(ctx);
+  const team = await ctx.db.get('teams', teamId);
+  if (!user || team?.captainUserId !== user._id) throw forbidden();
+  return { user, team };
+}
+
 export async function requireTeamManager(ctx: Ctx, team: Doc<'teams'>): Promise<Doc<'users'>> {
   const user = await requireUser(ctx);
   if (!(await canManageTeamOf(ctx, user._id, team))) throw new Error('Not allowed');

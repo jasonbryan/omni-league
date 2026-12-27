@@ -3,6 +3,8 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { internal } from '../_generated/api';
+import type { Id } from '../_generated/dataModel';
+import type { CheckoutSessionParams } from '../lib/payments';
 import schema from '../schema';
 import { modules } from '../test.setup';
 import { StripeGatewayError, stripeGateway, type StripeGatewayCtx } from './gateway';
@@ -20,6 +22,24 @@ const LINK_URLS = {
   returnUrl: 'https://omni.example.test/app/organizations/a/payments?stripe=return',
   refreshUrl: 'https://omni.example.test/app/organizations/a/payments?stripe=refresh',
 };
+
+const PAYMENT = 'k17paymenta' as Id<'payments'>;
+const TEAM_PAGE = 'https://omni.example.test/app/teams/team-a';
+
+const CHECKOUT: CheckoutSessionParams = {
+  paymentId: PAYMENT,
+  organizationId: ORG_A as Id<'organizations'>,
+  lineItems: [
+    { name: 'Summer 2030 team price: Sand Sharks', amount: 40_000 },
+    { name: 'Platform fee', amount: 2_000 },
+  ],
+  customerEmail: 'captain@example.test',
+  successUrl: `${TEAM_PAGE}?payment=${PAYMENT}`,
+  cancelUrl: `${TEAM_PAGE}?payment=cancelled`,
+  expiresAt: NOW + 35 * 60 * 1000 + 999,
+  applicationFee: 2_000,
+};
+const CHECKOUT_REQUEST = { idempotencyKey: `checkout:${PAYMENT}`, stripeAccount: 'acct_a' };
 
 function setup() {
   const t = convexTest(schema, modules);
@@ -185,6 +205,72 @@ describe('fake gateway, with IS_TEST "true"', () => {
       requirementsDue: [],
     });
     expect((await calls()).at(-1)).toEqual({ operation: 'accounts.retrieve', account: id });
+  });
+
+  test('checkout.sessions.create returns the success URL and records the total and the fee', async () => {
+    const { gateway, calls } = setup();
+
+    const session = await gateway.checkout.sessions.create(CHECKOUT, CHECKOUT_REQUEST);
+    await gateway.checkout.sessions.create({ ...CHECKOUT, applicationFee: 0 }, CHECKOUT_REQUEST);
+
+    expect(session).toEqual({ id: `cs_fake_${PAYMENT}`, url: CHECKOUT.successUrl });
+    const call = {
+      operation: 'checkout.sessions.create',
+      account: 'acct_a',
+      idempotencyKey: `checkout:${PAYMENT}`,
+      amount: 42_000,
+    };
+    expect(await calls()).toEqual([{ ...call, fee: 2_000 }, call]);
+  });
+
+  test('checkout.sessions.retrieve reads a created session as open until a test sets it', async () => {
+    const { t, gateway, calls } = setup();
+    const { id } = await gateway.checkout.sessions.create(CHECKOUT, CHECKOUT_REQUEST);
+    const retrieve = () => gateway.checkout.sessions.retrieve(id, { stripeAccount: 'acct_a' });
+
+    const session = {
+      id,
+      status: 'open',
+      paymentStatus: 'unpaid',
+      amountTotal: 42_000,
+      currency: 'usd',
+      paymentIntent: null,
+    };
+    expect(await retrieve()).toEqual(session);
+    expect((await calls()).at(-1)).toEqual({
+      operation: 'checkout.sessions.retrieve',
+      account: 'acct_a',
+    });
+
+    for (const paymentIntentStatus of ['processing', 'succeeded']) {
+      await t.mutation(internal.testing.setFakeCheckoutSession, {
+        sessionId: id,
+        status: 'complete',
+        paymentStatus: 'paid',
+        paymentIntentStatus,
+      });
+      expect(await retrieve()).toEqual({
+        ...session,
+        status: 'complete',
+        paymentStatus: 'paid',
+        paymentIntent: { id: `pi_fake_${PAYMENT}`, status: paymentIntentStatus },
+      });
+    }
+  });
+
+  test('checkout.sessions.retrieve throws resource_missing for a session no create made on the account', async () => {
+    const { gateway } = setup();
+    const { id } = await gateway.checkout.sessions.create(CHECKOUT, CHECKOUT_REQUEST);
+
+    for (const [sessionId, stripeAccount] of [
+      [id, 'acct_b'],
+      ['cs_fake_other', 'acct_a'],
+      ['cs_real', 'acct_a'],
+    ] as const) {
+      await expect(
+        gateway.checkout.sessions.retrieve(sessionId, { stripeAccount }),
+      ).rejects.toThrow('resource_missing');
+    }
   });
 
   test('testing:reset clears the recorded calls', async () => {
@@ -405,8 +491,115 @@ describe('real gateway, without IS_TEST', () => {
   });
 });
 
+describe('real Checkout Sessions, without IS_TEST', () => {
+  beforeEach(() => {
+    vi.stubEnv('STRIPE_SECRET_KEY', TEST_KEY);
+  });
+
+  function stubSession(fields: Record<string, unknown> = {}) {
+    return stubFetch(() =>
+      stripeResponse({
+        id: 'cs_1',
+        object: 'checkout.session',
+        url: 'https://checkout.stripe.com/c/pay/cs_1',
+        ...fields,
+      }),
+    );
+  }
+
+  async function sentBody(params: CheckoutSessionParams): Promise<Record<string, string>> {
+    const fetchSpy = stubSession();
+    await stripeGateway(NO_DATABASE).checkout.sessions.create(params, CHECKOUT_REQUEST);
+    return Object.fromEntries(new URLSearchParams(fetchSpy.mock.calls[0]?.[1]?.body as string));
+  }
+
+  test('create charges on the organization account, with the fee and no discounts', async () => {
+    const fetchSpy = stubSession();
+
+    const session = await stripeGateway(NO_DATABASE).checkout.sessions.create(
+      CHECKOUT,
+      CHECKOUT_REQUEST,
+    );
+
+    expect(session).toEqual({ id: 'cs_1', url: 'https://checkout.stripe.com/c/pay/cs_1' });
+    const headers = requestHeaders(fetchSpy, 0);
+    expect(headers.get('Stripe-Account')).toBe('acct_a');
+    expect(headers.get('Idempotency-Key')).toBe(`checkout:${PAYMENT}`);
+    expect(headers.get('Stripe-Version')).toBe('2026-09-30.endive');
+    expect(await sentBody(CHECKOUT)).toEqual({
+      mode: 'payment',
+      ui_mode: 'hosted_page',
+      'line_items[0][quantity]': '1',
+      'line_items[0][price_data][currency]': 'usd',
+      'line_items[0][price_data][unit_amount]': '40000',
+      'line_items[0][price_data][product_data][name]': 'Summer 2030 team price: Sand Sharks',
+      'line_items[1][quantity]': '1',
+      'line_items[1][price_data][currency]': 'usd',
+      'line_items[1][price_data][unit_amount]': '2000',
+      'line_items[1][price_data][product_data][name]': 'Platform fee',
+      'payment_intent_data[application_fee_amount]': '2000',
+      client_reference_id: PAYMENT,
+      'metadata[paymentId]': PAYMENT,
+      'metadata[organizationId]': ORG_A,
+      customer_email: 'captain@example.test',
+      'adaptive_pricing[enabled]': 'false',
+      success_url: CHECKOUT.successUrl,
+      cancel_url: CHECKOUT.cancelUrl,
+      expires_at: String(Math.floor(CHECKOUT.expiresAt / 1000)),
+    });
+  });
+
+  test('create leaves out a fee of 0 and an email it does not have', async () => {
+    const { customerEmail, ...withoutEmail } = CHECKOUT;
+
+    const body = await sentBody({ ...withoutEmail, applicationFee: 0 });
+
+    expect(Object.values(body)).not.toContain(customerEmail);
+
+    expect(Object.keys(body).filter((name) => name.startsWith('payment_intent_data'))).toEqual([]);
+    expect(body).not.toHaveProperty('customer_email');
+  });
+
+  test('create fails on a session with no URL', async () => {
+    stubSession({ url: null });
+
+    await expect(
+      stripeGateway(NO_DATABASE).checkout.sessions.create(CHECKOUT, CHECKOUT_REQUEST),
+    ).rejects.toThrow('no URL');
+  });
+
+  test('retrieve reads the PaymentIntent on the organization account, with no idempotency key', async () => {
+    const fetchSpy = stubSession({
+      status: 'complete',
+      payment_status: 'unpaid',
+      amount_total: 42_000,
+      currency: 'usd',
+      payment_intent: { id: 'pi_1', object: 'payment_intent', status: 'processing' },
+    });
+
+    const session = await stripeGateway(NO_DATABASE).checkout.sessions.retrieve('cs_1', {
+      stripeAccount: 'acct_a',
+    });
+
+    expect(session).toEqual({
+      id: 'cs_1',
+      status: 'complete',
+      paymentStatus: 'unpaid',
+      amountTotal: 42_000,
+      currency: 'usd',
+      paymentIntent: { id: 'pi_1', status: 'processing' },
+    });
+    const url = requestUrl(fetchSpy.mock.calls[0][0]);
+    expect(url.pathname).toBe('/v1/checkout/sessions/cs_1');
+    expect([...url.searchParams]).toEqual([['expand[0]', 'payment_intent']]);
+    const headers = requestHeaders(fetchSpy, 0);
+    expect(headers.get('Stripe-Account')).toBe('acct_a');
+    expect(headers.has('Idempotency-Key')).toBe(false);
+  });
+});
+
 describe('test-only functions, without IS_TEST "true"', () => {
-  test('testing:readStripeCalls, testing:reset, and the fake record mutation refuse to run', async () => {
+  test('testing:readStripeCalls, testing:reset, testing:setFakeCheckoutSession, and the fake record functions refuse to run', async () => {
     const t = convexTest(schema, modules);
     betterAuthTest.register(t, 'betterAuth');
 
@@ -414,6 +607,19 @@ describe('test-only functions, without IS_TEST "true"', () => {
     await expect(t.action(internal.testing.reset)).rejects.toThrow(/IS_TEST/);
     await expect(
       t.mutation(internal.stripe.fakeGateway.recordCall, { operation: 'accounts.retrieve' }),
+    ).rejects.toThrow(/IS_TEST/);
+    await expect(
+      t.query(internal.stripe.fakeGateway.checkoutSession, {
+        sessionId: `cs_fake_${PAYMENT}`,
+        account: 'acct_a',
+      }),
+    ).rejects.toThrow(/IS_TEST/);
+    await expect(
+      t.mutation(internal.testing.setFakeCheckoutSession, {
+        sessionId: `cs_fake_${PAYMENT}`,
+        status: 'expired',
+        paymentStatus: 'unpaid',
+      }),
     ).rejects.toThrow(/IS_TEST/);
   });
 });

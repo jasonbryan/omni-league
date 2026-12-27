@@ -17,7 +17,7 @@ export function seasonFees({ bps, floorCents, shownToPayer }: FeeSettings): Seas
   return { feePercentBps: bps, feeFloorCents: floorCents, feeShownToPayer: shownToPayer };
 }
 
-function copiedFees(season: Doc<'seasons'>): SeasonFees | null {
+export function copiedFees(season: Doc<'seasons'>): SeasonFees | null {
   const { feePercentBps, feeFloorCents, feeShownToPayer } = season;
   if (feePercentBps === undefined || feeFloorCents === undefined || feeShownToPayer === undefined) {
     return null;

@@ -991,6 +991,58 @@ describe('seed:demo accounts: the demo guardian', () => {
   );
 });
 
+describe('seed:demo accounts: the demo team payment', () => {
+  test(
+    'pays for Block Party once, and leaves Sand Sharks due',
+    async () => {
+      const t = setup();
+      await run(t);
+      await run(t);
+
+      const { payments, assessments, blockParty } = await t.run(async (ctx) => ({
+        payments: await ctx.db.query('payments').collect(),
+        assessments: await ctx.db.query('feeAssessments').collect(),
+        blockParty: (await ctx.db.query('teams').collect()).filter(
+          ({ name, seasonId }) => name === 'Block Party' && seasonId !== undefined,
+        ),
+      }));
+
+      expect(payments).toHaveLength(1);
+      expect(payments[0]).toMatchObject({
+        teamId: blockParty[0]._id,
+        status: 'paid',
+        stripeAccountId: 'acct_demo_gulf_coast',
+        checkoutSessionId: 'cs_demo_block_party',
+        paymentIntentId: 'pi_demo_block_party',
+        base: 40_000,
+        amount: 40_000,
+        count: 4,
+        percentPart: 2_000,
+        floorPart: 800,
+        owed: 2_000,
+        carried: 2_000,
+        shortfall: 0,
+      });
+      expect(payments[0].checkoutCustomerEmail).toBeUndefined();
+      expect(assessments.map(({ status }) => status).sort()).toEqual([
+        'carried',
+        'carried',
+        'prepaid_slot',
+        'prepaid_slot',
+      ]);
+
+      const captain = await as(t, EMAILS.captain);
+      const sandSharks = (await captain.query(api.teams.listMine, {})).find(
+        ({ teamName }) => teamName === 'Sand Sharks',
+      )!;
+      expect(
+        await captain.query(api.payments.teamPayment, { teamId: sandSharks.teamId }),
+      ).toMatchObject({ state: 'due', priceCents: 40_000, availability: 'not_configured' });
+    },
+    TIMEOUT,
+  );
+});
+
 describe('seed:demo accounts: the demo free agents', () => {
   async function demoFreeAgents(t: T) {
     return t.run(async (ctx) => {

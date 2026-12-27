@@ -2,13 +2,7 @@ import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { signUp } from './support/session';
-import {
-  postStripeEvent,
-  routeSecret,
-  STRIPE_WEBHOOK_ROUTES,
-  stripeSignature,
-  stripeTestEvent,
-} from './support/stripe-events';
+import { CONNECT_ROUTE, deliverStripeEvent, stripeTestEvent } from './support/stripe-events';
 import { seedTenant } from './support/tenant';
 import { newUser } from './support/users';
 
@@ -50,12 +44,8 @@ test('an org admin connects Stripe and comes back ready to take payments', async
     ['accounts.retrieve', ''],
   ]);
 
-  const connect = STRIPE_WEBHOOK_ROUTES.find(({ name }) => name === 'connect')!;
-  const event = stripeTestEvent(connect, 'account.updated', calls[0].account);
-  const answer = await postStripeEvent(connect, event, (body) =>
-    stripeSignature(body, routeSecret(connect)),
-  );
-  expect(answer).toEqual({ status: 200, text: 'applied' });
+  const event = stripeTestEvent(CONNECT_ROUTE, 'account.updated', { account: calls[0].account });
+  expect(await deliverStripeEvent(CONNECT_ROUTE, event)).toEqual({ status: 200, text: 'applied' });
   await expect
     .poll(async () => (await stripeCalls(tenant.slug)).map(({ operation }) => operation))
     .toEqual(['accounts.create', 'accountLinks.create', 'accounts.retrieve', 'accounts.retrieve']);

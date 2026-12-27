@@ -109,6 +109,16 @@ describe('TeamInviteLanding', () => {
       expectLanded();
     });
 
+    it('waits for the payment section above the panel, for the captain of a priced season', async () => {
+      await open(`${SHARKS_URL}#invite`);
+      await answerTeam({ ...SHARKS, hasTeamPayment: true });
+      await answerPending();
+      expect(landing().pending()).toBe(true);
+      o.subscription('payments:teamPayment')!.fail(new Error('connect ECONNREFUSED'));
+      await o.flush();
+      expectLanded();
+    });
+
     it('does not move again when the pending list changes after it landed', async () => {
       await open(`${SHARKS_URL}#invite`);
       await answerTeam();

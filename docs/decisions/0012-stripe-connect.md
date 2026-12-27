@@ -7,6 +7,7 @@
 - **Amended:** 2026-12-06, by #1027: a third fee variable, `APPLICATION_FEE_SHOWN_TO_PAYER`; test values where the variables are unset on `IS_TEST` and preview deployments, and an error everywhere else; and a production deploy check of all three values. See "Amendment: fee settings (2026-12-06)" at the end. Where "Consequences" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27: payment code may merge before the sandbox scratch test, which must pass before the first production release with payments ("Amendment: sandbox test before production").
 - **Amended:** 2026-12-27: staging runs on the fake gateway, marked as a simulation ("Amendment: simulated payments on staging"). Where Decision 7 or Recommendation row 7 disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-27, by #1031: a Checkout Session expires 35 minutes after its payment is reserved; a scheduled Checkout check writes beside the webhook events; an event for a payment with no stored session id is rejected; and the fake gateway returns the `success_url` with no `session_id`. See "Amendment: Checkout expiry and check (2026-12-27)" at the end. Where Decisions 2, 5, 6, or 7 disagree with the amendment, the amendment applies.
 
 ## Context
 
@@ -593,3 +594,18 @@ Checked 2026-10-09.
 **Why.** A later change of the owner's [fee values](../product/requirements.md#payments) changes a variable, not code. Production runs the deploy check before the deploy, and `fee_settings_unset` and `fee_settings_invalid` stop a season's publish as a second guard, so production never prices with the test values.
 
 **The sandbox scratch test** runs before the first production release with payments (the amendment above).
+
+## Amendment: Checkout expiry and check (2026-12-27)
+
+#1031 builds the first payment, the team price. These details differ from the decisions above.
+
+| Part of this ADR                           | Was                                                     | Now                                                                                                                                                                                 |
+| ------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Decision 2A, `expires_at`                  | Now + 30 minutes                                        | Reserve time + 35 minutes, stored on the payment with every other session parameter. A create that failed is retried under the same key while at least 31 minutes are left          |
+| Decision 5, what changes a payment         | Webhook events only                                     | Webhook events, or the Checkout check: a scheduled action that reads the session from Stripe 15 minutes after its expiry and applies the same transition with the same cross-checks |
+| Decision 6, session id of a Checkout event | Must equal the stored one, once set                     | Must equal the stored one, which must be set. An event that arrives before the id is stored records `rejected_mismatch`, and the Checkout check applies its result                  |
+| Decision 7, the fake's session URL         | The `success_url`, with Stripe's `session_id` filled in | The `success_url` as it is. It names the system's payment id, so no `session_id` is needed                                                                                          |
+
+**Why.** Stripe refuses an `expires_at` under 30 minutes away, so a value of exactly 30 minutes fails on any delay and leaves no time to retry. A lost webhook delivery would otherwise hold a team's payment and its reserved places until someone resends the event from the Dashboard.
+
+**When the check stops.** It asks again every 15 minutes while the session is open or Stripe fails, and every 24 hours while a bank payment is in progress. It stops 14 days after the expiry, and as soon as the session does not match the payment, each with a log line that names the payment. After a mismatch the payment stays pending until someone acts on that line.

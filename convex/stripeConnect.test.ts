@@ -134,6 +134,7 @@ function mockGateway() {
   vi.mocked(stripeGateway).mockReturnValue({
     accounts: { create: gateway.createAccount, retrieve: gateway.retrieve },
     accountLinks: { create: gateway.createLink },
+    checkout: { sessions: { create: vi.fn(), retrieve: vi.fn() } },
   });
   return gateway;
 }

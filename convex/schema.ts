@@ -7,6 +7,7 @@ import {
 } from './lib/authEmail';
 import { ageGroupValidator, genderValidator, standardLevelValidator } from './lib/divisions';
 import { connectedAccountFields } from './lib/connectedAccounts';
+import { feeAssessmentFields, paymentFields } from './lib/payments';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import { participantValidator } from './lib/individualRegistration';
 import { inviteStatusValidator } from './lib/inviteStatus';
@@ -17,7 +18,7 @@ import { roleValidator } from './lib/roles';
 import { rosterEntrySourceValidator, rosterEntryStatusValidator } from './lib/rosterEntry';
 import { seasonStatusValidator } from './lib/seasonStatus';
 import { stripeEventFields } from './lib/stripeEvents';
-import { stripeCallFields } from './lib/testStripeCalls';
+import { stripeCallFields, testCheckoutSessionFields } from './lib/testStripeCalls';
 import { scoreValidator, sportCountsValidator, sportValidator } from './lib/sports';
 import {
   bracketTypeValidator,
@@ -748,8 +749,22 @@ export default defineSchema({
     .index('by_eventId', ['eventId'])
     .index('by_receivedAt', ['receivedAt']),
 
-  testStripeCalls: defineTable(stripeCallFields).index('by_operation_and_account', [
-    'operation',
-    'account',
-  ]),
+  // Written only through `convex/lib/paymentWrites.ts`. A team has at most one pending and one paid team payment.
+  payments: defineTable(paymentFields)
+    .index('by_teamId_and_kind_and_status', ['teamId', 'kind', 'status'])
+    .index('by_checkoutSessionId', ['checkoutSessionId'])
+    .index('by_paymentIntentId', ['paymentIntentId']),
+
+  // Written only through `convex/lib/feeAssessmentWrites.ts`. A roster entry with no row has not been assessed.
+  // Removing an entry, or deleting the account behind it, keeps its row.
+  feeAssessments: defineTable(feeAssessmentFields)
+    .index('by_rosterEntryId', ['rosterEntryId'])
+    .index('by_paymentId', ['paymentId'])
+    .index('by_teamId_and_status', ['teamId', 'status']),
+
+  testStripeCalls: defineTable(stripeCallFields)
+    .index('by_operation_and_account', ['operation', 'account'])
+    .index('by_idempotencyKey', ['idempotencyKey']),
+
+  testCheckoutSessions: defineTable(testCheckoutSessionFields).index('by_sessionId', ['sessionId']),
 });

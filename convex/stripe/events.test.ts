@@ -10,8 +10,8 @@ import { modules, organizationRequiredFields } from '../test.setup';
 
 const { TEST_TYPE, testHandler, connectHandler } = vi.hoisted(() => ({
   TEST_TYPE: 'test.object.updated',
-  testHandler: vi.fn<(ctx: unknown, event: unknown) => Promise<void>>(),
-  connectHandler: vi.fn<(ctx: unknown, event: unknown, owner: unknown) => Promise<void>>(),
+  testHandler: vi.fn<(ctx: unknown, event: unknown) => Promise<string>>(),
+  connectHandler: vi.fn<(ctx: unknown, event: unknown, owner: unknown) => Promise<string>>(),
 }));
 
 vi.mock('./handlers', () => ({
@@ -183,9 +183,9 @@ beforeEach(() => {
   vi.stubEnv('STRIPE_SECRET_KEY', undefined);
   for (const [name, value] of Object.entries(SECRETS)) vi.stubEnv(name, value);
   testHandler.mockReset();
-  testHandler.mockResolvedValue(undefined);
+  testHandler.mockResolvedValue('applied');
   connectHandler.mockReset();
-  connectHandler.mockResolvedValue(undefined);
+  connectHandler.mockResolvedValue('applied');
 });
 
 afterEach(() => {
@@ -427,7 +427,16 @@ describe('the event store, across both routes', () => {
     expect(
       [...platform, ...connect].filter((type) => !SUBSCRIBED_EVENT_TYPES.includes(type)),
     ).toEqual([]);
-    expect({ platform, connect }).toEqual({ platform: [], connect: ['account.updated'] });
+    expect({ platform, connect }).toEqual({
+      platform: [],
+      connect: [
+        'account.updated',
+        'checkout.session.completed',
+        'checkout.session.async_payment_succeeded',
+        'checkout.session.async_payment_failed',
+        'checkout.session.expired',
+      ],
+    });
   });
 });
 
