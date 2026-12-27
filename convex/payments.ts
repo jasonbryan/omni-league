@@ -12,7 +12,7 @@ import {
   type QueryCtx,
 } from './_generated/server';
 import {
-  canManageTeamOf,
+  organizesTeam,
   requireCaptainOrForbidden,
   requireOwnEntryOrForbidden,
   requireUser,
@@ -21,6 +21,7 @@ import { authEmailOf } from './lib/authUsers';
 import { connectedAccountOf } from './lib/connectedAccounts';
 import { refreshTeamConfirmation } from './lib/feeAssessmentWrites';
 import { forbidden } from './lib/forbidden';
+import { adjustmentText, playerAdjustments } from './lib/paymentAdjustments';
 import { paymentRefused } from './lib/paymentRefusal';
 import {
   BANK_PAYMENT_CHECK_INTERVAL_MS,
@@ -73,6 +74,8 @@ export const configured = query({
 const paymentFields = {
   paymentId: v.union(v.null(), v.id('payments')),
   ...shownChargeFields,
+  /** Refunds and disputes in words, each a line of its own, so a page from before a new word still shows it. */
+  adjustments: v.optional(v.array(v.string())),
 };
 
 const paymentStateValidator = v.union(
@@ -102,8 +105,14 @@ export const teamPayment = query({
       (status) => newestTeamPayment(ctx, teamId, status),
       async () => shownCharge(priced, (await teamCharge(ctx, priced)).fee),
     );
+    const paid = await newestTeamPayment(ctx, teamId, 'paid');
+    const text = paid && adjustmentText(paid);
     const account = await connectedAccountOf(ctx, team.organizationId);
-    return { ...shown, availability: paymentsAvailability(account) };
+    return {
+      ...shown,
+      ...(text !== null && { adjustments: [text] }),
+      availability: paymentsAvailability(account),
+    };
   },
 });
 
@@ -126,9 +135,16 @@ const playerPriceStateValidator = v.union(
 const playerPaymentsValidator = v.object({
   /** The caller's own entry, then their minors'. */
   own: v.array(ownPlayerPaymentValidator),
-  /** Every rostered entry, for the captain and the league's organizers only. It holds no amount. */
+  /** Every rostered entry, for the captain and the league's organizers only. It holds no price. */
   rows: v.optional(
-    v.array(v.object({ rosterEntryId: v.id('rosterEntries'), state: playerPriceStateValidator })),
+    v.array(
+      v.object({
+        rosterEntryId: v.id('rosterEntries'),
+        state: playerPriceStateValidator,
+        /** For the league's organizers: a player's refund or dispute is not the captain's to see. */
+        adjustments: paymentFields.adjustments,
+      }),
+    ),
   ),
   availability: paymentsAvailabilityValidator,
   /** For another entry the caller adds; `null` for someone with no entry, who may not add one. */
@@ -148,19 +164,34 @@ export const playerPayments = query({
     const ownEntries = (await rosteredEntriesInTeamParent(ctx, team, user._id)).filter(
       (entry) => entry.teamId === teamId,
     );
-    const seesEveryRow = await canManageTeamOf(ctx, user._id, team);
+    const organizes = await organizesTeam(ctx, user._id, team);
+    const seesEveryRow = organizes || team.captainUserId === user._id;
     if (ownEntries.length === 0 && !seesEveryRow) throw forbidden();
     const priced = await pricedPlayers(ctx, team);
     if (priced === null) return null;
     const account = await connectedAccountOf(ctx, team.organizationId);
+    const ownAdjustments = await playerAdjustments(ctx, teamId, ownEntries);
     return {
-      own: await Promise.all(ownEntries.map((entry) => ownPlayerPayment(ctx, priced, entry))),
-      ...(seesEveryRow && { rows: await playerPriceStates(ctx, teamId) }),
+      own: await Promise.all(
+        ownEntries.map(async (entry) => ({
+          ...(await ownPlayerPayment(ctx, priced, entry)),
+          ...adjustmentsOf(ownAdjustments, entry),
+        })),
+      ),
+      ...(seesEveryRow && { rows: await playerPriceStates(ctx, teamId, organizes) }),
       availability: paymentsAvailability(account),
       newEntry: ownEntries.length > 0 ? await quoteNewEntry(ctx, priced) : null,
     };
   },
 });
+
+function adjustmentsOf(
+  adjustments: ReadonlyMap<Id<'rosterEntries'>, string[]>,
+  { _id }: Doc<'rosterEntries'>,
+): { adjustments?: string[] } {
+  const texts = adjustments.get(_id) ?? [];
+  return texts.length === 0 ? {} : { adjustments: texts };
+}
 
 async function ownPlayerPayment(
   ctx: QueryCtx,
@@ -185,6 +216,7 @@ async function ownPlayerPayment(
 async function playerPriceStates(
   ctx: QueryCtx,
   teamId: Id<'teams'>,
+  withAdjustments: boolean,
 ): Promise<NonNullable<PlayerPayments['rows']>> {
   const [entries, paid, pending] = await Promise.all([
     ctx.db
@@ -200,9 +232,11 @@ async function playerPriceStates(
       .filter(({ checkoutCompletedAt }) => checkoutCompletedAt !== undefined)
       .map(({ rosterEntryId }) => rosterEntryId),
   );
-  return entries.map(({ _id }) => ({
-    rosterEntryId: _id,
-    state: paidIds.has(_id) ? 'paid' : processingIds.has(_id) ? 'processing' : 'due',
+  const adjustments = await playerAdjustments(ctx, teamId, withAdjustments ? entries : []);
+  return entries.map((entry) => ({
+    rosterEntryId: entry._id,
+    state: paidIds.has(entry._id) ? 'paid' : processingIds.has(entry._id) ? 'processing' : 'due',
+    ...adjustmentsOf(adjustments, entry),
   }));
 }
 

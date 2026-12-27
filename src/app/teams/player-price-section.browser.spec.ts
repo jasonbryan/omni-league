@@ -8,6 +8,8 @@ import {
 import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import {
+  ADJUSTED,
+  ADJUSTED_ROWS,
   answerOf,
   DUE,
   FAILED,
@@ -93,6 +95,11 @@ const STATES = [
     open: answered([PAID], {}, { query: `?playerPayment=${PLAYER_PAYMENT_ID}` }),
     stops: 0,
   },
+  {
+    state: 'refunded and disputed, with an earlier payment refunded beside one that is due',
+    open: answered([ADJUSTED, { ...minors(DUE), adjustments: ['Earlier payment: Refunded'] }]),
+    stops: 1,
+  },
   { state: 'failed', open: answered([FAILED]), stops: 1 },
   {
     state: 'cancelled',
@@ -112,6 +119,12 @@ const STATES = [
   { state: 'load error', open: loadFailed, stops: 1, addMinor: 1 },
   { state: 'offline', open: offline, stops: 1 },
   { state: 'roster states', open: answered([], { rows: ROWS }, managed), manager: true, stops: 0 },
+  {
+    state: 'roster states with refunds and disputes',
+    open: answered([], { rows: ADJUSTED_ROWS }, managed),
+    manager: true,
+    stops: 0,
+  },
   {
     state: 'roster states of players who are not active',
     open: answered(

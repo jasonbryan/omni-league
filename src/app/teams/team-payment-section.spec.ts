@@ -11,6 +11,7 @@ import {
   openLoadingTeamPayment,
   openTeamPayment,
   PAID,
+  PARTLY_REFUNDED,
   PAYMENT_ID,
   PENDING,
   PROCESSING,
@@ -96,6 +97,18 @@ describe('TeamPaymentSection', () => {
     await open(FAILED);
     expect(status()).toBe('Payment failed. Try again.');
     expect(text(button())).toBe('Pay $400.00');
+  });
+
+  it('paid: gives a refund and a dispute in the answer’s words, as they come and go', async () => {
+    await open(PAID);
+    expect(status()).toBe('Paid');
+    await o.answer(PARTLY_REFUNDED);
+    expect(status()).toBe('Paid Partly refunded ($20.00)');
+    await o.answer({ ...PAID, adjustments: ['Refunded · Dispute lost'] });
+    expect(status()).toBe('Paid Refunded · Dispute lost');
+    await o.answer(PAID);
+    expect(status()).toBe('Paid');
+    expect(button()).toBeNull();
   });
 
   it.each(['due', 'failed'] as const)(

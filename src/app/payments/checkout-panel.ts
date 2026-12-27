@@ -124,6 +124,9 @@ function failureOf(error: unknown): Failure {
             </div>
           }
         }
+        @for (adjustment of payment()?.adjustments; track $index) {
+          <p class="mt-1">{{ adjustment }}</p>
+        }
       </div>
       @if (copy().untilPaid; as untilPaid) {
         @if (status() === null) {

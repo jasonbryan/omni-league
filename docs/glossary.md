@@ -139,6 +139,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Checkout check:** the server asking Stripe about a pending payment whose events may be lost.
 - **Class price / series price:** what a training program charges for one class, and for the whole series.
 - **Connected account:** an organization's own Stripe account, linked to the platform. Players' payments go to it.
+- **Dispute:** a payer asking their bank to take a payment back. The organization answers it in Stripe.
 - **Fake gateway:** the stand-in for Stripe in tests and on staging. It makes no network call.
 - **Fee assessment:** the record that the per-player floor was charged for one roster place.
 - **Fee settings:** the application fee's percentage, floor, and visibility, set on each deployment.
@@ -154,6 +155,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Price line:** the one text that says what a program costs, or "Free".
 - **Price lock:** the rule that prices cannot change once someone has registered.
 - **Processed-event store:** the `stripeEvents` table, which keeps a repeated Stripe event from being applied twice.
+- **Refund:** money an organization gives back to a payer from its Stripe Dashboard.
 - **Shortfall:** the part of an application fee that a payment cannot carry. It becomes a billed fee.
 - **Simulated payments:** how staging runs the payment screens, on the fake gateway with no money.
 - **Stripe gateway:** `convex/stripe/gateway.ts`, the one place every Stripe call goes through.

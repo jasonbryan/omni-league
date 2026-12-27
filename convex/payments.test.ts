@@ -8,15 +8,21 @@ import type { Id } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import type { PaymentRefusal } from './lib/paymentRefusal';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
-import { addRosterEntry, insertTournamentTeamWithCaptain } from './lib/rosterWrites';
+import {
+  addRosterEntry,
+  insertTeamWithCaptain,
+  insertTournamentTeamWithCaptain,
+} from './lib/rosterWrites';
 import { deleteUserRecord } from './lib/users';
 import {
   ACCOUNT,
   checkoutEvent,
   deliver,
+  disputeEvent,
   MINUTE,
   NOW,
   paymentWorld,
+  refundEvent,
   SITE_URL,
   stubPaymentEnv,
   waitingChecks,
@@ -669,6 +675,67 @@ describe('team payments', () => {
       ]);
       await deliver(world, checkoutEvent(retried, 'expired'));
       expect(await world.teamPayment()).toMatchObject({ state: 'due', paymentId: null });
+    });
+  });
+
+  describe('a refund or a dispute of the team’s payment', () => {
+    const SEASON = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'summer-2030' };
+
+    async function paidWorld() {
+      const world = await paymentWorld({ rostered: 2 });
+      await world.start();
+      await deliver(world, checkoutEvent(await world.onlyPayment(), 'completed'));
+      await world.t.run(async (ctx) => {
+        await insertTeamWithCaptain(ctx, (await ctx.db.get('seasons', world.season))!, {
+          name: 'Net Results',
+          captainUserId: world.rival.userId,
+        });
+      });
+      const seasonRows = async (who: Person) =>
+        (await world.as(who).query(api.seasons.getOrganizerView, SEASON))!.teams.map(
+          ({ name, teamPriceAdjustment }) => [name, teamPriceAdjustment],
+        );
+      return { world, payment: await world.onlyPayment(), seasonRows };
+    }
+
+    test('is on the team’s row for organizers, and beside Paid for the captain', async () => {
+      const { world, payment, seasonRows } = await paidWorld();
+      expect(await seasonRows(world.leagueOrganizer)).toEqual([
+        ['Net Results', undefined],
+        ['Sand Sharks', undefined],
+      ]);
+      expect(await world.teamPayment()).not.toHaveProperty('adjustments');
+
+      await deliver(world, refundEvent(payment, { amount_refunded: 2_000 }));
+      for (const who of [world.leagueOrganizer, world.admin]) {
+        expect(await seasonRows(who)).toEqual([
+          ['Net Results', undefined],
+          ['Sand Sharks', 'Team price: Partly refunded ($20.00)'],
+        ]);
+      }
+      await deliver(world, disputeEvent(payment, 'created'));
+      const words = 'Partly refunded ($20.00) · Disputed';
+      expect(await seasonRows(world.leagueOrganizer)).toEqual([
+        ['Net Results', undefined],
+        ['Sand Sharks', `Team price: ${words}`],
+      ]);
+      expect(await world.teamPayment()).toMatchObject({ state: 'paid', adjustments: [words] });
+    });
+
+    test('is in no read of a teammate or an opponent', async () => {
+      const { world, payment } = await paidWorld();
+      await deliver(world, disputeEvent(payment, 'created'));
+      const teammate = { name: 'player-1', authUserId: 'auth-player-1' };
+      const team = { teamId: world.teamId };
+      for (const who of [teammate, world.rival]) {
+        const page = await world.as(who).query(api.teams.getForMember, team);
+        expect(page!.roster).toHaveLength(2);
+        expect(JSON.stringify(page)).not.toMatch(/refund|dispute/i);
+        expect(await refusal(world.teamPayment(who))).toBe(FORBIDDEN_CODE);
+        expect(await refusal(world.as(who).query(api.seasons.getOrganizerView, SEASON))).toBe(
+          FORBIDDEN_CODE,
+        );
+      }
     });
   });
 

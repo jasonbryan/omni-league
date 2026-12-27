@@ -21,6 +21,7 @@ import type { Id } from '../../../convex/_generated/dataModel';
 import { isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
 import { formatUsd } from '../../../convex/lib/price';
 import { MousePressKeepsFocus } from '../core/forms/mouse-press-keeps-focus';
+import { keepFocusWhenAlertGoes } from '../core/replaced-focus';
 import { api, injectAction, injectMutation, injectOnline } from '../core/data/convex';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
@@ -117,7 +118,7 @@ type PanelState = NewEntryPayment | 'loading' | 'failed';
               class="mb-4"
             />
           }
-          @if (form.alert(); as kind) {
+          @if (failure(); as kind) {
             @if (kind === 'offline') {
               <app-admin-offline-alert
                 #failureAlert
@@ -261,6 +262,11 @@ export class AddMinorPanel {
     () => this.state() === 'unavailable' || (this.refused() && this.state() !== 'covered'),
   );
 
+  /** Refused before the payments say that the paid places are gone, the form stays and says it failed. */
+  protected readonly failure = computed(
+    () => this.form.alert() ?? (this.refused() && this.state() === 'covered' ? 'failed' : null),
+  );
+
   protected readonly submitLabel = computed(() => {
     const quote = this.quote();
     return this.state() === 'pay' && quote
@@ -288,13 +294,24 @@ export class AddMinorPanel {
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
   private readonly status = viewChild<AdminAlert>('status');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
+  private readonly failureHost = viewChild<string, ElementRef<HTMLElement>>('failureAlert', {
+    read: ElementRef,
+  });
   private readonly notice = viewChild<ElementRef<HTMLElement>>('notice');
+
+  constructor() {
+    keepFocusWhenAlertGoes(
+      () => this.failureHost()?.nativeElement,
+      () => this.notice()?.nativeElement,
+    );
+  }
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     const state = this.state();
     if (this.submitting() || state === 'loading') return;
     this.added.set(null);
+    this.refused.set(false);
     this.pressed.set(state);
     const teamId = this.teamId();
     const outcome = await this.form.submit(this.online(), (minorName) =>
@@ -315,7 +332,7 @@ export class AddMinorPanel {
     this.pressed.set(null);
     if (outcome.sent) {
       this.refused.set(true);
-      this.focusAfterRender(() => this.notice()?.nativeElement.focus());
+      this.focusAfterRender(() => (this.notice()?.nativeElement ?? this.failureAlert())?.focus());
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.nameInput()?.nativeElement.focus());
     } else {

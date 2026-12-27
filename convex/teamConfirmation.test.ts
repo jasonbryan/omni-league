@@ -512,7 +512,7 @@ describe('a confirmation cannot be gamed', () => {
     expect(await stored()).toEqual(before);
   });
 
-  test('no public function takes a confirmation, a fee assessment, a billed fee, or, outside the forms that create them, a minimum or a season’s dates', async () => {
+  test('no public function takes a confirmation, a fee assessment, a billed fee, a refund, a dispute, or, outside the forms that create them, a minimum or a season’s dates', async () => {
     interface ArgValue {
       type: string;
       value?: unknown;
@@ -524,6 +524,7 @@ describe('a confirmation cannot be gamed', () => {
       ...['confirmation', 'confirmed', 'confirmedAt', 'unpaidEntryCount'],
       ...['releasedAt', 'releasedFromAssessmentId'],
     ];
+    const isAdjustment = (field: string) => /^(refundedA|dispute)/.test(field);
     const DATES = ['startDate', 'endDate', 'registrationDeadline'];
     const TABLES: unknown[] = ['feeAssessments', 'billedFees', 'billedFeeGroups'];
     const LITERALS: unknown[] = [
@@ -537,7 +538,7 @@ describe('a confirmation cannot be gamed', () => {
         for (const [field, { fieldType }] of Object.entries(
           arg.value as Record<string, { fieldType: ArgValue }>,
         )) {
-          if (FIELDS.includes(field)) found.push(`${name} ${field}`);
+          if (FIELDS.includes(field) || isAdjustment(field)) found.push(`${name} ${field}`);
           if (field === 'minimumRosterSize') minimums.add(name);
           visit(name, fieldType);
         }

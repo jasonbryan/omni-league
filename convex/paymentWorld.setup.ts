@@ -17,6 +17,7 @@ export const SITE_URL = 'https://omni.example.test';
 export const ACCOUNT = 'acct_org_a';
 export const OTHER_ACCOUNT = 'acct_org_b';
 export const CONNECT_SECRET = 'connect-signing-secret';
+export const PLATFORM_SECRET = 'platform-signing-secret';
 
 /** The environment of a test deployment, where the fake gateway answers. */
 export function stubPaymentEnv(): void {
@@ -25,6 +26,7 @@ export function stubPaymentEnv(): void {
   vi.stubEnv('STRIPE_SECRET_KEY', undefined);
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', undefined);
   vi.stubEnv('STRIPE_CONNECT_WEBHOOK_SECRET', CONNECT_SECRET);
+  vi.stubEnv('STRIPE_WEBHOOK_SECRET', PLATFORM_SECRET);
 }
 
 interface PaymentWorldOptions {
@@ -197,18 +199,101 @@ export function checkoutEvent(
   };
 }
 
+interface AdjustmentEventOptions {
+  id?: string;
+  account?: string;
+  /** The event's own `created`, in seconds. */
+  created?: number;
+}
+
+function adjustmentEvent(
+  payment: Doc<'payments'>,
+  type: string,
+  object: object,
+  { id, account = payment.stripeAccountId, created = NOW / 1000 }: AdjustmentEventOptions,
+) {
+  sequence += 1;
+  return {
+    id: id ?? `evt_adjustment_${sequence}`,
+    object: 'event',
+    livemode: false,
+    type,
+    account,
+    created,
+    data: { object },
+  };
+}
+
+export type ChargeFields = Partial<
+  Pick<Stripe.Charge, 'amount' | 'amount_refunded' | 'currency' | 'payment_intent'>
+>;
+
+/** A `charge.refunded` about the payment's own charge; `amount_refunded` is the total so far. */
+export function refundEvent(
+  payment: Doc<'payments'>,
+  charge: ChargeFields,
+  options: AdjustmentEventOptions = {},
+) {
+  const { amount, currency, paymentIntentId = null } = payment;
+  const object = {
+    id: 'ch_1',
+    object: 'charge',
+    amount,
+    amount_refunded: amount,
+    currency,
+    payment_intent: paymentIntentId,
+    ...charge,
+  } satisfies Partial<Stripe.Charge>;
+  return adjustmentEvent(payment, 'charge.refunded', object, options);
+}
+
+export type DisputeFields = Partial<
+  Pick<Stripe.Dispute, 'id' | 'amount' | 'currency' | 'payment_intent' | 'status'>
+> & { due_by?: number | null };
+
+export function disputeEvent(
+  payment: Doc<'payments'>,
+  type: 'created' | 'updated' | 'closed',
+  { due_by = null, ...dispute }: DisputeFields = {},
+  options: AdjustmentEventOptions = {},
+) {
+  const { amount, currency, paymentIntentId = null } = payment;
+  const object = {
+    id: 'du_1',
+    object: 'dispute',
+    amount,
+    charge: 'ch_1',
+    currency,
+    payment_intent: paymentIntentId,
+    status: 'needs_response',
+    ...dispute,
+  } satisfies Partial<Stripe.Dispute>;
+  return adjustmentEvent(
+    payment,
+    `charge.dispute.${type}`,
+    { ...object, evidence_details: { due_by, has_evidence: false } },
+    options,
+  );
+}
+
+const ROUTES = {
+  connect: { path: '/stripe/webhook/connect', routeSecret: CONNECT_SECRET },
+  platform: { path: '/stripe/webhook', routeSecret: PLATFORM_SECRET },
+} as const;
+
 export async function deliver(
   { t }: Pick<PaymentWorld, 't'>,
   event: object,
-  { secret = CONNECT_SECRET }: { secret?: string } = {},
+  { secret, route = 'connect' }: { secret?: string; route?: keyof typeof ROUTES } = {},
 ): Promise<{ status: number; text: string }> {
+  const { path, routeSecret } = ROUTES[route];
   const body = JSON.stringify(event);
   const signature = await Stripe.webhooks.generateTestHeaderStringAsync({
     payload: body,
-    secret,
+    secret: secret ?? routeSecret,
     cryptoProvider: Stripe.createSubtleCryptoProvider(),
   });
-  const response = await t.fetch('/stripe/webhook/connect', {
+  const response = await t.fetch(path, {
     method: 'POST',
     headers: { 'Stripe-Signature': signature },
     body,

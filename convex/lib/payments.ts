@@ -81,6 +81,20 @@ export const paymentFields = {
   status: paymentStatusValidator,
   createdAt: v.number(),
   paidAt: v.optional(v.number()),
+  // What Stripe says happened to the money since. The payment stays `paid`, because its fee is kept.
+  /** Cents refunded in all. */
+  refundedAmount: v.optional(v.number()),
+  refundedAt: v.optional(v.number()),
+  /** The newest dispute; Stripe allows more than one on a charge. */
+  disputeId: v.optional(v.string()),
+  disputeAmount: v.optional(v.number()),
+  /** `closed` is a dispute that ended with nothing lost. */
+  disputeStatus: v.optional(v.union(v.literal('open'), v.literal('closed'), v.literal('lost'))),
+  disputeNeedsResponse: v.optional(v.boolean()),
+  /** Absent when the payer's bank takes no response. */
+  disputeEvidenceDueBy: v.optional(v.number()),
+  /** When Stripe created the newest event applied to the dispute, which orders the ones that follow. */
+  disputeEventCreated: v.optional(v.number()),
 };
 
 export const feeAssessmentFields = {
@@ -132,6 +146,16 @@ export function checkoutSessionParams(payment: Doc<'payments'>): CheckoutSession
     expiresAt: payment.checkoutExpiresAt,
     applicationFee: payment.carried,
   };
+}
+
+export function paymentOfIntent(
+  ctx: Pick<QueryCtx, 'db'>,
+  paymentIntentId: string,
+): Promise<Doc<'payments'> | null> {
+  return ctx.db
+    .query('payments')
+    .withIndex('by_paymentIntentId', (q) => q.eq('paymentIntentId', paymentIntentId))
+    .first();
 }
 
 export function newestTeamPayment(
