@@ -1,7 +1,7 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { applicationFee, type CheckoutFee } from '../payments/fee';
-import { pricedAt, type Priced } from './priced';
+import type { CheckoutFee } from '../payments/fee';
+import { checkoutFee, pricedAt, type Priced } from './priced';
 import { isPaidAssessment } from './teamConfirmation';
 
 type Ctx = Pick<QueryCtx, 'db'>;
@@ -21,7 +21,7 @@ export interface PlayerCharge {
 
 export async function playerCharge(
   ctx: Ctx,
-  { priceCents, fees }: Priced,
+  price: Priced,
   entry: Doc<'rosterEntries'>,
 ): Promise<PlayerCharge> {
   const assessment = await ctx.db
@@ -34,15 +34,7 @@ export async function playerCharge(
       : assessment.status === 'reserved' && (await isTeamPayment(ctx, assessment.paymentId));
   const placeIsPaid = assessment !== null && isPaidAssessment(assessment);
   const count = placeIsPaid || heldByTeamPayment ? 0 : 1;
-  const fee = applicationFee({
-    base: priceCents,
-    bps: fees.feePercentBps,
-    floorCents: fees.feeFloorCents,
-    count,
-    shownToPayer: fees.feeShownToPayer,
-    checkout: true,
-  });
-  return { heldByTeamPayment, count, fee };
+  return { heldByTeamPayment, count, fee: checkoutFee(price, count) };
 }
 
 async function teamPaymentHoldsSlot(ctx: Ctx, teamId: Id<'teams'>): Promise<boolean> {

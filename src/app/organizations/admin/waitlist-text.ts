@@ -9,6 +9,7 @@ export type PromoteFailure =
   | { kind: 'captainOnTeam'; teamName: string }
   | { kind: 'alreadyPromoted' }
   | { kind: 'bracketCreated' }
+  | { kind: 'paymentsUnavailable'; organizationName: string }
   | { kind: 'failed' };
 
 /** Only a refusal's code is read: any other failure's message is server detail the page never shows. */
@@ -16,10 +17,13 @@ export function promoteFailureOf(error: unknown): PromoteFailure {
   if (!(error instanceof ConvexError)) return { kind: 'failed' };
   const data: unknown = error.data;
   if (typeof data !== 'object' || data === null) return { kind: 'failed' };
-  const { code, teamName } = data as { code?: unknown; teamName?: unknown };
+  const { code, teamName, organizationName } = data as Record<string, unknown>;
   if (code === 'noRoom') return { kind: 'noRoom' };
   if (code === 'alreadyPromoted') return { kind: 'alreadyPromoted' };
   if (code === 'bracketCreated') return { kind: 'bracketCreated' };
+  if (code === 'payments_unavailable' && typeof organizationName === 'string') {
+    return { kind: 'paymentsUnavailable', organizationName };
+  }
   if (
     (code === 'alreadyOnTeam' || code === 'alreadyOnAnotherTeam') &&
     typeof teamName === 'string'
@@ -48,6 +52,11 @@ export function promoteFailureText(
       return { title, description: TEAM_MESSAGES.alreadyPromoted };
     case 'bracketCreated':
       return { title, description: TEAM_MESSAGES.promoteBracketCreated };
+    case 'paymentsUnavailable':
+      return {
+        title,
+        description: `${failure.organizationName} isn't taking payments yet, so teams can't be moved into this season.`,
+      };
     case 'failed':
       return { title, description: 'Check your connection and try again.' };
   }

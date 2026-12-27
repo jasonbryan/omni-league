@@ -46,6 +46,7 @@ import { seasonStatusValidator } from './lib/seasonStatus';
 import { isChoosableSlug } from './lib/slugs';
 import { formatLabel } from './lib/divisions';
 import { sportName, sportValidator } from './lib/sports';
+import { shownChargeValidator } from './lib/shownCharge';
 import { confirmationFields, teamConfirmation } from './lib/teamConfirmation';
 import { insertSeason, publishSeason, seasonSlugTaken } from './lib/tenantWrites';
 import { freeAgentStatusValidator } from './lib/freeAgent';
@@ -59,6 +60,8 @@ import {
   waitlistPosition,
 } from './lib/rosterWrites';
 import { getCurrentUser } from './lib/users';
+import { paymentsAvailabilityValidator } from './payments/availability';
+import { teamPlacePayment } from './payments/teamPlace';
 
 export const ORGANIZER_SEASONS_LIMIT = 200;
 
@@ -507,11 +510,13 @@ const getForRegistrationReturns = v.union(
       v.object({ status: freeAgentStatusValidator, registeredAt: v.number() }),
     ),
     waitlist: v.union(v.null(), v.object({ teamName: v.string(), position: v.number() })),
+    teamPayment: v.union(v.null(), shownChargeValidator),
+    payments: v.union(v.null(), paymentsAvailabilityValidator),
   }),
 );
 
 /** The register routes' one query. It returns no season id: `teams.register` finds the season from the same slugs. */
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published season's public fields, plus the caller's own team and free-agent registration found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null` and `freeAgent: null`.
+// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published season's public fields, plus the caller's own team and free-agent registration found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null` and `freeAgent: null`. A signed-in caller also gets the season's team price and a three-value payments availability; a signed-out caller gets `null` for both.
 export const getForRegistration = query({
   args: seasonSlugsValidator.fields,
   returns: getForRegistrationReturns,
@@ -554,6 +559,7 @@ export const getForRegistration = query({
         teamName: waiting.teamName,
         position: await waitlistPosition(ctx, waiting),
       },
+      ...(user ? await teamPlacePayment(ctx, season) : { teamPayment: null, payments: null }),
     };
   },
 });

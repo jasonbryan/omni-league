@@ -134,6 +134,8 @@ const SEASON_TO_REGISTER = {
   team: null,
   freeAgent: null,
   waitlist: null,
+  teamPayment: null,
+  payments: null,
 };
 
 const REGISTER_PATH = `/app/register/${GULF}/sunday-reverse-coed-4s/summer-2027`;
@@ -274,6 +276,22 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     today: TODAY,
     signedIn: true,
     answers: { ...HOME, 'seasons:getForRegistration': SEASON_TO_REGISTER },
+    stops: { phone: 3, desktop: 3 },
+  },
+  {
+    name: 'the register a team page of a season with a team price',
+    url: `${REGISTER_PATH}/team`,
+    today: TODAY,
+    signedIn: true,
+    answers: {
+      ...HOME,
+      'seasons:getForRegistration': {
+        ...SEASON_TO_REGISTER,
+        teamPayment: { priceCents: 40_000, amountCents: 42_000, platformFeeCents: 2_000 },
+        payments: 'available',
+      },
+      'payments:configured': { configured: true, simulated: false },
+    },
     stops: { phone: 3, desktop: 3 },
   },
   {

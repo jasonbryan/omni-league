@@ -11,6 +11,7 @@ const COPY: CheckoutCopy = {
   price: 'Team price',
   loading: 'Loading the team payment.',
   cancelled: "Payment not finished. Your team is registered; pay when you're ready.",
+  registeredNotOpened: "Checkout didn't open. Your team is registered. Press Pay to try again.",
   expiring: "This team's last checkout is still closing. Try again later.",
 };
 

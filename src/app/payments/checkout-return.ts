@@ -4,6 +4,9 @@ import { ActivatedRoute, Router } from '@angular/router';
 /** What the address holds in place of the payment's id when the payer left Checkout. */
 export const CANCELLED = 'cancelled';
 
+/** What the address holds when a form registered the payer and its Checkout then did not open. */
+export const NOT_OPENED = 'not_opened';
+
 /**
  * What Checkout put in the address it came back to, by parameter. The parameters go once `answered`, so
  * Back and a reload do not replay them, and a reload before then still acts on them.

@@ -73,6 +73,11 @@ const STATES = [
   { state: 'received', open: answered(PAID, `?payment=${PAYMENT_ID}`), stops: 0 },
   { state: 'failed', open: answered(FAILED), stops: 1 },
   { state: 'cancelled', open: answered(PENDING, '?payment=cancelled'), stops: 1 },
+  {
+    state: 'not opened from the register page',
+    open: answered(DUE, '?payment=not_opened'),
+    stops: 1,
+  },
   { state: 'unavailable', open: answered({ ...DUE, availability: 'unavailable' }), stops: 0 },
   { state: 'not configured', open: answered({ ...DUE, availability: 'not_configured' }), stops: 0 },
   { state: 'simulated, due', open: simulated(DUE), stops: 1 },

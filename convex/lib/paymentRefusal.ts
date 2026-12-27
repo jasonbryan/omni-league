@@ -18,6 +18,13 @@ export function paymentRefused(code: PaymentRefusal): ConvexError<{ code: Paymen
   return new ConvexError({ code });
 }
 
+/** For a refusal outside a payment, where the page may not hold the organization's name. */
+export function paymentsUnavailable(
+  organizationName: string,
+): ConvexError<{ code: 'payments_unavailable'; organizationName: string }> {
+  return new ConvexError({ code: 'payments_unavailable', organizationName });
+}
+
 export function isPaymentRefusal(failure: unknown, code: PaymentRefusal): boolean {
   if (!(failure instanceof ConvexError)) return false;
   const data: unknown = failure.data;

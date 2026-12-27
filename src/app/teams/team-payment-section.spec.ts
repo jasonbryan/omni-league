@@ -319,6 +319,41 @@ describe('TeamPaymentSection', () => {
     });
   });
 
+  describe('from the register page, whose Checkout did not open', () => {
+    const NOT_OPENED = "Checkout didn't open. Your team is registered. Press Pay to try again.";
+
+    it('says so in a focused alert beside Pay, until the next press', async () => {
+      await open(DUE, '?payment=not_opened');
+      expect(text(alert())).toBe(NOT_OPENED);
+      expect(document.activeElement).toBe(alert());
+      expect(text(o.page)).not.toContain('is registered for');
+      expect(status()).toBe('Payment due');
+      expect(address()).toBe(TEAM_URL);
+
+      await pressPay();
+      expect(alert()).toBeNull();
+      await refuse(new Error('Server Error'));
+      expect(text(alert())).toBe("Checkout didn't open. Try again.");
+    });
+
+    it.each([
+      { availability: 'unavailable', notice: "isn't taking payments yet." },
+      { availability: 'not_configured', notice: 'Payments are not configured' },
+    ] as const)(
+      'shows only the notice in place of Pay: $availability',
+      async ({ availability, notice }) => {
+        await open({ ...DUE, availability }, '?payment=not_opened');
+        expect(text(section())).toContain(notice);
+        expect(alert()).toBeNull();
+        expect(address()).toBe(TEAM_URL);
+
+        await o.answer(DUE);
+        expect(text(button())).toBe('Pay $400.00');
+        expect(alert()).toBeNull();
+      },
+    );
+  });
+
   describe('with no answer', () => {
     it('a failure says so inside the section and offers the same address again', async () => {
       o = await openLoadingTeamPayment(`?payment=${PAYMENT_ID}`);

@@ -26,6 +26,8 @@ import {
 } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import { map } from 'rxjs';
+import { isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
+import { formatUsd } from '../../../convex/lib/price';
 import { checkTeamName, MAX_TEAM_NAME_LENGTH, TEAM_MESSAGES } from '../../../convex/lib/teamInput';
 import { AuthService } from '../core/auth/auth.service';
 import { SIGN_IN_PATH } from '../core/auth/guards';
@@ -46,6 +48,9 @@ import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { publicSeasonPath } from '../organizations/public-league/public-league-path';
+import { injectCheckoutAfterForm } from '../payments/checkout-after-form';
+import { NOT_OPENED } from '../payments/checkout-return';
+import { SimulatedPaymentsNotice } from '../payments/simulated-payments-notice';
 import { ServerErrorView } from '../server-error/server-error-view';
 import { Shell } from '../shell';
 import { HlmAlertImports } from '../ui/alert';
@@ -88,10 +93,17 @@ export const REGISTER_MESSAGES = {
   waitingTitle: 'You’re waiting to be placed on a team.',
   waitingDescription: TEAM_MESSAGES.waitingFreeAgent,
   waitingLink: 'View your free-agent registration',
+  paymentsUnavailable: (organization: string) =>
+    `${organization} isn't taking payments yet, so teams can't register for this season.`,
 } as const;
 
 /** What the page shows after a refused submit, before the query catches up. */
-type Refusal = 'closed' | 'onTeam' | 'waiting' | 'waitlisted';
+type Refusal = 'closed' | 'onTeam' | 'waiting' | 'waitlisted' | 'paymentsUnavailable';
+
+type PageState = RegisterTeamState | 'payments-unavailable' | 'error';
+
+/** The form's two states, one of which a press holds until it ends. */
+type FormState = Extract<PageState, 'form' | 'full'>;
 
 type FormAlert = 'offline' | 'failed';
 
@@ -135,6 +147,7 @@ function nameRefusalOf(data: Record<string, unknown>): NameRefusal | null {
     RouterLink,
     ServerErrorView,
     Shell,
+    SimulatedPaymentsNotice,
   ],
   providers: [
     provideIcons({
@@ -235,6 +248,29 @@ function nameRefusalOf(data: Record<string, unknown>): NameRefusal | null {
                       </div>
                       <div hlmAlertDescription>
                         {{ closedLine() }}
+                      </div>
+                    </div>
+                    <a
+                      [routerLink]="seasonHref()"
+                      data-slot="button"
+                      [class]="outlineButton + ' mt-4 w-full'"
+                      ><ng-icon
+                        name="lucideArrowLeft"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />Back to the season page</a
+                    >
+                  }
+                  @case ('payments-unavailable') {
+                    <div
+                      #cardAlert
+                      hlmAlert
+                      [attr.role]="refused() ? 'alert' : 'status'"
+                      tabindex="-1"
+                    >
+                      <ng-icon name="lucideCircleAlert" aria-hidden="true" />
+                      <div hlmAlertTitle>
+                        {{ messages.paymentsUnavailable(season.organizationName) }}
                       </div>
                     </div>
                     <a
@@ -355,21 +391,30 @@ function nameRefusalOf(data: Record<string, unknown>): NameRefusal | null {
                           }
                         </div>
                       </div>
+                      @if (payment() && simulated()) {
+                        <app-simulated-payments-notice class="mt-6" />
+                      }
                       <button
                         type="submit"
                         data-slot="button"
                         [class]="primaryButton + ' mt-6 w-full'"
                         [class.opacity-50]="!online() && !submitting()"
                         [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
+                        [attr.aria-describedby]="
+                          payment()?.platformFeeCents === undefined ? null : 'platform-fee'
+                        "
                       >
                         @if (submitting()) {
-                          <hlm-spinner data-icon="inline-start" />{{
-                            joinsWaitlist() ? 'Joining the waitlist…' : 'Registering team…'
-                          }}
+                          <hlm-spinner data-icon="inline-start" />{{ pendingLabel() }}
                         } @else {
-                          {{ joinsWaitlist() ? 'Join the waitlist' : 'Register team' }}
+                          {{ submitLabel() }}
                         }
                       </button>
+                      @if (payment()?.platformFeeCents; as platformFeeCents) {
+                        <p id="platform-fee" class="mt-2 text-sm text-muted-foreground">
+                          Includes a {{ usd(platformFeeCents) }} platform fee.
+                        </p>
+                      }
                       <p role="status" class="sr-only">
                         {{ submittingStatus() }}
                       </p>
@@ -390,11 +435,13 @@ export class RegisterTeamPage {
   private readonly injector = inject(Injector);
   private readonly pageTitle = inject(PageTitle);
   private readonly registerTeam = injectMutation(api.teams.register);
+  private readonly openCheckout = injectCheckoutAfterForm();
 
   protected readonly messages = REGISTER_MESSAGES;
   protected readonly maxLength = MAX_TEAM_NAME_LENGTH;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly usd = formatUsd;
   protected readonly online = injectOnline();
   private readonly now = injectNow();
 
@@ -433,10 +480,18 @@ export class RegisterTeamPage {
     return this.slugs();
   });
 
-  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.registration]);
   protected readonly notSavedBody = injectRegistrationNotSavedBody();
 
   protected readonly season = computed(() => this.registration.value() ?? null);
+
+  private readonly takesPayments = computed(() => this.season()?.payments === 'available');
+  private readonly configured = injectQuery(api.payments.configured, () =>
+    this.takesPayments() ? {} : skipToken,
+  );
+  protected readonly simulated = computed(() => this.configured.value()?.simulated === true);
+  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() =>
+    this.takesPayments() ? [this.registration, this.configured] : [this.registration],
+  );
 
   private readonly refusal = linkedSignal<unknown, Refusal | null>({
     source: this.slugs,
@@ -453,7 +508,10 @@ export class RegisterTeamPage {
   );
 
   /** Signed out, the page stays on its skeleton while it sends the visitor to sign in. */
-  protected readonly state = computed<RegisterTeamState | 'error'>(() => {
+  protected readonly state = computed<PageState>(() => {
+    // The press itself gives the season the caller's team, which must not take the form away while Checkout opens.
+    const pressed = this.pressed();
+    if (pressed) return pressed;
     if (this.registration.error()) return 'error';
     const state = this.firstState();
     if (state === 'signed-out') return 'loading';
@@ -461,10 +519,22 @@ export class RegisterTeamPage {
     if (this.joinedWaitlist()) return 'waitlisted';
     const refusal = this.refusal();
     if (refusal === 'waiting' || refusal === 'closed' || refusal === 'waitlisted') return refusal;
-    return state;
+    if (state === 'full') return state;
+    if (refusal === 'paymentsUnavailable' || this.season()?.payments === 'unavailable') {
+      return 'payments-unavailable';
+    }
+    // The form waits for the notice above its button, so the button never moves down for it.
+    const noticeKnown =
+      this.configured.value() !== undefined || this.configured.error() !== undefined;
+    return this.takesPayments() && !noticeKnown ? 'loading' : state;
   });
 
   protected readonly joinsWaitlist = computed(() => this.state() === 'full');
+
+  /** What the press pays; `null` when it pays nothing. */
+  protected readonly payment = computed(() =>
+    this.takesPayments() && !this.joinsWaitlist() ? (this.season()?.teamPayment ?? null) : null,
+  );
 
   /** The mutation's answer, shown until the query holds the new entry. */
   private readonly joinedWaitlist = linkedSignal<unknown, WaitlistPlace | null>({
@@ -476,8 +546,20 @@ export class RegisterTeamPage {
     () => this.season()?.waitlist ?? this.joinedWaitlist(),
   );
 
+  protected readonly submitLabel = computed(() => {
+    if (this.joinsWaitlist()) return 'Join the waitlist';
+    const payment = this.payment();
+    return payment ? `Register and pay ${formatUsd(payment.amountCents)}` : 'Register team';
+  });
+
+  protected readonly pendingLabel = computed(() => {
+    if (this.openingCheckout()) return 'Opening checkout…';
+    return this.joinsWaitlist() ? 'Joining the waitlist…' : 'Registering team…';
+  });
+
   protected readonly submittingStatus = computed(() => {
     if (!this.submitting()) return '';
+    if (this.openingCheckout()) return 'Opening checkout.';
     return this.joinsWaitlist() ? 'Joining the waitlist.' : 'Registering the team.';
   });
 
@@ -506,7 +588,9 @@ export class RegisterTeamPage {
     this.shown.shown() ? this.clientError() : this.serverError(),
   );
 
-  protected readonly submitting = signal(false);
+  private readonly pressed = signal<FormState | null>(null);
+  protected readonly submitting = computed(() => this.pressed() !== null);
+  private readonly openingCheckout = signal(false);
   protected readonly formAlert = signal<FormAlert | null>(null);
 
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
@@ -554,17 +638,19 @@ export class RegisterTeamPage {
       this.showAlert('offline');
       return;
     }
-    this.submitting.set(true);
+    // The button's own words at the press decide whether it pays, whatever the season becomes since.
+    const pays = this.payment() !== null;
+    this.pressed.set(this.joinsWaitlist() ? 'full' : 'form');
     let result: Awaited<ReturnType<typeof this.registerTeam.run>>;
     try {
       result = await this.registerTeam.run({ ...this.slugs(), name: this.model().name });
     } catch (failure) {
-      this.submitting.set(false);
+      this.pressed.set(null);
       this.showFailure(failure);
       return;
     }
     if (result.status === 'waitlisted') {
-      this.submitting.set(false);
+      this.pressed.set(null);
       this.joinedWaitlist.set({
         teamName: checkedName(this.model().name),
         position: result.position,
@@ -572,12 +658,23 @@ export class RegisterTeamPage {
       this.focusCardAlert.set(true);
       return;
     }
+    if (pays) {
+      this.openingCheckout.set(true);
+      const leaving = await this.openCheckout(
+        { kind: 'team', teamId: result.teamId },
+        `${teamPath(result.teamId)}?payment=${NOT_OPENED}`,
+      );
+      if (leaving) return;
+      this.openingCheckout.set(false);
+      this.pressed.set(null);
+      return;
+    }
     // A finished one-time form is replaced in history, so Back returns to the season page.
     await this.router.navigateByUrl(teamPath(result.teamId), {
       replaceUrl: true,
       state: { registered: true },
     });
-    this.submitting.set(false);
+    this.pressed.set(null);
   }
 
   private showFailure(failure: unknown): void {
@@ -585,8 +682,17 @@ export class RegisterTeamPage {
       this.showAlert('offline');
       return;
     }
+    if (isPaymentRefusal(failure, 'payments_unavailable')) {
+      this.refuse('paymentsUnavailable');
+      return;
+    }
     const data = refusalData(failure);
     const nameRefusal = data && nameRefusalOf(data);
+    // The name is taken by the caller's own team when the same press was sent before.
+    if (nameRefusal && this.season()?.team) {
+      this.refuse('onTeam');
+      return;
+    }
     if (nameRefusal) {
       this.serverError.set(nameRefusal.message);
       this.focusNameAfterRender();
