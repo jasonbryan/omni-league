@@ -318,7 +318,7 @@ describe('the Registration open section', () => {
       ]);
     });
 
-    it('is on the season card only, not on a tournament’s or a camp session’s', async () => {
+    it('is on a season’s and a tournament’s card, not on a camp session’s', async () => {
       const [season, tournament, camp] = await openCards({
         ...withSeasons([OPEN[1]]),
         openTournaments: [
@@ -332,6 +332,8 @@ describe('the Registration open section', () => {
             endDate: '2027-06-13',
             registrationDeadline: '2027-06-05',
             minimumRosterSize: 2,
+            teamPriceCents: 8000,
+            playerPriceCents: 4000,
           },
         ],
         openCamps: [
@@ -354,6 +356,7 @@ describe('the Registration open section', () => {
       expect(lines(tournament)).toEqual([
         'Jun 12 – Jun 13, 2027',
         'Coed · 2v2 · Open, teams of at least 2',
+        'Team $80.00 · Player $40.00',
         'North Beach Sand Courts',
       ]);
       expect(lines(camp)).toEqual([

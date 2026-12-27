@@ -15,8 +15,14 @@ import {
   isProgramTypeNotOpen,
   programTypeNotOpenMessage,
 } from '../../../../convex/lib/programTypesOpen';
+import { TRAINING_PRICE_FIELDS } from '../../../../convex/lib/trainingPricing';
+import { publishRefusalText } from '../prices/price-text';
 import { ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
 import { PROGRAM_NOUNS, type PlacesProgramType } from './program-nouns';
+
+const PRICE_FIELDS: Readonly<
+  Record<PlacesProgramType, readonly { field: string; label: string }[]>
+> = { camp: [], training: TRAINING_PRICE_FIELDS };
 
 interface PublishTarget {
   name: string;
@@ -112,6 +118,11 @@ export class PublishProgramDialog {
     if (isProgramTypeNotOpen(failure)) {
       return { kind: 'failed', title, description: programTypeNotOpenMessage(this.programType()) };
     }
+    const priceRefusal = publishRefusalText(failure, {
+      noun: this.nouns().one,
+      fields: PRICE_FIELDS[this.programType()],
+    });
+    if (priceRefusal) return { kind: 'failed', title, description: priceRefusal };
     const refusal = failure instanceof ConvexError ? (failure.data as { message?: unknown }) : null;
     const message = typeof refusal?.message === 'string' ? refusal.message : '';
     return {

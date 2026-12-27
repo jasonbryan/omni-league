@@ -30,6 +30,13 @@ import {
 import { trainingClassStatusValidator, trainingPatternValidator } from './lib/trainingPattern';
 import { waitlistEntryStatusValidator } from './lib/waitlist';
 
+/** The fee settings copied when a season, tournament or training program was published, so a later change never alters it. */
+const copiedFeeFields = {
+  feePercentBps: v.optional(v.number()),
+  feeFloorCents: v.optional(v.number()),
+  feeShownToPayer: v.optional(v.boolean()),
+};
+
 export default defineSchema({
   users: defineTable({
     authUserId: v.string(),
@@ -225,6 +232,10 @@ export default defineSchema({
     grandFinal: v.optional(grandFinalValidator),
     /** Chosen only for beach volleyball; absent reads as 1. */
     setsPerGame: v.optional(setsPerGameValidator),
+    /** Absent means none. */
+    teamPriceCents: v.optional(v.number()),
+    playerPriceCents: v.optional(v.number()),
+    ...copiedFeeFields,
   })
     .index('by_programId', ['programId'])
     .index('by_organizationId_and_startDate', ['organizationId', 'startDate'])
@@ -398,6 +409,10 @@ export default defineSchema({
     sport: sportValidator,
     /** The latest date of the scheduled classes, `YYYY-MM-DD`; it changes only when classes are scheduled, cancelled, or restored, never with time. Absent while no class is scheduled. */
     lastClassDate: v.optional(v.string()),
+    /** Absent means none. `classPriceCents` is set only while the pattern allows single-class registration. */
+    seriesPriceCents: v.optional(v.number()),
+    classPriceCents: v.optional(v.number()),
+    ...copiedFeeFields,
   })
     .index('by_programId', ['programId'])
     // The admin list reads newest first, which the status index below cannot give.
@@ -528,10 +543,7 @@ export default defineSchema({
     /** Absent means none. A season with neither price is a free season. */
     teamPriceCents: v.optional(v.number()),
     playerPriceCents: v.optional(v.number()),
-    /** The fee settings copied when the season was published, so a later change never alters it. */
-    feePercentBps: v.optional(v.number()),
-    feeFloorCents: v.optional(v.number()),
-    feeShownToPayer: v.optional(v.boolean()),
+    ...copiedFeeFields,
     /** The league's sport, which never changes. */
     sport: sportValidator,
   })

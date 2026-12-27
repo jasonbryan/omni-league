@@ -286,9 +286,10 @@ describe('TrainingManagement', () => {
       ]);
     });
 
-    it('draws the details, the classes, and the schedule form as bare helm cards', () => {
+    it('draws the details, the prices, the classes, and the schedule form as bare helm cards', () => {
       expectBareCards(main(), [
         'mt-6 max-w-2xl overflow-hidden',
+        'overflow-clip',
         'mt-4 max-w-2xl overflow-hidden md:mt-6',
         'mt-4 max-w-2xl overflow-clip focus:outline-none md:mt-6',
       ]);

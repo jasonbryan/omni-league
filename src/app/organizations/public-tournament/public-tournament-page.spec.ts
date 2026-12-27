@@ -298,7 +298,25 @@ describe('PublicTournamentPage populated', () => {
     ]);
   });
 
-  it('shows no price', () => {
+  it.each([
+    [
+      'both prices',
+      { teamPriceCents: 8000, playerPriceCents: 4000 },
+      'Team $80.00 · Player $40.00',
+    ],
+    ['Free with no price', { teamPriceCents: 0, playerPriceCents: 0 }, 'Free'],
+    [
+      'the platform fee when the payer pays it',
+      { teamPriceCents: 8000, playerPriceCents: 0, feeShownToPayer: true },
+      'Team $80.00 plus a platform fee',
+    ],
+  ])('shows %s', async (_, prices, line) => {
+    emit({ ...BEACH_OPEN, ...prices });
+    await settle(harness);
+    expect(details(harness)[3]).toEqual(['Price', [line]]);
+  });
+
+  it('shows no price for a copy saved before tournaments had prices', () => {
     expect(text(host(harness).querySelector('main'))).not.toMatch(/\$|price|fee/i);
   });
 

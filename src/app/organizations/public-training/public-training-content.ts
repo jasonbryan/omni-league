@@ -5,6 +5,7 @@ import {
   lucideCalendarClock,
   lucideCalendarDays,
   lucideCircleCheck,
+  lucideCircleDollarSign,
   lucideClock,
   lucideListOrdered,
   lucideMapPin,
@@ -30,6 +31,7 @@ import { HlmBreadcrumbImports } from '../../ui/breadcrumb';
 import { OUTLINE_BUTTON } from '../../ui/button/button-classes';
 import { HlmCard } from '../../ui/card';
 import { organizationPath } from '../organization-path';
+import { trainingPriceLine } from '../program-price-lines';
 import { CLASS_QUERY, registerTrainingPath } from '../register-training/register-training-path';
 import { registeredLine } from '../registered-line';
 import {
@@ -82,6 +84,7 @@ function waitingLine({ participant, position }: WaitingSpot): string {
       lucideCalendarClock,
       lucideCalendarDays,
       lucideCircleCheck,
+      lucideCircleDollarSign,
       lucideClock,
       lucideListOrdered,
       lucideMapPin,
@@ -276,6 +279,19 @@ function waitingLine({ participant, position }: WaitingSpot): string {
                 <time [attr.datetime]="training().pattern.firstDate">{{ firstClass() }}</time>
               </dd>
             </div>
+            @if (price(); as price) {
+              <div [class]="fact">
+                <dt class="text-sm text-muted-foreground">
+                  <span [class]="factIcon"
+                    ><ng-icon
+                      name="lucideCircleDollarSign"
+                      class="text-lg"
+                      aria-hidden="true" /></span
+                  >Price
+                </dt>
+                <dd data-slot="price" class="mt-0.5 font-medium">{{ price }}</dd>
+              </div>
+            }
             @if (status(); as status) {
               <div [class]="fact">
                 <dt class="text-sm text-muted-foreground">
@@ -478,6 +494,7 @@ export class PublicTrainingContent {
   protected readonly registerPath = computed(() =>
     registerTrainingPath(this.training().organization.slug, this.training().slug),
   );
+  protected readonly price = computed(() => trainingPriceLine(this.training()));
   protected readonly locationsLabel = computed(() =>
     this.training().locations.length === 1 ? 'Location' : 'Locations',
   );

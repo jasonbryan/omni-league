@@ -80,7 +80,7 @@ import {
 import { HlmSkeleton } from '../ui/skeleton';
 import { publicLeaguePath, publicSeasonPath } from './public-league/public-league-path';
 import { publicPageNames } from './public-league/public-page-names';
-import { seasonPriceLine } from './season-price-line';
+import { teamPriceLine } from './program-price-lines';
 import { closesText, compare, FULL_BADGE_TEXT, leagueSeasonStatus } from './season-status';
 import { hasSportChoice, SportChips } from './sport-chips';
 import { sportsCommaList, sportsInSentence } from './sport-list';
@@ -990,7 +990,7 @@ export class OrganizationOverview {
       teams: season.league.divisionLabel
         ? `${season.league.divisionLabel}, teams of at least ${season.minimumRosterSize}`
         : `Teams of at least ${season.minimumRosterSize}`,
-      price: seasonPriceLine(season),
+      price: teamPriceLine(season),
       where: season.league.locationNames.join(', '),
       closes: closesText(season.registrationDeadline),
       full: season.isFull === true,
@@ -1012,7 +1012,7 @@ export class OrganizationOverview {
       deadline: tournament.registrationDeadline,
       dates: seasonDates(tournament.startDate, tournament.endDate),
       teams: `${tournament.divisionLabel}, teams of at least ${tournament.minimumRosterSize}`,
-      price: undefined,
+      price: teamPriceLine(tournament),
       where: tournament.locationNames.join(', '),
       closes: closesText(tournament.registrationDeadline),
       full: tournament.isFull === true,

@@ -45,6 +45,9 @@ export const TRAINING = {
       address: '2150 Pelican Shoals Dr, Corpus Christi, TX 78418',
     },
   ],
+  pricesLocked: false,
+  pricesAvailable: true,
+  priceLimits: { floorCents: 200 },
 };
 
 export const SCHEDULED_TRAINING = {

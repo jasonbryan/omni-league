@@ -25,7 +25,10 @@ import {
   lucideUsersRound,
 } from '@ng-icons/lucide';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
+import { seasonPriceRules } from '../../../../convex/lib/seasonPricing';
 import { sportName } from '../../../../convex/lib/sports';
+import { everyTeamPrice } from '../../../../convex/lib/teamPricing';
+import { api, injectMutation } from '../../core/data/convex';
 import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { teamPath } from '../../teams/team-paths';
 import { HlmBreadcrumbImports } from '../../ui/breadcrumb';
@@ -40,11 +43,13 @@ import { WaitlistPanel } from '../admin/waitlist-panel';
 import { CRUMB_LINK, LEAGUE_CRUMB_LINK, NAME_CRUMB } from '../admin/program-breadcrumb';
 import { leaguePath } from '../league/league-path';
 import { seasonDates } from '../league/season-dates';
+import { SEASON_PRICE_TEXTS } from '../prices/price-text';
+import { PricesCard } from '../prices/prices-card';
+import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
 import { PlaceFreeAgentDialog, type PlaceFreeAgentOutcome } from './place-free-agent-dialog';
 import { placedText } from './place-free-agent-text';
 import { SeasonContext, type SeasonFreeAgents } from './season-context';
 import { SeasonLimits } from './season-limits';
-import { SeasonPrices } from './season-prices';
 import { seasonManagementPath } from './season-management-path';
 import { teamRowLines } from './team-row-lines';
 import { HlmCard } from '../../ui/card';
@@ -89,7 +94,7 @@ function localDay(ms: number): string {
     PlaceFreeAgentDialog,
     RouterLink,
     SeasonLimits,
-    SeasonPrices,
+    PricesCard,
     WaitlistPanel,
   ],
   providers: [
@@ -180,7 +185,9 @@ function localDay(ms: number): string {
           [largestRoster]="season.largestRoster"
           [waitlistCount]="waitlistCount()"
         />
-        <app-season-prices [season]="season" />
+        @if (pricing(); as pricing) {
+          <app-prices-card margin="mt-6" [pricing]="pricing" [save]="savePrices" />
+        }
         <dl class="mt-6 grid grid-cols-3 gap-3 md:gap-4">
           <div hlmCard size="bare" [class]="tile">
             <dt [class]="tileLabel">
@@ -425,6 +432,7 @@ export class SeasonManagement {
   private readonly context = inject(SeasonContext);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly setPrices = injectMutation(api.seasons.setPrices);
 
   protected readonly league = this.context.league;
   protected readonly season = this.context.season;
@@ -494,6 +502,22 @@ export class SeasonManagement {
     const confirmed = season.teams.filter((team) => team.confirmed).length;
     return `${confirmed} of ${total} ${total === 1 ? 'team' : 'teams'} confirmed`;
   });
+
+  protected readonly pricing = computed<ProgramPricing | null>(() => {
+    const season = this.season();
+    return (
+      season && {
+        rules: seasonPriceRules(season.priceLimits),
+        prices: everyTeamPrice(season),
+        floorCents: season.priceLimits?.floorCents,
+        locked: season.pricesLocked,
+        available: season.pricesAvailable,
+        texts: SEASON_PRICE_TEXTS,
+      }
+    );
+  });
+  protected readonly savePrices: SavePrices = ({ prices }) =>
+    this.setPrices.run({ seasonId: this.season()!.seasonId, ...everyTeamPrice(prices) });
 
   protected readonly freeAgentRows = computed(() =>
     (this.freeAgents()?.rows ?? []).map((row) => ({

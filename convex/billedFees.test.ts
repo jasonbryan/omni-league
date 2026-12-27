@@ -18,7 +18,7 @@ import {
   placeFreeAgent,
   removeRosterEntry,
 } from './lib/rosterWrites';
-import { seasonFees } from './lib/seasonPriceWrites';
+import { feesOf } from './lib/priceWrites';
 import { insertSeason } from './lib/tenantWrites';
 import { deleteUserRecord } from './lib/users';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
@@ -232,9 +232,7 @@ describe('a free season', () => {
     await world.join(world.player);
     expect(await billedNames(world)).toEqual(['Name captain']);
 
-    await world.t.run((ctx) =>
-      ctx.db.patch('seasons', world.season, seasonFees(TEST_FEE_SETTINGS)),
-    );
+    await world.t.run((ctx) => ctx.db.patch('seasons', world.season, feesOf(TEST_FEE_SETTINGS)));
     await world.join(world.rival);
 
     expect(await billedNames(world)).toEqual(['Name captain', 'Name player', 'Name rival']);
@@ -514,7 +512,7 @@ async function addFreeSeason(
         registrationDeadline: '2030-05-20',
         playersPerSide: 2,
         minimumRosterSize: 2,
-        fees: seasonFees(TEST_FEE_SETTINGS),
+        fees: feesOf(TEST_FEE_SETTINGS),
       },
       'published',
     );

@@ -105,6 +105,9 @@ const DRAFT = {
   teamCount: 0,
   setsPerGame: 1,
   bracketCreated: false,
+  pricesLocked: false,
+  pricesAvailable: true,
+  priceLimits: { floorCents: 200 },
 };
 const PUBLISHED = { ...DRAFT, status: 'published' };
 const AS_ORGANIZER = { ...DRAFT, role: 'leagueOrganizer' };
@@ -362,9 +365,12 @@ describe('TournamentManagement', () => {
           'Location',
           ['Pelican Shoals Sand Courts2150 Pelican Shoals Dr, Corpus Christi, TX 78418'],
         ],
+        ['Team price', ['None']],
+        ['Player price', ['None']],
       ]);
       expectBareCards(main(), [
         'mt-6 max-w-2xl overflow-hidden',
+        'overflow-clip',
         'overflow-hidden',
         'overflow-hidden',
         'overflow-hidden',
@@ -633,13 +639,13 @@ describe('TournamentManagement', () => {
       expect(o.subscription(LIST_TEAMS)).toBeUndefined();
     });
 
-    it('is a section between Details and the Waitlist, with the count, and each team a link to its page', async () => {
+    it('is a section between Prices and the Waitlist, with the count, and each team a link to its page', async () => {
       await open({ ...PUBLISHED, teamCount: 4 });
       await answerTeams(FOUR_TEAMS);
       const ids = [...main().querySelectorAll('section')].map(
         (el) => el.id || el.getAttribute('aria-labelledby'),
       );
-      expect(ids.slice(0, 3)).toEqual(['details-heading', 'teams', 'waitlist']);
+      expect(ids.slice(0, 4)).toEqual(['details-heading', 'prices-heading', 'teams', 'waitlist']);
       expect(text(teamCount())).toBe('4 of 16 teams');
       expect(rows().map((row) => text(row.querySelector('h3 a')))).toEqual([
         'Dig Dynasty',
@@ -883,6 +889,32 @@ describe('TournamentManagement', () => {
       );
       expect(document.activeElement).toBe(alert);
       expect(text(main().querySelector('[data-slot="badge"]'))).toBe('Draft');
+    });
+
+    it.each([
+      [
+        'a price',
+        {
+          field: 'teamPrice',
+          code: 'priceBelowMinimum',
+          message: 'Use $0 for no team price, or at least $4.50.',
+        },
+        'Team price: Use $0 for no team price, or at least $4.50. Edit the prices, then publish.',
+      ],
+      [
+        'the payment settings',
+        { code: 'fee_settings_unset' },
+        "Payment settings aren't ready, so the tournament stays a draft. Try again later.",
+      ],
+    ])('a refusal over %s names it, not the connection', async (_, data, why) => {
+      await pressPublish();
+      dialogButton('Publish tournament').click();
+      await o.flush();
+      o.convex.calls[0].reject(new ConvexError(data));
+      await o.flush();
+      const alert = dialog()!.querySelector<HTMLElement>('[role="alert"]')!;
+      expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(why);
+      expect(document.activeElement).toBe(alert);
     });
 
     it('a failure shows the destructive alert in the open dialog with focus on it, and the draft stays', async () => {

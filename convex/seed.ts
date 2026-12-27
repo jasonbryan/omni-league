@@ -62,7 +62,7 @@ import {
 } from './lib/rosterWrites';
 import { findLeagueBySlugs, findSeasonBySlugs } from './lib/seasonLookup';
 import { seasonIsFull } from './lib/seasonInput';
-import { seasonFees } from './lib/seasonPriceWrites';
+import { feesOf } from './lib/priceWrites';
 import { pricedTeam } from './lib/teamCharge';
 import { teamSortName } from './lib/teamInput';
 import { tournamentIsFull } from './lib/tournamentInput';
@@ -654,7 +654,7 @@ function runSeason(demo: RunSeason, today: string): NewSeason {
     ...(demo.maxTeams !== undefined && { maxTeams: demo.maxTeams }),
     ...(demo.teamPriceCents !== undefined && { teamPriceCents: demo.teamPriceCents }),
     ...(demo.playerPriceCents !== undefined && { playerPriceCents: demo.playerPriceCents }),
-    ...(demo.status !== 'draft' && { fees: seasonFees(TEST_FEE_SETTINGS) }),
+    ...(demo.status !== 'draft' && { fees: feesOf(TEST_FEE_SETTINGS) }),
   };
 }
 
@@ -671,6 +671,7 @@ interface DemoTournament {
   maximumTeams: number;
   structure?: Structure;
   bracketType?: BracketType;
+  teamPriceCents?: number;
   status: 'draft' | 'published';
 }
 
@@ -700,6 +701,7 @@ export const DEMO_TOURNAMENTS: readonly DemoTournament[] = [
     endDaysFromRun: 31,
     deadlineDaysFromRun: 23,
     maximumTeams: 16,
+    teamPriceCents: 8000,
     status: 'published',
   },
   {
@@ -887,6 +889,8 @@ interface DemoTraining {
   sport: Sport;
   locations: readonly string[];
   coachName: string;
+  seriesPriceCents?: number;
+  classPriceCents?: number;
   published: boolean;
   classes: {
     weekday: number;
@@ -908,6 +912,8 @@ const DEMO_TRAININGS: readonly DemoTraining[] = [
     sport: 'beachVolleyball',
     locations: ['North Beach Sand Courts'],
     coachName: 'Dana Ruiz',
+    seriesPriceCents: 12000,
+    classPriceCents: 2000,
     published: true,
     classes: {
       weekday: WEEKDAY_NAMES.indexOf('Tuesday'),
@@ -952,6 +958,8 @@ async function ensureTraining(ctx: MutationCtx, demo: DemoTraining): Promise<boo
     sport: demo.sport,
     locationIds,
     coachName: demo.coachName,
+    ...(demo.seriesPriceCents !== undefined && { seriesPriceCents: demo.seriesPriceCents }),
+    ...(demo.classPriceCents !== undefined && { classPriceCents: demo.classPriceCents }),
   });
   return true;
 }
@@ -1044,7 +1052,7 @@ async function ensureTrainingPublished(ctx: MutationCtx, demo: DemoTraining): Pr
   if (!organization) return;
   const found = await findTrainingBySlugs(ctx, organization, demo.slug);
   if (!found || !(await hasScheduledClass(ctx, found.training._id))) return;
-  await publishTraining(ctx, found.training);
+  await publishTraining(ctx, found.training, feesOf(TEST_FEE_SETTINGS));
 }
 
 async function ensureTournament(
@@ -1068,9 +1076,14 @@ async function ensureTournament(
     maximumTeams: demo.maximumTeams,
     ...(demo.structure && { structure: demo.structure }),
     ...(demo.bracketType && { bracketType: demo.bracketType }),
+    ...(demo.teamPriceCents !== undefined && { teamPriceCents: demo.teamPriceCents }),
   });
   if (demo.status === 'published') {
-    await publishTournament(ctx, (await ctx.db.get('tournaments', tournamentId))!);
+    await publishTournament(
+      ctx,
+      (await ctx.db.get('tournaments', tournamentId))!,
+      feesOf(TEST_FEE_SETTINGS),
+    );
   }
   return true;
 }

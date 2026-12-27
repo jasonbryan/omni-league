@@ -11,6 +11,7 @@ import {
   hasControlOrBidiCharacter,
   hasVisibleCharacter,
 } from './nameCharacters';
+import type { PriceCode } from './price';
 import { formatCalendarDate, isCalendarDate } from './seasonInput';
 import { isChoosableSlug, slugTakenMessage } from './slugs';
 import type { Sport } from './sports';
@@ -46,7 +47,9 @@ export type TournamentField =
   | 'startDate'
   | 'endDate'
   | 'registrationDeadline'
-  | 'maximumTeams';
+  | 'maximumTeams'
+  | 'teamPrice'
+  | 'playerPrice';
 
 // The order of the page, which is the order focus follows to the first invalid field.
 export const TOURNAMENT_FIELDS: readonly TournamentField[] = [
@@ -61,6 +64,8 @@ export const TOURNAMENT_FIELDS: readonly TournamentField[] = [
   'endDate',
   'registrationDeadline',
   'maximumTeams',
+  'teamPrice',
+  'playerPrice',
 ];
 
 export type TournamentDateField = 'startDate' | 'endDate' | 'registrationDeadline';
@@ -84,7 +89,8 @@ export type TournamentInputCode =
   | 'maximumTeamsEmpty'
   | 'maximumTeamsInvalid'
   | 'maximumTeamsBelowTeams'
-  | 'changedSince';
+  | 'changedSince'
+  | PriceCode;
 
 export interface TournamentInputError {
   field: TournamentField;

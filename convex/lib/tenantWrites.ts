@@ -13,6 +13,7 @@ import {
   type Gender,
   type StandardLevel,
 } from './divisions';
+import type { CopiedFees } from './priceWrites';
 import { CAMP_SESSIONS_LIMIT } from './campLookup';
 import { LEAGUE_MESSAGES, type LeagueInputError } from './leagueInput';
 import { classDates, MAX_TRAINING_WEEKS, type TrainingPattern } from './trainingPattern';
@@ -518,6 +519,8 @@ export interface NewTournament {
   structure?: Structure;
   bracketType?: BracketType;
   grandFinal?: GrandFinal;
+  teamPriceCents?: number;
+  playerPriceCents?: number;
 }
 
 // The caller has checked access, the input, and that the slug is free. The minimum roster size is the division's players per side, which a tournament cannot raise.
@@ -561,6 +564,8 @@ export async function insertDraftTournament(
     structure: tournament.structure ?? DEFAULT_STRUCTURE,
     bracketType: tournament.bracketType ?? DEFAULT_BRACKET_TYPE,
     ...(tournament.grandFinal && { grandFinal: tournament.grandFinal }),
+    ...(tournament.teamPriceCents && { teamPriceCents: tournament.teamPriceCents }),
+    ...(tournament.playerPriceCents && { playerPriceCents: tournament.playerPriceCents }),
   });
 }
 
@@ -616,6 +621,8 @@ export interface NewTraining {
   coachName: string;
   minimumAge?: number;
   maximumAge?: number;
+  seriesPriceCents?: number;
+  classPriceCents?: number;
 }
 
 // The caller has checked access, the input, and that the slug is free. `programs` requires a division, which a training program has none of, so its row holds the sport's default and nothing reads it for a training program.
@@ -650,6 +657,8 @@ export async function insertDraftTraining(
     coachName: training.coachName,
     ...(training.minimumAge !== undefined && { minimumAge: training.minimumAge }),
     ...(training.maximumAge !== undefined && { maximumAge: training.maximumAge }),
+    ...(training.seriesPriceCents && { seriesPriceCents: training.seriesPriceCents }),
+    ...(training.classPriceCents && { classPriceCents: training.classPriceCents }),
   });
 }
 
@@ -717,7 +726,11 @@ export async function setTrainingClassStatus(
   await refreshTraining(ctx, trainingClass.trainingId);
 }
 
-export async function publishTraining(ctx: MutationCtx, training: Doc<'trainings'>): Promise<void> {
+export async function publishTraining(
+  ctx: MutationCtx,
+  training: Doc<'trainings'>,
+  fees?: CopiedFees,
+): Promise<void> {
   const program = await ctx.db.get('programs', training.programId);
   if (program?.organizationId !== training.organizationId) {
     throw new Error(`Training ${training._id} has no program of its organization`);
@@ -729,6 +742,9 @@ export async function publishTraining(ctx: MutationCtx, training: Doc<'trainings
   );
   if (program.status !== 'published' || program.searchText !== searchText) {
     await ctx.db.patch('programs', program._id, { status: 'published', searchText });
+  }
+  if (fees && program.status !== 'published') {
+    await ctx.db.patch('trainings', training._id, fees);
   }
   await refreshTraining(ctx, training._id);
 }
@@ -821,6 +837,7 @@ export async function publishCamp(ctx: MutationCtx, camp: Doc<'camps'>): Promise
 export async function publishTournament(
   ctx: MutationCtx,
   tournament: Doc<'tournaments'>,
+  fees?: CopiedFees,
 ): Promise<void> {
   const program = await ctx.db.get('programs', tournament.programId);
   if (program?.organizationId !== tournament.organizationId) {
@@ -835,7 +852,7 @@ export async function publishTournament(
       program,
     ),
   });
-  await ctx.db.patch('tournaments', tournament._id, { status: 'published' });
+  await ctx.db.patch('tournaments', tournament._id, { status: 'published', ...fees });
 }
 
 // The caller has checked access and the input.
@@ -1072,10 +1089,6 @@ export async function publishLeague(ctx: MutationCtx, league: Doc<'leagues'>): P
   await countLeagueInSport(ctx, league.organizationId, league.sport, league.locationIds);
 }
 
-export type SeasonFees = Required<
-  Pick<Doc<'seasons'>, 'feePercentBps' | 'feeFloorCents' | 'feeShownToPayer'>
->;
-
 export interface NewSeason {
   name: string;
   slug: string;
@@ -1088,7 +1101,7 @@ export interface NewSeason {
   maxRosterSize?: number;
   teamPriceCents?: number;
   playerPriceCents?: number;
-  fees?: SeasonFees;
+  fees?: CopiedFees;
 }
 
 // Values are validated in `seasons.create`, not here, so a seed can hold a deadline on or after the
@@ -1126,7 +1139,7 @@ export async function insertSeason(
 export async function publishSeason(
   ctx: MutationCtx,
   season: Doc<'seasons'>,
-  fees: SeasonFees,
+  fees: CopiedFees,
 ): Promise<void> {
   if (season.status === 'published') return;
   await ctx.db.patch('seasons', season._id, { status: 'published', ...fees });

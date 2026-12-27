@@ -23,12 +23,17 @@ import {
   lucideUsers,
 } from '@ng-icons/lucide';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
+import { everyTeamPrice, teamPriceRules } from '../../../../convex/lib/teamPricing';
+import { api, injectMutation } from '../../core/data/convex';
 import { NotFoundView } from '../../not-found/not-found-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
+import { TOURNAMENT_PRICE_TEXTS } from '../prices/price-text';
+import { PricesCard } from '../prices/prices-card';
+import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
 import { publicProgramNames } from '../public-program/public-program-names';
 import { publicProgramPath } from '../public-program/public-program-path';
 import { programTypeClosedNote } from '../../../../convex/lib/programTypesOpen';
@@ -68,6 +73,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
     NotFoundView,
     PoolBracketPanel,
     PoolsPanel,
+    PricesCard,
     PublishTournamentDialog,
     RouterLink,
     ServerErrorView,
@@ -253,6 +259,13 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                 }
               </dl>
             </section>
+            @if (pricing(); as pricing) {
+              <app-prices-card
+                class="mt-4 max-w-2xl md:mt-6"
+                [pricing]="pricing"
+                [save]="savePrices"
+              />
+            }
             <app-tournament-teams
               class="mt-4 max-w-2xl md:mt-6"
               [tournament]="tournament"
@@ -347,6 +360,7 @@ export class TournamentManagement {
   private readonly injector = inject(Injector);
   private readonly pageTitle = inject(PageTitle);
   private readonly landing = inject(TournamentEditLanding);
+  private readonly setPrices = injectMutation(api.tournaments.setPrices);
 
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly publishClosed = this.context.publishClosed;
@@ -363,6 +377,25 @@ export class TournamentManagement {
   protected readonly bracket = this.context.bracket;
   protected readonly pools = this.context.pools;
   protected readonly poolBracket = this.context.poolBracket;
+  protected readonly pricing = computed<ProgramPricing | null>(() => {
+    const tournament = this.tournament();
+    if (!tournament) return null;
+    const floorCents = tournament.priceLimits?.floorCents;
+    return {
+      rules: teamPriceRules(tournament.minimumRosterSize, floorCents),
+      prices: everyTeamPrice(tournament),
+      floorCents,
+      locked: tournament.pricesLocked,
+      available: tournament.pricesAvailable,
+      texts: TOURNAMENT_PRICE_TEXTS,
+    };
+  });
+  protected readonly savePrices: SavePrices = ({ prices, expected }) =>
+    this.setPrices.run({
+      tournamentId: this.tournament()!.tournamentId,
+      ...everyTeamPrice(prices),
+      expected: everyTeamPrice(expected),
+    });
   protected readonly dates = computed(() => {
     const tournament = this.tournament();
     return tournament ? seasonDates(tournament.startDate, tournament.endDate) : '';

@@ -31,7 +31,8 @@ import { STICKY_FOOTER_CLEARANCE, StickyFooter } from '../admin/sticky-footer';
 import { StickyFooterFocus } from '../admin/sticky-footer-focus';
 import type { OrganizerLeague } from './league-context';
 import { SEASON_FORM_ALERTS, SeasonForm, type SeasonField } from './season-form';
-import { SeasonPriceFields } from './season-price-fields';
+import { PriceFields } from '../prices/price-fields';
+import { SEASON_PRICE_TEXTS } from '../prices/price-text';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
@@ -95,7 +96,7 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
     HlmFieldSetImports,
     HlmInputImports,
     NgIcon,
-    SeasonPriceFields,
+    PriceFields,
     StickyFooter,
     StickyFooterFocus,
     WebAddressPreview,
@@ -374,11 +375,13 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
         </fieldset>
         <fieldset hlmFieldSet id="prices" aria-describedby="prices-hint">
           <legend hlmFieldLegend variant="label">Prices</legend>
-          <app-season-price-fields
-            [fields]="form.priceFields()"
+          <app-price-fields
+            [rules]="form.prices.rules()"
+            [fields]="form.prices.fields()"
             [errors]="form.errors"
-            [limits]="form.priceLimits()"
-            [unavailable]="form.pricesUnavailable()"
+            [texts]="priceTexts"
+            [floorCents]="form.floorCents()"
+            [unavailable]="form.prices.unavailable()"
             (left)="form.left($event)"
           />
         </fieldset>
@@ -485,6 +488,7 @@ export class SeasonCreateForm {
   );
   protected readonly addressSlug = computed(() => this.form.model().slug || 'your-address');
   protected readonly alerts = SEASON_FORM_ALERTS;
+  protected readonly priceTexts = SEASON_PRICE_TEXTS;
   protected readonly dateFields = DATE_FIELDS;
 
   protected readonly fromLeague = computed(() => {

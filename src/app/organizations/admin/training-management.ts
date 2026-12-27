@@ -29,7 +29,9 @@ import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
+import { priceRules } from '../../../../convex/lib/priceFields';
 import { trainingAgesLabel } from '../../../../convex/lib/trainingInput';
+import { everyTrainingPrice, offeredTrainingPrices } from '../../../../convex/lib/trainingPricing';
 import {
   MAX_TRAINING_CLASS_PLACES,
   WEEKDAY_NAMES,
@@ -50,6 +52,9 @@ import { OfflineLine } from '../../offline/offline-line';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
+import { TRAINING_PRICE_TEXTS } from '../prices/price-text';
+import { PricesCard } from '../prices/prices-card';
+import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON } from './button-classes';
 import { ProgramFrame } from './program-frame';
@@ -82,6 +87,7 @@ type Outcome =
     OfflineLine,
     NgIcon,
     PlacesEditor,
+    PricesCard,
     ProgramFrame,
     TrainingRegistrants,
     TrainingScheduleForm,
@@ -155,6 +161,9 @@ type Outcome =
         }
       </ng-template>
       <ng-template #sections>
+        @if (pricing(); as pricing) {
+          <app-prices-card class="mt-4 max-w-2xl md:mt-6" [pricing]="pricing" [save]="savePrices" />
+        }
         @if (training(); as training) {
           <section
             id="classes"
@@ -485,6 +494,7 @@ export class TrainingManagement {
   private readonly allPlacesCall = injectMutation(api.trainingClasses.updateAllPlaces);
   private readonly restorePlacesCall = injectMutation(api.trainingClasses.restorePlaces);
   private readonly publishCall = injectMutation(api.trainings.publish);
+  private readonly setPrices = injectMutation(api.trainings.setPrices);
   private readonly cause = injectOfflineCause();
 
   protected readonly online = injectOnline();
@@ -527,6 +537,25 @@ export class TrainingManagement {
         : 'Single-class registration is not allowed.',
     };
   });
+  protected readonly pricing = computed<ProgramPricing | null>(() => {
+    const training = this.training();
+    if (!training) return null;
+    const floorCents = training.priceLimits?.floorCents;
+    return {
+      rules: priceRules(offeredTrainingPrices(training), floorCents),
+      prices: everyTrainingPrice(training),
+      floorCents,
+      locked: training.pricesLocked,
+      available: training.pricesAvailable,
+      texts: TRAINING_PRICE_TEXTS,
+    };
+  });
+  protected readonly savePrices: SavePrices = ({ prices, expected }) =>
+    this.setPrices.run({
+      trainingId: this.training()!.trainingId,
+      ...everyTrainingPrice(prices),
+      expected: everyTrainingPrice(expected),
+    });
   protected readonly noClasses = computed(() => {
     const view = this.classes();
     return view.status === 'ready' && !view.classes.some((row) => row.status === 'scheduled');

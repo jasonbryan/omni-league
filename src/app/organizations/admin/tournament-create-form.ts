@@ -25,13 +25,15 @@ import {
 } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { SPORT_NAMES, type Sport } from '../../../../convex/lib/sports';
-import { api, injectMutation, injectOnline } from '../../core/data/convex';
+import { api, injectMutation, injectOnline, injectQuery } from '../../core/data/convex';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { injectSlugAvailability } from '../../core/forms/slug-availability';
 import { Checkbox } from '../../ui/checkbox';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
 import { HlmSpinner } from '../../ui/spinner';
+import { PriceFields } from '../prices/price-fields';
+import { TOURNAMENT_PRICE_TEXTS } from '../prices/price-text';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { PRIMARY_BUTTON } from './button-classes';
@@ -73,13 +75,15 @@ const DATE_FIELDS = [
 ] as const;
 
 const FOCUS_SELECTOR: Record<
-  'startDate' | 'endDate' | 'registrationDeadline' | 'maximumTeams',
+  'startDate' | 'endDate' | 'registrationDeadline' | 'maximumTeams' | 'teamPrice' | 'playerPrice',
   string
 > = {
   startDate: '#start-date',
   endDate: '#end-date',
   registrationDeadline: '#registration-deadline',
   maximumTeams: '#maximum-teams',
+  teamPrice: '#team-price',
+  playerPrice: '#player-price',
 };
 
 @Component({
@@ -97,6 +101,7 @@ const FOCUS_SELECTOR: Record<
     HlmInputImports,
     LeagueDivisionFields,
     NgIcon,
+    PriceFields,
     RouterLink,
     StickyFooter,
     StickyFooterFocus,
@@ -416,6 +421,18 @@ const FOCUS_SELECTOR: Record<
             </div>
           }
         </div>
+        <fieldset hlmFieldSet id="prices" aria-describedby="prices-hint">
+          <legend hlmFieldLegend variant="label">Prices</legend>
+          <app-price-fields
+            [rules]="form.prices.rules()"
+            [fields]="form.prices.fields()"
+            [errors]="form.errors"
+            [texts]="priceTexts"
+            [floorCents]="form.floorCents()"
+            [unavailable]="form.prices.unavailable()"
+            (left)="form.left($event)"
+          />
+        </fieldset>
       </div>
       <div appStickyFooter>
         <div role="status" data-slot="created-status">
@@ -477,11 +494,16 @@ export class TournamentCreateForm {
     slug: (): string => this.form.model().slug,
     scope: () => ({ organizationId: this.organizationId() }),
   });
+  private readonly pricing = injectQuery(api.tournaments.getPricing, () => ({
+    organizationId: this.organizationId(),
+  }));
   protected readonly form = new TournamentForm(
     () => this.locations().map((l) => l.locationId),
     this.webAddress,
+    () => (this.pricing.error() ? { available: false } : this.pricing.value()),
   );
   protected readonly alerts = TOURNAMENT_FORM_ALERTS;
+  protected readonly priceTexts = TOURNAMENT_PRICE_TEXTS;
   protected readonly dateFields = DATE_FIELDS;
   protected readonly sports: readonly ChipOption[] = (Object.keys(SPORT_NAMES) as Sport[]).map(
     (key) => ({ key, label: SPORT_NAMES[key] }),

@@ -1,14 +1,13 @@
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { copiedFees } from './seasonPriceWrites';
-import type { SeasonFees } from './tenantWrites';
+import { copiedFees, type CopiedFees } from './priceWrites';
 
 /** A team in a season that charges the price, with the fee settings the season copied at publish. */
 export interface Priced {
   team: Doc<'teams'>;
   season: Doc<'seasons'>;
   priceCents: number;
-  fees: SeasonFees;
+  fees: CopiedFees;
 }
 
 /** `null` for a tournament team and for a season without this price. */

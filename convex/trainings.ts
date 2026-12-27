@@ -22,11 +22,18 @@ import {
   upcomingClassesOf,
   upcomingTrainings,
 } from './lib/trainingPublicList';
+import { currentFloorCents } from './lib/priceWrites';
+import { publicTrainingPrices } from './lib/publicPrices';
 import { dateAtUtcMinus12 } from './lib/registration';
 import { roleValidator } from './lib/roles';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { findTrainingBySlugs, trainingDetails } from './lib/trainingLookup';
 import { trainingPatternValidator } from './lib/trainingPattern';
+import {
+  requirePublishableTraining,
+  setTrainingPrices,
+  trainingPricesLocked,
+} from './lib/trainingPriceWrites';
 import { classesToAttend } from './lib/trainingRegistrationReads';
 import { waitingQueueOf } from './lib/trainingWaitlistQueue';
 import { seriesEntryWaits } from './lib/trainingWaitlistReads';
@@ -177,6 +184,11 @@ export const getForManagement = query({
       pattern: v.optional(trainingPatternValidator),
       locations: v.array(v.object({ name: v.string(), address: v.string() })),
       waitlistCount: v.optional(v.number()),
+      seriesPriceCents: v.optional(v.number()),
+      classPriceCents: v.optional(v.number()),
+      pricesLocked: v.boolean(),
+      pricesAvailable: v.boolean(),
+      priceLimits: v.optional(v.object({ floorCents: v.number() })),
     }),
   ),
   handler: async (ctx, { orgSlug, trainingSlug }) => {
@@ -192,13 +204,37 @@ export const getForManagement = query({
     const { membership } = await requireProgramOrganizerOrForbidden(ctx, found.program);
     const classes = await classesToAttend(ctx, found.training._id, dateAtUtcMinus12(Date.now()));
     const waiting = await waitingQueueOf(ctx, found.training._id, classes);
+    const { seriesPriceCents, classPriceCents } = found.training;
+    const floorCents = currentFloorCents(found.training);
     return {
       trainingId: found.training._id,
       organizationId: organization._id,
       role: membership.role,
       ...(await trainingDetails(ctx, organization, found)),
       ...(waiting.length > 0 && { waitlistCount: waiting.length }),
+      ...(seriesPriceCents !== undefined && { seriesPriceCents }),
+      ...(classPriceCents !== undefined && { classPriceCents }),
+      pricesLocked: await trainingPricesLocked(ctx, found.training),
+      pricesAvailable: floorCents !== null,
+      ...(floorCents !== null && { priceLimits: { floorCents } }),
     };
+  },
+});
+
+const everyPrice = { seriesPriceCents: v.number(), classPriceCents: v.number() };
+
+export const setPrices = mutation({
+  args: {
+    trainingId: v.id('trainings'),
+    ...everyPrice,
+    // What the organizer last saw, so a save never replaces a price someone else has set unseen.
+    expected: v.object(everyPrice),
+  },
+  returns: v.null(),
+  handler: async (ctx, { trainingId, expected, ...prices }) => {
+    const { training } = await requireTrainingOrganizer(ctx, trainingId);
+    await setTrainingPrices(ctx, training, prices, expected);
+    return null;
   },
 });
 
@@ -215,7 +251,7 @@ export const publish = mutation({
         message: TRAINING_PUBLISH_MESSAGES.noClasses,
       });
     }
-    await publishTraining(ctx, training);
+    await publishTraining(ctx, training, requirePublishableTraining(training));
     return null;
   },
 });
@@ -248,6 +284,7 @@ export const getPublicPage = query({
       ...(everyClassCancelled && { everyClassCancelled }),
       ...(found.training.pattern.allowSingleRegistration && { allowSingleRegistration: true }),
       ...((await seriesEntryWaits(ctx, found.training._id)) && { seriesWaitlist: true }),
+      ...publicTrainingPrices(found.training),
       classes,
     };
   },

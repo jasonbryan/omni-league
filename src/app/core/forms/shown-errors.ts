@@ -8,10 +8,13 @@ export class ShownUntilValid {
   constructor(
     private readonly invalid: () => boolean,
     private readonly changed: () => boolean,
+    /** Another field this one's rule depends on: changing it shows the error it causes here. */
+    private readonly rule: () => unknown = () => null,
   ) {
-    this.state = linkedSignal<boolean, boolean>({
-      source: () => !this.invalid(),
-      computation: (valid, previous) => !valid && (previous?.value ?? false),
+    this.state = linkedSignal<{ invalid: boolean; rule: unknown }, boolean>({
+      source: () => ({ invalid: this.invalid(), rule: this.rule() }),
+      computation: ({ invalid, rule }, previous) =>
+        invalid && previous !== undefined && (previous.value || previous.source.rule !== rule),
     });
     this.shown = this.state.asReadonly();
   }

@@ -4,9 +4,11 @@ import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import type { AgeGroup, Gender, StandardLevel } from '../../../../convex/lib/divisions';
+import { priceFieldText } from '../../../../convex/lib/price';
 import { limitFromText } from '../../../../convex/lib/seasonInput';
 import { slugify, slugTakenMessage } from '../../../../convex/lib/slugs';
 import type { Sport } from '../../../../convex/lib/sports';
+import { teamPriceRules } from '../../../../convex/lib/teamPricing';
 import type { BracketType, GrandFinal, Structure } from '../../../../convex/lib/tournamentEdit';
 import {
   checkTournamentFields,
@@ -18,6 +20,8 @@ import { ConvexOfflineError, type api } from '../../core/data/convex';
 import { focusLeftGroup, ShownUntilValid } from '../../core/forms/shown-errors';
 import { AnswerAtPress } from '../../core/forms/answer-at-press';
 import { NOT_CHECKED, type WebAddressCheck } from '../../core/forms/slug-availability';
+import { NewTeamPrices } from '../prices/new-team-prices';
+import { arePaymentSettingsRefused, PRICES_UNAVAILABLE } from '../prices/price-text';
 import type { AlertTexts } from './alert-text';
 import { LeagueDivision } from './league-division';
 
@@ -30,6 +34,8 @@ export interface TournamentTextModel {
   endDate: string;
   registrationDeadline: string;
   maximumTeams: string;
+  teamPrice: string;
+  playerPrice: string;
 }
 
 export interface TournamentCreateValues {
@@ -47,6 +53,10 @@ export interface TournamentCreateValues {
   endDate?: string;
   registrationDeadline: string;
   maximumTeams: number;
+  /** Left out for no price. */
+  teamPriceCents?: number;
+  /** Left out for no price. */
+  playerPriceCents?: number;
   /** Sent by a copy of a Pools, then bracket tournament; left out otherwise. */
   structure?: Structure;
   /** Sent by a copy of a Double elimination tournament, with its grand final; left out otherwise. */
@@ -56,12 +66,19 @@ export interface TournamentCreateValues {
 
 export type TournamentCopy = NonNullable<FunctionReturnType<typeof api.tournaments.getForCopy>>;
 
-export type TournamentFormAlertKind = 'offline' | 'failed';
+/** What `tournaments.getPricing` answers; `undefined` until it has. */
+export type TournamentPricing = FunctionReturnType<typeof api.tournaments.getPricing>;
+
+export type TournamentFormAlertKind = 'offline' | 'failed' | 'pricesUnavailable';
 
 export const TOURNAMENT_FORM_ALERTS = {
   failed: {
     title: 'The tournament could not be created.',
     description: 'Check your connection and try again.',
+  },
+  pricesUnavailable: {
+    title: 'The tournament could not be created.',
+    description: PRICES_UNAVAILABLE,
   },
   offline: {
     description: "Your details are still here. Try again when you're connected.",
@@ -82,6 +99,8 @@ const EMPTY: TournamentTextModel = {
   endDate: '',
   registrationDeadline: '',
   maximumTeams: '',
+  teamPrice: '',
+  playerPrice: '',
 };
 
 interface ServerError {
@@ -136,9 +155,13 @@ export class TournamentForm {
 
   readonly reservedParts: Signal<{ before: string; after: string } | null>;
 
+  readonly prices: NewTeamPrices;
+  readonly floorCents: Signal<number | undefined>;
+
   constructor(
     available: () => readonly Id<'locations'>[],
     private readonly webAddress: WebAddressCheck = NOT_CHECKED,
+    pricing: () => TournamentPricing | undefined = () => undefined,
   ) {
     this.slugAnswer = new AnswerAtPress(webAddress, () => this.model().slug);
     // `required` puts the attribute on the inputs; the messages are ours (`tournamentInput.ts`), so
@@ -149,6 +172,17 @@ export class TournamentForm {
       required(path.startDate);
       required(path.registrationDeadline);
       required(path.maximumTeams);
+    });
+    this.floorCents = computed(() => {
+      const answer = pricing();
+      return answer?.available ? answer.floorCents : undefined;
+    });
+    this.prices = new NewTeamPrices({
+      typed: this.model,
+      trees: () => this.fields,
+      unavailable: () => pricing()?.available === false,
+      // The format sets the minimum roster size, which the lowest team price covers.
+      rules: () => teamPriceRules(this.division.playersPerSide(), this.floorCents()),
     });
     // The source is the only location's id, not the list, so a list that emits again with the same
     // single location does not undo the user's choice.
@@ -168,7 +202,7 @@ export class TournamentForm {
     this.chosen = computed(() => available().filter((id) => this.selected().has(id)));
     this.clientErrors = computed(() => {
       const m = this.model();
-      return checkTournamentFields({
+      const errors = checkTournamentFields({
         name: m.name,
         slug: m.slug,
         sport: this.sport(),
@@ -181,6 +215,7 @@ export class TournamentForm {
         registrationDeadline: m.registrationDeadline,
         maximumTeams: limitFromText(m.maximumTeams),
       });
+      return { ...errors, ...this.prices.errors() };
     });
     const sources: Record<TournamentField, () => unknown> = {
       name: () => this.model().name,
@@ -194,6 +229,8 @@ export class TournamentForm {
       endDate: () => this.model().endDate,
       registrationDeadline: () => this.model().registrationDeadline,
       maximumTeams: () => this.model().maximumTeams,
+      teamPrice: () => this.prices.texts().teamPrice,
+      playerPrice: () => this.prices.texts().playerPrice,
     };
     const slugChanged = () => this.fields.slug().dirty() || this.fields.name().dirty();
     const changed: Record<TournamentField, () => boolean> = {
@@ -209,11 +246,20 @@ export class TournamentForm {
       endDate: () => this.fields.endDate().dirty(),
       registrationDeadline: () => this.fields.registrationDeadline().dirty(),
       maximumTeams: () => this.fields.maximumTeams().dirty(),
+      teamPrice: () => this.fields.teamPrice().dirty(),
+      playerPrice: () => this.fields.playerPrice().dirty(),
+    };
+    const rules: Partial<Record<TournamentField, () => unknown>> = {
+      teamPrice: () => this.division.playersPerSide(),
     };
     this.shown = Object.fromEntries(
       TOURNAMENT_FIELDS.map((field) => [
         field,
-        new ShownUntilValid(() => this.clientErrors()[field] !== undefined, changed[field]),
+        new ShownUntilValid(
+          () => this.clientErrors()[field] !== undefined,
+          changed[field],
+          rules[field],
+        ),
       ]),
     ) as Record<TournamentField, ShownUntilValid>;
     this.serverErrors = Object.fromEntries(
@@ -251,6 +297,8 @@ export class TournamentForm {
       name: copy.name,
       slug: copy.slug,
       maximumTeams: String(copy.maximumTeams),
+      teamPrice: priceFieldText(copy.teamPriceCents),
+      playerPrice: priceFieldText(copy.playerPriceCents),
     }));
     // Unedited, so renaming the copy still derives the address.
     this.slugEdited.set(false);
@@ -345,6 +393,7 @@ export class TournamentForm {
       ...(m.endDate !== '' && { endDate: m.endDate }),
       registrationDeadline: m.registrationDeadline,
       maximumTeams: limitFromText(m.maximumTeams)!,
+      ...this.prices.values(),
       ...(this.copiedStructure === 'pools' && { structure: this.copiedStructure }),
       ...this.copiedBracket,
     };
@@ -376,7 +425,7 @@ export class TournamentForm {
       });
       return { sent: false, focus: refusal.field };
     }
-    return this.showAlert('failed');
+    return this.showAlert(arePaymentSettingsRefused(failure) ? 'pricesUnavailable' : 'failed');
   }
 
   private showAlert(alert: TournamentFormAlertKind): TournamentSubmitOutcome {

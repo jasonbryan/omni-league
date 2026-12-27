@@ -31,7 +31,7 @@ import {
   registerTournamentTeamOrJoinWaitlist,
   removeRosterEntry,
 } from './lib/rosterWrites';
-import { seasonFees } from './lib/seasonPriceWrites';
+import { feesOf, type CopiedFees } from './lib/priceWrites';
 import { seasonStatusValidator, type SeasonStatus } from './lib/seasonStatus';
 import { formatLabel, isPlayersPerSideOfSport } from './lib/divisions';
 import { programStatusValidator } from './lib/programs';
@@ -64,7 +64,6 @@ import {
   defaultDivision,
   type LeagueSeed,
   type LeagueSeedInput,
-  type SeasonFees,
 } from './lib/tenantWrites';
 import { refuseInvalidScore, tiesAllowedIn } from './lib/gameResults';
 import { poolValidator } from './lib/pools';
@@ -605,7 +604,11 @@ export const seedTournament = internalMutation({
       division: { gender, playersPerSide, level, ageGroup },
     });
     if (status === 'published') {
-      await publishTournament(ctx, (await ctx.db.get('tournaments', tournamentId))!);
+      await publishTournament(
+        ctx,
+        (await ctx.db.get('tournaments', tournamentId))!,
+        feesOf(TEST_FEE_SETTINGS),
+      );
     }
     return { slug: tournament.slug };
   },
@@ -844,7 +847,7 @@ export const publishSeededTraining = internalMutation({
     const found = await findTrainingBySlugs(ctx, organization, trainingSlug);
     if (!found)
       throw new Error(`No training program has the web address ${JSON.stringify(trainingSlug)}`);
-    await publishTraining(ctx, found.training);
+    await publishTraining(ctx, found.training, feesOf(TEST_FEE_SETTINGS));
     return null;
   },
 });
@@ -1074,7 +1077,7 @@ function seasonToInsert<S extends { playersPerSide?: number | undefined }>(
   league: Doc<'leagues'>,
   season: S,
   status: SeasonStatus | undefined,
-): Omit<S, 'playersPerSide'> & { playersPerSide: number; fees?: SeasonFees } {
+): Omit<S, 'playersPerSide'> & { playersPerSide: number; fees?: CopiedFees } {
   const playersPerSide = season.playersPerSide ?? league.playersPerSide;
   if (!isPlayersPerSideOfSport(league.sport, playersPerSide)) {
     throw new Error(
@@ -1084,7 +1087,7 @@ function seasonToInsert<S extends { playersPerSide?: number | undefined }>(
   return {
     ...season,
     playersPerSide,
-    ...(status === 'published' && { fees: seasonFees(TEST_FEE_SETTINGS) }),
+    ...(status === 'published' && { fees: feesOf(TEST_FEE_SETTINGS) }),
   };
 }
 

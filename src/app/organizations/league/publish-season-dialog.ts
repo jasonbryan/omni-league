@@ -10,10 +10,10 @@ import { provideIcons } from '@ng-icons/core';
 import { lucideGlobe } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
-import { SEASON_PRICE_LABELS } from '../../../../convex/lib/seasonPricing';
+import { teamPriceFields } from '../../../../convex/lib/teamPricing';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { ConfirmDialog, type ConfirmAlertView } from '../admin/confirm-dialog';
-import { priceRefusalOf, type PriceRefusal } from './season-price-text';
+import { publishRefusalText } from '../prices/price-text';
 
 export interface PublishSeasonTarget {
   seasonId: Id<'seasons'>;
@@ -28,18 +28,9 @@ export interface PublishSeasonOutcome {
   published: boolean;
 }
 
-type PublishFailure = { kind: 'offline' } | { kind: 'failed'; refusal: PriceRefusal | null };
+type PublishFailure = { kind: 'offline' } | { kind: 'failed'; description: string };
 
-function failedDescription(refusal: PriceRefusal | null): string {
-  switch (refusal?.kind) {
-    case 'field':
-      return `${SEASON_PRICE_LABELS[refusal.field]}: ${refusal.message} Edit the prices, then publish.`;
-    case 'settings':
-      return "Payment settings aren't ready, so the season stays a draft. Try again later.";
-    default:
-      return 'Check your connection and try again.';
-  }
-}
+const PRICED_SEASON = { noun: 'season', fields: teamPriceFields(1) };
 
 function alertText(failure: PublishFailure, name: string): ConfirmAlertView {
   return failure.kind === 'offline'
@@ -50,7 +41,7 @@ function alertText(failure: PublishFailure, name: string): ConfirmAlertView {
     : {
         kind: 'failed',
         title: 'The season could not be published.',
-        description: failedDescription(failure.refusal),
+        description: failure.description,
       };
 }
 
@@ -124,7 +115,11 @@ export class PublishSeasonDialog {
       return this.fail(
         error instanceof ConvexOfflineError
           ? { kind: 'offline' }
-          : { kind: 'failed', refusal: priceRefusalOf(error) },
+          : {
+              kind: 'failed',
+              description:
+                publishRefusalText(error, PRICED_SEASON) ?? 'Check your connection and try again.',
+            },
       );
     }
     this.publishing.set(false);

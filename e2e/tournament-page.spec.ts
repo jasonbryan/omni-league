@@ -1,8 +1,11 @@
+import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { fetchRawHtml } from './support/raw-html';
+import { signUp } from './support/session';
 import { dateFromToday, seedTenant, type Tenant } from './support/tenant';
 import { seedTournament } from './support/tournament';
+import { newUser } from './support/users';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
@@ -108,4 +111,29 @@ test.describe('public tournament page: raw server HTML', () => {
       expect(html, path).not.toContain('Secret Draft Open');
     }
   });
+});
+
+test('an org admin sets a team price on a published tournament with no team, and its public page shows it', async ({
+  page,
+}) => {
+  const admin = newUser('Admin');
+  await signUp(page, admin);
+  const { tenant, open } = await seed();
+  await convexRun('testing:addMembership', {
+    organizationSlug: tenant.slug,
+    email: admin.email,
+    role: 'orgAdmin',
+  });
+
+  await page.goto(`/app/organizations/${tenant.slug}/tournaments/gulf-coast-beach-open`);
+  const card = page.locator('section[aria-labelledby="prices-heading"]');
+  await expect(card).toContainText('Free tournament');
+  await card.getByRole('button', { name: 'Edit prices' }).click();
+  await card.getByLabel('Team price (USD)').fill('80');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card.getByRole('status')).toContainText('Prices saved.');
+  await expect(page.getByTestId('team-price')).toHaveText('$80.00');
+
+  await page.goto(open);
+  await expect(page.locator('[data-slot="price"]')).toHaveText('Team $80.00');
 });

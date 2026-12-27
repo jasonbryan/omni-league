@@ -18,6 +18,7 @@ import {
 import {
   TRAINING_PATH,
   trainingQueryResults,
+  TUESDAY_CLINIC,
 } from '../../organizations/public-training/testing/training-data';
 import {
   GULF_COAST,
@@ -126,7 +127,11 @@ export const PUBLIC_SCREENS: NamedScreen[] = [
     name: 'the tournament page',
     url: TOURNAMENT_PATH,
     today: OPEN_DAY,
-    answers: tournamentQueryResults(),
+    answers: tournamentQueryResults({
+      ...BEACH_OPEN,
+      teamPriceCents: 8000,
+      playerPriceCents: 4000,
+    }),
     stops: { phone: 3, desktop: 3 },
   },
   {
@@ -158,7 +163,11 @@ export const PUBLIC_SCREENS: NamedScreen[] = [
     name: 'the training page',
     url: TRAINING_PATH,
     today: '2027-01-15',
-    answers: trainingQueryResults(),
+    answers: trainingQueryResults({
+      ...TUESDAY_CLINIC,
+      seriesPriceCents: 12000,
+      classPriceCents: 2000,
+    }),
     stops: { phone: 3, desktop: 3 },
   },
   {
