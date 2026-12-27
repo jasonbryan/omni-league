@@ -281,7 +281,7 @@ describe('PublicCampPage populated', () => {
     expect(text(host(harness).querySelector('main h1')?.nextElementSibling)).toBe('Age 10');
   });
 
-  it('offers Register for the sessions that are open with places and the waitlist for a full one, and shows no price', () => {
+  it('offers Register for the sessions that are open with places and the waitlist for a full one, and shows no price for a copy saved before sessions had prices', () => {
     const links = [...host(harness).querySelectorAll('main a[href*="/register"]')];
     expect(links.map((link) => text(link))).toEqual([
       'Register for Week 1',
@@ -289,6 +289,26 @@ describe('PublicCampPage populated', () => {
       'Join the waitlist for Week 3',
     ]);
     expect(text(host(harness).querySelector('main'))).not.toMatch(/\$|price|fee/i);
+  });
+
+  it('shows the price of each session, and Free for one with none', async () => {
+    const priced = [15000, 0, 12000];
+    const sessions = JUNIOR_CAMP.sessions.map((session, index) => ({
+      ...session,
+      priceCents: priced[index],
+    }));
+    emit({ ...JUNIOR_CAMP, sessions, feeShownToPayer: false });
+    await settle(harness);
+    const prices = () =>
+      sessionRows(harness).map((row) => text(row.querySelector('[data-slot="session-price"]')));
+    expect(prices()).toEqual(['$150.00', 'Free', '$120.00']);
+    emit({ ...JUNIOR_CAMP, sessions, feeShownToPayer: true });
+    await settle(harness);
+    expect(prices()).toEqual([
+      '$150.00 plus a platform fee',
+      'Free',
+      '$120.00 plus a platform fee',
+    ]);
   });
 
   it('sets the title and the Open Graph tags from the result, with the camp’s path as canonical', () => {

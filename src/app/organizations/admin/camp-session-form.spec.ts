@@ -3,6 +3,7 @@ import { ConvexError } from 'convex/values';
 import { CAMP_SESSION_MESSAGES } from '../../../../convex/lib/campSessionInput';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
+import { PRICES_UNAVAILABLE } from '../prices/price-text';
 import { PRIMARY_BUTTON } from './button-classes';
 import { openAdmin, text } from './testing/admin-harness';
 import {
@@ -32,12 +33,12 @@ describe('CampSessionForm', () => {
   let o: Opened;
   let page: HTMLElement;
 
-  async function open() {
+  async function open(camp: unknown = CAMP) {
     o = await openAdmin(CAMP_ROUTES, CAMP_URL);
     page = o.page;
     o.acceptToken();
     await o.flush();
-    o.subscription(GET_CAMP)!.emit(CAMP);
+    o.subscription(GET_CAMP)!.emit(camp);
     await o.flush();
     o.subscription(LIST_SESSIONS)!.emit([]);
     await o.flush();
@@ -79,7 +80,7 @@ describe('CampSessionForm', () => {
   beforeEach(() => open());
 
   describe('the fields', () => {
-    it('has Name, Start date, End date, the two daily times, Places, and Registration deadline, each labelled', () => {
+    it('has Name, Start date, End date, the two daily times, Places, Registration deadline, and Price, each labelled', () => {
       const labels = [...form().querySelectorAll('label')].map((l) => [
         text(l),
         l.getAttribute('for'),
@@ -92,6 +93,7 @@ describe('CampSessionForm', () => {
         ['Daily start time', 'daily-start-time'],
         ['Daily end time', 'daily-end-time'],
         ['Places', 'places'],
+        ['Price (USD)', 'price'],
       ]);
       expect(
         ['start-date', 'end-date', 'registration-deadline'].map((id) => input(id).type),
@@ -242,6 +244,87 @@ describe('CampSessionForm', () => {
       expect(tokens(submitButton().className)).toEqual(
         expect.arrayContaining(tokens(PRIMARY_BUTTON)),
       );
+    });
+  });
+
+  describe('the price', () => {
+    const hint = () => text(page.querySelector('#add-session #prices-hint'));
+    const alertDescription = () => text(form().querySelector('[data-slot="alert-description"]'));
+
+    async function refuse(data: { field?: string; code: string; message: string }) {
+      await fill();
+      await type('price', '150');
+      await submit();
+      o.convex.calls[0].reject(new ConvexError(data));
+      await o.flush();
+    }
+
+    it('says the lowest price and what a free session costs the organization', () => {
+      expect(text(page.querySelector('#add-session #price-description'))).toBe(
+        'Blank for none, or at least $2.50.',
+      );
+      expect(hint()).toBe('Free sessions: your organization is billed $2.00 per registrant.');
+      expect(input('price').getAttribute('inputmode')).toBe('decimal');
+    });
+
+    it('is sent in cents, and left out when blank', async () => {
+      await fill();
+      await type('price', '150');
+      await submit();
+      expect(o.convex.calls[0].args).toEqual({ ...VALID_ARGS, priceCents: 15000 });
+      o.convex.calls[0].resolve({ campSessionId: 'cs_new' });
+      await o.flush();
+      await fill();
+      await type('price', '');
+      await submit();
+      expect(o.convex.calls[1].args).toEqual(VALID_ARGS);
+    });
+
+    it('below the lowest shows the message under the field, focuses it on submit, and sends nothing', async () => {
+      await fill();
+      await type('price', '1');
+      expect(error('price')).toBeNull();
+      await leave('price');
+      expect(error('price')).toBe('Use $0 for no session price, or at least $2.50.');
+      await submit();
+      expect(document.activeElement).toBe(input('price'));
+      expect(o.convex.calls).toEqual([]);
+      await type('price', '2.50');
+      expect(error('price')).toBeNull();
+    });
+
+    it('stays for the next session, as the times and places do', async () => {
+      await fill();
+      await type('price', '150');
+      await submit();
+      o.convex.calls[0].resolve({ campSessionId: 'cs_new' });
+      await o.flush();
+      expect(input('price').value).toBe('150');
+      expect(input('name').value).toBe('');
+    });
+
+    it('is disabled with why while payment settings are not ready, and a session is still added', async () => {
+      TestBed.resetTestingModule();
+      await open({ ...CAMP, priceLimits: undefined });
+      expect(hint()).toBe(PRICES_UNAVAILABLE);
+      expect(input('price').disabled).toBe(true);
+      await fill();
+      await submit();
+      expect(o.convex.calls.map((c) => c.args)).toEqual([VALID_ARGS]);
+    });
+
+    it('shows a server refusal of the price under the field, and focuses it', async () => {
+      const message = 'Use $0 for no session price, or at least $3.50.';
+      await refuse({ field: 'price', code: 'priceTooLow', message });
+      expect(error('price')).toBe(message);
+      expect(document.activeElement).toBe(input('price'));
+    });
+
+    it('says when payment settings stopped being ready, and keeps every value', async () => {
+      await refuse({ code: 'fee_settings_unset', message: 'Server text' });
+      expect(alertDescription()).toBe(PRICES_UNAVAILABLE);
+      expect(input('price').value).toBe('150');
+      expect(input('name').value).toBe('Week 1');
     });
   });
 

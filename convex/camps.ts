@@ -15,6 +15,7 @@ import {
   type CampInputError,
 } from './lib/campInput';
 import { campDetails, findCampBySlugs, publicCampSessions } from './lib/campLookup';
+import { requirePublishableCamp } from './lib/campPriceWrites';
 import {
   OPEN_CAMPS_READ_LIMIT,
   OPEN_CAMP_SESSIONS_LIMIT,
@@ -25,6 +26,8 @@ import {
   today,
   upcomingCamps,
 } from './lib/campPublicList';
+import { currentFloorCents } from './lib/priceWrites';
+import { feePayer, publicSessionPrice } from './lib/publicPrices';
 import { pageOf, pageRows, PUBLIC_LIST_MAX_ROWS, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
 import {
   getCampPublicPageReturns,
@@ -167,6 +170,7 @@ export const getForManagement = query({
       maximumAge: v.number(),
       locations: v.array(v.object({ name: v.string(), address: v.string() })),
       sessionCount: v.number(),
+      priceLimits: v.optional(v.object({ floorCents: v.number() })),
     }),
   ),
   handler: async (ctx, { orgSlug, campSlug }) => {
@@ -180,12 +184,14 @@ export const getForManagement = query({
       return null;
     }
     const { membership } = await requireProgramOrganizerOrForbidden(ctx, found.program);
+    const floorCents = currentFloorCents(found.camp);
     return {
       campId: found.camp._id,
       organizationId: organization._id,
       role: membership.role,
       ...(await campDetails(ctx, organization, found)),
       sessionCount: found.camp.sessionCount,
+      ...(floorCents !== null && { priceLimits: { floorCents } }),
     };
   },
 });
@@ -203,7 +209,7 @@ export const publish = mutation({
         message: CAMP_PUBLISH_MESSAGES.noSessions,
       });
     }
-    await publishCamp(ctx, camp);
+    await publishCamp(ctx, camp, requirePublishableCamp(await sessionsOf(ctx, camp._id)));
     return null;
   },
 });
@@ -227,6 +233,7 @@ export const getPublicPage = query({
       minimumAge: details.minimumAge,
       maximumAge: details.maximumAge,
       locations: details.locations,
+      ...feePayer(found.camp),
       sessions: await publicCampSessions(ctx, found.camp),
     };
   },
@@ -279,7 +286,14 @@ export const listOpenForOrganization = query({
       for (const session of await sessionsOf(ctx, camp._id)) {
         const { placesLeft, ...dates } = sessionRow(session);
         if (session.startDate <= from || session.registrationDeadline < from) continue;
-        cards.push({ ...row, sessionName: session.name, ...dates, placesLeft });
+        cards.push({
+          ...row,
+          sessionName: session.name,
+          ...dates,
+          placesLeft,
+          ...publicSessionPrice(session),
+          ...feePayer(camp),
+        });
       }
     }
     // Cut after sorting, so the sessions that close soonest are the ones kept.

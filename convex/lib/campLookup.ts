@@ -3,6 +3,7 @@ import type { QueryCtx } from '../_generated/server';
 import { MAX_CAMP_SESSIONS } from './campSessionInput';
 import { campSessionPlacesLeft } from './campWaitlist';
 import { leagueLocations } from './publicLeague';
+import { publicSessionPrice } from './publicPrices';
 import { sportName } from './sports';
 
 export const CAMP_SESSIONS_LIMIT = MAX_CAMP_SESSIONS;
@@ -57,6 +58,7 @@ export async function publicCampSessions(ctx: Pick<QueryCtx, 'db'>, camp: Doc<'c
     ...(session.dailyEndTime !== undefined && { dailyEndTime: session.dailyEndTime }),
     placesLeft: campSessionPlacesLeft(session),
     registrationDeadline: session.registrationDeadline,
+    ...publicSessionPrice(session),
   }));
 }
 

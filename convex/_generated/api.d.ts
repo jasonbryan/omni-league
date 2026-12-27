@@ -34,6 +34,7 @@ import type * as lib_billedFees from "../lib/billedFees.js";
 import type * as lib_bracket from "../lib/bracket.js";
 import type * as lib_campInput from "../lib/campInput.js";
 import type * as lib_campLookup from "../lib/campLookup.js";
+import type * as lib_campPriceWrites from "../lib/campPriceWrites.js";
 import type * as lib_campPublicList from "../lib/campPublicList.js";
 import type * as lib_campRegistrants from "../lib/campRegistrants.js";
 import type * as lib_campRegistration from "../lib/campRegistration.js";
@@ -42,6 +43,7 @@ import type * as lib_campRegistrationRules from "../lib/campRegistrationRules.js
 import type * as lib_campRegistrationWrites from "../lib/campRegistrationWrites.js";
 import type * as lib_campRegistrationsMine from "../lib/campRegistrationsMine.js";
 import type * as lib_campSessionInput from "../lib/campSessionInput.js";
+import type * as lib_campSessionPricing from "../lib/campSessionPricing.js";
 import type * as lib_campWaitlist from "../lib/campWaitlist.js";
 import type * as lib_campWaitlistWrites from "../lib/campWaitlistWrites.js";
 import type * as lib_connectedAccounts from "../lib/connectedAccounts.js";
@@ -240,6 +242,7 @@ declare const fullApi: ApiFromModules<{
   "lib/bracket": typeof lib_bracket;
   "lib/campInput": typeof lib_campInput;
   "lib/campLookup": typeof lib_campLookup;
+  "lib/campPriceWrites": typeof lib_campPriceWrites;
   "lib/campPublicList": typeof lib_campPublicList;
   "lib/campRegistrants": typeof lib_campRegistrants;
   "lib/campRegistration": typeof lib_campRegistration;
@@ -248,6 +251,7 @@ declare const fullApi: ApiFromModules<{
   "lib/campRegistrationWrites": typeof lib_campRegistrationWrites;
   "lib/campRegistrationsMine": typeof lib_campRegistrationsMine;
   "lib/campSessionInput": typeof lib_campSessionInput;
+  "lib/campSessionPricing": typeof lib_campSessionPricing;
   "lib/campWaitlist": typeof lib_campWaitlist;
   "lib/campWaitlistWrites": typeof lib_campWaitlistWrites;
   "lib/connectedAccounts": typeof lib_connectedAccounts;

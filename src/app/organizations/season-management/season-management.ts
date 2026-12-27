@@ -572,8 +572,12 @@ export class SeasonManagement {
       }
     );
   });
-  protected readonly savePrices: SavePrices = ({ prices }) =>
-    this.setPrices.run({ seasonId: this.season()!.seasonId, ...everyTeamPrice(prices) });
+  protected readonly savePrices: SavePrices = ({ prices, expected }) =>
+    this.setPrices.run({
+      seasonId: this.season()!.seasonId,
+      ...everyTeamPrice(prices),
+      expected: everyTeamPrice(expected),
+    });
 
   protected readonly freeAgentRows = computed(() =>
     (this.freeAgents()?.rows ?? []).map((row) => ({

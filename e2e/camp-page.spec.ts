@@ -167,6 +167,37 @@ async function adminOfDraftCamp(page: Page, sessions: ReturnType<typeof week>[])
 }
 
 test.describe('Camps: the management page and Publish', () => {
+  test('an org admin sets the price of a session on a published camp, and its public page shows it', async ({
+    page,
+  }, testInfo) => {
+    const user = newUser('Admin');
+    await signUp(page, user);
+    const tenant = await seedTenantWithPlace('E2E Camp Price');
+    await convexRun('testing:addMembership', {
+      organizationSlug: tenant.slug,
+      email: user.email,
+      role: 'orgAdmin',
+    });
+    const publicPath = await seedPublishedCamp(tenant, {
+      ...JUNIOR,
+      sessions: [week('Week 1', 14), week('Week 2', 21)],
+    });
+    await page.goto(`/app${publicPath}`);
+    const row = main(page).locator('#sessions-list > li').filter({ hasText: 'Week 1' });
+    await row.getByLabel('Price (USD) for Week 1').fill('150');
+    await row.getByRole('button', { name: 'Save price for Week 1' }).click();
+    await expect(row.getByRole('status').filter({ hasText: 'Price saved.' })).toBeVisible();
+    await expect(row.locator('[data-slot="session-price"]')).toHaveText('$150.00');
+    await screenshot(page, testInfo, 'camp-session-price');
+
+    await main(page).getByRole('link', { name: 'View public page' }).click();
+    await expect(page).toHaveURL(publicPath);
+    const price = (name: string) =>
+      page.locator('#sessions li').filter({ hasText: name }).locator('[data-slot="session-price"]');
+    await expect(price('Week 1')).toHaveText('$150.00');
+    await expect(price('Week 2')).toHaveText('Free');
+  });
+
   test('an org admin publishes: Cancel changes nothing, Publish confirms, and the public page then answers 200', async ({
     page,
   }, testInfo) => {

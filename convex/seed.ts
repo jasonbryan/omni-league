@@ -798,6 +798,7 @@ interface DemoCampSession {
   dailyStartTime: string;
   dailyEndTime: string;
   places: number;
+  priceCents?: number;
 }
 
 const WEEK_OF_MORNINGS = {
@@ -819,7 +820,7 @@ export const DEMO_CAMPS: readonly DemoCamp[] = [
     maximumAge: 14,
     sessions: [
       { name: 'Week 1', startDaysFromRun: 14, ...WEEK_OF_MORNINGS },
-      { name: 'Week 2', startDaysFromRun: 21, ...WEEK_OF_MORNINGS },
+      { name: 'Week 2', startDaysFromRun: 21, ...WEEK_OF_MORNINGS, priceCents: 12000 },
       { name: 'Week 3', startDaysFromRun: 28, ...WEEK_OF_MORNINGS },
       { name: 'Week 4', startDaysFromRun: 35, ...WEEK_OF_MORNINGS, places: 1 },
     ],
@@ -840,6 +841,7 @@ export const DEMO_CAMPS: readonly DemoCamp[] = [
         ...WEEK_OF_MORNINGS,
         deadlineDaysBeforeStart: 7,
         places: 12,
+        priceCents: 15000,
       },
     ],
     published: true,
@@ -1035,6 +1037,7 @@ async function ensureCampSessions(
       dailyEndTime: session.dailyEndTime,
       places: session.places,
       registrationDeadline: addCalendarDays(startDate, -session.deadlineDaysBeforeStart),
+      priceCents: session.priceCents,
     });
     inserted++;
   }
@@ -1047,7 +1050,7 @@ async function ensureCampPublished(ctx: MutationCtx, demo: DemoCamp): Promise<vo
   if (!organization) return;
   const found = await findCampBySlugs(ctx, organization, demo.slug);
   if (!found || found.camp.sessionCount === 0) return;
-  await publishCamp(ctx, found.camp);
+  await publishCamp(ctx, found.camp, feesOf(TEST_FEE_SETTINGS));
 }
 
 async function ensureTrainingPublished(ctx: MutationCtx, demo: DemoTraining): Promise<void> {

@@ -299,6 +299,9 @@ const publicTrainingPricesValidator = v.object({
 
 export type PublicTrainingPrices = Infer<typeof publicTrainingPricesValidator>;
 
+const publicSessionPriceFields = { priceCents: v.optional(v.number()) };
+const publicFeePayerFields = { feeShownToPayer: v.optional(v.boolean()) };
+
 // `divisionLabel`, `locations`, `upcomingSeasons`, `registrationDeadline`, and `isFull` are optional so a copy saved before they existed stays valid.
 export const publicSeasonPageValidator = v.object({
   organization: v.object({ name: v.string(), slug: v.string() }),
@@ -448,6 +451,7 @@ const publicCampSessionValidator = v.object({
   dailyEndTime: v.optional(v.string()),
   placesLeft: v.number(),
   registrationDeadline: v.string(),
+  ...publicSessionPriceFields,
 });
 
 export const publicCampPageValidator = v.object({
@@ -458,6 +462,7 @@ export const publicCampPageValidator = v.object({
   minimumAge: v.number(),
   maximumAge: v.number(),
   locations: v.array(v.object({ name: v.string(), address: v.string() })),
+  ...publicFeePayerFields,
   sessions: v.array(publicCampSessionValidator),
 });
 
@@ -532,7 +537,13 @@ export const publicCampsValidator = publicListValidator(v.object(publicCampListR
 export type PublicCamps = Infer<typeof publicCampsValidator>;
 
 export const publicOpenCampSessionsValidator = v.array(
-  v.object({ ...publicCampRowFields, sessionName: v.string(), ...publicCampSessionFields }),
+  v.object({
+    ...publicCampRowFields,
+    sessionName: v.string(),
+    ...publicCampSessionFields,
+    ...publicSessionPriceFields,
+    ...publicFeePayerFields,
+  }),
 );
 
 export type PublicOpenCampSessions = Infer<typeof publicOpenCampSessionsValidator>;

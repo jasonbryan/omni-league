@@ -18,6 +18,7 @@ import {
   lucideCheck,
   lucideChevronDown,
   lucideChevronUp,
+  lucideCircleDollarSign,
   lucideClock,
   lucidePlus,
   lucideTrash2,
@@ -27,6 +28,9 @@ import {
 import { ConvexError } from 'convex/values';
 import { campAgesLabel } from '../../../../convex/lib/campInput';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { CAMP_SESSION_PRICE_FIELDS } from '../../../../convex/lib/campSessionPricing';
+import { centsOf } from '../../../../convex/lib/priceFields';
+import { priceLine } from '../../../../convex/lib/priceLine';
 import {
   MAX_CAMP_SESSION_PLACES,
   campSessionTimes,
@@ -55,9 +59,11 @@ import { CampWaitlist } from './camp-waitlist';
 import { campPath } from './camp-path';
 import { openRows } from './open-rows';
 import { CampSessionForm } from './camp-session-form';
+import { CAMP_SESSION_PRICE_TEXTS, priceRefusalOf } from '../prices/price-text';
 import { PlacesEditor, type PlacesSave } from './places-editor';
 import { ProgramFrame } from './program-frame';
 import { injectSectionJump } from './section-jump';
+import { SessionPriceEditor, type SessionPriceSave } from './session-price-editor';
 import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
 
 const DELETE_FAILED = 'Check your connection and try again.';
@@ -78,6 +84,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
     NgIcon,
     PlacesEditor,
     ProgramFrame,
+    SessionPriceEditor,
   ],
   providers: [
     provideIcons({
@@ -86,6 +93,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
       lucideCheck,
       lucideChevronDown,
       lucideChevronUp,
+      lucideCircleDollarSign,
       lucideClock,
       lucidePlus,
       lucideTrash2,
@@ -213,6 +221,16 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                             /><span>{{ places(row.places) }}</span>
                           </p>
                           <p
+                            data-slot="session-price"
+                            class="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground"
+                          >
+                            <ng-icon
+                              name="lucideCircleDollarSign"
+                              class="mt-0.5 shrink-0 text-base"
+                              aria-hidden="true"
+                            /><span>{{ price(row) }}</span>
+                          </p>
+                          <p
                             data-slot="session-deadline"
                             class="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground"
                           >
@@ -287,6 +305,15 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                           [rule]="placesRule"
                           [save]="savePlaces"
                         />
+                        <app-session-price-editor
+                          class="basis-full"
+                          [target]="row.campSessionId"
+                          [subject]="row.name"
+                          [priceCents]="row.priceCents"
+                          [locked]="row.priceLocked"
+                          [floorCents]="floorCents()"
+                          [save]="savePrice"
+                        />
                         @if (isOpen(row)) {
                           <div [id]="registrantsId(row)" class="basis-full min-w-0">
                             <app-camp-registrants
@@ -356,22 +383,33 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                             <div hlmSkeleton class="rounded-md h-3.5 w-20"></div>
                           </div>
                           <div class="mt-1 flex h-lh items-center text-sm">
+                            <div hlmSkeleton class="rounded-md h-3.5 w-16"></div>
+                          </div>
+                          <div class="mt-1 flex h-lh items-center text-sm">
                             <div hlmSkeleton class="rounded-md h-3.5 w-full"></div>
                           </div>
                         </div>
                         <div hlmSkeleton class="rounded-md h-9 w-44 pointer-coarse:h-11"></div>
-                        <div class="flex basis-full flex-col gap-2">
-                          <div class="flex h-lh items-center text-sm leading-snug">
-                            <div hlmSkeleton class="rounded-md h-3.5 w-14"></div>
+                        @for (editor of editors; track editor) {
+                          <div class="flex basis-full flex-col gap-2">
+                            <div class="flex h-lh items-center text-sm leading-snug">
+                              <div hlmSkeleton class="rounded-md h-3.5 w-14"></div>
+                            </div>
+                            <div class="flex items-start gap-2">
+                              <div
+                                hlmSkeleton
+                                class="rounded-lg h-9 w-28 pointer-coarse:h-11"
+                              ></div>
+                              <div
+                                hlmSkeleton
+                                class="rounded-lg h-9 w-32 pointer-coarse:h-11"
+                              ></div>
+                            </div>
+                            <div class="flex h-lh items-center text-sm leading-normal">
+                              <div hlmSkeleton class="rounded-md h-3.5 w-28"></div>
+                            </div>
                           </div>
-                          <div class="flex items-start gap-2">
-                            <div hlmSkeleton class="rounded-lg h-9 w-28 pointer-coarse:h-11"></div>
-                            <div hlmSkeleton class="rounded-lg h-9 w-32 pointer-coarse:h-11"></div>
-                          </div>
-                          <div class="flex h-lh items-center text-sm leading-normal">
-                            <div hlmSkeleton class="rounded-md h-3.5 w-28"></div>
-                          </div>
-                        </div>
+                        }
                       </div>
                     }
                   </div>
@@ -412,7 +450,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
               <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
                 <h2 id="add-session-heading" class="font-semibold">Add a session</h2>
               </div>
-              <app-camp-session-form [campId]="camp.campId" />
+              <app-camp-session-form [campId]="camp.campId" [floorCents]="floorCents()" />
             </section>
           }
         }
@@ -427,6 +465,7 @@ export class CampManagement {
   private readonly removeCall = injectMutation(api.campSessions.remove);
   private readonly addCall = injectMutation(api.campSessions.add);
   private readonly placesCall = injectMutation(api.campSessions.updatePlaces);
+  private readonly priceCall = injectMutation(api.campSessions.setPrice);
   private readonly publishCall = injectMutation(api.camps.publish);
   private readonly cause = injectOfflineCause();
 
@@ -436,6 +475,7 @@ export class CampManagement {
     'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground';
   protected readonly maxPlaces = MAX_CAMP_SESSION_PLACES;
   protected readonly placesRule = checkCampSessionPlaces;
+  protected readonly editors = ['places', 'price'];
 
   protected readonly state = this.context.state;
   protected readonly camp = this.context.camp;
@@ -468,6 +508,7 @@ export class CampManagement {
     () => `${campPath(this.context.orgSlug(), this.context.campSlug())}#${ADD_SESSION_FRAGMENT}`,
   );
   protected readonly noSessions = computed(() => this.camp()?.sessionCount === 0);
+  protected readonly floorCents = computed(() => this.camp()?.priceLimits?.floorCents);
   protected readonly placeholders = computed(() =>
     Array.from({ length: this.camp()?.sessionCount ?? 0 }, (_, index) => index),
   );
@@ -520,6 +561,13 @@ export class CampManagement {
     };
   };
 
+  protected readonly savePrice: SessionPriceSave = (target, { prices, expected }) =>
+    this.priceCall.run({
+      campSessionId: target as Id<'campSessions'>,
+      priceCents: centsOf(prices, 'price'),
+      expected: { priceCents: centsOf(expected, 'price') },
+    });
+
   protected isOpen(row: CampSessionRow): boolean {
     return this.openSessions.isOpen(row);
   }
@@ -546,6 +594,10 @@ export class CampManagement {
 
   protected places(places: number): string {
     return `${places} ${places === 1 ? 'place' : 'places'}`;
+  }
+
+  protected price({ priceCents: cents = 0 }: CampSessionRow): string {
+    return priceLine([{ cents }]);
   }
 
   protected closes(row: CampSessionRow): string {
@@ -615,6 +667,7 @@ export class CampManagement {
         ...(session.dailyEndTime !== undefined && { dailyEndTime: session.dailyEndTime }),
         places: session.places,
         registrationDeadline: session.registrationDeadline,
+        ...(session.priceCents !== undefined && { priceCents: session.priceCents }),
       });
       this.outcome.set({ kind: 'restored', name: session.name });
       // The Undo button that had focus is gone.
@@ -623,11 +676,22 @@ export class CampManagement {
       this.undoNote.set(
         failure instanceof ConvexOfflineError
           ? this.offlineNote()
-          : `${session.name} ${RESTORE_FAILED}`,
+          : this.restoreFailure(session, failure),
       );
     } finally {
       this.undoing.set(false);
     }
+  }
+
+  private restoreFailure({ name }: CampSessionRow, failure: unknown): string {
+    const priceRefusal = priceRefusalOf(
+      failure,
+      CAMP_SESSION_PRICE_FIELDS,
+      CAMP_SESSION_PRICE_TEXTS,
+    );
+    return priceRefusal
+      ? `${name} could not be restored. ${priceRefusal.message}`
+      : `${name} ${RESTORE_FAILED}`;
   }
 
   private deleteFailure(row: CampSessionRow, failure: unknown) {

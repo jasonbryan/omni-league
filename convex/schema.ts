@@ -31,7 +31,7 @@ import {
 import { trainingClassStatusValidator, trainingPatternValidator } from './lib/trainingPattern';
 import { waitlistEntryStatusValidator } from './lib/waitlist';
 
-/** The fee settings copied when a season, tournament or training program was published, so a later change never alters it. */
+/** The fee settings copied when a season, tournament, camp or training program was published, so a later change never alters it. */
 const copiedFeeFields = {
   feePercentBps: v.optional(v.number()),
   feeFloorCents: v.optional(v.number()),
@@ -322,6 +322,7 @@ export default defineSchema({
     sport: sportValidator,
     /** The latest `endDate` of the camp's sessions, `YYYY-MM-DD`; it changes only when a session is added or deleted, never with time. Absent while the camp has no session. */
     lastSessionEndDate: v.optional(v.string()),
+    ...copiedFeeFields,
   })
     .index('by_programId', ['programId'])
     // The admin list reads newest first, which the status index below cannot give.
@@ -356,6 +357,8 @@ export default defineSchema({
     registeredCount: v.number(),
     /** The `waiting` entries in `campWaitlistEntries`, kept by `convex/lib/campWaitlistWrites.ts`. A session with any takes no new registration. */
     waitlistCount: v.number(),
+    /** Absent means none. */
+    priceCents: v.optional(v.number()),
   }).index('by_campId_and_startDate', ['campId', 'startDate']),
 
   // One row per participant in a camp session, written only by `convex/lib/campRegistrationWrites.ts`, which keeps `campSessions.registeredCount`. Deleting the account deletes its rows and frees their places.

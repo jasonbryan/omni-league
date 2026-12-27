@@ -172,20 +172,23 @@ export const getPricing = query({
   },
 });
 
+const everyPrice = { teamPriceCents: v.number(), playerPriceCents: v.number() };
+
 export const setPrices = mutation({
   args: {
     seasonId: v.id('seasons'),
-    teamPriceCents: v.number(),
-    playerPriceCents: v.number(),
+    ...everyPrice,
+    // What the organizer last saw. Optional for pages opened before the field was sent.
+    expected: v.optional(v.object(everyPrice)),
   },
   returns: v.null(),
-  handler: async (ctx, { seasonId, teamPriceCents, playerPriceCents }) => {
+  handler: async (ctx, { seasonId, expected, ...prices }) => {
     // Signed in first, so an unknown season and another organization's season look alike.
     await requireUser(ctx);
     const season = await ctx.db.get('seasons', seasonId);
     if (!season) throw new Error('Not allowed');
     await requireLeagueOrganizer(ctx, season.leagueId);
-    await setSeasonPrices(ctx, season, { teamPriceCents, playerPriceCents });
+    await setSeasonPrices(ctx, season, prices, expected);
     return null;
   },
 });

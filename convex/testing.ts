@@ -750,7 +750,7 @@ export const publishSeededCamp = internalMutation({
     const organization = await organizationBySlug(ctx, organizationSlug);
     const found = await findCampBySlugs(ctx, organization, campSlug);
     if (!found) throw new Error(`No camp has the web address ${JSON.stringify(campSlug)}`);
-    await publishCamp(ctx, found.camp);
+    await publishCamp(ctx, found.camp, feesOf(TEST_FEE_SETTINGS));
     return null;
   },
 });

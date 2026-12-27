@@ -160,13 +160,15 @@ const FORMS: Record<string, Parts> = {
     labels: 4,
     descriptions: 4,
     errors: 4,
+    fieldSets: 1,
+    legends: 1,
     handWritten: [],
   },
-  'src/app/organizations/admin/places-editor.ts': {
-    inputs: 1,
+  'src/app/organizations/admin/row-editor.ts': {
+    inputs: 2,
     fields: 1,
     labels: 1,
-    descriptions: 1,
+    descriptions: 2,
     errors: 1,
   },
   'src/app/organizations/league/league-details-form.ts': {

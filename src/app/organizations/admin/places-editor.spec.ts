@@ -203,6 +203,17 @@ describe('PlacesEditor in a camp session row', () => {
       expect(text(status())).toBe('');
     });
 
+    it('keeps places typed while the save was on its way', async () => {
+      await open();
+      await save('22');
+      await type('25');
+      o.subscription(LIST_SESSIONS)!.emit([session({ registeredCount: 20, places: 22 })]);
+      await o.flush();
+      o.convex.calls[0].resolve({ previousPlaces: 20 });
+      await o.flush();
+      expect(input().value).toBe('25');
+    });
+
     it('clears the status when the user edits the field again', async () => {
       await open();
       await saved();
