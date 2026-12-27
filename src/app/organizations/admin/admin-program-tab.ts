@@ -44,6 +44,7 @@ import { NotSavedView } from '../../offline/not-saved-view';
 import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON } from './button-classes';
 import { ProgramCreateForm } from './program-create-form';
+import { PROGRAM_NOUNS } from './program-nouns';
 import { ProgramTab } from './program-tab';
 import { CreateFormLanding } from './create-form-landing';
 import { ROW_TITLE_LINK } from './link-classes';
@@ -96,7 +97,7 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
         <!-- The fragment link is explicit: a bare fragment would resolve against <base href="/"> to the home page. -->
         <a [href]="createPath()" data-slot="button" [class]="jumpClass" (click)="jumpToForm($event)"
           ><ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create a
-          {{ tab.noun }}</a
+          {{ nouns.one }}</a
         >
       </div>
       <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3">
@@ -117,7 +118,7 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
             <div class="px-4 py-4 md:px-5">
               <app-admin-alert
                 kind="error"
-                [title]="'The ' + tab.plural + ' could not be loaded.'"
+                [title]="'The ' + nouns.many + ' could not be loaded.'"
                 description="Check your connection and try again."
               />
             </div>
@@ -189,7 +190,7 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
               </div>
             }
           } @else {
-            <p role="status" class="sr-only">Loading the {{ tab.plural }}.</p>
+            <p role="status" class="sr-only">Loading the {{ nouns.many }}.</p>
             <div aria-hidden="true" class="divide-y divide-border">
               @for (placeholder of placeholders; track placeholder) {
                 <div class="flex gap-3 px-4 py-3.5 md:px-5">
@@ -215,7 +216,7 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
             class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
           >
             <h2 [id]="'create-' + tab.kind + '-heading'" class="font-semibold">
-              Create a {{ tab.noun }}
+              Create a {{ nouns.one }}
             </h2>
           </div>
           @if (locations(); as locations) {
@@ -233,7 +234,7 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
                 /></span>
                 <p class="mt-4 font-medium">Add a location first</p>
                 <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
-                  Every {{ tab.noun }} is held at one or more of your locations.
+                  Every {{ nouns.one }} is held at one or more of your locations.
                 </p>
                 <div class="mt-5">
                   <a [routerLink]="locationsPath()" data-slot="button" [class]="outlineButton"
@@ -279,6 +280,7 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
 })
 export class AdminProgramTab {
   protected readonly tab = inject(ProgramTab);
+  protected readonly nouns = PROGRAM_NOUNS[this.tab.kind];
   private readonly context = inject(AdminContext);
   private readonly injector = inject(Injector);
   private readonly landing = inject(CreateFormLanding);
