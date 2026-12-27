@@ -363,10 +363,7 @@ export class RegisterProgram {
   protected readonly online = injectOnline();
   protected readonly notSavedBody = injectRegistrationNotSavedBody();
 
-  protected readonly hasAgeRange = computed(() => {
-    const offer = this.program.offer();
-    return offer !== null && (offer.minimumAge !== undefined || offer.maximumAge !== undefined);
-  });
+  protected readonly hasAgeRange = computed(() => this.program.offer()?.hasAgeRange === true);
 
   private readonly refusal = linkedSignal<unknown, NoticeState | null>({
     source: this.program.route,

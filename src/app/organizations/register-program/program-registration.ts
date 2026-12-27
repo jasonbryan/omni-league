@@ -49,6 +49,7 @@ export interface RegistrationOffer {
   titleSubject: string;
   pendingName: string;
   options: readonly Attending[];
+  hasAgeRange: boolean;
   minimumAge: number | undefined;
   maximumAge: number | undefined;
   ageOn: string;

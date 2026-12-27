@@ -147,6 +147,7 @@ export class CampRegistration extends ProgramRegistration {
       titleSubject: session.name,
       pendingName: session.name,
       options: registrationOptions(camp),
+      hasAgeRange: true,
       minimumAge: camp.minimumAge,
       maximumAge: camp.maximumAge,
       ageOn: session.startDate,

@@ -9,6 +9,7 @@ import {
   trainingHours,
   trainingPatternText,
 } from '../../../../convex/lib/trainingPattern';
+import { trainingHasAgeRange } from '../../../../convex/lib/trainingRegistration';
 import { api, injectMutation, injectQuery, skipToken } from '../../core/data/convex';
 import { injectNow } from '../../core/now';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
@@ -40,7 +41,6 @@ const MESSAGES = {
   registeredDescription: 'Your place is held in every class. You’ll find it on the training page.',
   closedTitle: 'Registration for this training program is closed.',
   fullTitle: 'A class is full.',
-  thisClassFullTitle: 'This class is full.',
   fullDescription: (date: string | undefined) =>
     date === undefined
       ? 'A series registration holds a place in every class, so it cannot be taken while one is full. You can join the waitlist instead.'
@@ -225,6 +225,7 @@ export class TrainingRegistration extends ProgramRegistration {
       titleSubject: this.titleSubject(),
       pendingName: training.name,
       options: registrationOptions(training),
+      hasAgeRange: trainingHasAgeRange(training),
       minimumAge: training.minimumAge,
       maximumAge: training.maximumAge,
       ageOn: training.singleClass?.date ?? training.pattern.firstDate,
