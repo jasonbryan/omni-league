@@ -978,6 +978,7 @@ describe('convex/lib', () => {
     'sports.ts': 'reached from convex/testing.ts',
     'tenantWrites.ts': 'imported by convex/testing.ts',
     'testOnly.ts': 'imported by convex/testing.ts',
+    'testStripeCalls.ts': 'imported by convex/schema.ts',
     'tournamentEdit.ts': 'imported by convex/schema.ts',
     'tournamentLookup.ts': 'imported by convex/testing.ts',
     'unverifiedAccounts.ts': 'imported by convex/auth.ts',

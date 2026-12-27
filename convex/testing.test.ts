@@ -146,6 +146,7 @@ describe('convex/testing.ts exports', () => {
       'publishSeededCamp',
       'publishSeededTraining',
       'readOutbox',
+      'readStripeCalls',
       'removeFromTeam',
       'reset',
       'resetAuthBatch',

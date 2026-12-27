@@ -44,3 +44,24 @@ describe('Dependabot keeps the Web Push package out of grouped updates', () => {
     }
   });
 });
+
+const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+
+describe('Dependabot holds stripe on the minor that pins the accepted Stripe API version', () => {
+  const lines = dependabot.split('\n');
+  const entry = lines.findIndex((line) => line.trim() === '- dependency-name: stripe');
+
+  it('package.json pins stripe to ~23.0.1', () => {
+    assert.equal(packageJson.dependencies.stripe, '~23.0.1');
+  });
+
+  it('the npm ignore list holds stripe below 23.1.0', () => {
+    assert.notEqual(entry, -1, 'an ignore entry for stripe exists');
+    assert.ok(entry < lines.indexOf('    groups:'), 'the entry is in the npm ignore list');
+    assert.match(lines[entry + 1], /^\s*versions:\s*\[\s*['"]>=23\.1\.0['"]\s*\]\s*$/);
+  });
+
+  it('the entry gives the reason: each minor pins a newer Stripe API version', () => {
+    assert.match(lines[entry - 1], /^\s*# .*pins a newer Stripe API version/);
+  });
+});
