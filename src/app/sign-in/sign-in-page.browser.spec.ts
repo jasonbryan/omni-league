@@ -5,19 +5,45 @@ import { FakeAuthClient, provideFakeAuthClient } from '../core/auth/testing/fake
 import { CONVEX_CLIENT } from '../core/data/convex';
 import { FakeConvexClient } from '../core/data/convex/testing/fake-convex-client';
 import { expectAccessible } from '../core/testing/browser/accessible';
-import { DESKTOP, PHONE, setScreen, setTouch } from '../core/testing/browser/screen';
+import { DESKTOP, PHONE, setScreen, useTouch } from '../core/testing/browser/screen';
 import { SignInPage } from './sign-in-page';
 
 const TOUCH_TARGET_PX = 44;
+const SHOW_PASSWORD = 'button[aria-controls="password"]';
+const SUBMIT = 'button[type="submit"]';
+
+const tabStops = (topBarFind: string) => [
+  'a[href$="#main"]',
+  'header a[href="/"]',
+  topBarFind,
+  '#email',
+  '#password',
+  SHOW_PASSWORD,
+  '#forgot-password-link',
+  SUBMIT,
+  'main p a[href^="/sign-up"]',
+  'footer a[href="/"]',
+  'footer a[href="/programs"]',
+  'footer a[href="/app"]',
+  'footer a[href="/app/organizations/new"]',
+  'footer a[href^="/sign-in"]',
+];
+
+const SCREENS = [
+  { name: 'phone', size: PHONE, topBarFind: 'header a[href="/programs"]' },
+  { name: 'desktop', size: DESKTOP, topBarFind: 'header form[role="search"] input' },
+];
 
 describe('SignInPage in a browser', () => {
   async function open(): Promise<HTMLElement> {
     const client = new FakeAuthClient();
     client.storedCookie = '';
+    const convex = new FakeConvexClient();
+    convex.answerEvery('authEmail:sendingStatus', { enabled: true });
     TestBed.configureTestingModule({
       providers: [
         provideFakeAuthClient(client),
-        { provide: CONVEX_CLIENT, useValue: new FakeConvexClient() },
+        { provide: CONVEX_CLIENT, useValue: convex },
         provideRouter([{ path: 'sign-in', component: SignInPage }]),
       ],
     });
@@ -27,27 +53,21 @@ describe('SignInPage in a browser', () => {
     return harness.routeNativeElement!;
   }
 
-  afterEach(() => setTouch(false));
-
-  for (const [name, size] of Object.entries({ phone: PHONE, desktop: DESKTOP })) {
+  for (const { name, size, topBarFind } of SCREENS) {
     it(`passes axe, the Tab order, and reflow on a ${name}`, async () => {
       await setScreen(size);
-      await expectAccessible(await open());
+      await expectAccessible(await open(), tabStops(topBarFind));
     });
   }
 
   it('gives every control a 44px target on a touch screen', async () => {
     await setScreen(PHONE);
-    await setTouch(true);
+    await useTouch();
     expect(matchMedia('(pointer: coarse)').matches).toBe(true);
     const page = await open();
-    const small = [...page.querySelectorAll<HTMLElement>('button, input')]
-      .filter((control) => control.checkVisibility())
-      .map((control) => ({
-        control: control.id || control.textContent,
-        height: control.offsetHeight,
-      }))
-      .filter(({ height }) => height < TOUCH_TARGET_PX);
-    expect(small).toEqual([]);
+    for (const selector of ['#email', '#password', SHOW_PASSWORD, SUBMIT]) {
+      const { width, height } = page.querySelector(selector)!.getBoundingClientRect();
+      expect(Math.min(width, height), selector).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+    }
   });
 });

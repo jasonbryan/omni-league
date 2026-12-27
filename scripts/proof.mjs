@@ -424,6 +424,7 @@ export function main({ env = process.env } = {}) {
         // The test-browser target is test setup, like the e2e harness below.
         if (suite === 'browser') overlay(baseTree, base, (path) => path === 'angular.json');
         before.push(RUNNERS[suite](baseTree, inSuite(suite), outOf('before')));
+        if (suite === 'browser') git(baseTree, ['checkout', base, '--', 'angular.json']);
       }
       if (e2eTests.length > 0) {
         overlay(baseTree, base, (path) => E2E_HARNESS.test(path));

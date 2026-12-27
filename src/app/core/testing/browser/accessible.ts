@@ -5,8 +5,6 @@ import { setScreen, settleLayout } from './screen';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const REFLOW = { width: 320, height: 800 };
-const FOCUSABLE =
-  'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]';
 // A date or time field takes one Tab for each of its parts and one for its picker button.
 const MOST_TABS_IN_ONE_FIELD = 6;
 
@@ -19,32 +17,6 @@ const describeElement = (element: Element) =>
     .trim()
     .replace(/\s+/g, ' ')
     .slice(0, 40)}"`;
-
-/** One radio group is one Tab stop: its checked radio, or its first. */
-function isGroupStop(radio: HTMLInputElement): boolean {
-  const group = [
-    ...(radio.form ?? document).querySelectorAll<HTMLInputElement>(
-      `input[type="radio"][name="${CSS.escape(radio.name)}"]`,
-    ),
-  ];
-  return radio === (group.find((candidate) => candidate.checked) ?? group[0]);
-}
-
-function tabStops(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (element) =>
-      element.tabIndex >= 0 &&
-      !element.matches(':disabled') &&
-      !element.closest('[inert]') &&
-      element.checkVisibility({ visibilityProperty: true }) &&
-      !(
-        element instanceof HTMLInputElement &&
-        element.type === 'radio' &&
-        element.name &&
-        !isGroupStop(element)
-      ),
-  );
-}
 
 /** A chip's radio is visually hidden: its label is what the user sees. */
 export const faceOf = (control: HTMLElement): HTMLElement => control.closest('label') ?? control;
@@ -82,30 +54,42 @@ export async function expectNoAxeViolations(root: HTMLElement): Promise<void> {
   ).toEqual([]);
 }
 
-/** Tabs from the top: every stop in DOM order (2.4.3), with a focus ring (2.4.7), uncovered (2.4.11). */
-export async function expectTabOrder(root: HTMLElement): Promise<void> {
+/**
+ * Tabs from the top through the stops the test names, one selector each: in that order with no
+ * other stop (2.4.3), each with a focus ring (2.4.7) and uncovered (2.4.11), then out of the page (2.1.2).
+ */
+export async function expectTabOrder(root: HTMLElement, selectors: string[]): Promise<void> {
+  const stops = selectors.map((selector) => {
+    const matches = root.querySelectorAll<HTMLElement>(selector);
+    expect(matches.length, `elements matching ${selector}`).toBe(1);
+    return matches[0];
+  });
   (document.activeElement as HTMLElement | null)?.blur();
-  const stops = tabStops(root);
-  const resting = new Map(stops.map((stop) => [stop, ringOf(stop)]));
+  const resting = stops.map(ringOf);
   const start = document.createElement('div');
   start.tabIndex = -1;
   root.prepend(start);
   start.focus();
-  const failures: string[] = [];
-  const order: string[] = [];
   let focused: HTMLElement = start;
-  for (const expected of stops) {
-    focused = await tabToNext(focused);
-    order.push(describeElement(focused));
-    if (focused !== expected) break;
-    if (ringOf(focused) === resting.get(focused)) {
-      failures.push(`no focus ring: ${describeElement(focused)}`);
+  try {
+    for (const [index, stop] of stops.entries()) {
+      focused = await tabToNext(focused);
+      const selector = selectors[index];
+      expect(describeElement(focused), `Tab stop ${index + 1}, ${selector}`).toBe(
+        describeElement(stop),
+      );
+      expect(focused === stop, `Tab stop ${index + 1} is ${selector}`).toBe(true);
+      expect(ringOf(focused), `focus ring of ${selector}`).not.toBe(resting[index]);
+      expect(isUncovered(faceOf(focused)), `${selector} is in view when focused`).toBe(true);
     }
-    if (!isUncovered(faceOf(focused))) failures.push(`covered: ${describeElement(focused)}`);
+    focused = await tabToNext(focused);
+    expect(
+      root.contains(focused) ? describeElement(focused) : 'outside',
+      'focus after the last Tab stop',
+    ).toBe('outside');
+  } finally {
+    start.remove();
   }
-  start.remove();
-  expect(order, 'Tab order').toEqual(stops.map(describeElement));
-  expect(failures, 'focused controls').toEqual([]);
 }
 
 /** No horizontal scroll at 320px (1.4.10). Leaves the screen at that width. */
@@ -116,8 +100,8 @@ export async function expectReflow(): Promise<void> {
   expect(scrollWidth, 'content width at 320px').toBeLessThanOrEqual(clientWidth);
 }
 
-export async function expectAccessible(root: HTMLElement): Promise<void> {
+export async function expectAccessible(root: HTMLElement, tabStops: string[]): Promise<void> {
   await expectNoAxeViolations(root);
-  await expectTabOrder(root);
+  await expectTabOrder(root, tabStops);
   await expectReflow();
 }

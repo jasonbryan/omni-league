@@ -132,7 +132,7 @@ A browser suite that cannot start without the change counts for nothing, and the
 
 The PR body maps each acceptance criterion to its test. For a screen, a changed e2e test covers the main path, and CI keeps its **recordings** at 360px and 1280px in the `proof-recordings` artifact of the run.
 
-`Proof` shows that the change does what it claims. Two other checks show that it breaks nothing else: `ci` (all unit, Convex, and script tests) and `own-specs` (the browser tests of the screens it touches, [CI, Own e2e specs](ci.md#own-e2e-specs)). **Nobody dispatches the full `E2E` workflow for a PR.**
+`Proof` shows that the change does what it claims. Two other checks show that it breaks nothing else: `ci` (all unit, component browser, Convex, and script tests) and `own-specs` (the browser tests of the screens it touches, [CI, Own e2e specs](ci.md#own-e2e-specs)). **Nobody dispatches the full `E2E` workflow for a PR.**
 
 ### 6. PR review
 
