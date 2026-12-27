@@ -17,6 +17,7 @@ import {
   lucideArrowRight,
   lucideCalendarDays,
   lucideCheck,
+  lucideCircleDollarSign,
   lucideClock,
   lucideMapPin,
   lucideShirt,
@@ -54,6 +55,7 @@ import {
   type RegistrationCard,
   type ViewerTeam,
 } from './public-season-registration';
+import { seasonPriceLine } from '../season-price-line';
 import { BADGE_TEXT, FULL_BADGE_TEXT } from '../season-status';
 import type { PublicSeasonView } from './public-season-view';
 
@@ -84,6 +86,7 @@ const FACT_ICON =
       lucideArrowRight,
       lucideCalendarDays,
       lucideCheck,
+      lucideCircleDollarSign,
       lucideClock,
       lucideMapPin,
       lucideShirt,
@@ -304,6 +307,19 @@ const FACT_ICON =
                   </dd>
                 </div>
               }
+              @if (price(); as price) {
+                <div [class]="fact">
+                  <dt class="text-sm text-muted-foreground">
+                    <span [class]="factIcon"
+                      ><ng-icon
+                        name="lucideCircleDollarSign"
+                        class="text-lg"
+                        aria-hidden="true" /></span
+                    >Price
+                  </dt>
+                  <dd class="mt-0.5 font-medium">{{ price }}</dd>
+                </div>
+              }
               @if (locations().length) {
                 <div [class]="fact">
                   <dt class="text-sm text-muted-foreground">
@@ -465,6 +481,7 @@ export class PublicSeasonContent {
     const deadline = this.season().registrationDeadline;
     return deadline === undefined ? undefined : formatCalendarDate(deadline);
   });
+  protected readonly price = computed(() => seasonPriceLine(this.season()));
   protected readonly teamSize = computed(() => {
     const { league, minimumRosterSize } = this.season();
     const need = `teams need at least ${minimumRosterSize} players`;

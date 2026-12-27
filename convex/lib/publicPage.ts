@@ -282,6 +282,15 @@ export const publicSeasonsValidator = publicListValidator(publicSeasonValidator)
 
 export type PublicSeasons = Infer<typeof publicSeasonsValidator>;
 
+// Optional so a copy saved before they existed stays valid. The queries always return both prices, 0 for none, so a copy without them has an unknown price.
+const publicSeasonPricesValidator = v.object({
+  teamPriceCents: v.optional(v.number()),
+  playerPriceCents: v.optional(v.number()),
+  feeShownToPayer: v.optional(v.boolean()),
+});
+
+export type PublicSeasonPrices = Infer<typeof publicSeasonPricesValidator>;
+
 // `divisionLabel`, `locations`, `upcomingSeasons`, `registrationDeadline`, and `isFull` are optional so a copy saved before they existed stays valid.
 export const publicSeasonPageValidator = v.object({
   organization: v.object({ name: v.string(), slug: v.string() }),
@@ -313,6 +322,7 @@ export const publicSeasonPageValidator = v.object({
   minimumRosterSize: v.number(),
   isFull: v.optional(v.boolean()),
   maxTeams: v.optional(v.number()),
+  ...publicSeasonPricesValidator.fields,
 });
 
 export type PublicSeasonPage = Infer<typeof publicSeasonPageValidator>;
@@ -333,6 +343,7 @@ const publicOpenSeasonValidator = v.object({
   registrationDeadline: v.string(),
   minimumRosterSize: v.number(),
   isFull: v.optional(v.boolean()),
+  ...publicSeasonPricesValidator.fields,
   league: v.object({
     name: v.string(),
     slug: v.string(),

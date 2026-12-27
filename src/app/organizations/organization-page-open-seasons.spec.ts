@@ -112,10 +112,13 @@ const SUMMER_4S = {
   registrationDeadline: '2027-05-23',
 };
 
+const FREE = { teamPriceCents: 0, playerPriceCents: 0, feeShownToPayer: false };
+const TEAM_PRICED = { ...FREE, teamPriceCents: 40000 };
+
 // The query returns the latest deadline first; the page reorders them.
 const OPEN: PublicOpenSeasonRows = [
-  { ...SUMMER_4S, minimumRosterSize: 4, league: SUNDAY_4S },
-  { ...SUMMER_7V7, minimumRosterSize: 7, league: COED_7V7 },
+  { ...SUMMER_4S, minimumRosterSize: 4, ...FREE, league: SUNDAY_4S },
+  { ...SUMMER_7V7, minimumRosterSize: 7, ...TEAM_PRICED, league: COED_7V7 },
   {
     name: 'Spring 2027',
     slug: 'spring-2027',
@@ -203,7 +206,7 @@ describe('the Registration open section', () => {
       for (const card of cards) expectBareCard(card, 'flex flex-col p-5');
     });
 
-    it('shows the sport, league, season, dates, division and team size, locations, and deadline', () => {
+    it('shows the sport, league, season, dates, division and team size, price, locations, and deadline', () => {
       const card = section(harness)?.querySelector(':scope > ul > li');
       expect(text(card?.querySelector('[data-slot="badge"]'))).toBe('Soccer');
       expect(text(card?.querySelector('h3'))).toBe('Coed 7v7 Rec');
@@ -211,6 +214,7 @@ describe('the Registration open section', () => {
       expect([...(card?.querySelectorAll('ul li') ?? [])].map(text)).toEqual([
         'Jun 2 – Aug 25, 2027',
         'Coed · 7v7 · Rec, teams of at least 7',
+        'Team $400.00',
         'Bayside Athletic Complex',
       ]);
       expect(text(card?.querySelector('p.text-sm.text-muted-foreground:not(h3 + p)'))).toBe(
@@ -270,6 +274,93 @@ describe('the Registration open section', () => {
       expect(link?.getAttribute('href')).toBe(`${ORG}#registration-open`);
       expect(link?.closest('main > :first-child')).not.toBeNull();
       expect(link?.className).toContain('h-11');
+    });
+  });
+
+  describe('the price line of a card', () => {
+    const lines = (card: Element | undefined) =>
+      [...(card?.querySelectorAll('ul li') ?? [])].map(text);
+    const cards = (harness: RouterTestingHarness) => [
+      ...(section(harness)?.querySelectorAll(':scope > ul > li') ?? []),
+    ];
+
+    async function openCards(page: PublicOrganizationPage): Promise<Element[]> {
+      const harness = await open();
+      await emit(harness, queryResults(page));
+      return cards(harness);
+    }
+
+    it('reads both prices, with the platform fee when the payer pays it', async () => {
+      const both = { ...OPEN[1], playerPriceCents: 6000, feeShownToPayer: true };
+      const [card] = await openCards(withSeasons([both]));
+      expect(lines(card)[2]).toBe('Team $400.00 · Player $60.00 plus a platform fee');
+    });
+
+    it('reads Free for a season with no price', async () => {
+      const [card] = await openCards(withSeasons([OPEN[0]]));
+      expect(lines(card)[2]).toBe('Free');
+    });
+
+    it('stays on a full season, whose waitlist is open', async () => {
+      const [card] = await openCards(withSeasons([{ ...OPEN[1], isFull: true }]));
+      expect(text(card)).toContain('Waitlist open');
+      expect(lines(card)[2]).toBe('Team $400.00');
+    });
+
+    it('is left out for a copy saved before seasons had prices, beside one that has it', async () => {
+      const saved = { ...SUMMER_4S, minimumRosterSize: 4, league: SUNDAY_4S };
+      const [priced, old] = await openCards(withSeasons([saved, OPEN[1]]));
+      expect(lines(priced)).toContain('Team $400.00');
+      expect(lines(old)).toEqual([
+        'Jun 6 – Aug 29, 2027',
+        'Coed · 4v4 · BB, teams of at least 4',
+        'North Beach Sand Courts',
+      ]);
+    });
+
+    it('is on the season card only, not on a tournament’s or a camp session’s', async () => {
+      const [season, tournament, camp] = await openCards({
+        ...withSeasons([OPEN[1]]),
+        openTournaments: [
+          {
+            name: 'Gulf Coast Beach Open',
+            slug: 'gulf-coast-beach-open',
+            sportName: 'Beach volleyball',
+            divisionLabel: 'Coed · 2v2 · Open',
+            locationNames: ['North Beach Sand Courts'],
+            startDate: '2027-06-12',
+            endDate: '2027-06-13',
+            registrationDeadline: '2027-06-05',
+            minimumRosterSize: 2,
+          },
+        ],
+        openCamps: [
+          {
+            name: 'Junior Beach Camp',
+            slug: 'junior-beach-camp',
+            sportName: 'Beach volleyball',
+            minimumAge: 9,
+            maximumAge: 14,
+            locationNames: ['North Beach Sand Courts'],
+            sessionName: 'Week 1',
+            startDate: '2027-07-05',
+            endDate: '2027-07-09',
+            registrationDeadline: '2027-07-01',
+            placesLeft: 15,
+          },
+        ],
+      });
+      expect(lines(season)).toContain('Team $400.00');
+      expect(lines(tournament)).toEqual([
+        'Jun 12 – Jun 13, 2027',
+        'Coed · 2v2 · Open, teams of at least 2',
+        'North Beach Sand Courts',
+      ]);
+      expect(lines(camp)).toEqual([
+        'Jul 5 – Jul 9, 2027',
+        'Ages 9 to 14, 15 places left',
+        'North Beach Sand Courts',
+      ]);
     });
   });
 

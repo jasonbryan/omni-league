@@ -206,6 +206,7 @@ describe('PublicSeasonPage server render', () => {
       'Dates Jun 6 – Aug 29, 2027',
       'Division Coed · 4v4 · Rec From the league · teams need at least 4 players',
       'Registration closes May 23, 2027',
+      'Price Team $400.00',
       'Location North Beach Sand Courts3500 Sandcourt Ln, Corpus Christi, TX 78402',
     ]);
     expect(
@@ -251,7 +252,7 @@ describe('PublicSeasonPage server render', () => {
     ).toEqual([description]);
   });
 
-  it('renders the open registration card after the h1 and before the details, with no price', async () => {
+  it('renders the open registration card after the h1 and before the details, which hold the price', async () => {
     const { html, body } = await render(SEASON_PATH, answer());
     const registration = body.querySelector('main #registration');
     expect(text(registration)).toContain('Registration open');
@@ -261,7 +262,8 @@ describe('PublicSeasonPage server render', () => {
     );
     expect(order.every((position) => position > 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(text(body.querySelector('main'))).not.toMatch(/\$|price|fee/i);
+    expect(text(body.querySelector('main dl'))).toContain('Price Team $400.00');
+    expect(text(body.querySelector('main'))).not.toMatch(/fee/i);
   });
 
   it('puts the registration card’s slot, size, and classes in the raw HTML as static attributes', async () => {

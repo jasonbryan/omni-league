@@ -78,6 +78,7 @@ import type * as lib_poolBracket from "../lib/poolBracket.js";
 import type * as lib_pools from "../lib/pools.js";
 import type * as lib_previewOrigin from "../lib/previewOrigin.js";
 import type * as lib_price from "../lib/price.js";
+import type * as lib_priceLine from "../lib/priceLine.js";
 import type * as lib_programTypesOpen from "../lib/programTypesOpen.js";
 import type * as lib_programs from "../lib/programs.js";
 import type * as lib_publicBracket from "../lib/publicBracket.js";
@@ -262,6 +263,7 @@ declare const fullApi: ApiFromModules<{
   "lib/pools": typeof lib_pools;
   "lib/previewOrigin": typeof lib_previewOrigin;
   "lib/price": typeof lib_price;
+  "lib/priceLine": typeof lib_priceLine;
   "lib/programTypesOpen": typeof lib_programTypesOpen;
   "lib/programs": typeof lib_programs;
   "lib/publicBracket": typeof lib_publicBracket;

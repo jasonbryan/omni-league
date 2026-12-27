@@ -142,7 +142,33 @@ describe('seasons.getPublicPage', () => {
       formatName: '4v4',
       minimumRosterSize: 5,
       isFull: false,
+      teamPriceCents: 0,
+      playerPriceCents: 0,
     });
+  });
+
+  test('gives a signed-out caller the prices and who pays the fee, and neither fee setting', async () => {
+    const t = await setup();
+    await t.run(async (ctx) => {
+      const season = (await ctx.db.query('seasons').collect()).find(
+        (candidate) => candidate.slug === 'coed-summer',
+      )!;
+      await ctx.db.patch('seasons', season._id, {
+        teamPriceCents: 40000,
+        playerPriceCents: 6000,
+        feePercentBps: 500,
+        feeFloorCents: 200,
+        feeShownToPayer: true,
+      });
+    });
+    const page = await get(t, 'org-a', 'coed-7v7', 'coed-summer');
+    expect(page).toMatchObject({
+      teamPriceCents: 40000,
+      playerPriceCents: 6000,
+      feeShownToPayer: true,
+    });
+    expect(page).not.toHaveProperty('feePercentBps');
+    expect(page).not.toHaveProperty('feeFloorCents');
   });
 
   test('holds no id, creation time, status, or counter', async () => {

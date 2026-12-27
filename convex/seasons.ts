@@ -31,6 +31,7 @@ import {
   publicSeasonsValidator,
   type PublicOpenSeasons,
   type PublicSeasonPage,
+  type PublicSeasonPrices,
   type PublicSeasons,
 } from './lib/publicPage';
 import { leagueDivisionLabel } from './lib/leagueDivision';
@@ -339,6 +340,15 @@ export const getOrganizerView = query({
   },
 });
 
+/** Never the fee's rate or floor, which are between the platform and the organization. */
+function publicPrices({ teamPriceCents, playerPriceCents, feeShownToPayer }: Doc<'seasons'>) {
+  return {
+    teamPriceCents: teamPriceCents ?? 0,
+    playerPriceCents: playerPriceCents ?? 0,
+    ...(feeShownToPayer !== undefined && { feeShownToPayer }),
+  } satisfies PublicSeasonPrices;
+}
+
 const EMPTY_LIST = { rows: [], page: 1, pageCount: 0, total: 0 };
 
 // eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: an anonymous public page that reads no identity and returns only published fields.
@@ -406,6 +416,7 @@ export const getPublicPage = query({
       minimumRosterSize: season.minimumRosterSize,
       isFull: seasonIsFull(season),
       ...(season.maxTeams !== undefined && { maxTeams: season.maxTeams }),
+      ...publicPrices(season),
     };
   },
 });
@@ -467,6 +478,7 @@ export const listOpenForOrganization = query({
         registrationDeadline: season.registrationDeadline,
         minimumRosterSize: season.minimumRosterSize,
         isFull: seasonIsFull(season),
+        ...publicPrices(season),
         league,
       });
     }
