@@ -112,6 +112,8 @@ describe('seasons.listOpenForOrganization', () => {
         registrationDeadline: '2030-05-19',
         minimumRosterSize: 7,
         isFull: false,
+        teamPriceCents: 0,
+        playerPriceCents: 0,
         league: {
           name: 'Coed 7v7',
           slug: 'coed-7v7',
@@ -121,6 +123,25 @@ describe('seasons.listOpenForOrganization', () => {
         },
       },
     ]);
+  });
+
+  test('gives a signed-out caller the prices and who pays the fee, and neither fee setting', async () => {
+    const t = await setup();
+    await add(t, 'org-a', 'coed-7v7', [
+      season('priced', '2030-05-19', {
+        teamPriceCents: 40000,
+        playerPriceCents: 6000,
+        fees: { feePercentBps: 500, feeFloorCents: 200, feeShownToPayer: true },
+      }),
+    ]);
+    const [card] = await open(t);
+    expect(card).toMatchObject({
+      teamPriceCents: 40000,
+      playerPriceCents: 6000,
+      feeShownToPayer: true,
+    });
+    expect(card).not.toHaveProperty('feePercentBps');
+    expect(card).not.toHaveProperty('feeFloorCents');
   });
 
   test('marks a season full at its maximum or with a waiting team, and not with room', async () => {

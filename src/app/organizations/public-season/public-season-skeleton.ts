@@ -18,6 +18,23 @@ const BAR = 'block rounded-md';
 const TEXT_BAR = 'rounded-md box-decoration-clone';
 const TITLE = 'text-lg font-semibold tracking-tight';
 const BUTTON_BAR = 'block h-11 w-full rounded-lg';
+/** Hidden words as long as the loaded ones usually are, so each fact wraps, and is as tall, as the one it stands in for. */
+const FACTS: readonly { term: string; value: string; note?: string; noteGap?: string }[] = [
+  { term: 'Dates', value: 'First and last day' },
+  {
+    term: 'Division',
+    value: 'League division',
+    note: 'From the league · teams need at least 4 players',
+    noteGap: 'mt-0.5',
+  },
+  { term: 'Registration closes', value: 'Closing date' },
+  { term: 'Price', value: 'Season price' },
+  {
+    term: 'Location',
+    value: 'Name of the location',
+    note: 'Street number and name, city, state and ZIP',
+  },
+];
 
 /**
  * Given the registration dates a link carried, the card is the open, full, or closed card the page will draw, with the card's own text in a bar
@@ -139,17 +156,31 @@ const BUTTON_BAR = 'block h-11 w-full rounded-lg';
           data-testid="season-skeleton-details"
           class="py-8 md:py-10 lg:col-span-2 lg:row-start-1"
         >
-          <div class="grid sm:grid-cols-2 sm:gap-x-8">
-            @for (fact of facts; track fact) {
-              <div class="flex gap-4 py-4">
-                <span
-                  hlmSkeleton
-                  aria-hidden="true"
-                  class="block size-10 shrink-0 rounded-lg"
-                ></span>
-                <div class="flex-1 space-y-2">
-                  <span hlmSkeleton aria-hidden="true" class="${BAR} h-4 w-20"></span>
-                  <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-40"></span>
+          <div
+            aria-hidden="true"
+            class="grid divide-y divide-border sm:grid-cols-2 sm:gap-x-8 sm:divide-y-0"
+          >
+            @for (fact of facts; track fact.term) {
+              <div class="flex min-h-18 gap-4 py-4">
+                <span hlmSkeleton class="block size-10 shrink-0 rounded-lg"></span>
+                <div class="flex-1">
+                  <p class="text-sm">
+                    <span hlmSkeleton class="${TEXT_BAR}"
+                      ><span class="invisible">{{ fact.term }}</span></span
+                    >
+                  </p>
+                  <p class="mt-0.5 font-medium">
+                    <span hlmSkeleton class="${TEXT_BAR}"
+                      ><span class="invisible">{{ fact.value }}</span></span
+                    >
+                  </p>
+                  @if (fact.note) {
+                    <p class="text-sm" [class]="fact.noteGap">
+                      <span hlmSkeleton class="${TEXT_BAR}"
+                        ><span class="invisible">{{ fact.note }}</span></span
+                      >
+                    </p>
+                  }
                 </div>
               </div>
             }
@@ -163,7 +194,7 @@ export class PublicSeasonSkeleton {
   readonly names = input<PublicPageNames>();
   /** The page's clock, so the kind is worked out as the card works it out. */
   readonly now = input<number | undefined>(undefined);
-  protected readonly facts = [1, 2, 3, 4];
+  protected readonly facts = FACTS;
 
   private readonly registration = computed(() => this.names()?.season?.registration);
   protected readonly card = computed(() => {

@@ -17,6 +17,7 @@ import {
   lucideArrowDown,
   lucideCalendarDays,
   lucideChevronRight,
+  lucideCircleDollarSign,
   lucideMapPin,
   lucidePencil,
   lucideSearch,
@@ -79,6 +80,7 @@ import {
 import { HlmSkeleton } from '../ui/skeleton';
 import { publicLeaguePath, publicSeasonPath } from './public-league/public-league-path';
 import { publicPageNames } from './public-league/public-page-names';
+import { seasonPriceLine } from './season-price-line';
 import { closesText, compare, FULL_BADGE_TEXT, leagueSeasonStatus } from './season-status';
 import { hasSportChoice, SportChips } from './sport-chips';
 import { sportsCommaList, sportsInSentence } from './sport-list';
@@ -135,6 +137,7 @@ function rowId(
       lucideArrowDown,
       lucideCalendarDays,
       lucideChevronRight,
+      lucideCircleDollarSign,
       lucideMapPin,
       lucidePencil,
       lucideSearch,
@@ -292,6 +295,15 @@ function rowId(
                             aria-hidden="true"
                           />{{ card.teams }}
                         </li>
+                        @if (card.price) {
+                          <li class="flex items-start gap-2.5">
+                            <ng-icon
+                              name="lucideCircleDollarSign"
+                              class="mt-0.5 shrink-0 text-base text-muted-foreground"
+                              aria-hidden="true"
+                            />{{ card.price }}
+                          </li>
+                        }
                         @if (card.where) {
                           <li class="flex items-start gap-2.5">
                             <ng-icon
@@ -978,6 +990,7 @@ export class OrganizationOverview {
       teams: season.league.divisionLabel
         ? `${season.league.divisionLabel}, teams of at least ${season.minimumRosterSize}`
         : `Teams of at least ${season.minimumRosterSize}`,
+      price: seasonPriceLine(season),
       where: season.league.locationNames.join(', '),
       closes: closesText(season.registrationDeadline),
       full: season.isFull === true,
@@ -999,6 +1012,7 @@ export class OrganizationOverview {
       deadline: tournament.registrationDeadline,
       dates: seasonDates(tournament.startDate, tournament.endDate),
       teams: `${tournament.divisionLabel}, teams of at least ${tournament.minimumRosterSize}`,
+      price: undefined,
       where: tournament.locationNames.join(', '),
       closes: closesText(tournament.registrationDeadline),
       full: tournament.isFull === true,
@@ -1023,6 +1037,7 @@ export class OrganizationOverview {
         deadline: session.registrationDeadline,
         dates: seasonDates(session.startDate, session.endDate),
         teams: `${campAgesLabel(session.minimumAge, session.maximumAge)}, ${placesLeftText(session.placesLeft)}`,
+        price: undefined,
         where: session.locationNames.join(', '),
         closes: closesText(session.registrationDeadline),
         full,

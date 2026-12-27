@@ -515,13 +515,14 @@ describe('PublicSeasonPage populated', () => {
     expectBareCard(cards[0], 'min-h-66 sm:min-h-58 p-5 md:p-6 lg:sticky lg:top-24 lg:min-h-0');
   });
 
-  it('lists the dates, division, deadline, and location with its address in a labelled details list', () => {
+  it('lists the dates, division, deadline, price, and location with its address in a labelled details list', () => {
     const panel = host(harness).querySelector('main section[aria-labelledby="details-heading"]');
     expect(text(panel?.querySelector('h2'))).toBe('Season details');
     expect(details(harness)).toEqual([
       ['Dates', ['Jun 6 – Aug 29, 2027']],
       ['Division', ['Coed · 4v4 · Rec', 'From the league · teams need at least 4 players']],
       ['Registration closes', ['May 23, 2027']],
+      ['Price', ['Team $400.00']],
       ['Location', ['North Beach Sand Courts 3500 Sandcourt Ln, Corpus Christi, TX 78402']],
     ]);
     expect(text(host(harness).querySelector('main dl'))).not.toMatch(/weeks|Sundays/);
@@ -567,8 +568,36 @@ describe('PublicSeasonPage populated', () => {
     ]);
   });
 
-  it('shows no price', () => {
-    expect(text(host(harness).querySelector('main'))).not.toMatch(/\$|price|fee/i);
+  it('reads both prices, with the platform fee when the payer pays it', async () => {
+    const season = { ...SUMMER_2027, playerPriceCents: 6000, feeShownToPayer: true };
+    emit(seasonQueryResults({ season }));
+    await settle(harness);
+    expect(details(harness)).toContainEqual([
+      'Price',
+      ['Team $400.00 · Player $60.00 plus a platform fee'],
+    ]);
+  });
+
+  it('reads Free for a season with no price', async () => {
+    emit(seasonQueryResults({ season: { ...SUMMER_2027, teamPriceCents: 0 } }));
+    await settle(harness);
+    expect(details(harness)).toContainEqual(['Price', ['Free']]);
+  });
+
+  it('shows no price from a copy saved before seasons had one', async () => {
+    const season = without(
+      without(without(SUMMER_2027, 'teamPriceCents'), 'playerPriceCents'),
+      'feeShownToPayer',
+    );
+    emit(seasonQueryResults({ season }));
+    await settle(harness);
+    expect(details(harness).map(([term]) => term)).toEqual([
+      'Dates',
+      'Division',
+      'Registration closes',
+      'Location',
+    ]);
+    expect(text(host(harness).querySelector('main'))).not.toMatch(/\$|price|fee|free(?! agent)/i);
   });
 
   it('sets the title and the Open Graph tags from the results, with the season’s path as canonical', () => {
@@ -614,7 +643,7 @@ describe('PublicSeasonPage populated', () => {
       }),
     );
     await settle(harness);
-    expect(details(harness)[3]).toEqual([
+    expect(details(harness)[4]).toEqual([
       'Locations',
       [
         'Bayside Athletic Complex 1 Bay Road, Corpus Christi, TX 78412',
@@ -627,7 +656,7 @@ describe('PublicSeasonPage populated', () => {
     const league = without(SUMMER_2027.league, 'locations');
     emit(seasonQueryResults({ season: { ...SUMMER_2027, league } }));
     await settle(harness);
-    expect(details(harness)[3]).toEqual(['Location', ['North Beach Sand Courts']]);
+    expect(details(harness)[4]).toEqual(['Location', ['North Beach Sand Courts']]);
   });
 
   it('leaves out the location row when the league has no location name', async () => {
@@ -644,6 +673,7 @@ describe('PublicSeasonPage populated', () => {
       'Dates',
       'Division',
       'Registration closes',
+      'Price',
     ]);
     expect(text(host(harness).querySelector('section[aria-labelledby="how-heading"]'))).toContain(
       'Games start Jun 6, 2027.',
@@ -825,7 +855,12 @@ describe('PublicSeasonPage registration card', () => {
     emit(seasonQueryResults({ season: saved }));
     await settle(harness);
     expect(card(harness)).toBeNull();
-    expect(details(harness).map(([term]) => term)).toEqual(['Dates', 'Division', 'Location']);
+    expect(details(harness).map(([term]) => term)).toEqual([
+      'Dates',
+      'Division',
+      'Price',
+      'Location',
+    ]);
   });
 });
 

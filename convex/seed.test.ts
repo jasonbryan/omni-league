@@ -1898,6 +1898,29 @@ describe('seed:demo seasons dated from the run', () => {
     expect(open?.league.divisionLabel).toBe('Coed · 7v7 · Rec');
   });
 
+  test('gives the public pages the prices of the three open seasons', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    const prices = [
+      ['sunday-reverse-coed-4s', { teamPriceCents: 40000, playerPriceCents: 0 }],
+      ['thursday-night-coed-2s', { teamPriceCents: 0, playerPriceCents: 0 }],
+      ['coed-7v7-rec', { teamPriceCents: 0, playerPriceCents: 6000 }],
+    ] as const;
+    const cards = await openSeasons(t, RUN);
+    expect(cards.map(({ league }) => league.slug)).toEqual(prices.map(([slug]) => slug));
+    for (const [index, [leagueSlug, priced]] of prices.entries()) {
+      expect(cards[index], leagueSlug).toMatchObject({ ...priced, feeShownToPayer: false });
+      expect(
+        await t.query(api.seasons.getPublicPage, {
+          orgSlug: GULF_COAST,
+          leagueSlug,
+          seasonSlug: 'upcoming-season',
+        }),
+        leagueSlug,
+      ).toMatchObject({ ...priced, feeShownToPayer: false });
+    }
+  });
+
   test('shows the public league pages their card, statuses, and empty state', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});

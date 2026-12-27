@@ -58,6 +58,7 @@ export class OrganizationRowsSkeleton {
             <div class="mt-4 space-y-2">
               <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-2/3"></span>
               <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-1/2"></span>
+              <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-1/3"></span>
               <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-3/5"></span>
             </div>
             <div class="mt-auto pt-5">

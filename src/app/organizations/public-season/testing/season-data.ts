@@ -30,6 +30,9 @@ export const SUMMER_2027: PublicSeasonData = {
   registrationDeadline: '2027-05-23',
   formatName: '4v4',
   minimumRosterSize: 4,
+  teamPriceCents: 40000,
+  playerPriceCents: 0,
+  feeShownToPayer: false,
 };
 
 /** Invented names, in the order `sortName` gives. */

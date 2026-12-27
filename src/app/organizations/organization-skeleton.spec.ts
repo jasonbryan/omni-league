@@ -54,7 +54,7 @@ describe('OpenSeasonsSkeleton', () => {
       expect(classes(card())).toEqual(expect.arrayContaining(['flex', 'flex-col', 'p-5']));
     });
 
-    it('stacks a badge bar, a title row, a season bar and three detail rows as the loaded card does', () => {
+    it('stacks a badge bar, a title row, a season bar and four detail rows as the loaded card does', () => {
       const rows = [...card().children];
       expect(rows).toHaveLength(5);
       const [badge, title, season, details, footer] = rows;
@@ -66,7 +66,7 @@ describe('OpenSeasonsSkeleton', () => {
       expect(classes(details)).toEqual(expect.arrayContaining(['mt-4', 'space-y-2']));
       expect(
         [...details.children].map((row) => classes(row).filter((name) => name.startsWith('h-'))),
-      ).toEqual([['h-5'], ['h-5'], ['h-5']]);
+      ).toEqual([['h-5'], ['h-5'], ['h-5'], ['h-5']]);
       expect(classes(footer)).toEqual(expect.arrayContaining(['mt-auto', 'pt-5']));
     });
 

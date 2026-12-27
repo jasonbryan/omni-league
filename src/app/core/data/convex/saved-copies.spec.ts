@@ -457,6 +457,49 @@ describe('ConvexSavedCopies', () => {
       });
     });
 
+    describe('a season saved before it had prices', () => {
+      const season = {
+        name: 'Summer 2027',
+        slug: 'summer-2027',
+        startDate: '2027-06-06',
+        endDate: '2027-08-29',
+        registrationDeadline: '2027-05-23',
+        minimumRosterSize: 4,
+        isFull: false,
+        league: { ...league, divisionLabel: 'Coed · 7v7 · Rec' },
+      };
+      const seasonPage = {
+        ...season,
+        formatName: '7v7',
+        organization: { name: 'Org', slug: 'org' },
+      };
+      const prices = { teamPriceCents: 40000, playerPriceCents: 0, feeShownToPayer: false };
+      const pageArgs = { orgSlug: 'org', leagueSlug: 'l', seasonSlug: 'summer-2027' };
+      const readPage = (value: Value) => {
+        plantSavedCopy(api.seasons.getPublicPage, pageArgs, value, START);
+        return store.read(api.seasons.getPublicPage, pageArgs)?.value;
+      };
+      const readOpen = (value: Value) => {
+        plantSavedCopy(api.seasons.listOpenForOrganization, { orgSlug: 'org' }, value, START);
+        return store.read(api.seasons.listOpenForOrganization, { orgSlug: 'org' })?.value;
+      };
+
+      it('is used on the season page and in the open list, as is one with prices', () => {
+        expect(readPage(seasonPage)).toEqual(seasonPage);
+        expect(readPage({ ...seasonPage, ...prices })).toEqual({ ...seasonPage, ...prices });
+        expect(readOpen([season])).toEqual([season]);
+        expect(readOpen([{ ...season, ...prices }])).toEqual([{ ...season, ...prices }]);
+      });
+
+      it.each([
+        ['a price', { teamPriceCents: '400' }],
+        ['who pays the fee', { feeShownToPayer: 'yes' }],
+      ])('is not used with %s of the wrong type', (_, wrong) => {
+        expect(readPage({ ...seasonPage, ...prices, ...wrong })).toBeUndefined();
+        expect(readOpen([{ ...season, ...prices, ...wrong }])).toBeUndefined();
+      });
+    });
+
     it('uses a list with extra fields inside its rows', () => {
       const leagues = list([{ ...league, logo: 'x' }]);
       const locations = list([{ ...location, lat: 1.5 }]);

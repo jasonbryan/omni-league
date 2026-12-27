@@ -281,3 +281,28 @@ test.describe('public season page: signed in and on a team', () => {
     expect(headers['set-cookie']).toBeUndefined();
   });
 });
+
+test('a signed-out visitor sees the price on a season’s Registration open card and on the season page it opens', async ({
+  page,
+}) => {
+  const { tenant, args } = newTenant({
+    name: 'E2E Season Price',
+    locations: [{ name: 'Beta Courts', address: '2 Beta Street, Corpus Christi, TX 78402' }],
+    leagues: [{ name: LEAGUE, sport: 'beachVolleyball', locations: ['Beta Courts'] }],
+  });
+  await seedBatch({
+    tenant: args,
+    seasons: [{ leagueSlug: LEAGUE_SLUG, ...OPEN_SEASON, teamPriceCents: 40000 }],
+  });
+  await page.goto(tenant.path);
+  const card = page
+    .locator('#registration-open')
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: LEAGUE }) });
+  await expect(card.getByText('Team $400.00', { exact: true })).toBeVisible();
+
+  await card.getByRole('link', { name: LEAGUE, exact: true }).click();
+  await expect(page).toHaveURL(`${tenant.path}/leagues/${LEAGUE_SLUG}/seasons/${OPEN_SEASON.slug}`);
+  const details = page.getByRole('region', { name: 'Season details' });
+  await expect(details.getByText('Team $400.00', { exact: true })).toBeVisible();
+});
