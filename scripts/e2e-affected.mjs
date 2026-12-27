@@ -874,6 +874,11 @@ export const AREAS = [
     specs: ['waitlist', 'season-management', 'tournament-registration'],
   },
   {
+    name: 'admin camp and training waitlists',
+    test: named('src/app/organizations/admin/', ['waitlist-promotion', 'guardian-line']),
+    specs: ['organization-camps', 'organization-training', 'camp-page', 'training-page'],
+  },
+  {
     name: 'admin bracket and pools panels',
     test: named('src/app/organizations/admin/', [
       'bracket-panel',

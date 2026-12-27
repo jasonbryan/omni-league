@@ -1,32 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  Injector,
-  afterNextRender,
-  computed,
-  inject,
-  input,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleArrowUp } from '@ng-icons/lucide';
-import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { trainingClassDate } from '../../../../convex/lib/trainingPattern';
 import {
   TRAINING_WAITLIST_MESSAGES,
   type TrainingWaitlistCode,
 } from '../../../../convex/lib/trainingWaitlist';
-import {
-  api,
-  ConvexOfflineError,
-  injectMutation,
-  injectOnline,
-  injectQuery,
-} from '../../core/data/convex';
+import { api, injectMutation, injectQuery } from '../../core/data/convex';
 import { OfflineLine } from '../../offline/offline-line';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 import { HlmBadge } from '../../ui/badge';
@@ -36,8 +18,9 @@ import { HlmSpinner } from '../../ui/spinner';
 import { HlmTableImports } from '../../ui/table';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
-import type { AlertText } from './alert-text';
 import { ICON_ONLY_BELOW_SM_OUTLINE_BUTTON } from './button-classes';
+import { guardianLine } from './guardian-line';
+import { injectWaitlistPromotion } from './waitlist-promotion';
 import { formatDay } from './format-day';
 import {
   CELL_ABOVE_DETAIL,
@@ -63,11 +46,6 @@ export const NO_ONE_WAITING_FOR_SERIES = 'No one is waiting.';
 export const PROMOTE_HINT =
   'Promote needs a free place: in every class for the series, in its class for one class. Raise the places first if one is full.';
 
-type Result =
-  | { kind: 'promoted'; text: AlertText }
-  | { kind: 'refused'; text: AlertText }
-  | { kind: 'offline'; description: string };
-
 type EntryId = Id<'trainingWaitlistEntries'>;
 
 const REFUSAL_CODES: readonly (TrainingWaitlistCode | 'alreadyRegistered')[] = [
@@ -90,22 +68,7 @@ interface WaitingRow {
   skipped?: 'accountGone' | 'alreadyRegistered';
 }
 
-/** Only the message of a refusal the server words for the organizer is shown: any other failure's message is server detail. */
-function refusalMessage(error: unknown): string | null {
-  if (!(error instanceof ConvexError)) return null;
-  const data: unknown = error.data;
-  if (typeof data !== 'object' || data === null) return null;
-  const { code, message } = data as { code?: unknown; message?: unknown };
-  return REFUSAL_CODES.includes(code as (typeof REFUSAL_CODES)[number]) &&
-    typeof message === 'string'
-    ? message
-    : null;
-}
-
-/**
- * Promote acts at once, with no confirmation: it only gives the person the places they waited for, and the result says what happened.
- * Every row carries Promote, dimmed unless it is the next to be given a place, so every row keeps its height as the list answers.
- */
+/** Every row carries Promote, dimmed unless it is the next to be given a place, so every row keeps its height as the list answers. */
 @Component({
   selector: 'app-training-waitlist',
   imports: [
@@ -420,14 +383,11 @@ export class TrainingWaitlist {
   /** The entries that wait, known before the list answers, so its skeleton takes the room of the rows. */
   readonly waitlistCount = input.required<number>();
 
-  private readonly injector = inject(Injector);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly list = injectQuery(api.trainingWaitlist.listForTraining, () => ({
     trainingId: this.trainingId(),
   }));
   private readonly promoteEntry = injectMutation(api.trainingWaitlist.promote);
 
-  protected readonly online = injectOnline();
   protected readonly promoteButtonClasses = ICON_ONLY_BELOW_SM_OUTLINE_BUTTON;
   protected readonly pinnedCell = PINNED_CELL;
   protected readonly pinnedSkeletonCell = PINNED_SKELETON_CELL;
@@ -448,13 +408,18 @@ export class TrainingWaitlist {
   );
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.list]);
 
-  protected readonly promoting = signal<EntryId | null>(null);
-  protected readonly result = signal<Result | null>(null);
   private readonly resultAlert = viewChild<AdminAlert | AdminOfflineAlert>('resultAlert');
 
-  protected guardianLine(guardian: { name: string; email: string }): string {
-    return guardian.email === '' ? guardian.name : `${guardian.name}, ${guardian.email}`;
-  }
+  private readonly promotion = injectWaitlistPromotion<EntryId>({
+    send: (trainingWaitlistEntryId) => this.promoteEntry.run({ trainingWaitlistEntryId }),
+    refusalCodes: REFUSAL_CODES,
+    resultAlert: this.resultAlert,
+    headingSelector: 'h2',
+  });
+  protected readonly online = this.promotion.online;
+  protected readonly promoting = this.promotion.promoting;
+  protected readonly result = this.promotion.result;
+  protected readonly guardianLine = guardianLine;
 
   protected detailText(row: {
     classDate?: string;
@@ -462,51 +427,21 @@ export class TrainingWaitlist {
   }): string {
     return [
       row.classDate === undefined ? null : `For ${shortDay(row.classDate)}`,
-      row.guardian === undefined ? null : `Guardian: ${this.guardianLine(row.guardian)}`,
+      row.guardian === undefined ? null : `Guardian: ${guardianLine(row.guardian)}`,
     ]
       .filter((part) => part !== null)
       .join(' · ');
   }
 
-  protected async promote(row: WaitingRow): Promise<void> {
-    if (this.promoting() !== null) return;
-    if (!this.online()) {
-      this.show({
-        kind: 'offline',
-        description: `${row.name} is still waiting. Try again when you’re connected.`,
-      });
-      return;
-    }
-    if (!row.canPromote) {
-      this.show(this.refused(row.name, this.blockedReason(row)));
-      return;
-    }
-    this.result.set(null);
-    this.promoting.set(row.trainingWaitlistEntryId);
-    try {
-      await this.promoteEntry.run({ trainingWaitlistEntryId: row.trainingWaitlistEntryId });
-      this.show({
-        kind: 'promoted',
-        text: {
-          title: `${row.name} has a place.`,
-          description:
-            row.classDate === undefined
-              ? `Registered for every class of ${this.trainingName()}.`
-              : `Registered for ${trainingClassDate(row.classDate)} of ${this.trainingName()}.`,
-        },
-      });
-    } catch (error) {
-      this.show(
-        error instanceof ConvexOfflineError
-          ? {
-              kind: 'offline',
-              description: `${row.name} is still waiting. Try again when you’re connected.`,
-            }
-          : this.refused(row.name, refusalMessage(error) ?? 'Check your connection and try again.'),
-      );
-    } finally {
-      this.promoting.set(null);
-    }
+  protected promote(row: WaitingRow): Promise<void> {
+    const registeredFor =
+      row.classDate === undefined ? 'every class' : trainingClassDate(row.classDate);
+    return this.promotion.promote({
+      entryId: row.trainingWaitlistEntryId,
+      name: row.name,
+      blocked: row.canPromote ? undefined : this.blockedReason(row),
+      promotedDescription: `Registered for ${registeredFor} of ${this.trainingName()}.`,
+    });
   }
 
   private blockedReason(row: WaitingRow): string {
@@ -516,22 +451,5 @@ export class TrainingWaitlist {
     return row.classDate === undefined
       ? TRAINING_WAITLIST_MESSAGES.noFreePlace
       : TRAINING_WAITLIST_MESSAGES.noFreePlaceInClass;
-  }
-
-  private refused(name: string, description: string): Result {
-    return { kind: 'refused', text: { title: `${name} could not be given a place.`, description } };
-  }
-
-  /** The result takes focus: after a promotion the row and its button are gone. */
-  private show(result: Result): void {
-    this.result.set(result);
-    afterNextRender(
-      () => {
-        const alert = this.resultAlert();
-        if (alert) alert.focus();
-        else this.host.nativeElement.querySelector<HTMLElement>('h2')?.focus();
-      },
-      { injector: this.injector },
-    );
   }
 }
