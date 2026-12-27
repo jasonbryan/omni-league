@@ -163,7 +163,7 @@ The first production deploy validates every stored row against every field `conv
 
 **Before the first deploy.** The owner checks that the production deployment holds no rows: in the Convex dashboard, on the production deployment, open Data and confirm that no table holds a document. Only the owner holds production access ([Where secrets live](#where-secrets-live)), and the release PR or deploy request lists this check as a step.
 
-**Before the first release with payments.** The release PR links a passing sandbox scratch test in [ADR 0012, Test evidence](../decisions/0012-stripe-connect.md#test-evidence). Without it, the release waits.
+**Before the first release with payments.** This is any release whose production deployment holds `STRIPE_SECRET_KEY`. The release waits until its PR links a passing sandbox scratch test in [ADR 0012, Test evidence](../decisions/0012-stripe-connect.md#test-evidence), and until the production build runs the deploy environment check ([#281](https://github.com/jasonbryan/omni-league/issues/281)).
 
 **If the deploy fails schema validation.** Nothing is published. The owner stops the release, empties every table, which is the state the first release expects, runs the no-rows check again, and deploys again. Keeping such a row instead needs a new expand, backfill, and contract change for that field, planned at that time.
 
