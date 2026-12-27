@@ -20,7 +20,7 @@ The Netlify project (site name, `<site>` below) is **`charming-longma-28c00d`**.
 7. Demo login password (#98), once:
    1. Generate a passphrase of 15 to 128 characters in a password manager, used nowhere else.
    2. In the Convex dashboard, open project `omni-league`, then **Settings**, **Environment Variables**, **Default environment variables for preview deployments**. Add `DEMO_ACCOUNT_PASSWORD` with that value. Do not add it to production.
-   3. **If it is missing**, the build log shows `skipped:unset` for each account. The accounts are not created, the demo data is still seeded, and the deployer reports `Needs owner: set DEMO_ACCOUNT_PASSWORD`. Set it on the deployment `staging` too. The next merge applies it, or Netlify **Deploys**, **Trigger deploy**, **Deploy site** on `main`.
+   3. **If it is missing**, the build log shows `skipped:unset` for each account. The accounts are not created, the demo data is still seeded, and the orchestrator reports `Needs owner: set DEMO_ACCOUNT_PASSWORD`. Set it on the deployment `staging` too. The next merge applies it, or Netlify **Deploys**, **Trigger deploy**, **Deploy site** on `main`.
    4. **Rotating or cutting off access:** change the default value. Then change it on the deployment `staging` too: Convex copies a default only when it creates a deployment. Unsetting the variable does not remove accounts that already exist on a live deployment. Rotate instead.
 
 ## Where secrets live
