@@ -13,8 +13,10 @@ import {
   refundEvent,
   stubPaymentEnv,
   type DisputeFields,
+  type PaymentRecords,
   type PaymentWorld,
 } from '../paymentWorld.setup';
+import { registrationWorld, type RegistrationKind } from '../registrationWorld.setup';
 import schema from '../schema';
 
 const SECONDS = NOW / 1000;
@@ -25,7 +27,7 @@ const APPLIED = { status: 200, text: 'applied' };
 type TableName = keyof typeof schema.tables;
 
 /** Every stored row but the processed events, so a test proves what an event did not touch. */
-const everyTable = (world: PaymentWorld) =>
+const everyTable = (world: PaymentRecords) =>
   world.t.run(async (ctx) => {
     const names = (Object.keys(schema.tables) as TableName[]).filter(
       (name) => name !== 'stripeEvents',
@@ -49,7 +51,7 @@ function withoutAdjustments(snapshot: Snapshot): object {
 }
 
 async function pay(
-  world: PaymentWorld,
+  world: PaymentRecords,
   start: () => Promise<unknown>,
   paymentIntentId: string,
 ): Promise<Doc<'payments'>> {
@@ -60,7 +62,7 @@ async function pay(
   return paymentNow(world, pending._id);
 }
 
-const paymentNow = async (world: PaymentWorld, paymentId: Id<'payments'>) =>
+const paymentNow = async (world: PaymentRecords, paymentId: Id<'payments'>) =>
   (await world.payments()).find(({ _id }) => _id === paymentId)!;
 
 /** A confirmed team of four whose $400.00 team price is paid. */
@@ -87,11 +89,21 @@ async function paidLateAddition() {
   return { world, payment };
 }
 
-const PAID_WORLDS = [
-  ['a team payment', paidTeam],
-  ['a player payment', paidPlayer],
-  ['a late addition’s payment', paidLateAddition],
-] as const;
+async function paidRegistration(kind: RegistrationKind) {
+  const world = await registrationWorld({ kind });
+  const registration = await world.register();
+  const payment = await pay(world, () => world.start(registration), 'pi_registration');
+  return { world, payment };
+}
+
+const PAID_WORLDS: [string, () => Promise<{ world: PaymentRecords; payment: Doc<'payments'> }>][] =
+  [
+    ['a team payment', paidTeam],
+    ['a player payment', paidPlayer],
+    ['a late addition’s payment', paidLateAddition],
+    ['a camp registration’s payment', () => paidRegistration('camp')],
+    ['a training registration’s payment', () => paidRegistration('series')],
+  ];
 
 const teamOf = (world: PaymentWorld) =>
   world.t.run(async (ctx) => (await ctx.db.get('teams', world.teamId))!);

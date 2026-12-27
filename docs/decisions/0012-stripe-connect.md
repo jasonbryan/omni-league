@@ -17,6 +17,7 @@
 - **Amended:** 2026-12-27, by #1044: the parent of a payment and of its fee records is a season or a tournament. See "Amendment: a season or a tournament (2026-12-27)" at the end. Where "one invoice item per season and reason" or "Fee rules mapped to Stripe objects" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1045: every tournament roster entry carries the fee, and a paid place in a tournament passes on only until its first game is made. See "Amendment: place reuse in a tournament (2026-12-27)" at the end. Where "place reuse before the season starts" or "a season or a tournament" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1155: an offline payment's parent is a season or a tournament. See "Amendment: offline payments of a tournament (2026-12-27)" at the end. Where "a season or a tournament" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-27, by #1046: a camp or training registration can be a payment's parent, and that payment is its fee record. See "Amendment: a registration as a payment's parent (2026-12-27)" at the end. Where "a season or a tournament" or "Fee rules mapped to Stripe objects" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -750,3 +751,22 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 | --------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Amendment: offline payments", the parent of an `offlinePayments` row | A season                                  | Exactly one of `seasonId` and `tournamentId`, as for `payments`                                                                              |
 | "Amendment: a season or a tournament", "Not yet"                      | A mark on a tournament's price is refused | A mark is taken, with the refusals and the fee of a season's mark. Its billed fee joins the tournament's own group with the reason `offline` |
+
+## Amendment: a registration as a payment's parent (2026-12-27)
+
+#1046 lets a person pay for a camp session, a training series, or one class as they register, through the code that charges a team price.
+
+| Part of this ADR                                                                                | Was                                                                  | Now                                                                                                                                                                   |
+| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Amendment: a season or a tournament", the parent of a `payments` row                           | Exactly one of `seasonId` and `tournamentId`, with a `teamId`        | The same, or, with the kind `registration`, exactly one of `campRegistrationId` and `trainingRegistrationId` and no `teamId`. The other tables' parents do not change |
+| "Fee rules mapped to Stripe objects", the fee record                                            | One `feeAssessments` row for each place the fee is first charged for | The payment itself for a registration, with a count of 1. Nobody replaces a person in a registration, so no place passes on and no `feeAssessments` row is written    |
+| The same, a shortfall                                                                           | A billed fee                                                         | None can arise, because a camp or training price is at least the floor plus $0.50. The reserve throws before it writes if one does                                    |
+| Decision 5, `checkout.session.*`, `charge.refunded`, `charge.dispute.*`, and the Checkout check | Apply to a team's payments                                           | The same code applies to a registration's, and skips the fee assessments and the team's confirmation                                                                  |
+
+**The place is kept.** The registration is written before Checkout opens, so a Checkout that is left, fails, or expires leaves a place whose price is due. An organization that cannot take payments gives nobody a priced place, by registration or from a waitlist.
+
+**A series in place of a paid class.** A series registration deletes the participant's single classes. One that is paid, or whose payment is pending, refuses the series until #1047 credits it, so no payment loses its registration.
+
+**A deleted account.** Its registrations go and its payment rows stay, so a later event still finds its payment.
+
+**Not yet.** A camp or training price cannot be marked paid offline until #1163, and a free registration bills no fee until #366.

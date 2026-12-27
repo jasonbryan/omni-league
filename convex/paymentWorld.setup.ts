@@ -19,7 +19,13 @@ import { feesOf, type CopiedFees } from './lib/priceWrites';
 import { replaceBracket } from './lib/tournamentBracket';
 import { replacePoolGames } from './lib/tournamentPools';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
-import { OPEN_NOW, TOURNAMENT_SLUGS, tournamentWorld, type Person } from './tournamentWorld.setup';
+import {
+  OPEN_NOW,
+  TOURNAMENT_SLUGS,
+  tournamentWorld,
+  type Person,
+  type TournamentWorld,
+} from './tournamentWorld.setup';
 
 export const NOW = OPEN_NOW;
 export const MINUTE = 60_000;
@@ -64,6 +70,70 @@ type ParentPatch = Partial<
   >
 >;
 
+/** Gives the organization an active Stripe account, so it takes payments. */
+export async function connectAccount(
+  ctx: MutationCtx,
+  organizationId: Id<'organizations'>,
+  stripeAccountId = ACCOUNT,
+): Promise<void> {
+  await ctx.db.insert('connectedAccounts', {
+    organizationId,
+    stripeAccountId,
+    contactEmail: 'admin@example.test',
+    status: 'active',
+    requirementsDue: [],
+    linkAttempts: 1,
+    checkFailed: false,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function connectAccounts(
+  ctx: MutationCtx,
+  { a, b }: Pick<TournamentWorld, 'a' | 'b'>,
+): Promise<void> {
+  await connectAccount(ctx, a);
+  await connectAccount(ctx, b, OTHER_ACCOUNT);
+}
+
+/** Reads and changes every world with payments shares, whoever pays for what. */
+export function paymentRecords({ t, a }: Pick<TournamentWorld, 't' | 'a'>) {
+  const payments = () => t.run((ctx) => ctx.db.query('payments').collect());
+  return {
+    payments,
+    onlyPayment: async (): Promise<Doc<'payments'>> => {
+      const rows = await payments();
+      if (rows.length !== 1) throw new Error(`Expected one payment, found ${rows.length}`);
+      return rows[0];
+    },
+    /** `status` and whether the row names a roster entry, sorted. */
+    places: (paymentId?: Id<'payments'>) =>
+      t.run(async (ctx) =>
+        (await ctx.db.query('feeAssessments').collect())
+          .filter((row) => paymentId === undefined || row.paymentId === paymentId)
+          .map((row) => `${row.rosterEntryId === undefined ? 'slot' : 'entry'} ${row.status}`)
+          .sort(),
+      ),
+    /** What the organizations owe that no payment carries, in the order it was billed. */
+    billed: () =>
+      t.run(async (ctx) => ({
+        fees: await ctx.db.query('billedFees').collect(),
+        groups: await ctx.db.query('billedFeeGroups').collect(),
+      })),
+    calls: () => t.query(internal.testing.readStripeCalls),
+    setAccountStatus: (status: ConnectedAccountStatus) =>
+      t.run(async (ctx) => {
+        const row = await ctx.db
+          .query('connectedAccounts')
+          .withIndex('by_organizationId', (q) => q.eq('organizationId', a))
+          .unique();
+        await ctx.db.patch('connectedAccounts', row!._id, { status });
+      }),
+    patchPayment: (paymentId: Id<'payments'>, fields: Partial<Doc<'payments'>>) =>
+      t.run((ctx) => ctx.db.patch('payments', paymentId, fields)),
+  };
+}
+
 /** Sand Sharks, of `captain`, in a priced season or tournament of organization A, whose Stripe account is active. */
 export async function paymentWorld({
   parent = 'season',
@@ -99,21 +169,7 @@ export async function paymentWorld({
         shownToPayer: feeShownToPayer,
       }),
     });
-    for (const [organizationId, stripeAccountId] of [
-      [world.a, ACCOUNT],
-      [world.b, OTHER_ACCOUNT],
-    ] as const) {
-      await ctx.db.insert('connectedAccounts', {
-        organizationId,
-        stripeAccountId,
-        contactEmail: 'admin@example.test',
-        status: 'active',
-        requirementsDue: [],
-        linkAttempts: 1,
-        checkFailed: false,
-        updatedAt: NOW,
-      });
-    }
+    await connectAccounts(ctx, world);
     const id = await insertTeam(ctx, { name: 'Sand Sharks', captainUserId: captain.userId });
     for (let player = 1; player < rostered; player++) {
       const userId = await ctx.db.insert('users', {
@@ -130,10 +186,10 @@ export async function paymentWorld({
     return id;
   });
 
-  const payments = () => t.run((ctx) => ctx.db.query('payments').collect());
   const target = { kind: 'team' as const, teamId };
   return {
     ...world,
+    ...paymentRecords(world),
     parent,
     teamId,
     /** What names the season or tournament on every payment and fee row. */
@@ -180,41 +236,13 @@ export async function paymentWorld({
         const entries = await ctx.db.query('rosterEntries').collect();
         return entries.find((row) => row.userId === who.userId && row.teamId === teamId)!._id;
       }),
-    payments,
-    onlyPayment: async (): Promise<Doc<'payments'>> => {
-      const rows = await payments();
-      if (rows.length !== 1) throw new Error(`Expected one payment, found ${rows.length}`);
-      return rows[0];
-    },
-    /** `status` and whether the row names a roster entry, sorted. */
-    places: (paymentId?: Id<'payments'>) =>
-      t.run(async (ctx) =>
-        (await ctx.db.query('feeAssessments').collect())
-          .filter((row) => paymentId === undefined || row.paymentId === paymentId)
-          .map((row) => `${row.rosterEntryId === undefined ? 'slot' : 'entry'} ${row.status}`)
-          .sort(),
-      ),
-    /** What the organizations owe that no payment carries, in the order it was billed. */
-    billed: () =>
-      t.run(async (ctx) => ({
-        fees: await ctx.db.query('billedFees').collect(),
-        groups: await ctx.db.query('billedFeeGroups').collect(),
-      })),
-    calls: () => t.query(internal.testing.readStripeCalls),
-    setAccountStatus: (status: ConnectedAccountStatus) =>
-      t.run(async (ctx) => {
-        const row = await ctx.db
-          .query('connectedAccounts')
-          .withIndex('by_organizationId', (q) => q.eq('organizationId', world.a))
-          .unique();
-        await ctx.db.patch('connectedAccounts', row!._id, { status });
-      }),
-    patchPayment: (paymentId: Id<'payments'>, fields: Partial<Doc<'payments'>>) =>
-      t.run((ctx) => ctx.db.patch('payments', paymentId, fields)),
   };
 }
 
 export type PaymentWorld = Awaited<ReturnType<typeof paymentWorld>>;
+
+/** What every world with payments offers, whoever pays for what. */
+export type PaymentRecords = Pick<TournamentWorld, 't' | 'a'> & ReturnType<typeof paymentRecords>;
 
 export const SEASON_SLUGS = {
   orgSlug: 'org-a',
@@ -272,7 +300,7 @@ export async function waitingWithRoom(
   return entryId;
 }
 
-export const removeAccount = ({ t, a }: PaymentWorld) =>
+export const removeAccount = ({ t, a }: Pick<PaymentWorld, 't' | 'a'>) =>
   t.run(async (ctx) => {
     const row = await ctx.db
       .query('connectedAccounts')

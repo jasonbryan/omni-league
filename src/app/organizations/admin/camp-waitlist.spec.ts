@@ -568,6 +568,26 @@ describe('CampManagement waitlist', () => {
       expect(rows()).toHaveLength(2);
     });
 
+    it('says the organization takes no payments yet, in an alert that takes focus, and keeps the row', async () => {
+      await openWith(withPlace);
+      promoteButtons()[0].click();
+      await o.flush();
+      promoteCalls()[0].reject(
+        new ConvexError({
+          code: 'payments_unavailable',
+          organizationName: 'Gulf Coast Sport & Social',
+        }),
+      );
+      await o.flush();
+      const alert = panel()!.querySelector<HTMLElement>('[data-slot="alert"]')!;
+      expect(alert.getAttribute('role')).toBe('alert');
+      expect(text(alert)).toBe(
+        "Maya R. could not be given a place. Gulf Coast Sport & Social isn't taking payments yet, so Maya R. can't be given a place.",
+      );
+      expect(document.activeElement).toBe(alert);
+      expect(rows()).toHaveLength(2);
+    });
+
     it('any other failure says to check the connection and never shows the server detail', async () => {
       await openWith(withPlace);
       promoteButtons()[0].click();

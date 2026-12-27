@@ -777,10 +777,12 @@ export default defineSchema({
     .index('by_eventId', ['eventId'])
     .index('by_receivedAt', ['receivedAt']),
 
-  // Written only through `convex/lib/paymentWrites.ts`. At most one pending and one paid payment per team, and per roster entry.
+  // Written only through `convex/lib/paymentWrites.ts`. At most one pending and one paid payment per team, per roster entry, and per registration.
   payments: defineTable(paymentFields)
     .index('by_teamId_and_kind_and_status', ['teamId', 'kind', 'status'])
     .index('by_rosterEntryId_and_status', ['rosterEntryId', 'status'])
+    .index('by_campRegistrationId_and_status', ['campRegistrationId', 'status'])
+    .index('by_trainingRegistrationId_and_status', ['trainingRegistrationId', 'status'])
     .index('by_checkoutSessionId', ['checkoutSessionId'])
     .index('by_paymentIntentId', ['paymentIntentId']),
 

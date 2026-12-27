@@ -1,12 +1,25 @@
-import type { FunctionReturnType } from 'convex/server';
+import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import type { api } from '../../../convex/_generated/api';
 import { campSessionTimes } from '../../../convex/lib/campSessionInput';
 import { dateAtUtcMinus12 } from '../../../convex/lib/registration';
+import { trainingClassDate } from '../../../convex/lib/trainingPattern';
 import { publicProgramPath } from '../organizations/public-program/public-program-path';
+import type { Payment } from '../payments/checkout-panel';
 import { seasonRange } from './season-range';
 
 export type HomeCampRow = FunctionReturnType<typeof api.campRegistrations.listMine>[number];
 export type HomeTrainingRow = FunctionReturnType<typeof api.trainingRegistrations.listMine>[number];
+
+export interface RegistrationPayment {
+  registrationId: string;
+  target: FunctionArgs<typeof api.payments.start>;
+  payment: Payment;
+  organizationName: string;
+  /** What is paid for, as Checkout names it. */
+  subject: string;
+  /** The child it is for; `null` for the account holder. */
+  who: string | null;
+}
 
 export interface HomeProgramCard {
   key: string;
@@ -19,6 +32,8 @@ export interface HomeProgramCard {
   where: string | null;
   who: string;
   waitlist: string | null;
+  /** `null` with no price, and while the person waits. */
+  payment: RegistrationPayment | null;
   date: string;
 }
 
@@ -36,6 +51,40 @@ const whereOf = (locations: readonly string[]) =>
 const waitlistOf = ({ status, position }: { status: string; position?: number | undefined }) =>
   status === 'waiting' && position !== undefined ? `Waitlist, position ${position}` : null;
 
+type Paid = Pick<HomeCampRow, 'organizationName' | 'participant'>;
+
+const paymentOf = (
+  { organizationName, participant }: Paid,
+  shown: Pick<RegistrationPayment, 'registrationId' | 'target' | 'payment' | 'subject'>,
+): RegistrationPayment => ({
+  ...shown,
+  organizationName,
+  who: participant.kind === 'self' ? null : participant.minorName,
+});
+
+function campPayment(row: HomeCampRow): RegistrationPayment | null {
+  if (!row.payment) return null;
+  const { registrationId, ...payment } = row.payment;
+  return paymentOf(row, {
+    registrationId,
+    target: { kind: 'registration', campRegistrationId: registrationId },
+    payment,
+    subject: `${row.campName}: ${row.sessionName}`,
+  });
+}
+
+function trainingPayment(row: HomeTrainingRow): RegistrationPayment | null {
+  if (!row.payment) return null;
+  const { registrationId, ...payment } = row.payment;
+  const place = row.kind === 'series' ? 'series' : `class on ${trainingClassDate(row.classDate)}`;
+  return paymentOf(row, {
+    registrationId,
+    target: { kind: 'registration', trainingRegistrationId: registrationId },
+    payment,
+    subject: `${row.trainingName}: ${place}`,
+  });
+}
+
 function campCard(row: HomeCampRow): HomeProgramCard {
   return {
     key: `camp:${row.rowId}`,
@@ -48,6 +97,7 @@ function campCard(row: HomeCampRow): HomeProgramCard {
     where: whereOf(row.locations),
     who: whoOf(row.participant),
     waitlist: waitlistOf(row),
+    payment: campPayment(row),
     date: row.startDate,
   };
 }
@@ -65,6 +115,7 @@ function trainingCard(row: HomeTrainingRow, next: UpcomingClass): HomeProgramCar
     where: whereOf(row.locations),
     who: whoOf(row.participant),
     waitlist: waitlistOf(row),
+    payment: trainingPayment(row),
     date: next.date,
   };
 }

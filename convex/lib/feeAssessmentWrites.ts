@@ -24,9 +24,12 @@ export interface ReservedPlaces {
   slots: number;
 }
 
+/** A payment of a team price or a player price, which is the only kind that reserves places. */
+export type TeamPayment = Doc<'payments'> & { teamId: Id<'teams'> };
+
 export async function reserveAssessments(
   ctx: MutationCtx,
-  payment: Pick<Doc<'payments'>, '_id' | 'organizationId' | 'seasonId' | 'tournamentId' | 'teamId'>,
+  payment: TeamPayment,
   { entryIds, slots }: ReservedPlaces,
 ): Promise<void> {
   const row = {
@@ -76,10 +79,8 @@ export async function billOffline(
   return billedFeeId;
 }
 
-type SettledPayment = Pick<Doc<'payments'>, '_id' | 'teamId'>;
-
 /** Call it once the payment is stored as paid: the refresh reads the payment too. */
-export async function carryAssessments(ctx: MutationCtx, payment: Doc<'payments'>): Promise<void> {
+export async function carryAssessments(ctx: MutationCtx, payment: TeamPayment): Promise<void> {
   for (const row of await reservedBy(ctx, payment._id)) {
     await ctx.db.patch('feeAssessments', row._id, {
       status: row.rosterEntryId === undefined ? 'prepaid_slot' : 'carried',
@@ -91,7 +92,7 @@ export async function carryAssessments(ctx: MutationCtx, payment: Doc<'payments'
 
 export async function releaseAssessments(
   ctx: MutationCtx,
-  { _id, teamId }: SettledPayment,
+  { _id, teamId }: TeamPayment,
 ): Promise<void> {
   for (const row of await reservedBy(ctx, _id)) {
     await ctx.db.delete('feeAssessments', row._id);
@@ -229,10 +230,7 @@ async function billEntryFloor(
 }
 
 /** Once per payment, whichever path marks it paid. */
-async function billShortfall(
-  ctx: Pick<MutationCtx, 'db'>,
-  payment: Doc<'payments'>,
-): Promise<void> {
+async function billShortfall(ctx: Pick<MutationCtx, 'db'>, payment: TeamPayment): Promise<void> {
   if (payment.shortfall === 0) return;
   const billed = await ctx.db
     .query('billedFees')

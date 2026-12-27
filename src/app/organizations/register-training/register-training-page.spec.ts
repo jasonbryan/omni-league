@@ -838,7 +838,7 @@ describe('RegisterTrainingPage', () => {
       expect(card?.getAttribute('role')).toBe('alert');
       expect(document.activeElement).toBe(card);
       await answer(OPEN);
-      page.querySelector<HTMLButtonElement>('[data-slot="refusal-action"]')!.click();
+      page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
       await flush();
       expect(text(submitButton())).toBe('Register');
       expect(page.querySelector('form [role="note"]')).toBeNull();
@@ -852,7 +852,7 @@ describe('RegisterTrainingPage', () => {
       expect(alertText(page.querySelector('[data-slot="alert"]'))).toBe(
         "You're on the waitlist for Tuesday Serving Clinic. The organizer offers the series to the first person waiting. Your position is on the training page.",
       );
-      expect(page.querySelector('[data-slot="refusal-action"]')).toBeNull();
+      expect(page.querySelector('[data-testid="refusal-action"]')).toBeNull();
       expect(backLink()?.getAttribute('href')).toBe(TRAINING_PATH);
     });
 
@@ -900,7 +900,7 @@ describe('RegisterTrainingPage', () => {
       await flush();
       expect(text(page.querySelector('[data-slot="alert"]'))).toContain('A class is full.');
       await answer(FULL);
-      page.querySelector<HTMLButtonElement>('[data-slot="refusal-action"]')!.click();
+      page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
       await flush();
       expect(text(submitButton())).toBe('Join the waitlist');
     });
@@ -913,7 +913,7 @@ describe('RegisterTrainingPage', () => {
       registers()[0].reject(new ConvexError({ code: 'classFull', message: 'x' }));
       await flush();
       expect(text(page.querySelector('[data-slot="alert"]'))).toContain('A class is full.');
-      page.querySelector<HTMLButtonElement>('[data-slot="refusal-action"]')!.click();
+      page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
       await flush();
       expect(text(submitButton())).toBe('Join the waitlist');
       expect(page.querySelector('form [role="note"]')).not.toBeNull();
@@ -936,7 +936,7 @@ describe('RegisterTrainingPage', () => {
       await submit();
       registers()[0].reject(new ConvexError({ code: 'classFull', message: 'x' }));
       await flush();
-      page.querySelector<HTMLButtonElement>('[data-slot="refusal-action"]')!.click();
+      page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
       await flush();
       expect(text(submitButton())).toBe('Join the waitlist');
       expect(page.querySelector<HTMLInputElement>('#minor-name')!.value).toBe('Child B');
@@ -960,12 +960,12 @@ describe('RegisterTrainingPage', () => {
       await submit();
       registers()[0].reject(new ConvexError({ code: 'classFull', message: 'x' }));
       await flush();
-      page.querySelector<HTMLButtonElement>('[data-slot="refusal-action"]')!.click();
+      page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
       await flush();
       await submit();
       joins()[0].reject(new ConvexError({ code: 'seriesHasPlace', message: 'x' }));
       await flush();
-      page.querySelector<HTMLButtonElement>('[data-slot="refusal-action"]')!.click();
+      page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
       await flush();
       expect(text(submitButton())).toBe('Register');
       expect(page.querySelector('form [role="note"]')).toBeNull();
@@ -1073,7 +1073,7 @@ describe('RegisterTrainingPage', () => {
       expect(alertText(card())).toBe(
         'This class is full. Tue, Feb 9, 2027 has no place left. You can join the waitlist instead.',
       );
-      page.querySelector<HTMLButtonElement>('[data-slot="refusal-action"]')!.click();
+      page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
       await flush();
       expect(text(submitButton())).toBe('Join the waitlist');
       expect(ageBox()?.getAttribute('aria-checked')).toBe('true');
@@ -1096,7 +1096,7 @@ describe('RegisterTrainingPage', () => {
       expect(alertText(card())).toBe('This class has a place free. Register for it instead.');
       expect(document.activeElement).toBe(card());
       await answer(OPEN_CLASS);
-      page.querySelector<HTMLButtonElement>('[data-slot="refusal-action"]')!.click();
+      page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
       await flush();
       expect(text(submitButton())).toBe('Register');
     });

@@ -1,4 +1,4 @@
-import { v } from 'convex/values';
+import { v, type Infer } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { requireCampSessionOrganizer, requireUser } from './lib/access';
 import { CAMP_SESSIONS_LIMIT, findCampBySlugs, publishedCampOfSession } from './lib/campLookup';
@@ -12,6 +12,12 @@ import { campSessionPlacesLeft } from './lib/campWaitlist';
 import { SELF_KEY, participantValidator } from './lib/individualRegistration';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { getCurrentUser } from './lib/users';
+import {
+  assertPlacePayable,
+  campPlacePrice,
+  placeOffer,
+  placeOfferFields,
+} from './payments/registration';
 
 export const register = mutation({
   args: {
@@ -41,6 +47,7 @@ export const register = mutation({
     if (campSessionPlacesLeft(session) === 0) {
       refuseRegistration({ code: 'sessionFull', message: CAMP_REGISTRATION_MESSAGES.sessionFull });
     }
+    await assertPlacePayable(ctx, session.organizationId, campPlacePrice(camp, session));
     const registrationId = await insertCampRegistration(ctx, session, {
       userId: user._id,
       participant,
@@ -50,6 +57,29 @@ export const register = mutation({
   },
 });
 
+const campForRegistrationValidator = v.object({
+  organizationName: v.string(),
+  name: v.string(),
+  minimumAge: v.number(),
+  maximumAge: v.number(),
+  session: v.union(
+    v.null(),
+    v.object({
+      sessionId: v.id('campSessions'),
+      name: v.string(),
+      startDate: v.string(),
+      endDate: v.string(),
+      dailyStartTime: v.optional(v.string()),
+      dailyEndTime: v.optional(v.string()),
+      registrationDeadline: v.string(),
+      placesLeft: v.number(),
+    }),
+  ),
+  registered: v.boolean(),
+  waitlisted: v.boolean(),
+  ...placeOfferFields,
+});
+
 // eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a draft or unknown camp answers null, the caller is read only to say whether they hold a place, and no registrant field is returned.
 export const getForRegistration = query({
   args: {
@@ -57,31 +87,11 @@ export const getForRegistration = query({
     campSlug: v.string(),
     sessionId: v.optional(v.string()),
   },
-  returns: v.union(
-    v.null(),
-    v.object({
-      organizationName: v.string(),
-      name: v.string(),
-      minimumAge: v.number(),
-      maximumAge: v.number(),
-      session: v.union(
-        v.null(),
-        v.object({
-          sessionId: v.id('campSessions'),
-          name: v.string(),
-          startDate: v.string(),
-          endDate: v.string(),
-          dailyStartTime: v.optional(v.string()),
-          dailyEndTime: v.optional(v.string()),
-          registrationDeadline: v.string(),
-          placesLeft: v.number(),
-        }),
-      ),
-      registered: v.boolean(),
-      waitlisted: v.boolean(),
-    }),
-  ),
-  handler: async (ctx, { orgSlug, campSlug, sessionId }) => {
+  returns: v.union(v.null(), campForRegistrationValidator),
+  handler: async (
+    ctx,
+    { orgSlug, campSlug, sessionId },
+  ): Promise<Infer<typeof campForRegistrationValidator> | null> => {
     const organization = await findOrganizationBySlug(ctx, orgSlug);
     if (!organization) return null;
     const found = await findCampBySlugs(ctx, organization, campSlug);
@@ -131,6 +141,7 @@ export const getForRegistration = query({
       },
       registered: held !== null,
       waitlisted: waiting?.status === 'waiting',
+      ...(user && (await placeOffer(ctx, organization._id, campPlacePrice(camp, session)))),
     };
   },
 });

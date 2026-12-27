@@ -30,6 +30,7 @@ import {
   applyDispute,
   applyRefund,
   reservePlayerPayment,
+  reserveRegistrationPayment,
   reserveTeamPayment,
   storeSession,
   type StripeObjectReport,
@@ -94,6 +95,7 @@ import { DEMO_LOGO_ORGANIZATION_SLUG, demoLogoBytes } from './seedAssets';
 import type { SeasonStatus } from './lib/seasonStatus';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { quoteOffline, recordOfflinePayment } from './payments/offline';
+import { pricedRegistration } from './payments/registration';
 import { scoreWinnerSide, type Score, type Sport } from './lib/sports';
 import {
   findCustomLevel,
@@ -1900,6 +1902,13 @@ const DEMO_CAMP_REGISTRATIONS = {
   },
 } as const;
 
+/** player@ has paid for Week 1, and owes the series price of `DEMO_TRAINING_REGISTRATION`. */
+const DEMO_REGISTRATION_PAYMENT = {
+  account: 'player',
+  sessionId: 'cs_demo_beach_skills',
+  paymentIntentId: 'pi_demo_beach_skills',
+} as const;
+
 const CAMP_REGISTRATION_ACCOUNTS = ['player', 'guardian', 'mayaChen'] as const;
 
 /**
@@ -2843,6 +2852,23 @@ async function payForDemoTeam(
   return team;
 }
 
+async function payForDemoCampRegistration(
+  ctx: MutationCtx,
+  registrationId: Id<'campRegistrations'>,
+): Promise<void> {
+  const registration = await ctx.db.get('campRegistrations', registrationId);
+  if (registration === null) throw new Error('No camp registration has this id');
+  const priced = await pricedRegistration(ctx, registration);
+  const account = await connectedAccountOf(ctx, registration.organizationId);
+  if (priced === null || account?.stripeAccountId === undefined) return;
+  const payer = { userId: registration.userId, email: null };
+  const payment = await reserveRegistrationPayment(ctx, priced, payer, {
+    stripeAccountId: account.stripeAccountId,
+    siteUrl: STAGING_ORIGIN,
+  });
+  await settleDemoPayment(ctx, payment, DEMO_REGISTRATION_PAYMENT);
+}
+
 async function settleDemoPayment(
   ctx: MutationCtx,
   { _id: paymentId, checkoutSuccessUrl }: Doc<'payments'>,
@@ -3062,11 +3088,14 @@ export const insertDemoCampRegistration = internalMutation({
       )
       .first();
     if (held) return false;
-    await insertCampRegistration(ctx, session, {
+    const registrationId = await insertCampRegistration(ctx, session, {
       userId: user._id,
       participant: demo.participant,
       ageConfirmedAt: Date.now(),
     });
+    if (account === DEMO_REGISTRATION_PAYMENT.account) {
+      await payForDemoCampRegistration(ctx, registrationId);
+    }
     return true;
   },
 });

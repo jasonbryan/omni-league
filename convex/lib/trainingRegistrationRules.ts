@@ -9,7 +9,9 @@ import {
   participantKey,
   type Participant,
 } from './individualRegistration';
+import { newestRegistrationPayment } from './payments';
 import { dateAtUtcMinus12 } from './registration';
+import { registrationRef } from './registrationRef';
 import {
   TRAINING_REGISTRATION_MESSAGES,
   singleClassIsOpen,
@@ -218,4 +220,27 @@ export async function checkedTrainingRegistrant(
   const replaced =
     scope.kind === 'series' ? await replacedBySeries(ctx, training._id, userId, participant) : [];
   return { participant, replaced };
+}
+
+/** The series takes the place of the participant's classes, so one they have paid for, or are paying for, would be paid for twice. */
+export async function refusePaidClasses(
+  ctx: Pick<QueryCtx, 'db'>,
+  replaced: readonly Doc<'trainingRegistrations'>[],
+  {
+    messages,
+    field,
+  }: {
+    messages: Readonly<Record<'classesPaid' | 'classPaymentOpen', string>>;
+    field?: 'minorName';
+  },
+): Promise<void> {
+  for (const [status, code] of [
+    ['paid', 'classesPaid'],
+    ['pending', 'classPaymentOpen'],
+  ] as const) {
+    for (const row of replaced) {
+      if ((await newestRegistrationPayment(ctx, registrationRef(row), status)) === null) continue;
+      refuseTrainingRegistration({ code, ...(field && { field }), message: messages[code] });
+    }
+  }
 }

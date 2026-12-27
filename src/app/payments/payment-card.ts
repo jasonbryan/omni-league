@@ -5,13 +5,17 @@ import { OfflineLine } from '../offline/offline-line';
 import { HlmAlert, HlmAlertTitle } from '../ui/alert';
 import { OUTLINE_BUTTON } from '../ui/button/button-classes';
 import { HlmCard } from '../ui/card';
+import { CheckoutFocusTarget } from './checkout-focus-target';
 import { SimulatedPaymentsNotice } from './simulated-payments-notice';
 
 /** The section around `CheckoutPanel`s, or what stands in for them when there is no answer. */
 @Component({
   selector: 'app-payment-card',
   imports: [HlmAlert, HlmAlertTitle, HlmCard, NgIcon, OfflineLine, SimulatedPaymentsNotice],
-  providers: [provideIcons({ lucideCircleAlert })],
+  providers: [
+    provideIcons({ lucideCircleAlert }),
+    { provide: CheckoutFocusTarget, useExisting: PaymentCard },
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -48,7 +52,7 @@ import { SimulatedPaymentsNotice } from './simulated-payments-notice';
     </section>
   `,
 })
-export class PaymentCard {
+export class PaymentCard extends CheckoutFocusTarget {
   /** Names the section's heading and test id. */
   readonly name = input.required<string>();
   readonly heading = input.required<string>();
@@ -62,7 +66,6 @@ export class PaymentCard {
 
   private readonly section = viewChild.required<ElementRef<HTMLElement>>('section');
 
-  /** Takes focus when what held it inside the section goes. */
   focusTarget(): HTMLElement {
     return this.section().nativeElement;
   }

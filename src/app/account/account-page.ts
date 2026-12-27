@@ -16,6 +16,7 @@ import { PageTitle } from '../core/page-title';
 import { NotSavedView } from '../offline/not-saved-view';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
+import { injectCheckoutReturn } from '../payments/checkout-return';
 import { Shell } from '../shell';
 import { greeting } from './greeting';
 import { HomeShape, type HomeShapeKind } from './home-shape';
@@ -87,7 +88,11 @@ const HOME_PATH = '/app';
                 <app-home-free-agents [registrations]="freeAgents()" [now]="now()" />
               }
               @if (programs().length > 0) {
-                <app-home-programs [cards]="programs()" />
+                <app-home-programs
+                  [cards]="programs()"
+                  [simulated]="simulated()"
+                  [returned]="returned"
+                />
               }
               <app-home-notifications />
               @if (canRunLeague()) {
@@ -123,6 +128,9 @@ export class AccountPage {
   private readonly organizations = injectQuery(api.organizations.listMine, () =>
     this.auth.convexAuthenticated() ? {} : skipToken,
   );
+  private readonly payments = injectQuery(api.payments.configured, () =>
+    this.auth.convexAuthenticated() ? {} : skipToken,
+  );
 
   protected readonly homePath = HOME_PATH;
   // `users.me` drives only the greeting, so Home does not wait on it.
@@ -132,6 +140,7 @@ export class AccountPage {
     this.camps,
     this.trainings,
     this.organizations,
+    ...(this.showsPayment() ? [this.payments] : []),
   ]);
   protected readonly heading = computed(() => greeting(this.me.value()?.name));
   protected readonly teams = computed(() => this.mine.value() ?? []);
@@ -151,6 +160,12 @@ export class AccountPage {
   protected readonly programs = computed(() =>
     homeProgramCards(this.camps.value() ?? [], this.trainings.value() ?? [], this.now()),
   );
+  private readonly showsPayment = computed(() =>
+    this.programs().some(({ payment }) => payment !== null),
+  );
+  protected readonly simulated = computed(
+    () => this.showsPayment() && this.payments.value()?.simulated === true,
+  );
   protected readonly step = computed(() => nextStep(this.teams(), this.now()));
   /** Unknown while the list loads or fails, so "Run a league?" is never offered to someone who may already run one. */
   protected readonly canRunLeague = computed(() => this.organizations.value()?.length === 0);
@@ -166,12 +181,18 @@ export class AccountPage {
     }
     const organizationsPending =
       this.organizations.value() === undefined && this.organizations.error() === undefined;
+    // The cards wait for the notice above them, so they never move down for it.
+    const noticePending =
+      this.showsPayment() &&
+      this.payments.value() === undefined &&
+      this.payments.error() === undefined;
     if (
       this.mine.value() === undefined ||
       this.waiting.value() === undefined ||
       this.camps.value() === undefined ||
       this.trainings.value() === undefined ||
-      organizationsPending
+      organizationsPending ||
+      noticePending
     ) {
       return 'loading';
     }
@@ -179,6 +200,10 @@ export class AccountPage {
       this.teams().length === 0 && this.freeAgents().length === 0 && this.programs().length === 0;
     return empty ? 'new' : 'ready';
   });
+  protected readonly returned = injectCheckoutReturn(
+    ['registrationPayment', 'registration'],
+    () => this.state() === 'ready' || this.state() === 'new',
+  );
   // Read once: a change that settles while the skeleton shows would otherwise redraw it and move the page.
   protected readonly skeletonShape = untracked(this.homeShape.current) ?? 'list';
   private readonly loadedShape = computed<HomeShapeKind | null>(() => {

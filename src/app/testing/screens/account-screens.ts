@@ -81,6 +81,7 @@ const NOTHING_YET = {
   'freeAgents:listMine': [],
   'campRegistrations:listMine': [],
   'trainingRegistrations:listMine': [],
+  'payments:configured': { configured: true, simulated: false },
 };
 
 const HOME = {
@@ -121,6 +122,25 @@ const SHARKS = {
   viewerTeamName: 'Sand Sharks',
 };
 
+const CAMP_TO_REGISTER = {
+  organizationName: GULF_NAME,
+  name: 'Junior Beach Volleyball Camp',
+  minimumAge: 14,
+  maximumAge: 30,
+  session: {
+    sessionId: 'week1',
+    name: 'Week 1',
+    startDate: '2027-07-05',
+    endDate: '2027-07-09',
+    dailyStartTime: '09:00',
+    dailyEndTime: '12:00',
+    registrationDeadline: '2027-06-28',
+    placesLeft: 12,
+  },
+  registered: false,
+  waitlisted: false,
+};
+
 const SEASON_TO_REGISTER = {
   organizationName: GULF_NAME,
   leagueName: LEAGUE_NAME,
@@ -157,6 +177,46 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     signedIn: true,
     answers: HOME,
     stops: { phone: 5, desktop: 5 },
+  },
+  {
+    name: 'the home with a camp to pay for and a training series that is paid',
+    url: '/app',
+    today: TODAY,
+    signedIn: true,
+    answers: {
+      ...HOME,
+      'campRegistrations:listMine': [
+        {
+          ...CAMP_ROW,
+          payment: {
+            registrationId: 'cr_1',
+            state: 'due',
+            paymentId: null,
+            priceCents: 15_000,
+            amountCents: 15_750,
+            platformFeeCents: 750,
+            availability: 'available',
+          },
+        },
+      ],
+      'trainingRegistrations:listMine': [
+        {
+          ...TRAINING_ROW,
+          status: 'registered',
+          position: undefined,
+          payment: {
+            registrationId: 'tr_1',
+            state: 'paid',
+            paymentId: 'payment_1',
+            priceCents: 12_000,
+            amountCents: 12_000,
+            availability: 'available',
+          },
+        },
+      ],
+      'payments:configured': { configured: true, simulated: true },
+    },
+    stops: { phone: 6, desktop: 6 },
   },
   {
     name: 'the account settings page',
@@ -389,26 +449,22 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     url: `/app/organizations/${GULF}/camps/junior-beach-volleyball-camp/register?session=week1`,
     today: TODAY,
     signedIn: true,
+    answers: { ...HOME, 'campRegistrations:getForRegistration': CAMP_TO_REGISTER },
+    stops: { phone: 4, desktop: 4 },
+  },
+  {
+    name: 'the register for a camp page of a session with a price',
+    url: `/app/organizations/${GULF}/camps/junior-beach-volleyball-camp/register?session=week1`,
+    today: TODAY,
+    signedIn: true,
     answers: {
       ...HOME,
       'campRegistrations:getForRegistration': {
-        organizationName: GULF_NAME,
-        name: 'Junior Beach Volleyball Camp',
-        minimumAge: 14,
-        maximumAge: 30,
-        session: {
-          sessionId: 'week1',
-          name: 'Week 1',
-          startDate: '2027-07-05',
-          endDate: '2027-07-09',
-          dailyStartTime: '09:00',
-          dailyEndTime: '12:00',
-          registrationDeadline: '2027-06-28',
-          placesLeft: 12,
-        },
-        registered: false,
-        waitlisted: false,
+        ...CAMP_TO_REGISTER,
+        payment: { priceCents: 15_000, amountCents: 15_750, platformFeeCents: 750 },
+        payments: 'available',
       },
+      'payments:configured': { configured: true, simulated: true },
     },
     stops: { phone: 4, desktop: 4 },
   },

@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { api, injectQuery } from '../core/data/convex';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
-import { CheckoutPanel, type CheckoutCopy } from '../payments/checkout-panel';
+import { CheckoutPanel, PAID_ANOTHER_WAY, type CheckoutCopy } from '../payments/checkout-panel';
 import { injectCheckoutReturn } from '../payments/checkout-return';
 import { PaymentCard } from '../payments/payment-card';
 
@@ -13,6 +13,7 @@ const COPY: CheckoutCopy = {
   cancelled: "Payment not finished. Your team is registered; pay when you're ready.",
   registeredNotOpened: "Checkout didn't open. Your team is registered. Press Pay to try again.",
   expiring: "This team's last checkout is still closing. Try again later.",
+  paidAnotherWay: PAID_ANOTHER_WAY,
 };
 
 /** For the captain of a team in a season or tournament with a team price. */

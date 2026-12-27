@@ -9,33 +9,25 @@ import {
   deliver,
   MINUTE,
   NOW,
-  PARENTS,
-  paymentWorld,
   stubPaymentEnv,
   waitingChecks,
-  type PaymentWorld,
-  type PaymentWorldOptions,
+  type PaymentRecords,
 } from '../paymentWorld.setup';
+import { CHECKOUT_SUBJECTS, checkoutWorld } from '../registrationWorld.setup';
 
 type SessionState = Omit<FunctionArgs<typeof internal.testing.setFakeCheckoutSession>, 'sessionId'>;
 
-async function checkoutWorld(parent: PaymentWorldOptions['parent']) {
-  const world = await paymentWorld({ parent, minimumRosterSize: 4 });
-  await world.start();
-  return { world, payment: await world.onlyPayment() };
-}
-
-const setSession = (world: PaymentWorld, payment: Doc<'payments'>, state: SessionState) =>
+const setSession = (world: PaymentRecords, payment: Doc<'payments'>, state: SessionState) =>
   world.t.mutation(internal.testing.setFakeCheckoutSession, {
     sessionId: payment.checkoutSessionId!,
     ...state,
   });
 
-const retrieves = async (world: PaymentWorld) =>
+const retrieves = async (world: PaymentRecords) =>
   (await world.calls()).filter(({ operation }) => operation === 'checkout.sessions.retrieve');
 
 /** Runs the check as its schedule would, at the time the first one is due. */
-async function runCheck(world: PaymentWorld, payment: Doc<'payments'>): Promise<number> {
+async function runCheck(world: PaymentRecords, payment: Doc<'payments'>): Promise<number> {
   const at = Math.max(Date.now(), payment.checkoutExpiresAt + 15 * MINUTE);
   vi.setSystemTime(at);
   await world.t.run(async (ctx) => {
@@ -47,7 +39,7 @@ async function runCheck(world: PaymentWorld, payment: Doc<'payments'>): Promise<
   return at;
 }
 
-const minutesUntil = async (world: PaymentWorld, at: number) =>
+const minutesUntil = async (world: PaymentRecords, at: number) =>
   (await waitingChecks(world)).map((time) => Math.round((time - at) / MINUTE));
 
 beforeEach(() => {
@@ -63,11 +55,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe.each(PARENTS)('the Checkout check of a team payment in a %s', (parent) => {
-  const worldWithCheckout = () => checkoutWorld(parent);
+describe.each(CHECKOUT_SUBJECTS)('the Checkout check of a %s payment', (subject) => {
+  const worldWithCheckout = () => checkoutWorld(subject);
 
   test('runs by itself 15 minutes after the expiry, and the next press starts a new payment', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment, start } = await worldWithCheckout();
     await setSession(world, payment, { status: 'expired', paymentStatus: 'unpaid' });
 
     vi.advanceTimersByTime(50 * MINUTE - 1_000);
@@ -80,12 +72,12 @@ describe.each(PARENTS)('the Checkout check of a team payment in a %s', (parent) 
     expect(await retrieves(world)).toEqual([
       { operation: 'checkout.sessions.retrieve', account: payment.stripeAccountId },
     ]);
-    await world.start();
+    await start();
     expect((await world.payments()).map(({ status }) => status)).toEqual(['expired', 'pending']);
   });
 
   test('marks a payment paid as its event would', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment, carried } = await worldWithCheckout();
     await setSession(world, payment, {
       status: 'complete',
       paymentStatus: 'paid',
@@ -98,19 +90,14 @@ describe.each(PARENTS)('the Checkout check of a team payment in a %s', (parent) 
       status: 'paid',
       paymentIntentId: `pi_fake_${payment._id}`,
     });
-    expect(await world.places()).toEqual([
-      'entry carried',
-      'slot prepaid_slot',
-      'slot prepaid_slot',
-      'slot prepaid_slot',
-    ]);
+    expect(await world.places()).toEqual(carried);
     expect(await waitingChecks(world)).toEqual([]);
   });
 
   test.each(['processing', 'requires_action'])(
     'asks again in 24 hours while the PaymentIntent is %s',
     async (paymentIntentStatus) => {
-      const { world, payment } = await worldWithCheckout();
+      const { world, payment, reserved } = await worldWithCheckout();
       await setSession(world, payment, {
         status: 'complete',
         paymentStatus: 'unpaid',
@@ -122,7 +109,7 @@ describe.each(PARENTS)('the Checkout check of a team payment in a %s', (parent) 
       const checked = await world.onlyPayment();
       expect(checked.status).toBe('pending');
       expect(checked.checkoutCompletedAt).toBeDefined();
-      expect(await world.places()).toHaveLength(4);
+      expect(await world.places()).toEqual(reserved);
       expect(await minutesUntil(world, at)).toEqual([24 * 60]);
     },
   );
@@ -182,14 +169,14 @@ describe.each(PARENTS)('the Checkout check of a team payment in a %s', (parent) 
   );
 
   test('changes nothing for a session of another amount, and names only the payment in the log', async () => {
-    const { world, payment } = await worldWithCheckout();
+    const { world, payment, reserved } = await worldWithCheckout();
     await setSession(world, payment, { status: 'complete', paymentStatus: 'paid' });
     await world.patchPayment(payment._id, { amount: 39_999 });
 
     await runCheck(world, payment);
 
     expect((await world.onlyPayment()).status).toBe('pending');
-    expect(await world.places()).toHaveLength(4);
+    expect(await world.places()).toEqual(reserved);
     expect(await waitingChecks(world)).toEqual([]);
     expect(vi.mocked(console.warn).mock.calls).toEqual([
       [`Checkout check of payment ${payment._id}: rejected_mismatch`],

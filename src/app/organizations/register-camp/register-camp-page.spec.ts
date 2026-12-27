@@ -820,7 +820,7 @@ describe('RegisterCampPage', () => {
       expect(alertText(alert)).toBe('This session has a place free. Register for it instead.');
       expect(document.activeElement).toBe(alert);
       await answer({ ...OPEN, session: { ...SESSION, placesLeft: 1 } });
-      page.querySelector<HTMLButtonElement>('[data-slot="refusal-action"]')!.click();
+      page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
       await flush();
       expect(text(page.querySelector('button[type="submit"]'))).toBe('Register');
     });
@@ -872,7 +872,7 @@ describe('RegisterCampPage', () => {
       );
       expect(document.activeElement).toBe(alert);
       await answer(FULL);
-      page.querySelector<HTMLButtonElement>('[data-slot="refusal-action"]')!.click();
+      page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
       await flush();
       expect(text(page.querySelector('button[type="submit"]'))).toBe('Join the waitlist');
     });

@@ -18,6 +18,7 @@ import {
   requireCaptainOrForbidden,
   requireEntryOrganizerOrForbidden,
   requireOwnEntryOrForbidden,
+  requireOwnRegistrationOrForbidden,
   requireTeamOrganizerOrForbidden,
   requireUser,
 } from './lib/access';
@@ -35,15 +36,16 @@ import {
   checkoutSessionParamsValidator,
   FIRST_CHECKOUT_CHECK_MS,
   newestPlayerPayment,
+  newestRegistrationPayment,
   newestTeamPayment,
   SHORTEST_CHECKOUT_MS,
   SIMULATED_CHECKOUT_CHECK_MS,
-  type PaymentStatus,
 } from './lib/payments';
 import {
   applyCheckoutSession,
   closeUnpaid,
   reservePlayerPayment,
+  reserveRegistrationPayment,
   reserveTeamPayment,
   storeSession,
   type CheckoutOrigin,
@@ -52,8 +54,13 @@ import {
 } from './lib/paymentWrites';
 import { playerCharge, pricedPlayers } from './lib/playerCharge';
 import type { Priced } from './lib/priced';
+import {
+  registrationIdFields,
+  registrationRefValidator,
+  type RegistrationRef,
+} from './lib/registrationRef';
 import { rosteredEntriesInTeamParent } from './lib/rosterWrites';
-import { shownCharge, shownChargeFields, type ShownCharge } from './lib/shownCharge';
+import { shownCharge } from './lib/shownCharge';
 import { paymentsConfigured, paymentsSimulated } from './lib/stripeConfig';
 import { pricedTeam, teamCharge } from './lib/teamCharge';
 import {
@@ -72,6 +79,15 @@ import {
   type OfflineTarget,
 } from './payments/offline';
 import { newEntryQuoteValidator, quoteNewEntry } from './payments/playerEntry';
+import { pricedRegistration, registrationPricePaid } from './payments/registration';
+import {
+  adjustmentsField,
+  paidOfflineField,
+  paymentStateValidator,
+  shownPayment,
+  shownPaymentFields,
+  type NewestPayment,
+} from './payments/shownPayment';
 import {
   gatewayFailureReason,
   stripeGateway,
@@ -88,28 +104,9 @@ export const configured = query({
   },
 });
 
-/** Beside `paid`, for a price an organizer marked paid offline, so a page from before the mark still shows it paid. */
-const paidOfflineField = { paidOffline: v.optional(v.literal(true)) };
-
-const paymentFields = {
-  ...paidOfflineField,
-  paymentId: v.union(v.null(), v.id('payments')),
-  ...shownChargeFields,
-  /** Refunds and disputes in words, each a line of its own, so a page from before a new word still shows it. */
-  adjustments: v.optional(v.array(v.string())),
-};
-
-const paymentStateValidator = v.union(
-  v.literal('due'),
-  v.literal('pending'),
-  v.literal('processing'),
-  v.literal('paid'),
-  v.literal('failed'),
-);
-
 const teamPaymentValidator = v.object({
   state: paymentStateValidator,
-  ...paymentFields,
+  ...shownPaymentFields,
   availability: paymentsAvailabilityValidator,
 });
 
@@ -146,7 +143,7 @@ const ownPlayerPaymentValidator = v.object({
   /** Set on a minor's entry, which only its guardian reads here. */
   minorName: v.optional(v.string()),
   state: v.union(paymentStateValidator, v.literal('team_payment_in_progress')),
-  ...paymentFields,
+  ...shownPaymentFields,
 });
 
 const playerPriceStateValidator = v.union(
@@ -166,7 +163,7 @@ const playerPaymentsValidator = v.object({
         state: playerPriceStateValidator,
         ...paidOfflineField,
         /** For the league's organizers: a player's refund or dispute is not the captain's to see. */
-        adjustments: paymentFields.adjustments,
+        ...adjustmentsField,
       }),
     ),
   ),
@@ -259,79 +256,35 @@ async function playerPriceRows(
   });
 }
 
-type NewestPayment = (status: PaymentStatus) => Promise<Doc<'payments'> | null>;
-
-async function shownPayment(
-  pricePaid: PricePaid | null,
-  { priceCents }: Priced,
-  newest: NewestPayment,
-  chargeNow: () => ShownCharge | Promise<ShownCharge>,
-): Promise<Omit<TeamPayment, 'availability'>> {
-  if (pricePaid === 'offline') {
-    // The organizer took the price itself, so no fee is shown even where a Checkout shows one.
-    const charge = { paymentId: null, priceCents, amountCents: priceCents };
-    return { state: 'paid', paidOffline: true, ...charge };
-  }
-  const [paid, pending, failed, expired] = await Promise.all([
-    newest('paid'),
-    newest('pending'),
-    newest('failed'),
-    newest('expired'),
-  ]);
-  if (paid !== null) return { state: 'paid', ...storedCharge(paid) };
-  if (pending !== null && isFixed(pending)) {
-    const state = pending.checkoutCompletedAt === undefined ? 'pending' : 'processing';
-    return { state, ...storedCharge(pending) };
-  }
-  const failedLast =
-    failed !== null && (expired === null || failed._creationTime > expired._creationTime);
-  return {
-    state: failedLast && pending === null ? 'failed' : 'due',
-    paymentId: null,
-    ...(await chargeNow()),
-  };
-}
-
-/** Its Checkout can no longer change, so the payer pays what was stored, whoever joins since. */
-function isFixed(pending: Doc<'payments'>): boolean {
-  return pending.checkoutSessionId !== undefined;
-}
-
-function storedCharge(payment: Doc<'payments'>): ShownCharge & Pick<TeamPayment, 'paymentId'> {
-  return {
-    paymentId: payment._id,
-    priceCents: payment.base,
-    amountCents: payment.amount,
-    ...(payment.shownToPayer && payment.owed > 0 && { platformFeeCents: payment.owed }),
-  };
-}
-
 const checkoutTargetValidator = v.union(
   v.object({ kind: v.literal('team'), teamId: v.id('teams') }),
   v.object({ kind: v.literal('player'), rosterEntryId: v.id('rosterEntries') }),
+  v.object({ kind: v.literal('registration'), registration: registrationRefValidator }),
 );
 
 type CheckoutTarget = Infer<typeof checkoutTargetValidator>;
 
 /** Convex takes no union as the whole argument, so `checkoutTarget` refuses what the union would. */
 const startArgs = {
-  kind: v.union(v.literal('team'), v.literal('player')),
+  kind: v.union(v.literal('team'), v.literal('player'), v.literal('registration')),
   teamId: v.optional(v.id('teams')),
   rosterEntryId: v.optional(v.id('rosterEntries')),
+  ...registrationIdFields,
 };
 
-function checkoutTarget({
-  kind,
-  teamId,
-  rosterEntryId,
-}: ObjectType<typeof startArgs>): CheckoutTarget {
-  if (kind === 'team' && teamId !== undefined && rosterEntryId === undefined) {
-    return { kind, teamId };
+function checkoutTarget({ kind, ...ids }: ObjectType<typeof startArgs>): CheckoutTarget {
+  const { teamId, rosterEntryId, campRegistrationId, trainingRegistrationId } = ids;
+  if (Object.values(ids).filter((id) => id !== undefined).length === 1) {
+    if (kind === 'team' && teamId !== undefined) return { kind, teamId };
+    if (kind === 'player' && rosterEntryId !== undefined) return { kind, rosterEntryId };
+    if (kind === 'registration' && campRegistrationId !== undefined) {
+      return { kind, registration: { campRegistrationId } };
+    }
+    if (kind === 'registration' && trainingRegistrationId !== undefined) {
+      return { kind, registration: { trainingRegistrationId } };
+    }
   }
-  if (kind === 'player' && rosterEntryId !== undefined && teamId === undefined) {
-    return { kind, rosterEntryId };
-  }
-  throw new Error('A payment is for one team or for one roster entry');
+  throw new Error('A payment is for one team, one roster entry, or one registration');
 }
 
 const reservedCheckoutValidator = v.union(
@@ -388,9 +341,14 @@ export const reserve = internalMutation({
   returns: reservedCheckoutValidator,
   handler: async (ctx, { target }): Promise<ReservedCheckout> => {
     await requireUser(ctx);
-    return target.kind === 'team'
-      ? reserveForTeam(ctx, target.teamId)
-      : reserveForPlayer(ctx, target.rosterEntryId);
+    switch (target.kind) {
+      case 'team':
+        return reserveForTeam(ctx, target.teamId);
+      case 'player':
+        return reserveForPlayer(ctx, target.rosterEntryId);
+      case 'registration':
+        return reserveForRegistration(ctx, target.registration);
+    }
   },
 });
 
@@ -398,7 +356,7 @@ async function reserveForTeam(ctx: MutationCtx, teamId: Id<'teams'>): Promise<Re
   const { user, team } = await requireCaptainOrForbidden(ctx, teamId);
   const priced = await pricedTeam(ctx, team);
   if (priced === null) throw paymentRefused('not_priced');
-  return reserveCheckout(ctx, user, team, {
+  return reserveCheckout(ctx, user, team.organizationId, {
     pricePaid: () => teamPricePaid(ctx, teamId),
     newest: (status) => newestTeamPayment(ctx, teamId, status),
     reserve: (payer, origin) => reserveTeamPayment(ctx, priced, payer, origin),
@@ -413,7 +371,7 @@ async function reserveForPlayer(
   if (entry.status !== 'rostered') throw paymentRefused('not_rostered');
   const priced = await pricedPlayers(ctx, team);
   if (priced === null) throw paymentRefused('not_priced');
-  return reserveCheckout(ctx, user, team, {
+  return reserveCheckout(ctx, user, team.organizationId, {
     pricePaid: () => playerPricePaid(ctx, rosterEntryId),
     newest: (status) => newestPlayerPayment(ctx, rosterEntryId, status),
     requirePlace: async () => {
@@ -423,6 +381,20 @@ async function reserveForPlayer(
       if (heldByTeamPayment) throw paymentRefused('payment_in_progress');
     },
     reserve: (payer, origin) => reservePlayerPayment(ctx, priced, entry, payer, origin),
+  });
+}
+
+async function reserveForRegistration(
+  ctx: MutationCtx,
+  ref: RegistrationRef,
+): Promise<ReservedCheckout> {
+  const { user, registration } = await requireOwnRegistrationOrForbidden(ctx, ref);
+  const priced = await pricedRegistration(ctx, registration);
+  if (priced === null) throw paymentRefused('not_priced');
+  return reserveCheckout(ctx, user, registration.organizationId, {
+    pricePaid: () => registrationPricePaid(ctx, ref),
+    newest: (status) => newestRegistrationPayment(ctx, ref, status),
+    reserve: (payer, origin) => reserveRegistrationPayment(ctx, priced, payer, origin),
   });
 }
 
@@ -437,14 +409,14 @@ interface CheckoutSubject {
 async function reserveCheckout(
   ctx: MutationCtx,
   user: Doc<'users'>,
-  team: Doc<'teams'>,
+  organizationId: Id<'organizations'>,
   { pricePaid, newest, requirePlace, reserve: reservePayment }: CheckoutSubject,
 ): Promise<ReservedCheckout> {
   if ((await pricePaid()) !== null) throw paymentRefused('already_paid');
   const pending = await newest('pending');
   if (pending?.checkoutCompletedAt !== undefined) throw paymentRefused('payment_processing');
   await requirePlace?.();
-  const origin = await requireOpenPayments(ctx, team);
+  const origin = await requireOpenPayments(ctx, organizationId);
 
   if (pending !== null) {
     const timeLeft = pending.checkoutExpiresAt - Date.now();
@@ -470,7 +442,7 @@ async function reserveCheckout(
 
 async function requireOpenPayments(
   ctx: MutationCtx,
-  { organizationId }: Doc<'teams'>,
+  organizationId: Id<'organizations'>,
 ): Promise<CheckoutOrigin> {
   const account = await connectedAccountOf(ctx, organizationId);
   const availability = paymentsAvailability(account);

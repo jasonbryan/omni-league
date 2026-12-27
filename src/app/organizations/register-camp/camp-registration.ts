@@ -11,6 +11,7 @@ import { seasonDates } from '../league/season-dates';
 import { publicProgramPath } from '../public-program/public-program-path';
 import {
   ProgramRegistration,
+  priceFacts,
   type Fact,
   type Notice,
   type NoticeState,
@@ -52,11 +53,8 @@ const MESSAGES = {
   minorNotAllowedDescription: 'A child cannot be registered for it.',
 } as const;
 
-function campFacts({
-  session,
-  minimumAge,
-  maximumAge,
-}: NonNullable<CampRegistrationAnswer>): Fact[] {
+function campFacts(camp: NonNullable<CampRegistrationAnswer>): Fact[] {
+  const { session, minimumAge, maximumAge } = camp;
   if (!session) return [];
   const times = campSessionTimes(session.dailyStartTime, session.dailyEndTime);
   return [
@@ -66,6 +64,7 @@ function campFacts({
     minimumAge === maximumAge
       ? { label: 'Age', value: String(minimumAge) }
       : { label: 'Ages', value: `${minimumAge} to ${maximumAge}` },
+    ...priceFacts(camp),
     {
       label: 'Places left',
       value:
@@ -155,7 +154,15 @@ export class CampRegistration extends ProgramRegistration {
         title: MESSAGES.waitlistNoteTitle,
         description: MESSAGES.waitlistNoteDescription,
       },
-      register: (request) => this.registerForCamp.run({ sessionId, ...request }),
+      payment: camp.payment,
+      payments: camp.payments,
+      register: async (request) => {
+        const { registrationId } = await this.registerForCamp.run({ sessionId, ...request });
+        return {
+          registrationId,
+          checkout: { kind: 'registration', campRegistrationId: registrationId },
+        };
+      },
       join: (request) => this.joinWaitlist.run({ sessionId, ...request }),
     };
   });

@@ -1,6 +1,9 @@
 import { computed, inject, signal, type Signal } from '@angular/core';
+import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import type { Participant } from '../../../../convex/lib/individualRegistration';
+import { formatUsd } from '../../../../convex/lib/price';
 import { AuthService } from '../../core/auth/auth.service';
+import type { api } from '../../core/data/convex';
 
 export type Attending = 'self' | 'minor';
 
@@ -16,7 +19,10 @@ export type NoticeState =
   | 'no-session'
   | 'no-training'
   | 'class-not-open'
-  | 'single-not-allowed';
+  | 'single-not-allowed'
+  | 'classes-paid'
+  | 'class-payment-open'
+  | 'payments-unavailable';
 
 export type RegisterProgramState =
   'loading' | 'not-found' | 'signed-out' | 'waitlist' | 'form' | NoticeState;
@@ -24,7 +30,7 @@ export type RegisterProgramState =
 export interface Notice {
   icon: 'lucideCalendarX' | 'lucideCircleAlert' | 'lucideCircleCheck' | 'lucideUsers';
   title: string;
-  description: string;
+  description?: string;
   action?: { label: string; asksWaitlist?: boolean };
 }
 
@@ -44,8 +50,25 @@ export interface RegistrationRequest {
   ageConfirmed: boolean;
 }
 
+type CampAnswer = NonNullable<FunctionReturnType<typeof api.campRegistrations.getForRegistration>>;
+
+/** The price of the place, as the page's query answers it. Both are absent with no price. */
+export interface PlaceOffer {
+  payment?: CampAnswer['payment'] | undefined;
+  payments?: CampAnswer['payments'] | undefined;
+}
+
+export const priceFacts = ({ payment }: PlaceOffer): Fact[] =>
+  payment ? [{ label: 'Price', value: formatUsd(payment.priceCents) }] : [];
+
+export interface RegisteredPlace {
+  registrationId: string;
+  /** What opens its Checkout. */
+  checkout: FunctionArgs<typeof api.payments.start>;
+}
+
 /** The one session, class, or series that the form registers for. */
-export interface RegistrationOffer {
+export interface RegistrationOffer extends PlaceOffer {
   titleSubject: string;
   pendingName: string;
   options: readonly Attending[];
@@ -54,7 +77,7 @@ export interface RegistrationOffer {
   maximumAge: number | undefined;
   ageOn: string;
   waitlistNote: { title: string; description: string };
-  register: (request: RegistrationRequest) => Promise<unknown>;
+  register: (request: RegistrationRequest) => Promise<RegisteredPlace>;
   join: (request: RegistrationRequest) => Promise<unknown>;
 }
 

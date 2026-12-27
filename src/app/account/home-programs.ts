@@ -4,17 +4,29 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideClock } from '@ng-icons/lucide';
 import { HlmBadge } from '../ui/badge';
 import { HlmCardImports } from '../ui/card';
+import { SimulatedPaymentsNotice } from '../payments/simulated-payments-notice';
 import type { HomeProgramCard } from './home-program-cards';
+import { HomeRegistrationPayment, type RegistrationReturn } from './home-registration-payment';
 
 @Component({
   selector: 'app-home-programs',
-  imports: [HlmBadge, HlmCardImports, NgIcon, RouterLink],
+  imports: [
+    HlmBadge,
+    HlmCardImports,
+    HomeRegistrationPayment,
+    NgIcon,
+    RouterLink,
+    SimulatedPaymentsNotice,
+  ],
   providers: [provideIcons({ lucideClock })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block mt-8 md:mt-10' },
   template: `
     <section aria-labelledby="programs-heading">
       <h2 id="programs-heading" class="text-lg font-semibold tracking-tight">Camps and training</h2>
+      @if (simulated()) {
+        <app-simulated-payments-notice class="mt-4" />
+      }
       <ul role="list" class="mt-4 grid gap-4 md:grid-cols-2">
         @for (card of cards(); track card.key) {
           <li hlmCard>
@@ -56,6 +68,9 @@ import type { HomeProgramCard } from './home-program-cards';
                   <dd class="mt-0.5 font-medium wrap-anywhere">{{ card.who }}</dd>
                 </div>
               </dl>
+              @if (card.payment; as payment) {
+                <app-home-registration-payment [registration]="payment" [returned]="returned()" />
+              }
             </div>
           </li>
         }
@@ -65,4 +80,7 @@ import type { HomeProgramCard } from './home-program-cards';
 })
 export class HomePrograms {
   readonly cards = input.required<readonly HomeProgramCard[]>();
+  /** Whether the notice that payments are simulated is above the cards. */
+  readonly simulated = input.required<boolean>();
+  readonly returned = input.required<RegistrationReturn>();
 }
