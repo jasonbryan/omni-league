@@ -46,6 +46,7 @@ import { seasonStatusValidator } from './lib/seasonStatus';
 import { isChoosableSlug } from './lib/slugs';
 import { formatLabel } from './lib/divisions';
 import { sportName, sportValidator } from './lib/sports';
+import { confirmationFields, teamConfirmation } from './lib/teamConfirmation';
 import { insertSeason, publishSeason, seasonSlugTaken } from './lib/tenantWrites';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import {
@@ -268,6 +269,7 @@ const organizerTeamValidator = v.object({
   captainName: v.string(),
   rosterCount: v.number(),
   pendingInviteCount: v.number(),
+  ...confirmationFields,
 });
 
 export const getOrganizerView = query({
@@ -315,6 +317,7 @@ export const getOrganizerView = query({
         captainName: captain?.name ?? '',
         rosterCount: team.rosterCount,
         pendingInviteCount: team.pendingInviteCount,
+        ...(await teamConfirmation(ctx, team, season)),
       });
     }
     return {

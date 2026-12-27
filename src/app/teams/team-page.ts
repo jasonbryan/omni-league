@@ -55,6 +55,7 @@ import { rosterCount } from './roster-count';
 import { SeasonTeamsPanel } from './season-teams-panel';
 import { RenameMinorForm, type RenameMinorOutcome } from './rename-minor-form';
 import { ScoreReportPanel } from './score-report-panel';
+import { TeamConfirmationStatus } from './team-confirmation-status';
 import { TeamInviteLanding } from './team-invite-landing';
 import { TeamInvitePanel } from './team-invite-panel';
 import { TeamPaymentSection } from './team-payment-section';
@@ -99,6 +100,7 @@ export interface TeamPageNavigationState {
     SeasonTeamsPanel,
     ServerErrorView,
     Shell,
+    TeamConfirmationStatus,
     TeamInvitePanel,
     TeamPaymentSection,
     TeamPendingInvites,
@@ -174,6 +176,7 @@ export interface TeamPageNavigationState {
                 <div hlmSkeleton class="rounded-md h-5 w-12"></div>
                 <div hlmSkeleton class="rounded-md mt-2 h-8 w-56 max-w-full"></div>
                 <div hlmSkeleton class="rounded-md mt-3 h-4 w-72 max-w-full"></div>
+                <div hlmSkeleton class="rounded-md mt-4 h-5 w-56 max-w-full"></div>
               </div>
               <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3">
                 <div aria-hidden="true" hlmCard size="bare" class="${PANEL} lg:col-span-2">
@@ -267,6 +270,14 @@ export interface TeamPageNavigationState {
                     >
                   }
                 </div>
+                @if (team.confirmation; as confirmation) {
+                  <app-team-confirmation-status
+                    class="mt-4"
+                    [confirmation]="confirmation"
+                    [inviteHref]="path() + '#invite'"
+                    (invite)="jumpToPanel($event)"
+                  />
+                }
                 @if (registered()) {
                   <app-admin-alert
                     #registeredStatus

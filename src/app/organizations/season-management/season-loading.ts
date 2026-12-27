@@ -37,8 +37,11 @@ const PANEL = 'overflow-hidden';
     </div>
     <div class="mt-4 grid items-start gap-4 md:mt-6 md:gap-6 lg:grid-cols-3">
       <div aria-hidden="true" hlmCard size="bare" class="${PANEL} lg:col-span-2">
-        <div class="border-b border-border px-4 py-3 md:px-5">
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-5"
+        >
           <div hlmSkeleton aria-hidden="true" class="rounded-md h-5 w-20"></div>
+          <div hlmSkeleton aria-hidden="true" class="rounded-md h-5 w-36"></div>
         </div>
         <div class="divide-y divide-border">
           @for (row of teamRows; track row) {

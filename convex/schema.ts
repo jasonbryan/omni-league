@@ -565,6 +565,10 @@ export default defineSchema({
     rosterCount: v.number(),
     /** The team's `pending` invites, expired ones included. */
     pendingInviteCount: v.number(),
+    /** Written only through `convex/lib/teamConfirmation.ts`; absent on a team that is not confirmed and on a tournament team. */
+    confirmedAt: v.optional(v.number()),
+    /** The rostered entries whose fee is not paid, written with `confirmedAt`. */
+    unpaidEntryCount: v.optional(v.number()),
     createdAt: v.number(),
     /** A tournament team's place in the bracket, 1 being the top seed; absent until an organizer orders the seeds. */
     seed: v.optional(v.number()),

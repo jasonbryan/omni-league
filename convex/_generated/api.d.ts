@@ -116,6 +116,7 @@ import type * as lib_standings from "../lib/standings.js";
 import type * as lib_stripeConfig from "../lib/stripeConfig.js";
 import type * as lib_stripeEvents from "../lib/stripeEvents.js";
 import type * as lib_teamCharge from "../lib/teamCharge.js";
+import type * as lib_teamConfirmation from "../lib/teamConfirmation.js";
 import type * as lib_teamInput from "../lib/teamInput.js";
 import type * as lib_teamInviteInput from "../lib/teamInviteInput.js";
 import type * as lib_tenantWrites from "../lib/tenantWrites.js";
@@ -301,6 +302,7 @@ declare const fullApi: ApiFromModules<{
   "lib/stripeConfig": typeof lib_stripeConfig;
   "lib/stripeEvents": typeof lib_stripeEvents;
   "lib/teamCharge": typeof lib_teamCharge;
+  "lib/teamConfirmation": typeof lib_teamConfirmation;
   "lib/teamInput": typeof lib_teamInput;
   "lib/teamInviteInput": typeof lib_teamInviteInput;
   "lib/tenantWrites": typeof lib_tenantWrites;
