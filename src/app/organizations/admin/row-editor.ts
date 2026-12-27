@@ -260,7 +260,7 @@ export class RowEditor {
     text: string;
     undo: (() => Promise<unknown>) | null;
   } | null>(null);
-  private restoredText = '';
+  private restored = { status: '', value: '' };
 
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   private readonly box = viewChild.required<ElementRef<HTMLElement>>('box');
@@ -303,16 +303,22 @@ export class RowEditor {
     try {
       const { text, seen } = this.model();
       const saved = await this.save()(text, seen);
-      this.typed.set(false);
-      this.model.set({ text, seen: text });
-      this.fields.text().reset();
-      this.restoredText = saved.restored;
+      this.settle(text);
+      this.restored = { status: saved.restored, value: seen };
       this.outcome.set({ text: saved.saved, undo: saved.undo });
     } catch (failure) {
       this.failed(failure);
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** The live answer can come before the save's, and the user can type during either. */
+  private settle(saved: string): void {
+    this.model.update((model) => ({ ...model, seen: saved }));
+    if (this.model().text !== saved) return;
+    this.typed.set(false);
+    this.fields.text().reset();
   }
 
   protected async undo(): Promise<void> {
@@ -326,7 +332,8 @@ export class RowEditor {
     this.undoing.set(true);
     try {
       await undo();
-      this.outcome.set({ text: this.restoredText, undo: null });
+      this.model.update((model) => ({ ...model, seen: this.restored.value }));
+      this.outcome.set({ text: this.restored.status, undo: null });
       // The Undo button that had focus is gone.
       this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
     } catch (failure) {

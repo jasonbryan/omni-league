@@ -122,6 +122,51 @@ describe('SessionPriceEditor in a camp session row', () => {
     expect(input().value).toBe('150');
   });
 
+  it('keeps a price typed while the save was on its way, and saves it over the one just saved', async () => {
+    await open();
+    await save('150');
+    await type('160');
+    await emit({ ...PRICED, priceCents: 15000 });
+    o.convex.calls[0].resolve(null);
+    await o.flush();
+    expect(input().value).toBe('160');
+    expect(text(status())).toContain('Price saved.');
+    saveButton().click();
+    await o.flush();
+    expect(sent()[1]).toEqual([
+      SET_PRICE,
+      expect.objectContaining({ priceCents: 16000, expected: { priceCents: 15000 } }),
+    ]);
+  });
+
+  it('after the live price came before the save’s answer, a second price replaces the first', async () => {
+    await open();
+    await save('150');
+    await emit({ ...PRICED, priceCents: 15000 });
+    o.convex.calls[0].resolve(null);
+    await o.flush();
+    await save('160');
+    expect(sent()[1][1]).toMatchObject({ priceCents: 16000, expected: { priceCents: 15000 } });
+  });
+
+  it('keeps a price typed while Undo was on its way, and saves it over the one restored', async () => {
+    await open();
+    await save('150');
+    await emit({ ...PRICED, priceCents: 15000 });
+    o.convex.calls[0].resolve(null);
+    await o.flush();
+    undoButton()!.click();
+    await o.flush();
+    await type('160');
+    await emit(PRICED);
+    o.convex.calls[1].resolve(null);
+    await o.flush();
+    expect(input().value).toBe('160');
+    saveButton().click();
+    await o.flush();
+    expect(sent()[2][1]).toMatchObject({ priceCents: 16000, expected: { priceCents: 12000 } });
+  });
+
   it('sends 0 for a price that is cleared', async () => {
     await open();
     await save('');
