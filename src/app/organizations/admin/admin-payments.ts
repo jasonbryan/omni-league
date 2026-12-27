@@ -46,6 +46,7 @@ import { AdminOfflineAlert } from './admin-offline-alert';
 import { adminPath } from './admin-path';
 import { injectAdminTabOffline } from './admin-tab-offline';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
+import { NextBillSection } from './next-bill-section';
 
 type Account = FunctionReturnType<typeof api.stripeConnect.status>;
 type Step = 'start' | 'check';
@@ -85,6 +86,7 @@ function statusText({ connected, requirementsAreDue }: Account): string {
     HlmCard,
     HlmSkeleton,
     HlmSpinner,
+    NextBillSection,
     NgIcon,
     NgTemplateOutlet,
     NotSavedView,
@@ -249,6 +251,11 @@ function statusText({ connected, requirementsAreDue }: Account): string {
           }
         </div>
       </section>
+      <app-next-bill-section
+        class="mt-6 max-w-xl"
+        [organizationId]="organization.organizationId"
+        [retryHref]="path()"
+      />
     }
   `,
 })

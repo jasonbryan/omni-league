@@ -1380,6 +1380,13 @@ const DEMO_PAID_TEAM_CAPTAIN = {
   name: 'Rosa Delgado',
 } as const;
 
+/** The second player of a `DEMO_FULL_SEASON` team, in no other team of the season, signed up as the captains are. Its other team keeps only its captain. */
+const DEMO_FULL_SEASON_PARTNER = {
+  email: `ivy.lang@${DEMO_ACCOUNT_DOMAIN}`,
+  name: 'Ivy Lang',
+  teamName: 'Pair of Aces',
+} as const;
+
 const FICTIONAL_PEOPLE: readonly { email: string; name: string }[] = [
   ...DEMO_CAPTAINS,
   ...DEMO_FREE_AGENT_PEOPLE,
@@ -1388,6 +1395,7 @@ const FICTIONAL_PEOPLE: readonly { email: string; name: string }[] = [
   ...DEMO_BRACKET_PARTNERS,
   ...DEMO_POOL_PARTNERS,
   DEMO_PAID_TEAM_CAPTAIN,
+  DEMO_FULL_SEASON_PARTNER,
 ];
 
 /** player@ waits in another season than its team's, so the one-place rule holds. */
@@ -2169,6 +2177,7 @@ export const insertDemoTeams = internalMutation({
     const full = await findSeasonBySlugs(ctx, DEMO_FULL_SEASON);
     if (full) {
       inserted += await insertSeasonTeams(ctx, full.season._id, DEMO_FULL_SEASON_TEAMS, captains);
+      await addDemoPlayerOnce(ctx, full.season._id, DEMO_FULL_SEASON_PARTNER, captains);
       await insertDemoWaitlistEntry(ctx, full.season._id, captains);
     }
     return inserted;
@@ -2539,39 +2548,45 @@ async function insertSeasonTeams(
   return inserted;
 }
 
-/** Once: any entry of the person in the season, removed included, means it was seeded already. */
 async function insertDemoRemovedPlayer(
   ctx: MutationCtx,
   people: readonly { email: string; authUserId: string }[],
 ): Promise<void> {
-  const authUserId = people.find(
-    (person) => person.email === DEMO_REMOVED_PLAYER.email,
-  )?.authUserId;
-  if (authUserId === undefined) return;
   const found = await findSeasonBySlugs(ctx, DEMO_TEAM_SEASON);
   if (!found) return;
-  const seasonId = found.season._id;
-  const team = await teamWithSortName(ctx, seasonId, DEMO_REMOVED_PLAYER.teamName);
-  if (!team) return;
+  const entry = await addDemoPlayerOnce(ctx, found.season._id, DEMO_REMOVED_PLAYER, people);
+  if (entry) await removeRosterEntry(ctx, entry, entry.addedByUserId);
+}
+
+/** Once: any entry of the person in the season, removed included, means it was seeded already. */
+async function addDemoPlayerOnce(
+  ctx: MutationCtx,
+  seasonId: Id<'seasons'>,
+  { email, teamName }: { email: string; teamName: string },
+  people: readonly { email: string; authUserId: string }[],
+): Promise<Doc<'rosterEntries'> | null> {
+  const authUserId = people.find((person) => person.email === email)?.authUserId;
+  if (authUserId === undefined) return null;
+  const team = await teamWithSortName(ctx, seasonId, teamName);
+  if (!team) return null;
   const user = await ctx.db
     .query('users')
     .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
     .unique();
-  if (!user) return;
+  if (!user) return null;
   const seeded = await ctx.db
     .query('rosterEntries')
     .withIndex('by_seasonId_and_userId_and_minorName_and_status', (q) =>
       q.eq('seasonId', seasonId).eq('userId', user._id),
     )
     .first();
-  if (seeded || (await freeAgentInSeason(ctx, seasonId, user._id))) return;
+  if (seeded || (await freeAgentInSeason(ctx, seasonId, user._id))) return null;
   const entryId = await addRosterEntry(ctx, team, {
     userId: user._id,
     source: 'invite',
     addedByUserId: team.captainUserId,
   });
-  const entry = await ctx.db.get('rosterEntries', entryId);
-  if (entry) await removeRosterEntry(ctx, entry, team.captainUserId);
+  return ctx.db.get('rosterEntries', entryId);
 }
 
 /** Each demo invite is inserted once, by its marker, even after it is revoked. */

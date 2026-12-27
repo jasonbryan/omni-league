@@ -53,7 +53,7 @@ async function teamPaymentHoldsSlot(ctx: Ctx, teamId: Id<'teams'>): Promise<bool
   return reserved.some(({ rosterEntryId }) => rosterEntryId === undefined);
 }
 
-async function isTeamPayment(ctx: Ctx, paymentId: Id<'payments'>): Promise<boolean> {
-  const payment = await ctx.db.get('payments', paymentId);
+async function isTeamPayment(ctx: Ctx, paymentId: Id<'payments'> | undefined): Promise<boolean> {
+  const payment = paymentId && (await ctx.db.get('payments', paymentId));
   return payment?.kind === 'team';
 }

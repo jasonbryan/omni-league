@@ -484,7 +484,7 @@ describe('a confirmation cannot be gamed', () => {
     expect(await stored()).toEqual(before);
   });
 
-  test('no public function takes a confirmation, a fee assessment, or, outside the league forms, a minimum', async () => {
+  test('no public function takes a confirmation, a fee assessment, a billed fee, or, outside the league forms, a minimum', async () => {
     interface ArgValue {
       type: string;
       value?: unknown;
@@ -493,7 +493,11 @@ describe('a confirmation cannot be gamed', () => {
       values?: { fieldType: ArgValue };
     }
     const FIELDS = ['confirmation', 'confirmed', 'confirmedAt', 'unpaidEntryCount'];
-    const STATUSES: unknown[] = ['reserved', 'carried', 'prepaid_slot'];
+    const TABLES: unknown[] = ['feeAssessments', 'billedFees', 'billedFeeGroups'];
+    const LITERALS: unknown[] = [
+      ...['reserved', 'carried', 'prepaid_slot', 'billed'],
+      ...['free_season', 'shortfall'],
+    ];
     const found: string[] = [];
     const minimums = new Set<string>();
     const visit = (name: string, arg: ArgValue): void => {
@@ -512,9 +516,9 @@ describe('a confirmation cannot be gamed', () => {
       } else if (arg.type === 'record') {
         if (arg.keys) visit(name, arg.keys);
         if (arg.values) visit(name, arg.values.fieldType);
-      } else if (arg.type === 'id' && arg.tableName === 'feeAssessments') {
-        found.push(`${name} feeAssessments id`);
-      } else if (arg.type === 'literal' && STATUSES.includes(arg.value)) {
+      } else if (arg.type === 'id' && TABLES.includes(arg.tableName)) {
+        found.push(`${name} ${arg.tableName} id`);
+      } else if (arg.type === 'literal' && LITERALS.includes(arg.value)) {
         found.push(`${name} ${String(arg.value)}`);
       }
     };

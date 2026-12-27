@@ -13,6 +13,7 @@ const ASSESSMENTS = 'convex/lib/feeAssessmentWrites.ts';
 const CONFIRMATION = 'convex/lib/teamConfirmation.ts';
 const SCHEMA = 'convex/schema.ts';
 
+const FEE_TABLES = new Set(['feeAssessments', 'billedFees', 'billedFeeGroups']);
 const WRITES = new Set(['insert', 'patch', 'replace', 'delete']);
 const CONFIRMATION_FIELDS = new Set(['confirmedAt', 'unpaidEntryCount']);
 
@@ -24,13 +25,13 @@ function sourceFiles(dir) {
   });
 }
 
-const isAssessmentWrite = (node) =>
+const isFeeWrite = (node) =>
   ts.isCallExpression(node) &&
   ts.isPropertyAccessExpression(node.expression) &&
   WRITES.has(node.expression.name.text) &&
   node.arguments[0] !== undefined &&
   ts.isStringLiteralLike(node.arguments[0]) &&
-  node.arguments[0].text === 'feeAssessments';
+  FEE_TABLES.has(node.arguments[0].text);
 
 /** An object that carries the field, whether it is written here or passed to something that writes it. */
 const setsConfirmationField = (node) => {
@@ -54,7 +55,7 @@ function strayWrites(file, source) {
   const found = [];
   const visit = (node) => {
     const stray =
-      (file !== ASSESSMENTS && isAssessmentWrite(node)) ||
+      (file !== ASSESSMENTS && isFeeWrite(node)) ||
       (file !== CONFIRMATION && file !== SCHEMA && setsConfirmationField(node));
     if (stray) {
       found.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
@@ -66,7 +67,7 @@ function strayWrites(file, source) {
 }
 
 describe('team confirmation writes', () => {
-  it('come from one file for the assessments and one for the two team fields', () => {
+  it('come from one file for the assessments and billed fees, and one for the two team fields', () => {
     const files = sourceFiles(CONVEX).map((path) => [
       relative(ROOT, path),
       readFileSync(path, 'utf8'),
@@ -96,6 +97,12 @@ describe('team confirmation writes', () => {
       `await ctx.db.patch('feeAssessments', row._id, { status: 'carried' });`,
       `await ctx.db.replace('feeAssessments', row._id, row);`,
       `await ctx.db.delete('feeAssessments', row._id);`,
+      ...['billedFees', 'billedFeeGroups'].flatMap((table) => [
+        `await ctx.db.insert('${table}', row);`,
+        `await ctx.db.patch('${table}', row._id, { amountCents: 0 });`,
+        `await ctx.db.replace('${table}', row._id, row);`,
+        `await ctx.db.delete('${table}', row._id);`,
+      ]),
       `await ctx.db.patch('teams', id, { confirmedAt: Date.now() });`,
       `await ctx.db.patch('teams', id, { 'unpaidEntryCount': 0 });`,
       `const fields = { confirmedAt };`,
@@ -109,6 +116,7 @@ describe('team confirmation writes', () => {
   it('leave reads, other tables, and the table reset alone', () => {
     const allowed = [
       `ctx.db.query('feeAssessments').collect();`,
+      `ctx.db.query('billedFeeGroups').collect();`,
       `const { confirmedAt } = team;`,
       `if (team.confirmedAt === undefined) return;`,
       `await db.delete(table, row._id);`,

@@ -134,6 +134,22 @@ describe('a Checkout on staging, with no key', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  test('bills the organization the part of the fee the payment could not carry, once', async () => {
+    const world = await paymentWorld({ teamPriceCents: 850, rostered: 6 });
+    await world.start();
+    const payment = await world.onlyPayment();
+    await advance(world, PAST_EARLY_CHECK_MS);
+    expect((await world.onlyPayment()).status).toBe('paid');
+
+    await check(world, payment);
+
+    const { fees, groups } = await world.billed();
+    expect(fees.map(({ paymentId, amountCents }) => [paymentId, amountCents])).toEqual([
+      [payment._id, 400],
+    ]);
+    expect(groups.map(({ count, amountCents }) => [count, amountCents])).toEqual([[1, 400]]);
+  });
+
   test('stays as it is when the check runs again', async () => {
     const { world, payment } = await stagingWithCheckout();
     await advance(world, PAST_EARLY_CHECK_MS);
