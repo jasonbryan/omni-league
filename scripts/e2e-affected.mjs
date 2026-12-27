@@ -934,7 +934,14 @@ export const AREAS = [
       'program-create-form',
       'program-form',
     ]),
-    specs: ['organization-camps', 'organization-training', 'navigation-focus'],
+    specs: [
+      'organization-camps',
+      'organization-training',
+      'navigation-focus',
+      'web-address-availability',
+      'web-address-order-and-hold',
+      'sticky-footer-field-errors',
+    ],
   },
   {
     // camp-page.spec.ts drives the admin camp page, which the admin area's specs leave out.

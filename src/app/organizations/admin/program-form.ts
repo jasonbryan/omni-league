@@ -5,24 +5,15 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { limitFromText } from '../../../../convex/lib/seasonInput';
 import { slugify, slugTakenMessage } from '../../../../convex/lib/slugs';
 import type { Sport } from '../../../../convex/lib/sports';
+import { TRAINING_FIELDS, type TrainingField } from '../../../../convex/lib/trainingInput';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { focusLeftGroup, ShownUntilValid } from '../../core/forms/shown-errors';
 import { AnswerAtPress } from '../../core/forms/answer-at-press';
 import { NOT_CHECKED, type WebAddressCheck } from '../../core/forms/slug-availability';
 
-export type ProgramField =
-  'name' | 'slug' | 'sport' | 'locations' | 'coachName' | 'minimumAge' | 'maximumAge';
-
-// The order of the page, which is the order focus follows to the first invalid field.
-const PROGRAM_FIELDS: readonly ProgramField[] = [
-  'name',
-  'slug',
-  'sport',
-  'locations',
-  'coachName',
-  'minimumAge',
-  'maximumAge',
-];
+// A training program has every field that a camp has, in the same order.
+export type ProgramField = TrainingField;
+const PROGRAM_FIELDS = TRAINING_FIELDS;
 
 interface ProgramInputError {
   field: ProgramField;
