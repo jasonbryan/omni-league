@@ -874,6 +874,11 @@ export const AREAS = [
     specs: ['waitlist', 'season-management', 'tournament-registration'],
   },
   {
+    name: 'admin camp and training waitlists',
+    test: named('src/app/organizations/admin/', ['waitlist-promotion', 'guardian-line']),
+    specs: ['organization-camps', 'organization-training', 'camp-page', 'training-page'],
+  },
+  {
     name: 'admin bracket and pools panels',
     test: named('src/app/organizations/admin/', [
       'bracket-panel',
@@ -925,17 +930,43 @@ export const AREAS = [
     ],
   },
   {
+    name: 'admin camps and training tabs',
+    test: named('src/app/organizations/admin/', [
+      'admin-camps',
+      'admin-training',
+      'admin-program-tab',
+      'program-tab',
+      'program-create-form',
+      'program-form',
+    ]),
+    specs: [
+      'organization-camps',
+      'organization-training',
+      'navigation-focus',
+      'web-address-availability',
+      'web-address-order-and-hold',
+      'sticky-footer-field-errors',
+    ],
+  },
+  {
+    name: 'admin camp and training pages, shared files',
+    test: named('src/app/organizations/admin/', [
+      'program-frame',
+      'program-nouns',
+      'publish-program-dialog',
+    ]),
+    specs: ['organization-camps', 'organization-training', 'camp-page', 'training-page'],
+  },
+  {
     // camp-page.spec.ts drives the admin camp page, which the admin area's specs leave out.
     name: 'admin camp page',
-    test: matching(/^src\/app\/organizations\/admin\/(?:camp-[\w-]+|publish-camp-dialog)\.ts$/),
+    test: matching(/^src\/app\/organizations\/admin\/camp-[\w-]+\.ts$/),
     specs: [...ADMIN, 'camp-page'],
   },
   {
     // training-page.spec.ts drives the admin training page, which the admin area's specs leave out.
     name: 'admin training page',
-    test: matching(
-      /^src\/app\/organizations\/admin\/(?:training-[\w-]+|publish-training-dialog)\.ts$/,
-    ),
+    test: matching(/^src\/app\/organizations\/admin\/training-[\w-]+\.ts$/),
     specs: [...ADMIN, ...TRAINING_PAGE],
   },
   { name: 'admin area', test: inDir('src/app/organizations/admin/'), specs: ADMIN },
@@ -994,6 +1025,11 @@ export const AREAS = [
     name: 'public training page',
     test: inDir('src/app/organizations/public-training/'),
     specs: TRAINING_PAGE,
+  },
+  {
+    name: 'register page shared files',
+    test: inDir('src/app/organizations/register-program/'),
+    specs: [...CAMP_PAGE, ...TRAINING_PAGE],
   },
   {
     name: 'camp register page',
@@ -1444,6 +1480,15 @@ export const AREAS = [
     ],
   },
   { name: 'convex demo seed', test: named('convex/', ['seed']), specs: ['pwa'] },
+  {
+    // No page or spec calls payments.configured or the Stripe gateway.
+    name: 'convex payments and Stripe gateway',
+    test: (file) =>
+      named('convex/', ['payments'])(file) ||
+      named('convex/stripe/', ['gateway', 'gatewayError', 'fakeGateway'])(file) ||
+      named('convex/lib/', ['stripeConfig'])(file),
+    specs: [],
+  },
 ];
 
 /** @param {string} path */

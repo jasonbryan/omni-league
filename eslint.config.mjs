@@ -22,6 +22,12 @@ const REACT_PATHS = ['react', 'react-dom', '@convex-dev/better-auth/react'].map(
 }));
 const REACT_PATTERNS = [{ group: ['react/*', 'react-dom/*'], message: REACT_MESSAGE }];
 
+// Every src/ block below repeats these, for the same reason as the React ones.
+const STRIPE_MESSAGE =
+  'stripe runs only in Convex functions (convex/stripe/gateway.ts); in the app it would add the package to the browser bundle.';
+const STRIPE_PATHS = [{ name: 'stripe', message: STRIPE_MESSAGE }];
+const STRIPE_PATTERNS = [{ group: ['stripe/*'], message: STRIPE_MESSAGE }];
+
 // A runtime import of either puts Convex's server code (its schema builder) in the browser bundle.
 // Specs may import them at runtime: specs never ship in the browser bundle.
 const CONVEX_SERVER_MESSAGE =
@@ -152,8 +158,14 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          paths: [CONVEX_BROWSER_PATH, ...CONVEX_SERVER_PATHS, TITLE_PATH, ...REACT_PATHS],
-          patterns: [...CONVEX_SERVER_PATTERNS, ...REACT_PATTERNS],
+          paths: [
+            CONVEX_BROWSER_PATH,
+            ...CONVEX_SERVER_PATHS,
+            TITLE_PATH,
+            ...REACT_PATHS,
+            ...STRIPE_PATHS,
+          ],
+          patterns: [...CONVEX_SERVER_PATTERNS, ...REACT_PATTERNS, ...STRIPE_PATTERNS],
         },
       ],
     },
@@ -165,7 +177,10 @@ export default defineConfig([
     rules: {
       'no-restricted-imports': [
         'error',
-        { paths: [CONVEX_BROWSER_PATH, ...REACT_PATHS], patterns: REACT_PATTERNS },
+        {
+          paths: [CONVEX_BROWSER_PATH, ...REACT_PATHS, ...STRIPE_PATHS],
+          patterns: [...REACT_PATTERNS, ...STRIPE_PATTERNS],
+        },
       ],
     },
   },
@@ -177,8 +192,21 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          paths: [...CONVEX_SERVER_PATHS, TITLE_PATH, ...REACT_PATHS],
-          patterns: [...CONVEX_SERVER_PATTERNS, ...REACT_PATTERNS],
+          paths: [...CONVEX_SERVER_PATHS, TITLE_PATH, ...REACT_PATHS, ...STRIPE_PATHS],
+          patterns: [...CONVEX_SERVER_PATTERNS, ...REACT_PATTERNS, ...STRIPE_PATTERNS],
+        },
+      ],
+    },
+  },
+
+  {
+    files: ['src/app/core/data/convex/**/*.spec.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [...REACT_PATHS, ...STRIPE_PATHS],
+          patterns: [...REACT_PATTERNS, ...STRIPE_PATTERNS],
         },
       ],
     },
@@ -202,8 +230,19 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          paths: [CONVEX_BROWSER_PATH, ...CONVEX_SERVER_PATHS, TITLE_PATH, ...REACT_PATHS],
-          patterns: [CONVEX_BARREL_PATTERN, ...CONVEX_SERVER_PATTERNS, ...REACT_PATTERNS],
+          paths: [
+            CONVEX_BROWSER_PATH,
+            ...CONVEX_SERVER_PATHS,
+            TITLE_PATH,
+            ...REACT_PATHS,
+            ...STRIPE_PATHS,
+          ],
+          patterns: [
+            CONVEX_BARREL_PATTERN,
+            ...CONVEX_SERVER_PATTERNS,
+            ...REACT_PATTERNS,
+            ...STRIPE_PATTERNS,
+          ],
         },
       ],
     },
@@ -216,8 +255,13 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          paths: [CONVEX_BROWSER_PATH, ...CONVEX_SERVER_PATHS, ...REACT_PATHS],
-          patterns: [CONVEX_BARREL_PATTERN, ...CONVEX_SERVER_PATTERNS, ...REACT_PATTERNS],
+          paths: [CONVEX_BROWSER_PATH, ...CONVEX_SERVER_PATHS, ...REACT_PATHS, ...STRIPE_PATHS],
+          patterns: [
+            CONVEX_BARREL_PATTERN,
+            ...CONVEX_SERVER_PATTERNS,
+            ...REACT_PATTERNS,
+            ...STRIPE_PATTERNS,
+          ],
         },
       ],
     },
@@ -293,6 +337,7 @@ export default defineConfig([
               message: 'Server-entry files are Web-API-only: no Node built-in imports.',
             })),
             ...REACT_PATHS,
+            ...STRIPE_PATHS,
           ],
           patterns: [
             {
@@ -301,6 +346,7 @@ export default defineConfig([
             },
             ...CONVEX_SERVER_PATTERNS,
             ...REACT_PATTERNS,
+            ...STRIPE_PATTERNS,
           ],
         },
       ],

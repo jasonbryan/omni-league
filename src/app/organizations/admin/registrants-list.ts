@@ -4,6 +4,7 @@ import { HlmBadge } from '../../ui/badge';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmTableImports } from '../../ui/table';
 import { AdminAlert } from './admin-alert';
+import { guardianLine } from './guardian-line';
 import { formatDay } from './format-day';
 
 export const NO_REGISTRANTS_YET = 'No one has registered yet.';
@@ -154,7 +155,5 @@ export class RegistrantsList {
   protected readonly day = formatDay;
   protected readonly noRegistrants = NO_REGISTRANTS_YET;
 
-  protected guardianLine(guardian: { name: string; email: string }): string {
-    return guardian.email === '' ? guardian.name : `${guardian.name}, ${guardian.email}`;
-  }
+  protected readonly guardianLine = guardianLine;
 }

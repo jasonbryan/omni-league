@@ -37,6 +37,12 @@ const app = defineApp({
     GOOGLE_CLIENT_SECRET: v.optional(v.string()),
     // Sends per UTC day; unset or not a whole number of 1 or more means 95, under Resend Free's 100.
     EMAIL_DAILY_LIMIT: v.optional(v.string()),
+    // Secret: never returned or logged. Set only on owner-named dev deployments and production.
+    STRIPE_SECRET_KEY: v.optional(v.string()),
+    // Secret: never returned or logged.
+    STRIPE_WEBHOOK_SECRET: v.optional(v.string()),
+    // Secret: never returned or logged.
+    STRIPE_CONNECT_WEBHOOK_SECRET: v.optional(v.string()),
   },
 });
 
