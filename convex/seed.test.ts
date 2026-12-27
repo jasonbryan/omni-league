@@ -47,6 +47,7 @@ const ROWS = {
   campSessions: 6,
   trainings: 2,
   trainingClasses: 12,
+  connectedAccounts: 2,
 };
 const NO_ROWS = {
   organizations: 0,
@@ -59,6 +60,7 @@ const NO_ROWS = {
   campSessions: 0,
   trainings: 0,
   trainingClasses: 0,
+  connectedAccounts: 0,
 };
 
 async function counts(t: T) {
@@ -73,6 +75,7 @@ async function counts(t: T) {
     campSessions: (await ctx.db.query('campSessions').collect()).length,
     trainings: (await ctx.db.query('trainings').collect()).length,
     trainingClasses: (await ctx.db.query('trainingClasses').collect()).length,
+    connectedAccounts: (await ctx.db.query('connectedAccounts').collect()).length,
   }));
 }
 
@@ -206,6 +209,42 @@ describe('seed:demo', () => {
     const t = setup();
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(ROWS);
     expect(await counts(t)).toEqual(ROWS);
+  });
+
+  test('gives one demo organization an active Stripe account, one a restricted account, and the rest none', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+
+    const accounts = await t.run(async (ctx) => {
+      const rows = await ctx.db.query('connectedAccounts').collect();
+      return Promise.all(
+        rows.map(async (row) => ({
+          slug: (await ctx.db.get('organizations', row.organizationId))?.slug,
+          id: row.stripeAccountId,
+          status: row.status,
+          requirements: row.requirementsDue.length,
+          contactEmail: row.contactEmail,
+        })),
+      );
+    });
+
+    const contactEmail = 'admin@demo.omni-league.test';
+    expect(accounts).toEqual([
+      {
+        slug: 'gulf-coast-sport-social',
+        id: 'acct_demo_gulf_coast',
+        status: 'active',
+        requirements: 0,
+        contactEmail,
+      },
+      {
+        slug: 'rockport-sand-volleyball',
+        id: 'acct_demo_rockport',
+        status: 'restricted',
+        requirements: 2,
+        contactEmail,
+      },
+    ]);
   });
 
   test('adds the two Later draft seasons and the six published ones of Gulf Coast Sport & Social, as seasons.create would take them', async () => {
@@ -747,6 +786,7 @@ describe('seed:demo', () => {
       campSessions: ROWS.campSessions,
       trainings: ROWS.trainings,
       trainingClasses: ROWS.trainingClasses,
+      connectedAccounts: ROWS.connectedAccounts,
     });
 
     const after = await snapshot(t);
@@ -880,6 +920,7 @@ describe('seed:demo', () => {
       campSessions: ROWS.campSessions,
       trainings: ROWS.trainings,
       trainingClasses: ROWS.trainingClasses,
+      connectedAccounts: ROWS.connectedAccounts,
     });
   });
 

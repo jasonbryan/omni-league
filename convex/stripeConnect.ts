@@ -1,0 +1,309 @@
+import { ConvexError, type Infer, v } from 'convex/values';
+import { internal } from './_generated/api';
+import type { Id } from './_generated/dataModel';
+import {
+  action,
+  env,
+  internalAction,
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+  type ActionCtx,
+} from './_generated/server';
+import { requireOrgAdminOrForbidden } from './lib/access';
+import { authEmailOf } from './lib/authUsers';
+import {
+  connectedAccountByStripeId,
+  connectedAccountOf,
+  connectedAccountView,
+  connectedAccountViewValidator,
+  isChecking,
+} from './lib/connectedAccounts';
+import { forbidden } from './lib/forbidden';
+import { StripeGatewayError, stripeGateway, type StripeAccountStatus } from './stripe/gateway';
+
+const CHECK_INTERVAL_MS = 10_000;
+/** Longer than Stripe's client waits for one answer (80 seconds). */
+const CHECK_WINDOW_MS = 120_000;
+
+const organizationArgs = { organizationId: v.id('organizations') };
+const connectedAccountArgs = { connectedAccountId: v.id('connectedAccounts') };
+
+export const status = query({
+  args: organizationArgs,
+  returns: connectedAccountViewValidator,
+  handler: async (ctx, { organizationId }) => {
+    await requireOrgAdminOrForbidden(ctx, organizationId);
+    return connectedAccountView(await connectedAccountOf(ctx, organizationId));
+  },
+});
+
+const onboardingAdminValidator = v.object({
+  organizationName: v.string(),
+  organizationSlug: v.string(),
+  email: v.string(),
+});
+
+export const onboardingAdmin = internalQuery({
+  args: organizationArgs,
+  returns: onboardingAdminValidator,
+  handler: async (ctx, { organizationId }) => {
+    const { user } = await requireOrgAdminOrForbidden(ctx, organizationId);
+    const organization = await ctx.db.get('organizations', organizationId);
+    const email = await authEmailOf(ctx, user.authUserId);
+    if (organization === null || email === null) throw forbidden();
+    return {
+      organizationName: organization.name,
+      organizationSlug: organization.slug,
+      email,
+    };
+  },
+});
+
+/** The first admin's email stays on the row: Stripe refuses a reused key whose parameters changed. */
+export const ensureRow = internalMutation({
+  args: { ...organizationArgs, contactEmail: v.string() },
+  returns: v.object({
+    connectedAccountId: v.id('connectedAccounts'),
+    contactEmail: v.string(),
+    stripeAccountId: v.union(v.null(), v.string()),
+  }),
+  handler: async (ctx, { organizationId, contactEmail }) => {
+    const row = await connectedAccountOf(ctx, organizationId);
+    if (row !== null) {
+      return {
+        connectedAccountId: row._id,
+        contactEmail: row.contactEmail,
+        stripeAccountId: row.stripeAccountId ?? null,
+      };
+    }
+    const connectedAccountId = await ctx.db.insert('connectedAccounts', {
+      organizationId,
+      contactEmail,
+      status: 'creating',
+      requirementsDue: [],
+      linkAttempts: 0,
+      checkFailed: false,
+      updatedAt: Date.now(),
+    });
+    return { connectedAccountId, contactEmail, stripeAccountId: null };
+  },
+});
+
+export const storeAccountId = internalMutation({
+  args: { ...connectedAccountArgs, stripeAccountId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { connectedAccountId, stripeAccountId }) => {
+    const row = await ctx.db.get('connectedAccounts', connectedAccountId);
+    if (row === null) throw new Error('The connected account row is gone');
+    if (row.stripeAccountId === stripeAccountId) return null;
+    if (row.stripeAccountId !== undefined) {
+      throw new Error('The organization already has another Stripe account');
+    }
+    if ((await connectedAccountByStripeId(ctx, stripeAccountId)) !== null) {
+      throw new Error('Another organization already has this Stripe account');
+    }
+    await ctx.db.patch('connectedAccounts', connectedAccountId, {
+      stripeAccountId,
+      status: 'onboarding',
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+export const nextLinkAttempt = internalMutation({
+  args: connectedAccountArgs,
+  returns: v.number(),
+  handler: async (ctx, { connectedAccountId }) => {
+    const row = await ctx.db.get('connectedAccounts', connectedAccountId);
+    if (row === null) throw new Error('The connected account row is gone');
+    const linkAttempts = row.linkAttempts + 1;
+    await ctx.db.patch('connectedAccounts', connectedAccountId, {
+      linkAttempts,
+      updatedAt: Date.now(),
+    });
+    return linkAttempts;
+  },
+});
+
+function requireOnboardingAdmin(
+  ctx: ActionCtx,
+  organizationId: Id<'organizations'>,
+): Promise<Infer<typeof onboardingAdminValidator>> {
+  return ctx.runQuery(internal.stripeConnect.onboardingAdmin, { organizationId });
+}
+
+export const startOnboarding = action({
+  args: organizationArgs,
+  returns: v.object({ url: v.string() }),
+  handler: async (ctx, { organizationId }): Promise<{ url: string }> => {
+    const admin = await requireOnboardingAdmin(ctx, organizationId);
+    if (!env.SITE_URL) throw new ConvexError({ code: 'site_url_unset' });
+    const page = new URL(
+      `/app/organizations/${encodeURIComponent(admin.organizationSlug)}/payments`,
+      env.SITE_URL,
+    );
+    const pageAfter = (outcome: 'return' | 'refresh') => `${page.href}?stripe=${outcome}`;
+
+    const gateway = stripeGateway(ctx);
+    const row: {
+      connectedAccountId: Id<'connectedAccounts'>;
+      contactEmail: string;
+      stripeAccountId: string | null;
+    } = await ctx.runMutation(internal.stripeConnect.ensureRow, {
+      organizationId,
+      contactEmail: admin.email,
+    });
+    const { connectedAccountId, contactEmail } = row;
+
+    let account = row.stripeAccountId;
+    if (account === null) {
+      const created = await gateway.accounts.create(
+        { displayName: admin.organizationName, contactEmail },
+        { idempotencyKey: `account-create:${organizationId}` },
+      );
+      account = created.id;
+      await ctx.runMutation(internal.stripeConnect.storeAccountId, {
+        connectedAccountId,
+        stripeAccountId: account,
+      });
+    }
+
+    const attempt: number = await ctx.runMutation(internal.stripeConnect.nextLinkAttempt, {
+      connectedAccountId,
+    });
+    const link = await gateway.accountLinks.create(
+      { account, returnUrl: pageAfter('return'), refreshUrl: pageAfter('refresh') },
+      { idempotencyKey: `account-link:${connectedAccountId}:${attempt}` },
+    );
+    return { url: link.url };
+  },
+});
+
+export const checkStatus = mutation({
+  args: organizationArgs,
+  returns: v.null(),
+  handler: async (ctx, { organizationId }) => {
+    await requireOrgAdminOrForbidden(ctx, organizationId);
+    const row = await connectedAccountOf(ctx, organizationId);
+    if (row?.stripeAccountId === undefined) return null;
+    const now = Date.now();
+    const askedRecently =
+      row.checkRequestedAt !== undefined && now - row.checkRequestedAt < CHECK_INTERVAL_MS;
+    if (askedRecently && !row.checkFailed) return null;
+    await ctx.db.patch('connectedAccounts', row._id, {
+      checkRequestedAt: now,
+      checkFailed: false,
+      updatedAt: now,
+    });
+    await ctx.scheduler.runAfter(0, internal.stripeConnect.syncAccount, {
+      connectedAccountId: row._id,
+    });
+    await ctx.scheduler.runAfter(CHECK_WINDOW_MS, internal.stripeConnect.expireCheck, {
+      connectedAccountId: row._id,
+      requestedAt: now,
+    });
+    return null;
+  },
+});
+
+/** A scheduled action that stops early is never run again, so it cannot report its own failure. */
+export const expireCheck = internalMutation({
+  args: { ...connectedAccountArgs, requestedAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { connectedAccountId, requestedAt }) => {
+    const row = await ctx.db.get('connectedAccounts', connectedAccountId);
+    if (row?.checkRequestedAt !== requestedAt || !isChecking(row)) return null;
+    await ctx.db.patch('connectedAccounts', connectedAccountId, {
+      checkFailed: true,
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+export const stripeAccountIdOf = internalQuery({
+  args: connectedAccountArgs,
+  returns: v.union(v.null(), v.string()),
+  handler: async (ctx, { connectedAccountId }) => {
+    const row = await ctx.db.get('connectedAccounts', connectedAccountId);
+    return row?.stripeAccountId ?? null;
+  },
+});
+
+export const storeCheck = internalMutation({
+  args: {
+    ...connectedAccountArgs,
+    startedAt: v.number(),
+    cardPaymentsActive: v.boolean(),
+    requirementsDue: v.array(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, { connectedAccountId, startedAt, cardPaymentsActive, requirementsDue }) => {
+    const row = await ctx.db.get('connectedAccounts', connectedAccountId);
+    if (row === null) return null;
+    if (row.checkedAt !== undefined && startedAt < row.checkedAt) return null;
+    const answersRequest = row.checkRequestedAt === undefined || startedAt >= row.checkRequestedAt;
+    const wasActive = row.status === 'active' || row.status === 'restricted';
+    await ctx.db.patch('connectedAccounts', connectedAccountId, {
+      status: cardPaymentsActive ? 'active' : wasActive ? 'restricted' : 'onboarding',
+      requirementsDue,
+      checkedAt: startedAt,
+      checkFailed: row.checkFailed && !answersRequest,
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+export const storeFailedCheck = internalMutation({
+  args: { ...connectedAccountArgs, startedAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { connectedAccountId, startedAt }) => {
+    const row = await ctx.db.get('connectedAccounts', connectedAccountId);
+    if (row === null) return null;
+    if (row.checkedAt !== undefined && row.checkedAt > startedAt) return null;
+    await ctx.db.patch('connectedAccounts', connectedAccountId, {
+      checkFailed: true,
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+export const syncAccount = internalAction({
+  args: connectedAccountArgs,
+  returns: v.null(),
+  handler: async (ctx, { connectedAccountId }): Promise<null> => {
+    const startedAt = Date.now();
+    const stripeAccountId: string | null = await ctx.runQuery(
+      internal.stripeConnect.stripeAccountIdOf,
+      { connectedAccountId },
+    );
+    if (stripeAccountId === null) return null;
+
+    let account: StripeAccountStatus;
+    try {
+      account = await stripeGateway(ctx).accounts.retrieve(stripeAccountId);
+    } catch (error) {
+      // Stripe's own message can quote part of a key.
+      const reason =
+        error instanceof StripeGatewayError ? error.code : (error as Error | undefined)?.name;
+      console.error(`Stripe account check failed for ${connectedAccountId}: ${reason}`);
+      await ctx.runMutation(internal.stripeConnect.storeFailedCheck, {
+        connectedAccountId,
+        startedAt,
+      });
+      return null;
+    }
+    await ctx.runMutation(internal.stripeConnect.storeCheck, {
+      connectedAccountId,
+      startedAt,
+      cardPaymentsActive: account.cardPaymentsActive,
+      requirementsDue: account.requirementsDue,
+    });
+    return null;
+  },
+});

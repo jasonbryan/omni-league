@@ -6,6 +6,7 @@ import {
   authEmailSuppressionReasonValidator,
 } from './lib/authEmail';
 import { ageGroupValidator, genderValidator, standardLevelValidator } from './lib/divisions';
+import { connectedAccountFields } from './lib/connectedAccounts';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import { participantValidator } from './lib/individualRegistration';
 import { inviteStatusValidator } from './lib/inviteStatus';
@@ -738,6 +739,10 @@ export default defineSchema({
     url: v.string(),
     createdAt: v.number(),
   }).index('by_to_and_kind', ['to', 'kind']),
+
+  connectedAccounts: defineTable(connectedAccountFields)
+    .index('by_organizationId', ['organizationId'])
+    .index('by_stripeAccountId', ['stripeAccountId']),
 
   stripeEvents: defineTable(stripeEventFields)
     .index('by_eventId', ['eventId'])

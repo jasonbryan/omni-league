@@ -47,7 +47,12 @@ export class AdminContext {
 
 export function bindAdminTitle(
   section: string,
-  options: { bar?: 'organization'; offline?: Signal<boolean> } = {},
+  options: {
+    bar?: 'organization';
+    offline?: Signal<boolean>;
+    /** True while another view that sets its own title stands in for the tab. */
+    replaced?: Signal<boolean>;
+  } = {},
 ): void {
   const context = inject(AdminContext);
   const pageTitle = inject(PageTitle);
@@ -58,7 +63,7 @@ export function bindAdminTitle(
       return;
     }
     const organization = context.organization();
-    if (!organization) return;
+    if (!organization || options.replaced?.()) return;
     pageTitle.set([section, organization.name], {
       bar: options.bar === 'organization' ? organization.name : undefined,
     });

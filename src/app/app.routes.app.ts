@@ -141,6 +141,12 @@ export const appRoutes: Routes = [
         loadComponent: () =>
           import('./organizations/admin/admin-details').then((m) => m.AdminDetails),
       },
+      {
+        path: 'payments',
+        title: 'Payments | Omni League',
+        loadComponent: () =>
+          import('./organizations/admin/admin-payments').then((m) => m.AdminPayments),
+      },
     ],
   },
   {

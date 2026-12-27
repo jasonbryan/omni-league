@@ -8,6 +8,7 @@ import {
   internalMutation,
   internalQuery,
   type MutationCtx,
+  type QueryCtx,
 } from './_generated/server';
 import { ADULT_CONFIRMATION_FIELD, createAuth } from './auth';
 import { authEmailKindValidator } from './lib/authEmail';
@@ -110,7 +111,8 @@ import {
   AUTH_COMPONENT_TABLES,
   authModelValidator,
 } from './lib/testOnly';
-import { stripeCallValidator } from './lib/testStripeCalls';
+import { connectedAccountOf } from './lib/connectedAccounts';
+import { stripeCallValidator, type StripeCall } from './lib/testStripeCalls';
 import schema from './schema';
 
 const OUTBOX_READ_LIMIT = 100;
@@ -124,19 +126,38 @@ export const ping = internalQuery({
   },
 });
 
+function withoutSystemFields({
+  operation,
+  account,
+  idempotencyKey,
+  amount,
+  fee,
+}: Doc<'testStripeCalls'>): StripeCall {
+  return { operation, account, idempotencyKey, amount, fee };
+}
+
 export const readStripeCalls = internalQuery({
   args: {},
   returns: v.array(stripeCallValidator),
   handler: async (ctx) => {
     assertTestDeployment();
     const rows = await ctx.db.query('testStripeCalls').collect();
-    return rows.map(({ operation, account, idempotencyKey, amount, fee }) => ({
-      operation,
-      account,
-      idempotencyKey,
-      amount,
-      fee,
-    }));
+    return rows.map(withoutSystemFields);
+  },
+});
+
+/** Only the calls about one organization's account, so tests that run at once do not mix. */
+export const readOrganizationStripeCalls = internalQuery({
+  args: { organizationSlug: v.string() },
+  returns: v.array(stripeCallValidator),
+  handler: async (ctx, { organizationSlug }) => {
+    assertTestDeployment();
+    const organization = await organizationBySlug(ctx, organizationSlug);
+    const connected = await connectedAccountOf(ctx, organization._id);
+    const rows = await ctx.db.query('testStripeCalls').collect();
+    return rows
+      .filter(({ account }) => account === connected?.stripeAccountId)
+      .map(withoutSystemFields);
   },
 });
 
@@ -1849,7 +1870,7 @@ export const removeFromTeam = internalMutation({
 });
 
 async function organizationBySlug(
-  ctx: Pick<MutationCtx, 'db'>,
+  ctx: Pick<QueryCtx, 'db'>,
   slug: string,
 ): Promise<Doc<'organizations'>> {
   const organization = await ctx.db

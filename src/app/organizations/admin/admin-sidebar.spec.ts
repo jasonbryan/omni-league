@@ -89,7 +89,7 @@ describe('AdminSidebar', () => {
     expect(text(head.querySelector('.truncate'))).toBe('Coastal Bend Rec Club');
   });
 
-  it('lists Overview, a Programs group of Leagues, Tournaments, Camps, and Training, then Locations, Staff, and Details, then View public page', async () => {
+  it('lists Overview, a Programs group of Leagues, Tournaments, Camps, and Training, then Locations, Staff, Details, and Payments, then View public page', async () => {
     const { host } = await render(BASE);
     const lists = [...host.querySelectorAll('nav ul')];
     expect(lists).toHaveLength(4);
@@ -105,6 +105,7 @@ describe('AdminSidebar', () => {
       ['Locations', `${BASE}/locations`],
       ['Staff', `${BASE}/staff`],
       ['Details', `${BASE}/details`],
+      ['Payments', `${BASE}/payments`],
     ]);
     expect(links(lists[3])).toEqual([['View public page', `/organizations/${COASTAL.slug}`]]);
     expect(lists[3].classList.contains('border-t')).toBe(true);
@@ -163,6 +164,7 @@ describe('AdminSidebar', () => {
         ['Locations', '3'],
         ['Staff', '4'],
         ['Details', null],
+        ['Payments', null],
       ]);
     });
 
@@ -303,6 +305,13 @@ describe('AdminSidebar', () => {
     expect(text(current[0])).toBe('Details');
     expect(current[0].getAttribute('href')).toBe(`${BASE}/details`);
     expect(classes(current[0])).toEqual(tokens(SIDEBAR_ROW_CURRENT));
+  });
+
+  it('marks Payments current with aria-current="page" on the payments path', async () => {
+    const { host } = await render(`${BASE}/payments?stripe=return`);
+    const current = host.querySelectorAll('[aria-current="page"]');
+    expect(current).toHaveLength(1);
+    expect(text(current[0])).toBe('Payments');
   });
 
   it('follows navigation without being re-created', async () => {

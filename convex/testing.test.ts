@@ -174,6 +174,7 @@ describe('convex/testing.ts exports', () => {
       'ping',
       'publishSeededCamp',
       'publishSeededTraining',
+      'readOrganizationStripeCalls',
       'readOutbox',
       'readStripeCalls',
       'removeFromTeam',

@@ -302,6 +302,7 @@ const DATA = {
   campSessions: 6,
   trainings: 2,
   trainingClasses: 12,
+  connectedAccounts: 2,
 };
 
 describe('seed:demo accounts: a new deployment', () => {
@@ -1373,6 +1374,7 @@ describe('seed:demo accounts: a second run', () => {
         campSessions: 0,
         trainings: 0,
         trainingClasses: 0,
+        connectedAccounts: 0,
         logos: 0,
         memberships: 0,
         invites: 0,
