@@ -171,6 +171,8 @@ export class PriceEditForm implements OnInit {
   protected readonly alert = signal<FormAlert | null>(null);
   /** The prices each field was last filled from, which the typed ones replace. */
   private seen: Prices = {};
+  /** What a Save replaces. A refusal can name newer prices than the live query has. */
+  private readonly replaced = linkedSignal<Prices>(() => this.pricing().prices);
 
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
 
@@ -211,12 +213,13 @@ export class PriceEditForm implements OnInit {
     event.preventDefault();
     if (this.submitting()) return;
     this.alert.set(null);
-    const { rules, prices: previous } = this.pricing();
+    const { rules } = this.pricing();
     for (const { field } of rules) this.entryOf(field).shown.submitted();
     const invalid = rules.find(({ field }) => this.clientErrors()[field]);
     if (invalid) return this.focusField(invalid.field);
     if (!this.online()) return this.showAlert({ kind: 'offline' });
     const written = this.typed();
+    const previous = this.replaced();
     this.submitting.set(true);
     try {
       await this.save()({ prices: written, expected: this.seen });
@@ -241,6 +244,7 @@ export class PriceEditForm implements OnInit {
       this.followPrices(refusal.current, rules);
       // The alert shows these, so a second Save replaces them knowingly.
       this.seen = refusal.current;
+      this.replaced.set(refusal.current);
       return this.showAlert({
         kind: 'failed',
         description: `Someone else changed the prices while you were editing. ${pricesText(refusal.current, rules)} Save again to replace them.`,

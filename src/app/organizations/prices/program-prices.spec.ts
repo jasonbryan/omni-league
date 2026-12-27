@@ -186,6 +186,25 @@ describe.each(PRICED_PROGRAMS)('the Prices card of a $type', (program) => {
     expect(calls()[1]).toEqual(sent([9000, 0], [10000, 0]));
   });
 
+  it('Undo restores the prices a refusal named, even before the live prices show them', async () => {
+    await open();
+    await press('Edit');
+    await type(first.id, '90');
+    await press('Save');
+    await answer(
+      0,
+      new ConvexError({
+        code: 'prices_changed',
+        current: { [first.key]: 10000, [second.key]: 0 },
+      }),
+    );
+    await press('Save');
+    await show(priced(9000));
+    await answer(1);
+    await press('Undo');
+    expect(calls()[2]).toEqual(sent([10000, 0], [9000, 0]));
+  });
+
   it('Undo refused because the prices changed since says so and leaves them', async () => {
     await saved();
     await press('Undo');
