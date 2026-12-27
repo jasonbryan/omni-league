@@ -548,6 +548,12 @@ describe('payments.playerPayments', () => {
         },
       ],
       availability: 'available',
+      newEntry: {
+        priceCents: 6_000,
+        amountCents: 6_000,
+        freePrepaidSlots: 0,
+        teamPaymentInProgress: false,
+      },
     });
     const guardian = await world.playerPayments(world.guardian);
     expect(guardian).not.toHaveProperty('rows');
@@ -573,6 +579,7 @@ describe('payments.playerPayments', () => {
       expect(answer!.own.map(({ rosterEntryId }) => rosterEntryId)).toEqual(
         who === world.captain ? [captainEntry] : [],
       );
+      expect(answer!.newEntry === null).toBe(who !== world.captain);
       expect(JSON.stringify(answer)).not.toContain('Leo');
     }
   });

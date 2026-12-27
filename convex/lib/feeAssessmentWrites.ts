@@ -7,7 +7,7 @@ import { applicationFee } from '../payments/fee';
 import type { BilledFeeReason } from './billedFees';
 import { isFreeSeason } from './seasonPricing';
 import { copiedFees, type CopiedFees } from './priceWrites';
-import { isPaidAssessment, seasonTeam, writeTeamConfirmation } from './teamConfirmation';
+import { isFreeSlot, seasonTeam, writeTeamConfirmation } from './teamConfirmation';
 
 export interface ReservedPlaces {
   entryIds: readonly Id<'rosterEntries'>[];
@@ -75,7 +75,7 @@ export async function refreshTeamConfirmation(
 async function fillFreeSlots(ctx: Pick<MutationCtx, 'db'>, teamId: Id<'teams'>): Promise<void> {
   const assessments = await assessmentsOf(ctx, teamId);
   const freeSlots = assessments
-    .filter((row) => row.rosterEntryId === undefined && isPaidAssessment(row))
+    .filter(isFreeSlot)
     .sort((a, b) => a._creationTime - b._creationTime);
   if (freeSlots.length === 0) return;
   const waiting = await unassessedEntries(ctx, teamId, assessments);

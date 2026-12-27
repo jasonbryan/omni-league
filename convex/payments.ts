@@ -53,6 +53,7 @@ import { shownCharge, shownChargeFields, type ShownCharge } from './lib/shownCha
 import { paymentsConfigured, paymentsSimulated } from './lib/stripeConfig';
 import { pricedTeam, teamCharge } from './lib/teamCharge';
 import { paymentsAvailability, paymentsAvailabilityValidator } from './payments/availability';
+import { newEntryQuoteValidator, quoteNewEntry } from './payments/playerEntry';
 import {
   gatewayFailureReason,
   stripeGateway,
@@ -128,6 +129,8 @@ const playerPaymentsValidator = v.object({
     v.array(v.object({ rosterEntryId: v.id('rosterEntries'), state: playerPriceStateValidator })),
   ),
   availability: paymentsAvailabilityValidator,
+  /** For another entry the caller adds; `null` for someone with no entry, who may not add one. */
+  newEntry: v.union(v.null(), newEntryQuoteValidator),
 });
 
 type OwnPlayerPayment = Infer<typeof ownPlayerPaymentValidator>;
@@ -152,6 +155,7 @@ export const playerPayments = query({
       own: await Promise.all(ownEntries.map((entry) => ownPlayerPayment(ctx, priced, entry))),
       ...(seesEveryRow && { rows: await playerPriceStates(ctx, teamId) }),
       availability: paymentsAvailability(account),
+      newEntry: ownEntries.length > 0 ? await quoteNewEntry(ctx, priced) : null,
     };
   },
 });

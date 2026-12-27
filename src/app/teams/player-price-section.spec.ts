@@ -335,6 +335,66 @@ describe('PlayerPriceSection', () => {
     });
   });
 
+  describe('from a form whose Checkout did not open', () => {
+    const notOpened = (entry: string, how = 'not_opened') => `?playerPayment=${how}&entry=${entry}`;
+
+    it.each([
+      {
+        who: 'the player',
+        own: [DUE, minors(DUE)],
+        query: notOpened(OWN_ENTRY),
+        index: 0,
+        says: "Checkout didn't open. You're on the team. Press Pay to try again.",
+      },
+      {
+        who: 'the minor',
+        own: [DUE, minors(DUE)],
+        query: notOpened(MINOR_ENTRY),
+        index: 1,
+        says: "Checkout didn't open. Leo R. is on the team. Press Pay to try again.",
+      },
+      {
+        who: 'a captain who registered the team',
+        own: [DUE],
+        query: notOpened(OWN_ENTRY, 'register_not_opened'),
+        index: 0,
+        says: "Checkout didn't open. Your team is registered. Press Pay to try again.",
+      },
+    ])('says so on the entry of $who, with focus and Pay', async ({ own, query, index, says }) => {
+      await open(own, query);
+      expect(section().querySelectorAll('[role="alert"]')).toHaveLength(1);
+      expect(text(panels()[index].querySelector('[role="alert"]'))).toBe(says);
+      expect(document.activeElement).toBe(alert());
+      expect(o.page.querySelectorAll('app-admin-alert')).toHaveLength(1);
+      expect(button(index)).not.toBeNull();
+      expect(address()).toBe(TEAM_URL);
+      await pressPay(index);
+      expect(alert()).toBeNull();
+    });
+
+    it.each([
+      { what: 'an entry that is not the viewer’s', payment: DUE, entry: 're_other' },
+      { what: 'a price the team’s payment holds', payment: TEAM_PAYING, entry: OWN_ENTRY },
+      { what: 'a price paid meanwhile', payment: PAID, entry: OWN_ENTRY },
+    ])('says nothing for $what, and cleans the address', async ({ payment, entry }) => {
+      for (const how of ['not_opened', 'register_not_opened']) {
+        await open([payment], notOpened(entry, how));
+        expect(alert()).toBeNull();
+        expect(address()).toBe(TEAM_URL);
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('shows only why there is no Pay while the organization takes no payments', async () => {
+      o = await openPlayerPrice(answerOf([DUE], { availability: 'unavailable' }), {
+        query: notOpened(OWN_ENTRY),
+      });
+      expect(alert()).toBeNull();
+      expect(text(section())).toContain(NOT_TAKING);
+      expect(address()).toBe(TEAM_URL);
+    });
+  });
+
   describe('with no answer', () => {
     it('shows a skeleton and says so, until the notice above the price is known too', async () => {
       o = await openLoadingPlayerPrice();

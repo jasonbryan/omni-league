@@ -11,6 +11,8 @@ import {
   CHECKOUT,
   FREE,
   openRegister,
+  PLAYER_PRICED,
+  PLAYER_PRICED_FEE_SHOWN,
   PRICED,
   PRICED_FEE_SHOWN,
   PRICED_FULL,
@@ -298,6 +300,86 @@ describe('registering a team in a season with a team price', () => {
     expect(navigate.mock.calls).toEqual([
       ['/app/teams/team_sharks', { replaceUrl: true, state: { registered: true } }],
     ]);
+    expect(o.callsOf(START)).toEqual([]);
+  });
+});
+
+describe('registering a team in a season with a player price and no team price', () => {
+  let o: Awaited<ReturnType<typeof openRegister>>;
+
+  const label = () => text(o.submitButton());
+  const status = () => text(o.page.querySelector('form > p[role="status"]'));
+  const captainPays = { kind: 'player', rosterEntryId: 're_1' };
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('names the captain’s own price on the button, with a shown fee under it', async () => {
+    o = await openRegister(PLAYER_PRICED);
+    expect(label()).toBe('Register and pay $60.00');
+    await o.answer(PLAYER_PRICED_FEE_SHOWN);
+    expect(label()).toBe('Register and pay $63.00');
+    const fee = document.getElementById(o.submitButton()!.getAttribute('aria-describedby')!);
+    expect(text(fee)).toBe('Includes a $3.00 platform fee.');
+  });
+
+  it('one press registers the team, then opens the captain’s Checkout in place of the form', async () => {
+    o = await openRegister(PLAYER_PRICED);
+    await o.press();
+    expect(label()).toBe('Registering team…');
+    expect(status()).toBe('Registering the team.');
+    await o.registered();
+    expect(o.callsOf(START).map(({ args }) => args)).toEqual([captainPays]);
+    expect(label()).toBe('Opening checkout…');
+    expect(status()).toBe('Opening checkout.');
+    o.callsOf(START)[0].resolve({ url: CHECKOUT });
+    await o.flush();
+    expect(o.replaced).toEqual([CHECKOUT]);
+    expect(o.loaded).toEqual([]);
+  });
+
+  it('pays for what the button named, when the season gets a team price during the press', async () => {
+    o = await openRegister(PLAYER_PRICED);
+    await o.press();
+    await o.answer(PRICED);
+    await o.registered();
+    expect(o.callsOf(START).map(({ args }) => args)).toEqual([captainPays]);
+  });
+
+  it('goes to the captain’s price on the team page when Checkout does not open', async () => {
+    o = await openRegister(PLAYER_PRICED);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    await o.press();
+    await o.registered();
+    o.callsOf(START)[0].reject(new Error('Server Error'));
+    await o.flush();
+    expect(navigate.mock.calls).toEqual([
+      ['/app/teams/team_sharks?playerPayment=register_not_opened&entry=re_1', { replaceUrl: true }],
+    ]);
+  });
+
+  it.each(['available', 'unavailable'] as const)(
+    'a full season joins the waitlist and pays nothing while payments are %s',
+    async (payments) => {
+      o = await openRegister({ ...PLAYER_PRICED, isFull: true, maxTeams: 8, payments });
+      expect(label()).toBe('Join the waitlist');
+      await o.press();
+      o.callsOf(REGISTER)[0].resolve({ status: 'waitlisted', position: 1 });
+      await o.flush();
+      expect(o.callsOf(START)).toEqual([]);
+    },
+  );
+
+  it('says why there is no form while the organization takes no payments', async () => {
+    o = await openRegister({ ...PLAYER_PRICED, payments: 'unavailable' });
+    expect(text(o.page.querySelector('main [data-slot="alert"]'))).toBe(UNAVAILABLE);
+    expect(o.page.querySelector('form')).toBeNull();
+  });
+
+  it('registers and pays nothing where payments are not configured', async () => {
+    o = await openRegister({ ...PLAYER_PRICED, payments: 'not_configured' });
+    expect(label()).toBe('Register team');
+    await o.press();
+    await o.registered();
     expect(o.callsOf(START)).toEqual([]);
   });
 });

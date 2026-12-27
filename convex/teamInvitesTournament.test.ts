@@ -204,6 +204,8 @@ describe('teamInvites.getByToken for a tournament team', () => {
       tournamentName: 'Gulf Coast Beach Open',
       tournamentSlug: 'gulf-coast-beach-open',
       organizationSlug: 'org-a',
+      playerPayment: null,
+      payments: null,
     });
   });
 
@@ -244,6 +246,8 @@ describe('teamInvites.accept for a tournament team', () => {
       captainName: 'Name captain',
       joinedSelf: true,
       minorName: null,
+      rosterEntryId: expect.any(String) as string,
+      minorRosterEntryId: null,
     });
     const { entries, invites } = await snapshot(s);
     const entry = entries.find((row) => row.userId === s.player.userId);

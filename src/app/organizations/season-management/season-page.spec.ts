@@ -736,6 +736,13 @@ describe('SeasonPage', () => {
         new ConvexError({ code: 'alreadyPlaced', message: 'x' }),
         'They’ve already been placed on a team.',
       ],
+      [
+        new ConvexError({
+          code: 'payments_unavailable',
+          organizationName: 'Coastal Bend Rec Club',
+        }),
+        "Coastal Bend Rec Club isn't taking payments yet, so players can't be placed on this team.",
+      ],
       [new Error('Server Error: secret'), 'Check your connection and try again.'],
     ])(
       'a refusal or failure shows its alert in the dialog, with focus on it',

@@ -22,7 +22,7 @@ interface StripeCall {
   fee?: number;
 }
 
-test('a player joins by invite and pays the player price, and only the captain sees it on the roster', async ({
+test('a guardian joins with a minor and pays in one press, pays for the minor later, and only the captain sees it on the roster', async ({
   page,
   browser,
 }) => {
@@ -84,37 +84,42 @@ test('a player joins by invite and pays the player price, and only the captain s
       token,
     });
     await page.goto(`/teams/join#${token}`);
-    await page.getByRole('button', { name: 'Accept invite' }).click();
-    await page.getByRole('link', { name: 'Go to Net Six' }).click();
-
-    const teamPage = `/app/teams/${teamId}`;
-    const price = page.getByRole('main').getByRole('region', { name: 'Player price' });
-    await expect(price.getByRole('status')).toHaveText('Payment due');
-
-    await captainPage.goto(teamPage);
-    const playerRow = admin
-      .getByRole('region', { name: 'Roster' })
-      .getByRole('listitem')
-      .filter({ hasText: player.name });
-    await expect(playerRow).toContainText('Payment due');
-
-    await price.getByRole('button', { name: 'Pay $60.00' }).click();
+    await page.getByRole('checkbox', { name: 'Add a minor I’m responsible for' }).click();
+    await page.getByLabel('Minor’s name').fill('Leo Ray');
+    const join = page.getByRole('main').getByRole('button', { name: 'Join and pay $60.00' });
+    await expect(join).toHaveAccessibleDescription(
+      'You pay for yourself now and for Leo Ray from the team page.',
+    );
+    await join.click();
     // The fake Stripe sends the browser straight back.
     await page.waitForURL(/\?playerPayment=\w+$/);
-    await expect(price.getByRole('status')).toHaveText('Payment processing…');
-    await expect(price.getByRole('button')).toHaveCount(0);
+    const teamPage = `/app/teams/${teamId}`;
+    const price = page.getByRole('main').getByRole('region', { name: 'Player price' });
+    await expect(price.getByRole('status')).toHaveText(['Payment processing…', 'Payment due']);
+    await expect(price.getByRole('button')).toHaveText([/^\s*Pay \$60\.00\s+for Leo Ray\s*$/]);
     await expect(page).toHaveURL(`${baseURL}${teamPage}`);
 
-    const checkouts = (await calls()).filter(({ operation }) => operation.startsWith('checkout.'));
-    expect(checkouts).toEqual([
-      {
-        operation: 'checkout.sessions.create',
-        account,
-        idempotencyKey: expect.stringMatching(/^checkout:\w+$/),
-        amount: 6_000,
-        fee: 300,
-      },
-    ]);
+    await captainPage.goto(teamPage);
+    const priceState = (name: string) =>
+      admin
+        .getByRole('region', { name: 'Roster' })
+        .getByRole('listitem')
+        .filter({ has: captainPage.getByRole('heading', { level: 3, name, exact: true }) })
+        .getByTestId('player-price-state');
+    await expect(priceState(player.name)).toHaveText('Payment due');
+    await expect(priceState('Leo Ray')).toHaveText('Payment due');
+
+    const checkoutCalls = async () =>
+      (await calls()).filter(({ operation }) => operation.startsWith('checkout.'));
+    const oneEntry = {
+      operation: 'checkout.sessions.create',
+      account,
+      idempotencyKey: expect.stringMatching(/^checkout:\w+$/),
+      amount: 6_000,
+      fee: 300,
+    };
+    const checkouts = await checkoutCalls();
+    expect(checkouts).toEqual([oneEntry]);
     const paymentId = checkouts[0].idempotencyKey!.replace('checkout:', '');
     const event = stripeTestEvent(CONNECT_ROUTE, 'checkout.session.completed', {
       account,
@@ -134,8 +139,23 @@ test('a player joins by invite and pays the player price, and only the captain s
     });
 
     // Neither page is reloaded.
-    await expect(price.getByRole('status')).toHaveText(/^\s*Paid\s*Payment received\.\s*$/);
-    await expect(playerRow.getByTestId('player-price-state')).toHaveText('Paid');
+    await expect(price.getByRole('status')).toHaveText([
+      /^\s*Paid\s*Payment received\.\s*$/,
+      'Payment due',
+    ]);
+    await expect(priceState(player.name)).toHaveText('Paid');
+
+    await price.getByRole('button', { name: 'Pay $60.00 for Leo Ray' }).click();
+    await expect(price.getByRole('status')).toHaveText(['Paid', 'Payment processing…']);
+    await expect(price.getByRole('button')).toHaveCount(0);
+    await expect(page).toHaveURL(`${baseURL}${teamPage}`);
+    expect(await checkoutCalls()).toEqual([oneEntry, oneEntry]);
+
+    // The used invite left no page of its own behind the team page.
+    await page.goBack();
+    await expect(page).toHaveURL(`${baseURL}${teamPage}`);
+    await page.goBack();
+    await expect(page).not.toHaveURL(/\/app\/teams\/|\/teams\/join/);
 
     await opponentPage.goto(teamPage);
     const opponentView = opponentPage.getByRole('main');

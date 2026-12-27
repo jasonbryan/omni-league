@@ -1,8 +1,8 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import type { CheckoutFee } from '../payments/fee';
-import { checkoutFee, pricedAt, type Priced } from './priced';
-import { isPaidAssessment } from './teamConfirmation';
+import { checkoutFee, pricedAt, type Priced, type SeasonPrice } from './priced';
+import { freePrepaidSlots, isPaidAssessment } from './teamConfirmation';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
@@ -35,6 +35,25 @@ export async function playerCharge(
   const placeIsPaid = assessment !== null && isPaidAssessment(assessment);
   const count = placeIsPaid || heldByTeamPayment ? 0 : 1;
   return { heldByTeamPayment, count, fee: checkoutFee(price, count) };
+}
+
+export interface NewEntryPlace {
+  freeSlots: number;
+  /** As `PlayerCharge.heldByTeamPayment`, for an entry not yet on the roster. */
+  heldByTeamPayment: boolean;
+}
+
+export async function newEntryPlace(ctx: Ctx, teamId: Id<'teams'>): Promise<NewEntryPlace> {
+  const freeSlots = await freePrepaidSlots(ctx, teamId);
+  return {
+    freeSlots,
+    heldByTeamPayment: freeSlots === 0 && (await teamPaymentHoldsSlot(ctx, teamId)),
+  };
+}
+
+/** The fee `playerCharge` gives an entry once it is rostered, where it takes a free slot first. */
+export function newEntryFee(price: SeasonPrice, freeSlots: number): CheckoutFee {
+  return checkoutFee(price, freeSlots > 0 ? 0 : 1);
 }
 
 async function teamPaymentHoldsSlot(ctx: Ctx, teamId: Id<'teams'>): Promise<boolean> {

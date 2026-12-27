@@ -37,6 +37,7 @@ export const PRICED: Registration = {
   freeAgent: null,
   waitlist: null,
   teamPayment: { priceCents: 40_000, amountCents: 40_000 },
+  playerPayment: null,
   payments: 'available',
 };
 export const PRICED_FEE_SHOWN: Registration = {
@@ -46,6 +47,15 @@ export const PRICED_FEE_SHOWN: Registration = {
 export const PRICED_FULL: Registration = { ...PRICED, isFull: true, maxTeams: 8 };
 export const PRICED_UNAVAILABLE: Registration = { ...PRICED, payments: 'unavailable' };
 export const PRICED_NOT_CONFIGURED: Registration = { ...PRICED, payments: 'not_configured' };
+export const PLAYER_PRICED: Registration = {
+  ...PRICED,
+  teamPayment: null,
+  playerPayment: { priceCents: 6_000, amountCents: 6_000 },
+};
+export const PLAYER_PRICED_FEE_SHOWN: Registration = {
+  ...PLAYER_PRICED,
+  playerPayment: { priceCents: 6_000, amountCents: 6_300, platformFeeCents: 300 },
+};
 export const FREE: Registration = { ...PRICED, teamPayment: null, payments: null };
 
 /** What the season answers once the press has registered the team, while Checkout opens. */
@@ -105,7 +115,11 @@ export async function openRegister(
   /** The server registers the team; the season's own answer comes with it. */
   const registered = async () => {
     o.subscription(GET_REGISTRATION)!.emit(REGISTERED);
-    callsOf(REGISTER).at(-1)!.resolve({ status: 'registered', teamId: 'team_sharks' });
+    callsOf(REGISTER).at(-1)!.resolve({
+      status: 'registered',
+      teamId: 'team_sharks',
+      rosterEntryId: 're_1',
+    });
     await o.flush();
   };
   return { ...o, replaced, loaded, answer, submitButton, press, callsOf, registered };

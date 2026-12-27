@@ -305,6 +305,7 @@ export interface TeamPageNavigationState {
                         [failed]="playerPayments.error() !== undefined"
                         [offline]="playerPaymentsOffline()"
                         [organizationName]="team.organization.name"
+                        [notOpenedEntry]="notOpenedEntry()"
                       />
                     }
                     @if (team.tournament && team.viewerIsCaptain && teamIdOf(); as id) {
@@ -503,7 +504,16 @@ export interface TeamPageNavigationState {
                         <app-team-invite-panel [teamId]="id" />
                       }
                       @if (team.viewerOnTeam && teamIdOf(); as id) {
-                        <app-add-minor-panel [teamId]="id" [teamName]="team.name" />
+                        <app-add-minor-panel
+                          [teamId]="id"
+                          [teamName]="team.name"
+                          [organizationName]="team.organization.name"
+                          [hasPlayerPrice]="team.hasPlayerPrice === true"
+                          [payments]="playerPayments.value()"
+                          [paymentsFailed]="playerPayments.error() !== undefined"
+                          [paymentsOffline]="playerPaymentsOffline()"
+                          (notOpened)="notOpenedEntry.set($event)"
+                        />
                       }
                     }
                     <app-season-teams-panel
@@ -617,6 +627,12 @@ export class TeamPage {
     return team.viewerOnTeam || noAnswer;
   });
 
+  /** A minor added here whose Checkout did not open. */
+  protected readonly notOpenedEntry = linkedSignal<string, Id<'rosterEntries'> | null>({
+    source: this.teamId,
+    computation: () => null,
+  });
+
   private readonly rowPriceStates = computed(
     () => new Map(this.playerPayments.value()?.rows?.map((row) => [row.rosterEntryId, row.state])),
   );
@@ -679,9 +695,12 @@ export class TeamPage {
     return rosterCount(team?.rosterCount ?? 0, team?.minimumRosterSize ?? 0, team?.maxRosterSize);
   });
 
-  /** One note replaces the invite form and Add a minor, because minors take places too. */
+  private readonly addMinorPanel = viewChild(AddMinorPanel);
+
+  /** One note replaces the invite form and Add a minor, because minors take places too. It waits for a press on Add a minor, which can take the last place and still has its Checkout to open. */
   protected readonly fullPanel = computed(() => {
     const team = this.team();
+    if (this.addMinorPanel()?.submitting()) return null;
     if (!team || !this.count().full || !(team.viewerCanManage || team.viewerOnTeam)) return null;
     const players = `${team.name} has ${team.rosterCount} players, this season’s maximum.`;
     return team.viewerCanManage

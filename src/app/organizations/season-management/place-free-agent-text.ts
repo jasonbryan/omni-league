@@ -6,6 +6,7 @@ export type PlaceFailure =
   | { kind: 'onTeam'; teamName: string }
   | { kind: 'alreadyPlaced' }
   | { kind: 'teamFull' }
+  | { kind: 'paymentsUnavailable'; organizationName: string }
   | { kind: 'failed' };
 
 export type PlaceAlertView =
@@ -18,7 +19,7 @@ export function placeFailureOf(error: unknown): PlaceFailure {
   if (!(error instanceof ConvexError)) return { kind: 'failed' };
   const data: unknown = error.data;
   if (typeof data !== 'object' || data === null) return { kind: 'failed' };
-  const { code, teamName } = data as { code?: unknown; teamName?: unknown };
+  const { code, teamName, organizationName } = data as Record<string, unknown>;
   if (
     (code === 'alreadyOnTeam' || code === 'alreadyOnAnotherTeam') &&
     typeof teamName === 'string'
@@ -27,6 +28,9 @@ export function placeFailureOf(error: unknown): PlaceFailure {
   }
   if (code === 'alreadyPlaced') return { kind: 'alreadyPlaced' };
   if (code === 'teamFull') return { kind: 'teamFull' };
+  if (code === 'payments_unavailable' && typeof organizationName === 'string') {
+    return { kind: 'paymentsUnavailable', organizationName };
+  }
   return { kind: 'failed' };
 }
 
@@ -48,6 +52,12 @@ export function placeFailureText(failure: PlaceFailure, name: string): PlaceAler
       return { kind: 'failed', title, description: 'They’ve already been placed on a team.' };
     case 'teamFull':
       return { kind: 'failed', title, description: 'The team is full.' };
+    case 'paymentsUnavailable':
+      return {
+        kind: 'failed',
+        title,
+        description: `${failure.organizationName} isn't taking payments yet, so players can't be placed on this team.`,
+      };
     case 'failed':
       return { kind: 'failed', title, description: 'Check your connection and try again.' };
   }

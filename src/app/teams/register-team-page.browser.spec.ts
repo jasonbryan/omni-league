@@ -8,6 +8,7 @@ import {
 import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
 import {
   openRegister,
+  PLAYER_PRICED_FEE_SHOWN,
   PRICED,
   PRICED_FEE_SHOWN,
   PRICED_FULL,
@@ -35,12 +36,13 @@ const STATES = [
     open: () => openRegister(PRICED_FEE_SHOWN, { simulated: true }),
     stops: 3,
   },
+  { state: 'pay the player price', open: () => openRegister(PLAYER_PRICED_FEE_SHOWN), stops: 3 },
   { state: 'opening Checkout', open: opening, stops: 3 },
   { state: 'waitlist', open: () => openRegister(PRICED_FULL), stops: 3 },
   { state: 'unavailable', open: () => openRegister(PRICED_UNAVAILABLE), stops: 2 },
 ];
 
-describe('RegisterTeamPage in a browser, in a season with a team price', () => {
+describe('RegisterTeamPage in a browser, in a priced season', () => {
   describe.each(STATES)('$state', ({ open, stops }) => {
     it('passes axe, the Tab order, 44px targets, and reflow on a phone', async () => {
       await setScreen(PHONE);

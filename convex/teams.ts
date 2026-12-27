@@ -55,7 +55,12 @@ export const TEAMS_LIST_MINE_LIMIT = 50;
 export const register = mutation({
   args: { ...seasonSlugsValidator.fields, name: v.string() },
   returns: v.union(
-    v.object({ status: v.literal('registered'), teamId: v.id('teams') }),
+    v.object({
+      status: v.literal('registered'),
+      teamId: v.id('teams'),
+      /** The captain's own entry. */
+      rosterEntryId: v.id('rosterEntries'),
+    }),
     v.object({ status: v.literal('waitlisted'), position: v.number() }),
   ),
   handler: async (ctx, { name, ...slugs }) => {

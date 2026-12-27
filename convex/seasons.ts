@@ -511,12 +511,13 @@ const getForRegistrationReturns = v.union(
     ),
     waitlist: v.union(v.null(), v.object({ teamName: v.string(), position: v.number() })),
     teamPayment: v.union(v.null(), shownChargeValidator),
+    playerPayment: v.union(v.null(), shownChargeValidator),
     payments: v.union(v.null(), paymentsAvailabilityValidator),
   }),
 );
 
 /** The register routes' one query. It returns no season id: `teams.register` finds the season from the same slugs. */
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published season's public fields, plus the caller's own team and free-agent registration found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null` and `freeAgent: null`. A signed-in caller also gets the season's team price and a three-value payments availability; a signed-out caller gets `null` for both.
+// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published season's public fields, plus the caller's own team and free-agent registration found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null` and `freeAgent: null`. A signed-in caller also gets the season's team price or player price and a three-value payments availability; a signed-out caller gets `null` for all three.
 export const getForRegistration = query({
   args: seasonSlugsValidator.fields,
   returns: getForRegistrationReturns,
@@ -559,7 +560,9 @@ export const getForRegistration = query({
         teamName: waiting.teamName,
         position: await waitlistPosition(ctx, waiting),
       },
-      ...(user ? await teamPlacePayment(ctx, season) : { teamPayment: null, payments: null }),
+      ...(user
+        ? await teamPlacePayment(ctx, season)
+        : { teamPayment: null, playerPayment: null, payments: null }),
     };
   },
 });

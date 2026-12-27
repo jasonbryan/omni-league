@@ -67,6 +67,13 @@ export const minors = (payment: OwnPayment): OwnPayment => ({
   minorName: 'Leo R.',
 });
 
+export const NEW_ENTRY: NonNullable<PlayerPayments['newEntry']> = {
+  priceCents: 6_000,
+  amountCents: 6_000,
+  freePrepaidSlots: 0,
+  teamPaymentInProgress: false,
+};
+
 export const ROWS: PlayerPayments['rows'] = [
   { rosterEntryId: CAPTAIN_ENTRY, state: 'paid' },
   { rosterEntryId: OWN_ENTRY, state: 'due' },
@@ -76,7 +83,12 @@ export const ROWS: PlayerPayments['rows'] = [
 export const answerOf = (
   own: OwnPayment[],
   more: Partial<PlayerPayments> = {},
-): PlayerPayments => ({ own, availability: 'available', ...more });
+): PlayerPayments => ({
+  own,
+  availability: 'available',
+  newEntry: own.length > 0 ? NEW_ENTRY : null,
+  ...more,
+});
 
 /** Opens the page with the player payments unanswered. `opened` collects the addresses it leaves for. */
 export async function openLoadingPlayerPrice(query = '', team: object = PLAYER_TEAM) {

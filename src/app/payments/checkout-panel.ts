@@ -27,6 +27,7 @@ import { PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmSkeleton } from '../ui/skeleton';
 import { HlmSpinner } from '../ui/spinner';
 import { CANCELLED, NOT_OPENED } from './checkout-return';
+import { TEAM_PAYING } from './new-entry-payment';
 import { PaymentCard } from './payment-card';
 
 type PlayerPayments = NonNullable<FunctionReturnType<typeof api.payments.playerPayments>>;
@@ -51,7 +52,6 @@ type Failure =
   'offline' | 'expiring' | 'teamPaying' | 'processing' | 'notOpened' | 'registeredNotOpened';
 
 const CHECKOUT_NOT_OPENED = "Checkout didn't open. Try again.";
-const TEAM_PAYING = "Your team's payment is in progress. Pay once it's done.";
 
 function failureOf(error: unknown): Failure {
   if (error instanceof ConvexOfflineError) return 'offline';
@@ -173,7 +173,7 @@ export class CheckoutPanel {
   readonly payment = input.required<Payment | undefined>();
   readonly copy = input.required<CheckoutCopy>();
   readonly organizationName = input.required<string>();
-  /** The payment's id, `CANCELLED`, or `NOT_OPENED`, when the payer came from this price's Checkout. */
+  /** The payment's id, `CANCELLED`, or `NOT_OPENED`, when the payer came from this price's Checkout. `NOT_OPENED` also comes from a form on the same page. */
   readonly returnedWith = input.required<string | null>();
 
   private readonly injector = inject(Injector);
@@ -267,10 +267,10 @@ export class CheckoutPanel {
     keepFocusWhenAlertGoes(() => this.alertHost()?.nativeElement, section);
     keepFocusWhenAlertGoes(() => this.payButton()?.nativeElement, section);
     keepFocusWhenDestroyed(() => section().focus({ preventScroll: true }));
-    const arrival = effect(() => {
-      if (!this.payment()) return;
-      arrival.destroy();
-      if (this.returnedWith() === NOT_OPENED && this.canPay()) this.fail('registeredNotOpened');
+    const notOpened = effect(() => {
+      if (!this.payment() || this.returnedWith() !== NOT_OPENED) return;
+      notOpened.destroy();
+      if (this.canPay()) this.fail('registeredNotOpened');
     });
   }
 

@@ -28,6 +28,7 @@ import {
   type TeamInviteAcceptCode,
   type TeamInviteInputError,
 } from './lib/teamInviteInput';
+import { newEntryPayment, newEntryPaymentFields } from './payments/playerEntry';
 
 function refuse(error: TeamInviteInputError): never {
   // Spread: `ConvexError` data must be a plain object value, which an interface is not.
@@ -157,7 +158,7 @@ export const listPending = query({
 });
 
 // All unusable tokens answer alike, so the answer says nothing about which.
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public (convex.md, Functions): the visitor has no account yet, the argument is a 256-bit bearer token that is hashed and looked up, and the answer holds no address, id, hash, captain, or roster.
+// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public (convex.md, Functions): the visitor has no account yet, the argument is a 256-bit bearer token that is hashed and looked up, and the answer holds no address, id, hash, captain, or roster. It also gives the season's player price, the quote for the entry the press would add, and a three-value payments availability, never the account's status, id, or requirements.
 export const getByToken = query({
   args: { token: v.string() },
   returns: v.union(
@@ -172,6 +173,7 @@ export const getByToken = query({
       tournamentName: v.optional(v.string()),
       tournamentSlug: v.optional(v.string()),
       organizationSlug: v.optional(v.string()),
+      ...newEntryPaymentFields,
     }),
     v.object({ status: v.literal('invalid') }),
   ),
@@ -186,6 +188,7 @@ export const getByToken = query({
       teamName: team.name,
       organizationName: organization.name,
       expiresAt: invite.expiresAt,
+      ...(await newEntryPayment(ctx, team)),
     };
     if (parent.kind === 'tournament') {
       return {
@@ -217,6 +220,8 @@ export const accept = mutation({
     captainName: v.string(),
     joinedSelf: v.boolean(),
     minorName: v.union(v.null(), v.string()),
+    rosterEntryId: v.union(v.null(), v.id('rosterEntries')),
+    minorRosterEntryId: v.union(v.null(), v.id('rosterEntries')),
   }),
   handler: async (ctx, { token, joinSelf = true, minorName: enteredMinorName }) => {
     const user = await requireUser(ctx);
@@ -246,7 +251,7 @@ export const accept = mutation({
       });
     }
 
-    await acceptTeamInvite(ctx, invite._id, user._id, { joinSelf, minorName });
+    const added = await acceptTeamInvite(ctx, invite._id, user._id, { joinSelf, minorName });
     const captain = await ctx.db.get('users', team.captainUserId);
     return {
       teamId: team._id,
@@ -255,6 +260,7 @@ export const accept = mutation({
       captainName: captain?.name ?? '',
       joinedSelf: joinSelf,
       minorName,
+      ...added,
     };
   },
 });
