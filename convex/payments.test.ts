@@ -8,7 +8,7 @@ import type { Id } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import type { PaymentRefusal } from './lib/paymentRefusal';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
-import { insertTournamentTeamWithCaptain } from './lib/rosterWrites';
+import { addRosterEntry, insertTournamentTeamWithCaptain } from './lib/rosterWrites';
 import { deleteUserRecord } from './lib/users';
 import {
   ACCOUNT,
@@ -205,13 +205,13 @@ describe('team payments', () => {
         entriesCarried: 1,
         slotsCarried: 3,
         checkoutLineItems: [{ name: 'Summer 2030 team price: Sand Sharks', amount: 40_000 }],
-        checkoutCustomerEmail: 'captain@example.test',
         checkoutSuccessUrl: url,
         checkoutCancelUrl: `${SITE_URL}/app/teams/${world.teamId}?payment=cancelled`,
         checkoutExpiresAt: payment.createdAt + 35 * MINUTE,
         checkoutSessionId: `cs_fake_${payment._id}`,
         checkoutUrl: url,
       });
+      expect(payment.checkoutCustomerEmail).toBeUndefined();
       expect(await world.places()).toEqual([
         'entry reserved',
         'slot reserved',
@@ -317,22 +317,31 @@ describe('team payments', () => {
       expect(retry).toEqual({ url: 'https://checkout.example.test/cs_1' });
       expect(first?.key).toBe(`checkout:${paymentId}`);
       expect(first?.body).toContain('Sand%20Sharks');
+      expect(first?.body).toContain('customer_email=captain%40example.test');
       expect(second).toEqual(first);
     });
 
-    test('logs a failed create by payment and error name only', async () => {
+    test('logs a failed create by payment, error type, and error code only', async () => {
       const world = await paymentWorld();
       useRealGateway();
       stubStripeFetch(() => ({
         status: 400,
-        body: { error: { type: 'invalid_request_error', message: 'captain@example.test' } },
+        body: {
+          error: {
+            type: 'invalid_request_error',
+            code: 'parameter_invalid_empty',
+            message: 'captain@example.test',
+          },
+        },
       }));
 
       await refusal(world.start());
 
       const { _id: paymentId } = await world.onlyPayment();
       expect(vi.mocked(console.error).mock.calls).toEqual([
-        [`Checkout Session not created for payment ${paymentId}: Error`],
+        [
+          `Checkout Session not created for payment ${paymentId}: StripeInvalidRequestError parameter_invalid_empty`,
+        ],
       ]);
     });
 
@@ -387,6 +396,68 @@ describe('team payments', () => {
 
       expect(await refusal(world.start())).toBe(refusalCode('checkout_expiring'));
       expect(await world.calls()).toHaveLength(1);
+    });
+
+    describe('when the payer deletes their account and a teammate becomes captain', () => {
+      async function worldWithTeammate() {
+        const world = await paymentWorld();
+        const teammate = world.stranger;
+        await world.t.run(async (ctx) => {
+          await addRosterEntry(ctx, (await ctx.db.get('teams', world.teamId))!, {
+            userId: teammate.userId,
+            source: 'invite',
+            addedByUserId: world.captain.userId,
+          });
+        });
+        const deletePayer = () =>
+          world.t.run((ctx) => deleteUserRecord(ctx, world.captain.authUserId));
+        return { world, teammate, deletePayer };
+      }
+
+      test("refuses the teammate while the payer's Checkout is open, then takes their own payment", async () => {
+        const { world, teammate, deletePayer } = await worldWithTeammate();
+        await world.start();
+        const payment = await world.onlyPayment();
+        await deletePayer();
+
+        vi.setSystemTime(NOW + 10 * MINUTE);
+        expect(await refusal(world.start(teammate))).toBe(refusalCode('checkout_expiring'));
+        expect(await world.onlyPayment()).toEqual(payment);
+        expect(await world.calls()).toHaveLength(1);
+
+        await deliver(world, checkoutEvent(payment, 'expired'));
+        await world.start(teammate);
+        const [, second] = await world.payments();
+        expect(second).toMatchObject({ status: 'pending', payerUserId: teammate.userId });
+      });
+
+      test("replaces a payment that has no session, and sends Stripe the teammate's email", async () => {
+        const { world, teammate, deletePayer } = await worldWithTeammate();
+        useRealGateway();
+        const answers = [
+          { status: 400, body: { error: { type: 'invalid_request_error', message: 'No' } } },
+          { status: 200, body: { id: 'cs_1', url: 'https://checkout.example.test/cs_1' } },
+        ];
+        const fetchSpy = stubStripeFetch(() => answers.shift()!);
+        expect(await refusal(world.start())).toBe(refusalCode('checkout_failed'));
+        await deletePayer();
+
+        vi.setSystemTime(NOW + MINUTE);
+        await world.start(teammate);
+
+        const [first, second] = await world.payments();
+        expect(first).toMatchObject({ status: 'expired', payerUserId: world.captain.userId });
+        expect(first.checkoutCustomerEmail).toBeUndefined();
+        expect(await world.places(first._id)).toEqual([]);
+        expect(second).toMatchObject({
+          status: 'pending',
+          payerUserId: teammate.userId,
+          checkoutSessionId: 'cs_1',
+        });
+        const body = fetchSpy.mock.calls[1]?.[1]?.body;
+        expect(body).toContain('customer_email=stranger%40example.test');
+        expect(body).not.toContain('captain%40example.test');
+      });
     });
 
     test('refuses while a bank payment is in progress, with no call to Stripe', async () => {
@@ -614,6 +685,7 @@ describe('team payments', () => {
     await world.t.run((ctx) => deleteUserRecord(ctx, world.captain.authUserId));
 
     expect(await world.onlyPayment()).toEqual(payment);
+    expect(payment.checkoutCustomerEmail).toBeUndefined();
     expect(await world.places()).toHaveLength(4);
   });
 

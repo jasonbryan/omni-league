@@ -52,7 +52,7 @@ export const paymentFields = {
   entriesCarried: v.number(),
   slotsCarried: v.number(),
   checkoutLineItems: checkoutLineItemsValidator,
-  /** Kept only while the payment is `pending`. */
+  /** Kept only until the session is stored or the payment closes. */
   checkoutCustomerEmail: v.optional(v.string()),
   checkoutSuccessUrl: v.string(),
   checkoutCancelUrl: v.string(),

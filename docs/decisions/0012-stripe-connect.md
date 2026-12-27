@@ -608,4 +608,4 @@ Checked 2026-10-09.
 
 **Why.** Stripe refuses an `expires_at` under 30 minutes away, so a value of exactly 30 minutes fails on any delay and leaves no time to retry. A lost webhook delivery would otherwise hold a team's payment and its reserved places until someone resends the event from the Dashboard.
 
-**When the check stops.** It asks again every 15 minutes while the session is open or Stripe fails, and every 24 hours while a bank payment is in progress. It stops 14 days after the expiry, with a log line that names the payment.
+**When the check stops.** It asks again every 15 minutes while the session is open or Stripe fails, and every 24 hours while a bank payment is in progress. It stops 14 days after the expiry, and as soon as the session does not match the payment, each with a log line that names the payment. After a mismatch the payment stays pending until someone acts on that line.

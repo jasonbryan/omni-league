@@ -193,11 +193,13 @@ export const reserve = internalMutation({
 
     if (pending !== null) {
       const timeLeft = pending.checkoutExpiresAt - Date.now();
+      // Its Checkout names the payer's email, and the captaincy can pass to someone else.
+      const isPayer = pending.payerUserId === user._id;
       if (pending.checkoutUrl !== undefined) {
-        if (timeLeft <= 0) throw paymentRefused('checkout_expiring');
+        if (!isPayer || timeLeft <= 0) throw paymentRefused('checkout_expiring');
         return { kind: 'open', url: pending.checkoutUrl };
       }
-      if (timeLeft >= SHORTEST_CHECKOUT_MS) return createCheckout(pending);
+      if (isPayer && timeLeft >= SHORTEST_CHECKOUT_MS) return createCheckout(pending);
       await closeUnpaid(ctx, pending, 'expired');
     }
 

@@ -67,7 +67,11 @@ export async function storeSession(
   const payment = await ctx.db.get('payments', paymentId);
   if (payment?.status !== 'pending') return false;
   if (payment.checkoutSessionId !== undefined) return payment.checkoutSessionId === sessionId;
-  await ctx.db.patch('payments', paymentId, { checkoutSessionId: sessionId, checkoutUrl: url });
+  await ctx.db.patch('payments', paymentId, {
+    checkoutSessionId: sessionId,
+    checkoutUrl: url,
+    checkoutCustomerEmail: undefined,
+  });
   return true;
 }
 
@@ -121,7 +125,6 @@ export async function applyCheckoutSession(
         status: 'paid',
         paidAt: Date.now(),
         ...(report.paymentIntentId !== null && { paymentIntentId: report.paymentIntentId }),
-        checkoutCustomerEmail: undefined,
       });
       await carryAssessments(ctx, payment._id);
       break;
