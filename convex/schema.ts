@@ -731,6 +731,7 @@ export default defineSchema({
     url: v.string(),
     createdAt: v.number(),
   }).index('by_to_and_kind', ['to', 'kind']),
+
   stripeEvents: defineTable(stripeEventFields)
     .index('by_eventId', ['eventId'])
     .index('by_receivedAt', ['receivedAt']),
