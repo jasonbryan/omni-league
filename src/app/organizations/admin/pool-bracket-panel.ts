@@ -648,7 +648,21 @@ export class PoolBracketPanel {
   protected leftPool(pool: Pool, event: FocusEvent): void {
     if (focusLeftGroup(event) && this.countIssues().has(pool)) {
       this.shownPools.set(new Set([...this.shownPools(), pool]));
+      this.keepInViewBelowError(event.relatedTarget);
     }
+  }
+
+  /** The error renders above the control that takes focus and can push it off the screen. */
+  private keepInViewBelowError(next: EventTarget | null): void {
+    afterNextRender(
+      () => {
+        // Not after a mouse press: a scroll before the release would lose the click.
+        if (next instanceof HTMLElement && next.matches(':focus-visible')) {
+          next.scrollIntoView({ block: 'nearest' });
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   protected async create(): Promise<void> {
