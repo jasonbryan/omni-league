@@ -135,6 +135,7 @@ const SEASON_TO_REGISTER = {
   freeAgent: null,
   waitlist: null,
   teamPayment: null,
+  playerPayment: null,
   payments: null,
 };
 
@@ -255,6 +256,12 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
           { rosterEntryId: 're_3', state: 'due' },
         ],
         availability: 'available',
+        newEntry: {
+          priceCents: 3_000,
+          amountCents: 3_000,
+          freePrepaidSlots: 0,
+          teamPaymentInProgress: false,
+        },
       },
       'teams:listForSeasonMember': {
         rows: [
@@ -415,7 +422,37 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         leagueName: LEAGUE_NAME,
         organizationName: GULF_NAME,
         expiresAt: EXPIRES,
+        playerPayment: null,
+        payments: null,
       },
+    },
+    stops: { phone: 3, desktop: 3 },
+  },
+  {
+    name: 'the team invite page of a season with a player price',
+    url: '/teams/join',
+    today: TODAY,
+    signedIn: true,
+    stored: { [TEAM_INVITE_TOKEN_KEY]: TOKEN },
+    answers: {
+      ...HOME,
+      'teamInvites:getByToken': {
+        status: 'valid',
+        teamName: 'Sand Sharks',
+        seasonName: 'Summer 2027',
+        leagueName: LEAGUE_NAME,
+        organizationName: GULF_NAME,
+        expiresAt: EXPIRES,
+        playerPayment: {
+          priceCents: 6_000,
+          amountCents: 6_300,
+          platformFeeCents: 300,
+          freePrepaidSlots: 0,
+          teamPaymentInProgress: false,
+        },
+        payments: 'available',
+      },
+      'payments:configured': { configured: true, simulated: false },
     },
     stops: { phone: 3, desktop: 3 },
   },

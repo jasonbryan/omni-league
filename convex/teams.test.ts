@@ -357,6 +357,7 @@ describe('seasons.getForRegistration', () => {
     freeAgent: null,
     waitlist: null,
     teamPayment: null,
+    playerPayment: null,
     payments: null,
   };
 

@@ -6,6 +6,8 @@ export const CANCELLED = 'cancelled';
 
 /** What the address holds when a form registered the payer and its Checkout then did not open. */
 export const NOT_OPENED = 'not_opened';
+/** `NOT_OPENED`, for a captain who pays the player price as they register the team. */
+export const REGISTER_NOT_OPENED = 'register_not_opened';
 
 /**
  * What Checkout put in the address it came back to, by parameter. The parameters go once `answered`, so

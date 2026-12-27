@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -24,7 +25,10 @@ import {
   lucideLogOut,
   lucideMailOpen,
 } from '@ng-icons/lucide';
+import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
+import { isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
+import { formatUsd } from '../../../convex/lib/price';
 import type { TeamInviteAcceptCode } from '../../../convex/lib/teamInviteInput';
 import { AuthService } from '../core/auth/auth.service';
 import { MousePressKeepsFocus } from '../core/forms/mouse-press-keeps-focus';
@@ -44,27 +48,37 @@ import { TeamInviteTokenStore } from '../invites/invite-token-store';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../organizations/admin/button-classes';
 import { formatDay } from '../organizations/admin/format-day';
 import { publicProgramPath } from '../organizations/public-program/public-program-path';
+import { injectCheckoutAfterForm } from '../payments/checkout-after-form';
+import { NOT_OPENED } from '../payments/checkout-return';
+import { newEntryNote, newEntryPayment, type NewEntryPayment } from '../payments/new-entry-payment';
+import { SimulatedPaymentsNotice } from '../payments/simulated-payments-notice';
 import { PageLoadStatus } from '../public-layout/page-load-status';
 import { injectPageLoadWait } from '../public-layout/page-load-wait';
 import { PublicLayout } from '../public-layout/public-layout';
 import { ServerErrorView } from '../server-error/server-error-view';
+import { HlmAlertImports } from '../ui/alert';
 import { Checkbox } from '../ui/checkbox';
 import { HlmFieldImports, HlmFieldSetImports } from '../ui/field';
 import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 import { ROW_LINK } from './team-links';
+import { teamPath } from './team-paths';
 import { MinorNameErrorText } from './minor-name-error-text';
 import { MinorNameForm, minorNameRefusalOf, type MinorNameError } from './minor-name-form';
 import { HlmCard } from '../ui/card';
 import { HlmSkeleton } from '../ui/skeleton';
 import { PageTitle } from '../core/page-title';
 
-interface TeamInviteSummary {
-  teamName: string;
-  seasonName: string;
-  leagueName: string;
-  organizationName: string;
-  expiresAt: number;
+interface TeamInviteSummary extends Pick<
+  Extract<FunctionReturnType<typeof api.teamInvites.getByToken>, { status: 'valid' }>,
+  | 'teamName'
+  | 'seasonName'
+  | 'leagueName'
+  | 'organizationName'
+  | 'expiresAt'
+  | 'playerPayment'
+  | 'payments'
+> {
   /** Set for a tournament team, whose `seasonName` and `leagueName` are stand-ins. */
   tournamentName?: string | undefined;
   tournamentSlug?: string | undefined;
@@ -77,14 +91,7 @@ interface DetailRow {
   href?: string;
 }
 
-interface JoinedTeam {
-  teamId: string;
-  teamName: string;
-  seasonName: string;
-  captainName: string;
-  joinedSelf: boolean;
-  minorName: string | null;
-}
+type JoinedTeam = FunctionReturnType<typeof api.teamInvites.accept>;
 
 type View = 'checking' | 'loadFailed' | 'invalid' | 'signedOut' | 'ready' | 'accepted';
 
@@ -95,6 +102,7 @@ type Refusal =
   | { kind: 'waitingFreeAgent' }
   | { kind: 'onWaitlist'; teamName: string; position: number }
   | { kind: 'teamFull' }
+  | { kind: 'paymentsUnavailable' }
   | { kind: 'minorName'; error: MinorNameError }
   | { kind: 'failed' }
   | { kind: 'offline' };
@@ -116,6 +124,7 @@ const OFFLINE_DESCRIPTION = "The invite is still waiting. Try again when you're 
 function refusalOf(failure: unknown): Refusal | 'invalid' {
   if (failure instanceof ConvexOfflineError) return { kind: 'offline' };
   if (!(failure instanceof ConvexError)) return { kind: 'failed' };
+  if (isPaymentRefusal(failure, 'payments_unavailable')) return { kind: 'paymentsUnavailable' };
   const minorName = minorNameRefusalOf(failure);
   if (minorName) return { kind: 'minorName', error: minorName };
   const data: unknown = failure.data;
@@ -155,6 +164,7 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
   imports: [
     Checkbox,
     FormField,
+    HlmAlertImports,
     HlmCard,
     HlmFieldImports,
     HlmFieldSetImports,
@@ -170,6 +180,7 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
     PublicLayout,
     RouterLink,
     ServerErrorView,
+    SimulatedPaymentsNotice,
   ],
   providers: [
     provideIcons({
@@ -329,7 +340,31 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
                     }
                   </dl>
                   <div class="px-5 pt-5 pb-6 md:px-8 md:pb-8">
-                    @if (view() === 'signedOut') {
+                    @if (takesNobody()) {
+                      <div
+                        #notice
+                        hlmAlert
+                        [attr.role]="refusal()?.kind === 'paymentsUnavailable' ? 'alert' : 'status'"
+                        tabindex="-1"
+                        class="outline-offset-2 focus:outline-2 focus:outline-ring"
+                      >
+                        <ng-icon name="lucideCircleAlert" aria-hidden="true" />
+                        <div hlmAlertTitle>
+                          {{ invite.organizationName }} isn't taking payments yet, so you can't join
+                          this team.
+                        </div>
+                        <div hlmAlertDescription>
+                          Your invite is still open. Try this link again later.
+                        </div>
+                      </div>
+                      <a routerLink="/" data-slot="button" [class]="outlineButton + ' mt-4 w-full'"
+                        ><ng-icon
+                          name="lucideHouse"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />Go to the home page</a
+                      >
+                    } @else if (view() === 'signedOut') {
                       <p class="text-sm text-muted-foreground">
                         To accept, create an account or sign in with the email address this invite
                         was sent to.
@@ -491,9 +526,7 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
                                   class="mt-0.5 shrink-0 text-base"
                                   aria-hidden="true"
                                 />
-                                <span
-                                  >Choose at least one: join yourself, add a minor, or both.</span
-                                >
+                                <span>{{ choiceErrorText() }}</span>
                               </div>
                             }
                             @if (addMinor()) {
@@ -543,6 +576,9 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
                               </div>
                             }
                           </fieldset>
+                          @if (entryPayment() === 'pay' && simulated()) {
+                            <app-simulated-payments-notice class="mt-4" />
+                          }
                           <button
                             type="submit"
                             appMousePressKeepsFocus
@@ -553,20 +589,29 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
                                 : primaryButton + ' mt-4 w-full opacity-50'
                             "
                             [attr.aria-disabled]="accepting() || !online() ? 'true' : null"
+                            [attr.aria-describedby]="notes().length > 0 ? 'accept-notes' : null"
                           >
                             @if (accepting()) {
-                              <hlm-spinner data-icon="inline-start" />Accepting…
+                              <hlm-spinner data-icon="inline-start" />{{ pendingLabel() }}
                             } @else {
                               <ng-icon
                                 name="lucideCheck"
                                 data-icon="inline-start"
                                 aria-hidden="true"
-                              />Accept invite
+                              />{{ submitLabel() }}
                             }
                           </button>
-                          <p role="status" class="sr-only">
-                            {{ accepting() ? 'Accepting the invite.' : '' }}
-                          </p>
+                          @if (notes().length > 0) {
+                            <div
+                              id="accept-notes"
+                              class="mt-2 grid gap-1 text-sm break-words text-muted-foreground"
+                            >
+                              @for (note of notes(); track $index) {
+                                <p>{{ note }}</p>
+                              }
+                            </div>
+                          }
+                          <p role="status" class="sr-only">{{ progress() }}</p>
                         </form>
                       }
                     }
@@ -587,6 +632,8 @@ export class JoinTeamPage {
   private readonly injector = inject(Injector);
   private readonly store = inject(TeamInviteTokenStore);
   private readonly pageTitle = inject(PageTitle);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly openCheckout = injectCheckoutAfterForm();
 
   protected readonly skeletonRows = [0, 1, 2, 3, 4];
   protected readonly primaryButton = PRIMARY_BUTTON;
@@ -613,7 +660,10 @@ export class JoinTeamPage {
   private readonly acceptInvite = injectMutation(api.teamInvites.accept);
 
   private readonly sessionKnown = signal(false);
-  protected readonly accepting = signal(false);
+  /** What the button offered when it was pressed, which holds until the press ends, whatever the team becomes since. */
+  private readonly pressed = signal<NewEntryPayment | null>(null);
+  protected readonly accepting = computed(() => this.pressed() !== null);
+  private readonly openingCheckout = signal(false);
   protected readonly online = injectOnline();
   protected readonly switching = signal(false);
   protected readonly refusal = linkedSignal<string | null, Refusal | null>({
@@ -644,11 +694,17 @@ export class JoinTeamPage {
   });
   protected readonly joinSelfChosen = computed(() => this.joinSelf() && !this.selfBlocked());
   private readonly nothingChosen = computed(() => !this.joinSelfChosen() && !this.addMinor());
+  private readonly bothChosen = computed(() => this.joinSelfChosen() && this.addMinor());
   private readonly choiceShown = new ShownUntilValid(
-    () => this.nothingChosen(),
+    () => this.nothingChosen() || this.morePeopleThanPlaces(),
     () => false,
   );
   protected readonly choiceError = this.choiceShown.shown;
+  protected readonly choiceErrorText = computed(() =>
+    this.nothingChosen()
+      ? 'Choose at least one: join yourself, add a minor, or both.'
+      : 'One place is free right now. Choose yourself or your minor.',
+  );
   protected readonly minor = new MinorNameForm();
 
   protected readonly joinSelfDescription = computed(() => {
@@ -672,7 +728,61 @@ export class JoinTeamPage {
       answer?.status === 'valid' ? answer : (previous?.value ?? null),
   });
 
+  private readonly quote = computed(() => this.summary()?.playerPayment ?? null);
+  protected readonly entryPayment = computed(
+    () => this.pressed() ?? newEntryPayment(this.summary()?.payments, this.quote()),
+  );
+  private readonly morePeopleThanPlaces = computed(
+    () =>
+      this.entryPayment() === 'covered' &&
+      this.bothChosen() &&
+      this.quote()?.freePrepaidSlots === 1,
+  );
+  /** Joining would need a payment the organization can't take. */
+  protected readonly takesNobody = computed(() => {
+    const kind = this.refusal()?.kind;
+    if (this.accepting() || kind === 'emailMismatch' || this.settledLink()) return false;
+    const payment = this.entryPayment();
+    return payment === 'unavailable' || (kind === 'paymentsUnavailable' && payment !== 'covered');
+  });
+
+  private readonly configured = injectQuery(api.payments.configured, () =>
+    this.auth.convexAuthenticated() && this.entryPayment() === 'pay' ? {} : skipToken,
+  );
+  protected readonly simulated = computed(() => this.configured.value()?.simulated === true);
+
+  protected readonly submitLabel = computed(() => {
+    const quote = this.quote();
+    return this.entryPayment() === 'pay' && quote
+      ? `Join and pay ${formatUsd(quote.amountCents)}`
+      : 'Accept invite';
+  });
+  protected readonly pendingLabel = computed(() => {
+    if (this.openingCheckout()) return 'Opening checkout…';
+    return this.entryPayment() === 'pay' ? 'Joining…' : 'Accepting…';
+  });
+  protected readonly progress = computed(() => {
+    if (!this.accepting()) return '';
+    if (this.openingCheckout()) return 'Opening checkout.';
+    return this.entryPayment() === 'pay' ? 'Joining the team.' : 'Accepting the invite.';
+  });
+  protected readonly notes = computed(() => {
+    const payment = this.entryPayment();
+    const note = newEntryNote(payment, this.quote(), {
+      organizationName: this.summary()?.organizationName ?? '',
+      payAt: 'from the team page',
+    });
+    const minorName = this.minor.model().name.trim() || 'your minor';
+    return [
+      ...(note === null ? [] : [note]),
+      ...(payment === 'pay' && this.bothChosen()
+        ? [`You pay for yourself now and for ${minorName} from the team page.`]
+        : []),
+    ];
+  });
+
   private readonly phase = computed<View>(() => {
+    if (this.openingCheckout()) return 'ready';
     if (this.joined()) return 'accepted';
     if (!this.token() || this.refusedAsInvalid()) return 'invalid';
     if (this.accepting() || this.refusal() !== null) return 'ready';
@@ -682,6 +792,10 @@ export class JoinTeamPage {
     if (!this.sessionKnown()) return 'checking';
     if (!this.auth.signedIn()) return 'signedOut';
     if (!this.auth.convexAuthenticated() || this.me.value() === undefined) return 'checking';
+    // The form waits for the notice above its button, so the button never moves down for it.
+    const noticeKnown =
+      this.configured.value() !== undefined || this.configured.error() !== undefined;
+    if (this.entryPayment() === 'pay' && !noticeKnown) return 'checking';
     return 'ready';
   });
 
@@ -725,6 +839,9 @@ export class JoinTeamPage {
       { term: 'Team', value: invite.teamName },
       ...where,
       { term: 'Organization', value: invite.organizationName },
+      ...(invite.playerPayment
+        ? [{ term: 'Player price', value: formatUsd(invite.playerPayment.priceCents) }]
+        : []),
       { term: 'Expires', value: formatDay(invite.expiresAt) },
     ];
   });
@@ -815,6 +932,7 @@ export class JoinTeamPage {
   });
 
   private readonly alert = viewChild<InviteAlert | InviteOfflineAlert>('alert');
+  private readonly notice = viewChild<ElementRef<HTMLElement>>('notice');
   private readonly joinSelfBox = viewChild<Checkbox>('joinSelfBox');
   private readonly addMinorBox = viewChild<Checkbox>('addMinorBox');
   private readonly minorInput = viewChild<ElementRef<HTMLInputElement>>('minorInput');
@@ -846,7 +964,7 @@ export class JoinTeamPage {
     const token = this.token();
     if (this.accepting() || !token) return;
     this.choiceShown.submitted();
-    if (this.nothingChosen()) {
+    if (this.choiceError()) {
       this.focusAfterRender('choices');
       return;
     }
@@ -867,30 +985,58 @@ export class JoinTeamPage {
       return;
     }
     this.refusal.set(null);
-    this.accepting.set(true);
+    const payment = this.entryPayment();
+    this.pressed.set(payment);
+    let result: JoinedTeam;
     try {
-      const result = await this.acceptInvite.run(
+      result = await this.acceptInvite.run(
         minorName === undefined ? { token, joinSelf } : { token, joinSelf, minorName },
       );
-      this.store.clear();
-      this.joined.set(result);
-      this.focusAfterRender('heading');
     } catch (failure) {
-      const refusal = refusalOf(failure);
-      if (refusal === 'invalid') {
-        this.refusedAsInvalid.set(true);
-      } else if (refusal.kind === 'minorName') {
-        this.minor.showRefusal(refusal.error);
-        this.focusAfterRender('minor');
-      } else {
-        this.blockSelf(refusal);
-        if (SETTLED.has(refusal.kind)) this.store.clear();
-        this.refusal.set(refusal);
-        this.focusAfterRender('alert');
-      }
-    } finally {
-      this.accepting.set(false);
+      this.pressed.set(null);
+      this.showFailure(failure);
+      return;
     }
+    this.store.clear();
+    this.joined.set(result);
+    if (payment === 'pay' && (await this.leftForCheckout(result))) return;
+    this.pressed.set(null);
+    if (!this.destroyRef.destroyed) this.focusAfterRender('heading');
+  }
+
+  /** Pays for the person's own entry; a minor who joined with them is paid for on the team page. */
+  private async leftForCheckout({
+    teamId,
+    rosterEntryId,
+    minorRosterEntryId,
+  }: JoinedTeam): Promise<boolean> {
+    const paidEntryId = rosterEntryId ?? minorRosterEntryId;
+    if (paidEntryId === null) return false;
+    this.openingCheckout.set(true);
+    const leaving = await this.openCheckout(
+      { kind: 'player', rosterEntryId: paidEntryId },
+      `${teamPath(teamId)}?playerPayment=${NOT_OPENED}&entry=${paidEntryId}`,
+    );
+    if (!leaving) this.openingCheckout.set(false);
+    return leaving;
+  }
+
+  private showFailure(failure: unknown): void {
+    const refusal = refusalOf(failure);
+    if (refusal === 'invalid') {
+      this.refusedAsInvalid.set(true);
+      return;
+    }
+    if (refusal.kind === 'minorName') {
+      this.minor.showRefusal(refusal.error);
+      this.focusAfterRender('minor');
+      return;
+    }
+    this.blockSelf(refusal);
+    if (SETTLED.has(refusal.kind)) this.store.clear();
+    this.refusal.set(refusal);
+    if (refusal.kind === 'paymentsUnavailable') this.choiceShown.submitted();
+    this.focusAfterRender(this.takesNobody() ? 'notice' : this.choiceError() ? 'choices' : 'alert');
   }
 
   /** Signs out, then opens sign-in; the token stays in `sessionStorage`, out of `returnTo`. */
@@ -916,10 +1062,11 @@ export class JoinTeamPage {
     this.addMinor.set(true);
   }
 
-  private focusAfterRender(target: 'alert' | 'heading' | 'choices' | 'minor'): void {
+  private focusAfterRender(target: 'alert' | 'notice' | 'heading' | 'choices' | 'minor'): void {
     afterNextRender(
       () => {
         if (target === 'alert') this.alert()?.focus();
+        else if (target === 'notice') this.notice()?.nativeElement.focus();
         else if (target === 'heading') this.heading()?.nativeElement.focus();
         else if (target === 'minor') this.minorInput()?.nativeElement.focus();
         else if (this.selfBlocked()) this.addMinorBox()?.focus();

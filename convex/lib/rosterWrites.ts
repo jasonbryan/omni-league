@@ -5,6 +5,7 @@
 import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { assertEntriesPayable } from '../payments/playerEntry';
 import { assertTeamPlacePayable } from '../payments/teamPlace';
 import { refreshTeamConfirmation } from './feeAssessmentWrites';
 import {
@@ -456,11 +457,17 @@ async function currentSeason(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<Doc
   return season;
 }
 
+interface InsertedTeam {
+  teamId: Id<'teams'>;
+  /** The captain's own entry. */
+  rosterEntryId: Id<'rosterEntries'>;
+}
+
 async function insertTeam(
   ctx: MutationCtx,
   season: Doc<'seasons'>,
   { name, captainUserId }: NewTeam,
-): Promise<Id<'teams'>> {
+): Promise<InsertedTeam> {
   const teamId = await ctx.db.insert('teams', {
     organizationId: season.organizationId,
     leagueId: season.leagueId,
@@ -475,12 +482,12 @@ async function insertTeam(
   await countTeam(ctx, season._id);
   const team = await ctx.db.get('teams', teamId);
   if (!team) throw new Error('No team has this id');
-  await addRosterEntry(ctx, team, {
+  const rosterEntryId = await addRosterEntry(ctx, team, {
     userId: captainUserId,
     source: 'captain',
     addedByUserId: captainUserId,
   });
-  return teamId;
+  return { teamId, rosterEntryId };
 }
 
 /** A full season refuses; `registerTeamOrJoinWaitlist` puts the team on the waitlist instead. */
@@ -493,7 +500,7 @@ export async function insertTeamWithCaptain(
   if (seasonIsFull(current)) refuse({ code: 'seasonFull', message: TEAM_MESSAGES.seasonFull });
   await assertTeamNameFree(ctx, season._id, newTeam.name, null);
   await assertCaptainHasNoPlace(ctx, season._id, newTeam.captainUserId);
-  return insertTeam(ctx, current, newTeam);
+  return (await insertTeam(ctx, current, newTeam)).teamId;
 }
 
 async function insertTournamentTeam(
@@ -581,15 +588,20 @@ export async function insertTournamentTeamWithCaptain(
   return insertTournamentTeam(ctx, current, newTeam);
 }
 
-export type Registration =
-  { status: 'registered'; teamId: Id<'teams'> } | { status: 'waitlisted'; position: number };
+interface Waitlisted {
+  status: 'waitlisted';
+  position: number;
+}
+
+export type Registration = ({ status: 'registered' } & InsertedTeam) | Waitlisted;
+export type TournamentRegistration = { status: 'registered'; teamId: Id<'teams'> } | Waitlisted;
 
 /** The registration window is the caller's to check. */
 export async function registerTournamentTeamOrJoinWaitlist(
   ctx: MutationCtx,
   tournament: Doc<'tournaments'>,
   newTeam: NewTeam,
-): Promise<Registration> {
+): Promise<TournamentRegistration> {
   const current = await currentTournament(ctx, tournament._id);
   await assertTournamentTeamNameFree(ctx, current._id, newTeam.name, null);
   await assertTournamentCaptainHasNoPlace(ctx, current._id, newTeam.captainUserId);
@@ -621,7 +633,7 @@ export async function registerTeamOrJoinWaitlist(
   await assertCaptainHasNoPlace(ctx, season._id, newTeam.captainUserId);
   if (!seasonIsFull(current)) {
     await assertTeamPlacePayable(ctx, current);
-    return { status: 'registered', teamId: await insertTeam(ctx, current, newTeam) };
+    return { status: 'registered', ...(await insertTeam(ctx, current, newTeam)) };
   }
   const entryId = await ctx.db.insert('waitlistEntries', {
     organizationId: current.organizationId,
@@ -662,7 +674,7 @@ export async function promoteWaitlistEntry(
     promotedByUserId,
   });
   await changeWaitlistCount(ctx, season._id, -1);
-  const teamId = await insertTeam(ctx, season, {
+  const { teamId } = await insertTeam(ctx, season, {
     name: entry.teamName,
     captainUserId: entry.userId,
   });
@@ -900,6 +912,7 @@ export async function placeFreeAgent(
   if (freeAgent.status !== 'waiting') {
     refuse({ code: 'alreadyPlaced', message: TEAM_MESSAGES.alreadyPlaced });
   }
+  await assertEntriesPayable(ctx, team, 1);
   await addRosterEntry(ctx, team, {
     userId: freeAgent.userId,
     source: 'placement',
@@ -1008,13 +1021,18 @@ export interface InviteChoices {
   minorName: string | null;
 }
 
-/** A refused roster entry throws, and a mutation that throws writes nothing, so the invite stays pending. */
+export interface AcceptedEntries {
+  rosterEntryId: Id<'rosterEntries'> | null;
+  minorRosterEntryId: Id<'rosterEntries'> | null;
+}
+
+/** The person's own entry goes first, so it takes the team's last free slot. A refused roster entry throws, and a mutation that throws writes nothing, so the invite stays pending. */
 export async function acceptTeamInvite(
   ctx: MutationCtx,
   inviteId: Id<'teamInvites'>,
   userId: Id<'users'>,
   { joinSelf, minorName }: InviteChoices = { joinSelf: true, minorName: null },
-): Promise<void> {
+): Promise<AcceptedEntries> {
   if (!joinSelf && minorName === null) {
     refuse({ code: 'nothingChosen', message: MINOR_MESSAGES.nothingChosen });
   }
@@ -1022,23 +1040,16 @@ export async function acceptTeamInvite(
   if (invite?.status !== 'pending') throw new Error('Only a pending invite can be accepted');
   const team = await ctx.db.get('teams', invite.teamId);
   if (!team) throw new Error('No team has this id');
-  if (joinSelf) {
-    await addRosterEntry(ctx, team, {
-      userId,
-      source: 'invite',
-      addedByUserId: invite.invitedByUserId,
-    });
-  }
-  if (minorName !== null) {
-    await addMinorEntry(ctx, team, {
-      guardianUserId: userId,
-      minorName,
-      source: 'invite',
-      addedByUserId: invite.invitedByUserId,
-    });
-  }
+  await assertEntriesPayable(ctx, team, joinSelf && minorName !== null ? 2 : 1);
+  const added = { source: 'invite', addedByUserId: invite.invitedByUserId } as const;
+  const rosterEntryId = joinSelf ? await addRosterEntry(ctx, team, { ...added, userId }) : null;
+  const minorRosterEntryId =
+    minorName === null
+      ? null
+      : await addMinorEntry(ctx, team, { ...added, guardianUserId: userId, minorName });
   await ctx.db.patch('teamInvites', inviteId, { status: 'accepted' });
   await changePendingInviteCount(ctx, team._id, -1);
+  return { rosterEntryId, minorRosterEntryId };
 }
 
 // Read fresh so a stale `Doc` cannot lose a count.

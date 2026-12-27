@@ -52,7 +52,7 @@ export function forbiddenError(): ConvexError<{ code: string }> {
   return new ConvexError({ code: 'FORBIDDEN' });
 }
 
-export async function openAdmin(routes: Routes, url: string) {
+export async function openAdmin(routes: Routes, url: string, { signedIn = true } = {}) {
   const convex = new FakeConvexClient();
   convex.answerEvery(PUBLISHABLE_TYPES, ALL_PROGRAM_TYPES);
   const auth = new FakeAuthClient();
@@ -64,7 +64,7 @@ export async function openAdmin(routes: Routes, url: string) {
       provideRouter(routes),
     ],
   });
-  auth.emitSession({ id: 's1' });
+  auth.emitSession(signedIn ? { id: 's1' } : null);
   const harness = await RouterTestingHarness.create(url);
   const page = harness.routeNativeElement!;
   const flush = async () => {

@@ -15,6 +15,7 @@ import {
   type CaptainRequiredRefusal,
   type NotRosteredRefusal,
 } from './lib/teamInput';
+import { assertEntriesPayable } from './payments/playerEntry';
 
 function refuseNotRostered(): never {
   throw new ConvexError({
@@ -70,6 +71,7 @@ export const addMinor = mutation({
     const entries = await rosteredEntriesInTeamParent(ctx, team, user._id);
     if (!entries.some((entry) => entry.teamId === team._id)) throw new Error('Not allowed');
     const name = checkedMinorName(minorName);
+    await assertEntriesPayable(ctx, team, 1);
     const rosterEntryId = await addMinorEntry(ctx, team, {
       guardianUserId: user._id,
       minorName: name,

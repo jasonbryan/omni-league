@@ -15,6 +15,7 @@ const OPEN: NonNullable<RegistrationAnswer> = {
   freeAgent: null,
   waitlist: null,
   teamPayment: null,
+  playerPayment: null,
   payments: null,
 };
 const FULL: RegistrationAnswer = { ...OPEN, isFull: true, maxTeams: 2 };

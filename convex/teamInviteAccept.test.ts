@@ -150,6 +150,8 @@ const VALID_KEYS = [
   'expiresAt',
   'leagueName',
   'organizationName',
+  'payments',
+  'playerPayment',
   'seasonName',
   'status',
   'teamName',
@@ -167,6 +169,8 @@ describe('teamInvites.getByToken', () => {
       leagueName: 'Coed 4s',
       organizationName: 'Gulf Coast Sport & Social',
       expiresAt,
+      playerPayment: null,
+      payments: null,
     });
     expect(Object.keys(answer).sort()).toEqual([...VALID_KEYS]);
     const text = JSON.stringify(answer);
@@ -239,6 +243,8 @@ describe('teamInvites.accept', () => {
       captainName: 'Tasha Greene',
       joinedSelf: true,
       minorName: null,
+      rosterEntryId: expect.any(String) as string,
+      minorRosterEntryId: null,
     });
 
     const { entries, invites } = await snapshot(s);

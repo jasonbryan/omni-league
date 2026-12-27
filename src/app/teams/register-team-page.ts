@@ -24,6 +24,7 @@ import {
   lucideListOrdered,
   lucideUsers,
 } from '@ng-icons/lucide';
+import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { map } from 'rxjs';
 import { isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
@@ -49,7 +50,7 @@ import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { publicSeasonPath } from '../organizations/public-league/public-league-path';
 import { injectCheckoutAfterForm } from '../payments/checkout-after-form';
-import { NOT_OPENED } from '../payments/checkout-return';
+import { NOT_OPENED, REGISTER_NOT_OPENED } from '../payments/checkout-return';
 import { SimulatedPaymentsNotice } from '../payments/simulated-payments-notice';
 import { ServerErrorView } from '../server-error/server-error-view';
 import { Shell } from '../shell';
@@ -110,6 +111,21 @@ type FormAlert = 'offline' | 'failed';
 interface NameRefusal {
   field: 'name';
   message: string;
+}
+
+type Registered = Extract<FunctionReturnType<typeof api.teams.register>, { status: 'registered' }>;
+type Checkout = Parameters<ReturnType<typeof injectCheckoutAfterForm>>;
+
+function teamCheckout({ teamId }: Registered): Checkout {
+  return [{ kind: 'team', teamId }, `${teamPath(teamId)}?payment=${NOT_OPENED}`];
+}
+
+/** The captain's own player price. */
+function captainCheckout({ teamId, rosterEntryId }: Registered): Checkout {
+  return [
+    { kind: 'player', rosterEntryId },
+    `${teamPath(teamId)}?playerPayment=${REGISTER_NOT_OPENED}&entry=${rosterEntryId}`,
+  ];
 }
 
 function checkedName(name: string): string {
@@ -532,9 +548,11 @@ export class RegisterTeamPage {
   protected readonly joinsWaitlist = computed(() => this.state() === 'full');
 
   /** What the press pays; `null` when it pays nothing. */
-  protected readonly payment = computed(() =>
-    this.takesPayments() && !this.joinsWaitlist() ? (this.season()?.teamPayment ?? null) : null,
-  );
+  protected readonly payment = computed(() => {
+    const season = this.season();
+    if (!season || !this.takesPayments() || this.joinsWaitlist()) return null;
+    return season.teamPayment ?? season.playerPayment ?? null;
+  });
 
   /** The mutation's answer, shown until the query holds the new entry. */
   private readonly joinedWaitlist = linkedSignal<unknown, WaitlistPlace | null>({
@@ -640,6 +658,7 @@ export class RegisterTeamPage {
     }
     // The button's own words at the press decide whether it pays, whatever the season becomes since.
     const pays = this.payment() !== null;
+    const paysTeamPrice = this.season()?.teamPayment != null;
     this.pressed.set(this.joinsWaitlist() ? 'full' : 'form');
     let result: Awaited<ReturnType<typeof this.registerTeam.run>>;
     try {
@@ -661,8 +680,7 @@ export class RegisterTeamPage {
     if (pays) {
       this.openingCheckout.set(true);
       const leaving = await this.openCheckout(
-        { kind: 'team', teamId: result.teamId },
-        `${teamPath(result.teamId)}?payment=${NOT_OPENED}`,
+        ...(paysTeamPrice ? teamCheckout(result) : captainCheckout(result)),
       );
       if (leaving) return;
       this.openingCheckout.set(false);

@@ -31,6 +31,21 @@ export function isPaidAssessment({ status }: Pick<Doc<'feeAssessments'>, 'status
   return status === 'carried' || status === 'prepaid_slot' || status === 'billed';
 }
 
+export function isFreeSlot(
+  assessment: Pick<Doc<'feeAssessments'>, 'rosterEntryId' | 'status'>,
+): boolean {
+  return assessment.rosterEntryId === undefined && isPaidAssessment(assessment);
+}
+
+/** The places a payment has paid for that nobody has taken; every roster change gives them out first. */
+export async function freePrepaidSlots(ctx: ReadCtx, teamId: Id<'teams'>): Promise<number> {
+  const assessments = await ctx.db
+    .query('feeAssessments')
+    .withIndex('by_teamId_and_status', (q) => q.eq('teamId', teamId))
+    .collect();
+  return assessments.filter(isFreeSlot).length;
+}
+
 export function evaluateTeam({
   season,
   teamPrice,

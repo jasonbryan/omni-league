@@ -33,6 +33,7 @@ Applies to any code that creates charges, subscriptions, refunds, or invoices, o
 
 - A payment's price and amount come from the server (Convex), never from the client.
 - Every way a team takes a place in a season calls `assertTeamPlacePayable` (`convex/payments/teamPlace.ts`) before its first write, so no team takes a place that nobody can pay for. Joining a waitlist takes no place and does not call it.
+- Every way a roster entry joins an existing team in a season calls `assertEntriesPayable` (`convex/payments/playerEntry.ts`) before its first write, with the number of entries it adds: in a season with a player price, an entry that no free prepaid slot covers is refused while the organization takes no payments. A page shows what the entry costs from `quoteNewEntry` in the same file, which counts the fee as the charge does.
 - A form that registers someone and then pays opens Checkout with `injectCheckoutAfterForm` (`src/app/payments/checkout-after-form.ts`): the form leaves history, and a Checkout that does not open leads to the page where the payment is still due.
 - Prefer Stripe-hosted surfaces (Checkout, hosted onboarding, hosted invoice page) over collecting card or identity details in the app; card data never touches the system's code.
 - Every mutating Stripe API call sends an idempotency key derived from the system's own record id, `<operation>:<recordId>` (for example `checkout:<paymentId>`). Never a random key.

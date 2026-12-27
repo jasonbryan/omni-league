@@ -378,5 +378,7 @@ test('the world’s season invite still reaches the join page’s query with no 
     leagueName: 'Coed 4s',
     organizationName: 'Org A',
     expiresAt: answer.status === 'valid' ? answer.expiresAt : 0,
+    playerPayment: null,
+    payments: null,
   });
 });

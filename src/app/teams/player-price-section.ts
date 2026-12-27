@@ -4,17 +4,30 @@ import type { FunctionReturnType } from 'convex/server';
 import { api, injectQuery } from '../core/data/convex';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { CheckoutPanel, type CheckoutCopy } from '../payments/checkout-panel';
-import { CANCELLED, injectCheckoutReturn } from '../payments/checkout-return';
+import {
+  CANCELLED,
+  injectCheckoutReturn,
+  NOT_OPENED,
+  REGISTER_NOT_OPENED,
+} from '../payments/checkout-return';
 import { PaymentCard } from '../payments/payment-card';
 
 export type PlayerPayments = FunctionReturnType<typeof api.payments.playerPayments>;
 type OwnPayment = NonNullable<PlayerPayments>['own'][number];
+
+/** What the address holds for an entry it names in `entry`. */
+const NAMED_BY_ENTRY: readonly string[] = [CANCELLED, NOT_OPENED, REGISTER_NOT_OPENED];
+
+function notOpened(done: string): string {
+  return `Checkout didn't open. ${done} Press Pay to try again.`;
+}
 
 const COPY: CheckoutCopy = {
   price: 'Player price',
   loading: 'Loading the player price.',
   cancelled: "Payment not finished. You're on the team; pay when you're ready.",
   expiring: 'Your last checkout is still closing. Try again later.',
+  registeredNotOpened: notOpened("You're on the team."),
 };
 
 function copyOf({ minorName }: OwnPayment, isOnlyEntry: boolean): CheckoutCopy {
@@ -25,6 +38,7 @@ function copyOf({ minorName }: OwnPayment, isOnlyEntry: boolean): CheckoutCopy {
           ...COPY,
           price: `Player price for ${minorName}`,
           cancelled: `Payment not finished. ${minorName} is on the team; pay when you're ready.`,
+          registeredNotOpened: notOpened(`${minorName} is on the team.`),
         };
   return isOnlyEntry ? copy : { ...copy, payFor: minorName ?? 'yourself' };
 }
@@ -74,6 +88,8 @@ export class PlayerPriceSection {
   readonly failed = input.required<boolean>();
   readonly offline = input.required<boolean>();
   readonly organizationName = input.required<string>();
+  /** An entry added on this page whose Checkout did not open. */
+  readonly notOpenedEntry = input.required<OwnPayment['rosterEntryId'] | null>();
 
   private readonly configured = injectQuery(api.payments.configured, {});
   private readonly configuredOffline = injectOfflineWithoutAnswer(() => [this.configured]);
@@ -106,7 +122,7 @@ export class PlayerPriceSection {
       rosterEntryId: entry.rosterEntryId,
       target: { kind: 'player' as const, rosterEntryId: entry.rosterEntryId },
       payment: { ...entry, availability },
-      copy: copyOf(entry, own.length === 1),
+      copy: { ...copyOf(entry, own.length === 1), ...this.registeredCopy(entry) },
       returnedWith: this.returnedTo(entry),
     }));
   });
@@ -115,9 +131,24 @@ export class PlayerPriceSection {
   protected readonly loadingCopy = COPY;
   protected readonly retryHref = inject(Router).url;
 
-  /** A payment's id names its own entry; a Checkout the payer left is named by the entry in the address. */
+  /** The address names the entry of a Checkout the payer left or that did not open; a payment's id names its own. */
   private returnedTo({ rosterEntryId }: OwnPayment): string | null {
+    if (this.notOpenedEntry() === rosterEntryId) return NOT_OPENED;
     const { playerPayment, entry } = this.returned;
-    return playerPayment === CANCELLED && entry !== rosterEntryId ? null : playerPayment;
+    if (
+      playerPayment !== null &&
+      NAMED_BY_ENTRY.includes(playerPayment) &&
+      entry !== rosterEntryId
+    ) {
+      return null;
+    }
+    return playerPayment === REGISTER_NOT_OPENED ? NOT_OPENED : playerPayment;
+  }
+
+  private registeredCopy({ rosterEntryId }: OwnPayment): Partial<CheckoutCopy> {
+    const { playerPayment, entry } = this.returned;
+    return playerPayment === REGISTER_NOT_OPENED && entry === rosterEntryId
+      ? { registeredNotOpened: notOpened('Your team is registered.') }
+      : {};
   }
 }
