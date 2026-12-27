@@ -482,6 +482,28 @@ describe('the shared program page files', () => {
   });
 });
 
+describe('the shared files of the admin camp and training pages', () => {
+  it('runs the specs of both pages for each file', () => {
+    for (const name of [
+      'program-frame',
+      'program-nouns',
+      'publish-program-dialog',
+      'waitlist-promotion',
+      'guardian-line',
+    ]) {
+      const specs = specsFor([`src/app/organizations/admin/${name}.ts`]);
+      for (const spec of [
+        'camp-page',
+        'training-page',
+        'organization-camps',
+        'organization-training',
+      ]) {
+        assert.ok(specs.includes(specFile(spec)), `${name}: ${spec}`);
+      }
+    }
+  });
+});
+
 describe('the admin camps and training tabs', () => {
   it('runs the specs of both tabs for each file they share', () => {
     for (const name of [
@@ -508,7 +530,6 @@ describe('the admin camp page specs', () => {
     'camp-registrants',
     'camp-session-form',
     'camp-session-form-state',
-    'publish-camp-dialog',
   ];
 
   it('runs the camp page and organization camps specs for every file of the admin camp page', () => {
@@ -570,7 +591,6 @@ describe('the training page specs', () => {
     'training-schedule-form',
     'training-schedule-form-state',
     'training-schedule-landing',
-    'publish-training-dialog',
   ];
 
   it('runs the training page and organization training specs for every file of the admin training page', () => {

@@ -17,6 +17,9 @@ updates:
       # @convex-dev/better-auth 0.13 needs peer better-auth <1.8.0, so 1.8 waits for a component that accepts it.
       - dependency-name: better-auth
         versions: ['>=1.8.0']
+      # Each stripe minor pins a newer Stripe API version, and the webhook endpoints move with it.
+      - dependency-name: stripe
+        versions: ['>=23.1.0']
     groups:
       npm-minor-patch:
         applies-to: version-updates

@@ -20,6 +20,7 @@ export const SEED_EXCEPTIONS: Readonly<Record<string, string>> = {
   authEmailSuppressions: 'Send bookkeeping for verification and reset email, not demo content.',
   authEmailDailyCounts: 'Send bookkeeping for verification and reset email, not demo content.',
   testEmailOutbox: 'Test-only state, written only under IS_TEST, not demo content.',
+  testStripeCalls: 'Written only by the fake gateway under `IS_TEST`.',
 };
 
 export function missingSeedTables(

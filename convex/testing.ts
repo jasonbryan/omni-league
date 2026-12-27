@@ -110,6 +110,7 @@ import {
   AUTH_COMPONENT_TABLES,
   authModelValidator,
 } from './lib/testOnly';
+import { stripeCallValidator } from './lib/testStripeCalls';
 import schema from './schema';
 
 const OUTBOX_READ_LIMIT = 100;
@@ -120,6 +121,22 @@ export const ping = internalQuery({
   handler: () => {
     assertTestDeployment();
     return 'ok' as const;
+  },
+});
+
+export const readStripeCalls = internalQuery({
+  args: {},
+  returns: v.array(stripeCallValidator),
+  handler: async (ctx) => {
+    assertTestDeployment();
+    const rows = await ctx.db.query('testStripeCalls').collect();
+    return rows.map(({ operation, account, idempotencyKey, amount, fee }) => ({
+      operation,
+      account,
+      idempotencyKey,
+      amount,
+      fee,
+    }));
   },
 });
 

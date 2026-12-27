@@ -28,6 +28,7 @@ import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { PRIMARY_BUTTON } from './button-classes';
 import { ProgramForm, type ProgramField, type ProgramFormAlertKind } from './program-form';
+import { PROGRAM_NOUNS } from './program-nouns';
 import { ProgramTab } from './program-tab';
 import { ChipRadioGroup, type ChipOption } from './chip-radio-group';
 import { CREATED_STATUS, CREATED_TITLE } from './footer-status';
@@ -95,7 +96,7 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
         }
       }
       <p [id]="'create-' + tab.kind + '-note'" class="mb-5 text-sm text-muted-foreground">
-        New {{ tab.plural }} start as drafts, which only your staff see.
+        New {{ nouns.many }} start as drafts, which only your staff see.
       </p>
       <div hlmFieldGroup [class]="clearanceClass">
         <div
@@ -349,21 +350,22 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
           [attr.aria-disabled]="form.submitting() || !online() ? 'true' : null"
         >
           @if (form.submitting()) {
-            <hlm-spinner data-icon="inline-start" />Creating {{ tab.noun }}…
+            <hlm-spinner data-icon="inline-start" />Creating {{ nouns.one }}…
           } @else {
             <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create draft
-            {{ tab.noun }}
+            {{ nouns.one }}
           }
         </button>
       </div>
       <p role="status" class="sr-only">
-        {{ form.submitting() ? 'Creating the ' + tab.noun + '.' : '' }}
+        {{ form.submitting() ? 'Creating the ' + nouns.one + '.' : '' }}
       </p>
     </form>
   `,
 })
 export class ProgramCreateForm {
   protected readonly tab = inject(ProgramTab);
+  protected readonly nouns = PROGRAM_NOUNS[this.tab.kind];
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -384,7 +386,7 @@ export class ProgramCreateForm {
   );
   protected readonly alerts = {
     failed: {
-      title: `The ${this.tab.noun} could not be created.`,
+      title: `The ${this.nouns.one} could not be created.`,
       description: 'Check your connection and try again.',
     },
     offline: {
