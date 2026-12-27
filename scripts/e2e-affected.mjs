@@ -925,6 +925,25 @@ export const AREAS = [
     ],
   },
   {
+    name: 'admin camps and training tabs',
+    test: named('src/app/organizations/admin/', [
+      'admin-camps',
+      'admin-training',
+      'admin-program-tab',
+      'program-tab',
+      'program-create-form',
+      'program-form',
+    ]),
+    specs: [
+      'organization-camps',
+      'organization-training',
+      'navigation-focus',
+      'web-address-availability',
+      'web-address-order-and-hold',
+      'sticky-footer-field-errors',
+    ],
+  },
+  {
     // camp-page.spec.ts drives the admin camp page, which the admin area's specs leave out.
     name: 'admin camp page',
     test: matching(/^src\/app\/organizations\/admin\/(?:camp-[\w-]+|publish-camp-dialog)\.ts$/),
