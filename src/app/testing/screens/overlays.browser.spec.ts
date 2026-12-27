@@ -21,6 +21,8 @@ const EVERY_SIZE = [
   { screen: 'the admin leagues tab', button: /^Publish/ },
   { screen: 'the league management page', button: /^Publish/ },
   { screen: 'the season management page', button: /^Place on team/ },
+  { screen: 'the season management page', button: /^Mark paid offline/ },
+  { screen: 'the team page of an organizer', button: /^Mark paid offline/ },
   { screen: 'the tournament management page', button: /^Publish/ },
   { screen: 'the management page of a tournament with a bracket', button: /^Recreate bracket$/ },
   { screen: 'the management page of a tournament with pools', button: /^Recreate pool games$/ },

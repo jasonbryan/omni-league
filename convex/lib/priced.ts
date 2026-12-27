@@ -1,6 +1,6 @@
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { applicationFee, type CheckoutFee } from '../payments/fee';
+import { applicationFee, type ApplicationFee, type CheckoutFee } from '../payments/fee';
 import { copiedFees, type CopiedFees } from './priceWrites';
 
 type PriceName = 'teamPriceCents' | 'playerPriceCents';
@@ -34,6 +34,21 @@ export async function pricedAt(
   const season = team.seasonId === undefined ? null : await ctx.db.get('seasons', team.seasonId);
   const charged = season && seasonPrice(season, price);
   return charged && { ...charged, team };
+}
+
+/** As `checkoutFee`, for a price paid outside the platform, where no charge carries any of the fee. */
+export function billedFee(
+  { priceCents, fees }: Pick<SeasonPrice, 'priceCents' | 'fees'>,
+  count: number,
+): ApplicationFee {
+  return applicationFee({
+    base: priceCents,
+    bps: fees.feePercentBps,
+    floorCents: fees.feeFloorCents,
+    count,
+    shownToPayer: fees.feeShownToPayer,
+    checkout: false,
+  });
 }
 
 /** `count` is the places this payment is the first to pay for. */

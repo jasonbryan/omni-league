@@ -1,0 +1,313 @@
+import { ConvexError } from 'convex/values';
+import type { Id } from '../../../convex/_generated/dataModel';
+import { ConvexOfflineError } from '../core/data/convex';
+import { text } from '../organizations/admin/testing/admin-harness';
+import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
+import { expectPendingSpinner } from '../ui/testing/spinner';
+import type { MarkOfflineTarget } from './mark-offline-text';
+import { openMarkOffline } from './testing/mark-offline-harness';
+import {
+  MARK_OFFLINE,
+  OFFLINE_QUOTE,
+  offlineQuote,
+  refusedQuote,
+  type OfflineQuote,
+} from './testing/offline-quote';
+
+const TEAM: MarkOfflineTarget = {
+  kind: 'team',
+  teamId: 'team_sharks' as Id<'teams'>,
+  name: 'Sand Sharks',
+};
+const PLAYER: MarkOfflineTarget = {
+  kind: 'player',
+  rosterEntryId: 're_1' as Id<'rosterEntries'>,
+  name: 'Tasha Greene',
+};
+
+const TEAM_QUOTE = offlineQuote({ name: 'Sand Sharks', priceCents: 40_000, feeCents: 2_000 });
+const PLAYER_QUOTE = offlineQuote({ name: 'Tasha Greene', priceCents: 6_000, feeCents: 300 });
+const NOT_MARKED = "It wasn't marked.";
+const NOTHING_MARKED = 'Nothing was marked. Try again when you’re connected.';
+
+describe('MarkOfflineDialog', () => {
+  let o: Awaited<ReturnType<typeof openMarkOffline>>;
+
+  const box = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+  const status = () => text(box()!.querySelector('[role="status"]'));
+  const alert = () => box()!.querySelector<HTMLElement>('[data-slot="alert"]');
+  const button = (name: string) =>
+    [...box()!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (candidate) => text(candidate) === name,
+    );
+  const mark = () => button('Mark paid offline');
+  const calls = () => o.convex.calls.map((call) => [call.name, call.args]);
+
+  async function open(target: MarkOfflineTarget, quote?: OfflineQuote) {
+    o = await openMarkOffline(target, quote);
+  }
+
+  async function press(name = 'Mark paid offline') {
+    button(name)!.focus();
+    button(name)!.click();
+    await o.flush();
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  describe('the question', () => {
+    it.each([
+      {
+        target: TEAM,
+        quote: TEAM_QUOTE,
+        args: { teamId: 'team_sharks' },
+        heading: 'Mark Sand Sharks paid offline?',
+        condition:
+          'Mark it only once the team has paid the $400.00 team price outside Omni League.',
+        fee: "$20.00 is added to your organization's next platform bill. This can't be undone.",
+      },
+      {
+        target: PLAYER,
+        quote: PLAYER_QUOTE,
+        args: { rosterEntryId: 're_1' },
+        heading: 'Mark Tasha Greene paid offline?',
+        condition:
+          'Mark it only once Tasha Greene has paid the $60.00 player price outside Omni League.',
+        fee: "$3.00 is added to your organization's next platform bill. This can't be undone.",
+      },
+    ])(
+      'asks about a $target.kind with the price and the fee of the server',
+      async ({ target, quote, args, heading, condition, fee }) => {
+        await open(target, quote);
+        expect(o.subscription(OFFLINE_QUOTE)!.args).toEqual(args);
+        expect(text(box()!.querySelector('h2'))).toBe(heading);
+        expect(text(box())).toContain(condition);
+        expect(status()).toBe(fee);
+        expect(mark()!.getAttribute('aria-disabled')).toBeNull();
+        expect(document.activeElement).toBe(button('Cancel'));
+        expect(calls()).toEqual([]);
+      },
+    );
+
+    it('says when no platform fee is due', async () => {
+      await open(TEAM, { ...TEAM_QUOTE, feeCents: 0 });
+      expect(status()).toBe("No platform fee is due. This can't be undone.");
+    });
+
+    it('shows no amount while the fee loads, and a press marks nothing', async () => {
+      await open(TEAM);
+      expect(status()).toContain('Loading the fee…');
+      expect(box()!.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+      expect(text(box())).toContain('the team has paid the team price outside');
+      expect(mark()!.getAttribute('aria-disabled')).toBe('true');
+      await press();
+      expect(calls()).toEqual([]);
+    });
+
+    it('follows the fee as the season’s prices change', async () => {
+      await open(TEAM, { ...TEAM_QUOTE, feeCents: 800 });
+      expect(status()).toContain('$8.00');
+      await o.answer({ ...TEAM_QUOTE, feeCents: 1_000 });
+      expect(status()).toContain('$10.00');
+    });
+
+    it('asks nothing once it is closed', async () => {
+      await open(TEAM, TEAM_QUOTE);
+      await press('Cancel');
+      expect(box()).toBeNull();
+      expect(o.subscription(OFFLINE_QUOTE)).toBeUndefined();
+      expect(o.outcomes).toEqual([{ target: TEAM, feeCents: null }]);
+      expect(calls()).toEqual([]);
+    });
+  });
+
+  describe('a fee that did not load', () => {
+    it('says so, marks nothing, and asks again on Try again with focus kept in the dialog', async () => {
+      await open(TEAM);
+      o.subscription(OFFLINE_QUOTE)!.fail(new Error('Server Error: secret'));
+      await o.flush();
+      expect(text(alert())).toBe("The fee didn't load.");
+      expect(mark()!.getAttribute('aria-disabled')).toBe('true');
+      await press();
+      expect(calls()).toEqual([]);
+
+      await press('Try again');
+      expect(button('Try again')).toBeUndefined();
+      expect(document.activeElement).toBe(button('Cancel'));
+      expect(status()).toContain('Loading the fee…');
+      await o.answer(TEAM_QUOTE);
+      expect(status()).toContain('$20.00');
+      expect(mark()!.getAttribute('aria-disabled')).toBeNull();
+    });
+  });
+
+  describe('a refusal', () => {
+    it.each<{
+      refusal: NonNullable<OfflineQuote['refusal']>;
+      target: MarkOfflineTarget;
+      says: string;
+    }>([
+      {
+        refusal: { code: 'not_rostered' },
+        target: PLAYER,
+        says: 'Tasha Greene is no longer on the roster.',
+      },
+      { refusal: { code: 'not_priced' }, target: TEAM, says: 'This season has no team price.' },
+      { refusal: { code: 'not_priced' }, target: PLAYER, says: 'This season has no player price.' },
+      { refusal: { code: 'already_paid' }, target: TEAM, says: 'Sand Sharks has already paid.' },
+      {
+        refusal: { code: 'payment_processing' },
+        target: TEAM,
+        says: "A bank payment for Sand Sharks is processing, so there's nothing to mark.",
+      },
+      {
+        refusal: { code: 'payment_in_progress' },
+        target: PLAYER,
+        says: 'A checkout for Tasha Greene is open. Try again once it closes, within an hour.',
+      },
+      {
+        refusal: { code: 'payment_in_progress', teamPayment: 'open' },
+        target: PLAYER,
+        says: "The team's checkout is open. Try again once it closes, within an hour.",
+      },
+      {
+        refusal: { code: 'payment_in_progress', teamPayment: 'processing' },
+        target: PLAYER,
+        says: "The team's bank payment is processing. Try again once it finishes, which can take a few days.",
+      },
+      {
+        refusal: { code: 'billing_unavailable' },
+        target: TEAM,
+        says: "Your organization can't be billed until its Stripe account is set up. Ask an org admin to finish it on the Payments page.",
+      },
+    ])(
+      '$refusal.code of a $target.kind: gives the reason in place of the question, with only Cancel',
+      async ({ refusal, target, says }) => {
+        await open(target, refusedQuote(target.name, refusal));
+        expect(status()).toBe(says);
+        expect(mark()).toBeUndefined();
+        expect(text(box())).not.toContain('outside Omni League');
+        expect(box()!.querySelector('a')).toBeNull();
+      },
+    );
+
+    it('links an org admin to the Payments page when the organization cannot be billed', async () => {
+      await open(TEAM, {
+        ...refusedQuote('Sand Sharks', { code: 'billing_unavailable' }),
+        viewerIsOrgAdmin: true,
+      });
+      expect(status()).toBe(
+        "Your organization can't be billed until its Stripe account is set up.",
+      );
+      const link = box()!.querySelector('a')!;
+      expect(text(link.closest('p'))).toBe('Finish it on the Payments page.');
+      expect(link.getAttribute('href')).toBe('/app/organizations/gulf-coast-sport-social/payments');
+    });
+
+    it('moves focus to Cancel when the focused button goes, and brings the question back after', async () => {
+      await open(TEAM, TEAM_QUOTE);
+      mark()!.focus();
+      await o.answer(refusedQuote('Sand Sharks', { code: 'payment_in_progress' }));
+      expect(mark()).toBeUndefined();
+      expect(document.activeElement).toBe(button('Cancel'));
+      await o.answer(TEAM_QUOTE);
+      expect(mark()).toBeDefined();
+      expect(document.activeElement).toBe(button('Cancel'));
+    });
+  });
+
+  describe('marking', () => {
+    it.each([
+      { target: TEAM, quote: TEAM_QUOTE, args: { teamId: 'team_sharks' } },
+      { target: PLAYER, quote: PLAYER_QUOTE, args: { rosterEntryId: 're_1' } },
+    ])(
+      'sends the $target.kind only, once, and reports the fee that was billed',
+      async ({ target, quote, args }) => {
+        await open(target, quote);
+        await press();
+        expect(calls()).toEqual([[MARK_OFFLINE, args]]);
+        const busy = button('Marking…')!;
+        expect(busy.getAttribute('aria-disabled')).toBe('true');
+        expectPendingSpinner(busy);
+        await press('Marking…');
+        expect(calls()).toHaveLength(1);
+
+        o.convex.calls[0].resolve({ feeCents: 900 });
+        await o.flush();
+        expect(box()).toBeNull();
+        expect(o.outcomes).toEqual([{ target, feeCents: 900 }]);
+      },
+    );
+
+    it('keeps the question while its own mark makes the price read as paid', async () => {
+      await open(TEAM, TEAM_QUOTE);
+      await press();
+      await o.answer(refusedQuote('Sand Sharks', { code: 'already_paid' }));
+      expect(status()).toContain('$20.00');
+      expect(text(box())).not.toContain('has already paid');
+      expect(button('Marking…')).toBeDefined();
+    });
+
+    it('a refused mark says why once, in a focused alert, with no way to press again', async () => {
+      await open(TEAM, TEAM_QUOTE);
+      await press();
+      o.convex.calls[0].reject(new ConvexError({ code: 'payment_in_progress', message: 'secret' }));
+      await o.answer(refusedQuote('Sand Sharks', { code: 'payment_in_progress' }));
+      const why = 'A checkout for Sand Sharks is open. Try again once it closes, within an hour.';
+      expect(text(alert())).toBe(`${NOT_MARKED} ${why}`);
+      expect(document.activeElement).toBe(alert());
+      expect(text(box())!.split(why)).toHaveLength(2);
+      expect(mark()).toBeUndefined();
+      expect(o.outcomes).toEqual([]);
+    });
+
+    it.each([
+      ['a server error', new Error('Server Error: secret')],
+      ['a refusal it does not know', new ConvexError({ code: 'a_later_code', message: 'secret' })],
+      ['a lost right', new ConvexError({ code: 'FORBIDDEN', message: 'secret' })],
+    ])(
+      '%s: says it was not marked, without the detail, and can be pressed again',
+      async (_name, error) => {
+        await open(TEAM, TEAM_QUOTE);
+        await press();
+        o.convex.calls[0].reject(error);
+        await o.flush();
+        expect(text(alert())).toBe(`${NOT_MARKED} Try again.`);
+        expect(document.activeElement).toBe(alert());
+        await press();
+        expect(alert()).toBeNull();
+        expect(calls()).toHaveLength(2);
+      },
+    );
+  });
+
+  describe('offline', () => {
+    it('looks disabled, and a press sends nothing and focuses the reason', async () => {
+      await open(TEAM, TEAM_QUOTE);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(mark()!.getAttribute('aria-disabled')).toBe('true');
+      expect(text(box())).toContain(NOTHING_MARKED);
+      await press();
+      expect(calls()).toEqual([]);
+      expect(text(document.activeElement)).toContain(NOTHING_MARKED);
+    });
+
+    it('a connection lost before the fee loads drops its place', async () => {
+      await open(TEAM);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(status()).toBe('');
+      expect(text(box())).toContain(NOTHING_MARKED);
+    });
+
+    it('a press that never left says nothing was marked', async () => {
+      await open(TEAM, TEAM_QUOTE);
+      await press();
+      o.convex.calls[0].reject(new ConvexOfflineError());
+      await o.flush();
+      expect(text(document.activeElement)).toContain(NOTHING_MARKED);
+      expect(mark()!.getAttribute('aria-disabled')).toBeNull();
+    });
+  });
+});

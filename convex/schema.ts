@@ -8,6 +8,7 @@ import {
 import { ageGroupValidator, genderValidator, standardLevelValidator } from './lib/divisions';
 import { billedFeeFields, billedFeeGroupFields } from './lib/billedFees';
 import { connectedAccountFields } from './lib/connectedAccounts';
+import { offlinePaymentFields } from './lib/offlinePayments';
 import { feeAssessmentFields, paymentFields } from './lib/payments';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import { participantValidator } from './lib/individualRegistration';
@@ -772,6 +773,11 @@ export default defineSchema({
     .index('by_rosterEntryId_and_status', ['rosterEntryId', 'status'])
     .index('by_checkoutSessionId', ['checkoutSessionId'])
     .index('by_paymentIntentId', ['paymentIntentId']),
+
+  // Written only through `convex/payments/offline.ts`. At most one per team and per roster entry, and none beside a pending or paid payment of the same price.
+  offlinePayments: defineTable(offlinePaymentFields)
+    .index('by_teamId_and_kind', ['teamId', 'kind'])
+    .index('by_rosterEntryId', ['rosterEntryId']),
 
   // Written only through `convex/lib/feeAssessmentWrites.ts`. A roster entry with no row has not been assessed.
   // Removing an entry, or deleting the account behind it, keeps its row; before the season starts, a new free row takes over its place.

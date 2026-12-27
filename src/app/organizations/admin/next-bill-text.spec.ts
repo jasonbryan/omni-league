@@ -17,6 +17,8 @@ describe('feeReasonText', () => {
     },
     { reason: 'shortfall', count: 1, shown: "Fee a payment couldn't fully carry: 1 payment" },
     { reason: 'shortfall', count: 2, shown: "Fee a payment couldn't fully carry: 2 payments" },
+    { reason: 'offline', count: 1, shown: 'Marked paid offline: 1 payment' },
+    { reason: 'offline', count: 2, shown: 'Marked paid offline: 2 payments' },
     { reason: 'a_later_reason', count: 2, shown: 'Other platform fees: 2 fees' },
   ])('says "$shown"', ({ reason, count, shown }) => {
     expect(feeReasonText({ reason, count })).toBe(shown);

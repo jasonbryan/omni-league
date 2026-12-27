@@ -49,7 +49,11 @@ import { isChoosableSlug } from './lib/slugs';
 import { formatLabel } from './lib/divisions';
 import { sportName, sportValidator } from './lib/sports';
 import { shownChargeValidator } from './lib/shownCharge';
-import { confirmationFields, teamConfirmation } from './lib/teamConfirmation';
+import {
+  confirmationFields,
+  teamConfirmationReasons,
+  teamPriceState,
+} from './lib/teamConfirmation';
 import { insertSeason, publishSeason, seasonSlugTaken } from './lib/tenantWrites';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import {
@@ -275,6 +279,15 @@ const organizerTeamValidator = v.object({
   rosterCount: v.number(),
   pendingInviteCount: v.number(),
   ...confirmationFields,
+  /** Absent with no team price. */
+  teamPrice: v.optional(
+    v.union(
+      v.literal('due'),
+      v.literal('processing'),
+      v.literal('paid'),
+      v.literal('paid_offline'),
+    ),
+  ),
   /** Words for a refund or a dispute of the team's payment. */
   teamPriceAdjustment: v.optional(v.string()),
 });
@@ -320,13 +333,16 @@ export const getOrganizerView = query({
       const captain = await ctx.db.get('users', team.captainUserId);
       const paid = season.teamPriceCents ? await newestTeamPayment(ctx, team._id, 'paid') : null;
       const adjustment = paid && adjustmentText(paid);
+      const teamPrice = await teamPriceState(ctx, team._id, season);
       rows.push({
         teamId: team._id,
         name: team.name,
         captainName: captain?.name ?? '',
         rosterCount: team.rosterCount,
         pendingInviteCount: team.pendingInviteCount,
-        ...(await teamConfirmation(ctx, team, season)),
+        confirmed: team.confirmedAt !== undefined,
+        reasons: teamConfirmationReasons(team, season, teamPrice),
+        ...(teamPrice !== 'none' && { teamPrice }),
         ...(adjustment !== null && { teamPriceAdjustment: `Team price: ${adjustment}` }),
       });
     }

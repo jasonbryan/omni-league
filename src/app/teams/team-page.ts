@@ -16,6 +16,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideArrowLeft,
+  lucideBanknote,
   lucideCircleCheck,
   lucideCrown,
   lucideEye,
@@ -43,6 +44,8 @@ import {
   publicSeasonPath,
 } from '../organizations/public-league/public-league-path';
 import { publicProgramPath } from '../organizations/public-program/public-program-path';
+import { MarkOfflineDialog, type MarkOfflineOutcome } from '../payments/mark-offline-dialog';
+import { markedOfflineText } from '../payments/mark-offline-text';
 import { ServerErrorView } from '../server-error/server-error-view';
 import { Shell } from '../shell';
 import { isPlainClick } from '../shell/follow-link';
@@ -92,6 +95,7 @@ export interface TeamPageNavigationState {
     HlmBadge,
     HlmCard,
     HlmSkeleton,
+    MarkOfflineDialog,
     NgIcon,
     NotFoundView,
     NotSavedView,
@@ -113,6 +117,7 @@ export interface TeamPageNavigationState {
     TeamInviteLanding,
     provideIcons({
       lucideArrowLeft,
+      lucideBanknote,
       lucideCircleCheck,
       lucideCrown,
       lucideEye,
@@ -431,8 +436,30 @@ export interface TeamPageNavigationState {
                                   </p>
                                 }
                               </div>
-                              @if (player.viewerCanRename || player.viewerCanRemove) {
+                              @if (
+                                player.viewerCanRename ||
+                                player.viewerCanRemove ||
+                                canMarkOffline(player)
+                              ) {
                                 <div class="flex w-full flex-wrap gap-2 ps-12 sm:w-auto sm:ps-0">
+                                  @if (canMarkOffline(player)) {
+                                    <button
+                                      type="button"
+                                      aria-haspopup="dialog"
+                                      data-slot="button"
+                                      [attr.data-mark-offline-entry-id]="player.rosterEntryId"
+                                      [class]="outlineButton"
+                                      (click)="openMarkOffline(player)"
+                                    >
+                                      <ng-icon
+                                        name="lucideBanknote"
+                                        data-icon="inline-start"
+                                        aria-hidden="true"
+                                      />Mark paid offline<span class="sr-only">
+                                        for {{ player.name }}</span
+                                      >
+                                    </button>
+                                  }
                                   @if (player.viewerCanRename) {
                                     <button
                                       type="button"
@@ -548,6 +575,12 @@ export interface TeamPageNavigationState {
                 <app-remove-player-dialog
                   [teamName]="team.name"
                   (dismissed)="removeDismissed($event)"
+                />
+              }
+              @if (team.hasPlayerPrice && team.viewerCanManage) {
+                <app-mark-offline-dialog
+                  [organizationSlug]="team.organization.slug"
+                  (dismissed)="markOfflineDismissed($event)"
                 />
               }
             }
@@ -787,6 +820,7 @@ export class TeamPage {
   });
   private readonly statusFocused = signal(false);
   private readonly removeDialog = viewChild(RemovePlayerDialog);
+  private readonly markOfflineDialog = viewChild(MarkOfflineDialog);
   private readonly rosterStatus = viewChild<AdminAlert>('rosterStatus');
   protected readonly rosterNotice = linkedSignal<string, RosterNotice | null>({
     source: this.teamId,
@@ -844,7 +878,20 @@ export class TeamPage {
     if (!team?.hasPlayerPrice || !team.viewerCanManage) return null;
     if (this.playerPayments.error() !== undefined || this.playerPaymentsOffline()) return null;
     if (this.playerPayments.value() === undefined) return 'loading';
-    return this.priceRows().get(rosterEntryId)?.state ?? null;
+    const row = this.priceRows().get(rosterEntryId);
+    return row?.paidOffline ? 'paid_offline' : (row?.state ?? null);
+  }
+
+  /** The roster's answer decides, so the button is in the first render; a payment state that says the price is not due takes it away. */
+  protected canMarkOffline(player: {
+    rosterEntryId: Id<'rosterEntries'>;
+    viewerCanMarkOffline?: true;
+  }): boolean {
+    if (!player.viewerCanMarkOffline) return false;
+    return (
+      this.playerPayments.value() === undefined ||
+      this.priceRows().get(player.rosterEntryId)?.state === 'due'
+    );
   }
 
   /** Refunds and disputes in words, beside a state; the server gives them to the organizers only. */
@@ -904,6 +951,32 @@ export class TeamPage {
           host.querySelector<HTMLElement>('button[data-roster-entry-id]') ??
           host.querySelector<HTMLElement>('#roster-heading');
         target?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected openMarkOffline(player: { rosterEntryId: Id<'rosterEntries'>; name: string }): void {
+    this.rosterNotice.set(null);
+    const { rosterEntryId, name } = player;
+    this.markOfflineDialog()?.open({ kind: 'player', rosterEntryId, name });
+  }
+
+  /** A mark focuses the status, because the row's button is gone; a cancel returns focus to the button, or to the heading when the player has paid or left since. */
+  protected markOfflineDismissed({ target, feeCents }: MarkOfflineOutcome): void {
+    if (feeCents !== null) {
+      this.rosterNotice.set(markedOfflineText(target.name, feeCents));
+      afterNextRender(() => this.rosterStatus()?.focus(), { injector: this.injector });
+      return;
+    }
+    if (target.kind !== 'player') return;
+    afterNextRender(
+      () => {
+        const host: HTMLElement = this.host.nativeElement;
+        const button = host.querySelector<HTMLElement>(
+          `button[data-mark-offline-entry-id="${target.rosterEntryId}"]`,
+        );
+        (button ?? host.querySelector<HTMLElement>('#roster-heading'))?.focus();
       },
       { injector: this.injector },
     );

@@ -1,5 +1,15 @@
-import { expectNoAxeViolations, expectReflow } from '../../core/testing/browser/accessible';
-import { DESKTOP, PHONE, setScreen, settleLayout } from '../../core/testing/browser/screen';
+import {
+  expectNoAxeViolations,
+  expectReflow,
+  expectTouchTargets,
+} from '../../core/testing/browser/accessible';
+import {
+  DESKTOP,
+  PHONE,
+  setScreen,
+  settleLayout,
+  useTouch,
+} from '../../core/testing/browser/screen';
 import { text } from '../admin/testing/admin-harness';
 import { setBrowserOnline } from '../admin/testing/offline-view';
 import { EMPTY_SEASON, openLoadingSeason, openSeason } from './testing/season-harness';
@@ -24,7 +34,11 @@ const TEAMS = [
     teamPriceAdjustment: 'Team price: Partly refunded ($20.00) · Disputed',
   },
   team('Net Results', 5, [{ kind: 'fees', text: 'Fee due for 1 player' }]),
-  team('Sand Sharks', 2, [PLAYERS, { kind: 'team_price_due', text: 'Team price due' }]),
+  { ...team('Rally Cats', 4), teamPrice: 'paid_offline' },
+  {
+    ...team('Sand Sharks', 2, [PLAYERS, { kind: 'team_price_due', text: 'Team price due' }]),
+    teamPrice: 'due',
+  },
 ];
 
 const SEASON = {
@@ -43,9 +57,9 @@ async function offline() {
 }
 
 const STATES = [
-  { state: 'every row state', open: () => openSeason(SEASON), count: '1 of 5 teams confirmed' },
+  { state: 'every row state', open: () => openSeason(SEASON), count: '2 of 6 teams confirmed' },
   { state: 'loading', open: openLoadingSeason, count: undefined },
-  { state: 'offline', open: offline, count: '1 of 5 teams confirmed' },
+  { state: 'offline', open: offline, count: '2 of 6 teams confirmed' },
 ];
 
 describe('the season’s teams in a browser', () => {
@@ -63,5 +77,17 @@ describe('the season’s teams in a browser', () => {
       await expectNoAxeViolations(page);
       await expectReflow();
     });
+  });
+
+  it('gives the buttons on the rows 44px targets on a phone', async () => {
+    await setScreen(PHONE);
+    await useTouch();
+    const { page } = await openSeason(SEASON);
+    await settleLayout();
+    const teams = page.querySelector<HTMLElement>('#teams-list')!;
+    expect([...teams.querySelectorAll('button')].map((button) => text(button))).toEqual([
+      'Mark paid offline for Sand Sharks',
+    ]);
+    expectTouchTargets(teams);
   });
 });

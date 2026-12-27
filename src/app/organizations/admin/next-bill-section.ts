@@ -84,7 +84,9 @@ const SKELETON_ROWS = [0, 1, 2];
               </p>
             }
           } @else {
-            <p class="mt-4">Nothing to bill yet. Fees for free seasons appear here.</p>
+            <p class="mt-4">
+              Nothing to bill yet. Fees for free seasons and offline payments appear here.
+            </p>
           }
         } @else if (offline()) {
           <app-offline-line

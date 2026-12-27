@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import { text } from '../organizations/admin/testing/admin-harness';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
+import { MARK_OFFLINE, OFFLINE_QUOTE, offlineQuote } from '../payments/testing/offline-quote';
 import { CONFIGURED, PAYMENTS } from '../organizations/admin/testing/payments-harness';
 import {
   ADJUSTED,
@@ -18,8 +19,11 @@ import {
   minors,
   openLoadingPlayerPrice,
   openPlayerPrice,
+  organizedTeam,
+  OFFLINE_ROWS,
   OWN_ENTRY,
   PAID,
+  PAID_OFFLINE,
   PENDING,
   PLAYER_PAYMENT_ID,
   PLAYER_PAYMENTS,
@@ -36,6 +40,8 @@ const NOT_TAKING = "Gulf Coast Sport & Social isn't taking payments yet.";
 const NOT_CONFIGURED = 'Payments are not configured on this deployment.';
 const WAIT = "Your team's payment is in progress. Pay once it's done.";
 const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
+
+const paidRow = <Row extends object>(row: Row) => ({ ...row, state: 'paid' as const });
 
 describe('PlayerPriceSection', () => {
   let o: Awaited<ReturnType<typeof openLoadingPlayerPrice>>;
@@ -137,6 +143,7 @@ describe('PlayerPriceSection', () => {
       { state: 'failed', payment: FAILED, says: 'Payment failed. Try again.', pay: 'Pay $60.00' },
       { state: 'processing', payment: PROCESSING, says: 'Payment processing…', pay: '' },
       { state: 'paid', payment: PAID, says: 'Paid', pay: '' },
+      { state: 'paid offline', payment: PAID_OFFLINE, says: 'Paid offline', pay: '' },
       { state: 'a team payment in progress', payment: TEAM_PAYING, says: WAIT, pay: '' },
     ])('$state', async ({ payment, says, pay }) => {
       await open([payment]);
@@ -199,6 +206,157 @@ describe('PlayerPriceSection', () => {
       expect(text(button())).toBe('Pay $60.00');
       await o.answer(answerOf([minors(DUE)]), { simulated: false });
       expect(text(section())).not.toContain('Simulated');
+    });
+  });
+
+  it.each([
+    { state: 'due', payment: DUE, shown: true },
+    { state: 'paid offline', payment: PAID_OFFLINE, shown: false },
+    { state: 'processing', payment: PROCESSING, shown: false },
+    { state: 'a team payment in progress', payment: TEAM_PAYING, shown: false },
+  ])('$state: tells a player who paid another way whom to ask: $shown', async (check) => {
+    await open([check.payment]);
+    expect(text(section())!.includes('Ask them to mark it paid offline.')).toBe(check.shown);
+  });
+
+  describe('a player price paid offline, for an organizer', () => {
+    const markButtons = () =>
+      [...o.page.querySelectorAll('[aria-labelledby="roster-heading"] li')].map((row) =>
+        [...row.querySelectorAll('button')].find((candidate) =>
+          text(candidate)!.startsWith('Mark paid offline'),
+        ),
+      );
+    const markButton = () => markButtons()[1]!;
+    const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+    const inDialog = (name: string) =>
+      [...dialog()!.querySelectorAll('button')].find((candidate) => text(candidate) === name)!;
+    const notice = () =>
+      o.page.querySelector<HTMLElement>('[aria-labelledby="roster-heading"] [data-slot="alert"]');
+
+    const OWES = organizedTeam(OWN_ENTRY);
+
+    async function openRoster(team: object = OWES) {
+      o = await openPlayerPrice(answerOf([], { rows: OFFLINE_ROWS }), { team });
+    }
+
+    async function openDialog() {
+      await openRoster();
+      markButton().focus();
+      markButton().click();
+      await o.flush();
+      o.subscription(OFFLINE_QUOTE)!.emit(
+        offlineQuote({ name: 'Demo Player', priceCents: 6_000, feeCents: 300 }),
+      );
+      await o.flush();
+    }
+
+    it('reads as paid offline on the row, and only the row that owes it can be marked', async () => {
+      await openRoster();
+      expect(rowStates()).toEqual(['Paid offline', 'Payment due', 'Processing']);
+      expect(markButtons().map((candidate) => candidate && text(candidate))).toEqual([
+        undefined,
+        'Mark paid offline for Demo Player',
+        undefined,
+      ]);
+      expect(markButton().getAttribute('aria-haspopup')).toBe('dialog');
+    });
+
+    const offered = () => markButtons().map((candidate) => candidate !== undefined);
+    const DUE_ROW = [false, true, false];
+    const NO_ROW = [false, false, false];
+
+    it('offers the mark before the payment states answer, and keeps the same button once they do', async () => {
+      o = await openLoadingPlayerPrice('', OWES);
+      expect(offered()).toEqual(DUE_ROW);
+      const shown = markButton();
+      await o.answer(answerOf([], { rows: OFFLINE_ROWS }));
+      expect(offered()).toEqual(DUE_ROW);
+      expect(markButton()).toBe(shown);
+    });
+
+    it.each([
+      { why: 'fail to load', stop: () => o.subscription(PLAYER_PAYMENTS)!.fail(new Error('x')) },
+      { why: 'wait for a connection', stop: () => setBrowserOnline(false) },
+    ])('still offers the mark when the payment states $why', async ({ stop }) => {
+      o = await openLoadingPlayerPrice('', OWES);
+      stop();
+      await o.flush();
+      expect(rowStates()).toEqual(['', '', '']);
+      expect(offered()).toEqual(DUE_ROW);
+    });
+
+    it.each([
+      { says: 'paid', payments: answerOf([], { rows: ROWS!.map(paidRow) }) },
+      { says: 'gone from the roster', payments: answerOf([], { rows: [] }) },
+      { says: 'without a price', payments: null },
+    ])('takes the mark away once when the payments say the entry is $says first', async (first) => {
+      o = await openLoadingPlayerPrice('', OWES);
+      await o.answer(first.payments);
+      expect(offered()).toEqual(NO_ROW);
+      o.subscription('teams:getForMember')!.emit(organizedTeam());
+      await o.flush();
+      expect(offered()).toEqual(NO_ROW);
+    });
+
+    it('waits for the roster when the payments say first that a price is due', async () => {
+      await openRoster(organizedTeam());
+      expect(offered()).toEqual(NO_ROW);
+      o.subscription('teams:getForMember')!.emit(OWES);
+      await o.flush();
+      expect(offered()).toEqual(DUE_ROW);
+    });
+
+    it('a captain who manages the team, but not the league, cannot mark it', async () => {
+      await openRoster(MANAGED_TEAM);
+      expect(rowStates()).toEqual(['Paid offline', 'Payment due', 'Processing']);
+      expect(markButtons()).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('a teammate sees neither the states nor a way to mark them', async () => {
+      await open([DUE]);
+      expect(rowStates()).toEqual(['', '', '']);
+      expect(markButtons()).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('a mark sends the roster entry and moves focus to a status with the fee', async () => {
+      await openDialog();
+      expect(o.subscription(OFFLINE_QUOTE)!.args).toEqual({ rosterEntryId: OWN_ENTRY });
+      expect(text(dialog()!.querySelector('h2'))).toBe('Mark Demo Player paid offline?');
+      inDialog('Mark paid offline').click();
+      await o.flush();
+      const [call] = o.convex.calls;
+      expect([call.name, call.args]).toEqual([MARK_OFFLINE, { rosterEntryId: OWN_ENTRY }]);
+      await o.answer(
+        answerOf([], {
+          rows: [{ rosterEntryId: OWN_ENTRY, state: 'paid', paidOffline: true }],
+        }),
+      );
+      call.resolve({ feeCents: 300 });
+      await o.flush();
+      expect(dialog()).toBeNull();
+      expect(text(notice())).toBe(
+        'Demo Player marked paid offline. $3.00 added to the next platform bill.',
+      );
+      expect(document.activeElement).toBe(notice());
+      expect(rowStates()[1]).toBe('Paid offline');
+      expect(markButton()).toBeUndefined();
+    });
+
+    it('Cancel marks nothing and returns focus to the row’s button', async () => {
+      await openDialog();
+      inDialog('Cancel').click();
+      await o.flush();
+      expect(dialog()).toBeNull();
+      expect(o.convex.calls).toEqual([]);
+      expect(document.activeElement).toBe(markButton());
+    });
+
+    it('Cancel after the player paid online moves focus to the Roster heading', async () => {
+      await openDialog();
+      await o.answer(answerOf([], { rows: [] }));
+      inDialog('Cancel').click();
+      await o.flush();
+      expect(document.activeElement).toBe(o.page.querySelector('#roster-heading'));
     });
   });
 

@@ -26,6 +26,8 @@ import { expectPendingSpinner } from '../../ui/testing/spinner';
       [alert]="alert()"
       [role]="role()"
       [withBody]="withBody()"
+      [confirmDisabled]="confirmDisabled()"
+      [withoutConfirm]="withoutConfirm()"
       (confirmed)="confirmed = confirmed + 1"
       (closed)="closed = closed + 1"
     >
@@ -42,6 +44,8 @@ class Host {
   readonly alert = signal<ConfirmAlertView | null>(null);
   readonly role = signal<'alertdialog' | 'dialog'>('alertdialog');
   readonly withBody = signal(false);
+  readonly confirmDisabled = signal(false);
+  readonly withoutConfirm = signal(false);
   confirmed = 0;
   closed = 0;
 }
@@ -233,6 +237,44 @@ describe('ConfirmDialog', () => {
       expect(confirm().getAttribute('aria-disabled')).toBe('true');
       expect(confirm().classList).toContain('opacity-50');
       expect(cancel().getAttribute('aria-disabled')).toBeNull();
+    });
+  });
+
+  it('confirmDisabled dims the confirm button, which stays focusable and still reports a press', async () => {
+    const fixture = await open();
+    fixture.componentInstance.confirmDisabled.set(true);
+    await fixture.whenStable();
+    expect(confirm().getAttribute('aria-disabled')).toBe('true');
+    expect(confirm().classList).toContain('opacity-50');
+    expect(confirm().disabled).toBe(false);
+    confirm().click();
+    expect(fixture.componentInstance.confirmed).toBe(1);
+    expect(cancel().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  describe('withoutConfirm', () => {
+    it('leaves only Cancel, and moves focus there from the confirm button', async () => {
+      const fixture = await open();
+      confirm().focus();
+      fixture.componentInstance.withoutConfirm.set(true);
+      await fixture.whenStable();
+      expect([...box().querySelectorAll('button')].map((button) => text(button))).toEqual([
+        'Cancel',
+      ]);
+      expect(document.activeElement).toBe(cancel());
+    });
+
+    it('leaves focus that was elsewhere in the dialog where it was', async () => {
+      const fixture = TestBed.createComponent(Host);
+      fixture.componentInstance.withBody.set(true);
+      await fixture.whenStable();
+      fixture.componentInstance.dialog().open();
+      await fixture.whenStable();
+      const field = box().querySelector<HTMLElement>('#in-body')!;
+      field.focus();
+      fixture.componentInstance.withoutConfirm.set(true);
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(field);
     });
   });
 

@@ -51,6 +51,17 @@ export const MANAGED_TEAM = { ...PLAYER_TEAM, viewerCanManage: true, viewerOnTea
 /** `PLAYER_TEAM` once its team price is paid, with the player and Leo R. added past the places it paid for. */
 export const LATE_TEAM = { ...PLAYER_TEAM, inactiveEntryIds: [OWN_ENTRY, MINOR_ENTRY] };
 
+/** `MANAGED_TEAM` as an organizer of the league reads it, with these entries' player price due. */
+export const organizedTeam = (...dueEntryIds: Id<'rosterEntries'>[]) => ({
+  ...MANAGED_TEAM,
+  roster: MANAGED_TEAM.roster.map((row) => ({
+    ...row,
+    viewerCanRename: row.minor !== null,
+    viewerCanRemove: !row.isCaptain,
+    ...(dueEntryIds.some((id) => id === row.rosterEntryId) && { viewerCanMarkOffline: true }),
+  })),
+});
+
 export const DUE: OwnPayment = {
   rosterEntryId: OWN_ENTRY,
   active: true,
@@ -63,6 +74,7 @@ export const FEE_SHOWN: OwnPayment = { ...DUE, amountCents: 6_300, platformFeeCe
 export const PENDING: OwnPayment = { ...DUE, state: 'pending', paymentId: PLAYER_PAYMENT_ID };
 export const PROCESSING: OwnPayment = { ...PENDING, state: 'processing' };
 export const PAID: OwnPayment = { ...PENDING, state: 'paid' };
+export const PAID_OFFLINE: OwnPayment = { ...PAID, paymentId: null, paidOffline: true };
 /** The most a payment can say: a refund and a dispute, after an earlier payment with both too. */
 export const ADJUSTMENTS = [
   'Partly refunded ($20.00) · Disputed',
@@ -87,6 +99,12 @@ export const NEW_ENTRY: NonNullable<PlayerPayments['newEntry']> = {
 
 export const ROWS: PlayerPayments['rows'] = [
   { rosterEntryId: CAPTAIN_ENTRY, state: 'paid' },
+  { rosterEntryId: OWN_ENTRY, state: 'due' },
+  { rosterEntryId: MINOR_ENTRY, state: 'processing' },
+];
+
+export const OFFLINE_ROWS: PlayerPayments['rows'] = [
+  { rosterEntryId: CAPTAIN_ENTRY, state: 'paid', paidOffline: true },
   { rosterEntryId: OWN_ENTRY, state: 'due' },
   { rosterEntryId: MINOR_ENTRY, state: 'processing' },
 ];

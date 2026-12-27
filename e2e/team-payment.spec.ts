@@ -28,7 +28,7 @@ interface StripeCall {
   fee?: number;
 }
 
-test('captains pay the team price, from the team page and as they register, and a team is confirmed once the last player accepts', async ({
+test('captains pay the team price, from the team page and as they register, a team is confirmed once the last player accepts, and an organizer marks another paid offline', async ({
   page,
   browser,
 }) => {
@@ -213,4 +213,29 @@ test('captains pay the team price, from the team page and as they register, and 
     'Team price due',
     'Team price due',
   ]);
+
+  // Dig Deep paid the organizer in cash; Block Party's Checkout is still open.
+  const digDeep = page.locator('#teams-list > li').filter({ hasText: 'Dig Deep' });
+  const markDigDeep = digDeep.getByRole('button', { name: 'Mark paid offline for Dig Deep' });
+  await markDigDeep.click();
+  const dialog = page.getByRole('alertdialog', { name: 'Mark Dig Deep paid offline?' });
+  await expect(dialog.getByRole('status')).toHaveText(
+    "$20.00 is added to your organization's next platform bill. This can't be undone.",
+  );
+  await page.keyboard.press('Escape');
+  await expect(markDigDeep).toBeFocused();
+  await markDigDeep.click();
+  await dialog.getByRole('button', { name: 'Mark paid offline' }).click();
+  const marked = page.getByRole('status').filter({ hasText: 'Dig Deep marked paid offline.' });
+  await expect(marked).toBeFocused();
+  await expect(marked).toContainText('$20.00 added to the next platform bill.');
+  await expect(digDeep).toContainText('Team price paid offline');
+  await expect(markDigDeep).toHaveCount(0);
+
+  await page.goto(`/app/organizations/${tenant.slug}/payments`);
+  await expect(
+    main.getByRole('region', { name: 'Next platform bill' }).getByRole('listitem'),
+  ).toHaveText(
+    /^\s*Sunday Reverse Coed 4s · Summer Open\s*Marked paid offline: 1 payment\s*\$20\.00\s*$/,
+  );
 });

@@ -1,10 +1,12 @@
 import { Dialog } from '@angular/cdk/dialog';
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Injector,
   afterNextRender,
+  afterRenderEffect,
   booleanAttribute,
   computed,
   inject,
@@ -100,6 +102,7 @@ const BODY_CONTENT = 'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_au
         }
         <div hlmAlertDialogFooter>
           <button
+            #cancelButton
             [attr.id]="cancelId()"
             type="button"
             data-slot="button"
@@ -109,22 +112,25 @@ const BODY_CONTENT = 'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_au
           >
             Cancel
           </button>
-          <button
-            type="button"
-            data-slot="button"
-            [class]="confirmClass()"
-            [attr.aria-disabled]="pending() || !online() ? 'true' : null"
-            (click)="confirmed.emit()"
-          >
-            @if (pending()) {
-              <hlm-spinner data-icon="inline-start" />{{ pendingLabel() }}
-            } @else {
-              @if (buttonIcon()) {
-                <ng-icon [name]="icon()" data-icon="inline-start" aria-hidden="true" />
+          @if (!withoutConfirm()) {
+            <button
+              #confirmButton
+              type="button"
+              data-slot="button"
+              [class]="confirmClass()"
+              [attr.aria-disabled]="pending() || looksDisabled() ? 'true' : null"
+              (click)="confirmed.emit()"
+            >
+              @if (pending()) {
+                <hlm-spinner data-icon="inline-start" />{{ pendingLabel() }}
+              } @else {
+                @if (buttonIcon()) {
+                  <ng-icon [name]="icon()" data-icon="inline-start" aria-hidden="true" />
+                }
+                {{ confirmLabel() }}
               }
-              {{ confirmLabel() }}
-            }
-          </button>
+            </button>
+          }
         </div>
       </div>
     </brn-alert-dialog>
@@ -147,6 +153,7 @@ const BODY_CONTENT = 'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_au
 })
 export class ConfirmDialog {
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
 
   readonly icon = input.required<string>();
   readonly heading = input.required<string>();
@@ -160,6 +167,10 @@ export class ConfirmDialog {
   readonly alert = input<ConfirmAlertView | null>(null);
   readonly role = input<'alertdialog' | 'dialog'>('alertdialog');
   readonly withBody = input(false, { transform: booleanAttribute });
+  /** Looks disabled and stays focusable, as it does offline; the host still gets the press. */
+  readonly confirmDisabled = input(false, { transform: booleanAttribute });
+  /** Leaves only Cancel, where there is nothing to confirm. */
+  readonly withoutConfirm = input(false, { transform: booleanAttribute });
 
   readonly confirmed = output();
   readonly closed = output();
@@ -174,13 +185,26 @@ export class ConfirmDialog {
   });
   protected readonly confirmClass = computed(() => {
     const base = this.variant() === 'destructive' ? DESTRUCTIVE_BUTTON : PRIMARY_BUTTON;
-    return !this.online() && !this.pending() ? `${base} opacity-50` : base;
+    return this.looksDisabled() && !this.pending() ? `${base} opacity-50` : base;
   });
+  protected readonly looksDisabled = computed(() => !this.online() || this.confirmDisabled());
 
   private readonly dialog = viewChild.required(BrnAlertDialog);
   private readonly alertBox = viewChild<AdminAlert | AdminOfflineAlert>('alertBox');
+  private readonly cancelButton = viewChild<ElementRef<HTMLElement>>('cancelButton');
+  private readonly confirmButton = viewChild<ElementRef<HTMLElement>>('confirmButton');
 
   readonly isOpen = computed(() => this.dialog().stateComputed() === 'open');
+
+  constructor() {
+    let confirmWasShown = false;
+    afterRenderEffect(() => {
+      const isShown = this.confirmButton() !== undefined;
+      const heldFocus = this.document.activeElement === this.document.body;
+      if (confirmWasShown && !isShown && heldFocus) this.focusCancel();
+      confirmWasShown = isShown;
+    });
+  }
 
   open(): void {
     this.dialog().open();
@@ -192,6 +216,10 @@ export class ConfirmDialog {
 
   focusAlert(): void {
     afterNextRender(() => this.alertBox()?.focus(), { injector: this.injector });
+  }
+
+  focusCancel(): void {
+    this.cancelButton()?.nativeElement.focus();
   }
 
   protected cancel(): void {

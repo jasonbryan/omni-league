@@ -26,6 +26,12 @@ import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { slotsOf } from '../../ui/testing/helm-slots';
 import { appRouteTitle } from '../../shell/testing/app-route-title';
 import { expectBar } from '../../shell/testing/bar-title';
+import {
+  MARK_OFFLINE,
+  OFFLINE_QUOTE,
+  offlineQuote,
+  refusedQuote,
+} from '../../payments/testing/offline-quote';
 
 const GET_VIEW = 'seasons:getOrganizerView';
 const LIST_FREE_AGENTS = 'freeAgents:listForOrganizer';
@@ -420,6 +426,121 @@ describe('SeasonPage', () => {
 
     it('says nothing about a cap when every row is shown', () => {
       expect(text(page.querySelector('main'))).not.toContain('Showing the');
+    });
+  });
+
+  describe('a team price paid offline', () => {
+    const [BLOCK_PARTY, , SAND_SHARKS] = VIEW.teams;
+    const PRICED = {
+      ...VIEW,
+      teams: [
+        { ...BLOCK_PARTY, teamPrice: 'paid' },
+        { ...DIG_DEEP, teamPrice: 'due' },
+        { ...SAND_SHARKS, teamPrice: 'paid_offline' },
+        { ...team('tm_wave', 'Wave Riders', 4), teamPrice: 'processing' },
+      ],
+      teamCount: 4,
+    };
+    const QUOTE = offlineQuote({ name: 'Dig Deep', priceCents: 40_000, feeCents: 2_000 });
+
+    const markButtons = () => teamRows().map((row) => row.querySelector('button'));
+    const markButton = () => markButtons()[1];
+    const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+    const inDialog = (name: string) =>
+      [...dialog()!.querySelectorAll('button')].find((button) => text(button) === name)!;
+    const notice = () =>
+      page.querySelector<HTMLElement>('[aria-labelledby="teams-heading"] [data-slot="alert"]');
+
+    async function openDialog() {
+      await open(COED, PRICED, FREE_AGENTS);
+      markButton()!.focus();
+      markButton()!.click();
+      await o.flush();
+      o.subscription(OFFLINE_QUOTE)!.emit(QUOTE);
+      await o.flush();
+    }
+
+    it('offers to mark it on the rows of teams that owe it only, named for the team', async () => {
+      await open(COED, PRICED, FREE_AGENTS);
+      expect(markButtons().map((button) => button && text(button))).toEqual([
+        null,
+        'Mark paid offline for Dig Deep',
+        null,
+        null,
+      ]);
+      expect(markButton()!.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(tokens(markButton()!.className)).toEqual(tokens(OUTLINE_BUTTON));
+    });
+
+    it('offers nothing in a season with no team price', async () => {
+      await open(COED, VIEW, FREE_AGENTS);
+      expect(markButtons()).toEqual([null, null, null]);
+    });
+
+    it('says which team’s price was paid offline', async () => {
+      await open(COED, PRICED, FREE_AGENTS);
+      expect(
+        teamRows().map(
+          (row) => text(row.querySelector('[data-slot="team-price-offline"]')) ?? null,
+        ),
+      ).toEqual([null, null, 'Team price paid offline', null]);
+    });
+
+    it('opens the dialog about that team, with the page behind it inert', async () => {
+      await openDialog();
+      expect(o.subscription(OFFLINE_QUOTE)!.args).toEqual({ teamId: 'tm_dig' });
+      expect(text(dialog()!.querySelector('h2'))).toBe('Mark Dig Deep paid offline?');
+      expect(page.querySelector('app-season-management')?.hasAttribute('inert')).toBe(true);
+    });
+
+    it('a mark sends the team, updates its row, and moves focus to a status with the fee', async () => {
+      await openDialog();
+      inDialog('Mark paid offline').click();
+      await o.flush();
+      expect(o.convex.calls.map((call) => [call.name, call.args])).toEqual([
+        [MARK_OFFLINE, { teamId: 'tm_dig' }],
+      ]);
+      const paid = { ...DIG_DEEP, confirmed: true, reasons: [], teamPrice: 'paid_offline' };
+      o.subscription(GET_VIEW)!.emit({ ...PRICED, teams: [PRICED.teams[0], paid] });
+      o.convex.calls[0].resolve({ feeCents: 2_000 });
+      await o.flush();
+      expect(dialog()).toBeNull();
+      expect(text(notice())).toBe(
+        'Dig Deep marked paid offline. $20.00 added to the next platform bill.',
+      );
+      expect(notice()!.getAttribute('role')).toBe('status');
+      expect(document.activeElement).toBe(notice());
+      expect(markButton()).toBeNull();
+      expect(text(teamRows()[1])).toContain('Team price paid offline');
+      expect(page.querySelector('app-season-management')?.hasAttribute('inert')).toBe(false);
+    });
+
+    it.each(['Cancel', 'Escape'])(
+      '%s marks nothing and returns focus to the row’s button',
+      async (way) => {
+        await openDialog();
+        if (way === 'Cancel') inDialog('Cancel').click();
+        else {
+          document.activeElement!.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+          );
+        }
+        await o.flush();
+        expect(dialog()).toBeNull();
+        expect(o.convex.calls).toEqual([]);
+        expect(notice()).toBeNull();
+        expect(document.activeElement).toBe(markButton());
+      },
+    );
+
+    it('Cancel after the team paid online moves focus to the Teams heading', async () => {
+      await openDialog();
+      o.subscription(OFFLINE_QUOTE)!.emit(refusedQuote('Dig Deep', { code: 'already_paid' }));
+      o.subscription(GET_VIEW)!.emit({ ...PRICED, teams: [PRICED.teams[0]] });
+      await o.flush();
+      inDialog('Cancel').click();
+      await o.flush();
+      expect(document.activeElement).toBe(page.querySelector('#teams-heading'));
     });
   });
 

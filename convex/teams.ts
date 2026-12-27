@@ -40,6 +40,7 @@ import { scoreValidator, sportValidator } from './lib/sports';
 import {
   activeRosterEntryIds,
   confirmationFields,
+  playerPriceStates,
   rosteredEntriesOf,
   teamConfirmation,
 } from './lib/teamConfirmation';
@@ -288,6 +289,8 @@ const rosterRowValidator = v.object({
   minor: v.union(v.null(), v.object({ guardianName: v.string() })),
   viewerCanRename: v.boolean(),
   viewerCanRemove: v.boolean(),
+  /** Set for the league's organizers, on an entry whose player price is due; a captain may not mark it. */
+  viewerCanMarkOffline: v.optional(v.literal(true)),
 });
 
 const teamForMemberValidator = v.object({
@@ -438,7 +441,7 @@ export const getForMember = query({
       minimumRosterSize: season.minimumRosterSize,
       ...(season.maxRosterSize !== undefined && { maxRosterSize: season.maxRosterSize }),
       rosterCount: seasonTeam.rosterCount,
-      roster: await rosterOf(ctx, seasonTeam, reader, viewerCanManage),
+      roster: await rosterOf(ctx, seasonTeam, reader, viewerCanManage, season),
       inactiveEntryIds: await inactiveEntryIdsFor(ctx, seasonTeam, user._id, viewerCanManage),
       viewerIsCaptain,
       ...(viewerIsCaptain && season.teamPriceCents !== undefined && { hasTeamPayment: true }),
@@ -570,8 +573,13 @@ async function rosterOf(
   team: Doc<'teams'>,
   reader: TeamReader,
   viewerCanManage: boolean,
+  season?: Doc<'seasons'>,
 ) {
   const viewerId = reader.user._id;
+  const priceStateOf =
+    reader.organizes && season?.playerPriceCents ? await playerPriceStates(ctx, team._id) : null;
+  const markOfflineOf = ({ _id }: Doc<'rosterEntries'>) =>
+    priceStateOf?.(_id) === 'due' && { viewerCanMarkOffline: true as const };
   // Requirements, Accounts: players on other teams see a minor's first name and last initial.
   const seesMinors = reader.organizes || reader.rosteredTeamIds.has(team._id);
   const entries = await ctx.db
@@ -591,6 +599,7 @@ async function rosterOf(
         minor: seesMinors ? { guardianName: guardian?.name ?? '' } : null,
         viewerCanRename: isGuardian || reader.organizes,
         viewerCanRemove: isGuardian || viewerCanManage,
+        ...markOfflineOf(entry),
       });
       continue;
     }
@@ -604,6 +613,7 @@ async function rosterOf(
       minor: null,
       viewerCanRename: false,
       viewerCanRemove: viewerCanManage && !isCaptain,
+      ...markOfflineOf(entry),
     });
   }
   return rows.sort(captainFirst);

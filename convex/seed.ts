@@ -91,6 +91,7 @@ import type { BracketType, Structure } from './lib/tournamentEdit';
 import { DEMO_LOGO_ORGANIZATION_SLUG, demoLogoBytes } from './seedAssets';
 import type { SeasonStatus } from './lib/seasonStatus';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
+import { quoteOffline, recordOfflinePayment } from './payments/offline';
 import { scoreWinnerSide, type Score, type Sport } from './lib/sports';
 import {
   findCustomLevel,
@@ -1800,6 +1801,13 @@ const DEMO_PAID_TEAM = {
   disputeId: 'du_demo_dune_patrol',
 } as const;
 
+/** organizer@ marks its team price paid offline once the captain and the placed free agent are on the team. */
+const DEMO_OFFLINE_PAYMENT = {
+  teamName: 'Dig Dynasty',
+  rosterCount: 2,
+  organizerEmail: `organizer@${DEMO_ACCOUNT_DOMAIN}`,
+} as const;
+
 const DEMO_DISPUTE_RESPONSE_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** The player-priced team: captain@ has paid their player price and got part of it back, and the other two players owe theirs. */
@@ -2833,6 +2841,26 @@ export const insertDemoTeamPayment = internalMutation({
   },
 });
 
+export const insertDemoOfflinePayment = internalMutation({
+  args: { organizerAuthUserId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { organizerAuthUserId }) => {
+    assertPreviewDeployment();
+    const { teamName, rosterCount } = DEMO_OFFLINE_PAYMENT;
+    const found = await findSeasonBySlugs(ctx, DEMO_TEAM_SEASON);
+    const team = found ? await teamWithSortName(ctx, found.season._id, teamName) : null;
+    const organizer = await ctx.db
+      .query('users')
+      .withIndex('by_authUserId', (q) => q.eq('authUserId', organizerAuthUserId))
+      .unique();
+    if (team?.rosterCount !== rosterCount || !organizer) return false;
+    const target = { kind: 'team', team } as const;
+    if ((await quoteOffline(ctx, target)).refusal !== null) return false;
+    await recordOfflinePayment(ctx, target, organizer._id);
+    return true;
+  },
+});
+
 /** The players join in the run that pays, so a removed one is not put back. Answers the teams inserted. */
 export const insertDemoPaidTeam = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
@@ -3393,6 +3421,12 @@ export const demo = internalAction({
           });
         }
         await ctx.runMutation(internal.seed.insertDemoTeamPayment, {});
+        const organizer = people.find(({ email }) => email === DEMO_OFFLINE_PAYMENT.organizerEmail);
+        if (organizer) {
+          await ctx.runMutation(internal.seed.insertDemoOfflinePayment, {
+            organizerAuthUserId: organizer.authUserId,
+          });
+        }
         teams += await ctx.runMutation(internal.seed.insertDemoPaidTeam, { people });
         teams += await ctx.runMutation(internal.seed.insertDemoPlayerPricedTeam, { people });
         for (const account of CAMP_REGISTRATION_ACCOUNTS) {
