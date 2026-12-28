@@ -132,7 +132,7 @@ A later bill that goes past due pauses the organization again.
 
 ## A payment that can't be confirmed
 
-An organization can disconnect its Stripe account while a payment is open. Stripe then no longer answers for that account, so the payment stays `pending`, and its payer reads "This payment can't be confirmed. Ask the organizer if they received it." The log says `Payment <id> can't be confirmed, because its Stripe account is disconnected: <reason>` once.
+An organization can disconnect its Stripe account while a payment is open. Stripe then no longer answers for that account, so the payment stays `pending`, and its payer reads "This payment can't be confirmed. Ask the organizer if they received it." The log says `Payment <id> can't be confirmed, because its Stripe account is disconnected: <reason>` once. While the payment is for a class, the same person can't be registered for its series either, and the organizer who tries is told to contact support.
 
 An event from Stripe that still arrives settles the payment by itself. Otherwise only the owner can settle it in production. Ask the organizer to look for the payment in their own Stripe Dashboard, and look for its application fee in the platform's own, under Connect, Collected fees: the money arrived only if both show it. Where the two disagree, leave the payment as it is and ask Stripe. Then, in the Convex dashboard, open Functions, choose `payments:settleUnconfirmed`, and run it:
 

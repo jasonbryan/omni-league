@@ -720,7 +720,7 @@ export class RegisterProgram {
       this.focusNameAfterRender();
       return;
     }
-    const code = data?.['code'];
+    const code = data?.['unconfirmed'] === true ? 'classPaymentUnconfirmed' : data?.['code'];
     const refusal =
       typeof code === 'string' ? (SHARED_REFUSALS[code] ?? this.program.refusals[code]) : undefined;
     if (refusal) {

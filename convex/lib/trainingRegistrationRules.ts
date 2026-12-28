@@ -2,6 +2,7 @@ import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { checkedParticipant } from './campRegistrationRules';
+import { isUnconfirmed } from './connectedAccounts';
 import {
   MAX_MINORS_PER_SESSION,
   adultMayRegister,
@@ -226,10 +227,23 @@ export async function checkedTrainingRegistrant(
 export async function refuseOpenClassPayments(
   ctx: Pick<QueryCtx, 'db'>,
   replaced: readonly Doc<'trainingRegistrations'>[],
-  refusal: Pick<TrainingRegistrationRefusal, 'message' | 'field'>,
+  {
+    open,
+    unconfirmed,
+    field,
+  }: { open: string; unconfirmed: string } & Pick<TrainingRegistrationRefusal, 'field'>,
 ): Promise<void> {
-  for (const row of replaced) {
-    if ((await newestRegistrationPayment(ctx, registrationRef(row), 'pending')) === null) continue;
-    refuseTrainingRegistration({ code: 'classPaymentOpen', ...refusal });
+  const pending = (
+    await Promise.all(
+      replaced.map((row) => newestRegistrationPayment(ctx, registrationRef(row), 'pending')),
+    )
+  ).filter((payment) => payment !== null);
+  if (pending.length === 0) return;
+  const refusal = { code: 'classPaymentOpen', ...(field && { field }) } as const;
+  // Named before one that ends by itself, because waiting does not help.
+  for (const payment of pending) {
+    if (!(await isUnconfirmed(ctx, payment))) continue;
+    refuseTrainingRegistration({ ...refusal, message: unconfirmed, unconfirmed: true });
   }
+  refuseTrainingRegistration({ ...refusal, message: open });
 }

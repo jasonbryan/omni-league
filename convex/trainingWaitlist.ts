@@ -199,7 +199,8 @@ export const promote = mutation({
     const replaced = await replacedBySeries(ctx, training._id, entry.userId, entry.participant);
     const [{ name }] = await namedParticipants(ctx, [entry]);
     await refuseOpenClassPayments(ctx, replaced, {
-      message: TRAINING_WAITLIST_MESSAGES.classPaymentOpen(name),
+      open: TRAINING_WAITLIST_MESSAGES.classPaymentOpen(name),
+      unconfirmed: TRAINING_WAITLIST_MESSAGES.classPaymentUnconfirmed(name),
     });
     await withFeeLimit(ctx, membership, () => assertSeriesPayable(ctx, training, replaced));
     await deleteWaitingClassEntriesOf(ctx, training._id, entry.userId, entry.participant);

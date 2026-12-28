@@ -27,6 +27,8 @@ export interface TrainingRegistrationRefusal {
   code: TrainingRegistrationCode;
   message: string;
   field?: 'ageConfirmed' | 'minorName';
+  /** With `classPaymentOpen`: Stripe can no longer say what became of the payment, so it does not end by itself. */
+  unconfirmed?: true;
 }
 
 export const TRAINING_REGISTRATION_MESSAGES = {
@@ -47,6 +49,8 @@ export const TRAINING_REGISTRATION_MESSAGES = {
   singleClassNotAllowed: 'This training program does not take registrations for a single class.',
   classPaymentOpen:
     "Your payment for a class isn't finished. Finish it on Home, or try again in about an hour. A bank payment can take a few days.",
+  classPaymentUnconfirmed:
+    "Your payment for a class can't be confirmed. Ask the organizer if they received it.",
   classRegistrationClosed: (date: string) =>
     `Registration for ${trainingClassDate(date)} is closed.`,
   alreadyRegisteredForClass: (participant: Participant, date: string) =>

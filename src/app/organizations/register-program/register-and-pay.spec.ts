@@ -306,33 +306,52 @@ describe('registering for a series in place of a class', () => {
   let o: OpenedRegisterProgram;
   const alert = () => o.page.querySelector<HTMLElement>('main [role="alert"]');
 
-  const message = TRAINING_REGISTRATION_MESSAGES.classPaymentOpen;
+  const PAYMENTS = [
+    {
+      payment: 'is not finished',
+      refusal: {
+        code: 'classPaymentOpen',
+        message: TRAINING_REGISTRATION_MESSAGES.classPaymentOpen,
+      },
+    },
+    {
+      payment: "can't be confirmed",
+      refusal: {
+        code: 'classPaymentOpen',
+        unconfirmed: true,
+        message: TRAINING_REGISTRATION_MESSAGES.classPaymentUnconfirmed,
+      },
+    },
+  ];
 
-  it('tells the account holder that a class payment is not finished, in an alert that takes focus', async () => {
+  it.each(PAYMENTS)(
+    'tells the account holder that a class payment $payment, in an alert that takes focus',
+    async ({ refusal }) => {
+      o = await openRegisterProgram(SERIES);
+      await o.press();
+      await o.refuse(new ConvexError(refusal));
+      const said = [...alert()!.querySelectorAll('span')].map(text).join(' ');
+      expect(said).toBe(refusal.message);
+      expect(document.activeElement).toBe(alert());
+      expect(o.callsOf(START)).toEqual([]);
+    },
+  );
+
+  it.each(PAYMENTS)('offers the form again after a payment that $payment', async ({ refusal }) => {
     o = await openRegisterProgram(SERIES);
     await o.press();
-    await o.refuse(new ConvexError({ code: 'classPaymentOpen', message }));
-    const said = [...alert()!.querySelectorAll('span')].map(text).join(' ');
-    expect(said).toBe(message);
-    expect(document.activeElement).toBe(alert());
-    expect(o.callsOf(START)).toEqual([]);
-  });
-
-  it('offers the form again after a payment that was not finished', async () => {
-    o = await openRegisterProgram(SERIES);
-    await o.press();
-    await o.refuse(new ConvexError({ code: 'classPaymentOpen', message: 'Open.' }));
+    await o.refuse(new ConvexError(refusal));
     o.page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!.click();
     await o.flush();
     expect(text(o.submitButton())).toBe('Register and pay $120.00');
   });
 
-  it('says it under the name of a child', async () => {
+  it.each(PAYMENTS)('says under the name of a child that it $payment', async ({ refusal }) => {
     o = await openRegisterProgram(SERIES);
     await o.nameChild('Sam R.');
     await o.press();
-    await o.refuse(new ConvexError({ code: 'classPaymentOpen', field: 'minorName', message }));
-    expect(text(o.page.querySelector('#minor-name-error'))).toBe(message);
+    await o.refuse(new ConvexError({ ...refusal, field: 'minorName' }));
+    expect(text(o.page.querySelector('#minor-name-error'))).toBe(refusal.message);
     expect(document.activeElement?.id).toBe('minor-name');
   });
 });

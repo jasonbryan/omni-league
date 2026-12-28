@@ -506,8 +506,16 @@ describe('TrainingManagement waitlist', () => {
       expect(rows()).toHaveLength(2);
     });
 
-    it('says why the series cannot take the place of a class whose payment is not finished', async () => {
-      const message = TRAINING_WAITLIST_MESSAGES.classPaymentOpen('Maya R.');
+    it.each([
+      {
+        payment: 'is not finished',
+        message: TRAINING_WAITLIST_MESSAGES.classPaymentOpen('Maya R.'),
+      },
+      {
+        payment: "can't be confirmed",
+        message: TRAINING_WAITLIST_MESSAGES.classPaymentUnconfirmed('Maya R.'),
+      },
+    ])('says why no series replaces a class whose payment $payment', async ({ message }) => {
       promoteButton().click();
       await o.flush();
       promoteCalls()[0].reject(new ConvexError({ code: 'classPaymentOpen', message }));

@@ -11,7 +11,9 @@ import { deleteUserRecord } from './lib/users';
 import {
   ACCOUNT,
   checkoutEvent,
+  connectAgain,
   deliver,
+  disconnect,
   disputeEvent,
   MINUTE,
   NOW,
@@ -512,6 +514,49 @@ describe('a series in place of single classes', () => {
       });
 
       expect(await everything(world)).toEqual(before);
+    },
+  );
+
+  test('is refused while the payment of a class is unconfirmed, and says who can settle it', async () => {
+    const { world } = await classWithCheckout();
+    await disconnect(world);
+
+    expect(await refusalData(world.register())).toEqual({
+      code: OPEN.code,
+      field: 'minorName',
+      unconfirmed: true,
+      message:
+        "Your payment for a class can't be confirmed. Ask the organizer if they received it.",
+    });
+
+    await connectAgain(world);
+    await world.setPlaces(1);
+    await world.register(world.captain, SELF_PARTICIPANT, CLASS, world.classIds[1]);
+    const entry = await world.wait(world.guardian, SAM);
+    await world.setPlaces(3);
+    expect(await refusalData(world.promote(entry))).toEqual({
+      code: OPEN.code,
+      unconfirmed: true,
+      message:
+        "Sam R.'s payment for a class can't be confirmed, because its Stripe account is disconnected. Contact support to settle it.",
+    });
+  });
+
+  test.each([
+    { unconfirmed: 'earlier', order: [0, 1] },
+    { unconfirmed: 'later', order: [1, 0] },
+  ])(
+    'names the unconfirmed payment of the $unconfirmed class before one that can still be finished',
+    async ({ order: [unconfirmed, open] }) => {
+      const world = await registrationWorld({ kind: 'series' });
+      const startClass = async (index: number) =>
+        world.start(await world.register(world.guardian, SAM, CLASS, world.classIds[index]));
+      await startClass(unconfirmed);
+      await disconnect(world);
+      await connectAgain(world);
+      await startClass(open);
+
+      expect(await refusalData(world.register())).toMatchObject({ unconfirmed: true });
     },
   );
 

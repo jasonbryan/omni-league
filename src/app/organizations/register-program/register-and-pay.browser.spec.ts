@@ -86,10 +86,10 @@ async function refusedWithCoveredChild(): Promise<OpenedRegisterProgram> {
   return o;
 }
 
-async function classPaymentOpen(): Promise<OpenedRegisterProgram> {
+async function classPaymentOpen(unconfirmed = false): Promise<OpenedRegisterProgram> {
   const o = await openRegisterProgram(SERIES);
   await o.press();
-  await o.refuse(new ConvexError({ code: 'classPaymentOpen', message: 'Open.' }));
+  await o.refuse(new ConvexError({ code: 'classPaymentOpen', message: 'Open.', unconfirmed }));
   return o;
 }
 
@@ -148,7 +148,12 @@ const STATES = [
     show: openSeries({ ...SERIES.full, credits: [PART_CREDIT] }),
     stops: 4,
   },
-  { state: 'a class payment not finished', show: classPaymentOpen, stops: 3 },
+  { state: 'a class payment not finished', show: () => classPaymentOpen(), stops: 3 },
+  {
+    state: "a class payment that can't be confirmed",
+    show: () => classPaymentOpen(true),
+    stops: 3,
+  },
   { state: 'free, while billed additions are paused', show: paused, stops: 5 },
 ];
 

@@ -125,7 +125,8 @@ export const register = mutation({
       });
     }
     await refuseOpenClassPayments(ctx, replaced, {
-      message: TRAINING_REGISTRATION_MESSAGES.classPaymentOpen,
+      open: TRAINING_REGISTRATION_MESSAGES.classPaymentOpen,
+      unconfirmed: TRAINING_REGISTRATION_MESSAGES.classPaymentUnconfirmed,
       ...(participant.kind === 'minor' && { field: 'minorName' }),
     });
     await assertSeriesPayable(ctx, training, replaced);
