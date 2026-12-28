@@ -49,9 +49,11 @@ import { adminPath } from './admin-path';
 import { injectAdminTabOffline } from './admin-tab-offline';
 import type { AlertText } from './alert-text';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
+import { DisputesSection } from './disputes-section';
 import { NextBillSection } from './next-bill-section';
 import { OverdueBillsBanner } from './overdue-bills-banner';
 import { PlatformBillsSection } from './platform-bills-section';
+import { STRIPE_DASHBOARD } from './stripe-dashboard';
 
 type Account = FunctionReturnType<typeof api.stripeConnect.status>;
 type Step = 'start' | 'check';
@@ -74,8 +76,6 @@ const FAILURE_TEXT: Record<Step, { title: string; offline: string }> = {
   },
 };
 
-const STRIPE_DASHBOARD = 'https://dashboard.stripe.com/';
-
 const CANNOT_TAKE_PAYMENTS =
   'This account cannot take payments right now. If you have finished setup, Stripe is reviewing your details, and this page updates when Stripe is done.';
 
@@ -94,6 +94,7 @@ function statusText({ connected, disconnected, requirementsAreDue }: Account): s
   imports: [
     AdminAlert,
     AdminOfflineAlert,
+    DisputesSection,
     HlmAlert,
     HlmAlertTitle,
     HlmCard,
@@ -292,17 +293,26 @@ function statusText({ connected, disconnected, requirementsAreDue }: Account): s
           </div>
         </div>
       </section>
+      <app-disputes-section
+        #disputes
+        class="mt-6 max-w-xl"
+        [organizationId]="organization.organizationId"
+        [retryHref]="path()"
+        [hasDashboard]="paidOnStripe()"
+        [ready]="loaded() !== undefined"
+      />
       <app-next-bill-section
         #nextBill
         class="mt-6 max-w-xl"
         [organizationId]="organization.organizationId"
         [retryHref]="path()"
+        [ready]="loaded() !== undefined && disputes.settled()"
       />
       <app-platform-bills-section
         class="mt-6 max-w-xl"
         [organizationId]="organization.organizationId"
         [retryHref]="path()"
-        [ready]="loaded() !== undefined && nextBill.settled()"
+        [ready]="loaded() !== undefined && disputes.settled() && nextBill.settled()"
       />
     }
   `,
@@ -338,6 +348,8 @@ export class AdminPayments {
   );
   protected readonly notConfigured = computed(() => this.configured.value()?.configured === false);
   protected readonly simulated = computed(() => this.configured.value()?.simulated === true);
+  /** A restricted or disconnected account still has its Dashboard. */
+  protected readonly paidOnStripe = computed(() => !this.notConfigured() && !this.simulated());
   protected readonly hasDashboard = computed(
     () => this.loaded()?.status === 'active' && !this.simulated(),
   );

@@ -21,14 +21,19 @@ import {
 import { describeOfflineTab, loadingStatus, setBrowserOnline } from './testing/offline-tab';
 import {
   ACTIVE,
+  CAMP_DISPUTE,
   CONFIGURED,
   DETAILS_DUE,
   DISCONNECTED,
+  DISPUTES,
   FEES,
   NEXT_BILL,
+  NO_DISPUTES,
   NO_FEES,
   NOT_CONNECTED,
+  OLD_ACCOUNT_DISPUTE,
   OPEN_BILL,
+  OPEN_DISPUTES,
   openLoadingPayments,
   openPayments,
   PAID_BILL,
@@ -41,6 +46,7 @@ import {
   RESTRICTED,
   REVIEWING,
   STATUS,
+  TEAM_DISPUTE,
   TWO_BILLS_IN_A_MONTH,
   type Account,
   UNDER_FIRST_BILL_LIMIT,
@@ -104,6 +110,7 @@ describe('AdminPayments', () => {
         [GET_ADMIN_CONTEXT, { slug: COASTAL.slug }],
         [CONFIGURED, {}],
         [STATUS, ORGANIZATION],
+        [OPEN_DISPUTES, ORGANIZATION],
         [NEXT_BILL, ORGANIZATION],
         [PLATFORM_BILLS, ORGANIZATION],
       ]);
@@ -207,8 +214,211 @@ describe('AdminPayments', () => {
       await o.flush();
       expect(text(main().querySelector('h1'))).toBe('You can’t manage this organization');
       expect(o.subscription(STATUS)).toBeUndefined();
+      expect(o.subscription(OPEN_DISPUTES)).toBeUndefined();
       expect(o.subscription(NEXT_BILL)).toBeUndefined();
       expect(o.subscription(PLATFORM_BILLS)).toBeUndefined();
+    });
+  });
+
+  describe('the disputes', () => {
+    const disputes = () => main().querySelector<HTMLElement>('#disputes');
+    const nextBill = () => main().querySelector('[aria-labelledby="next-bill-heading"]');
+    const rows = () => [...disputes()!.querySelectorAll('li')];
+    const links = () => [...disputes()!.querySelectorAll<HTMLAnchorElement>('li a')];
+    const NONE =
+      'No open disputes. When someone asks their bank to take a payment back, it appears here.';
+    const INTRO =
+      "The payers asked their bank to take these payments back. If you don't respond in Stripe in time, they get the money.";
+    const slot = (row: Element, name: string) => row.querySelector(`[data-slot="${name}"]`);
+
+    async function openUnanswered() {
+      o = await openLoadingPayments();
+      await o.answer(ACTIVE);
+    }
+
+    it.each([
+      { state: 'not connected', account: NOT_CONNECTED },
+      { state: 'disconnected', account: DISCONNECTED },
+      { state: 'restricted', account: RESTRICTED },
+      { state: 'active', account: ACTIVE },
+      { state: 'not configured', account: NOT_CONNECTED, configured: false },
+      { state: 'simulated', account: ACTIVE, simulated: true },
+    ])(
+      '$state: lists what each payment was for, its amount, and what is asked, under the account',
+      async ({ account, configured, simulated }) => {
+        await open(account, { configured, simulated, disputes: DISPUTES });
+        expect(text(disputes()!.querySelector('h2'))).toBe('Disputes');
+        expect(text(disputes())).toContain(INTRO);
+        expect(rows().map((row) => [...row.querySelectorAll('p')].slice(0, 4).map(text))).toEqual([
+          [
+            'Net Results',
+            'Coed 4s · Winter 2027 · Team price',
+            '$240.00',
+            'Respond in Stripe by Jan 11, 2099',
+          ],
+          [
+            'Junior Beach Volleyball Camp',
+            'Registration: Maya T.',
+            '$95.00',
+            'Under review in Stripe',
+          ],
+          [
+            'Free agent',
+            'Sunday Soccer · Fall 2026 · Player price: Sam R.',
+            '$45.00',
+            'Response was due Oct 9, 2026',
+          ],
+        ]);
+        expect(card().compareDocumentPosition(disputes()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(disputes()!.compareDocumentPosition(nextBill()!)).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      },
+    );
+
+    it('says on each payment of a disconnected account, and on no other, that its end may not show', async () => {
+      await open(DISCONNECTED, { disputes: DISPUTES });
+      expect(rows().map((row) => text(slot(row, 'disconnected')))).toEqual([
+        undefined,
+        undefined,
+        'It is on a Stripe account your organization disconnected, so this page may not show how it ends. Open that account in Stripe.',
+      ]);
+    });
+
+    it.each([
+      { state: 'active', account: ACTIVE },
+      { state: 'restricted', account: RESTRICTED },
+      { state: 'disconnected', account: DISCONNECTED },
+    ])(
+      '$state: opens the Stripe Dashboard in a new tab, named by the payment',
+      async ({ account }) => {
+        await open(account, { disputes: DISPUTES });
+        expect(links().map(text)).toEqual([
+          'Open Stripe Dashboard for Net Results, Coed 4s, Winter 2027, Team price (opens in a new tab)',
+          'Open Stripe Dashboard for Junior Beach Volleyball Camp, Registration: Maya T. (opens in a new tab)',
+          'Open Stripe Dashboard for Free agent, Sunday Soccer, Fall 2026, Player price: Sam R. (opens in a new tab)',
+        ]);
+        for (const link of links()) {
+          expect(link.href).toBe('https://dashboard.stripe.com/');
+          expect(link.target).toBe('_blank');
+          expect(link.rel).toBe('noopener noreferrer');
+        }
+      },
+    );
+
+    it.each([
+      { state: 'simulated', simulated: true },
+      { state: 'not configured', configured: false },
+    ])('$state: links to no Stripe Dashboard', async (payments) => {
+      await open(ACTIVE, { ...payments, disputes: DISPUTES });
+      expect(rows()).toHaveLength(3);
+      expect(links()).toEqual([]);
+    });
+
+    it('says when there is none, with no list', async () => {
+      await open(ACTIVE);
+      expect([...disputes()!.querySelectorAll('p')].map(text)).toEqual([NONE]);
+      expect(rows()).toEqual([]);
+    });
+
+    it('says when more are open than it shows', async () => {
+      const line = 'Showing 3. See every dispute in Stripe.';
+      await open(ACTIVE, { disputes: DISPUTES });
+      expect(text(disputes())).not.toContain('Showing');
+      await o.answerDisputes({ ...DISPUTES, capped: true });
+      expect([...disputes()!.querySelectorAll('p')].map(text)).toContain(line);
+    });
+
+    it('turns "Respond by" to "was due" as the time passes on an open page', async () => {
+      await open(ACTIVE);
+      // Faked once the page is open, because the flush of the harness waits on a real setTimeout.
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      try {
+        const settle = () => o.harness.fixture.whenStable();
+        const due = { ...TEAM_DISPUTE, respondBy: Date.now() + 60_000 };
+        const response = () => text(slot(rows()[0], 'response'));
+        o.subscription(OPEN_DISPUTES)!.emit({ disputes: [due], capped: false });
+        await settle();
+        await vi.advanceTimersByTimeAsync(59_000);
+        await settle();
+        expect(response()).toMatch(/^Respond in Stripe by /);
+        await vi.advanceTimersByTimeAsync(1_000);
+        await settle();
+        expect(response()).toMatch(/^Response was due /);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('shows a skeleton and says so while it loads, once the account has loaded', async () => {
+      o = await openLoadingPayments();
+      expect(disputes()).toBeNull();
+      await o.answer(ACTIVE);
+      expect(text(disputes()!.querySelector('[role="status"]'))).toBe('Loading the disputes.');
+      expect(disputes()!.querySelectorAll('[data-slot="dispute-skeleton-row"]')).toHaveLength(2);
+      await o.answerDisputes(DISPUTES);
+      expect(disputes()!.querySelector('[data-slot="skeleton"], [role="status"]')).toBeNull();
+    });
+
+    it('holds the sections below until it answers, even when they answer first', async () => {
+      await openUnanswered();
+      await o.answerBill(FEES);
+      await o.answerPlatformBills([PAID_BILL]);
+      expect(nextBill()).toBeNull();
+      expect(main().querySelector('[aria-labelledby="platform-bills-heading"]')).toBeNull();
+      await o.answerDisputes(DISPUTES);
+      expect(nextBill()).not.toBeNull();
+      expect(main().querySelector('[aria-labelledby="platform-bills-heading"]')).not.toBeNull();
+    });
+
+    it('drops a dispute that ends, and keeps focus in the section when its link goes', async () => {
+      await open(ACTIVE, { disputes: DISPUTES });
+      links()[1].focus();
+      await o.answerDisputes({ disputes: [TEAM_DISPUTE, OLD_ACCOUNT_DISPUTE], capped: false });
+      expect(rows()).toHaveLength(2);
+      expect(document.activeElement).toBe(disputes());
+    });
+
+    it('leaves focus alone when a dispute ends that the user is not on', async () => {
+      await open(ACTIVE, { disputes: DISPUTES });
+      const [kept] = links();
+      kept.focus();
+      await o.answerDisputes({ disputes: [TEAM_DISPUTE], capped: false });
+      expect(document.activeElement).toBe(kept);
+    });
+
+    it('failed: says so with Try again, shows the bills, and keeps focus when it loads after all', async () => {
+      await openUnanswered();
+      o.subscription(OPEN_DISPUTES)!.fail(new Error('Server Error'));
+      await o.flush();
+      const failure = disputes()!.querySelector('[role="alert"]')!;
+      expect(text(failure)).toContain("Disputes didn't load.");
+      const retry = failure.querySelector('a')!;
+      expect(text(retry)).toBe('Try again');
+      expect(retry.getAttribute('href')).toBe(PAYMENTS_URL);
+      expect(document.activeElement).toBe(document.body);
+      expect(text(status())).toBe(READY);
+      expect(nextBill()).not.toBeNull();
+
+      retry.focus();
+      await o.answerDisputes({ disputes: [CAMP_DISPUTE], capped: false });
+      expect(rows()).toHaveLength(1);
+      expect(document.activeElement).toBe(disputes());
+    });
+
+    it('offline: keeps the last answer, and with none says when the disputes show', async () => {
+      await openUnanswered();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(disputes()!.querySelector('[data-slot="offline-line"]'))).toBe(
+        "The disputes show when you're connected.",
+      );
+      expect(disputes()!.querySelector('[data-slot="skeleton"], [role="status"]')).toBeNull();
+      expect(nextBill()).not.toBeNull();
+
+      await o.answerDisputes(DISPUTES);
+      expect(rows()).toHaveLength(3);
+      expect(disputes()!.querySelector('[data-slot="offline-line"]')).toBeNull();
     });
   });
 
@@ -223,6 +433,7 @@ describe('AdminPayments', () => {
     async function openUnanswered() {
       o = await openLoadingPayments();
       await o.answer(ACTIVE);
+      await o.answerDisputes(NO_DISPUTES);
     }
 
     it.each([
@@ -413,6 +624,7 @@ describe('AdminPayments', () => {
     async function openUnanswered() {
       o = await openLoadingPayments();
       await o.answer(ACTIVE);
+      await o.answerDisputes(NO_DISPUTES);
       await o.answerBill(NO_FEES);
     }
 
@@ -500,6 +712,8 @@ describe('AdminPayments', () => {
       await o.answer(ACTIVE);
       expect(bills()).toBeNull();
       await o.answerBill(NO_FEES);
+      expect(bills()).toBeNull();
+      await o.answerDisputes(NO_DISPUTES);
       expect(text(bills()!.querySelector('[role="status"]'))).toBe(LOADING);
       expect(bills()!.querySelectorAll('[data-slot="bill-skeleton-row"]')).toHaveLength(3);
 
@@ -511,6 +725,7 @@ describe('AdminPayments', () => {
     it('stays once shown, while the next bill loads again after the connection returns', async () => {
       o = await openLoadingPayments();
       await o.answer(ACTIVE);
+      await o.answerDisputes(NO_DISPUTES);
       setBrowserOnline(false);
       await o.flush();
       await o.answerPlatformBills([PAID_BILL]);
@@ -528,6 +743,7 @@ describe('AdminPayments', () => {
     it('shows beside a next bill that failed', async () => {
       o = await openLoadingPayments();
       await o.answer(ACTIVE);
+      await o.answerDisputes(NO_DISPUTES);
       await o.answerPlatformBills([PAID_BILL]);
       o.subscription(NEXT_BILL)!.fail(new Error('Server Error'));
       await o.flush();

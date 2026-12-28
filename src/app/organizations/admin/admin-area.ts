@@ -10,6 +10,7 @@ import { adminPath } from './admin-path';
 import { AdminLoading } from './admin-loading';
 import { AdminNoAccess } from './admin-no-access';
 import { AdminSidebar } from './admin-sidebar';
+import { PaymentsDisputesLanding } from './payments-disputes-landing';
 
 /** Only the `ready` state renders the outlet, so no child page asks for data before the caller is known to be an org admin of this organization. */
 @Component({
@@ -25,7 +26,7 @@ import { AdminSidebar } from './admin-sidebar';
     Shell,
     ShellSidebar,
   ],
-  providers: [AdminContext, CreateFormLanding],
+  providers: [AdminContext, CreateFormLanding, PaymentsDisputesLanding],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell [sidebarPending]="context.state() === 'loading'">
@@ -64,7 +65,8 @@ export class AdminArea {
   protected readonly path = computed(() => adminPath(this.context.slug()));
 
   constructor() {
-    // Providers are created on first use; the landing must listen from the arrival, not from when the area is ready.
+    // Providers are created on first use; a landing must listen from the arrival, not from when the area is ready.
     inject(CreateFormLanding);
+    inject(PaymentsDisputesLanding);
   }
 }

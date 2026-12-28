@@ -30,7 +30,7 @@ export const feeParentIdFields = {
 export type FeeParentFields =
   ParentFields | { campId: Id<'camps'> } | { trainingId: Id<'trainings'> };
 
-interface StoredFeeParent extends StoredParent {
+export interface StoredFeeParent extends StoredParent {
   campId?: Id<'camps'> | undefined;
   trainingId?: Id<'trainings'> | undefined;
 }

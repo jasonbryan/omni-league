@@ -80,6 +80,7 @@ import type * as lib_minorName from "../lib/minorName.js";
 import type * as lib_myRegistrations from "../lib/myRegistrations.js";
 import type * as lib_nameCharacters from "../lib/nameCharacters.js";
 import type * as lib_offlinePayments from "../lib/offlinePayments.js";
+import type * as lib_openDisputes from "../lib/openDisputes.js";
 import type * as lib_organizationInput from "../lib/organizationInput.js";
 import type * as lib_organizationLimits from "../lib/organizationLimits.js";
 import type * as lib_organizationLogo from "../lib/organizationLogo.js";
@@ -309,6 +310,7 @@ declare const fullApi: ApiFromModules<{
   "lib/myRegistrations": typeof lib_myRegistrations;
   "lib/nameCharacters": typeof lib_nameCharacters;
   "lib/offlinePayments": typeof lib_offlinePayments;
+  "lib/openDisputes": typeof lib_openDisputes;
   "lib/organizationInput": typeof lib_organizationInput;
   "lib/organizationLimits": typeof lib_organizationLimits;
   "lib/organizationLogo": typeof lib_organizationLogo;

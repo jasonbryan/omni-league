@@ -80,6 +80,7 @@ const OVERVIEW = {
       capped: false,
     },
     pendingInvites: { soonest: [], ...NONE },
+    disputedPayments: { total: 2, capped: false },
   },
   'seasons:listOpenForOrganization': [
     {
@@ -311,7 +312,7 @@ const admin = (
 });
 
 export const ADMIN_SCREENS: NamedScreen[] = [
-  admin('the admin overview', BASE, { phone: 6, desktop: 6 }, OVERVIEW),
+  admin('the admin overview', BASE, { phone: 7, desktop: 7 }, OVERVIEW),
   admin('the admin locations tab', `${BASE}/locations`, { phone: 7, desktop: 6 }, ADMIN),
   admin(
     'the admin details tab',
@@ -325,7 +326,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin payments tab',
     `${BASE}/payments`,
-    { phone: 3, desktop: 3 },
+    { phone: 5, desktop: 5 },
     {
       ...ADMIN,
       'payments:configured': { configured: true, simulated: false },
@@ -335,6 +336,26 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         requirementsAreDue: true,
         checking: false,
         checkFailed: true,
+      },
+      'payments:openDisputes': {
+        disputes: [
+          {
+            paymentId: 'pay_team',
+            name: 'Net Results',
+            details: ['Coed 4s', 'Winter 2027', 'Team price'],
+            amountCents: 24_000,
+            needsResponse: true,
+            respondBy: Date.parse('2099-01-11T18:00:00Z'),
+          },
+          {
+            paymentId: 'pay_camp',
+            name: 'Junior Beach Volleyball Camp',
+            details: ['Registration: Maya T.'],
+            amountCents: 9_500,
+            needsResponse: false,
+          },
+        ],
+        capped: false,
       },
       'billing:nextBill': {
         groups: [

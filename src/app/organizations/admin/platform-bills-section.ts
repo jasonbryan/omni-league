@@ -4,7 +4,6 @@ import {
   ElementRef,
   computed,
   input,
-  linkedSignal,
   viewChild,
 } from '@angular/core';
 import type { Id } from '../../../../convex/_generated/dataModel';
@@ -20,6 +19,7 @@ import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON } from './button-classes';
 import { PayLink } from './pay-link';
 import { billStatusText, billTitle } from './platform-bill-text';
+import { shownOnceReady } from './shown-once-ready';
 
 /** An answer from before bills had ids has one bill a month. */
 const idOf = ({ platformBillId, period }: PlatformBillView): string => platformBillId ?? period;
@@ -126,15 +126,10 @@ export class PlatformBillsSection {
   /** Whether the content above has its final height, so the section does not show and then move. */
   readonly ready = input.required<boolean>();
 
-  /** Stays true for an organization, because the content above can load again when the connection returns. */
-  protected readonly hasShown = linkedSignal<
-    { organizationId: Id<'organizations'>; ready: boolean },
-    boolean
-  >({
-    source: () => ({ organizationId: this.organizationId(), ready: this.ready() }),
-    computation: ({ organizationId, ready }, before) =>
-      ready || (before?.source.organizationId === organizationId && before.value),
-  });
+  protected readonly hasShown = shownOnceReady(() => ({
+    organizationId: this.organizationId(),
+    ready: this.ready(),
+  }));
 
   private readonly query = injectQuery(api.billing.platformBills, () => ({
     organizationId: this.organizationId(),

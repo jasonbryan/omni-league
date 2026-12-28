@@ -1397,6 +1397,25 @@ describe('seed:demo accounts: confirmed teams', () => {
         ['Sand Sharks', 'due'],
       ]);
 
+      const admin = await as(t, EMAILS.admin);
+      const gulfCoast = await admin.query(api.organizations.getAdminContext, {
+        slug: GULF_COAST,
+      });
+      const inGulfCoast = { organizationId: gulfCoast!.organizationId };
+      expect(await admin.query(api.payments.openDisputes, inGulfCoast)).toMatchObject({
+        disputes: [
+          {
+            name: 'Dune Patrol',
+            details: ['Sunday Reverse Coed 4s', 'Upcoming season', 'Team price'],
+            amountCents: 40_000,
+            needsResponse: true,
+          },
+        ],
+        capped: false,
+      });
+      const { disputedPayments } = await admin.query(api.organizations.getAttention, inGulfCoast);
+      expect(disputedPayments).toEqual({ total: 1, capped: false });
+
       const dunePatrol = await organizer.query(api.teams.getForMember, {
         teamId: season!.teams.find(({ name }) => name === 'Dune Patrol')!.teamId,
       });

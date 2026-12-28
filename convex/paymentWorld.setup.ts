@@ -356,7 +356,7 @@ export const removeFromTeam = async (world: PaymentWorld, who: Person) => {
   return entry;
 };
 
-export const deleteAccount = ({ t }: PaymentWorld, who: Person) =>
+export const deleteAccount = ({ t }: Pick<PaymentWorld, 't'>, who: Person) =>
   t.run((ctx) => deleteUserRecord(ctx, who.authUserId));
 
 /** Every row that joining, adding, registering, placing, promoting, or marking paid offline writes. */

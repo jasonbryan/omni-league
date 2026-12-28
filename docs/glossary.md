@@ -142,7 +142,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Class price / series price:** what a training program charges for one class, and for the whole series.
 - **Connected account:** an organization's own Stripe account, linked to the platform. Players' payments go to it.
 - **Disconnected:** a connected account whose organization has ended its link to the platform in Stripe. Nobody can pay the organization online, and nothing can be billed to it, until an org admin connects another.
-- **Dispute:** a payer asking their bank to take a payment back. The organization answers it in Stripe.
+- **Dispute:** a payer asking their bank to take a payment back. The organization answers it in Stripe. An open dispute has not ended yet.
 - **Fake gateway:** the stand-in for Stripe in tests and on staging. It makes no network call.
 - **Fee assessment:** the record that the per-player floor was charged for one roster place.
 - **Fee settings:** the application fee's percentage, floor, and visibility, set on each deployment.
@@ -174,13 +174,13 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Account link / account row:** the signed-in user's initials and name, in the public top bar and at the foot of the app shell's sidebar.
 - **Admin area:** the pages at `/app/organizations/<slug>` where org admins manage an organization.
 - **App shell:** the layout of the signed-in pages under `/app`, with a sidebar. Public pages use the public layout.
-- **Details page / Payments page:** the admin pages for an organization's place and logo, and for its Stripe account, next platform bill, and platform bills.
+- **Details page / Payments page:** the admin pages for an organization's place and logo, and for its Stripe account, open disputes, next platform bill, and platform bills.
 - **Find a program:** `/programs`, the public search page.
 - **Get set up:** the checklist of an organization's first steps on the admin Overview.
 - **Home sidebar:** the app shell's sidebar on `/app` and on pages with no sidebar of their own.
 - **Landing:** opening a page at one of its sections, which scrolls to it and focuses it.
 - **Management page:** the signed-in page where organizers run one league, season, tournament, camp, or training program.
-- **Needs your attention:** the list on the admin Overview of what keeps players from registering.
+- **Needs your attention:** the list on the admin Overview of what an org admin should act on.
 - **Next season:** a league's published season that starts earliest among those that have not ended.
 - **No-access view:** what a page shows a signed-in user who may not open it.
 - **Not-found view:** the page for an unknown address, with HTTP 404 on public pages.
