@@ -384,6 +384,21 @@ describe('closing the open Checkouts of a restricted account', () => {
     expect(loggedErrors()).toEqual([line]);
   });
 
+  test('takes a retry that does not say when its closing started, and gives every later try one start', async () => {
+    const { world, payment } = await openCheckout();
+    await world.setAccountStatus('restricted');
+    const expire = vi.fn<Sessions['expire']>();
+    expire.mockRejectedValueOnce(outage()).mockResolvedValue();
+    stripe.sessions = { expire };
+
+    await world.t.action(internal.payments.expireCheckout, { paymentId: payment._id, attempt: 2 });
+    await runAfter(world, 2 * MINUTE);
+
+    const keys = expire.mock.calls.map(([, { idempotencyKey }]) => idempotencyKey);
+    const start = `checkout-expire:${payment._id}:${NOW}`;
+    expect(keys).toEqual([`${start}:2`, `${start}:3`]);
+  });
+
   test('closes at once in a second restriction, whose keys repeat no failure of the first', async () => {
     const { world, payment } = await openCheckout();
     let isOut = true;

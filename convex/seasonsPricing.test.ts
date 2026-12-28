@@ -142,12 +142,24 @@ async function refusal(call: Promise<unknown>): Promise<unknown> {
   return (error as ConvexError<{ code: string }>).data;
 }
 
-const setPrices = (
+/** Saves as an organizer does who sees the season's current prices. */
+const setPrices = async (
   s: Setup,
   seasonId: Id<'seasons'>,
   teamPriceCents: number,
   playerPriceCents = 0,
-) => s.organizer.mutation(api.seasons.setPrices, { seasonId, teamPriceCents, playerPriceCents });
+) => {
+  const held = await s.t.run((ctx) => ctx.db.get('seasons', seasonId));
+  return s.organizer.mutation(api.seasons.setPrices, {
+    seasonId,
+    teamPriceCents,
+    playerPriceCents,
+    expected: {
+      teamPriceCents: held?.teamPriceCents ?? 0,
+      playerPriceCents: held?.playerPriceCents ?? 0,
+    },
+  });
+};
 
 const registrations = {
   'one team': (s: Setup) =>
@@ -302,6 +314,15 @@ describe('a price another organizer has saved since', () => {
     });
   });
 
+  test('refuses a save that does not say what it expects, and keeps the price', async () => {
+    const s = await setup({ season: { teamPriceCents: 40000 } });
+    const unsaid = { seasonId: s.publishedId, teamPriceCents: 45000, playerPriceCents: 0 };
+    await expect(s.organizer.mutation(api.seasons.setPrices, unsaid as never)).rejects.toThrow(
+      /Validator error.*`expected`/,
+    );
+    expect(await pricesOf(s, s.publishedId)).toEqual({ teamPriceCents: 40000 });
+  });
+
   test('takes a save that expects the current price, and the same save sent again', async () => {
     const s = await setup({ season: { teamPriceCents: 40000 } });
     await expect(save(s, 45000, 40000)).resolves.toBeNull();
@@ -433,6 +454,7 @@ describe('who may read and set prices', () => {
         seasonId: s.publishedId,
         teamPriceCents: 50000,
         playerPriceCents: 0,
+        expected: { teamPriceCents: 0, playerPriceCents: 0 },
       }),
     getPricing: () => caller.query(api.seasons.getPricing, { leagueId: s.coedId }),
   });
