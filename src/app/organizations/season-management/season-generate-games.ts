@@ -64,9 +64,8 @@ const MEETINGS: readonly ChipOption[] = Array.from({ length: MAX_MEETINGS }, (_,
   label: ['Once', 'Twice'][index] ?? `${index + 1} times`,
 }));
 
-const FOCUS: Record<RoundRobinField, string> = {
+const FOCUS: Record<Exclude<RoundRobinField, 'startTimes'>, string> = {
   weekdays: '#generate-weekdays button',
-  startTimes: '[data-slot="start-time"][aria-invalid="true"], [data-slot="start-time"]',
   gamesAtOnce: '#generate-games-at-once',
   locationIds: '#generate-locations button',
   firstDate: '#generate-first-date',
@@ -198,7 +197,6 @@ const FOCUS: Record<RoundRobinField, string> = {
                     <input
                       hlmInput
                       type="time"
-                      data-slot="start-time"
                       autocomplete="off"
                       [id]="'generate-time-' + $index"
                       [attr.aria-label]="'Start time ' + ($index + 1)"
@@ -575,7 +573,7 @@ export class SeasonGenerateGames implements OnInit {
       }),
     );
     if (outcome.sent) this.made.emit({ made: outcome.result.made, draft });
-    else if ('focus' in outcome) this.focusOn(FOCUS[outcome.focus]);
+    else if ('focus' in outcome) this.focusField(outcome.focus);
     else if ('alert' in outcome) this.focusAfterRender(() => this.failureAlert()?.focus());
   }
 
@@ -583,6 +581,18 @@ export class SeasonGenerateGames implements OnInit {
     return (
       relatedTarget instanceof Node && this.formElement().nativeElement.contains(relatedTarget)
     );
+  }
+
+  private focusField(field: RoundRobinField): void {
+    if (field !== 'startTimes') return this.focusOn(FOCUS[field]);
+    // A refusal of the server's names no time, so the first takes focus then.
+    this.focusAfterRender(() => {
+      const form = this.formElement().nativeElement;
+      const time =
+        form.querySelector<HTMLElement>('input[type="time"][aria-invalid="true"]') ??
+        form.querySelector<HTMLElement>('input[type="time"]');
+      time?.focus();
+    });
   }
 
   private focusOn(selector: string): void {

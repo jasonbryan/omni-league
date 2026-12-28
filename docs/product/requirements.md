@@ -96,6 +96,16 @@ Owner answers, 2026-10-09 (chat):
 
 Results keep **per-player stat lines**, not only team scores, so that the planned Player Pro tier (see Future) can be added without restructuring.
 
+**Generated round robin** (defaults, on [#1193](https://github.com/jasonbryan/omni-league/issues/1193); the owner can change them):
+
+- Organizers can generate a season's round robin from its game days and start times as draft games. Existing games stay and count, so generating again adds only the missing ones.
+- All or nothing: when the games don't fit, none are made.
+- One game a day for each team. The limit rises, one at a time, only when the games don't fit otherwise.
+- Every team of the season is included, confirmed or not, unless the organizer leaves it out.
+- Games at the same time starts at 1, for each location.
+- Each pair plays once, or up to 4 times.
+- No home and away balance.
+
 **Stat lines of league games** (default, on [#1069](https://github.com/jasonbryan/omni-league/issues/1069); the owner can change it):
 
 - A stat line means that the player played. Beach volleyball records aces, kills, blocks, and digs; soccer records goals, assists, and saves; softball records at bats, hits, runs, and RBIs.

@@ -144,9 +144,7 @@ describe('SeasonGenerateGames', () => {
   const chosenMeetings = () =>
     form().querySelector<HTMLInputElement>('#generate-meetings input:checked')?.value;
   const times = () =>
-    [...form().querySelectorAll<HTMLInputElement>('[data-slot="start-time"]')].map(
-      (time) => time.value,
-    );
+    [...form().querySelectorAll<HTMLInputElement>('input[type="time"]')].map((time) => time.value);
   const chooseTime = async (value = '18:00') => type('time-0', value);
   const eightTeamSettings = async () => {
     await chooseTime();
@@ -427,6 +425,16 @@ describe('SeasonGenerateGames', () => {
       );
       expect(document.activeElement).toBe(input('last-date'));
       expect(o.convex.calls).toEqual([]);
+    });
+
+    it('focuses the time that is wrong, which keeps the look and size of an input', async () => {
+      await open();
+      await chooseTime();
+      await press(form(), 'Add a time');
+      await type('time-1', '');
+      await submit();
+      expect(document.activeElement).toBe(input('time-1'));
+      expect(input('time-1').dataset['slot']).toBe('input');
     });
 
     it('asks for a game day and for two teams', async () => {

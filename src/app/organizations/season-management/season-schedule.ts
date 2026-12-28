@@ -235,8 +235,11 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
         @if (outcome(); as outcome) {
           <div class="px-4 pt-4 md:px-5">
             <div #statusBox tabindex="-1" [class]="statusClass">
-              <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
-              <span class="font-medium">{{ outcome.text }}</span>
+              <!-- One item, so a long text wraps beside its icon. -->
+              <span class="flex items-center gap-3">
+                <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
+                <span class="font-medium">{{ outcome.text }}</span>
+              </span>
               @if (outcome.kind === 'undoable') {
                 <button
                   type="button"
