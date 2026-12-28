@@ -124,7 +124,7 @@ The next hourly run finalizes the invoice, and Stripe emails it.
 
 A past-due platform bill stops its organization from publishing seasons and tournaments, and from anything that would add a billed fee ([requirements](../product/requirements.md#free-seasons-and-offline-payments)). It lifts by itself when the organization pays. In production only the owner can end it without a payment. Find the invoice in the Stripe Dashboard under Invoices, or by the bill's `stripeInvoiceId` (Convex dashboard, table `platformBills`).
 
-- **Forgive the bill.** Open the invoice, choose Change invoice status, then Void. The pause ends at once. The fees on the bill are never billed again, and a void cannot be undone.
+- **Forgive the bill.** Open the invoice, choose Change invoice status, then Void. The pause ends at once, unless another of its bills is past due or uncollectible. The fees on the bill are never billed again, and a void cannot be undone.
 - **Give up on the bill but keep the pause.** Open the invoice, choose Change invoice status, then Uncollectible. The organization can still pay it, which ends the pause.
 - **End the pause of an uncollectible bill.** In the Convex dashboard, open Functions, choose `billing:clearRestriction`, and run it with `{ "platformBillId": "<the bill's _id>" }`. The organization goes on without paying, and its org admins no longer see the bill as past due. The bill stays uncollectible, and can still be paid or voided. For a bill with any other status the function fails and changes nothing.
 
