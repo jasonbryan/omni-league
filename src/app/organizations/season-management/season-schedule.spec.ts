@@ -1,0 +1,750 @@
+import { ConvexError } from 'convex/values';
+import { LEAGUE_GAME_MESSAGES } from '../../../../convex/lib/leagueGameInput';
+import { chooseOption, openSelect, selectOptions } from '../../ui/testing/select-driver';
+import { text } from '../admin/testing/admin-harness';
+import { setBrowserOnline } from '../admin/testing/offline-view';
+import { expectStickyFooterWithFocusFix } from '../admin/testing/sticky-footer-check';
+import { COED, GET_ORGANIZER_CONTEXT, GULF } from '../league/testing/league-harness';
+import {
+  EMPTY_SEASON,
+  GET_VIEW,
+  LIST_GAMES,
+  openLoadingSeason,
+  openSeason,
+} from './testing/season-harness';
+
+const CREATE = 'leagueGames:create';
+const UPDATE = 'leagueGames:update';
+const UNDO_UPDATE = 'leagueGames:undoUpdate';
+const REMOVE = 'leagueGames:remove';
+const UNDO_REMOVE = 'leagueGames:undoRemove';
+const PUBLISH = 'leagueGames:publishSchedule';
+
+const SEASON_ID = 'se_summer27';
+const SEASON_PATH = `/app/organizations/${GULF.slug}/leagues/${COED.slug}/seasons/summer-2027`;
+const NOT_CONFIRMED = 'Sunburnt';
+
+const team = (teamId: string, name: string, confirmed = true) => ({
+  teamId,
+  name,
+  confirmed,
+  captainName: 'Remy Castillo',
+  rosterCount: 4,
+  pendingInviteCount: 0,
+  reasons: [],
+});
+
+const TEAMS = [
+  team('t_driftline', 'Driftline'),
+  team('t_sandstorm', 'Sandstorm'),
+  team('t_shore', 'Shore Thing'),
+  team('t_sunburnt', NOT_CONFIRMED, false),
+  team('t_tide', 'Tide Pool'),
+];
+
+const SEASON = {
+  ...EMPTY_SEASON,
+  startDate: '2027-03-01',
+  endDate: '2027-05-31',
+  registrationDeadline: '2027-02-20',
+  teams: TEAMS,
+  teamCount: TEAMS.length,
+};
+
+const inGame = (teamId: string) => {
+  const { name, confirmed } = TEAMS.find((each) => each.teamId === teamId)!;
+  return { teamId, name, confirmed };
+};
+
+const game = (gameId: string, teamAId: string, teamBId: string, changes: object = {}) => ({
+  gameId,
+  date: '2027-02-20',
+  startTime: '18:00',
+  teamA: inGame(teamAId),
+  teamB: inGame(teamBId),
+  locationId: 'loc_bayside',
+  locationName: 'Bayside Athletic Complex',
+  status: 'draft',
+  ...changes,
+});
+
+const DRAFT = game('g_draft', 't_shore', 't_sandstorm');
+const PUBLISHED = game('g_published', 't_driftline', 't_tide', { status: 'published' });
+const HELD = game('g_held', 't_shore', 't_sunburnt', { date: '2027-03-06' });
+
+const VALUES = {
+  teamAId: 't_shore',
+  teamBId: 't_sandstorm',
+  date: '2027-02-20',
+  startTime: '18:00',
+  locationId: 'loc_bayside',
+};
+
+const refusal = (code: 'seasonGamesLimit' | 'changedSince' | 'scheduleChanged') =>
+  new ConvexError({ code, message: LEAGUE_GAME_MESSAGES[code] });
+
+describe('SeasonSchedule', () => {
+  type Opened = Awaited<ReturnType<typeof openSeason>>;
+  let o: Opened;
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+  let scrolled: ReturnType<typeof vi.fn<() => void>>;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2027-02-10T18:00:00Z'));
+    // jsdom has no scrollIntoView.
+    scrolled = vi.fn<() => void>();
+    Element.prototype.scrollIntoView = scrolled;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+    else delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  async function open(games: unknown = [], view: unknown = SEASON) {
+    o = await openSeason(view, { games });
+  }
+  async function show(games: unknown) {
+    o.subscription(LIST_GAMES)!.emit(games);
+    await o.flush();
+  }
+
+  const section = () => o.page.querySelector<HTMLElement>('section#schedule')!;
+  const form = () => o.page.querySelector<HTMLElement>('section#add-game');
+  const calls = () => o.convex.calls.map(({ name, args }) => [name, args]);
+  const buttonIn = (root: ParentNode, label: string | RegExp) =>
+    [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      typeof label === 'string'
+        ? text(button) === label || text(button)!.startsWith(`${label} `)
+        : label.test(text(button)!),
+    );
+  const press = async (root: ParentNode, label: string | RegExp) => {
+    const button = buttonIn(root, label)!;
+    button.focus();
+    button.click();
+    await o.flush();
+  };
+  const field = (id: string) => form()!.querySelector<HTMLInputElement>(`#game-${id}`)!;
+  const fieldError = (id: string) => text(form()!.querySelector(`#game-${id}-error`)) ?? null;
+  const type = async (id: 'date' | 'time', value: string) => {
+    field(id).value = value;
+    field(id).dispatchEvent(new Event('input'));
+    await o.flush();
+  };
+  const choose = (id: 'team-a' | 'team-b' | 'location', key: string) =>
+    chooseOption(field(id), key, o.flush);
+  /** Focus moves on to the form's button, as Tab does in the end. */
+  const leave = async (id: string) => {
+    field(id).focus();
+    form()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.focus();
+    await o.flush();
+  };
+  const entered = () => ({
+    teamA: text(field('team-a')),
+    teamB: text(field('team-b')),
+    date: field('date').value,
+    time: field('time').value,
+    location: text(field('location')),
+  });
+  const fill = async () => {
+    await choose('team-a', 't_shore');
+    await choose('team-b', 't_sandstorm');
+    await type('date', '2027-02-20');
+    await type('time', '18:00');
+  };
+  // The template drops the whitespace between elements, so `textContent` runs one into the next.
+  const spaced = (element: Element | null) =>
+    element?.innerHTML
+      .replace(/<!--.*?-->|<[^>]*>/gs, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const formStatus = () => spaced(form()!.querySelector('[data-slot="game-status"]'));
+  const status = () => spaced(section().querySelector('[data-slot="schedule-status"]'));
+  const alertIn = (root: ParentNode) => root.querySelector<HTMLElement>('[data-slot="alert"]');
+  const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+  const rows = () =>
+    [...section().querySelectorAll('[data-slot="game"]')].map((row) => ({
+      time: text(row.querySelector('[data-slot="game-time"]')),
+      teams: text(row.querySelector('[data-slot="game-teams"] > span')),
+      location: text(row.querySelector('[data-slot="game-location"]')),
+      badges: [...row.querySelectorAll('[data-slot="badge"]')].map(text),
+    }));
+  const publishButton = () => buttonIn(section(), /^Publish schedule/);
+
+  describe('the list', () => {
+    it('invites the first game, with the form and no Publish schedule, when the season has teams and no games', async () => {
+      await open([]);
+      expect(text(section().querySelector('[data-slot="schedule-empty"]'))).toBe(
+        "No games yet. Add the first game, then publish the schedule when it's ready.",
+      );
+      expect(form()).not.toBeNull();
+      expect(publishButton()).toBeUndefined();
+    });
+
+    it('says games wait for two teams, with no form, when fewer have registered', async () => {
+      await open([], { ...SEASON, teams: TEAMS.slice(0, 1), teamCount: 1 });
+      expect(text(section().querySelector('[data-slot="schedule-empty"]'))).toBe(
+        'No games yet. You can add games once two teams have registered.',
+      );
+      expect(form()).toBeNull();
+    });
+
+    it('groups the games by date, each with its time, teams, location, and badges', async () => {
+      vi.setSystemTime(Date.parse('2027-02-25T18:00:00Z'));
+      await open([DRAFT, PUBLISHED, HELD]);
+      expect(
+        [...section().querySelectorAll('[data-slot="game-date"]')].map((date) => [
+          text(date),
+          date.getAttribute('rowspan'),
+        ]),
+      ).toEqual([
+        ['Sat, Feb 20, 2027', '2'],
+        ['Sat, Mar 6, 2027', '1'],
+      ]);
+      const location = 'Bayside Athletic Complex';
+      expect(rows()).toEqual([
+        {
+          time: '6:00 PM',
+          teams: 'Shore Thing v Sandstorm',
+          location,
+          badges: ['Draft', 'Date passed'],
+        },
+        { time: '6:00 PM', teams: 'Driftline v Tide Pool', location, badges: ['Published'] },
+        {
+          time: '6:00 PM',
+          teams: 'Shore Thing v Sunburnt',
+          location,
+          badges: ['Not confirmed', 'Draft'],
+        },
+      ]);
+    });
+
+    it('names the game in each row’s buttons', async () => {
+      await open([DRAFT]);
+      const name = 'Shore Thing v Sandstorm, Sat, Feb 20, 2027, 6:00 PM';
+      expect([...section().querySelectorAll('[data-slot="game"] button')].map(text)).toEqual([
+        `Edit ${name}`,
+        `Delete ${name}`,
+      ]);
+    });
+  });
+
+  describe('states', () => {
+    it('shows a skeleton shaped like the rows, with a status, while the schedule loads', async () => {
+      o = await openSeason(SEASON, { games: 'unanswered' });
+      expect(section().querySelector('[data-slot="schedule-skeleton"]')).not.toBeNull();
+      expect(text(section().querySelector('.sr-only[role="status"]'))).toBe(
+        'Loading the schedule.',
+      );
+      expect(form()).toBeNull();
+    });
+
+    it('says the schedule could not be loaded, with Try again, and keeps the rest of the page', async () => {
+      o = await openSeason(SEASON, { games: 'unanswered' });
+      o.subscription(LIST_GAMES)!.fail(new Error('Server Error'));
+      await o.flush();
+      expect(text(alertIn(section()))).toContain("Couldn't load the schedule.");
+      const retry = alertIn(section())!.querySelector('a')!;
+      expect(text(retry)).toBe('Try again');
+      expect(retry.getAttribute('href')).toBe(SEASON_PATH);
+      expect(o.page.querySelector('#teams-heading')).not.toBeNull();
+    });
+
+    it('keeps the last answer offline', async () => {
+      await open([DRAFT]);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(rows()).toHaveLength(1);
+    });
+
+    it('says the schedule needs a connection when it goes offline before it answers', async () => {
+      o = await openSeason(SEASON, { games: 'unanswered' });
+      setBrowserOnline(false);
+      await o.flush();
+      expect(text(section().querySelector('[data-slot="offline-line"]'))).toBe(
+        "The schedule shows when you're connected.",
+      );
+    });
+  });
+
+  describe('adding a game', () => {
+    it('preselects the only location, saves a draft, and keeps everything but the teams', async () => {
+      await open([]);
+      expect(entered().location).toBe('Bayside Athletic Complex');
+      await fill();
+      await press(form()!, 'Add game');
+      expect(calls()).toEqual([[CREATE, { seasonId: SEASON_ID, ...VALUES }]]);
+      o.convex.calls[0].resolve({ gameId: 'g_new' });
+      await show([DRAFT]);
+      expect(formStatus()).toBe('Game added. Add another, or publish the schedule.');
+      expect(entered()).toEqual({
+        teamA: 'Choose a team',
+        teamB: 'Choose a team',
+        date: '2027-02-20',
+        time: '18:00',
+        location: 'Bayside Athletic Complex',
+      });
+      expect(document.activeElement).toBe(field('team-a'));
+      expect(form()!.querySelector('[data-slot="field-error"]')).toBeNull();
+    });
+
+    it('leaves the location to choose when the league has several', async () => {
+      o = await openLoadingSeason();
+      const locations = [...COED.locations, { locationId: 'loc_pier', name: 'Pier Fields' }];
+      o.subscription(GET_ORGANIZER_CONTEXT)!.emit({ ...COED, locations });
+      o.subscription(GET_VIEW)!.emit(SEASON);
+      await o.flush();
+      o.subscription('waitlist:listForOrganizer')!.emit({ rows: [], waitlistCount: 0 });
+      o.subscription('freeAgents:listForOrganizer')!.emit({ rows: [], hasMore: false });
+      await o.flush();
+      await show([]);
+      expect(entered().location).toBe('Choose a location');
+      await leave('location');
+      expect(fieldError('location')).toBe('Choose a location.');
+      await choose('location', 'loc_pier');
+      expect(fieldError('location')).toBeNull();
+    });
+
+    it('lists the season’s teams in both team selects', async () => {
+      await open([]);
+      await openSelect(field('team-a'), o.flush);
+      expect(selectOptions().map(text)).toEqual(TEAMS.map(({ name }) => name));
+    });
+
+    it('checks an empty field when focus moves on in the form, and not when it leaves the form', async () => {
+      await open([]);
+      field('team-a').focus();
+      o.page.querySelector<HTMLElement>('#schedule-heading')!.focus();
+      await o.flush();
+      expect(fieldError('team-a')).toBeNull();
+
+      for (const id of ['team-a', 'team-b', 'date', 'time']) await leave(id);
+      expect(['team-a', 'team-b', 'date', 'time'].map(fieldError)).toEqual([
+        'Choose a team.',
+        'Choose a team.',
+        'Enter the date.',
+        'Enter the start time.',
+      ]);
+      expect(field('date').getAttribute('aria-describedby')).toBe('game-date-error');
+    });
+
+    it('refuses the same team twice and a date outside the season, until each is put right', async () => {
+      await open([]);
+      await choose('team-a', 't_shore');
+      await choose('team-b', 't_shore');
+      await leave('team-b');
+      expect(fieldError('team-b')).toBe('Choose two different teams.');
+      await choose('team-b', 't_sandstorm');
+      expect(fieldError('team-b')).toBeNull();
+
+      await type('date', '2027-02-09');
+      expect(fieldError('date')).toBeNull();
+      await leave('date');
+      expect(fieldError('date')).toBe('Choose today or a later date.');
+      await type('date', '2027-06-01');
+      expect(fieldError('date')).toBe('Choose a date on or before May 31, 2027.');
+      await type('date', '2027-05-31');
+      expect(fieldError('date')).toBeNull();
+    });
+
+    it('names the team that already plays then, on leaving the time that clashes', async () => {
+      await open([DRAFT]);
+      await choose('team-a', 't_tide');
+      await choose('team-b', 't_sandstorm');
+      await type('date', '2027-02-20');
+      await type('time', '18:00');
+      await leave('time');
+      expect(fieldError('team-b')).toBe('Sandstorm already plays at 6:00 PM on Feb 20, 2027.');
+      expect(fieldError('team-a')).toBeNull();
+    });
+
+    it('checks every field on Add game and focuses the first one to fix, sending nothing', async () => {
+      await open([]);
+      await press(form()!, 'Add game');
+      expect(document.activeElement).toBe(field('team-a'));
+      expect(form()!.querySelectorAll('[data-slot="field-error"]')).toHaveLength(4);
+      expect(calls()).toEqual([]);
+    });
+
+    it('shows the server’s refusal under its field, with the input kept', async () => {
+      await open([]);
+      await fill();
+      const before = entered();
+      await press(form()!, 'Add game');
+      const message = LEAGUE_GAME_MESSAGES.teamBusy('Sandstorm', '2027-02-20', '18:00');
+      o.convex.calls[0].reject(new ConvexError({ field: 'teamBId', code: 'teamBusy', message }));
+      await o.flush();
+      expect(fieldError('team-b')).toBe('Sandstorm already plays at 6:00 PM on Feb 20, 2027.');
+      expect(document.activeElement).toBe(field('team-b'));
+      expect(entered()).toEqual(before);
+    });
+
+    it('says the season is full, with the input kept', async () => {
+      await open([]);
+      await fill();
+      const before = entered();
+      await press(form()!, 'Add game');
+      o.convex.calls[0].reject(refusal('seasonGamesLimit'));
+      await o.flush();
+      expect(text(alertIn(form()!))).toContain(
+        'This season has 300 games, the most it can hold. Delete a game to add another.',
+      );
+      expect(document.activeElement).toBe(alertIn(form()!));
+      expect(entered()).toEqual(before);
+    });
+
+    it('sends nothing offline, says so, and keeps the input', async () => {
+      await open([]);
+      await fill();
+      const before = entered();
+      setBrowserOnline(false);
+      await o.flush();
+      expect(buttonIn(form()!, 'Add game')!.getAttribute('aria-disabled')).toBe('true');
+      await press(form()!, 'Add game');
+      expect(text(alertIn(form()!))).toContain("You're offline. Nothing was sent.");
+      expect(entered()).toEqual(before);
+      expect(calls()).toEqual([]);
+    });
+
+    it('keeps its action in a sticky footer that never hides the focused field', async () => {
+      await open([]);
+      expectStickyFooterWithFocusFix(
+        o.harness.routeDebugElement!,
+        form()!.querySelector('form')!,
+      );
+    });
+  });
+
+  describe('editing a game', () => {
+    const saveEdit = async (row: object, stored: string) => {
+      await open([row]);
+      await type('date', '2027-04-10');
+      await type('time', '19:30');
+      await press(section(), 'Edit');
+      await type('date', '2027-03-05');
+      await press(form()!, 'Save game');
+      const written = { ...VALUES, date: '2027-03-05' };
+      expect(calls()).toEqual([[UPDATE, { gameId: 'g_draft', ...written }]]);
+      const result = { earlier: VALUES, written: { ...written, status: stored } };
+      o.convex.calls[0].resolve(result);
+      await show([{ ...row, date: '2027-03-05' }]);
+      return result;
+    };
+
+    it('fills the form with the game and focuses the first team select, and Cancel puts all of it back', async () => {
+      await open([DRAFT, HELD]);
+      await type('date', '2027-04-10');
+      await type('time', '19:30');
+      await press(section(), /^Edit Shore Thing v Sunburnt/);
+      expect(text(form()!.querySelector('h2'))).toBe('Edit game');
+      expect(entered()).toEqual({
+        teamA: 'Shore Thing',
+        teamB: 'Sunburnt',
+        date: '2027-03-06',
+        time: '18:00',
+        location: 'Bayside Athletic Complex',
+      });
+      expect(scrolled.mock.contexts).toContain(form());
+      expect(document.activeElement).toBe(field('team-a'));
+      expect(buttonIn(form()!, 'Save game')).toBeDefined();
+
+      await press(form()!, 'Cancel');
+      expect(text(form()!.querySelector('h2'))).toBe('Add a game');
+      expect(buttonIn(form()!, 'Add game')).toBeDefined();
+      expect(buttonIn(form()!, 'Cancel')).toBeUndefined();
+      expect(entered()).toMatchObject({
+        teamA: 'Choose a team',
+        date: '2027-04-10',
+        time: '19:30',
+      });
+      expect(document.activeElement).toBe(buttonIn(section(), /^Edit Shore Thing v Sunburnt/));
+      expect(calls()).toEqual([]);
+    });
+
+    it('saves a draft at once, returns to Add game with focus on its button, and undoes the save', async () => {
+      const result = await saveEdit(DRAFT, 'draft');
+      expect(formStatus()).toBe('Game changed. Undo');
+      expect(document.activeElement).toBe(buttonIn(form()!, 'Add game'));
+      expect(entered()).toMatchObject({ date: '2027-04-10', time: '19:30' });
+
+      await press(form()!, 'Undo');
+      expect(calls()[1]).toEqual([UNDO_UPDATE, { gameId: 'g_draft', ...result }]);
+      o.convex.calls[1].resolve(null);
+      await o.flush();
+      expect(formStatus()).toBe('Earlier details restored.');
+      expect(text(document.activeElement)).toBe('Earlier details restored.');
+    });
+
+    it('says players see the new details of a published game', async () => {
+      await saveEdit({ ...DRAFT, status: 'published' }, 'published');
+      expect(formStatus()).toBe('Game changed. Players see the new details. Undo');
+    });
+
+    it('offers Undo back to a date that has passed', async () => {
+      vi.setSystemTime(Date.parse('2027-02-21T18:00:00Z'));
+      const result = await saveEdit({ ...DRAFT, status: 'published' }, 'published');
+      await press(form()!, 'Undo');
+      expect(calls()[1]).toEqual([UNDO_UPDATE, { gameId: 'g_draft', ...result }]);
+    });
+
+    it('says why an Undo after another organizer’s edit is refused', async () => {
+      await saveEdit(DRAFT, 'draft');
+      await press(form()!, 'Undo');
+      o.convex.calls[1].reject(refusal('changedSince'));
+      await o.flush();
+      expect(formStatus()).toContain('The game changed since this save, so it cannot be undone.');
+    });
+
+    it('sends neither a save nor an Undo offline', async () => {
+      await saveEdit(DRAFT, 'draft');
+      setBrowserOnline(false);
+      await press(form()!, 'Undo');
+      expect(formStatus()).toContain("You're offline. Nothing was undone.");
+      await press(section(), 'Edit');
+      await press(form()!, 'Save game');
+      expect(text(alertIn(form()!))).toContain("You're offline. Nothing was sent.");
+      expect(entered().date).toBe('2027-03-05');
+      expect(calls()).toHaveLength(1);
+    });
+
+    it('says the game has gone when another organizer deleted it first', async () => {
+      await open([DRAFT]);
+      await press(section(), 'Edit');
+      await show([]);
+      await press(form()!, 'Save game');
+      o.convex.calls[0].reject(new Error('Not allowed'));
+      await o.flush();
+      expect(text(alertIn(form()!))).toContain('It is no longer on the schedule.');
+    });
+  });
+
+  describe('deleting a game', () => {
+    it('deletes a draft at once and offers Undo, which adds it back', async () => {
+      await open([DRAFT, HELD]);
+      await press(section(), /^Delete Shore Thing v Sandstorm/);
+      expect(dialog()).toBeNull();
+      expect(calls()).toEqual([[REMOVE, { gameId: 'g_draft' }]]);
+      o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
+      await show([HELD]);
+      expect(status()).toBe('Game deleted. Undo');
+      expect(spaced(document.activeElement)).toBe('Game deleted. Undo');
+
+      // A day on, its date has passed.
+      vi.setSystemTime(Date.parse('2027-02-21T18:00:00Z'));
+      await press(section(), 'Undo');
+      expect(calls()[1]).toEqual([UNDO_REMOVE, { seasonId: SEASON_ID, game: VALUES }]);
+      o.convex.calls[1].resolve({ gameId: 'g_again' });
+      await o.flush();
+      expect(status()).toBe('Game restored as a draft.');
+    });
+
+    it('says why the Undo of a delete is refused', async () => {
+      await open([DRAFT]);
+      await press(section(), 'Delete');
+      o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
+      await show([]);
+      await press(section(), 'Undo');
+      o.convex.calls[1].reject(refusal('seasonGamesLimit'));
+      await o.flush();
+      expect(status()).toContain(LEAGUE_GAME_MESSAGES.seasonGamesLimit);
+    });
+
+    it('asks before it deletes a published game, then offers no Undo', async () => {
+      await open([{ ...DRAFT, status: 'published' }]);
+      await press(section(), 'Delete');
+      expect(spaced(dialog())).toContain(
+        "Delete the game on Feb 20, 2027? It goes off the public schedule. This can't be undone.",
+      );
+      expect(calls()).toEqual([]);
+      await press(dialog()!, 'Delete game');
+      expect(calls()).toEqual([[REMOVE, { gameId: 'g_draft' }]]);
+      o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'published' } });
+      await show([]);
+      expect(dialog()).toBeNull();
+      expect(status()).toBe('Game deleted.');
+      expect(text(document.activeElement)).toBe('Game deleted.');
+    });
+
+    it('puts focus back on Delete when the question is cancelled', async () => {
+      await open([PUBLISHED]);
+      await press(section(), 'Delete');
+      await press(dialog()!, 'Cancel');
+      expect(document.activeElement).toBe(buttonIn(section(), 'Delete'));
+      expect(calls()).toEqual([]);
+    });
+
+    it('offers no Undo when the draft was published by someone else first', async () => {
+      await open([DRAFT]);
+      await press(section(), 'Delete');
+      o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'published' } });
+      await show([]);
+      expect(status()).toBe('Game deleted.');
+    });
+
+    it('returns the form to Add game when the game being edited is deleted', async () => {
+      await open([DRAFT]);
+      await press(section(), 'Edit');
+      await press(section(), 'Delete');
+      o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
+      await show([]);
+      expect(text(form()!.querySelector('h2'))).toBe('Add a game');
+    });
+
+    it('deletes and undoes nothing offline, and says so', async () => {
+      await open([DRAFT, HELD]);
+      await press(section(), 'Delete');
+      o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
+      await show([HELD]);
+      setBrowserOnline(false);
+      await press(section(), 'Undo');
+      expect(status()).toContain("You're offline. Nothing was undone.");
+      await press(section(), 'Delete');
+      expect(text(alertIn(section()))).toContain("You're offline. Nothing was sent.");
+      expect(document.activeElement).toBe(alertIn(section()));
+      expect(calls()).toHaveLength(1);
+    });
+  });
+
+  describe('publishing the schedule', () => {
+    const later = (gameId: string, startTime: string) =>
+      game(gameId, 't_shore', 't_sandstorm', { date: '2027-03-05', startTime });
+    const THREE = [DRAFT, later('g_2', '18:00'), later('g_3', '19:00')];
+
+    it('asks with the count and what stays a draft, then publishes', async () => {
+      await open([...THREE, HELD]);
+      expect(text(publishButton())).toBe('Publish schedule (3)');
+      await press(section(), /^Publish schedule/);
+      expect(spaced(dialog())).toContain(
+        'Publish 3 games? Players and visitors will see them. 1 game stays a draft until Sunburnt is confirmed.',
+      );
+      await press(dialog()!, 'Publish');
+      expect(calls()).toEqual([[PUBLISH, { seasonId: SEASON_ID, expected: 3 }]]);
+      o.convex.calls[0].resolve({ published: 3, heldTeamNames: [NOT_CONFIRMED], heldPastCount: 0 });
+      await show([...THREE.map((each) => ({ ...each, status: 'published' })), HELD]);
+      expect(dialog()).toBeNull();
+      expect(status()).toBe('3 games published.');
+      expect(text(document.activeElement)).toBe('3 games published.');
+    });
+
+    it('says a draft whose date has passed stays a draft', async () => {
+      vi.setSystemTime(Date.parse('2027-02-25T18:00:00Z'));
+      await open([DRAFT, later('g_2', '18:00')]);
+      await press(section(), /^Publish schedule/);
+      expect(spaced(dialog())).toContain(
+        'Publish 1 game? Players and visitors will see it. 1 game stays a draft because its date has passed. Change its date to publish it.',
+      );
+    });
+
+    it('names several held teams and several past games', async () => {
+      vi.setSystemTime(Date.parse('2027-02-25T18:00:00Z'));
+      const waiting = { teamId: 't_wave', name: 'Wave Riders', confirmed: false };
+      await open([
+        DRAFT,
+        { ...DRAFT, gameId: 'g_2', startTime: '19:00' },
+        later('g_3', '18:00'),
+        HELD,
+        { ...HELD, gameId: 'g_4', startTime: '19:00', teamA: waiting },
+      ]);
+      await press(section(), /^Publish schedule/);
+      expect(spaced(dialog())).toContain(
+        '2 games stay drafts until Sunburnt and Wave Riders are confirmed. 2 games stay drafts because their dates have passed. Change their dates to publish them.',
+      );
+    });
+
+    it('publishes nothing when the schedule changed since the question, and leaves only Cancel', async () => {
+      await open(THREE);
+      await press(section(), /^Publish schedule/);
+      await show([...THREE, later('g_4', '20:00')]);
+      expect(spaced(dialog())).toContain('Publish 3 games?');
+      await press(dialog()!, 'Publish');
+      expect(calls()).toEqual([[PUBLISH, { seasonId: SEASON_ID, expected: 3 }]]);
+      o.convex.calls[0].reject(refusal('scheduleChanged'));
+      await o.flush();
+      expect(spaced(dialog())).toContain(
+        'The schedule changed since you opened this. Check the games and publish again.',
+      );
+      expect(buttonIn(dialog()!, 'Publish')).toBeUndefined();
+      await press(dialog()!, 'Cancel');
+      expect(document.activeElement).toBe(publishButton());
+      expect(text(publishButton())).toBe('Publish schedule (4)');
+    });
+
+    it.each([
+      [
+        'every draft waits for a team',
+        SEASON,
+        "No draft game can be published yet: each has a team that isn't confirmed or a date that has passed.",
+      ],
+      ['the season is a draft', { ...SEASON, status: 'draft' }, 'Publish the season first.'],
+    ])('is disabled, with the reason, while %s', async (_label, view, reason) => {
+      await open(view === SEASON ? [HELD] : [DRAFT], view);
+      const button = publishButton()!;
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      const described = button.getAttribute('aria-describedby')!;
+      expect(text(section().querySelector(`#${described}`))).toBe(reason);
+      await press(section(), /^Publish schedule/);
+      expect(dialog()).toBeNull();
+    });
+
+    it('is not shown once every game is published', async () => {
+      await open([PUBLISHED]);
+      expect(publishButton()).toBeUndefined();
+    });
+
+    it('opens no question offline, and publishes nothing when the connection goes while it is open', async () => {
+      await open(THREE);
+      await press(section(), /^Publish schedule/);
+      setBrowserOnline(false);
+      await press(dialog()!, 'Publish');
+      expect(spaced(dialog())).toContain("You're offline. Nothing was sent.");
+      await press(dialog()!, 'Cancel');
+      await press(section(), /^Publish schedule/);
+      expect(dialog()).toBeNull();
+      expect(text(alertIn(section()))).toContain("You're offline. Nothing was sent.");
+      expect(calls()).toEqual([]);
+    });
+  });
+
+  describe('landing', () => {
+    const openAt = async (fragment: string, view: unknown = SEASON) => {
+      o = await openSeason(view, { games: 'unanswered', fragment });
+      expect(scrolled).not.toHaveBeenCalled();
+    };
+
+    it('scrolls to the section and focuses it once the schedule answers', async () => {
+      await openAt('schedule');
+      await show([DRAFT]);
+      expect(scrolled.mock.contexts).toEqual([section()]);
+      expect(document.activeElement).toBe(section());
+    });
+
+    it('scrolls to the form and focuses its first field once the schedule answers, and not again', async () => {
+      await openAt('add-game');
+      await show([DRAFT]);
+      expect(scrolled.mock.contexts).toContain(form());
+      expect(document.activeElement).toBe(field('team-a'));
+      scrolled.mockClear();
+      await show([DRAFT, HELD]);
+      expect(scrolled).not.toHaveBeenCalled();
+    });
+
+    it('lands #add-game on the section when the season has too few teams for the form', async () => {
+      await openAt('add-game', { ...SEASON, teams: [], teamCount: 0 });
+      await show([]);
+      expect(document.activeElement).toBe(section());
+    });
+
+    it.each([
+      ['fails', () => o.subscription(LIST_GAMES)!.fail(new Error('Server Error'))],
+      ['goes offline', () => setBrowserOnline(false)],
+    ])('lands when the schedule %s', async (_label, end) => {
+      await openAt('schedule');
+      end();
+      await o.flush();
+      expect(document.activeElement).toBe(section());
+    });
+  });
+});

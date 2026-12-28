@@ -12,6 +12,7 @@ export const COED = {
   sport: 'soccer',
   status: 'published',
   locationNames: ['Bayside Athletic Complex'],
+  locations: [{ locationId: 'loc_bayside', name: 'Bayside Athletic Complex' }],
   role: 'orgAdmin',
   organization: GULF,
   organizationId: 'org_gulf',

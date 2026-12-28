@@ -37,20 +37,30 @@ export const EMPTY_SEASON = {
   priceLimits: seasonPriceLimits(200, 4),
 };
 
-export async function openLoadingSeason() {
-  const o = await openAdmin(SEASON_ROUTES, SEASON_URL);
+export async function openLoadingSeason(fragment?: string) {
+  const o = await openAdmin(SEASON_ROUTES, fragment ? `${SEASON_URL}#${fragment}` : SEASON_URL);
   o.acceptToken();
   await o.flush();
   return o;
 }
 
-export async function openSeason(view: unknown = EMPTY_SEASON) {
-  const o = await openLoadingSeason();
+export const LIST_GAMES = 'leagueGames:listForOrganizer';
+
+/** `'unanswered'` leaves the schedule loading. */
+export async function openSeason(
+  view: unknown = EMPTY_SEASON,
+  { games = [], fragment }: { games?: unknown; fragment?: string } = {},
+) {
+  const o = await openLoadingSeason(fragment);
   o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
   o.subscription(GET_VIEW)!.emit(view);
   await o.flush();
   o.subscription('waitlist:listForOrganizer')!.emit({ rows: [], waitlistCount: 0 });
   o.subscription('freeAgents:listForOrganizer')!.emit({ rows: [], hasMore: false });
   await o.flush();
+  if (games !== 'unanswered') {
+    o.subscription(LIST_GAMES)!.emit(games);
+    await o.flush();
+  }
   return o;
 }
