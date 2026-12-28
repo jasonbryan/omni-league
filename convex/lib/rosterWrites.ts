@@ -38,6 +38,7 @@ import {
   teamIsFull,
   type SeasonInputError,
 } from './seasonInput';
+import { deleteStatLinesOfEntry } from './statLineWrites';
 import { TEAM_INVITE_MESSAGES, type TeamInviteInputError } from './teamInviteInput';
 import { bracketExists } from './tournamentBracket';
 import { tournamentHasRoom, tournamentIsFull } from './tournamentInput';
@@ -1326,6 +1327,7 @@ async function deleteUserRosterEntries(ctx: DeletionCtx, userId: Id<'users'>): P
       .withIndex('by_userId_and_status', (q) => q.eq('userId', userId))
       .take(USER_ROWS_BATCH);
     for (const entry of batch) {
+      await deleteStatLinesOfEntry(ctx, entry._id);
       await ctx.db.delete('rosterEntries', entry._id);
       if (entry.status !== 'rostered') continue;
       // Read per row: several entries of one team each lower its count.

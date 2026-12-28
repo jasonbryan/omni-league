@@ -525,6 +525,7 @@ describe('a confirmation cannot be gamed', () => {
     const found: string[] = [];
     const leagueGameFields: string[] = [];
     const argNames = new Map<string, string[]>();
+    const statLineArgs = new Set<string>();
     const minimums = new Set<string>();
     const visit = (name: string, arg: ArgValue): void => {
       if (arg.type === 'object') {
@@ -536,6 +537,7 @@ describe('a confirmation cannot be gamed', () => {
           if (/^league(Games|ScoreReports)\./.test(name) && LEAGUE_GAME_FIELDS.includes(field)) {
             leagueGameFields.push(`${name} ${field}`);
           }
+          if (name.startsWith('statLines.')) statLineArgs.add(field);
           visit(name, fieldType);
         }
       } else if (arg.type === 'union') {
@@ -589,6 +591,17 @@ describe('a confirmation cannot be gamed', () => {
     expect(names('leagueGames.clearResult')).toEqual(['expected', 'gameId']);
     expect(names('leagueGames.forTeam')).toEqual(['teamId']);
     expect(names('leagueStandings.forSeason')).toEqual(['leagueSlug', 'orgSlug', 'seasonSlug']);
+    expect(names('statLines.forGame')).toEqual(['gameId']);
+    expect(names('statLines.save')).toEqual(['expected', 'gameId', 'lines', 'teamId']);
+    // Whether a player is active, their name, and who saved the line are the server's own.
+    expect([...statLineArgs].sort()).toEqual([
+      'expected',
+      'gameId',
+      'lines',
+      'rosterEntryId',
+      'teamId',
+      'values',
+    ]);
     expect(names('seasons.setSetsPerGame')).toEqual(['expected', 'seasonId', 'setsPerGame']);
     expect([...minimums].sort()).toEqual([
       'leagues.create',

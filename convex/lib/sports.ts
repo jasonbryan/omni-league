@@ -156,6 +156,32 @@ export const STANDINGS_RULES = {
   },
 } as const satisfies Record<Sport, StandingsRules>;
 
+export interface StatField {
+  key: string;
+  label: string;
+}
+
+/** Per-sport defaults: the owner may change them without restructuring. With an empty list, a stat line says only who played. */
+export const STAT_FIELDS: Readonly<Record<Sport, readonly StatField[]>> = {
+  beachVolleyball: [
+    { key: 'aces', label: 'Aces' },
+    { key: 'kills', label: 'Kills' },
+    { key: 'blocks', label: 'Blocks' },
+    { key: 'digs', label: 'Digs' },
+  ],
+  soccer: [
+    { key: 'goals', label: 'Goals' },
+    { key: 'assists', label: 'Assists' },
+    { key: 'saves', label: 'Saves' },
+  ],
+  softball: [
+    { key: 'atBats', label: 'At bats' },
+    { key: 'hits', label: 'Hits' },
+    { key: 'runs', label: 'Runs' },
+    { key: 'rbis', label: 'RBIs' },
+  ],
+};
+
 export const SCORE_MESSAGES = {
   tied: 'A bracket game needs a winner, so the scores cannot be tied.',
   blank: 'Enter a score for both teams.',
@@ -183,10 +209,15 @@ const SET_FIELDS = ['set1', 'set2', 'set3'] as const;
 
 type Points = number | null;
 
+/** The rule for every number a person enters about a game. */
+export function wholeNumberIssue(value: number): string | null {
+  const whole = Number.isInteger(value) && value >= 0 && value <= MAX_SCORE;
+  return whole ? null : SCORE_MESSAGES.wholeNumber;
+}
+
 function pointsIssue(points: Points): string | null {
   if (points === null) return SCORE_MESSAGES.blank;
-  const whole = Number.isInteger(points) && points >= 0 && points <= MAX_SCORE;
-  return whole ? null : SCORE_MESSAGES.wholeNumber;
+  return wholeNumberIssue(points);
 }
 
 function pairIssue(

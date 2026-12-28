@@ -3,6 +3,7 @@ import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
+import { insertDraftGame } from './lib/leagueGameWrites';
 import {
   addMinorEntry,
   addRosterEntry,
@@ -272,6 +273,76 @@ describe('deleting an account removes its roster entries', () => {
     await deleteAccount(s, s.player);
     expect(await entriesOf(s, s.player)).toEqual([]);
     expect(await rosterCount(s, teams.crabs)).toBe(1);
+  });
+});
+
+describe('deleting an account removes its stat lines', () => {
+  /** Teams of `captain` and `rival`, whose game has a line for every entry given. */
+  async function gameWithLines(s: TournamentWorld) {
+    const sharks = await seasonTeam(s, 'Sharks', s.captain);
+    const rays = await seasonTeam(s, 'Rays', s.rival);
+    const { gameId, seasonId } = await s.t.run(async (ctx) => {
+      const season = (await ctx.db.get('seasons', s.season))!;
+      const league = (await ctx.db.get('leagues', season.leagueId))!;
+      const id = await insertDraftGame(ctx, season, {
+        teamAId: sharks,
+        teamBId: rays,
+        date: season.startDate,
+        startTime: '18:00',
+        locationId: league.locationIds[0],
+      });
+      return { gameId: id, seasonId: season._id };
+    });
+    const addLine = (rosterEntryId: Id<'rosterEntries'>) =>
+      s.t.run(async (ctx) => {
+        const { teamId } = (await ctx.db.get('rosterEntries', rosterEntryId))!;
+        await ctx.db.insert('statLines', {
+          organizationId: s.a,
+          seasonId,
+          gameId,
+          teamId,
+          rosterEntryId,
+          values: { aces: 1 },
+          enteredByUserId: s.captain.userId,
+          enteredAt: 1,
+        });
+      });
+    const linedEntries = () =>
+      s.t.run(async (ctx) =>
+        (await ctx.db.query('statLines').collect()).map(({ rosterEntryId }) => rosterEntryId),
+      );
+    return { sharks, rays, addLine, linedEntries };
+  }
+
+  test('deletes a player’s, on the roster or off it, and leaves the others’', async () => {
+    const s = await tournamentWorld();
+    const { sharks, rays, addLine, linedEntries } = await gameWithLines(s);
+    const entries = [
+      await join(s, sharks, s.player),
+      await join(s, sharks, s.traveller),
+      await join(s, rays, s.rivalPlayer),
+    ];
+    for (const entry of entries) await addLine(entry);
+    await s.t.run(async (ctx) =>
+      removeRosterEntry(ctx, (await ctx.db.get('rosterEntries', entries[1]))!, s.captain.userId),
+    );
+    await deleteAccount(s, s.player);
+    expect(await linedEntries()).toEqual([entries[1], entries[2]]);
+    await deleteAccount(s, s.traveller);
+    expect(await linedEntries()).toEqual([entries[2]]);
+  });
+
+  test('deletes a guardian’s minors’', async () => {
+    const s = await tournamentWorld();
+    const { sharks, rays, addLine, linedEntries } = await gameWithLines(s);
+    const minors = [
+      await joinMinor(s, sharks, s.guardian, 'Leo Ramirez'),
+      await joinMinor(s, rays, s.guardian, 'Mia Ramirez'),
+    ];
+    const other = await joinMinor(s, sharks, s.stranger, 'Leo Ramirez');
+    for (const entry of [...minors, other]) await addLine(entry);
+    await deleteAccount(s, s.guardian);
+    expect(await linedEntries()).toEqual([other]);
   });
 });
 

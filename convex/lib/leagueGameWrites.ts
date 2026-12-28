@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { LeagueGameValues } from './leagueGameInput';
 import type { LeagueOutcome } from './leagueResults';
 import type { Score } from './sports';
+import { deleteStatLinesOfGame } from './statLineWrites';
 
 /** A team reports once for its game, and a game has two teams. */
 export const REPORTS_PER_LEAGUE_GAME = 2;
@@ -74,6 +75,7 @@ export async function deleteGame(ctx: MutationCtx, game: Doc<'leagueGames'>): Pr
   for (const { _id } of await reportsOfLeagueGame(ctx, game._id)) {
     await ctx.db.delete('leagueScoreReports', _id);
   }
+  await deleteStatLinesOfGame(ctx, game._id);
   await ctx.db.delete('leagueGames', game._id);
 }
 

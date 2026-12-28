@@ -115,6 +115,9 @@ import { quoteOffline, recordOfflinePayment } from './payments/offline';
 import { pricedFreeAgents } from './payments/freeAgent';
 import { pricedRegistration } from './payments/registration';
 import { scoreWinnerSide, type Score, type Sport } from './lib/sports';
+import { statFieldsOf } from './lib/statLineInput';
+import { saveStatLines } from './lib/statLineWrites';
+import { activeRosterEntryIds, rosteredEntriesOf } from './lib/teamConfirmation';
 import {
   findCustomLevel,
   insertCustomLevel,
@@ -2001,9 +2004,32 @@ const DEMO_SCHEDULE = {
     { daysFromStart: 21, startTime: '19:00', teams: ['Sandstorm', 'Tide Pool'] },
   ],
   draft: { daysFromStart: 28, startTime: '18:00', teams: ['Shore Thing', 'Sunburnt'] },
-  /** Reported by the captain of `reporter`, team A's points first. admin@ confirmed the first round's; the last waits for organizer@. */
+  /**
+   * Reported by the captain of `reporter`, team A's points first. admin@ confirmed the first round's; the last waits for organizer@.
+   * `statLines` are each team's aces, kills, blocks, and digs, one row a player, entered by the team's captain.
+   */
   reports: [
-    { teams: ['Shore Thing', 'Sandstorm'], reporter: 'Shore Thing', a: 21, b: 17, confirmed: true },
+    {
+      teams: ['Shore Thing', 'Sandstorm'],
+      reporter: 'Shore Thing',
+      a: 21,
+      b: 17,
+      confirmed: true,
+      statLines: {
+        'Shore Thing': [
+          [2, 5, 1, 4],
+          [1, 4, 0, 6],
+          [0, 2, 1, 3],
+          [1, 1, 0, 7],
+        ],
+        Sandstorm: [
+          [1, 6, 0, 3],
+          [0, 3, 1, 5],
+          [1, 1, 0, 4],
+          [0, 0, 0, 2],
+        ],
+      },
+    },
     { teams: ['Tide Pool', 'Driftline'], reporter: 'Driftline', a: 19, b: 21, confirmed: true },
     { teams: ['Sandstorm', 'Driftline'], reporter: 'Sandstorm', a: 21, b: 15, confirmed: false },
   ],
@@ -3241,6 +3267,27 @@ export const insertDemoPaidTeam = internalMutation({
   },
 });
 
+async function insertDemoStatLines(
+  ctx: MutationCtx,
+  game: Doc<'leagueGames'>,
+  teamId: Id<'teams'>,
+  players: readonly (readonly number[])[],
+): Promise<void> {
+  const team = (await ctx.db.get('teams', teamId))!;
+  const active = await activeRosterEntryIds(ctx, team);
+  const entries = (await rosteredEntriesOf(ctx, teamId)).filter(({ _id }) => active.has(_id));
+  await saveStatLines(ctx, game, {
+    teamId,
+    enteredByUserId: team.captainUserId,
+    lines: entries.slice(0, players.length).map(({ _id: rosterEntryId }, player) => ({
+      rosterEntryId,
+      values: Object.fromEntries(
+        statFieldsOf('beachVolleyball').map(({ key }, stat) => [key, players[player][stat] ?? 0]),
+      ),
+    })),
+  });
+}
+
 /** Only while no game of the season has a report or a result, so a second run changes nothing. */
 async function insertDemoLeagueScores(
   ctx: MutationCtx,
@@ -3266,7 +3313,8 @@ async function insertDemoLeagueScores(
     .withIndex('by_seasonId', (q) => q.eq('seasonId', season._id))
     .first();
   if (!admin || report || games.some(({ score }) => score !== undefined)) return;
-  for (const { teams, reporter, a, b, confirmed } of DEMO_SCHEDULE.reports) {
+  for (const demo of DEMO_SCHEDULE.reports) {
+    const { teams, reporter, a, b, confirmed } = demo;
     const [teamAId, teamBId] = teams.map((name) => teamIds.get(name));
     const game = games.find((row) => row.teamAId === teamAId && row.teamBId === teamBId);
     const team = await ctx.db.get('teams', teamIds.get(reporter)!);
@@ -3280,6 +3328,10 @@ async function insertDemoLeagueScores(
     if (confirmed) {
       const outcome = outcomeOfScore([game.teamAId, game.teamBId], score);
       await saveGameResult(ctx, game, outcome, admin._id);
+    }
+    if (!('statLines' in demo)) continue;
+    for (const [name, players] of Object.entries(demo.statLines)) {
+      await insertDemoStatLines(ctx, game, teamIds.get(name)!, players);
     }
   }
 }

@@ -1514,6 +1514,42 @@ describe('seed:demo accounts: the schedule of a season under way', () => {
       ]);
       const season = await t.run((ctx) => ctx.db.get('seasons', view!.seasonId));
       expect(season?.earliestPublishedGameDate).toBe(start);
+
+      const lined = await t.run((ctx) => ctx.db.query('statLines').collect());
+      expect(lined).toHaveLength(8);
+      expect(new Set(lined.map(({ gameId }) => gameId))).toEqual(new Set([games[0].gameId]));
+      expect(lined.map(({ values }) => Object.keys(values).sort().join())).toEqual(
+        Array<string>(8).fill('aces,blocks,digs,kills'),
+      );
+      const statLines = { gameId: games[0].gameId };
+      const editable = async (who: typeof captain) =>
+        (await who.query(api.statLines.forGame, statLines)).teams.map(({ name, lines, editor }) => [
+          name,
+          lines.length,
+          editor !== undefined,
+        ]);
+      expect(await editable(captain)).toEqual([
+        ['Shore Thing', 4, true],
+        ['Sandstorm', 4, false],
+      ]);
+      for (const email of [EMAILS.organizer, EMAILS.admin]) {
+        expect(await editable(await as(t, email))).toEqual([
+          ['Shore Thing', 4, true],
+          ['Sandstorm', 4, true],
+        ]);
+      }
+      const enteredBy = await t.run(async (ctx) => {
+        const byTeam = new Map<string, string | undefined>();
+        for (const { teamId, enteredByUserId } of lined) {
+          const team = await ctx.db.get('teams', teamId);
+          byTeam.set(team!.name, (await ctx.db.get('users', enteredByUserId))?.name);
+        }
+        return [...byTeam];
+      });
+      expect(enteredBy).toEqual([
+        ['Shore Thing', 'Demo Captain'],
+        ['Sandstorm', 'Maya Chen'],
+      ]);
     },
     TIMEOUT,
   );
