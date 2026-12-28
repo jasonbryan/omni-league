@@ -2,13 +2,17 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Renderer2,
+  afterRenderEffect,
   computed,
   inject,
   input,
   output,
+  viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert } from '@ng-icons/lucide';
+import { BrnRadioGroup } from '@spartan-ng/brain/radio-group';
 import { CHIP_CHOICE_WRAPPER_CLASSES, RADIO_CHIP_CLASSES } from '../../ui/chip/chip-classes';
 import { HlmFieldImports } from '../../ui/field';
 import { HlmRadioGroupImports } from '../../ui/radio-group';
@@ -86,6 +90,8 @@ export class ChipRadioGroup {
   readonly description = input<string | null>(null);
   readonly note = input<FieldNote | null>(null);
   readonly error = input<string | null>(null);
+  /** A save is under way: the radios say so and take no other choice, and stay focusable. */
+  readonly pending = input(false);
 
   readonly chosen = output<string>();
 
@@ -95,6 +101,21 @@ export class ChipRadioGroup {
     'mt-2 text-muted-foreground text-start text-sm leading-normal font-normal';
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly group = viewChild.required(BrnRadioGroup);
+
+  constructor() {
+    const renderer = inject(Renderer2);
+    const element = this.host.nativeElement;
+    // Capture, because the radio's own click handler stops the click from reaching the host.
+    renderer.listen(element, 'click', (event: Event) => this.holdClick(event), { capture: true });
+    renderer.listen(element, 'keydown', (event: KeyboardEvent) => this.holdArrowKey(event));
+    // Brain binds `aria-disabled` only to its own `disabled`, which would also take the focus away.
+    afterRenderEffect(() => {
+      const pending = String(this.pending());
+      this.options();
+      for (const radio of this.radios()) radio.setAttribute('aria-disabled', pending);
+    });
+  }
 
   protected readonly describedBy = computed(() => {
     const ids = [
@@ -110,6 +131,25 @@ export class ChipRadioGroup {
   }
 
   focus(): void {
-    this.host.nativeElement.querySelector<HTMLInputElement>('brn-radio input')?.focus();
+    this.radios()[0]?.focus();
+  }
+
+  /** Puts the radios back to the stored choice after a press the page did not keep. */
+  revert(value: string): void {
+    this.group().writeValue(value);
+    for (const radio of this.radios()) radio.checked = radio.value === value;
+  }
+
+  private radios(): NodeListOf<HTMLInputElement> {
+    return this.host.nativeElement.querySelectorAll<HTMLInputElement>('brn-radio input');
+  }
+
+  /** Preventing the click also puts back a radio it has just checked. */
+  private holdClick(event: Event): void {
+    if (this.pending() && (event.target as Element).closest('label')) event.preventDefault();
+  }
+
+  private holdArrowKey(event: KeyboardEvent): void {
+    if (this.pending() && event.key.startsWith('Arrow')) event.preventDefault();
   }
 }

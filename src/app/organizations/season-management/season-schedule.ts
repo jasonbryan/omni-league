@@ -28,7 +28,7 @@ import {
 import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { formatGameTime, planPublish } from '../../../../convex/lib/leagueGameInput';
-import { LEAGUE_RESULT_MESSAGES } from '../../../../convex/lib/leagueResults';
+import { LEAGUE_RESULT_MESSAGES, setsPerGameOfSeason } from '../../../../convex/lib/leagueResults';
 import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
 import type { Sport } from '../../../../convex/lib/sports';
 import {
@@ -68,6 +68,7 @@ import type { OrganizerSeason } from './season-context';
 import { SeasonGameForm } from './season-game-form';
 import type { GameFormSource, GameLocation, ScheduleGame } from './season-game-form-state';
 import { SeasonGameScore } from './season-game-score';
+import { SeasonSetsPerGame } from './season-sets-per-game';
 import {
   ADD_GAME_FRAGMENT,
   SCHEDULE_FRAGMENT,
@@ -121,6 +122,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
     PublishScheduleDialog,
     SeasonGameForm,
     SeasonGameScore,
+    SeasonSetsPerGame,
   ],
   providers: [
     provideIcons({
@@ -162,6 +164,13 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
           >
         }
       </div>
+      @if (season().setsPerGame) {
+        <app-season-sets-per-game
+          [seasonId]="season().seasonId"
+          [setsPerGame]="setsPerGame()"
+          [locked]="season().setsPerGameLocked === true"
+        />
+      }
       @if (hasDrafts()) {
         <div
           class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-3 md:px-5"
@@ -290,7 +299,12 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
                         >
                       }
                       @if (row.status === 'published') {
-                        <app-season-game-score [game]="row" [sport]="sport()" [today]="today()" />
+                        <app-season-game-score
+                          [game]="row"
+                          [sport]="sport()"
+                          [setsPerGame]="setsPerGame()"
+                          [today]="today()"
+                        />
                       }
                     </td>
                     <td
@@ -449,6 +463,7 @@ export class SeasonSchedule {
   protected readonly days = computed(() => scheduleDays(this.games()));
   private readonly now = injectNow();
   protected readonly today = computed(() => dateAtUtcMinus12(this.now()));
+  protected readonly setsPerGame = computed(() => setsPerGameOfSeason(this.season()));
   protected readonly canAdd = computed(() => this.season().teams.length >= 2);
   protected readonly emptyText = computed(() =>
     this.canAdd()

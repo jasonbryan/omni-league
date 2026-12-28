@@ -18,7 +18,8 @@ const OPTIONS: readonly ChipOption[] = [
       [value]="value()"
       [description]="description()"
       [error]="error()"
-      (chosen)="chosen.push($event); value.set($event)"
+      [pending]="pending()"
+      (chosen)="choose($event)"
     />
   `,
 })
@@ -28,7 +29,14 @@ class Host {
   readonly value = signal<string | null>(null);
   readonly description = signal<string | null>('The division options below are this sport’s.');
   readonly error = signal<string | null>(null);
+  readonly pending = signal(false);
   readonly chosen: string[] = [];
+  keeps = true;
+
+  choose(key: string): void {
+    this.chosen.push(key);
+    if (this.keeps) this.value.set(key);
+  }
 }
 
 describe('chip radio group', () => {
@@ -175,5 +183,55 @@ describe('chip radio group', () => {
     await settle();
     expect(fixture.componentInstance.chosen).toEqual([]);
     expect(root.querySelector('#sport-error')).toBeNull();
+  });
+
+  it('marks its radios disabled and ignores a press or an arrow key while pending', async () => {
+    const { value, pending, chosen } = fixture.componentInstance;
+    value.set('soccer');
+    await settle();
+    pending.set(true);
+    await settle();
+    expect(inputs().map((input) => input.getAttribute('aria-disabled'))).toEqual([
+      'true',
+      'true',
+      'true',
+    ]);
+    expect(inputs().some((input) => input.disabled)).toBe(false);
+
+    labels()[2].click();
+    inputs()[0].click();
+    const arrow = new KeyboardEvent('keydown', {
+      key: 'ArrowRight',
+      bubbles: true,
+      cancelable: true,
+    });
+    inputs()[1].dispatchEvent(arrow);
+    await settle();
+    expect(arrow.defaultPrevented).toBe(true);
+    expect(chosen).toEqual([]);
+    expect(inputs().map((input) => input.checked)).toEqual([false, true, false]);
+
+    pending.set(false);
+    await settle();
+    expect(inputs().map((input) => input.getAttribute('aria-disabled'))).toEqual([
+      'false',
+      'false',
+      'false',
+    ]);
+    labels()[2].click();
+    await settle();
+    expect(chosen).toEqual(['softball']);
+  });
+
+  it('puts a choice the page did not keep back to the stored one', async () => {
+    const host = fixture.componentInstance;
+    host.keeps = false;
+    host.value.set('soccer');
+    await settle();
+    inputs()[2].click();
+    host.group().revert('soccer');
+    await settle();
+    expect(host.chosen).toEqual(['softball']);
+    expect(inputs().map((input) => input.checked)).toEqual([false, true, false]);
   });
 });
