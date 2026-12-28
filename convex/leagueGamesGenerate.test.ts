@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { FunctionArgs } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -71,7 +72,7 @@ async function generateWorld() {
   return { ...world, settings, wireOf, shown, generate };
 }
 
-type Made = Awaited<ReturnType<ScheduleWorld['organizer']['mutation']>>;
+type Made = FunctionArgs<typeof api.leagueGames.undoGenerate>['made'];
 
 describe('generating a round robin', () => {
   test('saves the games the page showed as drafts, which nobody else sees', async () => {
@@ -81,7 +82,7 @@ describe('generating a round robin', () => {
 
     const { made } = await world.generate(world.settings(), expected);
 
-    expect(made.map(({ gameId: _, ...game }) => game)).toEqual(expected);
+    expect(made).toMatchObject(expected);
     const listed = await world.list();
     expect(listed.map(({ gameId }) => gameId)).toEqual(made.map(({ gameId }) => gameId));
     expect(new Set(listed.map(({ status }) => status))).toEqual(new Set(['draft']));

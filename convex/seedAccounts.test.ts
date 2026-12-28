@@ -1448,8 +1448,11 @@ describe('seed:demo accounts: the schedule of a season under way', () => {
       };
       const organizer = await as(t, EMAILS.organizer);
       const view = (await organizer.query(api.seasons.getOrganizerView, slugs))!;
-      const { seasonSlug: _, ...leagueSlugs } = slugs;
-      const league = (await organizer.query(api.leagues.getOrganizerContext, leagueSlugs))!;
+      const { orgSlug, leagueSlug } = slugs;
+      const league = (await organizer.query(api.leagues.getOrganizerContext, {
+        orgSlug,
+        leagueSlug,
+      }))!;
       const seasonId = view.seasonId;
       const games = await organizer.query(api.leagueGames.listForOrganizer, { seasonId });
       const scheduled = games.map(({ teamA, teamB, date, startTime, locationId, status }) => ({
