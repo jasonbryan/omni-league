@@ -6,6 +6,7 @@ import {
   expectTouchTargets,
 } from '../core/testing/browser/accessible';
 import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
+import { feeLimit, overFeeLimitRefusal } from '../organizations/admin/testing/over-fee-limit';
 import { pastDueRefusal } from '../organizations/admin/testing/past-due-bill';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import type { MarkOfflineTarget } from './mark-offline-text';
@@ -57,11 +58,14 @@ async function failed() {
   await o.flush();
 }
 
-async function refusedPastDue() {
+const refusedPastDue = () => refusedMark(pastDueRefusal());
+const refusedOverFeeLimit = () => refusedMark(overFeeLimitRefusal({ by: 'pay_bill' }));
+
+async function refusedMark(refusal: Error) {
   const o = await openMarkOffline(TEAM, { ...QUOTE, viewerIsOrgAdmin: true });
   dialog().querySelectorAll('button')[1].click();
   await o.flush();
-  o.convex.calls[0].reject(pastDueRefusal());
+  o.convex.calls[0].reject(refusal);
   await o.flush();
   expect(dialog().querySelector('[role="alert"] a')).not.toBeNull();
 }
@@ -91,6 +95,30 @@ const STATES = [
     open: () => openMarkOffline(TEAM, refusedQuote(NAME, { code: 'platform_bill_past_due' })),
   },
   { state: 'refused over a past-due bill', open: refusedPastDue },
+  {
+    state: 'over the billed fee cap, with a link',
+    open: () =>
+      openMarkOffline(TEAM, {
+        ...refusedQuote(NAME, {
+          code: 'billed_fee_cap',
+          feeLimit: feeLimit({ by: 'pay_bill' }),
+        }),
+        viewerIsOrgAdmin: true,
+      }),
+  },
+  {
+    state: 'over the billed fee cap, with nothing that lifts it yet',
+    open: () =>
+      openMarkOffline(TEAM, {
+        ...refusedQuote(NAME, { code: 'billed_fee_cap', feeLimit: feeLimit() }),
+        viewerIsOrgAdmin: true,
+      }),
+  },
+  {
+    state: 'over the billed fee cap, for a league organizer',
+    open: () => openMarkOffline(TEAM, refusedQuote(NAME, { code: 'billed_fee_cap' })),
+  },
+  { state: 'refused over the billed fee cap', open: refusedOverFeeLimit },
   { state: 'changed since it opened', open: changed },
   { state: 'marking', open: marking },
   { state: 'failed', open: failed },

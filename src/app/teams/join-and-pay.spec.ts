@@ -371,19 +371,20 @@ describe('joining a team in a season with a player price', () => {
 });
 
 describe('joining a team while billed additions are paused', () => {
-  const paused = () => new ConvexError({ code: 'platform_bill_past_due' });
   const TOURNAMENT_INVITE = { ...FREE, tournamentName: 'Beach Open', tournamentSlug: 'beach-open' };
 
   it.each([
-    { playsIn: 'season', invite: FREE },
-    { playsIn: 'tournament', invite: TOURNAMENT_INVITE },
+    { playsIn: 'season', invite: FREE, code: 'platform_bill_past_due' },
+    { playsIn: 'tournament', invite: TOURNAMENT_INVITE, code: 'platform_bill_past_due' },
+    { playsIn: 'season', invite: FREE, code: 'billed_fee_cap' },
+    { playsIn: 'tournament', invite: TOURNAMENT_INVITE, code: 'billed_fee_cap' },
   ])(
-    'a refused $playsIn says who to ask, in a focused alert, and keeps the minor’s name',
-    async ({ playsIn, invite }) => {
+    '$code: a refused $playsIn says who to ask, in a focused alert, and keeps the minor’s name',
+    async ({ playsIn, invite, code }) => {
       const o = await openJoin(invite);
       await o.choose({ minorName: 'Leo Ray' });
       await o.press();
-      o.callsOf(ACCEPT)[0].reject(paused());
+      o.callsOf(ACCEPT)[0].reject(new ConvexError({ code }));
       await o.flush();
       const alert = () => o.page.querySelector<HTMLElement>('main form [role="alert"]');
       expect(text(alert()!.querySelector('[data-slot="alert-title"]'))).toBe(

@@ -255,7 +255,9 @@ export class MarkOfflineDialog {
   }
 
   private payBillHrefOf(refusal: OfflineRefusal | null): string | null {
-    return refusal?.code === 'platform_bill_past_due' ? this.paymentsHref() : null;
+    const payingLifts =
+      refusal?.code === 'platform_bill_past_due' || refusal?.feeLimit?.lift?.by === 'pay_bill';
+    return payingLifts ? this.paymentsHref() : null;
   }
 
   private fail(failure: Failure): void {

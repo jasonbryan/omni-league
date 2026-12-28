@@ -581,6 +581,7 @@ describe('the shortfall of a tournament payment', () => {
       ],
       totalCents: 1_200,
       more: false,
+      firstBillLimit: { capCents: 10_000, owedCents: 1_200 },
     });
     expect(await billOf(world.foreignAdmin, world.b)).toEqual({
       groups: [
@@ -595,6 +596,7 @@ describe('the shortfall of a tournament payment', () => {
       ],
       totalCents: 400,
       more: false,
+      firstBillLimit: { capCents: 10_000, owedCents: 400 },
     });
   });
 });
@@ -764,11 +766,13 @@ describe('billing.nextBill', () => {
       ],
       totalCents: 800,
       more: false,
+      firstBillLimit: { capCents: 10_000, owedCents: 800 },
     });
     expect(await nextBill(world, world.foreignAdmin, world.b)).toEqual({
       groups: [],
       totalCents: 0,
       more: false,
+      firstBillLimit: { capCents: 10_000, owedCents: 0 },
     });
   });
 

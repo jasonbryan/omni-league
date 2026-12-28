@@ -261,6 +261,7 @@ describe.each(REGISTRATIONS)('a free %s', (kind) => {
       groups: [{ ...names, reason: 'free_season', count: 3, amountCents: 600 }],
       totalCents: 600,
       more: false,
+      firstBillLimit: { capCents: 10_000, owedCents: 600 },
     });
 
     await world.t.mutation(internal.platformBills.closeBills, {});

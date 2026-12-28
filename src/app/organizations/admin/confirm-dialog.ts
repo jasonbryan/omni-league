@@ -150,6 +150,8 @@ const BODY_CONTENT = 'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_au
           >
             @if (alert.payBillHref; as href) {
               <app-pay-bill-line [href]="href" />
+            } @else if (alert.setUpHref; as href) {
+              <app-pay-bill-line [href]="href" step="setUp" />
             }
           </app-admin-alert>
         }

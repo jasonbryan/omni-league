@@ -32,6 +32,7 @@ import {
   RESTRICTED,
   REVIEWING,
   STATUS,
+  UNDER_FIRST_BILL_LIMIT,
 } from './testing/payments-harness';
 
 type Opened = Awaited<ReturnType<typeof openLoadingPayments>>;
@@ -176,6 +177,11 @@ const STATES = [
   },
   { state: 'status error', open: statusFailed, stops: 1 },
   { state: 'no fee to bill', open: () => openPayments(ACTIVE, { bill: NO_FEES }), stops: 1 },
+  {
+    state: 'fees to bill under the limit before the first bill',
+    open: () => openPayments(ACTIVE, { bill: UNDER_FIRST_BILL_LIMIT }),
+    stops: 1,
+  },
   { state: 'fees to bill', open: () => openPayments(ACTIVE, { bill: FEES }), stops: 1 },
   {
     state: 'fees of a camp and a training program',
@@ -250,6 +256,22 @@ describe('AdminPayments in a browser', () => {
         expect(amount.getClientRects()).toHaveLength(1);
         expect(amount.scrollWidth).toBeLessThanOrEqual(amount.clientWidth);
       }
+    });
+
+    it.each([
+      { width: 'a phone', screen: PHONE },
+      { width: 'a desktop', screen: DESKTOP },
+    ])('moves no row for the limit before the first bill on $width', async ({ screen }) => {
+      await setScreen(screen);
+      const o = await billUnanswered();
+      await settleLayout();
+      const topOf = (selector: string) =>
+        section(o.page).querySelector(selector)!.getBoundingClientRect().top;
+      const waiting = topOf('[data-slot="bill-skeleton-row"]');
+      await o.answerBill(UNDER_FIRST_BILL_LIMIT);
+      await settleLayout();
+      expect(topOf('li')).toBe(waiting);
+      expect(topOf('[data-slot="first-bill-limit"]')).toBeGreaterThan(waiting);
     });
 
     it('gives its rows the room its skeleton took', async () => {

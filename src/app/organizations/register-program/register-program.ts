@@ -29,7 +29,7 @@ import {
   childNameError,
   type Participant,
 } from '../../../../convex/lib/individualRegistration';
-import { isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
+import { isBillingRefusal, isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
 import { formatUsd } from '../../../../convex/lib/price';
 import { SIGN_IN_PATH } from '../../core/auth/guards';
 import { ConvexOfflineError, injectOnline } from '../../core/data/convex';
@@ -705,7 +705,7 @@ export class RegisterProgram {
       this.focusCardAlert.set(true);
       return;
     }
-    if (isPaymentRefusal(failure, 'platform_bill_past_due')) {
+    if (isBillingRefusal(failure)) {
       this.showAlert('paused');
       return;
     }

@@ -360,11 +360,13 @@ describe('adding a minor in a season with a player price', () => {
 
 describe('adding a minor while billed additions are paused', () => {
   it.each([
-    { playsIn: 'season', team: PLAYER_TEAM },
-    { playsIn: 'tournament', team: TOURNAMENT_TEAM },
+    { playsIn: 'season', team: PLAYER_TEAM, code: 'platform_bill_past_due' },
+    { playsIn: 'tournament', team: TOURNAMENT_TEAM, code: 'platform_bill_past_due' },
+    { playsIn: 'season', team: PLAYER_TEAM, code: 'billed_fee_cap' },
+    { playsIn: 'tournament', team: TOURNAMENT_TEAM, code: 'billed_fee_cap' },
   ])(
-    'a refused $playsIn says who to ask, in a focused alert, and keeps the name',
-    async ({ playsIn, team }) => {
+    '$code: a refused $playsIn says who to ask, in a focused alert, and keeps the name',
+    async ({ playsIn, team, code }) => {
       const o = await openLoadingPlayerPrice('', { ...team, hasPlayerPrice: undefined });
       const panel = () => o.page.querySelector<HTMLElement>('#add-minor')!;
       const alert = () => panel().querySelector<HTMLElement>('form [role="alert"]');
@@ -376,7 +378,7 @@ describe('adding a minor while billed additions are paused', () => {
       nameField().value = 'Maya Ray';
       nameField().dispatchEvent(new Event('input'));
       await press();
-      o.convex.calls[0].reject(new ConvexError({ code: 'platform_bill_past_due' }));
+      o.convex.calls[0].reject(new ConvexError({ code }));
       await o.flush();
       expect(text(alert())).toBe(`Joining this ${playsIn} is paused. Ask the organizer.`);
       expect(document.activeElement).toBe(alert());

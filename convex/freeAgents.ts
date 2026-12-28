@@ -6,6 +6,7 @@ import {
   requireUser,
 } from './lib/access';
 import { authEmailsOf } from './lib/authUsers';
+import { withFeeLimit } from './lib/billingRestrictions';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import { registrationIsOpen } from './lib/registration';
 import { placeFreeAgent, registerFreeAgent } from './lib/rosterWrites';
@@ -61,10 +62,10 @@ export const place = mutation({
     const freeAgent = await ctx.db.get('freeAgents', freeAgentId);
     const season = freeAgent && (await ctx.db.get('seasons', freeAgent.seasonId));
     if (!freeAgent || !season) throw new Error('Not allowed');
-    const { user } = await requireLeagueOrganizer(ctx, season.leagueId);
+    const { user, membership } = await requireLeagueOrganizer(ctx, season.leagueId);
     const team = await ctx.db.get('teams', teamId);
     if (team?.seasonId !== season._id) throw new Error('The team is not in this season');
-    await placeFreeAgent(ctx, freeAgent, team, user._id);
+    await withFeeLimit(ctx, membership, () => placeFreeAgent(ctx, freeAgent, team, user._id));
     return null;
   },
 });

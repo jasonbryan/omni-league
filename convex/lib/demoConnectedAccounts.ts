@@ -12,6 +12,10 @@ export const DEMO_CONNECTED_ACCOUNTS: readonly DemoConnectedAccount[] = [
     account: { id: 'acct_demo_gulf_coast', cardPaymentsActive: true, requirementsDue: [] },
   },
   {
+    organizationSlug: 'saguaro-valley-softball',
+    account: { id: 'acct_demo_saguaro', cardPaymentsActive: true, requirementsDue: [] },
+  },
+  {
     organizationSlug: 'rockport-sand-volleyball',
     account: {
       id: 'acct_demo_rockport',

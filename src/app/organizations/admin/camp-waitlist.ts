@@ -63,6 +63,8 @@ const REFUSAL_CODES: readonly CampWaitlistCode[] = ['noFreePlace', 'notWaiting',
           >
             @if (result.text.payBillHref; as href) {
               <app-pay-bill-line [href]="href" />
+            } @else if (result.text.setUpHref; as href) {
+              <app-pay-bill-line [href]="href" step="setUp" />
             }
           </app-admin-alert>
         }

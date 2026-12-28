@@ -5,6 +5,7 @@ import { formatUsd } from '../../../convex/lib/price';
 import type { RegistrationRef } from '../../../convex/lib/registrationRef';
 import type { api } from '../core/data/convex';
 import type { AlertText } from '../organizations/admin/alert-text';
+import { overFeeLimitLine } from '../organizations/admin/billed-fee-limit-text';
 import { billPastDueLine } from '../organizations/admin/platform-bill-text';
 
 export type OfflineQuote = FunctionReturnType<typeof api.payments.offlineQuote>;
@@ -37,6 +38,7 @@ const REFUSAL_CODES: Record<OfflineRefusal['code'], true> = {
   payment_in_progress: true,
   billing_unavailable: true,
   platform_bill_past_due: true,
+  billed_fee_cap: true,
 };
 
 /** `null` for any failure but a refusal: its message is server detail the page never shows. */
@@ -51,7 +53,7 @@ export function offlineRefusalOf(error: unknown): OfflineRefusal | null {
 }
 
 export function offlineRefusalText(
-  { code, teamPayment }: OfflineRefusal,
+  { code, teamPayment, feeLimit }: OfflineRefusal,
   subject: OfflineSubject,
   viewerIsOrgAdmin: boolean,
   program: OfflineProgram,
@@ -81,6 +83,8 @@ export function offlineRefusalText(
     }
     case 'platform_bill_past_due':
       return billPastDueLine(viewerIsOrgAdmin);
+    case 'billed_fee_cap':
+      return overFeeLimitLine(feeLimit ?? null, 'The price can still be paid online.');
     default:
       // A page left open can meet a code that is newer than it.
       return "It can't be marked paid offline right now.";

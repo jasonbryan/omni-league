@@ -2,6 +2,13 @@ import { ConvexError } from 'convex/values';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { ConvexOfflineError } from '../core/data/convex';
 import { text } from '../organizations/admin/testing/admin-harness';
+import {
+  expectFeeLimitAlert,
+  FEE_LIMIT_LINE,
+  FEE_LIMIT_READERS,
+  feeLimit,
+  overFeeLimitRefusal,
+} from '../organizations/admin/testing/over-fee-limit';
 import { expectPastDueAlert, pastDueRefusal } from '../organizations/admin/testing/past-due-bill';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import { expectPendingSpinner } from '../ui/testing/spinner';
@@ -50,6 +57,8 @@ const PLAYER_QUOTE = offlineQuote({ name: 'Tasha Greene', priceCents: 6_000, fee
 const PAYMENTS_PATH = '/app/organizations/gulf-coast-sport-social/payments';
 const PAST_DUE = "Your organization's platform bill is past due.";
 const ASK_AN_ADMIN = 'Ask an org admin to pay it.';
+/** A mark needs a Stripe account first, so its reader is never told to set one up. */
+const MARK_READERS = FEE_LIMIT_READERS.filter(({ lift }) => lift?.by !== 'set_up_stripe');
 const NOT_MARKED = "It wasn't marked.";
 const NOTHING_MARKED = 'Nothing was marked. Try again when you’re connected.';
 
@@ -306,6 +315,34 @@ describe('MarkOfflineDialog', () => {
       },
     );
 
+    it.each(MARK_READERS)(
+      'before a press, tells $reader what lifts the billed fee cap',
+      async ({ role, lift, says, linked }) => {
+        await open(TEAM, {
+          ...refusedQuote('Sand Sharks', {
+            code: 'billed_fee_cap',
+            ...(lift && { feeLimit: feeLimit(lift) }),
+          }),
+          viewerIsOrgAdmin: role === 'orgAdmin',
+        });
+        const link = box()!.querySelector('a');
+        const line = link ? ` ${text(link.closest('p'))}` : '';
+        expect(`${status()}${line}`).toBe(says);
+        expect(link?.getAttribute('href') ?? null).toBe(linked ? PAYMENTS_PATH : null);
+        expect(mark()).toBeUndefined();
+        expect(text(box())).not.toContain('outside Omni League');
+      },
+    );
+
+    it('says the price can still be paid online where nothing lifts the billed fee cap yet', async () => {
+      await open(TEAM, {
+        ...refusedQuote('Sand Sharks', { code: 'billed_fee_cap', feeLimit: feeLimit() }),
+        viewerIsOrgAdmin: true,
+      });
+      expect(status()).toBe(`${FEE_LIMIT_LINE} The price can still be paid online.`);
+      expect(box()!.querySelector('a')).toBeNull();
+    });
+
     it('a refusal this page does not know leaves only Cancel, and says that it can’t be marked', async () => {
       await open(TEAM, refusedQuote('Sand Sharks', { code: 'a_later_code' as 'not_priced' }));
       expect(status()).toBe("It can't be marked paid offline right now.");
@@ -399,6 +436,29 @@ describe('MarkOfflineDialog', () => {
         expectPastDueAlert(alert(), { title: NOT_MARKED, paymentsPath });
         expect(text(box())!.split(PAST_DUE)).toHaveLength(2);
         expect(box()!.querySelectorAll('a')).toHaveLength(viewerIsOrgAdmin ? 1 : 0);
+        expect(mark()).toBeUndefined();
+      },
+    );
+
+    it.each(MARK_READERS)(
+      'a mark refused over the billed fee cap tells $reader what lifts it, once',
+      async ({ role, lift, says, linked }) => {
+        const viewerIsOrgAdmin = role === 'orgAdmin';
+        const told = { title: NOT_MARKED, says, paymentsPath: linked ? PAYMENTS_PATH : null };
+        await open(TEAM, { ...TEAM_QUOTE, viewerIsOrgAdmin });
+        await press();
+        o.convex.calls[0].reject(overFeeLimitRefusal(lift));
+        await o.flush();
+        expectFeeLimitAlert(alert(), told);
+        await o.answer({
+          ...refusedQuote('Sand Sharks', {
+            code: 'billed_fee_cap',
+            ...(lift && { feeLimit: feeLimit(lift) }),
+          }),
+          viewerIsOrgAdmin,
+        });
+        expectFeeLimitAlert(alert(), told);
+        expect(box()!.querySelectorAll('a')).toHaveLength(linked ? 1 : 0);
         expect(mark()).toBeUndefined();
       },
     );

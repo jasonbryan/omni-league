@@ -27,7 +27,7 @@ import {
 } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
-import { isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
+import { isBillingRefusal, isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
 import { formatUsd } from '../../../convex/lib/price';
 import type { TeamInviteAcceptCode } from '../../../convex/lib/teamInviteInput';
 import { AuthService } from '../core/auth/auth.service';
@@ -134,7 +134,7 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
   if (failure instanceof ConvexOfflineError) return { kind: 'offline' };
   if (!(failure instanceof ConvexError)) return { kind: 'failed' };
   if (isPaymentRefusal(failure, 'payments_unavailable')) return { kind: 'paymentsUnavailable' };
-  if (isPaymentRefusal(failure, 'platform_bill_past_due')) return { kind: 'paused' };
+  if (isBillingRefusal(failure)) return { kind: 'paused' };
   const minorName = minorNameRefusalOf(failure);
   if (minorName) return { kind: 'minorName', error: minorName };
   const data: unknown = failure.data;

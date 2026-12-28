@@ -107,6 +107,9 @@ test('a player joins a free season: the team is confirmed, and only the org admi
       /^\s*Thursday Night Coed 2s · Summer Open\s*Free season: 1 player\s*\$2\.00\s*$/,
     );
     await expect(bill).toContainText(/Total\s*\$2\.00/);
+    await expect(bill).toContainText(
+      'your organization can owe up to $100.00 in platform fees. It owes $2.00 so far.',
+    );
 
     const teamPage = `/app/teams/${teamId}`;
     await captainPage.goto(teamPage);
@@ -152,6 +155,7 @@ test('a player joins a free season: the team is confirmed, and only the org admi
     const pay = platformBill.getByRole('link', { name: 'View and pay (new tab)' });
     await expect(pay).toHaveAttribute('href', /^https:\/\/invoice\.example\.test\/in_fake_/);
     await expect(bill).toContainText('Nothing to bill yet.');
+    await expect(bill).toContainText('It owes $4.00 so far.');
 
     await deliverInvoice(tenant.slug, 'uncollectible', 400);
     const addMinor = playerPage.getByRole('region', { name: 'Add a minor' });
@@ -185,6 +189,7 @@ test('a player joins a free season: the team is confirmed, and only the org admi
     await expect(refusal).toHaveCount(0);
     await expect(platformBill).toContainText(/Paid\s*\$4\.00/);
     await expect(pay).toHaveCount(0);
+    await expect(bill).not.toContainText('so far.');
 
     await page.goto('/app/organizations/new');
     await name.fill(secondClub.name);

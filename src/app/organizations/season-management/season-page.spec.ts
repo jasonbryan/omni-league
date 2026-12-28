@@ -32,6 +32,11 @@ import {
   offlineQuote,
   refusedQuote,
 } from '../../payments/testing/offline-quote';
+import {
+  expectFeeLimitAlert,
+  FEE_LIMIT_READERS,
+  overFeeLimitRefusal,
+} from '../admin/testing/over-fee-limit';
 import { expectPastDueAlert, pastDueRefusal } from '../admin/testing/past-due-bill';
 
 const GET_VIEW = 'seasons:getOrganizerView';
@@ -1136,6 +1141,24 @@ describe('SeasonPage', () => {
       },
     );
 
+    it.each(FEE_LIMIT_READERS)(
+      'the billed fee cap tells $reader what lifts it, and keeps the chosen team',
+      async ({ role, lift, says, linked }) => {
+        await open({ ...COED, role }, VIEW, FREE_AGENTS);
+        placeButton(0).click();
+        await o.flush();
+        await chooseAndPlace(0);
+        o.convex.calls[0].reject(overFeeLimitRefusal(lift));
+        await o.flush();
+        expectFeeLimitAlert(dialog()!.querySelector('[role="alert"]'), {
+          title: 'Player 0 could not be placed.',
+          says,
+          paymentsPath: linked ? `/app/organizations/${GULF.slug}/payments` : null,
+        });
+        expect(radios()[0].checked).toBe(true);
+      },
+    );
+
     it('offline: the button looks disabled but stays focusable; a press shows the offline alert and sends nothing', async () => {
       await openDialog();
       radios()[0].click();
@@ -1679,6 +1702,22 @@ describe('SeasonPage', () => {
         expectPastDueAlert(page.querySelector('#waitlist [role="alert"]'), {
           title: 'Late Lobsters could not be promoted.',
           paymentsPath,
+        });
+      },
+    );
+
+    it.each(FEE_LIMIT_READERS)(
+      'promote refused over the billed fee cap tells $reader what lifts it',
+      async ({ role, lift, says, linked }) => {
+        await open({ ...COED, role }, ROOM_VIEW, FREE_AGENTS, WAITLIST);
+        promoteButton('Late Lobsters')!.click();
+        await o.flush();
+        o.convex.calls[0].reject(overFeeLimitRefusal(lift));
+        await o.flush();
+        expectFeeLimitAlert(page.querySelector('#waitlist [role="alert"]'), {
+          title: 'Late Lobsters could not be promoted.',
+          says,
+          paymentsPath: linked ? `/app/organizations/${GULF.slug}/payments` : null,
         });
       },
     );

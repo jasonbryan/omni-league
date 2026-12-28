@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import { internalMutation, query, type QueryCtx } from './_generated/server';
 import { requireOrgAdminOrForbidden } from './lib/access';
+import { firstBillLimitField } from './lib/billedFeeCap';
 import {
   NEXT_BILL_GROUP_LIMIT,
   nextBillValidator,
@@ -41,6 +42,7 @@ export const nextBill = query({
       })),
       totalCents: shown.reduce((sum, { group }) => sum + group.amountCents, 0),
       more: pending.length > NEXT_BILL_GROUP_LIMIT,
+      ...(await firstBillLimitField(ctx, organizationId)),
     };
   },
 });

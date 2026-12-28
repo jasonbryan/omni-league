@@ -169,7 +169,7 @@ How the fee is collected and calculated (Connect account type, charge type, the 
 Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443). These stop a user from leaving an unpaid platform bill on one organization and starting again in another:
 
 - **Organizations and connected accounts per user:** a user may create at most 3 organizations and 3 connected accounts in any 30 days. A user who is an org admin or the creator of an organization with a past-due platform bill cannot create another organization or connected account.
-- **Billed fee cap:** until an organization pays its first platform bill, an action that would add a fee to its platform bill (a free-season join, an offline mark, or a team-only late addition) is refused when its unpaid billed fees would pass $100.00. Player Checkout payments are never refused.
+- **Billed fee cap:** until an organization pays its first platform bill, an action that would add a fee to its platform bill (a free-season join, a free camp or training registration, an offline mark, or a team-only late addition) is refused when its unpaid billed fees would pass $100.00. Player Checkout payments are never refused.
 - **Any paid platform bill lifts the cap,** whatever its amount.
 - **No early bill:** an organization at the cap waits for its monthly platform bill. An offline mark whose fee alone passes the cap cannot be made before the first bill is paid; its players can still pay online.
 

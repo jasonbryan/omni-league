@@ -25,6 +25,7 @@
 - **Amended:** 2026-12-28, by #1163: an offline payment's parent can be a camp or training registration. See "Amendment: offline payments of a registration (2026-12-28)" at the end. Where "offline payments of a tournament", "a registration as a payment's parent", "a class credit", or "free camp and training registrations" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1034: a free agent's payment comes before their team and roster entry, and moves with them. See "Amendment: a free agent's payment (2026-12-28)" at the end. Where "Fee rules mapped to Stripe objects", "a season or a tournament", or "place reuse before the season starts" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1162: an offline payment can name a free agent before a roster entry exists. See "Amendment: offline payments of a free agent (2026-12-28)" at the end. Where "offline payments" or "a free agent's payment" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-28, by #1072: an organization can owe at most $100.00 in billed fees until it pays its first platform bill. See "Amendment: a cap before the first paid bill (2026-12-28)" at the end. Where Decision 3's table, Decision 6, "a past-due bill pauses billed additions", or "limits on new organizations and accounts" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -899,3 +900,25 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 **The creator counts after they leave,** so a change of role does not end the refusal. They are not told which organization it is.
 
 **Residual gap.** The limits are per account, so a person with several verified email addresses has several.
+
+## Amendment: a cap before the first paid bill (2026-12-28)
+
+#1072 limits what a new organization can leave unpaid. The owner decided it on 2026-12-07 ([requirements, Platform bill limits](../product/requirements.md#platform-bill-limits)).
+
+| Part of this ADR                                                        | Was                                                            | Now                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Decision 3, "Unpaid bill", the `open` row                               | No restriction                                                 | None for an organization that has paid a platform bill. Before that, an action is refused with `billed_fee_cap` when its fee would take the unpaid billed fees over $100.00. Exactly $100.00 is allowed |
+| The same, "No player loses an active roster entry" and its cost         | Players cannot join a past-due organization's free season      | Also, players cannot join the free season of a new organization at the cap, until it pays                                                                                                               |
+| "Amendment: a past-due bill pauses billed additions", what is refused   | What `platform_bill_past_due` refuses                          | The cap refuses the same actions, with camp and training registrations, except publishing, which adds no fee                                                                                            |
+| Decision 6, `payments.markOffline`                                      | Refused while the organization is `past_due` or `disconnected` | Also over the cap                                                                                                                                                                                       |
+| "Amendment: limits on new organizations and accounts", "the only lever" | The `past_due` refusals and the limits per user                | Also the cap. A new organization can leave at most $100.00 unpaid through these actions                                                                                                                 |
+
+**What counts.** The fees that wait for the next bill, and the total of each bill that is `draft`, `open`, `past_due`, or `uncollectible`. A voided bill's fees do not count, because they are forgiven. An uncollectible bill counts even after the owner ends its pause, because it is still unpaid.
+
+**What lifts it.** One paid platform bill, whatever its amount, for good. There is no early bill: an organization at the cap waits for the monthly run.
+
+**One transaction.** The check reads the same rows that the billed fee is written to, so two actions at once cannot both pass on the same room.
+
+**Who is told what.** An org admin gets the cap and what lifts it. A league organizer is told to ask an org admin. A player gets the code and the page says only that joining is paused, as for a past-due bill.
+
+**What the cap never refuses.** Checkout, a shortfall, and the fees that Stripe's events or an account's refresh record. They count toward the cap, and can take the total over it.

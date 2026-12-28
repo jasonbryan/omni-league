@@ -1,4 +1,5 @@
 import { type Infer, v } from 'convex/values';
+import { firstBillLimitValidator } from './billedFeeLimit';
 import { feeParentIdFields } from './parent';
 import { registrationIdFields } from './registrationRef';
 
@@ -69,6 +70,8 @@ export const nextBillValidator = v.object({
   /** The sum of `groups`, so not the whole bill when there are `more`. */
   totalCents: v.number(),
   more: v.boolean(),
+  /** Absent once a platform bill is paid. */
+  firstBillLimit: v.optional(firstBillLimitValidator),
 });
 
 export type NextBill = Infer<typeof nextBillValidator>;

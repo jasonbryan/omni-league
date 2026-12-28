@@ -568,7 +568,7 @@ interface RunSeason {
   playerPriceCents?: number;
 }
 
-// Dated from the run, so each new deployment shows three seasons with registration open, one in
+// Dated from the run, so each new deployment shows four seasons with registration open, one in
 // progress, one past its deadline and one ended, two drafts after the open ones, and one that its
 // organization's past-due bill keeps a draft.
 export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
@@ -670,6 +670,17 @@ export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
     startDaysFromRun: 74,
     endDaysFromRun: 137,
     status: 'draft',
+  },
+  {
+    organizationSlug: 'saguaro-valley-softball',
+    leagueSlug: 'friday-night-coed-slow-pitch',
+    name: 'Upcoming season',
+    slug: 'upcoming-season',
+    playersPerSide: 10,
+    deadlineDaysFromRun: 83,
+    startDaysFromRun: 97,
+    endDaysFromRun: 181,
+    teamPriceCents: 100000,
   },
 ];
 
@@ -1932,6 +1943,22 @@ const DEMO_OFFLINE_PAYMENT = {
   organizerEmail: `organizer@${DEMO_ACCOUNT_DOMAIN}`,
 } as const;
 
+/** Each mark owes $50.00, so the two take the organization, which has paid no platform bill, to the billed fee cap, and the third team can't be marked. */
+const DEMO_FEE_LIMIT = {
+  season: {
+    orgSlug: 'saguaro-valley-softball',
+    leagueSlug: 'friday-night-coed-slow-pitch',
+    seasonSlug: 'upcoming-season',
+  },
+  teams: [
+    { name: 'Dugout Dogs', captainEmail: DEMO_CAPTAINS[0].email },
+    { name: 'Base Invaders', captainEmail: DEMO_CAPTAINS[1].email },
+    { name: 'Foul Play', captainEmail: DEMO_CAPTAINS[2].email },
+  ],
+  marked: ['Dugout Dogs', 'Base Invaders'],
+  organizerEmail: `admin@${DEMO_ACCOUNT_DOMAIN}`,
+} as const;
+
 const DEMO_DISPUTE_RESPONSE_MS = 14 * DAY_MS;
 
 /** The player-priced team: captain@ has paid their player price and got part of it back, and the other two players owe theirs. */
@@ -3073,6 +3100,34 @@ export const insertDemoOfflinePayment = internalMutation({
   },
 });
 
+/** Answers the teams inserted. */
+export const insertDemoFeeLimit = internalMutation({
+  args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
+  returns: v.number(),
+  handler: async (ctx, { people }) => {
+    assertPreviewDeployment();
+    const { season, teams, marked, organizerEmail } = DEMO_FEE_LIMIT;
+    const found = await findSeasonBySlugs(ctx, season);
+    if (!found) return 0;
+    const inserted = await insertSeasonTeams(ctx, found.season._id, teams, people);
+    const authUserId = people.find(({ email }) => email === organizerEmail)?.authUserId;
+    if (authUserId === undefined) return inserted;
+    const organizer = await ctx.db
+      .query('users')
+      .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
+      .unique();
+    if (!organizer) return inserted;
+    for (const name of marked) {
+      const team = await teamWithSortName(ctx, found.season._id, name);
+      if (!team) continue;
+      const target = { kind: 'team', team } as const;
+      if ((await quoteOffline(ctx, target)).refusal !== null) continue;
+      await recordOfflinePayment(ctx, target, organizer._id);
+    }
+    return inserted;
+  },
+});
+
 /** The players join in the run that pays, so a removed one is not put back. Answers the teams inserted. */
 export const insertDemoPaidTeam = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
@@ -3682,6 +3737,7 @@ export const demo = internalAction({
             organizerAuthUserId: organizer.authUserId,
           });
         }
+        teams += await ctx.runMutation(internal.seed.insertDemoFeeLimit, { people });
         teams += await ctx.runMutation(internal.seed.insertDemoPaidTeam, { people });
         teams += await ctx.runMutation(internal.seed.insertDemoPlayerPricedTeam, { people });
         for (const account of CAMP_REGISTRATION_ACCOUNTS) {

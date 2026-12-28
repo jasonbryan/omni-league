@@ -2,6 +2,7 @@
 import { ConvexError, v, type Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { feeLimitValidator } from '../lib/billedFeeLimit';
 import { billingRefusal } from '../lib/billingRestrictions';
 import { canBeBilled, connectedAccountOf } from '../lib/connectedAccounts';
 import {
@@ -46,9 +47,12 @@ const refusalValidator = v.object({
     v.literal('payment_in_progress'),
     v.literal('billing_unavailable'),
     v.literal('platform_bill_past_due'),
+    v.literal('billed_fee_cap'),
   ),
   /** Set when a player's mark waits for the team's own payment, which pays for the player's place, or may. */
   teamPayment: v.optional(v.union(v.literal('open'), v.literal('processing'))),
+  /** Set with `billed_fee_cap` for an org admin. */
+  feeLimit: v.optional(feeLimitValidator),
 });
 
 export type OfflineRefusal = Infer<typeof refusalValidator>;
@@ -127,9 +131,9 @@ async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
   if (!canBeBilled(await connectedAccountOf(ctx, organizationId))) {
     return refused({ code: 'billing_unavailable' });
   }
-  const code = await billingRefusal(ctx, organizationId);
-  if (code !== null) return refused({ code });
   const fee = billedFee({ priceCents, fees }, counted.count);
+  const code = await billingRefusal(ctx, organizationId, fee.owed);
+  if (code !== null) return refused({ code });
   return { refusal: null, charge: { priceCents, fees, ...counted, fee } };
 }
 

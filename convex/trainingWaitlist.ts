@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
 import { requireTrainingOrganizer, requireUser } from './lib/access';
+import { withFeeLimit } from './lib/billingRestrictions';
 import { namedParticipants } from './lib/campRegistrants';
 import { participantValidator } from './lib/individualRegistration';
 import { dateAtUtcMinus12 } from './lib/registration';
@@ -140,7 +141,7 @@ export const promote = mutation({
     await requireUser(ctx);
     const entry = await ctx.db.get('trainingWaitlistEntries', trainingWaitlistEntryId);
     if (!entry) throw new Error('Not allowed');
-    const { training } = await requireTrainingOrganizer(ctx, entry.trainingId);
+    const { training, membership } = await requireTrainingOrganizer(ctx, entry.trainingId);
     if (entry.status !== 'waiting') {
       refuseTrainingRegistration({
         code: 'notWaiting',
@@ -188,7 +189,9 @@ export const promote = mutation({
       refuseTrainingRegistration({ code: 'notNext', message: TRAINING_WAITLIST_MESSAGES.notNext });
     }
     if (trainingClass) {
-      await assertPlacePayable(ctx, training, trainingPlacePrice(training, 'class'));
+      await withFeeLimit(ctx, membership, () =>
+        assertPlacePayable(ctx, training, trainingPlacePrice(training, 'class')),
+      );
       return {
         registrationId: await promoteTrainingClassEntry(ctx, entry, training, trainingClass),
       };
@@ -198,7 +201,7 @@ export const promote = mutation({
     await refuseOpenClassPayments(ctx, replaced, {
       message: TRAINING_WAITLIST_MESSAGES.classPaymentOpen(name),
     });
-    await assertSeriesPayable(ctx, training, replaced);
+    await withFeeLimit(ctx, membership, () => assertSeriesPayable(ctx, training, replaced));
     await deleteWaitingClassEntriesOf(ctx, training._id, entry.userId, entry.participant);
     return {
       registrationId: await promoteTrainingWaitlistEntry(ctx, entry, training, classes, replaced),

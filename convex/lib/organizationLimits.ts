@@ -2,7 +2,7 @@ import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { membershipOf } from './access';
-import { billingRefusal } from './billingRestrictions';
+import { hasOverdueBill } from './billingRestrictions';
 
 type Ctx = Pick<QueryCtx, 'auth' | 'db'>;
 
@@ -30,9 +30,6 @@ export type LimitRefusal =
 
 const refused = (refusal: LimitRefusal) => new ConvexError(refusal);
 
-const isPastDue = async (ctx: Ctx, organizationId: Id<'organizations'>) =>
-  (await billingRefusal(ctx, organizationId)) === 'platform_bill_past_due';
-
 /** Counts the creator too, so leaving an organization or its admin role does not leave its bill behind. */
 async function pastDueOrganizationsOf(
   ctx: Ctx,
@@ -52,7 +49,7 @@ async function pastDueOrganizationsOf(
     ...created.map(({ _id }) => _id),
   ]);
   const checked = await Promise.all(
-    [...organizationIds].map(async (id) => ((await isPastDue(ctx, id)) ? [id] : [])),
+    [...organizationIds].map(async (id) => ((await hasOverdueBill(ctx, id)) ? [id] : [])),
   );
   return checked.flat();
 }

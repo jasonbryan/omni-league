@@ -1,4 +1,5 @@
 import { ConvexError } from 'convex/values';
+import { feeLimit, overFeeLimitRefusal } from '../admin/testing/over-fee-limit';
 import { placeFailureOf, placedText } from './place-free-agent-text';
 
 describe('placedText', () => {
@@ -30,6 +31,14 @@ describe('placeFailureOf', () => {
     });
     expect(placeFailureOf(new ConvexError({ code: 'platform_bill_past_due' }))).toEqual({
       kind: 'billPastDue',
+    });
+    expect(placeFailureOf(overFeeLimitRefusal({ by: 'pay_bill' }))).toEqual({
+      kind: 'overFeeLimit',
+      feeLimit: feeLimit({ by: 'pay_bill' }),
+    });
+    expect(placeFailureOf(overFeeLimitRefusal(null))).toEqual({
+      kind: 'overFeeLimit',
+      feeLimit: null,
     });
   });
 
