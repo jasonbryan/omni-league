@@ -28,6 +28,7 @@
 - **Amended:** 2026-12-28, by #1072: an organization can owe at most $100.00 in billed fees until it pays its first platform bill. See "Amendment: a cap before the first paid bill (2026-12-28)" at the end. Where Decision 3's table, Decision 6, "a past-due bill pauses billed additions", or "limits on new organizations and accounts" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1041: a call to close a restricted account's Checkout has a key of its own for each closing and each try. See "Amendment: closing the Checkouts of a restricted account (2026-12-28)" at the end. Where Decision 5 disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1160: a disconnected account's row stays beside the one that replaces it, its fees are closed onto a bill of their own, and the owner settles a payment Stripe can no longer confirm. See "Amendment: a disconnected account (2026-12-28)" at the end. Where Decision 3, 5, or 6, "the monthly run", or "limits on new organizations and accounts" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-28, by #1063: `owner_review` and `rejected_mismatch` events reach the owner in a daily email. See "Amendment: the owner's daily email (2026-12-28)" at the end. Where Decision 5 disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -956,3 +957,18 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 **Late and repeated events.** `disconnected` is final for a row: a check that ends later, and every `account.updated`, changes nothing. A second disconnect event closes no second bill.
 
 **Still open.** Whether Stripe lets the platform invoice an account after it disconnects. The sandbox scratch test records it before the first production release with payments. If Stripe refuses, the bill stays a draft, tried again every hour, and counts toward the cap.
+
+## Amendment: the owner's daily email (2026-12-28)
+
+#1063 gives "flagged for owner review" (Decision 5) a surface. Before it, `owner_review` and `rejected_mismatch` were only a log line and a `stripeEvents` row.
+
+Every day at 00:20 UTC, `stripe/ownerDigest.send` emails `OWNER_ALERT_EMAIL` ([ADR 0011](0011-transactional-email.md)) the events of the previous UTC day with either outcome. A day with none sends nothing. The email gives each outcome's count and what it means, then at most 50 events by time, type, event id, and connected account id. It holds no name, email address, amount, or metadata.
+
+| Outcome             | Every case that records it today                                                                                                                                                                                                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner_review`      | A fee refunded by hand in the platform's Dashboard; a paid Checkout whose payment is already `failed` or `expired`, also one the owner settled as not paid; a refund or a dispute of a payment that is not `paid`                                                                                                |
+| `rejected_mismatch` | A Checkout event whose account, currency, amount, or session id is not the payment's, also one that comes before the session id is stored, which the Checkout check then settles; a refund or a dispute whose account, currency, or amount does not fit the payment; an invoice event that does not fit its bill |
+
+**Order.** `owner_review` events come first, because an organization can cause any number of mismatches with sessions of its own.
+
+**Known gaps.** The email uses the daily email quota. One that is skipped, because the quota is used up or a setting is missing, is not sent later, and its events stay only in the table and the log. What the Checkout check finds is no event, so it is only logged.

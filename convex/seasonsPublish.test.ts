@@ -430,6 +430,7 @@ describe('seasons.publish and the season’s prices', () => {
       seasonId: s.seasonL,
       teamPriceCents,
       playerPriceCents: 0,
+      expected: { teamPriceCents: 0, playerPriceCents: 0 },
     });
 
   const publish = (s: Setup) => s.adminA.mutation(api.seasons.publish, { seasonId: s.seasonL });

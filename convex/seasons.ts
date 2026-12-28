@@ -176,8 +176,8 @@ export const setPrices = mutation({
   args: {
     seasonId: v.id('seasons'),
     ...everyPrice,
-    // What the organizer last saw. Optional for pages opened before the field was sent.
-    expected: v.optional(v.object(everyPrice)),
+    // What the organizer last saw, so a save never replaces a price someone else has set unseen.
+    expected: v.object(everyPrice),
   },
   returns: v.null(),
   handler: async (ctx, { seasonId, expected, ...prices }) => {

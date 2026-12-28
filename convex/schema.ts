@@ -817,7 +817,8 @@ export default defineSchema({
 
   stripeEvents: defineTable(stripeEventFields)
     .index('by_eventId', ['eventId'])
-    .index('by_receivedAt', ['receivedAt']),
+    .index('by_receivedAt', ['receivedAt'])
+    .index('by_outcome_and_receivedAt', ['outcome', 'receivedAt']),
 
   // Written only through `convex/lib/paymentWrites.ts`. At most one pending and one paid payment per team, per roster entry, and per registration.
   payments: defineTable(paymentFields)
