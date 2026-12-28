@@ -240,6 +240,17 @@ describe('campRegistrations.listPaymentDueForCamp', () => {
     expect(await dueFor(free, free.guardian)).toEqual([]);
   });
 
+  test('leaves out a session once it has ended, as Home does', async () => {
+    const world = await registrationWorld();
+    await world.register();
+    const { endDate } = (await world.t.run((ctx) => ctx.db.get('campSessions', world.sessionId)))!;
+    const lastMoment = Date.parse(`${endDate}T12:00:00Z`) + 24 * 60 * 60 * 1000 - 1;
+    vi.setSystemTime(lastMoment);
+    expect(await dueFor(world, world.guardian)).toEqual([world.sessionId]);
+    vi.setSystemTime(lastMoment + 1);
+    expect(await dueFor(world, world.guardian)).toEqual([]);
+  });
+
   test('is empty signed out, and for an unknown or a draft camp', async () => {
     const world = await registrationWorld();
     await world.register();

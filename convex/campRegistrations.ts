@@ -4,6 +4,7 @@ import { requireCampSessionOrganizer, requireUser } from './lib/access';
 import { CAMP_SESSIONS_LIMIT, findCampBySlugs, publishedCampOfSession } from './lib/campLookup';
 import { CAMP_NOT_FOUND_CODE, CAMP_REGISTRATION_MESSAGES } from './lib/campRegistration';
 import { minorRegistrationsOf, registrationsInSessionOf } from './lib/campRegistrationReads';
+import { today } from './lib/campPublicList';
 import { campMineRowValidator, campRowsOf } from './lib/campRegistrationsMine';
 import { checkedRegistrant, refuseRegistration } from './lib/campRegistrationRules';
 import { campRegistrantsOf } from './lib/campRegistrants';
@@ -217,7 +218,7 @@ export const listMyMinorsForCamp = query({
   },
 });
 
-/** Beside `listMineForCamp`, whose bare ids an open tab reads. */
+/** Beside `listMineForCamp`, whose bare ids an open tab reads. Home, where a payment is made, shows no ended session. */
 // eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, and a signed-out caller gets an empty list.
 export const listPaymentDueForCamp = query({
   args: { orgSlug: v.string(), campSlug: v.string() },
@@ -233,8 +234,10 @@ export const listPaymentDueForCamp = query({
       .query('campSessions')
       .withIndex('by_campId_and_startDate', (q) => q.eq('campId', found.camp._id))
       .take(CAMP_SESSIONS_LIMIT);
+    const todayDate = today();
     const due = [];
     for (const session of sessions) {
+      if (session.endDate < todayDate) continue;
       const held = await registrationsInSessionOf(ctx, session._id, user._id);
       if (await anyPaymentDue(ctx, held, campPlacePrice(found.camp, session))) {
         due.push(session._id);
