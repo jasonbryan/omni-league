@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
+import type { Id } from './_generated/dataModel';
 import type { Sport, Score } from './lib/sports';
 import { SLUGS, on, scheduleWorld, type TeamName } from './scheduleWorld.setup';
 
@@ -30,7 +31,7 @@ const ROUNDS: readonly Pairing[] = [
 async function season(pairings: readonly Pairing[] = ROUNDS) {
   const world = await scheduleWorld();
   const { organizer, teams, t } = world;
-  const gameIds = [];
+  const gameIds: Id<'leagueGames'>[] = [];
   for (const [index, [first, second, date]] of pairings.entries()) {
     gameIds.push(await world.add(first, second, date, `${10 + index}:00`));
   }

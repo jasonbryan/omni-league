@@ -44,7 +44,9 @@ import type {
   PublicSeasonView,
 } from './public-season-view';
 
-type Unanswered = { state: 'loading' | 'failed' | 'not-saved' };
+interface Unanswered {
+  state: 'loading' | 'failed' | 'not-saved';
+}
 
 /** How a section whose own query answers apart from the page stands, with a load that stalls counted as failed. */
 function injectSectionView<Answer, Answered extends { state: 'answered' }>(

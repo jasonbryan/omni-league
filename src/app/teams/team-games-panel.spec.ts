@@ -399,7 +399,7 @@ describe('TeamGamesPanel', () => {
       await answerStandings(STANDINGS);
       expect(text(place()!.querySelector('span'))).toBe('1st of 4');
       expect(link()!.getAttribute('href')).toBe(STANDINGS_HREF);
-      expect(text(link()!)).toBe('See standings');
+      expect(text(link())).toBe('See standings');
     });
 
     it('opens the public page at #standings when its link is pressed', async () => {
