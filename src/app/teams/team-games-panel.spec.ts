@@ -1,0 +1,341 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ConvexError } from 'convex/values';
+import type { Id } from '../../../convex/_generated/dataModel';
+import { LEAGUE_RESULT_MESSAGES } from '../../../convex/lib/leagueResults';
+import { MainFocusRecord } from '../core/replaced-focus';
+import { openAdmin, text } from '../organizations/admin/testing/admin-harness';
+import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
+import { TeamGamesPanel } from './team-games-panel';
+import { TEAM_GAMES } from './testing/team-games';
+
+const REPORT = 'leagueScoreReports:report';
+const TODAY = '2027-06-12';
+const TOMORROW = '2027-06-13';
+const REPORTED_NOTE =
+  'The organizer confirms it before it counts in the standings. Report again to change it until then.';
+
+@Component({
+  imports: [TeamGamesPanel],
+  template: '<app-team-games-panel [teamId]="teamId" path="/app/teams/t_shore" />',
+})
+class Host {
+  protected readonly teamId = 't_shore' as Id<'teams'>;
+}
+
+const set = (a: number, b: number) => ({ kind: 'sets', sets: [{ a, b }] });
+const SHORE = { teamId: 't_shore', name: 'Shore Thing' };
+const TIDE = { teamId: 't_tide', name: 'Tide Pool' };
+
+const GAME = {
+  gameId: 'g_1',
+  date: TODAY,
+  startTime: '18:00',
+  teams: [SHORE, TIDE],
+  locationName: 'Bayside Athletic Complex',
+  result: null as unknown,
+};
+
+const captained = (game: { date: string }, changes: object = {}) => ({
+  ...game,
+  captain: {
+    report: null,
+    canReport: true,
+    reportFrom: game.date,
+    opponentConfirmed: true,
+    ...changes,
+  },
+});
+
+const result = (winnerTeamId: string | null, more: object = {}) => ({
+  score: set(21, 17),
+  winnerTeamId,
+  forfeitTeamId: null,
+  resultEnteredAt: 1,
+  ...more,
+});
+
+const CONFIRMED = { confirmed: true, reasons: [] };
+const REPORT_ROW = { score: set(21, 18), reportedAt: 5 };
+
+const answerOf = (games: readonly unknown[], captain?: object) => ({
+  sport: 'beachVolleyball',
+  setsPerGame: 1,
+  games,
+  ...(captain && { captain }),
+});
+
+describe('TeamGamesPanel', () => {
+  let o: Awaited<ReturnType<typeof openAdmin>>;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse(`${TODAY}T18:00:00Z`));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    window.dispatchEvent(new Event('online'));
+  });
+
+  const show = async (answer: unknown) => {
+    o.subscription(TEAM_GAMES)!.emit(answer);
+    await o.flush();
+  };
+  const open = async (answer?: unknown) => {
+    o = await openAdmin([{ path: 'host', component: Host }], '/host');
+    await o.flush();
+    if (answer !== undefined) await show(answer);
+  };
+
+  const panel = () => o.page.querySelector<HTMLElement>('section#games')!;
+  const rows = () => [...panel().querySelectorAll<HTMLElement>('[data-slot="game"]')];
+  const wait = () => text(panel().querySelector('[data-slot="report-wait"]')) ?? null;
+  const results = () => rows().map((row) => text(row.querySelector('[data-slot="game-result"]')));
+  const alert = () => panel().querySelector<HTMLElement>('[data-slot="alert"]');
+  const button = (label: string) =>
+    [...panel().querySelectorAll<HTMLButtonElement>('button')].find((each) => text(each) === label);
+  const press = async (label: string) => {
+    button(label)!.click();
+    await o.flush();
+  };
+  const box = (name: string) => panel().querySelector<HTMLInputElement>(`#report-g_1-${name}`)!;
+  const type = (name: string, value: string) => {
+    box(name).value = value;
+    box(name).dispatchEvent(new Event('input'));
+  };
+  const calls = () => o.convex.calls.map(({ name, args }) => [name, args]);
+
+  describe('states', () => {
+    it('asks for the team’s games, and shows a skeleton until they answer', async () => {
+      await open();
+      expect(o.subscription(TEAM_GAMES)!.args).toEqual({ teamId: 't_shore' });
+      expect(text(panel().querySelector('[role="status"]'))).toBe('Loading the games.');
+      expect(panel().querySelector('[data-slot="games-skeleton"]')).not.toBeNull();
+    });
+
+    it('says who publishes the schedule when there is no game', async () => {
+      await open(answerOf([], CONFIRMED));
+      expect(text(panel())).toContain('No games yet. Your organizer publishes the schedule.');
+    });
+
+    it('offers Try again when the games do not load', async () => {
+      await open();
+      o.subscription(TEAM_GAMES)!.fail(new Error('connect ECONNREFUSED'));
+      await o.flush();
+      expect(text(alert())).toContain("Couldn't load your games.");
+      expect(alert()!.querySelector('a')!.getAttribute('href')).toBe('/app/teams/t_shore');
+    });
+
+    it('says the games need a connection when there is no answer, and keeps an answer it has', async () => {
+      await open();
+      setBrowserOnline(false);
+      o.convex.setConnected(false);
+      await o.flush();
+      expect(text(panel())).toContain("The games show when you're connected.");
+      await show(answerOf([GAME]));
+      expect(rows()).toHaveLength(1);
+    });
+  });
+
+  describe('for everyone who reads it', () => {
+    it('lists the games in the order they answer, with the results in words and nothing to report', async () => {
+      await open(
+        answerOf([
+          GAME,
+          { ...GAME, gameId: 'g_2', result: result('t_shore') },
+          {
+            ...GAME,
+            gameId: 'g_3',
+            result: result(null, { score: { kind: 'goals', a: 1, b: 1 } }),
+          },
+          { ...GAME, gameId: 'g_4', result: result('t_shore', { forfeitTeamId: 't_tide' }) },
+        ]),
+      );
+      expect(text(rows()[0])).toBe(
+        'Sat, Jun 12, 2027 · 6:00 PM · Bayside Athletic Complex Shore Thing v Tide Pool',
+      );
+      expect(results()).toEqual([
+        undefined,
+        '21–17. Shore Thing won.',
+        '1–1. The game ended in a tie.',
+        'Tide Pool forfeited. Shore Thing won.',
+      ]);
+      expect(panel().querySelector('form')).toBeNull();
+    });
+  });
+
+  describe('for the captain', () => {
+    it('reports a score, and says the organizer confirms it', async () => {
+      await open(answerOf([captained(GAME)], CONFIRMED));
+      expect(panel().querySelector('form')!.getAttribute('aria-label')).toBe(
+        'Report the score of Shore Thing v Tide Pool, Jun 12, 2027',
+      );
+      type('a1', '21');
+      type('b1', '18');
+      await press('Report score');
+      expect(calls()).toEqual([[REPORT, { gameId: 'g_1', score: set(21, 18) }]]);
+      o.convex.calls[0].resolve({ reportedAt: 5 });
+      await show(answerOf([captained(GAME, { report: REPORT_ROW })], CONFIRMED));
+      expect(text(alert())).toBe(
+        'Score reported The organizer confirms it before it counts in the standings.',
+      );
+      expect(text(rows()[0])).toContain('Your report: Shore Thing 21–18 Tide Pool.');
+      expect(text(rows()[0])).toContain(REPORTED_NOTE);
+    });
+
+    it('sends a changed score', async () => {
+      await open(answerOf([captained(GAME, { report: REPORT_ROW })], CONFIRMED));
+      await press('Change score');
+      expect([box('a1').value, box('b1').value]).toEqual(['21', '18']);
+      type('b1', '16');
+      await press('Report score');
+      expect(calls()).toEqual([[REPORT, { gameId: 'g_1', score: set(21, 16) }]]);
+    });
+
+    it('shows the result in place of the report', async () => {
+      const played = captained({ ...GAME, result: result('t_shore') } as typeof GAME, {
+        report: REPORT_ROW,
+        canReport: false,
+      });
+      await open(answerOf([played], CONFIRMED));
+      expect(results()).toEqual(['21–17. Shore Thing won.']);
+      expect(text(rows()[0])).not.toContain('Reported');
+      expect(button('Change score')).toBeUndefined();
+    });
+
+    it('says from which date a later game takes a report, whoever is not confirmed', async () => {
+      const later = captained(
+        { ...GAME, date: TOMORROW },
+        {
+          canReport: false,
+          opponentConfirmed: false,
+        },
+      );
+      await open(answerOf([later], CONFIRMED));
+      expect(wait()).toBe('You can report this score from Jun 13, 2027.');
+      expect(panel().querySelector('form')).toBeNull();
+    });
+
+    it('takes a report only once the date has come everywhere', async () => {
+      vi.setSystemTime(Date.parse(`${TODAY}T11:59:00Z`));
+      await open(answerOf([captained(GAME)], CONFIRMED));
+      expect(wait()).toBe('You can report this score from Jun 12, 2027.');
+    });
+
+    it('says why the captain’s own team is not confirmed', async () => {
+      const reasons = [{ kind: 'players_due', text: 'Fee due for 1 player' }];
+      await open(answerOf([captained(GAME, { canReport: false })], { confirmed: false, reasons }));
+      expect(wait()).toBe('Scores can be reported once Shore Thing is confirmed.');
+      expect(text(rows()[0])).toContain('Fee due for 1 player');
+      expect(panel().querySelector('form')).toBeNull();
+    });
+
+    it('names an opponent that is not confirmed, and keeps the report it has', async () => {
+      const waiting = { report: REPORT_ROW, canReport: false, opponentConfirmed: false };
+      await open(answerOf([captained(GAME, waiting)], CONFIRMED));
+      expect(wait()).toBe('Scores can be reported once Tide Pool is confirmed.');
+      expect(text(rows()[0])).toContain('Your report: Shore Thing 21–18 Tide Pool.');
+      expect(button('Change score')).toBeUndefined();
+    });
+
+    it('keeps the typed score offline and after a refusal, and says why', async () => {
+      await open(answerOf([captained(GAME)], CONFIRMED));
+      type('a1', '21');
+      type('b1', '18');
+      setBrowserOnline(false);
+      await press('Report score');
+      expect(calls()).toEqual([]);
+      expect(text(alert())).toContain('Your scores are still here.');
+      expect(document.activeElement).toBe(alert());
+
+      setBrowserOnline(true);
+      await press('Report score');
+      const message = LEAGUE_RESULT_MESSAGES.reportsWaitFor('Tide Pool');
+      o.convex.calls[0].reject(new ConvexError({ code: 'opponentNotConfirmed', message }));
+      await o.flush();
+      expect(text(alert())).toBe(`The score could not be reported. ${message}`);
+      expect(box('a1').value).toBe('21');
+    });
+
+    describe('when the game stops taking a report under the form', () => {
+      const WAITING = captained(GAME, { canReport: false, opponentConfirmed: false });
+      const message = LEAGUE_RESULT_MESSAGES.reportsWaitFor('Tide Pool');
+      const refuse = async () => {
+        o.convex.calls[0].reject(new ConvexError({ code: 'opponentNotConfirmed', message }));
+        await o.flush();
+      };
+
+      beforeEach(async () => {
+        await open(answerOf([captained(GAME)], CONFIRMED));
+        o.page.id = 'main';
+        TestBed.inject(MainFocusRecord).listen();
+        type('a1', '21');
+        type('b1', '18');
+        button('Report score')!.focus();
+        await press('Report score');
+      });
+
+      const expectTypedScoreBack = async () => {
+        await show(answerOf([captained(GAME)], CONFIRMED));
+        expect([box('a1').value, box('b1').value]).toEqual(['21', '18']);
+        expect(alert()).toBeNull();
+      };
+
+      it('keeps the typed score for when it takes one again, and moves focus from the refusal to the panel', async () => {
+        await refuse();
+        expect(document.activeElement).toBe(alert());
+        await show(answerOf([WAITING], CONFIRMED));
+        expect(panel().querySelector('form')).toBeNull();
+        expect(wait()).toBe(message);
+        expect(text(rows()[0])).not.toContain('Your report');
+        expect(document.activeElement).toBe(panel());
+        await expectTypedScoreBack();
+      });
+
+      it('shows no old refusal when the refusal comes after the answer', async () => {
+        await show(answerOf([WAITING], CONFIRMED));
+        expect(document.activeElement).toBe(panel());
+        await refuse();
+        expect(alert()).toBeNull();
+        await expectTypedScoreBack();
+      });
+
+      it('leaves focus where the captain has moved it', async () => {
+        await refuse();
+        const elsewhere = document.createElement('button');
+        o.page.append(elsewhere);
+        elsewhere.focus();
+        await show(answerOf([WAITING], CONFIRMED));
+        expect(document.activeElement).toBe(elsewhere);
+      });
+
+      it('moves focus to the panel when a result takes the place of the form', async () => {
+        await refuse();
+        await show(
+          answerOf(
+            [
+              captained({ ...GAME, result: result('t_shore') } as typeof GAME, {
+                canReport: false,
+              }),
+            ],
+            CONFIRMED,
+          ),
+        );
+        expect(results()).toEqual(['21–17. Shore Thing won.']);
+        expect(document.activeElement).toBe(panel());
+      });
+    });
+
+    it('shows a tie the sport refuses under the score', async () => {
+      await open(answerOf([captained(GAME)], CONFIRMED));
+      type('a1', '21');
+      type('b1', '21');
+      await press('Report score');
+      expect(calls()).toEqual([]);
+      expect(panel().querySelector('[data-slot="field-error"]')).not.toBeNull();
+      expect(box('a1').getAttribute('aria-invalid')).toBe('true');
+    });
+  });
+});

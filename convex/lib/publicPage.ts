@@ -343,6 +343,8 @@ export const publicTeamsValidator = publicListValidator(v.object({ name: v.strin
 
 export type PublicTeams = Infer<typeof publicTeamsValidator>;
 
+const publicGameSideValidator = v.union(v.literal(0), v.literal(1));
+
 // Holds no ids, as the bracket does: the published games in date and time order. A field added to a game is optional, so a copy saved before it existed stays valid.
 export const publicSeasonScheduleValidator = v.array(
   v.object({
@@ -351,6 +353,11 @@ export const publicSeasonScheduleValidator = v.array(
     teamAName: v.string(),
     teamBName: v.string(),
     locationName: v.string(),
+    // Team A is side 0. Absent for a game with no result, and for a tie.
+    winner: v.optional(publicGameSideValidator),
+    score: v.optional(scoreValidator),
+    // The side that forfeited, in place of `score`, which holds the sport's forfeit score.
+    forfeit: v.optional(publicGameSideValidator),
   }),
 );
 
@@ -386,16 +393,14 @@ const publicBracketPlaceValidator = v.union(
   v.object({ name: v.string(), seed: v.optional(v.number()) }),
 );
 
-const publicBracketSideValidator = v.union(v.literal(0), v.literal(1));
-
 // `score` and `forfeit` are optional so a copy saved before they existed stays valid.
 const publicBracketGameValidator = v.object({
   teams: v.array(publicBracketPlaceValidator),
   bye: v.boolean(),
-  winner: v.optional(publicBracketSideValidator),
+  winner: v.optional(publicGameSideValidator),
   score: v.optional(scoreValidator),
   // The place of the team that forfeited, in place of `score`, which holds the sport's forfeit score.
-  forfeit: v.optional(publicBracketSideValidator),
+  forfeit: v.optional(publicGameSideValidator),
 });
 
 const publicBracketRoundsValidator = v.array(
@@ -431,9 +436,9 @@ export const publicPoolValidator = v.object({
     v.object({
       round: v.number(),
       teams: v.array(v.string()),
-      winner: v.optional(publicBracketSideValidator),
+      winner: v.optional(publicGameSideValidator),
       score: v.optional(scoreValidator),
-      forfeit: v.optional(publicBracketSideValidator),
+      forfeit: v.optional(publicGameSideValidator),
     }),
   ),
 });

@@ -1,7 +1,13 @@
 import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
-import { requireLeagueGameOrganizer, requireSeasonGameOrganizer } from './lib/access';
+import {
+  requireLeagueGameOrganizer,
+  requireSeasonGameOrganizer,
+  requireSeasonMemberOrOrganizer,
+} from './lib/access';
+import { BRACKET_MESSAGES } from './lib/bracket';
+import { forbidden } from './lib/forbidden';
 import {
   LEAGUE_GAME_MESSAGES,
   SEASON_GAMES_LIMIT,
@@ -15,15 +21,39 @@ import {
   type LeagueGameValues,
 } from './lib/leagueGameInput';
 import {
+  changedResultValidator,
+  publicResultOf,
+  refuseInvalidLeagueScore,
+  refuseLeagueGame,
+  refuseStaleResult,
+  refuseTeamChangeOfScoredGame,
+  refuseUnlessTakesResult,
+  resultViewOf,
+  saveOutcome,
+  storedResultOf,
+} from './lib/leagueGameResults';
+import {
+  REPORTS_PER_LEAGUE_GAME,
+  clearGameResult,
   deleteGame,
   insertDraftGame,
   publishGames,
+  reportsOfLeagueGame,
   restoreGame,
   updateGame,
 } from './lib/leagueGameWrites';
+import {
+  LEAGUE_RESULT_MESSAGES,
+  LEAGUE_SETS_PER_GAME,
+  leagueResultViewValidator,
+  outcomeOfForfeit,
+  outcomeOfScore,
+} from './lib/leagueResults';
 import { publicSeasonScheduleValidator, type PublicSeasonSchedule } from './lib/publicPage';
 import { dateAtUtcMinus12 } from './lib/registration';
 import { findSeasonBySlugs, seasonSlugsValidator } from './lib/seasonLookup';
+import { scoreValidator, sportValidator } from './lib/sports';
+import { confirmationFields, teamConfirmation } from './lib/teamConfirmation';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 
@@ -136,6 +166,7 @@ export const update = mutation({
   handler: async (ctx, { gameId, ...values }) => {
     const access = await requireLeagueGameOrganizer(ctx, gameId);
     const { game } = access;
+    await refuseTeamChangeOfScoredGame(ctx, game, values);
     await requireValidGame(ctx, access, values, { stored: game });
     await updateGame(ctx, game, values);
     return { earlier: valuesOf(game), written: { ...values, status: game.status } };
@@ -158,6 +189,7 @@ export const undoUpdate = mutation({
     if (game.status === 'published' && firstDate !== undefined && earlier.date < firstDate) {
       throw new Error('Not allowed');
     }
+    await refuseTeamChangeOfScoredGame(ctx, game, earlier);
     await requireValidGame(ctx, access, earlier, { stored: game, restoring: true });
     await restoreGame(ctx, game, earlier);
     return null;
@@ -170,6 +202,9 @@ export const remove = mutation({
   handler: async (ctx, { gameId, shownStatus }) => {
     const { game } = await requireLeagueGameOrganizer(ctx, gameId);
     if (game.status !== shownStatus) refuse('changedBeforeDelete');
+    if (game.score !== undefined) {
+      refuseLeagueGame({ code: 'gameHasResult', message: LEAGUE_RESULT_MESSAGES.gameHasResult });
+    }
     await deleteGame(ctx, game);
     return { removed: { ...valuesOf(game), status: game.status } };
   },
@@ -183,6 +218,68 @@ export const undoRemove = mutation({
     await requireValidGame(ctx, access, game, { restoring: true });
     await requireRoomForGame(ctx, seasonId);
     return { gameId: await insertDraftGame(ctx, access.season, game) };
+  },
+});
+
+/** Keeps the reports, as every result does, so clearing it shows them again. */
+export const confirmResult = mutation({
+  args: {
+    gameId: v.id('leagueGames'),
+    /** The team whose report the organizer confirms. */
+    teamId: v.id('teams'),
+    /** The `reportedAt` the organizer was shown, so a score the team sent since is not confirmed unseen. */
+    expected: v.number(),
+  },
+  returns: changedResultValidator,
+  handler: async (ctx, { gameId, teamId, expected }) => {
+    const access = await requireLeagueGameOrganizer(ctx, gameId);
+    const { game } = access;
+    await refuseUnlessTakesResult(ctx, game, undefined);
+    const report = (await reportsOfLeagueGame(ctx, gameId)).find((row) => row.teamId === teamId);
+    if (report?.reportedAt !== expected) {
+      refuseLeagueGame({ code: 'reportChanged', message: BRACKET_MESSAGES.reportChanged });
+    }
+    return saveOutcome(ctx, access, outcomeOfScore([game.teamAId, game.teamBId], report.score));
+  },
+});
+
+/** The `resultEnteredAt` the page was shown, absent when the game had no result. */
+const expectedField = { expected: v.optional(v.number()) };
+
+export const enterResult = mutation({
+  args: { gameId: v.id('leagueGames'), score: scoreValidator, ...expectedField },
+  returns: changedResultValidator,
+  handler: async (ctx, { gameId, score, expected }) => {
+    const access = await requireLeagueGameOrganizer(ctx, gameId);
+    const { game, league } = access;
+    await refuseUnlessTakesResult(ctx, game, expected);
+    refuseInvalidLeagueScore(league.sport, score);
+    return saveOutcome(ctx, access, outcomeOfScore([game.teamAId, game.teamBId], score));
+  },
+});
+
+export const enterForfeit = mutation({
+  args: { gameId: v.id('leagueGames'), forfeitTeamId: v.id('teams'), ...expectedField },
+  returns: changedResultValidator,
+  handler: async (ctx, { gameId, forfeitTeamId, expected }) => {
+    const access = await requireLeagueGameOrganizer(ctx, gameId);
+    const { game, league } = access;
+    const outcome = outcomeOfForfeit(league.sport, [game.teamAId, game.teamBId], forfeitTeamId);
+    if (!outcome) throw new Error('Not allowed');
+    await refuseUnlessTakesResult(ctx, game, expected);
+    return saveOutcome(ctx, access, outcome);
+  },
+});
+
+/** Allowed whatever the game's date and its teams' confirmations, because it adds nothing that counts. */
+export const clearResult = mutation({
+  args: { gameId: v.id('leagueGames'), expected: v.number() },
+  returns: changedResultValidator,
+  handler: async (ctx, { gameId, expected }) => {
+    const { game } = await requireLeagueGameOrganizer(ctx, gameId);
+    refuseStaleResult(game, expected);
+    await clearGameResult(ctx, game);
+    return { winnerName: null, resultEnteredAt: null, previous: storedResultOf(game) };
   },
 });
 
@@ -245,6 +342,19 @@ const organizerTeamValidator = v.object({
   confirmed: v.boolean(),
 });
 
+async function reportsByGame(
+  ctx: ReadCtx,
+  seasonId: Id<'seasons'>,
+): Promise<Map<Id<'leagueGames'>, Doc<'leagueScoreReports'>[]>> {
+  const rows = await ctx.db
+    .query('leagueScoreReports')
+    .withIndex('by_seasonId', (q) => q.eq('seasonId', seasonId))
+    .take(SEASON_GAMES_LIMIT * REPORTS_PER_LEAGUE_GAME);
+  const byGame = new Map<Id<'leagueGames'>, Doc<'leagueScoreReports'>[]>();
+  for (const row of rows) byGame.set(row.gameId, [...(byGame.get(row.gameId) ?? []), row]);
+  return byGame;
+}
+
 export const listForOrganizer = query({
   args: { seasonId: v.id('seasons') },
   returns: v.array(
@@ -257,10 +367,16 @@ export const listForOrganizer = query({
       locationId: v.id('locations'),
       locationName: v.string(),
       status: leagueGameStatusValidator,
+      result: v.union(v.null(), leagueResultViewValidator),
+      /** Team A's first, each team's latest. */
+      reports: v.array(
+        v.object({ teamId: v.id('teams'), score: scoreValidator, reportedAt: v.number() }),
+      ),
     }),
   ),
   handler: async (ctx, { seasonId }) => {
     await requireSeasonGameOrganizer(ctx, seasonId);
+    const reports = await reportsByGame(ctx, seasonId);
     const games = await ctx.db
       .query('leagueGames')
       .withIndex('by_seasonId_and_date_and_startTime', (q) => q.eq('seasonId', seasonId))
@@ -278,9 +394,118 @@ export const listForOrganizer = query({
         locationId: game.locationId,
         locationName: (await location(game.locationId))?.name ?? '',
         status: game.status,
+        result: resultViewOf(game),
+        reports: [game.teamAId, game.teamBId].flatMap((teamId) =>
+          (reports.get(game._id) ?? [])
+            .filter((report) => report.teamId === teamId)
+            .map(({ score, reportedAt }) => ({ teamId, score, reportedAt })),
+        ),
       });
     }
     return rows;
+  },
+});
+
+const teamGameValidator = v.object({
+  gameId: v.id('leagueGames'),
+  date: v.string(),
+  startTime: v.string(),
+  /** Team A, then team B: one is the team asked about, and the other its opponent. */
+  teams: v.array(v.object({ teamId: v.id('teams'), name: v.string() })),
+  locationName: v.string(),
+  result: v.union(v.null(), leagueResultViewValidator),
+  /** Set for the team's captain alone. */
+  captain: v.optional(
+    v.object({
+      /** The team's own report; the other team's stays with the organizer. */
+      report: v.union(v.null(), v.object({ score: scoreValidator, reportedAt: v.number() })),
+      /** The game has no result and both teams are confirmed. The date is not part of it, because a query is not rerun as time passes. */
+      canReport: v.boolean(),
+      reportFrom: v.string(),
+      opponentConfirmed: v.boolean(),
+    }),
+  ),
+});
+
+const teamGamesValidator = v.object({
+  sport: sportValidator,
+  setsPerGame: v.number(),
+  /** Set for the team's captain alone: the team's own state, with what it still needs. */
+  captain: v.optional(v.object(confirmationFields)),
+  /** Games with no result in date and time order, then games with a result, latest first. */
+  games: v.array(teamGameValidator),
+});
+
+const byDateAndTime = (a: Doc<'leagueGames'>, b: Doc<'leagueGames'>) =>
+  `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`);
+
+async function publishedGamesOfTeam(
+  ctx: ReadCtx,
+  teamId: Id<'teams'>,
+): Promise<Doc<'leagueGames'>[]> {
+  const asTeamA = await ctx.db
+    .query('leagueGames')
+    .withIndex('by_teamAId_and_date', (q) => q.eq('teamAId', teamId))
+    .take(SEASON_GAMES_LIMIT);
+  const asTeamB = await ctx.db
+    .query('leagueGames')
+    .withIndex('by_teamBId_and_date', (q) => q.eq('teamBId', teamId))
+    .take(SEASON_GAMES_LIMIT);
+  const games = [...asTeamA, ...asTeamB]
+    .filter(({ status }) => status === 'published')
+    .sort(byDateAndTime);
+  return [
+    ...games.filter(({ score }) => score === undefined),
+    ...games.filter(({ score }) => score !== undefined).reverse(),
+  ];
+}
+
+export const forTeam = query({
+  args: { teamId: v.id('teams') },
+  returns: teamGamesValidator,
+  handler: async (ctx, { teamId }) => {
+    const own = await ctx.db.get('teams', teamId);
+    const league = own?.leagueId && (await ctx.db.get('leagues', own.leagueId));
+    const season = own?.seasonId && (await ctx.db.get('seasons', own.seasonId));
+    if (!own || !league || !season) throw forbidden();
+    const { user } = await requireSeasonMemberOrOrganizer(ctx, own, league);
+    const isCaptain = own.captainUserId === user._id;
+    const team = lookup(ctx, 'teams');
+    const location = lookup(ctx, 'locations');
+    const captainView = async (game: Doc<'leagueGames'>) => {
+      const opponent = await team(game.teamAId === teamId ? game.teamBId : game.teamAId);
+      const opponentConfirmed = opponent?.confirmedAt !== undefined;
+      const report = (await reportsOfLeagueGame(ctx, game._id)).find(
+        (row) => row.teamId === teamId,
+      );
+      return {
+        report: report ? { score: report.score, reportedAt: report.reportedAt } : null,
+        canReport: game.score === undefined && own.confirmedAt !== undefined && opponentConfirmed,
+        reportFrom: game.date,
+        opponentConfirmed,
+      };
+    };
+    const games = [];
+    for (const game of await publishedGamesOfTeam(ctx, teamId)) {
+      games.push({
+        gameId: game._id,
+        date: game.date,
+        startTime: game.startTime,
+        teams: [
+          { teamId: game.teamAId, name: (await team(game.teamAId))?.name ?? '' },
+          { teamId: game.teamBId, name: (await team(game.teamBId))?.name ?? '' },
+        ],
+        locationName: (await location(game.locationId))?.name ?? '',
+        result: resultViewOf(game),
+        ...(isCaptain && { captain: await captainView(game) }),
+      });
+    }
+    return {
+      sport: league.sport,
+      setsPerGame: LEAGUE_SETS_PER_GAME,
+      ...(isCaptain && { captain: await teamConfirmation(ctx, own, season) }),
+      games,
+    };
   },
 });
 
@@ -308,6 +533,7 @@ export const listPublic = query({
         teamAName: (await team(game.teamAId))?.name ?? '',
         teamBName: (await team(game.teamBId))?.name ?? '',
         locationName: (await location(game.locationId))?.name ?? '',
+        ...publicResultOf(game),
       });
     }
     return rows;

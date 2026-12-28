@@ -24,6 +24,8 @@ import { slotsOf } from '../../ui/testing/helm-slots';
 import { expectBareCard } from '../../ui/testing/card';
 import {
   NO_TEAMS,
+  PLAYED_RESULTS,
+  PLAYED_SCHEDULE,
   seasonQueryResults,
   SUMMER_2027,
   TEAM_NAMES,
@@ -491,6 +493,12 @@ describe('PublicSeasonPage server render', () => {
       'North Beach Sand Courts',
     ]);
     expect(responseInit.headers.get('Cache-Control')).toBe(PUBLIC_PAGE_CACHE);
+  });
+
+  it('writes each result in words', async () => {
+    const { body } = await render(SEASON_PATH, answer({ schedule: PLAYED_SCHEDULE }));
+    const results = [...body.querySelectorAll('main section#schedule [data-slot="game-result"]')];
+    expect(results.map(text)).toEqual(PLAYED_RESULTS.filter((result) => result !== null));
   });
 
   it('writes that an empty schedule has not been published yet', async () => {

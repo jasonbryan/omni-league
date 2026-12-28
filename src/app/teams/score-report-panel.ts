@@ -4,9 +4,10 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideClipboardCheck } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { scoreKindOf, type Sport } from '../../../convex/lib/sports';
-import { api, injectQuery } from '../core/data/convex';
+import { scoreKindOf, type Score, type Sport } from '../../../convex/lib/sports';
+import { api, injectMutation, injectQuery } from '../core/data/convex';
 import { AdminAlert } from '../organizations/admin/admin-alert';
+import { bracketRefusalMessage } from '../organizations/admin/bracket-text';
 import { pointsLabel } from '../organizations/admin/game-result-text';
 import { OfflineLine } from '../offline/offline-line';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
@@ -74,14 +75,16 @@ const BLANK_GAME: SkeletonGame = { label: 'Game', boxLabels: ['Name', 'Name'], r
         </div>
         @if (query.value(); as value) {
           @for (game of games(); track game.gameId) {
-            <app-score-report-form
-              class="border-border"
-              [class.border-t]="!$first"
-              [game]="game"
-              [teamId]="teamId()"
-              [sport]="value.sport"
-              [setsPerGame]="value.setsPerGame"
-            />
+            <div class="border-border px-4 py-4 md:px-5" [class.border-t]="!$first">
+              <p class="font-medium" data-slot="game-label">{{ game.label }}</p>
+              <app-score-report-form
+                [game]="game"
+                [sport]="value.sport"
+                [setsPerGame]="value.setsPerGame"
+                [send]="game.send"
+                [refusalMessage]="refusalMessage"
+              />
+            </div>
           } @empty {
             <div class="grid">
               <div class="invisible col-start-1 row-start-1 px-4 py-4 md:px-5" aria-hidden="true">
@@ -221,6 +224,8 @@ export class ScoreReportPanel {
     teamId: this.teamId(),
   }));
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.query]);
+  private readonly reportCall = injectMutation(api.scoreReports.report);
+  protected readonly refusalMessage = bracketRefusalMessage;
   protected readonly boxes = [0, 1];
   private readonly shape = computed(() => {
     const answered = this.query.value();
@@ -263,5 +268,18 @@ export class ScoreReportPanel {
   });
 
   /** In a list so a new game gets a new form with empty boxes. */
-  protected readonly games = computed(() => this.query.value()?.games ?? []);
+  protected readonly games = computed(() => {
+    const teamId = this.teamId();
+    return (this.query.value()?.games ?? []).map(({ gameId, stage, roundName, teams, report }) => {
+      const teamNames = [teams[0].name, teams[1].name] as const;
+      return {
+        gameId,
+        stage,
+        label: gameLabel(roundName, teamNames),
+        teamNames,
+        report,
+        send: (score: Score) => this.reportCall.run({ gameId, teamId, score }),
+      };
+    });
+  });
 }

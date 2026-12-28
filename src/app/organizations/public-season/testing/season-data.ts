@@ -85,6 +85,21 @@ export const SCHEDULE: PublicSeasonSchedule = [
   },
 ];
 
+/** A played game, a tie, a forfeit, and a game with no result yet. */
+export const PLAYED_SCHEDULE: PublicSeasonSchedule = [
+  { ...SCHEDULE[0], score: { kind: 'sets', sets: [{ a: 21, b: 17 }] }, winner: 0 },
+  { ...SCHEDULE[1], score: { kind: 'goals', a: 1, b: 1 } },
+  { ...SCHEDULE[2], winner: 1, forfeit: 0 },
+  { ...SCHEDULE[2], startTime: '19:00' },
+];
+
+export const PLAYED_RESULTS = [
+  '21–17. Dig Deep won.',
+  '1–1. The game ended in a tie.',
+  'Spike Lee forfeited. Dig Deep won.',
+  null,
+];
+
 export function seasonQueryResults(
   options: {
     season?: PublicSeasonData | null;

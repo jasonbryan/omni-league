@@ -15,6 +15,8 @@ import { slotsOf } from '../../ui/testing/helm-slots';
 import { PublicSeasonPage } from './public-season-page';
 import {
   NO_TEAMS,
+  PLAYED_RESULTS,
+  PLAYED_SCHEDULE,
   seasonQueryResults,
   SUMMER_2027,
   TEAM_NAMES,
@@ -1066,6 +1068,18 @@ describe('PublicSeasonPage schedule', () => {
     expect(
       teams.compareDocumentPosition(section(harness)) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it('shows each result in words under the teams, and nothing for a game without one', async () => {
+    const harness = await open();
+    emit(seasonQueryResults({ schedule: PLAYED_SCHEDULE }));
+    await settle(harness);
+    const results = [...section(harness).querySelectorAll('li')].map((game) => {
+      const result = game.querySelector('[data-slot="game-result"]');
+      return result && text(result);
+    });
+    expect(results).toEqual(PLAYED_RESULTS);
+    expect(text(section(harness))).not.toContain('21–0');
   });
 
   it('says a schedule with no game has not been published yet', async () => {

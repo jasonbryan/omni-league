@@ -17,41 +17,34 @@ import { lucideEraser, lucidePencil, lucideUndo2 } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import { BRACKET_MESSAGES } from '../../../../convex/lib/bracket';
 import { POOL_MESSAGES } from '../../../../convex/lib/pools';
-import { POOL_PLAY_TIES, scoresEqual } from '../../../../convex/lib/sports';
+import { POOL_PLAY_TIES } from '../../../../convex/lib/sports';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
-import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { HlmBadge } from '../../ui/badge';
-import { Checkbox } from '../../ui/checkbox';
-import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
 import { bracketRefusalMessage } from './bracket-text';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
-import { ChipRadioGroup, type ChipOption } from './chip-radio-group';
 import {
   clearFailedText,
   CLEARED_TEXT,
   CONFIRM_OFFLINE,
   confirmedText,
   confirmFailedText,
-  forfeitNote,
   playedText,
   type GameStage,
-  reportedText,
+  reportLines,
   restoredText,
   restoreFailedText,
   RESTORE_OFFLINE,
-  saveFailedText,
   savedText,
-  SAVE_OFFLINE,
   undoFailedText,
   undoneText,
   UNDO_OFFLINE,
 } from './game-result-text';
-import { GameResultDraft, type FocusTarget, type ResultBody } from './game-result-state';
-import { GameScoreFields } from './game-score-fields';
+import { GameResultForm } from './game-result-form';
+import { GameResultDraft, type ResultBody } from './game-result-state';
 import type { BracketGameView, ManagedTournament, ResultGameView } from './tournament-context';
 
 type ReportView = BracketGameView['reports'][number];
@@ -92,19 +85,7 @@ const TEXT_BUTTON =
 
 @Component({
   selector: 'app-bracket-game',
-  imports: [
-    AdminAlert,
-    AdminOfflineAlert,
-    Checkbox,
-    ChipRadioGroup,
-    GameScoreFields,
-    HlmBadge,
-    HlmFieldImports,
-    HlmFieldSetImports,
-    HlmSpinner,
-    MousePressKeepsFocus,
-    NgIcon,
-  ],
+  imports: [AdminAlert, AdminOfflineAlert, GameResultForm, HlmBadge, HlmSpinner, NgIcon],
   providers: [provideIcons({ lucideEraser, lucidePencil, lucideUndo2 })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -252,79 +233,16 @@ const TEXT_BUTTON =
         }
       }
     } @else {
-      <form novalidate class="mt-3" [attr.aria-label]="formLabel()" (submit)="submit($event)">
-        @if (draft.alert(); as kind) {
-          @if (kind === 'offline') {
-            <app-admin-offline-alert #formAlert [description]="saveOffline" class="mb-4" />
-          } @else {
-            <app-admin-alert
-              #formAlert
-              kind="error"
-              [title]="failure().title"
-              [description]="failure().description"
-              class="mb-4"
-            />
-          }
-        }
-        <div hlmFieldGroup>
-          @if (draft.forfeit()) {
-            <app-chip-radio-group
-              #forfeitChoice
-              [name]="gid() + '-forfeit-team'"
-              legend="Which team forfeits?"
-              [options]="teamOptions()"
-              [value]="forfeitValue()"
-              [description]="forfeitDescription()"
-              [error]="draft.forfeitError()"
-              (chosen)="chooseForfeit($event)"
-            />
-          } @else {
-            <app-game-score-fields
-              [draft]="draft"
-              [idPrefix]="gid()"
-              [sport]="tournament().sport"
-              [setsPerGame]="tournament().setsPerGame"
-              [teamNames]="teamNames()"
-            />
-          }
-          <div hlmField orientation="horizontal">
-            <app-checkbox
-              [controlId]="gid() + '-forfeit'"
-              [checked]="draft.forfeit()"
-              (checkedChange)="setForfeit($event)"
-            />
-            <div hlmFieldContent>
-              <label hlmFieldLabel [for]="gid() + '-forfeit'">A team forfeits</label>
-            </div>
-          </div>
-        </div>
-        <div class="mt-4 flex flex-wrap gap-2">
-          <button
-            type="submit"
-            appMousePressKeepsFocus
-            data-slot="button"
-            [class]="primaryButton"
-            [class.opacity-50]="!online() && !draft.submitting()"
-            [attr.aria-disabled]="draft.submitting() || !online() ? 'true' : null"
-          >
-            @if (draft.submitting()) {
-              <hlm-spinner data-icon="inline-start" />Saving…
-            } @else {
-              {{ correcting() ? 'Save correction' : 'Save result' }}
-            }
-          </button>
-          <button
-            type="button"
-            data-slot="button"
-            [class]="outlineButton"
-            [attr.aria-disabled]="draft.submitting() ? 'true' : null"
-            (click)="cancel()"
-          >
-            Cancel
-          </button>
-        </div>
-        <p role="status" class="sr-only">{{ draft.submitting() ? 'Saving the result.' : '' }}</p>
-      </form>
+      <app-game-result-form
+        [draft]="draft"
+        [idPrefix]="gid()"
+        [sport]="tournament().sport"
+        [setsPerGame]="tournament().setsPerGame"
+        [teamNames]="teamNames()"
+        [correcting]="correcting()"
+        (submitted)="submit()"
+        (cancelled)="cancel()"
+      />
     }
   `,
 })
@@ -338,7 +256,6 @@ export class BracketGame {
 
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly enterCall = injectMutation(api.tournamentGames.enterResult);
   private readonly correctCall = injectMutation(api.tournamentGames.correctResult);
   private readonly undoCall = injectMutation(api.tournamentGames.undoResult);
@@ -348,7 +265,6 @@ export class BracketGame {
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly textButton = TEXT_BUTTON;
-  protected readonly saveOffline = SAVE_OFFLINE;
 
   protected readonly formMode = signal<'enter' | 'correct' | null>(null);
   protected readonly status = signal<Status | null>(null);
@@ -365,9 +281,8 @@ export class BracketGame {
 
   private readonly statusAlert = viewChild<AdminAlert>('statusAlert');
   private readonly undoAlert = viewChild<AdminAlert | AdminOfflineAlert>('undoAlert');
-  private readonly formAlert = viewChild<AdminAlert | AdminOfflineAlert>('formAlert');
   private readonly openButton = viewChild<ElementRef<HTMLElement>>('openButton');
-  private readonly forfeitChoice = viewChild(ChipRadioGroup);
+  private readonly form = viewChild(GameResultForm);
 
   protected readonly gid = computed(() => this.game().gameId);
   protected readonly correcting = computed(() => this.formMode() === 'correct');
@@ -381,21 +296,6 @@ export class BracketGame {
     const [a, b] = this.bothTeams() ?? [];
     return [a?.name ?? '', b?.name ?? ''] as const;
   });
-  protected readonly teamOptions = computed<readonly ChipOption[]>(() => [
-    { key: '0', label: this.teamNames()[0] },
-    { key: '1', label: this.teamNames()[1] },
-  ]);
-  protected readonly forfeitValue = computed(() => {
-    const side = this.draft.forfeitSide();
-    return side === null ? null : String(side);
-  });
-  protected readonly forfeitDescription = computed(() =>
-    forfeitNote(this.tournament().sport, this.tournament().setsPerGame),
-  );
-  protected readonly formLabel = computed(() =>
-    this.correcting() ? `Correct the result of ${this.label()}` : `Result of ${this.label()}`,
-  );
-
   protected readonly label = computed(() =>
     this.game()
       .teams.map(
@@ -418,18 +318,8 @@ export class BracketGame {
 
   protected readonly reportedLines = computed(() => {
     const teams = this.bothTeams();
-    const reports = this.game().reports ?? [];
-    const [first] = reports;
-    if (!teams || !first || !this.canEnter()) return [];
-    const names = [teams[0].name, teams[1].name] as const;
-    if (reports.every((reported) => scoresEqual(reported.score, first.score))) {
-      const reporter = reports.length > 1 ? 'Both teams' : first.teamName;
-      return [{ report: first, text: reportedText(reporter, names, first.score) }];
-    }
-    return reports.map((reported) => ({
-      report: reported,
-      text: reportedText(reported.teamName, names, reported.score),
-    }));
+    if (!teams || !this.canEnter()) return [];
+    return reportLines([teams[0].name, teams[1].name], this.game().reports ?? []);
   });
 
   protected readonly played = computed(() => {
@@ -454,18 +344,6 @@ export class BracketGame {
     return status.kind === 'cleared' && !sameIds(status.teamIds, this.teamIds()) ? null : status;
   });
 
-  protected readonly failure = computed(() =>
-    saveFailedText(this.correcting(), this.draft.refusal()),
-  );
-
-  protected setForfeit(forfeit: boolean): void {
-    this.draft.forfeit.set(forfeit);
-  }
-
-  protected chooseForfeit(key: string): void {
-    this.draft.chooseForfeit(key === '1' ? 1 : 0);
-  }
-
   protected openForm(correcting: boolean, fromReport = false): void {
     const { result } = this.game();
     const [lone, ...rest] = this.reportedLines();
@@ -477,7 +355,7 @@ export class BracketGame {
       this.teamIds(),
     );
     this.formMode.set(correcting ? 'correct' : 'enter');
-    this.focusAfterRender(() => this.focusTarget(this.draft.forfeit() ? 'forfeit' : 'a1'));
+    this.focusAfterRender(() => this.form()?.focusTarget(this.draft.forfeit() ? 'forfeit' : 'a1'));
   }
 
   protected cancel(): void {
@@ -486,8 +364,7 @@ export class BracketGame {
     this.focusAfterRender(() => this.openButton()?.nativeElement.focus());
   }
 
-  protected async submit(event: Event): Promise<void> {
-    event.preventDefault();
+  protected async submit(): Promise<void> {
     const teams = this.bothTeams();
     if (!teams || this.draft.submitting()) return;
     const correcting = this.correcting();
@@ -512,9 +389,9 @@ export class BracketGame {
       });
       this.focusStatusUnlessMoved(() => this.statusAlert()?.focus());
     } else if ('focus' in outcome) {
-      this.focusAfterRender(() => this.focusTarget(outcome.focus));
+      this.focusAfterRender(() => this.form()?.focusTarget(outcome.focus));
     } else {
-      this.focusAfterRender(() => this.formAlert()?.focus());
+      this.focusAfterRender(() => this.form()?.focusAlert());
     }
   }
 
@@ -614,15 +491,6 @@ export class BracketGame {
   private showUndoNote(note: UndoNote): void {
     this.undoNote.set(note);
     this.focusAfterRender(() => this.undoAlert()?.focus());
-  }
-
-  private focusTarget(target: FocusTarget): void {
-    const root = this.host.nativeElement;
-    if (target === 'forfeit') {
-      this.forfeitChoice()?.focus();
-      return;
-    }
-    root.querySelector<HTMLElement>(`#${this.gid()}-${target}`)?.focus();
   }
 
   /** The pressed button has gone with the form or the status; a reply that arrives after the user went elsewhere leaves focus there. */

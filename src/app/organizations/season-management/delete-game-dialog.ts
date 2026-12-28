@@ -12,6 +12,7 @@ import { lucideTrash2 } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { ConfirmDialog, confirmAlertView, type ConfirmAlertView } from '../admin/confirm-dialog';
+import { refusalMessageOf } from '../league/league-game-refusal';
 import { deleteQuestion, type QuestionText } from './season-schedule-text';
 
 export const DELETE_GAME_TEXTS = {
@@ -31,6 +32,8 @@ export function deleteFailureView(failure: unknown, stillListed: boolean): Confi
     return confirmAlertView('offline', DELETE_GAME_TEXTS);
   }
   const { gone, failed } = DELETE_GAME_TEXTS;
+  const refusal = refusalMessageOf(failure);
+  if (refusal !== null) return { kind: 'failed', title: failed.title, description: refusal };
   return confirmAlertView('failed', { ...DELETE_GAME_TEXTS, failed: stillListed ? failed : gone });
 }
 
@@ -54,7 +57,7 @@ export interface DeleteGameOutcome {
       [heading]="question().heading"
       [pending]="deleting()"
       [alert]="alert()"
-      [withoutConfirm]="gone()"
+      [withoutConfirm]="finished()"
       (confirmed)="remove()"
       (closed)="onClosed()"
     >
@@ -72,7 +75,8 @@ export class DeleteGameDialog {
   protected readonly question = signal<QuestionText>({ heading: '', body: '' });
   protected readonly deleting = signal(false);
   protected readonly alert = signal<ConfirmAlertView | null>(null);
-  protected readonly gone = signal(false);
+  /** Asking again would change nothing: the game has gone, or the server says why it stays. */
+  protected readonly finished = signal(false);
   private gameId: Id<'leagueGames'> | null = null;
   private deleted = false;
 
@@ -85,7 +89,7 @@ export class DeleteGameDialog {
     this.gameId = game.gameId;
     this.deleted = false;
     this.alert.set(null);
-    this.gone.set(false);
+    this.finished.set(false);
     this.dialog().open();
   }
 
@@ -99,7 +103,8 @@ export class DeleteGameDialog {
     } catch (failure) {
       this.deleting.set(false);
       const stillListed = this.games().some(({ gameId }) => gameId === this.gameId);
-      this.gone.set(!stillListed && !(failure instanceof ConvexOfflineError));
+      const refused = refusalMessageOf(failure) !== null;
+      this.finished.set(refused || (!stillListed && !(failure instanceof ConvexOfflineError)));
       return this.fail(deleteFailureView(failure, stillListed));
     }
     this.deleting.set(false);

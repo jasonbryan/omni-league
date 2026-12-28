@@ -122,6 +122,31 @@ const SHARKS = {
   viewerTeamName: 'Sand Sharks',
 };
 
+const teamGame = (gameId: string, date: string, opponent: string) => ({
+  gameId,
+  date,
+  startTime: '18:00',
+  teams: [
+    { teamId: 'team_sharks', name: 'Sand Sharks' },
+    { teamId: `team_${opponent}`, name: opponent },
+  ],
+  locationName: 'Corpus Christi Sand Courts',
+  result: null,
+});
+const SHARKS_SCORE = { kind: 'sets', sets: [{ a: 21, b: 17 }] };
+const PLAYED_GAME = {
+  ...teamGame('game_played', '2027-04-18', 'Block Party'),
+  result: {
+    score: SHARKS_SCORE,
+    winnerTeamId: 'team_sharks',
+    forfeitTeamId: null,
+    resultEnteredAt: 1,
+  },
+};
+const captainOf = (reportFrom: string, report: object | null = null) => ({
+  captain: { report, canReport: false, reportFrom, opponentConfirmed: true },
+});
+
 const CAMP_TO_REGISTER = {
   organizationName: GULF_NAME,
   name: 'Junior Beach Volleyball Camp',
@@ -347,6 +372,25 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
           teamPaymentInProgress: false,
         },
       },
+      'leagueGames:forTeam': {
+        sport: 'beachVolleyball',
+        setsPerGame: 1,
+        captain: {
+          confirmed: false,
+          reasons: [
+            { kind: 'players', text: 'Needs 1 more player' },
+            { kind: 'team_price_due', text: 'Team price due' },
+          ],
+        },
+        games: [
+          {
+            ...teamGame('game_reported', '2027-04-25', 'Dig Deep'),
+            ...captainOf('2027-04-25', { score: SHARKS_SCORE, reportedAt: 1 }),
+          },
+          { ...teamGame('game_next', '2027-05-09', 'Net Gains'), ...captainOf('2027-05-09') },
+          { ...PLAYED_GAME, ...captainOf('2027-04-18') },
+        ],
+      },
       'teams:listForSeasonMember': {
         rows: [
           { teamId: 'team_dig', name: 'Dig Deep', isViewerTeam: false },
@@ -380,6 +424,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         viewerOnTeam: false,
         viewerTeamName: null,
       },
+      'leagueGames:forTeam': { sport: 'beachVolleyball', setsPerGame: 1, games: [PLAYED_GAME] },
       'payments:configured': { configured: true, simulated: false },
       'payments:playerPayments': {
         own: [],

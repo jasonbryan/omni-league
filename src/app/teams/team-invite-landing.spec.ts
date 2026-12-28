@@ -3,6 +3,7 @@ import { forbiddenError, openAdmin } from '../organizations/admin/testing/admin-
 import { TeamInviteLanding } from './team-invite-landing';
 import { TeamPage } from './team-page';
 import { DUE } from './testing/team-payment-harness';
+import { NO_TEAM_GAMES, TEAM_GAMES } from './testing/team-games';
 
 const GET = 'teams:getForMember';
 const LIST_PENDING = 'teamInvites:listPending';
@@ -44,6 +45,7 @@ describe('TeamInviteLanding', () => {
 
   async function open(url: string) {
     o = await openAdmin(ROUTES, url);
+    o.convex.answerEvery(TEAM_GAMES, NO_TEAM_GAMES);
     o.acceptToken();
     await o.flush();
   }
@@ -117,6 +119,17 @@ describe('TeamInviteLanding', () => {
       await answerPending();
       expect(landing().pending()).toBe(true);
       o.subscription('payments:teamPayment')!.fail(new Error('connect ECONNREFUSED'));
+      await o.flush();
+      expectLanded();
+    });
+
+    it('waits for the games, which sit above the panel on a phone', async () => {
+      await open(`${SHARKS_URL}#invite`);
+      o.convex.stopAnswering(TEAM_GAMES);
+      await answerTeam();
+      await answerPending();
+      expect(landing().pending()).toBe(true);
+      o.subscription(TEAM_GAMES)!.fail(new Error('connect ECONNREFUSED'));
       await o.flush();
       expectLanded();
     });

@@ -2,6 +2,7 @@ import { ConvexError } from 'convex/values';
 import {
   forfeitScore,
   isScoreField,
+  scoresEqual,
   scoreText,
   scoreKindOf,
   TIED_GAME_TEXT,
@@ -68,6 +69,21 @@ export function reportedText(
   score: Score,
 ): string {
   return `${reporter} reported ${teams[0]} ${scoreText(score)} ${teams[1]}.`;
+}
+
+/** One line for reports that agree, naming both teams, and one for each that does not. */
+export function reportLines<Report extends { teamName: string; score: Score }>(
+  teams: readonly [string, string],
+  reports: readonly Report[],
+): { report: Report; text: string }[] {
+  const [first] = reports;
+  if (reports.length > 1 && reports.every(({ score }) => scoresEqual(score, first.score))) {
+    return [{ report: first, text: reportedText('Both teams', teams, first.score) }];
+  }
+  return reports.map((report) => ({
+    report,
+    text: reportedText(report.teamName, teams, report.score),
+  }));
 }
 
 export function confirmedText(

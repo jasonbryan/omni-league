@@ -16,7 +16,14 @@ import { formatSavedTime } from '../../offline/saved-time';
 import { PlainTestPage } from '../../shell/testing/test-pages';
 import { PAGE_LOAD_WAIT_MS } from '../../public-layout/page-load-wait-ms';
 import { PublicSeasonPage } from './public-season-page';
-import { seasonQueryResults, SUMMER_2027, teamsPage, without } from './testing/season-data';
+import {
+  PLAYED_RESULTS,
+  PLAYED_SCHEDULE,
+  seasonQueryResults,
+  SUMMER_2027,
+  teamsPage,
+  without,
+} from './testing/season-data';
 
 const NOW = Date.UTC(2026, 9, 10, 14, 30);
 const SAVED_AT = Date.UTC(2026, 9, 10, 2, 14);
@@ -224,6 +231,15 @@ describe('PublicSeasonPage offline', () => {
     expect(text(main?.querySelector('h1'))).toBe('Sunday Reverse Coed 4s · Summer 2027');
     expect(main?.querySelector('#registration')).toBeNull();
     expect(text(main?.querySelector('dl'))).toContain('North Beach Sand Courts');
+    expect(note(harness)).not.toBeNull();
+  });
+
+  it('offline with results in the saved schedule: shows them with the saved-copy note', async () => {
+    plant(seasonQueryResults({ schedule: PLAYED_SCHEDULE }));
+    stubOnLine(false);
+    const harness = await open(PATH, { socket: 'down' });
+    const results = host(harness).querySelectorAll('main #schedule [data-slot="game-result"]');
+    expect([...results].map(text)).toEqual(PLAYED_RESULTS.filter((result) => result !== null));
     expect(note(harness)).not.toBeNull();
   });
 

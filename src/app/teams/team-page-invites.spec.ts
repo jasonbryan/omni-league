@@ -11,6 +11,7 @@ import { expectSkeletonBoxes } from '../ui/testing/skeleton-boxes';
 import { TeamPage } from './team-page';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../ui/testing/form-shapes';
+import { NO_TEAM_GAMES, TEAM_GAMES } from './testing/team-games';
 
 const GET = 'teams:getForMember';
 const LIST_PENDING = 'teamInvites:listPending';
@@ -91,6 +92,7 @@ describe('TeamPage: invites', () => {
 
   async function open(team: object = SHARKS, pending: object | null = PENDING, url = URL) {
     o = await openAdmin(ROUTES, url);
+    o.convex.answerEvery(TEAM_GAMES, NO_TEAM_GAMES);
     if (timeoutsFaked) {
       // The harness flush waits on a real setTimeout, which a faked one never fires.
       o.flush = async () => {

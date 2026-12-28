@@ -1435,7 +1435,7 @@ describe('seed:demo accounts: confirmed teams', () => {
 
 describe('seed:demo accounts: the schedule of a season under way', () => {
   test(
-    'six games of four confirmed teams are published around the run and one with Sunburnt is a draft, once',
+    'six games of four confirmed teams are published around the run and one with Sunburnt is a draft, with the first round’s results and one report waiting, once',
     async () => {
       const t = setup();
       await run(t);
@@ -1480,7 +1480,31 @@ describe('seed:demo accounts: the schedule of a season under way', () => {
         [next, '19:00', 'Sandstorm v Tide Pool', 'published'],
         [later, '18:00', 'Shore Thing v Sunburnt', 'draft'],
       ]);
-      expect(await t.query(api.leagueGames.listPublic, slugs)).toHaveLength(6);
+      const sets = (a: number, b: number) => ({ kind: 'sets', sets: [{ a, b }] });
+      expect(
+        games.map(({ teamA, teamB, result, reports }) => ({
+          reports: reports.map(({ teamId, score }) => [
+            [teamA, teamB].find((team) => team.teamId === teamId)?.name,
+            score,
+          ]),
+          won: [teamA, teamB].find((team) => team.teamId === result?.winnerTeamId)?.name,
+          score: result?.score,
+        })),
+      ).toEqual([
+        { reports: [['Shore Thing', sets(21, 17)]], won: 'Shore Thing', score: sets(21, 17) },
+        { reports: [['Driftline', sets(19, 21)]], won: 'Driftline', score: sets(19, 21) },
+        { reports: [] },
+        { reports: [['Sandstorm', sets(21, 15)]] },
+        { reports: [] },
+        { reports: [] },
+        { reports: [] },
+      ]);
+      const captain = await as(t, EMAILS.captain);
+      const shore = games[2].teamA.teamId;
+      const seen = await captain.query(api.leagueGames.forTeam, { teamId: shore });
+      expect(seen.games.map((game) => game.captain?.canReport)).toEqual([true, true, false]);
+      const shown = await t.query(api.leagueGames.listPublic, slugs);
+      expect(shown.map(({ winner }) => winner)).toEqual([0, 1, ...Array<undefined>(4)]);
       const season = await t.run((ctx) => ctx.db.get('seasons', view!.seasonId));
       expect(season?.earliestPublishedGameDate).toBe(start);
     },

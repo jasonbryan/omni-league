@@ -54,7 +54,7 @@ const pointsOf = (text: string): number | null => (text.trim() === '' ? null : N
 
 const textOf = (points: number): string => String(points);
 
-/** The rules and messages are `convex/lib/sports.ts`, which `tournamentGames` applies again. */
+/** The rules and messages are `convex/lib/sports.ts`, which the server applies again. */
 export class GameResultDraft {
   readonly model: WritableSignal<ResultText> = signal({ ...EMPTY });
   readonly fields: FieldTree<ResultText>;
@@ -80,6 +80,8 @@ export class GameResultDraft {
     private readonly sport: () => Sport,
     private readonly setsPerGame: () => number,
     private readonly tiesAllowed: () => boolean = () => false,
+    /** The server's own words for a refusal that is not about the score, or `null` for any other failure. */
+    private readonly refusalMessage: (failure: unknown) => string | null = bracketRefusalMessage,
   ) {
     this.fields = form(this.model);
     const draft = computed<ScoreDraft>(() => {
@@ -144,10 +146,14 @@ export class GameResultDraft {
     this.forfeit.set(side !== -1);
     this.forfeitSide.set(side === 0 || side === 1 ? side : null);
     this.forfeitAsked.set(false);
-    this.alert.set(null);
-    this.refusal.set(null);
+    this.dropAlert();
     this.fields().reset();
     for (const field of SCORE_FIELDS) this.shown[field].hide();
+  }
+
+  dropAlert(): void {
+    this.alert.set(null);
+    this.refusal.set(null);
   }
 
   left(field: ScoreField): void {
@@ -163,8 +169,7 @@ export class GameResultDraft {
     teamIds: readonly [Id<'teams'>, Id<'teams'>],
     send: (body: ResultBody) => Promise<Result>,
   ): Promise<ResultOutcome<Result>> {
-    this.alert.set(null);
-    this.refusal.set(null);
+    this.dropAlert();
     let body: ResultBody;
     if (this.forfeit()) {
       this.forfeitAsked.set(true);
@@ -183,8 +188,7 @@ export class GameResultDraft {
     online: boolean,
     send: (score: Score) => Promise<Result>,
   ): Promise<ResultOutcome<Result>> {
-    this.alert.set(null);
-    this.refusal.set(null);
+    this.dropAlert();
     const unfinished = this.unfinishedScore();
     if (unfinished) return unfinished;
     const score = this.completeScore();
@@ -230,7 +234,7 @@ export class GameResultDraft {
       this.serverIssue.set(refused);
       return { sent: false, focus: BOXES_OF[refused.field][0] };
     }
-    const refusal = bracketRefusalMessage(failure);
+    const refusal = this.refusalMessage(failure);
     this.alert.set('failed');
     this.refusal.set(refusal);
     return { sent: false, alert: 'failed', refusal };

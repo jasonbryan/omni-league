@@ -13,7 +13,8 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import type { PublishPlan } from '../../../../convex/lib/leagueGameInput';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { ConfirmDialog, confirmAlertView, type ConfirmAlertView } from '../admin/confirm-dialog';
-import { publishQuestion, refusalOf, type QuestionText } from './season-schedule-text';
+import { refusalOf } from '../league/league-game-refusal';
+import { publishQuestion, type QuestionText } from './season-schedule-text';
 
 const CHECK_CONNECTION = 'Check your connection and try again.';
 
