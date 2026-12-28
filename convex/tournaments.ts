@@ -10,7 +10,7 @@ import {
   requireTournamentOrganizer,
   requireStaffOrForbidden,
 } from './lib/access';
-import { assertNoBillingRefusal } from './lib/billingRestrictions';
+import { assertNoOverdueBill } from './lib/billingRestrictions';
 import { getCurrentUser } from './lib/users';
 import {
   adultEntryInTournament,
@@ -330,7 +330,7 @@ export const publish = mutation({
     const { program } = await requireProgramOrganizer(ctx, tournament.programId);
     if (program.status === 'published') return null;
     assertProgramTypeOpen(env, 'tournament');
-    await assertNoBillingRefusal(ctx, tournament.organizationId);
+    await assertNoOverdueBill(ctx, tournament.organizationId);
     await publishTournament(ctx, tournament, requirePublishableTournament(tournament));
     return null;
   },

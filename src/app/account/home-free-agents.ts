@@ -87,7 +87,9 @@ export class HomeFreeAgents {
       const placement = open
         ? `An organizer places you on a team before ${formatCalendarDate(registration.registrationDeadline)}.`
         : 'An organizer places you on a team.';
-      const refund = `You're not on a team yet. If you aren't placed, ${organizationName} refunds you.`;
+      const refund = registration.leftTeamAfterStart
+        ? `${organizationName}. You're no longer on a team. Ask the organizer about a refund.`
+        : `You're not on a team yet. If you aren't placed, ${organizationName} refunds you.`;
       return {
         ...registration,
         note: !open && getsMoneyBack(payment) ? refund : `${organizationName}. ${placement}`,

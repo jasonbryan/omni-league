@@ -1,13 +1,15 @@
 import { ConvexError, v } from 'convex/values';
-import { mutation, query } from './_generated/server';
+import type { Doc, Id } from './_generated/dataModel';
+import { mutation, query, type QueryCtx } from './_generated/server';
 import {
   requireLeagueOrganizer,
   requireSeasonOrganizerOrForbidden,
   requireUser,
 } from './lib/access';
 import { authEmailsOf } from './lib/authUsers';
+import { withFeeLimit } from './lib/billingRestrictions';
 import { freeAgentStatusValidator } from './lib/freeAgent';
-import { registrationIsOpen } from './lib/registration';
+import { registrationIsOpen, startOfDateAtUtcMinus12 } from './lib/registration';
 import { placeFreeAgent, registerFreeAgent } from './lib/rosterWrites';
 import { findSeasonBySlugs, seasonSlugsValidator } from './lib/seasonLookup';
 import {
@@ -61,10 +63,10 @@ export const place = mutation({
     const freeAgent = await ctx.db.get('freeAgents', freeAgentId);
     const season = freeAgent && (await ctx.db.get('seasons', freeAgent.seasonId));
     if (!freeAgent || !season) throw new Error('Not allowed');
-    const { user } = await requireLeagueOrganizer(ctx, season.leagueId);
+    const { user, membership } = await requireLeagueOrganizer(ctx, season.leagueId);
     const team = await ctx.db.get('teams', teamId);
     if (team?.seasonId !== season._id) throw new Error('The team is not in this season');
-    await placeFreeAgent(ctx, freeAgent, team, user._id);
+    await withFeeLimit(ctx, membership, () => placeFreeAgent(ctx, freeAgent, team, user._id));
     return null;
   },
 });
@@ -85,6 +87,8 @@ export const listMine = query({
       seasonEndDate: v.string(),
       /** Absent with no player price. */
       payment: v.optional(freeAgentPaymentValidator),
+      /** Set beside a payment once the season has started with them on a team: the organizer decides about a refund. */
+      leftTeamAfterStart: v.optional(v.literal(true)),
     }),
   ),
   handler: async (ctx) => {
@@ -105,6 +109,8 @@ export const listMine = query({
       ]);
       if (!league || !organization) continue;
       const payment = await ownFreeAgentPayment(ctx, season, freeAgent._id);
+      const leftTeamAfterStart =
+        payment !== null && (await hasLeftTeamAfterStart(ctx, season, user._id));
       rows.push({
         freeAgentId: freeAgent._id,
         leagueName: league.name,
@@ -114,11 +120,34 @@ export const listMine = query({
         seasonStartDate: season.startDate,
         seasonEndDate: season.endDate,
         ...(payment !== null && { payment }),
+        ...(leftTeamAfterStart && { leftTeamAfterStart }),
       });
     }
     return rows;
   },
 });
+
+/** A person has one place in a season at a time, so the newest entry they lost is the last. */
+async function hasLeftTeamAfterStart(
+  ctx: QueryCtx,
+  season: Doc<'seasons'>,
+  userId: Id<'users'>,
+): Promise<boolean> {
+  const left = await ctx.db
+    .query('rosterEntries')
+    .withIndex('by_seasonId_and_userId_and_minorName_and_status', (q) =>
+      q
+        .eq('seasonId', season._id)
+        .eq('userId', userId)
+        .eq('minorName', undefined)
+        .eq('status', 'removed'),
+    )
+    .order('desc')
+    .first();
+  return (
+    left?.removedAt !== undefined && left.removedAt >= startOfDateAtUtcMinus12(season.startDate)
+  );
+}
 
 export const ORGANIZER_FREE_AGENTS_LIMIT = 200;
 

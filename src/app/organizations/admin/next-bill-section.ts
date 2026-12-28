@@ -17,6 +17,7 @@ import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { AdminAlert } from './admin-alert';
+import { firstBillLimitText } from './billed-fee-limit-text';
 import { OUTLINE_BUTTON } from './button-classes';
 
 type Group = FunctionReturnType<typeof api.billing.nextBill>['groups'][number];
@@ -97,6 +98,9 @@ function parentKind({ tournamentName, programName }: Group): FeeParentKind {
               here.
             </p>
           }
+          @if (firstBillLimit(); as limit) {
+            <p data-slot="first-bill-limit" class="mt-4 text-sm">{{ limit }}</p>
+          }
         } @else if (offline()) {
           <app-offline-line
             class="mt-4"
@@ -144,6 +148,10 @@ export class NextBillSection {
   }));
 
   protected readonly bill = this.query.value;
+  protected readonly firstBillLimit = computed(() => {
+    const limit = this.bill()?.firstBillLimit;
+    return limit && firstBillLimitText(limit);
+  });
   protected readonly failed = computed(() => this.query.error() !== undefined);
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.query]);
 

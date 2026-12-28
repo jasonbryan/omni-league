@@ -1,5 +1,6 @@
 // Imports only `convex/values`, so the app can import it.
 import { ConvexError } from 'convex/values';
+import type { FeeLimit } from './billedFeeLimit';
 
 export type PaymentRefusal =
   | 'not_priced'
@@ -16,11 +17,18 @@ export type PaymentRefusal =
   | 'checkout_failed';
 
 /** Why nothing more can be added to an organization's platform bill. */
-export type BillingRefusal = 'platform_bill_past_due';
+export type BillingRefusal = 'platform_bill_past_due' | 'billed_fee_cap';
 
 /** Holds the code only, because players get it too. */
 export function billingRefused(code: BillingRefusal): ConvexError<{ code: BillingRefusal }> {
   return new ConvexError({ code });
+}
+
+/** For an org admin of the organization. */
+export function billingRefusedOverLimit(
+  feeLimit: FeeLimit,
+): ConvexError<{ code: BillingRefusal; feeLimit: FeeLimit }> {
+  return new ConvexError({ code: 'billed_fee_cap' as const, feeLimit });
 }
 
 export function paymentRefused(code: PaymentRefusal): ConvexError<{ code: PaymentRefusal }> {
@@ -33,6 +41,11 @@ export function paymentsUnavailable(
 ): ConvexError<{ code: 'payments_unavailable'; organizationName: string }> {
   return new ConvexError({ code: 'payments_unavailable', organizationName });
 }
+
+/** Whichever the reason, a player is told only that joining is paused. */
+export const isBillingRefusal = (failure: unknown): boolean =>
+  isPaymentRefusal(failure, 'platform_bill_past_due') ||
+  isPaymentRefusal(failure, 'billed_fee_cap');
 
 export function isPaymentRefusal(failure: unknown, code: PaymentRefusal | BillingRefusal): boolean {
   if (!(failure instanceof ConvexError)) return false;

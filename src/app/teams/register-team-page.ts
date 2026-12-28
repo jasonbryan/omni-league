@@ -26,7 +26,7 @@ import {
 } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import { map } from 'rxjs';
-import { isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
+import { isBillingRefusal, isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
 import { formatUsd } from '../../../convex/lib/price';
 import { checkTeamName, MAX_TEAM_NAME_LENGTH, TEAM_MESSAGES } from '../../../convex/lib/teamInput';
 import { AuthService } from '../core/auth/auth.service';
@@ -696,7 +696,7 @@ export class RegisterTeamPage {
       this.refuse('paymentsUnavailable');
       return;
     }
-    if (isPaymentRefusal(failure, 'platform_bill_past_due')) {
+    if (isBillingRefusal(failure)) {
       this.showAlert('paused');
       return;
     }

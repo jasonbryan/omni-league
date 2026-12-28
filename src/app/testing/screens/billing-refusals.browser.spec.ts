@@ -16,13 +16,34 @@ import {
 } from '../../core/testing/browser/screen';
 import { CONVEX_CLIENT } from '../../core/data/convex';
 import type { FakeConvexClient } from '../../core/data/convex/testing/fake-convex-client';
+import { overFeeLimitRefusal } from '../../organizations/admin/testing/over-fee-limit';
 import { pastDueRefusal } from '../../organizations/admin/testing/past-due-bill';
 import { screenNamed } from './screen-list';
 
-/** Each action an org admin can press that a past-due platform bill refuses, as the buttons to press. */
-const ACTIONS = [
+const PAST_DUE = {
+  over: 'a past-due bill',
+  refusal: pastDueRefusal,
+  says: 'Pay it on the Payments page to continue.',
+};
+const FEE_CAP = {
+  over: 'the billed fee cap',
+  refusal: () => overFeeLimitRefusal({ by: 'pay_bill' }),
+  says: 'Pay it on the Payments page to continue.',
+};
+const FEE_CAP_WITHOUT_STRIPE = {
+  over: 'the billed fee cap with no Stripe account',
+  refusal: () => overFeeLimitRefusal({ by: 'set_up_stripe' }),
+  says: 'Finish it on the Payments page.',
+};
+
+/** The buttons an org admin presses to publish, which only a past-due platform bill refuses. */
+const PUBLISHING = [
   { screen: 'the league management page', press: [/^Publish/, /^Publish season$/] },
   { screen: 'the tournament management page', press: [/^Publish/, /^Publish tournament$/] },
+];
+
+/** The buttons an org admin presses to add a billed fee. */
+const BILLING = [
   { screen: 'the season management page', press: [/^Place on team/, /^Place on team$/] },
   {
     screen: 'the management page of a tournament with no confirmed team',
@@ -30,6 +51,14 @@ const ACTIONS = [
   },
   { screen: 'the camp management page', press: [/^0 of \d+ registered/, /^Promote/] },
 ];
+
+const REFUSED = [
+  ...[...PUBLISHING, ...BILLING].map((action) => ({ ...action, ...PAST_DUE })),
+  ...BILLING.flatMap((action) =>
+    [FEE_CAP, FEE_CAP_WITHOUT_STRIPE].map((refused) => ({ ...action, ...refused })),
+  ),
+];
+type Refused = (typeof REFUSED)[number];
 
 const nameOf = (element: HTMLElement) => (element.textContent ?? '').replace(/\s+/g, ' ').trim();
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');
@@ -43,7 +72,7 @@ async function press(root: HTMLElement, name: RegExp) {
   await settleLayout();
 }
 
-async function refuse(screen: string, names: RegExp[]) {
+async function refuse({ screen, press: names, refusal, says }: Refused) {
   const root = await openScreen(screenNamed(screen));
   for (const name of names) {
     const team = dialog()?.querySelector<HTMLElement>('input[type="radio"]:not(:disabled)');
@@ -52,44 +81,41 @@ async function refuse(screen: string, names: RegExp[]) {
   }
   const convex = TestBed.inject(CONVEX_CLIENT) as unknown as FakeConvexClient;
   expect(convex.calls).toHaveLength(1);
-  convex.calls[0].reject(pastDueRefusal());
+  convex.calls[0].reject(refusal());
   await vi.waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('alert'));
   await settleLayout();
   const alert = document.activeElement as HTMLElement;
-  expect(nameOf(alert)).toContain('Pay it on the Payments page to continue.');
+  expect(nameOf(alert)).toContain(says);
   return { alert, around: dialog() ?? root };
 }
 
-describe.each(ACTIONS)(
-  '$press.0 on $screen, refused over a past-due bill',
-  ({ screen, press: names }) => {
-    it('passes axe, 44px targets, and reflow on a phone, with the alert in view', async () => {
-      await setScreen(PHONE);
-      await useTouch();
-      const { alert, around } = await refuse(screen, names);
-      const { top, bottom } = alert.getBoundingClientRect();
-      expect(top).toBeGreaterThanOrEqual(0);
-      expect(bottom).toBeLessThanOrEqual(innerHeight);
-      await expectNoAxeViolations(around);
-      expectTouchTargets(around);
-      await expectReflow();
-    });
+describe.each(REFUSED)('$press.0 on $screen, refused over $over', (refused) => {
+  it('passes axe, 44px targets, and reflow on a phone, with the alert in view', async () => {
+    await setScreen(PHONE);
+    await useTouch();
+    const { alert, around } = await refuse(refused);
+    const { top, bottom } = alert.getBoundingClientRect();
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(bottom).toBeLessThanOrEqual(innerHeight);
+    await expectNoAxeViolations(around);
+    expectTouchTargets(around);
+    await expectReflow();
+  });
 
-    it('passes axe on a desktop', async () => {
-      await setScreen(DESKTOP);
-      const { around } = await refuse(screen, names);
-      await expectNoAxeViolations(around);
-    });
+  it('passes axe on a desktop', async () => {
+    await setScreen(DESKTOP);
+    const { around } = await refuse(refused);
+    await expectNoAxeViolations(around);
+  });
 
-    it('is one press from the Payments page, and leaves no dialog over it', async () => {
-      await setScreen(PHONE);
-      const { alert } = await refuse(screen, names);
-      await userEvent.click(alert.querySelector('a')!);
-      await vi.waitFor(() => {
-        expect(TestBed.inject(Router).url).toMatch(/\/payments$/);
-        expect(dialog()).toBeNull();
-        expect(document.querySelector('.cdk-overlay-backdrop')).toBeNull();
-      });
+  it('is one press from the Payments page, and leaves no dialog over it', async () => {
+    await setScreen(PHONE);
+    const { alert } = await refuse(refused);
+    await userEvent.click(alert.querySelector('a')!);
+    await vi.waitFor(() => {
+      expect(TestBed.inject(Router).url).toMatch(/\/payments$/);
+      expect(dialog()).toBeNull();
+      expect(document.querySelector('.cdk-overlay-backdrop')).toBeNull();
     });
-  },
-);
+  });
+});

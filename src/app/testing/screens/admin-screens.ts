@@ -348,6 +348,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         ],
         totalCents: 600,
         more: false,
+        firstBillLimit: { capCents: 10_000, owedCents: 3_450 },
       },
       'billing:platformBills': [
         {
@@ -360,7 +361,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         {
           period: '2026-11',
           amountCents: 1_200,
-          status: 'paid',
+          status: 'void',
           dueAt: null,
           hostedInvoiceUrl: null,
         },

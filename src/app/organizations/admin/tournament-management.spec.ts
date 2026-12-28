@@ -26,6 +26,11 @@ import {
   text,
   PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
+import {
+  expectFeeLimitAlert,
+  FEE_LIMIT_READERS,
+  overFeeLimitRefusal,
+} from './testing/over-fee-limit';
 import { expectPastDueAlert, pastDueRefusal } from './testing/past-due-bill';
 
 const ROUTES: Routes = [
@@ -600,6 +605,23 @@ describe('TournamentManagement', () => {
           title: 'Late Lobsters could not be promoted.',
           paymentsPath,
         });
+      },
+    );
+
+    it.each(FEE_LIMIT_READERS)(
+      'promote refused over the billed fee cap tells $reader what lifts it',
+      async ({ role, lift, says, linked }) => {
+        await open({ ...ROOM, role }, URL, WAITLIST);
+        promoteButton('Late Lobsters')!.click();
+        await o.flush();
+        o.convex.calls[0].reject(overFeeLimitRefusal(lift));
+        await o.flush();
+        expectFeeLimitAlert(page.querySelector('#waitlist [role="alert"]'), {
+          title: 'Late Lobsters could not be promoted.',
+          says,
+          paymentsPath: linked ? `/app/organizations/${COASTAL.slug}/payments` : null,
+        });
+        expect(promoteButton('Late Lobsters')).toBeDefined();
       },
     );
 

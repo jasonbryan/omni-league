@@ -545,6 +545,7 @@ describe('the next platform bill', () => {
         ],
         totalCents: 2_300,
         more: false,
+        firstBillLimit: { capCents: 10_000, owedCents: 2_300 },
       });
     },
   );

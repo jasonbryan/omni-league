@@ -1,4 +1,5 @@
 import { ConvexError } from 'convex/values';
+import { feeLimit, overFeeLimitRefusal } from './testing/over-fee-limit';
 import {
   promoteFailureOf,
   promoteFailureText,
@@ -34,6 +35,14 @@ describe('waitlist text', () => {
     ).toEqual({ kind: 'paymentsUnavailable', organizationName: 'Coastal Bend Rec Club' });
     expect(promoteFailureOf(new ConvexError({ code: 'platform_bill_past_due' }))).toEqual({
       kind: 'billPastDue',
+    });
+    expect(promoteFailureOf(overFeeLimitRefusal({ by: 'pay_bill' }))).toEqual({
+      kind: 'overFeeLimit',
+      feeLimit: feeLimit({ by: 'pay_bill' }),
+    });
+    expect(promoteFailureOf(overFeeLimitRefusal(null))).toEqual({
+      kind: 'overFeeLimit',
+      feeLimit: null,
     });
     expect(promoteFailureOf(new Error('Not allowed'))).toEqual({ kind: 'failed' });
   });

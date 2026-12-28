@@ -341,25 +341,28 @@ describe.each([
   { ...CAMP, title: 'Registering for this camp is paused.' },
   { ...SERIES, title: 'Registering for this training is paused.' },
 ])('registering for a free $kind while billed additions are paused', ({ title, ...offer }) => {
-  it('says who to ask, in a focused alert, names no bill, and keeps the answers for the next press', async () => {
-    const o = await openRegisterProgram(offer, NO_PRICE);
-    const alert = () => o.page.querySelector<HTMLElement>('main form [role="alert"]');
-    await o.nameChild('Sam R.');
-    await o.press();
-    await o.refuse(new ConvexError({ code: 'platform_bill_past_due' }));
-    expect(text(alert())).toBe(`${title} Ask the organizer.`);
-    expect(document.activeElement).toBe(alert());
-    expect(o.page.querySelector<HTMLInputElement>('#participant-minor')!.checked).toBe(true);
-    expect(o.page.querySelector<HTMLInputElement>('#minor-name')!.value).toBe('Sam R.');
-    expect(o.page.querySelector('#age-confirmed')!.getAttribute('aria-checked')).toBe('true');
+  it.each(['platform_bill_past_due', 'billed_fee_cap'])(
+    '%s: says who to ask, in a focused alert, names no bill, and keeps the answers for the next press',
+    async (code) => {
+      const o = await openRegisterProgram(offer, NO_PRICE);
+      const alert = () => o.page.querySelector<HTMLElement>('main form [role="alert"]');
+      await o.nameChild('Sam R.');
+      await o.press();
+      await o.refuse(new ConvexError({ code }));
+      expect(text(alert())).toBe(`${title} Ask the organizer.`);
+      expect(document.activeElement).toBe(alert());
+      expect(o.page.querySelector<HTMLInputElement>('#participant-minor')!.checked).toBe(true);
+      expect(o.page.querySelector<HTMLInputElement>('#minor-name')!.value).toBe('Sam R.');
+      expect(o.page.querySelector('#age-confirmed')!.getAttribute('aria-checked')).toBe('true');
 
-    o.submitButton()!.click();
-    await o.flush();
-    expect(alert()).toBeNull();
-    expect(o.callsOf(offer.register)).toHaveLength(2);
-    await o.registered();
-    expect(TestBed.inject(Router).url).toBe(offer.programPath);
-  });
+      o.submitButton()!.click();
+      await o.flush();
+      expect(alert()).toBeNull();
+      expect(o.callsOf(offer.register)).toHaveLength(2);
+      await o.registered();
+      expect(TestBed.inject(Router).url).toBe(offer.programPath);
+    },
+  );
 });
 
 describe('registering for a series after paying for classes of it', () => {

@@ -6,6 +6,11 @@ import { NO_ONE_WAITING } from './camp-waitlist';
 import { openAdmin, text } from './testing/admin-harness';
 import { setBrowserOnline } from './testing/offline-view';
 import { PAYMENTS_URL } from './testing/payments-harness';
+import {
+  expectFeeLimitAlert,
+  FEE_LIMIT_READERS,
+  overFeeLimitRefusal,
+} from './testing/over-fee-limit';
 import { expectPastDueAlert, pastDueRefusal } from './testing/past-due-bill';
 import {
   AS_ORGANIZER,
@@ -605,6 +610,23 @@ describe('CampManagement waitlist', () => {
         expectPastDueAlert(panel()!.querySelector('[role="alert"]'), {
           title: 'Maya R. could not be given a place.',
           paymentsPath,
+        });
+        expect(rows()).toHaveLength(2);
+      },
+    );
+
+    it.each(FEE_LIMIT_READERS)(
+      'over the billed fee cap, tells $reader what lifts it, and keeps the row',
+      async ({ role, lift, says, linked }) => {
+        await openWith(withPlace, role === 'orgAdmin' ? CAMP : AS_ORGANIZER);
+        promoteButtons()[0].click();
+        await o.flush();
+        promoteCalls()[0].reject(overFeeLimitRefusal(lift));
+        await o.flush();
+        expectFeeLimitAlert(panel()!.querySelector('[role="alert"]'), {
+          title: 'Maya R. could not be given a place.',
+          says,
+          paymentsPath: linked ? PAYMENTS_URL : null,
         });
         expect(rows()).toHaveLength(2);
       },

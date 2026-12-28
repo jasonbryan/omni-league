@@ -41,6 +41,7 @@ import {
   REVIEWING,
   STATUS,
   type Account,
+  UNDER_FIRST_BILL_LIMIT,
 } from './testing/payments-harness';
 
 const START = 'stripeConnect:startOnboarding';
@@ -253,6 +254,24 @@ describe('AdminPayments', () => {
       await open(ACTIVE, { bill: { groups: [offline], totalCents: 2_300, more: false } });
       expect(rows()).toEqual(['Coed 7v7 Rec · Spring 2027 Marked paid offline: 2 payments $23.00']);
       expect(text(bill())).toContain('Total $23.00');
+    });
+
+    it('under the fees, says how much a new organization can owe and owes, until its first bill is paid', async () => {
+      await open(ACTIVE, { bill: UNDER_FIRST_BILL_LIMIT });
+      const line = () => bill().querySelector<HTMLElement>('[data-slot="first-bill-limit"]');
+      expect(text(line())).toBe(
+        'Until its first platform bill is paid, your organization can owe up to $100.00 in platform fees. It owes $96.00 so far.',
+      );
+      expect(bill().querySelector('ul')!.compareDocumentPosition(line()!)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      await o.answerBill({
+        ...NO_FEES,
+        firstBillLimit: { capCents: 10_000, owedCents: 40_000, more: true },
+      });
+      expect(text(line())).toContain('It owes at least $400.00 so far.');
+      await o.answerBill(FEES);
+      expect(line()).toBeNull();
     });
 
     it('names a tournament alone, with no league or season', async () => {

@@ -41,13 +41,13 @@ const ROWS = {
   locations: 25,
   customLevels: 1,
   leagues: 46,
-  seasons: 9,
+  seasons: 10,
   tournaments: 7,
   camps: 4,
   campSessions: 6,
   trainings: 2,
   trainingClasses: 12,
-  connectedAccounts: 2,
+  connectedAccounts: 3,
   platformBills: 2,
 };
 const NO_ROWS = {
@@ -214,7 +214,7 @@ describe('seed:demo', () => {
     expect(await counts(t)).toEqual(ROWS);
   });
 
-  test('gives one demo organization an active Stripe account, one a restricted account, and the rest none', async () => {
+  test('gives two demo organizations an active Stripe account, one a restricted account, and the rest none', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
 
@@ -241,6 +241,13 @@ describe('seed:demo', () => {
         contactEmail,
       },
       {
+        slug: 'saguaro-valley-softball',
+        id: 'acct_demo_saguaro',
+        status: 'active',
+        requirements: 0,
+        contactEmail,
+      },
+      {
         slug: 'rockport-sand-volleyball',
         id: 'acct_demo_rockport',
         status: 'restricted',
@@ -250,7 +257,7 @@ describe('seed:demo', () => {
     ]);
   });
 
-  test('adds the two Later draft seasons and the six published ones of Gulf Coast Sport & Social, and a draft of Rockport Sand Volleyball, as seasons.create would take them', async () => {
+  test('adds the two Later draft seasons and the six published ones of Gulf Coast Sport & Social, a draft of Rockport Sand Volleyball, and one of Saguaro Valley Softball, as seasons.create would take them', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const rows = await t.run(async (ctx) => {
@@ -413,6 +420,20 @@ describe('seed:demo', () => {
         maxTeams: undefined,
         maxRosterSize: undefined,
       },
+      {
+        organization: 'saguaro-valley-softball',
+        league: 'friday-night-coed-slow-pitch',
+        name: 'Upcoming season',
+        slug: 'upcoming-season',
+        playersPerSide: 10,
+        minimumRosterSize: 10,
+        startDate: '2027-02-01',
+        endDate: '2027-04-26',
+        registrationDeadline: '2027-01-18',
+        status: 'published',
+        maxTeams: undefined,
+        maxRosterSize: undefined,
+      },
     ]);
     for (const { leagueDivision, season } of rows) {
       expect(
@@ -434,7 +455,7 @@ describe('seed:demo', () => {
     }
   });
 
-  test('prices four seasons, leaves the others free, and gives each published one the test fee settings', async () => {
+  test('prices five seasons, leaves the others free, and gives each published one the test fee settings', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const rows = await t.run(async (ctx) => {
@@ -456,6 +477,7 @@ describe('seed:demo', () => {
       'sunday-reverse-coed-4s / later-season': [40000, undefined],
       'coed-7v7-rec / upcoming-season': [undefined, 6000],
       'coed-7v7-rec / next-season': [undefined, 6000],
+      'friday-night-coed-slow-pitch / upcoming-season': [100000, undefined],
     });
     for (const { key, season } of rows) {
       const { bps, floorCents, shownToPayer } = TEST_FEE_SETTINGS;
@@ -492,14 +514,14 @@ describe('seed:demo', () => {
       seasons: 1,
     });
     const after = await t.run((ctx) => ctx.db.query('seasons').collect());
-    expect(after).toHaveLength(9);
+    expect(after).toHaveLength(10);
     for (const season of before) expect(after).toContainEqual(season);
     expect(
       after.find((season) => season.slug === 'later-season' && season.playersPerSide === 7),
     ).toMatchObject({ status: 'published', minimumRosterSize: 9 });
   });
 
-  test('on a deployment where the draft seasons were already seeded, inserts the three published upcoming-season seasons, leaves the later-season drafts unchanged, and a second run inserts nothing', async () => {
+  test('on a deployment where the draft seasons were already seeded, inserts the four published upcoming-season seasons, leaves the later-season drafts unchanged, and a second run inserts nothing', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     await t.run(async (ctx) => {
@@ -519,15 +541,16 @@ describe('seed:demo', () => {
 
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
       ...NO_ROWS,
-      seasons: 3,
+      seasons: 4,
     });
     const after = await t.run((ctx) => ctx.db.query('seasons').collect());
-    expect(after).toHaveLength(9);
+    expect(after).toHaveLength(10);
     for (const draft of drafts) expect(after).toContainEqual(draft);
     const upcoming = after.filter((season) => season.slug === 'upcoming-season');
     expect(
       upcoming.map((season) => [season.name, season.status, season.playersPerSide]).sort(),
     ).toEqual([
+      ['Upcoming season', 'published', 10],
       ['Upcoming season', 'published', 2],
       ['Upcoming season', 'published', 4],
       ['Upcoming season', 'published', 7],
@@ -1048,6 +1071,7 @@ describe('seed:demo', () => {
       'insertDemoCampRegistration',
       'insertDemoCampWaitlist',
       'insertDemoData',
+      'insertDemoFeeLimit',
       'insertDemoFreeAgents',
       'insertDemoInvite',
       'insertDemoMinor',
@@ -1883,7 +1907,7 @@ describe('seed:demo seasons dated from the run', () => {
       ]);
     });
 
-    test('puts one demo season in progress, one with registration closed, one ended, and three open', async () => {
+    test('puts one demo season in progress, one with registration closed, one ended, and four open', async () => {
       const t = setup();
       await t.mutation(internal.seed.insertDemoData, {});
       const [current] = await seasonsOf(t, 'current-season');
@@ -1900,7 +1924,9 @@ describe('seed:demo seasons dated from the run', () => {
       expect(past?.season.status).toBe('published');
 
       const upcoming = await seasonsOf(t, 'upcoming-season');
-      expect(upcoming.map((found) => found.league).sort()).toEqual([...OPEN_LEAGUES].sort());
+      expect(upcoming.map((found) => found.league).sort()).toEqual(
+        [...OPEN_LEAGUES, 'friday-night-coed-slow-pitch'].sort(),
+      );
       for (const { league, season } of upcoming) {
         expect(season.status, league).toBe('published');
         expect(seasonPhase(season, run), league).toBe('registrationOpen');
@@ -2037,11 +2063,11 @@ describe('seed:demo seasons dated from the run', () => {
     expect(overThirty?.seasons).toEqual([]);
   });
 
-  test('is insert-only: a run 90 days later changes no field of the eight demo seasons', async () => {
+  test('is insert-only: a run 90 days later changes no field of the demo seasons', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const first = await t.run((ctx) => ctx.db.query('seasons').collect());
-    expect(first).toHaveLength(9);
+    expect(first).toHaveLength(10);
     vi.setSystemTime(RUN + 90 * 24 * 60 * 60 * 1000);
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(NO_ROWS);
     expect(await t.run((ctx) => ctx.db.query('seasons').collect())).toEqual(first);
@@ -2175,6 +2201,7 @@ describe('seed:demo divisions on an empty deployment', () => {
     await t.mutation(internal.seed.insertDemoData, {});
     const seasons = await t.run((ctx) => ctx.db.query('seasons').collect());
     expect(seasons.map((row) => formatLabel(row.playersPerSide)).sort()).toEqual([
+      '10v10',
       '2v2',
       '2v2',
       '4v4',

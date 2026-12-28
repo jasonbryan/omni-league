@@ -606,6 +606,7 @@ describe('on staging, with no key', () => {
     const seeded = await rows(t);
     expect(seeded.map(({ status, requirementsDue }) => [status, requirementsDue.length])).toEqual([
       ['active', 0],
+      ['active', 0],
       ['restricted', 2],
     ]);
     vi.setSystemTime(NOW + 60_000);
@@ -623,7 +624,7 @@ describe('on staging, with no key', () => {
       checkFailed,
     });
     expect(checked.map(answers)).toEqual(seeded.map(answers));
-    expect(checked.map(({ checkFailed }) => checkFailed)).toEqual([false, false]);
+    expect(checked.map(({ checkFailed }) => checkFailed)).toEqual([false, false, false]);
   });
 
   test('a stored account that nothing created fails its check, whatever its row says', async () => {

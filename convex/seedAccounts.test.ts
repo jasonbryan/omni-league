@@ -9,6 +9,7 @@ import { isForbidden } from './lib/forbidden';
 import { authUserIdByEmail } from './lib/authUsers';
 import { hashInviteToken } from './lib/inviteToken';
 import { deleteMembership } from './lib/memberships';
+import { BILLED_FEE_CAP_CENTS, firstBillLimitField } from './lib/billedFeeCap';
 import { periodBefore } from './lib/platformBills';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { registrationIsOpen } from './lib/registration';
@@ -304,13 +305,13 @@ const DATA = {
   locations: 25,
   customLevels: 1,
   leagues: 46,
-  seasons: 9,
+  seasons: 10,
   tournaments: 7,
   camps: 4,
   campSessions: 6,
   trainings: 2,
   trainingClasses: 12,
-  connectedAccounts: 2,
+  connectedAccounts: 3,
   platformBills: 2,
 };
 
@@ -325,7 +326,7 @@ describe('seed:demo accounts: a new deployment', () => {
         logos: 1,
         memberships: 5,
         invites: 1,
-        teams: 42,
+        teams: 45,
         teamInvites: 4,
         freeAgents: 8,
         campRegistrations: 3,
@@ -829,7 +830,7 @@ describe('seed:demo accounts: the demo teams', () => {
       await t.mutation(internal.seed.insertDemoData, {});
       expect(await t.mutation(internal.seed.insertDemoTeams, { captains: [] })).toBe(0);
       const first = await run(t);
-      expect(first.teams).toBe(42);
+      expect(first.teams).toBe(45);
       vi.stubEnv('DEMO_ACCOUNT_PASSWORD', undefined);
       expect((await run(t)).teams).toBe(0);
       vi.stubEnv('DEMO_ACCOUNT_PASSWORD', PASSWORD);
@@ -994,7 +995,7 @@ describe('seed:demo accounts: the demo teams', () => {
       await signUp(t, EMAILS.captain, OTHER_PASSWORD);
       const result = await run(t);
       expect(result.accounts.captain).toBe('conflict');
-      expect(result.teams).toBe(40);
+      expect(result.teams).toBe(43);
       expect(Object.keys((await demoTeams(t)).teams).sort()).toEqual([
         'Block Party',
         'Dig Dynasty',
@@ -1193,7 +1194,12 @@ describe('seed:demo accounts: the team marked paid offline', () => {
       await run(t);
       await run(t);
       const { marks, places, markedBy } = await t.run(async (ctx) => {
-        const rows = await ctx.db.query('offlinePayments').collect();
+        const digDynasty = (await ctx.db.query('teams').collect()).find(
+          ({ name }) => name === 'Dig Dynasty',
+        )!;
+        const rows = (await ctx.db.query('offlinePayments').collect()).filter(
+          ({ teamId }) => teamId === digDynasty._id,
+        );
         return {
           marks: rows,
           places: (await ctx.db.query('feeAssessments').collect()).filter(
@@ -1214,6 +1220,60 @@ describe('seed:demo accounts: the team marked paid offline', () => {
         'slot billed',
         'slot billed',
       ]);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('seed:demo accounts: the billed fee cap', () => {
+  test(
+    'admin@ can’t mark Foul Play paid offline, because the two teams marked before it take Saguaro to the cap, once',
+    async () => {
+      const t = setup();
+      await run(t);
+      await run(t);
+      const admin = await as(t, EMAILS.admin);
+      const { organizationId, foulPlay } = await t.run(async (ctx) => {
+        const organizations = await ctx.db.query('organizations').collect();
+        const teams = await ctx.db.query('teams').collect();
+        return {
+          organizationId: organizations.find(({ slug }) => slug === SAGUARO)!._id,
+          foulPlay: teams.find(({ name }) => name === 'Foul Play')!._id,
+        };
+      });
+      expect(await admin.query(api.billing.nextBill, { organizationId })).toMatchObject({
+        groups: [{ reason: 'offline', count: 2, amountCents: BILLED_FEE_CAP_CENTS }],
+        firstBillLimit: { capCents: BILLED_FEE_CAP_CENTS, owedCents: BILLED_FEE_CAP_CENTS },
+      });
+      const quote = await admin.query(api.payments.offlineQuote, { teamId: foulPlay });
+      expect(quote.refusal).toMatchObject({
+        code: 'billed_fee_cap',
+        feeLimit: { lift: { by: 'next_bill' } },
+      });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'no other organization without a paid bill owes more than the cap',
+    async () => {
+      const t = setup();
+      await run(t);
+      const owed = await t.run(async (ctx) => {
+        const organizations = await ctx.db.query('organizations').collect();
+        const rows = await Promise.all(
+          organizations.map(async ({ _id, slug }) => ({
+            slug,
+            cents: (await firstBillLimitField(ctx, _id)).firstBillLimit?.owedCents,
+          })),
+        );
+        return rows.filter(({ cents }) => cents !== undefined);
+      });
+      expect(owed).not.toContainEqual(expect.objectContaining({ slug: GULF_COAST }));
+      expect(owed).toHaveLength(DATA.organizations - 1);
+      for (const { slug, cents } of owed) {
+        expect(cents, slug).toBeLessThanOrEqual(BILLED_FEE_CAP_CENTS);
+      }
     },
     TIMEOUT,
   );
@@ -1439,7 +1499,10 @@ describe('seed:demo accounts: the next platform bill', () => {
         more: false,
       });
       for (const slug of [ROCKPORT, PORT_ARANSAS]) {
-        expect(await billOf(slug), slug).toEqual({ groups: [], totalCents: 0, more: false });
+        expect(await billOf(slug), slug).toEqual({
+          ...{ groups: [], totalCents: 0, more: false },
+          firstBillLimit: { capCents: 10_000, owedCents: slug === ROCKPORT ? 1_200 : 0 },
+        });
       }
     },
     TIMEOUT,
@@ -1525,7 +1588,7 @@ describe('seed:demo accounts: the next platform bill', () => {
   );
 
   test(
-    'admin@ can’t create an organization or connect Saguaro over Rockport’s bill, and no demo account is at a limit',
+    'admin@ can’t create an organization or connect Port Aransas over Rockport’s bill, and no demo account is at a limit',
     async () => {
       const t = setup();
       await run(t);
@@ -1534,12 +1597,12 @@ describe('seed:demo accounts: the next platform bill', () => {
       vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       vi.stubEnv('STRIPE_SECRET_KEY', undefined);
       const admin = await as(t, EMAILS.admin);
-      const [player, saguaroId] = [
+      const [player, portAransasId] = [
         await as(t, EMAILS.player),
         await t.run(async (ctx) => {
           const organizations = await ctx.db.query('organizations').collect();
           expect(organizations.filter((row) => row.createdByUserId !== undefined)).toEqual([]);
-          return organizations.find(({ slug }) => slug === SAGUARO)!._id;
+          return organizations.find(({ slug }) => slug === PORT_ARANSAS)!._id;
         }),
       ];
       const owed = {
@@ -1551,7 +1614,7 @@ describe('seed:demo accounts: the next platform bill', () => {
       const club = { name: 'New Club', slug: 'new-club' };
       await expect(admin.mutation(api.organizations.create, club)).rejects.toMatchObject(owed);
       await expect(
-        admin.action(api.stripeConnect.startOnboarding, { organizationId: saguaroId }),
+        admin.action(api.stripeConnect.startOnboarding, { organizationId: portAransasId }),
       ).rejects.toMatchObject(owed);
       expect(await player.mutation(api.organizations.create, club)).toEqual({ slug: club.slug });
     },
@@ -1645,7 +1708,7 @@ describe('seed:demo accounts: the demo free agents', () => {
         expect((await signIn(t, email)).status).toBe(401);
       }
       const { rosterEntries } = await appRows(t);
-      expect(rosterEntries).toHaveLength(81);
+      expect(rosterEntries).toHaveLength(84);
 
       expect((await run(t)).freeAgents).toBe(0);
       expect(await demoFreeAgents(t)).toEqual(expected);

@@ -128,6 +128,23 @@ export function periodBefore(now: number): string {
     .slice(0, 'YYYY-MM'.length);
 }
 
+/** When the monthly run closes the bills, in UTC. */
+export const BILL_RUN = { day: 1, hourUTC: 6, minuteUTC: 7 } as const;
+
+/** The first monthly run after `now`. */
+export function nextBillRunAt(now: number): number {
+  const date = new Date(now);
+  const runOf = (monthsAhead: number) =>
+    Date.UTC(
+      date.getUTCFullYear(),
+      date.getUTCMonth() + monthsAhead,
+      BILL_RUN.day,
+      BILL_RUN.hourUTC,
+      BILL_RUN.minuteUTC,
+    );
+  return runOf(0) > now ? runOf(0) : runOf(1);
+}
+
 export function platformBillOfPeriod(
   ctx: Ctx,
   organizationId: Id<'organizations'>,

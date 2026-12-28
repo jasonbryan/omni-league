@@ -60,6 +60,11 @@ export const FEES: NextBill = {
   more: false,
 };
 
+export const UNDER_FIRST_BILL_LIMIT: NextBill = {
+  ...FEES,
+  firstBillLimit: { capCents: 10_000, owedCents: 9_600 },
+};
+
 const programFee = (name: string, count: number): NextBill['groups'][number] => ({
   leagueName: COASTAL.name,
   seasonName: name,

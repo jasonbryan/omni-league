@@ -14,6 +14,7 @@ import {
 } from './_generated/server';
 import {
   hasOrgAdminRole,
+  membershipOf,
   organizesTeam,
   requireCaptainOrForbidden,
   requireEntryOrganizerOrForbidden,
@@ -26,6 +27,8 @@ import {
   requireUser,
 } from './lib/access';
 import { authEmailOf } from './lib/authUsers';
+import { feeLimitOf } from './lib/billedFeeCap';
+import { withFeeLimit } from './lib/billingRestrictions';
 import { connectedAccountOf } from './lib/connectedAccounts';
 import { refreshTeamConfirmation } from './lib/feeAssessmentWrites';
 import { forbidden } from './lib/forbidden';
@@ -557,10 +560,14 @@ export const offlineQuote = query({
   returns: offlineQuoteValidator,
   handler: async (ctx, args): Promise<OfflineQuote> => {
     const { target } = await requireOfflineTarget(ctx, args);
-    return {
-      ...(await quoteOffline(ctx, target)),
-      viewerIsOrgAdmin: await hasOrgAdminRole(ctx, organizationOf(target)),
-    };
+    const organizationId = organizationOf(target);
+    const viewerIsOrgAdmin = await hasOrgAdminRole(ctx, organizationId);
+    const quote = await quoteOffline(ctx, target);
+    if (!viewerIsOrgAdmin || quote.refusal?.code !== 'billed_fee_cap') {
+      return { ...quote, viewerIsOrgAdmin };
+    }
+    const refusal = { ...quote.refusal, feeLimit: await feeLimitOf(ctx, organizationId) };
+    return { ...quote, refusal, viewerIsOrgAdmin };
   },
 });
 
@@ -570,7 +577,10 @@ export const markOffline = mutation({
   returns: v.object({ feeCents: v.number() }),
   handler: async (ctx, args): Promise<{ feeCents: number }> => {
     const { user, target } = await requireOfflineTarget(ctx, args);
-    return { feeCents: await recordOfflinePayment(ctx, target, user._id) };
+    const membership = await membershipOf(ctx, user._id, organizationOf(target));
+    return withFeeLimit(ctx, membership, async () => ({
+      feeCents: await recordOfflinePayment(ctx, target, user._id),
+    }));
   },
 });
 

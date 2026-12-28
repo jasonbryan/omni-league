@@ -6,6 +6,11 @@ import { NO_ONE_WAITING_FOR_SERIES, PROMOTE_HINT } from './training-waitlist';
 import { openAdmin, text } from './testing/admin-harness';
 import { setBrowserOnline } from './testing/offline-view';
 import { PAYMENTS_URL } from './testing/payments-harness';
+import {
+  expectFeeLimitAlert,
+  FEE_LIMIT_READERS,
+  overFeeLimitRefusal,
+} from './testing/over-fee-limit';
 import { expectPastDueAlert, pastDueRefusal } from './testing/past-due-bill';
 import {
   CLASSES,
@@ -559,6 +564,26 @@ describe('TrainingManagement waitlist', () => {
       });
       expect(rows()).toHaveLength(1);
     });
+  });
+
+  describe('promoting over the billed fee cap', () => {
+    it.each(FEE_LIMIT_READERS)(
+      'tells $reader what lifts it, and keeps the row',
+      async ({ role, lift, says, linked }) => {
+        await open({ ...PUBLISHED_TRAINING, role, waitlistCount: 1 });
+        await answer([MAYA]);
+        promoteButton().click();
+        await o.flush();
+        promoteCalls()[0].reject(overFeeLimitRefusal(lift));
+        await o.flush();
+        expectFeeLimitAlert(panel()!.querySelector('[role="alert"]'), {
+          title: 'Maya R. could not be given a place.',
+          says,
+          paymentsPath: linked ? PAYMENTS_URL : null,
+        });
+        expect(rows()).toHaveLength(1);
+      },
+    );
   });
 
   describe('the reason Promote needs', () => {

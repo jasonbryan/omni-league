@@ -5,6 +5,7 @@ import { ConvexOfflineError, injectOnline } from '../../core/data/convex';
 import type { AdminAlert } from './admin-alert';
 import type { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
+import { feeLimitIn, feeLimitText } from './billed-fee-limit-text';
 import { pastDueBillText } from './platform-bill-text';
 
 export type PromotionResult =
@@ -107,6 +108,8 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
       if (error instanceof ConvexOfflineError) showOffline(name);
       else if (isPaymentRefusal(error, 'platform_bill_past_due')) {
         showRefused(name, pastDueBillText(options.payBillHref()));
+      } else if (isPaymentRefusal(error, 'billed_fee_cap')) {
+        showRefused(name, feeLimitText(feeLimitIn(error), options.payBillHref()));
       } else {
         showRefused(name, {
           description:

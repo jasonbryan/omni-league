@@ -1,9 +1,15 @@
 import { type Infer, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { feeLimitOf, passesBilledFeeCap } from './billedFeeCap';
 import { freeRegistrationFeeCents, newBilledFeeCents } from './feeAssessmentWrites';
 import type { ParentDoc } from './parent';
-import { billingRefused, type BillingRefusal } from './paymentRefusal';
+import {
+  billingRefused,
+  billingRefusedOverLimit,
+  isPaymentRefusal,
+  type BillingRefusal,
+} from './paymentRefusal';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
@@ -30,20 +36,39 @@ export async function overdueBillsOf(
     .sort((a, b) => (a.period < b.period ? -1 : 1));
 }
 
-/** Read from the bills each time, so a bill that is paid, voided, or cleared refuses nothing from then on. */
-export async function billingRefusal(
+export async function hasOverdueBill(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
-): Promise<BillingRefusal | null> {
-  const overdue = await overdueBillsOf(ctx, organizationId);
-  return overdue.length === 0 ? null : 'platform_bill_past_due';
+): Promise<boolean> {
+  return (await overdueBillsOf(ctx, organizationId)).length > 0;
 }
 
-export async function assertNoBillingRefusal(
+/** For what adds no fee itself. */
+export async function assertNoOverdueBill(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
 ): Promise<void> {
-  const refusal = await billingRefusal(ctx, organizationId);
+  if (await hasOverdueBill(ctx, organizationId)) throw billingRefused('platform_bill_past_due');
+}
+
+/** Read from the bills each time, so a bill that is paid, voided, or cleared refuses nothing from then on. An overdue bill comes first, because paying it ends both. */
+export async function billingRefusal(
+  ctx: Ctx,
+  organizationId: Id<'organizations'>,
+  newFeeCents: number,
+): Promise<BillingRefusal | null> {
+  if (await hasOverdueBill(ctx, organizationId)) return 'platform_bill_past_due';
+  return (await passesBilledFeeCap(ctx, organizationId, newFeeCents)) ? 'billed_fee_cap' : null;
+}
+
+/** An action that bills nothing is never refused. */
+async function assertFeeBillable(
+  ctx: Ctx,
+  organizationId: Id<'organizations'>,
+  newFeeCents: number,
+): Promise<void> {
+  if (newFeeCents === 0) return;
+  const refusal = await billingRefusal(ctx, organizationId, newFeeCents);
   if (refusal !== null) throw billingRefused(refusal);
 }
 
@@ -54,8 +79,8 @@ export async function assertNewEntriesBillable(
   team: Doc<'teams'> | null,
   newEntryCount: number,
 ): Promise<void> {
-  if ((await newBilledFeeCents(ctx, parent, team, newEntryCount)) === 0) return;
-  await assertNoBillingRefusal(ctx, parent.organizationId);
+  const newFeeCents = await newBilledFeeCents(ctx, parent, team, newEntryCount);
+  await assertFeeBillable(ctx, parent.organizationId, newFeeCents);
 }
 
 /** The same for a registration that no payment carries the fee of. */
@@ -63,8 +88,23 @@ export async function assertFreeRegistrationBillable(
   ctx: Ctx,
   program: Doc<'camps'> | Doc<'trainings'>,
 ): Promise<void> {
-  if (freeRegistrationFeeCents(program) === 0) return;
-  await assertNoBillingRefusal(ctx, program.organizationId);
+  await assertFeeBillable(ctx, program.organizationId, freeRegistrationFeeCents(program));
+}
+
+/** Tells an org admin what lifts the cap that refuses `act`. Everyone else gets the code only. */
+export async function withFeeLimit<T>(
+  ctx: Ctx,
+  membership: Doc<'memberships'> | null,
+  act: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await act();
+  } catch (failure) {
+    if (membership?.role !== 'orgAdmin' || !isPaymentRefusal(failure, 'billed_fee_cap')) {
+      throw failure;
+    }
+    throw billingRefusedOverLimit(await feeLimitOf(ctx, membership.organizationId));
+  }
 }
 
 export const overdueBillsValidator = v.object({

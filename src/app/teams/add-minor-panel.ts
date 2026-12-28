@@ -18,7 +18,7 @@ import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert, lucidePlus } from '@ng-icons/lucide';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
+import { isBillingRefusal, isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
 import { formatUsd } from '../../../convex/lib/price';
 import { MousePressKeepsFocus } from '../core/forms/mouse-press-keeps-focus';
 import { keepFocusWhenAlertGoes } from '../core/replaced-focus';
@@ -361,7 +361,7 @@ export class AddMinorPanel {
       return await this.addMinor.run(minor);
     } catch (failure) {
       if (isPaymentRefusal(failure, 'payments_unavailable')) return 'unavailable';
-      if (isPaymentRefusal(failure, 'platform_bill_past_due')) return 'paused';
+      if (isBillingRefusal(failure)) return 'paused';
       throw failure;
     }
   }

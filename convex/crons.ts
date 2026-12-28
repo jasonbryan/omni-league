@@ -1,5 +1,6 @@
 import { cronJobs } from 'convex/server';
 import { internal } from './_generated/api';
+import { BILL_RUN } from './lib/platformBills';
 
 const crons = cronJobs();
 
@@ -51,7 +52,7 @@ crons.daily(
 
 crons.monthly(
   'close the platform bills of the month before',
-  { day: 1, hourUTC: 6, minuteUTC: 7 },
+  BILL_RUN,
   internal.platformBills.closeBills,
   {},
 );

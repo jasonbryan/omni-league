@@ -475,23 +475,29 @@ describe.each([SEASON, TOURNAMENT])(
 describe.each([SEASON, TOURNAMENT])(
   'registering a team in a $subject while billed additions are paused',
   (page) => {
-    it('says who to ask, in a focused alert, and keeps the team name for the next press', async () => {
-      const o = await openRegister<typeof SEASON.priced | typeof TOURNAMENT.priced>(page, NO_PRICE);
-      const alert = () => o.page.querySelector<HTMLElement>('main form [role="alert"]');
-      await o.press('Dig Deep');
-      o.callsOf(page.register)[0].reject(new ConvexError({ code: 'platform_bill_past_due' }));
-      await o.flush();
-      expect(text(alert())).toBe(`Joining this ${page.subject} is paused. Ask the organizer.`);
-      expect(document.activeElement).toBe(alert());
-      expect(o.page.querySelector<HTMLInputElement>('#team-name')!.value).toBe('Dig Deep');
+    it.each(['platform_bill_past_due', 'billed_fee_cap'])(
+      '%s: says who to ask, in a focused alert, and keeps the team name for the next press',
+      async (code) => {
+        const o = await openRegister<typeof SEASON.priced | typeof TOURNAMENT.priced>(
+          page,
+          NO_PRICE,
+        );
+        const alert = () => o.page.querySelector<HTMLElement>('main form [role="alert"]');
+        await o.press('Dig Deep');
+        o.callsOf(page.register)[0].reject(new ConvexError({ code }));
+        await o.flush();
+        expect(text(alert())).toBe(`Joining this ${page.subject} is paused. Ask the organizer.`);
+        expect(document.activeElement).toBe(alert());
+        expect(o.page.querySelector<HTMLInputElement>('#team-name')!.value).toBe('Dig Deep');
 
-      o.submitButton()!.click();
-      await o.flush();
-      expect(alert()).toBeNull();
-      expect(o.callsOf(page.register)).toHaveLength(2);
-      await o.registered();
-      expect(TestBed.inject(Router).url).toBe('/app/teams/team_sharks');
-    });
+        o.submitButton()!.click();
+        await o.flush();
+        expect(alert()).toBeNull();
+        expect(o.callsOf(page.register)).toHaveLength(2);
+        await o.registered();
+        expect(TestBed.inject(Router).url).toBe('/app/teams/team_sharks');
+      },
+    );
   },
 );
 

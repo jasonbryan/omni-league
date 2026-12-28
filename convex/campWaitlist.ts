@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { requireCampSessionOrganizer, requireUser } from './lib/access';
+import { withFeeLimit } from './lib/billingRestrictions';
 import { CAMP_SESSIONS_LIMIT, findCampBySlugs, publishedCampOfSession } from './lib/campLookup';
 import { CAMP_NOT_FOUND_CODE, CAMP_REGISTRATION_MESSAGES } from './lib/campRegistration';
 import { checkedRegistrant, refuseRegistration } from './lib/campRegistrationRules';
@@ -69,7 +70,11 @@ export const promote = mutation({
     await requireUser(ctx);
     const entry = await ctx.db.get('campWaitlistEntries', campWaitlistEntryId);
     if (!entry) throw new Error('Not allowed');
-    const { camp, campSession: session } = await requireCampSessionOrganizer(ctx, entry.sessionId);
+    const {
+      camp,
+      campSession: session,
+      membership,
+    } = await requireCampSessionOrganizer(ctx, entry.sessionId);
     if (entry.status !== 'waiting') {
       refuseRegistration({ code: 'notWaiting', message: CAMP_WAITLIST_MESSAGES.notWaiting });
     }
@@ -80,7 +85,9 @@ export const promote = mutation({
     if (first?._id !== entry._id) {
       refuseRegistration({ code: 'notNext', message: CAMP_WAITLIST_MESSAGES.notNext });
     }
-    await assertPlacePayable(ctx, camp, campPlacePrice(camp, session));
+    await withFeeLimit(ctx, membership, () =>
+      assertPlacePayable(ctx, camp, campPlacePrice(camp, session)),
+    );
     return { registrationId: await promoteCampWaitlistEntry(ctx, entry) };
   },
 });
