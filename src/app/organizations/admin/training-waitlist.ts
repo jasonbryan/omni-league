@@ -22,6 +22,7 @@ import { ICON_ONLY_BELOW_SM_OUTLINE_BUTTON } from './button-classes';
 import { guardianLine } from './guardian-line';
 import { injectWaitlistPromotion } from './waitlist-promotion';
 import { formatDay } from './format-day';
+import { PayBillLine } from './pay-bill-line';
 import {
   CELL_ABOVE_DETAIL,
   DETAIL_CELL,
@@ -84,6 +85,7 @@ interface WaitingRow {
     NgIcon,
     NgTemplateOutlet,
     OfflineLine,
+    PayBillLine,
   ],
   providers: [provideIcons({ lucideCircleArrowUp })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -118,7 +120,11 @@ interface WaitingRow {
               [kind]="result.kind === 'promoted' ? 'success' : 'error'"
               [title]="result.text.title"
               [description]="result.text.description"
-            />
+            >
+              @if (result.text.payBillHref; as href) {
+                <app-pay-bill-line [href]="href" />
+              }
+            </app-admin-alert>
           }
         </div>
       }
@@ -382,6 +388,8 @@ export class TrainingWaitlist {
   readonly trainingId = input.required<Id<'trainings'>>();
   readonly trainingName = input.required<string>();
   readonly retryHref = input.required<string>();
+  /** The Payments page; `null` for a viewer who is not an org admin. */
+  readonly payBillHref = input.required<string | null>();
   /** The entries that wait, known before the list answers, so its skeleton takes the room of the rows. */
   readonly waitlistCount = input.required<number>();
 
@@ -417,6 +425,7 @@ export class TrainingWaitlist {
     refusalCodes: REFUSAL_CODES,
     resultAlert: this.resultAlert,
     headingSelector: 'h2',
+    payBillHref: this.payBillHref,
   });
   protected readonly online = this.promotion.online;
   protected readonly promoting = this.promotion.promoting;

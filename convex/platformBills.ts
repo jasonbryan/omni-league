@@ -103,9 +103,7 @@ async function itemDescriptionOf(
 ): Promise<string> {
   const parent = await feeGroupParent(ctx, group);
   const names =
-    parent.kind === 'tournament'
-      ? [parent.program?.name]
-      : [parent.league?.name, parent.season?.name];
+    parent.kind === 'season' ? [parent.league?.name, parent.season?.name] : [parent.program?.name];
   const reason = feeReasonText({ ...group, parent: parent.kind });
   return [...names, reason].filter((part) => part !== undefined).join(' · ');
 }

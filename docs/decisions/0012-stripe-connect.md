@@ -21,6 +21,7 @@
 - **Amended:** 2026-12-28, by #1047: what a person paid for single training classes comes off the price of the series that replaces them. See "Amendment: a class credit (2026-12-28)" at the end. Where "a registration as a payment's parent" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1159: an hourly check reads Stripe before it marks a bill past due, and a processing bank payment is not past due. See "Amendment: past-due bills (2026-12-28)" at the end. Where Decision 3's table or "the monthly run" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1040: a past-due bill pauses tournaments as it pauses seasons, and the owner can clear an uncollectible bill. See "Amendment: a past-due bill pauses billed additions (2026-12-28)" at the end. Where Decision 3's table disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-28, by #366: a camp or a training program can be a billed fee's parent, and a class's floor is not collected again by the series that replaces it. See "Amendment: free camp and training registrations (2026-12-28)" at the end. Where "a season or a tournament", "a registration as a payment's parent", or "a class credit" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -820,3 +821,19 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 **Nothing is stored about the pause.** Each action reads the bills, so `paid`, `void`, or a clear lifts it for the next press.
 
 **Players learn no reason.** The code reaches the browser, but the page says only that joining is paused.
+
+## Amendment: free camp and training registrations (2026-12-28)
+
+#366 bills the floor for a registration that no payment carries a fee for.
+
+| Part of this ADR                                                                             | Was                                                                 | Now                                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Amendment: a season or a tournament", the parent of a `billedFees` or `billedFeeGroups` row | Exactly one of `seasonId` and `tournamentId`                        | Exactly one of `seasonId`, `tournamentId`, `campId`, and `trainingId`, each with its own index. The parent of `payments`, `offlinePayments`, and `feeAssessments` does not change            |
+| "Amendment: a registration as a payment's parent", "Not yet"                                 | A free registration bills no fee                                    | It bills one floor, with the reason `free_season`, in the transaction that writes the registration. The fee names the registration. A place on a waitlist bills nothing until it is promoted |
+| "Amendment: the monthly run", the item description                                           | League, season, and reason, or the tournament's name and the reason | The same. For a camp or a training program, its name and "Free registration: 3 registrants"                                                                                                  |
+| "Amendment: a class credit", the count of a series payment                                   | 0 after a paid class, otherwise 1                                   | Also 0 after a class whose floor was billed. The series stores `floorCovered` in both cases, and a series with no price then bills nothing                                                   |
+| "Amendment: a past-due bill pauses billed additions", what is refused                        | Seasons and tournaments                                             | Also a registration, or a promotion from a waitlist, that would bill a floor                                                                                                                 |
+
+**A fee is never taken back.** It stays when the class it was for is replaced, and when the registrant deletes their account.
+
+**No backfill.** Production has never opened camp or training registration, and staging clears its data on every build. A program with no copied fees bills nothing.

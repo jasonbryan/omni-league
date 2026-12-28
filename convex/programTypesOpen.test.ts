@@ -25,6 +25,7 @@ import { modules } from './test.setup';
 // 2027-01-04, a Monday, at noon UTC.
 const NOW = Date.UTC(2027, 0, 4, 12, 0, 0);
 
+const PRODUCTION_TYPES = ['league', 'tournament'];
 const ALL_TYPES = ['league', 'tournament', 'camp', 'training'];
 
 beforeEach(() => {
@@ -246,6 +247,14 @@ const publishes = [
   },
 ] as const;
 
+const closedPublishes = publishes.filter(({ type }) => type !== 'tournament');
+
+function setFeeSettings(): void {
+  vi.stubEnv('APPLICATION_FEE_PERCENT_BPS', '500');
+  vi.stubEnv('APPLICATION_FEE_FLOOR_CENTS', '200');
+  vi.stubEnv('APPLICATION_FEE_SHOWN_TO_PAYER', 'false');
+}
+
 async function refusalCode(call: Promise<unknown>): Promise<unknown> {
   const error: unknown = await call.then(
     () => null,
@@ -256,7 +265,7 @@ async function refusalCode(call: Promise<unknown>): Promise<unknown> {
 }
 
 describe('publishing a type production keeps closed', () => {
-  test.each(publishes)(
+  test.each(closedPublishes)(
     'on a production-like deployment, $type publish refuses and the draft is unchanged',
     async ({ type, run, programOf }) => {
       const s = await setup();
@@ -316,10 +325,10 @@ describe('publishing a type production keeps closed', () => {
     }
   });
 
-  test('another PREVIEW_ORIGIN_PATTERN keeps the three closed', async () => {
+  test('another PREVIEW_ORIGIN_PATTERN keeps camps and training programs closed', async () => {
     vi.stubEnv('PREVIEW_ORIGIN_PATTERN', 'https://wrong.example');
     const s = await setup();
-    for (const { run } of publishes) {
+    for (const { run } of closedPublishes) {
       expect(await refusalCode(run(s.adminA, s))).toBe('program_type_not_open');
     }
   });
@@ -349,10 +358,27 @@ describe('publishing a type production keeps closed', () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  test('on a production-like deployment, a tournament publishes with the platform fees copied onto it', async () => {
+    setFeeSettings();
+    const s = await setup();
+    await expect(
+      s.adminA.mutation(api.tournaments.publish, { tournamentId: s.tournamentId }),
+    ).resolves.toBeNull();
+    const { tournament, program } = await s.t.run(async (ctx) => {
+      const tournament = (await ctx.db.get('tournaments', s.tournamentId))!;
+      return { tournament, program: (await ctx.db.get('programs', tournament.programId))! };
+    });
+    expect(program.status).toBe('published');
+    expect(tournament).toMatchObject({
+      status: 'published',
+      feePercentBps: 500,
+      feeFloorCents: 200,
+      feeShownToPayer: false,
+    });
+  });
+
   test('on a production-like deployment, leagues and seasons publish', async () => {
-    vi.stubEnv('APPLICATION_FEE_PERCENT_BPS', '500');
-    vi.stubEnv('APPLICATION_FEE_FLOOR_CENTS', '200');
-    vi.stubEnv('APPLICATION_FEE_SHOWN_TO_PAYER', 'false');
+    setFeeSettings();
     const s = await setup();
     await expect(
       s.adminA.mutation(api.leagues.publish, { leagueId: s.leagueId }),
@@ -401,9 +427,9 @@ describe('publishing a type production keeps closed', () => {
 });
 
 describe('programs.publishableTypes', () => {
-  test('answers only leagues on a production-like deployment', async () => {
+  test('answers leagues and tournaments on a production-like deployment', async () => {
     const s = await setup();
-    expect(await s.adminA.query(api.programs.publishableTypes, {})).toEqual(['league']);
+    expect(await s.adminA.query(api.programs.publishableTypes, {})).toEqual(PRODUCTION_TYPES);
   });
 
   test('answers every type under IS_TEST', async () => {
@@ -420,8 +446,8 @@ describe('programs.publishableTypes', () => {
 
   test('answers a signed-in caller of another organization, or of none, the same', async () => {
     const s = await setup();
-    expect(await s.adminB.query(api.programs.publishableTypes, {})).toEqual(['league']);
-    expect(await s.stranger.query(api.programs.publishableTypes, {})).toEqual(['league']);
+    expect(await s.adminB.query(api.programs.publishableTypes, {})).toEqual(PRODUCTION_TYPES);
+    expect(await s.stranger.query(api.programs.publishableTypes, {})).toEqual(PRODUCTION_TYPES);
   });
 
   test('refuses a signed-out caller', async () => {

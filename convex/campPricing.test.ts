@@ -424,9 +424,9 @@ describe('what a signed-out visitor reads', () => {
 });
 
 test.each([
-  ['free', 0],
-  ['priced', 15000],
-])('registering for a %s session pays and bills nothing by itself', async (_, priceCents) => {
+  ['free session bills the floor and pays', 0, [200]],
+  ['priced session bills and pays', 15000, []],
+])('registering for a %s nothing by itself', async (_, priceCents, billedCents) => {
   const s = await setup();
   if (priceCents) await s.setPrice(s.week1, priceCents);
   await s.publish();
@@ -436,10 +436,11 @@ test.each([
     participant: SELF,
     ageConfirmed: true,
   });
-  const written = await s.t.run(async (ctx) => [
-    await ctx.db.query('feeAssessments').collect(),
-    await ctx.db.query('billedFees').collect(),
-    await ctx.db.query('payments').collect(),
-  ]);
-  expect(written).toEqual([[], [], []]);
+  const { billed, ...written } = await s.t.run(async (ctx) => ({
+    feeAssessments: await ctx.db.query('feeAssessments').collect(),
+    payments: await ctx.db.query('payments').collect(),
+    billed: await ctx.db.query('billedFees').collect(),
+  }));
+  expect(written).toEqual({ feeAssessments: [], payments: [] });
+  expect(billed.map(({ amountCents }) => amountCents)).toEqual(billedCents);
 });

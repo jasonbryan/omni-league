@@ -150,9 +150,10 @@ Owner answer, 2026-10-09 (chat): "Yes, org is invoiced."
 
 - The per-player floor applies to every roster entry in a free (zero-price) season.
 - An organizer may mark a roster entry as paid outside the platform (an **offline payment**). The fee still applies to that roster entry.
+- The floor also applies to every registration for a camp session, a training series, or a class with no price. When a participant moves from single classes to the series, a floor already billed or paid for a class is not charged again.
 - When no player payment carries the fee, the platform bills the organization's connected account for it.
 - **An offline mark cannot be undone** (owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443)). Before the organizer marks a team or a player paid offline, the confirmation names the team or player and the fee, and says it cannot be undone. The fee stays on the platform bill, the same fee an online payment would have carried.
-- **A past-due platform bill pauses what would add to the next one** (ADR 0012, #1040): joins, places, and offline marks that would add a billed fee, and publishing a season or a tournament. Player Checkout payments go on. The pause ends as soon as the bill is paid or voided. For an uncollectible bill, the owner can also end it.
+- **A past-due platform bill pauses what would add to the next one** (ADR 0012, #1040): joins, places, camp and training registrations, and offline marks that would add a billed fee, and publishing a season or a tournament. Player Checkout payments go on. The pause ends as soon as the bill is paid or voided. For an uncollectible bill, the owner can also end it.
 - **A voided platform bill is forgiven** (owner decision, 2026-12-27, on #1040): when the owner voids a platform bill in Stripe, its fees are forgiven and never billed again.
 
 **Residual gap:** the platform cannot see who turns up in person or money paid outside the platform. An organization that both lists fewer players than play and takes their money outside the platform still pays less. The minimum roster size, rostered-only scores and stat lines, and visible rosters limit this. Beyond that it is a terms-of-service matter for the owner.
@@ -173,7 +174,7 @@ Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league
 Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443) (was Open 9):
 
 - **League registration ships with league payments.** The first production release that offers league registration waits for the league payment slices (#1026 to #1041).
-- Tournament, camp, and training registration stays closed on production until their own payment slices and #366 ship.
+- Tournament, camp, and training registration stays closed on production until their own payment slices and #366 ship. Tournaments opened with #366; camps and training wait for #1163.
 
 ## Installable app (PWA)
 
@@ -248,7 +249,7 @@ Slices are listed on #323. Leagues stay unaffected throughout.
    - double elimination later (#349, #376)
 4. **Find a program:** search text (#374), the search (#350), links from every page (#351), and the old league search retired in two later releases (#375, then #383).
 5. **Camps:** #352 to #354, the organization page (#372), search (#373), registration (#355 to #357), places (#382), and the waitlist (#358).
-6. **Training:** #359 to #364, the waitlists (#365, #368), registrations in `/app` (#367), and billing for camps and training (#366, which waits for the platform bill slice, Open 14).
+6. **Training:** #359 to #364, the waitlists (#365, #368), registrations in `/app` (#367), and billing for camps and training (#366).
 
 ## Future (out of scope)
 
@@ -286,9 +287,5 @@ Questions still open for the owner. The planner records them as `status:blocked`
 <!-- A new list after a gap, so Markdown and Prettier keep the item's number. -->
 
 10. **Registration deadline scope:** whether the deadline also stops accepting invites and organizer placement, or only new teams and free agents (#132, #135).
-
-<!-- A new list after a gap, so Markdown and Prettier keep the item's number. -->
-
-14. **Platform bill slice (#323, #366):** no issue yet builds ADR 0012's platform bill (pending invoice items on the connected account and their webhooks). It needs planning before camp and training registration can reach production.
 
 Features beyond the above are not yet specified.

@@ -92,7 +92,7 @@ export const register = mutation({
           message: TRAINING_REGISTRATION_MESSAGES.classFull(trainingClass.date),
         });
       }
-      await assertPlacePayable(ctx, training.organizationId, trainingPlacePrice(training, 'class'));
+      await assertPlacePayable(ctx, training, trainingPlacePrice(training, 'class'));
       const registrationId = await insertTrainingClassRegistration(ctx, training, trainingClass, {
         userId: user._id,
         participant,

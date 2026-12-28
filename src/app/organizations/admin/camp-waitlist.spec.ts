@@ -5,7 +5,10 @@ import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { NO_ONE_WAITING } from './camp-waitlist';
 import { openAdmin, text } from './testing/admin-harness';
 import { setBrowserOnline } from './testing/offline-view';
+import { PAYMENTS_URL } from './testing/payments-harness';
+import { expectPastDueAlert, pastDueRefusal } from './testing/past-due-bill';
 import {
+  AS_ORGANIZER,
   CAMP,
   CAMP_ROUTES,
   CAMP_URL,
@@ -45,12 +48,12 @@ describe('CampManagement waitlist', () => {
   let o: Opened;
   let page: HTMLElement;
 
-  async function open(sessions: unknown[]) {
+  async function open(sessions: unknown[], camp: unknown = CAMP) {
     o = await openAdmin(CAMP_ROUTES, CAMP_URL);
     page = o.page;
     o.acceptToken();
     await o.flush();
-    o.subscription(GET_CAMP)!.emit(CAMP);
+    o.subscription(GET_CAMP)!.emit(camp);
     await o.flush();
     o.subscription(LIST_SESSIONS)!.emit(sessions);
     await o.flush();
@@ -411,8 +414,8 @@ describe('CampManagement waitlist', () => {
   describe('promoting', () => {
     const withPlace = session({ ...ENDED, places: 3, registeredCount: 2, waitlistCount: 2 });
 
-    async function openWith(row: unknown) {
-      await open([row]);
+    async function openWith(row: unknown, camp?: unknown) {
+      await open([row], camp);
       await openList();
       asked()[0].emit([MAYA, PAT]);
       await o.flush();
@@ -587,6 +590,25 @@ describe('CampManagement waitlist', () => {
       expect(document.activeElement).toBe(alert);
       expect(rows()).toHaveLength(2);
     });
+
+    it.each([
+      { camp: CAMP, reader: 'an org admin', paymentsPath: PAYMENTS_URL },
+      { camp: AS_ORGANIZER, reader: 'a league organizer', paymentsPath: null },
+    ])(
+      'over a past-due platform bill, tells $reader who pays it, and keeps the row',
+      async ({ camp, paymentsPath }) => {
+        await openWith(withPlace, camp);
+        promoteButtons()[0].click();
+        await o.flush();
+        promoteCalls()[0].reject(pastDueRefusal());
+        await o.flush();
+        expectPastDueAlert(panel()!.querySelector('[role="alert"]'), {
+          title: 'Maya R. could not be given a place.',
+          paymentsPath,
+        });
+        expect(rows()).toHaveLength(2);
+      },
+    );
 
     it('any other failure says to check the connection and never shows the server detail', async () => {
       await openWith(withPlace);

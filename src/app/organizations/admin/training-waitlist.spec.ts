@@ -5,6 +5,8 @@ import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { NO_ONE_WAITING_FOR_SERIES, PROMOTE_HINT } from './training-waitlist';
 import { openAdmin, text } from './testing/admin-harness';
 import { setBrowserOnline } from './testing/offline-view';
+import { PAYMENTS_URL } from './testing/payments-harness';
+import { expectPastDueAlert, pastDueRefusal } from './testing/past-due-bill';
 import {
   CLASSES,
   GET_TRAINING,
@@ -537,6 +539,25 @@ describe('TrainingManagement waitlist', () => {
       );
       expect(document.activeElement).toBe(alert);
       vi.restoreAllMocks();
+    });
+  });
+
+  describe('promoting while a platform bill is past due', () => {
+    it.each([
+      { role: 'orgAdmin', reader: 'an org admin', paymentsPath: PAYMENTS_URL },
+      { role: 'leagueOrganizer', reader: 'a league organizer', paymentsPath: null },
+    ])('tells $reader who pays it, and keeps the row', async ({ role, paymentsPath }) => {
+      await open({ ...PUBLISHED_TRAINING, role, waitlistCount: 1 });
+      await answer([MAYA]);
+      promoteButton().click();
+      await o.flush();
+      promoteCalls()[0].reject(pastDueRefusal());
+      await o.flush();
+      expectPastDueAlert(panel()!.querySelector('[role="alert"]'), {
+        title: 'Maya R. could not be given a place.',
+        paymentsPath,
+      });
+      expect(rows()).toHaveLength(1);
     });
   });
 

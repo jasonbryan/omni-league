@@ -41,7 +41,7 @@ export function overdueBillsText({
 
 /** Billed additions wait for every overdue bill. */
 export function pausedUntilPaidText(count: number): string {
-  return `Pay ${count === 1 ? 'it' : 'them'} to publish seasons and tournaments, and to add players where joining is free.`;
+  return `Pay ${count === 1 ? 'it' : 'them'} to publish seasons and tournaments, and to add people where joining is free.`;
 }
 
 /** An org admin gets a link to the Payments page after it. */

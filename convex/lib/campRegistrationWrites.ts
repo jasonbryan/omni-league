@@ -1,8 +1,9 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
+import { billFreeRegistration } from './feeAssessmentWrites';
 import { participantKey, type Participant } from './individualRegistration';
 
-/** The caller has checked access, the rules, and that the session has a place; the counter moves with the row. */
+/** The caller has checked access, the rules, and that the session has a place; the counter moves with the row. A session with no price is billed. */
 export async function insertCampRegistration(
   ctx: MutationCtx,
   session: Doc<'campSessions'>,
@@ -23,6 +24,10 @@ export async function insertCampRegistration(
     createdAt: Date.now(),
   });
   await ctx.db.patch('campSessions', session._id, { registeredCount: session.registeredCount + 1 });
+  if (!session.priceCents) {
+    const camp = (await ctx.db.get('camps', session.campId))!;
+    await billFreeRegistration(ctx, camp, (await ctx.db.get('campRegistrations', id))!);
+  }
   return id;
 }
 

@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../../convex/_generated/dataModel';
-import { feeReasonText } from '../../../../convex/lib/feeReasonText';
+import { feeReasonText, type FeeParentKind } from '../../../../convex/lib/feeReasonText';
 import { formatUsd } from '../../../../convex/lib/price';
 import { api, injectQuery } from '../../core/data/convex';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
@@ -22,6 +22,11 @@ import { OUTLINE_BUTTON } from './button-classes';
 type Group = FunctionReturnType<typeof api.billing.nextBill>['groups'][number];
 
 const SKELETON_ROWS = [0, 1, 2];
+
+function parentKind({ tournamentName, programName }: Group): FeeParentKind {
+  if (tournamentName !== undefined) return 'tournament';
+  return programName === undefined ? 'season' : 'program';
+}
 
 /** Answers for itself, so a bill that fails to load leaves the rest of the page usable. */
 @Component({
@@ -65,7 +70,7 @@ const SKELETON_ROWS = [0, 1, 2];
                 <li class="flex items-start justify-between gap-4 py-3">
                   <div class="min-w-0">
                     <p class="font-medium wrap-anywhere">
-                      {{ group.tournamentName ?? group.leagueName + ' · ' + group.seasonName }}
+                      {{ parentName(group) }}
                     </p>
                     <p class="text-sm text-muted-foreground">{{ reasonText(group) }}</p>
                   </div>
@@ -88,8 +93,8 @@ const SKELETON_ROWS = [0, 1, 2];
             }
           } @else {
             <p class="mt-4">
-              Nothing to bill yet. Fees for free seasons, free tournaments, and offline payments
-              appear here.
+              Nothing to bill yet. Fees for free seasons, free programs, and offline payments appear
+              here.
             </p>
           }
         } @else if (offline()) {
@@ -145,12 +150,10 @@ export class NextBillSection {
   /** False while the skeleton shows, whose height an answer can change. */
   readonly settled = computed(() => this.bill() !== undefined || this.failed() || this.offline());
 
-  protected readonly reasonText = ({ reason, count, tournamentName }: Group) =>
-    feeReasonText({
-      reason,
-      count,
-      parent: tournamentName === undefined ? 'season' : 'tournament',
-    });
+  protected readonly parentName = (group: Group) =>
+    group.tournamentName ?? group.programName ?? `${group.leagueName} · ${group.seasonName}`;
+  protected readonly reasonText = (group: Group) =>
+    feeReasonText({ reason: group.reason, count: group.count, parent: parentKind(group) });
   protected readonly formatUsd = formatUsd;
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly skeletonRows = SKELETON_ROWS;

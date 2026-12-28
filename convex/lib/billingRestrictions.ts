@@ -1,7 +1,7 @@
 import { type Infer, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { newBilledFeeCents } from './feeAssessmentWrites';
+import { freeRegistrationFeeCents, newBilledFeeCents } from './feeAssessmentWrites';
 import type { ParentDoc } from './parent';
 import { billingRefused, type BillingRefusal } from './paymentRefusal';
 
@@ -56,6 +56,15 @@ export async function assertNewEntriesBillable(
 ): Promise<void> {
   if ((await newBilledFeeCents(ctx, parent, team, newEntryCount)) === 0) return;
   await assertNoBillingRefusal(ctx, parent.organizationId);
+}
+
+/** The same for a registration that no payment carries the fee of. */
+export async function assertFreeRegistrationBillable(
+  ctx: Ctx,
+  program: Doc<'camps'> | Doc<'trainings'>,
+): Promise<void> {
+  if (freeRegistrationFeeCents(program) === 0) return;
+  await assertNoBillingRefusal(ctx, program.organizationId);
 }
 
 export const overdueBillsValidator = v.object({

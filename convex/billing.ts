@@ -17,7 +17,7 @@ import {
 } from './lib/platformBills';
 import { clearBillRestriction } from './lib/platformBillWrites';
 
-/** The fees waiting for the organization's next platform bill, by season or tournament and reason. */
+/** The fees waiting for the organization's next platform bill, by reason and by what they are for: a season, a tournament, a camp, or a training program. */
 export const nextBill = query({
   args: { organizationId: v.id('organizations') },
   returns: nextBillValidator,
@@ -72,8 +72,9 @@ export const clearRestriction = internalMutation({
 
 interface NamedGroup {
   group: Doc<'billedFeeGroups'>;
-  names: Pick<NextBill['groups'][number], 'leagueName' | 'seasonName' | 'tournamentName'>;
+  names: Omit<NextBill['groups'][number], 'reason' | 'count' | 'amountCents'>;
   sortName: string;
+  /** Empty for a camp or a training program, which has no one start date. */
   startDate: string;
 }
 
@@ -93,20 +94,19 @@ async function namedGroup(
       startDate: season.startDate,
     };
   }
-  const { program, tournament } = parent;
+  const { program } = parent;
   const organization = await ctx.db.get('organizations', group.organizationId);
-  if (!tournament || !program) throw new Error('No tournament has this id');
+  if (!program) throw new Error('No program has this id');
   if (!organization) throw new Error('No organization has this id');
-  return {
-    group,
-    names: {
-      leagueName: organization.name,
-      seasonName: program.name,
-      tournamentName: program.name,
-    },
-    sortName: program.sortName,
-    startDate: tournament.startDate,
-  };
+  const { name, sortName } = program;
+  const named = { group, sortName };
+  const names = { leagueName: organization.name, seasonName: name };
+  if (parent.kind === 'program') {
+    return { ...named, names: { ...names, programName: name }, startDate: '' };
+  }
+  if (!parent.tournament) throw new Error('No tournament has this id');
+  const { startDate } = parent.tournament;
+  return { ...named, names: { ...names, tournamentName: name }, startDate };
 }
 
 const REASON_ORDER: Record<BilledFeeReason, number> = {

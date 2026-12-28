@@ -80,7 +80,7 @@ export const promote = mutation({
     if (first?._id !== entry._id) {
       refuseRegistration({ code: 'notNext', message: CAMP_WAITLIST_MESSAGES.notNext });
     }
-    await assertPlacePayable(ctx, session.organizationId, campPlacePrice(camp, session));
+    await assertPlacePayable(ctx, camp, campPlacePrice(camp, session));
     return { registrationId: await promoteCampWaitlistEntry(ctx, entry) };
   },
 });

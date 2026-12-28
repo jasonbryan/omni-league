@@ -27,6 +27,7 @@ import {
   PAYMENTS_ROUTES,
   PAYMENTS_URL,
   PLATFORM_BILLS,
+  PROGRAM_FEES,
   RESTRICTED,
   REVIEWING,
   STATUS,
@@ -193,7 +194,7 @@ describe('AdminPayments', () => {
     const rows = () => [...bill().querySelectorAll('li')].map(text);
     const LOADING = 'Loading the next platform bill.';
     const NONE =
-      'Nothing to bill yet. Fees for free seasons, free tournaments, and offline payments appear here.';
+      'Nothing to bill yet. Fees for free seasons, free programs, and offline payments appear here.';
     const MORE = 'More fees are waiting than this page shows.';
 
     async function openUnanswered() {
@@ -275,6 +276,15 @@ describe('AdminPayments', () => {
       await open(ACTIVE, { bill: { groups: [tournament], totalCents: 400, more: false } });
       expect(rows()).toEqual(['Winter Doubles Classic Free tournament: 2 players $4.00']);
       expect(text(bill())).toContain('Total $4.00');
+    });
+
+    it('names a camp and a training program, and counts their registrants', async () => {
+      await open(ACTIVE, { bill: PROGRAM_FEES });
+      expect(rows()).toEqual([
+        'Junior Beach Volleyball Camp Free registration: 3 registrants $6.00',
+        'Thursday Drop-in Clinic Free registration: 1 registrant $2.00',
+      ]);
+      expect(text(bill())).toContain('Total $8.00');
     });
 
     it('says when more fees wait than it shows', async () => {

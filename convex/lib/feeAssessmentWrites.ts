@@ -1,13 +1,20 @@
 // The only writer of `feeAssessments`, so a roster place is reserved by one payment at a time, and of
 // `billedFees` and `billedFeeGroups`, so a fee no payment carries is billed once and its group's totals hold.
-// Every exported write but the two for a platform bill ends with the refresh, so a team's confirmation changes in the same transaction.
+// Every exported write that touches a team's fees ends with the refresh, so its confirmation changes in the same transaction.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { applicationFee } from '../payments/fee';
 import type { BilledFeeReason } from './billedFees';
-import { isTournament, parentFieldsOf, type ParentDoc, type ParentFields } from './parent';
+import {
+  feeParentFieldsOf,
+  isTournament,
+  parentFieldsOf,
+  type FeeParentFields,
+  type ParentDoc,
+} from './parent';
 import { placePassesOn, type PlaceReuseLimits } from './placeReuse';
-import { copiedFees, type CopiedFees } from './priceWrites';
+import { copiedFees, type CopiedFees, type MayHoldFees } from './priceWrites';
+import { registrationRef, type RegistrationDoc, type RegistrationRef } from './registrationRef';
 import {
   assessmentsOf,
   billsLateAdditions,
@@ -205,7 +212,7 @@ async function billEntryFloor(
   };
   const billedFeeId = await recordBilledFee(ctx, {
     ...owner,
-    ...entryFloorFee(fees),
+    ...floorFee(fees),
     reason,
     rosterEntryId,
   });
@@ -218,7 +225,8 @@ async function billEntryFloor(
   });
 }
 
-function entryFloorFee({ feePercentBps, feeFloorCents, feeShownToPayer }: CopiedFees) {
+/** What one person who takes a place owes, where no payment carries it. */
+function floorFee({ feePercentBps, feeFloorCents, feeShownToPayer }: CopiedFees) {
   const calculation = { base: 0, bps: feePercentBps, floorCents: feeFloorCents, count: 1 };
   const { shortfall } = applicationFee({
     ...calculation,
@@ -243,7 +251,30 @@ export async function newBilledFeeCents(
       : (await unassessedBilledAs(ctx, team._id, parent)) !== null;
   if (!isBilled) return 0;
   const freeSlots = team === null ? 0 : await freePrepaidSlots(ctx, team._id);
-  return Math.max(0, newEntryCount - freeSlots) * entryFloorFee(fees).amountCents;
+  return Math.max(0, newEntryCount - freeSlots) * floorFee(fees).amountCents;
+}
+
+/** What a registration with no price adds to the organization's bill. */
+export function freeRegistrationFeeCents(program: MayHoldFees): number {
+  const fees = copiedFees(program);
+  return fees === null ? 0 : floorFee(fees).amountCents;
+}
+
+/** Bills one person's place in a camp session, a training series, or a class. The caller has written the registration, and checked that nothing has collected this person's floor. */
+export async function billFreeRegistration(
+  ctx: Pick<MutationCtx, 'db'>,
+  program: MayHoldFees,
+  registration: RegistrationDoc,
+): Promise<void> {
+  const fees = copiedFees(program);
+  if (fees === null) return;
+  await recordBilledFee(ctx, {
+    organizationId: registration.organizationId,
+    ...feeParentFieldsOf(registration),
+    ...registrationRef(registration),
+    ...floorFee(fees),
+    reason: 'free_season',
+  });
 }
 
 /** Once per payment, whichever path marks it paid. */
@@ -271,8 +302,9 @@ type NewBilledFee = Pick<
   Doc<'billedFees'>,
   'organizationId' | 'reason' | 'amountCents' | 'base' | 'bps' | 'floorCents' | 'count'
 > &
-  ParentFields &
+  FeeParentFields &
   (
+    | RegistrationRef
     | { rosterEntryId: Id<'rosterEntries'> }
     | { paymentId: Id<'payments'> }
     | { offlinePaymentId: Id<'offlinePayments'> }
@@ -294,7 +326,7 @@ async function addToPendingGroup(
   updatedAt: number,
 ): Promise<Id<'billedFeeGroups'>> {
   const { organizationId, reason, amountCents } = fee;
-  const parent = parentFieldsOf(fee);
+  const parent = feeParentFieldsOf(fee);
   const group = await pendingGroup(ctx, parent, reason);
   if (group === null) {
     return ctx.db.insert('billedFeeGroups', {
@@ -318,24 +350,39 @@ async function addToPendingGroup(
 /** The index follows the parent: every tournament's group has the same absent `seasonId`, so the season index would find another tournament's. */
 function pendingGroup(
   ctx: Pick<QueryCtx, 'db'>,
-  parent: ParentFields,
+  parent: FeeParentFields,
   reason: BilledFeeReason,
 ): Promise<Doc<'billedFeeGroups'> | null> {
   const groups = ctx.db.query('billedFeeGroups');
-  return 'tournamentId' in parent
-    ? groups
-        .withIndex('by_tournamentId_and_reason_and_status', (q) =>
-          q.eq('tournamentId', parent.tournamentId).eq('reason', reason).eq('status', 'pending'),
-        )
-        .first()
-    : groups
-        .withIndex('by_seasonId_and_reason_and_status', (q) =>
-          q.eq('seasonId', parent.seasonId).eq('reason', reason).eq('status', 'pending'),
-        )
-        .first();
+  if ('campId' in parent) {
+    return groups
+      .withIndex('by_campId_and_reason_and_status', (q) =>
+        q.eq('campId', parent.campId).eq('reason', reason).eq('status', 'pending'),
+      )
+      .first();
+  }
+  if ('trainingId' in parent) {
+    return groups
+      .withIndex('by_trainingId_and_reason_and_status', (q) =>
+        q.eq('trainingId', parent.trainingId).eq('reason', reason).eq('status', 'pending'),
+      )
+      .first();
+  }
+  if ('tournamentId' in parent) {
+    return groups
+      .withIndex('by_tournamentId_and_reason_and_status', (q) =>
+        q.eq('tournamentId', parent.tournamentId).eq('reason', reason).eq('status', 'pending'),
+      )
+      .first();
+  }
+  return groups
+    .withIndex('by_seasonId_and_reason_and_status', (q) =>
+      q.eq('seasonId', parent.seasonId).eq('reason', reason).eq('status', 'pending'),
+    )
+    .first();
 }
 
-/** Puts a waiting group on a bill for good, so the next fee of its season or tournament and reason opens another group. */
+/** Puts a waiting group on a bill for good, so the next fee of its parent and reason opens another group. */
 export async function closeFeeGroup(
   ctx: Pick<MutationCtx, 'db'>,
   group: Doc<'billedFeeGroups'>,

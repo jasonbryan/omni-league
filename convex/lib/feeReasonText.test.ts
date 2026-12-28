@@ -38,4 +38,13 @@ describe('feeReasonText', () => {
   ])('says "$shown" of a tournament', ({ reason, count, shown }) => {
     expect(feeReasonText({ reason, count, parent: 'tournament' })).toBe(shown);
   });
+
+  test.each([
+    { reason: 'free_season', count: 1, shown: 'Free registration: 1 registrant' },
+    { reason: 'free_season', count: 3, shown: 'Free registration: 3 registrants' },
+    { reason: 'offline', count: 2, shown: 'Marked paid offline: 2 payments' },
+    { reason: 'a_later_reason', count: 1, shown: 'Other platform fees: 1 fee' },
+  ])('says "$shown" of a camp or a training program', ({ reason, count, shown }) => {
+    expect(feeReasonText({ reason, count, parent: 'program' })).toBe(shown);
+  });
 });

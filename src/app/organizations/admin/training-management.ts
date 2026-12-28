@@ -56,6 +56,7 @@ import { TRAINING_PRICE_TEXTS } from '../prices/price-text';
 import { PricesCard } from '../prices/prices-card';
 import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
 import { AdminAlert } from './admin-alert';
+import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON } from './button-classes';
 import { ProgramFrame } from './program-frame';
 import { TRAINING_PUBLISH_MESSAGES } from '../../../../convex/lib/trainingInput';
@@ -443,6 +444,7 @@ type Outcome =
               [trainingId]="training.trainingId"
               [trainingName]="training.name"
               [retryHref]="retryHref()"
+              [payBillHref]="payBillHref()"
               [waitlistCount]="training.waitlistCount ?? 0"
             />
           }
@@ -579,6 +581,9 @@ export class TrainingManagement {
   );
   protected readonly retryHref = computed(() =>
     trainingPath(this.context.orgSlug(), this.context.trainingSlug()),
+  );
+  protected readonly payBillHref = computed(() =>
+    this.training()?.role === 'orgAdmin' ? adminPath(this.context.orgSlug(), 'payments') : null,
   );
 
   private readonly openClasses = openRows<TrainingClassRow>({

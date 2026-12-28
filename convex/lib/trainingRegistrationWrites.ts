@@ -1,6 +1,7 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
-import { classCreditOf } from './classCredit';
+import { replacedClassesOf } from './classCredit';
+import { billFreeRegistration } from './feeAssessmentWrites';
 import { participantKey, type Participant } from './individualRegistration';
 import { creditClassPayments } from './paymentWrites';
 import { MAX_TRAINING_WEEKS } from './trainingPattern';
@@ -14,6 +15,7 @@ interface NewRegistration {
 
 interface NewRow extends NewRegistration {
   creditCents?: number;
+  floorCovered?: true;
 }
 
 async function insertRegistration(
@@ -21,8 +23,8 @@ async function insertRegistration(
   training: Doc<'trainings'>,
   classId: Id<'trainingClasses'> | undefined,
   { ageConfirmedAt, ...fixed }: NewRow,
-): Promise<Id<'trainingRegistrations'>> {
-  return ctx.db.insert('trainingRegistrations', {
+): Promise<Doc<'trainingRegistrations'>> {
+  const id = await ctx.db.insert('trainingRegistrations', {
     ...fixed,
     ...(ageConfirmedAt !== undefined && { ageConfirmedAt }),
     ...(classId !== undefined && { classId }),
@@ -34,12 +36,13 @@ async function insertRegistration(
         : classParticipantKey(classId, fixed.participant),
     createdAt: Date.now(),
   });
+  return (await ctx.db.get('trainingRegistrations', id))!;
 }
 
 /**
  * The caller has checked access, the rules, and that every class has a place less those in `replaced`, the participant's own
  * single-class rows, which the series takes the place of: each class's counter moves with the rows, and what was paid for them
- * comes off the series price.
+ * comes off the series price. A series with no price is billed, unless a replaced class has paid this person's floor.
  */
 export async function insertTrainingSeriesRegistration(
   ctx: MutationCtx,
@@ -48,12 +51,16 @@ export async function insertTrainingSeriesRegistration(
   registration: NewRegistration,
   replaced: readonly Doc<'trainingRegistrations'>[] = [],
 ): Promise<Id<'trainingRegistrations'>> {
-  const credit = await classCreditOf(ctx, replaced);
-  const id = await insertRegistration(ctx, training, undefined, {
+  const { credit, floorCovered } = await replacedClassesOf(ctx, replaced);
+  const series = await insertRegistration(ctx, training, undefined, {
     ...registration,
     ...(credit && training.seriesPriceCents && { creditCents: credit.creditCents }),
+    ...(floorCovered && { floorCovered }),
   });
-  if (credit) await creditClassPayments(ctx, credit.payments, id);
+  if (credit) await creditClassPayments(ctx, credit.payments, series._id);
+  if (!training.seriesPriceCents && !floorCovered) {
+    await billFreeRegistration(ctx, training, series);
+  }
   const freedByClass = new Map<Id<'trainingClasses'>, number>();
   for (const row of replaced) {
     await ctx.db.delete('trainingRegistrations', row._id);
@@ -72,21 +79,22 @@ export async function insertTrainingSeriesRegistration(
     const row = await ctx.db.get('trainingClasses', classId);
     if (row) await lowerRegisteredCount(ctx, row, freed);
   }
-  return id;
+  return series._id;
 }
 
-/** The caller has checked access, the rules, and that the class has a place. */
+/** The caller has checked access, the rules, and that the class has a place. A class with no price is billed. */
 export async function insertTrainingClassRegistration(
   ctx: MutationCtx,
   training: Doc<'trainings'>,
   trainingClass: Doc<'trainingClasses'>,
   registration: NewRegistration,
 ): Promise<Id<'trainingRegistrations'>> {
-  const id = await insertRegistration(ctx, training, trainingClass._id, registration);
+  const row = await insertRegistration(ctx, training, trainingClass._id, registration);
+  if (!training.classPriceCents) await billFreeRegistration(ctx, training, row);
   await ctx.db.patch('trainingClasses', trainingClass._id, {
     registeredCount: trainingClass.registeredCount + 1,
   });
-  return id;
+  return row._id;
 }
 
 const USER_REGISTRATIONS_BATCH = 100;

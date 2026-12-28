@@ -60,6 +60,22 @@ async function refused(): Promise<OpenedRegisterProgram> {
   return o;
 }
 
+async function paused(): Promise<OpenedRegisterProgram> {
+  const o = await openRegisterProgram(CAMP, { payment: undefined, payments: undefined });
+  await o.nameChild('Sam R.');
+  await o.confirmAge();
+  await userEvent.click(o.submitButton()!);
+  await o.flush();
+  await o.refuse(new ConvexError({ code: 'platform_bill_past_due' }));
+  await settleLayout();
+  const alert = o.page.querySelector<HTMLElement>('form [role="alert"]')!;
+  expect(alert).toBe(document.activeElement);
+  const { top, bottom } = alert.getBoundingClientRect();
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(bottom).toBeLessThanOrEqual(innerHeight);
+  return o;
+}
+
 async function refusedWithCoveredChild(): Promise<OpenedRegisterProgram> {
   const o = await openRegisterProgram(SERIES, {
     ...UNAVAILABLE,
@@ -133,6 +149,7 @@ const STATES = [
     stops: 4,
   },
   { state: 'a class payment not finished', show: classPaymentOpen, stops: 3 },
+  { state: 'free, while billed additions are paused', show: paused, stops: 5 },
 ];
 
 describe('the register page of a priced camp or training program in a browser', () => {

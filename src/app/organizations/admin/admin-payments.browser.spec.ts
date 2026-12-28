@@ -27,6 +27,7 @@ import {
   PAID_BILL,
   PAST_DUE_BILL,
   PLATFORM_BILLS,
+  PROGRAM_FEES,
   RESTRICTED,
   REVIEWING,
   STATUS,
@@ -150,6 +151,11 @@ const STATES = [
   { state: 'status error', open: statusFailed, stops: 1 },
   { state: 'no fee to bill', open: () => openPayments(ACTIVE, { bill: NO_FEES }), stops: 1 },
   { state: 'fees to bill', open: () => openPayments(ACTIVE, { bill: FEES }), stops: 1 },
+  {
+    state: 'fees of a camp and a training program',
+    open: () => openPayments(ACTIVE, { bill: PROGRAM_FEES }),
+    stops: 1,
+  },
   {
     state: 'more fees than the page shows, with long names',
     open: () => openPayments(ACTIVE, { bill: LARGEST_BILL }),

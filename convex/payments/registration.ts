@@ -1,7 +1,8 @@
 import { type Infer, type ObjectType, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { classCreditOf } from '../lib/classCredit';
+import { assertFreeRegistrationBillable } from '../lib/billingRestrictions';
+import { replacedClassesOf } from '../lib/classCredit';
 import { participantKey, participantValidator } from '../lib/individualRegistration';
 import { lookupOnce } from '../lib/myRegistrations';
 import { adjustmentText } from '../lib/paymentAdjustments';
@@ -72,9 +73,15 @@ interface PlaceCharge {
   due: PlaceDue | null;
 }
 
-/** One person is one place, whoever the account holder registers, and a class payment has carried this person's floor already. */
-function placeCharge(price: PlacePrice, creditCents?: number): PlaceCharge {
-  if (creditCents === undefined) return { price, due: dueOf(price, 1) };
+/** What the classes that a series replaced have settled of it. */
+interface Settled {
+  creditCents?: number | undefined;
+  floorCovered?: boolean | undefined;
+}
+
+/** One person is one place, whoever the account holder registers, and a class can have collected this person's floor already. */
+function placeCharge(price: PlacePrice, { creditCents, floorCovered }: Settled): PlaceCharge {
+  if (creditCents === undefined) return { price, due: dueOf(price, floorCovered ? 0 : 1) };
   const left = { ...price, priceCents: price.priceCents - creditCents };
   return { price, creditCents, due: left.priceCents < LEAST_DUE_CENTS ? null : dueOf(left, 0) };
 }
@@ -85,16 +92,17 @@ const dueOf = (price: PlacePrice, count: number): PlaceDue => ({
   fee: checkoutFee(price, count),
 });
 
-const creditCentsOf = (registration: RegistrationDoc): number | undefined =>
-  isCampRegistration(registration) ? undefined : registration.creditCents;
+const settledOf = (registration: RegistrationDoc): Settled =>
+  isCampRegistration(registration) ? {} : registration;
 
 /** Every way a person takes a place calls this after its own checks and before its first write. Joining a waitlist takes no place and does not call it. */
 export async function assertPlacePayable(
   ctx: Ctx,
-  organizationId: Id<'organizations'>,
+  program: Doc<'camps'> | Doc<'trainings'>,
   price: PlacePrice | null,
 ): Promise<void> {
-  if (price !== null) await assertTakesPayments(ctx, organizationId);
+  if (price === null) await assertFreeRegistrationBillable(ctx, program);
+  else await assertTakesPayments(ctx, program.organizationId);
 }
 
 /** As `assertPlacePayable`, for a series that takes the place of the participant's `replaced` classes. */
@@ -104,9 +112,12 @@ export async function assertSeriesPayable(
   replaced: readonly Doc<'trainingRegistrations'>[],
 ): Promise<void> {
   const price = trainingPlacePrice(training, 'series');
-  if (price === null) return;
-  const credit = await classCreditOf(ctx, replaced);
-  const { due } = placeCharge(price, credit?.creditCents);
+  const { credit, floorCovered } = await replacedClassesOf(ctx, replaced);
+  if (price === null) {
+    if (!floorCovered) await assertFreeRegistrationBillable(ctx, training);
+    return;
+  }
+  const { due } = placeCharge(price, { creditCents: credit?.creditCents, floorCovered });
   if (due !== null) await assertTakesPayments(ctx, training.organizationId);
 }
 
@@ -130,12 +141,13 @@ export async function placeOffer(
 
 const classCreditValidator = v.object({
   participant: participantValidator,
+  /** 0 where the classes had no price. The series then costs its price, with no second floor in its fee. */
   creditCents: v.number(),
   /** Absent where nothing is left to pay. */
   payment: v.optional(shownChargeValidator),
 });
 
-/** The caller and each of their children who has paid for a class, and what the series would cost them. Absent with none. */
+/** The caller and each of their children whose classes change what the series would cost them. Absent with none. */
 export const classCreditsField = { credits: v.optional(v.array(classCreditValidator)) };
 
 /** `singles` are the caller's own single-class registrations: the caller has checked that. */
@@ -151,12 +163,12 @@ export async function classCreditsToOffer(
   }
   const credits: Infer<typeof classCreditValidator>[] = [];
   for (const classes of byParticipant.values()) {
-    const credit = await classCreditOf(ctx, classes);
-    if (credit === null) continue;
-    const charge = placeCharge(price, credit.creditCents);
+    const { credit, floorCovered } = await replacedClassesOf(ctx, classes);
+    if (!floorCovered) continue;
+    const charge = placeCharge(price, { creditCents: credit?.creditCents, floorCovered });
     credits.push({
       participant: classes[0].participant,
-      creditCents: credit.creditCents,
+      creditCents: credit?.creditCents ?? 0,
       ...(charge.due && { payment: shownDue(price, charge.due) }),
     });
   }
@@ -187,7 +199,7 @@ export async function pricedRegistration(
   const program = await ctx.db.get('programs', place.programId);
   if (program === null) throw new Error('No program has this id');
   return {
-    ...placeCharge(place.price, creditCentsOf(registration)),
+    ...placeCharge(place.price, settledOf(registration)),
     ref: registrationRef(registration),
     organizationId: registration.organizationId,
     item: `${program.name}: ${place.name}`,
@@ -310,7 +322,7 @@ async function registrationPriceState(
   registration: RegistrationDoc,
   price: PlacePrice,
 ): Promise<PriceState> {
-  if (placeCharge(price, creditCentsOf(registration)).due === null) return 'paid';
+  if (placeCharge(price, settledOf(registration)).due === null) return 'paid';
   const ref = registrationRef(registration);
   const pricePaid = await registrationPricePaid(ctx, ref);
   // A full session is read whole, so a row reads no more than it needs.

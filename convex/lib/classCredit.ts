@@ -18,8 +18,37 @@ function keptCents({
   return Math.max(0, base - takenBack);
 }
 
-/** What was paid for one participant's single-class registrations, which a series would replace; `null` where none is paid. */
-export async function classCreditOf(
+/** What one participant's single-class registrations have settled of the series that would replace them. */
+export interface ReplacedClasses {
+  /** `null` where none is paid. */
+  credit: ClassCredit | null;
+  /** Whether a payment or a billed fee has taken this person's floor. A refund gives none of it back. */
+  floorCovered: boolean;
+}
+
+export async function replacedClassesOf(
+  ctx: Pick<QueryCtx, 'db'>,
+  replaced: readonly Doc<'trainingRegistrations'>[],
+): Promise<ReplacedClasses> {
+  const credit = await classCreditOf(ctx, replaced);
+  return { credit, floorCovered: credit !== null || (await anyFeeBilled(ctx, replaced)) };
+}
+
+async function anyFeeBilled(
+  ctx: Pick<QueryCtx, 'db'>,
+  registrations: readonly Doc<'trainingRegistrations'>[],
+): Promise<boolean> {
+  for (const { _id } of registrations) {
+    const fee = await ctx.db
+      .query('billedFees')
+      .withIndex('by_trainingRegistrationId', (q) => q.eq('trainingRegistrationId', _id))
+      .first();
+    if (fee !== null) return true;
+  }
+  return false;
+}
+
+async function classCreditOf(
   ctx: Pick<QueryCtx, 'db'>,
   replaced: readonly Doc<'trainingRegistrations'>[],
 ): Promise<ClassCredit | null> {

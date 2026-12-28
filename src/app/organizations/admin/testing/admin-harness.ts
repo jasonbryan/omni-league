@@ -46,7 +46,7 @@ export const LIST_FOR_ADMIN = 'locations:listForAdmin';
 export const ME = 'users:me';
 export const PUBLISHABLE_TYPES = 'programs:publishableTypes';
 export const ALL_PROGRAM_TYPES = ['league', 'tournament', 'camp', 'training'];
-export const PRODUCTION_PROGRAM_TYPES = ['league'];
+export const PRODUCTION_PROGRAM_TYPES = ['league', 'tournament'];
 
 export function forbiddenError(): ConvexError<{ code: string }> {
   return new ConvexError({ code: 'FORBIDDEN' });

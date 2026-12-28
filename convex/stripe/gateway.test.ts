@@ -891,11 +891,27 @@ describe('real invoices, without IS_TEST', () => {
       hasMore: true,
       processing: undefined,
     },
+    {
+      what: 'one that succeeded, on an invoice not marked paid yet',
+      data: [intent('requires_payment_method'), intent('succeeded')],
+      processing: undefined,
+    },
+    {
+      what: 'one that succeeded, on a paid invoice',
+      status: 'paid',
+      data: [intent('succeeded')],
+      processing: false,
+    },
+    {
+      what: 'a processing one beside one that succeeded',
+      data: [intent('succeeded'), intent('processing')],
+      processing: true,
+    },
   ])(
     'retrieve with $what answers $processing for a processing payment',
-    async ({ data, hasMore = false, processing }) => {
+    async ({ status = 'open', data, hasMore = false, processing }) => {
       const payments = { object: 'list', data, has_more: hasMore };
-      stubFetch(() => stripeResponse({ ...STRIPE_INVOICE, payments }));
+      stubFetch(() => stripeResponse({ ...STRIPE_INVOICE, status, payments }));
       const invoice = await stripeGateway(NO_DATABASE).invoices.retrieve('in_1');
       expect(invoice.paymentProcessing).toBe(processing);
     },

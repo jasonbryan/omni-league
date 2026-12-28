@@ -28,6 +28,7 @@ const ACTIONS = [
     screen: 'the management page of a tournament with no confirmed team',
     press: [/^Promote/],
   },
+  { screen: 'the camp management page', press: [/^0 of \d+ registered/, /^Promote/] },
 ];
 
 const nameOf = (element: HTMLElement) => (element.textContent ?? '').replace(/\s+/g, ' ').trim();
