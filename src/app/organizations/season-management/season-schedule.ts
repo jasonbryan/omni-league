@@ -31,6 +31,7 @@ import { formatGameTime, planPublish } from '../../../../convex/lib/leagueGameIn
 import { LEAGUE_RESULT_MESSAGES, setsPerGameOfSeason } from '../../../../convex/lib/leagueResults';
 import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
 import type { Sport } from '../../../../convex/lib/sports';
+import { gameTakesNoStatLines } from '../../../../convex/lib/statLineInput';
 import {
   api,
   ConvexOfflineError,
@@ -55,6 +56,7 @@ import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
 import type { ConfirmAlertView } from '../admin/confirm-dialog';
 import { FOOTER_STATUS } from '../admin/footer-status';
 import { injectSectionJump } from '../admin/section-jump';
+import { GameStatLines } from '../league/game-stat-lines';
 import { refusalOf } from '../league/league-game-refusal';
 import { scheduleDays } from '../league/schedule-days';
 import {
@@ -113,6 +115,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
     AdminAlert,
     AdminOfflineAlert,
     DeleteGameDialog,
+    GameStatLines,
     HlmBadge,
     HlmCard,
     HlmSkeleton,
@@ -147,7 +150,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
       aria-labelledby="schedule-heading"
       hlmCard
       size="bare"
-      class="overflow-hidden focus:outline-none"
+      class="overflow-clip focus:outline-none"
     >
       <div
         class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
@@ -305,6 +308,14 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
                           [setsPerGame]="setsPerGame()"
                           [today]="today()"
                         />
+                        @if (hasStatLines(row)) {
+                          <app-game-stat-lines
+                            [gameId]="row.gameId"
+                            [name]="name(row)"
+                            [path]="seasonPath()"
+                            [section]="section"
+                          />
+                        }
                       }
                     </td>
                     <td
@@ -551,6 +562,10 @@ export class SeasonSchedule {
 
   protected notConfirmed({ teamA, teamB }: ScheduleGame) {
     return [teamA, teamB].filter(({ confirmed }) => !confirmed);
+  }
+
+  protected hasStatLines({ result }: ScheduleGame): boolean {
+    return result !== null && gameTakesNoStatLines(result) === null;
   }
 
   protected jumpToForm(event: MouseEvent): void {

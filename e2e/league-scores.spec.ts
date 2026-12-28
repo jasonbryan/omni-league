@@ -102,6 +102,7 @@ test('a captain reports a score, the organizer confirms it, and the public sched
   page,
   browser,
 }, testInfo) => {
+  test.slow(); // four pages of three people, each scanned at both widths: over 30 s on a loaded runner
   const admin = newUser('Admin');
   const captain = newUser('Captain');
   const captainContext = await browser.newContext({ baseURL, viewport: page.viewportSize() });
@@ -225,6 +226,31 @@ test('a captain reports a score, the organizer confirms it, and the public sched
       await expect(confirmed).toBeFocused();
       await expect(confirmed).toContainText('Shore Thing won.');
       await screenshot(page, testInfo, 'league-score-confirmed');
+    });
+
+    await test.step('the captain records who played, and the organizer reads it on the schedule', async () => {
+      const played = gameAt(captainPage, 'games', '18:00');
+      await played.getByRole('button', { name: /^Stat lines/ }).click();
+      await expect(played.getByText('No stat lines yet.')).toHaveCount(2);
+      await played.getByRole('button', { name: 'Edit stat lines of Shore Thing' }).click();
+      await played.getByRole('checkbox').first().click();
+      await played.getByLabel('Aces', { exact: true }).fill('2');
+      await played.getByLabel('Kills', { exact: true }).fill('5');
+      await screenshot(captainPage, testInfo, 'league-stat-lines-form');
+      await expectAccessibleAtBothWidths(captainPage);
+      await played.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(
+        played.getByRole('status').filter({ hasText: 'Stat lines saved.' }),
+      ).toBeVisible();
+      const saved = played.locator('[data-slot="stat-lines"] tbody tr');
+      await expect(saved.getByRole('cell')).toHaveText(['2', '5', '0', '0']);
+
+      const managedGame = gameAt(page, 'schedule', '18:00');
+      await managedGame.getByRole('button', { name: /^Stat lines/ }).click();
+      const read = managedGame.locator('[data-slot="stat-lines"] tbody tr');
+      await expect(read.getByRole('cell')).toHaveText(['2', '5', '0', '0']);
+      await screenshot(page, testInfo, 'league-stat-lines-schedule');
+      await expectAccessibleAtBothWidths(page);
     });
 
     await test.step('the visitor and the captain see the results', async () => {

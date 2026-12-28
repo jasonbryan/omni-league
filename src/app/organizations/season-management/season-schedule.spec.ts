@@ -237,6 +237,28 @@ describe('SeasonSchedule', () => {
       ]);
     });
 
+    it('offers the stat lines of a game with a played result only', async () => {
+      const forfeited = { ...RESULT, forfeitTeamId: 't_tide' };
+      await open([
+        DRAFT,
+        PUBLISHED,
+        { ...PUBLISHED, gameId: 'g_played', result: RESULT },
+        { ...PUBLISHED, gameId: 'g_forfeit', result: forfeited },
+      ]);
+      const toggles = [...section().querySelectorAll('app-game-stat-lines button')];
+      expect(toggles.map((toggle) => text(toggle))).toEqual([
+        'Stat lines of Driftline v Tide Pool, Sat, Feb 20, 2027, 6:00 PM',
+      ]);
+      (toggles[0] as HTMLButtonElement).click();
+      await o.flush();
+      expect(o.subscription('statLines:forGame')!.args).toEqual({ gameId: 'g_played' });
+      o.subscription('statLines:forGame')!.fail(new Error('boom'));
+      await o.flush();
+      expect(section().querySelector('app-game-stat-lines a')!.getAttribute('href')).toBe(
+        SEASON_PATH,
+      );
+    });
+
     it('names the game in each row’s buttons', async () => {
       await open([DRAFT]);
       const name = 'Shore Thing v Sandstorm, Sat, Feb 20, 2027, 6:00 PM';
@@ -615,7 +637,7 @@ describe('SeasonSchedule', () => {
       await open([{ ...DRAFT, status: 'published' }]);
       await press(section(), 'Delete');
       expect(spaced(dialog())).toContain(
-        "Delete the game on Feb 20, 2027? It goes off the public schedule, and its score reports are deleted. This can't be undone.",
+        "Delete the game on Feb 20, 2027? It goes off the public schedule, and its score reports and stat lines are deleted. This can't be undone.",
       );
       expect(calls()).toEqual([]);
       await press(dialog()!, 'Delete game');
