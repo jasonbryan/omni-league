@@ -9,7 +9,8 @@ import { ConvexOfflineError, type api } from '../../core/data/convex';
 import { ShownUntilValid } from '../../core/forms/shown-errors';
 import { refusalOf } from './league-game-refusal';
 
-export type TeamStatLines = FunctionReturnType<typeof api.statLines.forGame>['teams'][number];
+export type StatLinesAnswer = FunctionReturnType<typeof api.statLines.forGame>;
+export type TeamStatLines = StatLinesAnswer['teams'][number];
 export type SavedStatLines = FunctionReturnType<typeof api.statLines.save>;
 export type StatLineArgs = Pick<FunctionArgs<typeof api.statLines.save>, 'lines' | 'expected'>;
 

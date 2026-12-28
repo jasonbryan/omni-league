@@ -115,7 +115,12 @@ const NUMBER_CELL = 'text-center tabular-nums whitespace-nowrap';
         <p class="mt-1 text-sm text-muted-foreground">No stat lines yet.</p>
       }
       @if (locked()) {
-        <p data-slot="stat-lines-locked" class="mt-2 text-sm text-muted-foreground">
+        <p
+          #lockedNote
+          tabindex="-1"
+          data-slot="stat-lines-locked"
+          class="mt-2 text-sm text-muted-foreground"
+        >
           {{ lockedText }}
         </p>
       } @else if (team().editor) {
@@ -147,7 +152,9 @@ export class TeamStatLinesView {
   protected readonly texts = STAT_LINES_TEXTS;
   protected readonly lockedText = STAT_LINE_MESSAGES.statLinesLocked;
 
-  protected readonly editing = signal(false);
+  readonly editing = signal(false);
+  /** A save or an Undo that the server has not answered. */
+  readonly sending = signal(false);
   protected readonly undoing = signal(false);
   protected readonly status = signal<AlertText | null>(null);
   protected readonly failure = signal<'offline' | { reason: string } | null>(null);
@@ -172,9 +179,20 @@ export class TeamStatLinesView {
   private readonly statusAlert = viewChild<AdminAlert>('statusAlert');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
   private readonly editButton = viewChild<ElementRef<HTMLElement>>('editButton');
+  private readonly lockedNote = viewChild<ElementRef<HTMLElement>>('lockedNote');
 
-  protected readonly send = (args: StatLineArgs): Promise<SavedStatLines> =>
-    this.saveCall.run({ gameId: this.gameId(), teamId: this.team().teamId, ...args });
+  protected readonly send = async (args: StatLineArgs): Promise<SavedStatLines> => {
+    this.sending.set(true);
+    try {
+      return await this.saveCall.run({
+        gameId: this.gameId(),
+        teamId: this.team().teamId,
+        ...args,
+      });
+    } finally {
+      this.sending.set(false);
+    }
+  };
 
   protected edit(): void {
     this.status.set(null);
@@ -185,7 +203,7 @@ export class TeamStatLinesView {
 
   protected cancel(): void {
     this.editing.set(false);
-    this.focusAfterRender(() => this.editButton()?.nativeElement.focus());
+    this.focusAfterRender(() => (this.editButton() ?? this.lockedNote())?.nativeElement.focus());
   }
 
   protected showSaved(saved: SavedStatLines): void {

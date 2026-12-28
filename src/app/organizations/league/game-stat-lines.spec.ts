@@ -306,6 +306,36 @@ describe('GameStatLines', () => {
       expect(document.activeElement).toBe(button('Edit stat lines'));
     });
 
+    it('returns focus to the locked text when Cancel comes after the lines lock', async () => {
+      await edit(answerOf(LINED));
+      const editor = { lockAt: NOW, entries: [LENA] };
+      await show(answerOf(shoreTeam({ ...LINED, editor })));
+      await press('Cancel');
+      expect(form()).toBeNull();
+      expect(text(document.activeElement)).toBe(STAT_LINE_MESSAGES.statLinesLocked);
+    });
+
+    it('keeps the form and what was typed when the query fails, then says it could not load', async () => {
+      await edit(answerOf(LINED));
+      await type('re_lena', 'aces', '7');
+      o.subscription(FOR_GAME)!.fail(new Error('boom'));
+      await o.flush();
+      expect(box('re_lena', 'aces').value).toBe('7');
+      expect(alert()).toBeNull();
+      await press('Cancel');
+      expect(text(alert())).toContain("Couldn't load the stat lines.");
+      expect(document.activeElement).toBe(button('Edit stat lines'));
+    });
+
+    it('keeps what was typed when the query fails and then answers again', async () => {
+      await edit(answerOf(LINED));
+      await type('re_lena', 'aces', '7');
+      o.subscription(FOR_GAME)!.fail(new Error('boom'));
+      await o.flush();
+      await show(answerOf(LINED));
+      expect(box('re_lena', 'aces').value).toBe('7');
+    });
+
     it('keeps what was typed when the roster changes, and adds the new player', async () => {
       await edit(answerOf(LINED));
       await type('re_lena', 'aces', '9');
@@ -351,6 +381,23 @@ describe('GameStatLines', () => {
       await refuse(0, refusal({ code: 'entryNotRostered', message, rosterEntryId: 're_lena' }));
       expect(text(alert())).toContain(message);
       expect(document.activeElement).toBe(alert());
+    });
+
+    it('stays open while a save is being sent, so that its refusal shows', async () => {
+      await edit(answerOf(LINED));
+      await type('re_lena', 'aces', '7');
+      const toggle = button('Stat lines')!;
+      expect(toggle.getAttribute('aria-disabled')).toBeNull();
+      await press('Save');
+      expect(toggle.getAttribute('aria-disabled')).toBe('true');
+      await press('Stat lines');
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      await refuse(0, changedSince());
+      expect(text(alert())).toContain(STAT_LINE_MESSAGES.statLinesChanged);
+      expect(box('re_lena', 'aces').value).toBe('7');
+      expect(toggle.getAttribute('aria-disabled')).toBeNull();
+      await press('Stat lines');
+      expect(form()).toBeNull();
     });
 
     it.each([
@@ -449,6 +496,18 @@ describe('GameStatLines', () => {
       expect(text(alert())).toContain('The stat lines could not be undone.');
       expect(text(alert())).toContain('Someone else changed them first.');
       expect(document.activeElement).toBe(alert());
+    });
+
+    it('stays open while it is being sent, so that its refusal shows', async () => {
+      await saved();
+      await press('Undo');
+      const toggle = button('Stat lines')!;
+      expect(toggle.getAttribute('aria-disabled')).toBe('true');
+      await press('Stat lines');
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      await refuse(1, changedSince());
+      expect(text(alert())).toContain('The stat lines could not be undone.');
+      expect(toggle.getAttribute('aria-disabled')).toBeNull();
     });
 
     it('waits for a connection', async () => {
