@@ -140,6 +140,7 @@ import type * as lib_seasonInput from "../lib/seasonInput.js";
 import type * as lib_seasonLookup from "../lib/seasonLookup.js";
 import type * as lib_seasonPriceWrites from "../lib/seasonPriceWrites.js";
 import type * as lib_seasonPricing from "../lib/seasonPricing.js";
+import type * as lib_seasonSetsPerGame from "../lib/seasonSetsPerGame.js";
 import type * as lib_seasonStatus from "../lib/seasonStatus.js";
 import type * as lib_seedCallLimits from "../lib/seedCallLimits.js";
 import type * as lib_shownCharge from "../lib/shownCharge.js";
@@ -379,6 +380,7 @@ declare const fullApi: ApiFromModules<{
   "lib/seasonLookup": typeof lib_seasonLookup;
   "lib/seasonPriceWrites": typeof lib_seasonPriceWrites;
   "lib/seasonPricing": typeof lib_seasonPricing;
+  "lib/seasonSetsPerGame": typeof lib_seasonSetsPerGame;
   "lib/seasonStatus": typeof lib_seasonStatus;
   "lib/seedCallLimits": typeof lib_seedCallLimits;
   "lib/shownCharge": typeof lib_shownCharge;
