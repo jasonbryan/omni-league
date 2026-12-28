@@ -359,6 +359,7 @@ describe('SeasonGenerateGames', () => {
         "Sunburnt isn't confirmed yet. Its games stay drafts until it is.",
         'Registration is open until Feb 20, 2027. If a team joins later, generate again to add its games.',
       ]);
+      expect(button(form(), /^Show all/)!.textContent.trim()).toBe('Show all games');
       const badge = form().querySelector('#generate-teams [data-slot="badge"]');
       expect(text(badge)).toBe('Not confirmed');
     });

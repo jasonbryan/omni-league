@@ -6,7 +6,7 @@ import { isCalendarDate } from './seasonInput';
 export const MAX_START_TIMES = 10;
 export const MAX_GAMES_AT_ONCE = 20;
 export const MAX_MEETINGS = 4;
-export const MIN_ROUND_ROBIN_TEAMS = 2;
+const MIN_ROUND_ROBIN_TEAMS = 2;
 
 export const roundRobinSettingsValidator = v.object({
   /** Sunday is 0, as `Date.getUTCDay` counts. */
@@ -115,7 +115,7 @@ export function checkRoundRobinSettings(
   };
 }
 
-export function roundRobinErrorOf(errors: RoundRobinErrors, field: RoundRobinField): string | null {
+function roundRobinErrorOf(errors: RoundRobinErrors, field: RoundRobinField): string | null {
   return field === 'startTimes'
     ? (errors.startTimes.find((message) => message !== null) ?? null)
     : errors[field];

@@ -503,8 +503,6 @@ export class SeasonGenerateGames implements OnInit {
     this.sectionJump.jump(this.section().nativeElement);
   }
 
-  protected describedBy(field: 'weekdays' | 'locationIds' | 'teamIds', id: string): string | null;
-  protected describedBy(field: 'firstDate' | 'lastDate', id: string): string | null;
   protected describedBy(
     field: 'weekdays' | 'locationIds' | 'teamIds' | 'firstDate' | 'lastDate',
     id: string,

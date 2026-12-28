@@ -44,7 +44,7 @@ import type { Preview } from './season-generate-games-text';
         [class]="'mt-3 ' + outlineButton"
         (click)="all.set(!all())"
       >
-        {{ all() ? 'Show fewer games' : 'Show all ' + preview().count + ' games' }}
+        {{ all() ? 'Show fewer games' : showAllText() }}
       </button>
     }
   `,
@@ -56,5 +56,9 @@ export class RoundRobinPreview {
   protected readonly days = computed(() =>
     this.all() ? this.preview().days : this.preview().days.slice(0, 1),
   );
+  protected readonly showAllText = computed(() => {
+    const { count } = this.preview();
+    return count === 1 ? 'Show all games' : `Show all ${count} games`;
+  });
   protected readonly outlineButton = OUTLINE_BUTTON;
 }
