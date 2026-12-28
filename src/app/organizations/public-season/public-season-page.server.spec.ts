@@ -161,6 +161,7 @@ describe('PublicSeasonPage server render', () => {
     );
 
     expect([...queries].sort((a, b) => (a.name < b.name ? -1 : 1))).toEqual([
+      { name: 'leagueGames:listPublic', args: slugs },
       { name: 'seasons:getPublicPage', args: slugs },
       { name: 'teams:listPublic', args: { ...slugs, page: 1 } },
     ]);
@@ -474,5 +475,43 @@ describe('PublicSeasonPage server render', () => {
       answer({ season: { ...SUMMER_2027, startDate: '2027-01-01', endDate: '2027-03-01' } }),
     );
     expect(text(body.querySelector('main dl > div'))).toBe('Dates Jan 1 – Mar 1, 2027');
+  });
+
+  it('writes the published schedule, with each time as stored', async () => {
+    const { body, responseInit } = await render(SEASON_PATH, answer());
+    const schedule = body.querySelector('main section#schedule');
+    expect([...schedule!.querySelectorAll('h3')].map(text)).toEqual([
+      'Sun, Jun 6, 2027',
+      'Sun, Jun 13, 2027',
+    ]);
+    const first = schedule?.querySelector('li');
+    expect(text(first?.querySelector('time'))).toBe('6:00 PM');
+    expect([...first!.querySelectorAll('p')].map(text)).toEqual([
+      'Dig Deep v Net Gains',
+      'North Beach Sand Courts',
+    ]);
+    expect(responseInit.headers.get('Cache-Control')).toBe(PUBLIC_PAGE_CACHE);
+  });
+
+  it('writes that an empty schedule has not been published yet', async () => {
+    const { body } = await render(SEASON_PATH, answer({ schedule: [] }));
+    expect(text(body.querySelector('main section#schedule'))).toContain(
+      "The schedule hasn't been published yet.",
+    );
+  });
+
+  it('writes the page without the schedule when only the schedule fails, and keeps it out of the cache', async () => {
+    const { html, body, responseInit } = await render(SEASON_PATH, (name) =>
+      name === 'leagueGames:listPublic'
+        ? Promise.reject(new Error(CONNECTION_REFUSED))
+        : answer()(name),
+    );
+    expect(responseInit.status).toBeUndefined();
+    expect(responseInit.headers.get('Cache-Control')).toBe('no-store');
+    expect(text(body.querySelector('main h1'))).toBe('Sunday Reverse Coed 4s · Summer 2027');
+    expect(text(body.querySelector('main section#schedule'))).toContain(
+      "Couldn't load the schedule.",
+    );
+    expect(html).not.toContain(CONNECTION_REFUSED);
   });
 });

@@ -28,6 +28,7 @@ let client: FakeConvexClient;
 
 const SEASON = 'seasons:getPublicPage';
 const TEAMS = 'teams:listPublic';
+const SCHEDULE_QUERY = 'leagueGames:listPublic';
 
 const queries = [
   {
@@ -39,6 +40,11 @@ const queries = [
     fn: api.teams.listPublic,
     name: TEAMS,
     args: { orgSlug: ORG_SLUG, leagueSlug: LEAGUE_SLUG, seasonSlug: 'summer-2027', page: 1 },
+  },
+  {
+    fn: api.leagueGames.listPublic,
+    name: SCHEDULE_QUERY,
+    args: { orgSlug: ORG_SLUG, leagueSlug: LEAGUE_SLUG, seasonSlug: 'summer-2027' },
   },
 ];
 
@@ -140,6 +146,12 @@ describe('PublicSeasonPage offline', () => {
       expect(text(panel?.querySelector('nav p'))).toBe('1–5 of 7 teams');
     });
 
+    it('shows the schedule from its saved copy', () => {
+      const games = host(harness).querySelectorAll('main section#schedule li');
+      expect(games).toHaveLength(3);
+      expect(text(games[0].querySelector('p'))).toBe('Dig Deep v Net Gains');
+    });
+
     it('shows the saved-copy note right under the h1, with the saved time', () => {
       const expected = formatSavedTime(SAVED_AT, NOW);
       const h1 = host(harness).querySelector('main h1');
@@ -170,15 +182,18 @@ describe('PublicSeasonPage offline', () => {
     });
   });
 
-  it('dates the note by the oldest saved copy on screen', async () => {
-    const older = SAVED_AT - 3 * 60 * 60 * 1000;
-    plant();
-    const teams = queries.find((q) => q.name === TEAMS)!;
-    plantSavedCopy(teams.fn, teams.args, seasonQueryResults()[TEAMS], older);
-    stubOnLine(false);
-    const harness = await open(PATH, { socket: 'down' });
-    expect(text(note(harness))).toContain(formatSavedTime(older, NOW).text);
-  });
+  it.each([TEAMS, SCHEDULE_QUERY])(
+    'dates the note by the oldest saved copy on screen, %s',
+    async (name) => {
+      const older = SAVED_AT - 3 * 60 * 60 * 1000;
+      plant();
+      const oldest = queries.find((q) => q.name === name)!;
+      plantSavedCopy(oldest.fn, oldest.args, seasonQueryResults()[name], older);
+      stubOnLine(false);
+      const harness = await open(PATH, { socket: 'down' });
+      expect(text(note(harness))).toContain(formatSavedTime(older, NOW).text);
+    },
+  );
 
   it('online before the first live result: shows the saved copy with no note', async () => {
     plant();
@@ -209,6 +224,19 @@ describe('PublicSeasonPage offline', () => {
     expect(text(main?.querySelector('h1'))).toBe('Sunday Reverse Coed 4s · Summer 2027');
     expect(main?.querySelector('#registration')).toBeNull();
     expect(text(main?.querySelector('dl'))).toContain('North Beach Sand Courts');
+    expect(note(harness)).not.toBeNull();
+  });
+
+  it('offline with the season and its teams saved but no schedule: shows the page without the section', async () => {
+    plant();
+    const query = queries.find((q) => q.name === SCHEDULE_QUERY)!;
+    localStorage.removeItem(savedCopyKey(query.fn, query.args));
+    stubOnLine(false);
+    const harness = await open(`${PATH}#schedule`, { socket: 'down' });
+    const main = host(harness).querySelector('main')!;
+    expect(text(main.querySelector('h1'))).toBe('Sunday Reverse Coed 4s · Summer 2027');
+    expect(main.querySelector('section#teams')).not.toBeNull();
+    expect(main.querySelector('section#schedule')).toBeNull();
     expect(note(harness)).not.toBeNull();
   });
 

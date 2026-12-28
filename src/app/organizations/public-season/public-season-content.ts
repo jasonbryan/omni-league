@@ -57,7 +57,8 @@ import {
 } from './public-season-registration';
 import { teamPriceLine } from '../program-price-lines';
 import { BADGE_TEXT, FULL_BADGE_TEXT } from '../season-status';
-import type { PublicSeasonView } from './public-season-view';
+import { PublicSeasonSchedule } from './public-season-schedule';
+import type { PublicSeasonScheduleView, PublicSeasonView } from './public-season-view';
 
 const SEE_SEASON_BUTTON = `${BUTTON_BASE} border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 mt-5 h-11 w-full gap-2 px-5 has-data-[icon=inline-end]:pe-4`;
 const FACT = 'relative min-h-18 py-4 ps-14';
@@ -78,6 +79,7 @@ const FACT_ICON =
     HlmCard,
     NgIcon,
     PageControl,
+    PublicSeasonSchedule,
     RouterLink,
     SavedCopyNote,
   ],
@@ -427,6 +429,11 @@ const FACT_ICON =
               </section>
             </div>
           }
+          @if (schedule().state !== 'not-saved') {
+            <div class="border-t border-border py-8 md:py-10">
+              <app-public-season-schedule [view]="schedule()" [retryHref]="retryHref()" />
+            </div>
+          }
         </div>
       </div>
     </div>
@@ -434,6 +441,8 @@ const FACT_ICON =
 })
 export class PublicSeasonContent {
   readonly view = input.required<PublicSeasonView>();
+  readonly schedule = input.required<PublicSeasonScheduleView>();
+  readonly retryHref = input.required<string>();
   readonly savedAt = input<number | undefined>(undefined);
   /** The viewer's clock, so the card follows the deadline after hydration. */
   readonly now = input.required<number>();

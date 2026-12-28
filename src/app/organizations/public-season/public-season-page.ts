@@ -1,7 +1,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
+  effect,
   inject,
   linkedSignal,
   untracked,
@@ -14,18 +18,25 @@ import { api, injectOnline, injectQuery, skipToken } from '../../core/data/conve
 import { parseListPage } from '../../core/list-page';
 import { injectNow } from '../../core/now';
 import { bindPageMeta } from '../../core/page-meta';
+import { injectNoStore } from '../../core/server-error-status';
 import { NotFoundView } from '../../not-found/not-found-view';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { PageLoadStatus } from '../../public-layout/page-load-status';
 import { injectPageLoadWait } from '../../public-layout/page-load-wait';
 import { PublicLayout } from '../../public-layout/public-layout';
+import { injectSectionJump } from '../admin/section-jump';
 import { seasonDates } from '../league/season-dates';
 import { publicSeasonCanonicalPath } from '../public-league/public-league-path';
 import { readPublicPageNames } from '../public-league/public-page-names';
 import { PublicSeasonContent } from './public-season-content';
+import { PublicSeasonLanding, SCHEDULE_FRAGMENT } from './public-season-landing';
 import { PublicSeasonSkeleton } from './public-season-skeleton';
-import type { PublicSeasonTeams, PublicSeasonView } from './public-season-view';
+import type {
+  PublicSeasonScheduleView,
+  PublicSeasonTeams,
+  PublicSeasonView,
+} from './public-season-view';
 
 /**
  * The query arguments are the route's slugs and the teams page asked for, `?page=N`, read with `parseListPage` from every value of the parameter,
@@ -42,12 +53,15 @@ import type { PublicSeasonTeams, PublicSeasonView } from './public-season-view';
     PublicSeasonSkeleton,
     ServerErrorView,
   ],
+  providers: [PublicSeasonLanding],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-public-layout>
       @if (view(); as view) {
         <app-public-season-content
           [view]="view"
+          [schedule]="schedule()"
+          [retryHref]="retryHref()"
           [savedAt]="savedAt()"
           [now]="now()"
           [busy]="busy()"
@@ -109,6 +123,11 @@ export class PublicSeasonPage {
     seasonSlug: this.seasonSlug(),
     page: this.requestedPage(),
   }));
+  private readonly scheduleQuery = injectQuery(api.leagueGames.listPublic, () => ({
+    orgSlug: this.orgSlug(),
+    leagueSlug: this.leagueSlug(),
+    seasonSlug: this.seasonSlug(),
+  }));
   private readonly auth = inject(AuthService);
   // Asked only once Convex has accepted the sign-in, so the server render and a signed-out visitor make no call.
   private readonly registration = injectQuery(api.seasons.getForRegistration, () =>
@@ -166,9 +185,9 @@ export class PublicSeasonPage {
 
   protected readonly savedAt = computed(() => {
     if (this.online()) return undefined;
-    const times = [this.season.savedAt(), this.teams.savedAt()].filter(
-      (time) => time !== undefined,
-    );
+    const times = [this.season, this.teams, this.scheduleQuery]
+      .map((query) => query.savedAt())
+      .filter((time) => time !== undefined);
     return times.length > 0 ? Math.min(...times) : undefined;
   });
 
@@ -189,7 +208,32 @@ export class PublicSeasonPage {
 
   protected readonly state = computed(() => (this.stalled() ? 'error' : this.phase()));
 
+  private readonly schedulePhase = computed((): PublicSeasonScheduleView => {
+    const games = this.scheduleQuery.value();
+    if (games) return { state: 'answered', games };
+    if (this.scheduleQuery.error() !== undefined) return { state: 'failed' };
+    return { state: this.online() ? 'loading' : 'not-saved' };
+  });
+  private readonly scheduleWaitedOut = injectPageLoadWait(
+    () => this.view() !== undefined && this.schedulePhase().state === 'loading',
+    () => this.retryHref(),
+  );
+  protected readonly schedule = computed((): PublicSeasonScheduleView => {
+    const phase = this.schedulePhase();
+    return phase.state === 'loading' && this.scheduleWaitedOut() ? { state: 'failed' } : phase;
+  });
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+  private readonly landing = inject(PublicSeasonLanding);
+  private readonly sectionJump = injectSectionJump((section) => section);
+
   constructor() {
+    const setNoStore = injectNoStore();
+    effect(() => {
+      if (this.view() && this.schedule().state === 'failed') setNoStore();
+    });
+    effect(() => this.landOnceSettled());
     // The names are computed on first read, and the skeleton reads them only after the navigation that carried the state has ended.
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => this.names());
     bindPageMeta(() => {
@@ -212,5 +256,17 @@ export class PublicSeasonPage {
         ),
       };
     });
+  }
+
+  private landOnceSettled(): void {
+    if (!this.landing.pending() || !this.view() || this.schedule().state === 'loading') return;
+    this.landing.settle();
+    afterNextRender(
+      () => {
+        const section = this.host.querySelector<HTMLElement>(`#${SCHEDULE_FRAGMENT}`);
+        if (section) this.sectionJump.jump(section);
+      },
+      { injector: this.injector },
+    );
   }
 }
