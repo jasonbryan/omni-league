@@ -37,6 +37,7 @@ import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { teamPath } from '../../teams/team-paths';
 import { HlmBreadcrumbImports } from '../../ui/breadcrumb';
 import { AdminAlert } from '../admin/admin-alert';
+import { adminPath } from '../admin/admin-path';
 import type { AlertText } from '../admin/alert-text';
 import { OUTLINE_BUTTON } from '../admin/button-classes';
 import { HlmBadge } from '../../ui/badge';
@@ -365,6 +366,7 @@ function localDay(ms: number): string {
             [waitlist]="waitlist()"
             [teamCount]="season.teamCount"
             [maxTeams]="season.maxTeams"
+            [payBillHref]="payBillHref()"
           />
           <section
             id="free-agents"
@@ -473,6 +475,7 @@ function localDay(ms: number): string {
           [teams]="teams()"
           [minimumRosterSize]="season.minimumRosterSize"
           [maxRosterSize]="season.maxRosterSize"
+          [payBillHref]="payBillHref()"
           (dismissed)="placeDismissed($event)"
         />
         <app-mark-offline-dialog
@@ -523,6 +526,9 @@ export class SeasonManagement {
   protected readonly day = formatCalendarDate;
 
   protected readonly orgSlug = this.context.orgSlug;
+  protected readonly payBillHref = computed(() =>
+    this.context.league()?.role === 'orgAdmin' ? adminPath(this.orgSlug(), 'payments') : null,
+  );
   protected readonly leagueHref = computed(() =>
     leaguePath(this.context.orgSlug(), this.context.leagueSlug()),
   );

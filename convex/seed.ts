@@ -567,7 +567,8 @@ interface RunSeason {
 }
 
 // Dated from the run, so each new deployment shows three seasons with registration open, one in
-// progress, one past its deadline and one ended, and two drafts after the open ones.
+// progress, one past its deadline and one ended, two drafts after the open ones, and one that its
+// organization's past-due bill keeps a draft.
 export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -655,6 +656,17 @@ export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
     deadlineDaysFromRun: -70,
     startDaysFromRun: -63,
     endDaysFromRun: -7,
+  },
+  {
+    organizationSlug: 'rockport-sand-volleyball',
+    leagueSlug: 'wednesday-coed-2s',
+    name: 'First season',
+    slug: 'first-season',
+    playersPerSide: 2,
+    deadlineDaysFromRun: 60,
+    startDaysFromRun: 74,
+    endDaysFromRun: 137,
+    status: 'draft',
   },
 ];
 

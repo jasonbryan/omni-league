@@ -279,6 +279,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
               [teamCount]="tournament.teamCount"
               [maxTeams]="tournament.maximumTeams"
               [promotionClosed]="tournament.bracketCreated"
+              [payBillHref]="payBillHref()"
             />
             @if (tournament.structure === 'pools') {
               <app-pools-panel
@@ -315,7 +316,10 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
               <app-tournament-details-form [tournament]="tournament" />
             </section>
           </div>
-          <app-publish-tournament-dialog (dismissed)="publishDismissed($event)" />
+          <app-publish-tournament-dialog
+            [payBillHref]="payBillHref()"
+            (dismissed)="publishDismissed($event)"
+          />
         }
       }
       @case ('loading') {
@@ -396,6 +400,12 @@ export class TournamentManagement {
       ...everyTeamPrice(prices),
       expected: everyTeamPrice(expected),
     });
+  protected readonly payBillHref = computed(() => {
+    const tournament = this.tournament();
+    return tournament?.role === 'orgAdmin'
+      ? adminPath(tournament.organization.slug, 'payments')
+      : null;
+  });
   protected readonly dates = computed(() => {
     const tournament = this.tournament();
     return tournament ? seasonDates(tournament.startDate, tournament.endDate) : '';

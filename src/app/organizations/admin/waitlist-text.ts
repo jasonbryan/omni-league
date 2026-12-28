@@ -1,6 +1,7 @@
 import { ConvexError } from 'convex/values';
 import { TEAM_MESSAGES } from '../../../../convex/lib/teamInput';
 import type { AlertText } from './alert-text';
+import { pastDueBillText } from './platform-bill-text';
 
 export type WaitlistSubject = 'season' | 'tournament';
 
@@ -10,6 +11,7 @@ export type PromoteFailure =
   | { kind: 'alreadyPromoted' }
   | { kind: 'bracketCreated' }
   | { kind: 'paymentsUnavailable'; organizationName: string }
+  | { kind: 'billPastDue' }
   | { kind: 'failed' };
 
 /** Only a refusal's code is read: any other failure's message is server detail the page never shows. */
@@ -21,6 +23,7 @@ export function promoteFailureOf(error: unknown): PromoteFailure {
   if (code === 'noRoom') return { kind: 'noRoom' };
   if (code === 'alreadyPromoted') return { kind: 'alreadyPromoted' };
   if (code === 'bracketCreated') return { kind: 'bracketCreated' };
+  if (code === 'platform_bill_past_due') return { kind: 'billPastDue' };
   if (code === 'payments_unavailable' && typeof organizationName === 'string') {
     return { kind: 'paymentsUnavailable', organizationName };
   }
@@ -38,6 +41,7 @@ export function promoteFailureText(
   teamName: string,
   captainName: string,
   subject: WaitlistSubject,
+  payBillHref: string | null = null,
 ): AlertText {
   const title = `${teamName} could not be promoted.`;
   switch (failure.kind) {
@@ -57,6 +61,8 @@ export function promoteFailureText(
         title,
         description: `${failure.organizationName} isn't taking payments yet, so teams can't be moved into this ${subject}.`,
       };
+    case 'billPastDue':
+      return { title, ...pastDueBillText(payBillHref) };
     case 'failed':
       return { title, description: 'Check your connection and try again.' };
   }

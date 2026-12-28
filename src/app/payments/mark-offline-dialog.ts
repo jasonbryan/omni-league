@@ -26,6 +26,7 @@ import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { adminPath } from '../organizations/admin/admin-path';
 import { ConfirmDialog, type ConfirmAlertView } from '../organizations/admin/confirm-dialog';
+import { PayBillLine } from '../organizations/admin/pay-bill-line';
 import { OUTLINE_BUTTON } from '../ui/button/button-classes';
 import { HlmSkeleton } from '../ui/skeleton';
 import {
@@ -49,7 +50,7 @@ type Failure = { kind: 'offline' } | { kind: 'failed'; refusal: OfflineRefusal |
 
 @Component({
   selector: 'app-mark-offline-dialog',
-  imports: [AdminAlert, ConfirmDialog, HlmSkeleton, RouterLink],
+  imports: [AdminAlert, ConfirmDialog, HlmSkeleton, PayBillLine, RouterLink],
   providers: [provideIcons({ lucideBanknote })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -90,6 +91,11 @@ type Failure = { kind: 'offline' } | { kind: 'failed'; refusal: OfflineRefusal |
             >Payments page</a
           >.
         </p>
+      }
+      @if (payBillHref(); as href) {
+        @if (!failureSaysWhy()) {
+          <p class="mt-2"><app-pay-bill-line [href]="href" /></p>
+        }
       }
       @if (quoteFailed()) {
         <app-admin-alert class="mt-3" kind="error" title="The fee didn't load." />
@@ -150,11 +156,13 @@ export class MarkOfflineDialog {
     offlineConditionText(this.subject(), this.quote()?.priceCents ?? null),
   );
   protected readonly refusalText = computed(() => this.textOf(this.refusal()));
-  protected readonly setUpHref = computed(() =>
-    this.refusal()?.code === 'billing_unavailable' && this.quote()?.viewerIsOrgAdmin
-      ? adminPath(this.organizationSlug(), 'payments')
-      : null,
+  private readonly paymentsHref = computed(() =>
+    this.quote()?.viewerIsOrgAdmin ? adminPath(this.organizationSlug(), 'payments') : null,
   );
+  protected readonly setUpHref = computed(() =>
+    this.refusal()?.code === 'billing_unavailable' ? this.paymentsHref() : null,
+  );
+  protected readonly payBillHref = computed(() => this.payBillHrefOf(this.refusal()));
   /** The alert that holds focus names the refusal already. */
   protected readonly failureSaysWhy = computed(() => {
     const failure = this.failure();
@@ -173,6 +181,7 @@ export class MarkOfflineDialog {
       kind: 'failed',
       title: "It wasn't marked.",
       description: this.textOf(failure.refusal) ?? 'Try again.',
+      payBillHref: this.payBillHrefOf(failure.refusal),
     };
   });
 
@@ -229,6 +238,10 @@ export class MarkOfflineDialog {
   private textOf(refusal: OfflineRefusal | null): string | null {
     const viewerIsOrgAdmin = this.quote()?.viewerIsOrgAdmin === true;
     return refusal && offlineRefusalText(refusal, this.subject(), viewerIsOrgAdmin, this.program());
+  }
+
+  private payBillHrefOf(refusal: OfflineRefusal | null): string | null {
+    return refusal?.code === 'platform_bill_past_due' ? this.paymentsHref() : null;
   }
 
   private fail(failure: Failure): void {

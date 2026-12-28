@@ -26,6 +26,7 @@ import {
   text,
   PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
+import { expectPastDueAlert, pastDueRefusal } from './testing/past-due-bill';
 
 const ROUTES: Routes = [
   {
@@ -113,6 +114,10 @@ const DRAFT = {
   priceLimits: { floorCents: 200 },
 };
 const PUBLISHED = { ...DRAFT, status: 'published' };
+const BILL_READERS = [
+  { role: 'orgAdmin', paymentsPath: `/app/organizations/${COASTAL.slug}/payments` },
+  { role: 'leagueOrganizer', paymentsPath: null },
+];
 const AS_ORGANIZER = { ...DRAFT, role: 'leagueOrganizer' };
 const POOLS_TOURNAMENT = { ...PUBLISHED, structure: 'pools', poolGamesCreated: false };
 const POOLS_ANSWER = {
@@ -583,6 +588,21 @@ describe('TournamentManagement', () => {
       expect(document.activeElement).toBe(alert);
     });
 
+    it.each(BILL_READERS)(
+      'promote refused over a past-due platform bill tells the $role who pays it',
+      async ({ role, paymentsPath }) => {
+        await open({ ...ROOM, role }, URL, WAITLIST);
+        promoteButton('Late Lobsters')!.click();
+        await o.flush();
+        o.convex.calls[0].reject(pastDueRefusal());
+        await o.flush();
+        expectPastDueAlert(page.querySelector('#waitlist [role="alert"]'), {
+          title: 'Late Lobsters could not be promoted.',
+          paymentsPath,
+        });
+      },
+    );
+
     it('offline: a press shows the offline alert and sends nothing', async () => {
       await open(ROOM, URL, WAITLIST);
       vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
@@ -940,6 +960,23 @@ describe('TournamentManagement', () => {
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(why);
       expect(document.activeElement).toBe(alert);
     });
+
+    it.each(BILL_READERS)(
+      'a refusal over a past-due platform bill tells the $role who pays it',
+      async ({ role, paymentsPath }) => {
+        o.subscription(GET)!.emit({ ...DRAFT, role });
+        await o.flush();
+        await pressPublish();
+        dialogButton('Publish tournament').click();
+        await o.flush();
+        o.convex.calls[0].reject(pastDueRefusal());
+        await o.flush();
+        expectPastDueAlert(dialog()!.querySelector('[role="alert"]'), {
+          title: 'The tournament could not be published.',
+          paymentsPath,
+        });
+      },
+    );
 
     it('a failure shows the destructive alert in the open dialog with focus on it, and the draft stays', async () => {
       await pressPublish();

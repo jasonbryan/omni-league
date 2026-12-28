@@ -301,7 +301,7 @@ const DATA = {
   locations: 25,
   customLevels: 1,
   leagues: 46,
-  seasons: 8,
+  seasons: 9,
   tournaments: 7,
   camps: 4,
   campSessions: 6,
@@ -1475,6 +1475,37 @@ describe('seed:demo accounts: the next platform bill', () => {
       await t.mutation(internal.seed.insertDemoData, {});
       expect(await billsOf(GULF_COAST)).toEqual([paid]);
       expect(await billsOf(ROCKPORT)).toEqual(rockport);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'admin@ can’t publish Rockport’s draft season, which has all it needs, while the bill is past due',
+    async () => {
+      const t = setup();
+      await run(t);
+      const admin = await as(t, EMAILS.admin);
+      const { seasonId, platformBillId } = await t.run(async (ctx) => {
+        const organization = (await ctx.db
+          .query('organizations')
+          .withIndex('by_slug', (q) => q.eq('slug', ROCKPORT))
+          .unique())!;
+        const seasons = await ctx.db.query('seasons').collect();
+        const bills = await ctx.db.query('platformBills').collect();
+        const isRockports = (row: { organizationId: string }) =>
+          row.organizationId === organization._id;
+        return {
+          seasonId: seasons.find(isRockports)!._id,
+          platformBillId: bills.find(isRockports)!._id,
+        };
+      });
+      const publish = () => admin.mutation(api.seasons.publish, { seasonId });
+
+      await expect(publish()).rejects.toMatchObject({ data: { code: 'platform_bill_past_due' } });
+
+      await t.run((ctx) => ctx.db.patch('platformBills', platformBillId, { status: 'paid' }));
+      await publish();
+      expect((await t.run((ctx) => ctx.db.get('seasons', seasonId)))!.status).toBe('published');
     },
     TIMEOUT,
   );

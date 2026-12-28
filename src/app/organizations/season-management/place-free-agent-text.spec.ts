@@ -28,6 +28,9 @@ describe('placeFailureOf', () => {
     expect(placeFailureOf(new ConvexError({ code: 'alreadyPlaced' }))).toEqual({
       kind: 'alreadyPlaced',
     });
+    expect(placeFailureOf(new ConvexError({ code: 'platform_bill_past_due' }))).toEqual({
+      kind: 'billPastDue',
+    });
   });
 
   it('reads anything else as a failure', () => {

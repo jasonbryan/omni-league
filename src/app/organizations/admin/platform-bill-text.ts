@@ -1,6 +1,7 @@
 import type { PlatformBillView } from '../../../../convex/lib/platformBills';
 import { formatUsd } from '../../../../convex/lib/price';
 import type { AdminOrganization } from './admin-context';
+import type { AlertText } from './alert-text';
 import { formatDay } from './format-day';
 
 const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -36,4 +37,22 @@ export function overdueBillsText({
   return count === 1
     ? `Your platform bill of ${amount} is past due.`
     : `${count} platform bills are past due, ${amount} in all.`;
+}
+
+/** Billed additions wait for every overdue bill. */
+export function pausedUntilPaidText(count: number): string {
+  return `Pay ${count === 1 ? 'it' : 'them'} to publish seasons and tournaments, and to add players where joining is free.`;
+}
+
+/** An org admin gets a link to the Payments page after it. */
+export function billPastDueLine(viewerIsOrgAdmin: boolean): string {
+  const pastDue = "Your organization's platform bill is past due.";
+  return viewerIsOrgAdmin ? pastDue : `${pastDue} Ask an org admin to pay it.`;
+}
+
+/** `payBillHref` is the Payments page, or `null` for a viewer who is not an org admin. */
+export function pastDueBillText(
+  payBillHref: string | null,
+): Pick<AlertText, 'description' | 'payBillHref'> {
+  return { description: billPastDueLine(payBillHref !== null), payBillHref };
 }

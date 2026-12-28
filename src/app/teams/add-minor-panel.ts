@@ -33,8 +33,9 @@ import { HlmFieldImports } from '../ui/field';
 import { HlmInputImports } from '../ui/input';
 import { HlmSkeleton } from '../ui/skeleton';
 import { HlmSpinner } from '../ui/spinner';
+import { joiningPausedText } from './joining-paused';
 import { MinorNameErrorText } from './minor-name-error-text';
-import { MinorNameForm } from './minor-name-form';
+import { MinorNameForm, type MinorNameFormAlertKind } from './minor-name-form';
 import type { PlayerPayments } from './player-price-section';
 import { HlmCard } from '../ui/card';
 
@@ -48,6 +49,9 @@ export const ADD_MINOR_ALERTS = {
   offline: { description: 'The name is still here. Try again when you’re connected.' },
   full: { title: 'The team is full.', description: 'Ask the captain to remove a player first.' },
 } as const;
+
+/** Why the server added nobody, where the payments or the platform bill decide it. */
+type Refusal = 'unavailable' | 'paused';
 
 type PanelState = NewEntryPayment | 'loading' | 'failed';
 
@@ -122,15 +126,15 @@ type PanelState = NewEntryPayment | 'loading' | 'failed';
             @if (kind === 'offline') {
               <app-admin-offline-alert
                 #failureAlert
-                [description]="alerts.offline.description"
+                [description]="alertTexts().offline.description"
                 class="mb-5"
               />
             } @else {
               <app-admin-alert
                 #failureAlert
                 kind="error"
-                [title]="alerts[kind].title"
-                [description]="alerts[kind].description"
+                [title]="alertTexts()[kind].title"
+                [description]="alertTexts()[kind].description"
                 class="mb-5"
               />
             }
@@ -220,6 +224,7 @@ export class AddMinorPanel {
   readonly teamId = input.required<Id<'teams'>>();
   readonly teamName = input.required<string>();
   readonly organizationName = input.required<string>();
+  readonly program = input.required<'season' | 'tournament'>();
   readonly hasPlayerPrice = input.required<boolean>();
   /** The team page asks, for its Player price section too. `undefined` while it loads. */
   readonly payments = input.required<PlayerPayments | undefined>();
@@ -230,7 +235,10 @@ export class AddMinorPanel {
 
   protected readonly online = injectOnline();
   protected readonly form = new MinorNameForm();
-  protected readonly alerts = ADD_MINOR_ALERTS;
+  protected readonly alertTexts = computed(() => ({
+    ...ADD_MINOR_ALERTS,
+    paused: joiningPausedText(this.program()),
+  }));
   protected readonly added = signal<string | null>(null);
 
   protected readonly primaryButton = PRIMARY_BUTTON;
@@ -254,18 +262,20 @@ export class AddMinorPanel {
   });
 
   /** The server's refusal, until the payments say more themselves. */
-  protected readonly refused = linkedSignal<unknown, boolean>({
+  private readonly refusal = linkedSignal<unknown, Refusal | null>({
     source: () => this.payments()?.availability,
-    computation: () => false,
+    computation: () => null,
   });
+  protected readonly refused = computed(() => this.refusal() === 'unavailable');
   protected readonly addsNobody = computed(
     () => this.state() === 'unavailable' || (this.refused() && this.state() !== 'covered'),
   );
 
   /** Refused before the payments say that the paid places are gone, the form stays and says it failed. */
-  protected readonly failure = computed(
-    () => this.form.alert() ?? (this.refused() && this.state() === 'covered' ? 'failed' : null),
-  );
+  protected readonly failure = computed<MinorNameFormAlertKind | 'paused' | null>(() => {
+    if (this.refusal() === 'paused') return 'paused';
+    return this.form.alert() ?? (this.refused() && this.state() === 'covered' ? 'failed' : null);
+  });
 
   protected readonly submitLabel = computed(() => {
     const quote = this.quote();
@@ -311,15 +321,16 @@ export class AddMinorPanel {
     const state = this.state();
     if (this.submitting() || state === 'loading') return;
     this.added.set(null);
-    this.refused.set(false);
+    this.refusal.set(null);
     this.pressed.set(state);
     const teamId = this.teamId();
     const outcome = await this.form.submit(this.online(), (minorName) =>
-      this.addUnlessUnpayable({ teamId, minorName }),
+      this.addUnlessRefused({ teamId, minorName }),
     );
-    if (outcome.sent && outcome.result !== null) {
+    const result = outcome.sent ? outcome.result : null;
+    if (result !== null && typeof result === 'object') {
       this.form.clear();
-      const { rosterEntryId, minorName } = outcome.result;
+      const { rosterEntryId, minorName } = result;
       if (state === 'pay') {
         await this.openCheckout(rosterEntryId, minorName);
         return;
@@ -330,8 +341,8 @@ export class AddMinorPanel {
       return;
     }
     this.pressed.set(null);
-    if (outcome.sent) {
-      this.refused.set(true);
+    if (result !== null) {
+      this.refusal.set(result);
       this.focusAfterRender(() => (this.notice()?.nativeElement ?? this.failureAlert())?.focus());
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.nameInput()?.nativeElement.focus());
@@ -345,12 +356,12 @@ export class AddMinorPanel {
     if (persisted && this.openingCheckout()) this.endPress();
   }
 
-  /** `null` when the organization stopped taking payments since the page loaded. */
-  private async addUnlessUnpayable(minor: { teamId: Id<'teams'>; minorName: string }) {
+  private async addUnlessRefused(minor: { teamId: Id<'teams'>; minorName: string }) {
     try {
       return await this.addMinor.run(minor);
     } catch (failure) {
-      if (isPaymentRefusal(failure, 'payments_unavailable')) return null;
+      if (isPaymentRefusal(failure, 'payments_unavailable')) return 'unavailable';
+      if (isPaymentRefusal(failure, 'platform_bill_past_due')) return 'paused';
       throw failure;
     }
   }

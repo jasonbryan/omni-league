@@ -19,19 +19,28 @@ interface StripeCall {
   idempotencyKey: string;
 }
 
-/** What Stripe sends once the organization has paid the invoice of its bill. */
-async function invoicePaidEvent(organizationSlug: string, total: number) {
+const INVOICE_EVENTS = {
+  paid: 'invoice.paid',
+  uncollectible: 'invoice.marked_uncollectible',
+} as const;
+
+/** What Stripe sends once the invoice of the organization's bill has this status. */
+async function deliverInvoice(
+  organizationSlug: string,
+  status: keyof typeof INVOICE_EVENTS,
+  total: number,
+) {
   const calls = (await convexRun('testing:readOrganizationStripeCalls', {
     organizationSlug,
   })) as StripeCall[];
   const { account, idempotencyKey } = calls.find(
     ({ operation }) => operation === 'invoices.create',
   )!;
-  return stripeTestEvent(PLATFORM_ROUTE, 'invoice.paid', {
+  const event = stripeTestEvent(PLATFORM_ROUTE, INVOICE_EVENTS[status], {
     object: {
       id: `in_fake_${idempotencyKey.replace('invoice:', '')}`,
       object: 'invoice',
-      status: 'paid',
+      status,
       customer_account: account,
       currency: 'usd',
       total,
@@ -39,9 +48,10 @@ async function invoicePaidEvent(organizationSlug: string, total: number) {
       due_date: null,
     },
   });
+  expect(await deliverStripeEvent(PLATFORM_ROUTE, event)).toEqual({ status: 200, text: 'applied' });
 }
 
-test('a player joins a free season: the team is confirmed, and only the org admin sees the fee on the next bill, then the platform bill turn from open to paid', async ({
+test('a player joins a free season: the team is confirmed, and only the org admin sees the fee on the next bill, then the platform bill turn from open to paid, with joining paused while it is past due', async ({
   page,
   browser,
 }) => {
@@ -142,11 +152,21 @@ test('a player joins a free season: the team is confirmed, and only the org admi
     await expect(pay).toHaveAttribute('href', /^https:\/\/invoice\.example\.test\/in_fake_/);
     await expect(bill).toContainText('Nothing to bill yet.');
 
-    const paid = await invoicePaidEvent(tenant.slug, 400);
-    expect(await deliverStripeEvent(PLATFORM_ROUTE, paid)).toEqual({
-      status: 200,
-      text: 'applied',
-    });
+    await deliverInvoice(tenant.slug, 'uncollectible', 400);
+    const addMinor = playerPage.getByRole('region', { name: 'Add a minor' });
+    const minorName = addMinor.getByLabel('Minor’s name');
+    await minorName.fill('Leo Ray');
+    await addMinor.getByRole('button', { name: 'Add minor' }).click();
+    const refusal = addMinor.getByRole('alert');
+    await expect(refusal).toHaveText(/Joining this season is paused\.\s*Ask the organizer\./);
+    await expect(refusal).toBeFocused();
+    await expect(minorName).toHaveValue('Leo Ray');
+
+    await deliverInvoice(tenant.slug, 'paid', 400);
+    // The player's page is not reloaded.
+    await addMinor.getByRole('button', { name: 'Add minor' }).click();
+    await expect(addMinor.getByText('Leo Ray was added to Pair of Aces.')).toBeVisible();
+    await expect(refusal).toHaveCount(0);
     await expect(platformBill).toContainText(/Paid\s*\$4\.00/);
     await expect(pay).toHaveCount(0);
   } finally {

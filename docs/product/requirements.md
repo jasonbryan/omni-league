@@ -152,6 +152,8 @@ Owner answer, 2026-10-09 (chat): "Yes, org is invoiced."
 - An organizer may mark a roster entry as paid outside the platform (an **offline payment**). The fee still applies to that roster entry.
 - When no player payment carries the fee, the platform bills the organization's connected account for it.
 - **An offline mark cannot be undone** (owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443)). Before the organizer marks a team or a player paid offline, the confirmation names the team or player and the fee, and says it cannot be undone. The fee stays on the platform bill, the same fee an online payment would have carried.
+- **A past-due platform bill pauses what would add to the next one** (ADR 0012, #1040): joins, places, and offline marks that would add a billed fee, and publishing a season or a tournament. Player Checkout payments go on. The pause ends as soon as the bill is paid or voided. For an uncollectible bill, the owner can also end it.
+- **A voided platform bill is forgiven** (owner decision, 2026-12-27, on #1040): when the owner voids a platform bill in Stripe, its fees are forgiven and never billed again.
 
 **Residual gap:** the platform cannot see who turns up in person or money paid outside the platform. An organization that both lists fewer players than play and takes their money outside the platform still pays less. The minimum roster size, rostered-only scores and stat lines, and visible rosters limit this. Beyond that it is a terms-of-service matter for the owner.
 

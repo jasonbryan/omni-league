@@ -1,6 +1,6 @@
 import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
-import { query, type QueryCtx } from './_generated/server';
+import { internalMutation, query, type QueryCtx } from './_generated/server';
 import { requireOrgAdminOrForbidden } from './lib/access';
 import {
   NEXT_BILL_GROUP_LIMIT,
@@ -15,6 +15,7 @@ import {
   platformBillViewValidator,
   type PlatformBillView,
 } from './lib/platformBills';
+import { clearBillRestriction } from './lib/platformBillWrites';
 
 /** The fees waiting for the organization's next platform bill, by season or tournament and reason. */
 export const nextBill = query({
@@ -56,6 +57,16 @@ export const platformBills = query({
       .order('desc')
       .take(PLATFORM_BILL_LIMIT);
     return bills.map(platformBillView);
+  },
+});
+
+/** For the platform's owner, from the Convex dashboard: the bill stops pausing what its organization can add. */
+export const clearRestriction = internalMutation({
+  args: { platformBillId: v.id('platformBills') },
+  returns: v.null(),
+  handler: async (ctx, { platformBillId }) => {
+    await clearBillRestriction(ctx, platformBillId);
+    return null;
   },
 });
 

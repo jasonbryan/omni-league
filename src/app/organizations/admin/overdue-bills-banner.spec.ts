@@ -37,13 +37,19 @@ describe.each(OVERDUE_PAGES)('the overdue bills banner on $name', ({ url, headin
     expect(text(document.getElementById(link.getAttribute('aria-describedby')!))).toBe(
       'Your platform bill of $12.00 is past due.',
     );
+    expect(text(status)).toContain(
+      'Pay it to publish seasons and tournaments, and to add players where joining is free.',
+    );
     expect(status.compareDocumentPosition(h1())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(document.activeElement).toBe(document.body);
   });
 
   it('counts two, and has no link when the oldest has none', async () => {
     await open({ count: 2, amountCents: 3_000 });
-    expect(text(banner())).toBe('2 platform bills are past due, $30.00 in all.');
+    expect([...banner()!.querySelectorAll('p')].map((line) => text(line))).toEqual([
+      '2 platform bills are past due, $30.00 in all.',
+      'Pay them to publish seasons and tournaments, and to add players where joining is free.',
+    ]);
     expect(banner()!.querySelector('a')).toBeNull();
   });
 

@@ -27,6 +27,7 @@ import { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
 import { OUTLINE_BUTTON } from './button-classes';
 import { formatDay } from './format-day';
+import { PayBillLine } from './pay-bill-line';
 import {
   promotedText,
   promoteFailureOf,
@@ -77,7 +78,7 @@ export interface WaitlistView {
 /** Promote acts at once, with no confirmation: it only adds a team, and the result says what happened. */
 @Component({
   selector: 'app-waitlist-panel',
-  imports: [AdminAlert, AdminOfflineAlert, HlmCard, HlmSpinner, NgIcon],
+  imports: [AdminAlert, AdminOfflineAlert, HlmCard, HlmSpinner, NgIcon, PayBillLine],
   providers: [
     provideIcons({
       lucideCalendarDays,
@@ -113,7 +114,11 @@ export interface WaitlistView {
               [kind]="result.kind === 'promoted' ? 'success' : 'error'"
               [title]="result.text.title"
               [description]="result.text.description"
-            />
+            >
+              @if (result.text.payBillHref; as href) {
+                <app-pay-bill-line [href]="href" />
+              }
+            </app-admin-alert>
           }
         </div>
       }
@@ -219,6 +224,8 @@ export class WaitlistPanel {
   readonly waitlist = input.required<WaitlistView | null>();
   readonly teamCount = input.required<number>();
   readonly maxTeams = input<number | undefined>(undefined);
+  /** The Payments page; `null` for a viewer who is not an org admin. */
+  readonly payBillHref = input.required<string | null>();
   /** A tournament with a bracket takes no more teams, so a waiting team cannot be promoted. */
   readonly promotionClosed = input(false);
 
@@ -286,7 +293,13 @@ export class WaitlistPanel {
           ? { kind: 'offline', description: promoteOfflineText(row.teamName) }
           : {
               kind: 'refused',
-              text: promoteFailureText(failure, row.teamName, row.captainName, this.subject()),
+              text: promoteFailureText(
+                failure,
+                row.teamName,
+                row.captainName,
+                this.subject(),
+                this.payBillHref(),
+              ),
             },
       );
     } finally {

@@ -32,6 +32,7 @@ import {
   offlineQuote,
   refusedQuote,
 } from '../../payments/testing/offline-quote';
+import { expectPastDueAlert, pastDueRefusal } from '../admin/testing/past-due-bill';
 
 const GET_VIEW = 'seasons:getOrganizerView';
 const LIST_FREE_AGENTS = 'freeAgents:listForOrganizer';
@@ -894,6 +895,26 @@ describe('SeasonPage', () => {
       },
     );
 
+    it.each([
+      { role: 'orgAdmin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
+      { role: 'leagueOrganizer', paymentsPath: null },
+    ])(
+      'a past-due platform bill tells the $role who pays it, and keeps the chosen team',
+      async ({ role, paymentsPath }) => {
+        await open({ ...COED, role }, VIEW, FREE_AGENTS);
+        placeButton(0).click();
+        await o.flush();
+        await chooseAndPlace(0);
+        o.convex.calls[0].reject(pastDueRefusal());
+        await o.flush();
+        expectPastDueAlert(dialog()!.querySelector('[role="alert"]'), {
+          title: 'Player 0 could not be placed.',
+          paymentsPath,
+        });
+        expect(radios()[0].checked).toBe(true);
+      },
+    );
+
     it('offline: the button looks disabled but stays focusable; a press shows the offline alert and sends nothing', async () => {
       await openDialog();
       radios()[0].click();
@@ -1422,6 +1443,24 @@ describe('SeasonPage', () => {
       expect(document.activeElement).toBe(alert);
       expect(promoteButton('Late Lobsters')).toBeDefined();
     });
+
+    it.each([
+      { role: 'orgAdmin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
+      { role: 'leagueOrganizer', paymentsPath: null },
+    ])(
+      'promote refused over a past-due platform bill tells the $role who pays it',
+      async ({ role, paymentsPath }) => {
+        await open({ ...COED, role }, ROOM_VIEW, FREE_AGENTS, WAITLIST);
+        promoteButton('Late Lobsters')!.click();
+        await o.flush();
+        o.convex.calls[0].reject(pastDueRefusal());
+        await o.flush();
+        expectPastDueAlert(page.querySelector('#waitlist [role="alert"]'), {
+          title: 'Late Lobsters could not be promoted.',
+          paymentsPath,
+        });
+      },
+    );
 
     it('saving a raised maximum while teams wait says to promote into the new places', async () => {
       await open(COED, FULL_VIEW, FREE_AGENTS, WAITLIST);

@@ -119,6 +119,8 @@ export class PlaceFreeAgentDialog {
   readonly teams = input.required<readonly PlaceTeamOption[]>();
   readonly minimumRosterSize = input.required<number>();
   readonly maxRosterSize = input<number | undefined>(undefined);
+  /** The Payments page; `null` for a viewer who is not an org admin. */
+  readonly payBillHref = input.required<string | null>();
   readonly dismissed = output<PlaceFreeAgentOutcome>();
 
   protected readonly online = injectOnline();
@@ -147,7 +149,7 @@ export class PlaceFreeAgentDialog {
   protected readonly alert = computed(() => {
     const failure = this.failure();
     const target = this.target();
-    return failure && target ? placeFailureText(failure, target.name) : null;
+    return failure && target ? placeFailureText(failure, target.name, this.payBillHref()) : null;
   });
   protected readonly heading = computed(() => `Place ${this.target()?.name} on a team`);
 

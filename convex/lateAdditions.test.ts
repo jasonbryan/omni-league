@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
+import { newBilledFeeCents } from './lib/feeAssessmentWrites';
 import { hashInviteToken } from './lib/inviteToken';
 import { PLAYER_PAYMENT_KINDS } from './lib/payments';
 import {
@@ -13,11 +14,7 @@ import {
   insertTeamInvite,
   removeRosterEntry,
 } from './lib/rosterWrites';
-import {
-  activeRosterEntryIds,
-  evaluateTeam,
-  newEntriesBilledAsLateAdditions,
-} from './lib/teamConfirmation';
+import { activeRosterEntryIds, evaluateTeam } from './lib/teamConfirmation';
 import { editableOf } from './lib/tournamentEdit';
 import { deleteUserRecord } from './lib/users';
 import {
@@ -360,36 +357,52 @@ describe.each(PARENTS)(
   },
 );
 
-describe.each(PARENTS)(
-  'whether the next players of a %s team would be billed as late additions',
-  (parent) => {
-    const answers = (world: PaymentWorld, count = 1) =>
-      world.t.run(async (ctx) =>
-        newEntriesBilledAsLateAdditions(ctx, (await ctx.db.get('teams', world.teamId))!, count),
-      );
+describe.each(PARENTS)('what the next players would add to the bill in a %s', (parent) => {
+  const added = (world: PaymentWorld, count: number, newTeam = false) =>
+    world.t.run(async (ctx) =>
+      newBilledFeeCents(
+        ctx,
+        await world.getParent(ctx),
+        newTeam ? null : (await ctx.db.get('teams', world.teamId))!,
+        count,
+      ),
+    );
 
-    test('is so past the free places of a paid team with only a team price', async () => {
-      const { world } = await paidWorld({ ...TEAM_ONLY, parent });
-      expect(await answers(world)).toBe(true);
+  test('the floor of each one past the free places of a paid team with only a team price', async () => {
+    const { world } = await paidWorld({ ...TEAM_ONLY, parent });
+    expect(await added(world, 1)).toBe(200);
+    expect(await added(world, 2)).toBe(400);
 
-      const withSlot = await paymentWorld({ ...TEAM_ONLY, parent, rostered: 3 });
-      await payForTeam(withSlot);
-      expect(await answers(withSlot)).toBe(false);
-      expect(await answers(withSlot, 2)).toBe(true);
-    });
+    const withSlot = await paymentWorld({ ...TEAM_ONLY, parent, rostered: 3 });
+    await payForTeam(withSlot);
+    expect(await added(withSlot, 1)).toBe(0);
+    expect(await added(withSlot, 2)).toBe(200);
+  });
 
-    test.each([
-      ['an unpaid team', TEAM_ONLY, false],
-      ['a team price and a player price', SPLIT, true],
-      ['only a player price', PLAYER_ONLY, false],
-      ['no price', FREE, false],
-    ])('is never so with %s', async (_, prices, paid) => {
-      const world = await paymentWorld({ ...prices, parent, rostered: 4 });
-      if (paid) await payForTeam(world);
-      expect(await answers(world)).toBe(false);
-    });
-  },
-);
+  test('the floor the season or tournament copied, of each one, with no price', async () => {
+    const world = await paymentWorld({ ...FREE, parent, rostered: 4, feeFloorCents: 350 });
+    expect(await added(world, 1)).toBe(350);
+    expect(await added(world, 2)).toBe(700);
+    expect(await added(world, 1, true)).toBe(350);
+  });
+
+  test('nothing with no price and no copied fee', async () => {
+    const world = await paymentWorld({ ...FREE, parent });
+    await world.patchParent({ feeFloorCents: undefined });
+    expect(await added(world, 2)).toBe(0);
+  });
+
+  test.each([
+    ['an unpaid team', TEAM_ONLY, false],
+    ['a team price and a player price', SPLIT, true],
+    ['only a player price', PLAYER_ONLY, false],
+  ])('nothing with %s, or for a new team', async (_, prices, paid) => {
+    const world = await paymentWorld({ ...prices, parent, rostered: 4 });
+    if (paid) await payForTeam(world);
+    expect(await added(world, 2)).toBe(0);
+    expect(await added(world, 1, true)).toBe(0);
+  });
+});
 
 describe.each(PARENTS)('the place of a player who leaves before the %s starts', (parent) => {
   test('passes to the next player added, with no new fee', async () => {

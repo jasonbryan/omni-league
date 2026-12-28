@@ -1,5 +1,6 @@
 import { ConvexError } from 'convex/values';
 import type { AlertText, OfflineAlertText } from '../admin/alert-text';
+import { pastDueBillText } from '../admin/platform-bill-text';
 
 export type PlaceFailure =
   | { kind: 'offline' }
@@ -7,6 +8,7 @@ export type PlaceFailure =
   | { kind: 'alreadyPlaced' }
   | { kind: 'teamFull' }
   | { kind: 'paymentsUnavailable'; organizationName: string }
+  | { kind: 'billPastDue' }
   | { kind: 'failed' };
 
 export type PlaceAlertView =
@@ -28,13 +30,18 @@ export function placeFailureOf(error: unknown): PlaceFailure {
   }
   if (code === 'alreadyPlaced') return { kind: 'alreadyPlaced' };
   if (code === 'teamFull') return { kind: 'teamFull' };
+  if (code === 'platform_bill_past_due') return { kind: 'billPastDue' };
   if (code === 'payments_unavailable' && typeof organizationName === 'string') {
     return { kind: 'paymentsUnavailable', organizationName };
   }
   return { kind: 'failed' };
 }
 
-export function placeFailureText(failure: PlaceFailure, name: string): PlaceAlertView {
+export function placeFailureText(
+  failure: PlaceFailure,
+  name: string,
+  payBillHref: string | null,
+): PlaceAlertView {
   const title = `${name} could not be placed.`;
   switch (failure.kind) {
     case 'offline':
@@ -58,6 +65,8 @@ export function placeFailureText(failure: PlaceFailure, name: string): PlaceAler
         title,
         description: `${failure.organizationName} isn't taking payments yet, so players can't be placed on this team.`,
       };
+    case 'billPastDue':
+      return { kind: 'failed', title, ...pastDueBillText(payBillHref) };
     case 'failed':
       return { kind: 'failed', title, description: 'Check your connection and try again.' };
   }

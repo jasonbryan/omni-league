@@ -62,6 +62,7 @@ import { HlmFieldImports, HlmFieldSetImports } from '../ui/field';
 import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 import { ROW_LINK } from './team-links';
+import { joiningPausedText } from './joining-paused';
 import { teamPath } from './team-paths';
 import { MinorNameErrorText } from './minor-name-error-text';
 import { MinorNameForm, minorNameRefusalOf, type MinorNameError } from './minor-name-form';
@@ -104,6 +105,7 @@ type Refusal =
   | { kind: 'onWaitlist'; teamName: string; position: number }
   | { kind: 'teamFull' }
   | { kind: 'paymentsUnavailable' }
+  | { kind: 'paused' }
   | { kind: 'minorName'; error: MinorNameError }
   | { kind: 'failed' }
   | { kind: 'offline' };
@@ -132,6 +134,7 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
   if (failure instanceof ConvexOfflineError) return { kind: 'offline' };
   if (!(failure instanceof ConvexError)) return { kind: 'failed' };
   if (isPaymentRefusal(failure, 'payments_unavailable')) return { kind: 'paymentsUnavailable' };
+  if (isPaymentRefusal(failure, 'platform_bill_past_due')) return { kind: 'paused' };
   const minorName = minorNameRefusalOf(failure);
   if (minorName) return { kind: 'minorName', error: minorName };
   const data: unknown = failure.data;
@@ -916,6 +919,8 @@ export class JoinTeamPage {
       case 'paymentsUnavailable':
         // Refused before the invite says that its paid places are gone, which the page can't name yet.
         return this.entryPayment() === 'covered' && !this.choiceError() ? NOT_ACCEPTED : null;
+      case 'paused':
+        return { alert: 'notice', ...joiningPausedText(playsIn) };
       case 'failed':
         return NOT_ACCEPTED;
       default:

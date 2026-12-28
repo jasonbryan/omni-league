@@ -20,6 +20,7 @@
 - **Amended:** 2026-12-27, by #1046: a camp or training registration can be a payment's parent, and that payment is its fee record. See "Amendment: a registration as a payment's parent (2026-12-27)" at the end. Where "a season or a tournament" or "Fee rules mapped to Stripe objects" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1047: what a person paid for single training classes comes off the price of the series that replaces them. See "Amendment: a class credit (2026-12-28)" at the end. Where "a registration as a payment's parent" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1159: an hourly check reads Stripe before it marks a bill past due, and a processing bank payment is not past due. See "Amendment: past-due bills (2026-12-28)" at the end. Where Decision 3's table or "the monthly run" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-28, by #1040: a past-due bill pauses tournaments as it pauses seasons, and the owner can clear an uncollectible bill. See "Amendment: a past-due bill pauses billed additions (2026-12-28)" at the end. Where Decision 3's table disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -804,3 +805,18 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 **The link.** A hosted invoice link [expires 30 days after the due date](https://docs.stripe.com/invoicing/hosted-invoice-page.md), and one read through the API works for at least 10 more days. The check stores the link it reads, so the pages never show an expired one.
 
 **A bank payment made after the bill is past due** changes nothing until it settles, which takes up to 4 business days. `invoice.paid` then makes the bill `paid`.
+
+## Amendment: a past-due bill pauses billed additions (2026-12-28)
+
+#1040 builds the restrictions of Decision 3, "Unpaid bill".
+
+| Part of this ADR                                   | Was                                                                                       | Now                                                                                                                                                                                                              |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Decision 3, "Unpaid bill", what `past_due` stops   | Publishing a season, an offline mark, and a season roster entry whose fee would be billed | The same for a tournament. A team's registration, a promotion from a waitlist, and a free agent's place count as roster entries. All refuse with the code `platform_bill_past_due`, before the first write       |
+| The same, an entry whose fee is not billed         | Not stated                                                                                | Goes on: one with a player price to pay, one in a place that is already paid for, one whose team still owes the team price, and a place on a waitlist                                                            |
+| The same, "until the owner clears" `uncollectible` | No way to clear it                                                                        | The owner runs `billing:clearRestriction`, which stores `restrictionClearedAt` on the bill. It then restricts nothing, no page shows it as past due, and the hourly check skips it. Its later events still apply |
+| The same, `void`                                   | Lifts the restrictions                                                                    | Also forgives the fees: their groups stay on the voided bill, so no later bill takes them                                                                                                                        |
+
+**Nothing is stored about the pause.** Each action reads the bills, so `paid`, `void`, or a clear lifts it for the next press.
+
+**Players learn no reason.** The code reaches the browser, but the page says only that joining is paused.

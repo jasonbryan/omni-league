@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  input,
   output,
   signal,
   viewChild,
@@ -9,10 +10,13 @@ import {
 import { provideIcons } from '@ng-icons/core';
 import { lucideGlobe } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { teamPriceFields } from '../../../../convex/lib/teamPricing';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
+import type { AlertText } from '../admin/alert-text';
 import { ConfirmDialog, type ConfirmAlertView } from '../admin/confirm-dialog';
+import { pastDueBillText } from '../admin/platform-bill-text';
 import { publishRefusalText } from '../prices/price-text';
 
 export interface PublishSeasonTarget {
@@ -28,7 +32,8 @@ export interface PublishSeasonOutcome {
   published: boolean;
 }
 
-type PublishFailure = { kind: 'offline' } | { kind: 'failed'; description: string };
+type PublishFailure =
+  { kind: 'offline' } | ({ kind: 'failed' } & Pick<AlertText, 'description' | 'payBillHref'>);
 
 const PRICED_SEASON = { noun: 'season', fields: teamPriceFields(1) };
 
@@ -42,6 +47,7 @@ function alertText(failure: PublishFailure, name: string): ConfirmAlertView {
         kind: 'failed',
         title: 'The season could not be published.',
         description: failure.description,
+        payBillHref: failure.payBillHref ?? null,
       };
 }
 
@@ -72,6 +78,8 @@ function alertText(failure: PublishFailure, name: string): ConfirmAlertView {
 export class PublishSeasonDialog {
   private readonly publishSeason = injectMutation(api.seasons.publish);
 
+  /** The Payments page; `null` for a viewer who is not an org admin. */
+  readonly payBillHref = input.required<string | null>();
   readonly dismissed = output<PublishSeasonOutcome>();
 
   protected readonly online = injectOnline();
@@ -115,11 +123,7 @@ export class PublishSeasonDialog {
       return this.fail(
         error instanceof ConvexOfflineError
           ? { kind: 'offline' }
-          : {
-              kind: 'failed',
-              description:
-                publishRefusalText(error, PRICED_SEASON) ?? 'Check your connection and try again.',
-            },
+          : { kind: 'failed', ...this.refusalText(error) },
       );
     }
     this.publishing.set(false);
@@ -135,6 +139,16 @@ export class PublishSeasonDialog {
       name: target.name,
       published: this.published,
     });
+  }
+
+  private refusalText(error: unknown): Pick<AlertText, 'description' | 'payBillHref'> {
+    if (isPaymentRefusal(error, 'platform_bill_past_due')) {
+      return pastDueBillText(this.payBillHref());
+    }
+    return {
+      description:
+        publishRefusalText(error, PRICED_SEASON) ?? 'Check your connection and try again.',
+    };
   }
 
   private fail(failure: PublishFailure): void {

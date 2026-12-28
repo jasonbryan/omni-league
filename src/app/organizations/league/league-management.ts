@@ -380,7 +380,10 @@ interface PublishedSeason {
         <app-league-details-form [league]="league" [seasons]="rows() ?? []" />
       </section>
       @if (league.status === 'published') {
-        <app-publish-season-dialog (dismissed)="publishDismissed($event)" />
+        <app-publish-season-dialog
+          [payBillHref]="league.role === 'orgAdmin' ? paymentsPath() : null"
+          (dismissed)="publishDismissed($event)"
+        />
       }
     }
   `,
@@ -432,6 +435,7 @@ export class LeagueManagement {
   });
 
   protected readonly leaguesPath = computed(() => adminPath(this.context.orgSlug(), 'leagues'));
+  protected readonly paymentsPath = computed(() => adminPath(this.context.orgSlug(), 'payments'));
   protected readonly detailsPath = computed(() => `${this.leagueHref()}#details`);
   private readonly createSectionRef = viewChild<ElementRef<HTMLElement>>('createSection');
   private readonly detailsSectionRef = viewChild<ElementRef<HTMLElement>>('detailsSection');

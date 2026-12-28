@@ -552,6 +552,7 @@ export interface TeamPageNavigationState {
                           [teamId]="id"
                           [teamName]="team.name"
                           [organizationName]="team.organization.name"
+                          [program]="team.tournament ? 'tournament' : 'season'"
                           [hasPlayerPrice]="team.hasPlayerPrice === true"
                           [payments]="playerPayments.value()"
                           [paymentsFailed]="playerPayments.error() !== undefined"

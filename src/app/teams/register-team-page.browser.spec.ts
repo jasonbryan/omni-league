@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values';
 import { userEvent } from 'vitest/browser';
 import {
   expectEveryControlInTabOrder,
@@ -9,6 +10,7 @@ import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testi
 import {
   FEE_SHOWN,
   FULL,
+  NO_PRICE,
   openRegister,
   PLAYER_PRICED_FEE_SHOWN,
   SEASON,
@@ -43,6 +45,17 @@ async function openingCheckout(open: Open): Promise<Opened> {
   return o;
 }
 
+async function paused(open: Open): Promise<Opened> {
+  const o = await open(NO_PRICE);
+  await userEvent.fill(o.page.querySelector('#team-name')!, 'Sand Sharks');
+  await userEvent.click(o.submitButton()!);
+  await o.flush();
+  o.convex.calls[0].reject(new ConvexError({ code: 'platform_bill_past_due' }));
+  await o.flush();
+  expect(o.page.querySelector('form [role="alert"]')).toBe(document.activeElement);
+  return o;
+}
+
 /** The link back, then the form's field and button, or the card's own link. */
 const STATES = [
   { state: 'pay', show: (open: Open) => open(), stops: 3 },
@@ -59,6 +72,7 @@ const STATES = [
     show: (open: Open) => open({ ...FEE_SHOWN, ...FULL }),
     stops: 3,
   },
+  { state: 'paused', show: paused, stops: 3 },
   { state: 'unavailable', show: (open: Open) => open(UNAVAILABLE), stops: 2 },
 ];
 
