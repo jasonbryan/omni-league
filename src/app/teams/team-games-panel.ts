@@ -132,7 +132,7 @@ const ROW = 'px-4 py-3.5 md:px-5';
           @for (row of skeletonRows; track row) {
             <div class="${ROW}">
               <div class="flex h-5 items-center">
-                <div hlmSkeleton class="h-3.5 w-72 max-w-full rounded-md"></div>
+                <div hlmSkeleton class="h-3.5 w-56 max-w-full rounded-md"></div>
               </div>
               <div class="mt-1 flex h-6 items-center">
                 <div hlmSkeleton class="h-4 w-48 max-w-full rounded-md"></div>

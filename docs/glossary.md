@@ -90,7 +90,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Roster:** the roster entries of a team in one season or tournament.
 - **Roster entry:** one player on a roster, an adult user or a minor under a guardian. Every one is written through `convex/lib/rosterWrites.ts`.
 - **Team:** a group of players in one season or tournament, with a captain. It is **confirmed** once it has its minimum roster and its fees are paid.
-- **Team page:** `/app/teams/<team id>`, the signed-in page of one team.
+- **Team page:** `/app/teams/<team id>`, the signed-in page of one team. A season team's has the **Games** panel, `#games`, where its captain reports scores.
 - **Undo window:** the 10 minutes in which a revoked staff invite can be restored.
 - **Waitlist:** the queue for a full season, tournament, camp session, or training program. An organizer **promotes** from it.
 - **Waitlist entry:** one team's or participant's place on a waitlist. It is not a team or a registration.
@@ -115,14 +115,14 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Bye:** a first-round place with no opponent. The team goes straight to the next round.
 - **Double elimination:** a bracket in which a team goes out after its second loss.
 - **Earliest published game date:** the earliest date a published game of a season has had, stored as `seasons.earliestPublishedGameDate`. It never moves later.
-- **Forfeit:** a game one team does not play. The other team wins with the sport's forfeit score.
+- **Forfeit:** a game one team does not play. The other team wins with the sport's forfeit score. The team is stored as `forfeitTeamId`, in `leagueGames` for a season's game.
 - **Game:** a single contest between two teams. A season's games are in the table `leagueGames`, a tournament's in `tournamentGames`.
 - **Grand final:** the last game of a double-elimination bracket, with a deciding game if the organizer chose one.
 - **Losers' bracket / winners' bracket:** in double elimination, the games between teams that have lost once, and between teams that have not lost.
 - **Pool:** a group of a tournament's confirmed teams that each play every other once, before the bracket.
-- **Result:** the score that settles a game, entered or confirmed by an organizer.
+- **Result:** the score that settles a game of a season or a tournament, entered or confirmed by an organizer.
 - **Schedule:** the games of a season, each a draft that organizers see or published for everyone. Publishing it holds back a draft whose team is not confirmed or whose date has passed.
-- **Score report:** a captain's report of a score. It changes nothing until an organizer confirms or corrects it.
+- **Score report:** a captain's report of a score. It changes nothing until an organizer confirms or corrects it. A season's are in the table `leagueScoreReports`, and one is accepted from the game's date and only while both teams are confirmed.
 - **Seed:** a confirmed team's place in the bracket order, 1 being the top seed. Not the demo seed.
 - **Sets per game:** how many sets a beach volleyball tournament game has, 1 or 3.
 - **Standings:** the ranking of teams in a season or pool, by the sport's rules in `convex/lib/standings.ts`.
