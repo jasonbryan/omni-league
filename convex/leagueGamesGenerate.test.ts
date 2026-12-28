@@ -287,7 +287,7 @@ describe('who may generate and undo', () => {
       'a league organizer not assigned to the league',
       (world: ScheduleWorld) => world.otherOrganizer,
     ],
-    ['an org admin of another organization', (world: ScheduleWorld) => world.otherAdmin],
+    ['an org admin of another organization', (world: ScheduleWorld) => world.foreignAdmin],
     ['a signed-out visitor', () => null],
   ] as [string, (world: ScheduleWorld) => Person | null][])('refuses %s', async (_, who) => {
     const world = await generateWorld();
@@ -299,13 +299,14 @@ describe('who may generate and undo', () => {
       settings: world.wireOf(world.settings()),
       expected,
     };
-    await expect(caller.mutation(api.leagueGames.generate, args)).rejects.toThrow();
+    const refusal = person ? 'Not allowed' : 'Sign in required';
+    await expect(caller.mutation(api.leagueGames.generate, args)).rejects.toThrow(refusal);
     expect(await world.list()).toEqual([]);
 
     const { made } = await world.generate();
     await expect(
       caller.mutation(api.leagueGames.undoGenerate, { seasonId: world.season, made }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(refusal);
     expect(await world.list()).toHaveLength(10);
   });
 
