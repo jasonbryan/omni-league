@@ -901,7 +901,7 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 
 **The creator counts after they leave,** so a change of role does not end the refusal. They are not told which organization it is.
 
-**Residual gap.** The limits are per account, so a person with several verified email addresses has several.
+**Residual gap.** The limits are per account, and one verified email address is enough to get around them, because an account can be deleted and made again (#1177).
 
 ## Amendment: a cap before the first paid bill (2026-12-28)
 
