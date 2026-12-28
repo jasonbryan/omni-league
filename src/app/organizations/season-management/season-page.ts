@@ -8,6 +8,7 @@ import { LeagueSidebar } from '../league/league-sidebar';
 import { SeasonContext } from './season-context';
 import { SeasonLoading } from './season-loading';
 import { SeasonManagement } from './season-management';
+import { SeasonScheduleLanding } from './season-schedule-landing';
 import { seasonManagementPath } from './season-management-path';
 import { ProgramNoAccess } from '../admin/program-no-access';
 
@@ -25,7 +26,7 @@ import { ProgramNoAccess } from '../admin/program-no-access';
     Shell,
     ShellSidebar,
   ],
-  providers: [SeasonContext],
+  providers: [SeasonContext, SeasonScheduleLanding],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell [sidebarPending]="context.state() === 'loading'">
@@ -75,6 +76,11 @@ import { ProgramNoAccess } from '../admin/program-no-access';
 })
 export class SeasonPage {
   protected readonly context = inject(SeasonContext);
+
+  constructor() {
+    // Listens from the arrival, before the section to land on exists.
+    inject(SeasonScheduleLanding);
+  }
 
   protected readonly path = computed(() =>
     seasonManagementPath(

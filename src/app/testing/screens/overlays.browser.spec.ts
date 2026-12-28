@@ -23,6 +23,8 @@ const EVERY_SIZE = [
   { screen: 'the season management page', button: /^Place on team/ },
   { screen: 'the season management page', button: /^Mark paid offline for Bravo/ },
   { screen: 'the season management page', button: /^Mark paid offline for Lena Ortiz/ },
+  { screen: 'the season management page', button: /^Publish schedule/ },
+  { screen: 'the season management page', button: /^Delete Alpha v Bravo, Sun, Jun 6/ },
   { screen: 'the team page of an organizer', button: /^Mark paid offline/ },
   { screen: 'the tournament management page', button: /^Publish/ },
   { screen: 'the tournament management page', button: /^Mark paid offline/ },

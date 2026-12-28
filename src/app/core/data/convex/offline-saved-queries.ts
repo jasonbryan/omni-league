@@ -15,6 +15,7 @@ import {
   publicOpenCampSessionsValidator,
   publicOpenSeasonsValidator,
   publicOpenTournamentsValidator,
+  publicSeasonScheduleValidator,
   publicSeasonsValidator,
   publicTeamsValidator,
   publicTournamentsValidator,
@@ -65,6 +66,7 @@ const LEAGUE_PAGE_QUERIES: readonly OfflineSavedQuery[] = [
 const SEASON_PAGE_QUERIES: readonly OfflineSavedQuery[] = [
   savedQuery(api.seasons.getPublicPage, getSeasonPublicPageReturns, 1),
   savedQuery(api.teams.listPublic, publicTeamsValidator, 1),
+  savedQuery(api.leagueGames.listPublic, publicSeasonScheduleValidator, 1),
 ];
 
 const TOURNAMENT_PAGE_QUERIES: readonly OfflineSavedQuery[] = [

@@ -5,8 +5,12 @@ import { axeScan, describeViolations } from './support/a11y';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { gotoHydrated } from './support/hydrated';
-import { dateFromToday, seedTenant } from './support/tenant';
+import { dateFromToday, newTenant, seedTenant } from './support/tenant';
+import { formatGameDay } from '../convex/lib/leagueGameInput';
+import { convexRun } from './support/convex';
+import { seedBatch } from './support/seed-batch';
 import { seedTournament } from './support/tournament';
+import { newUser } from './support/users';
 
 const CONVEX_SOCKET = /\/api\/[^/]+\/sync$/;
 
@@ -176,6 +180,73 @@ test.describe('a tournament page offline', () => {
     await expect(note).toHaveCount(0);
     const results = await axeScan(page);
     expect(describeViolations(results.violations)).toEqual([]);
+
+    await context.setOffline(false);
+  });
+});
+
+test.describe('a season page offline', () => {
+  test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: needs the local Convex backend');
+
+  test('a season viewed online opens from its saved copies, with its schedule and the note', async ({
+    page,
+    context,
+    consoleGuard,
+  }) => {
+    const { tenant, args } = newTenant({
+      name: 'E2E Offline Season',
+      locations: [{ name: 'Alpha Beach', address: '1 Alpha Road, Corpus Christi, TX 78412' }],
+      leagues: [{ name: 'Coed 2s', sport: 'beachVolleyball', locations: ['Alpha Beach'] }],
+    });
+    const slugs = { leagueSlug: 'coed-2s', seasonSlug: 'spring-open' };
+    const people = Array.from({ length: 4 }, () => newUser('Player'));
+    const [first, second, third, fourth] = people.map(({ email }) => email);
+    const date = dateFromToday(7);
+    await seedBatch({
+      tenant: args,
+      accounts: people,
+      seasons: [
+        {
+          leagueSlug: slugs.leagueSlug,
+          name: 'Spring Open',
+          slug: slugs.seasonSlug,
+          startDate: dateFromToday(1),
+          endDate: dateFromToday(60),
+          playersPerSide: 2,
+        },
+      ],
+      teams: [
+        { ...slugs, name: 'Shore Thing', captainEmail: first, playerEmails: [second] },
+        { ...slugs, name: 'Sandstorm', captainEmail: third, playerEmails: [fourth] },
+      ],
+    });
+    await convexRun('testing:seedPublishedGame', {
+      organizationSlug: tenant.slug,
+      ...slugs,
+      teamAName: 'Shore Thing',
+      teamBName: 'Sandstorm',
+      date,
+      startTime: '18:00',
+    });
+    const season = `${tenant.path}/leagues/coed-2s/seasons/spring-open`;
+    const schedule = page.locator('section#schedule');
+    const note = page.locator('app-saved-copy-note');
+
+    await gotoHydrated(page, consoleGuard, season);
+    await expect(schedule).toContainText('Shore Thing v Sandstorm');
+    await expect(note).toHaveCount(0);
+    await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').first().click();
+    await expect(page).toHaveURL(tenant.path);
+
+    await context.setOffline(true);
+    await expect(page.locator('header + [role="status"] [data-offline-note]')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(season);
+    await expect(note).toBeVisible();
+    await expect(schedule.getByRole('heading', { level: 3 })).toHaveText(formatGameDay(date));
+    await expect(schedule.getByRole('listitem')).toContainText('6:00 PM');
+    await expect(schedule.getByRole('listitem')).toContainText('Shore Thing v Sandstorm');
+    expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
 
     await context.setOffline(false);
   });

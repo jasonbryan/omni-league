@@ -343,6 +343,19 @@ export const publicTeamsValidator = publicListValidator(v.object({ name: v.strin
 
 export type PublicTeams = Infer<typeof publicTeamsValidator>;
 
+// Holds no ids, as the bracket does: the published games in date and time order. A field added to a game is optional, so a copy saved before it existed stays valid.
+export const publicSeasonScheduleValidator = v.array(
+  v.object({
+    date: v.string(),
+    startTime: v.string(),
+    teamAName: v.string(),
+    teamBName: v.string(),
+    locationName: v.string(),
+  }),
+);
+
+export type PublicSeasonSchedule = Infer<typeof publicSeasonScheduleValidator>;
+
 export const getSeasonPublicPageReturns = v.union(v.null(), publicSeasonPageValidator);
 
 // `isFull` is optional so a copy saved before it existed stays valid.

@@ -21,6 +21,7 @@ import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
 import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
 import { INVITE_LIFETIME_MS } from './lib/inviteInput';
 import { insertPendingInvite } from './lib/inviteWrites';
+import { insertDraftGame, publishGames } from './lib/leagueGameWrites';
 import { insertMembership } from './lib/memberships';
 import { verifyPassword } from './lib/password';
 import type { Gender, StandardLevel } from './lib/divisions';
@@ -1535,6 +1536,12 @@ const DEMO_FULL_SEASON_PARTNER = {
   teamName: 'Pair of Aces',
 } as const;
 
+/** The second player of Sunburnt in `DEMO_SCHEDULE`, on no other team, signed up as the captains are. */
+const DEMO_SCHEDULE_PLAYER = {
+  email: `remy.castillo@${DEMO_ACCOUNT_DOMAIN}`,
+  name: 'Remy Castillo',
+} as const;
+
 const FICTIONAL_PEOPLE: readonly { email: string; name: string }[] = [
   ...DEMO_CAPTAINS,
   ...DEMO_FREE_AGENT_PEOPLE,
@@ -1545,6 +1552,7 @@ const FICTIONAL_PEOPLE: readonly { email: string; name: string }[] = [
   ...DEMO_POOL_PARTNERS,
   DEMO_PAID_TEAM_CAPTAIN,
   DEMO_FULL_SEASON_PARTNER,
+  DEMO_SCHEDULE_PLAYER,
 ];
 
 /** player@ waits in another season than its team's, so the one-place rule holds. */
@@ -1934,6 +1942,59 @@ const DEMO_PAID_TEAM = {
     paymentIntentId: 'pi_demo_dune_patrol',
   },
   disputeId: 'du_demo_dune_patrol',
+} as const;
+
+/**
+ * A free season under way, whose schedule is part played. Its four full teams are confirmed, since a free
+ * season's players are billed as they join. Sunburnt has too few players, so its game stays a draft.
+ */
+const DEMO_SCHEDULE = {
+  season: {
+    orgSlug: 'gulf-coast-sport-social',
+    leagueSlug: 'sunday-reverse-coed-4s',
+    seasonSlug: 'current-season',
+  },
+  teams: [
+    {
+      name: 'Shore Thing',
+      captainEmail: `captain@${DEMO_ACCOUNT_DOMAIN}`,
+      playerEmails: DEMO_FREE_AGENT_PEOPLE.map(({ email }) => email),
+    },
+    {
+      name: 'Sandstorm',
+      captainEmail: DEMO_CAPTAINS[0].email,
+      playerEmails: [
+        DEMO_PLACED_FREE_AGENT.email,
+        DEMO_REMOVED_PLAYER.email,
+        DEMO_BRACKET_PARTNERS[0].email,
+      ],
+    },
+    {
+      name: 'Tide Pool',
+      captainEmail: DEMO_CAPTAINS[1].email,
+      playerEmails: DEMO_BRACKET_PARTNERS.slice(1).map(({ email }) => email),
+    },
+    {
+      name: 'Driftline',
+      captainEmail: DEMO_CAPTAINS[2].email,
+      playerEmails: DEMO_POOL_PARTNERS.slice(0, 3).map(({ email }) => email),
+    },
+    {
+      name: 'Sunburnt',
+      captainEmail: DEMO_POOL_PARTNERS[3].email,
+      playerEmails: [DEMO_SCHEDULE_PLAYER.email],
+    },
+  ],
+  /** Rounds 7 days before and 7 days after the run follow the first, on the start date. */
+  published: [
+    { daysFromStart: 0, startTime: '18:00', teams: ['Shore Thing', 'Sandstorm'] },
+    { daysFromStart: 0, startTime: '19:00', teams: ['Tide Pool', 'Driftline'] },
+    { daysFromStart: 7, startTime: '18:00', teams: ['Shore Thing', 'Tide Pool'] },
+    { daysFromStart: 7, startTime: '19:00', teams: ['Sandstorm', 'Driftline'] },
+    { daysFromStart: 21, startTime: '18:00', teams: ['Shore Thing', 'Driftline'] },
+    { daysFromStart: 21, startTime: '19:00', teams: ['Sandstorm', 'Tide Pool'] },
+  ],
+  draft: { daysFromStart: 28, startTime: '18:00', teams: ['Shore Thing', 'Sunburnt'] },
 } as const;
 
 /** organizer@ marks its team price paid offline once the captain and the placed free agent are on the team. */
@@ -3168,6 +3229,58 @@ export const insertDemoPaidTeam = internalMutation({
   },
 });
 
+/** Players join in the run that inserts their team, and games come only while the season has none, so nothing removed is put back. Answers the teams inserted. */
+export const insertDemoSchedule = internalMutation({
+  args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
+  returns: v.number(),
+  handler: async (ctx, { people }) => {
+    assertPreviewDeployment();
+    const demo = DEMO_SCHEDULE;
+    const found = await findSeasonBySlugs(ctx, demo.season);
+    if (!found) return 0;
+    const { league, season } = found;
+    let inserted = 0;
+    for (const team of demo.teams) {
+      if ((await insertSeasonTeams(ctx, season._id, [team], people)) === 0) continue;
+      inserted++;
+      for (const email of team.playerEmails) {
+        await addDemoPlayerOnce(ctx, season._id, { email, teamName: team.name }, people);
+      }
+    }
+
+    const game = await ctx.db
+      .query('leagueGames')
+      .withIndex('by_seasonId_and_date_and_startTime', (q) => q.eq('seasonId', season._id))
+      .first();
+    const teamIds = new Map<string, Id<'teams'>>();
+    for (const { name } of demo.teams) {
+      const team = await teamWithSortName(ctx, season._id, name);
+      if (team) teamIds.set(name, team._id);
+    }
+    if (game || teamIds.size < demo.teams.length) return inserted;
+    const insertGame = async ({
+      daysFromStart,
+      startTime,
+      teams: [teamA, teamB],
+    }: (typeof demo)['published'][number] | (typeof demo)['draft']) => {
+      const date = addCalendarDays(season.startDate, daysFromStart);
+      const gameId = await insertDraftGame(ctx, season, {
+        teamAId: teamIds.get(teamA)!,
+        teamBId: teamIds.get(teamB)!,
+        date,
+        startTime,
+        locationId: league.locationIds[0],
+      });
+      return { gameId, date };
+    };
+    const published = [];
+    for (const each of demo.published) published.push(await insertGame(each));
+    await publishGames(ctx, season._id, published);
+    await insertGame(demo.draft);
+    return inserted;
+  },
+});
+
 /** The players and the payment come in the run that inserts the team, so nothing removed is put back. */
 export const insertDemoPlayerPricedTeam = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
@@ -3740,6 +3853,7 @@ export const demo = internalAction({
         teams += await ctx.runMutation(internal.seed.insertDemoFeeLimit, { people });
         teams += await ctx.runMutation(internal.seed.insertDemoPaidTeam, { people });
         teams += await ctx.runMutation(internal.seed.insertDemoPlayerPricedTeam, { people });
+        teams += await ctx.runMutation(internal.seed.insertDemoSchedule, { people });
         for (const account of CAMP_REGISTRATION_ACCOUNTS) {
           const holder = people.find(
             (person) => person.email === DEMO_CAMP_REGISTRATIONS[account].email,

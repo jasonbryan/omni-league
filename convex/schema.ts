@@ -15,6 +15,7 @@ import { feeAssessmentFields, paymentFields } from './lib/payments';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import { participantValidator } from './lib/individualRegistration';
 import { inviteStatusValidator } from './lib/inviteStatus';
+import { leagueGameStatusValidator } from './lib/leagueGameInput';
 import { leagueStatusValidator } from './lib/leagueStatus';
 import { poolValidator } from './lib/pools';
 import { programStatusValidator, programTypeValidator } from './lib/programs';
@@ -568,6 +569,8 @@ export default defineSchema({
     ...copiedFeeFields,
     /** The league's sport, which never changes. */
     sport: sportValidator,
+    /** The earliest date any game of the season has had while published, written only by `convex/lib/leagueGameWrites.ts`, which only lowers it. Absent until a game is published. */
+    earliestPublishedGameDate: v.optional(v.string()),
   })
     .index('by_leagueId_and_slug', ['leagueId', 'slug'])
     .index('by_leagueId_and_startDate', ['leagueId', 'startDate'])
@@ -583,6 +586,32 @@ export default defineSchema({
       'status',
       'registrationDeadline',
     ]),
+
+  // A season's games, written only by `convex/lib/leagueGameWrites.ts`. A published game is public; a draft is the organizers' own.
+  leagueGames: defineTable({
+    organizationId: v.id('organizations'),
+    leagueId: v.id('leagues'),
+    seasonId: v.id('seasons'),
+    teamAId: v.id('teams'),
+    teamBId: v.id('teams'),
+    /** A calendar date (`YYYY-MM-DD`). */
+    date: v.string(),
+    /** `HH:MM` as stored, in 24-hour time with no time zone. */
+    startTime: v.string(),
+    locationId: v.id('locations'),
+    status: leagueGameStatusValidator,
+    publishedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index('by_seasonId_and_date_and_startTime', ['seasonId', 'date', 'startTime'])
+    .index('by_seasonId_and_status_and_date_and_startTime', [
+      'seasonId',
+      'status',
+      'date',
+      'startTime',
+    ])
+    .index('by_teamAId_and_date', ['teamAId', 'date'])
+    .index('by_teamBId_and_date', ['teamBId', 'date']),
 
   // Written only through `convex/lib/rosterWrites.ts`, which keeps `rosterCount` and the parent's `teamCount`.
   // A team has exactly one parent: `leagueId` with `seasonId`, or `tournamentId`.

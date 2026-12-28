@@ -135,6 +135,10 @@ describe('leagues.getOrganizerContext', () => {
       sport: 'soccer',
       status: 'published',
       locationNames: ['Alpha Field', 'Bravo Beach'],
+      locations: ['Alpha Field', 'Bravo Beach'].map((name) => ({
+        locationId: expect.any(String) as string,
+        name,
+      })),
       role: 'orgAdmin',
       organization: { name: 'Org A', slug: 'org-a' },
       organizationId: expect.any(String) as string,

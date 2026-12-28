@@ -64,6 +64,7 @@ import {
 } from './place-free-agent-text';
 import { SeasonContext, type SeasonFreeAgents } from './season-context';
 import { SeasonLimits } from './season-limits';
+import { SeasonSchedule } from './season-schedule';
 import { seasonManagementPath } from './season-management-path';
 import { teamRowLines } from './team-row-lines';
 import { HlmCard } from '../../ui/card';
@@ -124,6 +125,7 @@ function localDay(ms: number): string {
     PlaceFreeAgentDialog,
     RouterLink,
     SeasonLimits,
+    SeasonSchedule,
     PricesCard,
     WaitlistPanel,
   ],
@@ -146,7 +148,7 @@ function localDay(ms: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'block mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8',
-    '[attr.inert]': 'placeOpen() || markOfflineOpen() ? "" : null',
+    '[attr.inert]': 'placeOpen() || markOfflineOpen() || scheduleDialogOpen() ? "" : null',
   },
   template: `
     @if (league(); as league) {
@@ -581,6 +583,12 @@ function localDay(ms: number): string {
             }
           </section>
         </div>
+        <app-season-schedule
+          class="mt-4 md:mt-6"
+          [season]="season"
+          [locations]="league.locations"
+          [seasonPath]="seasonHref()"
+        />
         <app-place-free-agent-dialog
           [teams]="teams()"
           [minimumRosterSize]="season.minimumRosterSize"
@@ -732,6 +740,9 @@ export class SeasonManagement {
 
   private readonly placeDialog = viewChild(PlaceFreeAgentDialog);
   protected readonly placeOpen = computed(() => this.placeDialog()?.isOpen() ?? false);
+
+  private readonly schedule = viewChild(SeasonSchedule);
+  protected readonly scheduleDialogOpen = computed(() => this.schedule()?.dialogOpen() ?? false);
 
   private readonly freeAgentNotice = viewChild<AdminAlert>('freeAgentNotice');
   protected readonly freeAgentStatus = signal<AlertText | null>(null);

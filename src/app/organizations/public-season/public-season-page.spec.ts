@@ -26,6 +26,7 @@ import { expectBareCard } from '../../ui/testing/card';
 
 const SEASON = 'seasons:getPublicPage';
 const TEAMS = 'teams:listPublic';
+const SCHEDULE_QUERY = 'leagueGames:listPublic';
 const LEAGUE_PATH = '/organizations/gulf-coast-sport-social/leagues/sunday-reverse-coed-4s';
 const PATH = `${LEAGUE_PATH}/seasons/summer-2027`;
 
@@ -111,13 +112,21 @@ afterEach(() => {
 });
 
 describe('PublicSeasonPage queries', () => {
-  it("asks for the season with the route's slugs only, and its teams' page 1", async () => {
+  it("asks for the season and its schedule with the route's slugs only, and its teams' page 1", async () => {
     await open(`${PATH}?ott=SECRET&utm_source=x#details`);
     expect(
       client.activeSubscriptions
         .map(({ name, args }) => ({ name, args }))
         .sort((a, b) => (a.name < b.name ? -1 : 1)),
     ).toEqual([
+      {
+        name: SCHEDULE_QUERY,
+        args: {
+          orgSlug: 'gulf-coast-sport-social',
+          leagueSlug: 'sunday-reverse-coed-4s',
+          seasonSlug: 'summer-2027',
+        },
+      },
       {
         name: SEASON,
         args: {
@@ -990,5 +999,150 @@ describe('PublicSeasonPage teams', () => {
     expect(panel(harness)?.querySelector('ul')?.getAttribute('aria-busy')).toBeNull();
     expect(TestBed.inject(DOCUMENT).activeElement?.id).toBe('teams-heading');
     expect(canonical()).toMatch(/\/seasons\/summer-2027\?page=2$/);
+  });
+});
+
+describe('PublicSeasonPage schedule', () => {
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+  let scrolled: ReturnType<typeof vi.fn<() => void>>;
+
+  beforeEach(() => {
+    // jsdom has no scrollIntoView.
+    scrolled = vi.fn<() => void>();
+    Element.prototype.scrollIntoView = scrolled;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+    else delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  const section = (harness: RouterTestingHarness) =>
+    host(harness).querySelector<HTMLElement>('main section#schedule')!;
+  const footerHidden = (harness: RouterTestingHarness) =>
+    host(harness).querySelector('[data-page-loading]') !== null;
+
+  async function openWithoutSchedule(url = PATH): Promise<RouterTestingHarness> {
+    const harness = await open(url);
+    for (const name of [SEASON, TEAMS]) subscription(name).emit(seasonQueryResults()[name]);
+    await settle(harness);
+    return harness;
+  }
+
+  async function answerSchedule(harness: RouterTestingHarness, games: unknown): Promise<void> {
+    subscription(SCHEDULE_QUERY).emit(games);
+    await settle(harness);
+  }
+
+  it('lists the published games by date, each with its time, teams, and location, after the teams', async () => {
+    const harness = await open();
+    emit();
+    await settle(harness);
+    const days = [...section(harness).querySelectorAll('h3')].map((heading) => ({
+      day: text(heading),
+      date: heading.querySelector('time')?.getAttribute('datetime'),
+      games: [...heading.nextElementSibling!.querySelectorAll('li')].map((game) => [
+        text(game.querySelector('time')),
+        ...[...game.querySelectorAll('p')].map(text),
+      ]),
+    }));
+    expect(days).toEqual([
+      {
+        day: 'Sun, Jun 6, 2027',
+        date: '2027-06-06',
+        games: [
+          ['6:00 PM', 'Dig Deep v Net Gains', 'North Beach Sand Courts'],
+          ['7:00 PM', 'Block Party v Spike Lee', 'North Beach Sand Courts'],
+        ],
+      },
+      {
+        day: 'Sun, Jun 13, 2027',
+        date: '2027-06-13',
+        games: [['6:00 PM', 'Spike Lee v Dig Deep', 'North Beach Sand Courts']],
+      },
+    ]);
+    const teams = host(harness).querySelector('main section#teams')!;
+    expect(
+      teams.compareDocumentPosition(section(harness)) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('says a schedule with no game has not been published yet', async () => {
+    const harness = await open();
+    emit(seasonQueryResults({ schedule: [] }));
+    await settle(harness);
+    expect(text(section(harness))).toContain("The schedule hasn't been published yet.");
+  });
+
+  it('shows the page with a skeleton in the section, and no footer, until the schedule answers', async () => {
+    const harness = await openWithoutSchedule();
+    expect(text(host(harness).querySelector('main h1'))).toBe(
+      'Sunday Reverse Coed 4s · Summer 2027',
+    );
+    expect(section(harness).querySelector('[data-testid="schedule-skeleton"]')).not.toBeNull();
+    const status = section(harness).querySelector('[role="status"]');
+    expect(text(status)).toBe('Loading the schedule.');
+    expect(status?.classList).toContain('sr-only');
+    expect(footerHidden(harness)).toBe(true);
+
+    await answerSchedule(harness, []);
+    expect(section(harness).querySelector('[data-testid="schedule-skeleton"]')).toBeNull();
+    expect(footerHidden(harness)).toBe(false);
+  });
+
+  it.each([
+    [
+      'its query fails',
+      () => {
+        subscription(SCHEDULE_QUERY).fail(new Error('Server Error'));
+      },
+    ],
+    [
+      'it does not answer in time',
+      () => {
+        vi.advanceTimersByTime(PAGE_LOAD_WAIT_MS);
+      },
+    ],
+  ])('keeps the page and says the schedule did not load when %s', async (_label, fail) => {
+    const harness = await openWithoutSchedule();
+    fail();
+    await settle(harness);
+    const alert = section(harness).querySelector('[role="alert"]')!;
+    expect(text(alert)).toContain("Couldn't load the schedule.");
+    expect(text(alert.querySelector('a'))).toBe('Try again');
+    expect(alert.querySelector('a')?.getAttribute('href')).toBe(PATH);
+    expect(host(harness).querySelector('main section#teams')).not.toBeNull();
+    expect(footerHidden(harness)).toBe(false);
+
+    alert.querySelector('a')!.focus();
+    await answerSchedule(harness, []);
+    expect(text(section(harness))).toContain("The schedule hasn't been published yet.");
+    expect(document.activeElement).toBe(section(harness));
+  });
+
+  it('opened at #schedule, scrolls to the section and focuses it once the schedule answers, and not again', async () => {
+    const harness = await openWithoutSchedule(`${PATH}#schedule`);
+    expect(scrolled).not.toHaveBeenCalled();
+    await answerSchedule(harness, []);
+    expect(scrolled.mock.contexts).toEqual([section(harness)]);
+    expect(document.activeElement).toBe(section(harness));
+
+    scrolled.mockClear();
+    await answerSchedule(harness, seasonQueryResults()[SCHEDULE_QUERY]);
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('opened at #schedule, lands on the section when the schedule fails', async () => {
+    const harness = await openWithoutSchedule(`${PATH}#schedule`);
+    subscription(SCHEDULE_QUERY).fail(new Error('Server Error'));
+    await settle(harness);
+    expect(document.activeElement).toBe(section(harness));
+  });
+
+  it('opened with no fragment, leaves the scroll and focus alone', async () => {
+    const harness = await openWithoutSchedule();
+    await answerSchedule(harness, []);
+    expect(scrolled).not.toHaveBeenCalled();
   });
 });

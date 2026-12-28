@@ -10,6 +10,18 @@ export function setServerErrorStatus(): void {
   const responseInit = inject(RESPONSE_INIT, { optional: true });
   if (!responseInit || willRedirect()) return;
   responseInit.status = 503;
+  setNoStore(responseInit);
+}
+
+/** For a page that renders with one section failed: it stays a 200, and the CDN does not keep the failure for other visitors. */
+export function injectNoStore(): () => void {
+  const responseInit = inject(RESPONSE_INIT, { optional: true });
+  return () => {
+    if (responseInit) setNoStore(responseInit);
+  };
+}
+
+function setNoStore(responseInit: ResponseInit): void {
   const headers = new Headers(responseInit.headers);
   headers.set('Cache-Control', 'no-store');
   responseInit.headers = headers;

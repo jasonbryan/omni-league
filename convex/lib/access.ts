@@ -322,6 +322,39 @@ export async function requireLeagueOrganizer(
   return { user, membership, league };
 }
 
+export interface SeasonGameAccess extends Authorized {
+  league: Doc<'leagues'>;
+  season: Doc<'seasons'>;
+}
+
+/** Signed in first, so a season that does not exist and another organization's look alike. Throws on a draft season too, unlike `requireSeasonOrganizerOrForbidden`. */
+export async function requireSeasonGameOrganizer(
+  ctx: Ctx,
+  seasonId: Id<'seasons'>,
+): Promise<SeasonGameAccess> {
+  await requireUser(ctx);
+  const season = await ctx.db.get('seasons', seasonId);
+  if (!season) throw new Error('Not allowed');
+  const access = await requireLeagueOrganizer(ctx, season.leagueId);
+  if (access.league.organizationId !== season.organizationId) throw new Error('Not allowed');
+  return { ...access, season };
+}
+
+/** Signed in first, so a game that does not exist and another organization's look alike. */
+export async function requireLeagueGameOrganizer(
+  ctx: Ctx,
+  gameId: Id<'leagueGames'>,
+): Promise<SeasonGameAccess & { game: Doc<'leagueGames'> }> {
+  await requireUser(ctx);
+  const game = await ctx.db.get('leagueGames', gameId);
+  if (!game) throw new Error('Not allowed');
+  const access = await requireSeasonGameOrganizer(ctx, game.seasonId);
+  if (game.leagueId !== access.league._id || game.organizationId !== access.season.organizationId) {
+    throw new Error('Not allowed');
+  }
+  return { ...access, game };
+}
+
 function mayOrganizeProgram(membership: Doc<'memberships'>, program: Doc<'programs'>): boolean {
   return membership.role === 'orgAdmin' || (membership.programIds ?? []).includes(program._id);
 }

@@ -1,4 +1,5 @@
 import { ORGANIZATION } from '../../public-league/testing/league-data';
+import type { PublicSeasonSchedule } from '../../../../../convex/lib/publicPage';
 import type { PublicSeasonData, PublicSeasonTeams, PublicSeasonView } from '../public-season-view';
 
 export { ORGANIZATION };
@@ -58,12 +59,43 @@ export function teamsPage(page: number, names: readonly string[] = TEAM_NAMES): 
 
 export const NO_TEAMS: PublicSeasonTeams = { rows: [], page: 1, pageCount: 0, total: 0 };
 
+const LOCATION = 'North Beach Sand Courts';
+
+export const SCHEDULE: PublicSeasonSchedule = [
+  {
+    date: '2027-06-06',
+    startTime: '18:00',
+    teamAName: 'Dig Deep',
+    teamBName: 'Net Gains',
+    locationName: LOCATION,
+  },
+  {
+    date: '2027-06-06',
+    startTime: '19:00',
+    teamAName: 'Block Party',
+    teamBName: 'Spike Lee',
+    locationName: LOCATION,
+  },
+  {
+    date: '2027-06-13',
+    startTime: '18:00',
+    teamAName: 'Spike Lee',
+    teamBName: 'Dig Deep',
+    locationName: LOCATION,
+  },
+];
+
 export function seasonQueryResults(
-  options: { season?: PublicSeasonData | null; teams?: PublicSeasonTeams } = {},
+  options: {
+    season?: PublicSeasonData | null;
+    teams?: PublicSeasonTeams;
+    schedule?: PublicSeasonSchedule;
+  } = {},
 ): Record<string, unknown> {
   return {
     'seasons:getPublicPage': options.season === undefined ? SUMMER_2027 : options.season,
     'teams:listPublic': options.teams ?? teamsPage(1),
+    'leagueGames:listPublic': options.schedule ?? SCHEDULE,
   };
 }
 

@@ -1,0 +1,193 @@
+import type { Page } from '@playwright/test';
+import { formatGameDate, formatGameDay } from '../convex/lib/leagueGameInput';
+import { axeScan, checkReflow, describeViolations, expectAccessible } from './support/a11y';
+import { remoteBaseUrl } from './support/env';
+import { expect, test } from './support/fixtures';
+import { gotoHydrated } from './support/hydrated';
+import { fetchRawHtml } from './support/raw-html';
+import { screenshot } from './support/screenshot';
+import { seedBatch } from './support/seed-batch';
+import { signUp } from './support/session';
+import { dateFromToday, newTenant } from './support/tenant';
+import { newUser } from './support/users';
+
+test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
+
+const LEAGUE_SLUG = 'thursday-coed-2s';
+const SEASON_SLUG = 'spring-open';
+const FIRST_DATE = dateFromToday(3);
+const HELD_DATE = dateFromToday(10);
+const COURTS = 'North Beach Sand Courts';
+
+/** Sunburnt is one player short, so it is not confirmed. */
+async function seedSeason(adminEmail: string) {
+  const { tenant, args } = newTenant({
+    name: 'E2E Schedule',
+    locations: [{ name: COURTS, address: '1 Beach Road, Corpus Christi, TX 78412' }],
+    leagues: [
+      {
+        name: 'Thursday Coed 2s',
+        sport: 'beachVolleyball',
+        locations: [COURTS],
+        division: { gender: 'coed', playersPerSide: 2, level: 'bb', ageGroup: 'adult' },
+      },
+    ],
+  });
+  const slugs = { leagueSlug: LEAGUE_SLUG, seasonSlug: SEASON_SLUG };
+  const people = Array.from({ length: 5 }, () => newUser('Player'));
+  const emails = people.map(({ email }) => email);
+  await seedBatch({
+    tenant: args,
+    memberships: [{ email: adminEmail, role: 'orgAdmin' }],
+    accounts: people,
+    seasons: [
+      {
+        leagueSlug: LEAGUE_SLUG,
+        name: 'Spring Open',
+        slug: SEASON_SLUG,
+        startDate: dateFromToday(1),
+        endDate: dateFromToday(60),
+        playersPerSide: 2,
+      },
+    ],
+    teams: [
+      { ...slugs, name: 'Shore Thing', captainEmail: emails[0], playerEmails: [emails[1]] },
+      { ...slugs, name: 'Sandstorm', captainEmail: emails[2], playerEmails: [emails[3]] },
+      { ...slugs, name: 'Sunburnt', captainEmail: emails[4] },
+    ],
+  });
+  const season = `leagues/${LEAGUE_SLUG}/seasons/${SEASON_SLUG}`;
+  return { managed: `/app${tenant.path}/${season}`, shown: `${tenant.path}/${season}` };
+}
+
+const schedule = (page: Page) => page.locator('section#schedule');
+const games = (page: Page) => schedule(page).locator('[data-slot="game"]');
+const form = (page: Page) => page.locator('section#add-game');
+const formStatus = (page: Page) => form(page).locator('[data-slot="game-status"]');
+
+async function choose(page: Page, label: string, name: string): Promise<void> {
+  await form(page).getByLabel(label).click();
+  await page.getByRole('option', { name, exact: true }).click();
+  // A list that is still closing would be found by the next choice too.
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(form(page).getByLabel(label)).toHaveText(name);
+}
+
+async function expectAccessibleAtBothWidths(page: Page): Promise<void> {
+  await expectAccessible(page);
+  const phone = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(describeViolations((await axeScan(page)).violations), 'axe at 1280px').toEqual([]);
+  await page.setViewportSize(phone);
+}
+
+test('an organizer builds a schedule, corrects a game, and publishes it, and a visitor sees the published games', async ({
+  page,
+  request,
+  consoleGuard,
+}, testInfo) => {
+  const admin = newUser('Admin');
+  await signUp(page, admin);
+  const { managed, shown } = await seedSeason(admin.email);
+
+  await page.goto(`${managed}#add-game`);
+  await expect(schedule(page)).toContainText(
+    "No games yet. Add the first game, then publish the schedule when it's ready.",
+  );
+  await expect(schedule(page).getByRole('button', { name: /^Publish schedule/ })).toHaveCount(0);
+  await expect(form(page).getByLabel('Team A')).toBeFocused();
+  await expect(form(page).getByLabel('Location')).toHaveText(COURTS);
+
+  await test.step('add a game with an error put right, then a second for another team', async () => {
+    await choose(page, 'Team A', 'Shore Thing');
+    await choose(page, 'Team B', 'Shore Thing');
+    await form(page).getByLabel('Date').fill(dateFromToday(-1));
+    await form(page).getByLabel('Start time').fill('18:00');
+    await form(page).getByLabel('Location').focus();
+    await expect(form(page)).toContainText('Choose two different teams.');
+    await expect(form(page)).toContainText('Choose today or a later date.');
+    await expectAccessibleAtBothWidths(page);
+    await screenshot(page, testInfo, 'schedule-form-error');
+
+    await choose(page, 'Team B', 'Sandstorm');
+    await form(page).getByLabel('Date').fill(FIRST_DATE);
+    await form(page).getByRole('button', { name: 'Add game' }).click();
+    await expect(formStatus(page)).toHaveText('Game added. Add another, or publish the schedule.');
+    await expect(form(page).getByLabel('Team A')).toBeFocused();
+
+    await choose(page, 'Team A', 'Shore Thing');
+    await choose(page, 'Team B', 'Sunburnt');
+    await form(page).getByLabel('Date').fill(HELD_DATE);
+    await form(page).getByRole('button', { name: 'Add game' }).click();
+    await expect(games(page)).toHaveCount(2);
+    await expect(games(page).nth(1)).toContainText('Not confirmed');
+  });
+
+  await test.step('change a game and undo it', async () => {
+    await games(page).first().getByRole('button', { name: /^Edit/ }).click();
+    await expect(form(page).getByRole('heading', { name: 'Edit game' })).toBeVisible();
+    await expect(form(page).getByLabel('Team A')).toBeFocused();
+    await form(page).getByLabel('Start time').fill('19:30');
+    await form(page).getByRole('button', { name: 'Save game' }).click();
+    await expect(formStatus(page)).toContainText('Game changed.');
+    await expect(games(page).first()).toContainText('7:30 PM');
+    await formStatus(page).getByRole('button', { name: 'Undo' }).click();
+    await expect(formStatus(page)).toHaveText('Earlier details restored.');
+    await expect(games(page).first()).toContainText('6:00 PM');
+  });
+
+  await test.step('publish, with one game held for a team', async () => {
+    await schedule(page).getByRole('button', { name: 'Publish schedule (1)' }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog.getByRole('heading')).toHaveText('Publish 1 game?');
+    await expect(dialog).toContainText(
+      'Players and visitors will see it. 1 game stays a draft until Sunburnt is confirmed.',
+    );
+    await dialog.getByRole('button', { name: 'Publish' }).click();
+    await expect(schedule(page).locator('[data-slot="schedule-status"]')).toHaveText(
+      '1 game published.',
+    );
+    await expect(games(page).first()).toContainText('Published');
+    await expect(games(page).nth(1)).toContainText('Draft');
+    await expect(schedule(page)).toContainText('No draft game can be published yet');
+    await expectAccessibleAtBothWidths(page);
+    await screenshot(page, testInfo, 'schedule-published');
+  });
+
+  await test.step('a visitor lands on the published schedule', async () => {
+    const { html } = await fetchRawHtml(request, shown);
+    expect(html).toContain(formatGameDay(FIRST_DATE));
+    expect(html).not.toContain(formatGameDay(HELD_DATE));
+
+    await gotoHydrated(page, consoleGuard, `${shown}#schedule`);
+    await expect(schedule(page)).toBeFocused();
+    await expect(schedule(page).getByRole('heading', { level: 3 })).toHaveText([
+      formatGameDay(FIRST_DATE),
+    ]);
+    await expect(schedule(page).getByRole('listitem')).toHaveCount(1);
+    await expect(schedule(page).getByRole('listitem')).toContainText('Shore Thing v Sandstorm');
+    await expect(schedule(page).getByRole('listitem')).toContainText('6:00 PM');
+    await expectAccessibleAtBothWidths(page);
+    expect(await checkReflow(page)).toMatchObject({ passed: true });
+    await screenshot(page, testInfo, 'schedule-public');
+  });
+
+  await test.step('a published game is deleted only after a question', async () => {
+    await page.goto(`${managed}#schedule`);
+    await expect(schedule(page)).toBeFocused();
+    await games(page)
+      .first()
+      .getByRole('button', { name: /^Delete/ })
+      .click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog.getByRole('heading')).toHaveText(
+      `Delete the game on ${formatGameDate(FIRST_DATE)}?`,
+    );
+    await dialog.getByRole('button', { name: 'Delete game' }).click();
+    await expect(schedule(page).locator('[data-slot="schedule-status"]')).toHaveText(
+      'Game deleted.',
+    );
+    await expect(games(page)).toHaveCount(1);
+  });
+});

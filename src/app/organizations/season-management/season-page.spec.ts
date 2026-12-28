@@ -312,6 +312,7 @@ describe('SeasonPage', () => {
         'overflow-hidden lg:col-span-2',
         'overflow-hidden',
         'overflow-hidden lg:col-start-3 lg:row-span-2 lg:row-start-1',
+        'overflow-hidden focus:outline-none',
       ]);
     });
 
