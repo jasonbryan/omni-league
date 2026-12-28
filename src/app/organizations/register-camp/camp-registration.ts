@@ -11,6 +11,7 @@ import { seasonDates } from '../league/season-dates';
 import { publicProgramPath } from '../public-program/public-program-path';
 import {
   ProgramRegistration,
+  priceFacts,
   type Fact,
   type Notice,
   type NoticeState,
@@ -31,6 +32,8 @@ const MESSAGES = {
     'It may have been removed, or the link is incomplete. Choose a session on the camp page.',
   registeredTitle: (session: string) => `You're registered for ${session}.`,
   registeredDescription: 'Your place is held. You’ll find it on the camp page.',
+  registeredPricedDescription:
+    'Your place is held. You’ll find it on the camp page, and its payment on Home.',
   closedTitle: 'Registration for this session is closed.',
   fullTitle: 'This session is full.',
   fullDescription:
@@ -52,11 +55,8 @@ const MESSAGES = {
   minorNotAllowedDescription: 'A child cannot be registered for it.',
 } as const;
 
-function campFacts({
-  session,
-  minimumAge,
-  maximumAge,
-}: NonNullable<CampRegistrationAnswer>): Fact[] {
+function campFacts(camp: NonNullable<CampRegistrationAnswer>): Fact[] {
+  const { session, minimumAge, maximumAge } = camp;
   if (!session) return [];
   const times = campSessionTimes(session.dailyStartTime, session.dailyEndTime);
   return [
@@ -66,6 +66,7 @@ function campFacts({
     minimumAge === maximumAge
       ? { label: 'Age', value: String(minimumAge) }
       : { label: 'Ages', value: `${minimumAge} to ${maximumAge}` },
+    ...priceFacts(camp),
     {
       label: 'Places left',
       value:
@@ -155,7 +156,15 @@ export class CampRegistration extends ProgramRegistration {
         title: MESSAGES.waitlistNoteTitle,
         description: MESSAGES.waitlistNoteDescription,
       },
-      register: (request) => this.registerForCamp.run({ sessionId, ...request }),
+      payment: camp.payment,
+      payments: camp.payments,
+      register: async (request) => {
+        const { registrationId } = await this.registerForCamp.run({ sessionId, ...request });
+        return {
+          registrationId,
+          checkout: { kind: 'registration', campRegistrationId: registrationId },
+        };
+      },
       join: (request) => this.joinWaitlist.run({ sessionId, ...request }),
     };
   });
@@ -179,7 +188,10 @@ export class CampRegistration extends ProgramRegistration {
         return {
           icon: 'lucideCircleCheck',
           title: MESSAGES.registeredTitle(session?.name ?? ''),
-          description: MESSAGES.registeredDescription,
+          description:
+            camp.payment === undefined
+              ? MESSAGES.registeredDescription
+              : MESSAGES.registeredPricedDescription,
         };
       case 'adult-not-allowed':
         return {

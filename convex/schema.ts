@@ -240,6 +240,10 @@ export default defineSchema({
     setsPerGame: v.optional(setsPerGameValidator),
     /** When the first pool or bracket game was made, kept through games made again; paid places stop passing on then. */
     firstGameAt: v.optional(v.number()),
+    /** When a start date first came that has moved later since; paid places stop passing on then. */
+    firstStartAt: v.optional(v.number()),
+    /** The start date that was still ahead when one that had already come was saved over it. */
+    dueStartDate: v.optional(v.string()),
     /** Absent means none. */
     teamPriceCents: v.optional(v.number()),
     playerPriceCents: v.optional(v.number()),
@@ -777,10 +781,12 @@ export default defineSchema({
     .index('by_eventId', ['eventId'])
     .index('by_receivedAt', ['receivedAt']),
 
-  // Written only through `convex/lib/paymentWrites.ts`. At most one pending and one paid payment per team, and per roster entry.
+  // Written only through `convex/lib/paymentWrites.ts`. At most one pending and one paid payment per team, per roster entry, and per registration.
   payments: defineTable(paymentFields)
     .index('by_teamId_and_kind_and_status', ['teamId', 'kind', 'status'])
     .index('by_rosterEntryId_and_status', ['rosterEntryId', 'status'])
+    .index('by_campRegistrationId_and_status', ['campRegistrationId', 'status'])
+    .index('by_trainingRegistrationId_and_status', ['trainingRegistrationId', 'status'])
     .index('by_checkoutSessionId', ['checkoutSessionId'])
     .index('by_paymentIntentId', ['paymentIntentId']),
 

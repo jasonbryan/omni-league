@@ -557,9 +557,11 @@ describe.each(PARENTS)('team payments of a %s', (parent) => {
 
     test('takes only what is paid for: never an amount, a fee, a count, or an account', () => {
       expectTypeOf<FunctionArgs<typeof api.payments.start>>().toEqualTypeOf<{
-        kind: 'team' | 'player';
+        kind: 'team' | 'player' | 'registration';
         teamId?: Id<'teams'>;
         rosterEntryId?: Id<'rosterEntries'>;
+        campRegistrationId?: Id<'campRegistrations'>;
+        trainingRegistrationId?: Id<'trainingRegistrations'>;
       }>();
     });
   });

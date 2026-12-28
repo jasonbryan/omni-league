@@ -676,6 +676,7 @@ export const seedCampSession = internalMutation({
     places: v.number(),
     registrationDeadline: v.string(),
     registeredCount: v.optional(v.number()),
+    priceCents: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, { organizationSlug, campSlug, registeredCount, ...session }) => {

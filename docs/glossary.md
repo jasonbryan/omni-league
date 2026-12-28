@@ -146,7 +146,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Free season / free tournament:** a season or tournament with no team price and no player price.
 - **Next platform bill:** the list, on the Payments page, of billed fees waiting for the next platform bill.
 - **Offline payment:** a team price or a player price, in a season or a tournament, that an organizer marks as paid outside the platform. The application fee still applies, as a **billed fee**.
-- **Payment:** money a player or captain pays an organization through Stripe.
+- **Payment:** money a player, captain, or guardian pays an organization through Stripe.
 - **Per-player floor:** the minimum application fee for each roster entry, $2.00.
 - **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An org admin pays it on Stripe.
 - **Player payment / team payment:** the payment of a player price for one roster entry, and of a team price by the captain.
@@ -157,6 +157,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Price lock:** the rule that prices cannot change once someone has registered or joined the waitlist. Each camp session's price locks on its own.
 - **Processed-event store:** the `stripeEvents` table, which keeps a repeated Stripe event from being applied twice.
 - **Refund:** money an organization gives back to a payer from its Stripe Dashboard.
+- **Registration payment:** the payment of a camp session, training series, or class price for one registration.
 - **Shortfall:** the part of an application fee that a payment cannot carry. It becomes a billed fee.
 - **Simulated payments:** how staging runs the payment screens, on the fake gateway with no money.
 - **Stripe gateway:** `convex/stripe/gateway.ts`, the one place every Stripe call goes through.

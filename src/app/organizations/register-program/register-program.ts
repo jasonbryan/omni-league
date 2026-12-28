@@ -29,18 +29,30 @@ import {
   childNameError,
   type Participant,
 } from '../../../../convex/lib/individualRegistration';
+import { isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
+import { formatUsd } from '../../../../convex/lib/price';
 import { SIGN_IN_PATH } from '../../core/auth/guards';
 import { ConvexOfflineError, injectOnline } from '../../core/data/convex';
 import { ShownUntilValid } from '../../core/forms/shown-errors';
 import { PageTitle } from '../../core/page-title';
 import { NotFoundView } from '../../not-found/not-found-view';
 import { injectRegistrationNotSavedBody } from '../../offline/not-saved-body';
+import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
+import { injectCheckoutAfterForm } from '../../payments/checkout-after-form';
+import { NOT_OPENED } from '../../payments/checkout-return';
+import { SimulatedPaymentsNotice } from '../../payments/simulated-payments-notice';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { Shell } from '../../shell';
 import { MinorNameErrorText } from '../../teams/minor-name-error-text';
 import { MinorNameForm } from '../../teams/minor-name-form';
 import { RegisterSkeleton } from '../../teams/register-card';
+import {
+  injectRegisterPayments,
+  ownWaitlistPriceLine,
+  registerRefusal,
+  type ShownCharge,
+} from '../../teams/register-payments';
 import { HlmAlertImports } from '../../ui/alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../../ui/button/button-classes';
 import { Checkbox } from '../../ui/checkbox';
@@ -57,7 +69,9 @@ import {
   type Attending,
   type Notice,
   type NoticeState,
+  type RegisteredPlace,
   type RegisterProgramState,
+  type RegistrationOffer,
 } from './program-registration';
 import { RegisterProgramCard } from './register-program-card';
 
@@ -68,12 +82,25 @@ const MESSAGES = {
   joinWaitlist: 'Join the waitlist',
   joinFailedTitle: 'You could not be added to the waitlist.',
   joinFailedDescription: 'You were not added. Check your connection and try again.',
+  paymentsUnavailable: (organization: string) =>
+    `${organization} isn't taking payments yet, so you can't register for this.`,
   childNameDescription: 'Only the name is stored. It is never shown on public pages.',
 } as const;
 
 const ATTENDING_LABELS: Readonly<Record<Attending, string>> = { self: 'Me', minor: 'My child' };
 
 type FormAlert = 'offline' | 'failed';
+
+/** What the form was at a press, held until the press ends: the answer to the press itself changes who can still register. */
+interface Pressed {
+  state: 'form' | 'waitlist';
+  joining: boolean;
+  offer: RegistrationOffer;
+  payment: ShownCharge | null;
+}
+
+const payAtHomePath = ({ registrationId }: RegisteredPlace): string =>
+  `/app?registrationPayment=${NOT_OPENED}&registration=${registrationId}`;
 
 const SHARED_REFUSALS: Readonly<Record<string, NoticeState>> = {
   registrationClosed: 'closed',
@@ -112,6 +139,7 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
     RouterLink,
     ServerErrorView,
     Shell,
+    SimulatedPaymentsNotice,
     StickyFooter,
     StickyFooterFocus,
   ],
@@ -127,7 +155,7 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell>
-      @if (program.offlineWithoutAnswer()) {
+      @if (offlineWithoutAnswer()) {
         <app-not-saved-view [body]="notSavedBody()" [retryHref]="program.path()" />
       } @else {
         @switch (state()) {
@@ -162,14 +190,17 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                       <div hlmAlertTitle>
                         <span class="wrap-anywhere">{{ notice.title }}</span>
                       </div>
-                      <div hlmAlertDescription>
-                        <span class="wrap-anywhere">{{ notice.description }}</span>
-                      </div>
+                      @if (notice.description) {
+                        <div hlmAlertDescription>
+                          <span class="wrap-anywhere">{{ notice.description }}</span>
+                        </div>
+                      }
                     </div>
                     @if (notice.action; as action) {
                       <button
                         type="button"
-                        data-slot="refusal-action"
+                        data-slot="button"
+                        data-testid="refusal-action"
                         [class]="primaryButton + ' mt-4 w-full'"
                         (click)="showForm(action.asksWaitlist === true)"
                       >
@@ -187,7 +218,7 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                       />Back to the {{ program.kind }} page</a
                     >
                   </div>
-                } @else if (program.offer(); as offer) {
+                } @else if (offer(); as offer) {
                   <form
                     appStickyFooterFocus
                     novalidate
@@ -199,7 +230,12 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                       <div hlmAlert role="note" class="mb-5">
                         <ng-icon name="lucideUsers" aria-hidden="true" />
                         <div hlmAlertTitle>{{ offer.waitlistNote.title }}</div>
-                        <div hlmAlertDescription>{{ offer.waitlistNote.description }}</div>
+                        <div hlmAlertDescription>
+                          <p>{{ offer.waitlistNote.description }}</p>
+                          @if (waitlistPrice(); as line) {
+                            <p>{{ line }}</p>
+                          }
+                        </div>
                       </div>
                     }
                     @if (formAlert(); as alert) {
@@ -319,6 +355,9 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                         </div>
                       }
                     </div>
+                    @if (payment() && simulated()) {
+                      <app-simulated-payments-notice class="mt-6" />
+                    }
                     <div appStickyFooter>
                       <button
                         type="submit"
@@ -326,15 +365,19 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                         [class]="primaryButton + ' w-full'"
                         [class.opacity-50]="!online() && !submitting()"
                         [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
+                        [attr.aria-describedby]="platformFee() ? 'platform-fee' : null"
                       >
                         @if (submitting()) {
-                          <hlm-spinner data-icon="inline-start" />{{
-                            joining() ? 'Joining…' : 'Registering…'
-                          }}
+                          <hlm-spinner data-icon="inline-start" />{{ pendingLabel() }}
                         } @else {
-                          {{ joining() ? messages.joinWaitlist : 'Register' }}
+                          {{ submitLabel() }}
                         }
                       </button>
+                      @if (platformFee(); as platformFee) {
+                        <p id="platform-fee" class="mt-2 text-sm text-muted-foreground">
+                          Includes a {{ platformFee }} platform fee.
+                        </p>
+                      }
                     </div>
                     <p role="status" class="sr-only">
                       {{ submitting() ? pendingStatus(offer.pendingName) : '' }}
@@ -354,6 +397,7 @@ export class RegisterProgram {
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly pageTitle = inject(PageTitle);
+  private readonly openCheckout = injectCheckoutAfterForm();
 
   protected readonly messages = MESSAGES;
   protected readonly attendingLabels = ATTENDING_LABELS;
@@ -363,21 +407,41 @@ export class RegisterProgram {
   protected readonly online = injectOnline();
   protected readonly notSavedBody = injectRegistrationNotSavedBody();
 
-  protected readonly hasAgeRange = computed(() => this.program.offer()?.hasAgeRange === true);
+  private readonly pressed = signal<Pressed | null>(null);
+  protected readonly submitting = computed(() => this.pressed() !== null);
+  private readonly openingCheckout = signal(false);
 
-  private readonly refusal = linkedSignal<unknown, NoticeState | null>({
-    source: this.program.route,
-    computation: () => null,
-  });
+  protected readonly offer = computed(() => this.pressed()?.offer ?? this.program.offer());
+  protected readonly hasAgeRange = computed(() => this.offer()?.hasAgeRange === true);
+
+  private readonly availability = computed(() => this.offer()?.payments);
+  private readonly payments = injectRegisterPayments(this.availability);
+  protected readonly simulated = this.payments.simulated;
+  private readonly noticeOffline = injectOfflineWithoutAnswer(() =>
+    this.payments.available() ? [this.payments.configured] : [],
+  );
+  protected readonly offlineWithoutAnswer = computed(
+    () => this.program.offlineWithoutAnswer() || this.noticeOffline(),
+  );
+
+  private readonly refusal = registerRefusal<NoticeState>(this.program.route, this.availability);
   protected readonly refused = computed(() => this.refusal() !== null);
 
   /** Signed out, the page stays on its skeleton while it sends the visitor to sign in. */
   protected readonly state = computed<RegisterProgramState | 'error'>(() => {
+    const pressed = this.pressed();
+    if (pressed) return pressed.state;
     if (this.program.failed()) return 'error';
     const state = this.program.state();
     if (state === 'signed-out') return 'loading';
     const refusal = this.refusal();
-    return (state === 'form' || state === 'waitlist') && refusal !== null ? refusal : state;
+    if (state !== 'form' && state !== 'waitlist') return state;
+    if (refusal !== null && refusal !== 'paymentsUnavailable') return refusal;
+    if (state === 'waitlist' || this.joinAsked()) return state;
+    if (refusal === 'paymentsUnavailable' || this.availability() === 'unavailable') {
+      return 'payments-unavailable';
+    }
+    return this.payments.noticePending() ? 'loading' : state;
   });
   /** A refusal can be about the participant while the account's answer reads open, so its join action asks for the waitlist itself. */
   private readonly joinAsked = linkedSignal<unknown, boolean>({
@@ -385,8 +449,37 @@ export class RegisterProgram {
     computation: () => false,
   });
   protected readonly joining = computed(
-    () => this.state() === 'waitlist' || (this.state() === 'form' && this.joinAsked()),
+    () =>
+      this.pressed()?.joining ??
+      (this.state() === 'waitlist' || (this.state() === 'form' && this.joinAsked())),
   );
+
+  /** What the press pays; `null` when it pays nothing. */
+  protected readonly payment = computed<ShownCharge | null>(() => {
+    const pressed = this.pressed();
+    if (pressed) return pressed.payment;
+    if (this.joining() || !this.payments.available()) return null;
+    return this.offer()?.payment ?? null;
+  });
+  protected readonly platformFee = computed(() => {
+    const cents = this.payment()?.platformFeeCents;
+    return cents === undefined ? null : formatUsd(cents);
+  });
+  protected readonly waitlistPrice = computed(() => {
+    const offer = this.offer();
+    if (!offer?.payment || offer.payments === 'not_configured') return null;
+    return ownWaitlistPriceLine(offer.payment);
+  });
+
+  protected readonly submitLabel = computed(() => {
+    if (this.joining()) return MESSAGES.joinWaitlist;
+    const payment = this.payment();
+    return payment ? `Register and pay ${formatUsd(payment.amountCents)}` : 'Register';
+  });
+  protected readonly pendingLabel = computed(() => {
+    if (this.openingCheckout()) return 'Opening checkout…';
+    return this.joining() ? 'Joining…' : 'Registering…';
+  });
 
   protected readonly notice = computed<Notice | null>(() => {
     const state = this.state();
@@ -398,12 +491,17 @@ export class RegisterProgram {
       case 'waitlist':
       case 'error':
         return null;
+      case 'payments-unavailable':
+        return {
+          icon: 'lucideCircleAlert',
+          title: MESSAGES.paymentsUnavailable(this.program.heading()?.organizationName ?? ''),
+        };
       default:
         return this.program.notice(state);
     }
   });
 
-  protected readonly options = computed(() => this.program.offer()?.options ?? []);
+  protected readonly options = computed(() => this.offer()?.options ?? []);
   private readonly chosen = signal<Attending | null>(null);
   /** The first offered option until the guardian chooses, so a program with one option needs no choice. */
   protected readonly attending = computed<Attending>(() => {
@@ -419,7 +517,7 @@ export class RegisterProgram {
   );
 
   protected readonly ageLabel = computed(() => {
-    const offer = this.program.offer();
+    const offer = this.offer();
     return offer
       ? ageConfirmationLabel(this.participant(), offer.minimumAge, offer.maximumAge, offer.ageOn)
       : '';
@@ -446,7 +544,6 @@ export class RegisterProgram {
     this.shown.shown() ? this.clientError() : this.serverError(),
   );
 
-  protected readonly submitting = signal(false);
   protected readonly formAlert = signal<FormAlert | null>(null);
 
   private readonly ageBox = viewChild(Checkbox);
@@ -482,7 +579,7 @@ export class RegisterProgram {
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
-    const offer = this.program.offer();
+    const offer = this.offer();
     if (this.submitting() || !offer) return;
     this.formAlert.set(null);
     const participant = this.participant();
@@ -501,24 +598,42 @@ export class RegisterProgram {
       this.showAlert('offline');
       return;
     }
-    this.submitting.set(true);
+    const joining = this.joining();
+    const payment = this.payment();
+    this.pressed.set({
+      state: this.state() === 'waitlist' ? 'waitlist' : 'form',
+      joining,
+      offer,
+      payment,
+    });
     const request = {
       participant: minorName === null ? participant : ({ kind: 'minor', minorName } as const),
       ageConfirmed: this.model().ageConfirmed,
     };
+    let registered: RegisteredPlace | null = null;
     try {
-      await (this.joining() ? offer.join(request) : offer.register(request));
+      if (joining) await offer.join(request);
+      else registered = await offer.register(request);
     } catch (failure) {
-      this.submitting.set(false);
+      this.pressed.set(null);
       this.showFailure(failure);
+      return;
+    }
+    if (registered && payment) {
+      this.openingCheckout.set(true);
+      const leaving = await this.openCheckout(registered.checkout, payAtHomePath(registered));
+      if (leaving) return;
+      this.openingCheckout.set(false);
+      this.pressed.set(null);
       return;
     }
     // A finished one-time form is replaced in history, so Back returns to where the visitor came from.
     await this.router.navigateByUrl(this.program.programHref(), { replaceUrl: true });
-    this.submitting.set(false);
+    this.pressed.set(null);
   }
 
   protected pendingStatus(name: string): string {
+    if (this.openingCheckout()) return 'Opening checkout.';
     return this.joining() ? `Joining the waitlist for ${name}.` : `Registering for ${name}.`;
   }
 
@@ -538,6 +653,11 @@ export class RegisterProgram {
   private showFailure(failure: unknown): void {
     if (failure instanceof ConvexOfflineError) {
       this.showAlert('offline');
+      return;
+    }
+    if (isPaymentRefusal(failure, 'payments_unavailable')) {
+      this.refusal.set('paymentsUnavailable');
+      this.focusCardAlert.set(true);
       return;
     }
     const data = refusalData(failure);

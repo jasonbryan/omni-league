@@ -26,9 +26,9 @@ import { LOAD_PAGE } from '../shell/follow-link';
 import { PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmSkeleton } from '../ui/skeleton';
 import { HlmSpinner } from '../ui/spinner';
+import { CheckoutFocusTarget } from './checkout-focus-target';
 import { CANCELLED, NOT_OPENED } from './checkout-return';
 import { TEAM_PAYING } from './new-entry-payment';
-import { PaymentCard } from './payment-card';
 
 type PlayerPayments = NonNullable<FunctionReturnType<typeof api.payments.playerPayments>>;
 
@@ -48,6 +48,8 @@ export interface CheckoutCopy {
   registeredNotOpened?: string;
   /** What paying changes, shown until the price is paid. */
   untilPaid?: string;
+  /** For a payer whose organizer can mark the price paid offline, shown while they owe it. */
+  paidAnotherWay?: string;
   /** Ends the button's name for a screen reader, when the page has more than one Pay. */
   payFor?: string;
 }
@@ -56,7 +58,7 @@ type Status = 'due' | 'cancelled' | 'teamPaying' | 'processing' | 'paid' | 'fail
 type Failure =
   'offline' | 'expiring' | 'teamPaying' | 'processing' | 'notOpened' | 'registeredNotOpened';
 
-const PAID_ANOTHER_WAY = 'Paid the organizer another way? Ask them to mark it paid offline.';
+export const PAID_ANOTHER_WAY = 'Paid the organizer another way? Ask them to mark it paid offline.';
 
 const CHECKOUT_NOT_OPENED = "Checkout didn't open. Try again.";
 
@@ -68,7 +70,7 @@ function failureOf(error: unknown): Failure {
   return 'notOpened';
 }
 
-/** One price with its state and Pay, inside a `PaymentCard`. */
+/** One price with its state and Pay, inside what provides its `CheckoutFocusTarget`. */
 @Component({
   selector: 'app-checkout-panel',
   imports: [AdminAlert, AdminOfflineAlert, HlmSkeleton, HlmSpinner, NgIcon],
@@ -139,12 +141,14 @@ function failureOf(error: unknown): Failure {
           <p class="mt-1 text-sm text-muted-foreground">{{ untilPaid }}</p>
         }
       }
-      @if (status() === null) {
-        <div hlmSkeleton class="mt-1 w-fit rounded-md text-sm" aria-hidden="true">
-          <span class="invisible">{{ paidAnotherWay }}</span>
-        </div>
-      } @else if (owes()) {
-        <p class="mt-1 text-sm text-muted-foreground">{{ paidAnotherWay }}</p>
+      @if (copy().paidAnotherWay; as paidAnotherWay) {
+        @if (status() === null) {
+          <div hlmSkeleton class="mt-1 w-fit rounded-md text-sm" aria-hidden="true">
+            <span class="invisible">{{ paidAnotherWay }}</span>
+          </div>
+        } @else if (owes()) {
+          <p class="mt-1 text-sm text-muted-foreground">{{ paidAnotherWay }}</p>
+        }
       }
     </div>
     @if (shownFailure(); as failure) {
@@ -204,7 +208,7 @@ export class CheckoutPanel {
 
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly card = inject(PaymentCard);
+  private readonly card = inject(CheckoutFocusTarget);
   private readonly loadPage = inject(LOAD_PAGE);
   private readonly startPayment = injectAction(api.payments.start);
   protected readonly online = injectOnline();
@@ -277,11 +281,10 @@ export class CheckoutPanel {
 
   protected readonly usd = formatUsd;
   protected readonly teamPaying = TEAM_PAYING;
-  protected readonly paidAnotherWay = PAID_ANOTHER_WAY;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly feeId = computed(() => {
-    const { teamId, rosterEntryId } = this.target();
-    return `platform-fee-${rosterEntryId ?? teamId}`;
+    const { teamId, rosterEntryId, campRegistrationId, trainingRegistrationId } = this.target();
+    return `platform-fee-${rosterEntryId ?? campRegistrationId ?? trainingRegistrationId ?? teamId}`;
   });
 
   private readonly alert = viewChild<AdminAlert | AdminOfflineAlert>('alert');

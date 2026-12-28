@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import type { FunctionReturnType } from 'convex/server';
 import { api, injectQuery } from '../core/data/convex';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
-import { CheckoutPanel, type CheckoutCopy } from '../payments/checkout-panel';
+import { CheckoutPanel, PAID_ANOTHER_WAY, type CheckoutCopy } from '../payments/checkout-panel';
 import {
   CANCELLED,
   injectCheckoutReturn,
@@ -27,6 +27,7 @@ const COPY: CheckoutCopy = {
   loading: 'Loading the player price.',
   cancelled: "Payment not finished. You're on the team; pay when you're ready.",
   expiring: 'Your last checkout is still closing. Try again later.',
+  paidAnotherWay: PAID_ANOTHER_WAY,
   registeredNotOpened: notOpened("You're on the team."),
 };
 
@@ -51,7 +52,7 @@ function copyOf({ minorName, active }: OwnPayment, isOnlyEntry: boolean): Checko
   };
 }
 
-/** For anyone with an entry on a team in a season with a player price: their own, and each of their minors'. */
+/** For anyone with an entry on a team in a season or tournament with a player price: their own, and each of their minors'. */
 @Component({
   selector: 'app-player-price-section',
   imports: [CheckoutPanel, PaymentCard],

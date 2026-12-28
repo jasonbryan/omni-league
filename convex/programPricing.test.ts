@@ -2,8 +2,8 @@ import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import type { MutationCtx } from './_generated/server';
 import { insertTournamentTeamWithCaptain } from './lib/rosterWrites';
+import { connectAccount } from './paymentWorld.setup';
 import { NOW, setupWithPeople, type SetupWithPeople } from './trainingRegistrations.setup';
 import { OPEN_NOW, TOURNAMENT_SLUGS, tournamentWorld } from './tournamentWorld.setup';
 
@@ -61,19 +61,6 @@ interface Program {
   lowest: readonly [number, string];
 }
 
-function takesPayments(ctx: MutationCtx, organizationId: Id<'organizations'>) {
-  return ctx.db.insert('connectedAccounts', {
-    organizationId,
-    stripeAccountId: 'acct_programs',
-    contactEmail: 'owner@example.com',
-    status: 'active',
-    requirementsDue: [],
-    linkAttempts: 1,
-    checkFailed: false,
-    updatedAt: Date.now(),
-  });
-}
-
 const TEAM = ([teamPriceCents, playerPriceCents]: Pair) => ({ teamPriceCents, playerPriceCents });
 const TRAINING = ([seriesPriceCents, classPriceCents]: Pair) => ({
   seriesPriceCents,
@@ -119,7 +106,7 @@ async function tournament(status: 'draft' | 'published'): Promise<Program> {
       'a team': () =>
         w.t.run(async (ctx) => {
           const row = (await ctx.db.get('tournaments', tournamentId))!;
-          await takesPayments(ctx, row.organizationId);
+          await connectAccount(ctx, row.organizationId);
           await insertTournamentTeamWithCaptain(ctx, row, {
             name: 'Sharks',
             captainUserId: w.captain.userId,
@@ -167,13 +154,15 @@ function trainingOf(s: SetupWithPeople, key: string): Program {
         requestedAt: NOW,
       }),
     );
-  const register = (classId?: Id<'trainingClasses'>) => () =>
-    s.alice.mutation(api.trainingRegistrations.register, {
+  const register = (classId?: Id<'trainingClasses'>) => async () => {
+    await s.t.run((ctx) => connectAccount(ctx, s.organization));
+    await s.alice.mutation(api.trainingRegistrations.register, {
       trainingId,
       ...(classId && { classId }),
       participant: SELF,
       ageConfirmed: true,
     });
+  };
   return {
     fields: ['seriesPrice', 'classPrice'],
     setPrices: (prices, expected = [0, 0], who) =>
@@ -516,7 +505,7 @@ test.each([
     }
     await w.as(w.admin).mutation(api.tournaments.publish, { tournamentId: w.draft });
     await w.t.run(async (ctx) => {
-      await takesPayments(ctx, (await ctx.db.get('tournaments', w.draft))!.organizationId);
+      await connectAccount(ctx, (await ctx.db.get('tournaments', w.draft))!.organizationId);
     });
     await w.as(w.captain).mutation(api.teams.registerForTournament, {
       ...TOURNAMENT_SLUGS,

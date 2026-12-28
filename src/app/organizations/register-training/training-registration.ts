@@ -16,6 +16,7 @@ import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer
 import { publicProgramPath } from '../public-program/public-program-path';
 import {
   ProgramRegistration,
+  priceFacts,
   type Fact,
   type Notice,
   type NoticeState,
@@ -39,6 +40,8 @@ const MESSAGES = {
   noTrainingDescription: 'It may have been removed. Go back to the training page.',
   registeredTitle: (name: string) => `You're registered for ${name}.`,
   registeredDescription: 'Your place is held in every class. You’ll find it on the training page.',
+  registeredPricedDescription:
+    'Your place is held in every class. You’ll find it on the training page, and its payment on Home.',
   closedTitle: 'Registration for this training program is closed.',
   fullTitle: 'A class is full.',
   fullDescription: (date: string | undefined) =>
@@ -66,6 +69,11 @@ const MESSAGES = {
   waitlistedDescription:
     'The organizer offers the series to the first person waiting. Your position is on the training page.',
   classWaitlistedTitle: (date: string) => `You're on the waitlist for ${trainingClassDate(date)}.`,
+  classesPaidTitle: "You've already paid for a class in this program.",
+  classesPaidDescription: 'Ask the organizer about moving to the series.',
+  classPaymentOpenTitle: "Your payment for a class isn't finished.",
+  classPaymentOpenDescription: 'Finish it on Home, or try again in about an hour.',
+  tryAgain: 'Try again',
   classWaitlistedDescription:
     'The organizer offers a place to the first person waiting. Your position is on the training page.',
   adultNotAllowedTitle: (maximumAge: number | undefined) =>
@@ -88,6 +96,8 @@ const MESSAGES = {
     `${trainingClassDate(date)} has no place left. You can join the waitlist instead.`,
   classRegisteredTitle: (date: string) => `You're registered for ${trainingClassDate(date)}.`,
   classRegisteredDescription: 'You’ll find your place on the training page.',
+  classRegisteredPricedDescription:
+    'You’ll find your place on the training page, and its payment on Home.',
   seriesHoldsClassDescription:
     'Your series registration holds a place in every class, this one included.',
 } as const;
@@ -127,6 +137,7 @@ function trainingFacts(training: Answer, classAsked: boolean): Fact[] {
           { label: 'Class', value: trainingClassDate(singleClass.date) },
           { label: 'Time', value: trainingHours(singleClass.startTime, singleClass.endTime) },
           ...ages,
+          ...priceFacts(training),
           {
             label: 'Places left',
             value: `${singleClass.placesLeft} ${singleClass.placesLeft === 1 ? 'place' : 'places'} left`,
@@ -138,6 +149,7 @@ function trainingFacts(training: Answer, classAsked: boolean): Fact[] {
     { label: 'Schedule', value: trainingPatternText(pattern) },
     { label: 'First class', value: formatCalendarDate(pattern.firstDate) },
     ...ages,
+    ...priceFacts(training),
     {
       label: 'Places left',
       value: seriesPlacesText(placesLeft, fullClassDate, seriesWaitlist === true),
@@ -162,6 +174,8 @@ export class TrainingRegistration extends ProgramRegistration {
     trainingNotFound: 'no-training',
     classNotFound: 'class-not-open',
     singleClassNotAllowed: 'single-not-allowed',
+    classesPaid: 'classes-paid',
+    classPaymentOpen: 'class-payment-open',
   } as const;
 
   readonly route = toSignal(
@@ -233,7 +247,15 @@ export class TrainingRegistration extends ProgramRegistration {
         title: MESSAGES.waitlistNoteTitle(training.seriesWaitlist === true, classAsked),
         description: MESSAGES.waitlistNoteDescription(classAsked),
       },
-      register: (request) => this.registerForTraining.run({ ...target, ...request }),
+      payment: training.payment,
+      payments: training.payments,
+      register: async (request) => {
+        const { registrationId } = await this.registerForTraining.run({ ...target, ...request });
+        return {
+          registrationId,
+          checkout: { kind: 'registration', trainingRegistrationId: registrationId },
+        };
+      },
       join: (request) => this.joinWaitlist.run({ ...target, ...request }),
     };
   });
@@ -318,6 +340,19 @@ export class TrainingRegistration extends ProgramRegistration {
           title: MESSAGES.singleNotAllowedTitle,
           description: MESSAGES.singleNotAllowedDescription,
         };
+      case 'classes-paid':
+        return {
+          icon: 'lucideCircleAlert',
+          title: MESSAGES.classesPaidTitle,
+          description: MESSAGES.classesPaidDescription,
+        };
+      case 'class-payment-open':
+        return {
+          icon: 'lucideCircleAlert',
+          title: MESSAGES.classPaymentOpenTitle,
+          description: MESSAGES.classPaymentOpenDescription,
+          action: { label: MESSAGES.tryAgain },
+        };
       default:
         return null;
     }
@@ -346,6 +381,7 @@ export class TrainingRegistration extends ProgramRegistration {
   }
 
   private registeredText(training: Answer): NoticeText {
+    const priced = training.payment !== undefined;
     const singleClass = this.classAsked() ? training.singleClass : undefined;
     if (singleClass?.held === 'series') {
       return {
@@ -356,12 +392,14 @@ export class TrainingRegistration extends ProgramRegistration {
     if (singleClass) {
       return {
         title: MESSAGES.classRegisteredTitle(singleClass.date),
-        description: MESSAGES.classRegisteredDescription,
+        description: priced
+          ? MESSAGES.classRegisteredPricedDescription
+          : MESSAGES.classRegisteredDescription,
       };
     }
     return {
       title: MESSAGES.registeredTitle(training.name),
-      description: MESSAGES.registeredDescription,
+      description: priced ? MESSAGES.registeredPricedDescription : MESSAGES.registeredDescription,
     };
   }
 }

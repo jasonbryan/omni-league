@@ -1,6 +1,7 @@
 import { v, type Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { registrationPaymentFields, registrationPayments } from '../payments/registration';
 import { today } from './campPublicList';
 import { positionIn, waitingEntriesOf } from './campWaitlistWrites';
 import { participantValidator } from './individualRegistration';
@@ -28,6 +29,10 @@ export const campMineRowValidator = v.object({
   dailyStartTime: v.optional(v.string()),
   dailyEndTime: v.optional(v.string()),
   locations: v.array(v.string()),
+  /** Set on a registration with a price. */
+  payment: v.optional(
+    v.object({ registrationId: v.id('campRegistrations'), ...registrationPaymentFields }),
+  ),
 });
 
 export type CampMineRow = Infer<typeof campMineRowValidator>;
@@ -64,10 +69,15 @@ export async function campRowsOf(
     return summary ?? null;
   });
 
-  const rows: { creation: number; row: CampMineRow }[] = [];
+  const rows: {
+    creation: number;
+    row: CampMineRow;
+    registration?: Doc<'campRegistrations'> | undefined;
+  }[] = [];
   const add = async (
     held: Held,
     status: CampMineRow['status'],
+    registration?: Doc<'campRegistrations'>,
     positionOf?: (sessionId: Id<'campSessions'>) => Promise<number>,
   ) => {
     const session = await sessionOf(held.sessionId);
@@ -77,6 +87,7 @@ export async function campRowsOf(
     const position = await positionOf?.(session._id);
     rows.push({
       creation: held._creationTime,
+      registration,
       row: {
         rowId: held._id,
         status,
@@ -95,15 +106,21 @@ export async function campRowsOf(
       },
     });
   };
-  for (const registration of registrations) await add(registration, 'registered');
+  for (const registration of registrations) await add(registration, 'registered', registration);
   for (const entry of entries) {
-    await add(entry, 'waiting', async (sessionId) =>
+    await add(entry, 'waiting', undefined, async (sessionId) =>
       positionIn((await waitingIn(sessionId)) ?? [], entry._id),
     );
   }
 
-  return rows
+  const shown = rows
     .sort((a, b) => a.row.startDate.localeCompare(b.row.startDate) || a.creation - b.creation)
-    .slice(0, UPCOMING_ROWS_LIMIT)
-    .map(({ row }) => row);
+    .slice(0, UPCOMING_ROWS_LIMIT);
+  const paymentOf = registrationPayments(ctx);
+  return Promise.all(
+    shown.map(async ({ row, registration }) => {
+      const payment = registration && (await paymentOf(registration));
+      return payment ? { ...row, payment: { registrationId: registration._id, ...payment } } : row;
+    }),
+  );
 }

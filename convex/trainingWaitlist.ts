@@ -20,6 +20,7 @@ import {
 } from './lib/trainingRegistrationReads';
 import {
   checkedTrainingRegistrant,
+  refusePaidClasses,
   refuseTrainingRegistration,
   requestedClassOf,
 } from './lib/trainingRegistrationRules';
@@ -42,6 +43,7 @@ import {
   promoteTrainingWaitlistEntry,
 } from './lib/trainingWaitlistWrites';
 import { getCurrentUser } from './lib/users';
+import { assertPlacePayable, trainingPlacePrice } from './payments/registration';
 
 export const join = mutation({
   args: {
@@ -182,11 +184,20 @@ export const promote = mutation({
       refuseTrainingRegistration({ code: 'notNext', message: TRAINING_WAITLIST_MESSAGES.notNext });
     }
     if (trainingClass) {
+      await assertPlacePayable(ctx, training.organizationId, trainingPlacePrice(training, 'class'));
       return {
         registrationId: await promoteTrainingClassEntry(ctx, entry, training, trainingClass),
       };
     }
     const replaced = await replacedBySeries(ctx, training._id, entry.userId, entry.participant);
+    const [{ name }] = await namedParticipants(ctx, [entry]);
+    await refusePaidClasses(ctx, replaced, {
+      messages: {
+        classesPaid: TRAINING_WAITLIST_MESSAGES.classesPaid(name),
+        classPaymentOpen: TRAINING_WAITLIST_MESSAGES.classPaymentOpen(name),
+      },
+    });
+    await assertPlacePayable(ctx, training.organizationId, trainingPlacePrice(training, 'series'));
     await deleteWaitingClassEntriesOf(ctx, training._id, entry.userId, entry.participant);
     return {
       registrationId: await promoteTrainingWaitlistEntry(ctx, entry, training, classes, replaced),

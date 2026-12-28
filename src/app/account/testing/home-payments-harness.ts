@@ -1,0 +1,132 @@
+import { TestBed } from '@angular/core/testing';
+import { onTestFinished, vi } from 'vitest';
+import type { Id } from '../../../../convex/_generated/dataModel';
+import { Elsewhere, openAdmin } from '../../organizations/admin/testing/admin-harness';
+import {
+  CONFIGURED,
+  PAYMENTS,
+  type Payments,
+} from '../../organizations/admin/testing/payments-harness';
+import { LOAD_PAGE } from '../../shell/follow-link';
+import { AccountPage } from '../account-page';
+import type { HomeCampRow, HomeTrainingRow } from '../home-program-cards';
+
+export const CAMPS = 'campRegistrations:listMine';
+const TRAININGS = 'trainingRegistrations:listMine';
+export const START = 'payments:start';
+export const CHECKOUT = 'https://checkout.example.test/cs_1';
+export const PAYMENT_ID = 'payment_1' as Id<'payments'>;
+
+type CampPayment = NonNullable<HomeCampRow['payment']>;
+
+export const DUE = {
+  registrationId: 'camp_reg_1' as Id<'campRegistrations'>,
+  state: 'due',
+  paymentId: null,
+  priceCents: 15_000,
+  amountCents: 15_000,
+  availability: 'available',
+} satisfies CampPayment;
+export const FEE_SHOWN = { ...DUE, amountCents: 15_750, platformFeeCents: 750 };
+export const PENDING = { ...DUE, state: 'pending', paymentId: PAYMENT_ID } satisfies CampPayment;
+export const PROCESSING = { ...PENDING, state: 'processing' } satisfies CampPayment;
+export const PAID = { ...PENDING, state: 'paid' } satisfies CampPayment;
+export const FAILED = { ...DUE, state: 'failed' } satisfies CampPayment;
+
+/** Sam R., the account holder's child, in Week 1 of a camp. */
+export const CAMP_ROW: HomeCampRow = {
+  rowId: 'camp_reg_1',
+  status: 'registered',
+  participant: { kind: 'minor', minorName: 'Sam R.' },
+  organizationName: 'Gulf Coast Sport & Social',
+  organizationSlug: 'gulf-coast-sport-social',
+  campName: 'Gulf Skills Camp',
+  campSlug: 'gulf-skills-camp',
+  sessionName: 'Week 1',
+  startDate: '2027-07-05',
+  endDate: '2027-07-09',
+  dailyStartTime: '09:00',
+  dailyEndTime: '12:30',
+  locations: ['Alpha Beach'],
+};
+
+/** The account holder, in a training series that has a price of its own. */
+export const SERIES_ROW: HomeTrainingRow = {
+  rowId: 'training_reg_1',
+  kind: 'series',
+  status: 'registered',
+  participant: { kind: 'self' },
+  organizationName: 'Gulf Coast Sport & Social',
+  organizationSlug: 'gulf-coast-sport-social',
+  trainingName: 'Tuesday Serving Clinic',
+  trainingSlug: 'tuesday-serving-clinic',
+  classDate: '2027-07-06',
+  startTime: '18:00',
+  endTime: '19:00',
+  locations: ['Alpha Beach'],
+  payment: {
+    ...DUE,
+    registrationId: 'training_reg_1' as Id<'trainingRegistrations'>,
+    priceCents: 12_000,
+    amountCents: 12_000,
+  },
+};
+
+export const campWith = (payment: CampPayment): HomeCampRow => ({ ...CAMP_ROW, payment });
+
+interface HomeAnswers {
+  camps?: HomeCampRow[];
+  trainings?: HomeTrainingRow[];
+  /** `null` leaves the question of simulated payments unanswered. */
+  payments?: Partial<Payments> | null;
+}
+
+/** Home at `query`, answered. `opened` collects the addresses it leaves for. */
+export async function openHomePayments(
+  { camps = [campWith(DUE)], trainings = [], payments = {} }: HomeAnswers = {},
+  query = '',
+) {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-06-01T18:00:00Z') });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const opened: string[] = [];
+  TestBed.configureTestingModule({
+    providers: [{ provide: LOAD_PAGE, useValue: (url: string) => opened.push(url) }],
+  });
+  const o = await openAdmin(
+    [
+      { path: 'app', component: AccountPage },
+      { path: '**', component: Elsewhere },
+    ],
+    `/app${query}`,
+  );
+  o.convex.answerEvery('users:me', { name: 'Tasha Greene' });
+  o.convex.answerEvery('teams:listMine', []);
+  o.convex.answerEvery('freeAgents:listMine', []);
+  o.convex.answerEvery('organizations:listMine', []);
+  o.convex.answerEvery(CAMPS, camps);
+  o.convex.answerEvery(TRAININGS, trainings);
+  if (payments !== null) o.convex.answerEvery(CONFIGURED, { ...PAYMENTS, ...payments });
+  o.acceptToken();
+  await o.flush();
+
+  const cards = () => [
+    ...o.page.querySelectorAll<HTMLElement>('section[aria-labelledby="programs-heading"] li'),
+  ];
+  const payButtons = () => [
+    ...o.page.querySelectorAll<HTMLButtonElement>(
+      'section[aria-labelledby="programs-heading"] button',
+    ),
+  ];
+  const answerCamps = async (rows: HomeCampRow[]) => {
+    o.subscription(CAMPS)!.emit(rows);
+    await o.flush();
+  };
+  const pressPay = async (index = 0) => {
+    payButtons()[index].focus();
+    payButtons()[index].click();
+    await o.flush();
+  };
+  return { ...o, opened, cards, payButtons, answerCamps, pressPay };
+}

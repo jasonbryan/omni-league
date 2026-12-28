@@ -2,6 +2,7 @@ import { type Infer, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { parentIdFields } from './parent';
+import { registrationIdFields, type RegistrationRef } from './registrationRef';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -23,6 +24,7 @@ const paymentKindValidator = v.union(
   v.literal('team'),
   v.literal('player'),
   v.literal('late_addition'),
+  v.literal('registration'),
 );
 
 type PaymentKind = Infer<typeof paymentKindValidator>;
@@ -47,7 +49,9 @@ const checkoutLineItemsValidator = v.array(v.object({ name: v.string(), amount: 
 export const paymentFields = {
   organizationId: v.id('organizations'),
   ...parentIdFields,
-  teamId: v.id('teams'),
+  /** Absent, with the season and the tournament, on a `registration`, which one of the registration ids names. */
+  teamId: v.optional(v.id('teams')),
+  ...registrationIdFields,
   payerUserId: v.id('users'),
   kind: paymentKindValidator,
   /** The one entry a payment of a `PLAYER_PAYMENT_KINDS` kind covers. The entry may be gone, as on an assessment. */
@@ -187,6 +191,23 @@ export function newestPlayerPayment(
     )
     .order('desc')
     .first();
+}
+
+export function newestRegistrationPayment(
+  ctx: Pick<QueryCtx, 'db'>,
+  ref: RegistrationRef,
+  status: PaymentStatus,
+): Promise<Doc<'payments'> | null> {
+  const payments = ctx.db.query('payments');
+  const ofRegistration =
+    'campRegistrationId' in ref
+      ? payments.withIndex('by_campRegistrationId_and_status', (q) =>
+          q.eq('campRegistrationId', ref.campRegistrationId).eq('status', status),
+        )
+      : payments.withIndex('by_trainingRegistrationId_and_status', (q) =>
+          q.eq('trainingRegistrationId', ref.trainingRegistrationId).eq('status', status),
+        );
+  return ofRegistration.order('desc').first();
 }
 
 /** Every entry of the team with a player payment in this status, removed ones included. */

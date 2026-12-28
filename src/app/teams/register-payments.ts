@@ -11,10 +11,20 @@ type SeasonAnswer = NonNullable<FunctionReturnType<typeof api.seasons.getForRegi
 type Payments = SeasonAnswer['payments'] | undefined;
 export type ShownCharge = NonNullable<SeasonAnswer['teamPayment']>;
 
-export function waitlistPriceLine({ amountCents, platformFeeCents }: ShownCharge): string {
+export const waitlistPriceLine = (charge: ShownCharge): string =>
+  priceOnceGiven('your team gets', 'the team price', charge);
+
+export const ownWaitlistPriceLine = (charge: ShownCharge): string =>
+  priceOnceGiven('you get', 'the price', charge);
+
+function priceOnceGiven(
+  whoGets: string,
+  price: string,
+  { amountCents, platformFeeCents }: ShownCharge,
+): string {
   return platformFeeCents === undefined
-    ? `If your team gets a place, the team price of ${formatUsd(amountCents)} is due.`
-    : `If your team gets a place, ${formatUsd(amountCents)} is due: the team price and a ${formatUsd(platformFeeCents)} platform fee.`;
+    ? `If ${whoGets} a place, ${price} of ${formatUsd(amountCents)} is due.`
+    : `If ${whoGets} a place, ${formatUsd(amountCents)} is due: ${price} and a ${formatUsd(platformFeeCents)} platform fee.`;
 }
 
 interface Registered {

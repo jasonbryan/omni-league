@@ -17,6 +17,11 @@ export function dateAtUtcMinus12(nowMs: number): string {
   return new Date(nowMs - UTC_MINUS_12_MS).toISOString().slice(0, 10);
 }
 
+/** The moment `dateAtUtcMinus12` reaches the date. */
+export function startOfDateAtUtcMinus12(date: string): number {
+  return Date.parse(`${date}T00:00:00Z`) + UTC_MINUS_12_MS;
+}
+
 // `Date.UTC` reads the years 0 to 99 as 1900 to 1999, which `setUTCFullYear` does not.
 export function utcDate(year: number, month: number, day: number): Date {
   const date = new Date(0);

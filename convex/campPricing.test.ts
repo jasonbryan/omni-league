@@ -7,6 +7,7 @@ import type { Id } from './_generated/dataModel';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
 import { insertDraftCamp, insertTenant } from './lib/tenantWrites';
+import { connectAccount } from './paymentWorld.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -106,7 +107,7 @@ async function setup() {
     await member('unassigned', organizationA, [other.programId]);
     await member('other-admin', organizationB);
     const registrantId = await member('registrant');
-    return { campId, registrantId };
+    return { organizationA, campId, registrantId };
   });
   const as = (authUserId: string) =>
     t.withIdentity({
@@ -425,10 +426,11 @@ describe('what a signed-out visitor reads', () => {
 test.each([
   ['free', 0],
   ['priced', 15000],
-])('a registrant of a %s session owes and pays nothing', async (_, priceCents) => {
+])('registering for a %s session pays and bills nothing by itself', async (_, priceCents) => {
   const s = await setup();
   if (priceCents) await s.setPrice(s.week1, priceCents);
   await s.publish();
+  await s.t.run((ctx) => connectAccount(ctx, s.organizationA));
   await s.as('registrant').mutation(api.campRegistrations.register, {
     sessionId: s.week1,
     participant: SELF,

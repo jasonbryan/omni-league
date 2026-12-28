@@ -1,5 +1,6 @@
 import { ElementRef, Injector, afterNextRender, inject, signal, type Signal } from '@angular/core';
 import { ConvexError } from 'convex/values';
+import { isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
 import { ConvexOfflineError, injectOnline } from '../../core/data/convex';
 import type { AdminAlert } from './admin-alert';
 import type { AdminOfflineAlert } from './admin-offline-alert';
@@ -26,12 +27,15 @@ export interface WaitlistPromotion<EntryId> {
   promote(promotion: Promotion<EntryId>): Promise<void>;
 }
 
-/** Only the message of a refusal the server words for the organizer is shown: any other failure's message is server detail. */
-function refusalMessage(error: unknown, codes: readonly string[]): string | null {
+/** Only the message of a refusal worded for the organizer is shown: any other failure's message is server detail. */
+function refusalMessage(error: unknown, name: string, codes: readonly string[]): string | null {
   if (!(error instanceof ConvexError)) return null;
   const data: unknown = error.data;
   if (typeof data !== 'object' || data === null) return null;
-  const { code, message } = data as { code?: unknown; message?: unknown };
+  const { code, message, organizationName } = data as Record<string, unknown>;
+  if (isPaymentRefusal(error, 'payments_unavailable') && typeof organizationName === 'string') {
+    return `${organizationName} isn't taking payments yet, so ${name} can't be given a place.`;
+  }
   return codes.includes(code as string) && typeof message === 'string' ? message : null;
 }
 
@@ -101,7 +105,8 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
       else {
         showRefused(
           name,
-          refusalMessage(error, options.refusalCodes) ?? 'Check your connection and try again.',
+          refusalMessage(error, name, options.refusalCodes) ??
+            'Check your connection and try again.',
         );
       }
     } finally {

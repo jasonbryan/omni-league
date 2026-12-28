@@ -19,6 +19,7 @@ import {
 import { participantValidator } from './lib/individualRegistration';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { getCurrentUser } from './lib/users';
+import { assertPlacePayable, campPlacePrice } from './payments/registration';
 
 export const join = mutation({
   args: {
@@ -68,7 +69,7 @@ export const promote = mutation({
     await requireUser(ctx);
     const entry = await ctx.db.get('campWaitlistEntries', campWaitlistEntryId);
     if (!entry) throw new Error('Not allowed');
-    const { campSession: session } = await requireCampSessionOrganizer(ctx, entry.sessionId);
+    const { camp, campSession: session } = await requireCampSessionOrganizer(ctx, entry.sessionId);
     if (entry.status !== 'waiting') {
       refuseRegistration({ code: 'notWaiting', message: CAMP_WAITLIST_MESSAGES.notWaiting });
     }
@@ -79,6 +80,7 @@ export const promote = mutation({
     if (first?._id !== entry._id) {
       refuseRegistration({ code: 'notNext', message: CAMP_WAITLIST_MESSAGES.notNext });
     }
+    await assertPlacePayable(ctx, session.organizationId, campPlacePrice(camp, session));
     return { registrationId: await promoteCampWaitlistEntry(ctx, entry) };
   },
 });

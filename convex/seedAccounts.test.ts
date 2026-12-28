@@ -1227,7 +1227,7 @@ describe('seed:demo accounts: the player-priced team', () => {
         const netSix = (await ctx.db.query('teams').collect()).filter(
           ({ name }) => name === 'Net Six',
         );
-        const ofTeam = ({ teamId }: { teamId: string }) => teamId === netSix[0]._id;
+        const ofTeam = ({ teamId }: { teamId?: string }) => teamId === netSix[0]._id;
         expect(netSix).toHaveLength(1);
         return {
           team: netSix[0],
@@ -1550,6 +1550,47 @@ describe('seed:demo accounts: the demo free agents', () => {
 
       expect((await run(t)).freeAgents).toBe(0);
       expect(await demoFreeAgents(t)).toEqual(expected);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('seed:demo accounts: registration payments', () => {
+  test(
+    'player@ has paid for Week 1 and sees Pay for the Tuesday Serving Clinic, once',
+    async () => {
+      const t = setup();
+      await run(t);
+      await run(t);
+      const payments = await t.run(async (ctx) =>
+        (await ctx.db.query('payments').collect()).filter(({ kind }) => kind === 'registration'),
+      );
+      expect(payments).toHaveLength(1);
+      expect(payments[0]).toMatchObject({
+        ...{ status: 'paid', stripeAccountId: 'acct_demo_gulf_coast', base: 15_000, count: 1 },
+        ...{ amount: 15_000, owed: 750, carried: 750, shortfall: 0 },
+        checkoutSessionId: 'cs_demo_beach_skills',
+        paymentIntentId: 'pi_demo_beach_skills',
+      });
+      expect(payments[0].checkoutCustomerEmail).toBeUndefined();
+
+      // The rest of what makes a deployment staging, where payments are simulated.
+      vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+      const player = await as(t, EMAILS.player);
+      const [camps, trainings] = await Promise.all([
+        player.query(api.campRegistrations.listMine, {}),
+        player.query(api.trainingRegistrations.listMine, {}),
+      ]);
+      expect(camps.map(({ payment }) => payment)).toMatchObject([
+        { state: 'paid', amountCents: 15_000 },
+      ]);
+      const clinic = trainings.find(
+        ({ trainingSlug }) => trainingSlug === 'tuesday-serving-clinic',
+      );
+      expect(clinic?.payment).toMatchObject({
+        ...{ state: 'due', amountCents: 12_000, availability: 'available' },
+      });
     },
     TIMEOUT,
   );

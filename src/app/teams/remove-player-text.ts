@@ -14,6 +14,7 @@ export interface PaidPlaceParent {
   startDate?: string;
   hasPrice?: true;
   gamesCreated?: true;
+  startMoved?: true;
 }
 
 const DAY = new Intl.DateTimeFormat('en-US', {
@@ -25,7 +26,7 @@ const DAY = new Intl.DateTimeFormat('en-US', {
 
 /** `null` where nobody on the team has paid for a place: a free season's or tournament's fees are only the organization's to know. */
 export function paidPlaceText(
-  { kind, startDate, hasPrice, gamesCreated }: PaidPlaceParent,
+  { kind, startDate, hasPrice, gamesCreated, startMoved }: PaidPlaceParent,
   nowMs: number,
 ): string | null {
   if (startDate === undefined || !hasPrice) return null;
@@ -34,6 +35,9 @@ export function paidPlaceText(
   }
   if (gamesCreated) {
     return `Their place is paid for, but the ${kind}’s games are made, so it doesn’t pass to another player.`;
+  }
+  if (startMoved) {
+    return `Their place is paid for, but the ${kind}’s first start date has come, so it doesn’t pass to another player.`;
   }
   const day = DAY.format(new Date(`${startDate}T00:00:00Z`));
   return `Their place is paid for, and the ${kind} hasn’t started (it starts ${day}), so it passes to the next player who needs one.`;

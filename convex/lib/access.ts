@@ -1,6 +1,7 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { forbidden, forbiddenTournamentTeam } from './forbidden';
+import type { RegistrationDoc, RegistrationRef } from './registrationRef';
 import { isMinorEntry, rosteredEntriesInSeason, rosteredEntriesInTournament } from './rosterWrites';
 import { getCurrentUser } from './users';
 
@@ -224,6 +225,20 @@ export async function requireOwnEntryOrForbidden(
   const team = await ctx.db.get('teams', entry.teamId);
   if (!team) throw forbidden();
   return { user, entry, team };
+}
+
+/** The account holder, for themself or their child. An unknown registration and another person's look alike, also to the program's organizers. */
+export async function requireOwnRegistrationOrForbidden(
+  ctx: Ctx,
+  ref: RegistrationRef,
+): Promise<{ user: Doc<'users'>; registration: RegistrationDoc }> {
+  const user = await getCurrentUser(ctx);
+  const registration =
+    'campRegistrationId' in ref
+      ? await ctx.db.get('campRegistrations', ref.campRegistrationId)
+      : await ctx.db.get('trainingRegistrations', ref.trainingRegistrationId);
+  if (!user || registration?.userId !== user._id) throw forbidden();
+  return { user, registration };
 }
 
 export async function requireTeamManager(ctx: Ctx, team: Doc<'teams'>): Promise<Doc<'users'>> {

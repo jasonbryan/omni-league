@@ -3,16 +3,18 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import type { CheckoutFee } from '../payments/fee';
+import type { PricedRegistration } from '../payments/registration';
 import {
   carryAssessments,
   releaseAssessments,
   reserveAssessments,
   type ReservedPlaces,
+  type TeamPayment,
 } from './feeAssessmentWrites';
 import { paymentRefused } from './paymentRefusal';
 import { CHECKOUT_LIFETIME_MS, PAYMENT_CURRENCY } from './payments';
 import { playerCharge } from './playerCharge';
-import type { Priced } from './priced';
+import type { ParentPrice, Priced } from './priced';
 import type { StripeEventOutcome } from './stripeEvents';
 import { teamCharge } from './teamCharge';
 import { teamPricePaid } from './teamConfirmation';
@@ -34,7 +36,7 @@ export async function reserveTeamPayment(
   origin: CheckoutOrigin,
 ): Promise<Doc<'payments'>> {
   const { entryIds, slots, fee } = await teamCharge(ctx, priced);
-  return reservePayment(ctx, priced, payer, origin, {
+  return reserveForTeam(ctx, priced, payer, origin, {
     kind: 'team',
     item: `${priced.parent.name} team price: ${priced.team.name}`,
     fee,
@@ -54,7 +56,7 @@ export async function reservePlayerPayment(
   const { heldByTeamPayment, count, fee } = await playerCharge(ctx, priced, entry);
   if (heldByTeamPayment) throw paymentRefused('payment_in_progress');
   const isLateAddition = count === 1 && (await teamPricePaid(ctx, priced.team._id)) !== null;
-  return reservePayment(ctx, priced, payer, origin, {
+  return reserveForTeam(ctx, priced, payer, origin, {
     kind: isLateAddition ? 'late_addition' : 'player',
     rosterEntryId: entry._id,
     // Names the team and never the player, who may be a minor.
@@ -66,38 +68,114 @@ export async function reservePlayerPayment(
   });
 }
 
+/** The payment is the registration's own fee record, so it reserves no place of a team and nothing of its fee is billed. */
+export async function reserveRegistrationPayment(
+  ctx: MutationCtx,
+  { ref, organizationId, item, fee, ...price }: PricedRegistration,
+  payer: PaymentPayer,
+  origin: CheckoutOrigin,
+): Promise<Doc<'payments'>> {
+  if (fee.shortfall > 0) throw new Error('A registration price must carry its whole fee');
+  const registrationId =
+    'campRegistrationId' in ref ? ref.campRegistrationId : ref.trainingRegistrationId;
+  return insertPayment(ctx, payer, origin, {
+    paysFor: { organizationId, ...ref, kind: 'registration' },
+    price,
+    item,
+    fee,
+    places: { entryIds: [], slots: 0 },
+    count: 1,
+    returnPath: '/app',
+    returnParameter: 'registrationPayment',
+    cancelledQuery: `&registration=${registrationId}`,
+  });
+}
+
+type PaysFor = Pick<Doc<'payments'>, 'organizationId' | 'kind'> &
+  Partial<
+    Pick<
+      Doc<'payments'>,
+      | 'seasonId'
+      | 'tournamentId'
+      | 'teamId'
+      | 'rosterEntryId'
+      | 'campRegistrationId'
+      | 'trainingRegistrationId'
+    >
+  >;
+
 interface Purchase {
-  kind: Doc<'payments'>['kind'];
-  rosterEntryId?: Id<'rosterEntries'>;
+  paysFor: PaysFor;
+  price: Pick<ParentPrice, 'priceCents' | 'fees'>;
   item: string;
   fee: CheckoutFee;
   places: ReservedPlaces;
+  /** The people the fee's floor is taken for. */
+  count: number;
+  /** Where Checkout returns to, in the app. */
+  returnPath: string;
   returnParameter: string;
   cancelledQuery?: string;
 }
 
-async function reservePayment(
+type TeamPurchase = Pick<
+  Purchase,
+  'item' | 'fee' | 'places' | 'returnParameter' | 'cancelledQuery'
+> &
+  Pick<PaysFor, 'kind' | 'rosterEntryId'>;
+
+async function reserveForTeam(
   ctx: MutationCtx,
-  { team, parent, priceCents, fees }: Priced,
+  { team, parent, ...price }: Priced,
+  payer: PaymentPayer,
+  origin: CheckoutOrigin,
+  { kind, rosterEntryId, ...purchase }: TeamPurchase,
+): Promise<Doc<'payments'>> {
+  const { places } = purchase;
+  const payment = await insertPayment(ctx, payer, origin, {
+    ...purchase,
+    paysFor: {
+      organizationId: team.organizationId,
+      ...parent.fields,
+      teamId: team._id,
+      kind,
+      ...(rosterEntryId !== undefined && { rosterEntryId }),
+    },
+    price,
+    count: places.entryIds.length + places.slots,
+    returnPath: `/app/teams/${team._id}`,
+  });
+  await reserveAssessments(ctx, { ...payment, teamId: team._id }, places);
+  return payment;
+}
+
+async function insertPayment(
+  ctx: MutationCtx,
   payer: PaymentPayer,
   { stripeAccountId, siteUrl }: CheckoutOrigin,
-  { kind, rosterEntryId, item, fee, places, returnParameter, cancelledQuery = '' }: Purchase,
+  {
+    paysFor,
+    price: { priceCents, fees },
+    item,
+    fee,
+    places,
+    count,
+    returnPath,
+    returnParameter,
+    cancelledQuery = '',
+  }: Purchase,
 ): Promise<Doc<'payments'>> {
   const now = Date.now();
-  const teamPage = new URL(`/app/teams/${team._id}`, siteUrl).href;
+  const returnPage = new URL(returnPath, siteUrl).href;
   const paymentId = await ctx.db.insert('payments', {
-    organizationId: team.organizationId,
-    ...parent.fields,
-    teamId: team._id,
+    ...paysFor,
     payerUserId: payer.userId,
-    kind,
-    ...(rosterEntryId !== undefined && { rosterEntryId }),
     stripeAccountId,
     currency: PAYMENT_CURRENCY,
     base: priceCents,
     bps: fees.feePercentBps,
     floorCents: fees.feeFloorCents,
-    count: places.entryIds.length + places.slots,
+    count,
     shownToPayer: fees.feeShownToPayer,
     ...fee,
     entriesCarried: places.entryIds.length,
@@ -107,19 +185,23 @@ async function reservePayment(
       ...(fees.feeShownToPayer && fee.owed > 0 ? [{ name: 'Platform fee', amount: fee.owed }] : []),
     ],
     ...(payer.email !== null && { checkoutCustomerEmail: payer.email }),
-    checkoutSuccessUrl: teamPage,
-    checkoutCancelUrl: `${teamPage}?${returnParameter}=cancelled${cancelledQuery}`,
+    checkoutSuccessUrl: returnPage,
+    checkoutCancelUrl: `${returnPage}?${returnParameter}=cancelled${cancelledQuery}`,
     checkoutExpiresAt: now + CHECKOUT_LIFETIME_MS,
     status: 'pending',
     createdAt: now,
   });
   await ctx.db.patch('payments', paymentId, {
-    checkoutSuccessUrl: `${teamPage}?${returnParameter}=${paymentId}`,
+    checkoutSuccessUrl: `${returnPage}?${returnParameter}=${paymentId}`,
   });
   const payment = await ctx.db.get('payments', paymentId);
   if (payment === null) throw new Error('No payment has this id');
-  await reserveAssessments(ctx, payment, places);
   return payment;
+}
+
+/** Only a team's payment holds places in `feeAssessments`. */
+function isTeamPayment(payment: Doc<'payments'>): payment is TeamPayment {
+  return payment.teamId !== undefined;
 }
 
 /** Whether the session is the payment's own: a create that ends after its payment was replaced is not. */
@@ -146,7 +228,7 @@ export async function closeUnpaid(
 ): Promise<void> {
   if (payment.status !== 'pending') throw new Error('Only a pending payment can close unpaid');
   await ctx.db.patch('payments', payment._id, { status, checkoutCustomerEmail: undefined });
-  await releaseAssessments(ctx, payment);
+  if (isTeamPayment(payment)) await releaseAssessments(ctx, payment);
 }
 
 /** `processing` is a finished Checkout whose bank payment has not settled. */
@@ -187,7 +269,7 @@ export async function applyCheckoutSession(
         paidAt: Date.now(),
         ...(report.paymentIntentId !== null && { paymentIntentId: report.paymentIntentId }),
       });
-      await carryAssessments(ctx, payment);
+      if (isTeamPayment(payment)) await carryAssessments(ctx, payment);
       break;
     case 'failed':
       await closeUnpaid(ctx, payment, 'failed');

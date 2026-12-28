@@ -179,7 +179,14 @@ describe('TeamPage: removing a player', () => {
         ]);
       });
 
-      it.each([{}, { gamesCreated: true }])(
+      it('stays with the player once a start date has come, though it has moved later', async () => {
+        expect(await says('2027-01-01T00:00:00Z', team({ startMoved: true }))).toEqual([
+          LEAVES,
+          'Their place is paid for, but the tournament’s first start date has come, so it doesn’t pass to another player.',
+        ]);
+      });
+
+      it.each([{}, { gamesCreated: true }, { startMoved: true }])(
         'stays with the player once the tournament has started, games made or not',
         async (more) => {
           expect(await says('2027-01-09T12:00:00Z', team(more))).toEqual([LEAVES, STARTED]);

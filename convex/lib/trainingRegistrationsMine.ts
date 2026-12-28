@@ -1,6 +1,7 @@
 import { v, type Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { registrationPaymentFields, registrationPayments } from '../payments/registration';
 import { today } from './campPublicList';
 import { participantValidator } from './individualRegistration';
 import {
@@ -33,6 +34,10 @@ export const trainingMineRowValidator = v.object({
   /** Set on a series: a query does not rerun as time passes, so the page picks the next class from these with its own clock. */
   upcomingClasses: v.optional(
     v.array(v.object({ date: v.string(), startTime: v.string(), endTime: v.string() })),
+  ),
+  /** Set on a registration with a price. */
+  payment: v.optional(
+    v.object({ registrationId: v.id('trainingRegistrations'), ...registrationPaymentFields }),
   ),
 });
 
@@ -74,10 +79,15 @@ export async function trainingRowsOf(
     return found && (await waitingQueueOf(ctx, id, found.classes));
   });
 
-  const rows: { creation: number; row: TrainingMineRow }[] = [];
+  const rows: {
+    creation: number;
+    row: TrainingMineRow;
+    registration?: Doc<'trainingRegistrations'> | undefined;
+  }[] = [];
   const add = async (
     held: Held,
     status: TrainingMineRow['status'],
+    registration?: Doc<'trainingRegistrations'>,
     positionOf?: (queue: Doc<'trainingWaitlistEntries'>[]) => number,
   ) => {
     const found = await trainingOf(held.trainingId);
@@ -90,6 +100,7 @@ export async function trainingRowsOf(
     const position = positionOf?.((await queueOf(held.trainingId)) ?? []);
     rows.push({
       creation: held._creationTime,
+      registration,
       row: {
         rowId: held._id,
         kind: held.classId === undefined ? 'series' : 'class',
@@ -114,13 +125,19 @@ export async function trainingRowsOf(
       },
     });
   };
-  for (const registration of registrations) await add(registration, 'registered');
+  for (const registration of registrations) await add(registration, 'registered', registration);
   for (const entry of entries) {
-    await add(entry, 'waiting', (queue) => positionIn(queue, entry));
+    await add(entry, 'waiting', undefined, (queue) => positionIn(queue, entry));
   }
 
-  return rows
+  const shown = rows
     .sort((a, b) => a.row.classDate.localeCompare(b.row.classDate) || a.creation - b.creation)
-    .slice(0, UPCOMING_ROWS_LIMIT)
-    .map(({ row }) => row);
+    .slice(0, UPCOMING_ROWS_LIMIT);
+  const paymentOf = registrationPayments(ctx);
+  return Promise.all(
+    shown.map(async ({ row, registration }) => {
+      const payment = registration && (await paymentOf(registration));
+      return payment ? { ...row, payment: { registrationId: registration._id, ...payment } } : row;
+    }),
+  );
 }

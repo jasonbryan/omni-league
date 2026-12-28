@@ -24,6 +24,7 @@ import {
 } from './lib/trainingRegistrationReads';
 import {
   checkedTrainingRegistrant,
+  refusePaidClasses,
   refuseTrainingRegistration,
   requestedClassOf,
 } from './lib/trainingRegistrationRules';
@@ -40,6 +41,12 @@ import {
 } from './lib/trainingWaitlistReads';
 import { deleteWaitingClassEntriesOf } from './lib/trainingWaitlistWrites';
 import { getCurrentUser } from './lib/users';
+import {
+  assertPlacePayable,
+  placeOffer,
+  placeOfferFields,
+  trainingPlacePrice,
+} from './payments/registration';
 
 export const register = mutation({
   args: {
@@ -80,6 +87,7 @@ export const register = mutation({
           message: TRAINING_REGISTRATION_MESSAGES.classFull(trainingClass.date),
         });
       }
+      await assertPlacePayable(ctx, training.organizationId, trainingPlacePrice(training, 'class'));
       const registrationId = await insertTrainingClassRegistration(ctx, training, trainingClass, {
         userId: user._id,
         participant,
@@ -111,6 +119,11 @@ export const register = mutation({
         message: TRAINING_REGISTRATION_MESSAGES.classFull(full.date),
       });
     }
+    await refusePaidClasses(ctx, replaced, {
+      messages: TRAINING_REGISTRATION_MESSAGES,
+      ...(participant.kind === 'minor' && { field: 'minorName' }),
+    });
+    await assertPlacePayable(ctx, training.organizationId, trainingPlacePrice(training, 'series'));
     await deleteWaitingClassEntriesOf(ctx, training._id, user._id, participant);
     const registrationId = await insertTrainingSeriesRegistration(
       ctx,
@@ -206,6 +219,8 @@ export const getForRegistration = query({
           waitlisted: v.optional(v.boolean()),
         }),
       ),
+      /** For the class asked for, or the series. */
+      ...placeOfferFields,
     }),
   ),
   handler: async (ctx, { orgSlug, trainingSlug, classId }) => {
@@ -258,6 +273,10 @@ export const getForRegistration = query({
               ),
             ),
           });
+    const offered =
+      classId !== undefined && singleClass === undefined
+        ? null
+        : trainingPlacePrice(training, singleClass === undefined ? 'series' : 'class');
     return {
       trainingId: training._id,
       organizationName: organization.name,
@@ -272,6 +291,7 @@ export const getForRegistration = query({
       waitlisted: waiting !== null,
       ...(seriesWaits && { seriesWaitlist: true }),
       ...(singleClass && { singleClass }),
+      ...(user && offered && (await placeOffer(ctx, organization._id, offered))),
     };
   },
 });

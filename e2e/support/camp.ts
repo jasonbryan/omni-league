@@ -33,6 +33,7 @@ export interface CampSessionSeed {
   places?: number;
   registrationDeadline?: string;
   registeredCount?: number;
+  priceCents?: number;
 }
 
 /** Skips the rules of `campSessions.add`. Local runs only. */
