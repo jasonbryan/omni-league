@@ -18,6 +18,7 @@ import {
   requireCaptainOrForbidden,
   requireEntryOrganizerOrForbidden,
   requireOwnEntryOrForbidden,
+  requireOwnFreeAgentOrForbidden,
   requireOwnRegistrationOrForbidden,
   requireRegistrationOrganizerOrForbidden,
   requireTeamOrganizerOrForbidden,
@@ -36,6 +37,7 @@ import {
   checkoutSessionParams,
   checkoutSessionParamsValidator,
   FIRST_CHECKOUT_CHECK_MS,
+  newestFreeAgentPayment,
   newestPlayerPayment,
   newestRegistrationPayment,
   newestTeamPayment,
@@ -45,6 +47,7 @@ import {
 import {
   applyCheckoutSession,
   closeUnpaid,
+  reserveFreeAgentPayment,
   reservePlayerPayment,
   reserveRegistrationPayment,
   reserveTeamPayment,
@@ -72,6 +75,7 @@ import {
   type PricePaid,
 } from './lib/teamConfirmation';
 import { paymentsAvailability, paymentsAvailabilityValidator } from './payments/availability';
+import { freeAgentPricePaid, pricedFreeAgents } from './payments/freeAgent';
 import {
   offlineQuoteValidator,
   organizationOf,
@@ -262,23 +266,31 @@ const checkoutTargetValidator = v.union(
   v.object({ kind: v.literal('team'), teamId: v.id('teams') }),
   v.object({ kind: v.literal('player'), rosterEntryId: v.id('rosterEntries') }),
   v.object({ kind: v.literal('registration'), registration: registrationRefValidator }),
+  v.object({ kind: v.literal('free_agent'), freeAgentId: v.id('freeAgents') }),
 );
 
 type CheckoutTarget = Infer<typeof checkoutTargetValidator>;
 
 /** Convex takes no union as the whole argument, so `checkoutTarget` refuses what the union would. */
 const startArgs = {
-  kind: v.union(v.literal('team'), v.literal('player'), v.literal('registration')),
+  kind: v.union(
+    v.literal('team'),
+    v.literal('player'),
+    v.literal('registration'),
+    v.literal('free_agent'),
+  ),
   teamId: v.optional(v.id('teams')),
   rosterEntryId: v.optional(v.id('rosterEntries')),
+  freeAgentId: v.optional(v.id('freeAgents')),
   ...registrationIdFields,
 };
 
 function checkoutTarget({ kind, ...ids }: ObjectType<typeof startArgs>): CheckoutTarget {
-  const { teamId, rosterEntryId, campRegistrationId, trainingRegistrationId } = ids;
+  const { teamId, rosterEntryId, freeAgentId, campRegistrationId, trainingRegistrationId } = ids;
   if (Object.values(ids).filter((id) => id !== undefined).length === 1) {
     if (kind === 'team' && teamId !== undefined) return { kind, teamId };
     if (kind === 'player' && rosterEntryId !== undefined) return { kind, rosterEntryId };
+    if (kind === 'free_agent' && freeAgentId !== undefined) return { kind, freeAgentId };
     if (kind === 'registration' && campRegistrationId !== undefined) {
       return { kind, registration: { campRegistrationId } };
     }
@@ -286,7 +298,9 @@ function checkoutTarget({ kind, ...ids }: ObjectType<typeof startArgs>): Checkou
       return { kind, registration: { trainingRegistrationId } };
     }
   }
-  throw new Error('A payment is for one team, one roster entry, or one registration');
+  throw new Error(
+    'A payment is for one team, one roster entry, one free agent, or one registration',
+  );
 }
 
 const reservedCheckoutValidator = v.union(
@@ -350,6 +364,8 @@ export const reserve = internalMutation({
         return reserveForPlayer(ctx, target.rosterEntryId);
       case 'registration':
         return reserveForRegistration(ctx, target.registration);
+      case 'free_agent':
+        return reserveForFreeAgent(ctx, target.freeAgentId);
     }
   },
 });
@@ -399,6 +415,28 @@ async function reserveForRegistration(
     pricePaid: () => registrationPricePaid(ctx, ref),
     newest: (status) => newestRegistrationPayment(ctx, ref, status),
     reserve: (payer, origin) => reserveRegistrationPayment(ctx, priced, due, payer, origin),
+  });
+}
+
+async function reserveForFreeAgent(
+  ctx: MutationCtx,
+  freeAgentId: Id<'freeAgents'>,
+): Promise<ReservedCheckout> {
+  const { user, freeAgent } = await requireOwnFreeAgentOrForbidden(ctx, freeAgentId);
+  const pricePaid = () => freeAgentPricePaid(ctx, freeAgentId);
+  if (freeAgent.status !== 'waiting' && (await pricePaid()) === null) {
+    throw paymentRefused('not_waiting');
+  }
+  const season = await ctx.db.get('seasons', freeAgent.seasonId);
+  const league = season && (await ctx.db.get('leagues', season.leagueId));
+  if (!season || !league) throw forbidden();
+  const price = await pricedFreeAgents(ctx, season);
+  if (price === null) throw paymentRefused('not_priced');
+  return reserveCheckout(ctx, user, season.organizationId, {
+    pricePaid,
+    newest: (status) => newestFreeAgentPayment(ctx, freeAgentId, status),
+    reserve: (payer, origin) =>
+      reserveFreeAgentPayment(ctx, price, { freeAgentId, leagueName: league.name }, payer, origin),
   });
 }
 

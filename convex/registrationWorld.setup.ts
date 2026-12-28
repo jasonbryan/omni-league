@@ -12,7 +12,14 @@ import {
   publishCamp,
   publishTraining,
 } from './lib/tenantWrites';
-import { connectAccounts, paymentRecords, PARENTS, paymentWorld } from './paymentWorld.setup';
+import {
+  connectAccounts,
+  freeAgentOf,
+  paymentRecords,
+  PARENTS,
+  paymentWorld,
+  startFreeAgent,
+} from './paymentWorld.setup';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { tournamentWorld, type Person } from './tournamentWorld.setup';
 
@@ -158,19 +165,26 @@ export const registrationIdOf = (registration: Registration): string =>
     ? registration.campRegistrationId
     : registration.trainingRegistrationId;
 
-/** Everything a Checkout is opened for: a team of each parent, with one player and a minimum of four, and each registration. */
-export const CHECKOUT_SUBJECTS = [...PARENTS, ...REGISTRATIONS] as const;
+/** Everything a Checkout is opened for: a team of each parent, with one player and a minimum of four, a free agent, and each registration. */
+export const CHECKOUT_SUBJECTS = [...PARENTS, 'free agent', ...REGISTRATIONS] as const;
 export type CheckoutSubject = (typeof CHECKOUT_SUBJECTS)[number];
 
 const isRegistration = (subject: CheckoutSubject): subject is RegistrationKind =>
   REGISTRATIONS.some((kind) => kind === subject);
 
-/** One opened Checkout, and the places a paid one carries: a registration has none. */
+/** One opened Checkout, and the places a paid one carries: a registration and a waiting free agent have none. */
 export async function checkoutWorld(subject: CheckoutSubject) {
   if (isRegistration(subject)) {
     const world = await registrationWorld({ kind: subject });
     const registration = await world.register();
     const start = () => world.start(registration);
+    await start();
+    return { world, start, payment: await world.onlyPayment(), reserved: [], carried: [] };
+  }
+  if (subject === 'free agent') {
+    const world = await paymentWorld({ teamPriceCents: null, playerPriceCents: 6_000 });
+    const freeAgentId = await freeAgentOf(world, world.player);
+    const start = () => startFreeAgent(world, world.player, freeAgentId);
     await start();
     return { world, start, payment: await world.onlyPayment(), reserved: [], carried: [] };
   }

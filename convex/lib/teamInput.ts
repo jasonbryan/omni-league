@@ -58,6 +58,12 @@ export interface AlreadyPlacedRefusal {
   message: string;
 }
 
+/** Names no one, because the page that places them does. */
+export interface FreeAgentUnpaidRefusal {
+  code: 'freeAgentUnpaid';
+  message: string;
+}
+
 export interface OnWaitlistRefusal {
   code: 'onWaitlist';
   teamName: string;
@@ -111,6 +117,7 @@ export const TEAM_MESSAGES = {
     "You're registered as a free agent in this season. An organizer places free agents on teams.",
   alreadyFreeAgent: 'Already registered as a free agent in this season.',
   alreadyPlaced: 'Already placed on a team.',
+  freeAgentUnpaid: "Hasn't paid the player price yet.",
   onWaitlist: (teamName: string) => `You're on the waitlist with ${teamName} in this season.`,
   onTournamentWaitlist: (teamName: string) =>
     `You're on the waitlist with ${teamName} in this tournament.`,

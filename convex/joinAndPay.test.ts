@@ -5,6 +5,7 @@ import { api } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { ConnectedAccountStatus } from './lib/connectedAccounts';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
+import { TEAM_MESSAGES } from './lib/teamInput';
 import {
   accept,
   addMinor,
@@ -39,6 +40,7 @@ const SPLIT = { ...TEAM_PRICED, playerPriceCents: 3_000 } as const;
 /** Its team payment pays for the captain and one place. */
 const SPLIT_ONE_SLOT = { ...SPLIT, minimumRosterSize: 2 } as const;
 const UNAVAILABLE = { code: 'payments_unavailable', organizationName: 'Org A' };
+const UNPAID = { code: 'freeAgentUnpaid', message: TEAM_MESSAGES.freeAgentUnpaid };
 
 const routeOf = (world: PaymentWorld, who: Person) => registrationRoute(world.as(who), world);
 
@@ -407,16 +409,16 @@ describe.each(CLOSED)(
 describe.each(CAUSES)(
   'while the organization of a season takes no payments: $cause',
   ({ stop }) => {
-    test('a free agent registers, and is not placed', async () => {
+    test('nobody registers as a free agent, and one who waits unpaid is not placed', async () => {
       const world = await paymentWorld(PLAYER_PRICED);
       const freeAgentId = await freeAgentOf(world, world.traveller);
       await stop(world);
       const before = await written(world);
-      expect(await refusal(place(world, freeAgentId))).toEqual(UNAVAILABLE);
-      expect(await written(world)).toEqual(before);
+      expect(await refusal(place(world, freeAgentId))).toEqual(UNPAID);
       expect(
-        await world.as(world.stranger).mutation(api.freeAgents.register, SEASON_SLUGS),
-      ).toMatchObject({ status: 'waiting' });
+        await refusal(world.as(world.stranger).mutation(api.freeAgents.register, SEASON_SLUGS)),
+      ).toEqual(UNAVAILABLE);
+      expect(await written(world)).toEqual(before);
     });
   },
 );
@@ -425,11 +427,6 @@ interface WayToJoin {
   way: string;
   enter: (world: PaymentWorld) => Promise<unknown>;
 }
-
-const PLACED_FREE_AGENT: WayToJoin = {
-  way: 'a placed free agent',
-  enter: async (world) => place(world, await freeAgentOf(world, world.traveller)),
-};
 
 describe.each(PARENTS)('while the organization of a %s takes no payments', (parent) => {
   test('a caller with no right to the team is refused as before, and learns nothing', async () => {
@@ -455,7 +452,6 @@ describe.each(PARENTS)('while the organization of a %s takes no payments', (pare
       enter: async (world) => accept(world, world.player, await inviteTo(world, world.player)),
     },
     { way: 'a minor', enter: (world) => addMinor(world, world.captain) },
-    ...(parent === 'season' ? [PLACED_FREE_AGENT] : []),
   ];
 
   test.each(PAID_PLACE)(
@@ -478,7 +474,7 @@ describe.each(PARENTS)('while the organization of a %s takes no payments', (pare
       expect(await refusal(addMinor(world, world.captain, 'Maya Ray'))).toEqual(UNAVAILABLE);
       if (parent === 'season') {
         const freeAgentId = await freeAgentOf(world, world.stranger);
-        expect(await refusal(place(world, freeAgentId))).toEqual(UNAVAILABLE);
+        expect(await refusal(place(world, freeAgentId))).toEqual(UNPAID);
       }
     },
   );

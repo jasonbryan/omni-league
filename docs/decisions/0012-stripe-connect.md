@@ -852,3 +852,21 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 | "Amendment: free camp and training registrations", when a series stores `floorCovered` | After a class that was paid online or whose floor was billed  | Also after a class that was marked, whose fee took the floor                                                                                                                                                                    |
 
 **One of two wins.** A mark and `payments.start` read the same rows in one transaction each, so a price is never both marked and in a Checkout. A mark is refused while a Checkout is open or its payment is processing.
+
+## Amendment: a free agent's payment (2026-12-28)
+
+#1034 lets a free agent pay the player price as they register, before they have a team. The owner decided it on 2026-12-27.
+
+| Part of this ADR                                                                                | Was                                                 | Now                                                                                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Amendment: a season or a tournament", the parent of a `payments` row                           | A `seasonId` or a `tournamentId`, with a `teamId`   | The same. A free agent's payment, of the kind `player`, names its season and the `freeAgentId`, and has a `teamId` and a `rosterEntryId` only while they are on a team                                                       |
+| "Fee rules mapped to Stripe objects", the fee record of a player price                          | One `feeAssessments` row, reserved with the payment | The payment itself, with a count of 1, until placement. Placement then writes one `carried` row that names it                                                                                                                |
+| The same, a shortfall                                                                           | A billed fee                                        | None can arise, because a player price is at least the floor plus $0.50. The reserve throws before it writes if one does                                                                                                     |
+| "Amendment: place reuse before the season starts", the place of a player who leaves             | Stays with the team as a free place                 | Also for a free agent who deletes their account. One who is taken off the team keeps it: the row is released with no free place, the payment loses its team and entry, and the next placement attaches it again, on any date |
+| Decision 5, `checkout.session.*`, `charge.refunded`, `charge.dispute.*`, and the Checkout check | Apply to a team's payments and a registration's     | The same code applies to a free agent's, before and after placement                                                                                                                                                          |
+
+**Only a paid free agent is placed** in a season with a player price, so the entry is paid from the start and takes no place the team has paid for. A placement then charges and bills nothing, and goes on while the account is `restricted` or a platform bill is past due.
+
+**A refund changes no place.** The platform keeps its fee, and the organizers decide whether to place someone they have refunded.
+
+**A deleted account.** The free agent goes and the payment row stays, so a later event still finds its payment.

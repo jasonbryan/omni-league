@@ -63,6 +63,7 @@ import {
 } from './lib/rosterWrites';
 import { getCurrentUser } from './lib/users';
 import { paymentsAvailabilityValidator } from './payments/availability';
+import { freeAgentCharge, freeAgentPaymentDue, pricedFreeAgents } from './payments/freeAgent';
 import { teamPlacePayment } from './payments/teamPlace';
 
 export const ORGANIZER_SEASONS_LIMIT = 200;
@@ -523,17 +524,24 @@ const getForRegistrationReturns = v.union(
     team: v.union(v.null(), registrationTeamValidator),
     freeAgent: v.union(
       v.null(),
-      v.object({ status: freeAgentStatusValidator, registeredAt: v.number() }),
+      v.object({
+        status: freeAgentStatusValidator,
+        registeredAt: v.number(),
+        /** Set while they wait and owe the player price. */
+        paymentDue: v.optional(v.literal(true)),
+      }),
     ),
     waitlist: v.union(v.null(), v.object({ teamName: v.string(), position: v.number() })),
     teamPayment: v.union(v.null(), shownChargeValidator),
     playerPayment: v.union(v.null(), shownChargeValidator),
+    /** What a free agent pays on registering, also beside a team price; absent with no player price. */
+    freeAgentPayment: v.optional(shownChargeValidator),
     payments: v.union(v.null(), paymentsAvailabilityValidator),
   }),
 );
 
 /** The register routes' one query. It returns no season id: `teams.register` finds the season from the same slugs. */
-// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published season's public fields, plus the caller's own team and free-agent registration found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null` and `freeAgent: null`. A signed-in caller also gets the season's team price or player price and a three-value payments availability; a signed-out caller gets `null` for all three.
+// eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: a published season's public fields, plus the caller's own team and free-agent registration found from ctx.auth (getCurrentUser); an anonymous caller gets `team: null` and `freeAgent: null`. A signed-in caller also gets the season's team price or player price, what a free agent pays, and a three-value payments availability; a signed-out caller gets none of them.
 export const getForRegistration = query({
   args: seasonSlugsValidator.fields,
   returns: getForRegistrationReturns,
@@ -547,6 +555,7 @@ export const getForRegistration = query({
     const team = entry ? await ctx.db.get('teams', entry.teamId) : null;
     const freeAgent = user ? await freeAgentInSeason(ctx, season._id, user._id) : null;
     const waiting = user ? await waitingEntryInSeason(ctx, season._id, user._id) : null;
+    const playerPrice = await pricedFreeAgents(ctx, season);
     return {
       organizationName: organization.name,
       leagueName: league.name,
@@ -571,13 +580,17 @@ export const getForRegistration = query({
       freeAgent: freeAgent && {
         status: freeAgent.status,
         registeredAt: freeAgent.registeredAt,
+        ...((await freeAgentPaymentDue(ctx, season, freeAgent)) && { paymentDue: true as const }),
       },
       waitlist: waiting && {
         teamName: waiting.teamName,
         position: await waitlistPosition(ctx, waiting),
       },
       ...(user
-        ? await teamPlacePayment(ctx, season)
+        ? {
+            ...(await teamPlacePayment(ctx, season)),
+            ...(playerPrice !== null && { freeAgentPayment: freeAgentCharge(playerPrice) }),
+          }
         : { teamPayment: null, playerPayment: null, payments: null }),
     };
   },

@@ -2,6 +2,7 @@ import { onTestFinished, vi } from 'vitest';
 import type { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { FunctionReturnType } from 'convex/server';
+import type { Id } from '../../../../convex/_generated/dataModel';
 import type { api } from '../../core/data/convex';
 import { Elsewhere, openAdmin } from '../../organizations/admin/testing/admin-harness';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../../organizations/admin/testing/payments-harness';
 import { REPLACE_PAGE } from '../../payments/checkout-after-form';
 import { LOAD_PAGE } from '../../shell/follow-link';
+import { RegisterFreeAgentPage } from '../register-free-agent-page';
 import { RegisterTeamPage } from '../register-team-page';
 import { RegisterTournamentTeamPage } from '../register-tournament-team-page';
 
@@ -110,6 +112,26 @@ export const TOURNAMENT: RegisterPage<TournamentAnswer> = {
   parentPath: '/organizations/gulf-coast-sport-social/tournaments/gulf-coast-beach-open',
 };
 
+/** A season with a player price and no team price. */
+export const FREE_AGENT: RegisterPage<SeasonAnswer> = {
+  ...SEASON,
+  priced: {
+    ...PRICED_SEASON,
+    ...PLAYER_PRICED,
+    freeAgentPayment: { priceCents: 6_000, amountCents: 6_000 },
+  },
+  register: 'freeAgents:register',
+  route: 'app/register/:orgSlug/:leagueSlug/:seasonSlug/free-agent',
+  component: RegisterFreeAgentPage,
+  url: '/app/register/gulf-coast-sport-social/sunday-reverse-coed-4s/summer-2027/free-agent',
+};
+
+export const FREE_AGENT_ROW = {
+  freeAgentId: 'fa_1' as Id<'freeAgents'>,
+  status: 'waiting',
+  registeredAt: Date.parse('2027-05-01T18:00:00Z'),
+} as const;
+
 /** `replaced` and `loaded` collect the addresses the page leaves for, in place of itself and after itself. */
 export async function openRegister<Answer>(
   { priced, registration, register, route, component, url }: RegisterPage<Answer>,
@@ -148,10 +170,12 @@ export async function openRegister<Answer>(
 
   const submitButton = () => o.page.querySelector<HTMLButtonElement>('button[type="submit"]');
   const press = async (name = 'Sand Sharks') => {
-    const input = o.page.querySelector<HTMLInputElement>('#team-name')!;
-    input.value = name;
-    input.dispatchEvent(new Event('input'));
-    await o.harness.fixture.whenStable();
+    const input = o.page.querySelector<HTMLInputElement>('#team-name');
+    if (input !== null) {
+      input.value = name;
+      input.dispatchEvent(new Event('input'));
+      await o.harness.fixture.whenStable();
+    }
     submitButton()!.focus();
     submitButton()!.click();
     await o.flush();

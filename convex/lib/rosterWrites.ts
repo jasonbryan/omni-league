@@ -5,6 +5,7 @@
 import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { assertFreeAgentPayable, awaitsFreeAgentPayment } from '../payments/freeAgent';
 import { assertEntriesPayable } from '../payments/playerEntry';
 import { assertTeamPlacePayable } from '../payments/teamPlace';
 import { refreshTeamConfirmation } from './feeAssessmentWrites';
@@ -21,6 +22,8 @@ import {
 } from './minorName';
 import { parentFieldsOf } from './parent';
 import type { RosterEntrySource } from './rosterEntry';
+import { newestFreeAgentPayment } from './payments';
+import { attachFreeAgentPayment, detachFreeAgentPayment } from './paymentWrites';
 import { WAITLIST_READ_LIMIT } from './waitlist';
 import {
   checkMaxRosterSizeFor,
@@ -40,6 +43,7 @@ import {
   type AlreadyPlacedRefusal,
   type AlreadyPromotedRefusal,
   type BracketCreatedRefusal,
+  type FreeAgentUnpaidRefusal,
   type NoRoomRefusal,
   type OnWaitlistRefusal,
   type RosterRefusal,
@@ -312,6 +316,7 @@ type Refusal =
   | WaitingFreeAgentRefusal
   | AlreadyFreeAgentRefusal
   | AlreadyPlacedRefusal
+  | FreeAgentUnpaidRefusal
   | OnWaitlistRefusal
   | NoRoomRefusal
   | AlreadyPromotedRefusal
@@ -733,6 +738,17 @@ export async function addRosterEntry(
   team: Doc<'teams'>,
   entry: NewRosterEntry,
 ): Promise<Id<'rosterEntries'>> {
+  const entryId = await insertRosterEntry(ctx, team, entry);
+  await refreshTeamConfirmation(ctx, team._id);
+  return entryId;
+}
+
+/** The caller refreshes the team's confirmation, once everything that pays for the entry is written. */
+async function insertRosterEntry(
+  ctx: MutationCtx,
+  team: Doc<'teams'>,
+  entry: NewRosterEntry,
+): Promise<Id<'rosterEntries'>> {
   if (team.tournamentId !== undefined) {
     await assertNotRosteredInTournament(ctx, team.tournamentId, entry.userId, team._id);
     await assertNotWaitlistedInTournament(ctx, team.tournamentId, entry.userId);
@@ -757,7 +773,6 @@ export async function addRosterEntry(
     addedByUserId: entry.addedByUserId,
   });
   await changeRosterCount(ctx, team._id, 1);
-  await refreshTeamConfirmation(ctx, team._id);
   return entryId;
 }
 
@@ -848,16 +863,44 @@ export async function renameMinorEntry(
   await ctx.db.patch('rosterEntries', entry._id, { minorName });
 }
 
+/** The registration window is the caller's to check. */
+export async function registerFreeAgent(
+  ctx: MutationCtx,
+  season: Doc<'seasons'>,
+  userId: Id<'users'>,
+): Promise<Doc<'freeAgents'>> {
+  await assertMayWait(ctx, season._id, userId);
+  await assertFreeAgentPayable(ctx, season);
+  return writeFreeAgent(ctx, season, userId);
+}
+
+/** Whether the organization can take the player price is not checked; `registerFreeAgent` does. */
 export async function insertFreeAgent(
   ctx: MutationCtx,
   season: Doc<'seasons'>,
   userId: Id<'users'>,
 ): Promise<Doc<'freeAgents'>> {
-  if (await freeAgentInSeason(ctx, season._id, userId)) {
+  await assertMayWait(ctx, season._id, userId);
+  return writeFreeAgent(ctx, season, userId);
+}
+
+async function assertMayWait(
+  ctx: ReadCtx,
+  seasonId: Id<'seasons'>,
+  userId: Id<'users'>,
+): Promise<void> {
+  if (await freeAgentInSeason(ctx, seasonId, userId)) {
     refuse({ code: 'alreadyFreeAgent', message: TEAM_MESSAGES.alreadyFreeAgent });
   }
-  await assertNotRostered(ctx, season._id, userId, null);
-  await assertNotWaitlisted(ctx, season._id, userId);
+  await assertNotRostered(ctx, seasonId, userId, null);
+  await assertNotWaitlisted(ctx, seasonId, userId);
+}
+
+async function writeFreeAgent(
+  ctx: MutationCtx,
+  season: Doc<'seasons'>,
+  userId: Id<'users'>,
+): Promise<Doc<'freeAgents'>> {
   const freeAgentId = await ctx.db.insert('freeAgents', {
     organizationId: season.organizationId,
     seasonId: season._id,
@@ -897,6 +940,7 @@ export async function insertPlacedFreeAgent(
   });
 }
 
+/** Their payment goes to the entry, so nothing about it is left to charge or to bill. */
 export async function placeFreeAgent(
   ctx: MutationCtx,
   freeAgent: Doc<'freeAgents'>,
@@ -907,12 +951,21 @@ export async function placeFreeAgent(
   if (freeAgent.status !== 'waiting') {
     refuse({ code: 'alreadyPlaced', message: TEAM_MESSAGES.alreadyPlaced });
   }
-  await assertEntriesPayable(ctx, team, 1);
-  await addRosterEntry(ctx, team, {
+  const payment = await newestFreeAgentPayment(ctx, freeAgent._id, 'paid');
+  if (payment === null) {
+    const season = await currentSeason(ctx, freeAgent.seasonId);
+    if (await awaitsFreeAgentPayment(ctx, season, freeAgent._id)) {
+      refuse({ code: 'freeAgentUnpaid', message: TEAM_MESSAGES.freeAgentUnpaid });
+    }
+    await assertEntriesPayable(ctx, team, 1);
+  }
+  const rosterEntryId = await insertRosterEntry(ctx, team, {
     userId: freeAgent.userId,
     source: 'placement',
     addedByUserId: placedByUserId,
   });
+  if (payment === null) await refreshTeamConfirmation(ctx, team._id);
+  else await attachFreeAgentPayment(ctx, payment, { teamId: team._id, rosterEntryId });
   await ctx.db.patch('freeAgents', freeAgent._id, {
     status: 'placed',
     placedTeamId: team._id,
@@ -920,7 +973,7 @@ export async function placeFreeAgent(
   });
 }
 
-/** A free agent placed on the entry's team waits again, so an organizer can place them on another. */
+/** A free agent placed on the entry's team waits again, and keeps what they paid, so an organizer can place them on another. */
 export async function removeRosterEntry(
   ctx: MutationCtx,
   entry: Doc<'rosterEntries'>,
@@ -934,18 +987,32 @@ export async function removeRosterEntry(
     removedByUserId,
   });
   await changeRosterCount(ctx, entry.teamId, -1);
-  await refreshTeamConfirmation(ctx, entry.teamId);
+  const freeAgent = await placedFreeAgentOf(ctx, entry);
+  if (freeAgent === null) {
+    await refreshTeamConfirmation(ctx, entry.teamId);
+    return;
+  }
+  await ctx.db.patch('freeAgents', freeAgent._id, {
+    status: 'waiting',
+    placedTeamId: undefined,
+    placedAt: undefined,
+  });
+  const payment = await newestFreeAgentPayment(ctx, freeAgent._id, 'paid');
+  if (payment?.rosterEntryId === entry._id) await detachFreeAgentPayment(ctx, payment);
+  else await refreshTeamConfirmation(ctx, entry.teamId);
+}
+
+async function placedFreeAgentOf(
+  ctx: ReadCtx,
+  entry: Doc<'rosterEntries'>,
+): Promise<Doc<'freeAgents'> | null> {
   // A minor's entry carries the guardian's id, and the guardian's own placement is not the minor's.
   // A tournament has no free agents.
-  if (isMinorEntry(entry) || entry.seasonId === undefined) return;
+  if (isMinorEntry(entry) || entry.seasonId === undefined) return null;
   const freeAgent = await freeAgentInSeason(ctx, entry.seasonId, entry.userId);
-  if (freeAgent?.status === 'placed' && freeAgent.placedTeamId === entry.teamId) {
-    await ctx.db.patch('freeAgents', freeAgent._id, {
-      status: 'waiting',
-      placedTeamId: undefined,
-      placedAt: undefined,
-    });
-  }
+  return freeAgent?.status === 'placed' && freeAgent.placedTeamId === entry.teamId
+    ? freeAgent
+    : null;
 }
 
 /** At most one invite to an address is pending, and it is the newest, since no other could be made after it. */

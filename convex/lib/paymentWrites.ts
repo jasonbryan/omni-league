@@ -6,14 +6,16 @@ import type { CheckoutFee } from '../payments/fee';
 import type { PlaceDue, PricedRegistration } from '../payments/registration';
 import {
   carryAssessments,
+  carryEntry,
   releaseAssessments,
+  releaseEntry,
   reserveAssessments,
   type ReservedPlaces,
   type TeamPayment,
 } from './feeAssessmentWrites';
 import { paymentRefused } from './paymentRefusal';
 import { CHECKOUT_LIFETIME_MS, PAYMENT_CURRENCY } from './payments';
-import { playerCharge } from './playerCharge';
+import { newEntryFee, playerCharge } from './playerCharge';
 import type { ParentPrice, Priced } from './priced';
 import type { StripeEventOutcome } from './stripeEvents';
 import { teamCharge } from './teamCharge';
@@ -92,6 +94,55 @@ export async function reserveRegistrationPayment(
   });
 }
 
+/** The payment is the free agent's own fee record until placement, so it reserves no place of a team. */
+export async function reserveFreeAgentPayment(
+  ctx: MutationCtx,
+  price: ParentPrice,
+  { freeAgentId, leagueName }: { freeAgentId: Id<'freeAgents'>; leagueName: string },
+  payer: PaymentPayer,
+  origin: CheckoutOrigin,
+): Promise<Doc<'payments'>> {
+  const { parent } = price;
+  const fee = newEntryFee(price, 0);
+  if (fee.shortfall > 0) throw new Error('A player price must carry its whole fee');
+  return insertPayment(ctx, payer, origin, {
+    paysFor: {
+      organizationId: parent.organizationId,
+      ...parent.fields,
+      freeAgentId,
+      kind: 'player',
+    },
+    price,
+    item: `${parent.name} player price: ${leagueName}`,
+    fee,
+    places: { entryIds: [], slots: 0 },
+    count: 1,
+    returnPath: '/app',
+    returnParameter: 'freeAgentPayment',
+    cancelledQuery: `&freeAgent=${freeAgentId}`,
+  });
+}
+
+/** Hands a free agent's payment to the entry they were just placed in, so the entry is paid from the start and takes no place the team has paid for. */
+export async function attachFreeAgentPayment(
+  ctx: MutationCtx,
+  payment: Doc<'payments'>,
+  { teamId, rosterEntryId }: { teamId: Id<'teams'>; rosterEntryId: Id<'rosterEntries'> },
+): Promise<void> {
+  await ctx.db.patch('payments', payment._id, { teamId, rosterEntryId });
+  await carryEntry(ctx, { ...payment, teamId }, rosterEntryId);
+}
+
+/** Takes the payment back off the entry they were removed from, for their next team. */
+export async function detachFreeAgentPayment(
+  ctx: MutationCtx,
+  payment: Doc<'payments'>,
+): Promise<void> {
+  if (!isTeamPayment(payment)) throw new Error('The payment is on no team');
+  await ctx.db.patch('payments', payment._id, { teamId: undefined, rosterEntryId: undefined });
+  await releaseEntry(ctx, payment);
+}
+
 /** Names the series on the payments of the classes it takes the place of. They stay paid for those classes. */
 export async function creditClassPayments(
   ctx: MutationCtx,
@@ -109,6 +160,7 @@ type PaysFor = Pick<Doc<'payments'>, 'organizationId' | 'kind'> &
       | 'tournamentId'
       | 'teamId'
       | 'rosterEntryId'
+      | 'freeAgentId'
       | 'campRegistrationId'
       | 'trainingRegistrationId'
     >

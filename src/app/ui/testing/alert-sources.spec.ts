@@ -16,7 +16,7 @@ const HLM_ALERTS_BY_FILE: Record<string, number> = {
   'organizations/create-organization-page.ts': 1,
   'find/find-content.ts': 1,
   'find/find-organizations.ts': 1,
-  'teams/register-free-agent-page.ts': 4,
+  'teams/register-free-agent-page.ts': 5,
   'teams/register-team-page.ts': 6,
 };
 

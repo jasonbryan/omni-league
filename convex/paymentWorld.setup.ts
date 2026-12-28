@@ -294,11 +294,31 @@ export const freeAgentOf = ({ t, season }: PaymentWorld, who: Person): Promise<I
       (await insertFreeAgent(ctx, (await ctx.db.get('seasons', season))!, who.userId))._id,
   );
 
+/** Presses Pay as the free agent, or as someone else. */
+export const startFreeAgent = (
+  { as }: PaymentWorld,
+  who: Person,
+  freeAgentId: Id<'freeAgents'>,
+): Promise<{ url: string }> =>
+  as(who).action(api.payments.start, { kind: 'free_agent', freeAgentId });
+
+/** A waiting free agent whose player price is paid. */
+export async function paidFreeAgent(world: PaymentWorld, who: Person) {
+  const freeAgentId = await freeAgentOf(world, who);
+  await startFreeAgent(world, who, freeAgentId);
+  const pending = (await world.payments()).at(-1)!;
+  const session = { payment_intent: `pi_${who.name}` };
+  await deliver(world, checkoutEvent(pending, 'completed', { session }));
+  const payment = (await world.payments()).find(({ _id }) => _id === pending._id)!;
+  return { freeAgentId, payment };
+}
+
 export const place = (
   { as, teamId, admin }: PaymentWorld,
   freeAgentId: Id<'freeAgents'>,
   who: Person = admin,
-) => as(who).mutation(api.freeAgents.place, { freeAgentId, teamId });
+  onTeamId = teamId,
+) => as(who).mutation(api.freeAgents.place, { freeAgentId, teamId: onTeamId });
 
 /** Every row that joining, adding, registering, placing, or promoting writes. */
 export const written = ({ t }: PaymentWorld) =>

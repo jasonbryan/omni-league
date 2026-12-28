@@ -9,6 +9,7 @@ import {
   disputeEvent,
   NOW,
   OTHER_ACCOUNT,
+  paidFreeAgent,
   paymentWorld,
   refundEvent,
   stubPaymentEnv,
@@ -89,6 +90,13 @@ async function paidLateAddition() {
   return { world, payment };
 }
 
+/** A free agent who has paid and is on no team yet. */
+async function paidWaitingFreeAgent() {
+  const world = await paymentWorld({ teamPriceCents: null, playerPriceCents: 6_000 });
+  const { payment } = await paidFreeAgent(world, world.player);
+  return { world, payment };
+}
+
 async function paidRegistration(kind: RegistrationKind) {
   const world = await registrationWorld({ kind });
   const registration = await world.register();
@@ -101,6 +109,7 @@ const PAID_WORLDS: [string, () => Promise<{ world: PaymentRecords; payment: Doc<
     ['a team payment', paidTeam],
     ['a player payment', paidPlayer],
     ['a late addition’s payment', paidLateAddition],
+    ['a waiting free agent’s payment', paidWaitingFreeAgent],
     ['a camp registration’s payment', () => paidRegistration('camp')],
     ['a training registration’s payment', () => paidRegistration('series')],
   ];

@@ -30,6 +30,7 @@ import {
   applyDispute,
   applyRefund,
   reservePlayerPayment,
+  reserveFreeAgentPayment,
   reserveRegistrationPayment,
   reserveTeamPayment,
   storeSession,
@@ -104,6 +105,7 @@ import { DEMO_LOGO_ORGANIZATION_SLUG, demoLogoBytes } from './seedAssets';
 import type { SeasonStatus } from './lib/seasonStatus';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { quoteOffline, recordOfflinePayment } from './payments/offline';
+import { pricedFreeAgents } from './payments/freeAgent';
 import { pricedRegistration } from './payments/registration';
 import { scoreWinnerSide, type Score, type Sport } from './lib/sports';
 import {
@@ -1455,6 +1457,21 @@ const DEMO_PLACED_FREE_AGENT = {
   teamName: 'Dig Dynasty',
 } as const;
 
+/** Has paid the player price of the season player@ owes it in, so admin@ can place one of the two. Signed up as the captains are. */
+const DEMO_PAID_FREE_AGENT = {
+  email: `elle.marsh@${DEMO_ACCOUNT_DOMAIN}`,
+  name: 'Elle Marsh',
+  sessionId: 'cs_demo_elle_marsh',
+  paymentIntentId: 'pi_demo_elle_marsh',
+} as const;
+
+/** Charges a player price and no team price. */
+const DEMO_PLAYER_PRICED_SEASON = {
+  orgSlug: 'gulf-coast-sport-social',
+  leagueSlug: 'coed-7v7-rec',
+  seasonSlug: 'upcoming-season',
+} as const;
+
 /**
  * A fictional player removed from a demo team by its captain, signed up as the captains are. The entry
  * is kept with status `removed`, so it shows in the data and not on the roster.
@@ -1498,6 +1515,7 @@ const FICTIONAL_PEOPLE: readonly { email: string; name: string }[] = [
   ...DEMO_CAPTAINS,
   ...DEMO_FREE_AGENT_PEOPLE,
   DEMO_PLACED_FREE_AGENT,
+  DEMO_PAID_FREE_AGENT,
   DEMO_REMOVED_PLAYER,
   ...DEMO_BRACKET_PARTNERS,
   ...DEMO_POOL_PARTNERS,
@@ -1511,14 +1529,8 @@ export const DEMO_FREE_AGENTS: readonly {
   season: { orgSlug: string; leagueSlug: string; seasonSlug: string };
 }[] = [
   ...DEMO_FREE_AGENT_PEOPLE.map(({ email }) => ({ email, season: DEMO_TEAM_SEASON })),
-  {
-    email: `player@${DEMO_ACCOUNT_DOMAIN}`,
-    season: {
-      orgSlug: 'gulf-coast-sport-social',
-      leagueSlug: 'coed-7v7-rec',
-      seasonSlug: 'upcoming-season',
-    },
-  },
+  { email: `player@${DEMO_ACCOUNT_DOMAIN}`, season: DEMO_PLAYER_PRICED_SEASON },
+  { email: DEMO_PAID_FREE_AGENT.email, season: DEMO_PLAYER_PRICED_SEASON },
   {
     email: `player@${DEMO_ACCOUNT_DOMAIN}`,
     season: {
@@ -1911,11 +1923,7 @@ const DEMO_DISPUTE_RESPONSE_MS = 14 * DAY_MS;
 
 /** The player-priced team: captain@ has paid their player price and got part of it back, and the other two players owe theirs. */
 const DEMO_PLAYER_PRICED_TEAM = {
-  season: {
-    orgSlug: 'gulf-coast-sport-social',
-    leagueSlug: 'coed-7v7-rec',
-    seasonSlug: 'upcoming-season',
-  },
+  season: DEMO_PLAYER_PRICED_SEASON,
   name: 'Net Six',
   captainEmail: `captain@${DEMO_ACCOUNT_DOMAIN}`,
   playerEmail: `abby.lund@${DEMO_ACCOUNT_DOMAIN}`,
@@ -2935,6 +2943,23 @@ async function payForDemoRegistration(
   await settleDemoPayment(ctx, payment, demo);
 }
 
+async function payForDemoFreeAgent(
+  ctx: MutationCtx,
+  { league, season }: { league: Doc<'leagues'>; season: Doc<'seasons'> },
+  { freeAgentId, userId }: { freeAgentId: Id<'freeAgents'>; userId: Id<'users'> },
+): Promise<void> {
+  const price = await pricedFreeAgents(ctx, season);
+  const account = await connectedAccountOf(ctx, season.organizationId);
+  if (price === null || account?.stripeAccountId === undefined) return;
+  const freeAgent = { freeAgentId, leagueName: league.name };
+  const payer = { userId, email: null };
+  const payment = await reserveFreeAgentPayment(ctx, price, freeAgent, payer, {
+    stripeAccountId: account.stripeAccountId,
+    siteUrl: STAGING_ORIGIN,
+  });
+  await settleDemoPayment(ctx, payment, DEMO_PAID_FREE_AGENT);
+}
+
 async function settleDemoPayment(
   ctx: MutationCtx,
   { _id: paymentId, checkoutSuccessUrl }: Doc<'payments'>,
@@ -3382,7 +3407,10 @@ export const insertDemoFreeAgents = internalMutation({
       if (!user) continue;
       if (await freeAgentInSeason(ctx, found.season._id, user._id)) continue;
       if (await adultEntryInSeason(ctx, found.season._id, user._id)) continue;
-      await insertFreeAgent(ctx, found.season, user._id);
+      const { _id } = await insertFreeAgent(ctx, found.season, user._id);
+      if (freeAgent.email === DEMO_PAID_FREE_AGENT.email) {
+        await payForDemoFreeAgent(ctx, found, { freeAgentId: _id, userId: user._id });
+      }
       inserted++;
     }
     if (await insertDemoPlacedFreeAgent(ctx, people)) inserted++;

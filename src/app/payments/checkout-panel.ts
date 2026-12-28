@@ -288,8 +288,8 @@ export class CheckoutPanel {
   protected readonly teamPaying = TEAM_PAYING;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly feeId = computed(() => {
-    const { teamId, rosterEntryId, campRegistrationId, trainingRegistrationId } = this.target();
-    return `platform-fee-${rosterEntryId ?? campRegistrationId ?? trainingRegistrationId ?? teamId}`;
+    const ids = Object.entries(this.target()).flatMap(([key, id]) => (key === 'kind' ? [] : [id]));
+    return `platform-fee-${ids.join('')}`;
   });
 
   private readonly alert = viewChild<AdminAlert | AdminOfflineAlert>('alert');

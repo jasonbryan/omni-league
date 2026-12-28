@@ -8,7 +8,7 @@ import {
 import { authEmailsOf } from './lib/authUsers';
 import { freeAgentStatusValidator } from './lib/freeAgent';
 import { registrationIsOpen } from './lib/registration';
-import { insertFreeAgent, placeFreeAgent } from './lib/rosterWrites';
+import { placeFreeAgent, registerFreeAgent } from './lib/rosterWrites';
 import { findSeasonBySlugs, seasonSlugsValidator } from './lib/seasonLookup';
 import {
   SEASON_NOT_FOUND_CODE,
@@ -16,10 +16,21 @@ import {
   type RegistrationClosedError,
 } from './lib/teamInput';
 import { getCurrentUser } from './lib/users';
+import {
+  freeAgentPaymentValidator,
+  organizerFreeAgentPayment,
+  organizerFreeAgentPaymentValidator,
+  ownFreeAgentPayment,
+} from './payments/freeAgent';
+import { availabilityOf } from './payments/takesPayments';
 
 export const register = mutation({
   args: seasonSlugsValidator.fields,
-  returns: v.object({ status: freeAgentStatusValidator, registeredAt: v.number() }),
+  returns: v.object({
+    freeAgentId: v.id('freeAgents'),
+    status: freeAgentStatusValidator,
+    registeredAt: v.number(),
+  }),
   handler: async (ctx, slugs) => {
     const user = await requireUser(ctx);
     const found = await findSeasonBySlugs(ctx, slugs);
@@ -34,8 +45,8 @@ export const register = mutation({
         message: TEAM_MESSAGES.registrationClosed,
       } satisfies RegistrationClosedError);
     }
-    const { status, registeredAt } = await insertFreeAgent(ctx, season, user._id);
-    return { status, registeredAt };
+    const { _id, status, registeredAt } = await registerFreeAgent(ctx, season, user._id);
+    return { freeAgentId: _id, status, registeredAt };
   },
 });
 
@@ -70,6 +81,8 @@ export const listMine = query({
       registrationDeadline: v.string(),
       seasonStartDate: v.string(),
       seasonEndDate: v.string(),
+      /** Absent with no player price. */
+      payment: v.optional(freeAgentPaymentValidator),
     }),
   ),
   handler: async (ctx) => {
@@ -89,6 +102,7 @@ export const listMine = query({
         ctx.db.get('organizations', freeAgent.organizationId),
       ]);
       if (!league || !organization) continue;
+      const payment = await ownFreeAgentPayment(ctx, season, freeAgent._id);
       rows.push({
         freeAgentId: freeAgent._id,
         leagueName: league.name,
@@ -97,6 +111,7 @@ export const listMine = query({
         registrationDeadline: season.registrationDeadline,
         seasonStartDate: season.startDate,
         seasonEndDate: season.endDate,
+        ...(payment !== null && { payment }),
       });
     }
     return rows;
@@ -117,6 +132,8 @@ export const listForOrganizer = query({
           name: v.string(),
           email: v.string(),
           registeredAt: v.number(),
+          /** Absent where anyone who waits can be placed. */
+          payment: v.optional(organizerFreeAgentPaymentValidator),
         }),
       ),
       hasMore: v.boolean(),
@@ -139,13 +156,19 @@ export const listForOrganizer = query({
       ctx,
       users.flatMap((user) => (user ? [user.authUserId] : [])),
     );
+    const availability = await availabilityOf(ctx, season.organizationId);
+    const payments = await Promise.all(
+      read.map(({ _id }) => organizerFreeAgentPayment(ctx, season, availability, _id)),
+    );
     const rows = read.map((freeAgent, index) => {
       const user = users[index];
+      const payment = payments[index];
       return {
         freeAgentId: freeAgent._id,
         name: user?.name ?? '',
         email: (user && emails.get(user.authUserId)) ?? '',
         registeredAt: freeAgent.registeredAt,
+        ...(payment !== null && { payment }),
       };
     });
     return { rows, hasMore: waiting.length > ORGANIZER_FREE_AGENTS_LIMIT };

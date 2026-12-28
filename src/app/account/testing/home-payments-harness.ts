@@ -9,6 +9,7 @@ import {
 } from '../../organizations/admin/testing/payments-harness';
 import { LOAD_PAGE } from '../../shell/follow-link';
 import { AccountPage } from '../account-page';
+import type { HomeFreeAgent } from '../home-free-agent-payment';
 import type { HomeCampRow, HomeTrainingRow } from '../home-program-cards';
 
 export const CAMPS = 'campRegistrations:listMine';
@@ -90,9 +91,38 @@ export const COVERED = seriesWith({
   ...{ priceCents: 12_000, creditCents: 12_000, amountCents: 0 },
 });
 
+const FREE_AGENTS = 'freeAgents:listMine';
+
+type FreeAgentPayment = NonNullable<HomeFreeAgent['payment']>;
+
+export const FREE_AGENT_DUE = {
+  state: 'due',
+  paymentId: null,
+  priceCents: 6_000,
+  amountCents: 6_000,
+  availability: 'available',
+} satisfies FreeAgentPayment;
+
+/** The account holder, waiting for a team in a season with a player price. */
+export const freeAgentWith = (
+  payment: Partial<FreeAgentPayment> = {},
+  row: Partial<HomeFreeAgent> = {},
+): HomeFreeAgent => ({
+  freeAgentId: 'fa_1' as Id<'freeAgents'>,
+  leagueName: 'Coed 7v7 Rec',
+  seasonName: 'Summer 2027',
+  organizationName: 'Gulf Coast Sport & Social',
+  registrationDeadline: '2027-06-15',
+  seasonStartDate: '2027-07-06',
+  seasonEndDate: '2027-08-29',
+  payment: { ...FREE_AGENT_DUE, ...payment },
+  ...row,
+});
+
 export const campWith = (payment: CampPayment): HomeCampRow => ({ ...CAMP_ROW, payment });
 
 interface HomeAnswers {
+  freeAgents?: HomeFreeAgent[];
   camps?: HomeCampRow[];
   trainings?: HomeTrainingRow[];
   /** `null` leaves the question of simulated payments unanswered. */
@@ -101,7 +131,7 @@ interface HomeAnswers {
 
 /** Home at `query`, answered. `opened` collects the addresses it leaves for. */
 export async function openHomePayments(
-  { camps = [campWith(DUE)], trainings = [], payments = {} }: HomeAnswers = {},
+  { freeAgents = [], camps = [campWith(DUE)], trainings = [], payments = {} }: HomeAnswers = {},
   query = '',
 ) {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-06-01T18:00:00Z') });
@@ -121,7 +151,7 @@ export async function openHomePayments(
   );
   o.convex.answerEvery('users:me', { name: 'Tasha Greene' });
   o.convex.answerEvery('teams:listMine', []);
-  o.convex.answerEvery('freeAgents:listMine', []);
+  o.convex.answerEvery(FREE_AGENTS, freeAgents);
   o.convex.answerEvery('organizations:listMine', []);
   o.convex.answerEvery(CAMPS, camps);
   o.convex.answerEvery(TRAININGS, trainings);
@@ -137,6 +167,13 @@ export async function openHomePayments(
       'section[aria-labelledby="programs-heading"] button',
     ),
   ];
+  const freeAgentCards = () => [
+    ...o.page.querySelectorAll<HTMLElement>('section[aria-labelledby="free-agent-heading"] li'),
+  ];
+  const answerFreeAgents = async (rows: HomeFreeAgent[]) => {
+    o.subscription(FREE_AGENTS)!.emit(rows);
+    await o.flush();
+  };
   const answerCamps = async (rows: HomeCampRow[]) => {
     o.subscription(CAMPS)!.emit(rows);
     await o.flush();
@@ -146,5 +183,14 @@ export async function openHomePayments(
     payButtons()[index].click();
     await o.flush();
   };
-  return { ...o, opened, cards, payButtons, answerCamps, pressPay };
+  return {
+    ...o,
+    opened,
+    cards,
+    freeAgentCards,
+    payButtons,
+    answerFreeAgents,
+    answerCamps,
+    pressPay,
+  };
 }

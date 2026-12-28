@@ -697,6 +697,56 @@ describe('SeasonPage', () => {
     });
   });
 
+  describe('free agents in a season with a player price', () => {
+    const NOT_YET = "You can place them once they've paid.";
+    const withPayment = (payment: unknown) => ({ ...freeAgent(0), payment });
+    const paymentLine = (row: HTMLElement) =>
+      text(row.querySelector('[data-slot="free-agent-payment"]'));
+
+    it.each([
+      { payment: { state: 'due' }, says: 'Payment due', canPlace: false },
+      { payment: { state: 'processing' }, says: 'Payment processing…', canPlace: false },
+      { payment: { state: 'paid' }, says: 'Paid', canPlace: true },
+      {
+        payment: { state: 'paid', adjustments: ['Refunded'] },
+        says: 'Refunded',
+        canPlace: true,
+      },
+    ])('$says: placed only once they have paid', async ({ payment, says, canPlace }) => {
+      await open(COED, VIEW, { rows: [withPayment(payment)], hasMore: false });
+      const [row] = freeAgentRows();
+      expect(paymentLine(row)).toBe(says);
+      expect(row.querySelector('button') !== null).toBe(canPlace);
+      expect(text(row)!.includes(NOT_YET)).toBe(!canPlace);
+    });
+
+    it('a payment that settles brings the button, without a reload', async () => {
+      await open(COED, VIEW, { rows: [withPayment({ state: 'due' })], hasMore: false });
+      expect(freeAgentRows()[0].querySelector('button')).toBeNull();
+      o.subscription(LIST_FREE_AGENTS)!.emit({
+        rows: [withPayment({ state: 'paid' })],
+        hasMore: false,
+      });
+      await o.flush();
+      expect(text(freeAgentRows()[0].querySelector('button'))).toBe('Place on team');
+    });
+
+    it('with no team yet, says nothing of placing them on a row', async () => {
+      await open(
+        COED,
+        { ...VIEW, teams: [], teamCount: 0 },
+        { rows: [withPayment({ state: 'due' })], hasMore: false },
+      );
+      expect(paymentLine(freeAgentRows()[0])).toBe('Payment due');
+      expect(text(freeAgentRows()[0])).not.toContain(NOT_YET);
+    });
+
+    it('with no player price, a row has no payment line', async () => {
+      await open(COED, VIEW, FREE_AGENTS);
+      expect(paymentLine(freeAgentRows()[0])).toBeUndefined();
+    });
+  });
+
   describe('placing a free agent', () => {
     const PLACE = 'freeAgents:place';
     const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
@@ -781,6 +831,16 @@ describe('SeasonPage', () => {
       await o.flush();
       expect(text(dialog()!.querySelector('[data-slot="alert"]'))).toBe(
         'Player 0 could not be placed. The team is full.',
+      );
+    });
+
+    it('one who has not paid is refused, by name', async () => {
+      await openDialog();
+      await chooseAndPlace(1);
+      o.convex.calls[0].reject(new ConvexError({ code: 'freeAgentUnpaid' }));
+      await o.flush();
+      expect(text(dialog()!.querySelector('[data-slot="alert"]'))).toBe(
+        "Player 0 could not be placed. Player 0 hasn't paid the player price yet.",
       );
     });
 

@@ -18,6 +18,7 @@ import {
   lucideArrowLeft,
   lucideArrowRight,
   lucideCalendarX,
+  lucideCircleAlert,
   lucideHourglass,
   lucideListOrdered,
   lucideUser,
@@ -25,6 +26,8 @@ import {
 } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import { map } from 'rxjs';
+import { isPaymentRefusal } from '../../../convex/lib/paymentRefusal';
+import { formatUsd } from '../../../convex/lib/price';
 import { AuthService } from '../core/auth/auth.service';
 import { SIGN_IN_PATH } from '../core/auth/guards';
 import {
@@ -44,12 +47,16 @@ import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { formatDay } from '../organizations/admin/format-day';
 import { publicSeasonPath } from '../organizations/public-league/public-league-path';
+import { injectCheckoutAfterForm } from '../payments/checkout-after-form';
+import { NOT_OPENED } from '../payments/checkout-return';
+import { SimulatedPaymentsNotice } from '../payments/simulated-payments-notice';
 import { ServerErrorView } from '../server-error/server-error-view';
 import { Shell } from '../shell';
 import { HlmAlertImports } from '../ui/alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmSpinner } from '../ui/spinner';
 import { RegisterCard, RegisterSkeleton } from './register-card';
+import { injectRegisterPayments, registerRefusal } from './register-payments';
 import {
   registerTeamState,
   registrationClosedLine,
@@ -59,6 +66,8 @@ import { registerFreeAgentPath, registerTeamPath, teamPath } from './team-paths'
 import { type WaitlistPlace, waitlistPlaceOf } from './waitlist-place';
 import { PageTitle } from '../core/page-title';
 
+const HOME_PATH = '/app';
+
 export const FREE_AGENT_MESSAGES = {
   failedTitle: 'You could not be registered.',
   failedDescription: 'Check your connection and try again.',
@@ -66,6 +75,12 @@ export const FREE_AGENT_MESSAGES = {
   waitingTitle: 'You’re registered as a free agent.',
   waitingDescription:
     'An organizer will place you on a team. It will then appear under Your teams.',
+  waitingUnpaidDescription: 'Payment due. An organizer can place you on a team once you’ve paid.',
+  payLink: 'Pay on Home',
+  payNow: (organization: string) =>
+    `You pay the player price now. An organizer then places you on a team. If you're never placed, ${organization} refunds you.`,
+  paymentsUnavailable: (organization: string) =>
+    `${organization} isn't taking payments yet, so you can't register as a free agent.`,
   onTeamTitle: (team: string) => `You’re on ${team} in this season.`,
   onTeamDescription:
     'Each person plays on one team per season, so there’s no need to register as a free agent.',
@@ -80,6 +95,8 @@ export const FREE_AGENT_MESSAGES = {
 
 /** What the page shows after a refused submit, before the query catches up. */
 type Refusal = 'closed' | 'onTeam' | 'waiting' | 'waitlisted';
+
+type PageState = RegisterTeamState | 'payments-unavailable' | 'error';
 
 type FormAlert = 'offline' | 'failed';
 
@@ -117,12 +134,14 @@ function refusalOf(failure: unknown): Refusal | null {
     RouterLink,
     ServerErrorView,
     Shell,
+    SimulatedPaymentsNotice,
   ],
   providers: [
     provideIcons({
       lucideArrowLeft,
       lucideArrowRight,
       lucideCalendarX,
+      lucideCircleAlert,
       lucideHourglass,
       lucideListOrdered,
       lucideUser,
@@ -227,6 +246,42 @@ function refusalOf(failure: unknown): Refusal | null {
                         {{ waitingLine() }}
                       </div>
                     </div>
+                    @if (paymentDue()) {
+                      <a
+                        [routerLink]="homePath"
+                        data-slot="button"
+                        [class]="primaryButton + ' mt-4 w-full'"
+                        >{{ messages.payLink
+                        }}<ng-icon
+                          name="lucideArrowRight"
+                          data-icon="inline-end"
+                          aria-hidden="true"
+                      /></a>
+                    }
+                    <a
+                      [routerLink]="seasonHref()"
+                      data-slot="button"
+                      [class]="outlineButton + ' mt-4 w-full'"
+                      ><ng-icon
+                        name="lucideArrowLeft"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />Back to the season page</a
+                    >
+                  }
+                  @case ('payments-unavailable') {
+                    <div
+                      #cardAlert
+                      hlmAlert
+                      [attr.role]="refusal() ? 'alert' : 'status'"
+                      tabindex="-1"
+                      class="outline-offset-2 focus:outline-2 focus:outline-ring"
+                    >
+                      <ng-icon name="lucideCircleAlert" aria-hidden="true" />
+                      <div hlmAlertTitle>
+                        {{ messages.paymentsUnavailable(season.organizationName) }}
+                      </div>
+                    </div>
                     <a
                       [routerLink]="seasonHref()"
                       data-slot="button"
@@ -285,18 +340,32 @@ function refusalOf(failure: unknown): Refusal | null {
                         }
                       }
                       <p class="text-sm text-muted-foreground">
-                        You register on your own, and an organizer places you on a team that needs
-                        players. You&rsquo;re not on a roster, and owe nothing, until then.
+                        @if (payment()) {
+                          {{ messages.payNow(season.organizationName) }}
+                        } @else {
+                          You register on your own, and an organizer places you on a team that needs
+                          players. You&rsquo;re not on a roster, and owe nothing, until then.
+                        }
                       </p>
+                      @if (payment() && simulated()) {
+                        <app-simulated-payments-notice class="mt-6" />
+                      }
                       <button
                         type="submit"
                         data-slot="button"
                         [class]="primaryButton + ' mt-6 w-full'"
                         [class.opacity-50]="!online() && !submitting()"
                         [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
+                        [attr.aria-describedby]="
+                          payment()?.platformFeeCents === undefined ? null : 'platform-fee'
+                        "
                       >
                         @if (submitting()) {
-                          <hlm-spinner data-icon="inline-start" />Registering…
+                          <hlm-spinner data-icon="inline-start" />{{
+                            openingCheckout() ? 'Opening checkout…' : 'Registering…'
+                          }}
+                        } @else if (payment(); as payment) {
+                          Register and pay {{ usd(payment.amountCents) }}
                         } @else {
                           <ng-icon
                             name="lucideUser"
@@ -305,8 +374,13 @@ function refusalOf(failure: unknown): Refusal | null {
                           />Register as a free agent
                         }
                       </button>
+                      @if (payment()?.platformFeeCents; as platformFeeCents) {
+                        <p id="platform-fee" class="mt-2 text-sm text-muted-foreground">
+                          Includes a {{ usd(platformFeeCents) }} platform fee.
+                        </p>
+                      }
                       <p role="status" class="sr-only">
-                        {{ submitting() ? 'Registering you as a free agent.' : '' }}
+                        {{ submittingStatus() }}
                       </p>
                     </form>
                   }
@@ -325,10 +399,13 @@ export class RegisterFreeAgentPage {
   private readonly injector = inject(Injector);
   private readonly pageTitle = inject(PageTitle);
   private readonly register = injectMutation(api.freeAgents.register);
+  private readonly openCheckout = injectCheckoutAfterForm();
 
   protected readonly messages = FREE_AGENT_MESSAGES;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly homePath = HOME_PATH;
+  protected readonly usd = formatUsd;
   protected readonly online = injectOnline();
   private readonly now = injectNow();
 
@@ -367,15 +444,26 @@ export class RegisterFreeAgentPage {
     return this.slugs();
   });
 
-  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() => [this.registration]);
   protected readonly notSavedBody = injectRegistrationNotSavedBody();
 
   protected readonly season = computed(() => this.registration.value() ?? null);
 
-  protected readonly refusal = linkedSignal<unknown, Refusal | null>({
-    source: this.slugs,
-    computation: () => null,
+  /** Only a free agent's own payment matters here, so a season with a team price alone never asks for it. */
+  private readonly availability = computed(() => {
+    const season = this.season();
+    return season?.freeAgentPayment ? season.payments : null;
   });
+  private readonly payments = injectRegisterPayments(this.availability);
+  protected readonly simulated = this.payments.simulated;
+  protected readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() =>
+    this.payments.available() ? [this.registration, this.payments.configured] : [this.registration],
+  );
+  /** What the press pays; `null` when it pays nothing. */
+  protected readonly payment = computed(() =>
+    this.payments.available() ? (this.season()?.freeAgentPayment ?? null) : null,
+  );
+
+  protected readonly refusal = registerRefusal<Refusal>(this.slugs, this.availability);
   /** The refusal's place, shown until the query holds the caller's waiting entry. */
   private readonly refusedPlace = linkedSignal<unknown, WaitlistPlace | null>({
     source: this.slugs,
@@ -397,7 +485,9 @@ export class RegisterFreeAgentPage {
   );
 
   /** Signed out, the page stays on its skeleton while it sends the visitor to sign in. */
-  protected readonly state = computed<RegisterTeamState | 'error'>(() => {
+  protected readonly state = computed<PageState>(() => {
+    // The press itself makes the caller wait, which must not take the form away while Checkout opens.
+    if (this.submitting()) return 'form';
     if (this.registration.error()) return 'error';
     const first = this.firstState();
     const state = first === 'full' ? 'form' : first;
@@ -405,15 +495,21 @@ export class RegisterFreeAgentPage {
     if (state !== 'form') return state;
     if (this.refusal() === 'waitlisted') return 'waitlisted';
     if (this.registeredAt() !== null || this.refusal() === 'waiting') return 'waiting';
-    return this.refusal() === 'closed' ? 'closed' : state;
+    if (this.refusal() === 'closed') return 'closed';
+    if (this.refusal() === 'paymentsUnavailable' || this.availability() === 'unavailable') {
+      return 'payments-unavailable';
+    }
+    return this.payments.noticePending() ? 'loading' : state;
   });
 
+  protected readonly paymentDue = computed(() => this.season()?.freeAgent?.paymentDue === true);
   protected readonly waitingLine = computed(() => {
     const registeredAt = this.season()?.freeAgent?.registeredAt ?? this.registeredAt();
-    const { waitingDescription } = FREE_AGENT_MESSAGES;
+    const { waitingDescription, waitingUnpaidDescription } = FREE_AGENT_MESSAGES;
+    const description = this.paymentDue() ? waitingUnpaidDescription : waitingDescription;
     return registeredAt === null
-      ? waitingDescription
-      : `${waitingDescription} Registered ${formatDay(registeredAt)}.`;
+      ? description
+      : `${description} Registered ${formatDay(registeredAt)}.`;
   });
   protected readonly closedLine = computed(() => {
     const season = this.season();
@@ -421,6 +517,11 @@ export class RegisterFreeAgentPage {
   });
 
   protected readonly submitting = signal(false);
+  protected readonly openingCheckout = signal(false);
+  protected readonly submittingStatus = computed(() => {
+    if (!this.submitting()) return '';
+    return this.openingCheckout() ? 'Opening checkout.' : 'Registering you as a free agent.';
+  });
   protected readonly formAlert = signal<FormAlert | null>(null);
 
   private readonly formAlertBox = viewChild<AdminAlert | AdminOfflineAlert>('formAlertBox');
@@ -463,21 +564,42 @@ export class RegisterFreeAgentPage {
       this.showAlert('offline');
       return;
     }
+    // The button's own words at the press decide whether it pays, whatever the season becomes since.
+    const pays = this.payment() !== null;
     this.submitting.set(true);
+    let registered: Awaited<ReturnType<typeof this.register.run>>;
     try {
-      const { registeredAt } = await this.register.run(this.slugs());
-      this.registeredAt.set(registeredAt);
-      this.focusCardAlert.set(true);
+      registered = await this.register.run(this.slugs());
     } catch (failure) {
-      this.showFailure(failure);
-    } finally {
       this.submitting.set(false);
+      this.showFailure(failure);
+      return;
     }
+    if (!pays) {
+      this.registeredAt.set(registered.registeredAt);
+      this.focusCardAlert.set(true);
+      this.submitting.set(false);
+      return;
+    }
+    const { freeAgentId } = registered;
+    this.openingCheckout.set(true);
+    const leaving = await this.openCheckout(
+      { kind: 'free_agent', freeAgentId },
+      `${HOME_PATH}?freeAgentPayment=${NOT_OPENED}&freeAgent=${freeAgentId}`,
+    );
+    if (leaving) return;
+    this.openingCheckout.set(false);
+    this.submitting.set(false);
   }
 
   private showFailure(failure: unknown): void {
     if (failure instanceof ConvexOfflineError) {
       this.showAlert('offline');
+      return;
+    }
+    if (isPaymentRefusal(failure, 'payments_unavailable')) {
+      this.refusal.set('paymentsUnavailable');
+      this.focusCardAlert.set(true);
       return;
     }
     const refusal = refusalOf(failure);

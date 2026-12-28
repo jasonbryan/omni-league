@@ -108,6 +108,36 @@ export async function releaseAssessments(
   await refreshTeamConfirmation(ctx, teamId);
 }
 
+/** Writes the place of an entry that a payment made before it already pays for. */
+export async function carryEntry(
+  ctx: MutationCtx,
+  payment: TeamPayment,
+  rosterEntryId: Id<'rosterEntries'>,
+): Promise<void> {
+  await ctx.db.insert('feeAssessments', {
+    organizationId: payment.organizationId,
+    ...parentFieldsOf(payment),
+    teamId: payment.teamId,
+    rosterEntryId,
+    paymentId: payment._id,
+    status: 'carried',
+  });
+  await refreshTeamConfirmation(ctx, payment.teamId);
+}
+
+/** Leaves the team no free place, because the payment goes with the person. */
+export async function releaseEntry(ctx: MutationCtx, { _id, teamId }: TeamPayment): Promise<void> {
+  const rows = await ctx.db
+    .query('feeAssessments')
+    .withIndex('by_paymentId', (q) => q.eq('paymentId', _id))
+    .collect();
+  for (const row of rows) {
+    if (row.releasedAt !== undefined) continue;
+    await ctx.db.patch('feeAssessments', row._id, { releasedAt: Date.now() });
+  }
+  await refreshTeamConfirmation(ctx, teamId);
+}
+
 /**
  * Frees the paid places of players who left while places still pass on, gives the free places to the
  * rostered entries no payment has assessed, bills the organization for the entries it owes for, then

@@ -133,8 +133,14 @@ describe('freeAgents.register', () => {
   test('writes one waiting row for the caller, in the stored season and organization', async () => {
     vi.useFakeTimers({ now: OPEN_NOW });
     const s = await setup();
-    expect(await register(s, 'ana')).toEqual({ status: 'waiting', registeredAt: OPEN_NOW });
-    expect((await rows(s)).freeAgents).toEqual([
+    const answer = await register(s, 'ana');
+    const { freeAgents } = await rows(s);
+    expect(answer).toEqual({
+      freeAgentId: freeAgents[0]._id,
+      status: 'waiting',
+      registeredAt: OPEN_NOW,
+    });
+    expect(freeAgents).toEqual([
       expect.objectContaining({
         organizationId: s.organizationId,
         seasonId: s.summer,

@@ -181,6 +181,7 @@ import type * as payments from "../payments.js";
 import type * as payments_availability from "../payments/availability.js";
 import type * as payments_fee from "../payments/fee.js";
 import type * as payments_feeSettings from "../payments/feeSettings.js";
+import type * as payments_freeAgent from "../payments/freeAgent.js";
 import type * as payments_offline from "../payments/offline.js";
 import type * as payments_playerEntry from "../payments/playerEntry.js";
 import type * as payments_registration from "../payments/registration.js";
@@ -403,6 +404,7 @@ declare const fullApi: ApiFromModules<{
   "payments/availability": typeof payments_availability;
   "payments/fee": typeof payments_fee;
   "payments/feeSettings": typeof payments_feeSettings;
+  "payments/freeAgent": typeof payments_freeAgent;
   "payments/offline": typeof payments_offline;
   "payments/playerEntry": typeof payments_playerEntry;
   "payments/registration": typeof payments_registration;

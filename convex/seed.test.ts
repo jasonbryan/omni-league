@@ -1036,7 +1036,7 @@ describe('seed:demo', () => {
     expect(DEMO_FULL_TOURNAMENT_TEAMS).toHaveLength(4);
     expect(DEMO_TOURNAMENT_WAITLIST_ENTRY.teamName).toBe('Sunrise Setters');
     expect(DEMO_FREE_AGENT_PEOPLE).toHaveLength(3);
-    expect(DEMO_FREE_AGENTS).toHaveLength(5);
+    expect(DEMO_FREE_AGENTS).toHaveLength(6);
     const exports = Object.entries(functions);
     expect(exports.map(([name]) => name).sort()).toEqual([
       'demo',
