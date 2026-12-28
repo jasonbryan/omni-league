@@ -1,6 +1,8 @@
+import { TestBed } from '@angular/core/testing';
 import { ConvexError } from 'convex/values';
 import { LEAGUE_GAME_MESSAGES } from '../../../../convex/lib/leagueGameInput';
 import { LEAGUE_RESULT_MESSAGES } from '../../../../convex/lib/leagueResults';
+import { MainFocusRecord } from '../../core/replaced-focus';
 import { chooseOption, openSelect, selectOptions } from '../../ui/testing/select-driver';
 import { text } from '../admin/testing/admin-harness';
 import { setBrowserOnline } from '../admin/testing/offline-view';
@@ -18,6 +20,8 @@ const CREATE = 'leagueGames:create';
 const UPDATE = 'leagueGames:update';
 const UNDO_UPDATE = 'leagueGames:undoUpdate';
 const REMOVE = 'leagueGames:remove';
+const CLEAR = 'leagueGames:clearResult';
+const ENTER = 'leagueGames:enterResult';
 const UNDO_REMOVE = 'leagueGames:undoRemove';
 const PUBLISH = 'leagueGames:publishSchedule';
 
@@ -74,6 +78,13 @@ const game = (gameId: string, teamAId: string, teamBId: string, changes: object 
 const DRAFT = game('g_draft', 't_shore', 't_sandstorm');
 const PUBLISHED = game('g_published', 't_driftline', 't_tide', { status: 'published' });
 const HELD = game('g_held', 't_shore', 't_sunburnt', { date: '2027-03-06' });
+
+const RESULT = {
+  score: { kind: 'sets', sets: [{ a: 21, b: 17 }] },
+  winnerTeamId: 't_driftline',
+  forfeitTeamId: null,
+  resultEnteredAt: 1,
+};
 
 const VALUES = {
   teamAId: 't_shore',
@@ -644,13 +655,7 @@ describe('SeasonSchedule', () => {
     });
 
     it('sends an organizer to clear the result first, and asks nothing', async () => {
-      const result = {
-        score: { kind: 'sets', sets: [{ a: 21, b: 17 }] },
-        winnerTeamId: 't_driftline',
-        forfeitTeamId: null,
-        resultEnteredAt: 1,
-      };
-      await open([{ ...PUBLISHED, result }]);
+      await open([{ ...PUBLISHED, result: RESULT }]);
       await press(section(), 'Delete');
       const note = alertIn(section().querySelector('[data-slot="game"]')!)!;
       expect(text(note)).toBe(LEAGUE_RESULT_MESSAGES.gameHasResult);
@@ -658,6 +663,36 @@ describe('SeasonSchedule', () => {
       expect(buttonIn(section(), 'Delete')!.getAttribute('aria-haspopup')).toBeNull();
       expect(dialog()).toBeNull();
       expect(calls()).toEqual([]);
+    });
+
+    it('drops the refusal once the result is cleared, and keeps it away when the clear is undone', async () => {
+      await open([{ ...PUBLISHED, result: RESULT }]);
+      await press(section(), 'Delete');
+      await press(section(), 'Clear');
+      expect(calls()).toEqual([[CLEAR, { gameId: 'g_published', expected: 1 }]]);
+      const { score } = RESULT;
+      o.convex.calls[0].resolve({ winnerName: null, resultEnteredAt: null, previous: { score } });
+      await show([PUBLISHED]);
+      const row = () => spaced(section().querySelector('[data-slot="game"]'));
+      expect(row()).toContain('Result cleared');
+      expect(row()).not.toContain(LEAGUE_RESULT_MESSAGES.gameHasResult);
+
+      await press(section(), 'Undo');
+      expect(calls()[1]).toEqual([ENTER, { gameId: 'g_published', score }]);
+      o.convex.calls[1].resolve({ winnerName: 'Driftline', resultEnteredAt: 2, previous: null });
+      await show([{ ...PUBLISHED, result: { ...RESULT, resultEnteredAt: 2 } }]);
+      expect(row()).not.toContain(LEAGUE_RESULT_MESSAGES.gameHasResult);
+    });
+
+    it('moves focus from the refusal to the schedule when another organizer clears the result', async () => {
+      await open([{ ...PUBLISHED, result: RESULT }]);
+      o.page.id = 'main';
+      TestBed.inject(MainFocusRecord).listen();
+      await press(section(), 'Delete');
+      expect(document.activeElement).toBe(alertIn(section()));
+      await show([PUBLISHED]);
+      expect(alertIn(section())).toBeNull();
+      expect(document.activeElement).toBe(section());
     });
 
     it('says in the question that a result entered meanwhile keeps the game, and leaves only Cancel', async () => {

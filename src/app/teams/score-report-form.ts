@@ -6,9 +6,11 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -16,6 +18,7 @@ import { lucidePencil } from '@ng-icons/lucide';
 import { POOL_PLAY_TIES, type Score, type Sport } from '../../../convex/lib/sports';
 import { injectOnline } from '../core/data/convex';
 import { MousePressKeepsFocus } from '../core/forms/mouse-press-keeps-focus';
+import { keepFocusWhenAlertGoes, keepFocusWhenDestroyed } from '../core/replaced-focus';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import type { AlertText } from '../organizations/admin/alert-text';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
@@ -65,6 +68,7 @@ export interface ReportableGame {
     }
     @if (formOpen()) {
       <form
+        #form
         novalidate
         class="mt-3"
         [attr.aria-label]="'Report the score of ' + game().label"
@@ -123,7 +127,7 @@ export interface ReportableGame {
           {{ draft.submitting() ? 'Reporting the score.' : '' }}
         </p>
       </form>
-    } @else {
+    } @else if (game().report) {
       <p class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
         <span hlmBadge variant="secondary">Reported</span>
         <span data-slot="reported"
@@ -154,8 +158,10 @@ export class ScoreReportForm {
   readonly send = input.required<(score: Score) => Promise<unknown>>();
   /** The server's own words for a refusal that is not about the score, or `null` for any other failure. */
   readonly refusalMessage = input.required<(failure: unknown) => string | null>();
-  /** Whether the game takes a report now. One it already has shows either way. */
+  /** Whether the game takes a report now. One it already has shows either way, and a typed score is kept. */
   readonly changeable = input(true);
+  /** Takes focus when the form goes with focus in it because the game takes no report any more. */
+  readonly section = input<HTMLElement>();
 
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
@@ -189,9 +195,22 @@ export class ScoreReportForm {
   );
   protected readonly failure = computed(() => reportFailedText(this.draft.refusal()));
 
+  private readonly form = viewChild<ElementRef<HTMLElement>>('form');
   private readonly statusAlert = viewChild<AdminAlert>('statusAlert');
   private readonly formAlert = viewChild<AdminAlert | AdminOfflineAlert>('formAlert');
   private readonly openButton = viewChild<ElementRef<HTMLElement>>('openButton');
+
+  constructor() {
+    effect(() => {
+      this.changeable();
+      untracked(() => this.draft.dropAlert());
+    });
+    keepFocusWhenAlertGoes(
+      () => this.form()?.nativeElement,
+      () => (this.changeable() ? undefined : this.section()),
+    );
+    keepFocusWhenDestroyed(() => this.section()?.focus({ preventScroll: true }));
+  }
 
   protected edit(): void {
     const { report } = this.game();

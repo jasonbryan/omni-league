@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -79,6 +80,12 @@ type Removed = FunctionReturnType<typeof api.leagueGames.remove>['removed'];
 type Outcome =
   | { kind: 'published' | 'deleted' | 'restored'; text: string }
   | { kind: 'undoable'; text: string; removed: Removed };
+
+interface RefusedDelete {
+  gameId: Id<'leagueGames'>;
+  code: string;
+  message: string;
+}
 
 const DELETED = 'Game deleted.';
 const RESTORE_FAILED = 'The game could not be restored. Try again.';
@@ -356,6 +363,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
                       @if (refusedDelete()?.gameId === row.gameId) {
                         <app-admin-alert
                           #failureAlert
+                          #refusedDeleteAlert
                           class="mt-2"
                           kind="error"
                           [title]="refusedDelete()?.message ?? ''"
@@ -482,10 +490,17 @@ export class SeasonSchedule {
   protected readonly undoNote = signal<string | null>(null);
   protected readonly outcome = signal<Outcome | null>(null);
   protected readonly failure = signal<ConfirmAlertView | null>(null);
-  /** The game whose delete was refused, and why, which its row says. */
-  protected readonly refusedDelete = signal<{ gameId: Id<'leagueGames'>; message: string } | null>(
-    null,
-  );
+  /** The game whose delete was refused, and why, which its row says while the reason holds. */
+  protected readonly refusedDelete = linkedSignal<readonly ScheduleGame[], RefusedDelete | null>({
+    source: this.games,
+    computation: (games, previous) => {
+      const refused = previous?.value ?? null;
+      if (refused?.code !== 'gameHasResult') return refused;
+      return games.some(({ gameId, result }) => gameId === refused.gameId && result)
+        ? refused
+        : null;
+    },
+  });
 
   private readonly section = viewChild.required<ElementRef<HTMLElement>>('section');
   private readonly statusBox = viewChild<ElementRef<HTMLElement>>('statusBox');
@@ -494,6 +509,10 @@ export class SeasonSchedule {
   private readonly loadAlert = viewChild<string, ElementRef<HTMLElement>>('loadAlert', {
     read: ElementRef,
   });
+  private readonly refusedDeleteAlert = viewChild<string, ElementRef<HTMLElement>>(
+    'refusedDeleteAlert',
+    { read: ElementRef },
+  );
   private readonly form = viewChild(SeasonGameForm);
   private readonly publishDialog = viewChild.required(PublishScheduleDialog);
   private readonly deleteDialog = viewChild.required(DeleteGameDialog);
@@ -506,6 +525,10 @@ export class SeasonSchedule {
   constructor() {
     keepFocusWhenAlertGoes(
       () => this.loadAlert()?.nativeElement,
+      () => this.section().nativeElement,
+    );
+    keepFocusWhenAlertGoes(
+      () => this.refusedDeleteAlert()?.nativeElement,
       () => this.section().nativeElement,
     );
     effect(() => this.landOnceSettled());
@@ -552,7 +575,11 @@ export class SeasonSchedule {
     if (this.deleting() !== null) return;
     this.clearOutcome();
     if (row.result) {
-      return this.refuseDelete(row.gameId, LEAGUE_RESULT_MESSAGES.gameHasResult);
+      return this.refuseDelete({
+        gameId: row.gameId,
+        code: 'gameHasResult',
+        message: LEAGUE_RESULT_MESSAGES.gameHasResult,
+      });
     }
     if (!this.online()) return this.fail({ kind: 'offline', ...DELETE_GAME_TEXTS.offline });
     if (row.status === 'published') return this.deleteDialog().open(row);
@@ -566,7 +593,7 @@ export class SeasonSchedule {
       this.report({ kind: 'undoable', text: DELETED, removed });
     } catch (failure) {
       const refusal = refusalOf(failure);
-      if (refusal) return this.refuseDelete(row.gameId, refusal.message);
+      if (refusal) return this.refuseDelete({ gameId: row.gameId, ...refusal });
       const stillListed = this.games().some(({ gameId }) => gameId === row.gameId);
       this.fail(deleteFailureView(failure, stillListed));
     } finally {
@@ -633,8 +660,8 @@ export class SeasonSchedule {
     this.focusAfterRender(() => this.failureAlert()?.focus());
   }
 
-  private refuseDelete(gameId: Id<'leagueGames'>, message: string): void {
-    this.refusedDelete.set({ gameId, message });
+  private refuseDelete(refused: RefusedDelete): void {
+    this.refusedDelete.set(refused);
     this.focusAfterRender(() => this.failureAlert()?.focus());
   }
 

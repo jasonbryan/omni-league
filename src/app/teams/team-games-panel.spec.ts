@@ -1,7 +1,9 @@
 import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { LEAGUE_RESULT_MESSAGES } from '../../../convex/lib/leagueResults';
+import { MainFocusRecord } from '../core/replaced-focus';
 import { openAdmin, text } from '../organizations/admin/testing/admin-harness';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import { TeamGamesPanel } from './team-games-panel';
@@ -255,6 +257,75 @@ describe('TeamGamesPanel', () => {
       await o.flush();
       expect(text(alert())).toBe(`The score could not be reported. ${message}`);
       expect(box('a1').value).toBe('21');
+    });
+
+    describe('when the game stops taking a report under the form', () => {
+      const WAITING = captained(GAME, { canReport: false, opponentConfirmed: false });
+      const message = LEAGUE_RESULT_MESSAGES.reportsWaitFor('Tide Pool');
+      const refuse = async () => {
+        o.convex.calls[0].reject(new ConvexError({ code: 'opponentNotConfirmed', message }));
+        await o.flush();
+      };
+
+      beforeEach(async () => {
+        await open(answerOf([captained(GAME)], CONFIRMED));
+        o.page.id = 'main';
+        TestBed.inject(MainFocusRecord).listen();
+        type('a1', '21');
+        type('b1', '18');
+        button('Report score')!.focus();
+        await press('Report score');
+      });
+
+      const expectTypedScoreBack = async () => {
+        await show(answerOf([captained(GAME)], CONFIRMED));
+        expect([box('a1').value, box('b1').value]).toEqual(['21', '18']);
+        expect(alert()).toBeNull();
+      };
+
+      it('keeps the typed score for when it takes one again, and moves focus from the refusal to the panel', async () => {
+        await refuse();
+        expect(document.activeElement).toBe(alert());
+        await show(answerOf([WAITING], CONFIRMED));
+        expect(panel().querySelector('form')).toBeNull();
+        expect(wait()).toBe(message);
+        expect(text(rows()[0])).not.toContain('Your report');
+        expect(document.activeElement).toBe(panel());
+        await expectTypedScoreBack();
+      });
+
+      it('shows no old refusal when the refusal comes after the answer', async () => {
+        await show(answerOf([WAITING], CONFIRMED));
+        expect(document.activeElement).toBe(panel());
+        await refuse();
+        expect(alert()).toBeNull();
+        await expectTypedScoreBack();
+      });
+
+      it('leaves focus where the captain has moved it', async () => {
+        await refuse();
+        const elsewhere = document.createElement('button');
+        o.page.append(elsewhere);
+        elsewhere.focus();
+        await show(answerOf([WAITING], CONFIRMED));
+        expect(document.activeElement).toBe(elsewhere);
+      });
+
+      it('moves focus to the panel when a result takes the place of the form', async () => {
+        await refuse();
+        await show(
+          answerOf(
+            [
+              captained({ ...GAME, result: result('t_shore') } as typeof GAME, {
+                canReport: false,
+              }),
+            ],
+            CONFIRMED,
+          ),
+        );
+        expect(results()).toEqual(['21–17. Shore Thing won.']);
+        expect(document.activeElement).toBe(panel());
+      });
     });
 
     it('shows a tie the sport refuses under the score', async () => {

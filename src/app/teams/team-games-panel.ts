@@ -94,6 +94,7 @@ const ROW = 'px-4 py-3.5 md:px-5';
                   [send]="row.send"
                   [refusalMessage]="refusalMessage"
                   [changeable]="row.wait === null"
+                  [section]="section"
                 />
               }
               @if (row.wait; as wait) {
@@ -203,7 +204,7 @@ export class TeamGamesPanel {
       teams: teamNames.join(' v '),
       result: resultText(game),
       wait,
-      reportable: reportableOf(game, wait === null),
+      reportable: reportableOf(game),
       send: (score: Score) => this.reportCall.run({ gameId, score }),
     };
   }
@@ -223,9 +224,9 @@ export class TeamGamesPanel {
   }
 }
 
-function reportableOf(game: Game, takesReport: boolean): ReportableGame | null {
+function reportableOf(game: Game): ReportableGame | null {
   const { gameId, date, teams, result, captain } = game;
-  if (!captain || result || !(takesReport || captain.report)) return null;
+  if (!captain || result) return null;
   const teamNames = [teams[0].name, teams[1].name] as const;
   return {
     gameId,
