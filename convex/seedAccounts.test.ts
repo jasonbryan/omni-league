@@ -12,7 +12,7 @@ import { deleteMembership } from './lib/memberships';
 import { BILLED_FEE_CAP_CENTS, firstBillLimitField } from './lib/billedFeeCap';
 import { periodBefore } from './lib/platformBills';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
-import { registrationIsOpen } from './lib/registration';
+import { addCalendarDays, registrationIsOpen } from './lib/registration';
 import { removeRosterEntry } from './lib/rosterWrites';
 import schema from './schema';
 import seedSource from './seed.ts?raw';
@@ -44,8 +44,8 @@ const OWED_FREE_AGENT = `owen.blake@${DOMAIN}`;
 const PLACED_FREE_AGENT = `nia.brooks@${DOMAIN}`;
 const REMOVED_PLAYER = `rio.santos@${DOMAIN}`;
 const PAID_TEAM_CAPTAIN = `rosa.delgado@${DOMAIN}`;
-/** The five demo accounts, the three fictional captains, the captain of the paid team, the six fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, and the partner of Pair of Aces. */
-const USERS = 25;
+/** The five demo accounts, the three fictional captains, the captain of the paid team, the six fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, the partner of Pair of Aces, and the second player of Sunburnt. */
+const USERS = 26;
 const INVITED = `invited@${DOMAIN}`;
 const PASSWORD = 'throwaway demo passphrase 2026';
 const OTHER_PASSWORD = 'a different throwaway phrase 2026';
@@ -326,7 +326,7 @@ describe('seed:demo accounts: a new deployment', () => {
         logos: 1,
         memberships: 5,
         invites: 1,
-        teams: 45,
+        teams: 50,
         teamInvites: 4,
         freeAgents: 8,
         campRegistrations: 3,
@@ -830,7 +830,7 @@ describe('seed:demo accounts: the demo teams', () => {
       await t.mutation(internal.seed.insertDemoData, {});
       expect(await t.mutation(internal.seed.insertDemoTeams, { captains: [] })).toBe(0);
       const first = await run(t);
-      expect(first.teams).toBe(45);
+      expect(first.teams).toBe(50);
       vi.stubEnv('DEMO_ACCOUNT_PASSWORD', undefined);
       expect((await run(t)).teams).toBe(0);
       vi.stubEnv('DEMO_ACCOUNT_PASSWORD', PASSWORD);
@@ -995,7 +995,7 @@ describe('seed:demo accounts: the demo teams', () => {
       await signUp(t, EMAILS.captain, OTHER_PASSWORD);
       const result = await run(t);
       expect(result.accounts.captain).toBe('conflict');
-      expect(result.teams).toBe(43);
+      expect(result.teams).toBe(47);
       expect(Object.keys((await demoTeams(t)).teams).sort()).toEqual([
         'Block Party',
         'Dig Dynasty',
@@ -1433,6 +1433,61 @@ describe('seed:demo accounts: confirmed teams', () => {
   );
 });
 
+describe('seed:demo accounts: the schedule of a season under way', () => {
+  test(
+    'six games of four confirmed teams are published around the run and one with Sunburnt is a draft, once',
+    async () => {
+      const t = setup();
+      await run(t);
+      await run(t);
+      const slugs = {
+        orgSlug: GULF_COAST,
+        leagueSlug: 'sunday-reverse-coed-4s',
+        seasonSlug: 'current-season',
+      };
+      const organizer = await as(t, EMAILS.organizer);
+      const view = await organizer.query(api.seasons.getOrganizerView, slugs);
+      expect(
+        view?.teams.map(({ name, rosterCount, confirmed }) => [name, rosterCount, confirmed]),
+      ).toEqual([
+        ['Driftline', 4, true],
+        ['Sandstorm', 4, true],
+        ['Shore Thing', 4, true],
+        ['Sunburnt', 2, false],
+        ['Tide Pool', 4, true],
+      ]);
+
+      const today = new Date().toISOString().slice(0, 10);
+      const [start, last, next, later] = [-14, -7, 7, 14].map((days) =>
+        addCalendarDays(today, days),
+      );
+      const games = await organizer.query(api.leagueGames.listForOrganizer, {
+        seasonId: view!.seasonId,
+      });
+      expect(
+        games.map(({ date, startTime, teamA, teamB, status }) => [
+          date,
+          startTime,
+          `${teamA.name} v ${teamB.name}`,
+          status,
+        ]),
+      ).toEqual([
+        [start, '18:00', 'Shore Thing v Sandstorm', 'published'],
+        [start, '19:00', 'Tide Pool v Driftline', 'published'],
+        [last, '18:00', 'Shore Thing v Tide Pool', 'published'],
+        [last, '19:00', 'Sandstorm v Driftline', 'published'],
+        [next, '18:00', 'Shore Thing v Driftline', 'published'],
+        [next, '19:00', 'Sandstorm v Tide Pool', 'published'],
+        [later, '18:00', 'Shore Thing v Sunburnt', 'draft'],
+      ]);
+      expect(await t.query(api.leagueGames.listPublic, slugs)).toHaveLength(6);
+      const season = await t.run((ctx) => ctx.db.get('seasons', view!.seasonId));
+      expect(season?.earliestPublishedGameDate).toBe(start);
+    },
+    TIMEOUT,
+  );
+});
+
 describe('seed:demo accounts: the next platform bill', () => {
   test(
     'admin@ sees a late addition, a team marked paid offline, the players of a free season and of free tournaments, and the registrants of free camps and a free training program on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',
@@ -1493,6 +1548,13 @@ describe('seed:demo accounts: the next platform bill', () => {
           freeTournament('Labor Day Sand Slam', 12),
           {
             leagueName: 'Sunday Reverse Coed 4s',
+            seasonName: 'Current season',
+            reason: 'free_season',
+            count: 18,
+            amountCents: 3_600,
+          },
+          {
+            leagueName: 'Sunday Reverse Coed 4s',
             seasonName: 'Upcoming season',
             reason: 'team_only_late_addition',
             count: 1,
@@ -1514,7 +1576,7 @@ describe('seed:demo accounts: the next platform bill', () => {
             amountCents: 600,
           },
         ],
-        totalCents: 14_800,
+        totalCents: 18_400,
         more: false,
       });
       for (const slug of [ROCKPORT, PORT_ARANSAS]) {
@@ -1785,7 +1847,7 @@ describe('seed:demo accounts: the demo free agents', () => {
         expect((await signIn(t, email)).status).toBe(401);
       }
       const { rosterEntries } = await appRows(t);
-      expect(rosterEntries).toHaveLength(84);
+      expect(rosterEntries).toHaveLength(102);
 
       expect((await run(t)).freeAgents).toBe(0);
       expect(await demoFreeAgents(t)).toEqual(expected);
