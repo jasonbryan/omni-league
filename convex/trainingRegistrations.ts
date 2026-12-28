@@ -1,4 +1,4 @@
-import { v } from 'convex/values';
+import { v, type Infer } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
 import { requireTrainingClassOrganizer, requireUser } from './lib/access';
@@ -42,9 +42,11 @@ import {
 import { deleteWaitingClassEntriesOf } from './lib/trainingWaitlistWrites';
 import { getCurrentUser } from './lib/users';
 import {
+  anyPaymentDue,
   assertPlacePayable,
   placeOffer,
   placeOfferFields,
+  registrantPaymentField,
   trainingPlacePrice,
 } from './payments/registration';
 
@@ -306,22 +308,33 @@ export const listMine = query({
   },
 });
 
+/** Set where a payment of the caller's is due, for themselves or a minor. */
+const paymentDueField = { paymentDue: v.optional(v.literal(true)) };
+
+const mineForTrainingValidator = v.object({
+  self: v.boolean(),
+  minorNames: v.array(v.string()),
+  /** For the series; each class has its own. */
+  ...paymentDueField,
+  /** The classes the caller registered for one by one; the series is in `self` and `minorNames`. */
+  classes: v.array(
+    v.object({
+      classId: v.id('trainingClasses'),
+      self: v.boolean(),
+      minorNames: v.array(v.string()),
+      ...paymentDueField,
+    }),
+  ),
+});
+
 // eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, and a signed-out caller gets nothing.
 export const listMineForTraining = query({
   args: { orgSlug: v.string(), trainingSlug: v.string() },
-  returns: v.object({
-    self: v.boolean(),
-    minorNames: v.array(v.string()),
-    /** The classes the caller registered for one by one; the series is in `self` and `minorNames`. */
-    classes: v.array(
-      v.object({
-        classId: v.id('trainingClasses'),
-        self: v.boolean(),
-        minorNames: v.array(v.string()),
-      }),
-    ),
-  }),
-  handler: async (ctx, { orgSlug, trainingSlug }) => {
+  returns: mineForTrainingValidator,
+  handler: async (
+    ctx,
+    { orgSlug, trainingSlug },
+  ): Promise<Infer<typeof mineForTrainingValidator>> => {
     const none = { self: false, minorNames: [], classes: [] };
     const user = await getCurrentUser(ctx);
     if (!user) return none;
@@ -336,29 +349,34 @@ export const listMineForTraining = query({
     // The index orders by key; the guardian reads them in the order they were registered.
     const byRegistered = (a: Doc<'trainingRegistrations'>, b: Doc<'trainingRegistrations'>) =>
       a._creationTime - b._creationTime;
-    const classes = new Map<
-      Id<'trainingClasses'>,
-      { classId: Id<'trainingClasses'>; self: boolean; minorNames: string[] }
-    >();
+    const minorNamesOf = (rows: readonly Doc<'trainingRegistrations'>[]) =>
+      rows.flatMap(({ participant }) =>
+        participant.kind === 'minor' ? [participant.minorName] : [],
+      );
+    const paymentDue = async (
+      rows: readonly Doc<'trainingRegistrations'>[],
+      place: 'series' | 'class',
+    ) =>
+      (await anyPaymentDue(ctx, rows, trainingPlacePrice(found.training, place))) && {
+        paymentDue: true as const,
+      };
+    const singlesByClass = new Map<Id<'trainingClasses'>, Doc<'trainingRegistrations'>[]>();
     for (const row of singles.sort(byRegistered)) {
       if (row.classId === undefined) continue;
-      const entry = classes.get(row.classId) ?? {
-        classId: row.classId,
-        self: false,
-        minorNames: [],
-      };
-      if (row.participant.kind === 'minor') entry.minorNames.push(row.participant.minorName);
-      else entry.self = true;
-      classes.set(row.classId, entry);
+      singlesByClass.set(row.classId, [...(singlesByClass.get(row.classId) ?? []), row]);
     }
     return {
       self: selfSeries !== null,
-      minorNames: seriesMinors
-        .sort(byRegistered)
-        .flatMap(({ participant }) =>
-          participant.kind === 'minor' ? [participant.minorName] : [],
-        ),
-      classes: [...classes.values()],
+      minorNames: minorNamesOf(seriesMinors.sort(byRegistered)),
+      ...(await paymentDue([...(selfSeries ? [selfSeries] : []), ...seriesMinors], 'series')),
+      classes: await Promise.all(
+        [...singlesByClass].map(async ([classId, rows]) => ({
+          classId,
+          self: rows.some(({ participant }) => participant.kind === 'self'),
+          minorNames: minorNamesOf(rows),
+          ...(await paymentDue(rows, 'class')),
+        })),
+      ),
     };
   },
 });
@@ -372,10 +390,11 @@ export const listForClass = query({
       kind: heldValidator,
       guardian: v.optional(v.object({ name: v.string(), email: v.string() })),
       registeredAt: v.number(),
+      ...registrantPaymentField,
     }),
   ),
   handler: async (ctx, { trainingClassId }) => {
-    const { trainingClass } = await requireTrainingClassOrganizer(ctx, trainingClassId);
-    return trainingClassRegistrantsOf(ctx, trainingClass);
+    const { training, trainingClass } = await requireTrainingClassOrganizer(ctx, trainingClassId);
+    return trainingClassRegistrantsOf(ctx, training, trainingClass);
   },
 });

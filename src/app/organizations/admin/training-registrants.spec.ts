@@ -238,6 +238,60 @@ describe('TrainingManagement registrants', () => {
     });
   });
 
+  describe('payment', () => {
+    const cells = () =>
+      [...panel(SECOND)!.querySelectorAll('[data-slot="registrant-payment"]')].map(text);
+    const heads = () => [...panel(SECOND)!.querySelectorAll('thead th')].map(text);
+    const WITH_COLUMN = ['Name', 'Registered for', 'Payment', 'Registered'];
+    const openPriced = async (prices: { seriesPriceCents?: number; classPriceCents?: number }) => {
+      o.subscription(GET_TRAINING)!.emit({ ...TRAINING, ...prices });
+      await o.flush();
+      await open(SECOND);
+    };
+    const list = async (rows: unknown[]) => {
+      registrantsAsked()[0].emit(rows);
+      await o.flush();
+    };
+
+    it('shows the payment of each registrant, for the series or the class, from the skeleton on', async () => {
+      await openPriced({ seriesPriceCents: 12000, classPriceCents: 2000 });
+      expect(heads()).toEqual(WITH_COLUMN);
+      await list([
+        { ...MAYA, payment: { state: 'due' } },
+        { ...PAT, payment: { state: 'paid' } },
+      ]);
+      expect(heads()).toEqual(WITH_COLUMN);
+      expect(cells()).toEqual(['Payment due', 'Paid']);
+    });
+
+    it('reads "No price" for a series registrant of a free series with a priced class', async () => {
+      await openPriced({ classPriceCents: 2000 });
+      await list([{ ...MAYA, payment: { state: 'due' } }, PAT]);
+      expect(cells()).toEqual(['Payment due', 'No price']);
+    });
+
+    it('reads "No price" for a single-class registrant where only the series has a price', async () => {
+      await openPriced({ seriesPriceCents: 12000 });
+      await list([MAYA, { ...PAT, payment: { state: 'paid' } }]);
+      expect(cells()).toEqual(['No price', 'Paid']);
+    });
+
+    it('has no column with no price, while the list loads or after', async () => {
+      await openPriced({});
+      expect(heads()).toEqual(['Name', 'Registered for', 'Registered']);
+      await list([MAYA, PAT]);
+      expect(heads()).toEqual(['Name', 'Registered for', 'Registered']);
+      expect(cells()).toEqual([]);
+    });
+
+    it('says nothing of a payment an answer leaves out, and shows no error', async () => {
+      await openPriced({ seriesPriceCents: 12000, classPriceCents: 2000 });
+      await list([MAYA, PAT]);
+      expect(cells()).toEqual(['', '']);
+      expect(panel(SECOND)!.querySelector('[role="alert"]')).toBeNull();
+    });
+  });
+
   it('closes on the second press and stops asking', async () => {
     await open();
     await open();

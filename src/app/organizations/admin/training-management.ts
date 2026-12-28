@@ -388,6 +388,8 @@ type Outcome =
                                 [className]="dateOf(row)"
                                 [retryHref]="retryHref()"
                                 [registeredCount]="row.registeredCount"
+                                [seriesPriceCents]="training.seriesPriceCents"
+                                [classPriceCents]="training.classPriceCents"
                               />
                             </div>
                           }

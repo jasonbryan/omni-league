@@ -157,7 +157,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Price lock:** the rule that prices cannot change once someone has registered or joined the waitlist. Each camp session's price locks on its own.
 - **Processed-event store:** the `stripeEvents` table, which keeps a repeated Stripe event from being applied twice.
 - **Refund:** money an organization gives back to a payer from its Stripe Dashboard.
-- **Registration payment:** the payment of a camp session, training series, or class price for one registration.
+- **Registration payment:** the payment of a camp session, training series, or class price for one registration. Organizers see its state in the registrants list.
 - **Shortfall:** the part of an application fee that a payment cannot carry. It becomes a billed fee.
 - **Simulated payments:** how staging runs the payment screens, on the fake gateway with no money.
 - **Stripe gateway:** `convex/stripe/gateway.ts`, the one place every Stripe call goes through.

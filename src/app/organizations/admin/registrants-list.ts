@@ -6,20 +6,24 @@ import { HlmTableImports } from '../../ui/table';
 import { AdminAlert } from './admin-alert';
 import { guardianLine } from './guardian-line';
 import { formatDay } from './format-day';
+import { RegistrantPayment, type RegistrantPaymentData } from './registrant-payment';
 
 export const NO_REGISTRANTS_YET = 'No one has registered yet.';
+
+export type RegistrantKind = 'series' | 'class';
 
 export interface RegistrantRow {
   registrationId: string;
   name: string;
-  kind?: 'series' | 'class';
+  kind?: RegistrantKind;
   guardian?: { name: string; email: string };
   registeredAt: number;
+  payment?: RegistrantPaymentData;
 }
 
 @Component({
   selector: 'app-registrants-list',
-  imports: [AdminAlert, HlmBadge, HlmSkeleton, HlmTableImports, OfflineLine],
+  imports: [AdminAlert, HlmBadge, HlmSkeleton, HlmTableImports, OfflineLine, RegistrantPayment],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -50,6 +54,9 @@ export interface RegistrantRow {
                 @if (showKind()) {
                   <th hlmTh scope="col" class="text-start whitespace-nowrap">Registered for</th>
                 }
+                @if (showPayment()) {
+                  <th hlmTh scope="col" class="text-start whitespace-nowrap">Payment</th>
+                }
                 <th hlmTh scope="col" class="text-end whitespace-nowrap">Registered</th>
               </tr>
             </thead>
@@ -78,6 +85,15 @@ export interface RegistrantRow {
                       }
                     </td>
                   }
+                  @if (showPayment()) {
+                    <td hlmTd data-slot="registrant-payment" class="py-0">
+                      @if (row.payment; as payment) {
+                        <app-registrant-payment [payment]="payment" />
+                      } @else if (row.kind && row.kind === unpricedKind()) {
+                        <span class="whitespace-nowrap text-muted-foreground">No price</span>
+                      }
+                    </td>
+                  }
                   <td hlmTd class="text-end whitespace-nowrap">{{ day(row.registeredAt) }}</td>
                 </tr>
               }
@@ -98,7 +114,7 @@ export interface RegistrantRow {
           <div hlmSkeleton class="h-lh w-56 max-w-full rounded-md"></div>
         </div>
       } @else {
-        <div aria-hidden="true">
+        <div aria-hidden="true" class="overflow-hidden">
           <table hlmTable>
             <caption hlmCaption class="sr-only">
               Registrants of
@@ -112,6 +128,9 @@ export interface RegistrantRow {
                 @if (showKind()) {
                   <th hlmTh scope="col" class="text-start whitespace-nowrap">Registered for</th>
                 }
+                @if (showPayment()) {
+                  <th hlmTh scope="col" class="text-start whitespace-nowrap">Payment</th>
+                }
                 <th hlmTh scope="col" class="text-end whitespace-nowrap">Registered</th>
               </tr>
             </thead>
@@ -124,6 +143,11 @@ export interface RegistrantRow {
                   @if (showKind()) {
                     <td hlmTd>
                       <div hlmSkeleton class="h-4 w-16 rounded-md"></div>
+                    </td>
+                  }
+                  @if (showPayment()) {
+                    <td hlmTd>
+                      <div hlmSkeleton class="h-4 w-24 rounded-md"></div>
                     </td>
                   }
                   <td hlmTd class="text-end">
@@ -146,6 +170,10 @@ export class RegistrantsList {
   readonly subject = input.required<string>();
   readonly retryHref = input.required<string>();
   readonly showKind = input(false);
+  /** Set where a place in the list has a price. */
+  readonly showPayment = input(false);
+  /** The kind of place with no price, in a list where the other kind has one. */
+  readonly unpricedKind = input<RegistrantKind | null>(null);
   /** So the skeleton takes the room the rows will. */
   readonly registeredCount = input.required<number>();
 

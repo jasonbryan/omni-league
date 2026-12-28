@@ -320,6 +320,55 @@ function children20(): string[] {
   return Array.from({ length: MAX_MINORS_PER_SESSION }, (_v, i) => `Child ${i + 1}`);
 }
 
+describe('PublicTrainingPage payment due', () => {
+  const PRICED: PublicTrainingData = {
+    ...SINGLE_CLASS,
+    seriesPriceCents: 12000,
+    classPriceCents: 2000,
+  };
+  const dueLinks = (line: Element | null) =>
+    [...line!.querySelectorAll('a')].map((link) => [text(link), link.getAttribute('href')]);
+
+  beforeEach(async () => {
+    await open({ signedIn: true });
+    await emit(TRAINING, PRICED);
+  });
+
+  it('adds "Payment due" with a link to Home to the series line', async () => {
+    await emit(MINE, { self: true, minorNames: ['Maya R.'], paymentDue: true, classes: [] });
+    expect(text(registered())).toBe('You and Maya R. are registered · Payment due');
+    expect(dueLinks(registered())).toEqual([['Payment due', '/app']]);
+  });
+
+  it('adds it to the line of each class whose own payment is due, and not to the series line', async () => {
+    await emit(MINE, {
+      self: false,
+      minorNames: ['Leo R.'],
+      classes: [
+        { classId: CLASS_IDS[0], self: false, minorNames: ['Maya R.'], paymentDue: true },
+        { classId: CLASS_IDS[1], self: true, minorNames: [] },
+      ],
+    });
+    expect(classRegistered().map(text)).toEqual([
+      'Maya R. is registered · Payment due',
+      "You're registered",
+    ]);
+    expect(dueLinks(classRegistered()[0])).toEqual([['Payment due', '/app']]);
+    expect(text(registered())).toBe('Leo R. is registered');
+  });
+
+  it('leaves the lines as they are for an answer that says nothing of a payment', async () => {
+    await emit(MINE, {
+      self: true,
+      minorNames: [],
+      classes: [{ classId: CLASS_IDS[0], self: false, minorNames: ['Maya R.'] }],
+    });
+    expect(text(registered())).toBe("You're registered");
+    expect(classRegistered().map(text)).toEqual(['Maya R. is registered']);
+    expect(host().querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
 describe('PublicTrainingPage registration of one class, signed out', () => {
   beforeEach(async () => {
     await open();

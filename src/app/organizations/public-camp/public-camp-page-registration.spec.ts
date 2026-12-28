@@ -24,6 +24,7 @@ const CAMP = 'camps:getPublicPage';
 const MINE = 'campRegistrations:listMineForCamp';
 const MINORS = 'campRegistrations:listMyMinorsForCamp';
 const WAITING = 'campWaitlist:listMineForCamp';
+const PAYMENT_DUE = 'campRegistrations:listPaymentDueForCamp';
 const REGISTER_PATH = `/app/organizations/${ORG_SLUG}/camps/${CAMP_SLUG}/register`;
 
 let client: FakeConvexClient;
@@ -64,9 +65,9 @@ async function settle(): Promise<void> {
   }
 }
 
-const VIEWER_QUERIES = [MINE, MINORS, WAITING];
+const VIEWER_QUERIES = [MINE, MINORS, WAITING, PAYMENT_DUE];
 
-/** The rows apply the caller's three answers together, so answering one answers the others with nothing. */
+/** The rows apply the caller's answers together, so answering one answers the others with nothing. */
 async function emit(name: string, value: unknown): Promise<void> {
   client.activeSubscriptions.find((s) => s.name === name)!.emit(value);
   if (VIEWER_QUERIES.includes(name)) {
@@ -330,6 +331,66 @@ describe('PublicCampPage registration, a guardian’s children', () => {
   });
 });
 
+describe('PublicCampPage payment due', () => {
+  const PRICED_CAMP = {
+    ...BOTH_CAMP,
+    sessions: BOTH_CAMP.sessions.map((session) => ({ ...session, priceCents: 15000 })),
+  };
+  const dueLinks = () => [
+    ...host().querySelectorAll<HTMLAnchorElement>('[data-slot="session-registered"] a'),
+  ];
+
+  it('asks with the route’s slugs, and not at all for a signed-out visitor', async () => {
+    await open();
+    await emit(CAMP, PRICED_CAMP);
+    expect(client.activeSubscriptions.some(({ name }) => name === PAYMENT_DUE)).toBe(false);
+    TestBed.resetTestingModule();
+    await open({ signedIn: true });
+    await emit(CAMP, PRICED_CAMP);
+    expect(client.activeSubscriptions.find(({ name }) => name === PAYMENT_DUE)?.args).toEqual(
+      CAMP_ARGS,
+    );
+  });
+
+  it('adds "Payment due" with a link to Home to the line of the session where it is due, all at once', async () => {
+    await open({ signedIn: true });
+    await emit(CAMP, PRICED_CAMP);
+    await emitAlone(MINE, [WEEK_1, WEEK_2]);
+    await emitAlone(MINORS, [{ sessionId: WEEK_2, minorName: 'Maya R.' }]);
+    await emitAlone(WAITING, []);
+    expect(registered(1)).toBeNull();
+    await emitAlone(PAYMENT_DUE, [WEEK_2]);
+    expect(text(registered(0))).toBe("You're registered");
+    expect(text(registered(1))).toBe('You and Maya R. are registered · Payment due');
+    expect(dueLinks().map((link) => [text(link), link.getAttribute('href')])).toEqual([
+      ['Payment due', '/app'],
+    ]);
+  });
+
+  it('takes the words away once the payment is made', async () => {
+    await open({ signedIn: true });
+    await emit(CAMP, PRICED_CAMP);
+    await emit(MINE, [WEEK_1]);
+    await emit(PAYMENT_DUE, [WEEK_1]);
+    expect(dueLinks()).toHaveLength(1);
+    await emit(PAYMENT_DUE, []);
+    expect(text(registered(0))).toBe("You're registered");
+    expect(dueLinks()).toEqual([]);
+  });
+
+  it('shows the line as before when the server does not know the query', async () => {
+    await open({ signedIn: true });
+    await emit(CAMP, PRICED_CAMP);
+    await emitAlone(MINE, [WEEK_1]);
+    await emitAlone(MINORS, []);
+    await emitAlone(WAITING, []);
+    client.activeSubscriptions.find((s) => s.name === PAYMENT_DUE)!.fail(new Error('x'));
+    await settle();
+    expect(text(registered(0))).toBe("You're registered");
+    expect(host().querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
 describe('PublicCampPage waitlist', () => {
   const entry = (sessionId: string, participant: unknown, position: number) => ({
     sessionId,
@@ -343,13 +404,15 @@ describe('PublicCampPage waitlist', () => {
     await emit(CAMP, JUNIOR_CAMP);
   });
 
-  it('shows no registered or waiting line until all three of the caller’s answers are in, then shows them together', async () => {
+  it('shows no registered or waiting line until all of the caller’s answers are in, then shows them together', async () => {
     await emitAlone(MINORS, [{ sessionId: WEEK_1, minorName: 'Zoe R.' }]);
     await emitAlone(WAITING, [entry(WEEK_3, MAYA, 1)]);
     expect(registered(0)).toBeNull();
     expect(waiting(2)).toEqual([]);
     expect(joinLink(2)).toBeDefined();
     await emitAlone(MINE, []);
+    expect(registered(0)).toBeNull();
+    await emitAlone(PAYMENT_DUE, []);
     expect(text(registered(0))).toBe('Zoe R. is registered');
     expect(waiting(2)).toEqual(['Maya R. is on the waitlist, position 1']);
   });
@@ -357,6 +420,7 @@ describe('PublicCampPage waitlist', () => {
   it('shows the lines once an answer fails, so a failed query holds nothing back for ever', async () => {
     await emitAlone(MINORS, []);
     await emitAlone(WAITING, [entry(WEEK_3, MAYA, 1)]);
+    await emitAlone(PAYMENT_DUE, []);
     client.activeSubscriptions.find((s) => s.name === MINE)!.fail(new Error('x'));
     await settle();
     expect(waiting(2)).toEqual(['Maya R. is on the waitlist, position 1']);

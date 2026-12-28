@@ -34,6 +34,7 @@ import { organizationPath } from '../organization-path';
 import { trainingPriceLine } from '../program-price-lines';
 import { CLASS_QUERY, registerTrainingPath } from '../register-training/register-training-path';
 import { registeredLine } from '../registered-line';
+import { RegisteredText } from '../registered-text';
 import {
   CRUMB_LINK,
   CRUMB_LIST,
@@ -42,7 +43,7 @@ import {
 import { trainingSeriesStatus, upcomingClasses } from '../training-status';
 import type { PublicTrainingData } from './public-training-view';
 
-const ACTIONS_ROW = 'mt-3 flex min-h-9 items-center gap-3 pointer-coarse:min-h-11';
+const ACTIONS_ROW = 'mt-3 flex items-center gap-3 pointer-coarse:min-h-11';
 // `min-w-0`: a grid item may shrink below its content, or the registered line's width widens the column.
 const FACT = 'relative min-h-18 min-w-0 py-4 ps-14';
 const FACT_ICON =
@@ -50,10 +51,17 @@ const FACT_ICON =
 const CLASS_LINE = 'mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground';
 const CLASS_ICON = 'mt-0.5 shrink-0 text-base';
 
+/** With a price, room for a line that wraps beside the button, so the row keeps its height when the line arrives. */
+function actionsRow(priceCents: number | undefined): string {
+  return `${ACTIONS_ROW} ${priceCents ? 'min-h-10' : 'min-h-9'}`;
+}
+
 export interface RegisteredClass {
   readonly classId: string;
   readonly self: boolean;
   readonly minorNames: readonly string[];
+  /** A payment of the viewer's is due, for themselves or a minor. */
+  readonly paymentDue?: boolean;
 }
 
 export interface ClassWaitingSpot extends WaitingSpot {
@@ -78,7 +86,15 @@ function waitingLine({ participant, position }: WaitingSpot): string {
 /** The dates are written from the stored text, never through `Date`, so the server and a browser in any time zone render the same text. */
 @Component({
   selector: 'app-public-training-content',
-  imports: [HlmBadge, HlmBreadcrumbImports, HlmCard, NgIcon, RouterLink, SavedCopyNote],
+  imports: [
+    HlmBadge,
+    HlmBreadcrumbImports,
+    HlmCard,
+    NgIcon,
+    RegisteredText,
+    RouterLink,
+    SavedCopyNote,
+  ],
   providers: [
     provideIcons({
       lucideCalendarClock,
@@ -159,7 +175,7 @@ function waitingLine({ participant, position }: WaitingSpot): string {
                     @if (row.single) {
                       <div
                         data-slot="class-actions"
-                        [class]="actionsRow"
+                        [class]="classActionsRow()"
                         [class.flex-wrap]="row.waitingLines.length > 0"
                       >
                         @if (row.waitingLines.length > 0) {
@@ -187,7 +203,7 @@ function waitingLine({ participant, position }: WaitingSpot): string {
                               name="lucideCircleCheck"
                               class="shrink-0 text-base"
                               aria-hidden="true"
-                            /><span class="wrap-anywhere">{{ line }}</span>
+                            /><app-registered-text [line]="line" [paymentDue]="row.paymentDue" />
                           </p>
                         }
                         @if (row.canRegister) {
@@ -319,7 +335,7 @@ function waitingLine({ participant, position }: WaitingSpot): string {
                 }
                 <dd
                   data-slot="series-actions"
-                  [class]="actionsRow"
+                  [class]="seriesActionsRow()"
                   [class.flex-wrap]="waitingLines().length > 0"
                 >
                   @if (registeredText() || waitingLines().length > 0) {
@@ -336,7 +352,7 @@ function waitingLine({ participant, position }: WaitingSpot): string {
                             name="lucideCircleCheck"
                             class="shrink-0 text-base"
                             aria-hidden="true"
-                          /><span class="wrap-anywhere">{{ line }}</span>
+                          /><app-registered-text [line]="line" [paymentDue]="seriesPaymentDue()" />
                         </p>
                       }
                       @for (line of waitingLines(); track line) {
@@ -385,6 +401,8 @@ export class PublicTrainingContent {
   readonly now = input.required<number>();
   readonly registeredSelf = input(false);
   readonly registeredMinors = input<readonly string[]>([]);
+  /** As a class's `paymentDue`, for the series. */
+  readonly seriesPaymentDue = input(false);
   /** What the viewer holds in single classes; the series is in `registeredSelf` and `registeredMinors`. */
   readonly registeredClasses = input<readonly RegisteredClass[]>([]);
   readonly waitlist = input<readonly WaitingSpot[]>([]);
@@ -395,7 +413,10 @@ export class PublicTrainingContent {
   protected readonly fullText = FULL_TEXT;
   protected readonly waitingText = WAITING_TEXT;
   protected readonly registerButton = OUTLINE_BUTTON;
-  protected readonly actionsRow = ACTIONS_ROW;
+  protected readonly seriesActionsRow = computed(() =>
+    actionsRow(this.training().seriesPriceCents),
+  );
+  protected readonly classActionsRow = computed(() => actionsRow(this.training().classPriceCents));
   protected readonly fact = FACT;
   protected readonly factIcon = FACT_ICON;
 
@@ -434,6 +455,7 @@ export class PublicTrainingContent {
         single: allowSingleRegistration === true && classId !== undefined,
         query: { [CLASS_QUERY]: classId },
         registeredLine: held ? registeredLine(held.self, held.minorNames) : null,
+        paymentDue: held?.paymentDue === true,
         waitingLines: spots.map(waitingLine),
         canRegister: !full && this.canAddToClass(held),
         canJoin: full && this.canAddToClass(held, spots),

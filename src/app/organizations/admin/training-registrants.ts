@@ -17,6 +17,8 @@ import { RegistrantsList } from './registrants-list';
     [retryHref]="retryHref()"
     [registeredCount]="registeredCount()"
     [showKind]="true"
+    [showPayment]="showPayment()"
+    [unpricedKind]="unpricedKind()"
   />`,
 })
 export class TrainingRegistrants {
@@ -24,10 +26,19 @@ export class TrainingRegistrants {
   readonly className = input.required<string>();
   readonly retryHref = input.required<string>();
   readonly registeredCount = input.required<number>();
+  readonly seriesPriceCents = input.required<number | undefined>();
+  readonly classPriceCents = input.required<number | undefined>();
 
   protected readonly result = injectQuery(api.trainingRegistrations.listForClass, () => ({
     trainingClassId: this.trainingClassId(),
   }));
+  protected readonly showPayment = computed(
+    () => !!this.seriesPriceCents() || !!this.classPriceCents(),
+  );
+  protected readonly unpricedKind = computed(() => {
+    if (!this.seriesPriceCents()) return 'series';
+    return this.classPriceCents() ? null : 'class';
+  });
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.result]);
   protected readonly failed = computed(() => this.result.error() !== undefined);
 }
