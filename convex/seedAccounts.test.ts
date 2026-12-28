@@ -1505,6 +1505,13 @@ describe('seed:demo accounts: the schedule of a season under way', () => {
       expect(seen.games.map((game) => game.captain?.canReport)).toEqual([true, true, false]);
       const shown = await t.query(api.leagueGames.listPublic, slugs);
       expect(shown.map(({ winner }) => winner)).toEqual([0, 1, ...Array<undefined>(4)]);
+      const standings = await t.query(api.leagueStandings.forSeason, slugs);
+      expect(standings?.rows.map(({ place, name }) => `${place} ${name}`)).toEqual([
+        '1 Shore Thing',
+        '2 Driftline',
+        '3 Tide Pool',
+        '4 Sandstorm',
+      ]);
       const season = await t.run((ctx) => ctx.db.get('seasons', view!.seasonId));
       expect(season?.earliestPublishedGameDate).toBe(start);
     },
