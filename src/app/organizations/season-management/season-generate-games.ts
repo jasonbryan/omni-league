@@ -29,7 +29,7 @@ import { focusLeftGroup } from '../../core/forms/shown-errors';
 import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { HlmCard } from '../../ui/card';
 import { Checkbox } from '../../ui/checkbox';
-import { chipLinkClasses } from '../../ui/chip/chip-classes';
+import { chipToggleClasses } from '../../ui/chip/chip-classes';
 import { HlmFieldImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
 import { HlmSpinner } from '../../ui/spinner';
@@ -483,7 +483,7 @@ export class SeasonGenerateGames implements OnInit {
     { field: 'firstDate', id: 'generate-first-date', label: 'First game date' },
     { field: 'lastDate', id: 'generate-last-date', label: 'Last game date' },
   ] as const;
-  protected readonly chipClass = chipLinkClasses;
+  protected readonly chipClass = chipToggleClasses;
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly submitClass = `${PRIMARY_BUTTON} w-full`;
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;

@@ -25,6 +25,13 @@ export function chipLinkClasses(current: boolean): string {
     : `${CHIP} border-border hover:bg-muted ${FORCED_COLORS_LINK_FOCUS}`;
 }
 
+/** A chip that is a button holding its own checked state, as a check box. */
+export function chipToggleClasses(checked: boolean): string {
+  return checked
+    ? `${chipLinkClasses(true)} cursor-pointer`
+    : `${CHIP} cursor-pointer border-input hover:bg-muted ${FORCED_COLORS_LINK_FOCUS}`;
+}
+
 // A peer variant only matches a later sibling, so the input comes first in the wrapper.
 export const CHIP_CHOICE_WRAPPER_CLASSES = 'relative inline-flex';
 export const CHIP_CHOICE_INPUT_CLASSES = 'peer sr-only';
