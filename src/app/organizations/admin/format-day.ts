@@ -1,5 +1,9 @@
-const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const dayFormat = (timeZone?: string) =>
+  new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone });
 
-export function formatDay(ms: number): string {
-  return DAY.format(ms);
+const DAY = dayFormat();
+
+/** In the viewer's time zone, unless one is given. */
+export function formatDay(ms: number, timeZone?: string): string {
+  return (timeZone === undefined ? DAY : dayFormat(timeZone)).format(ms);
 }

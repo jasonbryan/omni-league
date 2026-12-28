@@ -1,15 +1,8 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  afterNextRender,
-  inject,
-  input,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideExternalLink } from '@ng-icons/lucide';
-import { keepFocusWhenDestroyed } from '../../core/replaced-focus';
 import { OUTLINE_BUTTON } from './button-classes';
+import { keepFocusInSection } from './section-focus';
 
 /** A link to a platform bill on Stripe. It goes when the bill is paid, which can happen while the payer is still on it. */
 @Component({
@@ -41,15 +34,6 @@ export class PayLink {
   protected readonly outlineButton = OUTLINE_BUTTON;
 
   constructor() {
-    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    let section: HTMLElement | null = null;
-    afterNextRender(() => {
-      section = host.closest('section');
-    });
-    keepFocusWhenDestroyed(() => {
-      const next = this.focusAfter();
-      if (next) next.focus();
-      else section?.focus({ preventScroll: true });
-    });
+    keepFocusInSection(() => this.focusAfter());
   }
 }

@@ -1,16 +1,18 @@
 import {
   attentionCount,
   CHECKED_LEAGUES_TEXT,
+  disputedPaymentsText,
   inviteExpiryText,
   invitesPendingText,
   moreItemsText,
 } from './attention-text';
 
 const none = { total: 0, capped: false };
-const counts = (drafts = none, leagues = none, invites = none) => ({
+const counts = (drafts = none, leagues = none, invites = none, disputes = none) => ({
   draftSeasons: drafts,
   leaguesWithoutSeason: leagues,
   pendingInvites: invites,
+  disputedPayments: disputes,
 });
 
 describe('attentionCount', () => {
@@ -73,6 +75,23 @@ describe('attentionCount', () => {
       spoken: '1 item',
     });
   });
+
+  it('counts the disputed payments as one item, never "+", however many there are', () => {
+    expect(attentionCount(counts(none, none, none, { total: 100, capped: true }))).toEqual({
+      shown: '1',
+      spoken: '1 item',
+    });
+    expect(
+      attentionCount(
+        counts(
+          { total: 2, capped: false },
+          none,
+          { total: 3, capped: false },
+          { total: 4, capped: false },
+        ),
+      ),
+    ).toEqual({ shown: '4', spoken: '4 items' });
+  });
 });
 
 describe('moreItemsText', () => {
@@ -108,6 +127,16 @@ describe('invitesPendingText', () => {
 
   it('reads "100+" past the read cap', () => {
     expect(invitesPendingText({ total: 100, capped: true })).toBe('100+ staff invites are pending');
+  });
+});
+
+describe('disputedPaymentsText', () => {
+  it.each([
+    { disputes: { total: 1, capped: false }, text: '1 payment is disputed' },
+    { disputes: { total: 2, capped: false }, text: '2 payments are disputed' },
+    { disputes: { total: 100, capped: true }, text: '100+ payments are disputed' },
+  ])('reads "$text"', ({ disputes, text }) => {
+    expect(disputedPaymentsText(disputes)).toBe(text);
   });
 });
 

@@ -31,6 +31,8 @@ export const TRAINING_WAITLIST_MESSAGES = {
   classGone: 'This class has passed or is cancelled.',
   classPaymentOpen: (name: string) =>
     `${name}'s payment for a class isn't finished. Try again once it's done.`,
+  classPaymentUnconfirmed: (name: string) =>
+    `${name}'s payment for a class can't be confirmed, because its Stripe account is disconnected. Contact support to settle it.`,
   alreadyWaitingForClass: (participant: Participant, classDate: string) =>
     participant.kind === 'self'
       ? `You are already on the waitlist for ${trainingClassDate(classDate)}.`

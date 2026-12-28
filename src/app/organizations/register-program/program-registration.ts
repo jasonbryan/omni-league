@@ -22,6 +22,7 @@ export type NoticeState =
   | 'class-not-open'
   | 'single-not-allowed'
   | 'class-payment-open'
+  | 'class-payment-unconfirmed'
   | 'payments-unavailable';
 
 export type RegisterProgramState =

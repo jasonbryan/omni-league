@@ -7,16 +7,18 @@ interface AttentionTotals {
   draftSeasons: AttentionTotal;
   leaguesWithoutSeason: AttentionTotal;
   pendingInvites: AttentionTotal;
+  disputedPayments: AttentionTotal;
 }
 
-/** The invites are one item however many there are, so only the other two kinds make the count "n+". */
+/** The invites are one item however many there are, and so are the disputes, so only the other two kinds make the count "n+". */
 export function attentionCount(
   attention: AttentionTotals,
 ): { shown: string; spoken: string } | null {
   const total =
     attention.draftSeasons.total +
     attention.leaguesWithoutSeason.total +
-    (attention.pendingInvites.total > 0 ? 1 : 0);
+    (attention.pendingInvites.total > 0 ? 1 : 0) +
+    (attention.disputedPayments.total > 0 ? 1 : 0);
   if (total === 0) return null;
   // The leagues past the first 100 are never checked, so a capped league count can be exact; a capped draft count is at least one more.
   if (attention.draftSeasons.capped) {
@@ -38,6 +40,11 @@ export function moreItemsText({ total, capped }: AttentionTotal, shown: number):
 export function invitesPendingText({ total, capped }: AttentionTotal): string {
   if (total === 1 && !capped) return '1 staff invite is pending';
   return `${total}${capped ? '+' : ''} staff invites are pending`;
+}
+
+export function disputedPaymentsText({ total, capped }: AttentionTotal): string {
+  if (total === 1 && !capped) return '1 payment is disputed';
+  return `${total}${capped ? '+' : ''} payments are disputed`;
 }
 
 /** The date is in the viewer's time zone, where the instant may fall on another day than it does in UTC. */

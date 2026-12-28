@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCalendar, lucidePencil, lucideUsers } from '@ng-icons/lucide';
+import { lucideCalendar, lucideCreditCard, lucidePencil, lucideUsers } from '@ng-icons/lucide';
 import { injectNowAtDeadlines } from '../../core/now-at-deadlines';
 import { leaguePath } from '../league/league-path';
 import { AdminAlert } from './admin-alert';
@@ -11,11 +11,13 @@ import { adminPath } from './admin-path';
 import {
   attentionCount,
   CHECKED_LEAGUES_TEXT,
+  disputedPaymentsText,
   inviteExpiryText,
   invitesPendingText,
   moreItemsText,
 } from './attention-text';
 import { OUTLINE_BUTTON } from './button-classes';
+import { DISPUTES_FRAGMENT } from './payments-disputes-landing';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 
@@ -27,7 +29,7 @@ const ACTION = `${OUTLINE_BUTTON} w-full sm:w-auto`;
 @Component({
   selector: 'app-admin-attention',
   imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, RouterLink],
-  providers: [provideIcons({ lucideCalendar, lucidePencil, lucideUsers })],
+  providers: [provideIcons({ lucideCalendar, lucideCreditCard, lucidePencil, lucideUsers })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block self-start xl:col-span-3' },
   template: `
@@ -55,6 +57,26 @@ const ACTION = `${OUTLINE_BUTTON} w-full sm:w-auto`;
       } @else if (attention(); as attention) {
         @if (count()) {
           <ul role="list" class="divide-y divide-border">
+            @if (disputesText(); as disputes) {
+              <li class="${ROW}">
+                <span class="${ICON}"
+                  ><ng-icon name="lucideCreditCard" class="text-lg" aria-hidden="true"
+                /></span>
+                <div class="min-w-0 flex-1">
+                  <p class="font-medium">{{ disputes }}</p>
+                  <p class="mt-0.5 text-sm text-muted-foreground">
+                    See when Stripe needs your response
+                  </p>
+                </div>
+                <a
+                  [routerLink]="paymentsPath()"
+                  [fragment]="disputesFragment"
+                  data-slot="button"
+                  class="${ACTION}"
+                  >Open Payments</a
+                >
+              </li>
+            }
             @for (item of attention.draftSeasons.items; track item.seasonId) {
               <li class="${ROW}">
                 <span class="${ICON}"
@@ -168,6 +190,11 @@ export class AdminAttention {
     return invites && invites.total > 0 ? invitesPendingText(invites) : null;
   });
 
+  protected readonly disputesText = computed(() => {
+    const disputes = this.attention()?.disputedPayments;
+    return disputes && disputes.total > 0 ? disputedPaymentsText(disputes) : null;
+  });
+
   private readonly now = injectNowAtDeadlines(
     () => this.attention()?.pendingInvites.soonest.map((invite) => invite.expiresAt) ?? [],
   );
@@ -182,6 +209,8 @@ export class AdminAttention {
 
   protected readonly overviewPath = computed(() => adminPath(this.context.slug()));
   protected readonly staffPath = computed(() => adminPath(this.context.slug(), 'staff'));
+  protected readonly paymentsPath = computed(() => adminPath(this.context.slug(), 'payments'));
+  protected readonly disputesFragment = DISPUTES_FRAGMENT;
 
   protected leagueLink(leagueSlug: string): string {
     return leaguePath(this.context.slug(), leagueSlug);

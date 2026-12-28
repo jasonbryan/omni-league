@@ -1,8 +1,8 @@
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { feeParentFieldsOf } from './parent';
+import { feeParentFieldsOf, type StoredFeeParent } from './parent';
 
-/** What a billed fee group is for. A row that is gone is `null`. */
+/** What a billed fee group or a payment is for. A row that is gone is `null`. */
 export type FeeGroupParent =
   | { kind: 'season'; league: Doc<'leagues'> | null; season: Doc<'seasons'> | null }
   | { kind: 'tournament'; program: Doc<'programs'> | null; tournament: Doc<'tournaments'> | null }
@@ -11,9 +11,9 @@ export type FeeGroupParent =
 
 export async function feeGroupParent(
   ctx: Pick<QueryCtx, 'db'>,
-  group: Doc<'billedFeeGroups'>,
+  row: StoredFeeParent,
 ): Promise<FeeGroupParent> {
-  const fields = feeParentFieldsOf(group);
+  const fields = feeParentFieldsOf(row);
   if ('campId' in fields || 'trainingId' in fields) {
     const parent =
       'campId' in fields

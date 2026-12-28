@@ -72,6 +72,8 @@ const MESSAGES = {
   classPaymentOpenTitle: "Your payment for a class isn't finished.",
   classPaymentOpenDescription:
     'Finish it on Home, or try again in about an hour. A bank payment can take a few days.',
+  classPaymentUnconfirmedTitle: "Your payment for a class can't be confirmed.",
+  classPaymentUnconfirmedDescription: 'Ask the organizer if they received it.',
   tryAgain: 'Try again',
   classWaitlistedDescription:
     'The organizer offers a place to the first person waiting. Your position is on the training page.',
@@ -174,6 +176,7 @@ export class TrainingRegistration extends ProgramRegistration {
     classNotFound: 'class-not-open',
     singleClassNotAllowed: 'single-not-allowed',
     classPaymentOpen: 'class-payment-open',
+    classPaymentUnconfirmed: 'class-payment-unconfirmed',
   } as const;
 
   readonly route = toSignal(
@@ -344,6 +347,13 @@ export class TrainingRegistration extends ProgramRegistration {
           icon: 'lucideCircleAlert',
           title: MESSAGES.classPaymentOpenTitle,
           description: MESSAGES.classPaymentOpenDescription,
+          action: { label: MESSAGES.tryAgain },
+        };
+      case 'class-payment-unconfirmed':
+        return {
+          icon: 'lucideCircleAlert',
+          title: MESSAGES.classPaymentUnconfirmedTitle,
+          description: MESSAGES.classPaymentUnconfirmedDescription,
           action: { label: MESSAGES.tryAgain },
         };
       default:

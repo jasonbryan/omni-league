@@ -20,6 +20,7 @@ import {
   requireCaptainOrForbidden,
   requireEntryOrganizerOrForbidden,
   requireFreeAgentOrganizerOrForbidden,
+  requireOrgAdminOrForbidden,
   requireOwnEntryOrForbidden,
   requireOwnFreeAgentOrForbidden,
   requireOwnRegistrationOrForbidden,
@@ -33,6 +34,7 @@ import { withFeeLimit } from './lib/billingRestrictions';
 import { connectedAccountOf, hasActiveAccount, isUnconfirmed } from './lib/connectedAccounts';
 import { refreshTeamConfirmation } from './lib/feeAssessmentWrites';
 import { forbidden } from './lib/forbidden';
+import { listOpenDisputes, openDisputesValidator, type OpenDisputes } from './lib/openDisputes';
 import { adjustmentText, playerAdjustments } from './lib/paymentAdjustments';
 import { paymentRefused } from './lib/paymentRefusal';
 import {
@@ -116,6 +118,16 @@ export const configured = query({
   handler: async (ctx) => {
     await requireUser(ctx);
     return { configured: paymentsConfigured(), simulated: paymentsSimulated() };
+  },
+});
+
+/** The disputes of the organization's payments that Stripe has not closed, on every account it has had. */
+export const openDisputes = query({
+  args: { organizationId: v.id('organizations') },
+  returns: openDisputesValidator,
+  handler: async (ctx, { organizationId }): Promise<OpenDisputes> => {
+    await requireOrgAdminOrForbidden(ctx, organizationId);
+    return listOpenDisputes(ctx, organizationId);
   },
 });
 

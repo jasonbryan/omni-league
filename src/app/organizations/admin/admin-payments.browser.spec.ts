@@ -18,12 +18,15 @@ import {
   ACTIVE,
   DETAILS_DUE,
   DISCONNECTED,
+  DISPUTES,
   FEES,
   NEXT_BILL,
+  NO_DISPUTES,
   NO_FEES,
   NOT_CONNECTED,
   ONE_OVERDUE,
   OPEN_BILL,
+  OPEN_DISPUTES,
   openLoadingPayments,
   openPayments,
   PAID_BILL,
@@ -33,8 +36,10 @@ import {
   RESTRICTED,
   REVIEWING,
   STATUS,
+  TEAM_DISPUTE,
   TWO_BILLS_IN_A_MONTH,
   UNDER_FIRST_BILL_LIMIT,
+  type OpenDispute,
 } from './testing/payments-harness';
 
 type Opened = Awaited<ReturnType<typeof openLoadingPayments>>;
@@ -71,9 +76,29 @@ async function statusFailed(): Promise<Opened> {
   return o;
 }
 
-async function billUnanswered(): Promise<Opened> {
+async function disputesUnanswered(): Promise<Opened> {
   const o = await openLoadingPayments();
   await o.answer(ACTIVE);
+  return o;
+}
+
+async function disputesOffline(): Promise<Opened> {
+  const o = await disputesUnanswered();
+  setBrowserOnline(false);
+  await o.flush();
+  return o;
+}
+
+async function disputesFailed(): Promise<Opened> {
+  const o = await openPayments(ACTIVE);
+  o.subscription(OPEN_DISPUTES)!.fail(new Error('Server Error'));
+  await o.flush();
+  return o;
+}
+
+async function billUnanswered(): Promise<Opened> {
+  const o = await disputesUnanswered();
+  await o.answerDisputes(NO_DISPUTES);
   return o;
 }
 
@@ -139,6 +164,21 @@ const LARGEST_BILL = {
   more: true,
 };
 
+const LONGEST_DISPUTE: OpenDispute = {
+  ...TEAM_DISPUTE,
+  name: LONG_NAME.replaceAll(' ', ''),
+  details: [LONG_NAME, `${LONG_NAME} Midweek`, `Player price: ${LONG_NAME.replaceAll(' ', '')}`],
+  amountCents: 123_456_789,
+  disconnected: true,
+};
+const FIFTY_DISPUTES = {
+  disputes: Array.from({ length: 50 }, (_, index) => ({
+    ...TEAM_DISPUTE,
+    paymentId: `pay_${index}` as OpenDispute['paymentId'],
+  })),
+  capped: true,
+};
+
 const STATES = [
   { state: 'loading', open: () => openLoadingPayments(), stops: 0 },
   { state: 'not connected', open: () => openPayments(NOT_CONNECTED), stops: 1 },
@@ -179,6 +219,39 @@ const STATES = [
     stops: 1,
   },
   { state: 'status error', open: statusFailed, stops: 1 },
+  {
+    state: 'open disputes',
+    open: () => openPayments(ACTIVE, { disputes: DISPUTES }),
+    stops: 4,
+  },
+  {
+    state: 'disconnected, with open disputes',
+    open: () => openPayments(DISCONNECTED, { disputes: DISPUTES }),
+    stops: 4,
+  },
+  {
+    state: 'simulated, with open disputes',
+    open: () => openPayments(ACTIVE, { simulated: true, disputes: DISPUTES }),
+    stops: 0,
+  },
+  {
+    state: 'not configured, with open disputes',
+    open: () => openPayments(ACTIVE, { configured: false, disputes: DISPUTES }),
+    stops: 0,
+  },
+  {
+    state: 'more disputes than the page shows',
+    open: () => openPayments(ACTIVE, { disputes: FIFTY_DISPUTES }),
+    stops: 51,
+  },
+  {
+    state: 'a dispute with the longest names',
+    open: () => openPayments(ACTIVE, { disputes: { disputes: [LONGEST_DISPUTE], capped: false } }),
+    stops: 2,
+  },
+  { state: 'disputes loading', open: disputesUnanswered, stops: 1 },
+  { state: 'disputes unanswered offline', open: disputesOffline, stops: 1 },
+  { state: 'disputes error', open: disputesFailed, stops: 2 },
   { state: 'no fee to bill', open: () => openPayments(ACTIVE, { bill: NO_FEES }), stops: 1 },
   {
     state: 'fees to bill under the limit before the first bill',
@@ -266,6 +339,63 @@ describe('AdminPayments in a browser', () => {
       await o.answer(account);
       await settleLayout();
       expect(height()).toBe(loading);
+    });
+  });
+
+  describe('the disputes', () => {
+    const SECTIONS = ['disputes-heading', 'next-bill-heading', 'platform-bills-heading'];
+    const section = (page: HTMLElement) => page.querySelector<HTMLElement>('#disputes')!;
+    const sizes = [
+      { width: 'a phone', screen: PHONE },
+      { width: 'a desktop', screen: DESKTOP },
+    ];
+
+    type Answer = 'account' | 'disputes' | 'next' | 'bills';
+    const ORDERS: Answer[][] = [
+      ['account', 'disputes', 'next', 'bills'],
+      ['bills', 'next', 'disputes', 'account'],
+      ['next', 'account', 'bills', 'disputes'],
+    ];
+
+    it.each(sizes.flatMap((size) => ORDERS.map((order) => ({ ...size, order }))))(
+      'moves no section on $width when the answers come as $order',
+      async ({ screen, order }) => {
+        await setScreen(screen);
+        const o = await openLoadingPayments();
+        const answers: Record<Answer, () => Promise<void>> = {
+          account: () => o.answer(ACTIVE),
+          disputes: () => o.answerDisputes(DISPUTES),
+          next: () => o.answerBill(FEES),
+          bills: () => o.answerPlatformBills([OPEN_BILL, PAID_BILL]),
+        };
+        const seen = new Map(SECTIONS.map((id) => [id, new Set<number>()]));
+        for (const name of order) {
+          await answers[name]();
+          await settleLayout();
+          for (const [id, places] of seen) {
+            const shown = o.page.querySelector(`[aria-labelledby="${id}"]`);
+            if (shown) places.add(Math.round(shown.getBoundingClientRect().top + scrollY));
+          }
+        }
+        expect([...seen.values()].map((places) => places.size)).toEqual([1, 1, 1]);
+      },
+    );
+
+    it.each(sizes)('keeps every amount whole and on the right on $width', async ({ screen }) => {
+      await setScreen(screen);
+      const { page } = await openPayments(ACTIVE, {
+        disputes: { disputes: [LONGEST_DISPUTE, TEAM_DISPUTE], capped: false },
+      });
+      await settleLayout();
+      const amounts = [...section(page).querySelectorAll<HTMLElement>('[data-slot="amount"]')];
+      const rights = amounts.map((amount) => amount.getBoundingClientRect().right);
+      expect(rights).toHaveLength(2);
+      expect(rights[0]).toBe(rights[1]);
+      expect(rights[0]).toBeLessThan(section(page).getBoundingClientRect().right);
+      for (const amount of amounts) {
+        expect(amount.getClientRects()).toHaveLength(1);
+        expect(amount.scrollWidth).toBeLessThanOrEqual(amount.clientWidth);
+      }
     });
   });
 

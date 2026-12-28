@@ -1514,6 +1514,7 @@ describe('organizations.getAttention', () => {
       draftSeasons: { items: [], total: 0, capped: false },
       leaguesWithoutSeason: { items: [], total: 0, capped: false },
       pendingInvites: { total: 0, capped: false, soonest: [] },
+      disputedPayments: { total: 0, capped: false },
     });
   });
 
@@ -1687,6 +1688,7 @@ describe('organizations.getAttention', () => {
       draftSeasons: { items: [], total: 0, capped: false },
       leaguesWithoutSeason: { items: [], total: 0, capped: false },
       pendingInvites: { total: 0, capped: false, soonest: [] },
+      disputedPayments: { total: 0, capped: false },
     });
   });
 

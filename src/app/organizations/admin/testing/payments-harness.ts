@@ -13,6 +13,10 @@ export type Payments = FunctionReturnType<typeof api.payments.configured>;
 
 export type NextBill = FunctionReturnType<typeof api.billing.nextBill>;
 
+export type OpenDisputes = FunctionReturnType<typeof api.payments.openDisputes>;
+
+export type OpenDispute = OpenDisputes['disputes'][number];
+
 export type PlatformBill = FunctionReturnType<typeof api.billing.platformBills>[number];
 
 type PlatformBillId = NonNullable<PlatformBill['platformBillId']>;
@@ -23,6 +27,7 @@ export const PAYMENTS_ROUTES = adminRoutes(AdminArea, [
 ]);
 export const STATUS = 'stripeConnect:status';
 export const CONFIGURED = 'payments:configured';
+export const OPEN_DISPUTES = 'payments:openDisputes';
 export const NEXT_BILL = 'billing:nextBill';
 export const PLATFORM_BILLS = 'billing:platformBills';
 
@@ -40,6 +45,39 @@ export const REVIEWING: Account = { ...NOT_CONNECTED, connected: true, status: '
 export const DETAILS_DUE: Account = { ...REVIEWING, requirementsAreDue: true };
 export const RESTRICTED: Account = { ...DETAILS_DUE, status: 'restricted' };
 export const ACTIVE: Account = { ...REVIEWING, status: 'active' };
+
+const paymentId = (id: string) => id as OpenDispute['paymentId'];
+
+export const NO_DISPUTES: OpenDisputes = { disputes: [], capped: false };
+export const TEAM_DISPUTE: OpenDispute = {
+  paymentId: paymentId('pay_team'),
+  name: 'Net Results',
+  details: ['Coed 4s', 'Winter 2027', 'Team price'],
+  amountCents: 24_000,
+  needsResponse: true,
+  respondBy: Date.parse('2099-01-11T18:00:00Z'),
+};
+export const CAMP_DISPUTE: OpenDispute = {
+  paymentId: paymentId('pay_camp'),
+  name: 'Junior Beach Volleyball Camp',
+  details: ['Registration: Maya T.'],
+  amountCents: 9_500,
+  needsResponse: false,
+};
+/** Of an account the organization disconnected, past its date. */
+export const OLD_ACCOUNT_DISPUTE: OpenDispute = {
+  paymentId: paymentId('pay_old_account'),
+  name: 'Free agent',
+  details: ['Sunday Soccer', 'Fall 2026', 'Player price: Sam R.'],
+  amountCents: 4_500,
+  needsResponse: true,
+  respondBy: Date.parse('2026-10-09T18:00:00Z'),
+  disconnected: true,
+};
+export const DISPUTES: OpenDisputes = {
+  disputes: [TEAM_DISPUTE, CAMP_DISPUTE, OLD_ACCOUNT_DISPUTE],
+  capped: false,
+};
 
 export const NO_FEES: NextBill = { groups: [], totalCents: 0, more: false };
 export const FEES: NextBill = {
@@ -139,6 +177,10 @@ export async function openLoadingPayments(query = '', overdueBills?: OverdueBill
     o.subscription(STATUS)!.emit(account);
     await o.flush();
   };
+  const answerDisputes = async (disputes: OpenDisputes) => {
+    o.subscription(OPEN_DISPUTES)!.emit(disputes);
+    await o.flush();
+  };
   const answerBill = async (bill: NextBill) => {
     o.subscription(NEXT_BILL)!.emit(bill);
     await o.flush();
@@ -147,19 +189,21 @@ export async function openLoadingPayments(query = '', overdueBills?: OverdueBill
     o.subscription(PLATFORM_BILLS)!.emit(bills);
     await o.flush();
   };
-  return { ...o, opened, answer, answerBill, answerPlatformBills };
+  return { ...o, opened, answer, answerDisputes, answerBill, answerPlatformBills };
 }
 
 export async function openPayments(
   account: Account,
   {
     query,
+    disputes = NO_DISPUTES,
     bill = NO_FEES,
     platformBills = [],
     overdueBills,
     ...payments
   }: {
     query?: string;
+    disputes?: OpenDisputes;
     bill?: NextBill;
     platformBills?: PlatformBill[];
     overdueBills?: OverdueBills;
@@ -167,6 +211,7 @@ export async function openPayments(
 ) {
   const o = await openLoadingPayments(query, overdueBills);
   await o.answer(account, payments);
+  await o.answerDisputes(disputes);
   await o.answerBill(bill);
   await o.answerPlatformBills(platformBills);
   return o;

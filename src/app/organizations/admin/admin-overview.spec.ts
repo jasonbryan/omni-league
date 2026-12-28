@@ -320,11 +320,13 @@ describe('AdminOverview', () => {
         total: 1,
         capped: false,
       },
+      disputedPayments: NONE,
     };
     const EMPTY = {
       draftSeasons: { items: [], ...NONE },
       leaguesWithoutSeason: { items: [], ...NONE },
       pendingInvites: { soonest: [], ...NONE },
+      disputedPayments: NONE,
     };
 
     beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }));
@@ -469,6 +471,36 @@ describe('AdminOverview', () => {
       ]);
     });
 
+    it.each([
+      { disputes: { total: 1, capped: false }, line: '1 payment is disputed' },
+      { disputes: { total: 2, capped: false }, line: '2 payments are disputed' },
+      { disputes: { total: 100, capped: true }, line: '100+ payments are disputed' },
+    ])('puts "$line" first, as one item with a link to the disputes', async (row) => {
+      const { page } = await openWith({ ...FOUR_ITEMS, disputedPayments: row.disputes });
+      expect(items(page)).toHaveLength(5);
+      const [first] = items(page);
+      expect([...first.querySelectorAll('p')].map(text)).toEqual([
+        row.line,
+        'See when Stripe needs your response',
+      ]);
+      const link = first.querySelector('a')!;
+      expect(text(link)).toBe('Open Payments');
+      expect(link.getAttribute('href')).toBe(`${BASE}/payments#disputes`);
+      const count = section(page).querySelector('[data-slot="attention-count"]')!;
+      expect(text(count.querySelector('[aria-hidden="true"]'))).toBe('5');
+    });
+
+    it('drops the item when the last dispute closes, with no reload', async () => {
+      const { page, subscription, flush } = await openWith({
+        ...EMPTY,
+        disputedPayments: { total: 1, capped: false },
+      });
+      expect(items(page)).toHaveLength(1);
+      subscription(ATTENTION)!.emit(EMPTY);
+      await flush();
+      expect(text(section(page))).toContain('Nothing needs your attention.');
+    });
+
     it('says "Nothing needs your attention." with no count when there is nothing to do', async () => {
       const { page } = await openWith(EMPTY);
       expect([...section(page).children].map(text)).toEqual([
@@ -610,6 +642,7 @@ describe('AdminOverview', () => {
         draftSeasons: { items: [], total: 0, capped: false },
         leaguesWithoutSeason: { items: [], total: 0, capped: false },
         pendingInvites: { soonest: [], total: 0, capped: false },
+        disputedPayments: { total: 0, capped: false },
       });
       subscription(OPEN_SEASONS)!.fail(new Error('Server Error: secret'));
       await flush();
@@ -651,6 +684,7 @@ describeOfflineTab('AdminOverview offline', {
       draftSeasons: { items: [], total: 0, capped: false },
       leaguesWithoutSeason: { items: [], total: 0, capped: false },
       pendingInvites: { soonest: [], total: 0, capped: false },
+      disputedPayments: { total: 0, capped: false },
     },
     [OPEN_SEASONS]: [],
   },

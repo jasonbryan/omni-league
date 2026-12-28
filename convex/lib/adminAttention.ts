@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { countOpenDisputes } from './openDisputes';
 
 export const ATTENTION_READ_LIMIT = 100;
 export const ATTENTION_ITEM_LIMIT = 20;
@@ -31,6 +32,7 @@ export const attentionValidator = v.object({
     soonest: v.array(v.object({ email: v.string(), expiresAt: v.number() })),
     ...totalFields,
   }),
+  disputedPayments: v.object(totalFields),
 });
 
 type Ctx = Pick<QueryCtx, 'db'>;
@@ -107,5 +109,6 @@ export async function getAttention(ctx: Ctx, organizationId: Id<'organizations'>
     draftSeasons: await draftSeasons(ctx, organizationId),
     leaguesWithoutSeason: await leaguesWithoutSeason(ctx, organizationId),
     pendingInvites: await pendingInvites(ctx, organizationId),
+    disputedPayments: await countOpenDisputes(ctx, organizationId),
   };
 }
