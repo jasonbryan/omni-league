@@ -1,15 +1,13 @@
 import type { Pool } from '../../../../convex/lib/pools';
 import type { Sport } from '../../../../convex/lib/sports';
 import { SCORE_WORDS } from '../../../../convex/lib/standings';
+import { ordinalText } from '../ordinal';
 import type { ChipOption } from './chip-radio-group';
 
-const ordinals = new Intl.PluralRules('en-US', { type: 'ordinal' });
-const SUFFIXES: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' };
-
-const ordinal = (place: number) => `${place}${SUFFIXES[ordinals.select(place)]}`;
-
 export function placeText(pool: Pool, place: number, tie: { place: number } | null): string {
-  return tie ? `Pool ${pool}, ${ordinal(tie.place)}, tied` : `Pool ${pool}, ${ordinal(place)}`;
+  return tie
+    ? `Pool ${pool}, ${ordinalText(tie.place)}, tied`
+    : `Pool ${pool}, ${ordinalText(place)}`;
 }
 
 export type TieDeciding = 'headToHead' | 'seedOrder' | 'organizer';
@@ -24,7 +22,7 @@ export function tieNote(
   deciding: TieDeciding,
   sport: Sport,
 ): string {
-  const lead = `Pool ${pool} is tied for ${ordinal(place)} between ${names.format(tieNames)}.`;
+  const lead = `Pool ${pool} is tied for ${ordinalText(place)} between ${names.format(tieNames)}.`;
   const scored = SCORE_WORDS[sport];
   switch (deciding) {
     case 'headToHead':

@@ -336,7 +336,12 @@ export interface TeamPageNavigationState {
                       />
                     }
                     @if (team.season && teamIdOf(); as id) {
-                      <app-team-games-panel [teamId]="id" [path]="path()" />
+                      <app-team-games-panel
+                        [teamId]="id"
+                        [path]="path()"
+                        [teamName]="team.name"
+                        [seasonSlugs]="seasonSlugs()"
+                      />
                     }
                     <section aria-labelledby="roster-heading" hlmCard size="bare" class="${PANEL}">
                       <div
@@ -793,11 +798,19 @@ export class TeamPage {
         };
   });
 
-  protected readonly seasonHref = computed(() => {
+  protected readonly seasonSlugs = computed(() => {
     const team = this.team();
     return team?.league && team.season
-      ? publicSeasonPath(team.organization.slug, team.league.slug, team.season.slug)
-      : '/';
+      ? {
+          orgSlug: team.organization.slug,
+          leagueSlug: team.league.slug,
+          seasonSlug: team.season.slug,
+        }
+      : null;
+  });
+  protected readonly seasonHref = computed(() => {
+    const slugs = this.seasonSlugs();
+    return slugs ? publicSeasonPath(slugs.orgSlug, slugs.leagueSlug, slugs.seasonSlug) : '/';
   });
   protected readonly leagueHref = computed(() => {
     const team = this.team();
