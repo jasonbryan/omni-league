@@ -522,7 +522,7 @@ describe('page skeletons', () => {
       ...secondLine,
       plain(
         'div',
-        'mt-3 flex min-h-10 items-center gap-3 pointer-coarse:min-h-11 md:mt-0 md:shrink-0 md:justify-end md:w-56',
+        'mt-3 flex min-h-10 items-center gap-3 pointer-coarse:min-h-11 md:mt-0 md:shrink-0 md:justify-end md:w-64',
       ),
       [
         'span',

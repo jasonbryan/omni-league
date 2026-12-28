@@ -147,16 +147,28 @@ describe('the public detail pages’ layout in a browser', () => {
   ])('on %s', (_, screen) => {
     beforeEach(() => setScreen(screen));
 
-    it.each([false, true])(
-      'a session keeps its height when the registrations arrive, payment due: %s',
-      async (due) => {
-        const { root, set } = await show({
-          component: PublicCampContent,
-          inputs: { camp: ADULT_CAMP },
-        });
+    it.each([
+      ['nothing due', ADULT_CAMP, { registeredSessionIds: [WEEK_1] }],
+      [
+        'a payment due',
+        ADULT_CAMP,
+        { registeredSessionIds: [WEEK_1], paymentDueSessionIds: [WEEK_1] },
+      ],
+      [
+        'a child’s payment due',
+        JUNIOR_CAMP,
+        {
+          registeredMinors: [{ sessionId: WEEK_1, minorName: 'Maya R.' }],
+          paymentDueSessionIds: [WEEK_1],
+        },
+      ],
+    ])(
+      'a session keeps its height when registrations arrive with %s',
+      async (__, camp, registrations) => {
+        const { root, set } = await show({ component: PublicCampContent, inputs: { camp } });
         const row = root.querySelector('#sessions li');
         const { height } = box(row);
-        await set({ registeredSessionIds: [WEEK_1], paymentDueSessionIds: due ? [WEEK_1] : [] });
+        await set(registrations);
         expect(row!.querySelector('[data-slot="session-registered"]')).not.toBeNull();
         expect(box(row).height).toBe(height);
       },
@@ -164,7 +176,7 @@ describe('the public detail pages’ layout in a browser', () => {
 
     it.each([
       ['for adults', ADULT_TRAINING, { self: true, minorNames: [] }, false],
-      ['for adults', ADULT_TRAINING, { self: true, minorNames: [] }, true],
+      ['for adults, payment due,', ADULT_TRAINING, { self: true, minorNames: [] }, true],
       ['that takes children', TRAINING, { self: false, minorNames: ['Maya R.'] }, true],
     ])(
       'a class %s keeps its height when the registrations arrive',

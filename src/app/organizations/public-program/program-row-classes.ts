@@ -8,7 +8,7 @@ export const PROGRAM_ROW = `px-4 py-4 ${ROW_FROM_MD}`;
 const ACTIONS =
   'mt-3 flex min-h-10 items-center gap-3 pointer-coarse:min-h-11 md:mt-0 md:shrink-0 md:justify-end';
 
-export const SESSION_ACTIONS = `${ACTIONS} md:w-56`;
+export const SESSION_ACTIONS = `${ACTIONS} md:w-64`;
 
 /** Wider than a session's, because a class has one line of text less to wrap beside. */
 export const CLASS_ACTIONS = `${ACTIONS} md:w-80`;
