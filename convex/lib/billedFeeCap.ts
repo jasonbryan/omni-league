@@ -9,7 +9,7 @@ type Ctx = Pick<QueryCtx, 'db'>;
 export const BILLED_FEE_CAP_CENTS = 10_000;
 
 export const BILLED_FEE_GROUPS_READ = 200;
-/** One bill closes a month, so this is ten years of them. */
+/** One bill closes a month, and one more at a disconnect, so this is close to ten years of them. */
 const UNPAID_BILLS_READ = 120;
 
 /** A `void` bill forgives its fees, and a `paid` one ends the cap. */

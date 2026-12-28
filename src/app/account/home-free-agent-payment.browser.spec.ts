@@ -14,6 +14,7 @@ type Payment = Parameters<typeof freeAgentWith>[0];
 const FEE_SHOWN = { amountCents: 6_300, platformFeeCents: 300 };
 const PENDING = { ...FEE_SHOWN, state: 'pending', paymentId: PAYMENT_ID } as const;
 const PROCESSING = { ...PENDING, state: 'processing' } as const;
+const UNCONFIRMED = { ...PENDING, unconfirmed: true } as const;
 const PAID = { ...PENDING, state: 'paid', refundableCents: 6_300 } as const;
 const PAID_OFFLINE = { state: 'paid', paidOffline: true } as const;
 const REFUNDED = { ...PAID, refundableCents: undefined, adjustments: ['Refunded'] };
@@ -41,6 +42,7 @@ const STATES = [
   { state: 'due', open: shown({}), stops: 1 },
   { state: 'due with a shown fee, simulated', open: shown(FEE_SHOWN, '', true), stops: 1 },
   { state: 'processing', open: shown(PROCESSING), stops: 0 },
+  { state: 'not to be confirmed', open: shown(UNCONFIRMED), stops: 0 },
   { state: 'received', open: shown(PAID, BACK), stops: 0 },
   { state: 'refunded', open: shown(REFUNDED), stops: 0 },
   { state: 'paid offline', open: shown(PAID_OFFLINE), stops: 0 },
@@ -111,7 +113,7 @@ describe('the payment on a free agent’s Home card in a browser', () => {
       const height = () => o.freeAgentCards()[0].getBoundingClientRect().height;
       await settleLayout();
       const before = height();
-      for (const payment of [PROCESSING, PAID, REFUNDED, PAID_OFFLINE]) {
+      for (const payment of [PROCESSING, UNCONFIRMED, PAID, REFUNDED, PAID_OFFLINE]) {
         await o.answerFreeAgents([freeAgentWith(payment, season)]);
         await settleLayout();
         expect(height()).toBe(before);
@@ -125,6 +127,7 @@ describe('the payment on a free agent’s Home card in a browser', () => {
         first: { availability: 'not_configured' },
         query: '',
       },
+      { opened: 'with a payment that can’t be confirmed', first: UNCONFIRMED, query: '' },
       { opened: 'back from a cancelled Checkout', first: FEE_SHOWN, query: CANCELLED },
       { opened: 'after Checkout did not open', first: FEE_SHOWN, query: NOT_OPENED },
     ] as const)('the card keeps its height as a mark arrives: $opened', async (visit) => {
@@ -162,6 +165,14 @@ describe('the payment on a free agent’s Home card in a browser', () => {
       await settleLayout();
       const dueHeight = due.freeAgentCards()[0].getBoundingClientRect().height;
       expect(paidHeight).toBeLessThan(dueHeight - buttonHeight);
+    });
+
+    it('a card that opens with a payment that can’t be confirmed holds no empty space', async () => {
+      const o = await shown({ ...UNCONFIRMED, availability: 'unavailable' })();
+      await settleLayout();
+      const group = o.freeAgentCards()[0].querySelector('[role="group"]')!;
+      const { height } = group.querySelector('app-checkout-panel')!.getBoundingClientRect();
+      expect(group.parentElement!.getBoundingClientRect().height).toBeLessThan(height + 20);
     });
 
     it('comes whole under its notice, and stays where it is', async () => {

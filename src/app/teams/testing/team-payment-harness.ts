@@ -42,6 +42,7 @@ export const DUE: TeamPayment = {
 export const FEE_SHOWN: TeamPayment = { ...DUE, amountCents: 42_000, platformFeeCents: 2_000 };
 export const PENDING: TeamPayment = { ...DUE, state: 'pending', paymentId: PAYMENT_ID };
 export const PROCESSING: TeamPayment = { ...PENDING, state: 'processing' };
+export const UNCONFIRMED: TeamPayment = { ...PENDING, unconfirmed: true };
 export const PAID: TeamPayment = { ...PENDING, state: 'paid' };
 export const PAID_OFFLINE: TeamPayment = { ...PAID, paymentId: null, paidOffline: true };
 export const PARTLY_REFUNDED: TeamPayment = { ...PAID, adjustments: ['Partly refunded ($20.00)'] };

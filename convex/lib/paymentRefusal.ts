@@ -17,7 +17,7 @@ export type PaymentRefusal =
   | 'checkout_failed';
 
 /** Why nothing more can be added to an organization's platform bill. */
-export type BillingRefusal = 'platform_bill_past_due' | 'billed_fee_cap';
+export type BillingRefusal = 'platform_bill_past_due' | 'stripe_disconnected' | 'billed_fee_cap';
 
 /** Holds the code only, because players get it too. */
 export function billingRefused(code: BillingRefusal): ConvexError<{ code: BillingRefusal }> {
@@ -45,6 +45,7 @@ export function paymentsUnavailable(
 /** Whichever the reason, a player is told only that joining is paused. */
 export const isBillingRefusal = (failure: unknown): boolean =>
   isPaymentRefusal(failure, 'platform_bill_past_due') ||
+  isPaymentRefusal(failure, 'stripe_disconnected') ||
   isPaymentRefusal(failure, 'billed_fee_cap');
 
 export function isPaymentRefusal(failure: unknown, code: PaymentRefusal | BillingRefusal): boolean {

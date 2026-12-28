@@ -30,7 +30,7 @@ import {
 import { authEmailOf } from './lib/authUsers';
 import { feeLimitOf } from './lib/billedFeeCap';
 import { withFeeLimit } from './lib/billingRestrictions';
-import { connectedAccountOf, hasActiveAccount } from './lib/connectedAccounts';
+import { connectedAccountOf, hasActiveAccount, isUnconfirmed } from './lib/connectedAccounts';
 import { refreshTeamConfirmation } from './lib/feeAssessmentWrites';
 import { forbidden } from './lib/forbidden';
 import { adjustmentText, playerAdjustments } from './lib/paymentAdjustments';
@@ -54,6 +54,7 @@ import {
 import {
   applyCheckoutSession,
   closeUnpaid,
+  markPaid,
   reserveFreeAgentPayment,
   reservePlayerPayment,
   reserveRegistrationPayment,
@@ -134,6 +135,7 @@ export const teamPayment = query({
     const priced = await pricedTeam(ctx, team);
     if (priced === null) return null;
     const shown = await shownPayment(
+      ctx,
       await teamPricePaid(ctx, teamId),
       priced,
       (status) => newestTeamPayment(ctx, teamId, status),
@@ -235,6 +237,7 @@ async function ownPlayerPayment(
 ): Promise<OwnPlayerPayment> {
   const charge = await playerCharge(ctx, priced, entry);
   const shown = await shownPayment(
+    ctx,
     await playerPricePaid(ctx, entry._id),
     priced,
     (status) => newestPlayerPayment(ctx, entry._id, status),
@@ -473,10 +476,13 @@ async function reserveCheckout(
     // Its Checkout names the payer's email, and the captaincy can pass to someone else.
     const isPayer = pending.payerUserId === user._id;
     if (pending.checkoutUrl !== undefined) {
-      if (!isPayer || timeLeft <= 0) throw paymentRefused('checkout_expiring');
+      if (!isPayer || timeLeft <= 0 || (await isUnconfirmed(ctx, pending))) {
+        throw paymentRefused('checkout_expiring');
+      }
       return { kind: 'open', url: pending.checkoutUrl };
     }
-    if (isPayer && timeLeft >= SHORTEST_CHECKOUT_MS) return createCheckout(pending);
+    const isOnAccount = pending.stripeAccountId === origin.stripeAccountId;
+    if (isPayer && isOnAccount && timeLeft >= SHORTEST_CHECKOUT_MS) return createCheckout(pending);
     await closeUnpaid(ctx, pending, 'expired');
   }
 
@@ -764,6 +770,38 @@ export const finishCheck = internalMutation({
   },
 });
 
+/** Ends the checks of a payment that Stripe can no longer be asked about. Answers whether it did. */
+export const stopUnconfirmedCheck = internalMutation({
+  args: { paymentId: v.id('payments'), nextCheckId: v.id('_scheduled_functions') },
+  returns: v.boolean(),
+  handler: async (ctx, { paymentId, nextCheckId }): Promise<boolean> => {
+    const payment = await ctx.db.get('payments', paymentId);
+    if (payment === null || !(await isUnconfirmed(ctx, payment))) return false;
+    await ctx.scheduler.cancel(nextCheckId);
+    return true;
+  },
+});
+
+/** For the platform's owner, from the Convex dashboard, once the organizer has said whether the money arrived. */
+export const settleUnconfirmed = internalMutation({
+  args: { paymentId: v.id('payments'), paid: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { paymentId, paid }) => {
+    const payment = await ctx.db.get('payments', paymentId);
+    if (
+      payment === null ||
+      payment.checkoutExpiresAt > Date.now() ||
+      !(await isUnconfirmed(ctx, payment))
+    ) {
+      throw new Error(
+        'Only a pending payment whose Checkout has expired and whose Stripe account is disconnected can be settled',
+      );
+    }
+    await (paid ? markPaid(ctx, payment) : closeUnpaid(ctx, payment, 'expired'));
+    return null;
+  },
+});
+
 /** Asks Stripe about a payment whose events may have been lost. */
 export const checkCheckout = internalAction({
   args: { paymentId: v.id('payments') },
@@ -780,9 +818,14 @@ export const checkCheckout = internalAction({
         stripeAccount: stripeAccountId,
       });
     } catch (error) {
-      console.error(
-        `Checkout check failed for payment ${paymentId}: ${gatewayFailureReason(error)}`,
-      );
+      const stopped: boolean = await ctx.runMutation(internal.payments.stopUnconfirmedCheck, {
+        paymentId,
+        nextCheckId,
+      });
+      const failure = stopped
+        ? `Payment ${paymentId} can't be confirmed, because its Stripe account is disconnected`
+        : `Checkout check failed for payment ${paymentId}`;
+      console.error(`${failure}: ${gatewayFailureReason(error)}`);
       return null;
     }
     await ctx.runMutation(internal.payments.finishCheck, {

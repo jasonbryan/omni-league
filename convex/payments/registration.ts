@@ -303,6 +303,7 @@ async function registrationPayment(
     };
   }
   const shown = await shownPayment(
+    ctx,
     await registrationPricePaid(ctx, ref),
     due,
     (status) => newestRegistrationPayment(ctx, ref, status),

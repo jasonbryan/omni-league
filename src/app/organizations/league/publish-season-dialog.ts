@@ -10,13 +10,12 @@ import {
 import { provideIcons } from '@ng-icons/core';
 import { lucideGlobe } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
-import { isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { teamPriceFields } from '../../../../convex/lib/teamPricing';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import type { AlertText } from '../admin/alert-text';
 import { ConfirmDialog, type ConfirmAlertView } from '../admin/confirm-dialog';
-import { pastDueBillText } from '../admin/platform-bill-text';
+import { billingPauseText } from '../admin/platform-bill-text';
 import { publishRefusalText } from '../prices/price-text';
 
 export interface PublishSeasonTarget {
@@ -32,8 +31,7 @@ export interface PublishSeasonOutcome {
   published: boolean;
 }
 
-type PublishFailure =
-  { kind: 'offline' } | ({ kind: 'failed' } & Pick<AlertText, 'description' | 'payBillHref'>);
+type PublishFailure = { kind: 'offline' } | ({ kind: 'failed' } & Omit<AlertText, 'title'>);
 
 const PRICED_SEASON = { noun: 'season', fields: teamPriceFields(1) };
 
@@ -43,12 +41,7 @@ function alertText(failure: PublishFailure, name: string): ConfirmAlertView {
         kind: 'offline',
         description: `${name} is still a draft. Try again when you're connected.`,
       }
-    : {
-        kind: 'failed',
-        title: 'The season could not be published.',
-        description: failure.description,
-        payBillHref: failure.payBillHref ?? null,
-      };
+    : { ...failure, title: 'The season could not be published.' };
 }
 
 @Component({
@@ -141,14 +134,13 @@ export class PublishSeasonDialog {
     });
   }
 
-  private refusalText(error: unknown): Pick<AlertText, 'description' | 'payBillHref'> {
-    if (isPaymentRefusal(error, 'platform_bill_past_due')) {
-      return pastDueBillText(this.payBillHref());
-    }
-    return {
-      description:
-        publishRefusalText(error, PRICED_SEASON) ?? 'Check your connection and try again.',
-    };
+  private refusalText(error: unknown): Omit<AlertText, 'title'> {
+    return (
+      billingPauseText(error, this.payBillHref()) ?? {
+        description:
+          publishRefusalText(error, PRICED_SEASON) ?? 'Check your connection and try again.',
+      }
+    );
   }
 
   private fail(failure: PublishFailure): void {

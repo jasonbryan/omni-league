@@ -42,6 +42,8 @@ export const platformBillFields = {
   dueAt: v.optional(v.number()),
   /** When the bill became `open`. Stripe counts the due date from the draft, which can be much older. */
   openedAt: v.optional(v.number()),
+  /** Set on the bill closed because the organization disconnected the account, beside the month's own bill. */
+  closedOnDisconnect: v.optional(v.literal(true)),
   /** When the owner let the organization go on without paying its uncollectible bill. */
   restrictionClearedAt: v.optional(v.number()),
 };
@@ -93,6 +95,8 @@ export function dueHasPassed({ dueAt }: Pick<Doc<'platformBills'>, 'dueAt'>, now
 }
 
 export const platformBillViewValidator = v.object({
+  /** Two bills can have one period. Optional, because a page can be newer than the backend. */
+  platformBillId: v.optional(v.id('platformBills')),
   period: v.string(),
   amountCents: v.number(),
   /** A past-due bill is `open` with `pastDue`, because an earlier release of the page has no words for another status. */
@@ -101,31 +105,36 @@ export const platformBillViewValidator = v.object({
   /** Both are `null` unless the bill is `open`. */
   dueAt: v.union(v.null(), v.number()),
   hostedInvoiceUrl: v.union(v.null(), v.string()),
+  closedOnDisconnect: v.optional(v.literal(true)),
 });
 
 export type PlatformBillView = Infer<typeof platformBillViewValidator>;
 
 export function platformBillView(bill: Doc<'platformBills'>): PlatformBillView {
-  const { period, amountCents } = bill;
+  const { _id: platformBillId, period, amountCents, closedOnDisconnect } = bill;
   const [status, pastDue] =
     bill.status === 'past_due' ? (['open', true] as const) : ([bill.status] as const);
   const isOpen = status === 'open';
   return {
+    platformBillId,
     period,
     amountCents,
     status,
     ...(pastDue && { pastDue }),
     dueAt: isOpen ? (bill.dueAt ?? null) : null,
     hostedInvoiceUrl: isOpen ? (bill.hostedInvoiceUrl ?? null) : null,
+    ...(closedOnDisconnect && { closedOnDisconnect }),
   };
 }
 
-/** The UTC month before the one `now` is in, as `YYYY-MM`. */
+/** The UTC month `now` is in, as `YYYY-MM`. */
+export function periodOf(now: number): string {
+  return new Date(now).toISOString().slice(0, 'YYYY-MM'.length);
+}
+
 export function periodBefore(now: number): string {
   const date = new Date(now);
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1))
-    .toISOString()
-    .slice(0, 'YYYY-MM'.length);
+  return periodOf(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1));
 }
 
 /** When the monthly run closes the bills, in UTC. */
@@ -145,17 +154,19 @@ export function nextBillRunAt(now: number): number {
   return runOf(0) > now ? runOf(0) : runOf(1);
 }
 
-export function platformBillOfPeriod(
+/** The month's own bill, never one closed at a disconnect. */
+export async function platformBillOfPeriod(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
   period: string,
 ): Promise<Doc<'platformBills'> | null> {
-  return ctx.db
+  const bills = await ctx.db
     .query('platformBills')
     .withIndex('by_organizationId_and_period', (q) =>
       q.eq('organizationId', organizationId).eq('period', period),
     )
-    .unique();
+    .collect();
+  return bills.find(({ closedOnDisconnect }) => closedOnDisconnect === undefined) ?? null;
 }
 
 export function platformBillOfInvoice(

@@ -32,6 +32,9 @@ describe('placeFailureOf', () => {
     expect(placeFailureOf(new ConvexError({ code: 'platform_bill_past_due' }))).toEqual({
       kind: 'billPastDue',
     });
+    expect(placeFailureOf(new ConvexError({ code: 'stripe_disconnected' }))).toEqual({
+      kind: 'stripeDisconnected',
+    });
     expect(placeFailureOf(overFeeLimitRefusal({ by: 'pay_bill' }))).toEqual({
       kind: 'overFeeLimit',
       feeLimit: feeLimit({ by: 'pay_bill' }),

@@ -98,7 +98,7 @@ type Failure =
       }
       @if (payBillHref(); as href) {
         @if (!failureSaysWhy()) {
-          <p class="mt-2"><app-pay-bill-line [href]="href" /></p>
+          <p class="mt-2"><app-pay-bill-line [text]="{ payBillHref: href }" /></p>
         }
       }
       @if (quoteFailed()) {

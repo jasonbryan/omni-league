@@ -577,6 +577,50 @@ export async function deliver(
   return { status: response.status, text: await response.text() };
 }
 
+/** Stripe tells the system that the organization has disconnected its account. */
+export function disconnect(
+  { t }: Pick<PaymentWorld, 't'>,
+  { account = ACCOUNT, id }: { account?: string; id?: string } = {},
+): Promise<{ status: number; text: string }> {
+  sequence += 1;
+  return deliver(
+    { t },
+    {
+      ...{ id: id ?? `evt_disconnect_${sequence}`, object: 'event', livemode: false, account },
+      ...{ type: 'account.application.deauthorized', created: NOW / 1000 },
+      data: { object: { id: 'ca_1', object: 'application', name: 'Omni League' } },
+    },
+  );
+}
+
+type AdminWorld = Pick<TournamentWorld, 't' | 'a' | 'as' | 'admin'>;
+
+/** An org admin connects another Stripe account, which can take payments. Answers its id. */
+export async function connectAgain({ t, as, a, admin }: AdminWorld): Promise<string> {
+  await as(admin).action(api.stripeConnect.startOnboarding, { organizationId: a });
+  return t.run(async (ctx) => {
+    const row = (await ctx.db.query('connectedAccounts').collect())
+      .filter(({ organizationId }) => organizationId === a)
+      .at(-1)!;
+    await ctx.db.patch('connectedAccounts', row._id, { status: 'active' });
+    return row.stripeAccountId!;
+  });
+}
+
+/** Runs everything that is due now, and all it schedules for now, but no retry or later check. */
+export async function runDue({ t }: Pick<PaymentWorld, 't'>): Promise<void> {
+  const isDue = () =>
+    t.run(async (ctx) =>
+      (await ctx.db.system.query('_scheduled_functions').collect()).some(
+        ({ state, scheduledTime }) => state.kind === 'pending' && scheduledTime <= Date.now(),
+      ),
+    );
+  do {
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+  } while (await isDue());
+}
+
 /** The Checkout checks still waiting to run, by time. */
 export const waitingChecks = ({ t }: Pick<PaymentWorld, 't'>): Promise<number[]> =>
   t.run(async (ctx) =>

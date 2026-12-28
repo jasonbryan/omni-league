@@ -1,9 +1,14 @@
 // The only writer of `platformBills`. A bill only moves forward, whether Stripe's answer or its event comes first.
 import type { Doc, Id } from '../_generated/dataModel';
-import type { MutationCtx } from '../_generated/server';
+import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { closeFeeGroup } from './feeAssessmentWrites';
+import { feeGroupParent } from './feeGroupParent';
+import { feeReasonText } from './feeReasonText';
 import {
   isInvoiceOfBill,
   isPastDue,
+  MAX_BILL_GROUPS,
+  MIN_BILL_CENTS,
   type PlatformBillStatus,
   type StripeInvoice,
 } from './platformBills';
@@ -11,11 +16,49 @@ import type { StripeEventOutcome } from './stripeEvents';
 
 type Ctx = Pick<MutationCtx, 'db'>;
 
+type NewBill = Pick<
+  Doc<'platformBills'>,
+  'organizationId' | 'period' | 'stripeAccountId' | 'closedOnDisconnect'
+>;
+
 export function insertDraftBill(
   ctx: Ctx,
-  bill: Pick<Doc<'platformBills'>, 'organizationId' | 'period' | 'stripeAccountId' | 'amountCents'>,
+  bill: NewBill & Pick<Doc<'platformBills'>, 'amountCents'>,
 ): Promise<Id<'platformBills'>> {
   return ctx.db.insert('platformBills', { ...bill, status: 'draft' });
+}
+
+/** Closes the organization's pending fees onto one bill. `null` when they are too few to bill, and the groups past the limit stay `pending` for the next bill. */
+export async function closePendingFees(
+  ctx: MutationCtx,
+  bill: NewBill,
+): Promise<Id<'platformBills'> | null> {
+  const groups = await ctx.db
+    .query('billedFeeGroups')
+    .withIndex('by_organizationId_and_status', (q) =>
+      q.eq('organizationId', bill.organizationId).eq('status', 'pending'),
+    )
+    .take(MAX_BILL_GROUPS);
+  const amountCents = groups.reduce((sum, group) => sum + group.amountCents, 0);
+  if (amountCents < MIN_BILL_CENTS) return null;
+  const platformBillId = await insertDraftBill(ctx, { ...bill, amountCents });
+  for (const group of groups) {
+    const itemDescription = await itemDescriptionOf(ctx, group);
+    await closeFeeGroup(ctx, group, { platformBillId, itemDescription });
+  }
+  return platformBillId;
+}
+
+/** A name that is gone is left out, so one group never holds up the organization's bill. */
+async function itemDescriptionOf(
+  ctx: Pick<QueryCtx, 'db'>,
+  group: Doc<'billedFeeGroups'>,
+): Promise<string> {
+  const parent = await feeGroupParent(ctx, group);
+  const names =
+    parent.kind === 'season' ? [parent.league?.name, parent.season?.name] : [parent.program?.name];
+  const reason = feeReasonText({ ...group, parent: parent.kind });
+  return [...names, reason].filter((part) => part !== undefined).join(' · ');
 }
 
 /** Answers the bill's one invoice: the first id stored, when two runs created one each. */

@@ -1,23 +1,18 @@
 // The monthly platform bill. Closing one is a transaction with no Stripe call; sending it can stop at any call and start again.
 import { type Infer, v } from 'convex/values';
 import { internal } from './_generated/api';
-import type { Doc, Id } from './_generated/dataModel';
+import type { Id } from './_generated/dataModel';
 import {
   internalAction,
   internalMutation,
   internalQuery,
   type ActionCtx,
-  type QueryCtx,
 } from './_generated/server';
 import { canBeBilled, connectedAccountOf } from './lib/connectedAccounts';
-import { closeFeeGroup, storeInvoiceItem } from './lib/feeAssessmentWrites';
-import { feeGroupParent } from './lib/feeGroupParent';
-import { feeReasonText } from './lib/feeReasonText';
+import { storeInvoiceItem } from './lib/feeAssessmentWrites';
 import {
   dueHasPassed,
   isInvoiceOfBill,
-  MAX_BILL_GROUPS,
-  MIN_BILL_CENTS,
   periodBefore,
   platformBillOfPeriod,
   stripeInvoiceValidator,
@@ -26,7 +21,7 @@ import {
 import {
   applyCheckedInvoice,
   applyInvoice,
-  insertDraftBill,
+  closePendingFees,
   storeInvoiceId,
 } from './lib/platformBillWrites';
 import { billsPlatformFees } from './lib/stripeConfig';
@@ -63,7 +58,6 @@ export const closeBills = internalMutation({
   },
 });
 
-/** The groups past the limit stay `pending` for the next month's bill. */
 export const closeBill = internalMutation({
   args: { organizationId: v.id('organizations'), period: v.string() },
   returns: v.null(),
@@ -72,41 +66,13 @@ export const closeBill = internalMutation({
     const account = await connectedAccountOf(ctx, organizationId);
     if (!canBeBilled(account)) return null;
     if ((await platformBillOfPeriod(ctx, organizationId, period)) !== null) return null;
-    const groups = await ctx.db
-      .query('billedFeeGroups')
-      .withIndex('by_organizationId_and_status', (q) =>
-        q.eq('organizationId', organizationId).eq('status', 'pending'),
-      )
-      .take(MAX_BILL_GROUPS);
-    const amountCents = groups.reduce((sum, group) => sum + group.amountCents, 0);
-    if (amountCents < MIN_BILL_CENTS) return null;
     const { stripeAccountId } = account;
-    const platformBillId = await insertDraftBill(ctx, {
-      organizationId,
-      period,
-      stripeAccountId,
-      amountCents,
-    });
-    for (const group of groups) {
-      const itemDescription = await itemDescriptionOf(ctx, group);
-      await closeFeeGroup(ctx, group, { platformBillId, itemDescription });
-    }
+    const platformBillId = await closePendingFees(ctx, { organizationId, period, stripeAccountId });
+    if (platformBillId === null) return null;
     await ctx.scheduler.runAfter(0, internal.platformBills.sendBill, { platformBillId });
     return null;
   },
 });
-
-/** A name that is gone is left out, so one group never holds up the organization's bill. */
-async function itemDescriptionOf(
-  ctx: Pick<QueryCtx, 'db'>,
-  group: Doc<'billedFeeGroups'>,
-): Promise<string> {
-  const parent = await feeGroupParent(ctx, group);
-  const names =
-    parent.kind === 'season' ? [parent.league?.name, parent.season?.name] : [parent.program?.name];
-  const reason = feeReasonText({ ...group, parent: parent.kind });
-  return [...names, reason].filter((part) => part !== undefined).join(' · ');
-}
 
 const unsentBillValidator = v.object({
   stripeAccountId: v.string(),

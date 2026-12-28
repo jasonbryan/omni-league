@@ -1,8 +1,11 @@
+import { ConvexError } from 'convex/values';
+import { disconnectedRefusal, pastDueRefusal } from './testing/billing-pauses';
 import {
+  billingPauseText,
   billMonthText,
   billStatusText,
+  billTitle,
   overdueBillsText,
-  pastDueBillText,
   pausedUntilPaidText,
 } from './platform-bill-text';
 
@@ -12,6 +15,15 @@ describe('billMonthText', () => {
     { period: '2027-01', shown: 'January 2027' },
   ])('$period is $shown', ({ period, shown }) => {
     expect(billMonthText(period)).toBe(shown);
+  });
+});
+
+describe('billTitle', () => {
+  it('tells a bill closed at a disconnect from the month’s own', () => {
+    expect(billTitle({ period: '2026-12' })).toBe('December 2026');
+    expect(billTitle({ period: '2026-12', closedOnDisconnect: true })).toBe(
+      'December 2026, when Stripe was disconnected',
+    );
   });
 });
 
@@ -50,15 +62,38 @@ describe('pausedUntilPaidText', () => {
   });
 });
 
-describe('pastDueBillText', () => {
-  it('links an org admin to the Payments page, and sends anyone else to an org admin', () => {
-    expect(pastDueBillText('/payments')).toEqual({
-      description: "Your organization's platform bill is past due.",
-      payBillHref: '/payments',
-    });
-    expect(pastDueBillText(null)).toEqual({
-      description: "Your organization's platform bill is past due. Ask an org admin to pay it.",
-      payBillHref: null,
-    });
-  });
+describe('billingPauseText', () => {
+  it.each([
+    {
+      refusal: pastDueRefusal(),
+      what: "Your organization's platform bill is past due.",
+      ask: 'Ask an org admin to pay it.',
+      link: 'payBillHref',
+    },
+    {
+      refusal: disconnectedRefusal(),
+      what: "Your organization's Stripe account is disconnected.",
+      ask: 'Ask an org admin to connect it.',
+      link: 'connectHref',
+    },
+  ])(
+    '$refusal.data.code: links an org admin to the Payments page, and sends anyone else to an org admin',
+    ({ refusal, what, ask, link }) => {
+      expect(billingPauseText(refusal, '/payments')).toEqual({
+        description: what,
+        [link]: '/payments',
+      });
+      expect(billingPauseText(refusal, null)).toEqual({
+        description: `${what} ${ask}`,
+        [link]: null,
+      });
+    },
+  );
+
+  it.each([new Error('Server Error'), new ConvexError({ code: 'billed_fee_cap' })])(
+    'says nothing for %s',
+    (failure) => {
+      expect(billingPauseText(failure, '/payments')).toBeNull();
+    },
+  );
 });

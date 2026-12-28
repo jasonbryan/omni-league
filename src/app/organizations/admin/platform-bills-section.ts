@@ -8,6 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import type { PlatformBillView } from '../../../../convex/lib/platformBills';
 import { formatUsd } from '../../../../convex/lib/price';
 import { api, injectQuery } from '../../core/data/convex';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
@@ -18,7 +19,10 @@ import { HlmSkeleton } from '../../ui/skeleton';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON } from './button-classes';
 import { PayLink } from './pay-link';
-import { billMonthText, billStatusText } from './platform-bill-text';
+import { billStatusText, billTitle } from './platform-bill-text';
+
+/** An answer from before bills had ids has one bill a month. */
+const idOf = ({ platformBillId, period }: PlatformBillView): string => platformBillId ?? period;
 
 const SKELETON_ROWS = [0, 1, 2];
 
@@ -60,12 +64,12 @@ const SKELETON_ROWS = [0, 1, 2];
           } @else if (bills(); as bills) {
             @if (bills.length > 0) {
               <ul role="list" class="mt-2 divide-y divide-border">
-                @for (bill of bills; track bill.period) {
+                @for (bill of bills; track idOf(bill)) {
                   <li class="py-3">
                     <div class="flex items-start justify-between gap-4">
                       <div class="min-w-0">
-                        <p [id]="'bill-' + bill.period" class="font-medium">
-                          {{ billMonthText(bill.period) }}
+                        <p [id]="'bill-' + idOf(bill)" class="font-medium">
+                          {{ billTitle(bill) }}
                         </p>
                         <p class="text-sm text-muted-foreground">{{ billStatusText(bill) }}</p>
                       </div>
@@ -77,7 +81,7 @@ const SKELETON_ROWS = [0, 1, 2];
                       <app-pay-link
                         class="mt-2"
                         [href]="url"
-                        [describedBy]="'bill-' + bill.period"
+                        [describedBy]="'bill-' + idOf(bill)"
                       />
                     }
                   </li>
@@ -140,8 +144,9 @@ export class PlatformBillsSection {
   protected readonly failed = computed(() => this.query.error() !== undefined);
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.query]);
 
-  protected readonly billMonthText = billMonthText;
+  protected readonly idOf = idOf;
   protected readonly billStatusText = billStatusText;
+  protected readonly billTitle = billTitle;
   protected readonly formatUsd = formatUsd;
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly skeletonRows = SKELETON_ROWS;

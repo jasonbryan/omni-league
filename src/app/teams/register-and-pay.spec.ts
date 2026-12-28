@@ -475,7 +475,7 @@ describe.each([SEASON, TOURNAMENT])(
 describe.each([SEASON, TOURNAMENT])(
   'registering a team in a $subject while billed additions are paused',
   (page) => {
-    it.each(['platform_bill_past_due', 'billed_fee_cap'])(
+    it.each(['platform_bill_past_due', 'stripe_disconnected', 'billed_fee_cap'])(
       '%s: says who to ask, in a focused alert, and keeps the team name for the next press',
       async (code) => {
         const o = await openRegister<typeof SEASON.priced | typeof TOURNAMENT.priced>(

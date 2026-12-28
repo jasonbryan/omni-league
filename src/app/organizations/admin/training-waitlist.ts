@@ -121,11 +121,7 @@ interface WaitingRow {
               [title]="result.text.title"
               [description]="result.text.description"
             >
-              @if (result.text.payBillHref; as href) {
-                <app-pay-bill-line [href]="href" />
-              } @else if (result.text.setUpHref; as href) {
-                <app-pay-bill-line [href]="href" step="setUp" />
-              }
+              <app-pay-bill-line [text]="result.text" />
             </app-admin-alert>
           }
         </div>

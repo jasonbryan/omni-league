@@ -3,7 +3,7 @@ import type { FeeLimit } from '../../../../convex/lib/billedFeeLimit';
 import { formatUsd } from '../../../../convex/lib/price';
 import type { AlertText, OfflineAlertText } from '../admin/alert-text';
 import { feeLimitIn, feeLimitText } from '../admin/billed-fee-limit-text';
-import { pastDueBillText } from '../admin/platform-bill-text';
+import { disconnectedText, pastDueBillText } from '../admin/platform-bill-text';
 import type { SeasonFreeAgents } from './season-context';
 
 export type PlaceFailure =
@@ -14,6 +14,7 @@ export type PlaceFailure =
   | { kind: 'unpaid' }
   | { kind: 'paymentsUnavailable'; organizationName: string }
   | { kind: 'billPastDue' }
+  | { kind: 'stripeDisconnected' }
   | { kind: 'overFeeLimit'; feeLimit: FeeLimit | null }
   | { kind: 'failed' };
 
@@ -40,6 +41,7 @@ export function placeFailureOf(error: unknown): PlaceFailure {
   if (code === 'teamFull') return { kind: 'teamFull' };
   if (code === 'freeAgentUnpaid') return { kind: 'unpaid' };
   if (code === 'platform_bill_past_due') return { kind: 'billPastDue' };
+  if (code === 'stripe_disconnected') return { kind: 'stripeDisconnected' };
   if (code === 'billed_fee_cap') return { kind: 'overFeeLimit', feeLimit: feeLimitIn(error) };
   if (code === 'payments_unavailable' && typeof organizationName === 'string') {
     return { kind: 'paymentsUnavailable', organizationName };
@@ -79,6 +81,8 @@ export function placeFailureText(
       };
     case 'billPastDue':
       return { kind: 'failed', title, ...pastDueBillText(payBillHref) };
+    case 'stripeDisconnected':
+      return { kind: 'failed', title, ...disconnectedText(payBillHref) };
     case 'overFeeLimit':
       return { kind: 'failed', title, ...feeLimitText(failure.feeLimit, payBillHref) };
     case 'failed':

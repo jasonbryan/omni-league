@@ -130,6 +130,17 @@ A past-due platform bill stops its organization from publishing seasons and tour
 
 A later bill that goes past due pauses the organization again.
 
+## A payment that can't be confirmed
+
+An organization can disconnect its Stripe account while a payment is open. Stripe then no longer answers for that account, so the payment stays `pending`, and its payer reads "This payment can't be confirmed. Ask the organizer if they received it." The log says `Payment <id> can't be confirmed, because its Stripe account is disconnected: <reason>` once.
+
+An event from Stripe that still arrives settles the payment by itself. Otherwise only the owner can settle it in production. Ask the organizer to look for the payment in their own Stripe Dashboard. Then, in the Convex dashboard, open Functions, choose `payments:settleUnconfirmed`, and run it:
+
+- **The money arrived:** `{ "paymentId": "<id>", "paid": true }`. The payment is paid, as if Stripe had said so. It has no PaymentIntent id, so a later refund or dispute of it does not show in the app.
+- **It did not arrive:** `{ "paymentId": "<id>", "paid": false }`. The payment is `expired`, and the payer can pay again once another account is connected.
+
+Neither can be undone. The function fails and changes nothing for a payment that is not pending, whose Checkout has not expired yet, or whose Stripe account is still connected.
+
 ## Web Push keys
 
 Each deployment that sends push notifications has its own VAPID key pair ([ADR 0013](../decisions/0013-pwa-stack.md) section 6):

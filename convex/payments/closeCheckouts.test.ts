@@ -14,6 +14,7 @@ import {
   paymentWorld,
   refusal,
   registerTeam,
+  runDue,
   stubPaymentEnv,
   type PaymentRecords,
 } from '../paymentWorld.setup';
@@ -50,20 +51,6 @@ function accountUpdated(
   const object = { id: account, object: 'account' };
   const event = { id, object: 'event', livemode: false, type: 'account.updated', account };
   return deliver({ t }, { ...event, created: NOW / 1000, data: { object } });
-}
-
-/** Runs everything that is due now, and all it schedules for now, but no retry or later check. */
-async function runDue({ t }: PaymentRecords): Promise<void> {
-  const isDue = () =>
-    t.run(async (ctx) =>
-      (await ctx.db.system.query('_scheduled_functions').collect()).some(
-        ({ state, scheduledTime }) => state.kind === 'pending' && scheduledTime <= Date.now(),
-      ),
-    );
-  do {
-    vi.advanceTimersByTime(1);
-    await t.finishInProgressScheduledFunctions();
-  } while (await isDue());
 }
 
 async function runAfter(world: PaymentRecords, milliseconds: number): Promise<void> {

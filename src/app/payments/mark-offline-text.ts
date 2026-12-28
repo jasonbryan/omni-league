@@ -53,12 +53,16 @@ export function offlineRefusalOf(error: unknown): OfflineRefusal | null {
 }
 
 export function offlineRefusalText(
-  { code, teamPayment, feeLimit }: OfflineRefusal,
+  { code, teamPayment, unconfirmed, feeLimit }: OfflineRefusal,
   subject: OfflineSubject,
   viewerIsOrgAdmin: boolean,
   program: OfflineProgram,
 ): string {
   const { name } = subject;
+  if (unconfirmed) {
+    const payment = teamPayment === undefined ? `A payment for ${name}` : "The team's payment";
+    return `${payment} can't be confirmed, because its Stripe account is disconnected. Contact support to settle it.`;
+  }
   switch (code) {
     case 'not_rostered':
       return `${name} is no longer on the roster.`;

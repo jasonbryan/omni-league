@@ -36,12 +36,14 @@ import {
   PROCESSING,
   ROWS,
   TEAM_PAYING,
+  UNCONFIRMED,
   TOURNAMENT_TEAM,
   type OwnPayment,
 } from './testing/player-price-harness';
 import { DUE as TEAM_DUE, TEAM_PAYMENT, TEAM_URL } from './testing/team-payment-harness';
 
 const CHECKOUT = 'https://checkout.example.test/cs_1';
+const CANT_CONFIRM = "This payment can't be confirmed. Ask the organizer if they received it.";
 const NOT_TAKING = "Gulf Coast Sport & Social isn't taking payments right now.";
 const NOT_CONFIGURED = 'Payments are not configured on this deployment.';
 const WAIT = "Your team's payment is in progress. Pay once it's done.";
@@ -148,6 +150,7 @@ describe('PlayerPriceSection', () => {
       { state: 'pending', payment: PENDING, says: 'Payment due', pay: 'Pay $60.00' },
       { state: 'failed', payment: FAILED, says: 'Payment failed. Try again.', pay: 'Pay $60.00' },
       { state: 'processing', payment: PROCESSING, says: 'Payment processing…', pay: '' },
+      { state: 'not to be confirmed', payment: UNCONFIRMED, says: CANT_CONFIRM, pay: '' },
       { state: 'paid', payment: PAID, says: 'Paid', pay: '' },
       { state: 'paid offline', payment: PAID_OFFLINE, says: 'Paid offline', pay: '' },
       { state: 'a team payment in progress', payment: TEAM_PAYING, says: WAIT, pay: '' },

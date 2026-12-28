@@ -341,7 +341,7 @@ describe.each([
   { ...CAMP, title: 'Registering for this camp is paused.' },
   { ...SERIES, title: 'Registering for this training is paused.' },
 ])('registering for a free $kind while billed additions are paused', ({ title, ...offer }) => {
-  it.each(['platform_bill_past_due', 'billed_fee_cap'])(
+  it.each(['platform_bill_past_due', 'stripe_disconnected', 'billed_fee_cap'])(
     '%s: says who to ask, in a focused alert, names no bill, and keeps the answers for the next press',
     async (code) => {
       const o = await openRegisterProgram(offer, NO_PRICE);

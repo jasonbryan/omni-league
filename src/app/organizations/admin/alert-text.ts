@@ -5,6 +5,8 @@ export interface AlertText {
   readonly payBillHref?: string | null;
   /** The Payments page, where an org admin sets up the Stripe account the description names. */
   readonly setUpHref?: string | null;
+  /** The Payments page, where an org admin connects Stripe again. */
+  readonly connectHref?: string | null;
 }
 
 /** An offline alert takes its heading from the connection cause, so its text has no title. */

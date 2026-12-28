@@ -15,12 +15,11 @@ import {
   isProgramTypeNotOpen,
   programTypeNotOpenMessage,
 } from '../../../../convex/lib/programTypesOpen';
-import { isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
 import { teamPriceFields } from '../../../../convex/lib/teamPricing';
 import { publishRefusalText } from '../prices/price-text';
 import type { AlertTexts } from './alert-text';
 import { confirmAlertView, ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
-import { pastDueBillText } from './platform-bill-text';
+import { billingPauseText } from './platform-bill-text';
 
 export interface PublishTournamentTarget {
   tournamentId: Id<'tournaments'>;
@@ -132,9 +131,8 @@ function failureView(failure: unknown, payBillHref: string | null): ConfirmAlert
     return { kind: 'failed', ...PUBLISH_TOURNAMENT_ALERTS.notOpen };
   }
   const { title, description } = PUBLISH_TOURNAMENT_ALERTS.failed;
-  if (isPaymentRefusal(failure, 'platform_bill_past_due')) {
-    return { kind: 'failed', title, ...pastDueBillText(payBillHref) };
-  }
+  const paused = billingPauseText(failure, payBillHref);
+  if (paused !== null) return { kind: 'failed', title, ...paused };
   return {
     kind: 'failed',
     title,

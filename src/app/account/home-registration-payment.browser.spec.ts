@@ -19,6 +19,7 @@ import {
   PENDING,
   PROCESSING,
   SERIES_ROW,
+  UNCONFIRMED,
 } from './testing/home-payments-harness';
 
 type Opened = Awaited<ReturnType<typeof openHomePayments>>;
@@ -55,6 +56,7 @@ const STATES = [
   { state: 'opening', open: opening, stops: 1 },
   { state: 'refused', open: refused, stops: 1 },
   { state: 'processing', open: shown(PROCESSING), stops: 0 },
+  { state: 'not to be confirmed', open: shown(UNCONFIRMED), stops: 0 },
   { state: 'received', open: shown(PAID, `?registrationPayment=${PAID.paymentId}`), stops: 0 },
   { state: 'marked paid offline', open: shown(PAID_OFFLINE), stops: 0 },
   {

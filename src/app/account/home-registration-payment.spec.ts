@@ -22,6 +22,7 @@ import {
   PROCESSING,
   SERIES_ROW,
   START,
+  UNCONFIRMED,
 } from './testing/home-payments-harness';
 
 const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
@@ -58,6 +59,15 @@ describe('paying for a camp or training registration from Home', () => {
     expect(text(card())).not.toContain('Paid the organizer another way?');
     expect(button()).toBeNull();
     expect(status(o.cards()[1])).toBe('Payment due');
+  });
+
+  it('can’t be confirmed: says whom to ask, with no Pay', async () => {
+    await open({ camps: [campWith(UNCONFIRMED)] });
+    expect(status()).toBe(
+      "This payment can't be confirmed. Ask the organizer if they received it.",
+    );
+    expect(button()).toBeNull();
+    expect(text(card())).not.toContain('Paid the organizer another way?');
   });
 
   it.each([

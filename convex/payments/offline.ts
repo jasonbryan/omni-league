@@ -4,7 +4,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { feeLimitValidator } from '../lib/billedFeeLimit';
 import { billingRefusal } from '../lib/billingRestrictions';
-import { canBeBilled, connectedAccountOf } from '../lib/connectedAccounts';
+import { canBeBilled, connectedAccountOf, isUnconfirmed } from '../lib/connectedAccounts';
 import {
   billOffline,
   coverEntry,
@@ -34,6 +34,7 @@ import {
 import type { ApplicationFee } from './fee';
 import { freeAgentPricePaid, pricedFreeAgents } from './freeAgent';
 import { pricedRegistration, registrationPricePaid } from './registration';
+import { unconfirmedField } from './shownPayment';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
@@ -51,6 +52,8 @@ const refusalValidator = v.object({
   ),
   /** Set when a player's mark waits for the team's own payment, which pays for the player's place, or may. */
   teamPayment: v.optional(v.union(v.literal('open'), v.literal('processing'))),
+  /** Set when the payment the mark waits for can't be confirmed, so it does not end by itself. */
+  ...unconfirmedField,
   /** Set with `billed_fee_cap` for an org admin. */
   feeLimit: v.optional(feeLimitValidator),
 });
@@ -120,11 +123,12 @@ async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
   const { priceCents, fees } = subject.price;
   const refused = (refusal: OfflineRefusal) => ({ refusal, priceCents });
   const pending = await subject.newest('pending');
-  const state = priceState(subject.paid, pending);
-  if (state !== 'due') {
-    return refused({ code: state === 'processing' ? 'payment_processing' : 'already_paid' });
+  if (subject.paid !== null) return refused({ code: 'already_paid' });
+  if (pending !== null) {
+    const code =
+      priceState(null, pending) === 'processing' ? 'payment_processing' : 'payment_in_progress';
+    return refused({ code, ...(await unconfirmedOf(ctx, pending)) });
   }
-  if (pending !== null) return refused({ code: 'payment_in_progress' });
   const counted = await subject.counted();
   if ('teamPayment' in counted) return refused({ code: 'payment_in_progress', ...counted });
   const organizationId = organizationOf(target);
@@ -137,17 +141,27 @@ async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
   return { refusal: null, charge: { priceCents, fees, ...counted, fee } };
 }
 
+async function unconfirmedOf(
+  ctx: Ctx,
+  pending: Doc<'payments'> | null,
+): Promise<Pick<OfflineRefusal, 'unconfirmed'>> {
+  return pending !== null && (await isUnconfirmed(ctx, pending)) ? { unconfirmed: true } : {};
+}
+
 /** Their roster entry owes the price instead. */
 async function isPlacedUnpaid(ctx: Ctx, { _id, status }: Doc<'freeAgents'>): Promise<boolean> {
   return status !== 'waiting' && (await freeAgentPricePaid(ctx, _id)) === null;
 }
+
+type HeldByTeamPayment = Required<Pick<OfflineRefusal, 'teamPayment'>> &
+  Pick<OfflineRefusal, 'unconfirmed'>;
 
 interface Subject {
   price: Price;
   paid: PricePaid | null;
   newest: (status: PaymentStatus) => Promise<Doc<'payments'> | null>;
   /** The team's payment, where it pays for the place or may. */
-  counted: () => Promise<Counted | Required<Pick<OfflineRefusal, 'teamPayment'>>>;
+  counted: () => Promise<Counted | HeldByTeamPayment>;
 }
 
 /** `null` with no such price. */
@@ -197,7 +211,10 @@ async function playerSubject(
         }
         const teamPayment = await newestTeamPayment(ctx, team._id, 'pending');
         const isOpen = teamPayment?.checkoutCompletedAt === undefined;
-        return { teamPayment: isOpen ? 'open' : 'processing' };
+        return {
+          teamPayment: isOpen ? 'open' : 'processing',
+          ...(await unconfirmedOf(ctx, teamPayment)),
+        };
       },
     }
   );

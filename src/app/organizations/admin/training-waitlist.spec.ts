@@ -11,7 +11,7 @@ import {
   FEE_LIMIT_READERS,
   overFeeLimitRefusal,
 } from './testing/over-fee-limit';
-import { expectPastDueAlert, pastDueRefusal } from './testing/past-due-bill';
+import { BILLING_PAUSES } from './testing/billing-pauses';
 import {
   CLASSES,
   GET_TRAINING,
@@ -547,22 +547,24 @@ describe('TrainingManagement waitlist', () => {
     });
   });
 
-  describe('promoting while a platform bill is past due', () => {
-    it.each([
-      { role: 'orgAdmin', reader: 'an org admin', paymentsPath: PAYMENTS_URL },
-      { role: 'leagueOrganizer', reader: 'a league organizer', paymentsPath: null },
-    ])('tells $reader who pays it, and keeps the row', async ({ role, paymentsPath }) => {
-      await open({ ...PUBLISHED_TRAINING, role, waitlistCount: 1 });
-      await answer([MAYA]);
-      promoteButton().click();
-      await o.flush();
-      promoteCalls()[0].reject(pastDueRefusal());
-      await o.flush();
-      expectPastDueAlert(panel()!.querySelector('[role="alert"]'), {
-        title: 'Maya R. could not be given a place.',
-        paymentsPath,
+  describe('promoting while billing is paused', () => {
+    describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
+      it.each([
+        { role: 'orgAdmin', reader: 'an org admin', paymentsPath: PAYMENTS_URL },
+        { role: 'leagueOrganizer', reader: 'a league organizer', paymentsPath: null },
+      ])('says what ends it to $reader, and keeps the row', async ({ role, paymentsPath }) => {
+        await open({ ...PUBLISHED_TRAINING, role, waitlistCount: 1 });
+        await answer([MAYA]);
+        promoteButton().click();
+        await o.flush();
+        promoteCalls()[0].reject(refusal());
+        await o.flush();
+        expectAlert(panel()!.querySelector('[role="alert"]'), {
+          title: 'Maya R. could not be given a place.',
+          paymentsPath,
+        });
+        expect(rows()).toHaveLength(1);
       });
-      expect(rows()).toHaveLength(1);
     });
   });
 

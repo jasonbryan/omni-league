@@ -146,6 +146,7 @@ export async function ownFreeAgentPayment(
   const paid = await newestFreeAgentPayment(ctx, freeAgentId, 'paid');
   return {
     ...(await shownPayment(
+      ctx,
       await freeAgentPricePaid(ctx, freeAgentId),
       price,
       (status) => newestFreeAgentPayment(ctx, freeAgentId, status),

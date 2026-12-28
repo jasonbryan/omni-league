@@ -1,6 +1,6 @@
 import { ConvexError, type Infer, v } from 'convex/values';
 import { internal } from './_generated/api';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import {
   action,
   env,
@@ -63,6 +63,17 @@ export const onboardingAdmin = internalQuery({
   },
 });
 
+const FIRST_ACCOUNT = 1;
+
+const accountNumberOf = ({ accountNumber = FIRST_ACCOUNT }: Doc<'connectedAccounts'>): number =>
+  accountNumber;
+
+/** Stripe answers a repeated key with the account it made first, which may be disconnected by now. */
+const accountCreateKey = (organizationId: Id<'organizations'>, accountNumber: number): string =>
+  accountNumber === FIRST_ACCOUNT
+    ? `account-create:${organizationId}`
+    : `account-create:${organizationId}:${accountNumber}`;
+
 /** The first admin's email stays on the row: Stripe refuses a reused key whose parameters changed. */
 export const ensureRow = internalMutation({
   args: { ...organizationArgs, contactEmail: v.string() },
@@ -70,20 +81,24 @@ export const ensureRow = internalMutation({
     connectedAccountId: v.id('connectedAccounts'),
     contactEmail: v.string(),
     stripeAccountId: v.union(v.null(), v.string()),
+    accountNumber: v.number(),
   }),
   handler: async (ctx, { organizationId, contactEmail }) => {
     const { user } = await requireOrgAdminOrForbidden(ctx, organizationId);
     const row = await connectedAccountOf(ctx, organizationId);
-    if (row !== null) {
+    if (row !== null && row.status !== 'disconnected') {
       return {
         connectedAccountId: row._id,
         contactEmail: row.contactEmail,
         stripeAccountId: row.stripeAccountId ?? null,
+        accountNumber: accountNumberOf(row),
       };
     }
+    const accountNumber = row === null ? FIRST_ACCOUNT : accountNumberOf(row) + 1;
     await assertMayConnectAccount(ctx, user._id);
     const connectedAccountId = await ctx.db.insert('connectedAccounts', {
       organizationId,
+      ...(accountNumber !== FIRST_ACCOUNT && { accountNumber }),
       contactEmail,
       status: 'creating',
       requirementsDue: [],
@@ -92,7 +107,7 @@ export const ensureRow = internalMutation({
       updatedAt: Date.now(),
       ...createdNowBy(user._id),
     });
-    return { connectedAccountId, contactEmail, stripeAccountId: null };
+    return { connectedAccountId, contactEmail, stripeAccountId: null, accountNumber };
   },
 });
 
@@ -157,17 +172,18 @@ export const startOnboarding = action({
       connectedAccountId: Id<'connectedAccounts'>;
       contactEmail: string;
       stripeAccountId: string | null;
+      accountNumber: number;
     } = await ctx.runMutation(internal.stripeConnect.ensureRow, {
       organizationId,
       contactEmail: admin.email,
     });
-    const { connectedAccountId, contactEmail } = row;
+    const { connectedAccountId, contactEmail, accountNumber } = row;
 
     let account = row.stripeAccountId;
     if (account === null) {
       const created = await gateway.accounts.create(
         { displayName: admin.organizationName, contactEmail },
-        { idempotencyKey: `account-create:${organizationId}` },
+        { idempotencyKey: accountCreateKey(organizationId, accountNumber) },
       );
       account = created.id;
       await ctx.runMutation(internal.stripeConnect.storeAccountId, {
@@ -193,7 +209,7 @@ export const checkStatus = mutation({
   handler: async (ctx, { organizationId }) => {
     await requireOrgAdminOrForbidden(ctx, organizationId);
     const row = await connectedAccountOf(ctx, organizationId);
-    if (row?.stripeAccountId === undefined) return null;
+    if (row?.stripeAccountId === undefined || row.status === 'disconnected') return null;
     const now = Date.now();
     const askedRecently =
       row.checkRequestedAt !== undefined && now - row.checkRequestedAt < CHECK_INTERVAL_MS;
@@ -229,12 +245,13 @@ export const expireCheck = internalMutation({
   },
 });
 
+/** `null` once the account is disconnected, because Stripe then answers nothing about it. */
 export const stripeAccountIdOf = internalQuery({
   args: connectedAccountArgs,
   returns: v.union(v.null(), v.string()),
   handler: async (ctx, { connectedAccountId }) => {
     const row = await ctx.db.get('connectedAccounts', connectedAccountId);
-    return row?.stripeAccountId ?? null;
+    return row?.status === 'disconnected' ? null : (row?.stripeAccountId ?? null);
   },
 });
 
@@ -248,7 +265,7 @@ export const storeCheck = internalMutation({
   returns: v.null(),
   handler: async (ctx, { connectedAccountId, startedAt, cardPaymentsActive, requirementsDue }) => {
     const row = await ctx.db.get('connectedAccounts', connectedAccountId);
-    if (row === null) return null;
+    if (row === null || row.status === 'disconnected') return null;
     if (row.checkedAt !== undefined && startedAt < row.checkedAt) return null;
     const answersRequest = row.checkRequestedAt === undefined || startedAt >= row.checkRequestedAt;
     const wasActive = row.status === 'active' || row.status === 'restricted';
@@ -273,7 +290,7 @@ export const storeFailedCheck = internalMutation({
   returns: v.null(),
   handler: async (ctx, { connectedAccountId, startedAt }) => {
     const row = await ctx.db.get('connectedAccounts', connectedAccountId);
-    if (row === null) return null;
+    if (row === null || row.status === 'disconnected') return null;
     if (row.checkedAt !== undefined && row.checkedAt > startedAt) return null;
     await ctx.db.patch('connectedAccounts', connectedAccountId, {
       checkFailed: true,

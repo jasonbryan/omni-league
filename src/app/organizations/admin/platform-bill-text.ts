@@ -1,3 +1,4 @@
+import { isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
 import type { PlatformBillView } from '../../../../convex/lib/platformBills';
 import { formatUsd } from '../../../../convex/lib/price';
 import type { AdminOrganization } from './admin-context';
@@ -9,6 +10,14 @@ const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric',
 /** "2026-12" as "December 2026", the same month in every time zone. */
 export function billMonthText(period: string): string {
   return MONTH.format(Date.parse(`${period}-01T00:00:00Z`));
+}
+
+export function billTitle({
+  period,
+  closedOnDisconnect,
+}: Pick<PlatformBillView, 'period' | 'closedOnDisconnect'>): string {
+  const month = billMonthText(period);
+  return closedOnDisconnect ? `${month}, when Stripe was disconnected` : month;
 }
 
 const STATUS: Record<PlatformBillView['status'], string> = {
@@ -50,9 +59,29 @@ export function billPastDueLine(viewerIsOrgAdmin: boolean): string {
   return viewerIsOrgAdmin ? pastDue : `${pastDue} Ask an org admin to pay it.`;
 }
 
-/** `payBillHref` is the Payments page, or `null` for a viewer who is not an org admin. */
+/** `paymentsHref` is the Payments page, or `null` for a viewer who is not an org admin. */
 export function pastDueBillText(
-  payBillHref: string | null,
+  paymentsHref: string | null,
 ): Pick<AlertText, 'description' | 'payBillHref'> {
-  return { description: billPastDueLine(payBillHref !== null), payBillHref };
+  return { description: billPastDueLine(paymentsHref !== null), payBillHref: paymentsHref };
+}
+
+export function disconnectedText(
+  paymentsHref: string | null,
+): Pick<AlertText, 'description' | 'connectHref'> {
+  const disconnected = "Your organization's Stripe account is disconnected.";
+  return {
+    description: paymentsHref ? disconnected : `${disconnected} Ask an org admin to connect it.`,
+    connectHref: paymentsHref,
+  };
+}
+
+/** `null` for any failure but a refusal of everything that is billed. */
+export function billingPauseText(
+  failure: unknown,
+  paymentsHref: string | null,
+): Omit<AlertText, 'title'> | null {
+  if (isPaymentRefusal(failure, 'platform_bill_past_due')) return pastDueBillText(paymentsHref);
+  if (isPaymentRefusal(failure, 'stripe_disconnected')) return disconnectedText(paymentsHref);
+  return null;
 }

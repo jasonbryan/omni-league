@@ -6,7 +6,7 @@ import type { AdminAlert } from './admin-alert';
 import type { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
 import { feeLimitIn, feeLimitText } from './billed-fee-limit-text';
-import { pastDueBillText } from './platform-bill-text';
+import { billingPauseText } from './platform-bill-text';
 
 export type PromotionResult =
   | { kind: 'promoted'; text: AlertText }
@@ -105,10 +105,10 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
         text: { title: `${name} has a place.`, description: promotedDescription() },
       });
     } catch (error) {
+      const paused = billingPauseText(error, options.payBillHref());
       if (error instanceof ConvexOfflineError) showOffline(name);
-      else if (isPaymentRefusal(error, 'platform_bill_past_due')) {
-        showRefused(name, pastDueBillText(options.payBillHref()));
-      } else if (isPaymentRefusal(error, 'billed_fee_cap')) {
+      else if (paused !== null) showRefused(name, paused);
+      else if (isPaymentRefusal(error, 'billed_fee_cap')) {
         showRefused(name, feeLimitText(feeLimitIn(error), options.payBillHref()));
       } else {
         showRefused(name, {

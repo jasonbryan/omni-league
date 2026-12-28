@@ -36,6 +36,9 @@ describe('waitlist text', () => {
     expect(promoteFailureOf(new ConvexError({ code: 'platform_bill_past_due' }))).toEqual({
       kind: 'billPastDue',
     });
+    expect(promoteFailureOf(new ConvexError({ code: 'stripe_disconnected' }))).toEqual({
+      kind: 'stripeDisconnected',
+    });
     expect(promoteFailureOf(overFeeLimitRefusal({ by: 'pay_bill' }))).toEqual({
       kind: 'overFeeLimit',
       feeLimit: feeLimit({ by: 'pay_bill' }),

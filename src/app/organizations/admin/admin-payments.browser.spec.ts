@@ -17,6 +17,7 @@ import { setBrowserOnline } from './testing/offline-view';
 import {
   ACTIVE,
   DETAILS_DUE,
+  DISCONNECTED,
   FEES,
   NEXT_BILL,
   NO_FEES,
@@ -32,6 +33,7 @@ import {
   RESTRICTED,
   REVIEWING,
   STATUS,
+  TWO_BILLS_IN_A_MONTH,
   UNDER_FIRST_BILL_LIMIT,
 } from './testing/payments-harness';
 
@@ -140,6 +142,7 @@ const LARGEST_BILL = {
 const STATES = [
   { state: 'loading', open: () => openLoadingPayments(), stops: 0 },
   { state: 'not connected', open: () => openPayments(NOT_CONNECTED), stops: 1 },
+  { state: 'disconnected', open: () => openPayments(DISCONNECTED), stops: 1 },
   { state: 'details due', open: () => openPayments(DETAILS_DUE), stops: 1 },
   { state: 'nothing due', open: () => openPayments(REVIEWING), stops: 1 },
   { state: 'restricted', open: () => openPayments(RESTRICTED), stops: 1 },
@@ -206,6 +209,11 @@ const STATES = [
     open: () => openPayments(ACTIVE, { platformBills: [PAST_DUE_BILL], overdueBills: ONE_OVERDUE }),
     stops: 3,
   },
+  {
+    state: 'disconnected, with two bills of one month',
+    open: () => openPayments(DISCONNECTED, { platformBills: TWO_BILLS_IN_A_MONTH }),
+    stops: 2,
+  },
   { state: 'platform bills loading', open: platformBillsUnanswered, stops: 1 },
   { state: 'platform bills unanswered offline', open: platformBillsOffline, stops: 1 },
   { state: 'platform bills error', open: platformBillsFailed, stops: 2 },
@@ -232,6 +240,32 @@ describe('AdminPayments in a browser', () => {
       await settleLayout();
       await expectNoAxeViolations(page);
       await expectEveryControlInTabOrder(page, stops);
+    });
+  });
+
+  describe.each([
+    { width: 'a phone', screen: PHONE, touch: false },
+    { width: 'a touched phone', screen: PHONE, touch: true },
+    { width: 'a desktop', screen: DESKTOP, touch: false },
+  ])('the Stripe account card on $width', ({ screen, touch }) => {
+    it.each([
+      { state: 'disconnected', account: DISCONNECTED },
+      { state: 'not connected', account: NOT_CONNECTED },
+      { state: 'details due', account: DETAILS_DUE },
+      { state: 'nothing due', account: REVIEWING },
+      { state: 'active', account: ACTIVE },
+    ])('keeps its height as its answer arrives: $state', async ({ account }) => {
+      await setScreen(screen);
+      if (touch) await useTouch();
+      const o = await openLoadingPayments();
+      const height = () =>
+        o.page.querySelector('[aria-labelledby="stripe-account-heading"]')!.getBoundingClientRect()
+          .height;
+      await settleLayout();
+      const loading = height();
+      await o.answer(account);
+      await settleLayout();
+      expect(height()).toBe(loading);
     });
   });
 

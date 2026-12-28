@@ -23,6 +23,7 @@ import {
   ACTIVE,
   CONFIGURED,
   DETAILS_DUE,
+  DISCONNECTED,
   FEES,
   NEXT_BILL,
   NO_FEES,
@@ -40,6 +41,7 @@ import {
   RESTRICTED,
   REVIEWING,
   STATUS,
+  TWO_BILLS_IN_A_MONTH,
   type Account,
   UNDER_FIRST_BILL_LIMIT,
 } from './testing/payments-harness';
@@ -49,6 +51,8 @@ const CHECK = 'stripeConnect:checkStatus';
 const ORGANIZATION = { organizationId: COASTAL.organizationId };
 
 const EMPTY = 'Connect a Stripe account so players can pay your organization.';
+const STOPPED =
+  "Stripe is disconnected, so your organization can't take payments. Connect Stripe to start again.";
 const NEEDS_DETAILS = 'Stripe needs more details before you can take payments.';
 const CANNOT_PAY =
   'This account cannot take payments right now. If you have finished setup, Stripe is reviewing your details, and this page updates when Stripe is done.';
@@ -115,6 +119,7 @@ describe('AdminPayments', () => {
 
     it.each([
       { state: 'not connected', account: NOT_CONNECTED, line: EMPTY, action: 'Connect Stripe' },
+      { state: 'disconnected', account: DISCONNECTED, line: STOPPED, action: 'Connect Stripe' },
       { state: 'details due', account: DETAILS_DUE, line: NEEDS_DETAILS, action: 'Continue setup' },
       { state: 'nothing due', account: REVIEWING, line: CANNOT_PAY, action: 'Continue setup' },
       { state: 'restricted', account: RESTRICTED, line: NEEDS_DETAILS, action: 'Continue setup' },
@@ -436,6 +441,21 @@ describe('AdminPayments', () => {
       expect(link.rel).toBe('noopener noreferrer');
       const month = document.getElementById(link.getAttribute('aria-describedby')!);
       expect(text(month)).toBe('December 2026');
+    });
+
+    it('tells two bills of one month apart, in words and for the link of each', async () => {
+      const [month, disconnect] = TWO_BILLS_IN_A_MONTH;
+      const both = [disconnect, { ...OPEN_BILL, platformBillId: month.platformBillId! }];
+      await open(ACTIVE, { platformBills: both });
+      expect(rows()).toEqual([
+        'December 2026, when Stripe was disconnected Open · Due Jan 15, 2027 $28.50 View and pay (new tab)',
+        'December 2026 Open · Due Jan 15, 2027 $28.50 View and pay (new tab)',
+      ]);
+      const names = payLinks().map((link) => link.getAttribute('aria-describedby')!);
+      expect(names.map((id) => text(document.getElementById(id)))).toEqual([
+        'December 2026, when Stripe was disconnected',
+        'December 2026',
+      ]);
     });
 
     it('past due: says when it was due, and still opens Stripe’s page', async () => {

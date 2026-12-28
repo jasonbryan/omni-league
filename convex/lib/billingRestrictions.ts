@@ -2,6 +2,7 @@ import { type Infer, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { feeLimitOf, passesBilledFeeCap } from './billedFeeCap';
+import { awaitsReconnect, connectedAccountOf } from './connectedAccounts';
 import { freeRegistrationFeeCents, newBilledFeeCents } from './feeAssessmentWrites';
 import type { ParentDoc } from './parent';
 import {
@@ -33,7 +34,7 @@ export async function overdueBillsOf(
   return groups
     .flat()
     .filter(({ restrictionClearedAt }) => restrictionClearedAt === undefined)
-    .sort((a, b) => (a.period < b.period ? -1 : 1));
+    .sort((a, b) => a.period.localeCompare(b.period) || a._creationTime - b._creationTime);
 }
 
 export async function hasOverdueBill(
@@ -43,20 +44,31 @@ export async function hasOverdueBill(
   return (await overdueBillsOf(ctx, organizationId)).length > 0;
 }
 
+/** What refuses every new fee, whatever its amount. An overdue bill comes first, because connecting Stripe again does not end it. */
+async function billingPause(
+  ctx: Ctx,
+  organizationId: Id<'organizations'>,
+): Promise<Exclude<BillingRefusal, 'billed_fee_cap'> | null> {
+  if (await hasOverdueBill(ctx, organizationId)) return 'platform_bill_past_due';
+  const account = await connectedAccountOf(ctx, organizationId);
+  return awaitsReconnect(account) ? 'stripe_disconnected' : null;
+}
+
 /** For what adds no fee itself. */
-export async function assertNoOverdueBill(
+export async function assertBillingNotPaused(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
 ): Promise<void> {
-  if (await hasOverdueBill(ctx, organizationId)) throw billingRefused('platform_bill_past_due');
+  const pause = await billingPause(ctx, organizationId);
+  if (pause !== null) throw billingRefused(pause);
 }
 
-/** Read from the bills each time, so a bill that is paid, voided, or cleared refuses nothing from then on. An overdue bill comes first, because paying it ends both. */
+/** For an offline mark, which asks first whether the account can be billed. Read from the bills each time, so a bill that is paid, voided, or cleared refuses nothing from then on. An overdue bill comes first, because paying it ends both. */
 export async function billingRefusal(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
   newFeeCents: number,
-): Promise<BillingRefusal | null> {
+): Promise<Exclude<BillingRefusal, 'stripe_disconnected'> | null> {
   if (await hasOverdueBill(ctx, organizationId)) return 'platform_bill_past_due';
   return (await passesBilledFeeCap(ctx, organizationId, newFeeCents)) ? 'billed_fee_cap' : null;
 }
@@ -68,8 +80,10 @@ async function assertFeeBillable(
   newFeeCents: number,
 ): Promise<void> {
   if (newFeeCents === 0) return;
-  const refusal = await billingRefusal(ctx, organizationId, newFeeCents);
-  if (refusal !== null) throw billingRefused(refusal);
+  await assertBillingNotPaused(ctx, organizationId);
+  if (await passesBilledFeeCap(ctx, organizationId, newFeeCents)) {
+    throw billingRefused('billed_fee_cap');
+  }
 }
 
 /** Refuses new entries whose fee would go on the organization's bill, and only those. `team` is `null` for a team not written yet. */

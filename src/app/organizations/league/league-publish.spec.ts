@@ -16,7 +16,7 @@ import {
   PUBLISH_SEASON,
   SEASONS,
 } from './testing/league-harness';
-import { expectPastDueAlert, pastDueRefusal } from '../admin/testing/past-due-bill';
+import { BILLING_PAUSES } from '../admin/testing/billing-pauses';
 
 const FALL = SEASONS[0];
 const SUMMER = SEASONS[1];
@@ -342,29 +342,28 @@ describe('LeagueManagement: publishing a season', () => {
       expect(publishButton(0)).not.toBeNull();
     });
 
-    it.each([
-      {
-        context: COED,
-        reader: 'an org admin',
-        paymentsPath: `/app/organizations/${COED.organization.slug}/payments`,
-      },
-      { context: COED_AS_ORGANIZER, reader: 'a league organizer', paymentsPath: null },
-    ])(
-      'says that the platform bill is past due, and to $reader who pays it',
-      async ({ context, paymentsPath }) => {
+    describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
+      it.each([
+        {
+          context: COED,
+          reader: 'an org admin',
+          paymentsPath: `/app/organizations/${COED.organization.slug}/payments`,
+        },
+        { context: COED_AS_ORGANIZER, reader: 'a league organizer', paymentsPath: null },
+      ])('says what ends it to $reader', async ({ context, paymentsPath }) => {
         await open(context);
         await pressPublish(0);
         dialogButton('Publish season').click();
         await o.flush();
-        o.convex.calls[0].reject(pastDueRefusal());
+        o.convex.calls[0].reject(refusal());
         await o.flush();
-        expectPastDueAlert(dialog()!.querySelector('[role="alert"]'), {
+        expectAlert(dialog()!.querySelector('[role="alert"]'), {
           title: 'The season could not be published.',
           paymentsPath,
         });
         expect(publishButton(0)).not.toBeNull();
-      },
-    );
+      });
+    });
 
     it('titles the failure alert with its heading above its description', async () => {
       await open();

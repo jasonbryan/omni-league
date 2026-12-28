@@ -1524,13 +1524,15 @@ describe('seed:demo accounts: the next platform bill', () => {
         return admin.query(api.billing.platformBills, { organizationId: organization!._id });
       };
       const paid = {
+        platformBillId: expect.any(String) as string,
         period: periodBefore(Date.now()),
         amountCents: 1_200,
         status: 'paid',
         dueAt: null,
         hostedInvoiceUrl: null,
       };
-      expect(await billsOf(GULF_COAST)).toEqual([paid]);
+      const gulfCoast = await billsOf(GULF_COAST);
+      expect(gulfCoast).toEqual([paid]);
       const pastDue = {
         ...paid,
         status: 'open',
@@ -1550,7 +1552,7 @@ describe('seed:demo accounts: the next platform bill', () => {
         vi.useRealTimers();
       });
       await t.mutation(internal.seed.insertDemoData, {});
-      expect(await billsOf(GULF_COAST)).toEqual([paid]);
+      expect(await billsOf(GULF_COAST)).toEqual(gulfCoast);
       expect(await billsOf(ROCKPORT)).toEqual(rockport);
     },
     TIMEOUT,

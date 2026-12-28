@@ -19,6 +19,7 @@ import {
   SHARKS,
   TEAM_PAYMENT,
   TEAM_URL,
+  UNCONFIRMED,
   type TeamPayment,
 } from './testing/team-payment-harness';
 
@@ -111,6 +112,29 @@ describe('TeamPaymentSection', () => {
   ])('$state: tells a captain who paid another way whom to ask: $shown', async (check) => {
     await open(check.payment);
     expect(text(section())!.includes(PAID_ANOTHER_WAY)).toBe(check.shown);
+  });
+
+  it.each([
+    { when: 'while the account is disconnected', payment: { availability: 'unavailable' } },
+    { when: 'after another account is connected', payment: {} },
+    { when: 'of a bank payment that was settling', payment: { state: 'processing' } },
+  ] as const)(
+    'can’t be confirmed, $when: says whom to ask and nothing else, with no Pay',
+    async ({ payment }) => {
+      await open({ ...UNCONFIRMED, ...payment }, `?payment=${PAYMENT_ID}`);
+      expect(text(section())).toBe(
+        "Team paymentTeam price $400.00This payment can't be confirmed. Ask the organizer if they received it.",
+      );
+      expect(button()).toBeNull();
+    },
+  );
+
+  it('settled by the organizer’s word, turns to Paid or offers Pay, with no reload', async () => {
+    await open(UNCONFIRMED);
+    await o.answer(PAID);
+    expect(status()).toBe('Paid');
+    await o.answer(DUE);
+    expect(text(button())).toBe('Pay $400.00');
   });
 
   it('failed: says so and offers to pay again', async () => {

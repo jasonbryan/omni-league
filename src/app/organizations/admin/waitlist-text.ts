@@ -3,7 +3,7 @@ import type { FeeLimit } from '../../../../convex/lib/billedFeeLimit';
 import { TEAM_MESSAGES } from '../../../../convex/lib/teamInput';
 import type { AlertText } from './alert-text';
 import { feeLimitIn, feeLimitText } from './billed-fee-limit-text';
-import { pastDueBillText } from './platform-bill-text';
+import { disconnectedText, pastDueBillText } from './platform-bill-text';
 
 export type WaitlistSubject = 'season' | 'tournament';
 
@@ -14,6 +14,7 @@ export type PromoteFailure =
   | { kind: 'bracketCreated' }
   | { kind: 'paymentsUnavailable'; organizationName: string }
   | { kind: 'billPastDue' }
+  | { kind: 'stripeDisconnected' }
   | { kind: 'overFeeLimit'; feeLimit: FeeLimit | null }
   | { kind: 'failed' };
 
@@ -27,6 +28,7 @@ export function promoteFailureOf(error: unknown): PromoteFailure {
   if (code === 'alreadyPromoted') return { kind: 'alreadyPromoted' };
   if (code === 'bracketCreated') return { kind: 'bracketCreated' };
   if (code === 'platform_bill_past_due') return { kind: 'billPastDue' };
+  if (code === 'stripe_disconnected') return { kind: 'stripeDisconnected' };
   if (code === 'billed_fee_cap') return { kind: 'overFeeLimit', feeLimit: feeLimitIn(error) };
   if (code === 'payments_unavailable' && typeof organizationName === 'string') {
     return { kind: 'paymentsUnavailable', organizationName };
@@ -67,6 +69,8 @@ export function promoteFailureText(
       };
     case 'billPastDue':
       return { title, ...pastDueBillText(payBillHref) };
+    case 'stripeDisconnected':
+      return { title, ...disconnectedText(payBillHref) };
     case 'overFeeLimit':
       return { title, ...feeLimitText(failure.feeLimit, payBillHref) };
     case 'failed':
