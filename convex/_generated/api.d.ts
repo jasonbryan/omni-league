@@ -46,6 +46,7 @@ import type * as lib_campSessionInput from "../lib/campSessionInput.js";
 import type * as lib_campSessionPricing from "../lib/campSessionPricing.js";
 import type * as lib_campWaitlist from "../lib/campWaitlist.js";
 import type * as lib_campWaitlistWrites from "../lib/campWaitlistWrites.js";
+import type * as lib_classCredit from "../lib/classCredit.js";
 import type * as lib_connectedAccounts from "../lib/connectedAccounts.js";
 import type * as lib_customLevelInput from "../lib/customLevelInput.js";
 import type * as lib_demoConnectedAccounts from "../lib/demoConnectedAccounts.js";
@@ -266,6 +267,7 @@ declare const fullApi: ApiFromModules<{
   "lib/campSessionPricing": typeof lib_campSessionPricing;
   "lib/campWaitlist": typeof lib_campWaitlist;
   "lib/campWaitlistWrites": typeof lib_campWaitlistWrites;
+  "lib/classCredit": typeof lib_classCredit;
   "lib/connectedAccounts": typeof lib_connectedAccounts;
   "lib/customLevelInput": typeof lib_customLevelInput;
   "lib/demoConnectedAccounts": typeof lib_demoConnectedAccounts;

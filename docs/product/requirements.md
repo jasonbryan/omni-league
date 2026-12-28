@@ -142,6 +142,7 @@ Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league
 - **Stripe before publishing.** An organization's connected account must be active, able to take payments, before the organization publishes a season, tournament, camp, or training program. Publishing is refused until then, so every organization can be billed.
 - **Prices lock at the first registration.** Once a team, a free agent, or a waitlist entry has registered in a published season, the season's team and player prices cannot change. Until then an organizer can change them.
 - **An unpaid registration keeps its place.** Where a season, tournament, camp session, or training class has a limit, a team or registrant that has not paid keeps its place and shows "Payment due". Organizers see it on their management page.
+- **A series costs less after paid classes** (owner decision, 2026-12-27, on [#1047](https://github.com/jasonbryan/omni-league/issues/1047): "Series price minus classes already paid"). When a person moves from single training classes to the whole series, what they paid for the replaced classes comes off the series price, never below $0.
 
 ### Free seasons and offline payments
 

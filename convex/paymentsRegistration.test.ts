@@ -2,6 +2,7 @@
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
+import type { Doc } from './_generated/dataModel';
 import { FORBIDDEN_CODE } from './lib/forbidden';
 import { SELF_PARTICIPANT } from './lib/individualRegistration';
 import type { PaymentRefusal } from './lib/paymentRefusal';
@@ -459,7 +460,7 @@ test('refuses a target that names two things, or another kind of thing', async (
 
 describe('a series in place of single classes', () => {
   const CLASS: RegistrationKind = 'class';
-  const paidClass = async () => {
+  const classWithCheckout = async () => {
     const world = await registrationWorld({ kind: 'series' });
     const registration = await world.register(undefined, undefined, CLASS);
     await world.start(registration);
@@ -472,46 +473,43 @@ describe('a series in place of single classes', () => {
       classes: await ctx.db.query('trainingClasses').collect(),
       payments: await ctx.db.query('payments').collect(),
     }));
-  const refusals = [
-    [
-      'paid',
-      'classesPaid',
-      "You've already paid for a class in this program. Ask the organizer about moving to the series.",
-      "Sam R. has already paid for a class in this program, so they can't move to the series.",
-    ],
-    [
-      'pending',
-      'classPaymentOpen',
+  const OPEN = {
+    code: 'classPaymentOpen',
+    message:
       "Your payment for a class isn't finished. Finish it on Home, or try again in about an hour.",
-      "Sam R.'s payment for a class isn't finished. Try again once it's done.",
-    ],
-  ] as const;
+  };
+  const PAYMENTS_OPEN = ['open', 'settling'] as const;
+  const settleLater = (world: RegistrationWorld, payment: Doc<'payments'>) =>
+    deliver(world, checkoutEvent(payment, 'completed', { session: { payment_status: 'unpaid' } }));
 
-  test.each(refusals)(
-    'is refused while a class is %s, and nothing changes',
-    async (status, code, message) => {
-      const { world, payment } = await paidClass();
-      if (status === 'paid') await deliver(world, checkoutEvent(payment, 'completed'));
+  test.each(PAYMENTS_OPEN)(
+    'is refused while the payment of a class is %s, and nothing changes',
+    async (state) => {
+      const { world, payment } = await classWithCheckout();
+      if (state === 'settling') await settleLater(world, payment);
       const before = await everything(world);
 
-      expect(await refusalData(world.register())).toEqual({ code, message, field: 'minorName' });
+      expect(await refusalData(world.register())).toEqual({ ...OPEN, field: 'minorName' });
 
       expect(await everything(world)).toEqual(before);
     },
   );
 
-  test.each(refusals)(
-    'is refused to an organizer who promotes someone while a class is %s',
-    async (status, code, _, message) => {
-      const { world, payment } = await paidClass();
-      if (status === 'paid') await deliver(world, checkoutEvent(payment, 'completed'));
+  test.each(PAYMENTS_OPEN)(
+    'is refused to an organizer who promotes someone while the payment of a class is %s',
+    async (state) => {
+      const { world, payment } = await classWithCheckout();
+      if (state === 'settling') await settleLater(world, payment);
       await world.setPlaces(1);
       await world.register(world.captain, SELF_PARTICIPANT, CLASS, world.classIds[1]);
       const entry = await world.wait(world.guardian, SAM);
       await world.setPlaces(3);
       const before = await everything(world);
 
-      expect(await refusalData(world.promote(entry))).toEqual({ code, message });
+      expect(await refusalData(world.promote(entry))).toEqual({
+        code: OPEN.code,
+        message: "Sam R.'s payment for a class isn't finished. Try again once it's done.",
+      });
 
       expect(await everything(world)).toEqual(before);
     },
@@ -521,11 +519,7 @@ describe('a series in place of single classes', () => {
     const world = await registrationWorld({ kind: 'series' });
     const { captain } = world;
     await world.start(await world.register(captain, SELF_PARTICIPANT, CLASS), captain);
-    expect(await refusalData(world.register(captain, SELF_PARTICIPANT))).toEqual({
-      code: 'classPaymentOpen',
-      message:
-        "Your payment for a class isn't finished. Finish it on Home, or try again in about an hour.",
-    });
+    expect(await refusalData(world.register(captain, SELF_PARTICIPANT))).toEqual(OPEN);
     await world.setPlaces(1);
     await world.register(world.stranger, SELF_PARTICIPANT, CLASS, world.classIds[1]);
     const entry = await world.wait(captain);
@@ -548,21 +542,12 @@ describe('a series in place of single classes', () => {
   });
 
   test('replaces a class whose payment failed or expired', async () => {
-    const { world, payment } = await paidClass();
+    const { world, payment } = await classWithCheckout();
     await deliver(world, checkoutEvent(payment, 'expired'));
 
     await world.register();
 
     expect(await world.registrations()).toHaveLength(1);
     expect(await world.homePayment()).toMatchObject({ state: 'due', amountCents: 12_000 });
-  });
-
-  test('another child’s paid class refuses nothing', async () => {
-    const { world, payment } = await paidClass();
-    await deliver(world, checkoutEvent(payment, 'completed'));
-
-    await world.register(world.guardian, { kind: 'minor', minorName: 'Mia R.' });
-
-    expect(await world.registrations()).toHaveLength(2);
   });
 });

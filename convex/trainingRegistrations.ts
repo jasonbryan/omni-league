@@ -24,7 +24,7 @@ import {
 } from './lib/trainingRegistrationReads';
 import {
   checkedTrainingRegistrant,
-  refusePaidClasses,
+  refuseOpenClassPayments,
   refuseTrainingRegistration,
   requestedClassOf,
 } from './lib/trainingRegistrationRules';
@@ -44,6 +44,9 @@ import { getCurrentUser } from './lib/users';
 import {
   anyPaymentDue,
   assertPlacePayable,
+  assertSeriesPayable,
+  classCreditsField,
+  classCreditsToOffer,
   placeOffer,
   placeOfferFields,
   registrantPaymentField,
@@ -121,11 +124,11 @@ export const register = mutation({
         message: TRAINING_REGISTRATION_MESSAGES.classFull(full.date),
       });
     }
-    await refusePaidClasses(ctx, replaced, {
-      messages: TRAINING_REGISTRATION_MESSAGES,
+    await refuseOpenClassPayments(ctx, replaced, {
+      message: TRAINING_REGISTRATION_MESSAGES.classPaymentOpen,
       ...(participant.kind === 'minor' && { field: 'minorName' }),
     });
-    await assertPlacePayable(ctx, training.organizationId, trainingPlacePrice(training, 'series'));
+    await assertSeriesPayable(ctx, training, replaced);
     await deleteWaitingClassEntriesOf(ctx, training._id, user._id, participant);
     const registrationId = await insertTrainingSeriesRegistration(
       ctx,
@@ -223,6 +226,7 @@ export const getForRegistration = query({
       ),
       /** For the class asked for, or the series. */
       ...placeOfferFields,
+      ...classCreditsField,
     }),
   ),
   handler: async (ctx, { orgSlug, trainingSlug, classId }) => {
@@ -275,6 +279,7 @@ export const getForRegistration = query({
               ),
             ),
           });
+    const seriesPrice = classId === undefined ? trainingPlacePrice(training, 'series') : null;
     const offered =
       classId !== undefined && singleClass === undefined
         ? null
@@ -294,6 +299,7 @@ export const getForRegistration = query({
       ...(seriesWaits && { seriesWaitlist: true }),
       ...(singleClass && { singleClass }),
       ...(user && offered && (await placeOffer(ctx, organization._id, offered))),
+      ...(seriesPrice && (await classCreditsToOffer(ctx, seriesPrice, singles))),
     };
   },
 });

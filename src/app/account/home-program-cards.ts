@@ -14,6 +14,8 @@ export interface RegistrationPayment {
   registrationId: string;
   target: FunctionArgs<typeof api.payments.start>;
   payment: Payment;
+  /** What paid classes took off the price of a series. */
+  creditCents?: number | undefined;
   organizationName: string;
   /** What is paid for, as Checkout names it. */
   subject: string;
@@ -55,7 +57,7 @@ type Paid = Pick<HomeCampRow, 'organizationName' | 'participant'>;
 
 const paymentOf = (
   { organizationName, participant }: Paid,
-  shown: Pick<RegistrationPayment, 'registrationId' | 'target' | 'payment' | 'subject'>,
+  shown: Omit<RegistrationPayment, 'organizationName' | 'who'>,
 ): RegistrationPayment => ({
   ...shown,
   organizationName,
@@ -75,12 +77,13 @@ function campPayment(row: HomeCampRow): RegistrationPayment | null {
 
 function trainingPayment(row: HomeTrainingRow): RegistrationPayment | null {
   if (!row.payment) return null;
-  const { registrationId, ...payment } = row.payment;
+  const { registrationId, creditCents, ...payment } = row.payment;
   const place = row.kind === 'series' ? 'series' : `class on ${trainingClassDate(row.classDate)}`;
   return paymentOf(row, {
     registrationId,
     target: { kind: 'registration', trainingRegistrationId: registrationId },
     payment,
+    creditCents,
     subject: `${row.trainingName}: ${place}`,
   });
 }

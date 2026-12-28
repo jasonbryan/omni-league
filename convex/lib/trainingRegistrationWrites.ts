@@ -1,6 +1,8 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
+import { classCreditOf } from './classCredit';
 import { participantKey, type Participant } from './individualRegistration';
+import { creditClassPayments } from './paymentWrites';
 import { MAX_TRAINING_WEEKS } from './trainingPattern';
 import { classParticipantKey } from './trainingRegistration';
 
@@ -10,11 +12,15 @@ interface NewRegistration {
   ageConfirmedAt?: number;
 }
 
+interface NewRow extends NewRegistration {
+  creditCents?: number;
+}
+
 async function insertRegistration(
   ctx: MutationCtx,
   training: Doc<'trainings'>,
   classId: Id<'trainingClasses'> | undefined,
-  { ageConfirmedAt, ...fixed }: NewRegistration,
+  { ageConfirmedAt, ...fixed }: NewRow,
 ): Promise<Id<'trainingRegistrations'>> {
   return ctx.db.insert('trainingRegistrations', {
     ...fixed,
@@ -32,7 +38,8 @@ async function insertRegistration(
 
 /**
  * The caller has checked access, the rules, and that every class has a place less those in `replaced`, the participant's own
- * single-class rows, which the series takes the place of: each class's counter moves with the rows.
+ * single-class rows, which the series takes the place of: each class's counter moves with the rows, and what was paid for them
+ * comes off the series price.
  */
 export async function insertTrainingSeriesRegistration(
   ctx: MutationCtx,
@@ -41,7 +48,12 @@ export async function insertTrainingSeriesRegistration(
   registration: NewRegistration,
   replaced: readonly Doc<'trainingRegistrations'>[] = [],
 ): Promise<Id<'trainingRegistrations'>> {
-  const id = await insertRegistration(ctx, training, undefined, registration);
+  const credit = await classCreditOf(ctx, replaced);
+  const id = await insertRegistration(ctx, training, undefined, {
+    ...registration,
+    ...(credit && training.seriesPriceCents && { creditCents: credit.creditCents }),
+  });
+  if (credit) await creditClassPayments(ctx, credit.payments, id);
   const freedByClass = new Map<Id<'trainingClasses'>, number>();
   for (const row of replaced) {
     await ctx.db.delete('trainingRegistrations', row._id);

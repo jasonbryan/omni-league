@@ -8,6 +8,9 @@ import {
   CAMP_ROW,
   campWith,
   CHECKOUT,
+  COVERED,
+  CREDITED_DUE,
+  CREDITED_PAID,
   DUE,
   FAILED,
   FEE_SHOWN,
@@ -69,6 +72,40 @@ describe('paying for a camp or training registration from Home', () => {
       'Includes a $6.00 platform fee.',
     ]);
     expect(text(button())).toContain('Pay $157.50');
+  });
+
+  describe('a series that took the place of paid classes', () => {
+    const LESS = "Less a $20.00 credit for classes you've paid for.";
+    const lines = () => [...card().querySelectorAll('app-checkout-panel p')].map(text).join(' ');
+
+    it('due: names the price and the credit, and Pay asks for what is left', async () => {
+      await open({ camps: [], trainings: [CREDITED_DUE] });
+      expect(lines()).toContain(`Price $120.00 ${LESS} Payment due`);
+      expect(text(button())).toContain('Pay $100.00');
+    });
+
+    it('paid: keeps the credit beside the price', async () => {
+      await open({ camps: [], trainings: [CREDITED_PAID] });
+      expect(lines()).toContain(`Price $120.00 ${LESS} Paid`);
+      expect(button()).toBeNull();
+    });
+
+    it.each(['', '?registrationPayment=not_opened&registration=training_reg_1'])(
+      'covered by the classes: reads Paid, with nothing to press and no alert, at "%s"',
+      async (query) => {
+        await open({ camps: [], trainings: [COVERED] }, query);
+        expect(lines()).toContain('Price $120.00 Your classes cover the series. Paid');
+        expect(status()).toBe('Paid');
+        expect(button()).toBeNull();
+        expect(alert()).toBeNull();
+      },
+    );
+
+    it('says nothing of a credit that a refund took back whole', async () => {
+      const payment = { ...SERIES_ROW.payment!, creditCents: 0 };
+      await open({ camps: [], trainings: [{ ...SERIES_ROW, payment }] });
+      expect(lines()).toContain('Price $120.00 Payment due');
+    });
   });
 
   it.each([

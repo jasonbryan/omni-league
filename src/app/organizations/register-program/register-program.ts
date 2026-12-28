@@ -49,7 +49,6 @@ import { MinorNameForm } from '../../teams/minor-name-form';
 import { RegisterSkeleton } from '../../teams/register-card';
 import {
   injectRegisterPayments,
-  ownWaitlistPriceLine,
   registerRefusal,
   type ShownCharge,
 } from '../../teams/register-payments';
@@ -64,6 +63,15 @@ import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { StickyFooter, STICKY_FOOTER_CLEARANCE } from '../admin/sticky-footer';
 import { StickyFooterFocus } from '../admin/sticky-footer-focus';
+import { HeldLines } from './held-lines';
+import {
+  classesCoverSeries,
+  costLines,
+  everyPlaceCost,
+  placeCost,
+  waitlistCostLines,
+  type PlaceCost,
+} from './place-cost';
 import {
   ProgramRegistration,
   type Attending,
@@ -96,7 +104,7 @@ interface Pressed {
   state: 'form' | 'waitlist';
   joining: boolean;
   offer: RegistrationOffer;
-  payment: ShownCharge | null;
+  cost: PlaceCost;
 }
 
 const payAtHomePath = ({ registrationId }: RegisteredPlace): string =>
@@ -124,6 +132,7 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
     AdminOfflineAlert,
     Checkbox,
     FormField,
+    HeldLines,
     HlmAlertImports,
     HlmFieldImports,
     HlmFieldSetImports,
@@ -232,8 +241,8 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                         <div hlmAlertTitle>{{ offer.waitlistNote.title }}</div>
                         <div hlmAlertDescription>
                           <p>{{ offer.waitlistNote.description }}</p>
-                          @if (waitlistPrice(); as line) {
-                            <p>{{ line }}</p>
+                          @if (waitlistPrices(); as prices) {
+                            <app-held-lines [lines]="prices.lines" [all]="prices.all" />
                           }
                         </div>
                       </div>
@@ -355,7 +364,7 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                         </div>
                       }
                     </div>
-                    @if (payment() && simulated()) {
+                    @if (takesPayments() && simulated()) {
                       <app-simulated-payments-notice class="mt-6" />
                     }
                     <div appStickyFooter>
@@ -365,7 +374,7 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                         [class]="primaryButton + ' w-full'"
                         [class.opacity-50]="!online() && !submitting()"
                         [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
-                        [attr.aria-describedby]="platformFee() ? 'platform-fee' : null"
+                        [attr.aria-describedby]="prices()?.lines?.length ? 'price-lines' : null"
                       >
                         @if (submitting()) {
                           <hlm-spinner data-icon="inline-start" />{{ pendingLabel() }}
@@ -373,10 +382,13 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                           {{ submitLabel() }}
                         }
                       </button>
-                      @if (platformFee(); as platformFee) {
-                        <p id="platform-fee" class="mt-2 text-sm text-muted-foreground">
-                          Includes a {{ platformFee }} platform fee.
-                        </p>
+                      @if (prices(); as prices) {
+                        <app-held-lines
+                          class="mt-2 text-sm text-muted-foreground"
+                          linesId="price-lines"
+                          [lines]="prices.lines"
+                          [all]="prices.all"
+                        />
                       }
                     </div>
                     <p role="status" class="sr-only">
@@ -438,7 +450,8 @@ export class RegisterProgram {
     if (state !== 'form' && state !== 'waitlist') return state;
     if (refusal !== null && refusal !== 'paymentsUnavailable') return refusal;
     if (state === 'waitlist' || this.joinAsked()) return state;
-    if (refusal === 'paymentsUnavailable' || this.availability() === 'unavailable') {
+    if (refusal === 'paymentsUnavailable') return 'payments-unavailable';
+    if (this.availability() === 'unavailable' && !this.everyCost().some(classesCoverSeries)) {
       return 'payments-unavailable';
     }
     return this.payments.noticePending() ? 'loading' : state;
@@ -454,21 +467,35 @@ export class RegisterProgram {
       (this.state() === 'waitlist' || (this.state() === 'form' && this.joinAsked())),
   );
 
+  private readonly everyCost = computed(() => everyPlaceCost(this.offer() ?? {}));
+  /** What the place costs the participant who is chosen and named. */
+  private readonly cost = computed<PlaceCost>(
+    () => this.pressed()?.cost ?? placeCost(this.offer() ?? {}, this.participant()),
+  );
+  /** Whether a press can pay, for at least one participant it could be for. */
+  protected readonly takesPayments = computed(
+    () => !this.joining() && this.payments.available() && !!this.offer()?.payment,
+  );
   /** What the press pays; `null` when it pays nothing. */
-  protected readonly payment = computed<ShownCharge | null>(() => {
-    const pressed = this.pressed();
-    if (pressed) return pressed.payment;
-    if (this.joining() || !this.payments.available()) return null;
-    return this.offer()?.payment ?? null;
+  private readonly payment = computed<ShownCharge | null>(() =>
+    this.takesPayments() ? this.cost().payment : null,
+  );
+  /** What the button's amount holds, for the participant and for every other that a child's name can bring. */
+  protected readonly prices = computed(() => {
+    const linesOf = (cost: PlaceCost) =>
+      !this.joining() && (this.payments.available() || classesCoverSeries(cost))
+        ? costLines(cost)
+        : [];
+    const all = this.everyCost().map(linesOf);
+    return all.some((lines) => lines.length > 0) ? { lines: linesOf(this.cost()), all } : null;
   });
-  protected readonly platformFee = computed(() => {
-    const cents = this.payment()?.platformFeeCents;
-    return cents === undefined ? null : formatUsd(cents);
-  });
-  protected readonly waitlistPrice = computed(() => {
+  protected readonly waitlistPrices = computed(() => {
     const offer = this.offer();
     if (!offer?.payment || offer.payments === 'not_configured') return null;
-    return ownWaitlistPriceLine(offer.payment);
+    return {
+      lines: waitlistCostLines(this.cost()),
+      all: this.everyCost().map(waitlistCostLines),
+    };
   });
 
   protected readonly submitLabel = computed(() => {
@@ -604,7 +631,7 @@ export class RegisterProgram {
       state: this.state() === 'waitlist' ? 'waitlist' : 'form',
       joining,
       offer,
-      payment,
+      cost: this.cost(),
     });
     const request = {
       participant: minorName === null ? participant : ({ kind: 'minor', minorName } as const),

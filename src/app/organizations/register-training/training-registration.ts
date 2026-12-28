@@ -69,8 +69,6 @@ const MESSAGES = {
   waitlistedDescription:
     'The organizer offers the series to the first person waiting. Your position is on the training page.',
   classWaitlistedTitle: (date: string) => `You're on the waitlist for ${trainingClassDate(date)}.`,
-  classesPaidTitle: "You've already paid for a class in this program.",
-  classesPaidDescription: 'Ask the organizer about moving to the series.',
   classPaymentOpenTitle: "Your payment for a class isn't finished.",
   classPaymentOpenDescription: 'Finish it on Home, or try again in about an hour.',
   tryAgain: 'Try again',
@@ -174,7 +172,6 @@ export class TrainingRegistration extends ProgramRegistration {
     trainingNotFound: 'no-training',
     classNotFound: 'class-not-open',
     singleClassNotAllowed: 'single-not-allowed',
-    classesPaid: 'classes-paid',
     classPaymentOpen: 'class-payment-open',
   } as const;
 
@@ -248,6 +245,7 @@ export class TrainingRegistration extends ProgramRegistration {
         description: MESSAGES.waitlistNoteDescription(classAsked),
       },
       payment: training.payment,
+      credits: training.credits,
       payments: training.payments,
       register: async (request) => {
         const { registrationId } = await this.registerForTraining.run({ ...target, ...request });
@@ -339,12 +337,6 @@ export class TrainingRegistration extends ProgramRegistration {
           icon: 'lucideCircleAlert',
           title: MESSAGES.singleNotAllowedTitle,
           description: MESSAGES.singleNotAllowedDescription,
-        };
-      case 'classes-paid':
-        return {
-          icon: 'lucideCircleAlert',
-          title: MESSAGES.classesPaidTitle,
-          description: MESSAGES.classesPaidDescription,
         };
       case 'class-payment-open':
         return {
