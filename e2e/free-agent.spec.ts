@@ -1,9 +1,12 @@
 import type { Page } from '@playwright/test';
 import { expectAccessible } from './support/a11y';
+import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
-import { finishSignUp } from './support/session';
+import { seedBatch } from './support/seed-batch';
+import { finishSignUp, otherUser, signUp } from './support/session';
+import { CONNECT_ROUTE, deliverStripeEvent, stripeTestEvent } from './support/stripe-events';
 import { dateFromToday, seedSeasons, seedTenant, type Tenant } from './support/tenant';
 import { newUser } from './support/users';
 
@@ -118,5 +121,112 @@ test.describe('register as a free agent', () => {
       'href',
       `${tenant.path}/leagues/${LEAGUE_SLUG}/seasons/${OPEN}`,
     );
+  });
+
+  test('with a player price: register and pay in one press, then an organizer places the paid player, who has nothing more to pay', async ({
+    page,
+    browser,
+  }) => {
+    const captain = newUser('Captain');
+    const captainPage = await otherUser(browser, captain);
+    try {
+      const tenant = await seedTenant({
+        name: 'E2E Paid Free Agents',
+        locations: [{ name: 'Alpha Field', address: '1 Alpha Road, Corpus Christi, TX 78412' }],
+        leagues: [{ name: 'Coed 7v7 Rec', sport: 'soccer', locations: ['Alpha Field'] }],
+      });
+      const [leagueSlug, seasonSlug] = ['coed-7v7-rec', 'summer-open'];
+      await seedSeasons(tenant, leagueSlug, [
+        {
+          name: 'Summer Open',
+          slug: seasonSlug,
+          startDate: dateFromToday(40),
+          endDate: dateFromToday(100),
+          registrationDeadline: dateFromToday(20),
+          playerPriceCents: 6_000,
+        },
+      ]);
+      // The captain also runs the organization, so one account connects Stripe and places the free agent.
+      await convexRun('testing:addMembership', {
+        organizationSlug: tenant.slug,
+        email: captain.email,
+        role: 'orgAdmin',
+      });
+      const {
+        teamIds: [teamId],
+      } = await seedBatch({
+        organizationSlug: tenant.slug,
+        teams: [{ leagueSlug, seasonSlug, name: 'Net Six', captainEmail: captain.email }],
+      });
+      const admin = captainPage.getByRole('main');
+      await captainPage.goto(`/app/organizations/${tenant.slug}/payments`);
+      await admin.getByRole('button', { name: 'Connect Stripe' }).click();
+      await expect(
+        admin.getByRole('region', { name: 'Stripe account' }).getByRole('status'),
+      ).toHaveText('Ready to take payments');
+
+      const player = newUser('Paying Free Agent');
+      await signUp(page, player);
+      await page.goto(registerPath(tenant, seasonSlug, leagueSlug));
+      const main = page.getByRole('main');
+      await main.getByRole('button', { name: 'Register and pay $60.00' }).click();
+      // The fake Stripe sends the browser straight back.
+      const homeCard = main.getByRole('region', { name: 'Free agent' }).getByRole('listitem');
+      await expect(homeCard.getByRole('status')).toHaveText('Payment processing…');
+      await expect(page).toHaveURL(`${baseURL}/app`);
+
+      const row = admin
+        .getByRole('region', { name: 'Free agents' })
+        .getByRole('listitem')
+        .filter({ hasText: player.name });
+      await captainPage.goto(
+        `/app/organizations/${tenant.slug}/leagues/${leagueSlug}/seasons/${seasonSlug}`,
+      );
+      await expect(row).toContainText('Payment due');
+      await expect(row.getByRole('button')).toHaveCount(0);
+
+      const checkouts = async () =>
+        (
+          (await convexRun('testing:readOrganizationStripeCalls', {
+            organizationSlug: tenant.slug,
+          })) as { operation: string; account: string; idempotencyKey: string }[]
+        ).filter(({ operation }) => operation === 'checkout.sessions.create');
+      const [checkout, ...more] = await checkouts();
+      expect(checkout).toMatchObject({ amount: 6_000, fee: 300 });
+      expect(checkout.idempotencyKey).toMatch(/^checkout:\w+$/);
+      expect(more).toEqual([]);
+      const paymentId = checkout.idempotencyKey.replace('checkout:', '');
+      const event = stripeTestEvent(CONNECT_ROUTE, 'checkout.session.completed', {
+        account: checkout.account,
+        object: {
+          id: `cs_fake_${paymentId}`,
+          object: 'checkout.session',
+          payment_status: 'paid',
+          amount_total: 6_000,
+          currency: 'usd',
+          payment_intent: 'pi_e2e_free_agent',
+          metadata: { paymentId },
+        },
+      });
+      expect(await deliverStripeEvent(CONNECT_ROUTE, event)).toEqual({
+        status: 200,
+        text: 'applied',
+      });
+
+      // Neither page is reloaded.
+      await expect(homeCard.getByRole('status')).toHaveText(/^\s*Paid\s*Payment received\.\s*$/);
+      await expect(row).toContainText('Paid');
+      await row.getByRole('button', { name: `Place on team: ${player.name}` }).click();
+      await captainPage.getByRole('dialog').getByRole('button', { name: 'Place on team' }).click();
+      await expect(admin.getByText(`${player.name} is on Net Six now.`)).toBeVisible();
+
+      await page.goto(`/app/teams/${teamId}`);
+      const price = main.getByRole('region', { name: 'Player price' });
+      await expect(price.getByRole('status')).toHaveText('Paid');
+      await expect(price.getByRole('button')).toHaveCount(0);
+      expect(await checkouts()).toHaveLength(1);
+    } finally {
+      await captainPage.context().close();
+    }
   });
 });

@@ -85,12 +85,17 @@ const HOME_PATH = '/app';
                 <app-home-team-cards [teams]="teams()" />
               }
               @if (freeAgents().length > 0) {
-                <app-home-free-agents [registrations]="freeAgents()" [now]="now()" />
+                <app-home-free-agents
+                  [registrations]="freeAgents()"
+                  [now]="now()"
+                  [simulated]="simulated() && freeAgentsShowPayment()"
+                  [returned]="returned"
+                />
               }
               @if (programs().length > 0) {
                 <app-home-programs
                   [cards]="programs()"
-                  [simulated]="simulated()"
+                  [simulated]="simulated() && !freeAgentsShowPayment()"
                   [returned]="returned"
                 />
               }
@@ -160,8 +165,11 @@ export class AccountPage {
   protected readonly programs = computed(() =>
     homeProgramCards(this.camps.value() ?? [], this.trainings.value() ?? [], this.now()),
   );
-  private readonly showsPayment = computed(() =>
-    this.programs().some(({ payment }) => payment !== null),
+  protected readonly freeAgentsShowPayment = computed(() =>
+    this.freeAgents().some(({ payment }) => payment !== undefined),
+  );
+  private readonly showsPayment = computed(
+    () => this.freeAgentsShowPayment() || this.programs().some(({ payment }) => payment !== null),
   );
   protected readonly simulated = computed(
     () => this.showsPayment() && this.payments.value()?.simulated === true,
@@ -201,7 +209,7 @@ export class AccountPage {
     return empty ? 'new' : 'ready';
   });
   protected readonly returned = injectCheckoutReturn(
-    ['registrationPayment', 'registration'],
+    ['registrationPayment', 'registration', 'freeAgentPayment', 'freeAgent'],
     () => this.state() === 'ready' || this.state() === 'new',
   );
   // Read once: a change that settles while the skeleton shows would otherwise redraw it and move the page.

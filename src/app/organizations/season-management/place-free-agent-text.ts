@@ -1,15 +1,19 @@
 import { ConvexError } from 'convex/values';
 import type { AlertText, OfflineAlertText } from '../admin/alert-text';
 import { pastDueBillText } from '../admin/platform-bill-text';
+import type { SeasonFreeAgents } from './season-context';
 
 export type PlaceFailure =
   | { kind: 'offline' }
   | { kind: 'onTeam'; teamName: string }
   | { kind: 'alreadyPlaced' }
   | { kind: 'teamFull' }
+  | { kind: 'unpaid' }
   | { kind: 'paymentsUnavailable'; organizationName: string }
   | { kind: 'billPastDue' }
   | { kind: 'failed' };
+
+type FreeAgentPayment = NonNullable<SeasonFreeAgents['rows'][number]['payment']>;
 
 export type PlaceAlertView =
   ({ kind: 'offline' } & OfflineAlertText) | ({ kind: 'failed' } & AlertText);
@@ -30,6 +34,7 @@ export function placeFailureOf(error: unknown): PlaceFailure {
   }
   if (code === 'alreadyPlaced') return { kind: 'alreadyPlaced' };
   if (code === 'teamFull') return { kind: 'teamFull' };
+  if (code === 'freeAgentUnpaid') return { kind: 'unpaid' };
   if (code === 'platform_bill_past_due') return { kind: 'billPastDue' };
   if (code === 'payments_unavailable' && typeof organizationName === 'string') {
     return { kind: 'paymentsUnavailable', organizationName };
@@ -59,6 +64,8 @@ export function placeFailureText(
       return { kind: 'failed', title, description: 'They’ve already been placed on a team.' };
     case 'teamFull':
       return { kind: 'failed', title, description: 'The team is full.' };
+    case 'unpaid':
+      return { kind: 'failed', title, description: `${name} hasn't paid the player price yet.` };
     case 'paymentsUnavailable':
       return {
         kind: 'failed',
@@ -70,6 +77,17 @@ export function placeFailureText(
     case 'failed':
       return { kind: 'failed', title, description: 'Check your connection and try again.' };
   }
+}
+
+const PAYMENT_TEXTS = {
+  due: 'Payment due',
+  processing: 'Payment processing…',
+  paid: 'Paid',
+} as const satisfies Record<FreeAgentPayment['state'], string>;
+
+/** A refund or a dispute stands in for "Paid", which it implies. */
+export function freeAgentPaymentText({ state, adjustments }: FreeAgentPayment): string {
+  return adjustments?.join(' · ') ?? PAYMENT_TEXTS[state];
 }
 
 export function placedText(

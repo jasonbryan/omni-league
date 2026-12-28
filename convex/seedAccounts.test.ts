@@ -37,11 +37,12 @@ const FICTIONAL_FREE_AGENTS = [
   `lena.ortiz@${DOMAIN}`,
   `theo.grant@${DOMAIN}`,
 ] as const;
+const PAID_FREE_AGENT = `elle.marsh@${DOMAIN}`;
 const PLACED_FREE_AGENT = `nia.brooks@${DOMAIN}`;
 const REMOVED_PLAYER = `rio.santos@${DOMAIN}`;
 const PAID_TEAM_CAPTAIN = `rosa.delgado@${DOMAIN}`;
-/** The five demo accounts, the three fictional captains, the captain of the paid team, the four fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, and the partner of Pair of Aces. */
-const USERS = 23;
+/** The five demo accounts, the three fictional captains, the captain of the paid team, the five fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, and the partner of Pair of Aces. */
+const USERS = 24;
 const INVITED = `invited@${DOMAIN}`;
 const PASSWORD = 'throwaway demo passphrase 2026';
 const OTHER_PASSWORD = 'a different throwaway phrase 2026';
@@ -324,7 +325,7 @@ describe('seed:demo accounts: a new deployment', () => {
         invites: 1,
         teams: 42,
         teamInvites: 4,
-        freeAgents: 6,
+        freeAgents: 7,
         campRegistrations: 3,
         campWaitlistEntries: 1,
         trainingRegistrations: 3,
@@ -1575,11 +1576,12 @@ describe('seed:demo accounts: the demo free agents', () => {
   }
 
   test(
-    'three fictional free agents wait in sunday-reverse-coed-4s / upcoming-season, one is placed there, and player@ waits in coed-7v7-rec / upcoming-season and in its ended past-season, once',
+    'three fictional free agents wait in sunday-reverse-coed-4s / upcoming-season, one is placed there, and in coed-7v7-rec / upcoming-season player@ waits unpaid beside a fictional one who has paid, once',
     async () => {
       const t = setup();
       await run(t);
       const expected = [
+        [PAID_FREE_AGENT, 'coed-7v7-rec/upcoming-season', 'waiting'],
         [`lena.ortiz@${DOMAIN}`, 'sunday-reverse-coed-4s/upcoming-season', 'waiting'],
         [PLACED_FREE_AGENT, 'sunday-reverse-coed-4s/upcoming-season', 'placed'],
         [EMAILS.player, 'coed-7v7-rec/upcoming-season', 'waiting'],
@@ -1597,7 +1599,7 @@ describe('seed:demo accounts: the demo free agents', () => {
       expect(registration).toMatchObject({ team: null, freeAgent: { status: 'waiting' } });
       const mine = await player.query(api.freeAgents.listMine, {});
       expect(mine.map((row) => row.seasonName).sort()).toEqual(['Past season', 'Upcoming season']);
-      for (const email of [...FICTIONAL_FREE_AGENTS, PLACED_FREE_AGENT]) {
+      for (const email of [...FICTIONAL_FREE_AGENTS, PLACED_FREE_AGENT, PAID_FREE_AGENT]) {
         expect((await signIn(t, email)).status).toBe(401);
       }
       const { rosterEntries } = await appRows(t);
@@ -1605,6 +1607,67 @@ describe('seed:demo accounts: the demo free agents', () => {
 
       expect((await run(t)).freeAgents).toBe(0);
       expect(await demoFreeAgents(t)).toEqual(expected);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'admin@ sees player@, who owes $60.00, and one who has paid it and can be placed, once',
+    async () => {
+      // Staging, where payments are simulated.
+      vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+      const t = setup();
+      await run(t);
+      const slugs = {
+        orgSlug: GULF_COAST,
+        leagueSlug: 'coed-7v7-rec',
+        seasonSlug: 'upcoming-season',
+      };
+      const admin = await as(t, EMAILS.admin);
+      const waiting = async () =>
+        (await admin.query(api.freeAgents.listForOrganizer, slugs))!.rows.map(
+          ({ email, payment }) => ({ email, payment }),
+        );
+      const expected = [
+        { email: EMAILS.player, payment: { state: 'due' } },
+        { email: PAID_FREE_AGENT, payment: { state: 'paid' } },
+      ];
+      expect(await waiting()).toEqual(expected);
+      const player = await as(t, EMAILS.player);
+      const mine = await player.query(api.freeAgents.listMine, {});
+      expect(
+        mine.find(({ seasonName }) => seasonName === 'Upcoming season')?.payment,
+      ).toMatchObject({
+        state: 'due',
+        amountCents: 6_000,
+      });
+
+      const paymentsOfFreeAgents = () =>
+        t.run(async (ctx) =>
+          (await ctx.db.query('payments').collect()).filter(
+            ({ freeAgentId }) => freeAgentId !== undefined,
+          ),
+        );
+      const payments = await paymentsOfFreeAgents();
+      expect(payments).toMatchObject([
+        { status: 'paid', amount: 6_000, checkoutSessionId: 'cs_demo_elle_marsh' },
+      ]);
+
+      await run(t);
+      expect(await waiting()).toEqual(expected);
+      expect(await paymentsOfFreeAgents()).toEqual(payments);
+
+      const { freeAgentId } = (await admin.query(
+        api.freeAgents.listForOrganizer,
+        slugs,
+      ))!.rows.find(({ email }) => email === PAID_FREE_AGENT)!;
+      const teamId = await t.run(
+        async (ctx) =>
+          (await ctx.db.query('teams').collect()).find(({ name }) => name === 'Net Six')!._id,
+      );
+      await admin.mutation(api.freeAgents.place, { freeAgentId, teamId });
+      expect(await waiting()).toEqual([expected[0]]);
     },
     TIMEOUT,
   );

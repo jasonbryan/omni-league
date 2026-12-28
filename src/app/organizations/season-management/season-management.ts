@@ -52,7 +52,7 @@ import { SEASON_PRICE_TEXTS } from '../prices/price-text';
 import { PricesCard } from '../prices/prices-card';
 import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
 import { PlaceFreeAgentDialog, type PlaceFreeAgentOutcome } from './place-free-agent-dialog';
-import { placedText } from './place-free-agent-text';
+import { freeAgentPaymentText, placedText } from './place-free-agent-text';
 import { SeasonContext, type SeasonFreeAgents } from './season-context';
 import { SeasonLimits } from './season-limits';
 import { seasonManagementPath } from './season-management-path';
@@ -420,8 +420,23 @@ function localDay(ms: number): string {
                             <time [attr.datetime]="row.datetime">{{ row.registered }}</time></span
                           >
                         </p>
+                        @if (row.paymentText; as paymentText) {
+                          <p [class]="line">
+                            <ng-icon
+                              name="lucideBanknote"
+                              [class]="lineIcon"
+                              aria-hidden="true"
+                            /><span data-slot="free-agent-payment">{{ paymentText }}</span>
+                          </p>
+                        }
                       </div>
-                      @if (teams().length > 0) {
+                      @if (teams().length > 0 && !row.canPlace) {
+                        <p
+                          class="mt-3 flex min-h-9 items-center text-sm text-muted-foreground pointer-coarse:min-h-11"
+                        >
+                          You can place them once they've paid.
+                        </p>
+                      } @else if (teams().length > 0) {
                         <div class="mt-3">
                           <button
                             type="button"
@@ -592,6 +607,8 @@ export class SeasonManagement {
       mailto: `mailto:${row.email}`,
       registered: formatDay(row.registeredAt),
       datetime: localDay(row.registeredAt),
+      paymentText: row.payment && freeAgentPaymentText(row.payment),
+      canPlace: row.payment === undefined || row.payment.state === 'paid',
     })),
   );
 

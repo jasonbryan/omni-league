@@ -9,6 +9,16 @@ export const NOT_OPENED = 'not_opened';
 /** `NOT_OPENED`, for a captain who pays the player price as they register the team. */
 export const REGISTER_NOT_OPENED = 'register_not_opened';
 
+/** What the address says of the price of `id`: it names whose Checkout was left or did not open, while a payment's id names its own. */
+export function returnedTo(
+  returned: string | null,
+  named: string | null,
+  id: string,
+): string | null {
+  const needsName = returned === CANCELLED || returned === NOT_OPENED;
+  return needsName && named !== id ? null : returned;
+}
+
 /**
  * What Checkout put in the address it came back to, by parameter. The parameters go once `answered`, so
  * Back and a reload do not replay them, and a reload before then still acts on them.

@@ -12,7 +12,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Adult confirmation:** the required "I am 18 or older" box on sign-up.
 - **Captain:** the player who registers a team, invites people to it, and reports its scores.
 - **Coach:** the name of the person who leads a training program. Not an account.
-- **Free agent:** a person who registers for a season without a team. They are **waiting** until an organizer places them on a team, then **placed**.
+- **Free agent:** a person who registers for a season without a team, and pays its player price as they do. They are **waiting** until an organizer places them on a team, then **placed**.
 - **Guardian:** an adult account holder who adds and manages a minor.
 - **League organizer:** a staff role that runs only the leagues, tournaments, camps, and training programs assigned to it.
 - **Membership:** a user's role in one organization: `orgAdmin` or `leagueOrganizer`.
@@ -151,7 +151,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Payment:** money a player, captain, or guardian pays an organization through Stripe.
 - **Per-player floor:** the minimum application fee for each roster entry, $2.00.
 - **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An org admin pays it on Stripe.
-- **Player payment / team payment:** the payment of a player price for one roster entry, and of a team price by the captain.
+- **Player payment / team payment:** the payment of a player price for one roster entry, or by a free agent before they have one, and of a team price by the captain.
 - **Player price / team price:** what a season or tournament charges each roster entry, and each team. One with both has **split pricing**.
 - **Session price:** what a camp charges each registrant in one camp session.
 - **Prepaid slot:** a roster place on a season or tournament team that is paid for and that nobody has taken.

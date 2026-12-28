@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { CheckoutFocusTarget } from '../payments/checkout-focus-target';
 import { CheckoutPanel, PAID_ANOTHER_WAY, type CheckoutCopy } from '../payments/checkout-panel';
-import { CANCELLED, NOT_OPENED } from '../payments/checkout-return';
+import { returnedTo } from '../payments/checkout-return';
 import { CLASSES_COVER_SERIES, classCreditText } from '../payments/class-credit-text';
 import type { RegistrationPayment } from './home-program-cards';
 
@@ -62,13 +62,9 @@ export class HomeRegistrationPayment extends CheckoutFocusTarget {
   readonly returned = input.required<RegistrationReturn>();
 
   protected readonly copy = computed(() => copyOf(this.registration()));
-  /** The address names the registration whose Checkout was left or did not open; a payment's id names its own. */
   protected readonly returnedWith = computed(() => {
     const { registrationPayment, registration } = this.returned();
-    const needsName = registrationPayment === CANCELLED || registrationPayment === NOT_OPENED;
-    return needsName && registration !== this.registration().registrationId
-      ? null
-      : registrationPayment;
+    return returnedTo(registrationPayment, registration, this.registration().registrationId);
   });
 
   private readonly group = viewChild.required<ElementRef<HTMLElement>>('group');

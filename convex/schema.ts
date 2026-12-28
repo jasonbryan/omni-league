@@ -789,6 +789,7 @@ export default defineSchema({
   payments: defineTable(paymentFields)
     .index('by_teamId_and_kind_and_status', ['teamId', 'kind', 'status'])
     .index('by_rosterEntryId_and_status', ['rosterEntryId', 'status'])
+    .index('by_freeAgentId_and_status', ['freeAgentId', 'status'])
     .index('by_campRegistrationId_and_status', ['campRegistrationId', 'status'])
     .index('by_trainingRegistrationId_and_status', ['trainingRegistrationId', 'status'])
     .index('by_checkoutSessionId', ['checkoutSessionId'])
@@ -803,6 +804,7 @@ export default defineSchema({
 
   // Written only through `convex/lib/feeAssessmentWrites.ts`. A roster entry with no row has not been assessed.
   // Removing an entry, or deleting the account behind it, keeps its row; while places still pass on, a new free row takes over its place.
+  // A free agent who had paid before they were placed takes their place with them instead.
   feeAssessments: defineTable(feeAssessmentFields)
     .index('by_rosterEntryId', ['rosterEntryId'])
     .index('by_paymentId', ['paymentId'])

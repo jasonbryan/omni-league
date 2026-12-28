@@ -12,6 +12,7 @@ import {
   checkoutEvent,
   deliver,
   freeAgentOf,
+  paidFreeAgent,
   inviteTo,
   NOW,
   OTHER_ACCOUNT,
@@ -274,12 +275,17 @@ test.each(PARENTS)(
     await accept(world, world.player, await inviteTo(world, world.player));
     await accept(world, world.guardian, await inviteTo(world, world.guardian));
     await addMinor(world, world.captain);
-    if (parent === 'season') await place(world, await freeAgentOf(world, world.traveller));
+    if (parent === 'season') {
+      await place(world, (await paidFreeAgent(world, world.traveller)).freeAgentId);
+    }
     await promoteTeam(world, waitlistEntryId);
 
     const entries = await world.t.run((ctx) => ctx.db.query('rosterEntries').collect());
-    for (const entry of entries.filter(({ teamId }) => teamId === world.teamId)) {
-      const people = [world.captain, world.player, world.guardian, world.traveller];
+    const unpaid = entries.filter(
+      ({ teamId, source }) => teamId === world.teamId && source !== 'placement',
+    );
+    for (const entry of unpaid) {
+      const people = [world.captain, world.player, world.guardian];
       const who = people.find(({ userId }) => userId === entry.userId)!;
       expect(await world.startPlayer(who, entry._id)).toMatchObject({
         url: expect.stringContaining('https://') as string,

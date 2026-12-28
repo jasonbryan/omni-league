@@ -247,6 +247,17 @@ export async function requireOwnRegistrationOrForbidden(
   return { user, registration };
 }
 
+/** The free agent alone. An unknown id and another person's look alike, also to the season's organizers. */
+export async function requireOwnFreeAgentOrForbidden(
+  ctx: Ctx,
+  freeAgentId: Id<'freeAgents'>,
+): Promise<{ user: Doc<'users'>; freeAgent: Doc<'freeAgents'> }> {
+  const user = await getCurrentUser(ctx);
+  const freeAgent = await ctx.db.get('freeAgents', freeAgentId);
+  if (!user || freeAgent?.userId !== user._id) throw forbidden();
+  return { user, freeAgent };
+}
+
 export async function requireTeamManager(ctx: Ctx, team: Doc<'teams'>): Promise<Doc<'users'>> {
   const user = await requireUser(ctx);
   if (!(await canManageTeamOf(ctx, user._id, team))) throw new Error('Not allowed');

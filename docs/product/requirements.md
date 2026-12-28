@@ -75,7 +75,7 @@ Owner decision, 2026-10-10 (merging the mockup PR #151, which accepted #142's pr
 Three ways to take part, all needed (owner answer, 2026-10-09):
 
 1. **Team registration:** a captain registers a whole team.
-2. **Free agent:** an individual registers alone, and an organizer places them on a team.
+2. **Free agent:** an individual registers alone, and an organizer places them on a team. In a season with a player price they pay it as they register (see Prices, places, and publishing).
 3. **Join a team:** a person joins an existing team, for example through an invite.
 
 Every way ends with the person signed in to an account (see Accounts).
@@ -142,6 +142,7 @@ Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league
 - **Stripe before publishing.** An organization's connected account must be active, able to take payments, before the organization publishes a season, tournament, camp, or training program. Publishing is refused until then, so every organization can be billed.
 - **Prices lock at the first registration.** Once a team, a free agent, or a waitlist entry has registered in a published season, the season's team and player prices cannot change. Until then an organizer can change them.
 - **An unpaid registration keeps its place.** Where a season, tournament, camp session, or training class has a limit, a team or registrant that has not paid keeps its place and shows "Payment due". Organizers see it on their management page.
+- **A free agent pays before they have a team** (owner decision, 2026-12-27, on [#1034](https://github.com/jasonbryan/omni-league/issues/1034)). In a season with a player price, a free agent pays it when they register, and the organization must refund anyone it never places. Defaults the owner can change: an organizer can place only a free agent who has paid, and one taken off a team keeps what they paid for their next team.
 - **A series costs less after paid classes** (owner decision, 2026-12-27, on [#1047](https://github.com/jasonbryan/omni-league/issues/1047): "Series price minus classes already paid"). When a person moves from single training classes to the whole series, what they paid for the replaced classes comes off the series price, never below $0.
 
 ### Free seasons and offline payments
@@ -174,7 +175,7 @@ Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league
 
 Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443) (was Open 9):
 
-- **League registration ships with league payments.** The first production release that offers league registration waits for the league payment slices (#1026 to #1041).
+- **League registration ships with league payments.** The first production release that offers league registration waits for the league payment slices (#1026 to #1041), and for the free agent slices #1034, #1162, and #1164.
 - Tournament, camp, and training registration stays closed on production until their own payment slices and #366 ship. Tournaments opened with #366, and camps and training with #1163.
 
 ## Installable app (PWA)

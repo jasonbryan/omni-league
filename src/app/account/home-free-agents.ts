@@ -3,28 +3,27 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideClock } from '@ng-icons/lucide';
 import { registrationIsOpen } from '../../../convex/lib/registration';
 import { formatCalendarDate } from '../../../convex/lib/seasonInput';
+import { SimulatedPaymentsNotice } from '../payments/simulated-payments-notice';
 import { HlmBadge } from '../ui/badge';
 import { HlmCardImports } from '../ui/card';
-
-export interface HomeFreeAgent {
-  freeAgentId: string;
-  leagueName: string;
-  seasonName: string;
-  organizationName: string;
-  registrationDeadline: string;
-  seasonStartDate: string;
-  seasonEndDate: string;
-}
+import {
+  HomeFreeAgentPayment,
+  type FreeAgentReturn,
+  type HomeFreeAgent,
+} from './home-free-agent-payment';
 
 @Component({
   selector: 'app-home-free-agents',
-  imports: [HlmBadge, HlmCardImports, NgIcon],
+  imports: [HlmBadge, HlmCardImports, HomeFreeAgentPayment, NgIcon, SimulatedPaymentsNotice],
   providers: [provideIcons({ lucideClock })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block mt-8 md:mt-10' },
   template: `
     <section aria-labelledby="free-agent-heading">
       <h2 id="free-agent-heading" class="text-lg font-semibold tracking-tight">Free agent</h2>
+      @if (simulated()) {
+        <app-simulated-payments-notice class="mt-4" />
+      }
       <ul role="list" class="mt-4 flex flex-col gap-4">
         @for (card of cards(); track card.freeAgentId) {
           <li hlmCard>
@@ -40,6 +39,15 @@ export interface HomeFreeAgent {
                 Waiting</span
               >
             </div>
+            @if (card.payment; as payment) {
+              <div hlmCardContent>
+                <app-home-free-agent-payment
+                  [registration]="card"
+                  [payment]="payment"
+                  [returned]="returned()"
+                />
+              </div>
+            }
           </li>
         }
       </ul>
@@ -49,6 +57,9 @@ export interface HomeFreeAgent {
 export class HomeFreeAgents {
   readonly registrations = input.required<readonly HomeFreeAgent[]>();
   readonly now = input.required<number>();
+  /** Whether the notice that payments are simulated is above the cards. */
+  readonly simulated = input.required<boolean>();
+  readonly returned = input.required<FreeAgentReturn>();
 
   protected readonly cards = computed(() =>
     this.registrations().map((registration) => {

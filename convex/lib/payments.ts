@@ -49,7 +49,7 @@ const checkoutLineItemsValidator = v.array(v.object({ name: v.string(), amount: 
 export const paymentFields = {
   organizationId: v.id('organizations'),
   ...parentIdFields,
-  /** Absent, with the season and the tournament, on a `registration`, which one of the registration ids names. */
+  /** Absent, with the season and the tournament, on a `registration`, which one of the registration ids names. Also absent on a free agent's payment while they wait. */
   teamId: v.optional(v.id('teams')),
   ...registrationIdFields,
   /** The series that took the place of the class this payment paid for, whatever the series costs. */
@@ -58,6 +58,8 @@ export const paymentFields = {
   kind: paymentKindValidator,
   /** The one entry a payment of a `PLAYER_PAYMENT_KINDS` kind covers. The entry may be gone, as on an assessment. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
+  /** Who paid before they had a team. Placement adds the team and the entry, and removal takes both off again. */
+  freeAgentId: v.optional(v.id('freeAgents')),
   /** The account the session is created on, which stays when the organization connects another. */
   stripeAccountId: v.string(),
   amount: v.number(),
@@ -122,7 +124,7 @@ export const feeAssessmentFields = {
     v.literal('prepaid_slot'),
     v.literal('billed'),
   ),
-  /** Set once the place has passed on from the entry named here, which left before the season started. */
+  /** Set once the place no longer pays for the entry named here: it passed on when they left before the start, or a free agent took their payment with them. */
   releasedAt: v.optional(v.number()),
   /** On the place that took over from a released one. */
   releasedFromAssessmentId: v.optional(v.id('feeAssessments')),
@@ -190,6 +192,20 @@ export function newestPlayerPayment(
     .query('payments')
     .withIndex('by_rosterEntryId_and_status', (q) =>
       q.eq('rosterEntryId', rosterEntryId).eq('status', status),
+    )
+    .order('desc')
+    .first();
+}
+
+export function newestFreeAgentPayment(
+  ctx: Pick<QueryCtx, 'db'>,
+  freeAgentId: Id<'freeAgents'>,
+  status: PaymentStatus,
+): Promise<Doc<'payments'> | null> {
+  return ctx.db
+    .query('payments')
+    .withIndex('by_freeAgentId_and_status', (q) =>
+      q.eq('freeAgentId', freeAgentId).eq('status', status),
     )
     .order('desc')
     .first();

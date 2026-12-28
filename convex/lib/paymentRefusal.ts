@@ -4,6 +4,7 @@ import { ConvexError } from 'convex/values';
 export type PaymentRefusal =
   | 'not_priced'
   | 'not_rostered'
+  | 'not_waiting'
   | 'already_paid'
   | 'payment_processing'
   | 'payment_in_progress'
