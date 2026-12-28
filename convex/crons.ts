@@ -50,6 +50,13 @@ crons.daily(
   {},
 );
 
+crons.daily(
+  'email the owner the Stripe events held for review or rejected',
+  { hourUTC: 0, minuteUTC: 20 },
+  internal.stripe.ownerDigest.send,
+  {},
+);
+
 crons.monthly(
   'close the platform bills of the month before',
   BILL_RUN,

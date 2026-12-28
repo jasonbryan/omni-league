@@ -425,6 +425,45 @@ function hasDigestStatus(counts: readonly StatusCount[]): boolean {
   return counts.some(({ status, count }) => count > 0 && DIGEST_STATUSES.includes(status));
 }
 
+interface OwnerEmail {
+  to: string;
+  subject: string;
+  text: string;
+  limit?: number;
+  /** What each log line starts with. */
+  logName: string;
+  configMissing: string;
+}
+
+/** Queues one email to the owner. It uses the daily quota, writes no `authEmailSends` row, and every way it can end is one log line. */
+export async function emailOwner(
+  ctx: MutationCtx,
+  { to, subject, text, limit = dailyLimit(), logName, configMissing }: OwnerEmail,
+): Promise<void> {
+  const apiKey = env.RESEND_API_KEY;
+  const from = env.EMAIL_FROM;
+  if (!apiKey || !from) {
+    console.error(configMissing);
+    return;
+  }
+  const today = utcDay(Date.now());
+  const counter = await sentOn(ctx, today);
+  if ((counter?.count ?? 0) >= limit) {
+    console.warn(`${logName}_skipped_capped`);
+    return;
+  }
+  let emailId: string;
+  try {
+    emailId = await sender({ apiKey }).sendEmail(ctx, { from, to, subject, text });
+  } catch (error) {
+    // Only the name: a validation message can quote the recipient.
+    console.error(`${logName}_failed error=${errorName(error)}`);
+    return;
+  }
+  await countSend(ctx, today, counter);
+  console.log(`${logName}_queued email=${emailId}`);
+}
+
 export const dailyDigest = internalMutation({
   args: {},
   returns: v.null(),
@@ -445,32 +484,13 @@ export const dailyDigest = internalMutation({
       crossesMonthlyWarning(month, (await sentOn(ctx, day.utcDate))?.count ?? 0);
     if (!hasDigestStatus(counts) && !nearMonthlyQuota) return null;
 
-    const apiKey = env.RESEND_API_KEY;
-    const from = env.EMAIL_FROM;
-    if (!apiKey || !from) {
-      console.error('auth_email_config_missing kind=digest');
-      return null;
-    }
-    const today = utcDay(now);
-    const counter = await sentOn(ctx, today);
-    if ((counter?.count ?? 0) >= limit) {
-      console.warn('auth_email_digest_skipped_capped');
-      return null;
-    }
-    let emailId: string;
-    try {
-      emailId = await sender({ apiKey }).sendEmail(ctx, {
-        from,
-        to,
-        ...authEmailDigestContent({ utcDate: day.utcDate, counts, monthToDate: month }),
-      });
-    } catch (error) {
-      // Only the name: a validation message can quote the recipient.
-      console.error(`auth_email_digest_failed error=${errorName(error)}`);
-      return null;
-    }
-    await countSend(ctx, today, counter);
-    console.log(`auth_email_digest_queued email=${emailId}`);
+    await emailOwner(ctx, {
+      to,
+      ...authEmailDigestContent({ utcDate: day.utcDate, counts, monthToDate: month }),
+      limit,
+      logName: 'auth_email_digest',
+      configMissing: 'auth_email_config_missing kind=digest',
+    });
     return null;
   },
 });
