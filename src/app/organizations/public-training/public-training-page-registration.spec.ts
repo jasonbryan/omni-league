@@ -502,13 +502,7 @@ describe('PublicTrainingPage registration of one class, signed in', () => {
   it('keeps the rows as they were when the registrations answer, so the content below does not move', async () => {
     const before = classActions().map((row) => row.className);
     expect(before[0].split(' ')).toEqual(
-      expect.arrayContaining([
-        'mt-3',
-        'min-h-9',
-        'flex',
-        'items-center',
-        'pointer-coarse:min-h-11',
-      ]),
+      expect.arrayContaining(['min-h-10', 'flex', 'items-center', 'pointer-coarse:min-h-11']),
     );
     await emit(MINE, {
       ...NONE,

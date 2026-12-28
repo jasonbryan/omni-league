@@ -212,9 +212,9 @@ describe('PublicTrainingPage populated', () => {
 
   it('lists each upcoming class with its day, hours, and places left, and Full for none left', () => {
     expect(classRows(harness).map((row) => spaced(row))).toEqual([
-      'Tue, Feb 2, 2027 6 to 7 pm 12 places left',
-      'Tue, Feb 9, 2027 6 to 7 pm 1 place left',
-      'Tue, Feb 16, 2027 Full 6 to 7 pm Full',
+      'Tue, Feb 2, 2027 6 to 7 pm · 12 places left',
+      'Tue, Feb 9, 2027 6 to 7 pm · 1 place left',
+      'Tue, Feb 16, 2027 6 to 7 pm · Full',
     ]);
   });
 
@@ -284,7 +284,7 @@ describe('PublicTrainingPage clock', () => {
   it('lists no class that has passed by the viewer’s clock, though the answer still holds it', async () => {
     const harness = await opened(at('2027-02-10'));
     expect(classRows(harness).map((row) => spaced(row))).toEqual([
-      'Tue, Feb 16, 2027 Full 6 to 7 pm Full',
+      'Tue, Feb 16, 2027 6 to 7 pm · Full',
     ]);
   });
 

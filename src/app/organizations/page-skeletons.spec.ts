@@ -86,7 +86,7 @@ describe('page skeletons', () => {
         'season',
         PublicSeasonSkeleton,
         {},
-        { 'rounded-md': 20, 'rounded-full': 2, 'rounded-lg': 5 },
+        { 'rounded-md': 21, 'rounded-full': 1, 'rounded-lg': 5 },
       ],
       [
         'tournament',
@@ -105,19 +105,19 @@ describe('page skeletons', () => {
         'season given names',
         PublicSeasonSkeleton,
         { names: SEASON_NAMES },
-        { 'rounded-md': 16, 'rounded-full': 2, 'rounded-lg': 5 },
+        { 'rounded-md': 17, 'rounded-full': 1, 'rounded-lg': 5 },
       ],
       [
         'season given an open registration',
         PublicSeasonSkeleton,
         { names: OPEN_NAMES, now: BEFORE_DEADLINE },
-        { 'rounded-md': 14, 'rounded-full': 2, 'rounded-lg': 7 },
+        { 'rounded-md': 15, 'rounded-full': 1, 'rounded-lg': 7 },
       ],
       [
         'season given a full registration',
         PublicSeasonSkeleton,
         { names: FULL_NAMES, now: BEFORE_DEADLINE },
-        { 'rounded-md': 14, 'rounded-full': 2, 'rounded-lg': 7 },
+        { 'rounded-md': 15, 'rounded-full': 1, 'rounded-lg': 7 },
       ],
       ['find', FindSkeleton, {}, { 'rounded-md': 15, 'rounded-xl': 3, 'rounded-full': 9 }],
     ];
@@ -190,10 +190,11 @@ describe('page skeletons', () => {
       return fixture.nativeElement as HTMLElement;
     };
 
-    it('the league skeleton draws its registration card as a bare helm card', () => {
+    it('the league skeleton draws its registration card and its seasons as bare helm cards', () => {
       const cards = render(PublicLeagueSkeleton).querySelectorAll('[data-slot="card"]');
-      expect(cards).toHaveLength(1);
+      expect(cards).toHaveLength(2);
       expectBareCard(cards[0], 'mt-5 flex flex-col gap-3 p-5 md:p-6');
+      expectBareCard(cards[1], 'mt-10 divide-y divide-border');
     });
 
     it('the season skeleton draws its registration card as a bare helm card, with its test id kept', () => {
@@ -292,7 +293,7 @@ describe('page skeletons', () => {
       const heading = skeleton(NAMES).querySelector('[data-testid="skeleton-heading"]');
 
       expect(heading?.className).toContain('text-3xl');
-      expect(heading?.className).toContain('md:text-5xl');
+      expect(heading?.className).toContain('md:text-4xl');
     });
 
     it('shows the bars and no text without names', () => {
@@ -342,7 +343,7 @@ describe('page skeletons', () => {
       const heading = skeleton(SEASON_NAMES).querySelector(HEADING);
 
       expect(heading?.className).toContain('text-3xl');
-      expect(heading?.className).toContain('md:text-5xl');
+      expect(heading?.className).toContain('md:text-4xl');
     });
 
     it('draws no breadcrumb row and no heading bar', () => {
@@ -352,12 +353,12 @@ describe('page skeletons', () => {
       expect(root.querySelectorAll(`${HEADING}[data-slot="skeleton"]`)).toHaveLength(0);
     });
 
-    it('keeps the badge placeholders, the registration card, and the details as bars', () => {
+    it('keeps the badge placeholder, the registration card, and the details as bars', () => {
       const root = skeleton(SEASON_NAMES);
 
       expect(root.querySelectorAll('[data-testid="season-skeleton-card"]')).toHaveLength(1);
       expect(root.querySelectorAll('[data-testid="season-skeleton-details"]')).toHaveLength(1);
-      expect(root.querySelectorAll('span.h-5\\.5')).toHaveLength(2);
+      expect(root.querySelectorAll('span.h-5\\.5')).toHaveLength(1);
     });
 
     it('shows the bars and no text without names, as the mockup’s Season loading state draws them', () => {
@@ -501,7 +502,7 @@ describe('page skeletons', () => {
     const bar = (classes: string): Element5 => ['span', `${BOX} ${classes}`, '', 'true', ''];
     const plain = (tag: string, classes: string): Element5 => [tag, classes, '', '', ''];
     const FACT: Element5[] = [
-      plain('div', 'flex gap-4 py-4'),
+      plain('div', 'flex gap-4 py-3'),
       [
         'span',
         'bg-muted motion-safe:animate-pulse block size-10 shrink-0 rounded-lg',
@@ -519,7 +520,7 @@ describe('page skeletons', () => {
       bar('mt-2 h-4 w-48 max-w-full'),
       bar('mt-1.5 h-4 w-32'),
     ];
-    const SUBTITLE = bar('mt-1 h-6 w-3/5 md:h-7 md:w-1/3');
+    const SUBTITLE = bar('mt-1 h-6 w-3/5 md:w-1/3');
 
     const header = (
       type: string,
@@ -550,7 +551,7 @@ describe('page skeletons', () => {
             ['span', CRUMB, '', '', crumb] as Element5,
             [
               'p',
-              'mt-4 text-3xl font-semibold tracking-tight text-balance md:mt-6 md:text-5xl',
+              'mt-4 text-3xl font-semibold tracking-tight text-balance md:mt-6 md:text-4xl',
               'skeleton-heading',
               'true',
               'Program Name',
@@ -567,19 +568,19 @@ describe('page skeletons', () => {
             bar('h-4 w-64 md:h-5'),
             [
               'span',
-              `${BOX} mt-4 h-9 w-4/5 md:mt-6 md:h-12 md:w-1/2`,
+              `${BOX} mt-4 h-9 w-4/5 md:mt-6 md:h-10 md:w-1/2`,
               'skeleton-heading',
               'true',
               '',
             ] as Element5,
           ]),
-      bar(`mt-2 h-6 ${firstLine} md:mt-3 md:h-7`),
+      bar(`mt-2 h-6 ${firstLine} md:mt-3`),
       SUBTITLE,
     ];
     const TOURNAMENT_BODY: Element5[] = [
       plain('div', 'border-t border-border'),
       plain('div', 'mx-auto grid w-full max-w-6xl gap-x-12 px-4 md:px-8 lg:grid-cols-3'),
-      plain('div', 'pt-2 lg:col-start-3 lg:row-start-1 lg:pt-10'),
+      plain('div', 'pt-6 lg:col-start-3 lg:row-start-1 lg:pt-10'),
       plain(
         'div',
         'p-5 md:p-6 bg-card group/card ring-1 ring-foreground/10 rounded-xl shadow-xs text-card-foreground',
@@ -587,7 +588,7 @@ describe('page skeletons', () => {
       bar('h-7 w-full'),
       bar('mt-2 h-5 w-2/3'),
       plain('div', 'py-8 md:py-10 lg:col-span-2 lg:row-start-1'),
-      plain('div', 'grid sm:grid-cols-2 sm:gap-x-8'),
+      plain('div', '-my-3 grid sm:grid-cols-2 sm:gap-x-8'),
       ...FACT,
       ...FACT,
       ...FACT,

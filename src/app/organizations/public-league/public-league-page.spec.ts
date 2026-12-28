@@ -334,15 +334,19 @@ describe('PublicLeaguePage populated', () => {
       await settle(harness);
       subscription(SEASONS_QUERY).emit(seasonsPage(2));
       await settle(harness);
-      expect([...host(harness).querySelectorAll('section#seasons > ul > li h3')].map(text)).toEqual(
-        ['Fall 2025', 'Summer 2025'],
-      );
+      expect(
+        [...host(harness).querySelectorAll('section#seasons [data-slot="card"] > ul > li h3')].map(
+          text,
+        ),
+      ).toEqual(['Fall 2025', 'Summer 2025']);
       expect(text(card()?.querySelector('h3'))).toBe('Summer 2027');
     });
 
     it('shows the open season whatever the others’ status, and the other row reads In progress', () => {
       expect(text(card()?.querySelector('h3'))).toBe('Summer 2027');
-      const rows = [...host(harness).querySelectorAll('section#seasons > ul > li')];
+      const rows = [
+        ...host(harness).querySelectorAll('section#seasons [data-slot="card"] > ul > li'),
+      ];
       expect(text(rows[1].querySelector('[data-slot="badge"]'))).toBe('In progress');
     });
 
@@ -398,7 +402,9 @@ describe('PublicLeaguePage populated', () => {
       emit(leagueQueryResults({ league: without(SUNDAY_4S, 'seasons') }));
       await settle(harness);
       expect(card()).toBeNull();
-      expect(host(harness).querySelectorAll('section#seasons > ul > li')).toHaveLength(5);
+      expect(
+        host(harness).querySelectorAll('section#seasons [data-slot="card"] > ul > li'),
+      ).toHaveLength(5);
     });
   });
 
@@ -443,7 +449,9 @@ describe('PublicLeaguePage populated', () => {
     });
 
     it('gives each season row’s link its own season’s names', () => {
-      const links = [...host(harness).querySelectorAll('section#seasons > ul > li h3 a')];
+      const links = [
+        ...host(harness).querySelectorAll('section#seasons [data-slot="card"] > ul > li h3 a'),
+      ];
 
       expect(links.map(stateOf)).toEqual(SEASONS.slice(0, 5).map(namesOf));
     });
@@ -454,7 +462,7 @@ describe('PublicLeaguePage populated', () => {
     expect(panel?.getAttribute('aria-labelledby')).toBe('seasons-heading');
     expect(text(panel?.querySelector('h2'))).toBe('Seasons');
     expect(text(panel?.querySelector('h2 + p'))).toBe('7 seasons');
-    const rows = [...(panel?.querySelectorAll(':scope > ul > li') ?? [])];
+    const rows = [...(panel?.querySelectorAll('[data-slot="card"] > ul > li') ?? [])];
     expect(rows).toHaveLength(5);
     expect(rows.map((row) => text(row.querySelector('h3')))).toEqual(
       SEASONS.slice(0, 5).map((season) => season.name),
@@ -465,7 +473,7 @@ describe('PublicLeaguePage populated', () => {
     expect(text(rows[0].querySelector('p'))).toBe('Dates: Jun 6 – Aug 29, 2027');
     expect(text(rows[2].querySelector('p'))).toBe('Dates: Sep 13 – Nov 15, 2026');
     const statuses = rows.map((row) =>
-      [...(row.querySelector('p:last-of-type')?.children ?? [])].map(text),
+      [...(row.querySelector('[data-row-status]')?.children ?? [])].map(text),
     );
     expect(statuses).toEqual([
       ['Registration open', 'closes May 23, 2027'],
@@ -609,10 +617,10 @@ describe('PublicLeaguePage with a full season whose registration is open', () =>
     host(harness).querySelector('section#registration-open');
   const clockLine = (harness: RouterTestingHarness) => card(harness)?.querySelectorAll('ul li')[2];
   const rows = (harness: RouterTestingHarness) => [
-    ...host(harness).querySelectorAll('section#seasons > ul > li'),
+    ...host(harness).querySelectorAll('section#seasons [data-slot="card"] > ul > li'),
   ];
   const statusOf = (row: Element) =>
-    [...(row.querySelector('p:last-of-type')?.children ?? [])].map(text);
+    [...(row.querySelector('[data-row-status]')?.children ?? [])].map(text);
 
   it('shows the full season that closes first in the card, with Full on the clock line before the waitlist and the deadline', async () => {
     const harness = await open();
@@ -692,7 +700,9 @@ describe('PublicLeaguePage after every registration deadline has passed', () => 
     emit();
     await settle(harness);
     expect(host(harness).querySelector('section#registration-open')).toBeNull();
-    const rows = [...host(harness).querySelectorAll('section#seasons > ul > li')];
+    const rows = [
+      ...host(harness).querySelectorAll('section#seasons [data-slot="card"] > ul > li'),
+    ];
     expect(text(rows[0].querySelector('[data-slot="badge"]'))).toBe('Registration closed');
     expect(text(rows[1].querySelector('[data-slot="badge"]'))).toBe('Ended');
   });
@@ -733,7 +743,9 @@ describe('PublicLeaguePage page 2', () => {
     const harness = await open(`${PATH}?page=2&utm_source=x`);
     emit(leagueQueryResults({ page: 2 }));
     await settle(harness);
-    const rows = [...host(harness).querySelectorAll('section#seasons > ul > li')];
+    const rows = [
+      ...host(harness).querySelectorAll('section#seasons [data-slot="card"] > ul > li'),
+    ];
     expect(rows.map((row) => text(row.querySelector('h3')))).toEqual(['Fall 2025', 'Summer 2025']);
     expect(text(host(harness).querySelector('nav[aria-label="Seasons pages"] p'))).toBe(
       '6–7 of 7 seasons',
@@ -810,7 +822,9 @@ describe('PublicLeaguePage page changes', () => {
   }
 
   const seasonRows = (harness: RouterTestingHarness) =>
-    [...host(harness).querySelectorAll('section#seasons > ul > li h3')].map(text);
+    [...host(harness).querySelectorAll('section#seasons [data-slot="card"] > ul > li h3')].map(
+      text,
+    );
 
   it('keeps the old rows, range, and control with aria-busy while the next page loads, then swaps them and moves focus to the heading', async () => {
     const harness = await onPage1();
@@ -823,9 +837,11 @@ describe('PublicLeaguePage page changes', () => {
     expect(subscriptions).toHaveLength(1);
     expect(subscriptions[0].args).toMatchObject({ page: 2 });
     expect(seasonRows(harness)).toEqual(SEASONS.slice(0, 5).map((s) => s.name));
-    expect(host(harness).querySelector('section#seasons ul')?.getAttribute('aria-busy')).toBe(
-      'true',
-    );
+    expect(
+      host(harness)
+        .querySelector('section#seasons [data-slot="card"] > ul')
+        ?.getAttribute('aria-busy'),
+    ).toBe('true');
     expect(text(host(harness).querySelector('nav[aria-label="Seasons pages"] p'))).toBe(
       '1–5 of 7 seasons',
     );
@@ -834,7 +850,11 @@ describe('PublicLeaguePage page changes', () => {
     subscriptions[0].emit(seasonsPage(2));
     await settle(harness);
     expect(seasonRows(harness)).toEqual(['Fall 2025', 'Summer 2025']);
-    expect(host(harness).querySelector('section#seasons ul')?.getAttribute('aria-busy')).toBeNull();
+    expect(
+      host(harness)
+        .querySelector('section#seasons [data-slot="card"] > ul')
+        ?.getAttribute('aria-busy'),
+    ).toBeNull();
     expect(text(host(harness).querySelector('nav[aria-label="Seasons pages"] p'))).toBe(
       '6–7 of 7 seasons',
     );

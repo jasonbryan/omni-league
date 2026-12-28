@@ -44,14 +44,14 @@ const BAR = 'block rounded-md';
           hlmSkeleton
           data-testid="skeleton-heading"
           aria-hidden="true"
-          class="${BAR} mt-4 h-9 w-4/5 md:mt-6 md:h-12 md:w-1/2"
+          class="${BAR} mt-4 h-9 w-4/5 md:mt-6 md:h-10 md:w-1/2"
         ></span>
       }
-      <span hlmSkeleton aria-hidden="true" class="${BAR} mt-2 h-6 w-40 md:mt-3 md:h-7"></span>
-      <span hlmSkeleton aria-hidden="true" class="${BAR} mt-1 h-6 w-3/5 md:h-7 md:w-1/3"></span>
+      <span hlmSkeleton aria-hidden="true" class="${BAR} mt-2 h-6 w-40 md:mt-3"></span>
+      <span hlmSkeleton aria-hidden="true" class="${BAR} mt-1 h-6 w-3/5 md:w-1/3"></span>
     </div>
     <div class="border-t border-border">
-      <div class="mx-auto grid w-full max-w-6xl gap-x-12 px-4 py-8 md:px-8 md:py-12 lg:grid-cols-3">
+      <div class="mx-auto grid w-full max-w-6xl gap-x-12 px-4 py-8 md:px-8 md:py-10 lg:grid-cols-3">
         <div class="lg:col-span-2">
           <span hlmSkeleton aria-hidden="true" class="${BAR} h-7 w-48"></span>
           <div hlmCard size="bare" class="mt-5 flex flex-col gap-3 p-5 md:p-6">
@@ -59,9 +59,9 @@ const BAR = 'block rounded-md';
             <span hlmSkeleton aria-hidden="true" class="${BAR} h-4 w-3/4"></span>
             <span hlmSkeleton aria-hidden="true" class="${BAR} h-11 w-full md:w-40"></span>
           </div>
-          <div class="mt-10 divide-y divide-border">
+          <div hlmCard size="bare" class="mt-10 divide-y divide-border">
             @for (row of rows; track row) {
-              <div class="flex flex-col gap-2 py-4">
+              <div class="flex flex-col gap-2 px-4 py-4 md:px-5">
                 <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-1/3"></span>
                 <span hlmSkeleton aria-hidden="true" class="${BAR} h-4 w-1/2"></span>
                 <span hlmSkeleton aria-hidden="true" class="block h-5 w-32 rounded-full"></span>

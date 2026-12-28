@@ -130,9 +130,11 @@ describe('PublicLeaguePage offline', () => {
     it('shows the league, its seasons, from the saved copies', () => {
       const main = host(harness).querySelector('main');
       expect(text(main?.querySelector('h1'))).toBe(SUNDAY_4S.name);
-      expect([...(main?.querySelectorAll('section#seasons > ul > li h3') ?? [])].map(text)).toEqual(
-        ['Summer 2027', 'Spring 2027', 'Fall 2026', 'Summer 2026', 'Spring 2026'],
-      );
+      expect(
+        [...(main?.querySelectorAll('section#seasons [data-slot="card"] > ul > li h3') ?? [])].map(
+          text,
+        ),
+      ).toEqual(['Summer 2027', 'Spring 2027', 'Fall 2026', 'Summer 2026', 'Spring 2026']);
       expect(TestBed.inject(Title).getTitle()).toBe(
         'Sunday Reverse Coed 4s | Gulf Coast Sport & Social | Omni League',
       );
@@ -188,7 +190,7 @@ describe('PublicLeaguePage offline', () => {
     expect(text(main?.querySelector('h1'))).toBe(SUNDAY_4S.name);
     expect(main?.querySelector('section#registration-open')).toBeNull();
     expect(main?.querySelector('section#seasons [data-slot="badge"]')).toBeNull();
-    expect(main?.querySelectorAll('section#seasons > ul > li')).toHaveLength(5);
+    expect(main?.querySelectorAll('section#seasons [data-slot="card"] > ul > li')).toHaveLength(5);
     expect(note(harness)).not.toBeNull();
   });
 
@@ -217,9 +219,11 @@ describe('PublicLeaguePage offline', () => {
     expect(text(card?.querySelectorAll('ul li')[2])).toBe(
       'Full Waitlist open · closes Feb 21, 2027',
     );
-    const statuses = [...(main?.querySelectorAll('section#seasons > ul > li') ?? [])]
+    const statuses = [
+      ...(main?.querySelectorAll('section#seasons [data-slot="card"] > ul > li') ?? []),
+    ]
       .slice(0, 2)
-      .map((row) => [...(row.querySelector('p:last-of-type')?.children ?? [])].map(text));
+      .map((row) => [...(row.querySelector('[data-row-status]')?.children ?? [])].map(text));
     expect(statuses).toEqual([
       ['Registration open', 'closes May 23, 2027'],
       ['Full', 'waitlist open'],
@@ -259,7 +263,7 @@ describe('PublicLeaguePage offline', () => {
       plant();
       stubOnLine(false);
       const harness = await open(PATH, { socket: 'down' });
-      expect(host(harness).querySelector('section#seasons > ul')).not.toBeNull();
+      expect(host(harness).querySelector('section#seasons [data-slot="card"] > ul')).not.toBeNull();
       nextLink(harness).click();
       await settle(harness);
       expect(host(harness).querySelector('app-not-saved-view')).not.toBeNull();
@@ -283,9 +287,11 @@ describe('PublicLeaguePage offline', () => {
       nextLink(harness).click();
       await settle(harness);
       expect(host(harness).querySelector('app-not-saved-view')).toBeNull();
-      expect([...host(harness).querySelectorAll('section#seasons > ul > li h3')].map(text)).toEqual(
-        ['Fall 2025', 'Summer 2025'],
-      );
+      expect(
+        [...host(harness).querySelectorAll('section#seasons [data-slot="card"] > ul > li h3')].map(
+          text,
+        ),
+      ).toEqual(['Fall 2025', 'Summer 2025']);
       expect(note(harness)).not.toBeNull();
     });
 
@@ -296,9 +302,11 @@ describe('PublicLeaguePage offline', () => {
       await settle(harness);
       nextLink(harness).click();
       await settle(harness);
-      expect(host(harness).querySelector('section#seasons > ul')?.getAttribute('aria-busy')).toBe(
-        'true',
-      );
+      expect(
+        host(harness)
+          .querySelector('section#seasons [data-slot="card"] > ul')
+          ?.getAttribute('aria-busy'),
+      ).toBe('true');
       stubOnLine(false);
       window.dispatchEvent(new Event('offline'));
       await settle(harness);
