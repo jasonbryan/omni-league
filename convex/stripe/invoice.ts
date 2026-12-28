@@ -9,14 +9,20 @@ const STATUSES: ReadonlyMap<string, StripeInvoiceStatus> = new Map([
   ['uncollectible', 'uncollectible'],
 ]);
 
-/** `payments` and each PaymentIntent are there only when the request expands them, and a list can stop short. */
-function paymentProcessingOf({ payments }: Stripe.Invoice): boolean | undefined {
+/** `payments` and each PaymentIntent are there only when the request expands them, and a list can stop short. Stripe marks an invoice paid a moment after its payment succeeds, so until then the answer does not say. */
+function paymentProcessingOf({
+  payments,
+  status: invoiceStatus,
+}: Stripe.Invoice): boolean | undefined {
   if (payments === undefined) return undefined;
   const intents = payments.data
     .filter(({ payment }) => payment.type === 'payment_intent')
     .map(({ payment }) => payment.payment_intent);
   const read = intents.filter((intent) => typeof intent === 'object');
   if (read.some(({ status }) => status === 'processing')) return true;
+  if (invoiceStatus === 'open' && read.some(({ status }) => status === 'succeeded')) {
+    return undefined;
+  }
   return read.length === intents.length && !payments.has_more ? false : undefined;
 }
 
