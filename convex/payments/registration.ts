@@ -13,11 +13,16 @@ import {
   type RegistrationRef,
 } from '../lib/registrationRef';
 import { shownCharge, shownChargeValidator, type ShownCharge } from '../lib/shownCharge';
-import type { PricePaid } from '../lib/teamConfirmation';
+import { priceState, type PricePaid, type PriceState } from '../lib/teamConfirmation';
 import { trainingClassDate } from '../lib/trainingPattern';
 import { paymentsAvailabilityValidator, type PaymentsAvailability } from './availability';
 import type { CheckoutFee } from './fee';
-import { paymentStateValidator, shownPayment, shownPaymentFields } from './shownPayment';
+import {
+  adjustmentsField,
+  paymentStateValidator,
+  shownPayment,
+  shownPaymentFields,
+} from './shownPayment';
 import { assertTakesPayments, availabilityOf } from './takesPayments';
 
 type Ctx = Pick<QueryCtx, 'db'>;
@@ -191,7 +196,57 @@ async function registrationPayment(
     (status) => newestRegistrationPayment(ctx, ref, status),
     () => shownCharge(priced, priced.fee),
   );
+  return { ...shown, ...(await adjustmentsOf(ctx, ref)), availability };
+}
+
+async function adjustmentsOf(
+  ctx: Ctx,
+  ref: RegistrationRef,
+): Promise<ObjectType<typeof adjustmentsField>> {
   const paid = await newestRegistrationPayment(ctx, ref, 'paid');
   const text = paid && adjustmentText(paid);
-  return { ...shown, ...(text !== null && { adjustments: [text] }), availability };
+  return text === null ? {} : { adjustments: [text] };
+}
+
+async function registrationPriceState(ctx: Ctx, ref: RegistrationRef): Promise<PriceState> {
+  const pricePaid = await registrationPricePaid(ctx, ref);
+  // A full session is read whole, so a row reads no more than it needs.
+  const pending = pricePaid === null ? await newestRegistrationPayment(ctx, ref, 'pending') : null;
+  return priceState(pricePaid, pending);
+}
+
+/** On an organizer's list of registrants, where the place has a price. It holds no amount. */
+export const registrantPaymentField = {
+  payment: v.optional(
+    v.object({
+      state: v.union(v.literal('due'), v.literal('processing'), v.literal('paid')),
+      ...adjustmentsField,
+    }),
+  ),
+};
+
+/** For the program's organizers only: the caller has checked that. `price` is that of the registration's own place. */
+export async function registrantPayment(
+  ctx: Ctx,
+  registration: RegistrationDoc,
+  price: PlacePrice | null,
+): Promise<ObjectType<typeof registrantPaymentField>> {
+  if (price === null) return {};
+  const ref = registrationRef(registration);
+  const state = await registrationPriceState(ctx, ref);
+  if (state === 'due' || state === 'processing') return { payment: { state } };
+  return { payment: { state: 'paid', ...(await adjustmentsOf(ctx, ref)) } };
+}
+
+/** Whether any of these registrations, each of a place at `price`, has its payment due. */
+export async function anyPaymentDue(
+  ctx: Ctx,
+  registrations: readonly RegistrationDoc[],
+  price: PlacePrice | null,
+): Promise<boolean> {
+  if (price === null) return false;
+  for (const registration of registrations) {
+    if ((await registrationPriceState(ctx, registrationRef(registration))) === 'due') return true;
+  }
+  return false;
 }

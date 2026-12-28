@@ -29,6 +29,7 @@ import { seasonDateParts } from '../league/season-dates';
 import { organizationPath } from '../organization-path';
 import { campSessionPriceLine } from '../program-price-lines';
 import { registeredLine } from '../registered-line';
+import { RegisteredText } from '../registered-text';
 import { registerCampPath } from '../register-camp/register-camp-path';
 import {
   CRUMB_LINK,
@@ -55,7 +56,15 @@ function waitingLine(participant: Participant, position: number): string {
 /** The dates are written from the stored text (`seasonDateParts`), never through `Date`, so the server and a browser in any time zone render the same text. */
 @Component({
   selector: 'app-public-camp-content',
-  imports: [HlmBadge, HlmBreadcrumbImports, HlmCard, NgIcon, RouterLink, SavedCopyNote],
+  imports: [
+    HlmBadge,
+    HlmBreadcrumbImports,
+    HlmCard,
+    NgIcon,
+    RegisteredText,
+    RouterLink,
+    SavedCopyNote,
+  ],
   providers: [
     provideIcons({
       lucideCalendarClock,
@@ -170,7 +179,9 @@ function waitingLine(participant: Participant, position: number): string {
                   ) {
                     <div
                       data-slot="session-actions"
-                      [class]="session.status.full ? fullActionsRow : actionsRow"
+                      [class]="
+                        session.status.full || session.price ? twoLineActionsRow : actionsRow
+                      "
                     >
                       @if (session.registeredLine || session.waitingLines.length > 0) {
                         <div class="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
@@ -183,7 +194,10 @@ function waitingLine(participant: Participant, position: number): string {
                                 name="lucideCircleCheck"
                                 class="shrink-0 text-base"
                                 aria-hidden="true"
-                              /><span class="wrap-anywhere">{{ line }}</span>
+                              /><app-registered-text
+                                [line]="line"
+                                [paymentDue]="session.paymentDue"
+                              />
                             </p>
                           }
                           @for (line of session.waitingLines; track line) {
@@ -270,10 +284,13 @@ export class PublicCampContent {
   readonly waitlist = input<
     readonly { sessionId: string; participant: Participant; position: number }[]
   >([]);
+  /** The sessions where a payment of the viewer's is due, for themselves or a minor. */
+  readonly paymentDueSessionIds = input<readonly string[]>([]);
 
   protected readonly registerButton = OUTLINE_BUTTON;
   protected readonly actionsRow = ACTIONS_ROW + ' min-h-9';
-  protected readonly fullActionsRow = ACTIONS_ROW + ' min-h-10';
+  /** Room for a line that wraps beside the button, so the row keeps its height when the line arrives. */
+  protected readonly twoLineActionsRow = ACTIONS_ROW + ' min-h-10';
   protected readonly fact = FACT;
   protected readonly factIcon = FACT_ICON;
 
@@ -311,6 +328,7 @@ export class PublicCampContent {
         price: campSessionPriceLine(session, camp),
         closes: formatCalendarDate(session.registrationDeadline),
         registeredLine: registeredLine(registered, children),
+        paymentDue: sessionId !== undefined && this.paymentDueSessionIds().includes(sessionId),
         waitingLines: waiting.map(({ participant, position }) =>
           waitingLine(participant, position),
         ),

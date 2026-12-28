@@ -3,7 +3,8 @@ import { mutation, query } from './_generated/server';
 import { requireCampSessionOrganizer, requireUser } from './lib/access';
 import { CAMP_SESSIONS_LIMIT, findCampBySlugs, publishedCampOfSession } from './lib/campLookup';
 import { CAMP_NOT_FOUND_CODE, CAMP_REGISTRATION_MESSAGES } from './lib/campRegistration';
-import { minorRegistrationsOf } from './lib/campRegistrationReads';
+import { minorRegistrationsOf, registrationsInSessionOf } from './lib/campRegistrationReads';
+import { today } from './lib/campPublicList';
 import { campMineRowValidator, campRowsOf } from './lib/campRegistrationsMine';
 import { checkedRegistrant, refuseRegistration } from './lib/campRegistrationRules';
 import { campRegistrantsOf } from './lib/campRegistrants';
@@ -13,10 +14,12 @@ import { SELF_KEY, participantValidator } from './lib/individualRegistration';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { getCurrentUser } from './lib/users';
 import {
+  anyPaymentDue,
   assertPlacePayable,
   campPlacePrice,
   placeOffer,
   placeOfferFields,
+  registrantPaymentField,
 } from './payments/registration';
 
 export const register = mutation({
@@ -215,6 +218,35 @@ export const listMyMinorsForCamp = query({
   },
 });
 
+/** Beside `listMineForCamp`, whose bare ids an open tab reads. Home, where a payment is made, shows no ended session. */
+// eslint-disable-next-line @convex-dev/require-access-control -- reads only the caller's own rows, and a signed-out caller gets an empty list.
+export const listPaymentDueForCamp = query({
+  args: { orgSlug: v.string(), campSlug: v.string() },
+  returns: v.array(v.id('campSessions')),
+  handler: async (ctx, { orgSlug, campSlug }) => {
+    const user = await getCurrentUser(ctx);
+    if (!user) return [];
+    const organization = await findOrganizationBySlug(ctx, orgSlug);
+    if (!organization) return [];
+    const found = await findCampBySlugs(ctx, organization, campSlug);
+    if (found?.program.status !== 'published') return [];
+    const sessions = await ctx.db
+      .query('campSessions')
+      .withIndex('by_campId_and_startDate', (q) => q.eq('campId', found.camp._id))
+      .take(CAMP_SESSIONS_LIMIT);
+    const todayDate = today();
+    const due = [];
+    for (const session of sessions) {
+      if (session.endDate < todayDate) continue;
+      const held = await registrationsInSessionOf(ctx, session._id, user._id);
+      if (await anyPaymentDue(ctx, held, campPlacePrice(found.camp, session))) {
+        due.push(session._id);
+      }
+    }
+    return due;
+  },
+});
+
 export const listForSession = query({
   args: { sessionId: v.id('campSessions') },
   returns: v.array(
@@ -223,10 +255,11 @@ export const listForSession = query({
       name: v.string(),
       guardian: v.optional(v.object({ name: v.string(), email: v.string() })),
       registeredAt: v.number(),
+      ...registrantPaymentField,
     }),
   ),
   handler: async (ctx, { sessionId }) => {
-    const { campSession } = await requireCampSessionOrganizer(ctx, sessionId);
-    return campRegistrantsOf(ctx, campSession);
+    const { camp, campSession } = await requireCampSessionOrganizer(ctx, sessionId);
+    return campRegistrantsOf(ctx, camp, campSession);
   },
 });

@@ -232,6 +232,78 @@ describe('CampManagement registrants', () => {
     });
   });
 
+  describe('payment', () => {
+    const cells = () =>
+      [...panel('Week 1')!.querySelectorAll('[data-slot="registrant-payment"]')].map(text);
+    const heads = () => [...panel('Week 1')!.querySelectorAll('thead th')].map(text);
+    const price = async (priceCents?: number) => {
+      o.subscription(LIST_SESSIONS)!.emit([session({ ...ENDED, registeredCount: 2, priceCents })]);
+      await o.flush();
+    };
+    const list = async (rows: unknown[]) => {
+      registrantsAsked()[0].emit(rows);
+      await o.flush();
+    };
+
+    it('shows who has paid, who has not, and whose payment is processing, and follows a payment without a reload', async () => {
+      await price(15000);
+      await open();
+      const ZED = { ...PAT, registrationId: 'cr_zed', name: 'Zed Zimmer' };
+      await list([
+        { ...MAYA, payment: { state: 'paid' } },
+        { ...PAT, payment: { state: 'due' } },
+        { ...ZED, payment: { state: 'processing' } },
+      ]);
+      expect(heads()).toEqual(['Name', 'Payment', 'Registered']);
+      expect(cells()).toEqual(['Paid', 'Payment due', 'Payment processing']);
+
+      await list([
+        { ...MAYA, payment: { state: 'paid' } },
+        { ...PAT, payment: { state: 'paid' } },
+        { ...ZED, payment: { state: 'processing' } },
+      ]);
+      expect(cells()).toEqual(['Paid', 'Paid', 'Payment processing']);
+    });
+
+    it('keeps "Paid" on a refunded or disputed payment, with the words for it under it', async () => {
+      await price(15000);
+      await open();
+      const adjustments = ['Partly refunded ($45.00) · Disputed'];
+      await list([{ ...MAYA, payment: { state: 'paid', adjustments } }]);
+      const cell = panel('Week 1')!.querySelector('[data-slot="registrant-payment"]')!;
+      expect(text(cell.querySelector('[data-slot="badge"]'))).toBe('Paid');
+      expect(text(cell.querySelector('[data-slot="registrant-payment-adjustment"]'))).toBe(
+        adjustments[0],
+      );
+    });
+
+    it('has the column while the list loads', async () => {
+      await price(15000);
+      await open();
+      expect(heads()).toEqual(['Name', 'Payment', 'Registered']);
+      expect(
+        [...panel('Week 1')!.querySelectorAll('tbody tr')].map((row) => row.children.length),
+      ).toEqual([3, 3]);
+    });
+
+    it('has no column for a session with no price, while the list loads or after', async () => {
+      await price();
+      await open();
+      expect(heads()).toEqual(['Name', 'Registered']);
+      await list([MAYA, PAT]);
+      expect(heads()).toEqual(['Name', 'Registered']);
+      expect(cells()).toEqual([]);
+    });
+
+    it('says nothing of a payment an answer leaves out, and shows no error', async () => {
+      await price(15000);
+      await open();
+      await list([MAYA, PAT]);
+      expect(cells()).toEqual(['', '']);
+      expect(panel('Week 1')!.querySelector('[role="alert"]')).toBeNull();
+    });
+  });
+
   it('closes on the second press and stops asking', async () => {
     await open();
     await open();

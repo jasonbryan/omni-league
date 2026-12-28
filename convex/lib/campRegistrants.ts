@@ -1,20 +1,26 @@
+import type { ObjectType } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import {
+  campPlacePrice,
+  registrantPayment,
+  type registrantPaymentField,
+} from '../payments/registration';
 import { authEmailsOf } from './authUsers';
 import type { Participant } from './individualRegistration';
 
 export const REMOVED_ACCOUNT_NAME = 'Removed account';
 
-export interface CampRegistrant {
-  registrationId: Id<'campRegistrations'>;
-  name: string;
-  guardian?: { name: string; email: string };
-  registeredAt: number;
-}
-
 export interface NamedParticipant {
   name: string;
   guardian?: { name: string; email: string };
+}
+
+export type RegistrantPayment = ObjectType<typeof registrantPaymentField>;
+
+export interface CampRegistrant extends NamedParticipant, RegistrantPayment {
+  registrationId: Id<'campRegistrations'>;
+  registeredAt: number;
 }
 
 export function byName(
@@ -55,6 +61,7 @@ export async function namedParticipants(
 
 export async function campRegistrantsOf(
   ctx: Pick<QueryCtx, 'db' | 'runQuery'>,
+  camp: Doc<'camps'>,
   session: Doc<'campSessions'>,
 ): Promise<CampRegistrant[]> {
   const registrations = await ctx.db
@@ -62,11 +69,16 @@ export async function campRegistrantsOf(
     .withIndex('by_sessionId_and_userId_and_participantKey', (q) => q.eq('sessionId', session._id))
     .take(session.places);
   const named = await namedParticipants(ctx, registrations);
+  const price = campPlacePrice(camp, session);
+  const payments = await Promise.all(
+    registrations.map((registration) => registrantPayment(ctx, registration, price)),
+  );
   return registrations
     .map((registration, index): CampRegistrant => ({
       registrationId: registration._id,
       registeredAt: registration.createdAt,
       ...named[index],
+      ...payments[index],
     }))
     .sort(byName);
 }

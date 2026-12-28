@@ -61,13 +61,13 @@ Every staging build clears the data and runs the internal action `seed:demo` (`c
 
 **Demo accounts.** Every address ends in `@demo.omni-league.test` and shares the password in `DEMO_ACCOUNT_PASSWORD`, which only the owner holds ([Owner setup, step 7](#owner-setup-one-time)):
 
-| Account      | Shows                                                                                                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `admin@`     | Org admin of four organizations. Gulf Coast Sport & Social has data for most features; Port Aransas Beach Volleyball Club shows the empty state                                      |
-| `organizer@` | League organizer of one league and one tournament of Gulf Coast Sport & Social. The tournament has a confirmed team, and teams with a team price due that can be marked paid offline |
-| `captain@`   | Captain of a team with a team price due, and of a team with a player price paid                                                                                                      |
-| `player@`    | A rostered player, the captain of a tournament team with a team price due, a waiting free agent, a camp registrant who has paid, and a training registrant with a price due          |
-| `guardian@`  | A guardian of minors on teams, in camps, and on waitlists                                                                                                                            |
+| Account      | Shows                                                                                                                                                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin@`     | Org admin of four organizations. Gulf Coast Sport & Social has data for most features, with a camp registrant who has paid and a training registrant who has not; Port Aransas Beach Volleyball Club shows the empty state |
+| `organizer@` | League organizer of one league and one tournament of Gulf Coast Sport & Social. The tournament has a confirmed team, and teams with a team price due that can be marked paid offline                                       |
+| `captain@`   | Captain of a team with a team price due, and of a team with a player price paid                                                                                                                                            |
+| `player@`    | A rostered player, the captain of a tournament team with a team price due, a waiting free agent, a camp registrant who has paid, and a training registrant with a price due                                                |
+| `guardian@`  | A guardian of minors on teams, in camps, and on waitlists                                                                                                                                                                  |
 
 Other demo people have a discarded random password, so nobody can sign in as them. Anyone who holds the shared password can change demo data until the next merge resets it.
 

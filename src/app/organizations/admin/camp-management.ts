@@ -321,6 +321,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                               [sessionName]="row.name"
                               [retryHref]="retryHref()"
                               [registeredCount]="row.registeredCount"
+                              [priceCents]="row.priceCents"
                             />
                             <app-camp-waitlist
                               class="mt-5"

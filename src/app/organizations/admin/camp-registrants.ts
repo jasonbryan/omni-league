@@ -16,6 +16,7 @@ import { RegistrantsList } from './registrants-list';
     [subject]="sessionName()"
     [retryHref]="retryHref()"
     [registeredCount]="registeredCount()"
+    [showPayment]="!!priceCents()"
   />`,
 })
 export class CampRegistrants {
@@ -23,6 +24,7 @@ export class CampRegistrants {
   readonly sessionName = input.required<string>();
   readonly retryHref = input.required<string>();
   readonly registeredCount = input.required<number>();
+  readonly priceCents = input.required<number | undefined>();
 
   protected readonly result = injectQuery(api.campRegistrations.listForSession, () => ({
     sessionId: this.sessionId(),

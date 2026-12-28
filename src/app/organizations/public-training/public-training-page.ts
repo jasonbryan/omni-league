@@ -49,6 +49,7 @@ function description(training: PublicTrainingData): string {
           [now]="now()"
           [registeredSelf]="registeredSelf()"
           [registeredMinors]="registeredMinors()"
+          [seriesPaymentDue]="seriesPaymentDue()"
           [registeredClasses]="registeredClasses()"
           [waitlist]="waitlist()"
           [classWaitlist]="classWaitlist()"
@@ -117,6 +118,9 @@ export class PublicTrainingPage {
   );
   protected readonly registeredMinors = computed(() =>
     this.viewerReady() ? (this.mine.value()?.minorNames ?? []) : [],
+  );
+  protected readonly seriesPaymentDue = computed(
+    () => this.viewerReady() && this.mine.value()?.paymentDue === true,
   );
   protected readonly registeredClasses = computed(() =>
     this.viewerReady() ? (this.mine.value()?.classes ?? []) : [],

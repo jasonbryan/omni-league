@@ -161,8 +161,9 @@ export const PUBLIC_SCREENS: NamedScreen[] = [
       'campRegistrations:listMineForCamp': [WEEK_1],
       'campRegistrations:listMyMinorsForCamp': [],
       'campWaitlist:listMineForCamp': [],
+      'campRegistrations:listPaymentDueForCamp': [WEEK_1],
     },
-    stops: { phone: 5, desktop: 5 },
+    stops: { phone: 6, desktop: 6 },
   },
   {
     name: 'the training page',

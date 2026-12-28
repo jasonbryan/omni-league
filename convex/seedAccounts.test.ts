@@ -1594,6 +1594,45 @@ describe('seed:demo accounts: registration payments', () => {
     },
     TIMEOUT,
   );
+
+  test(
+    'admin@ sees player@ as paid in Week 1 and as due in each class of the clinic, and player@ has nothing due in the camp',
+    async () => {
+      const t = setup();
+      await run(t);
+      const { sessionId, classIds } = await t.run(async (ctx) => {
+        const registration = (await ctx.db.query('payments').collect()).find(
+          ({ kind }) => kind === 'registration',
+        )!;
+        const camp = await ctx.db.get('campRegistrations', registration.campRegistrationId!);
+        const clinic = (await ctx.db.query('trainings').collect()).find(
+          ({ coachName }) => coachName === 'Dana Ruiz',
+        )!;
+        const classes = await ctx.db
+          .query('trainingClasses')
+          .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', clinic._id))
+          .collect();
+        return { sessionId: camp!.sessionId, classIds: classes.map(({ _id }) => _id) };
+      });
+      const admin = await as(t, EMAILS.admin);
+      expect(await admin.query(api.campRegistrations.listForSession, { sessionId })).toMatchObject([
+        { name: 'Demo Player', payment: { state: 'paid' } },
+      ]);
+      expect(classIds).toHaveLength(8);
+      for (const trainingClassId of classIds) {
+        expect(
+          await admin.query(api.trainingRegistrations.listForClass, { trainingClassId }),
+        ).toMatchObject([{ name: 'Demo Player', kind: 'series', payment: { state: 'due' } }]);
+      }
+      const player = await as(t, EMAILS.player);
+      expect(
+        await player.query(api.campRegistrations.listPaymentDueForCamp, {
+          ...{ orgSlug: GULF_COAST, campSlug: 'adult-beach-skills-camp' },
+        }),
+      ).toEqual([]);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('seed:demo accounts: camp registration', () => {
@@ -1757,6 +1796,7 @@ describe('seed:demo accounts: training registration', () => {
       expect(await player.query(api.trainingRegistrations.listMineForTraining, CLINIC)).toEqual({
         self: true,
         minorNames: [],
+        paymentDue: true,
         classes: [],
       });
       expect(
