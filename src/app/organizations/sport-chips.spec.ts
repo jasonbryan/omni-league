@@ -62,6 +62,17 @@ describe('SportChips', () => {
     expect(links.map((a) => a.getAttribute('aria-current'))).toEqual([null, null, 'page', null]);
   });
 
+  it('fills only the current chip, with the primary colour', () => {
+    const links = [...render({ current: 'soccer' }).querySelectorAll('nav a')];
+    expect(links.map((a) => a.classList.contains('bg-primary'))).toEqual([
+      false,
+      false,
+      true,
+      false,
+    ]);
+    expect(links.some((a) => a.classList.contains('bg-foreground'))).toBe(false);
+  });
+
   it('renders nothing for an organization with one sport', () => {
     const host = render({ sports: [GULF_COAST.sports[0]], leagueCount: 2 });
     expect(host.querySelector('nav')).toBeNull();

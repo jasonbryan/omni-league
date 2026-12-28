@@ -41,6 +41,7 @@ import { divisionFilterQueryArgs, filterGroups, parseDivisionFilters } from './d
 import { openSeasonsBySoonestDeadline } from './season-status';
 import { openTournamentsBySoonestDeadline } from './tournament-status';
 import { openCampSessionsBySoonestDeadline } from './camp-status';
+import { openCampOffers } from './open-camp-offers';
 import { leadingKind } from './open-registration';
 
 type PublicLeagues = FunctionReturnType<typeof api.organizations.listPublicLeagues>;
@@ -508,7 +509,7 @@ export class OrganizationPage {
           [
             ...seasons.map((season) => season.league.sportName),
             ...tournaments.map((tournament) => tournament.sportName),
-            ...camps.map((camp) => camp.sportName),
+            ...openCampOffers(camps).map((offer) => offer.sessions[0].sportName),
           ],
           leadingKind([
             ...(seasons.length > 0 ? (['season'] as const) : []),
