@@ -335,6 +335,18 @@ describe('SeasonGameScore', () => {
       expect(button('Undo')).toBeUndefined();
     });
 
+    it('names a change of sets per game when that refuses the Undo of a clear', async () => {
+      await open({ result: RESULT });
+      await press('Clear');
+      await answer(saved(null, null, { score: set(21, 17) }), {});
+      await press('Undo');
+      await refuse('invalidScore', 'Enter the score of set 2.');
+      expect(text(row().querySelector('[data-slot="score-failure"]'))).toBe(
+        'The result could not be restored. Sets per game has changed since. Enter the result again.',
+      );
+      expect(button('Undo')).toBeDefined();
+    });
+
     it('drops the status when the result it speaks of is gone', async () => {
       await open({ result: RESULT });
       await press('Clear');

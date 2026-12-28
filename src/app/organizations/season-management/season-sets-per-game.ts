@@ -22,6 +22,7 @@ import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { ChipRadioGroup } from '../admin/chip-radio-group';
 import { FOOTER_STATUS } from '../admin/footer-status';
+import { KeepFocusInSection } from '../admin/section-focus';
 import { SETS_OPTIONS, storedSetsText } from '../admin/sets-per-game-options';
 import { refusalOf } from '../league/league-game-refusal';
 
@@ -41,7 +42,15 @@ const FAILED_TEXT = 'Sets per game could not be changed. Try again.';
 /** A beach volleyball season's sets per game: chosen until the first score, then shown with the reason. */
 @Component({
   selector: 'app-season-sets-per-game',
-  imports: [AdminAlert, AdminOfflineAlert, ChipRadioGroup, HlmFieldImports, HlmSpinner, NgIcon],
+  imports: [
+    AdminAlert,
+    AdminOfflineAlert,
+    ChipRadioGroup,
+    HlmFieldImports,
+    HlmSpinner,
+    KeepFocusInSection,
+    NgIcon,
+  ],
   providers: [provideIcons({ lucideCheck, lucideUndo2 })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block border-b border-border px-4 py-3 md:px-5' },
@@ -54,6 +63,7 @@ const FAILED_TEXT = 'Sets per game could not be changed. Try again.';
       </div>
     } @else {
       <app-chip-radio-group
+        appKeepFocusInSection
         name="sets-per-game"
         legend="Sets per game"
         [options]="options"

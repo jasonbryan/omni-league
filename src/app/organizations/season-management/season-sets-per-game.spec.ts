@@ -96,6 +96,16 @@ describe('a season’s sets per game in the Schedule section', () => {
     ]);
     await show(season(1, true));
     expect(text(control())).toContain('1 set');
+    await show(season(3, false));
+    expect(checked()).toEqual(['3 sets']);
+  });
+
+  it('moves focus to the section when a first score takes away the chip that holds it', async () => {
+    await open();
+    radios()[0].focus();
+    await show(season(1, true));
+    expect(radios()).toEqual([]);
+    expect(document.activeElement).toBe(o.page.querySelector('section#schedule'));
   });
 
   it('saves a choice at once, then Undo restores the earlier one and takes focus', async () => {

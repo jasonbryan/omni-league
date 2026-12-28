@@ -30,6 +30,7 @@ import {
   CLEARED_TEXT,
   CONFIRM_OFFLINE,
   RESTORE_OFFLINE,
+  UNDO_AFTER_SETS_CHANGE,
   UNDO_OFFLINE,
   clearFailedText,
   confirmFailedText,
@@ -456,7 +457,10 @@ export class SeasonGameScore {
       }
       const refusal = refusalOf(failure);
       if (refusal && STALE_CODES.includes(refusal.code)) this.status.set(null);
-      this.fail({ kind: 'failed', ...failed(refusal?.message ?? null) });
+      // An Undo sends a score that was accepted before, so only the sets per game can now refuse it.
+      const outdated = busy === 'undo' && refusal?.code === 'invalidScore';
+      const reason = outdated ? UNDO_AFTER_SETS_CHANGE : (refusal?.message ?? null);
+      this.fail({ kind: 'failed', ...failed(reason) });
     } finally {
       this.busy.set(null);
     }

@@ -7,6 +7,14 @@ import { SLUGS, on, refusalOf, scheduleWorld, type ScheduleWorld } from './sched
 
 const DATE = '2027-02-20';
 const set = (a: number, b: number) => ({ kind: 'sets' as const, sets: [{ a, b }] });
+const threeSets = {
+  kind: 'sets' as const,
+  sets: [
+    { a: 21, b: 18 },
+    { a: 18, b: 21 },
+    { a: 15, b: 10 },
+  ],
+};
 
 const refused = (code: keyof typeof SETS_PER_GAME_MESSAGES) => ({
   code,
@@ -41,10 +49,10 @@ async function playedToday(world: ScheduleWorld) {
   return gameId;
 }
 
-const report = (world: ScheduleWorld, gameId: Id<'leagueGames'>) =>
+const report = (world: ScheduleWorld, gameId: Id<'leagueGames'>, score = set(21, 18)) =>
   world
     .as(world.captains['Shore Thing'])
-    .mutation(api.leagueScoreReports.report, { gameId, score: set(21, 18) });
+    .mutation(api.leagueScoreReports.report, { gameId, score });
 
 const enter = (world: ScheduleWorld, gameId: Id<'leagueGames'>) =>
   world.organizer.mutation(api.leagueGames.enterResult, { gameId, score: set(21, 18) });
@@ -74,12 +82,11 @@ describe('choosing a season’s sets per game', () => {
   test('is locked by one score report, and an Undo sent after it is refused', async () => {
     const world = await seasonWorld();
     const gameId = await playedToday(world);
-    await world.save(3, 1);
-    await world.save(1, 3);
-    await report(world, gameId);
-    expect(await world.view()).toMatchObject({ setsPerGame: 1, setsPerGameLocked: true });
-    expect(await refusalOf(world.save(3, 1))).toEqual(refused('setsPerGameLocked'));
-    expect(await world.chosen()).toBe(1);
+    const { previous } = await world.save(3, 1);
+    await report(world, gameId, threeSets);
+    expect(await world.view()).toMatchObject({ setsPerGame: 3, setsPerGameLocked: true });
+    expect(await refusalOf(world.save(previous, 3))).toEqual(refused('setsPerGameLocked'));
+    expect(await world.chosen()).toBe(3);
   });
 
   test('is locked by one game with a result and no report', async () => {
