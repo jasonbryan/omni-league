@@ -289,6 +289,7 @@ describe('crons', () => {
       { name: 'authEmail:reconcile', schedule: { type: 'interval', minutes: 10 } },
       { name: 'authEmail:cleanup', schedule: { type: 'hourly', minuteUTC: 23 } },
       { name: 'authEmail:dailyDigest', schedule: { type: 'daily', hourUTC: 0, minuteUTC: 15 } },
+      { name: 'stripe/ownerDigest:send', schedule: { type: 'daily', hourUTC: 0, minuteUTC: 20 } },
       {
         name: 'platformBills:closeBills',
         schedule: { type: 'monthly', day: 1, hourUTC: 6, minuteUTC: 7 },
