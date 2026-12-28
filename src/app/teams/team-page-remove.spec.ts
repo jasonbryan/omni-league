@@ -198,6 +198,43 @@ describe('TeamPage: removing a player', () => {
       });
     });
 
+    describe('a placed free agent', () => {
+      const BACK_TO_WAITING =
+        'They’ll lose access to the team page and be a free agent again. An organizer can place them on a team.';
+      const placed = (takesPayment: boolean) => ({
+        roster: ROSTER.map((player, index) =>
+          index === 1 ? { ...player, placement: { takesPayment } } : player,
+        ),
+      });
+
+      it.each(['2027-03-01T11:59:59Z', '2027-03-01T12:00:00Z'])(
+        'takes along what they paid, before and after the start: %s',
+        async (at) => {
+          expect(await says(at, placed(true))).toEqual([
+            BACK_TO_WAITING,
+            'What they paid goes with them, so their place doesn’t pass to another player.',
+          ]);
+        },
+      );
+
+      it('leaves behind a place the team paid for', async () => {
+        expect(await says('2027-03-01T11:59:59Z', placed(false))).toEqual([
+          BACK_TO_WAITING,
+          PASSES_ON,
+        ]);
+      });
+
+      it('is said to wait again once removed', async () => {
+        await says('2027-03-01T11:59:59Z', placed(true));
+        await confirm();
+        o.convex.calls.at(-1)!.resolve(null);
+        await o.flush();
+        expect(text(status())).toContain(
+          'They’re a free agent again, and an organizer can place them.',
+        );
+      });
+    });
+
     it.each([
       ['a player who is not active', { inactiveEntryIds: ['re_2'] }],
       ['a free season', { season: { ...SHARKS.season, startDate: PRICED.startDate } }],

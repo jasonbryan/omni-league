@@ -24,6 +24,16 @@ const DAY = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
+/** A placed free agent takes what they paid along, whatever the date. */
+export const PAYMENT_LEAVES_TEXT =
+  'What they paid goes with them, so their place doesn’t pass to another player.';
+
+/** An invite refuses a waiting free agent, so only an organizer can bring them back. */
+export const leavesText = (isPlacement: boolean): string =>
+  isPlacement
+    ? 'They’ll lose access to the team page and be a free agent again. An organizer can place them on a team.'
+    : 'They’ll lose access to the team page. You can invite them again later.';
+
 /** `null` where nobody on the team has paid for a place: a free season's or tournament's fees are only the organization's to know. */
 export function paidPlaceText(
   { kind, startDate, hasPrice, gamesCreated, startMoved }: PaidPlaceParent,
@@ -71,9 +81,11 @@ export function removeFailureText(failure: RemoveFailure, name: string): RemoveA
   }
 }
 
-export function removedText(name: string, teamName: string): AlertText {
+export function removedText(name: string, teamName: string, isPlacement: boolean): AlertText {
   return {
     title: `${name} was removed from ${teamName}.`,
-    description: 'They can no longer open this page. You can invite them again.',
+    description: isPlacement
+      ? 'They can no longer open this page. They’re a free agent again, and an organizer can place them.'
+      : 'They can no longer open this page. You can invite them again.',
   };
 }

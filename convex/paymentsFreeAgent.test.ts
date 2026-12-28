@@ -704,6 +704,33 @@ describe('placing a free agent in a season with a player price', () => {
   });
 });
 
+describe('the placement of a free agent on the team page', () => {
+  const placementsSeenBy = async (world: PaymentWorld, who: Person) =>
+    (await world.as(who).query(api.teams.getForMember, { teamId: world.teamId }))!.roster.map(
+      ({ placement }) => placement,
+    );
+
+  test('says that a payment leaves with them, and only to those who manage the team', async () => {
+    const world = await paymentWorld(PLAYER_PRICED);
+    const { freeAgentId } = await paidFreeAgent(world, world.player);
+    await place(world, freeAgentId);
+    for (const who of [world.captain, world.admin]) {
+      expect(await placementsSeenBy(world, who)).toEqual([undefined, { takesPayment: true }]);
+    }
+    expect(await placementsSeenBy(world, world.player)).toEqual([undefined, undefined]);
+  });
+
+  test('says that nothing leaves with them when the team pays for their place', async () => {
+    const world = await paymentWorld({ minimumRosterSize: 2 });
+    await payForTeam(world);
+    await place(world, await freeAgentOf(world, world.player));
+    expect(await placementsSeenBy(world, world.captain)).toEqual([
+      undefined,
+      { takesPayment: false },
+    ]);
+  });
+});
+
 describe('a placed free agent who is removed', () => {
   test.each([
     { when: 'before the season starts', at: NOW + MINUTE },

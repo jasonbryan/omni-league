@@ -31,6 +31,7 @@ import {
 import { map } from 'rxjs';
 import { isForbidden, isForbiddenTournamentTeam } from '../../../convex/lib/forbidden';
 import { AuthService } from '../core/auth/auth.service';
+import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { api, injectQuery, skipToken } from '../core/data/convex';
 import { NotFoundView } from '../not-found/not-found-view';
@@ -55,7 +56,7 @@ import { AddMinorPanel } from './add-minor-panel';
 import { PlayerPriceBadge, type PlayerPriceState } from './player-price-badge';
 import { PlayerPriceSection } from './player-price-section';
 import { RemovePlayerDialog, type RemovePlayerOutcome } from './remove-player-dialog';
-import { paidPlaceText, removedText } from './remove-player-text';
+import { paidPlaceText, PAYMENT_LEAVES_TEXT, removedText } from './remove-player-text';
 import { rosterCount } from './roster-count';
 import { SeasonTeamsPanel } from './season-teams-panel';
 import { RenameMinorForm, type RenameMinorOutcome } from './rename-minor-form';
@@ -71,6 +72,10 @@ import { INLINE_LINK } from './team-links';
 import { HlmSkeleton } from '../ui/skeleton';
 import { PageTitle } from '../core/page-title';
 
+type TeamPlayer = Pick<
+  NonNullable<FunctionReturnType<typeof api.teams.getForMember>>['roster'][number],
+  'rosterEntryId' | 'name' | 'placement'
+>;
 type TeamState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
 
 interface RosterNotice {
@@ -929,9 +934,9 @@ export class TeamPage {
     );
   }
 
-  protected openRemove(player: { rosterEntryId: Id<'rosterEntries'>; name: string }): void {
+  protected openRemove(player: TeamPlayer): void {
     this.rosterNotice.set(null);
-    const { rosterEntryId, name } = player;
+    const { rosterEntryId, name, placement } = player;
     const { season, tournament } = this.team() ?? {};
     const paidPlace = this.isInactive(rosterEntryId)
       ? null
@@ -939,13 +944,23 @@ export class TeamPage {
           tournament ? { kind: 'tournament', ...tournament } : { kind: 'season', ...season },
           Date.now(),
         );
-    this.removeDialog()?.open({ rosterEntryId, name, paidPlace });
+    this.removeDialog()?.open({
+      rosterEntryId,
+      name,
+      paidPlace: placement?.takesPayment ? PAYMENT_LEAVES_TEXT : paidPlace,
+      isPlacement: placement !== undefined,
+    });
   }
 
   /** A removal focuses the status, because the row and its Remove are gone. */
-  protected removeDismissed({ rosterEntryId, name, removed }: RemovePlayerOutcome): void {
+  protected removeDismissed({
+    rosterEntryId,
+    name,
+    removed,
+    isPlacement,
+  }: RemovePlayerOutcome): void {
     if (removed) {
-      this.rosterNotice.set(removedText(name, this.team()?.name ?? ''));
+      this.rosterNotice.set(removedText(name, this.team()?.name ?? '', isPlacement));
       afterNextRender(() => this.rosterStatus()?.focus(), { injector: this.injector });
       return;
     }

@@ -124,7 +124,7 @@ export const feeAssessmentFields = {
     v.literal('prepaid_slot'),
     v.literal('billed'),
   ),
-  /** Set once the place has passed on from the entry named here, which left before the season started. */
+  /** Set once the place no longer pays for the entry named here: it passed on when they left before the start, or a free agent took their payment with them. */
   releasedAt: v.optional(v.number()),
   /** On the place that took over from a released one. */
   releasedFromAssessmentId: v.optional(v.id('feeAssessments')),

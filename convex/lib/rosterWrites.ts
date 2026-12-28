@@ -987,19 +987,30 @@ export async function removeRosterEntry(
     removedByUserId,
   });
   await changeRosterCount(ctx, entry.teamId, -1);
-  const freeAgent = await placedFreeAgentOf(ctx, entry);
-  if (freeAgent === null) {
+  const placement = await placementOf(ctx, entry);
+  if (placement === null) {
     await refreshTeamConfirmation(ctx, entry.teamId);
     return;
   }
+  const { freeAgent, payment } = placement;
   await ctx.db.patch('freeAgents', freeAgent._id, {
     status: 'waiting',
     placedTeamId: undefined,
     placedAt: undefined,
   });
+  if (payment === null) await refreshTeamConfirmation(ctx, entry.teamId);
+  else await detachFreeAgentPayment(ctx, payment);
+}
+
+/** The free agent an entry on the team placed, and the payment that leaves the team with them. */
+export async function placementOf(
+  ctx: ReadCtx,
+  entry: Doc<'rosterEntries'>,
+): Promise<{ freeAgent: Doc<'freeAgents'>; payment: Doc<'payments'> | null } | null> {
+  const freeAgent = await placedFreeAgentOf(ctx, entry);
+  if (freeAgent === null) return null;
   const payment = await newestFreeAgentPayment(ctx, freeAgent._id, 'paid');
-  if (payment?.rosterEntryId === entry._id) await detachFreeAgentPayment(ctx, payment);
-  else await refreshTeamConfirmation(ctx, entry.teamId);
+  return { freeAgent, payment: payment?.rosterEntryId === entry._id ? payment : null };
 }
 
 async function placedFreeAgentOf(

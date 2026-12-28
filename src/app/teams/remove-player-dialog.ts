@@ -12,13 +12,20 @@ import { lucideUserMinus } from '@ng-icons/lucide';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../core/data/convex';
 import { ConfirmDialog } from '../organizations/admin/confirm-dialog';
-import { removeFailureOf, removeFailureText, type RemoveFailure } from './remove-player-text';
+import {
+  leavesText,
+  removeFailureOf,
+  removeFailureText,
+  type RemoveFailure,
+} from './remove-player-text';
 
 export interface RemovePlayerTarget {
   rosterEntryId: Id<'rosterEntries'>;
   name: string;
   /** What happens to the place that was paid for; `null` with nothing to say. */
   paidPlace: string | null;
+  /** Whether an organizer placed them from the free agents. */
+  isPlacement: boolean;
 }
 
 export interface RemovePlayerOutcome extends RemovePlayerTarget {
@@ -43,7 +50,7 @@ export interface RemovePlayerOutcome extends RemovePlayerTarget {
       (confirmed)="remove()"
       (closed)="onClosed()"
     >
-      <p>They’ll lose access to the team page. You can invite them again later.</p>
+      <p>{{ leaves() }}</p>
       @if (target()?.paidPlace; as paidPlace) {
         <p class="mt-2">{{ paidPlace }}</p>
       }
@@ -62,6 +69,7 @@ export class RemovePlayerDialog {
   protected readonly removing = signal(false);
   private readonly failure = signal<RemoveFailure | null>(null);
 
+  protected readonly leaves = computed(() => leavesText(this.target()?.isPlacement ?? false));
   protected readonly heading = computed(
     () => `Remove ${this.target()?.name} from ${this.teamName()}?`,
   );
