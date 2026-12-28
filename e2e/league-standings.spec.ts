@@ -79,6 +79,22 @@ const gameAt = (page: Page, section: 'games' | 'schedule', time: string) =>
     .locator(`section#${section} [data-slot="game"]`)
     .filter({ has: page.locator(`time[datetime="${time}"]`) });
 
+/** The short headers show, and each column keeps its full label as its name. */
+async function expectShortHeaders(page: Page): Promise<void> {
+  const table = page.locator('section#standings table');
+  await expect(table.locator('thead [aria-hidden="true"]')).toHaveText([
+    '#',
+    'P',
+    'W',
+    'L',
+    'Win %',
+    '+/-',
+  ]);
+  for (const name of ['Place', 'Played', 'Won', 'Lost', 'Win percentage', 'Point differential']) {
+    await expect(table.getByRole('columnheader', { name, exact: true })).toBeVisible();
+  }
+}
+
 async function expectAccessibleAtBothWidths(page: Page): Promise<void> {
   await expectAccessible(page);
   const phone = page.viewportSize()!;
@@ -107,6 +123,7 @@ test('a confirmed result puts the season’s standings on its public page, and t
 
     await visitor.goto(`${shown}#standings`);
     await expect(standings).toContainText('Standings appear after the first result.');
+    await expect(standings).toBeFocused();
 
     await test.step('the captain reports and the organizer confirms', async () => {
       await captainPage.goto(`${teamPage}#games`);
@@ -134,7 +151,12 @@ test('a confirmed result puts the season’s standings on its public page, and t
         /^4\s*Sandstorm\s*1\s*0\s*1\s*0%\s*-4$/,
       ]);
       await screenshot(visitor, testInfo, 'league-standings-public');
+      await expectShortHeaders(visitor);
       await expectAccessibleAtBothWidths(visitor);
+      const phone = visitor.viewportSize()!;
+      await visitor.setViewportSize({ width: 1280, height: 720 });
+      await expectShortHeaders(visitor);
+      await visitor.setViewportSize(phone);
     });
 
     await test.step('one press on the team page lands on the table', async () => {
