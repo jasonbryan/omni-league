@@ -144,6 +144,16 @@ const TEAMS = (
   pendingInviteCount: 0,
 }));
 const placed = ({ teamId, name }: { teamId: string; name: string }) => ({ teamId, name });
+const seasonGame = (gameId: string, date: string, status: string, confirmed: boolean) => ({
+  gameId,
+  date,
+  startTime: '18:00',
+  teamA: { ...placed(TEAMS[0]), confirmed: true },
+  teamB: { ...placed(TEAMS[1]), confirmed },
+  locationId: COED.locations[0].locationId,
+  locationName: COED.locations[0].name,
+  status,
+});
 const NOT_PLAYED = { winnerTeamId: null, result: null, locked: false, reports: [] };
 
 const TOURNAMENT_ANSWERS = {
@@ -475,7 +485,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the season management page',
     `${LEAGUE_URL}/seasons/summer-2027`,
-    { phone: 13, desktop: 13 },
+    { phone: 27, desktop: 27 },
     {
       ...LEAGUE_ANSWERS,
       'payments:offlineQuote': {
@@ -540,6 +550,11 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         ],
       },
       'waitlist:listForOrganizer': { rows: [], waitlistCount: 0 },
+      'leagueGames:listForOrganizer': [
+        seasonGame('game_0', '2027-06-06', 'published', true),
+        seasonGame('game_1', '2027-06-13', 'draft', true),
+        seasonGame('game_2', '2027-06-20', 'draft', false),
+      ],
     },
   ),
   admin(

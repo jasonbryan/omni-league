@@ -411,10 +411,7 @@ describe('SeasonSchedule', () => {
 
     it('keeps its action in a sticky footer that never hides the focused field', async () => {
       await open([]);
-      expectStickyFooterWithFocusFix(
-        o.harness.routeDebugElement!,
-        form()!.querySelector('form')!,
-      );
+      expectStickyFooterWithFocusFix(o.harness.routeDebugElement!, form()!.querySelector('form')!);
     });
   });
 

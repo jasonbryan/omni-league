@@ -1025,8 +1025,7 @@ describe('PublicSeasonPage schedule', () => {
 
   async function openWithoutSchedule(url = PATH): Promise<RouterTestingHarness> {
     const harness = await open(url);
-    const { [SCHEDULE_QUERY]: _schedule, ...rest } = seasonQueryResults();
-    emit(rest);
+    for (const name of [SEASON, TEAMS]) subscription(name).emit(seasonQueryResults()[name]);
     await settle(harness);
     return harness;
   }
