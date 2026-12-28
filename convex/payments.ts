@@ -684,9 +684,13 @@ export const sessionToExpire = internalQuery({
 
 /** Changes no payment: only what Stripe then says does, so a payer who finished first stays paid. */
 export const expireCheckout = internalAction({
-  args: { paymentId: v.id('payments'), startedAt: v.number(), attempt: v.optional(v.number()) },
+  args: {
+    paymentId: v.id('payments'),
+    startedAt: v.optional(v.number()),
+    attempt: v.optional(v.number()),
+  },
   returns: v.null(),
-  handler: async (ctx, { paymentId, startedAt, attempt = 1 }): Promise<null> => {
+  handler: async (ctx, { paymentId, startedAt = Date.now(), attempt = 1 }): Promise<null> => {
     const open: OpenSession | null = await ctx.runQuery(internal.payments.sessionToExpire, {
       paymentId,
     });
