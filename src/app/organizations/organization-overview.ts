@@ -58,6 +58,7 @@ import { publicProgramNames } from './public-program/public-program-names';
 import { publicProgramPath } from './public-program/public-program-path';
 import { trainingStatusLine, upcomingTrainings } from './training-status';
 import { OpenSeasonsSkeleton, OrganizationRowsSkeleton } from './organization-skeleton';
+import { ROW_STATUS_CLASSES } from './row-status-classes';
 import { PageControl } from './page-control';
 import { LeagueFilters } from './league-filters';
 import { filterPills, type FilterGroup, type LeagueFacet } from './division-filters';
@@ -95,9 +96,6 @@ function plural(count: number, noun: string): string {
 function sectionShown(rowCount: number, paging: ListPaging | undefined): boolean {
   return rowCount > 0 || ((paging?.page ?? 1) > 1 && (paging?.total ?? 0) > LIST_PAGE_SIZE);
 }
-
-const STATUS_LINE =
-  'mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 md:mt-0 md:max-w-1/2 md:shrink-0 md:justify-end';
 
 function closesLabel(full: boolean, single: boolean): string {
   const closes = single ? 'closes' : 'first closes';
@@ -818,7 +816,7 @@ export class OrganizationOverview {
   protected readonly clearButton = `${OUTLINE_BUTTON} pointer-coarse:h-11`;
   protected readonly removeButton = `${OUTLINE_BUTTON} h-auto! min-h-9 max-w-full whitespace-normal! py-1.5 text-start`;
   protected readonly filterBar = viewChild(LeagueFilters);
-  protected readonly statusClass = STATUS_LINE;
+  protected readonly statusClass = ROW_STATUS_CLASSES;
   protected readonly fullBadgeText = FULL_BADGE_TEXT;
 
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');

@@ -287,7 +287,7 @@ describe('FindPage server render', () => {
       Promise.resolve(name === ORGANIZATIONS_QUERY ? ORGANIZATIONS : full),
     );
     const row = body.querySelector('main section ul > li');
-    expect(text(row?.querySelector('p:last-of-type [data-slot="badge"]'))).toBe('Full');
+    expect(text(row?.querySelector('[data-row-status] [data-slot="badge"]'))).toBe('Full');
     expect(text(row)).toContain('Summer 2027 · waitlist open');
   });
 
@@ -525,7 +525,7 @@ describe('FindPage server render by type', () => {
     const [league, tournament] = [...body.querySelectorAll('main section ul > li')];
     expect(text(league.querySelector('[data-slot="badge"]'))).toBe('League');
     expect(text(tournament.querySelector('[data-slot="badge"]'))).toBe('Tournament');
-    expect(text(tournament.querySelector('p:last-of-type [data-slot="badge"]'))).toBe(
+    expect(text(tournament.querySelector('[data-row-status] [data-slot="badge"]'))).toBe(
       'Registration open',
     );
     expect(text(tournament)).toContain('Jul 10 – Jul 11, 2027 · closes Jul 1');
@@ -625,7 +625,7 @@ describe('FindPage server render by type', () => {
     const [camp] = [...body.querySelectorAll('main section ul > li')];
     expect(text(camp.querySelector('[data-slot="badge"]'))).toBe('Camp');
     expect(text(camp)).toContain('Ages 9 to 14');
-    expect(text(camp.querySelector('p:last-of-type'))).toBe(
+    expect(text(camp.querySelector('[data-row-status]'))).toBe(
       'Registration openJul 5 – Jul 9, 2027 · closes Jul 1',
     );
     expect(path(camp.querySelector('h3 a')!)).toBe(
@@ -653,7 +653,7 @@ describe('FindPage server render by type', () => {
     const [training] = [...body.querySelectorAll('main section ul > li')];
     expect(text(training.querySelector('[data-slot="badge"]'))).toBe('Training');
     expect(text(training)).toContain('Tuesdays, 6 to 7 pm, 8 weeks');
-    expect(text(training.querySelector('p:last-of-type'))).toBe(
+    expect(text(training.querySelector('[data-row-status]'))).toBe(
       'Registration openJul 6 – Aug 24, 2027 · closes Jul 1',
     );
     expect(path(training.querySelector('h3 a')!)).toBe(

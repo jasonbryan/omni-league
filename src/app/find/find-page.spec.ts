@@ -19,6 +19,7 @@ import {
   NO_RESULTS,
   OPEN_DAY,
   SATURDAY_6S_ROW,
+  SOCCER_FACETS,
   SUNDAY_4S_ROW,
 } from './testing/find-data';
 import { expectFindAlert } from '../ui/testing/alert';
@@ -165,6 +166,19 @@ describe('FindPage results', () => {
     await settle(harness);
   });
 
+  it('shows the count line when the filter bar has no count, and else leaves it to a screen reader', async () => {
+    const line = () => results(harness)!.querySelector('[role="status"]')!;
+    const barCount = () => text(host(harness).querySelector('app-league-filters [role="status"]'));
+    expect(barCount()).toBe('');
+    expect(line().classList.contains('sr-only')).toBe(false);
+
+    subscription().emit({ ...COED_RESULTS, facets: SOCCER_FACETS.slice(0, 3) });
+    await settle(harness);
+    expect(barCount()).toBe('3 programs');
+    expect(line().classList.contains('sr-only')).toBe(true);
+    expect(text(line())).toBe('3 programs match “coed”');
+  });
+
   it('shows the count line as a status and a row per league in the order given', () => {
     expect(text(results(harness)!.querySelector('[role="status"]'))).toBe(
       '3 programs match “coed”',
@@ -216,17 +230,17 @@ describe('FindPage results', () => {
     );
     expect(text(sunday)).toContain('Coed · 4v4 · BB');
     expect(text(sunday)).toContain('Gulf Coast Sport & Social · North Beach Sand Courts');
-    expect(text(sunday.querySelector('p:last-of-type [data-slot="badge"]'))).toBe(
+    expect(text(sunday.querySelector('[data-row-status] [data-slot="badge"]'))).toBe(
       'Registration open',
     );
-    expectBadge(sunday.querySelector('p:last-of-type [data-slot="badge"]'), 'secondary', 'fit');
+    expectBadge(sunday.querySelector('[data-row-status] [data-slot="badge"]'), 'secondary', 'fit');
     expect(text(sunday)).toContain('Summer 2027 · closes May 23');
 
     expect(text(saturday)).toContain(
       'Lakeshore Sand League · Driftwood Beach Courts, Harbor Point Sand Courts',
     );
     expect(text(saturday)).toContain('No upcoming season');
-    expect(saturday.querySelector('p:last-of-type [data-slot="badge"]')).toBeNull();
+    expect(saturday.querySelector('[data-row-status] [data-slot="badge"]')).toBeNull();
   });
 
   it('reads Full with its waitlist open, in the outline badge, for a league whose soonest-closing open season is full', async () => {
@@ -238,7 +252,7 @@ describe('FindPage results', () => {
     });
     await settle(harness);
     const row = results(harness)!.querySelector('ul > li')!;
-    const badge = row.querySelector('p:last-of-type [data-slot="badge"]');
+    const badge = row.querySelector('[data-row-status] [data-slot="badge"]');
     expect(text(badge)).toBe('Full');
     expectBadge(badge, 'outline', 'fit');
     expect(text(row)).toContain('Summer 2027 · waitlist open');
@@ -465,25 +479,15 @@ describe('FindPage searching', () => {
     expect(host(harness).querySelector('footer')).not.toBeNull();
   });
 
-  it('draws the count bar 20px tall over the words of the count line, so it wraps as the loaded line does', async () => {
-    const harness = await open('/programs?type=league&sport=soccer&q=coed');
-    const line = results(harness)!.querySelector('[data-testid="find-skeleton"] > span')!;
-    const bar = line.querySelector('[data-slot="skeleton"]')!;
-    expect(bar.classList.contains('h-5')).toBe(true);
-    expect(bar.classList.contains('h-4')).toBe(false);
-    expect(text(line.querySelector('.invisible'))).toBe('10 soccer leagues match “coed”');
-    expect(line.getAttribute('aria-hidden')).toBe('true');
-  });
-
   it('draws each skeleton logo rounded-xl and each badge rounded-full', async () => {
     const harness = await open('/programs?q=coed');
     const skeleton = results(harness)!.querySelector('[data-testid="find-skeleton"]')!;
-    const logos = skeleton.querySelectorAll('.divide-y > div > span');
+    const logos = skeleton.querySelectorAll('.divide-y > div > span:first-child');
     const badges = skeleton.querySelectorAll(
-      '.min-w-0 > span:nth-child(2), .min-w-0 > span:last-child',
+      '.min-w-0 > span:nth-child(2), .min-w-0 > span:last-child, .divide-y > div > span:last-child',
     );
     expect(logos.length).toBeGreaterThan(0);
-    expect(badges).toHaveLength(logos.length * 2);
+    expect(badges).toHaveLength(logos.length * 3);
     expect(allRadiusClasses(logos)).toEqual(Array.from(logos, () => ['rounded-xl']));
     expect(allRadiusClasses(badges)).toEqual(Array.from(badges, () => ['rounded-full']));
   });

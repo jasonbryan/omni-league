@@ -19,6 +19,7 @@ import { organizationPath } from '../organizations/organization-path';
 import { PageControl } from '../organizations/page-control';
 import { sportsCommaList } from '../organizations/sport-list';
 import { HlmAlertImports } from '../ui/alert';
+import { HlmCard } from '../ui/card';
 import { HlmSkeleton } from '../ui/skeleton';
 import { FIND_PATH } from './find-path';
 import type { FindOrganizations } from './find-types';
@@ -27,22 +28,22 @@ export type OrganizationsState = 'loading' | 'error' | 'ready';
 
 const BAR = 'block rounded-md';
 
-const LIST_CLASSES = 'mt-4 grid gap-x-8 divide-y divide-border md:grid-cols-2 md:divide-y-0';
+const LIST_CLASSES = 'mt-4 grid gap-3 md:grid-cols-2 md:gap-4';
 
 const LINK_CLASSES =
-  'rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-ring';
+  'rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring';
 
 /** Shaped like the rows, so the list replaces it without a jump. */
 @Component({
   selector: 'app-find-organizations-skeleton',
-  imports: [HlmSkeleton],
+  imports: [HlmCard, HlmSkeleton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block', 'data-testid': 'find-organizations-skeleton' },
   template: `
     <p role="status" class="sr-only">Loading organizations.</p>
     <div class="${LIST_CLASSES}">
       @for (row of rows; track row) {
-        <div class="flex min-h-18 items-center gap-4 py-4 md:border-b md:border-border">
+        <div hlmCard size="bare" class="flex min-h-18 items-center gap-4 p-4">
           <span hlmSkeleton aria-hidden="true" class="block size-11 shrink-0 rounded-xl"></span>
           <div class="flex-1 space-y-2">
             <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-1/2"></span>
@@ -65,6 +66,7 @@ export class FindOrganizationsSkeleton {
   imports: [
     FindOrganizationsSkeleton,
     HlmAlertImports,
+    HlmCard,
     NgIcon,
     OrganizationMark,
     PageControl,
@@ -77,7 +79,7 @@ export class FindOrganizationsSkeleton {
     <div class="border-t border-border">
       <section
         aria-labelledby="organizations-heading"
-        class="mx-auto w-full max-w-6xl px-4 py-8 md:px-8 md:py-12"
+        class="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-10"
       >
         <h2
           #heading
@@ -109,8 +111,8 @@ export class FindOrganizationsSkeleton {
             @if (rows().length > 0) {
               <ul role="list" [class]="listClasses" [attr.aria-busy]="busy() ? 'true' : null">
                 @for (row of rows(); track row.href) {
-                  <li class="group relative md:border-b md:border-border">
-                    <div class="flex min-h-18 items-center gap-4 py-4">
+                  <li hlmCard size="bare" class="group relative">
+                    <div class="flex min-h-18 items-center gap-4 p-4">
                       <app-organization-mark size="row" [name]="row.name" [logoUrl]="row.logoUrl" />
                       <div class="min-w-0 flex-1">
                         <h3 class="font-medium">
@@ -130,7 +132,7 @@ export class FindOrganizationsSkeleton {
                 }
               </ul>
               @if (paging(); as paging) {
-                <div class="-mx-4 mt-2 md:-mx-5">
+                <div class="mt-4">
                   <app-page-control
                     label="Organizations pages"
                     noun="organizations"

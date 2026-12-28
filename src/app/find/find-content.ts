@@ -34,6 +34,7 @@ import type { LeagueFacet } from '../organizations/division-filters';
 import { hiddenDraftInputs } from '../organizations/filter-draft';
 import { noMatchSentence, removalSuggestions } from '../organizations/no-match-suggestions';
 import { OrganizationMark } from '../organizations/organization-mark';
+import { ROW_STATUS_CLASSES } from '../organizations/row-status-classes';
 import { PageControl } from '../organizations/page-control';
 import { publicProgramNames } from '../organizations/public-program/public-program-names';
 import { publicProgramPath } from '../organizations/public-program/public-program-path';
@@ -46,6 +47,7 @@ import { leagueSeasonStatus } from '../organizations/season-status';
 import { tournamentStatus, upcomingTournaments } from '../organizations/tournament-status';
 import { HlmAlertImports } from '../ui/alert';
 import { HlmBadge } from '../ui/badge';
+import { HlmCard } from '../ui/card';
 import { OUTLINE_BUTTON, SEARCH_BUTTON } from '../ui/button/button-classes';
 import { FIND_PATH, findPath, findQuery } from './find-path';
 import type { FindResultRow } from './find-types';
@@ -72,7 +74,7 @@ export interface FindPaging {
 }
 
 const LINK_CLASSES =
-  'rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-ring';
+  'rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring';
 
 const TEXT_LINK_CLASSES =
   'inline-flex items-center rounded-md text-sm font-medium text-primary underline underline-offset-4 pointer-coarse:min-h-11';
@@ -81,14 +83,13 @@ const REMOVE_BUTTON = `${OUTLINE_BUTTON} h-auto! min-h-9 max-w-full whitespace-n
 
 const CLEAR_BUTTON = `${OUTLINE_BUTTON} mt-4 pointer-coarse:h-11`;
 
-const SKELETON_COUNT = 10;
-
 @Component({
   selector: 'app-find-content',
   imports: [
     FindSkeleton,
     HlmAlertImports,
     HlmBadge,
+    HlmCard,
     NgIcon,
     OrganizationMark,
     PageControl,
@@ -99,9 +100,9 @@ const SKELETON_COUNT = 10;
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    <div class="mx-auto w-full max-w-6xl px-4 pt-8 pb-6 md:px-8 md:pt-14 md:pb-8">
-      <h1 class="text-3xl font-semibold tracking-tight md:text-5xl">Find a program</h1>
-      <p class="mt-2 text-muted-foreground md:mt-3 md:text-lg">
+    <div class="mx-auto w-full max-w-6xl px-4 pt-6 pb-4 md:px-8 md:pt-10">
+      <h1 class="text-2xl font-semibold tracking-tight md:text-4xl">Find a program</h1>
+      <p class="mt-2 text-muted-foreground md:mt-3">
         Beach volleyball, soccer, and softball leagues, tournaments, camps, and training programs on
         Omni League.
       </p>
@@ -159,7 +160,7 @@ const SKELETON_COUNT = 10;
           </h2>
           @switch (status()) {
             @case ('searching') {
-              <app-find-skeleton [withCount]="query() !== ''" [countText]="skeletonCountText()" />
+              <app-find-skeleton />
             }
             @case ('error') {
               <div hlmAlert variant="destructive" role="alert" class="max-w-xl">
@@ -178,63 +179,67 @@ const SKELETON_COUNT = 10;
             @default {
               @if (rows().length > 0) {
                 @if (query() !== '') {
-                  <p
-                    #resultStatus
-                    role="status"
-                    tabindex="-1"
-                    class="text-sm text-muted-foreground"
-                  >
+                  <p #resultStatus role="status" tabindex="-1" [class]="countLineClass()">
                     {{ countLine() }}
                   </p>
                 }
-                <ul
-                  role="list"
-                  class="mt-2 max-w-3xl divide-y divide-border"
-                  [attr.aria-busy]="busy() ? 'true' : null"
-                >
-                  @for (row of rows(); track row.href) {
-                    <li class="group relative">
-                      <div class="flex min-h-18 items-center gap-4 py-4">
-                        <app-organization-mark
-                          size="row"
-                          [name]="row.organizationName"
-                          [logoUrl]="row.logoUrl"
-                        />
-                        <div class="min-w-0 flex-1">
-                          <h3 class="font-medium">
-                            <a [routerLink]="row.href" [state]="row.names" [class]="linkClasses">{{
-                              row.name
-                            }}</a>
-                          </h3>
-                          <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                            <span hlmBadge size="fit" variant="outline">{{ row.typeLabel }}</span>
-                            @if (row.detail) {
-                              <span class="font-medium">{{ row.detail }}</span>
-                            }
-                          </p>
-                          <p class="mt-0.5 text-sm text-muted-foreground">{{ row.where }}</p>
-                          @if (row.status; as status) {
-                            <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                              @if (status.badge && status.badgeVariant; as variant) {
-                                <span hlmBadge size="fit" [variant]="variant">{{
-                                  status.badge
+                <div hlmCard size="bare">
+                  <ul
+                    role="list"
+                    class="divide-y divide-border"
+                    [attr.aria-busy]="busy() ? 'true' : null"
+                  >
+                    @for (row of rows(); track row.href) {
+                      <li class="group relative">
+                        <div class="flex min-h-18 items-center gap-4 px-4 py-4 md:px-5">
+                          <app-organization-mark
+                            size="row"
+                            [name]="row.organizationName"
+                            [logoUrl]="row.logoUrl"
+                          />
+                          <div
+                            class="min-w-0 flex-1 md:flex md:items-center md:justify-between md:gap-6"
+                          >
+                            <div class="min-w-0">
+                              <h3 class="font-medium">
+                                <a
+                                  [routerLink]="row.href"
+                                  [state]="row.names"
+                                  [class]="linkClasses"
+                                  >{{ row.name }}</a
+                                >
+                              </h3>
+                              <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                                <span hlmBadge size="fit" variant="outline">{{
+                                  row.typeLabel
                                 }}</span>
-                              }
-                              <span class="text-xs text-muted-foreground">{{ status.text }}</span>
-                            </p>
-                          }
+                                @if (row.detail) {
+                                  <span>{{ row.detail }}</span>
+                                }
+                              </p>
+                              <p class="mt-0.5 text-sm text-muted-foreground">{{ row.where }}</p>
+                            </div>
+                            @if (row.status; as status) {
+                              <p data-row-status [class]="statusClass">
+                                @if (status.badge && status.badgeVariant; as variant) {
+                                  <span hlmBadge size="fit" [variant]="variant">{{
+                                    status.badge
+                                  }}</span>
+                                }
+                                <span class="text-xs text-muted-foreground">{{ status.text }}</span>
+                              </p>
+                            }
+                          </div>
+                          <ng-icon
+                            name="lucideChevronRight"
+                            class="shrink-0 text-lg text-muted-foreground"
+                            aria-hidden="true"
+                          />
                         </div>
-                        <ng-icon
-                          name="lucideChevronRight"
-                          class="shrink-0 text-lg text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                      </div>
-                    </li>
-                  }
-                </ul>
-                @if (paging(); as paging) {
-                  <div class="-mx-4 mt-2 md:-mx-5">
+                      </li>
+                    }
+                  </ul>
+                  @if (paging(); as paging) {
                     <app-page-control
                       label="Programs pages"
                       noun="programs"
@@ -246,8 +251,8 @@ const SKELETON_COUNT = 10;
                       [queryFor]="pageQuery()"
                       (pageActivated)="pageRequested = true"
                     />
-                  </div>
-                }
+                  }
+                </div>
               } @else if (emptyKind() === 'filters') {
                 <div class="flex max-w-md flex-col items-start">
                   <p #resultStatus role="status" tabindex="-1" class="font-medium">
@@ -382,6 +387,7 @@ export class FindContent {
   protected readonly action = FIND_PATH;
   protected readonly searchButton = SEARCH_BUTTON;
   protected readonly linkClasses = LINK_CLASSES;
+  protected readonly statusClass = ROW_STATUS_CLASSES;
   protected readonly suggestionClasses = TEXT_LINK_CLASSES;
   protected readonly clearClasses = `mt-4 ${TEXT_LINK_CLASSES}`;
   protected readonly removeButton = REMOVE_BUTTON;
@@ -562,10 +568,13 @@ export class FindContent {
 
   protected readonly suggestions = computed(() => this.results()?.suggestions ?? []);
 
-  // The words decide whether the loaded count line wraps on a phone; the number adds only a digit or two.
-  protected readonly skeletonCountText = computed(
-    () => `${SKELETON_COUNT} ${this.noun()}s match “${this.query()}”`,
-  );
+  // The filter bar shows the count, except for a copy saved without the facets and for a search cut at its limit.
+  protected readonly countLineClass = computed(() => {
+    const results = this.results();
+    return results?.more || results?.facets === undefined
+      ? 'mb-4 text-sm text-muted-foreground'
+      : 'sr-only';
+  });
 
   protected readonly countLine = computed(() => {
     const count = this.rows().length;
@@ -577,12 +586,11 @@ export class FindContent {
       : `${count} ${this.noun()}s match “${this.query()}”`;
   });
 
-  // The filter bar above has no bottom padding, so a count line or an alert needs a top one; a list has its own top margin.
-  protected readonly sectionSpacing = computed(() => {
-    if (this.status() === 'results' && this.rows().length === 0) return 'py-10 md:py-16';
-    const needsTop = this.query() !== '' || this.status() === 'error';
-    return `${needsTop ? 'pt-3 ' : ''}pb-6 md:pb-10`;
-  });
+  protected readonly sectionSpacing = computed(() =>
+    this.status() === 'results' && this.rows().length === 0
+      ? 'py-10 md:py-16'
+      : 'pt-6 pb-10 md:pt-8 md:pb-14',
+  );
 
   constructor() {
     // Focus moves only for a click on a page link: a live update of the shown page leaves it alone.
