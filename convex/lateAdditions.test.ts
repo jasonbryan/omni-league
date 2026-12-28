@@ -714,6 +714,12 @@ describe('the place of a player who leaves a tournament once its games are made'
 });
 
 describe('the place of a player who leaves a tournament whose start date moves', () => {
+  /** A start date cannot come before the registration deadline. */
+  const closeRegistrationEarly = (world: PaymentWorld) =>
+    world.t.run((ctx) =>
+      ctx.db.patch('tournaments', world.gulf, { registrationDeadline: '2030-05-10' }),
+    );
+
   type Change = FunctionReturnType<typeof api.tournaments.updateDetails>;
 
   async function movableWorld() {
@@ -773,11 +779,49 @@ describe('the place of a player who leaves a tournament whose start date moves',
 
   test('stays with the player when an Undo is what moves the start date later', async () => {
     const { world, moveStart, undo, swap } = await movableWorld();
-    vi.setSystemTime(FIRST_MOMENT_OF_START - DAY);
+    vi.setSystemTime(FIRST_MOMENT_OF_START - 2 * DAY);
     const earlier = await moveStart('2030-05-31');
     vi.setSystemTime(FIRST_MOMENT_OF_START - 60 * MINUTE);
     await undo(earlier);
     await swap(undefined, world.player);
+    expect(await totals(world)).toEqual(lateFees(1));
+  });
+
+  test('passes on after a start date saved by mistake is undone, until the real one comes', async () => {
+    const { world, moveStart, undo, swap } = await movableWorld();
+    await closeRegistrationEarly(world);
+    vi.setSystemTime(FIRST_MOMENT_OF_START - 10 * DAY);
+    const mistake = await moveStart('2030-05-20');
+    await undo(mistake);
+    const first = await swap(undefined, world.player);
+    expect(await world.billed()).toEqual({ fees: [], groups: [] });
+
+    vi.setSystemTime(FIRST_MOMENT_OF_START);
+    await moveStart('2030-07-01');
+    await swap(first, world.rival);
+    expect(await totals(world)).toEqual(lateFees(1));
+  });
+
+  test('stays with the player when past dates saved before the start hide that it came', async () => {
+    const { world, moveStart, swap } = await movableWorld();
+    await closeRegistrationEarly(world);
+    vi.setSystemTime(FIRST_MOMENT_OF_START - DAY);
+    await moveStart('2030-05-20');
+    await moveStart('2030-05-19');
+    vi.setSystemTime(FIRST_MOMENT_OF_START + DAY);
+    await moveStart('2030-07-01');
+    await swap(undefined, world.player);
+    expect(await totals(world)).toEqual(lateFees(1));
+  });
+
+  test('stays with a player who left between two start dates that both came and moved', async () => {
+    const { world, moveStart } = await movableWorld();
+    vi.setSystemTime(FIRST_MOMENT_OF_START);
+    await moveStart('2030-07-01');
+    await remove(world, (await assessments(world))[1].rosterEntryId!);
+    vi.setSystemTime(Date.parse('2030-07-01T12:00:00Z'));
+    await moveStart('2030-08-01');
+    await accept(world, world.player);
     expect(await totals(world)).toEqual(lateFees(1));
   });
 

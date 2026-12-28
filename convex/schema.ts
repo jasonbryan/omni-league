@@ -242,6 +242,8 @@ export default defineSchema({
     firstGameAt: v.optional(v.number()),
     /** When a start date first came that has moved later since; paid places stop passing on then. */
     firstStartAt: v.optional(v.number()),
+    /** The start date that was still ahead when one that had already come was saved over it. */
+    dueStartDate: v.optional(v.string()),
     /** Absent means none. */
     teamPriceCents: v.optional(v.number()),
     playerPriceCents: v.optional(v.number()),

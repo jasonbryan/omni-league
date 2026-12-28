@@ -482,7 +482,7 @@ describe('a series in place of single classes', () => {
     [
       'pending',
       'classPaymentOpen',
-      "Your payment for a class isn't finished. Try again once it's done.",
+      "Your payment for a class isn't finished. Finish it on Home, or try again in about an hour.",
       "Sam R.'s payment for a class isn't finished. Try again once it's done.",
     ],
   ] as const;
@@ -523,7 +523,8 @@ describe('a series in place of single classes', () => {
     await world.start(await world.register(captain, SELF_PARTICIPANT, CLASS), captain);
     expect(await refusalData(world.register(captain, SELF_PARTICIPANT))).toEqual({
       code: 'classPaymentOpen',
-      message: "Your payment for a class isn't finished. Try again once it's done.",
+      message:
+        "Your payment for a class isn't finished. Finish it on Home, or try again in about an hour.",
     });
     await world.setPlaces(1);
     await world.register(world.stranger, SELF_PARTICIPANT, CLASS, world.classIds[1]);

@@ -166,7 +166,7 @@ export const SINGLE: RegisterOffer = {
 export const OFFERS = [CAMP, SERIES, SINGLE];
 
 /** What the page's query answers once the press has registered the account holder, while Checkout opens. */
-const registeredAnswer = ({ answer }: RegisterOffer) =>
+const registeredAnswer = (answer: RegisterOffer['answer']) =>
   'singleClass' in answer
     ? { ...answer, singleClass: { ...answer.singleClass, held: 'class' } }
     : { ...answer, registered: true };
@@ -228,9 +228,13 @@ export async function openRegisterProgram(
     callsOf(name).at(-1)!.reject(error);
     await o.flush();
   };
+  const answerRegistered = async () => {
+    o.subscription(offer.get)?.emit(registeredAnswer({ ...offer.answer, ...first }));
+    await o.flush();
+  };
   /** The server registers the person; the page's own answer comes with it. */
   const registered = async () => {
-    o.subscription(offer.get)?.emit(registeredAnswer(offer));
+    await answerRegistered();
     callsOf(offer.register).at(-1)!.resolve({ registrationId: REGISTRATION_ID });
     await o.flush();
   };
@@ -245,6 +249,7 @@ export async function openRegisterProgram(
     callsOf,
     refuse,
     registered,
+    answerRegistered,
   };
 }
 

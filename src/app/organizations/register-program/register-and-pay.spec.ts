@@ -112,6 +112,15 @@ describe.each(OFFERS)('registering for a priced $kind', (offer: RegisterOffer) =
     expect(o.page.querySelector('#minor-name')).toBeNull();
   });
 
+  it('tells a person who comes back that the payment is on Home', async () => {
+    await open(ADULTS_ONLY);
+    await o.answerRegistered();
+    expect(o.submitButton()).toBeNull();
+    expect(text(o.page.querySelector('main [role="status"][data-slot="alert"]'))).toContain(
+      'its payment on Home.',
+    );
+  });
+
   it('sends nothing more for a press during either step', async () => {
     await open();
     await o.press();

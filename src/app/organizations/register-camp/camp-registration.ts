@@ -32,6 +32,8 @@ const MESSAGES = {
     'It may have been removed, or the link is incomplete. Choose a session on the camp page.',
   registeredTitle: (session: string) => `You're registered for ${session}.`,
   registeredDescription: 'Your place is held. You’ll find it on the camp page.',
+  registeredPricedDescription:
+    'Your place is held. You’ll find it on the camp page, and its payment on Home.',
   closedTitle: 'Registration for this session is closed.',
   fullTitle: 'This session is full.',
   fullDescription:
@@ -186,7 +188,10 @@ export class CampRegistration extends ProgramRegistration {
         return {
           icon: 'lucideCircleCheck',
           title: MESSAGES.registeredTitle(session?.name ?? ''),
-          description: MESSAGES.registeredDescription,
+          description:
+            camp.payment === undefined
+              ? MESSAGES.registeredDescription
+              : MESSAGES.registeredPricedDescription,
         };
       case 'adult-not-allowed':
         return {

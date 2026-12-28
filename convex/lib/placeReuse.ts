@@ -10,24 +10,39 @@ export interface PlaceReuseLimits {
   firstStartAt?: number | undefined;
 }
 
+interface MovableStart extends PlaceReuseLimits {
+  /** The start date still ahead when one that had already come was saved over it, such as by mistake. */
+  dueStartDate?: string | undefined;
+}
+
 export const placeReuseLimits = ({
   startDate,
   firstGameAt,
   firstStartAt,
 }: PlaceReuseLimits): PlaceReuseLimits => ({ startDate, firstGameAt, firstStartAt });
 
+const hasCome = (date: string, nowMs: number) => startOfDateAtUtcMinus12(date) <= nowMs;
+
 /**
- * The `firstStartAt` of a tournament whose start date moves to `nextStartDate` now. The start date can move back after a
- * roster changes, so one that has come ends the reuse for good.
+ * What a tournament whose start date moves to `nextStartDate` now keeps. The start date can move back after a roster
+ * changes, so one that came while it was held ends the reuse for good.
  */
-export function firstStartAfterMove(
-  { startDate, firstStartAt }: PlaceReuseLimits,
+export function startAfterMove(
+  { startDate, firstStartAt, dueStartDate = startDate }: MovableStart,
   nextStartDate: string,
   nowMs: number,
-): number | undefined {
-  const cameAt = startOfDateAtUtcMinus12(startDate);
-  if (nextStartDate <= startDate || nowMs < cameAt) return firstStartAt;
-  return Math.min(cameAt, firstStartAt ?? Infinity);
+): Pick<MovableStart, 'firstStartAt' | 'dueStartDate'> {
+  if (!hasCome(dueStartDate, nowMs)) {
+    return {
+      firstStartAt,
+      dueStartDate: hasCome(nextStartDate, nowMs) ? dueStartDate : undefined,
+    };
+  }
+  if (nextStartDate <= startDate) return { firstStartAt, dueStartDate };
+  return {
+    firstStartAt: Math.min(startOfDateAtUtcMinus12(dueStartDate), firstStartAt ?? Infinity),
+    dueStartDate: undefined,
+  };
 }
 
 /** Whether the paid place of a player who leaves at `leftAtMs` passes to another player of the team. */

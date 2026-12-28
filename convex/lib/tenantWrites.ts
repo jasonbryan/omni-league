@@ -30,7 +30,7 @@ import {
   type Structure,
   type TournamentEditable,
 } from './tournamentEdit';
-import { firstStartAfterMove } from './placeReuse';
+import { startAfterMove } from './placeReuse';
 import type { SeasonStatus } from './seasonStatus';
 import { isChoosableSlug, isSlug, MAX_SLUG_LENGTH, MIN_SLUG_LENGTH, slugify } from './slugs';
 import { ROSTER_SIZE_INPUT_MAX, sportName, sportValidator, type Sport } from './sports';
@@ -880,9 +880,7 @@ export async function updateTournamentDetails(
   const hasTeams = (tournament.teamCount ?? 0) > 0;
   await ctx.db.patch('tournaments', tournament._id, {
     ...written,
-    ...(hasTeams && {
-      firstStartAt: firstStartAfterMove(tournament, written.startDate, Date.now()),
-    }),
+    ...(hasTeams && startAfterMove(tournament, written.startDate, Date.now())),
   });
   const program = await ctx.db.get('programs', tournament.programId);
   if (program?.organizationId !== tournament.organizationId) {

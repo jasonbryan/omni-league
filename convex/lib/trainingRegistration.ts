@@ -48,7 +48,8 @@ export const TRAINING_REGISTRATION_MESSAGES = {
   singleClassNotAllowed: 'This training program does not take registrations for a single class.',
   classesPaid:
     "You've already paid for a class in this program. Ask the organizer about moving to the series.",
-  classPaymentOpen: "Your payment for a class isn't finished. Try again once it's done.",
+  classPaymentOpen:
+    "Your payment for a class isn't finished. Finish it on Home, or try again in about an hour.",
   classRegistrationClosed: (date: string) =>
     `Registration for ${trainingClassDate(date)} is closed.`,
   alreadyRegisteredForClass: (participant: Participant, date: string) =>

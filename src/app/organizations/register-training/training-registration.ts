@@ -40,6 +40,8 @@ const MESSAGES = {
   noTrainingDescription: 'It may have been removed. Go back to the training page.',
   registeredTitle: (name: string) => `You're registered for ${name}.`,
   registeredDescription: 'Your place is held in every class. You’ll find it on the training page.',
+  registeredPricedDescription:
+    'Your place is held in every class. You’ll find it on the training page, and its payment on Home.',
   closedTitle: 'Registration for this training program is closed.',
   fullTitle: 'A class is full.',
   fullDescription: (date: string | undefined) =>
@@ -70,7 +72,7 @@ const MESSAGES = {
   classesPaidTitle: "You've already paid for a class in this program.",
   classesPaidDescription: 'Ask the organizer about moving to the series.',
   classPaymentOpenTitle: "Your payment for a class isn't finished.",
-  classPaymentOpenDescription: "Try again once it's done.",
+  classPaymentOpenDescription: 'Finish it on Home, or try again in about an hour.',
   tryAgain: 'Try again',
   classWaitlistedDescription:
     'The organizer offers a place to the first person waiting. Your position is on the training page.',
@@ -94,6 +96,8 @@ const MESSAGES = {
     `${trainingClassDate(date)} has no place left. You can join the waitlist instead.`,
   classRegisteredTitle: (date: string) => `You're registered for ${trainingClassDate(date)}.`,
   classRegisteredDescription: 'You’ll find your place on the training page.',
+  classRegisteredPricedDescription:
+    'You’ll find your place on the training page, and its payment on Home.',
   seriesHoldsClassDescription:
     'Your series registration holds a place in every class, this one included.',
 } as const;
@@ -377,6 +381,7 @@ export class TrainingRegistration extends ProgramRegistration {
   }
 
   private registeredText(training: Answer): NoticeText {
+    const priced = training.payment !== undefined;
     const singleClass = this.classAsked() ? training.singleClass : undefined;
     if (singleClass?.held === 'series') {
       return {
@@ -387,12 +392,14 @@ export class TrainingRegistration extends ProgramRegistration {
     if (singleClass) {
       return {
         title: MESSAGES.classRegisteredTitle(singleClass.date),
-        description: MESSAGES.classRegisteredDescription,
+        description: priced
+          ? MESSAGES.classRegisteredPricedDescription
+          : MESSAGES.classRegisteredDescription,
       };
     }
     return {
       title: MESSAGES.registeredTitle(training.name),
-      description: MESSAGES.registeredDescription,
+      description: priced ? MESSAGES.registeredPricedDescription : MESSAGES.registeredDescription,
     };
   }
 }
