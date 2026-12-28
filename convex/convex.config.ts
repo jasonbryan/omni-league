@@ -30,7 +30,8 @@ const app = defineApp({
     EMAIL_REPLY_TO: v.optional(v.string()),
     // Secret: never returned or logged. Unset makes /resend-webhook answer 404.
     RESEND_WEBHOOK_SECRET: v.optional(v.string()),
-    // Where the daily digest of failed and skipped sends goes; unset sends no digest.
+    // Where the two daily emails go, on failed and skipped sends and on Stripe events to review; unset
+    // sends neither.
     OWNER_ALERT_EMAIL: v.optional(v.string()),
     // Google sign-in runs only where both are set. Secret: never returned or logged.
     GOOGLE_CLIENT_ID: v.optional(v.string()),

@@ -902,7 +902,7 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 
 **The creator counts after they leave,** so a change of role does not end the refusal. They are not told which organization it is.
 
-**Residual gap.** The limits are per account, and one verified email address is enough to get around them, because an account can be deleted and made again (#1177).
+**Residual gap.** The limits are per account, so a person with several email addresses gets several limits, and one mailbox can supply several (`name+2@`). A person cannot reset them by deleting the account, because self-serve deletion is off (#1177). The cap before the first paid bill limits what each new organization can leave unpaid.
 
 ## Amendment: a cap before the first paid bill (2026-12-28)
 
@@ -971,4 +971,4 @@ Every day at 00:20 UTC, `stripe/ownerDigest.send` emails `OWNER_ALERT_EMAIL` ([A
 
 **Order.** `owner_review` events come first, because an organization can cause any number of mismatches with sessions of its own.
 
-**Known gaps.** The email uses the daily email quota. One that is skipped, because the quota is used up or a setting is missing, is not sent later, and its events stay only in the table and the log. What the Checkout check finds is no event, so it is only logged.
+**Known gaps.** The email uses the daily email quota. One that is skipped, because the quota is used up or a setting is missing, is not sent later, and its events stay only in the table and the log. What the system finds when it asks Stripe itself is no event, so it is only logged: the Checkout check (`payments.checkCheckout`), and, for a platform bill, `platformBills.sendBill` and the check of an unpaid bill (`platformBills.checkUnpaidBill`), which can also end in `rejected_mismatch`.

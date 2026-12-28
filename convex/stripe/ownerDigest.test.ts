@@ -170,7 +170,24 @@ describe('the daily Stripe events email to the owner', () => {
     ]);
   });
 
-  test('reads 100 events of an outcome at most, and lists the 50 oldest', async () => {
+  test('reads no more than 100 events of an outcome', async () => {
+    const documentsRead = async (events: number) => {
+      const t = setup();
+      await recordMany(t, 'owner_review', events);
+      vi.setSystemTime(RUN_TIME);
+      return t.run(async (ctx) => {
+        await ctx.runMutation(internal.stripe.ownerDigest.send, {});
+        return (await ctx.meta.getTransactionMetrics()).documentsRead.used;
+      });
+    };
+
+    const read = await documentsRead(100);
+    expect(await documentsRead(99)).toBe(read - 1);
+    expect(await documentsRead(101)).toBe(read);
+    expect(await documentsRead(120)).toBe(read);
+  });
+
+  test('says "100 or more" for a longer list, and lists the 50 oldest', async () => {
     const t = setup();
     const ids = await recordMany(t, 'owner_review', 120);
 

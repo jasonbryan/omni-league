@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ConvexError } from 'convex/values';
 import { TRAINING_WAITLIST_MESSAGES } from '../../../../convex/lib/trainingWaitlist';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
+import { SUPPORT_CONTACT } from '../../verify-email/support-contact';
 import { NO_ONE_WAITING_FOR_SERIES, PROMOTE_HINT } from './training-waitlist';
 import { openAdmin, text } from './testing/admin-harness';
 import { setBrowserOnline } from './testing/offline-view';
@@ -552,6 +553,37 @@ describe('TrainingManagement waitlist', () => {
       );
       expect(document.activeElement).toBe(alert);
       vi.restoreAllMocks();
+    });
+  });
+
+  describe('the support address beside a refusal', () => {
+    const contact = () => panel()!.querySelector('[data-testid="support-contact"] a');
+    const refuse = async (refusal: Record<string, unknown>) => {
+      promoteButton().click();
+      await o.flush();
+      promoteCalls()
+        .at(-1)!
+        .reject(new ConvexError({ code: 'classPaymentOpen', ...refusal }));
+      await o.flush();
+    };
+
+    beforeEach(async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: SUPPORT_CONTACT, useValue: 'help@example.com' }],
+      });
+      await open();
+      await answer([MAYA, PAT]);
+    });
+
+    it('is shown only when a class payment can’t be confirmed, which support settles', async () => {
+      expect(contact()).toBeNull();
+      await refuse({
+        message: TRAINING_WAITLIST_MESSAGES.classPaymentUnconfirmed('Maya R.'),
+        unconfirmed: true,
+      });
+      expect(contact()?.getAttribute('href')).toBe('mailto:help@example.com');
+      await refuse({ message: TRAINING_WAITLIST_MESSAGES.classPaymentOpen('Maya R.') });
+      expect(contact()).toBeNull();
     });
   });
 

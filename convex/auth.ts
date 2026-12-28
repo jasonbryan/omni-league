@@ -449,7 +449,6 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
           },
         }
       : {}),
-    user: { deleteUser: { enabled: true } },
     rateLimit: {
       // Off under IS_TEST, because local e2e has no client address.
       enabled: !isTest,

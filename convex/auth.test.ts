@@ -11,6 +11,7 @@ import {
   PASSWORD_COMPROMISED_MESSAGE,
   createAuth,
 } from './auth';
+import { ORGANIZATIONS_PER_USER } from './lib/organizationLimits';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import schema from './schema';
 import { modules } from './test.setup';
@@ -105,6 +106,12 @@ const valid = (email = 'maya.okafor@example.com'): SignUpBody => ({
   password: PASSWORD,
   adultConfirmed: true,
 });
+
+function sessionCookieOf(headers: Headers): string {
+  const cookie = /better-auth\.session_token=[^;]+/.exec(headers.get('set-cookie') ?? '')?.[0];
+  expect(cookie).toBeDefined();
+  return cookie ?? '';
+}
 
 async function stored(t: T) {
   return t.run(async (ctx) => {
@@ -945,9 +952,7 @@ describe('update-user name bounds', () => {
   async function signedIn(t: T) {
     const { status, headers } = await signUp(t, { ...valid(EMAIL), name: 'Ada Lovelace' });
     expect(status).toBe(200);
-    const cookie = /better-auth\.session_token=[^;]+/.exec(headers.get('set-cookie') ?? '')?.[0];
-    expect(cookie).toBeDefined();
-    return cookie ?? '';
+    return sessionCookieOf(headers);
   }
 
   async function updateUser(t: T, body: unknown, cookie: string | null) {
@@ -1155,4 +1160,110 @@ describe('update-user name bounds', () => {
       expect(await names(t)).toEqual({ auth: ['Renamed'], app: [] });
     });
   });
+});
+
+describe('self-serve account deletion is off', () => {
+  async function send(t: T, method: 'GET' | 'POST', path: string, cookie: string | null) {
+    const response = await t.fetch(`/api/auth/${path}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        origin: SITE_URL,
+        ...(cookie === null ? {} : { cookie }),
+      },
+      ...(method === 'POST' && { body: '{}' }),
+    });
+    const text = await response.text();
+    return {
+      status: response.status,
+      json: text ? (JSON.parse(text) as Record<string, unknown> | null) : null,
+    };
+  }
+
+  const askForDeletion = (t: T, cookie: string | null) => send(t, 'POST', 'delete-user', cookie);
+
+  async function signedUp(t: T) {
+    const { status, headers } = await signUp(t, valid());
+    expect(status).toBe(200);
+    const rows = await stored(t);
+    expect([rows.authUsers, rows.accounts, rows.sessions, rows.users].map((r) => r.length)).toEqual(
+      [1, 1, 1, 1],
+    );
+    return { cookie: sessionCookieOf(headers), rows };
+  }
+
+  test(
+    'a signed-in user cannot delete their account through the auth API',
+    async () => {
+      const t = setup();
+      const { cookie, rows } = await signedUp(t);
+
+      expect((await askForDeletion(t, cookie)).status).toBe(404);
+
+      expect(await stored(t)).toEqual(rows);
+      expect(await send(t, 'GET', 'get-session', cookie)).toMatchObject({
+        status: 200,
+        json: { user: { email: valid().email } },
+      });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'asking for deletion and signing up again does not reset the organization limit',
+    async () => {
+      const t = setup();
+      const { cookie, rows } = await signedUp(t);
+      const newestUser = async () =>
+        t.withIdentity({ subject: String((await stored(t)).authUsers.at(-1)?.['_id']) });
+      const create = async (number: number) =>
+        (await newestUser()).mutation(api.organizations.create, {
+          name: `Club ${number}`,
+          slug: `club-${number}`,
+        });
+      for (let number = 1; number <= ORGANIZATIONS_PER_USER; number += 1) await create(number);
+
+      await askForDeletion(t, cookie);
+      const again = await signUp(t, valid());
+
+      expect(again).toMatchObject({
+        status: 422,
+        json: { code: 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL' },
+      });
+      expect((await stored(t)).users).toEqual(rows.users);
+      await expect(create(ORGANIZATIONS_PER_USER + 1)).rejects.toMatchObject({
+        data: { code: 'organization_limit' },
+      });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'the deletion link route is off',
+    async () => {
+      const t = setup();
+      const { cookie, rows } = await signedUp(t);
+
+      expect(await send(t, 'GET', 'delete-user/callback?token=x', cookie)).toMatchObject({
+        status: 404,
+        json: { code: 'NOT_FOUND' },
+      });
+
+      expect(await stored(t)).toEqual(rows);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'a signed-out caller cannot delete an account',
+    async () => {
+      const t = setup();
+      const { rows } = await signedUp(t);
+
+      expect((await askForDeletion(t, null)).status).toBe(401);
+
+      expect(await stored(t)).toEqual(rows);
+    },
+    TIMEOUT,
+  );
 });

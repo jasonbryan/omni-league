@@ -10,7 +10,7 @@ import { billingPauseText } from './platform-bill-text';
 
 export type PromotionResult =
   | { kind: 'promoted'; text: AlertText }
-  | { kind: 'refused'; text: AlertText }
+  | { kind: 'refused'; text: AlertText; supportSettles: boolean }
   | { kind: 'offline'; description: string };
 
 interface Promotion<EntryId> {
@@ -29,16 +29,26 @@ export interface WaitlistPromotion<EntryId> {
   promote(promotion: Promotion<EntryId>): Promise<void>;
 }
 
+interface Refusal {
+  description: string;
+  supportSettles: boolean;
+}
+
 /** Only the message of a refusal worded for the organizer is shown: any other failure's message is server detail. */
-function refusalMessage(error: unknown, name: string, codes: readonly string[]): string | null {
+function refusalOf(error: unknown, name: string, codes: readonly string[]): Refusal | null {
   if (!(error instanceof ConvexError)) return null;
   const data: unknown = error.data;
   if (typeof data !== 'object' || data === null) return null;
-  const { code, message, organizationName } = data as Record<string, unknown>;
+  const { code, message, organizationName, unconfirmed } = data as Record<string, unknown>;
   if (isPaymentRefusal(error, 'payments_unavailable') && typeof organizationName === 'string') {
-    return `${organizationName} isn't taking payments right now, so ${name} can't be given a place.`;
+    return {
+      description: `${organizationName} isn't taking payments right now, so ${name} can't be given a place.`,
+      supportSettles: false,
+    };
   }
-  return codes.includes(code as string) && typeof message === 'string' ? message : null;
+  return codes.includes(code as string) && typeof message === 'string'
+    ? { description: message, supportSettles: unconfirmed === true }
+    : null;
 }
 
 /** Promote acts at once, with no confirmation: it only gives the person the place they waited for, and the result says what happened. */
@@ -77,8 +87,13 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
     });
   }
 
-  function showRefused(name: string, reason: Omit<AlertText, 'title'>): void {
-    show({ kind: 'refused', text: { title: `${name} could not be given a place.`, ...reason } });
+  function showRefused(
+    name: string,
+    reason: Omit<AlertText, 'title'>,
+    supportSettles = false,
+  ): void {
+    const text = { title: `${name} could not be given a place.`, ...reason };
+    show({ kind: 'refused', text, supportSettles });
   }
 
   async function promote({
@@ -111,11 +126,9 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
       else if (isPaymentRefusal(error, 'billed_fee_cap')) {
         showRefused(name, feeLimitText(feeLimitIn(error), options.payBillHref()));
       } else {
-        showRefused(name, {
-          description:
-            refusalMessage(error, name, options.refusalCodes) ??
-            'Check your connection and try again.',
-        });
+        const refusal = refusalOf(error, name, options.refusalCodes);
+        const description = refusal?.description ?? 'Check your connection and try again.';
+        showRefused(name, { description }, refusal?.supportSettles);
       }
     } finally {
       promoting.set(null);
