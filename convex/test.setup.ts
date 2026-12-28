@@ -135,3 +135,13 @@ export async function insertLeagueWithProgram(
   await ctx.db.patch('programs', programId, { leagueId });
   return leagueId;
 }
+
+/** What an insert takes to write a stored row again. */
+export function fieldsOf<Row extends { _id: unknown; _creationTime: number }>(
+  row: Row,
+): Omit<Row, '_id' | '_creationTime'> {
+  const fields: Partial<Row> = { ...row };
+  delete fields._id;
+  delete fields._creationTime;
+  return fields as Omit<Row, '_id' | '_creationTime'>;
+}

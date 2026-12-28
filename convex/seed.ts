@@ -648,6 +648,7 @@ export const DEMO_RUN_SEASONS: readonly RunSeason[] = [
     deadlineDaysFromRun: -2,
     startDaysFromRun: 5,
     endDaysFromRun: 89,
+    playerPriceCents: 6000,
   },
   {
     organizationSlug: 'gulf-coast-sport-social',
@@ -1457,20 +1458,32 @@ const DEMO_PLACED_FREE_AGENT = {
   teamName: 'Dig Dynasty',
 } as const;
 
-/** Has paid the player price of the season player@ owes it in, so admin@ can place one of the two. Signed up as the captains are. */
-const DEMO_PAID_FREE_AGENT = {
-  email: `elle.marsh@${DEMO_ACCOUNT_DOMAIN}`,
-  name: 'Elle Marsh',
-  sessionId: 'cs_demo_elle_marsh',
-  paymentIntentId: 'pi_demo_elle_marsh',
-} as const;
-
 /** Charges a player price and no team price. */
 const DEMO_PLAYER_PRICED_SEASON = {
   orgSlug: 'gulf-coast-sport-social',
   leagueSlug: 'coed-7v7-rec',
   seasonSlug: 'upcoming-season',
 } as const;
+
+/** Fictional free agents who have paid their season's player price, signed up as the captains are. */
+const DEMO_PAID_FREE_AGENTS = [
+  {
+    email: `elle.marsh@${DEMO_ACCOUNT_DOMAIN}`,
+    name: 'Elle Marsh',
+    sessionId: 'cs_demo_elle_marsh',
+    paymentIntentId: 'pi_demo_elle_marsh',
+    // player@ owes the price there, so admin@ can place one of the two.
+    season: DEMO_PLAYER_PRICED_SEASON,
+  },
+  {
+    email: `owen.blake@${DEMO_ACCOUNT_DOMAIN}`,
+    name: 'Owen Blake',
+    sessionId: 'cs_demo_owen_blake',
+    paymentIntentId: 'pi_demo_owen_blake',
+    // Registration has closed there, so admin@ sees a refund owed.
+    season: { ...DEMO_PLAYER_PRICED_SEASON, seasonSlug: 'next-season' },
+  },
+] as const;
 
 /**
  * A fictional player removed from a demo team by its captain, signed up as the captains are. The entry
@@ -1515,7 +1528,7 @@ const FICTIONAL_PEOPLE: readonly { email: string; name: string }[] = [
   ...DEMO_CAPTAINS,
   ...DEMO_FREE_AGENT_PEOPLE,
   DEMO_PLACED_FREE_AGENT,
-  DEMO_PAID_FREE_AGENT,
+  ...DEMO_PAID_FREE_AGENTS,
   DEMO_REMOVED_PLAYER,
   ...DEMO_BRACKET_PARTNERS,
   ...DEMO_POOL_PARTNERS,
@@ -1530,7 +1543,7 @@ export const DEMO_FREE_AGENTS: readonly {
 }[] = [
   ...DEMO_FREE_AGENT_PEOPLE.map(({ email }) => ({ email, season: DEMO_TEAM_SEASON })),
   { email: `player@${DEMO_ACCOUNT_DOMAIN}`, season: DEMO_PLAYER_PRICED_SEASON },
-  { email: DEMO_PAID_FREE_AGENT.email, season: DEMO_PLAYER_PRICED_SEASON },
+  ...DEMO_PAID_FREE_AGENTS.map(({ email, season }) => ({ email, season })),
   {
     email: `player@${DEMO_ACCOUNT_DOMAIN}`,
     season: {
@@ -2947,6 +2960,7 @@ async function payForDemoFreeAgent(
   ctx: MutationCtx,
   { league, season }: { league: Doc<'leagues'>; season: Doc<'seasons'> },
   { freeAgentId, userId }: { freeAgentId: Id<'freeAgents'>; userId: Id<'users'> },
+  demo: Pick<DemoTeamPayment, 'sessionId' | 'paymentIntentId'>,
 ): Promise<void> {
   const price = await pricedFreeAgents(ctx, season);
   const account = await connectedAccountOf(ctx, season.organizationId);
@@ -2957,7 +2971,7 @@ async function payForDemoFreeAgent(
     stripeAccountId: account.stripeAccountId,
     siteUrl: STAGING_ORIGIN,
   });
-  await settleDemoPayment(ctx, payment, DEMO_PAID_FREE_AGENT);
+  await settleDemoPayment(ctx, payment, demo);
 }
 
 async function settleDemoPayment(
@@ -3408,8 +3422,9 @@ export const insertDemoFreeAgents = internalMutation({
       if (await freeAgentInSeason(ctx, found.season._id, user._id)) continue;
       if (await adultEntryInSeason(ctx, found.season._id, user._id)) continue;
       const { _id } = await insertFreeAgent(ctx, found.season, user._id);
-      if (freeAgent.email === DEMO_PAID_FREE_AGENT.email) {
-        await payForDemoFreeAgent(ctx, found, { freeAgentId: _id, userId: user._id });
+      const paid = DEMO_PAID_FREE_AGENTS.find(({ email }) => email === freeAgent.email);
+      if (paid) {
+        await payForDemoFreeAgent(ctx, found, { freeAgentId: _id, userId: user._id }, paid);
       }
       inserted++;
     }

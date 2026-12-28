@@ -453,7 +453,7 @@ describe('who sees a free agent’s payment', () => {
     expect(await organizerPayment(world)).toEqual({ state: 'due' });
   });
 
-  test('the free agent sees only their own; the organizers see a state and no amount', async () => {
+  test('the free agent sees only their own; the organizers see a state, and what a refund would be', async () => {
     const world = await paymentWorld(PLAYER_PRICED);
     await paidFreeAgent(world, world.player);
     await freeAgentOf(world, world.traveller);
@@ -461,7 +461,7 @@ describe('who sees a free agent’s payment', () => {
     expect(await homePayment(world, world.player)).toMatchObject({ state: 'paid' });
     expect(await homePayment(world, world.traveller)).toMatchObject({ state: 'due' });
     expect((await organizerRows(world)).map(({ payment }) => payment)).toEqual([
-      { state: 'paid' },
+      { state: 'paid', refundableCents: 6_000 },
       { state: 'due' },
     ]);
     for (const who of [world.captain, world.stranger, world.foreignAdmin]) {
@@ -482,9 +482,14 @@ describe('who sees a free agent’s payment', () => {
 
 describe('a refund or a dispute before placement', () => {
   test.each([
-    { what: 'a full refund', amount: 6_000, text: 'Refunded' },
-    { what: 'a part refund', amount: 2_000, text: 'Partly refunded ($20.00)' },
-  ])('$what is on both pages, and they can still be placed', async ({ amount, text }) => {
+    { what: 'a full refund', amount: 6_000, text: 'Refunded', left: { refunded: true } },
+    {
+      what: 'a part refund',
+      amount: 2_000,
+      text: 'Partly refunded ($20.00)',
+      left: { refundableCents: 4_000 },
+    },
+  ])('$what is on both pages, and they can still be placed', async ({ amount, text, left }) => {
     const world = await paymentWorld(PLAYER_PRICED);
     const { freeAgentId, payment } = await paidFreeAgent(world, world.player);
 
@@ -494,7 +499,7 @@ describe('a refund or a dispute before placement', () => {
       state: 'paid',
       adjustments: [text],
     });
-    expect(await organizerPayment(world)).toEqual({ state: 'paid', adjustments: [text] });
+    expect(await organizerPayment(world)).toEqual({ state: 'paid', adjustments: [text], ...left });
     expect(await refusal(startFreeAgent(world, world.player, freeAgentId))).toEqual(
       refusedAs('already_paid'),
     );
@@ -721,7 +726,7 @@ describe('a placed free agent who is removed', () => {
     expect(await freeAgentRow(world, freeAgentId)).toMatchObject({ status: 'waiting' });
     expect(await paymentRow(world, payment._id)).toEqual(payment);
     expect(await homePayment(world, world.player)).toMatchObject({ state: 'paid' });
-    expect(await organizerPayment(world)).toEqual({ state: 'paid' });
+    expect(await organizerPayment(world)).toEqual({ state: 'paid', refundableCents: 6_000 });
     expect(await assessments(world)).toMatchObject([{ rosterEntryId: left._id, releasedAt: at }]);
     expect(await freePlaces(world)).toBe(0);
 

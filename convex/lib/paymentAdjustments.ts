@@ -4,7 +4,10 @@ import { minorNameKey } from './minorName';
 import { playerPaymentsOfTeam } from './payments';
 import { formatUsd } from './price';
 
-type AdjustedPayment = Pick<Doc<'payments'>, 'amount' | 'refundedAmount' | 'disputeStatus'>;
+type AdjustedPayment = Pick<
+  Doc<'payments'>,
+  'amount' | 'refundedAmount' | 'disputeAmount' | 'disputeStatus'
+>;
 
 export interface PaymentAdjustments {
   refundedCents: number;
@@ -24,6 +27,13 @@ export function paymentAdjustments({
     fullyRefunded: refundedCents >= amount,
     dispute: disputeStatus === undefined || disputeStatus === 'closed' ? null : disputeStatus,
   };
+}
+
+/** What a refund can still give back. The payer's bank may already return a disputed part, so a refund of it could pay them twice. */
+export function refundableCents(payment: AdjustedPayment): number {
+  const { refundedCents, dispute } = paymentAdjustments(payment);
+  const disputedCents = dispute === null ? 0 : (payment.disputeAmount ?? 0);
+  return Math.max(0, payment.amount - refundedCents - disputedCents);
 }
 
 const DISPUTE_TEXTS = { open: 'Disputed', lost: 'Dispute lost' } as const;

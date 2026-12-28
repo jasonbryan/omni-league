@@ -20,6 +20,7 @@ import { injectCheckoutReturn } from '../payments/checkout-return';
 import { Shell } from '../shell';
 import { greeting } from './greeting';
 import { HomeShape, type HomeShapeKind } from './home-shape';
+import { owesRefund } from './home-free-agent-payment';
 import { HomeFreeAgents } from './home-free-agents';
 import { HomeNewUser } from './home-new-user';
 import { homeProgramCards } from './home-program-cards';
@@ -152,6 +153,7 @@ export class AccountPage {
   protected readonly freeAgents = computed(() =>
     (this.waiting.value() ?? []).filter(
       (registration) =>
+        owesRefund(registration.payment) ||
         seasonPhase(
           {
             startDate: registration.seasonStartDate,

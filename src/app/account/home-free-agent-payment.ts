@@ -18,6 +18,10 @@ export type HomeFreeAgent = FunctionReturnType<typeof api.freeAgents.listMine>[n
 
 type ShownPayment = NonNullable<HomeFreeAgent['payment']>;
 
+/** Whether the organization owes them a refund of an online payment while they have no team. */
+export const owesRefund = (payment: HomeFreeAgent['payment']): boolean =>
+  payment?.refundableCents !== undefined;
+
 /** What the address held when Checkout, or the form before it, sent the free agent Home. */
 export type FreeAgentReturn = Record<'freeAgentPayment' | 'freeAgent', string | null>;
 

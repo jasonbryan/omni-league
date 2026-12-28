@@ -434,7 +434,7 @@ describe('seed:demo', () => {
     }
   });
 
-  test('prices three seasons, leaves the others free, and gives each published one the test fee settings', async () => {
+  test('prices four seasons, leaves the others free, and gives each published one the test fee settings', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const rows = await t.run(async (ctx) => {
@@ -455,6 +455,7 @@ describe('seed:demo', () => {
       'sunday-reverse-coed-4s / upcoming-season': [40000, undefined],
       'sunday-reverse-coed-4s / later-season': [40000, undefined],
       'coed-7v7-rec / upcoming-season': [undefined, 6000],
+      'coed-7v7-rec / next-season': [undefined, 6000],
     });
     for (const { key, season } of rows) {
       const { bps, floorCents, shownToPayer } = TEST_FEE_SETTINGS;
@@ -1036,7 +1037,7 @@ describe('seed:demo', () => {
     expect(DEMO_FULL_TOURNAMENT_TEAMS).toHaveLength(4);
     expect(DEMO_TOURNAMENT_WAITLIST_ENTRY.teamName).toBe('Sunrise Setters');
     expect(DEMO_FREE_AGENT_PEOPLE).toHaveLength(3);
-    expect(DEMO_FREE_AGENTS).toHaveLength(6);
+    expect(DEMO_FREE_AGENTS).toHaveLength(7);
     const exports = Object.entries(functions);
     expect(exports.map(([name]) => name).sort()).toEqual([
       'demo',

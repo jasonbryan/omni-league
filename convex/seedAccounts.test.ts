@@ -11,6 +11,7 @@ import { hashInviteToken } from './lib/inviteToken';
 import { deleteMembership } from './lib/memberships';
 import { periodBefore } from './lib/platformBills';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
+import { registrationIsOpen } from './lib/registration';
 import { removeRosterEntry } from './lib/rosterWrites';
 import schema from './schema';
 import seedSource from './seed.ts?raw';
@@ -38,11 +39,12 @@ const FICTIONAL_FREE_AGENTS = [
   `theo.grant@${DOMAIN}`,
 ] as const;
 const PAID_FREE_AGENT = `elle.marsh@${DOMAIN}`;
+const OWED_FREE_AGENT = `owen.blake@${DOMAIN}`;
 const PLACED_FREE_AGENT = `nia.brooks@${DOMAIN}`;
 const REMOVED_PLAYER = `rio.santos@${DOMAIN}`;
 const PAID_TEAM_CAPTAIN = `rosa.delgado@${DOMAIN}`;
-/** The five demo accounts, the three fictional captains, the captain of the paid team, the five fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, and the partner of Pair of Aces. */
-const USERS = 24;
+/** The five demo accounts, the three fictional captains, the captain of the paid team, the six fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, and the partner of Pair of Aces. */
+const USERS = 25;
 const INVITED = `invited@${DOMAIN}`;
 const PASSWORD = 'throwaway demo passphrase 2026';
 const OTHER_PASSWORD = 'a different throwaway phrase 2026';
@@ -325,7 +327,7 @@ describe('seed:demo accounts: a new deployment', () => {
         invites: 1,
         teams: 42,
         teamInvites: 4,
-        freeAgents: 7,
+        freeAgents: 8,
         campRegistrations: 3,
         campWaitlistEntries: 1,
         trainingRegistrations: 3,
@@ -1576,7 +1578,7 @@ describe('seed:demo accounts: the demo free agents', () => {
   }
 
   test(
-    'three fictional free agents wait in sunday-reverse-coed-4s / upcoming-season, one is placed there, and in coed-7v7-rec / upcoming-season player@ waits unpaid beside a fictional one who has paid, once',
+    'three fictional free agents wait in sunday-reverse-coed-4s / upcoming-season, one is placed there, and in coed-7v7-rec / upcoming-season player@ waits unpaid beside a fictional one who has paid, and another has paid in next-season, once',
     async () => {
       const t = setup();
       await run(t);
@@ -1584,6 +1586,7 @@ describe('seed:demo accounts: the demo free agents', () => {
         [PAID_FREE_AGENT, 'coed-7v7-rec/upcoming-season', 'waiting'],
         [`lena.ortiz@${DOMAIN}`, 'sunday-reverse-coed-4s/upcoming-season', 'waiting'],
         [PLACED_FREE_AGENT, 'sunday-reverse-coed-4s/upcoming-season', 'placed'],
+        [OWED_FREE_AGENT, 'coed-7v7-rec/next-season', 'waiting'],
         [EMAILS.player, 'coed-7v7-rec/upcoming-season', 'waiting'],
         [EMAILS.player, 'coed-7v7-rec/past-season', 'waiting'],
         [`sam.okoye@${DOMAIN}`, 'sunday-reverse-coed-4s/upcoming-season', 'waiting'],
@@ -1599,7 +1602,12 @@ describe('seed:demo accounts: the demo free agents', () => {
       expect(registration).toMatchObject({ team: null, freeAgent: { status: 'waiting' } });
       const mine = await player.query(api.freeAgents.listMine, {});
       expect(mine.map((row) => row.seasonName).sort()).toEqual(['Past season', 'Upcoming season']);
-      for (const email of [...FICTIONAL_FREE_AGENTS, PLACED_FREE_AGENT, PAID_FREE_AGENT]) {
+      for (const email of [
+        ...FICTIONAL_FREE_AGENTS,
+        PLACED_FREE_AGENT,
+        PAID_FREE_AGENT,
+        OWED_FREE_AGENT,
+      ]) {
         expect((await signIn(t, email)).status).toBe(401);
       }
       const { rosterEntries } = await appRows(t);
@@ -1631,7 +1639,7 @@ describe('seed:demo accounts: the demo free agents', () => {
         );
       const expected = [
         { email: EMAILS.player, payment: { state: 'due' } },
-        { email: PAID_FREE_AGENT, payment: { state: 'paid' } },
+        { email: PAID_FREE_AGENT, payment: { state: 'paid', refundableCents: 6_000 } },
       ];
       expect(await waiting()).toEqual(expected);
       const player = await as(t, EMAILS.player);
@@ -1652,6 +1660,7 @@ describe('seed:demo accounts: the demo free agents', () => {
       const payments = await paymentsOfFreeAgents();
       expect(payments).toMatchObject([
         { status: 'paid', amount: 6_000, checkoutSessionId: 'cs_demo_elle_marsh' },
+        { status: 'paid', amount: 6_000, checkoutSessionId: 'cs_demo_owen_blake' },
       ]);
 
       await run(t);
@@ -1668,6 +1677,26 @@ describe('seed:demo accounts: the demo free agents', () => {
       );
       await admin.mutation(api.freeAgents.place, { freeAgentId, teamId });
       expect(await waiting()).toEqual([expected[0]]);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'admin@ sees one who is owed $60.00 in a season whose registration has closed, once',
+    async () => {
+      vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+      const t = setup();
+      await run(t);
+      await run(t);
+      const slugs = { orgSlug: GULF_COAST, leagueSlug: 'coed-7v7-rec', seasonSlug: 'next-season' };
+      const admin = await as(t, EMAILS.admin);
+      expect(await admin.query(api.freeAgents.listForOrganizer, slugs)).toMatchObject({
+        rows: [{ email: OWED_FREE_AGENT, payment: { state: 'paid', refundableCents: 6_000 } }],
+        unplacedPayments: [],
+      });
+      const season = await admin.query(api.seasons.getOrganizerView, slugs);
+      expect(registrationIsOpen(season!, Date.now())).toBe(false);
     },
     TIMEOUT,
   );

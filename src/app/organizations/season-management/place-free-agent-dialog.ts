@@ -25,6 +25,8 @@ import { teamRowLines } from './team-row-lines';
 export interface PlaceFreeAgentTarget {
   freeAgentId: Id<'freeAgents'>;
   name: string;
+  /** Whether they got back all they paid. */
+  refunded: boolean;
 }
 
 export interface PlaceTeamOption {
@@ -64,6 +66,9 @@ const TEAM_INPUT_NAME = 'place-team';
       <p>
         They join the team’s roster and can open its page. A person can be on one team in a season.
       </p>
+      @if (target()?.refunded) {
+        <p class="mt-2">Their payment was refunded. Placing them doesn't charge them again.</p>
+      }
       <fieldset
         hlmFieldSet
         ngProjectAs="[confirm-body]"
@@ -201,7 +206,8 @@ export class PlaceFreeAgentDialog {
   protected onClosed(): void {
     const target = this.target();
     if (!target) return;
-    this.dismissed.emit({ ...target, placedOn: this.placedOn });
+    const { freeAgentId, name } = target;
+    this.dismissed.emit({ freeAgentId, name, placedOn: this.placedOn });
   }
 
   private firstTeamInput(): HTMLInputElement | null {

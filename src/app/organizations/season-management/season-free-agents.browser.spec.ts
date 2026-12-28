@@ -65,10 +65,14 @@ const SEASONS = [
   },
 ];
 
-async function openFreeAgents(rows: object[], view: object = SEASON) {
+async function openFreeAgents(
+  rows: object[],
+  view: object = SEASON,
+  unplacedPayments: object[] = [],
+) {
   const o = await openSeason(view);
-  const answer = async (next: object[]) => {
-    o.subscription(LIST)!.emit({ rows: next, hasMore: false });
+  const answer = async (next: object[], unplaced = unplacedPayments) => {
+    o.subscription(LIST)!.emit({ rows: next, hasMore: false, unplacedPayments: unplaced });
     await o.flush();
     await settleLayout();
   };
@@ -76,6 +80,21 @@ async function openFreeAgents(rows: object[], view: object = SEASON) {
   const list = () => o.page.querySelector<HTMLElement>('#free-agents-list')!;
   return { ...o, answer, list };
 }
+
+const OWED = freeAgent('Sam Okoye', { state: 'paid', refundableCents: 6_000 });
+const PART_REFUNDED = freeAgent('Nia Brooks', {
+  state: 'paid',
+  refundableCents: 4_000,
+  adjustments: ['Partly refunded ($20.00)'],
+});
+const DISPUTED = freeAgent('Omar Haddad', { state: 'paid', adjustments: ['Disputed'] });
+const DELETED = {
+  paymentId: 'payment_1',
+  amountCents: 6_000,
+  paidAt: Date.UTC(2026, 11, 27, 18),
+  stripePaymentId: 'pi_3QkT9vLkdIwHu7ix0aBcDeFg',
+};
+const CLOSED = Date.parse('2027-05-24T12:00:00Z');
 
 describe('the season’s free agents who pay a player price, in a browser', () => {
   describe.each([
@@ -109,6 +128,48 @@ describe('the season’s free agents who pay a player price, in a browser', () =
         await answer([{ ...DUE, payment }]);
         expect(heights()).toEqual([before]);
       }
+    });
+
+    describe('once registration has closed', () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'], now: CLOSED });
+        return () => vi.useRealTimers();
+      });
+
+      /** Where the notice and each row are. */
+      const boxes = (page: HTMLElement) =>
+        [...page.querySelectorAll('app-free-agent-refund-notice, #free-agents-list > li')].map(
+          (element) => {
+            const { top, height } = element.getBoundingClientRect();
+            return [Math.round(top), Math.round(height)];
+          },
+        );
+
+      it('passes axe and reflow with the notice, each row, and a deleted account’s row', async () => {
+        const { page, answer, list } = await openFreeAgents([]);
+        await answer([OWED, PART_REFUNDED, PAID_OFFLINE, DUE], [DELETED]);
+        expect(text(page.querySelector('app-free-agent-refund-notice [role="status"]'))).toContain(
+          '2 free agents have paid',
+        );
+        expect(list().children).toHaveLength(5);
+        await expectNoAxeViolations(page);
+        if (screen === 'phone') expectTouchTargets(list());
+        await expectReflow();
+      });
+
+      it('nothing moves as payments settle and Stripe reports refunds and disputes', async () => {
+        const rowsWith = (...payments: { payment: object }[]) =>
+          payments.map(({ payment }, index) => ({ ...[PAID, DUE][index], payment }));
+        const { page, answer } = await openFreeAgents(rowsWith(PROCESSING, DUE), SEASON, [DELETED]);
+        const before = boxes(page);
+        expect(before).toHaveLength(4);
+        for (const first of [OWED, PART_REFUNDED, DISPUTED, REFUNDED, PAID_OFFLINE]) {
+          for (const second of [DUE, OWED, REFUNDED]) {
+            await answer(rowsWith(first, second));
+            expect(boxes(page), `${first.name}, ${second.name}`).toEqual(before);
+          }
+        }
+      });
     });
   });
 });

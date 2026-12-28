@@ -1,4 +1,5 @@
 import { ConvexError } from 'convex/values';
+import { formatUsd } from '../../../../convex/lib/price';
 import type { AlertText, OfflineAlertText } from '../admin/alert-text';
 import { pastDueBillText } from '../admin/platform-bill-text';
 import type { SeasonFreeAgents } from './season-context';
@@ -92,6 +93,19 @@ export function freeAgentPaymentText({
   paidOffline,
 }: FreeAgentPayment): string {
   return adjustments?.join(' · ') ?? (paidOffline ? 'Paid offline' : PAYMENT_TEXTS[state]);
+}
+
+export const RETURN_BY_HAND = "Return their money yourself if you don't place them.";
+
+/** What the organization owes back once nobody places them; `null` for nothing. */
+export function freeAgentRefundText({
+  refundableCents,
+  paidOffline,
+}: FreeAgentPayment): string | null {
+  if (paidOffline) return RETURN_BY_HAND;
+  return refundableCents === undefined
+    ? null
+    : `Refund ${formatUsd(refundableCents)} if you don't place them.`;
 }
 
 export function placedText(

@@ -593,7 +593,7 @@ describe('a mark and a Checkout of the same free agent', () => {
     expect((await world.onlyPayment()).status).toBe('paid');
     expect(await marks(world)).toEqual([]);
     expect(await world.billed()).toEqual({ fees: [], groups: [] });
-    expect(await organizerPayment(world)).toEqual({ state: 'paid' });
+    expect(await organizerPayment(world)).toEqual({ state: 'paid', refundableCents: 6_000 });
   });
 });
 
