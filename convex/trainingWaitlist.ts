@@ -188,7 +188,7 @@ export const promote = mutation({
       refuseTrainingRegistration({ code: 'notNext', message: TRAINING_WAITLIST_MESSAGES.notNext });
     }
     if (trainingClass) {
-      await assertPlacePayable(ctx, training.organizationId, trainingPlacePrice(training, 'class'));
+      await assertPlacePayable(ctx, training, trainingPlacePrice(training, 'class'));
       return {
         registrationId: await promoteTrainingClassEntry(ctx, entry, training, trainingClass),
       };

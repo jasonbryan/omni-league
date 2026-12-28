@@ -337,6 +337,31 @@ describe('registering for a series in place of a class', () => {
   });
 });
 
+describe.each([
+  { ...CAMP, title: 'Registering for this camp is paused.' },
+  { ...SERIES, title: 'Registering for this training is paused.' },
+])('registering for a free $kind while billed additions are paused', ({ title, ...offer }) => {
+  it('says who to ask, in a focused alert, names no bill, and keeps the answers for the next press', async () => {
+    const o = await openRegisterProgram(offer, NO_PRICE);
+    const alert = () => o.page.querySelector<HTMLElement>('main form [role="alert"]');
+    await o.nameChild('Sam R.');
+    await o.press();
+    await o.refuse(new ConvexError({ code: 'platform_bill_past_due' }));
+    expect(text(alert())).toBe(`${title} Ask the organizer.`);
+    expect(document.activeElement).toBe(alert());
+    expect(o.page.querySelector<HTMLInputElement>('#participant-minor')!.checked).toBe(true);
+    expect(o.page.querySelector<HTMLInputElement>('#minor-name')!.value).toBe('Sam R.');
+    expect(o.page.querySelector('#age-confirmed')!.getAttribute('aria-checked')).toBe('true');
+
+    o.submitButton()!.click();
+    await o.flush();
+    expect(alert()).toBeNull();
+    expect(o.callsOf(offer.register)).toHaveLength(2);
+    await o.registered();
+    expect(TestBed.inject(Router).url).toBe(offer.programPath);
+  });
+});
+
 describe('registering for a series after paying for classes of it', () => {
   const CREDIT_LINE = "Includes a $20.00 credit for classes you've paid for.";
   const COVERED_LINE = 'Nothing more to pay. Your classes cover the series.';
@@ -396,6 +421,18 @@ describe('registering for a series after paying for classes of it', () => {
     await open({ credits: [{ ...PART_CREDIT, creditCents: 0, payment }] });
     expect(label()).toBe('Register and pay $120.00');
     expect(underButton()).toBeNull();
+  });
+
+  it('takes the smaller fee of someone whose class had no price, and says nothing of a credit', async () => {
+    const payment = { priceCents: 250, amountCents: 263, platformFeeCents: 13 };
+    await open({
+      payment: { priceCents: 250, amountCents: 450, platformFeeCents: 200 },
+      credits: [{ participant: SAM, creditCents: 0, payment }],
+    });
+    expect(label()).toBe('Register and pay $4.50');
+    await o.nameChild('Sam R.');
+    expect(label()).toBe('Register and pay $2.63');
+    expect(underButton()).toBe('Includes a $0.13 platform fee.');
   });
 
   it.each(['Sam R.', '  sam   r. '])(

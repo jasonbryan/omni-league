@@ -134,7 +134,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 The rules are in [the requirements](product/requirements.md#payments) and [ADR 0012](decisions/0012-stripe-connect.md).
 
 - **Application fee:** the platform's cut of a payment to an organization: 5%, or the per-player floor for its roster entries when that is more.
-- **Billed fee:** a platform fee no player payment carries. The organization owes it on a **platform bill**.
+- **Billed fee:** a platform fee no payment carries, as in a free season, tournament, camp, or training program. The organization owes it on a **platform bill**.
 - **Billed fee cap:** the most an organization's unpaid billed fees may reach before it pays its first platform bill.
 - **Checkout check:** the server asking Stripe about a pending payment whose events may be lost.
 - **Class credit:** what a person paid for single classes, taken off the price of the series that replaces them.

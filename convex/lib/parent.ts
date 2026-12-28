@@ -1,4 +1,5 @@
 // A team plays in a season or a tournament. A row that belongs to one names it, and never both.
+// A fee on the organization's bill can also be of a camp or a training program, where people register one by one.
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
@@ -18,6 +19,31 @@ interface StoredParent {
 }
 
 export type ParentDoc = Doc<'seasons'> | Doc<'tournaments'>;
+
+/** Exactly one is set, as `feeParentFieldsOf` answers. */
+export const feeParentIdFields = {
+  ...parentIdFields,
+  campId: v.optional(v.id('camps')),
+  trainingId: v.optional(v.id('trainings')),
+};
+
+export type FeeParentFields =
+  ParentFields | { campId: Id<'camps'> } | { trainingId: Id<'trainings'> };
+
+interface StoredFeeParent extends StoredParent {
+  campId?: Id<'camps'> | undefined;
+  trainingId?: Id<'trainings'> | undefined;
+}
+
+export function feeParentFieldsOf({
+  campId,
+  trainingId,
+  ...parent
+}: StoredFeeParent): FeeParentFields {
+  if (campId !== undefined) return { campId };
+  if (trainingId !== undefined) return { trainingId };
+  return parentFieldsOf(parent);
+}
 
 export function parentFieldsOf({ seasonId, tournamentId }: StoredParent): ParentFields {
   if (tournamentId !== undefined) return { tournamentId };

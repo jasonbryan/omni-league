@@ -44,6 +44,7 @@ import { SimulatedPaymentsNotice } from '../../payments/simulated-payments-notic
 import { NotSavedView } from '../../offline/not-saved-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
 import { Shell } from '../../shell';
+import { registeringPausedText } from '../../teams/joining-paused';
 import { MinorNameErrorText } from '../../teams/minor-name-error-text';
 import { MinorNameForm } from '../../teams/minor-name-form';
 import { RegisterSkeleton } from '../../teams/register-card';
@@ -61,6 +62,7 @@ import { HlmRadioGroupImports } from '../../ui/radio-group';
 import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
+import type { AlertText } from '../admin/alert-text';
 import { StickyFooter, STICKY_FOOTER_CLEARANCE } from '../admin/sticky-footer';
 import { StickyFooterFocus } from '../admin/sticky-footer-focus';
 import { HeldLines } from './held-lines';
@@ -98,7 +100,7 @@ const MESSAGES = {
 
 const ATTENDING_LABELS: Readonly<Record<Attending, string>> = { self: 'Me', minor: 'My child' };
 
-type FormAlert = 'offline' | 'failed';
+type FormAlert = 'offline' | 'paused' | 'failed';
 
 /** What the form was at a press, held until the press ends: the answer to the press itself changes who can still register. */
 interface Pressed {
@@ -259,10 +261,8 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                         <app-admin-alert
                           #formAlertBox
                           kind="error"
-                          [title]="joining() ? messages.joinFailedTitle : messages.failedTitle"
-                          [description]="
-                            joining() ? messages.joinFailedDescription : messages.failedDescription
-                          "
+                          [title]="failureText(alert).title"
+                          [description]="failureText(alert).description"
                           class="mb-5"
                         />
                       }
@@ -669,6 +669,15 @@ export class RegisterProgram {
     return this.joining() ? `Joining the waitlist for ${name}.` : `Registering for ${name}.`;
   }
 
+  protected failureText(alert: Exclude<FormAlert, 'offline'>): AlertText {
+    if (alert === 'paused') return registeringPausedText(this.program.kind);
+    const { joinFailedTitle, joinFailedDescription, failedTitle, failedDescription } =
+      this.messages;
+    return this.joining()
+      ? { title: joinFailedTitle, description: joinFailedDescription }
+      : { title: failedTitle, description: failedDescription };
+  }
+
   protected showForm(asksWaitlist: boolean): void {
     this.joinAsked.set(asksWaitlist);
     this.refusal.set(null);
@@ -694,6 +703,10 @@ export class RegisterProgram {
     if (isPaymentRefusal(failure, 'payments_unavailable')) {
       this.refusal.set('paymentsUnavailable');
       this.focusCardAlert.set(true);
+      return;
+    }
+    if (isPaymentRefusal(failure, 'platform_bill_past_due')) {
+      this.showAlert('paused');
       return;
     }
     const data = refusalData(failure);

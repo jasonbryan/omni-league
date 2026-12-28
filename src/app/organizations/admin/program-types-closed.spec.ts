@@ -30,12 +30,15 @@ import {
 import { TournamentPage } from './tournament-page';
 
 type Opened = Awaited<ReturnType<typeof openAdmin>>;
-type Publishable = 'production' | 'all' | 'unanswered';
+type Publishable = 'closed' | 'production' | 'all' | 'unanswered';
 
 const ALL_TYPES = ['league', 'tournament', 'camp', 'training'];
+/** Closes each type this file covers, whichever of them production opens. */
+const LEAGUES_ONLY = ['league'];
 
 async function openWith(routes: Routes, url: string, publishable: Publishable): Promise<Opened> {
   const o = await openAdmin(routes, url);
+  if (publishable === 'closed') o.convex.answerEvery(PUBLISHABLE_TYPES, LEAGUES_ONLY);
   if (publishable === 'production')
     o.convex.answerEvery(PUBLISHABLE_TYPES, PRODUCTION_PROGRAM_TYPES);
   if (publishable === 'unanswered') o.convex.stopAnswering(PUBLISHABLE_TYPES);
@@ -143,8 +146,8 @@ describe.each(LIST_PAGES)('the $name page', (spec) => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('production-like: shows the note above the list, as an info alert with no role', async () => {
-    await open('production');
+  it('while the type is closed, shows the note above the list, as an info alert with no role', async () => {
+    await open('closed');
     const alert = noteAlert()!;
     expect(text(alert.querySelector('[data-slot="alert-title"]'))).toBe(note(spec.plural).title);
     expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
@@ -155,12 +158,17 @@ describe.each(LIST_PAGES)('the $name page', (spec) => {
     expect(alert.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('production-like: shows the note above the empty state', async () => {
-    await open('production', []);
+  it('while the type is closed, shows the note above the empty state', async () => {
+    await open('closed', []);
     const alert = noteAlert()!;
     expect(text(alert.querySelector('[data-slot="alert-title"]'))).toBe(note(spec.plural).title);
     const empty = [...listCard().querySelectorAll('p')].find((p) => text(p) === spec.empty)!;
     expect(alert.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('on production, shows the note unless the type is tournaments', async () => {
+    await open('production');
+    expect(noteAlert() === null).toBe(spec.plural === 'tournaments');
   });
 
   it('with every type open, shows no note', async () => {
@@ -174,7 +182,7 @@ describe.each(LIST_PAGES)('the $name page', (spec) => {
     expect(listStatus()).toBe(spec.loading);
     expect(listCard().querySelector('[data-slot="skeleton"]')).not.toBeNull();
     expect(listCard().querySelector(`#${spec.listId}`)).toBeNull();
-    o.subscription(PUBLISHABLE_TYPES)!.emit(PRODUCTION_PROGRAM_TYPES);
+    o.subscription(PUBLISHABLE_TYPES)!.emit(LEAGUES_ONLY);
     await o.flush();
     expect(noteAlert()).not.toBeNull();
     expect(listCard().querySelector(`#${spec.listId}`)).not.toBeNull();
@@ -304,12 +312,17 @@ describe.each(MANAGEMENT_PAGES)('a draft $type’s management page', (spec) => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('production-like: the draft alert keeps its title and shows the note, with no Publish button and no publish hint', async () => {
-    await open('production');
+  it('while the type is closed, the draft alert keeps its title and shows the note, with no Publish button and no publish hint', async () => {
+    await open('closed');
     expect(draftText()).toBe(`${note(spec.plural).title} ${note(spec.plural).description}`);
     expect(publishButton()).toBeNull();
     expect(main().querySelector('#publish-hint')).toBeNull();
     if (spec.hint) expect(main().textContent).not.toContain(spec.hint);
+  });
+
+  it('on production, shows Publish only for a tournament', async () => {
+    await open('production');
+    expect(publishButton() !== null).toBe(spec.type === 'tournament');
   });
 
   it('with every type open, shows Publish and the draft alert as today', async () => {

@@ -1353,7 +1353,7 @@ describe('seed:demo accounts: confirmed teams', () => {
 
 describe('seed:demo accounts: the next platform bill', () => {
   test(
-    'admin@ sees a late addition, a team marked paid offline, and the players of a free season and of free tournaments on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',
+    'admin@ sees a late addition, a team marked paid offline, the players of a free season and of free tournaments, and the registrants of free camps and a free training program on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',
     async () => {
       const t = setup();
       await run(t);
@@ -1392,12 +1392,22 @@ describe('seed:demo accounts: the next platform bill', () => {
         count,
         amountCents: count * 200,
       });
+      const freeProgram = (name: string, count: number) => ({
+        leagueName: 'Gulf Coast Sport & Social',
+        seasonName: name,
+        programName: name,
+        reason: 'free_season',
+        count,
+        amountCents: count * 200,
+      });
       expect(await billOf(GULF_COAST)).toEqual({
         groups: [
+          freeProgram('Beach Defense Camp', 1),
           freeTournament('Double Trouble Doubles', 12),
           freeTournament('Fall Pool Play Open', 16),
           freeTournament('Gulf Coast King of the Beach', 4),
           freeTournament('Harvest Pools Classic', 12),
+          freeProgram('Junior Beach Volleyball Camp', 2),
           freeTournament('Labor Day Sand Slam', 12),
           {
             leagueName: 'Sunday Reverse Coed 4s',
@@ -1413,6 +1423,7 @@ describe('seed:demo accounts: the next platform bill', () => {
             count: 1,
             amountCents: 2_000,
           },
+          freeProgram('Thursday Drop-in Clinic', 1),
           {
             leagueName: 'Thursday Night Coed 2s',
             seasonName: 'Upcoming season',
@@ -1421,7 +1432,7 @@ describe('seed:demo accounts: the next platform bill', () => {
             amountCents: 600,
           },
         ],
-        totalCents: 14_000,
+        totalCents: 14_800,
         more: false,
       });
       for (const slug of [ROCKPORT, PORT_ARANSAS]) {

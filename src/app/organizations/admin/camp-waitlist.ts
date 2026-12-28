@@ -16,6 +16,7 @@ import { ICON_ONLY_BELOW_SM_OUTLINE_BUTTON } from './button-classes';
 import { guardianLine } from './guardian-line';
 import { injectWaitlistPromotion } from './waitlist-promotion';
 import { formatDay } from './format-day';
+import { PayBillLine } from './pay-bill-line';
 import {
   CELL_ABOVE_DETAIL,
   DETAIL_CELL,
@@ -42,6 +43,7 @@ const REFUSAL_CODES: readonly CampWaitlistCode[] = ['noFreePlace', 'notWaiting',
     NgIcon,
     NgTemplateOutlet,
     OfflineLine,
+    PayBillLine,
   ],
   providers: [provideIcons({ lucideCircleArrowUp })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,7 +60,11 @@ const REFUSAL_CODES: readonly CampWaitlistCode[] = ['noFreePlace', 'notWaiting',
             [kind]="result.kind === 'promoted' ? 'success' : 'error'"
             [title]="result.text.title"
             [description]="result.text.description"
-          />
+          >
+            @if (result.text.payBillHref; as href) {
+              <app-pay-bill-line [href]="href" />
+            }
+          </app-admin-alert>
         }
       </div>
     }
@@ -306,6 +312,8 @@ export class CampWaitlist {
   /** So the skeleton takes the room the rows will. */
   readonly waitlistCount = input.required<number>();
   readonly retryHref = input.required<string>();
+  /** The Payments page; `null` for a viewer who is not an org admin. */
+  readonly payBillHref = input.required<string | null>();
 
   private readonly list = injectQuery(api.campWaitlist.listForSession, () => ({
     sessionId: this.sessionId(),
@@ -338,6 +346,7 @@ export class CampWaitlist {
     refusalCodes: REFUSAL_CODES,
     resultAlert: this.resultAlert,
     headingSelector: 'h4',
+    payBillHref: this.payBillHref,
   });
   protected readonly online = this.promotion.online;
   protected readonly promoting = this.promotion.promoting;

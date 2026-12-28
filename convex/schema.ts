@@ -476,6 +476,8 @@ export default defineSchema({
     ageConfirmedAt: v.optional(v.number()),
     /** On a series with a price that took the place of paid classes: what comes off the price, fixed when it did. */
     creditCents: v.optional(v.number()),
+    /** On a series that took the place of classes for which this person's fee floor was collected, by a payment or a billed fee. */
+    floorCovered: v.optional(v.literal(true)),
     createdAt: v.number(),
   })
     .index('by_trainingId_and_userId_and_participantKey', [
@@ -808,13 +810,17 @@ export default defineSchema({
   billedFees: defineTable(billedFeeFields)
     .index('by_rosterEntryId', ['rosterEntryId'])
     .index('by_paymentId', ['paymentId'])
+    .index('by_campRegistrationId', ['campRegistrationId'])
+    .index('by_trainingRegistrationId', ['trainingRegistrationId'])
     .index('by_groupId', ['groupId']),
 
-  // The fees of one season or tournament and reason. One `pending` row at most waits for the next platform bill; a bill closes it, and later fees open another.
+  // The fees of one season, tournament, camp, or training program and reason. One `pending` row at most waits for the next platform bill; a bill closes it, and later fees open another.
   billedFeeGroups: defineTable(billedFeeGroupFields)
     .index('by_organizationId_and_status', ['organizationId', 'status'])
     .index('by_seasonId_and_reason_and_status', ['seasonId', 'reason', 'status'])
     .index('by_tournamentId_and_reason_and_status', ['tournamentId', 'reason', 'status'])
+    .index('by_campId_and_reason_and_status', ['campId', 'reason', 'status'])
+    .index('by_trainingId_and_reason_and_status', ['trainingId', 'reason', 'status'])
     .index('by_platformBillId', ['platformBillId']),
 
   // Written only through `convex/lib/platformBillWrites.ts`, and never deleted. At most one per organization and period.

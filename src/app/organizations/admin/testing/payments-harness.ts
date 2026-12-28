@@ -60,6 +60,20 @@ export const FEES: NextBill = {
   more: false,
 };
 
+const programFee = (name: string, count: number): NextBill['groups'][number] => ({
+  leagueName: COASTAL.name,
+  seasonName: name,
+  programName: name,
+  reason: 'free_season',
+  count,
+  amountCents: count * 200,
+});
+export const PROGRAM_FEES: NextBill = {
+  groups: [programFee('Junior Beach Volleyball Camp', 3), programFee('Thursday Drop-in Clinic', 1)],
+  totalCents: 800,
+  more: false,
+};
+
 export const PAID_BILL: PlatformBill = {
   period: '2026-11',
   amountCents: 1_200,

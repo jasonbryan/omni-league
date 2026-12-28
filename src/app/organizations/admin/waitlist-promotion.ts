@@ -5,6 +5,7 @@ import { ConvexOfflineError, injectOnline } from '../../core/data/convex';
 import type { AdminAlert } from './admin-alert';
 import type { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
+import { pastDueBillText } from './platform-bill-text';
 
 export type PromotionResult =
   | { kind: 'promoted'; text: AlertText }
@@ -46,6 +47,8 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
   resultAlert: () => AdminAlert | AdminOfflineAlert | undefined;
   /** Takes focus when there is no result alert to take it. */
   headingSelector: string;
+  /** The Payments page; `null` for a viewer who is not an org admin. */
+  payBillHref: () => string | null;
 }): WaitlistPromotion<EntryId> {
   const injector = inject(Injector);
   const host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -73,8 +76,8 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
     });
   }
 
-  function showRefused(name: string, description: string): void {
-    show({ kind: 'refused', text: { title: `${name} could not be given a place.`, description } });
+  function showRefused(name: string, reason: Omit<AlertText, 'title'>): void {
+    show({ kind: 'refused', text: { title: `${name} could not be given a place.`, ...reason } });
   }
 
   async function promote({
@@ -89,7 +92,7 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
       return;
     }
     if (blocked !== undefined) {
-      showRefused(name, blocked);
+      showRefused(name, { description: blocked });
       return;
     }
     result.set(null);
@@ -102,12 +105,14 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
       });
     } catch (error) {
       if (error instanceof ConvexOfflineError) showOffline(name);
-      else {
-        showRefused(
-          name,
-          refusalMessage(error, name, options.refusalCodes) ??
+      else if (isPaymentRefusal(error, 'platform_bill_past_due')) {
+        showRefused(name, pastDueBillText(options.payBillHref()));
+      } else {
+        showRefused(name, {
+          description:
+            refusalMessage(error, name, options.refusalCodes) ??
             'Check your connection and try again.',
-        );
+        });
       }
     } finally {
       promoting.set(null);

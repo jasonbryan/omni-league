@@ -45,7 +45,7 @@ describe('pausedUntilPaidText', () => {
     { count: 2, them: 'them' },
   ])('says what paying $count starts again', ({ count, them }) => {
     expect(pausedUntilPaidText(count)).toBe(
-      `Pay ${them} to publish seasons and tournaments, and to add players where joining is free.`,
+      `Pay ${them} to publish seasons and tournaments, and to add people where joining is free.`,
     );
   });
 });

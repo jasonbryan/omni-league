@@ -1,17 +1,26 @@
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { parentFieldsOf } from './parent';
+import { feeParentFieldsOf } from './parent';
 
-/** The season or tournament of a billed fee group. A row that is gone is `null`. */
+/** What a billed fee group is for. A row that is gone is `null`. */
 export type FeeGroupParent =
   | { kind: 'season'; league: Doc<'leagues'> | null; season: Doc<'seasons'> | null }
-  | { kind: 'tournament'; program: Doc<'programs'> | null; tournament: Doc<'tournaments'> | null };
+  | { kind: 'tournament'; program: Doc<'programs'> | null; tournament: Doc<'tournaments'> | null }
+  /** A camp or a training program. */
+  | { kind: 'program'; program: Doc<'programs'> | null };
 
 export async function feeGroupParent(
   ctx: Pick<QueryCtx, 'db'>,
   group: Doc<'billedFeeGroups'>,
 ): Promise<FeeGroupParent> {
-  const fields = parentFieldsOf(group);
+  const fields = feeParentFieldsOf(group);
+  if ('campId' in fields || 'trainingId' in fields) {
+    const parent =
+      'campId' in fields
+        ? await ctx.db.get('camps', fields.campId)
+        : await ctx.db.get('trainings', fields.trainingId);
+    return { kind: 'program', program: parent && (await ctx.db.get('programs', parent.programId)) };
+  }
   if ('tournamentId' in fields) {
     const tournament = await ctx.db.get('tournaments', fields.tournamentId);
     const program = tournament && (await ctx.db.get('programs', tournament.programId));

@@ -50,7 +50,7 @@ export const register = mutation({
     if (campSessionPlacesLeft(session) === 0) {
       refuseRegistration({ code: 'sessionFull', message: CAMP_REGISTRATION_MESSAGES.sessionFull });
     }
-    await assertPlacePayable(ctx, session.organizationId, campPlacePrice(camp, session));
+    await assertPlacePayable(ctx, camp, campPlacePrice(camp, session));
     const registrationId = await insertCampRegistration(ctx, session, {
       userId: user._id,
       participant,

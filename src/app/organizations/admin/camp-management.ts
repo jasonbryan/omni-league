@@ -51,6 +51,7 @@ import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
 import { AdminAlert } from './admin-alert';
+import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON } from './button-classes';
 import { ADD_SESSION_FRAGMENT, CampAddSessionLanding } from './camp-add-session-landing';
 import { CampContext, type CampSessionRow } from './camp-context';
@@ -330,6 +331,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                               [freePlaces]="row.places - row.registeredCount"
                               [waitlistCount]="row.waitlistCount"
                               [retryHref]="retryHref()"
+                              [payBillHref]="payBillHref()"
                             />
                           </div>
                         }
@@ -519,6 +521,9 @@ export class CampManagement {
   });
   protected readonly retryHref = computed(() =>
     campPath(this.context.orgSlug(), this.context.campSlug()),
+  );
+  protected readonly payBillHref = computed(() =>
+    this.camp()?.role === 'orgAdmin' ? adminPath(this.context.orgSlug(), 'payments') : null,
   );
 
   private readonly openSessions = openRows<CampSessionRow>({

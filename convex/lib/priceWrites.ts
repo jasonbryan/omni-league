@@ -19,7 +19,7 @@ export type CopiedFees = Required<
   Pick<Doc<'seasons'>, 'feePercentBps' | 'feeFloorCents' | 'feeShownToPayer'>
 >;
 
-type MayHoldFees = { [K in keyof CopiedFees]?: CopiedFees[K] | undefined };
+export type MayHoldFees = { [K in keyof CopiedFees]?: CopiedFees[K] | undefined };
 
 export function feesOf({ bps, floorCents, shownToPayer }: FeeSettings): CopiedFees {
   return { feePercentBps: bps, feeFloorCents: floorCents, feeShownToPayer: shownToPayer };

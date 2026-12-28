@@ -1,5 +1,6 @@
 import { type Infer, v } from 'convex/values';
-import { parentIdFields } from './parent';
+import { feeParentIdFields } from './parent';
+import { registrationIdFields } from './registrationRef';
 
 export const NEXT_BILL_GROUP_LIMIT = 200;
 
@@ -14,10 +15,12 @@ export type BilledFeeReason = Infer<typeof reasonValidator>;
 
 export const billedFeeFields = {
   organizationId: v.id('organizations'),
-  ...parentIdFields,
+  ...feeParentIdFields,
   reason: reasonValidator,
-  /** The entry the fee was billed for, except for a `shortfall` and an `offline` fee. It may be gone: the fee is still owed. */
+  /** The entry the fee was billed for, where a team plays, except for a `shortfall` and an `offline` fee. It may be gone: the fee is still owed. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
+  /** The registration the fee was billed for, in a camp or a training program. It may be gone too. */
+  ...registrationIdFields,
   /** The payment of a `shortfall`. */
   paymentId: v.optional(v.id('payments')),
   /** The mark of an `offline` fee. */
@@ -35,7 +38,7 @@ export const billedFeeFields = {
 
 export const billedFeeGroupFields = {
   organizationId: v.id('organizations'),
-  ...parentIdFields,
+  ...feeParentIdFields,
   reason: reasonValidator,
   /** The fees in the group, and their sum. */
   count: v.number(),
@@ -56,6 +59,8 @@ export const nextBillValidator = v.object({
       seasonName: v.string(),
       /** Set for a tournament, whose `leagueName` and `seasonName` hold the organization's name and the tournament's, as the previous frontend reads them. */
       tournamentName: v.optional(v.string()),
+      /** The same for a camp or a training program. */
+      programName: v.optional(v.string()),
       reason: reasonValidator,
       count: v.number(),
       amountCents: v.number(),
