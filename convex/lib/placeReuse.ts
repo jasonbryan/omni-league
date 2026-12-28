@@ -4,6 +4,8 @@ import { dateAtUtcMinus12, startOfDateAtUtcMinus12 } from './registration';
 /** What ends the reuse of paid places in a season or a tournament. */
 export interface PlaceReuseLimits {
   startDate: string;
+  /** Only a season has it, once a game is published. */
+  earliestPublishedGameDate?: string | undefined;
   /** Only a tournament has it, once its first game is made. */
   firstGameAt?: number | undefined;
   /** Only a tournament has it, once a start date that has come moves later. */
@@ -17,9 +19,22 @@ interface MovableStart extends PlaceReuseLimits {
 
 export const placeReuseLimits = ({
   startDate,
+  earliestPublishedGameDate,
   firstGameAt,
   firstStartAt,
-}: PlaceReuseLimits): PlaceReuseLimits => ({ startDate, firstGameAt, firstStartAt });
+}: PlaceReuseLimits): PlaceReuseLimits => ({
+  startDate,
+  earliestPublishedGameDate,
+  firstGameAt,
+  firstStartAt,
+});
+
+/** The earlier of the start date and the earliest date any game has had while published. */
+export const placeReuseCutoffDate = ({
+  startDate,
+  earliestPublishedGameDate = startDate,
+}: Pick<PlaceReuseLimits, 'startDate' | 'earliestPublishedGameDate'>): string =>
+  earliestPublishedGameDate < startDate ? earliestPublishedGameDate : startDate;
 
 const hasCome = (date: string, nowMs: number) => startOfDateAtUtcMinus12(date) <= nowMs;
 
@@ -46,9 +61,10 @@ export function startAfterMove(
 }
 
 /** Whether the paid place of a player who leaves at `leftAtMs` passes to another player of the team. */
-export function placePassesOn(
-  { startDate, firstGameAt = Infinity, firstStartAt = Infinity }: PlaceReuseLimits,
-  leftAtMs: number,
-): boolean {
-  return dateAtUtcMinus12(leftAtMs) < startDate && leftAtMs < Math.min(firstGameAt, firstStartAt);
+export function placePassesOn(limits: PlaceReuseLimits, leftAtMs: number): boolean {
+  const { firstGameAt = Infinity, firstStartAt = Infinity } = limits;
+  return (
+    dateAtUtcMinus12(leftAtMs) < placeReuseCutoffDate(limits) &&
+    leftAtMs < Math.min(firstGameAt, firstStartAt)
+  );
 }

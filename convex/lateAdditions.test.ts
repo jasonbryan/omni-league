@@ -643,6 +643,200 @@ describe.each(PARENTS)('the place of a player who leaves once the %s has started
   });
 });
 
+describe('the place of a player who leaves a season with games before its start date', () => {
+  const at = (date: string, time = '12:00:00') => Date.parse(`${date}T${time}Z`);
+  const FIRST_GAME = '2030-05-25';
+  const DAY_BEFORE = '2030-05-24';
+  const DAY_AFTER = '2030-05-26';
+  const AFTER_START = '2030-06-05';
+
+  /** Two confirmed teams beside Sand Sharks play the games, which the league's organizer schedules. */
+  async function withSchedule(world: PaymentWorld) {
+    const { t, season: seasonId } = world;
+    const organizer = world.as(world.leagueOrganizer);
+    const teamAId = await world.addTeam(world.stranger, 'Net Results');
+    const teamBId = await world.addTeam(world.traveller, 'Tide Pool');
+    const locationId = await t.run(async (ctx) => {
+      for (const id of [teamAId, teamBId]) await ctx.db.patch('teams', id, { confirmedAt: 1 });
+      const { leagueId } = (await ctx.db.get('seasons', seasonId))!;
+      return (await ctx.db.get('leagues', leagueId))!.locationIds[0];
+    });
+    const gameOn = (date: string) => ({ teamAId, teamBId, date, startTime: '18:00', locationId });
+    const draft = async (date: string) =>
+      (await organizer.mutation(api.leagueGames.create, { seasonId, ...gameOn(date) })).gameId;
+    return {
+      draft,
+      publish: async (date: string) => {
+        const gameId = await draft(date);
+        await organizer.mutation(api.leagueGames.publishSchedule, { seasonId, expected: 1 });
+        return gameId;
+      },
+      move: (gameId: Id<'leagueGames'>, date: string) =>
+        organizer.mutation(api.leagueGames.update, { gameId, ...gameOn(date) }),
+      remove: (gameId: Id<'leagueGames'>) =>
+        organizer.mutation(api.leagueGames.remove, { gameId, shownStatus: 'published' }),
+    };
+  }
+
+  async function scheduledWorld() {
+    const { world } = await paidWorld(TEAM_ONLY);
+    return { world, schedule: await withSchedule(world) };
+  }
+
+  const carriedPlayer = async (world: PaymentWorld) => (await assessments(world))[1].rosterEntryId!;
+
+  async function expectPlaceKept(world: PaymentWorld, leave: () => Promise<unknown>) {
+    const before = await assessments(world);
+    await leave();
+    expect(await assessments(world)).toEqual(before);
+    await accept(world, world.player);
+    expect(await totals(world)).toEqual(lateFees(1));
+  }
+
+  async function expectPlacePassedOn(world: PaymentWorld) {
+    const leaving = await carriedPlayer(world);
+    await remove(world, leaving);
+    const [released] = await rowsOf(world, leaving);
+    expect(released.releasedAt).toBe(Date.now());
+    expect(await rowsOf(world, await accept(world, world.player))).toMatchObject([
+      { releasedFromAssessmentId: released._id },
+    ]);
+    expect(await world.billed()).toEqual({ fees: [], groups: [] });
+  }
+
+  test('passes on up to the last second before the date of the first published game', async () => {
+    const { world, schedule } = await scheduledWorld();
+    await schedule.publish(FIRST_GAME);
+    vi.setSystemTime(at(FIRST_GAME, '11:59:59'));
+    await expectPlacePassedOn(world);
+  });
+
+  test.each([
+    ['as that date begins in UTC−12', at(FIRST_GAME)],
+    ['the day after', at(DAY_AFTER)],
+  ])(
+    'stays with a player removed %s, and the next one added is a late addition',
+    async (_, now) => {
+      const { world, schedule } = await scheduledWorld();
+      await schedule.publish(FIRST_GAME);
+      vi.setSystemTime(now);
+      await expectPlaceKept(world, async () => remove(world, await carriedPlayer(world)));
+    },
+  );
+
+  test.each(['moved past the start date', 'deleted'])(
+    'stays with a player removed after the game was played, though it is %s that day',
+    async (change) => {
+      const { world, schedule } = await scheduledWorld();
+      const gameId = await schedule.publish(FIRST_GAME);
+      vi.setSystemTime(at(DAY_AFTER));
+      if (change === 'deleted') await schedule.remove(gameId);
+      else await schedule.move(gameId, AFTER_START);
+      await expectPlaceKept(world, async () => remove(world, await carriedPlayer(world)));
+    },
+  );
+
+  test('stays with a player removed after the date of a game that moved later before it came', async () => {
+    const { world, schedule } = await scheduledWorld();
+    const gameId = await schedule.publish(FIRST_GAME);
+    vi.setSystemTime(at('2030-05-22'));
+    await schedule.move(gameId, AFTER_START);
+    vi.setSystemTime(at(DAY_AFTER));
+    await expectPlaceKept(world, async () => remove(world, await carriedPlayer(world)));
+  });
+
+  test.each(['only a draft game', 'no game'])('passes on with %s before then', async (games) => {
+    const { world, schedule } = await scheduledWorld();
+    if (games === 'only a draft game') await schedule.draft(FIRST_GAME);
+    vi.setSystemTime(at(DAY_AFTER));
+    await expectPlacePassedOn(world);
+  });
+
+  test('stays with a player whose account is deleted after the first game', async () => {
+    const world = await paymentWorld({ ...TEAM_ONLY, rostered: 3 });
+    await accept(world, world.rival);
+    await payForTeam(world);
+    const schedule = await withSchedule(world);
+    await schedule.publish(FIRST_GAME);
+    vi.setSystemTime(at(DAY_AFTER));
+    await expectPlaceKept(world, () => deleteAccount(world, world.rival));
+  });
+
+  /** A player whose own payment, which pays for their place, is pending. */
+  async function payingWorld() {
+    const world = await paymentWorld({ ...PLAYER_ONLY, rostered: 2 });
+    const leaving = await accept(world, world.player);
+    await world.startPlayer(world.player, leaving);
+    return { world, schedule: await withSchedule(world), leaving, payment: await newest(world) };
+  }
+
+  test('passes on from a player removed before the first game whose bank payment settles after it', async () => {
+    const { world, schedule, leaving, payment } = await payingWorld();
+    await schedule.publish(FIRST_GAME);
+    vi.setSystemTime(at(DAY_BEFORE));
+    await deliver(
+      world,
+      checkoutEvent(payment, 'completed', { session: { payment_status: 'unpaid' } }),
+    );
+    await remove(world, leaving);
+    expect(await rowsOf(world, leaving)).toMatchObject([{ status: 'reserved' }]);
+
+    vi.setSystemTime(at('2030-05-27'));
+    await deliver(world, checkoutEvent(payment, 'async_payment_succeeded'));
+
+    expect(await rowsOf(world, leaving)).toMatchObject([
+      { status: 'carried', releasedAt: at('2030-05-27') },
+    ]);
+  });
+
+  test('stays with a player removed on the date of a game published later that day, before their payment settles', async () => {
+    const { world, schedule, leaving, payment } = await payingWorld();
+    vi.setSystemTime(at(FIRST_GAME, '13:00:00'));
+    await remove(world, leaving);
+    vi.setSystemTime(at(FIRST_GAME, '15:00:00'));
+    await schedule.publish(FIRST_GAME);
+    vi.setSystemTime(at(FIRST_GAME, '16:00:00'));
+
+    await deliver(world, checkoutEvent(payment, 'completed'));
+
+    const rows = await rowsOf(world, leaving);
+    expect(rows).toMatchObject([{ status: 'carried' }]);
+    expect(rows[0]).not.toHaveProperty('releasedAt');
+    expect(await assessments(world)).toHaveLength(1);
+  });
+
+  test('is not waited for by a new player while the team payment that pays for it is pending', async () => {
+    const world = await paymentWorld({ ...SPLIT, rostered: 4 });
+    const schedule = await withSchedule(world);
+    await schedule.publish(FIRST_GAME);
+    vi.setSystemTime(at(DAY_AFTER));
+    await world.start();
+    await remove(world, await carriedPlayer(world));
+    const entryId = await accept(world, world.player);
+
+    await world.startPlayer(world.player, entryId);
+
+    expect(await newest(world)).toMatchObject({ kind: 'player', count: 1 });
+  });
+
+  test('the team page has the earliest date a game was published for, also after it moved', async () => {
+    const { world, schedule } = await scheduledWorld();
+    const gameId = await schedule.publish(FIRST_GAME);
+    await schedule.move(gameId, AFTER_START);
+    expect((await teamPage(world, world.captain))!.season).toMatchObject({
+      earliestPublishedGameDate: FIRST_GAME,
+    });
+  });
+
+  test('the team page has no such date with only a draft game', async () => {
+    const { world, schedule } = await scheduledWorld();
+    await schedule.draft(DAY_BEFORE);
+    expect((await teamPage(world, world.captain))!.season).not.toHaveProperty(
+      'earliestPublishedGameDate',
+    );
+  });
+});
+
 describe('the place of a player who leaves a tournament once its games are made', () => {
   const tournamentWorld = () =>
     paidWorld({ ...TEAM_ONLY, parent: 'tournament' }).then(({ world }) => world);

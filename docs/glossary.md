@@ -154,6 +154,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Past due:** a platform bill that is unpaid after its due date, while no payment of it is on its way.
 - **Payment:** money a player, captain, or guardian pays an organization through Stripe.
 - **Per-player floor:** the minimum application fee for each roster entry, $2.00.
+- **Place reuse cutoff:** the date from which a removed player's paid place no longer passes to another player: the earlier of a season's start date and its **earliest published game date** (`placeReuseCutoffDate`). It never moves later.
 - **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An org admin pays it on Stripe.
 - **Player payment / team payment:** the payment of a player price for one roster entry, or by a free agent before they have one, and of a team price by the captain.
 - **Player price / team price:** what a season or tournament charges each roster entry, and each team. One with both has **split pricing**.

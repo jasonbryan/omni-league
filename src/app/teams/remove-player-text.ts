@@ -1,5 +1,5 @@
 import { ConvexError } from 'convex/values';
-import { placePassesOn } from '../../../convex/lib/placeReuse';
+import { placePassesOn, placeReuseCutoffDate } from '../../../convex/lib/placeReuse';
 import type { AlertText, OfflineAlertText } from '../organizations/admin/alert-text';
 
 export type RemoveFailure =
@@ -12,17 +12,21 @@ export type RemoveAlertView =
 export interface PaidPlaceParent {
   kind: 'season' | 'tournament';
   startDate?: string;
+  earliestPublishedGameDate?: string;
   hasPrice?: true;
   gamesCreated?: true;
   startMoved?: true;
 }
 
-const DAY = new Intl.DateTimeFormat('en-US', {
+const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
   year: 'numeric',
   timeZone: 'UTC',
 });
+
+/** A stored calendar date, such as `Feb 20, 2027`. */
+const day = (date: string): string => DAY_FORMAT.format(new Date(`${date}T00:00:00Z`));
 
 /** A placed free agent takes what they paid along, whatever the date. */
 export const PAYMENT_LEAVES_TEXT =
@@ -35,12 +39,19 @@ export const leavesText = (isPlacement: boolean): string =>
     : 'They’ll lose access to the team page. You can invite them again later.';
 
 /** `null` where nobody on the team has paid for a place: a free season's or tournament's fees are only the organization's to know. */
-export function paidPlaceText(
-  { kind, startDate, hasPrice, gamesCreated, startMoved }: PaidPlaceParent,
-  nowMs: number,
-): string | null {
+export function paidPlaceText(parent: PaidPlaceParent, nowMs: number): string | null {
+  const { kind, startDate, earliestPublishedGameDate, hasPrice, gamesCreated, startMoved } = parent;
   if (startDate === undefined || !hasPrice) return null;
-  if (!placePassesOn({ startDate }, nowMs)) {
+  const limits = { startDate, earliestPublishedGameDate };
+  const cutoffDate = placeReuseCutoffDate(limits);
+  const passesOn = placePassesOn(limits, nowMs);
+  if (cutoffDate !== startDate) {
+    // The game may since have moved or been deleted, so neither line says that one is on this date.
+    return passesOn
+      ? `Their place is paid for, and it’s before ${day(cutoffDate)}, the first date a game was scheduled for, so it passes to the next player who needs one.`
+      : `Their place is paid for, but a game was scheduled for ${day(cutoffDate)}, so it doesn’t pass to another player.`;
+  }
+  if (!passesOn) {
     return `Their place is paid for, but the ${kind} has started, so it doesn’t pass to another player.`;
   }
   if (gamesCreated) {
@@ -49,8 +60,7 @@ export function paidPlaceText(
   if (startMoved) {
     return `Their place is paid for, but the ${kind}’s first start date has come, so it doesn’t pass to another player.`;
   }
-  const day = DAY.format(new Date(`${startDate}T00:00:00Z`));
-  return `Their place is paid for, and the ${kind} hasn’t started (it starts ${day}), so it passes to the next player who needs one.`;
+  return `Their place is paid for, and the ${kind} hasn’t started (it starts ${day(startDate)}), so it passes to the next player who needs one.`;
 }
 
 /** Only a refusal's code is read: any other failure's message is server detail the page never shows. */
