@@ -689,7 +689,7 @@ async function rosterOf(
       viewerCanRename: false,
       viewerCanRemove: viewerCanManage && !isCaptain,
       ...markOfflineOf(entry),
-      ...(placement && { placement: { takesPayment: placement.payment !== null } }),
+      ...(placement && { placement: { takesPayment: placement.paid !== null } }),
     });
   }
   return rows.sort(captainFirst);

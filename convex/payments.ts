@@ -17,6 +17,7 @@ import {
   organizesTeam,
   requireCaptainOrForbidden,
   requireEntryOrganizerOrForbidden,
+  requireFreeAgentOrganizerOrForbidden,
   requireOwnEntryOrForbidden,
   requireOwnFreeAgentOrForbidden,
   requireOwnRegistrationOrForbidden,
@@ -508,6 +509,7 @@ function createCheckout(payment: Doc<'payments'>): ReservedCheckout {
 const offlineTargetArgs = {
   teamId: v.optional(v.id('teams')),
   rosterEntryId: v.optional(v.id('rosterEntries')),
+  freeAgentId: v.optional(v.id('freeAgents')),
   ...registrationIdFields,
 };
 
@@ -515,7 +517,7 @@ async function requireOfflineTarget(
   ctx: QueryCtx,
   ids: ObjectType<typeof offlineTargetArgs>,
 ): Promise<{ user: Doc<'users'>; target: OfflineTarget }> {
-  const { teamId, rosterEntryId, campRegistrationId, trainingRegistrationId } = ids;
+  const { teamId, rosterEntryId, freeAgentId, campRegistrationId, trainingRegistrationId } = ids;
   if (Object.values(ids).filter((id) => id !== undefined).length === 1) {
     if (teamId !== undefined) {
       const { user, team } = await requireTeamOrganizerOrForbidden(ctx, teamId);
@@ -525,6 +527,10 @@ async function requireOfflineTarget(
       const { user, team, entry } = await requireEntryOrganizerOrForbidden(ctx, rosterEntryId);
       return { user, target: { kind: 'player', team, entry } };
     }
+    if (freeAgentId !== undefined) {
+      const { user, ...found } = await requireFreeAgentOrganizerOrForbidden(ctx, freeAgentId);
+      return { user, target: { kind: 'free_agent', ...found } };
+    }
     if (campRegistrationId !== undefined) {
       return requireOfflineRegistration(ctx, { campRegistrationId });
     }
@@ -532,7 +538,9 @@ async function requireOfflineTarget(
       return requireOfflineRegistration(ctx, { trainingRegistrationId });
     }
   }
-  throw new Error('An offline payment is for one team, one roster entry, or one registration');
+  throw new Error(
+    'An offline payment is for one team, one roster entry, one free agent, or one registration',
+  );
 }
 
 async function requireOfflineRegistration(

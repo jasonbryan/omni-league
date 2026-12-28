@@ -6,11 +6,15 @@ import { billingRefusal } from '../lib/billingRestrictions';
 import { canBeBilled, connectedAccountOf } from '../lib/connectedAccounts';
 import {
   billOffline,
+  coverEntry,
   refreshTeamConfirmation,
+  releaseEntry,
+  type EntryPlace,
   type ReservedPlaces,
 } from '../lib/feeAssessmentWrites';
 import { feeParentFieldsOf, parentFieldsOf } from '../lib/parent';
 import {
+  newestFreeAgentPayment,
   newestPlayerPayment,
   newestRegistrationPayment,
   newestTeamPayment,
@@ -27,6 +31,7 @@ import {
   type PricePaid,
 } from '../lib/teamConfirmation';
 import type { ApplicationFee } from './fee';
+import { freeAgentPricePaid, pricedFreeAgents } from './freeAgent';
 import { pricedRegistration, registrationPricePaid } from './registration';
 
 type Ctx = Pick<QueryCtx, 'db'>;
@@ -34,6 +39,7 @@ type Ctx = Pick<QueryCtx, 'db'>;
 const refusalValidator = v.object({
   code: v.union(
     v.literal('not_rostered'),
+    v.literal('not_waiting'),
     v.literal('not_priced'),
     v.literal('already_paid'),
     v.literal('payment_processing'),
@@ -63,10 +69,20 @@ export type OfflineQuote = Infer<typeof offlineQuoteValidator>;
 export type OfflineTarget =
   | { kind: 'team'; team: Doc<'teams'> }
   | { kind: 'player'; team: Doc<'teams'>; entry: Doc<'rosterEntries'> }
+  | { kind: 'free_agent'; freeAgent: Doc<'freeAgents'>; season: Doc<'seasons'> }
   | { kind: 'registration'; registration: RegistrationDoc };
 
-export const organizationOf = (target: OfflineTarget): Id<'organizations'> =>
-  target.kind === 'registration' ? target.registration.organizationId : target.team.organizationId;
+export function organizationOf(target: OfflineTarget): Id<'organizations'> {
+  switch (target.kind) {
+    case 'team':
+    case 'player':
+      return target.team.organizationId;
+    case 'free_agent':
+      return target.freeAgent.organizationId;
+    case 'registration':
+      return target.registration.organizationId;
+  }
+}
 
 type Price = Pick<ParentPrice, 'priceCents' | 'fees'>;
 
@@ -74,7 +90,7 @@ type Price = Pick<ParentPrice, 'priceCents' | 'fees'>;
 interface Counted {
   /** The people the fee's floor is taken for. */
   count: number;
-  /** The places of a team among them. A registration has none. */
+  /** The places of a team among them. A registration and a waiting free agent have none. */
   places: ReservedPlaces;
 }
 
@@ -89,6 +105,9 @@ type Assessed =
 async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
   if (target.kind === 'player' && target.entry.status !== 'rostered') {
     return { refusal: { code: 'not_rostered' }, priceCents: null };
+  }
+  if (target.kind === 'free_agent' && (await isPlacedUnpaid(ctx, target.freeAgent))) {
+    return { refusal: { code: 'not_waiting' }, priceCents: null };
   }
   const subject = await subjectOf(ctx, target);
   if (subject === null) {
@@ -114,6 +133,11 @@ async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
   return { refusal: null, charge: { priceCents, fees, ...counted, fee } };
 }
 
+/** Their roster entry owes the price instead. */
+async function isPlacedUnpaid(ctx: Ctx, { _id, status }: Doc<'freeAgents'>): Promise<boolean> {
+  return status !== 'waiting' && (await freeAgentPricePaid(ctx, _id)) === null;
+}
+
 interface Subject {
   price: Price;
   paid: PricePaid | null;
@@ -129,6 +153,8 @@ function subjectOf(ctx: Ctx, target: OfflineTarget): Promise<Subject | null> {
       return teamSubject(ctx, target.team);
     case 'player':
       return playerSubject(ctx, target.team, target.entry);
+    case 'free_agent':
+      return freeAgentSubject(ctx, target.season, target.freeAgent);
     case 'registration':
       return registrationSubject(ctx, target.registration);
   }
@@ -173,6 +199,23 @@ async function playerSubject(
   );
 }
 
+/** Their price is the first to pay for their place, whichever team they get. */
+async function freeAgentSubject(
+  ctx: Ctx,
+  season: Doc<'seasons'>,
+  { _id }: Doc<'freeAgents'>,
+): Promise<Subject | null> {
+  const price = await pricedFreeAgents(ctx, season);
+  return (
+    price && {
+      price,
+      paid: await freeAgentPricePaid(ctx, _id),
+      newest: (status) => newestFreeAgentPayment(ctx, _id, status),
+      counted: () => Promise.resolve({ count: 1, places: { entryIds: [], slots: 0 } }),
+    }
+  );
+}
+
 async function registrationSubject(
   ctx: Ctx,
   registration: RegistrationDoc,
@@ -202,13 +245,27 @@ export async function quoteOffline(
 
 async function nameOf(ctx: Ctx, target: OfflineTarget): Promise<string> {
   if (target.kind === 'team') return target.team.name;
-  const { minorName, userId } = target.kind === 'player' ? target.entry : personOf(target);
+  const { minorName, userId } = personOf(target);
   return minorName ?? (await ctx.db.get('users', userId))?.name ?? '';
 }
 
-function personOf({ registration }: { registration: RegistrationDoc }) {
-  const { userId, participant } = registration;
-  return { userId, minorName: participant.kind === 'minor' ? participant.minorName : undefined };
+function personOf(target: Exclude<OfflineTarget, { kind: 'team' }>): {
+  userId: Id<'users'>;
+  minorName?: string | undefined;
+} {
+  switch (target.kind) {
+    case 'player':
+      return target.entry;
+    case 'free_agent':
+      return { userId: target.freeAgent.userId };
+    case 'registration': {
+      const { userId, participant } = target.registration;
+      return {
+        userId,
+        minorName: participant.kind === 'minor' ? participant.minorName : undefined,
+      };
+    }
+  }
 }
 
 /** What the mark names as paid for. */
@@ -217,6 +274,10 @@ function paidForFieldsOf(target: OfflineTarget) {
   if (kind === 'registration') {
     const { registration } = target;
     return { kind, ...feeParentFieldsOf(registration), ...registrationRef(registration) };
+  }
+  if (kind === 'free_agent') {
+    const { _id: freeAgentId, seasonId } = target.freeAgent;
+    return { kind: 'player' as const, seasonId, freeAgentId };
   }
   const { team } = target;
   return {
@@ -233,7 +294,7 @@ export async function recordOfflinePayment(
   markedByUserId: Id<'users'>,
 ): Promise<number> {
   // A place the team has paid for is taken first, so the entry's fee is not billed again.
-  if (target.kind !== 'registration') await refreshTeamConfirmation(ctx, target.team._id);
+  if ('team' in target) await refreshTeamConfirmation(ctx, target.team._id);
   const assessed = await assessMark(ctx, target);
   if (assessed.refusal !== null) throw new ConvexError(assessed.refusal);
   const { priceCents, fees, count, places, fee } = assessed.charge;
@@ -257,6 +318,32 @@ export async function recordOfflinePayment(
   const billedFeeId = await billOffline(ctx, payment, places);
   if (billedFeeId !== null) await ctx.db.patch('offlinePayments', payment._id, { billedFeeId });
   return fee.owed;
+}
+
+/** Hands a free agent's mark to the entry they were just placed in, as `attachFreeAgentPayment` does a payment. */
+export async function attachFreeAgentMark(
+  ctx: MutationCtx,
+  mark: Doc<'offlinePayments'>,
+  place: EntryPlace,
+): Promise<void> {
+  const { _id: offlinePaymentId, organizationId, billedFeeId } = mark;
+  await ctx.db.patch('offlinePayments', offlinePaymentId, place);
+  await coverEntry(ctx, place, {
+    ...{ organizationId, offlinePaymentId },
+    ...parentFieldsOf(mark),
+    ...(billedFeeId !== undefined && { billedFeeId }),
+    status: 'billed',
+  });
+}
+
+/** Takes the mark back off the entry they were removed from, for their next team. */
+export async function detachFreeAgentMark(
+  ctx: MutationCtx,
+  { _id }: Doc<'offlinePayments'>,
+  place: EntryPlace,
+): Promise<void> {
+  await ctx.db.patch('offlinePayments', _id, { teamId: undefined, rosterEntryId: undefined });
+  await releaseEntry(ctx, place);
 }
 
 /** Names the series on the marks of the classes it takes the place of. They stay paid for those classes. */

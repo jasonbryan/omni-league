@@ -845,16 +845,16 @@ describe.each(PARENTS)('who may mark in a %s', (parent) => {
     const rosterEntryId = await world.entryOf(world.captain);
     for (const target of [{}, { teamId: world.teamId, rosterEntryId }]) {
       expect(await refusal(mark(world, target as Target))).toMatch(
-        /one team, one roster entry, or/,
+        /one team, one roster entry, one free agent, or/,
       );
       expect(await refusal(quote(world, target as Target))).toMatch(
-        /one team, one roster entry, or/,
+        /one team, one roster entry, one free agent, or/,
       );
     }
     expect(await marks(world)).toEqual([]);
   });
 
-  test('neither function takes anything but the id of a team, an entry, or a registration', () => {
+  test('neither function takes anything but the id of a team, an entry, a free agent, or a registration', () => {
     const argsOf = (fn: unknown): unknown =>
       JSON.parse((fn as { exportArgs: () => string }).exportArgs());
     const idOf = (tableName: string) => ({ fieldType: { type: 'id', tableName }, optional: true });
@@ -864,6 +864,7 @@ describe.each(PARENTS)('who may mark in a %s', (parent) => {
         value: {
           teamId: idOf('teams'),
           rosterEntryId: idOf('rosterEntries'),
+          freeAgentId: idOf('freeAgents'),
           campRegistrationId: idOf('campRegistrations'),
           trainingRegistrationId: idOf('trainingRegistrations'),
         },

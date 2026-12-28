@@ -15,6 +15,7 @@ const FEE_SHOWN = { amountCents: 6_300, platformFeeCents: 300 };
 const PENDING = { ...FEE_SHOWN, state: 'pending', paymentId: PAYMENT_ID } as const;
 const PROCESSING = { ...PENDING, state: 'processing' } as const;
 const PAID = { ...PENDING, state: 'paid' } as const;
+const PAID_OFFLINE = { state: 'paid', paidOffline: true } as const;
 const REFUNDED = { ...PAID, adjustments: ['Refunded'] };
 const BACK = `?freeAgentPayment=${PAYMENT_ID}`;
 
@@ -35,6 +36,7 @@ const STATES = [
   { state: 'processing', open: shown(PROCESSING), stops: 0 },
   { state: 'received', open: shown(PAID, BACK), stops: 0 },
   { state: 'refunded', open: shown(REFUNDED), stops: 0 },
+  { state: 'paid offline', open: shown(PAID_OFFLINE), stops: 0 },
   { state: 'failed', open: shown({ state: 'failed' }), stops: 1 },
   {
     state: 'cancelled',
@@ -90,7 +92,7 @@ describe('the payment on a free agent’s Home card in a browser', () => {
       const height = () => o.freeAgentCards()[0].getBoundingClientRect().height;
       await settleLayout();
       const before = height();
-      for (const payment of [PROCESSING, PAID, REFUNDED]) {
+      for (const payment of [PROCESSING, PAID, REFUNDED, PAID_OFFLINE]) {
         await o.answerFreeAgents([freeAgentWith(payment)]);
         await settleLayout();
         expect(height()).toBe(before);

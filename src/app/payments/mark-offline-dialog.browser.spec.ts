@@ -1,4 +1,5 @@
 import type { Id } from '../../../convex/_generated/dataModel';
+import { forbidden } from '../../../convex/lib/forbidden';
 import {
   expectNoAxeViolations,
   expectReflow,
@@ -28,6 +29,13 @@ async function loadFailed() {
   const o = await openMarkOffline(TEAM);
   o.subscription(OFFLINE_QUOTE)!.fail(new Error('Server Error'));
   await o.flush();
+}
+
+async function changed() {
+  const o = await question();
+  o.subscription(OFFLINE_QUOTE)!.fail(forbidden());
+  await o.flush();
+  expect(dialog().querySelectorAll('button')).toHaveLength(1);
 }
 
 async function offline() {
@@ -83,6 +91,7 @@ const STATES = [
     open: () => openMarkOffline(TEAM, refusedQuote(NAME, { code: 'platform_bill_past_due' })),
   },
   { state: 'refused over a past-due bill', open: refusedPastDue },
+  { state: 'changed since it opened', open: changed },
   { state: 'marking', open: marking },
   { state: 'failed', open: failed },
   { state: 'offline', open: offline },

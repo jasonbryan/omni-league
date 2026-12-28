@@ -23,6 +23,7 @@
 - **Amended:** 2026-12-28, by #1040: a past-due bill pauses tournaments as it pauses seasons, and the owner can clear an uncollectible bill. See "Amendment: a past-due bill pauses billed additions (2026-12-28)" at the end. Where Decision 3's table disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #366: a camp or a training program can be a billed fee's parent, and a class's floor is not collected again by the series that replaces it. See "Amendment: free camp and training registrations (2026-12-28)" at the end. Where "a season or a tournament", "a registration as a payment's parent", or "a class credit" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1163: an offline payment's parent can be a camp or training registration. See "Amendment: offline payments of a registration (2026-12-28)" at the end. Where "offline payments of a tournament", "a registration as a payment's parent", "a class credit", or "free camp and training registrations" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-28, by #1162: an offline payment can name a free agent before a roster entry exists. See "Amendment: offline payments of a free agent (2026-12-28)" at the end. Where "offline payments" or "a free agent's payment" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -870,3 +871,16 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 **A refund changes no place.** The platform keeps its fee, and the organizers decide whether to place someone they have refunded.
 
 **A deleted account.** The free agent goes and the payment row stays, so a later event still finds its payment.
+
+## Amendment: offline payments of a free agent (2026-12-28)
+
+#1162 lets an organizer of the league or an org admin mark a waiting free agent's player price paid outside the platform.
+
+| Part of this ADR                                                   | Was                                                                                       | Now                                                                                                                                        |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| "Amendment: offline payments", what a mark of a player price names | A team and a roster entry                                                                 | The same, or a season and a `freeAgentId`. It then has a `teamId` and a `rosterEntryId` only while the free agent is on a team             |
+| The same, its fee record                                           | A billed fee and a `billed` row in `feeAssessments`                                       | The mark and its billed fee, with a count of 1, until placement. Placement then writes one `billed` row that names both, and bills nothing |
+| The same, what refuses a mark                                      | The price is not priced, already paid, or being paid, or the organization can't be billed | Also `not_waiting`, for a free agent who is already on a team                                                                              |
+| "Amendment: a free agent's payment", what goes with the free agent | Their payment                                                                             | Their payment or their mark. Taken off a team, they keep it, and the next placement attaches it again                                      |
+
+**A deleted account.** The mark and its billed fee stay.

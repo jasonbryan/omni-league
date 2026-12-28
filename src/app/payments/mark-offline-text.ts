@@ -15,20 +15,22 @@ export type OfflineProgram = 'season' | 'tournament' | 'camp' | 'training';
 /** What a registrant's price is for. */
 export type RegisteredPlace = 'session' | 'series' | 'class';
 
-/** `name` is the team's, the player's, or the registrant's. */
+/** `name` is the team's, the player's, the free agent's, or the registrant's. */
 export type OfflineSubject =
-  | { kind: 'team' | 'player'; name: string }
+  | { kind: 'team' | 'player' | 'free_agent'; name: string }
   | { kind: 'registration'; place: RegisteredPlace; name: string };
 
 export type MarkOfflineTarget = OfflineSubject &
   (
     | { kind: 'team'; teamId: Id<'teams'> }
     | { kind: 'player'; rosterEntryId: Id<'rosterEntries'> }
+    | { kind: 'free_agent'; freeAgentId: Id<'freeAgents'> }
     | { kind: 'registration'; registration: RegistrationRef }
   );
 
 const REFUSAL_CODES: Record<OfflineRefusal['code'], true> = {
   not_rostered: true,
+  not_waiting: true,
   not_priced: true,
   already_paid: true,
   payment_processing: true,
@@ -58,10 +60,12 @@ export function offlineRefusalText(
   switch (code) {
     case 'not_rostered':
       return `${name} is no longer on the roster.`;
+    case 'not_waiting':
+      return `${name} is already on a team.`;
     case 'not_priced':
       return subject.kind === 'registration'
         ? `This ${subject.place} has no price.`
-        : `This ${program} has no ${subject.kind} price.`;
+        : `This ${program} has no ${pricedThing(subject)} price.`;
     case 'already_paid':
       return `${name} has already paid.`;
     case 'payment_processing':
@@ -83,15 +87,37 @@ export function offlineRefusalText(
   }
 }
 
+/** For someone the page's list no longer holds as it did when the dialog opened. */
+export function changedText(subject: OfflineSubject): string {
+  return `${changedThing(subject)} has changed. Check the list.`;
+}
+
+function changedThing({ kind }: OfflineSubject): string {
+  switch (kind) {
+    case 'team':
+      return 'This team';
+    case 'player':
+      return "This player's place";
+    case 'free_agent':
+    case 'registration':
+      return 'This registration';
+  }
+}
+
 /** `priceCents` is `null` until the price is known. */
 export function offlineConditionText(subject: OfflineSubject, priceCents: number | null): string {
   const payer = subject.kind === 'team' ? 'the team' : subject.name;
   return `Mark it only once ${payer} has paid the ${owedText(subject, priceCents)} outside Omni League.`;
 }
 
+function pricedThing(subject: OfflineSubject): 'team' | 'player' | RegisteredPlace {
+  if (subject.kind === 'registration') return subject.place;
+  return subject.kind === 'team' ? 'team' : 'player';
+}
+
 /** A series can cost less than its price, so its text names what is due. */
 function owedText(subject: OfflineSubject, priceCents: number | null): string {
-  const what = subject.kind === 'registration' ? subject.place : subject.kind;
+  const what = pricedThing(subject);
   if (what === 'series') {
     return `${priceCents === null ? 'amount' : formatUsd(priceCents)} due for the series`;
   }

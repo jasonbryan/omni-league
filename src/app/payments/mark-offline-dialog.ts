@@ -14,6 +14,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { provideIcons } from '@ng-icons/core';
 import { lucideBanknote } from '@ng-icons/lucide';
+import { isForbidden } from '../../../convex/lib/forbidden';
 import {
   api,
   ConvexOfflineError,
@@ -30,6 +31,7 @@ import { PayBillLine } from '../organizations/admin/pay-bill-line';
 import { OUTLINE_BUTTON } from '../ui/button/button-classes';
 import { HlmSkeleton } from '../ui/skeleton';
 import {
+  changedText,
   offlineConditionText,
   offlineFeeText,
   offlineRefusalOf,
@@ -47,7 +49,8 @@ export interface MarkOfflineOutcome {
   feeCents: number | null;
 }
 
-type Failure = { kind: 'offline' } | { kind: 'failed'; refusal: OfflineRefusal | null };
+type Failure =
+  { kind: 'offline' } | { kind: 'changed' } | { kind: 'failed'; refusal: OfflineRefusal | null };
 
 @Component({
   selector: 'app-mark-offline-dialog',
@@ -64,17 +67,17 @@ type Failure = { kind: 'offline' } | { kind: 'failed'; refusal: OfflineRefusal |
       [pending]="marking()"
       [alert]="alert()"
       [confirmDisabled]="quote() === undefined"
-      [withoutConfirm]="refusal() !== null"
+      [withoutConfirm]="onlyCancel()"
       (confirmed)="mark()"
       (closed)="onClosed()"
     >
-      @if (refusal() === null) {
+      @if (!onlyCancel()) {
         <p class="mb-2">{{ condition() }}</p>
       }
       <div role="status">
-        @if (refusal() !== null) {
+        @if (onlyCancel()) {
           @if (!failureSaysWhy()) {
-            <p>{{ refusalText() }}</p>
+            <p>{{ whyOnlyCancel() }}</p>
           }
         } @else if (quote(); as quote) {
           <p>{{ feeText(quote.feeCents ?? 0) }}</p>
@@ -133,20 +136,27 @@ export class MarkOfflineDialog {
   private readonly feeBilled = signal<number | null>(null);
   private readonly failure = signal<Failure | null>(null);
 
-  /** Kept from the press on: the price reads as paid before the press has its answer. */
+  /** From the press on, the price can read as paid before the press has its answer. */
+  private readonly keepsQuestion = computed(() => this.marking() || this.feeBilled() !== null);
   protected readonly quote = linkedSignal<
     { value: OfflineQuote | undefined; kept: boolean },
     OfflineQuote | undefined
   >({
-    source: () => ({
-      value: this.query.value(),
-      kept: this.marking() || this.feeBilled() !== null,
-    }),
+    source: () => ({ value: this.query.value(), kept: this.keepsQuestion() }),
     computation: ({ value, kept }, previous) => (kept && previous ? previous.value : value),
   });
-  protected readonly quoteFailed = computed(() => this.query.error() !== undefined);
+  private readonly quoteError = computed(() =>
+    this.keepsQuestion() ? undefined : this.query.error(),
+  );
+  private readonly changed = computed(
+    () => this.failure()?.kind === 'changed' || isForbidden(this.quoteError()),
+  );
+  protected readonly quoteFailed = computed(
+    () => this.quoteError() !== undefined && !this.changed(),
+  );
   protected readonly loading = computed(() => !this.quoteFailed() && !this.offlineWithoutAnswer());
   protected readonly refusal = computed(() => this.quote()?.refusal ?? null);
+  protected readonly onlyCancel = computed(() => this.changed() || this.refusal() !== null);
 
   private readonly subject = computed<OfflineSubject>(() => {
     const subject = this.target() ?? { kind: 'team', name: '' };
@@ -156,7 +166,9 @@ export class MarkOfflineDialog {
   protected readonly condition = computed(() =>
     offlineConditionText(this.subject(), this.quote()?.priceCents ?? null),
   );
-  protected readonly refusalText = computed(() => this.textOf(this.refusal()));
+  protected readonly whyOnlyCancel = computed(() =>
+    this.changed() ? changedText(this.subject()) : this.textOf(this.refusal()),
+  );
   private readonly paymentsHref = computed(() =>
     this.quote()?.viewerIsOrgAdmin ? adminPath(this.organizationSlug(), 'payments') : null,
   );
@@ -164,10 +176,11 @@ export class MarkOfflineDialog {
     this.refusal()?.code === 'billing_unavailable' ? this.paymentsHref() : null,
   );
   protected readonly payBillHref = computed(() => this.payBillHrefOf(this.refusal()));
-  /** The alert that holds focus names the refusal already. */
+  /** The alert that holds focus says it already. */
   protected readonly failureSaysWhy = computed(() => {
     const failure = this.failure();
-    return failure?.kind === 'failed' && this.textOf(failure.refusal) === this.refusalText();
+    if (failure?.kind === 'changed') return true;
+    return failure?.kind === 'failed' && this.textOf(failure.refusal) === this.whyOnlyCancel();
   });
   protected readonly alert = computed<ConfirmAlertView | null>(() => {
     const failure = this.failure();
@@ -178,9 +191,13 @@ export class MarkOfflineDialog {
       };
     }
     if (failure === null) return null;
+    const title = "It wasn't marked.";
+    if (failure.kind === 'changed') {
+      return { kind: 'failed', title, description: changedText(this.subject()) };
+    }
     return {
       kind: 'failed',
-      title: "It wasn't marked.",
+      title,
       description: this.textOf(failure.refusal) ?? 'Try again.',
       payBillHref: this.payBillHrefOf(failure.refusal),
     };
@@ -206,18 +223,14 @@ export class MarkOfflineDialog {
     if (!target || this.marking()) return;
     this.failure.set(null);
     if (!this.online()) return this.fail({ kind: 'offline' });
-    if (this.quote() === undefined || this.refusal() !== null) return;
+    if (this.quote() === undefined || this.onlyCancel()) return;
     this.marking.set(true);
     try {
       const { feeCents } = await this.markOffline.run(argsOf(target));
       this.feeBilled.set(feeCents);
     } catch (error) {
       this.marking.set(false);
-      return this.fail(
-        error instanceof ConvexOfflineError
-          ? { kind: 'offline' }
-          : { kind: 'failed', refusal: offlineRefusalOf(error) },
-      );
+      return this.fail(failureOf(error));
     }
     this.marking.set(false);
     this.dialog().close();
@@ -251,12 +264,20 @@ export class MarkOfflineDialog {
   }
 }
 
+function failureOf(error: unknown): Failure {
+  if (error instanceof ConvexOfflineError) return { kind: 'offline' };
+  if (isForbidden(error)) return { kind: 'changed' };
+  return { kind: 'failed', refusal: offlineRefusalOf(error) };
+}
+
 function argsOf(target: MarkOfflineTarget) {
   switch (target.kind) {
     case 'team':
       return { teamId: target.teamId };
     case 'player':
       return { rosterEntryId: target.rosterEntryId };
+    case 'free_agent':
+      return { freeAgentId: target.freeAgentId };
     case 'registration':
       return target.registration;
   }

@@ -470,10 +470,10 @@ test('a mark is for one registration, and for nothing beside it', async () => {
   const training = refOf(await world.register(world.guardian, SAM, 'series'));
   for (const both of [{ ...camp, ...training }, {}]) {
     await expect(world.as(world.admin).mutation(api.payments.markOffline, both)).rejects.toThrow(
-      /one team, one roster entry, or one registration/,
+      /one team, one roster entry, one free agent, or one registration/,
     );
     await expect(world.as(world.admin).query(api.payments.offlineQuote, both)).rejects.toThrow(
-      /one team, one roster entry, or one registration/,
+      /one team, one roster entry, one free agent, or one registration/,
     );
   }
   expect(await marks(world)).toEqual([]);

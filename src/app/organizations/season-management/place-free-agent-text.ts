@@ -86,8 +86,12 @@ const PAYMENT_TEXTS = {
 } as const satisfies Record<FreeAgentPayment['state'], string>;
 
 /** A refund or a dispute stands in for "Paid", which it implies. */
-export function freeAgentPaymentText({ state, adjustments }: FreeAgentPayment): string {
-  return adjustments?.join(' · ') ?? PAYMENT_TEXTS[state];
+export function freeAgentPaymentText({
+  state,
+  adjustments,
+  paidOffline,
+}: FreeAgentPayment): string {
+  return adjustments?.join(' · ') ?? (paidOffline ? 'Paid offline' : PAYMENT_TEXTS[state]);
 }
 
 export function placedText(

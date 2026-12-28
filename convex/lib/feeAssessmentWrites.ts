@@ -108,28 +108,35 @@ export async function releaseAssessments(
   await refreshTeamConfirmation(ctx, teamId);
 }
 
-/** Writes the place of an entry that a payment made before it already pays for. */
-export async function carryEntry(
-  ctx: MutationCtx,
-  payment: TeamPayment,
-  rosterEntryId: Id<'rosterEntries'>,
-): Promise<void> {
-  await ctx.db.insert('feeAssessments', {
-    organizationId: payment.organizationId,
-    ...parentFieldsOf(payment),
-    teamId: payment.teamId,
-    rosterEntryId,
-    paymentId: payment._id,
-    status: 'carried',
-  });
-  await refreshTeamConfirmation(ctx, payment.teamId);
+/** A roster entry on its team. */
+export interface EntryPlace {
+  teamId: Id<'teams'>;
+  rosterEntryId: Id<'rosterEntries'>;
 }
 
-/** Leaves the team no free place, because the payment goes with the person. */
-export async function releaseEntry(ctx: MutationCtx, { _id, teamId }: TeamPayment): Promise<void> {
+type PaidBefore = Pick<
+  Doc<'feeAssessments'>,
+  'organizationId' | 'seasonId' | 'tournamentId' | 'paymentId' | 'offlinePaymentId' | 'billedFeeId'
+> & { status: 'carried' | 'billed' };
+
+/** Writes the place of an entry that what its player paid before they had a team already pays for. */
+export async function coverEntry(
+  ctx: MutationCtx,
+  { teamId, rosterEntryId }: EntryPlace,
+  paid: PaidBefore,
+): Promise<void> {
+  await ctx.db.insert('feeAssessments', { ...paid, teamId, rosterEntryId });
+  await refreshTeamConfirmation(ctx, teamId);
+}
+
+/** Leaves the team no free place, because what paid for it goes with the person. */
+export async function releaseEntry(
+  ctx: MutationCtx,
+  { teamId, rosterEntryId }: EntryPlace,
+): Promise<void> {
   const rows = await ctx.db
     .query('feeAssessments')
-    .withIndex('by_paymentId', (q) => q.eq('paymentId', _id))
+    .withIndex('by_rosterEntryId', (q) => q.eq('rosterEntryId', rosterEntryId))
     .collect();
   for (const row of rows) {
     if (row.releasedAt !== undefined) continue;
