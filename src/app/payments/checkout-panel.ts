@@ -64,6 +64,15 @@ export const PAID_ANOTHER_WAY = 'Paid the organizer another way? Ask them to mar
 
 const CHECKOUT_NOT_OPENED = "Checkout didn't open. Try again.";
 
+/** What a price shows in place of Pay while it can't be paid online. */
+export const noPaymentsTitle = (
+  availability: Payment['availability'] | undefined,
+  organizationName: string,
+): string =>
+  availability === 'not_configured'
+    ? 'Payments are not configured on this deployment.'
+    : `${organizationName} isn't taking payments yet.`;
+
 function failureOf(error: unknown): Failure {
   if (error instanceof ConvexOfflineError) return 'offline';
   if (isPaymentRefusal(error, 'checkout_expiring')) return 'expiring';
@@ -262,9 +271,7 @@ export class CheckoutPanel {
   protected readonly canPay = computed(() => this.owes() && this.available());
 
   protected readonly noPaymentsTitle = computed(() =>
-    this.payment()?.availability === 'not_configured'
-      ? 'Payments are not configured on this deployment.'
-      : `${this.organizationName()} isn't taking payments yet.`,
+    noPaymentsTitle(this.payment()?.availability, this.organizationName()),
   );
 
   protected readonly opening = signal(false);

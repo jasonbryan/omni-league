@@ -22,6 +22,8 @@ const CLOSED = { registrationDeadline: '2027-05-15' };
 const SHORT = { ...CLOSED, organizationName: 'Rec Club' };
 const ENDED = { ...CLOSED, seasonStartDate: '2027-05-16', seasonEndDate: '2027-05-30' };
 const BACK = `?freeAgentPayment=${PAYMENT_ID}`;
+const CANCELLED = '?freeAgentPayment=cancelled&freeAgent=fa_1';
+const NOT_OPENED = '?freeAgentPayment=not_opened&freeAgent=fa_1';
 
 const shown =
   (payment: Payment, query = '', simulated = false, season = {}) =>
@@ -49,12 +51,12 @@ const STATES = [
   { state: 'failed', open: shown({ state: 'failed' }), stops: 1 },
   {
     state: 'cancelled',
-    open: shown({}, '?freeAgentPayment=cancelled&freeAgent=fa_1'),
+    open: shown({}, CANCELLED),
     stops: 1,
   },
   {
     state: 'not opened from the register page',
-    open: shown({}, '?freeAgentPayment=not_opened&freeAgent=fa_1'),
+    open: shown({}, NOT_OPENED),
     stops: 1,
   },
   { state: 'unavailable', open: shown({ availability: 'unavailable' }), stops: 0 },
@@ -108,6 +110,26 @@ describe('the payment on a free agent’s Home card in a browser', () => {
         await settleLayout();
         expect(height()).toBe(before);
       }
+    });
+
+    it.each([
+      { opened: 'not taking payments', first: { availability: 'unavailable' }, query: '' },
+      {
+        opened: 'with no payments configured',
+        first: { availability: 'not_configured' },
+        query: '',
+      },
+      { opened: 'back from a cancelled Checkout', first: FEE_SHOWN, query: CANCELLED },
+      { opened: 'after Checkout did not open', first: FEE_SHOWN, query: NOT_OPENED },
+    ] as const)('the card keeps its height as a mark arrives: $opened', async (visit) => {
+      const { first, query } = visit;
+      const o = await shown(first, query)();
+      const height = () => o.freeAgentCards()[0].getBoundingClientRect().height;
+      await settleLayout();
+      const before = height();
+      await o.answerFreeAgents([freeAgentWith({ ...first, ...PAID_OFFLINE })]);
+      await settleLayout();
+      expect(height()).toBe(before);
     });
 
     it('a card that opens paid holds no empty space for a button', async () => {

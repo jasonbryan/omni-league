@@ -16,6 +16,14 @@ import { expectAlertClasses, expectAlertSlots } from '../ui/testing/alert';
 import { expectBareCard } from '../ui/testing/card';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../ui/testing/form-shapes';
 import { CreateOrganizationPage } from './create-organization-page';
+import {
+  linesOf,
+  overLimit,
+  PAST_DUE_PAYMENTS,
+  pastDueOf,
+  pastDueOfCreator,
+  RETRY_AT_TEXT,
+} from './testing/limit-refusals';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 
 @Component({ template: 'elsewhere' })
@@ -494,6 +502,81 @@ describe('CreateOrganizationPage', () => {
       expect(box?.textContent).not.toContain('Connection lost');
       await submit();
       expect(alert()).toBeNull();
+    });
+  });
+
+  describe('refused over a limit or a past-due bill', () => {
+    beforeEach(() => open());
+
+    const box = () => page.querySelector<HTMLElement>('form [role="alert"]');
+
+    async function refuse(failure: Error) {
+      await type('name', NAME);
+      await type('cityState', 'Austin, TX');
+      await type('slug', 'my-own-slug');
+      await submit();
+      convex.calls[0]?.reject(failure);
+      await flush();
+    }
+
+    it.each([
+      {
+        refusal: 'the limit',
+        failure: overLimit('organization_limit'),
+        shows: [
+          'You can create 3 organizations in 30 days.',
+          `You can create another on ${RETRY_AT_TEXT}.`,
+        ],
+      },
+      {
+        refusal: 'a past-due bill they can pay',
+        failure: pastDueOf(),
+        shows: [
+          'Rockport Sand Volleyball has a past-due platform bill.',
+          'Pay it before creating another organization.',
+          `View and pay -> ${PAST_DUE_PAYMENTS}`,
+        ],
+      },
+      {
+        refusal: 'a past-due bill of an organization they only created',
+        failure: pastDueOfCreator(),
+        shows: [
+          'An organization you created has a past-due platform bill.',
+          'Ask its org admin to pay it.',
+        ],
+      },
+    ])('$refusal: the alert takes focus and every field keeps its value', async (row) => {
+      await refuse(row.failure);
+      expect(linesOf(box())).toEqual(row.shows);
+      expectAlertClasses(box(), 'destructive');
+      expect(document.activeElement).toBe(box());
+      expect(['name', 'cityState', 'slug'].map((id) => input(id).value)).toEqual([
+        NAME,
+        'Austin, TX',
+        'my-own-slug',
+      ]);
+      expect(submitButton().hasAttribute('aria-disabled')).toBe(false);
+      expect(url()).toBe('/app/organizations/new');
+    });
+
+    it('goes at the next press, which asks again and can be let through', async () => {
+      await refuse(pastDueOf());
+      await submit();
+      expect(box()).toBeNull();
+      expect(convex.calls).toHaveLength(2);
+      convex.calls[1]?.resolve({ slug: 'my-own-slug' });
+      await flush();
+      expect(url()).toBe('/app/organizations/my-own-slug');
+    });
+
+    it('gives way to another failure', async () => {
+      await refuse(pastDueOf());
+      await submit();
+      convex.calls[1]?.reject(new Error('boom'));
+      await flush();
+      expect(page.querySelectorAll('form [role="alert"]')).toHaveLength(1);
+      expect(alert()?.textContent).toContain('The organization could not be created.');
+      expect(document.activeElement).toBe(alert());
     });
   });
 

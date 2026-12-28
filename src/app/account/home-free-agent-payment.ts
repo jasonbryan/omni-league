@@ -11,8 +11,14 @@ import type { FunctionReturnType } from 'convex/server';
 import { formatUsd } from '../../../convex/lib/price';
 import type { api } from '../core/data/convex';
 import { CheckoutFocusTarget } from '../payments/checkout-focus-target';
-import { CheckoutPanel, PAID_ANOTHER_WAY, type CheckoutCopy } from '../payments/checkout-panel';
-import { returnedTo } from '../payments/checkout-return';
+import { AdminAlert } from '../organizations/admin/admin-alert';
+import {
+  CheckoutPanel,
+  noPaymentsTitle,
+  PAID_ANOTHER_WAY,
+  type CheckoutCopy,
+} from '../payments/checkout-panel';
+import { CANCELLED, NOT_OPENED, returnedTo } from '../payments/checkout-return';
 
 export type HomeFreeAgent = FunctionReturnType<typeof api.freeAgents.listMine>[number];
 
@@ -41,7 +47,7 @@ const copyOf = ({ leagueName, seasonName }: HomeFreeAgent): CheckoutCopy & { pay
 /** The player price of a waiting free agent, on their Home card. */
 @Component({
   selector: 'app-home-free-agent-payment',
-  imports: [CheckoutPanel],
+  imports: [AdminAlert, CheckoutPanel],
   providers: [{ provide: CheckoutFocusTarget, useExisting: HomeFreeAgentPayment }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'grid border-t border-border pt-4' },
@@ -62,15 +68,20 @@ const copyOf = ({ leagueName, seasonName }: HomeFreeAgent): CheckoutCopy & { pay
       />
     </div>
     @if (openedUnpaid(); as opened) {
-      <!-- As tall as the panel with its button, so the card keeps its height once the button goes. -->
+      <!-- As tall as the panel the card opened with, so the card keeps its height once the price is paid. -->
       <div class="invisible col-start-1 row-start-1 min-w-0" aria-hidden="true">
         <p class="font-medium">{{ copy().price }}</p>
-        <p class="mt-1 text-sm">Payment due</p>
+        <p class="mt-1 text-sm">{{ openedCancelled() ? copy().cancelled : 'Payment due' }}</p>
         <p class="mt-1 text-sm">{{ copy().untilPaid }}</p>
         <p class="mt-1 text-sm">{{ copy().paidAnotherWay }}</p>
-        <div class="mt-4 h-9 pointer-coarse:h-11"></div>
-        @if (opened.platformFeeCents; as platformFeeCents) {
-          <p class="mt-2 text-sm">Includes a {{ usd(platformFeeCents) }} platform fee.</p>
+        @if (openedAlert(); as title) {
+          <app-admin-alert class="mt-4" kind="info" [title]="title" />
+        }
+        @if (opened.availability === 'available') {
+          <div class="mt-4 h-9 pointer-coarse:h-11"></div>
+          @if (opened.platformFeeCents; as platformFeeCents) {
+            <p class="mt-2 text-sm">Includes a {{ usd(platformFeeCents) }} platform fee.</p>
+          }
         }
       </div>
     }
@@ -92,6 +103,19 @@ export class HomeFreeAgentPayment extends CheckoutFocusTarget {
     source: this.payment,
     computation: (payment, previous) =>
       previous ? previous.value : payment.state === 'paid' ? null : payment,
+  });
+
+  protected readonly openedCancelled = computed(
+    () => this.openedUnpaid()?.availability === 'available' && this.returnedWith() === CANCELLED,
+  );
+  /** The alert the panel opened with. Only its height counts here. */
+  protected readonly openedAlert = computed(() => {
+    const opened = this.openedUnpaid();
+    if (opened === null) return null;
+    if (opened.availability !== 'available') {
+      return noPaymentsTitle(opened.availability, this.registration().organizationName);
+    }
+    return this.returnedWith() === NOT_OPENED ? this.copy().registeredNotOpened : null;
   });
 
   private readonly group = viewChild.required<ElementRef<HTMLElement>>('group');

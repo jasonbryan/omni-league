@@ -48,6 +48,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **League:** a sports league of one organization that repeats as seasons. Its name stays the same every season.
 - **Location:** a place where an organization's programs are held.
 - **Organization:** the body that programs belong to, and the access boundary for its staff.
+- **Organization limit:** the most organizations, and the most connected accounts, one user may create in 30 days. Each is 3.
 - **Organization mark:** an organization's logo, or its initials when it has none.
 - **Program:** something an organization offers for registration. The word is shown only in the admin area and Find a program.
 - **Program type:** league, tournament, camp, or training.

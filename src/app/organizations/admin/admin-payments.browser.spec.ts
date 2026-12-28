@@ -12,6 +12,7 @@ import {
   settleLayout,
   useTouch,
 } from '../../core/testing/browser/screen';
+import { LONGEST_NAME, overLimit, pastDueOf, pastDueOfCreator } from '../testing/limit-refusals';
 import { setBrowserOnline } from './testing/offline-view';
 import {
   ACTIVE,
@@ -47,6 +48,15 @@ async function startFailed(): Promise<Opened> {
   await userEvent.click(o.page.querySelector('main button')!);
   await o.flush();
   o.convex.calls[0].reject(new Error('Server Error'));
+  await o.flush();
+  return o;
+}
+
+async function refused(failure: Error): Promise<Opened> {
+  const o = await openPayments(NOT_CONNECTED);
+  await userEvent.click(o.page.querySelector('main button')!);
+  await o.flush();
+  o.convex.calls[0].reject(failure);
   await o.flush();
   return o;
 }
@@ -148,6 +158,22 @@ const STATES = [
   { state: 'simulated, active', open: () => openPayments(ACTIVE, { simulated: true }), stops: 0 },
   { state: 'offline', open: offline, stops: 1 },
   { state: 'start failure', open: startFailed, stops: 2 },
+  {
+    state: 'refused over the limit',
+    open: () => refused(overLimit('connected_account_limit')),
+    stops: 1,
+  },
+  { state: 'refused over a past-due bill', open: () => refused(pastDueOf()), stops: 2 },
+  {
+    state: 'refused over the bill of an organization with the longest name',
+    open: () => refused(pastDueOf(LONGEST_NAME)),
+    stops: 2,
+  },
+  {
+    state: 'refused over the bill of an organization they only created',
+    open: () => refused(pastDueOfCreator()),
+    stops: 1,
+  },
   { state: 'status error', open: statusFailed, stops: 1 },
   { state: 'no fee to bill', open: () => openPayments(ACTIVE, { bill: NO_FEES }), stops: 1 },
   { state: 'fees to bill', open: () => openPayments(ACTIVE, { bill: FEES }), stops: 1 },

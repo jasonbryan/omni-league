@@ -13,6 +13,7 @@ import {
   type Gender,
   type StandardLevel,
 } from './divisions';
+import { createdNowBy } from './createdBy';
 import type { CopiedFees } from './priceWrites';
 import { CAMP_SESSIONS_LIMIT } from './campLookup';
 import { LEAGUE_MESSAGES, type LeagueInputError } from './leagueInput';
@@ -294,15 +295,21 @@ async function assertSlugFree(ctx: MutationCtx, slug: string): Promise<void> {
 
 export async function insertOrganization(
   ctx: MutationCtx,
-  organization: { name: string; slug: string; cityState?: string | undefined },
+  organization: {
+    name: string;
+    slug: string;
+    cityState?: string | undefined;
+    createdByUserId?: Id<'users'>;
+  },
 ): Promise<Id<'organizations'>> {
-  const { name, slug, cityState } = organization;
+  const { name, slug, cityState, createdByUserId } = organization;
   // Reserved slugs are allowed: the demo seeds use them.
   await assertSlugFree(ctx, slug);
   return ctx.db.insert('organizations', {
     name,
     slug,
     ...(cityState !== undefined && { cityState }),
+    ...(createdByUserId !== undefined && createdNowBy(createdByUserId)),
     sortName: sortName(name),
     hasPublishedLeague: false,
     leagueCount: 0,

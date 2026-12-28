@@ -38,8 +38,11 @@ import { AnswerAtPress } from '../core/forms/answer-at-press';
 import { injectSlugAvailability } from '../core/forms/slug-availability';
 import { Shell } from '../shell';
 import { adminPath } from './admin/admin-path';
+import type { AlertText } from './admin/alert-text';
 import { WebAddressPreview } from './admin/web-address-preview';
 import { WebAddressStatus } from './admin/web-address-status';
+import { LimitAlert } from './limit-alert';
+import { limitRefusalText } from './limit-text';
 import { MousePressKeepsFocus } from '../core/forms/mouse-press-keeps-focus';
 import { HlmAlertImports } from '../ui/alert';
 import { HlmCard } from '../ui/card';
@@ -95,6 +98,7 @@ function inputErrorOf(failure: unknown): OrganizationInputError | null {
     HlmCard,
     HlmFieldImports,
     HlmInputImports,
+    LimitAlert,
     NgIcon,
     RouterLink,
     Shell,
@@ -129,6 +133,9 @@ function inputErrorOf(failure: unknown): OrganizationInputError | null {
               class="px-5 pt-5 pb-6 md:px-8 md:pb-8"
               (submit)="submit($event)"
             >
+              @if (limitRefusal(); as refusal) {
+                <app-limit-alert class="mb-5" [text]="refusal" />
+              }
               @if (formAlert(); as alert) {
                 <div
                   #alert
@@ -326,6 +333,7 @@ export class CreateOrganizationPage {
   protected readonly slugEdited = signal(false);
   protected readonly submitting = signal(false);
   protected readonly formAlert = signal<FormAlert | null>(null);
+  protected readonly limitRefusal = signal<AlertText | null>(null);
 
   protected readonly addressSlug = computed(() => this.model().slug || 'your-address');
 
@@ -396,6 +404,7 @@ export class CreateOrganizationPage {
   private readonly cityStateInput = viewChild.required<ElementRef<HTMLInputElement>>('cityState');
   private readonly slugInput = viewChild.required<ElementRef<HTMLInputElement>>('slug');
   private readonly alert = viewChild<ElementRef<HTMLElement>>('alert');
+  private readonly limitAlert = viewChild(LimitAlert);
 
   protected describedBy(field: FieldName, description: string): string {
     return this.errors[field]() ? `${description} ${field}-error` : description;
@@ -421,6 +430,7 @@ export class CreateOrganizationPage {
     event.preventDefault();
     if (this.submitting()) return;
     this.formAlert.set(null);
+    this.limitRefusal.set(null);
 
     let firstInvalid: FieldName | null = null;
     for (const field of FIELDS) {
@@ -466,6 +476,12 @@ export class CreateOrganizationPage {
   private showFailure(failure: unknown, slug: string): void {
     if (failure instanceof ConvexOfflineError) {
       this.showAlert('offline');
+      return;
+    }
+    const limitRefusal = limitRefusalText(failure, 'organization');
+    if (limitRefusal) {
+      this.limitRefusal.set(limitRefusal);
+      afterNextRender(() => this.limitAlert()?.focus(), { injector: this.injector });
       return;
     }
     const refusal = inputErrorOf(failure);

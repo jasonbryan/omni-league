@@ -9,6 +9,15 @@ import {
   GET_ADMIN_CONTEXT,
   text,
 } from './testing/admin-harness';
+import {
+  linesOf,
+  overLimit,
+  PAST_DUE,
+  PAST_DUE_PAYMENTS,
+  pastDueOf,
+  pastDueOfCreator,
+  RETRY_AT_TEXT,
+} from '../testing/limit-refusals';
 import { describeOfflineTab, loadingStatus, setBrowserOnline } from './testing/offline-tab';
 import {
   ACTIVE,
@@ -540,6 +549,63 @@ describe('AdminPayments', () => {
       expect(labels()).toEqual(['Opening Stripe…']);
       expect(document.activeElement).toBe(card());
       expect(o.convex.calls).toHaveLength(2);
+    });
+
+    it.each([
+      {
+        refusal: 'the limit',
+        failure: overLimit('connected_account_limit'),
+        shows: [
+          'You can connect 3 Stripe accounts in 30 days.',
+          `You can connect another on ${RETRY_AT_TEXT}.`,
+        ],
+      },
+      {
+        refusal: 'a past-due bill they can pay',
+        failure: pastDueOf(),
+        shows: [
+          'Rockport Sand Volleyball has a past-due platform bill.',
+          'Pay it before connecting Stripe here.',
+          `View and pay -> ${PAST_DUE_PAYMENTS}`,
+        ],
+      },
+      {
+        refusal: 'a past-due bill of an organization they only created',
+        failure: pastDueOfCreator(),
+        shows: [
+          'An organization you created has a past-due platform bill.',
+          'Ask its org admin to pay it.',
+        ],
+      },
+    ])('refused over $refusal: says so with focus, and has no Try again', async (row) => {
+      await open(NOT_CONNECTED);
+      await press('Connect Stripe');
+      o.convex.calls[0].reject(row.failure);
+      await o.flush();
+      expect(linesOf(alert())).toEqual(row.shows);
+      expect(document.activeElement).toBe(alert());
+      expect(labels()).toEqual(['Connect Stripe']);
+
+      await press('Connect Stripe');
+      expect(alert()).toBeNull();
+      expect(labels()).toEqual(['Opening Stripe…']);
+    });
+
+    it('leaves the refusal behind on the way to the Payments page that pays the bill', async () => {
+      await open(NOT_CONNECTED);
+      await press('Connect Stripe');
+      o.convex.calls[0].reject(pastDueOf());
+      await o.flush();
+      alert()!.querySelector('a')!.click();
+      await o.flush();
+      expect(TestBed.inject(Router).url).toBe(PAST_DUE_PAYMENTS);
+      o.subscription(GET_ADMIN_CONTEXT)!.emit({ ...COASTAL, ...PAST_DUE });
+      await o.flush();
+      o.subscription(CONFIGURED)!.emit(PAYMENTS);
+      await update(RESTRICTED);
+      expect(text(main())).toContain('Rockport Sand Volleyball');
+      expect(alert()).toBeNull();
+      expect(labels()).toEqual(['Continue setup']);
     });
 
     it('offline: looks disabled, and a press sends nothing and says so', async () => {
