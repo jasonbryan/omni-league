@@ -204,10 +204,13 @@ describe('TeamGamesPanel', () => {
     });
 
     it('says from which date a later game takes a report, whoever is not confirmed', async () => {
-      const later = captained({ ...GAME, date: TOMORROW }, {
-        canReport: false,
-        opponentConfirmed: false,
-      });
+      const later = captained(
+        { ...GAME, date: TOMORROW },
+        {
+          canReport: false,
+          opponentConfirmed: false,
+        },
+      );
       await open(answerOf([later], CONFIRMED));
       expect(wait()).toBe('You can report this score from Jun 13, 2027.');
       expect(panel().querySelector('form')).toBeNull();
