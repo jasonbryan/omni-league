@@ -279,17 +279,27 @@ const TIEBREAKER_TEXT: Record<StandingsTiebreaker, string> = {
   fewestRunsAllowed: 'fewest runs allowed',
 };
 
-function tiebreakerNote(sport: Sport): string {
+function tiebreakerNote(sport: Sport, stillLevel: string): string {
   const { ranking, tiebreakers } = STANDINGS_RULES[sport];
   const names = tiebreakers.map((tiebreaker) => TIEBREAKER_TEXT[tiebreaker]);
   const list = `${names.slice(0, -1).join(', ')}, then ${names.at(-1)}`;
   const ranked = ranking.kind === 'points' ? 'points' : 'win percentage';
-  const scored = SCORE_WORDS[sport];
-  return `Teams level on ${ranked} are ordered by ${list}. Head-to-head counts once the level teams have all played each other. Teams still level are listed by the ${scored} they scored against each other, then by seed.`;
+  return `Teams level on ${ranked} are ordered by ${list}. Head-to-head counts once the level teams have all played each other. ${stillLevel}`;
 }
 
-export const STANDINGS_TIEBREAKER_NOTES: Readonly<Record<Sport, string>> = {
-  beachVolleyball: tiebreakerNote('beachVolleyball'),
-  soccer: tiebreakerNote('soccer'),
-  softball: tiebreakerNote('softball'),
-};
+function notesEndingWith(stillLevel: (sport: Sport) => string): Readonly<Record<Sport, string>> {
+  return {
+    beachVolleyball: tiebreakerNote('beachVolleyball', stillLevel('beachVolleyball')),
+    soccer: tiebreakerNote('soccer', stillLevel('soccer')),
+    softball: tiebreakerNote('softball', stillLevel('softball')),
+  };
+}
+
+export const STANDINGS_TIEBREAKER_NOTES = notesEndingWith(
+  (sport) =>
+    `Teams still level are listed by the ${SCORE_WORDS[sport]} they scored against each other, then by seed.`,
+);
+
+export const LEAGUE_STANDINGS_NOTES = notesEndingWith(
+  () => 'Teams still level share a place and are listed by name.',
+);

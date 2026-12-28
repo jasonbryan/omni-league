@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { forfeitScore, type Score } from './sports';
 import {
+  LEAGUE_STANDINGS_NOTES,
   SCORE_WORDS,
   STANDINGS_TIEBREAKER_NOTES,
   allPlayedEachOther,
@@ -423,5 +424,77 @@ describe('standingsOf: the next tiebreaker separates level teams that did not al
     const rows = standingsOf('softball', ['B', 'A', 'C', 'D', 'E'], pool);
     expect(order(rows)).toEqual(['E', 'C', 'B', 'A', 'D']);
     expect(places(rows)).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+/** A season ranks its teams in name order, where a pool uses its seeds. */
+describe('standingsOf: a season’s teams', () => {
+  const cellsOf = (
+    sport: 'beachVolleyball' | 'soccer' | 'softball',
+    rows: ReturnType<typeof standingsOf>,
+  ) => rows.map((row) => [row.place, row.teamId, ...standingsCells(sport, row)].join(' '));
+
+  test('a three-set forfeit, 21–0, 21–0, reads +42 for the winner', () => {
+    const [winner] = standingsOf(
+      'beachVolleyball',
+      ['A', 'B'],
+      [played('A', 'B', forfeitScore('beachVolleyball', 3, 1))],
+    );
+    expect(standingsCells('beachVolleyball', winner)).toEqual(['1', '1', '0', '100%', '+42']);
+  });
+
+  test('soccer shows P, W, D, L, GD, Pts and ranks by 3 points for a win and 1 for a draw', () => {
+    expect(standingsColumns('soccer').map(({ short }) => short)).toEqual([
+      'P',
+      'W',
+      'D',
+      'L',
+      'GD',
+      'Pts',
+    ]);
+    const rows = standingsOf(
+      'soccer',
+      ['Ace', 'Bay', 'Cove'],
+      [played('Ace', 'Bay', goals(1, 1)), played('Cove', 'Ace', goals(0, 2))],
+    );
+    expect(cellsOf('soccer', rows)).toEqual([
+      '1 Ace 2 1 1 0 +2 4',
+      '2 Bay 1 0 1 0 0 1',
+      '3 Cove 1 0 0 1 -2 0',
+    ]);
+  });
+
+  test('softball counts a tie as half a win and caps the run differential at 7 a game', () => {
+    const rows = standingsOf(
+      'softball',
+      ['Ace', 'Bay', 'Cove', 'Dune'],
+      [
+        played('Ace', 'Cove', runs(20, 0)),
+        played('Bay', 'Dune', runs(9, 0)),
+        played('Cove', 'Dune', runs(5, 5)),
+      ],
+    );
+    expect(cellsOf('softball', rows)).toEqual([
+      // Ace won by 20 and Bay by 9, which count as 7 each, so neither is ahead of the other.
+      '1 Ace 1 1 0 0 100%',
+      '1 Bay 1 1 0 0 100%',
+      '3 Dune 2 0 1 1 25%',
+      '4 Cove 2 0 1 1 25%',
+    ]);
+  });
+
+  test('teams level after every tiebreaker share a place, and the note says they are listed by name', () => {
+    const rows = standingsOf('beachVolleyball', ['Ace', 'Bay'], []);
+    expect(rows.map(({ place, teamId }) => `${place} ${teamId}`)).toEqual(['1 Ace', '1 Bay']);
+    for (const note of Object.values(LEAGUE_STANDINGS_NOTES)) {
+      expect(note.endsWith('Teams still level share a place and are listed by name.')).toBe(true);
+      expect(note).not.toContain('seed');
+    }
+    expect(LEAGUE_STANDINGS_NOTES.beachVolleyball).toBe(
+      STANDINGS_TIEBREAKER_NOTES.beachVolleyball.replace(
+        /Teams still level .*$/,
+        'Teams still level share a place and are listed by name.',
+      ),
+    );
   });
 });
