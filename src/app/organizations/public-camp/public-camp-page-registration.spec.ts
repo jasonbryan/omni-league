@@ -228,7 +228,7 @@ describe('PublicCampPage registration, signed in', () => {
     expect(before?.split(' ')).toEqual(
       expect.arrayContaining([
         'mt-3',
-        'min-h-9',
+        'min-h-10',
         'flex',
         'items-center',
         'pointer-coarse:min-h-11',
@@ -294,7 +294,7 @@ describe('PublicCampPage registration, a guardian’s children', () => {
     async (_label, camp, mine) => {
       await emit(CAMP, camp);
       const before = rows().map((_row, index) => actions(index)?.className);
-      expect(before[0]?.split(' ')).toEqual(expect.arrayContaining(['mt-3', 'min-h-9']));
+      expect(before[0]?.split(' ')).toEqual(expect.arrayContaining(['mt-3', 'min-h-10']));
       await emit(MINE, mine);
       await emit(MINORS, [{ sessionId: WEEK_1, minorName: 'Maya R.' }]);
       expect(rows().map((_row, index) => actions(index)?.className)).toEqual(before);

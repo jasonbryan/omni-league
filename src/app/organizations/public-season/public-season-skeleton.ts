@@ -86,29 +86,29 @@ const FACTS: readonly { term: string; value: string; note?: string; noteGap?: st
           </div>
         </div>
       }
-      <div class="mt-4 flex gap-2 md:mt-6">
-        <span hlmSkeleton aria-hidden="true" class="block h-5.5 w-28 rounded-full"></span>
-        <span hlmSkeleton aria-hidden="true" class="block h-5.5 w-32 rounded-full"></span>
-      </div>
       @if (names(); as names) {
         <p data-testid="season-skeleton-heading" aria-hidden="true" class="${SEASON_HEADING}">
           {{ names.league.name }}&nbsp;&middot; {{ names.season?.name }}
         </p>
       } @else {
-        <div class="mt-3 flex h-18 flex-col gap-2 sm:h-9 md:h-12">
+        <div class="mt-4 flex h-18 flex-col gap-2 sm:h-9 md:mt-6 md:h-10">
           <span
             hlmSkeleton
             aria-hidden="true"
             data-testid="season-skeleton-heading"
-            class="${BAR} h-7 w-4/5 md:h-12 md:w-1/2"
+            class="${BAR} h-7 w-4/5 md:h-10 md:w-1/2"
           ></span>
           <span hlmSkeleton aria-hidden="true" class="${BAR} h-7 w-1/2 sm:hidden"></span>
         </div>
       }
+      <div class="mt-2 flex h-6 items-center gap-3 md:mt-3">
+        <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-28"></span>
+        <span hlmSkeleton aria-hidden="true" class="block h-5.5 w-32 rounded-full"></span>
+      </div>
     </div>
     <div class="border-t border-border">
       <div class="mx-auto grid w-full max-w-6xl gap-x-12 px-4 md:px-8 lg:grid-cols-3">
-        <div class="pt-2 lg:col-start-3 lg:row-start-1 lg:pt-10">
+        <div class="pt-6 lg:col-start-3 lg:row-start-1 lg:pt-10">
           @if (card(); as card) {
             <div
               data-testid="season-skeleton-card"
@@ -156,12 +156,9 @@ const FACTS: readonly { term: string; value: string; note?: string; noteGap?: st
           data-testid="season-skeleton-details"
           class="py-8 md:py-10 lg:col-span-2 lg:row-start-1"
         >
-          <div
-            aria-hidden="true"
-            class="grid divide-y divide-border sm:grid-cols-2 sm:gap-x-8 sm:divide-y-0"
-          >
+          <div aria-hidden="true" class="-my-3 grid sm:grid-cols-2 sm:gap-x-8">
             @for (fact of facts; track fact.term) {
-              <div class="flex min-h-18 gap-4 py-4">
+              <div class="flex min-h-16 gap-4 py-3">
                 <span hlmSkeleton class="block size-10 shrink-0 rounded-lg"></span>
                 <div class="flex-1">
                   <p class="text-sm">

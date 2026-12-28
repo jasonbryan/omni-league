@@ -1,16 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import {
-  lucideCalendarClock,
-  lucideCalendarDays,
-  lucideCircleCheck,
-  lucideCircleDollarSign,
-  lucideClock,
-  lucideListOrdered,
-  lucideMapPin,
-  lucideUsers,
-} from '@ng-icons/lucide';
+import { lucideCircleCheck, lucideListOrdered, lucideMapPin, lucideUsers } from '@ng-icons/lucide';
 import { campAgesLabel } from '../../../../convex/lib/campInput';
 import { campSessionTimes } from '../../../../convex/lib/campSessionInput';
 import {
@@ -28,6 +19,7 @@ import { HlmCard } from '../../ui/card';
 import { seasonDateParts } from '../league/season-dates';
 import { organizationPath } from '../organization-path';
 import { campSessionPriceLine } from '../program-price-lines';
+import { PROGRAM_ROW, SESSION_ACTIONS } from '../public-program/program-row-classes';
 import { registeredLine } from '../registered-line';
 import { RegisteredText } from '../registered-text';
 import { registerCampPath } from '../register-camp/register-camp-path';
@@ -39,12 +31,9 @@ import {
 import { campSessionStatus } from './camp-session-status';
 import type { PublicCampData } from './public-camp-view';
 
-const ACTIONS_ROW = 'mt-3 flex items-center gap-3 pointer-coarse:min-h-11';
-const FACT = 'relative min-h-18 py-4 ps-14';
+const FACT = 'relative min-h-16 py-3 ps-14';
 const FACT_ICON =
-  'absolute start-0 top-4 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
-const SESSION_LINE = 'mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground';
-const SESSION_ICON = 'mt-0.5 shrink-0 text-base';
+  'absolute start-0 top-3 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
 
 type PublicCampSession = PublicCampData['sessions'][number];
 
@@ -67,11 +56,7 @@ function waitingLine(participant: Participant, position: number): string {
   ],
   providers: [
     provideIcons({
-      lucideCalendarClock,
-      lucideCalendarDays,
       lucideCircleCheck,
-      lucideCircleDollarSign,
-      lucideClock,
       lucideListOrdered,
       lucideMapPin,
       lucideUsers,
@@ -97,8 +82,8 @@ function waitingLine(participant: Participant, position: number): string {
         </ol>
       </nav>
       <h1 class="${LEAGUE_HEADING}">{{ camp().name }}</h1>
-      <p class="mt-2 font-medium md:mt-3 md:text-lg">{{ ages() }}</p>
-      <p class="mt-1 text-muted-foreground md:text-lg">{{ sportAndPlaces() }}</p>
+      <p class="mt-2 font-medium md:mt-3">{{ ages() }}</p>
+      <p class="mt-1 text-muted-foreground">{{ sportAndPlaces() }}</p>
       @if (savedAt(); as savedAt) {
         <app-saved-copy-note [savedAt]="savedAt" />
       }
@@ -116,73 +101,50 @@ function waitingLine(participant: Participant, position: number): string {
             </div>
             <ul role="list" class="divide-y divide-border">
               @for (session of sessions(); track session.startDate + session.name) {
-                <li class="px-4 py-4 md:px-5">
-                  <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-                    <h3 class="font-semibold">{{ session.name }}</h3>
-                    @if (session.status.badge; as badge) {
-                      <span hlmBadge [variant]="session.status.badgeVariant ?? 'muted'">{{
-                        badge
-                      }}</span>
-                    }
-                  </div>
-                  <p class="${SESSION_LINE}">
-                    <ng-icon name="lucideCalendarDays" class="${SESSION_ICON}" aria-hidden="true" />
-                    <span
-                      ><time [attr.datetime]="session.startDate">{{ session.dates.start }}</time>
+                <li class="${PROGRAM_ROW}">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <h3 class="font-semibold">{{ session.name }}</h3>
+                      @if (session.status.badge; as badge) {
+                        <span hlmBadge [variant]="session.status.badgeVariant ?? 'muted'">{{
+                          badge
+                        }}</span>
+                      }
+                    </div>
+                    <p class="mt-1 text-sm text-muted-foreground">
+                      <time [attr.datetime]="session.startDate">{{ session.dates.start }}</time>
                       @if (session.dates.end; as end) {
                         &ndash; <time [attr.datetime]="session.endDate">{{ end }}</time>
                       }
-                    </span>
-                  </p>
-                  @if (session.times; as times) {
-                    <p class="${SESSION_LINE}">
-                      <ng-icon
-                        name="lucideClock"
-                        class="${SESSION_ICON}"
-                        aria-hidden="true"
-                      /><span>{{ times }}</span>
+                      @if (session.times; as times) {
+                        &middot; {{ times }}
+                      }
                     </p>
-                  }
-                  <p data-slot="session-places" class="${SESSION_LINE}">
-                    <ng-icon name="lucideUsers" class="${SESSION_ICON}" aria-hidden="true" /><span
-                      [class]="session.status.full ? 'font-medium text-foreground' : ''"
-                      >{{ session.status.places }}</span
-                    >
-                  </p>
-                  @if (session.price; as price) {
-                    <p data-slot="session-price" class="${SESSION_LINE}">
-                      <ng-icon
-                        name="lucideCircleDollarSign"
-                        class="${SESSION_ICON}"
-                        aria-hidden="true"
-                      /><span>{{ price }}</span>
+                    <p class="mt-0.5 text-sm text-muted-foreground">
+                      <span
+                        data-slot="session-places"
+                        [class]="session.status.full ? 'font-medium text-foreground' : ''"
+                        >{{ session.status.places }}</span
+                      >
+                      @if (session.price; as price) {
+                        &middot; <span data-slot="session-price">{{ price }}</span>
+                      }
+                      &middot;
+                      <span
+                        ><span class="max-sm:sr-only">Registration </span>closes
+                        <time [attr.datetime]="session.registrationDeadline">{{
+                          session.closes
+                        }}</time></span
+                      >
                     </p>
-                  }
-                  <p class="${SESSION_LINE}">
-                    <ng-icon
-                      name="lucideCalendarClock"
-                      class="${SESSION_ICON}"
-                      aria-hidden="true"
-                    />
-                    <span
-                      >Registration closes
-                      <time [attr.datetime]="session.registrationDeadline">{{
-                        session.closes
-                      }}</time></span
-                    >
-                  </p>
+                  </div>
                   @if (
                     session.canRegister ||
                     session.canJoin ||
                     session.registeredLine ||
                     session.waitingLines.length > 0
                   ) {
-                    <div
-                      data-slot="session-actions"
-                      [class]="
-                        session.status.full || session.price ? twoLineActionsRow : actionsRow
-                      "
-                    >
+                    <div data-slot="session-actions" class="${SESSION_ACTIONS}">
                       @if (session.registeredLine || session.waitingLines.length > 0) {
                         <div class="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
                           @if (session.registeredLine; as line) {
@@ -244,7 +206,7 @@ function waitingLine(participant: Participant, position: number): string {
           class="pb-6 md:pb-10 lg:col-start-3 lg:row-start-1 lg:pt-10"
         >
           <h2 id="details-heading" class="sr-only">Camp details</h2>
-          <dl class="grid divide-y divide-border">
+          <dl class="grid lg:-my-3">
             <div [class]="fact">
               <dt class="text-sm text-muted-foreground">
                 <span [class]="factIcon"
@@ -288,9 +250,6 @@ export class PublicCampContent {
   readonly paymentDueSessionIds = input<readonly string[]>([]);
 
   protected readonly registerButton = OUTLINE_BUTTON;
-  protected readonly actionsRow = ACTIONS_ROW + ' min-h-9';
-  /** Room for a line that wraps beside the button, so the row keeps its height when the line arrives. */
-  protected readonly twoLineActionsRow = ACTIONS_ROW + ' min-h-10';
   protected readonly fact = FACT;
   protected readonly factIcon = FACT_ICON;
 

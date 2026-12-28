@@ -30,6 +30,7 @@ import { HlmCard } from '../../ui/card';
 import { seasonDates } from '../league/season-dates';
 import { organizationPath, sportViewPath } from '../organization-path';
 import { PageControl } from '../page-control';
+import { ROW_STATUS_CLASSES } from '../row-status-classes';
 import { FULL_BADGE_TEXT, soonestClosingOpenSeason } from '../season-status';
 import { seasonStatus } from './league-seasons';
 import { CRUMB_BOX, CRUMB_LINK, CRUMB_LIST, LEAGUE_HEADING } from './public-league-header-classes';
@@ -89,18 +90,18 @@ function plural(count: number, noun: string): string {
         {{ view().league.name }}
       </h1>
       @if (view().league.divisionLabel; as divisionLabel) {
-        <p class="mt-2 font-medium md:mt-3 md:text-lg">{{ divisionLabel }}</p>
+        <p class="mt-2 font-medium md:mt-3">{{ divisionLabel }}</p>
       }
-      <p class="mt-1 text-muted-foreground md:text-lg">{{ sportAndPlaces() }}</p>
+      <p class="mt-1 text-muted-foreground">{{ sportAndPlaces() }}</p>
       @if (savedAt(); as savedAt) {
         <app-saved-copy-note [savedAt]="savedAt" />
       }
     </div>
     <div class="border-t border-border">
       <div class="mx-auto grid w-full max-w-6xl gap-x-12 px-4 md:px-8 lg:grid-cols-3">
-        <div class="lg:col-span-2">
+        <div class="flex flex-col gap-10 py-8 md:py-10 lg:col-span-2">
           @if (card(); as card) {
-            <section id="registration-open" aria-labelledby="open-heading" class="py-8 md:py-12">
+            <section id="registration-open" aria-labelledby="open-heading">
               <h2 id="open-heading" class="text-xl font-semibold tracking-tight md:text-2xl">
                 Registration open
               </h2>
@@ -161,11 +162,7 @@ function plural(count: number, noun: string): string {
               </div>
             </section>
           }
-          <section
-            id="seasons"
-            aria-labelledby="seasons-heading"
-            [class]="card() ? 'border-t border-border py-8 md:py-12' : 'py-8 md:py-12'"
-          >
+          <section id="seasons" aria-labelledby="seasons-heading">
             <div class="flex items-baseline justify-between gap-4">
               <h2
                 #heading
@@ -184,47 +181,51 @@ function plural(count: number, noun: string): string {
               teams, and schedule.
             </p>
             @if (rows().length) {
-              <ul
-                role="list"
-                class="mt-2 divide-y divide-border"
-                [attr.aria-busy]="busy() ? 'true' : null"
-              >
-                @for (season of rows(); track season.slug) {
-                  <li class="group relative">
-                    <div class="flex min-h-18 items-center gap-4 py-4">
-                      <div class="min-w-0 flex-1">
-                        <h3 class="font-medium">
-                          <a
-                            [routerLink]="season.href"
-                            [state]="season.names"
-                            class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-ring"
-                            >{{ season.name }}</a
-                          >
-                        </h3>
-                        <p class="mt-0.5 text-sm text-muted-foreground">
-                          <span class="sr-only">Dates: </span>{{ season.dates }}
-                        </p>
-                        @if (season.status; as status) {
-                          <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span hlmBadge size="fit" [variant]="status.badgeVariant">{{
-                              status.badge
-                            }}</span>
-                            @if (status.note) {
-                              <span class="text-xs text-muted-foreground">{{ status.note }}</span>
-                            }
-                          </p>
-                        }
+              <div hlmCard size="bare" class="mt-5">
+                <ul
+                  role="list"
+                  class="divide-y divide-border"
+                  [attr.aria-busy]="busy() ? 'true' : null"
+                >
+                  @for (season of rows(); track season.slug) {
+                    <li class="group relative">
+                      <div class="flex min-h-18 items-center gap-4 px-4 py-4 md:px-5">
+                        <div
+                          class="min-w-0 flex-1 md:flex md:items-center md:justify-between md:gap-6"
+                        >
+                          <div class="min-w-0">
+                            <h3 class="font-medium">
+                              <a
+                                [routerLink]="season.href"
+                                [state]="season.names"
+                                class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring"
+                                >{{ season.name }}</a
+                              >
+                            </h3>
+                            <p class="mt-0.5 text-sm text-muted-foreground">
+                              <span class="sr-only">Dates: </span>{{ season.dates }}
+                            </p>
+                          </div>
+                          @if (season.status; as status) {
+                            <p data-row-status [class]="statusClass">
+                              <span hlmBadge size="fit" [variant]="status.badgeVariant">{{
+                                status.badge
+                              }}</span>
+                              @if (status.note) {
+                                <span class="text-xs text-muted-foreground">{{ status.note }}</span>
+                              }
+                            </p>
+                          }
+                        </div>
+                        <ng-icon
+                          name="lucideChevronRight"
+                          class="shrink-0 text-lg text-muted-foreground"
+                          aria-hidden="true"
+                        />
                       </div>
-                      <ng-icon
-                        name="lucideChevronRight"
-                        class="shrink-0 text-lg text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </li>
-                }
-              </ul>
-              <div class="-mx-4 md:-mx-5">
+                    </li>
+                  }
+                </ul>
                 <app-page-control
                   label="Seasons pages"
                   noun="seasons"
@@ -264,7 +265,7 @@ function plural(count: number, noun: string): string {
         <section
           id="where"
           [attr.aria-labelledby]="places().length ? 'where-heading' : null"
-          class="border-t border-border py-8 md:py-12 lg:border-t-0"
+          class="pb-8 md:pb-10 lg:pt-10"
         >
           @if (places().length) {
             <h2 id="where-heading" class="text-xl font-semibold tracking-tight md:text-2xl">
@@ -307,6 +308,7 @@ export class PublicLeagueContent {
   readonly savedAt = input<number | undefined>(undefined);
 
   protected readonly registerButton = PRIMARY_BUTTON_LARGE;
+  protected readonly statusClass = ROW_STATUS_CLASSES;
   protected readonly fullBadgeText = FULL_BADGE_TEXT;
 
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');

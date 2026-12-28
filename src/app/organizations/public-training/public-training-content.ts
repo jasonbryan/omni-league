@@ -3,10 +3,8 @@ import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideCalendarClock,
-  lucideCalendarDays,
   lucideCircleCheck,
   lucideCircleDollarSign,
-  lucideClock,
   lucideListOrdered,
   lucideMapPin,
   lucideRepeat,
@@ -33,6 +31,12 @@ import { HlmCard } from '../../ui/card';
 import { organizationPath } from '../organization-path';
 import { trainingPriceLine } from '../program-price-lines';
 import { CLASS_QUERY, registerTrainingPath } from '../register-training/register-training-path';
+import {
+  CLASS_ACTIONS,
+  PROGRAM_ROW,
+  SHORT_ROW,
+  SHORT_ROW_ACTIONS,
+} from '../public-program/program-row-classes';
 import { registeredLine } from '../registered-line';
 import { RegisteredText } from '../registered-text';
 import {
@@ -45,11 +49,9 @@ import type { PublicTrainingData } from './public-training-view';
 
 const ACTIONS_ROW = 'mt-3 flex items-center gap-3 pointer-coarse:min-h-11';
 // `min-w-0`: a grid item may shrink below its content, or the registered line's width widens the column.
-const FACT = 'relative min-h-18 min-w-0 py-4 ps-14';
+const FACT = 'relative min-h-16 min-w-0 py-3 ps-14';
 const FACT_ICON =
-  'absolute start-0 top-4 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
-const CLASS_LINE = 'mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground';
-const CLASS_ICON = 'mt-0.5 shrink-0 text-base';
+  'absolute start-0 top-3 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
 
 /** With a price, room for a line that wraps beside the button, so the row keeps its height when the line arrives. */
 function actionsRow(priceCents: number | undefined): string {
@@ -98,10 +100,8 @@ function waitingLine({ participant, position }: WaitingSpot): string {
   providers: [
     provideIcons({
       lucideCalendarClock,
-      lucideCalendarDays,
       lucideCircleCheck,
       lucideCircleDollarSign,
-      lucideClock,
       lucideListOrdered,
       lucideMapPin,
       lucideRepeat,
@@ -133,8 +133,8 @@ function waitingLine({ participant, position }: WaitingSpot): string {
         </ol>
       </nav>
       <h1 class="${LEAGUE_HEADING} wrap-anywhere">{{ training().name }}</h1>
-      <p class="mt-2 font-medium wrap-anywhere md:mt-3 md:text-lg">{{ pattern() }}</p>
-      <p class="mt-1 text-muted-foreground wrap-anywhere md:text-lg">{{ sportAndPlaces() }}</p>
+      <p class="mt-2 font-medium wrap-anywhere md:mt-3">{{ pattern() }}</p>
+      <p class="mt-1 text-muted-foreground wrap-anywhere">{{ sportAndPlaces() }}</p>
       @if (savedAt(); as savedAt) {
         <app-saved-copy-note [savedAt]="savedAt" />
       }
@@ -153,29 +153,24 @@ function waitingLine({ participant, position }: WaitingSpot): string {
             @if (classes().length > 0) {
               <ul role="list" class="divide-y divide-border">
                 @for (row of classes(); track row.date) {
-                  <li class="px-4 py-4 md:px-5">
-                    <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                  <li [class]="classRowClasses().row">
+                    <div class="min-w-0 flex-1">
                       <h3 class="font-semibold">
                         <time [attr.datetime]="row.date">{{ row.day }}</time>
                       </h3>
-                      @if (row.full) {
-                        <span hlmBadge variant="outline">Full</span>
-                      }
+                      <p class="mt-0.5 text-sm text-muted-foreground">
+                        {{ row.hours }} &middot;
+                        <span
+                          data-slot="class-places"
+                          [class]="row.full ? 'font-medium text-foreground' : ''"
+                          >{{ row.places }}</span
+                        >
+                      </p>
                     </div>
-                    <p class="${CLASS_LINE}">
-                      <ng-icon name="lucideClock" class="${CLASS_ICON}" aria-hidden="true" />
-                      <span>{{ row.hours }}</span>
-                    </p>
-                    <p data-slot="class-places" class="${CLASS_LINE}">
-                      <ng-icon name="lucideUsers" class="${CLASS_ICON}" aria-hidden="true" /><span
-                        [class]="row.full ? 'font-medium text-foreground' : ''"
-                        >{{ row.places }}</span
-                      >
-                    </p>
                     @if (row.single) {
                       <div
                         data-slot="class-actions"
-                        [class]="classActionsRow()"
+                        [class]="classRowClasses().actions"
                         [class.flex-wrap]="row.waitingLines.length > 0"
                       >
                         @if (row.waitingLines.length > 0) {
@@ -245,7 +240,7 @@ function waitingLine({ participant, position }: WaitingSpot): string {
           class="pb-6 md:pb-10 lg:col-start-3 lg:row-start-1 lg:pt-10"
         >
           <h2 id="details-heading" class="sr-only">Training details</h2>
-          <dl class="grid divide-y divide-border">
+          <dl class="grid lg:-my-3">
             <div [class]="fact">
               <dt class="text-sm text-muted-foreground">
                 <span [class]="factIcon"
@@ -416,7 +411,12 @@ export class PublicTrainingContent {
   protected readonly seriesActionsRow = computed(() =>
     actionsRow(this.training().seriesPriceCents),
   );
-  protected readonly classActionsRow = computed(() => actionsRow(this.training().classPriceCents));
+  // A line about a child can come beside the button, which a phone has no room for next to the date.
+  protected readonly classRowClasses = computed(() =>
+    participantsOffered(this.training()).includes('minor')
+      ? { row: PROGRAM_ROW, actions: CLASS_ACTIONS }
+      : { row: SHORT_ROW, actions: SHORT_ROW_ACTIONS },
+  );
   protected readonly fact = FACT;
   protected readonly factIcon = FACT_ICON;
 

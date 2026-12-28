@@ -124,7 +124,7 @@ describe('Find a program rows', () => {
     subscription(SEARCH).emit(MIXED);
     await settle(harness);
     const tournament = rows(harness)[1];
-    const status = tournament.querySelector('p:last-of-type [data-slot="badge"]');
+    const status = tournament.querySelector('[data-row-status] [data-slot="badge"]');
     expect(text(status)).toBe('Registration open');
     expectBadge(status, 'secondary', 'fit');
     expect(text(tournament)).toContain('Jul 10');
@@ -150,13 +150,13 @@ describe('Find a program rows', () => {
     });
     await settle(harness);
     const [closed, full] = rows(harness);
-    expect(text(closed.querySelector('p:last-of-type [data-slot="badge"]'))).toBe(
+    expect(text(closed.querySelector('[data-row-status] [data-slot="badge"]'))).toBe(
       'Registration closed',
     );
-    const badge = full.querySelector('p:last-of-type [data-slot="badge"]');
+    const badge = full.querySelector('[data-row-status] [data-slot="badge"]');
     expect(text(badge)).toBe('Full');
     expectBadge(badge, 'outline', 'fit');
-    expect(text(full.querySelector('p:last-of-type'))).toBe(
+    expect(text(full.querySelector('[data-row-status]'))).toBe(
       'FullJul 10 – Jul 11, 2027 · waitlist open',
     );
     expect(text(full)).not.toContain('closes');
@@ -172,7 +172,7 @@ describe('Find a program rows', () => {
       '/organizations/gulf-coast-sport-social/leagues/sunday-reverse-coed-4s',
     );
     expect(text(league)).toContain('Coed · 4v4 · BB');
-    expect(text(league.querySelector('p:last-of-type [data-slot="badge"]'))).toBe(
+    expect(text(league.querySelector('[data-row-status] [data-slot="badge"]'))).toBe(
       'Registration open',
     );
   });
@@ -442,7 +442,7 @@ describe('Find a program ended tournaments', () => {
     subscription(SEARCH).emit(MIXED);
     await settle(harness);
     const tournament = rows(harness)[1];
-    expect(text(tournament.querySelector('p:last-of-type [data-slot="badge"]'))).toBe(
+    expect(text(tournament.querySelector('[data-row-status] [data-slot="badge"]'))).toBe(
       'In progress',
     );
     expect(text(tournament)).toContain('Jul 10');
@@ -456,7 +456,7 @@ describe('Find a program ended tournaments', () => {
       typeCounts: [{ type: 'tournament', count: 1 }],
     });
     await settle(harness);
-    expect(text(rows(harness)[0].querySelector('p:last-of-type [data-slot="badge"]'))).toBe(
+    expect(text(rows(harness)[0].querySelector('[data-row-status] [data-slot="badge"]'))).toBe(
       'In progress',
     );
     vi.setSystemTime(at('2027-07-12'));
@@ -548,10 +548,10 @@ describe('Find a program camps', () => {
     expect(text(camp.querySelector('[data-slot="badge"]'))).toBe('Camp');
     expect(text(camp)).toContain('Ages 9 to 14');
     expect(text(camp)).toContain('Gulf Coast Sport & Social · North Beach Sand Courts');
-    const status = camp.querySelector('p:last-of-type [data-slot="badge"]');
+    const status = camp.querySelector('[data-row-status] [data-slot="badge"]');
     expect(text(status)).toBe('Registration open');
     expectBadge(status, 'secondary', 'fit');
-    expect(text(camp.querySelector('p:last-of-type'))).toBe(
+    expect(text(camp.querySelector('[data-row-status]'))).toBe(
       'Registration openJul 5 – Jul 9, 2027 · closes Jul 1',
     );
     expect(camp.querySelector('h3 a')?.getAttribute('href')).toBe(
@@ -575,7 +575,7 @@ describe('Find a program camps', () => {
       rows: [{ ...JUNIOR_CAMP_ROW, sessions: [{ ...week1, placesLeft: 0 }, week2] }],
     });
     await settle(harness);
-    expect(text(rows(harness)[0].querySelector('p:last-of-type'))).toBe(
+    expect(text(rows(harness)[0].querySelector('[data-row-status]'))).toBe(
       'Registration openJul 12 – Jul 16, 2027 · closes Jul 8',
     );
   });
@@ -589,10 +589,10 @@ describe('Find a program camps', () => {
     });
     await settle(harness);
     const camp = rows(harness)[0];
-    const status = camp.querySelector('p:last-of-type [data-slot="badge"]');
+    const status = camp.querySelector('[data-row-status] [data-slot="badge"]');
     expect(text(status)).toBe('Full');
     expectBadge(status, 'outline', 'fit');
-    expect(text(camp.querySelector('p:last-of-type'))).toBe(
+    expect(text(camp.querySelector('[data-row-status]'))).toBe(
       'FullJul 5 – Jul 9, 2027 · waitlist open',
     );
     expect(text(camp)).not.toContain('closes');
@@ -614,7 +614,7 @@ describe('Find a program camps', () => {
         rows: [{ ...JUNIOR_CAMP_ROW, sessions: [{ ...week1, placesLeft: 0 }] }],
       });
       await settle(harness);
-      expect(text(rows(harness)[0].querySelector('p:last-of-type')), date).toBe(
+      expect(text(rows(harness)[0].querySelector('[data-row-status]')), date).toBe(
         `${badge}Jul 5 – Jul 9, 2027`,
       );
     }
@@ -629,7 +629,7 @@ describe('Find a program camps', () => {
       rows: [{ ...JUNIOR_CAMP_ROW, sessions: [week1, { ...week2, placesLeft: 0 }] }],
     });
     await settle(harness);
-    expect(text(rows(harness)[0].querySelector('p:last-of-type'))).toBe(
+    expect(text(rows(harness)[0].querySelector('[data-row-status]'))).toBe(
       'FullJul 12 – Jul 16, 2027 · waitlist open',
     );
   });
@@ -641,7 +641,7 @@ describe('Find a program camps', () => {
     vi.setSystemTime(at('2027-07-10'));
     await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
     await settle(harness);
-    expect(text(rows(harness)[0].querySelector('p:last-of-type'))).toBe(
+    expect(text(rows(harness)[0].querySelector('[data-row-status]'))).toBe(
       'Registration closedJul 12 – Jul 16, 2027',
     );
   });
@@ -805,10 +805,10 @@ describe('Find a program training', () => {
     expect(text(training.querySelector('[data-slot="badge"]'))).toBe('Training');
     expect(text(training)).toContain('Tuesdays, 6 to 7 pm, 8 weeks');
     expect(text(training)).toContain('Gulf Coast Sport & Social · North Beach Sand Courts');
-    const status = training.querySelector('p:last-of-type [data-slot="badge"]');
+    const status = training.querySelector('[data-row-status] [data-slot="badge"]');
     expect(text(status)).toBe('Registration open');
     expectBadge(status, 'secondary', 'fit');
-    expect(text(training.querySelector('p:last-of-type'))).toBe(
+    expect(text(training.querySelector('[data-row-status]'))).toBe(
       'Registration openJul 6 – Aug 24, 2027 · closes Jul 1',
     );
     expect(training.querySelector('h3 a')?.getAttribute('href')).toBe(

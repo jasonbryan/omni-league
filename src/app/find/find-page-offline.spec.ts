@@ -113,11 +113,11 @@ describe('FindPage offline', () => {
     stubOnLine(false);
     const harness = await open('/programs?q=coed');
     const [before, full] = [...host(harness).querySelectorAll('main section ul > li')];
-    expect(text(before.querySelector('p:last-of-type [data-slot="badge"]'))).toBe(
+    expect(text(before.querySelector('[data-row-status] [data-slot="badge"]'))).toBe(
       'Registration open',
     );
     expect(text(before)).toContain('Summer 2027 · closes May 23');
-    expect(text(full.querySelector('p:last-of-type [data-slot="badge"]'))).toBe('Full');
+    expect(text(full.querySelector('[data-row-status] [data-slot="badge"]'))).toBe('Full');
     expect(text(full)).toContain('Summer 2027 · waitlist open');
   });
 

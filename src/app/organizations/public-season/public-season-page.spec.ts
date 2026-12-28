@@ -177,12 +177,12 @@ describe('PublicSeasonPage queries', () => {
     expect(host(harness).querySelector('[data-testid="season-skeleton"]')).toBeNull();
   });
 
-  it('draws both skeleton badges rounded-full and each fact icon rounded-lg', async () => {
+  it('draws the skeleton badge rounded-full and each fact icon rounded-lg', async () => {
     const harness = await open();
     await settle(harness);
     const skeleton = host(harness).querySelector('[data-testid="season-skeleton"]')!;
     const badges = skeleton.querySelectorAll('span.h-5\\.5');
-    expect(allRadiusClasses(badges)).toEqual([['rounded-full'], ['rounded-full']]);
+    expect(allRadiusClasses(badges)).toEqual([['rounded-full']]);
     const icons = skeleton.querySelectorAll(
       '[data-testid="season-skeleton-details"] .flex.gap-4 > span',
     );
@@ -513,11 +513,9 @@ describe('PublicSeasonPage populated', () => {
     });
   });
 
-  it('shows the sport badge above the h1, which names the league and the season together', () => {
+  it('shows the sport under the h1, which names the league and the season together', () => {
     const h1 = host(harness).querySelector('main h1');
-    const badge = h1?.previousElementSibling?.querySelector('[data-slot="badge"]');
-    expect(text(badge)).toBe('Beach volleyball');
-    expectBadge(badge, 'secondary', 'fit');
+    expect(text(h1?.nextElementSibling?.querySelector('span'))).toBe('Beach volleyball');
     expect(text(h1)).toBe('Sunday Reverse Coed 4s · Summer 2027');
   });
 
@@ -772,12 +770,12 @@ describe('PublicSeasonPage registration card', () => {
     ['2027-05-30', 'Registration closed', 'muted'],
     ['2027-07-01', 'In progress', 'muted'],
     ['2027-09-15', 'Ended', 'muted'],
-  ] as const)('on %s the badge beside the heading reads %s', async (date, label, variant) => {
+  ] as const)('on %s the badge under the heading reads %s', async (date, label, variant) => {
     vi.setSystemTime(at(date));
     const harness = await open();
     emit();
     await settle(harness);
-    const row = host(harness).querySelector('main h1')?.previousElementSibling;
+    const row = host(harness).querySelector('main h1')?.nextElementSibling;
     expect([...(row?.children ?? [])].map(text)).toEqual(['Beach volleyball', label]);
     expect(text(row?.querySelector('[data-testid="season-phase"]'))).toBe(label);
     expectBadge(row?.querySelector('[data-testid="season-phase"]'), variant, 'fit');

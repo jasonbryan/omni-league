@@ -174,13 +174,9 @@ describe('PublicLeaguePage server render', () => {
     expect(canonicals[0].getAttribute('href')).toBe(`${ORIGIN}${LEAGUE_PATH}`);
 
     expect(text(body.querySelector('main h1'))).toBe('Sunday Reverse Coed 4s');
-    expect([...body.querySelectorAll('main section#seasons > ul > li h3')].map(text)).toEqual([
-      'Summer 2027',
-      'Spring 2027',
-      'Fall 2026',
-      'Summer 2026',
-      'Spring 2026',
-    ]);
+    expect(
+      [...body.querySelectorAll('main section#seasons [data-slot="card"] > ul > li h3')].map(text),
+    ).toEqual(['Summer 2027', 'Spring 2027', 'Fall 2026', 'Summer 2026', 'Spring 2026']);
     expect(text(body.querySelector('nav[aria-label="Seasons pages"] p'))).toBe('1–5 of 7 seasons');
     expect(slotsOf(body.querySelector('nav[aria-label="Seasons pages"]'))).toEqual(
       expect.arrayContaining([
@@ -241,7 +237,9 @@ describe('PublicLeaguePage server render', () => {
     expect(text(card?.querySelectorAll('ul li')[2])).toBe(
       'Full Waitlist open · closes May 23, 2027',
     );
-    const row = body.querySelector('main section#seasons > ul > li p:last-of-type');
+    const row = body.querySelector(
+      'main section#seasons [data-slot="card"] > ul > li [data-row-status]',
+    );
     expect([...(row?.children ?? [])].map(text)).toEqual(['Full', 'waitlist open']);
   });
 
@@ -287,10 +285,9 @@ describe('PublicLeaguePage server render', () => {
       ...slugs,
       page: 2,
     });
-    expect([...body.querySelectorAll('main section#seasons > ul > li h3')].map(text)).toEqual([
-      'Fall 2025',
-      'Summer 2025',
-    ]);
+    expect(
+      [...body.querySelectorAll('main section#seasons [data-slot="card"] > ul > li h3')].map(text),
+    ).toEqual(['Fall 2025', 'Summer 2025']);
     expect(text(body.querySelector('nav[aria-label="Seasons pages"] p'))).toBe('6–7 of 7 seasons');
     expect(meta(head, 'og:url')).toBe(`${ORIGIN}${LEAGUE_PATH}?page=2`);
     expect(head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(

@@ -28,9 +28,9 @@ import { PublicPools } from './public-pools';
 import { tournamentRegistrationCard } from './public-tournament-registration';
 import type { PublicTournamentData } from './public-tournament-view';
 
-const FACT = 'relative min-h-18 py-4 ps-14';
+const FACT = 'relative min-h-16 py-3 ps-14';
 const FACT_ICON =
-  'absolute start-0 top-4 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
+  'absolute start-0 top-3 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
 
 /** The dates are written from the stored text (`seasonDateParts`), never through `Date`, so the server and a browser in any time zone render the same text. */
 @Component({
@@ -78,8 +78,8 @@ const FACT_ICON =
         </ol>
       </nav>
       <h1 class="${LEAGUE_HEADING}">{{ tournament().name }}</h1>
-      <p class="mt-2 font-medium md:mt-3 md:text-lg">{{ tournament().divisionLabel }}</p>
-      <p class="mt-1 text-muted-foreground md:text-lg">{{ sportAndPlaces() }}</p>
+      <p class="mt-2 font-medium md:mt-3">{{ tournament().divisionLabel }}</p>
+      <p class="mt-1 text-muted-foreground">{{ sportAndPlaces() }}</p>
       @if (savedAt(); as savedAt) {
         <app-saved-copy-note [savedAt]="savedAt" />
       }
@@ -89,7 +89,7 @@ const FACT_ICON =
         <section
           id="registration"
           aria-labelledby="registration-heading"
-          class="scroll-mt-20 pt-2 lg:col-start-3 lg:row-start-1 lg:pt-10 lg:pb-10"
+          class="scroll-mt-20 pt-6 lg:col-start-3 lg:row-start-1 lg:pt-10 lg:pb-10"
         >
           <div hlmCard size="bare" class="p-5 md:p-6 lg:sticky lg:top-24">
             <h2 id="registration-heading" class="sr-only">Registration</h2>
@@ -132,7 +132,7 @@ const FACT_ICON =
           class="py-8 md:py-10 lg:col-span-2 lg:row-start-1"
         >
           <h2 id="details-heading" class="sr-only">Tournament details</h2>
-          <dl class="grid divide-y divide-border sm:grid-cols-2 sm:gap-x-8 sm:divide-y-0">
+          <dl class="-my-3 grid sm:grid-cols-2 sm:gap-x-8">
             <div [class]="fact">
               <dt class="text-sm text-muted-foreground">
                 <span [class]="factIcon"
@@ -200,16 +200,12 @@ const FACT_ICON =
       </div>
     </div>
     @if (tournament().pools; as pools) {
-      <div class="border-t border-border">
-        <div class="mx-auto w-full max-w-6xl px-4 py-8 md:px-8 md:py-10">
-          <app-public-pools [pools]="pools" />
-        </div>
+      <div class="mx-auto w-full max-w-6xl px-4 pb-10 md:px-8">
+        <app-public-pools [pools]="pools" />
       </div>
     }
-    <div class="border-t border-border">
-      <div class="mx-auto w-full max-w-6xl px-4 py-8 md:px-8 md:py-10">
-        <app-public-bracket [bracket]="tournament().bracket" />
-      </div>
+    <div class="mx-auto w-full max-w-6xl px-4 pb-10 md:px-8">
+      <app-public-bracket [bracket]="tournament().bracket" />
     </div>
   `,
 })

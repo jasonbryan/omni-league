@@ -103,7 +103,6 @@ const TITLE = 'Find a program | Omni League';
             @if (mode() !== 'organizations') {
               <app-league-filters
                 findFilters
-                rule="above"
                 [path]="path"
                 [sportView]="false"
                 [filters]="formFilters()"

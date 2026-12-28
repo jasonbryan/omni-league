@@ -212,11 +212,11 @@ test.describe('public league page in the browser', () => {
     await expect(page.getByRole('heading', { level: 1, name: LEAGUE })).toBeVisible();
     await hydrated(consoleGuard);
     await expect(page).toHaveTitle(`${LEAGUE} | ${tenant.name} | Omni League`);
-    await expect(page.locator('section#seasons > ul > li')).toHaveCount(5);
+    await expect(page.locator('section#seasons [data-slot="card"] > ul > li')).toHaveCount(5);
     await expectAccessible(page);
 
     await page.goto(`${path}?page=2`);
-    await expect(page.locator('section#seasons > ul > li')).toHaveCount(2);
+    await expect(page.locator('section#seasons [data-slot="card"] > ul > li')).toHaveCount(2);
     await expectAccessible(page);
 
     await page.goto(`${tenant.path}/leagues/quiet-league`);
