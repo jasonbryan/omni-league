@@ -1525,6 +1525,40 @@ describe('seed:demo accounts: the next platform bill', () => {
   );
 
   test(
+    'admin@ can’t create an organization or connect Saguaro over Rockport’s bill, and no demo account is at a limit',
+    async () => {
+      const t = setup();
+      await run(t);
+      // Staging has these set, so payments are simulated there.
+      vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+      vi.stubEnv('STRIPE_SECRET_KEY', undefined);
+      const admin = await as(t, EMAILS.admin);
+      const [player, saguaroId] = [
+        await as(t, EMAILS.player),
+        await t.run(async (ctx) => {
+          const organizations = await ctx.db.query('organizations').collect();
+          expect(organizations.filter((row) => row.createdByUserId !== undefined)).toEqual([]);
+          return organizations.find(({ slug }) => slug === SAGUARO)!._id;
+        }),
+      ];
+      const owed = {
+        data: {
+          code: 'platform_bill_past_due',
+          organization: { name: 'Rockport Sand Volleyball', slug: ROCKPORT },
+        },
+      };
+      const club = { name: 'New Club', slug: 'new-club' };
+      await expect(admin.mutation(api.organizations.create, club)).rejects.toMatchObject(owed);
+      await expect(
+        admin.action(api.stripeConnect.startOnboarding, { organizationId: saguaroId }),
+      ).rejects.toMatchObject(owed);
+      expect(await player.mutation(api.organizations.create, club)).toEqual({ slug: club.slug });
+    },
+    TIMEOUT,
+  );
+
+  test(
     'a second run does not put back the partner a captain removed, or bill anyone again',
     async () => {
       const t = setup();

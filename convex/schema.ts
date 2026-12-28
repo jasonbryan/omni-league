@@ -8,6 +8,7 @@ import {
 import { ageGroupValidator, genderValidator, standardLevelValidator } from './lib/divisions';
 import { billedFeeFields, billedFeeGroupFields } from './lib/billedFees';
 import { connectedAccountFields } from './lib/connectedAccounts';
+import { createdByFields } from './lib/createdBy';
 import { offlinePaymentFields } from './lib/offlinePayments';
 import { platformBillFields } from './lib/platformBills';
 import { feeAssessmentFields, paymentFields } from './lib/payments';
@@ -82,8 +83,10 @@ export default defineSchema({
     sortName: v.string(),
     hasPublishedLeague: v.boolean(),
     logoStorageId: v.optional(v.id('_storage')),
+    ...createdByFields,
   })
     .index('by_slug', ['slug'])
+    .index('by_createdByUserId_and_createdAt', ['createdByUserId', 'createdAt'])
     .index('by_hasPublishedLeague_and_sortName', ['hasPublishedLeague', 'sortName'])
     .index('by_logoStorageId', ['logoStorageId']),
 
@@ -777,9 +780,11 @@ export default defineSchema({
     createdAt: v.number(),
   }).index('by_to_and_kind', ['to', 'kind']),
 
+  // A user's connected account limit counts the rows they created, whatever the status, so a row is never deleted; the one exception is `testing:resetSchemaBatch`.
   connectedAccounts: defineTable(connectedAccountFields)
     .index('by_organizationId', ['organizationId'])
-    .index('by_stripeAccountId', ['stripeAccountId']),
+    .index('by_stripeAccountId', ['stripeAccountId'])
+    .index('by_createdByUserId_and_createdAt', ['createdByUserId', 'createdAt']),
 
   stripeEvents: defineTable(stripeEventFields)
     .index('by_eventId', ['eventId'])

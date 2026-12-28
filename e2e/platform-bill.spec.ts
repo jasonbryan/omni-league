@@ -9,6 +9,7 @@ import { dateFromToday, seedTenant } from './support/tenant';
 import { newUser } from './support/users';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
+test.use({ expectedConvexErrors: ['organizations:create'] });
 
 const LEAGUE_SLUG = 'thursday-night-coed-2s';
 const SEASON_SLUG = 'summer-open';
@@ -51,7 +52,7 @@ async function deliverInvoice(
   expect(await deliverStripeEvent(PLATFORM_ROUTE, event)).toEqual({ status: 200, text: 'applied' });
 }
 
-test('a player joins a free season: the team is confirmed, and only the org admin sees the fee on the next bill, then the platform bill turn from open to paid, with joining paused while it is past due', async ({
+test('a player joins a free season: the team is confirmed, and only the org admin sees the fee on the next bill, then the platform bill turn from open to paid, with joining paused and no other organization to create while it is past due', async ({
   page,
   browser,
 }) => {
@@ -162,6 +163,21 @@ test('a player joins a free season: the team is confirmed, and only the org admi
     await expect(refusal).toBeFocused();
     await expect(minorName).toHaveValue('Leo Ray');
 
+    await page.goto('/app/organizations/new');
+    const id = randomBytes(4).toString('hex');
+    const secondClub = { name: `E2E Second Club ${id}`, slug: `e2e-second-club-${id}` };
+    const name = main.getByLabel('Name');
+    const create = main.getByRole('button', { name: 'Create organization' });
+    await name.fill(secondClub.name);
+    await create.click();
+    const billFirst = main.getByRole('alert');
+    await expect(billFirst).toContainText(`${tenant.name} has a past-due platform bill.`);
+    await expect(billFirst).toBeFocused();
+    await expect(name).toHaveValue(secondClub.name);
+    await billFirst.getByRole('link', { name: 'View and pay' }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/organizations/${tenant.slug}/payments$`));
+    await expect(platformBill).toContainText(/\$4\.00/);
+
     await deliverInvoice(tenant.slug, 'paid', 400);
     // The player's page is not reloaded.
     await addMinor.getByRole('button', { name: 'Add minor' }).click();
@@ -169,6 +185,11 @@ test('a player joins a free season: the team is confirmed, and only the org admi
     await expect(refusal).toHaveCount(0);
     await expect(platformBill).toContainText(/Paid\s*\$4\.00/);
     await expect(pay).toHaveCount(0);
+
+    await page.goto('/app/organizations/new');
+    await name.fill(secondClub.name);
+    await create.click();
+    await expect(page).toHaveURL(new RegExp(`/app/organizations/${secondClub.slug}$`));
   } finally {
     await captainPage.context().close();
     await playerPage.context().close();

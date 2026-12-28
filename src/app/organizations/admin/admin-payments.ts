@@ -40,11 +40,14 @@ import { HlmAlert, HlmAlertTitle } from '../../ui/alert';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
+import { LimitAlert } from '../limit-alert';
+import { limitRefusalText } from '../limit-text';
 import { AdminAlert } from './admin-alert';
 import { AdminContext, bindAdminTitle } from './admin-context';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { adminPath } from './admin-path';
 import { injectAdminTabOffline } from './admin-tab-offline';
+import type { AlertText } from './alert-text';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { NextBillSection } from './next-bill-section';
 import { OverdueBillsBanner } from './overdue-bills-banner';
@@ -56,6 +59,8 @@ type Step = 'start' | 'check';
 interface Failure {
   step: Step;
   offline: boolean;
+  /** Why no Stripe account can be connected now, which trying again does not change. */
+  limit?: AlertText | null;
 }
 
 const FAILURE_TEXT: Record<Step, { title: string; offline: string }> = {
@@ -88,6 +93,7 @@ function statusText({ connected, requirementsAreDue }: Account): string {
     HlmCard,
     HlmSkeleton,
     HlmSpinner,
+    LimitAlert,
     NextBillSection,
     NgIcon,
     NgTemplateOutlet,
@@ -173,7 +179,9 @@ function statusText({ connected, requirementsAreDue }: Account): string {
             }
           </div>
           @if (failure(); as failure) {
-            @if (failure.offline) {
+            @if (failure.limit; as limit) {
+              <app-limit-alert #alert [text]="limit" />
+            } @else if (failure.offline) {
               <app-admin-offline-alert #alert [description]="failureText[failure.step].offline">
                 <ng-container [ngTemplateOutlet]="tryAgain" />
               </app-admin-offline-alert>
@@ -326,7 +334,7 @@ export class AdminPayments {
   protected readonly outlineButton = OUTLINE_BUTTON;
 
   private readonly card = viewChild<string, ElementRef<HTMLElement>>('card', { read: ElementRef });
-  private readonly alert = viewChild<AdminAlert | AdminOfflineAlert>('alert');
+  private readonly alert = viewChild<AdminAlert | AdminOfflineAlert | LimitAlert>('alert');
   private readonly alertHost = viewChild<string, ElementRef<HTMLElement>>('alert', {
     read: ElementRef,
   });
@@ -384,7 +392,8 @@ export class AdminPayments {
       await call(organization.organizationId);
       return true;
     } catch (failure) {
-      this.fail({ step, offline: failure instanceof ConvexOfflineError }, pressed);
+      const limit = step === 'start' ? limitRefusalText(failure, 'stripeAccount') : null;
+      this.fail({ step, offline: failure instanceof ConvexOfflineError, limit }, pressed);
       return false;
     }
   }

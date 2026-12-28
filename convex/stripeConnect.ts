@@ -20,7 +20,9 @@ import {
   connectedAccountViewValidator,
   isChecking,
 } from './lib/connectedAccounts';
+import { createdNowBy } from './lib/createdBy';
 import { forbidden } from './lib/forbidden';
+import { assertMayConnectAccount } from './lib/organizationLimits';
 import { gatewayFailureReason, stripeGateway, type StripeAccountStatus } from './stripe/gateway';
 
 const CHECK_INTERVAL_MS = 10_000;
@@ -70,6 +72,7 @@ export const ensureRow = internalMutation({
     stripeAccountId: v.union(v.null(), v.string()),
   }),
   handler: async (ctx, { organizationId, contactEmail }) => {
+    const { user } = await requireOrgAdminOrForbidden(ctx, organizationId);
     const row = await connectedAccountOf(ctx, organizationId);
     if (row !== null) {
       return {
@@ -78,6 +81,7 @@ export const ensureRow = internalMutation({
         stripeAccountId: row.stripeAccountId ?? null,
       };
     }
+    await assertMayConnectAccount(ctx, user._id);
     const connectedAccountId = await ctx.db.insert('connectedAccounts', {
       organizationId,
       contactEmail,
@@ -86,6 +90,7 @@ export const ensureRow = internalMutation({
       linkAttempts: 0,
       checkFailed: false,
       updatedAt: Date.now(),
+      ...createdNowBy(user._id),
     });
     return { connectedAccountId, contactEmail, stripeAccountId: null };
   },

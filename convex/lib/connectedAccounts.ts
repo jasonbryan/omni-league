@@ -1,6 +1,7 @@
 import { type Infer, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { createdByFields } from './createdBy';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
@@ -39,6 +40,8 @@ export const connectedAccountFields = {
   checkedAt: v.optional(v.number()),
   checkFailed: v.boolean(),
   updatedAt: v.number(),
+  /** The admin whose press inserted the row. */
+  ...createdByFields,
 };
 
 export async function connectedAccountOf(

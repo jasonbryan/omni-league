@@ -34,6 +34,7 @@ import {
 } from './lib/logoFile';
 import { logoUrlField } from './lib/organizationLogo';
 import { insertOrgAdminMembership } from './lib/memberships';
+import { assertMayCreateOrganization } from './lib/organizationLimits';
 import {
   checkCityState,
   checkOrganizationName,
@@ -462,6 +463,7 @@ export const create = mutation({
   returns: v.object({ slug: v.string() }),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
+    await assertMayCreateOrganization(ctx, user._id);
     const name = checkOrganizationName(args.name);
     if (!name.ok) refuse(name.error);
     const cityState = checkCityState(args.cityState ?? '');
@@ -479,6 +481,7 @@ export const create = mutation({
       name: name.name,
       slug: args.slug,
       cityState: cityState.value ?? undefined,
+      createdByUserId: user._id,
     });
     await insertOrgAdminMembership(ctx, user._id, organizationId);
     return { slug: args.slug };

@@ -885,3 +885,17 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 | "Amendment: a free agent's payment", what goes with the free agent | Their payment                                                                             | Their payment or their mark. Taken off a team, they keep it, and the next placement attaches it again                                      |
 
 **A deleted account.** The mark and its billed fee stay.
+
+## Amendment: limits on new organizations and accounts (2026-12-28)
+
+#1060 stops a user from leaving a platform bill behind on one organization and starting again in another. The owner decided the limits on 2026-12-07 ([requirements, Platform bill limits](../product/requirements.md#platform-bill-limits)).
+
+| Part of this ADR                                                      | Was                                             | Now                                                                                                                                                                  |
+| --------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Amendment: a past-due bill pauses billed additions", what is refused | What would add to that organization's next bill | Also a new organization, and a first connected account for any organization, to that organization's org admins and to the user who created it, wherever they press   |
+| "Fee rules mapped to Stripe objects", Residual gaps, "the only lever" | The `past_due` restrictions of one organization | Also this refusal, and at most 3 organizations and 3 connected accounts per user in any 30 days                                                                      |
+| Decision 6, `startOnboarding`                                         | Refused to anyone but an org admin              | Also refused by the two rules above, before any Stripe call and only while the organization has no connected account row. An account already started can be finished |
+
+**The creator counts after they leave,** so a change of role does not end the refusal. They are not told which organization it is.
+
+**Residual gap.** The limits are per account, so a person with several verified email addresses has several.

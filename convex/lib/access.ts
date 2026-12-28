@@ -18,8 +18,8 @@ export async function requireUser(ctx: Ctx): Promise<Doc<'users'>> {
   return user;
 }
 
-async function membershipOf(
-  ctx: Ctx,
+export async function membershipOf(
+  ctx: Pick<Ctx, 'db'>,
   userId: Id<'users'>,
   organizationId: Id<'organizations'>,
 ): Promise<Doc<'memberships'> | null> {
