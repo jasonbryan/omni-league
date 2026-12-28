@@ -141,6 +141,14 @@ describe('AdminPayments', () => {
       expect(link.rel).toBe('noopener noreferrer');
     });
 
+    it('keeps focus in the card when the account is disconnected under the Dashboard link', async () => {
+      await open(ACTIVE);
+      main().querySelector('a')!.focus();
+      await update(DISCONNECTED);
+      expect(main().querySelector('a')).toBeNull();
+      expect(document.activeElement).toBe(card());
+    });
+
     it.each([
       { state: 'not connected', account: NOT_CONNECTED, line: EMPTY },
       { state: 'active', account: ACTIVE, line: READY },

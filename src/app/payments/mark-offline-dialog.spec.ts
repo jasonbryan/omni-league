@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { ConvexOfflineError } from '../core/data/convex';
@@ -12,6 +13,7 @@ import {
 import { expectPastDueAlert, pastDueRefusal } from '../organizations/admin/testing/billing-pauses';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import { expectPendingSpinner } from '../ui/testing/spinner';
+import { SUPPORT_CONTACT } from '../verify-email/support-contact';
 import type { MarkOfflineTarget } from './mark-offline-text';
 import { openMarkOffline } from './testing/mark-offline-harness';
 import {
@@ -296,6 +298,20 @@ describe('MarkOfflineDialog', () => {
         expect(box()!.querySelector('a')).toBeNull();
       },
     );
+
+    it('gives the support address beside a payment that can’t be confirmed, and beside no other reason', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: SUPPORT_CONTACT, useValue: 'help@example.com' }],
+      });
+      await open(
+        TEAM,
+        refusedQuote('Sand Sharks', { code: 'payment_in_progress', unconfirmed: true }),
+      );
+      const link = () => box()!.querySelector('a');
+      expect(link()?.getAttribute('href')).toBe('mailto:help@example.com');
+      await o.answer(refusedQuote('Sand Sharks', { code: 'payment_in_progress' }));
+      expect(link()).toBeNull();
+    });
 
     it('links an org admin to the Payments page when the organization cannot be billed', async () => {
       await open(TEAM, {

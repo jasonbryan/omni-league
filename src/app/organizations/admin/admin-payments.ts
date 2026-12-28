@@ -223,6 +223,7 @@ function statusText({ connected, disconnected, requirementsAreDue }: Account): s
                   <div class="flex flex-wrap items-center gap-2 empty:hidden">
                     @if (hasDashboard()) {
                       <a
+                        #dashboardLink
                         [href]="stripeDashboard"
                         target="_blank"
                         rel="noopener noreferrer"
@@ -360,6 +361,7 @@ export class AdminPayments {
   });
   private readonly startButton = viewChild<ElementRef<HTMLElement>>('startButton');
   private readonly checkButton = viewChild<ElementRef<HTMLElement>>('checkButton');
+  private readonly dashboardLink = viewChild<ElementRef<HTMLElement>>('dashboardLink');
 
   constructor() {
     bindAdminTitle('Payments', { offline: this.offline.shown, replaced: this.failed });
@@ -367,6 +369,7 @@ export class AdminPayments {
     keepFocusWhenAlertGoes(() => this.alertHost()?.nativeElement, card);
     keepFocusWhenAlertGoes(() => this.startButton()?.nativeElement, card);
     keepFocusWhenAlertGoes(() => this.checkButton()?.nativeElement, card);
+    keepFocusWhenAlertGoes(() => this.dashboardLink()?.nativeElement, card);
     this.whenBackFromStripe();
   }
 

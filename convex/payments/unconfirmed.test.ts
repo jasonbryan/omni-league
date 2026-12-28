@@ -149,6 +149,21 @@ describe.each(CHECKOUT_SUBJECTS)(
       expect(await world.onlyPayment()).toMatchObject({ status: 'paid' });
     });
 
+    test('settled as paid by the owner, takes its PaymentIntent from an event that arrives later', async () => {
+      const { world, payment } = await unconfirmed();
+      vi.setSystemTime(payment.checkoutExpiresAt);
+      await settle(world, payment, true);
+      const settled = await world.onlyPayment();
+      expect(settled.paymentIntentId).toBeUndefined();
+
+      await deliver(world, checkoutEvent(payment, 'completed'));
+
+      expect(await world.onlyPayment()).toEqual({
+        ...settled,
+        paymentIntentId: expect.stringMatching(/^pi_/) as string,
+      });
+    });
+
     test('settled as unpaid by the owner, can be paid again on the new account', async () => {
       const { world, payment, start } = await unconfirmed();
       vi.setSystemTime(payment.checkoutExpiresAt);

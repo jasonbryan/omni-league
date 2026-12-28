@@ -134,9 +134,9 @@ A later bill that goes past due pauses the organization again.
 
 An organization can disconnect its Stripe account while a payment is open. Stripe then no longer answers for that account, so the payment stays `pending`, and its payer reads "This payment can't be confirmed. Ask the organizer if they received it." The log says `Payment <id> can't be confirmed, because its Stripe account is disconnected: <reason>` once.
 
-An event from Stripe that still arrives settles the payment by itself. Otherwise only the owner can settle it in production. Ask the organizer to look for the payment in their own Stripe Dashboard. Then, in the Convex dashboard, open Functions, choose `payments:settleUnconfirmed`, and run it:
+An event from Stripe that still arrives settles the payment by itself. Otherwise only the owner can settle it in production. Ask the organizer to look for the payment in their own Stripe Dashboard, and look for its application fee in the platform's own, under Connect, Collected fees: the money arrived only if both show it. Where the two disagree, leave the payment as it is and ask Stripe. Then, in the Convex dashboard, open Functions, choose `payments:settleUnconfirmed`, and run it:
 
-- **The money arrived:** `{ "paymentId": "<id>", "paid": true }`. The payment is paid, as if Stripe had said so. It has no PaymentIntent id, so a later refund or dispute of it does not show in the app.
+- **The money arrived:** `{ "paymentId": "<id>", "paid": true }`. The payment is paid, as if Stripe had said so. It has no PaymentIntent id until an event for it arrives, so a refund or dispute of it does not show in the app before that.
 - **It did not arrive:** `{ "paymentId": "<id>", "paid": false }`. The payment is `expired`, and the payer can pay again once another account is connected.
 
 Neither can be undone. The function fails and changes nothing for a payment that is not pending, whose Checkout has not expired yet, or whose Stripe account is still connected.
