@@ -1,6 +1,8 @@
 export interface AlertText {
   readonly title: string;
   readonly description: string;
+  /** The Payments page, where an org admin pays the bill the description names. */
+  readonly payBillHref?: string | null;
 }
 
 /** An offline alert takes its heading from the connection cause, so its text has no title. */

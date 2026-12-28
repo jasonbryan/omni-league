@@ -5,6 +5,7 @@ import {
   expectTouchTargets,
 } from '../core/testing/browser/accessible';
 import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
+import { pastDueRefusal } from '../organizations/admin/testing/past-due-bill';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import type { MarkOfflineTarget } from './mark-offline-text';
 import { openMarkOffline } from './testing/mark-offline-harness';
@@ -44,6 +45,15 @@ async function failed() {
   await o.flush();
 }
 
+async function refusedPastDue() {
+  const o = await openMarkOffline(TEAM, { ...QUOTE, viewerIsOrgAdmin: true });
+  dialog().querySelectorAll('button')[1].click();
+  await o.flush();
+  o.convex.calls[0].reject(pastDueRefusal());
+  await o.flush();
+  expect(dialog().querySelector('[role="alert"] a')).not.toBeNull();
+}
+
 const STATES = [
   { state: 'the question', open: question },
   { state: 'loading', open: () => openMarkOffline(TEAM) },
@@ -56,6 +66,19 @@ const STATES = [
         viewerIsOrgAdmin: true,
       }),
   },
+  {
+    state: 'past due, with a link',
+    open: () =>
+      openMarkOffline(TEAM, {
+        ...refusedQuote(NAME, { code: 'platform_bill_past_due' }),
+        viewerIsOrgAdmin: true,
+      }),
+  },
+  {
+    state: 'past due, without a link',
+    open: () => openMarkOffline(TEAM, refusedQuote(NAME, { code: 'platform_bill_past_due' })),
+  },
+  { state: 'refused over a past-due bill', open: refusedPastDue },
   { state: 'marking', open: marking },
   { state: 'failed', open: failed },
   { state: 'offline', open: offline },

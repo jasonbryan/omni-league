@@ -6,6 +6,7 @@ import {
   requireSeasonOrganizerOrForbidden,
   requireUser,
 } from './lib/access';
+import { assertNoBillingRefusal } from './lib/billingRestrictions';
 import {
   checkMaxTeams,
   checkSeasonFields,
@@ -229,6 +230,7 @@ export const publish = mutation({
     const { league } = await requireLeagueOrganizer(ctx, season.leagueId);
     if (season.status === 'published') return null;
     if (league.status !== 'published') throw new Error('Publish the league first');
+    await assertNoBillingRefusal(ctx, season.organizationId);
     await publishSeason(ctx, season, requirePublishableSeason(season));
     return null;
   },

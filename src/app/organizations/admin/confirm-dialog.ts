@@ -29,6 +29,7 @@ import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText, AlertTexts, OfflineAlertText } from './alert-text';
 import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
+import { PayBillLine } from './pay-bill-line';
 
 export type ConfirmAlertView =
   ({ kind: 'offline' } & OfflineAlertText) | ({ kind: 'failed' } & AlertText);
@@ -63,6 +64,7 @@ const BODY_CONTENT = 'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_au
     HlmSpinner,
     NgIcon,
     NgTemplateOutlet,
+    PayBillLine,
   ],
   providers: [provideSpartanOverlay(Dialog, BrnDialogService)],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -145,7 +147,11 @@ const BODY_CONTENT = 'max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_au
             kind="error"
             [title]="alert.title"
             [description]="alert.description"
-          />
+          >
+            @if (alert.payBillHref; as href) {
+              <app-pay-bill-line [href]="href" />
+            }
+          </app-admin-alert>
         }
       }
     </ng-template>

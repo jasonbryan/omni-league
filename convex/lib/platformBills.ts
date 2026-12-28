@@ -42,6 +42,8 @@ export const platformBillFields = {
   dueAt: v.optional(v.number()),
   /** When the bill became `open`. Stripe counts the due date from the draft, which can be much older. */
   openedAt: v.optional(v.number()),
+  /** When the owner let the organization go on without paying its uncollectible bill. */
+  restrictionClearedAt: v.optional(v.number()),
 };
 
 /** What Stripe says about an invoice, from an answer or from an event. */

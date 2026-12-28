@@ -71,6 +71,18 @@ export async function applyInvoice(
   return 'applied';
 }
 
+/** The bill stays `uncollectible`, and can still be paid or voided. */
+export async function clearBillRestriction(
+  ctx: Ctx,
+  platformBillId: Id<'platformBills'>,
+): Promise<void> {
+  const bill = await ctx.db.get('platformBills', platformBillId);
+  if (bill?.status !== 'uncollectible') {
+    throw new Error('Only an uncollectible bill can be cleared');
+  }
+  await ctx.db.patch('platformBills', platformBillId, { restrictionClearedAt: Date.now() });
+}
+
 /** Applies what Stripe answered about an unpaid bill, then marks it past due if it is still open. */
 export async function applyCheckedInvoice(
   ctx: Ctx,

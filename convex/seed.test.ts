@@ -41,7 +41,7 @@ const ROWS = {
   locations: 25,
   customLevels: 1,
   leagues: 46,
-  seasons: 8,
+  seasons: 9,
   tournaments: 7,
   camps: 4,
   campSessions: 6,
@@ -250,7 +250,7 @@ describe('seed:demo', () => {
     ]);
   });
 
-  test('adds the two Later draft seasons and the six published ones of Gulf Coast Sport & Social, as seasons.create would take them', async () => {
+  test('adds the two Later draft seasons and the six published ones of Gulf Coast Sport & Social, and a draft of Rockport Sand Volleyball, as seasons.create would take them', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const rows = await t.run(async (ctx) => {
@@ -399,6 +399,20 @@ describe('seed:demo', () => {
         maxTeams: undefined,
         maxRosterSize: undefined,
       },
+      {
+        organization: 'rockport-sand-volleyball',
+        league: 'wednesday-coed-2s',
+        name: 'First season',
+        slug: 'first-season',
+        playersPerSide: 2,
+        minimumRosterSize: 2,
+        startDate: '2027-01-09',
+        endDate: '2027-03-13',
+        registrationDeadline: '2026-12-26',
+        status: 'draft',
+        maxTeams: undefined,
+        maxRosterSize: undefined,
+      },
     ]);
     for (const { leagueDivision, season } of rows) {
       expect(
@@ -477,7 +491,7 @@ describe('seed:demo', () => {
       seasons: 1,
     });
     const after = await t.run((ctx) => ctx.db.query('seasons').collect());
-    expect(after).toHaveLength(8);
+    expect(after).toHaveLength(9);
     for (const season of before) expect(after).toContainEqual(season);
     expect(
       after.find((season) => season.slug === 'later-season' && season.playersPerSide === 7),
@@ -499,6 +513,7 @@ describe('seed:demo', () => {
       ['current-season', 'published'],
       ['next-season', 'published'],
       ['past-season', 'published'],
+      ['first-season', 'draft'],
     ]);
 
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual({
@@ -506,7 +521,7 @@ describe('seed:demo', () => {
       seasons: 3,
     });
     const after = await t.run((ctx) => ctx.db.query('seasons').collect());
-    expect(after).toHaveLength(8);
+    expect(after).toHaveLength(9);
     for (const draft of drafts) expect(after).toContainEqual(draft);
     const upcoming = after.filter((season) => season.slug === 'upcoming-season');
     expect(
@@ -2025,7 +2040,7 @@ describe('seed:demo seasons dated from the run', () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const first = await t.run((ctx) => ctx.db.query('seasons').collect());
-    expect(first).toHaveLength(8);
+    expect(first).toHaveLength(9);
     vi.setSystemTime(RUN + 90 * 24 * 60 * 60 * 1000);
     await expect(t.mutation(internal.seed.insertDemoData, {})).resolves.toEqual(NO_ROWS);
     expect(await t.run((ctx) => ctx.db.query('seasons').collect())).toEqual(first);
@@ -2159,6 +2174,7 @@ describe('seed:demo divisions on an empty deployment', () => {
     await t.mutation(internal.seed.insertDemoData, {});
     const seasons = await t.run((ctx) => ctx.db.query('seasons').collect());
     expect(seasons.map((row) => formatLabel(row.playersPerSide)).sort()).toEqual([
+      '2v2',
       '2v2',
       '4v4',
       '4v4',

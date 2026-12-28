@@ -15,6 +15,7 @@ import {
   openLoadingPlayerPrice,
   openPlayerPrice,
   PAID,
+  PLAYER_TEAM,
   type PlayerPayments,
 } from './testing/player-price-harness';
 
@@ -70,6 +71,17 @@ async function refusedWhileCovered(): Promise<Opened> {
   return o;
 }
 
+async function paused(): Promise<Opened> {
+  const o = await openLoadingPlayerPrice('', { ...PLAYER_TEAM, hasPlayerPrice: undefined });
+  await userEvent.fill(panel(o).querySelector('#minor-name')!, 'Leo Ray');
+  await userEvent.click(panel(o).querySelector('button')!);
+  await o.flush();
+  o.convex.calls[0].reject(new ConvexError({ code: 'platform_bill_past_due' }));
+  await o.flush();
+  expect(panel(o).querySelector('form [role="alert"]')).toBe(document.activeElement);
+  return o;
+}
+
 /** The page's own controls, without the panel's field and button. */
 const PAGE_STOPS = 5;
 
@@ -85,6 +97,7 @@ const STATES = [
   },
   { state: 'covered', open: open(COVERED), stops: 2 },
   { state: 'refused while covered', open: refusedWhileCovered, stops: 2 },
+  { state: 'paused', open: paused, stops: 2 },
   { state: 'unavailable', open: open({ availability: 'unavailable' }), stops: 0 },
 ];
 

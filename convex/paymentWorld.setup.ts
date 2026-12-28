@@ -1,14 +1,18 @@
 /// <reference types="vite/client" />
 import Stripe from 'stripe';
+import { ConvexError } from 'convex/values';
 import { vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { ConnectedAccountStatus } from './lib/connectedAccounts';
+import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
 import type { ParentDoc } from './lib/parent';
 import {
   addMinorEntry,
   addRosterEntry,
+  insertFreeAgent,
+  insertTeamInvite,
   insertTeamWithCaptain,
   insertTournamentTeamWithCaptain,
   registerTeamOrJoinWaitlist,
@@ -20,6 +24,7 @@ import { replaceBracket } from './lib/tournamentBracket';
 import { replacePoolGames } from './lib/tournamentPools';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import {
+  emailOf,
   OPEN_NOW,
   TOURNAMENT_SLUGS,
   tournamentWorld,
@@ -258,6 +263,68 @@ export const registrationRoute = (
     ? caller.query(api.seasons.getForRegistration, SEASON_SLUGS)
     : caller.query(api.tournaments.getForRegistration, TOURNAMENT_SLUGS);
 
+export async function inviteTo({ t, teamId, captain }: PaymentWorld, who: Person): Promise<string> {
+  const token = generateInviteToken();
+  const tokenHash = await hashInviteToken(token);
+  await t.run(async (ctx) => {
+    await insertTeamInvite(ctx, (await ctx.db.get('teams', teamId))!, {
+      email: emailOf(who.name),
+      tokenHash,
+      expiresAt: NOW + DAY,
+      invitedByUserId: captain.userId,
+    });
+  });
+  return token;
+}
+
+export const accept = (
+  { as }: PaymentWorld,
+  who: Person,
+  token: string,
+  choices: { joinSelf?: boolean; minorName?: string } = {},
+) => as(who).mutation(api.teamInvites.accept, { token, ...choices });
+
+export const addMinor = ({ as, teamId }: PaymentWorld, who: Person, minorName = 'Leo Ray') =>
+  as(who).mutation(api.rosterEntries.addMinor, { teamId, minorName });
+
+/** Only a season has free agents. */
+export const freeAgentOf = ({ t, season }: PaymentWorld, who: Person): Promise<Id<'freeAgents'>> =>
+  t.run(
+    async (ctx) =>
+      (await insertFreeAgent(ctx, (await ctx.db.get('seasons', season))!, who.userId))._id,
+  );
+
+export const place = (
+  { as, teamId, admin }: PaymentWorld,
+  freeAgentId: Id<'freeAgents'>,
+  who: Person = admin,
+) => as(who).mutation(api.freeAgents.place, { freeAgentId, teamId });
+
+/** Every row that joining, adding, registering, placing, or promoting writes. */
+export const written = ({ t }: PaymentWorld) =>
+  t.run(async (ctx) => ({
+    teams: await ctx.db.query('teams').collect(),
+    rosterEntries: await ctx.db.query('rosterEntries').collect(),
+    teamInvites: await ctx.db.query('teamInvites').collect(),
+    freeAgents: await ctx.db.query('freeAgents').collect(),
+    waitlistEntries: await ctx.db.query('waitlistEntries').collect(),
+    seasons: await ctx.db.query('seasons').collect(),
+    tournaments: await ctx.db.query('tournaments').collect(),
+    billedFees: await ctx.db.query('billedFees').collect(),
+    billedFeeGroups: await ctx.db.query('billedFeeGroups').collect(),
+    payments: await ctx.db.query('payments').collect(),
+    feeAssessments: await ctx.db.query('feeAssessments').collect(),
+  }));
+
+/** What the server tells the caller: a refusal's data, or any other error as it is. */
+export async function refusal(call: Promise<unknown>): Promise<unknown> {
+  const failure: unknown = await call.then(
+    () => 'no refusal',
+    (error: unknown) => error,
+  );
+  return failure instanceof ConvexError ? failure.data : failure;
+}
+
 /** Registers a team in what Sand Sharks plays in. */
 export const registerTeam = ({ as, parent }: PaymentWorld, who: Person, name = 'Net Results') =>
   parent === 'season'
@@ -458,3 +525,35 @@ export const waitingChecks = ({ t }: Pick<PaymentWorld, 't'>): Promise<number[]>
       .filter(({ name, state }) => name.includes('checkCheckout') && state.kind === 'pending')
       .map(({ scheduledTime }) => scheduledTime),
   );
+
+/** Gives an organization a platform bill, past due unless `fields` say otherwise. */
+export const addPlatformBill = (
+  { t, a }: Pick<PaymentWorld, 't' | 'a'>,
+  fields: Partial<Doc<'platformBills'>> = {},
+): Promise<Id<'platformBills'>> =>
+  t.run((ctx) =>
+    ctx.db.insert('platformBills', {
+      ...{ organizationId: a, period: '2030-04', stripeAccountId: ACCOUNT, amountCents: 1_200 },
+      ...{ status: 'past_due', stripeInvoiceId: 'in_1', dueAt: NOW - DAY },
+      ...fields,
+    }),
+  );
+
+/** Sends Stripe's signed event about the bill's invoice, and answers what the route did with it. */
+export async function sendBillEvent(
+  world: Pick<PaymentWorld, 't'>,
+  platformBillId: Id<'platformBills'>,
+  type: 'paid' | 'voided' | 'marked_uncollectible',
+): Promise<string> {
+  const bill = (await world.t.run((ctx) => ctx.db.get('platformBills', platformBillId)))!;
+  sequence += 1;
+  const object = {
+    ...{ id: bill.stripeInvoiceId, object: 'invoice', customer_account: bill.stripeAccountId },
+    ...{ currency: 'usd', total: bill.amountCents, hosted_invoice_url: null, due_date: null },
+  };
+  const event = {
+    ...{ id: `evt_bill_${sequence}`, object: 'event', livemode: false, type: `invoice.${type}` },
+    ...{ created: NOW / 1000, data: { object } },
+  };
+  return (await deliver(world, event, { route: 'platform' })).text;
+}

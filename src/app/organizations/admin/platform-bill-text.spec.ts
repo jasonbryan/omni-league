@@ -1,4 +1,10 @@
-import { billMonthText, billStatusText, overdueBillsText } from './platform-bill-text';
+import {
+  billMonthText,
+  billStatusText,
+  overdueBillsText,
+  pastDueBillText,
+  pausedUntilPaidText,
+} from './platform-bill-text';
 
 describe('billMonthText', () => {
   it.each([
@@ -30,5 +36,29 @@ describe('overdueBillsText', () => {
     { count: 2, amountCents: 3_000, shown: '2 platform bills are past due, $30.00 in all.' },
   ])('$count: "$shown"', ({ count, amountCents, shown }) => {
     expect(overdueBillsText({ count, amountCents })).toBe(shown);
+  });
+});
+
+describe('pausedUntilPaidText', () => {
+  it.each([
+    { count: 1, them: 'it' },
+    { count: 2, them: 'them' },
+  ])('says what paying $count starts again', ({ count, them }) => {
+    expect(pausedUntilPaidText(count)).toBe(
+      `Pay ${them} to publish seasons and tournaments, and to add players where joining is free.`,
+    );
+  });
+});
+
+describe('pastDueBillText', () => {
+  it('links an org admin to the Payments page, and sends anyone else to an org admin', () => {
+    expect(pastDueBillText('/payments')).toEqual({
+      description: "Your organization's platform bill is past due.",
+      payBillHref: '/payments',
+    });
+    expect(pastDueBillText(null)).toEqual({
+      description: "Your organization's platform bill is past due. Ask an org admin to pay it.",
+      payBillHref: null,
+    });
   });
 });

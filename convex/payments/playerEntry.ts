@@ -1,6 +1,8 @@
 import { type Infer, type ObjectType, v } from 'convex/values';
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { assertNewEntriesBillable } from '../lib/billingRestrictions';
+import { parentOf } from '../lib/parent';
 import { newEntryPlace, newEntryFee, pricedPlayers } from '../lib/playerCharge';
 import type { Priced } from '../lib/priced';
 import { shownCharge, shownChargeFields } from '../lib/shownCharge';
@@ -57,6 +59,8 @@ export async function assertEntriesPayable(
   team: Doc<'teams'>,
   newEntries: number,
 ): Promise<void> {
+  const parent = await parentOf(ctx, team);
+  if (parent) await assertNewEntriesBillable(ctx, parent, team, newEntries);
   if ((await pricedPlayers(ctx, team)) === null) return;
   if ((await freePrepaidSlots(ctx, team._id)) >= newEntries) return;
   await assertTakesPayments(ctx, team.organizationId);

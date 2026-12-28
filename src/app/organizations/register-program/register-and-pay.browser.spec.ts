@@ -60,6 +60,16 @@ async function refused(): Promise<OpenedRegisterProgram> {
   return o;
 }
 
+async function refusedWithCoveredChild(): Promise<OpenedRegisterProgram> {
+  const o = await openRegisterProgram(SERIES, {
+    ...UNAVAILABLE,
+    credits: [{ ...FULL_CREDIT, participant: SAM }],
+  });
+  await o.press();
+  await o.refuse(new ConvexError({ code: 'payments_unavailable', organizationName: ORGANIZATION }));
+  return o;
+}
+
 async function classPaymentOpen(): Promise<OpenedRegisterProgram> {
   const o = await openRegisterProgram(SERIES);
   await o.press();
@@ -105,6 +115,11 @@ const STATES = [
   },
   { state: 'unavailable', show: openCamp(UNAVAILABLE), stops: 2 },
   { state: 'refused while unavailable', show: refused, stops: 2 },
+  {
+    state: 'refused while unavailable, with a way back to the form',
+    show: refusedWithCoveredChild,
+    stops: 3,
+  },
   { state: 'a class credit', show: openSeries({ credits: [PART_CREDIT] }), stops: 4 },
   {
     state: 'classes that cover the series',

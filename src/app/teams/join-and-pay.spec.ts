@@ -369,3 +369,40 @@ describe('joining a team in a season with a player price', () => {
     expect(document.activeElement).toBe(o.page.querySelector('h1'));
   });
 });
+
+describe('joining a team while billed additions are paused', () => {
+  const paused = () => new ConvexError({ code: 'platform_bill_past_due' });
+  const TOURNAMENT_INVITE = { ...FREE, tournamentName: 'Beach Open', tournamentSlug: 'beach-open' };
+
+  it.each([
+    { playsIn: 'season', invite: FREE },
+    { playsIn: 'tournament', invite: TOURNAMENT_INVITE },
+  ])(
+    'a refused $playsIn says who to ask, in a focused alert, and keeps the minor’s name',
+    async ({ playsIn, invite }) => {
+      const o = await openJoin(invite);
+      await o.choose({ minorName: 'Leo Ray' });
+      await o.press();
+      o.callsOf(ACCEPT)[0].reject(paused());
+      await o.flush();
+      const alert = () => o.page.querySelector<HTMLElement>('main form [role="alert"]');
+      expect(text(alert()!.querySelector('[data-slot="alert-title"]'))).toBe(
+        `Joining this ${playsIn} is paused.`,
+      );
+      expect(text(alert()!.querySelector('[data-slot="alert-description"]'))).toBe(
+        'Ask the organizer.',
+      );
+      expect(document.activeElement).toBe(alert());
+      expect(o.page.querySelector<HTMLInputElement>('#minor-name')!.value).toBe('Leo Ray');
+      expect(sessionStorage.getItem(TEAM_INVITE_TOKEN_KEY)).toBe(TOKEN);
+
+      await o.press();
+      expect(alert()).toBeNull();
+      expect(o.callsOf(ACCEPT).map(({ args }) => args)).toEqual(
+        Array(2).fill({ token: TOKEN, joinSelf: true, minorName: 'Leo Ray' }),
+      );
+      await o.joins(JOINED_BOTH);
+      expect(text(o.page.querySelector('h1'))).toBe('You’re on Sand Sharks');
+    },
+  );
+});

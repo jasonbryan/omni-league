@@ -92,6 +92,7 @@ const MESSAGES = {
   joinFailedDescription: 'You were not added. Check your connection and try again.',
   paymentsUnavailable: (organization: string) =>
     `${organization} isn't taking payments yet, so you can't register for this.`,
+  chooseSomeoneElse: 'Choose someone else',
   childNameDescription: 'Only the name is stored. It is never shown on public pages.',
 } as const;
 
@@ -267,7 +268,7 @@ function refusalData(failure: unknown): Record<string, unknown> | null {
                       }
                     }
                     <div hlmFieldGroup [class]="clearanceClass">
-                      <fieldset hlmFieldSet id="participant">
+                      <fieldset #participantField hlmFieldSet id="participant">
                         <legend hlmFieldLegend id="participant-legend" variant="label">
                           Who's attending
                         </legend>
@@ -522,6 +523,9 @@ export class RegisterProgram {
         return {
           icon: 'lucideCircleAlert',
           title: MESSAGES.paymentsUnavailable(this.program.heading()?.organizationName ?? ''),
+          ...(this.everyCost().some(classesCoverSeries) && {
+            action: { label: MESSAGES.chooseSomeoneElse },
+          }),
         };
       default:
         return this.program.notice(state);
@@ -574,6 +578,7 @@ export class RegisterProgram {
   protected readonly formAlert = signal<FormAlert | null>(null);
 
   private readonly ageBox = viewChild(Checkbox);
+  private readonly participantField = viewChild<ElementRef<HTMLElement>>('participantField');
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
   private readonly formAlertBox = viewChild<AdminAlert | AdminOfflineAlert>('formAlertBox');
   private readonly cardAlert = viewChild<ElementRef<HTMLElement>>('cardAlert');
@@ -667,6 +672,10 @@ export class RegisterProgram {
   protected showForm(asksWaitlist: boolean): void {
     this.joinAsked.set(asksWaitlist);
     this.refusal.set(null);
+    afterNextRender(
+      () => this.participantField()?.nativeElement.querySelector<HTMLElement>(':checked')?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected choose(kind: string): void {

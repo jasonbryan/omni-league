@@ -2,6 +2,7 @@ import { ConvexError } from 'convex/values';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { ConvexOfflineError } from '../core/data/convex';
 import { text } from '../organizations/admin/testing/admin-harness';
+import { expectPastDueAlert, pastDueRefusal } from '../organizations/admin/testing/past-due-bill';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 import type { MarkOfflineTarget } from './mark-offline-text';
@@ -27,6 +28,9 @@ const PLAYER: MarkOfflineTarget = {
 
 const TEAM_QUOTE = offlineQuote({ name: 'Sand Sharks', priceCents: 40_000, feeCents: 2_000 });
 const PLAYER_QUOTE = offlineQuote({ name: 'Tasha Greene', priceCents: 6_000, feeCents: 300 });
+const PAYMENTS_PATH = '/app/organizations/gulf-coast-sport-social/payments';
+const PAST_DUE = "Your organization's platform bill is past due.";
+const ASK_AN_ADMIN = 'Ask an org admin to pay it.';
 const NOT_MARKED = "It wasn't marked.";
 const NOTHING_MARKED = 'Nothing was marked. Try again when you’re connected.';
 
@@ -204,6 +208,34 @@ describe('MarkOfflineDialog', () => {
       expect(link.getAttribute('href')).toBe('/app/organizations/gulf-coast-sport-social/payments');
     });
 
+    it.each([
+      { reader: 'an org admin', viewerIsOrgAdmin: true },
+      { reader: 'a league organizer', viewerIsOrgAdmin: false },
+    ])(
+      'before a press, tells $reader who pays a past-due platform bill',
+      async ({ viewerIsOrgAdmin }) => {
+        await open(TEAM, {
+          ...refusedQuote('Sand Sharks', { code: 'platform_bill_past_due' }),
+          viewerIsOrgAdmin,
+        });
+        expect(status()).toBe(viewerIsOrgAdmin ? PAST_DUE : `${PAST_DUE} ${ASK_AN_ADMIN}`);
+        expect(mark()).toBeUndefined();
+        expect(text(box())).not.toContain('outside Omni League');
+        const link = box()!.querySelector('a');
+        expect(link === null).toBe(!viewerIsOrgAdmin);
+        if (link) {
+          expect(text(link.closest('p'))).toBe('Pay it on the Payments page to continue.');
+          expect(link.getAttribute('href')).toBe(PAYMENTS_PATH);
+        }
+      },
+    );
+
+    it('a refusal this page does not know leaves only Cancel, and says that it can’t be marked', async () => {
+      await open(TEAM, refusedQuote('Sand Sharks', { code: 'a_later_code' as 'not_priced' }));
+      expect(status()).toBe("It can't be marked paid offline right now.");
+      expect(mark()).toBeUndefined();
+    });
+
     it('moves focus to Cancel when the focused button goes, and brings the question back after', async () => {
       await open(TEAM, TEAM_QUOTE);
       mark()!.focus();
@@ -260,6 +292,29 @@ describe('MarkOfflineDialog', () => {
       expect(mark()).toBeUndefined();
       expect(o.outcomes).toEqual([]);
     });
+
+    it.each([
+      { reader: 'an org admin', viewerIsOrgAdmin: true },
+      { reader: 'a league organizer', viewerIsOrgAdmin: false },
+    ])(
+      'a mark refused over a past-due platform bill tells $reader who pays it, once',
+      async ({ viewerIsOrgAdmin }) => {
+        const paymentsPath = viewerIsOrgAdmin ? PAYMENTS_PATH : null;
+        await open(TEAM, { ...TEAM_QUOTE, viewerIsOrgAdmin });
+        await press();
+        o.convex.calls[0].reject(pastDueRefusal());
+        await o.flush();
+        expectPastDueAlert(alert(), { title: NOT_MARKED, paymentsPath });
+        await o.answer({
+          ...refusedQuote('Sand Sharks', { code: 'platform_bill_past_due' }),
+          viewerIsOrgAdmin,
+        });
+        expectPastDueAlert(alert(), { title: NOT_MARKED, paymentsPath });
+        expect(text(box())!.split(PAST_DUE)).toHaveLength(2);
+        expect(box()!.querySelectorAll('a')).toHaveLength(viewerIsOrgAdmin ? 1 : 0);
+        expect(mark()).toBeUndefined();
+      },
+    );
 
     it.each([
       ['a server error', new Error('Server Error: secret')],

@@ -61,13 +61,13 @@ Every staging build clears the data and runs the internal action `seed:demo` (`c
 
 **Demo accounts.** Every address ends in `@demo.omni-league.test` and shares the password in `DEMO_ACCOUNT_PASSWORD`, which only the owner holds ([Owner setup, step 7](#owner-setup-one-time)):
 
-| Account      | Shows                                                                                                                                                                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `admin@`     | Org admin of four organizations. Gulf Coast Sport & Social has data for most features, with a camp registrant who has paid and a training registrant who has not; Rockport Sand Volleyball has a past-due platform bill, with no link to pay it; Port Aransas Beach Volleyball Club shows the empty state |
-| `organizer@` | League organizer of one league and one tournament of Gulf Coast Sport & Social. The tournament has a confirmed team, and teams with a team price due that can be marked paid offline                                                                                                                      |
-| `captain@`   | Captain of a team with a team price due, and of a team with a player price paid                                                                                                                                                                                                                           |
-| `player@`    | A rostered player, the captain of a tournament team with a team price due, a waiting free agent, a camp registrant who has paid, and a training registrant with a price due                                                                                                                               |
-| `guardian@`  | A guardian of minors on teams, in camps, and on waitlists. Maya R. has a paid class of the Tuesday Serving Clinic, so its series costs her $20.00 less                                                                                                                                                    |
+| Account      | Shows                                                                                                                                                                                                                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin@`     | Org admin of four organizations. Gulf Coast Sport & Social has data for most features, with a camp registrant who has paid and a training registrant who has not; Rockport Sand Volleyball has a past-due platform bill, with no link to pay it, so its draft season can't be published; Port Aransas Beach Volleyball Club shows the empty state |
+| `organizer@` | League organizer of one league and one tournament of Gulf Coast Sport & Social. The tournament has a confirmed team, and teams with a team price due that can be marked paid offline                                                                                                                                                              |
+| `captain@`   | Captain of a team with a team price due, and of a team with a player price paid                                                                                                                                                                                                                                                                   |
+| `player@`    | A rostered player, the captain of a tournament team with a team price due, a waiting free agent, a camp registrant who has paid, and a training registrant with a price due                                                                                                                                                                       |
+| `guardian@`  | A guardian of minors on teams, in camps, and on waitlists. Maya R. has a paid class of the Tuesday Serving Clinic, so its series costs her $20.00 less                                                                                                                                                                                            |
 
 Other demo people have a discarded random password, so nobody can sign in as them. Anyone who holds the shared password can change demo data until the next merge resets it.
 
@@ -119,6 +119,16 @@ In production only the owner can fix it, in the Stripe Dashboard:
 3. Never delete the draft invoice itself: the bill keeps its id and could not be sent.
 
 The next hourly run finalizes the invoice, and Stripe emails it.
+
+## A platform bill that is not paid
+
+A past-due platform bill stops its organization from publishing seasons and tournaments, and from anything that would add a billed fee ([requirements](../product/requirements.md#free-seasons-and-offline-payments)). It lifts by itself when the organization pays. In production only the owner can end it without a payment. Find the invoice in the Stripe Dashboard under Invoices, or by the bill's `stripeInvoiceId` (Convex dashboard, table `platformBills`).
+
+- **Forgive the bill.** Open the invoice, choose Change invoice status, then Void. The pause ends at once. The fees on the bill are never billed again, and a void cannot be undone.
+- **Give up on the bill but keep the pause.** Open the invoice, choose Change invoice status, then Uncollectible. The organization can still pay it, which ends the pause.
+- **End the pause of an uncollectible bill.** In the Convex dashboard, open Functions, choose `billing:clearRestriction`, and run it with `{ "platformBillId": "<the bill's _id>" }`. The organization goes on without paying, and its org admins no longer see the bill as past due. The bill stays uncollectible, and can still be paid or voided. For a bill with any other status the function fails and changes nothing.
+
+A later bill that goes past due pauses the organization again.
 
 ## Web Push keys
 

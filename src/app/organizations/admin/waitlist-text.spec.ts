@@ -32,6 +32,9 @@ describe('waitlist text', () => {
         }),
       ),
     ).toEqual({ kind: 'paymentsUnavailable', organizationName: 'Coastal Bend Rec Club' });
+    expect(promoteFailureOf(new ConvexError({ code: 'platform_bill_past_due' }))).toEqual({
+      kind: 'billPastDue',
+    });
     expect(promoteFailureOf(new Error('Not allowed'))).toEqual({ kind: 'failed' });
   });
 

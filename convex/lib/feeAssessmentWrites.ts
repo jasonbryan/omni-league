@@ -11,6 +11,7 @@ import { copiedFees, type CopiedFees } from './priceWrites';
 import {
   assessmentsOf,
   billsLateAdditions,
+  freePrepaidSlots,
   isFreeSlot,
   isPaidAssessment,
   rosteredEntriesOf,
@@ -198,27 +199,15 @@ async function billEntryFloor(
   { parent, fees }: { parent: ParentDoc; fees: CopiedFees },
   reason: BilledFeeReason,
 ): Promise<void> {
-  const calculation = {
-    base: 0,
-    bps: fees.feePercentBps,
-    floorCents: fees.feeFloorCents,
-    count: 1,
-  };
-  const { shortfall } = applicationFee({
-    ...calculation,
-    shownToPayer: fees.feeShownToPayer,
-    checkout: false,
-  });
   const owner = {
     organizationId: parent.organizationId,
     ...(isTournament(parent) ? { tournamentId: parent._id } : { seasonId: parent._id }),
   };
   const billedFeeId = await recordBilledFee(ctx, {
     ...owner,
-    ...calculation,
+    ...entryFloorFee(fees),
     reason,
     rosterEntryId,
-    amountCents: shortfall,
   });
   await ctx.db.insert('feeAssessments', {
     ...owner,
@@ -227,6 +216,34 @@ async function billEntryFloor(
     billedFeeId,
     status: 'billed',
   });
+}
+
+function entryFloorFee({ feePercentBps, feeFloorCents, feeShownToPayer }: CopiedFees) {
+  const calculation = { base: 0, bps: feePercentBps, floorCents: feeFloorCents, count: 1 };
+  const { shortfall } = applicationFee({
+    ...calculation,
+    shownToPayer: feeShownToPayer,
+    checkout: false,
+  });
+  return { ...calculation, amountCents: shortfall };
+}
+
+/** What the refresh would bill for this many new entries. `team` is `null` for a team not written yet. */
+export async function newBilledFeeCents(
+  ctx: Pick<QueryCtx, 'db'>,
+  parent: ParentDoc,
+  team: Doc<'teams'> | null,
+  newEntryCount: number,
+): Promise<number> {
+  const fees = copiedFees(parent);
+  if (fees === null) return 0;
+  const isBilled =
+    team === null
+      ? chargesNothing(parent)
+      : (await unassessedBilledAs(ctx, team._id, parent)) !== null;
+  if (!isBilled) return 0;
+  const freeSlots = team === null ? 0 : await freePrepaidSlots(ctx, team._id);
+  return Math.max(0, newEntryCount - freeSlots) * entryFloorFee(fees).amountCents;
 }
 
 /** Once per payment, whichever path marks it paid. */

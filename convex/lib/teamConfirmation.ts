@@ -217,17 +217,6 @@ export async function billsLateAdditions(
   return !!teamPriceCents && !playerPriceCents && (await teamPricePaid(ctx, teamId)) !== null;
 }
 
-/** Whether adding this many players would bill the organization for at least one late addition. */
-export async function newEntriesBilledAsLateAdditions(
-  ctx: ReadCtx,
-  team: Doc<'teams'>,
-  newEntryCount: number,
-): Promise<boolean> {
-  const parent = await parentOf(ctx, team);
-  if (!parent || !(await billsLateAdditions(ctx, team._id, parent))) return false;
-  return (await freePrepaidSlots(ctx, team._id)) < newEntryCount;
-}
-
 export async function teamPriceState(
   ctx: ReadCtx,
   teamId: Id<'teams'>,

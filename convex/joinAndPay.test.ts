@@ -4,17 +4,20 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { ConnectedAccountStatus } from './lib/connectedAccounts';
-import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
-import { insertFreeAgent, insertTeamInvite } from './lib/rosterWrites';
 import {
+  accept,
+  addMinor,
   checkoutEvent,
-  DAY,
   deliver,
+  freeAgentOf,
+  inviteTo,
   NOW,
   PARENTS,
   paymentWorld,
+  place,
   promoteTeam as promote,
+  refusal,
   registerTeam as register,
   registrationRoute,
   removeAccount,
@@ -22,9 +25,10 @@ import {
   setMaxTeams,
   stubPaymentEnv,
   waitingWithRoom,
+  written,
   type PaymentWorld,
 } from './paymentWorld.setup';
-import { emailOf, type Person } from './tournamentWorld.setup';
+import type { Person } from './tournamentWorld.setup';
 
 type Options = Parameters<typeof paymentWorld>[0];
 
@@ -36,30 +40,6 @@ const SPLIT = { ...TEAM_PRICED, playerPriceCents: 3_000 } as const;
 const SPLIT_ONE_SLOT = { ...SPLIT, minimumRosterSize: 2 } as const;
 const UNAVAILABLE = { code: 'payments_unavailable', organizationName: 'Org A' };
 
-async function inviteTo({ t, teamId, captain }: PaymentWorld, who: Person): Promise<string> {
-  const token = generateInviteToken();
-  const tokenHash = await hashInviteToken(token);
-  await t.run(async (ctx) => {
-    await insertTeamInvite(ctx, (await ctx.db.get('teams', teamId))!, {
-      email: emailOf(who.name),
-      tokenHash,
-      expiresAt: NOW + DAY,
-      invitedByUserId: captain.userId,
-    });
-  });
-  return token;
-}
-
-const accept = (
-  { as }: PaymentWorld,
-  who: Person,
-  token: string,
-  choices: { joinSelf?: boolean; minorName?: string } = {},
-) => as(who).mutation(api.teamInvites.accept, { token, ...choices });
-
-const addMinor = ({ as, teamId }: PaymentWorld, who: Person, minorName = 'Leo Ray') =>
-  as(who).mutation(api.rosterEntries.addMinor, { teamId, minorName });
-
 const routeOf = (world: PaymentWorld, who: Person) => registrationRoute(world.as(who), world);
 
 async function inviteAnswer({ t }: PaymentWorld, token: string) {
@@ -67,19 +47,6 @@ async function inviteAnswer({ t }: PaymentWorld, token: string) {
   if (answer.status !== 'valid') throw new Error('The invite is not usable');
   return answer;
 }
-
-/** Only a season has free agents. */
-const freeAgentOf = ({ t, season }: PaymentWorld, who: Person): Promise<Id<'freeAgents'>> =>
-  t.run(
-    async (ctx) =>
-      (await insertFreeAgent(ctx, (await ctx.db.get('seasons', season))!, who.userId))._id,
-  );
-
-const place = (
-  { as, teamId, admin }: PaymentWorld,
-  freeAgentId: Id<'freeAgents'>,
-  who: Person = admin,
-) => as(who).mutation(api.freeAgents.place, { freeAgentId, teamId });
 
 async function payForTeam(world: PaymentWorld): Promise<void> {
   await world.start();
@@ -104,29 +71,6 @@ const assessmentOf = ({ t }: PaymentWorld, entryId: Id<'rosterEntries'>) =>
         ({ rosterEntryId }) => rosterEntryId === entryId,
       )?.status ?? 'none',
   );
-
-/** Every row that joining, adding, registering, placing, or promoting writes. */
-const written = ({ t }: PaymentWorld) =>
-  t.run(async (ctx) => ({
-    teams: await ctx.db.query('teams').collect(),
-    rosterEntries: await ctx.db.query('rosterEntries').collect(),
-    teamInvites: await ctx.db.query('teamInvites').collect(),
-    freeAgents: await ctx.db.query('freeAgents').collect(),
-    waitlistEntries: await ctx.db.query('waitlistEntries').collect(),
-    seasons: await ctx.db.query('seasons').collect(),
-    tournaments: await ctx.db.query('tournaments').collect(),
-    billedFees: await ctx.db.query('billedFees').collect(),
-    payments: await ctx.db.query('payments').collect(),
-    feeAssessments: await ctx.db.query('feeAssessments').collect(),
-  }));
-
-async function refusal(call: Promise<unknown>): Promise<unknown> {
-  const failure: unknown = await call.then(
-    () => 'no refusal',
-    (error: unknown) => error,
-  );
-  return failure instanceof ConvexError ? failure.data : failure;
-}
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });

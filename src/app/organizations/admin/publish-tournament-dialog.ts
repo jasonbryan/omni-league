@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  input,
   output,
   signal,
   viewChild,
@@ -14,10 +15,12 @@ import {
   isProgramTypeNotOpen,
   programTypeNotOpenMessage,
 } from '../../../../convex/lib/programTypesOpen';
+import { isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
 import { teamPriceFields } from '../../../../convex/lib/teamPricing';
 import { publishRefusalText } from '../prices/price-text';
 import type { AlertTexts } from './alert-text';
 import { confirmAlertView, ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
+import { pastDueBillText } from './platform-bill-text';
 
 export interface PublishTournamentTarget {
   tournamentId: Id<'tournaments'>;
@@ -71,6 +74,8 @@ const PRICED_TOURNAMENT = { noun: 'tournament', fields: teamPriceFields(1) };
 export class PublishTournamentDialog {
   private readonly publishTournament = injectMutation(api.tournaments.publish);
 
+  /** The Payments page; `null` for a viewer who is not an org admin. */
+  readonly payBillHref = input.required<string | null>();
   readonly dismissed = output<PublishTournamentOutcome>();
 
   protected readonly online = injectOnline();
@@ -102,7 +107,7 @@ export class PublishTournamentDialog {
       await this.publishTournament.run({ tournamentId: target.tournamentId });
     } catch (failure) {
       this.publishing.set(false);
-      return this.fail(failureView(failure));
+      return this.fail(failureView(failure, this.payBillHref()));
     }
     this.publishing.set(false);
     this.published = true;
@@ -121,12 +126,15 @@ export class PublishTournamentDialog {
   }
 }
 
-function failureView(failure: unknown): ConfirmAlertView {
+function failureView(failure: unknown, payBillHref: string | null): ConfirmAlertView {
   if (failure instanceof ConvexOfflineError) return OFFLINE;
   if (isProgramTypeNotOpen(failure)) {
     return { kind: 'failed', ...PUBLISH_TOURNAMENT_ALERTS.notOpen };
   }
   const { title, description } = PUBLISH_TOURNAMENT_ALERTS.failed;
+  if (isPaymentRefusal(failure, 'platform_bill_past_due')) {
+    return { kind: 'failed', title, ...pastDueBillText(payBillHref) };
+  }
   return {
     kind: 'failed',
     title,

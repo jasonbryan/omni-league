@@ -2,6 +2,7 @@
 import { ConvexError, v, type Infer } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { billingRefusal } from '../lib/billingRestrictions';
 import { canBeBilled, connectedAccountOf } from '../lib/connectedAccounts';
 import {
   billOffline,
@@ -30,6 +31,7 @@ const refusalValidator = v.object({
     v.literal('payment_processing'),
     v.literal('payment_in_progress'),
     v.literal('billing_unavailable'),
+    v.literal('platform_bill_past_due'),
   ),
   /** Set when a player's mark waits for the team's own payment, which pays for the player's place, or may. */
   teamPayment: v.optional(v.union(v.literal('open'), v.literal('processing'))),
@@ -90,6 +92,8 @@ async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
   if (!canBeBilled(await connectedAccountOf(ctx, target.team.organizationId))) {
     return refused({ code: 'billing_unavailable' });
   }
+  const code = await billingRefusal(ctx, target.team.organizationId);
+  if (code !== null) return refused({ code });
   const count = places.entryIds.length + places.slots;
   return { refusal: null, charge: { priced, places, fee: billedFee(priced, count) } };
 }

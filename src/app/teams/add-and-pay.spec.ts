@@ -357,3 +357,36 @@ describe('adding a minor in a season with a player price', () => {
     expect(panel()).toBeNull();
   });
 });
+
+describe('adding a minor while billed additions are paused', () => {
+  it.each([
+    { playsIn: 'season', team: PLAYER_TEAM },
+    { playsIn: 'tournament', team: TOURNAMENT_TEAM },
+  ])(
+    'a refused $playsIn says who to ask, in a focused alert, and keeps the name',
+    async ({ playsIn, team }) => {
+      const o = await openLoadingPlayerPrice('', { ...team, hasPlayerPrice: undefined });
+      const panel = () => o.page.querySelector<HTMLElement>('#add-minor')!;
+      const alert = () => panel().querySelector<HTMLElement>('form [role="alert"]');
+      const nameField = () => panel().querySelector<HTMLInputElement>('#minor-name')!;
+      const press = async () => {
+        panel().querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+        await o.flush();
+      };
+      nameField().value = 'Maya Ray';
+      nameField().dispatchEvent(new Event('input'));
+      await press();
+      o.convex.calls[0].reject(new ConvexError({ code: 'platform_bill_past_due' }));
+      await o.flush();
+      expect(text(alert())).toBe(`Joining this ${playsIn} is paused. Ask the organizer.`);
+      expect(document.activeElement).toBe(alert());
+      expect(nameField().value).toBe('Maya Ray');
+
+      await press();
+      expect(alert()).toBeNull();
+      o.convex.calls[1].resolve({ rosterEntryId: NEW_MINOR, minorName: 'Maya Ray' });
+      await o.flush();
+      expect(text(panel().querySelector('[role="status"]'))).toContain('Maya Ray was added to');
+    },
+  );
+});

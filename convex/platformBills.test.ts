@@ -728,6 +728,20 @@ describe('the hourly check of unpaid bills', () => {
     expect(sent.sort()).toEqual([...asked, bill.stripeInvoiceId!].sort());
   });
 
+  test('asks Stripe about an uncollectible bill until the owner clears it, and never after', async () => {
+    const world = await dueWorld({ status: 'uncollectible' });
+    await world.check();
+    expect(sentOf('invoices.retrieve')).toHaveLength(1);
+
+    const { _id: platformBillId } = await world.onlyBill();
+    await world.t.mutation(internal.billing.clearRestriction, { platformBillId });
+    await world.check();
+    await world.checkOne();
+
+    expect(sentOf('invoices.retrieve')).toHaveLength(1);
+    expect((await world.onlyBill()).status).toBe('uncollectible');
+  });
+
   test.each(UNBILLED)('with $state, asks Stripe for nothing', async ({ variables }) => {
     const world = await dueWorld();
     const before = await world.onlyBill();

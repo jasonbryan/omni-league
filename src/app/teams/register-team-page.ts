@@ -57,6 +57,7 @@ import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmFieldImports } from '../ui/field';
 import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
+import { joiningPausedText } from './joining-paused';
 import { RegisterCard, RegisterSkeleton } from './register-card';
 import {
   injectRegisterPayments,
@@ -74,8 +75,11 @@ import { type WaitlistPlace, waitlistPlaceOf } from './waitlist-place';
 import { PageTitle } from '../core/page-title';
 
 export const REGISTER_MESSAGES = {
-  failedTitle: 'The team could not be registered.',
-  failedDescription: 'Check your connection and try again.',
+  failed: {
+    title: 'The team could not be registered.',
+    description: 'Check your connection and try again.',
+  },
+  paused: joiningPausedText('season'),
   offlineDescription: "Your team name is still here. Try again when you're connected.",
   onTeamTitle: (team: string) => `You’re on ${team} in this season.`,
   onTeamDescription:
@@ -110,7 +114,7 @@ type PageState = RegisterTeamState | 'payments-unavailable' | 'error';
 /** The form's two states, one of which a press holds until it ends. */
 type FormState = Extract<PageState, 'form' | 'full'>;
 
-type FormAlert = 'offline' | 'failed';
+type FormAlert = 'offline' | 'failed' | 'paused';
 
 interface NameRefusal {
   field: 'name';
@@ -331,8 +335,8 @@ function nameRefusalOf(data: Record<string, unknown>): NameRefusal | null {
                           <app-admin-alert
                             #formAlertBox
                             kind="error"
-                            [title]="messages.failedTitle"
-                            [description]="messages.failedDescription"
+                            [title]="messages[alert].title"
+                            [description]="messages[alert].description"
                             class="mb-5"
                           />
                         }
@@ -690,6 +694,10 @@ export class RegisterTeamPage {
     }
     if (isPaymentRefusal(failure, 'payments_unavailable')) {
       this.refuse('paymentsUnavailable');
+      return;
+    }
+    if (isPaymentRefusal(failure, 'platform_bill_past_due')) {
+      this.showAlert('paused');
       return;
     }
     const data = refusalData(failure);

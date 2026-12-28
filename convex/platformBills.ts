@@ -304,7 +304,7 @@ export const checkUnpaidBills = internalMutation({
   },
 });
 
-/** The Stripe invoice of a bill that waits for its payment, else `null`. */
+/** The Stripe invoice of a bill that waits for its payment, else `null`, also for a bill the owner has cleared. */
 export const unpaidInvoice = internalQuery({
   args: billArgs,
   returns: v.union(v.null(), v.string()),
@@ -312,7 +312,9 @@ export const unpaidInvoice = internalQuery({
     if (!billsPlatformFees()) return null;
     const bill = await ctx.db.get('platformBills', platformBillId);
     const unpaid = UNPAID_STATUSES.some((status) => status === bill?.status);
-    return unpaid ? (bill?.stripeInvoiceId ?? null) : null;
+    return unpaid && bill?.restrictionClearedAt === undefined
+      ? (bill?.stripeInvoiceId ?? null)
+      : null;
   },
 });
 

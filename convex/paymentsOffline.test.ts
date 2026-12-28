@@ -19,6 +19,7 @@ import { evaluateTeam } from './lib/teamConfirmation';
 import { deleteUserRecord } from './lib/users';
 import { markOffline, offlineQuote } from './payments';
 import {
+  addPlatformBill,
   checkoutEvent,
   DAY,
   deliver,
@@ -26,6 +27,7 @@ import {
   PARENTS,
   paymentWorld,
   SEASON_SLUGS,
+  sendBillEvent,
   stubPaymentEnv,
   type PaymentWorld,
 } from './paymentWorld.setup';
@@ -742,12 +744,29 @@ describe.each(PARENTS)('a mark in a %s is refused, and writes nothing', (parent)
     expect(await mark(world)).toEqual({ feeCents: 2_000 });
   });
 
+  test('while a platform bill is past due, for a team and for a player, until it is paid', async () => {
+    const world = await worldIn(parent, SPLIT);
+    const rosterEntryId = await world.entryOf(world.captain);
+    const platformBillId = await addPlatformBill(world);
+
+    await expectRefused(world, team(world), { code: 'platform_bill_past_due' });
+    await expectRefused(world, { rosterEntryId }, { code: 'platform_bill_past_due' });
+    expect((await quote(world)).priceCents).toBe(40_000);
+
+    expect(await sendBillEvent(world, platformBillId, 'paid')).toBe('applied');
+    expect((await quote(world)).refusal).toBeNull();
+    expect(await mark(world)).toEqual({ feeCents: 2_000 });
+    expect(await mark(world, { rosterEntryId })).toEqual({ feeCents: 150 });
+  });
+
   test('in the order the first reason to refuse comes', async () => {
     const world = await worldIn(parent, SPLIT);
+    await addPlatformBill(world);
     const rosterEntryId = await world.join(world.player);
     await world.setAccountStatus('onboarding');
     await expectRefused(world, { rosterEntryId }, { code: 'billing_unavailable' });
     await world.setAccountStatus('active');
+    await expectRefused(world, { rosterEntryId }, { code: 'platform_bill_past_due' });
     await world.startPlayer(world.player, rosterEntryId);
     await world.setAccountStatus('onboarding');
     await expectRefused(world, { rosterEntryId }, { code: 'payment_in_progress' });

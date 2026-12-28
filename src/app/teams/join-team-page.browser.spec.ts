@@ -11,6 +11,7 @@ import {
   ACCEPT,
   COVERED,
   FEE_SHOWN,
+  FREE,
   openJoin,
   PRICED,
   TEAM_PAYING,
@@ -55,6 +56,16 @@ async function refusedWhileCovered(): Promise<Opened> {
   return o;
 }
 
+async function paused(): Promise<Opened> {
+  const o = await choosingBoth(FREE);
+  await userEvent.click(o.submitButton()!);
+  await o.flush();
+  o.callsOf(ACCEPT)[0].reject(new ConvexError({ code: 'platform_bill_past_due' }));
+  await o.flush();
+  expect(o.page.querySelector('form [role="alert"]')).toBe(document.activeElement);
+  return o;
+}
+
 /** The two choices and the button, with the minor's name when it is asked for, or the notice's link. */
 const STATES = [
   { state: 'pay', open: () => openJoin(PRICED), stops: 3 },
@@ -65,6 +76,7 @@ const STATES = [
   { state: 'covered', open: () => openJoin(COVERED), stops: 3 },
   { state: 'one place for two', open: onePlaceForTwo, stops: 4 },
   { state: 'refused while covered', open: refusedWhileCovered, stops: 3 },
+  { state: 'paused', open: paused, stops: 4 },
   { state: 'unavailable', open: () => openJoin(UNAVAILABLE), stops: 1 },
 ];
 
