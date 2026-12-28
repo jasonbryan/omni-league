@@ -492,7 +492,7 @@ describe('a confirmation cannot be gamed', () => {
     expect(await stored()).toEqual(before);
   });
 
-  test('no public function takes a confirmation, a fee assessment, a billed fee, an offline payment, a platform bill, a refund, a dispute, a game’s publish time, the earliest published game date, or, outside the forms that create them, a minimum or a season’s dates', async () => {
+  test('no public function takes a confirmation, a fee assessment, a billed fee, an offline payment, a platform bill, a refund, a dispute, a game’s publish time or the time and author of its result, the earliest published game date, or, outside the forms that create them, a minimum or a season’s dates', async () => {
     interface ArgValue {
       type: string;
       value?: unknown;
@@ -505,7 +505,10 @@ describe('a confirmation cannot be gamed', () => {
       ...['releasedAt', 'releasedFromAssessmentId'],
       ...['publishedAt', 'earliestPublishedGameDate'],
     ];
-    const LEAGUE_GAME_FIELDS = ['status', 'organizationId'];
+    const LEAGUE_GAME_FIELDS = [
+      ...['status', 'organizationId', 'winnerTeamId', 'resultEnteredAt', 'resultEnteredBy'],
+      ...['reportedByUserId', 'reportedAt'],
+    ];
     const isAdjustment = (field: string) => /^(refundedA|dispute)/.test(field);
     const DATES = ['startDate', 'endDate', 'registrationDeadline'];
     const TABLES: unknown[] = [
@@ -521,7 +524,7 @@ describe('a confirmation cannot be gamed', () => {
     ];
     const found: string[] = [];
     const leagueGameFields: string[] = [];
-    let publicScheduleArgs: string[] = [];
+    const argNames = new Map<string, string[]>();
     const minimums = new Set<string>();
     const visit = (name: string, arg: ArgValue): void => {
       if (arg.type === 'object') {
@@ -530,7 +533,7 @@ describe('a confirmation cannot be gamed', () => {
         )) {
           if (FIELDS.includes(field) || isAdjustment(field)) found.push(`${name} ${field}`);
           if (field === 'minimumRosterSize') minimums.add(name);
-          if (name.startsWith('leagueGames.') && LEAGUE_GAME_FIELDS.includes(field)) {
+          if (/^league(Games|ScoreReports)\./.test(name) && LEAGUE_GAME_FIELDS.includes(field)) {
             leagueGameFields.push(`${name} ${field}`);
           }
           visit(name, fieldType);
@@ -566,8 +569,8 @@ describe('a confirmation cannot be gamed', () => {
         const args = JSON.parse(fn.exportArgs()) as ArgValue;
         const functionName = `${path.slice(2, -3)}.${name}`;
         visit(functionName, args);
-        if (functionName === 'leagueGames.listPublic') {
-          publicScheduleArgs = Object.keys(args.value as object).sort();
+        if (args.type === 'object') {
+          argNames.set(functionName, Object.keys(args.value as object).sort());
         }
         if (args.type === 'object' && editsSeasonDates(args)) found.push(`${functionName} dates`);
       }
@@ -577,7 +580,14 @@ describe('a confirmation cannot be gamed', () => {
     expect(found).toEqual([]);
     // `undoUpdate` compares its `written.status` with the game's and stores neither.
     expect(leagueGameFields).toEqual(['leagueGames.undoUpdate status']);
-    expect(publicScheduleArgs).toEqual(['leagueSlug', 'orgSlug', 'seasonSlug']);
+    const names = (functionName: string) => argNames.get(functionName);
+    expect(names('leagueGames.listPublic')).toEqual(['leagueSlug', 'orgSlug', 'seasonSlug']);
+    expect(names('leagueScoreReports.report')).toEqual(['gameId', 'score']);
+    expect(names('leagueGames.confirmResult')).toEqual(['expected', 'gameId', 'teamId']);
+    expect(names('leagueGames.enterResult')).toEqual(['expected', 'gameId', 'score']);
+    expect(names('leagueGames.enterForfeit')).toEqual(['expected', 'forfeitTeamId', 'gameId']);
+    expect(names('leagueGames.clearResult')).toEqual(['expected', 'gameId']);
+    expect(names('leagueGames.forTeam')).toEqual(['teamId']);
     expect([...minimums].sort()).toEqual([
       'leagues.create',
       'leagues.undoUpdate',

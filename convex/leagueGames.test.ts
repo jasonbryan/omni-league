@@ -1,25 +1,17 @@
 /// <reference types="vite/client" />
-import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
-import type { Doc, Id } from './_generated/dataModel';
+import type { Id } from './_generated/dataModel';
 import type { LeagueGameValues } from './lib/leagueGameInput';
-import { addRosterEntry, insertTeamWithCaptain } from './lib/rosterWrites';
-import { insertSeason, insertTenant } from './lib/tenantWrites';
-import { tournamentWorld, type Person } from './tournamentWorld.setup';
-
-const SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'current-season' };
-const DATES = {
-  startDate: '2027-03-01',
-  endDate: '2027-05-31',
-  registrationDeadline: '2027-02-22',
-};
-const SEASON = { ...DATES, playersPerSide: 4, minimumRosterSize: 4 };
-const NAMES = ['Shore Thing', 'Sandstorm', 'Tide Pool', 'Driftline', 'Sunburnt'] as const;
-type TeamName = (typeof NAMES)[number];
-
-/** Noon UTC, when the date at UTC−12 has just begun. */
-const on = (date: string) => vi.setSystemTime(Date.parse(`${date}T12:00:00Z`));
+import {
+  SLUGS,
+  on,
+  refusalOf,
+  scheduleWorld,
+  type ScheduleWorld,
+  type TeamName,
+} from './scheduleWorld.setup';
+import type { Person } from './tournamentWorld.setup';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2027-02-10T12:00:00Z') });
@@ -28,134 +20,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-async function scheduleWorld() {
-  const world = await tournamentWorld();
-  const { t, as, captain, player, admin } = world;
-  const made = await t.run(async (ctx) => {
-    const league = (await ctx.db
-      .query('leagues')
-      .withIndex('by_organizationId_and_slug', (q) =>
-        q.eq('organizationId', world.a).eq('slug', 'coed-4s'),
-      )
-      .unique())!;
-    const seasonNamed = async (name: string, slug: string, status: 'draft' | 'published') =>
-      (await ctx.db.get(
-        'seasons',
-        await insertSeason(ctx, league, { ...SEASON, name, slug }, status),
-      ))!;
-    const season = await seasonNamed('Current season', 'current-season', 'published');
-    const draftSeason = await seasonNamed('Draft season', 'draft-season', 'draft');
-    const otherSeason = await seasonNamed('Fall season', 'fall-season', 'published');
-    const teamIn = async (parent: Doc<'seasons'>, name: string, captainUserId: Id<'users'>) =>
-      insertTeamWithCaptain(ctx, parent, { name, captainUserId });
-    const captainOf = (name: string) =>
-      ctx.db.insert('users', { authUserId: `auth-${name}`, name, adultConfirmedAt: 1 });
-    const teams = {} as Record<TeamName, Id<'teams'>>;
-    for (const name of NAMES) {
-      const userId = name === 'Shore Thing' ? captain.userId : await captainOf(name);
-      teams[name] = await teamIn(season, name, userId);
-      if (name !== 'Sunburnt') await ctx.db.patch('teams', teams[name], { confirmedAt: 1 });
-    }
-    await addRosterEntry(ctx, (await ctx.db.get('teams', teams['Shore Thing']))!, {
-      userId: player.userId,
-      source: 'invite',
-      addedByUserId: player.userId,
-    });
-    await ctx.db.patch('teams', teams['Shore Thing'], { confirmedAt: 1 });
-    const draftTeams = [
-      await teamIn(draftSeason, 'Draft A', captain.userId),
-      await teamIn(draftSeason, 'Draft B', player.userId),
-    ];
-    const elsewhere = await insertTenant(ctx, {
-      organization: { name: 'Org C', slug: 'org-c' },
-      locations: [{ name: 'C Beach', address: '3 C St' }],
-      leagues: [],
-    });
-    return {
-      league,
-      season: season._id,
-      draftSeason: draftSeason._id,
-      teams,
-      draftTeams,
-      otherSeasonTeam: await teamIn(otherSeason, 'Fall Team', captain.userId),
-      tournamentTeam: await ctx.db.insert('teams', {
-        organizationId: world.a,
-        tournamentId: world.gulf,
-        name: 'Beach Bombers',
-        sortName: 'beach bombers',
-        captainUserId: captain.userId,
-        rosterCount: 1,
-        pendingInviteCount: 0,
-        createdAt: 1,
-      }),
-      foreignTeam: await ctx.db.insert('teams', {
-        organizationId: world.b,
-        name: 'Foreign Team',
-        sortName: 'foreign team',
-        captainUserId: captain.userId,
-        rosterCount: 1,
-        pendingInviteCount: 0,
-        createdAt: 1,
-      }),
-      foreignLocation: (await ctx.db
-        .query('locations')
-        .withIndex('by_organizationId_and_name', (q) => q.eq('organizationId', elsewhere))
-        .first())!._id,
-    };
-  });
-  const { league, season, teams } = made;
-  const organizer = as(world.leagueOrganizer);
-  const gameOf = (
-    teamA: TeamName,
-    teamB: TeamName,
-    date: string,
-    startTime = '18:00',
-  ): LeagueGameValues => ({
-    teamAId: teams[teamA],
-    teamBId: teams[teamB],
-    date,
-    startTime,
-    locationId: league.locationIds[0],
-  });
-  const add = async (...game: Parameters<typeof gameOf>) =>
-    (await organizer.mutation(api.leagueGames.create, { seasonId: season, ...gameOf(...game) }))
-      .gameId;
-  const publish = (expected: number) =>
-    organizer.mutation(api.leagueGames.publishSchedule, { seasonId: season, expected });
-  const list = () => organizer.query(api.leagueGames.listForOrganizer, { seasonId: season });
-  const stored = (gameId: Id<'leagueGames'>) =>
-    t.run(async (ctx) => ctx.db.get('leagueGames', gameId));
-  const cutoff = async () =>
-    (await t.run((ctx) => ctx.db.get('seasons', season)))!.earliestPublishedGameDate;
-  return {
-    ...world,
-    ...made,
-    admin,
-    organizer,
-    gameOf,
-    add,
-    /** A published game, on its own in the season. */
-    addPublished: async (...game: Parameters<typeof gameOf>) => {
-      const gameId = await add(...game);
-      await publish(1);
-      return gameId;
-    },
-    publish,
-    list,
-    stored,
-    cutoff,
-  };
-}
-
-const refusalOf = async (call: Promise<unknown>): Promise<unknown> => {
-  const failure: unknown = await call.then(
-    () => null,
-    (error: unknown) => error,
-  );
-  expect(failure).toBeInstanceOf(ConvexError);
-  return (failure as ConvexError<Record<string, string>>).data;
-};
 
 describe('building a schedule', () => {
   test('a game is saved as a draft and listed with its teams, location, and status', async () => {
@@ -180,6 +44,8 @@ describe('building a schedule', () => {
         locationId: world.league.locationIds[0],
         locationName: 'Alpha Beach',
         status: 'draft',
+        result: null,
+        reports: [],
       },
     ]);
   });
@@ -546,7 +412,7 @@ describe('the earliest published game date', () => {
 
 describe('who may build a schedule', () => {
   /** Every organizer function, with arguments an organizer of the season could send. */
-  async function calls(world: Awaited<ReturnType<typeof scheduleWorld>>, draft: boolean) {
+  async function calls(world: ScheduleWorld, draft: boolean) {
     const seasonId = draft ? world.draftSeason : world.season;
     const [teamAId, teamBId] = draft
       ? world.draftTeams
@@ -647,6 +513,126 @@ describe('who may build a schedule', () => {
     }
     expect(await world.stored(gameId)).toMatchObject(game);
     expect(await world.list()).toHaveLength(1);
+  });
+});
+
+describe('the games of a team', () => {
+  const set = (a: number, b: number) => ({ kind: 'sets' as const, sets: [{ a, b }] });
+
+  /** Four published games of Shore Thing, the first two played, and one draft. */
+  async function teamWorld() {
+    const world = await scheduleWorld();
+    const games = {
+      first: await world.add('Shore Thing', 'Sandstorm', '2027-02-14'),
+      second: await world.add('Driftline', 'Shore Thing', '2027-02-14', '19:00'),
+      third: await world.add('Shore Thing', 'Tide Pool', '2027-02-21'),
+      fourth: await world.add('Shore Thing', 'Driftline', '2027-02-28'),
+    };
+    await world.add('Sandstorm', 'Tide Pool', '2027-02-28');
+    await world.publish(5);
+    await world.add('Shore Thing', 'Sunburnt', '2027-03-07');
+    on('2027-02-20');
+    const enter = (gameId: Id<'leagueGames'>, score: ReturnType<typeof set>) =>
+      world.organizer.mutation(api.leagueGames.enterResult, { gameId, score });
+    await enter(games.first, set(21, 17));
+    await enter(games.second, set(21, 19));
+    const forTeam = (who: Pick<typeof world.t, 'query'>) =>
+      who.query(api.leagueGames.forTeam, { teamId: world.teams['Shore Thing'] });
+    return { ...world, games, forTeam };
+  }
+
+  test('come with no result first in date order, then with one, latest first, and no draft', async () => {
+    const world = await teamWorld();
+    const { sport, setsPerGame, games } = await world.forTeam(world.as(world.player));
+    const { first, second, third, fourth } = world.games;
+    expect({ sport, setsPerGame }).toEqual({ sport: 'beachVolleyball', setsPerGame: 1 });
+    expect(games.map(({ gameId }) => gameId)).toEqual([third, fourth, second, first]);
+    expect(games[0]).toEqual({
+      gameId: third,
+      date: '2027-02-21',
+      startTime: '18:00',
+      teams: [
+        { teamId: world.teams['Shore Thing'], name: 'Shore Thing' },
+        { teamId: world.teams['Tide Pool'], name: 'Tide Pool' },
+      ],
+      locationName: 'Alpha Beach',
+      result: null,
+    });
+    expect(games[2]).toMatchObject({
+      teams: [{ name: 'Driftline' }, { name: 'Shore Thing' }],
+      result: { score: set(21, 19), winnerTeamId: world.teams.Driftline, forfeitTeamId: null },
+    });
+  });
+
+  test('tell the captain alone what they reported, whether they can, and from when', async () => {
+    const world = await teamWorld();
+    on('2027-02-21');
+    const { third } = world.games;
+    const { reportedAt } = await world
+      .as(world.captain)
+      .mutation(api.leagueScoreReports.report, { gameId: third, score: set(21, 18) });
+    await world
+      .as(world.captains['Tide Pool'])
+      .mutation(api.leagueScoreReports.report, { gameId: third, score: set(18, 21) });
+
+    const seen = await world.forTeam(world.as(world.captain));
+    expect(seen.captain).toEqual({ confirmed: true, reasons: [] });
+    expect(seen.games.map(({ captain }) => captain)).toEqual([
+      {
+        report: { score: set(21, 18), reportedAt },
+        canReport: true,
+        reportFrom: '2027-02-21',
+        opponentConfirmed: true,
+      },
+      { report: null, canReport: true, reportFrom: '2027-02-28', opponentConfirmed: true },
+      { report: null, canReport: false, reportFrom: '2027-02-14', opponentConfirmed: true },
+      { report: null, canReport: false, reportFrom: '2027-02-14', opponentConfirmed: true },
+    ]);
+    for (const who of [
+      world.player,
+      world.captains.Sandstorm,
+      world.captains['Tide Pool'],
+      world.leagueOrganizer,
+      world.admin,
+    ]) {
+      const { games, ...team } = await world.forTeam(world.as(who));
+      expect(team).not.toHaveProperty('captain');
+      expect(games).toHaveLength(4);
+      for (const game of games) expect(game).not.toHaveProperty('captain');
+    }
+  });
+
+  test('cannot be reported while either team is not confirmed', async () => {
+    const world = await teamWorld();
+    const setConfirmed = (name: TeamName, confirmed: boolean) =>
+      world.t.run((ctx) =>
+        ctx.db.patch('teams', world.teams[name], { confirmedAt: confirmed ? 1 : undefined }),
+      );
+    await setConfirmed('Tide Pool', false);
+    const first = await world.forTeam(world.as(world.captain));
+    expect(first.games[0].captain).toMatchObject({ canReport: false, opponentConfirmed: false });
+    expect(first.games[1].captain).toMatchObject({ canReport: true });
+
+    await setConfirmed('Tide Pool', true);
+    await setConfirmed('Shore Thing', false);
+    const second = await world.forTeam(world.as(world.captain));
+    expect(second.captain).toMatchObject({
+      confirmed: false,
+      reasons: [{ kind: 'players', text: 'Needs 2 more players' }, { kind: 'fees' }],
+    });
+    expect(second.games.some(({ captain }) => captain?.canReport)).toBe(false);
+  });
+
+  test('are kept from a visitor, someone on no team of the season, and another organization', async () => {
+    const world = await teamWorld();
+    const { as, t, stranger, foreignAdmin, otherOrganizer } = world;
+    for (const who of [t, as(stranger), as(foreignAdmin), as(otherOrganizer)]) {
+      expect(await refusalOf(world.forTeam(who))).toMatchObject({ code: 'FORBIDDEN' });
+    }
+    const tournamentTeam = as(world.captain).query(api.leagueGames.forTeam, {
+      teamId: world.tournamentTeam,
+    });
+    expect(await refusalOf(tournamentTeam)).toMatchObject({ code: 'FORBIDDEN' });
   });
 });
 

@@ -602,6 +602,15 @@ export default defineSchema({
     status: leagueGameStatusValidator,
     publishedAt: v.optional(v.number()),
     createdAt: v.number(),
+    /** Set and cleared together with the four fields below. `a` is `teamAId`. */
+    score: v.optional(scoreValidator),
+    /** Absent for a tie. */
+    winnerTeamId: v.optional(v.id('teams')),
+    /** Set for a forfeit, whose `score` is the sport's forfeit score. */
+    forfeitTeamId: v.optional(v.id('teams')),
+    /** What a change of the result sends back as `expected`, so it acts only on the result the organizer saw. */
+    resultEnteredAt: v.optional(v.number()),
+    resultEnteredBy: v.optional(v.id('users')),
   })
     .index('by_seasonId_and_date_and_startTime', ['seasonId', 'date', 'startTime'])
     .index('by_seasonId_and_status_and_date_and_startTime', [
@@ -612,6 +621,21 @@ export default defineSchema({
     ])
     .index('by_teamAId_and_date', ['teamAId', 'date'])
     .index('by_teamBId_and_date', ['teamBId', 'date']),
+
+  // A captain's reported score for a season's game, one row per team and game. Written only by `convex/lib/leagueGameWrites.ts`, and deleted with its game.
+  leagueScoreReports: defineTable({
+    organizationId: v.id('organizations'),
+    seasonId: v.id('seasons'),
+    gameId: v.id('leagueGames'),
+    teamId: v.id('teams'),
+    reportedByUserId: v.id('users'),
+    /** `a` is the game's `teamAId`. */
+    score: scoreValidator,
+    /** What a confirm sends back as `expected`, so it acts only on the score the organizer saw. */
+    reportedAt: v.number(),
+  })
+    .index('by_gameId_and_teamId', ['gameId', 'teamId'])
+    .index('by_seasonId', ['seasonId']),
 
   // Written only through `convex/lib/rosterWrites.ts`, which keeps `rosterCount` and the parent's `teamCount`.
   // A team has exactly one parent: `leagueId` with `seasonId`, or `tournamentId`.
