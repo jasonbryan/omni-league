@@ -501,6 +501,14 @@ describe('AdminOverview', () => {
       expect(text(section(page))).toContain('Nothing needs your attention.');
     });
 
+    it('shows the other items when an older server sends no disputed payments', async () => {
+      const { page } = await openWith({ ...FOUR_ITEMS, disputedPayments: undefined });
+      expect(items(page)).toHaveLength(4);
+      expect(text(section(page))).not.toContain('disputed');
+      const count = section(page).querySelector('[data-slot="attention-count"]')!;
+      expect(text(count.querySelector('[aria-hidden="true"]'))).toBe('4');
+    });
+
     it('says "Nothing needs your attention." with no count when there is nothing to do', async () => {
       const { page } = await openWith(EMPTY);
       expect([...section(page).children].map(text)).toEqual([
