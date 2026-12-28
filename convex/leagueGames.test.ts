@@ -501,12 +501,11 @@ describe('the earliest published game date', () => {
     const world = await scheduleWorld();
     const gameId = await world.addPublished('Shore Thing', 'Sandstorm', '2027-03-05');
     const undoTo = (id: Id<'leagueGames'>, status: 'draft' | 'published') => {
-      const written = { ...world.gameOf('Shore Thing', 'Sandstorm', '2027-03-05'), status };
-      const { status: _status, ...values } = written;
+      const values = world.gameOf('Shore Thing', 'Sandstorm', '2027-03-05');
       return world.organizer.mutation(api.leagueGames.undoUpdate, {
         gameId: id,
         earlier: { ...values, date: '2027-02-12' },
-        written,
+        written: { ...values, status },
       });
     };
     await expect(undoTo(gameId, 'published')).rejects.toThrow('Not allowed');
@@ -540,8 +539,8 @@ describe('who may build a schedule', () => {
       ...values,
     });
     type Caller = Pick<typeof world.t, 'query' | 'mutation'>;
-    const written = { ...values, startTime: '19:00', status: 'draft' as const };
-    const { status: _status, ...edited } = written;
+    const edited = { ...values, startTime: '19:00' };
+    const written = { ...edited, status: 'draft' as const };
     return [
       (who: Caller) => who.query(api.leagueGames.listForOrganizer, { seasonId }),
       (who: Caller) =>

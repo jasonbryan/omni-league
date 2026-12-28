@@ -178,7 +178,7 @@ const FIELD_IDS: Record<LeagueGameField, string> = {
                 <input
                   hlmInput
                   [id]="ids[when.field]"
-                  [type]="when.type"
+                  [type]="when.field === 'date' ? 'date' : 'time'"
                   autocomplete="off"
                   [formField]="game.fields[when.field]"
                   (blur)="left(when.field, $event)"
@@ -329,8 +329,8 @@ export class SeasonGameForm implements OnInit {
     { field: 'teamBId', label: 'Team B' },
   ] as const;
   protected readonly whenFields = [
-    { field: 'date', label: 'Date', type: 'date' },
-    { field: 'startTime', label: 'Start time', type: 'time' },
+    { field: 'date', label: 'Date' },
+    { field: 'startTime', label: 'Start time' },
   ] as const;
   protected readonly submitClass = `${PRIMARY_BUTTON} flex-1 sm:flex-none`;
   protected readonly cancelClass = OUTLINE_BUTTON;
