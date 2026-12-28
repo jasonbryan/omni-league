@@ -394,6 +394,7 @@ export const getOrganizerContext = query({
       sport: sportValidator,
       status: leagueStatusValidator,
       locationNames: v.array(v.string()),
+      locations: v.array(v.object({ locationId: v.id('locations'), name: v.string() })),
       role: roleValidator,
       organization: v.object({ name: v.string(), slug: v.string() }),
       organizationId: v.id('organizations'),
@@ -406,10 +407,12 @@ export const getOrganizerContext = query({
     const { organization, league } = found;
     const access = await requireLeagueOrganizerOrForbidden(ctx, league);
     if (!access) return null;
-    const locationNames: string[] = [];
+    const locations = [];
     for (const id of league.locationIds) {
       const location = await ctx.db.get('locations', id);
-      if (location?.organizationId === organization._id) locationNames.push(location.name);
+      if (location?.organizationId === organization._id) {
+        locations.push({ locationId: location._id, name: location.name });
+      }
     }
     const division = await organizerDivision(ctx, league);
     return {
@@ -418,7 +421,8 @@ export const getOrganizerContext = query({
       slug: league.slug,
       sport: league.sport,
       status: league.status,
-      locationNames,
+      locationNames: locations.map(({ name }) => name),
+      locations,
       role: access.membership.role,
       organization: { name: organization.name, slug: organization.slug },
       organizationId: organization._id,
