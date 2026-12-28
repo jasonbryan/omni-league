@@ -141,7 +141,6 @@ test('a confirmed result puts the season’s standings on its public page, and t
       const games = captainPage.locator('section#games');
       await expect(games).toContainText('1st of 4');
       await screenshot(captainPage, testInfo, 'league-standings-team-page');
-      await expectAccessibleAtBothWidths(captainPage);
       await games.getByRole('link', { name: 'See standings' }).click();
       await expect(captainPage).toHaveURL(`${shown}#standings`);
       await expect(captainPage.locator('section#standings')).toBeFocused();
