@@ -64,7 +64,7 @@ describe('waitlist text', () => {
     expect(
       text({ kind: 'paymentsUnavailable', organizationName: 'Coastal Bend Rec Club' }).description,
     ).toBe(
-      "Coastal Bend Rec Club isn't taking payments yet, so teams can't be moved into this season.",
+      "Coastal Bend Rec Club isn't taking payments right now, so teams can't be moved into this season.",
     );
     expect(text({ kind: 'failed' }).description).toBe('Check your connection and try again.');
     expect(promoteOfflineText('Late Lobsters')).toBe(
@@ -108,7 +108,7 @@ describe('waitlist text', () => {
         'tournament',
       ).description,
     ).toBe(
-      "Coastal Bend Rec Club isn't taking payments yet, so teams can't be moved into this tournament.",
+      "Coastal Bend Rec Club isn't taking payments right now, so teams can't be moved into this tournament.",
     );
     expect(promotedText('Late Lobsters', 'Rosa Delgado', 5, 6, 'tournament').description).toBe(
       'Rosa Delgado is its captain and can invite players. The tournament has 5 of 6 teams.',

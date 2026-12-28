@@ -259,6 +259,11 @@ export const storeCheck = internalMutation({
       checkFailed: row.checkFailed && !answersRequest,
       updatedAt: Date.now(),
     });
+    if (row.status === 'active' && !cardPaymentsActive) {
+      await ctx.scheduler.runAfter(0, internal.payments.expireOpenCheckouts, {
+        organizationId: row.organizationId,
+      });
+    }
     return null;
   },
 });

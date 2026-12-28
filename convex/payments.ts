@@ -6,6 +6,7 @@ import {
   env,
   internalAction,
   internalMutation,
+  internalQuery,
   mutation,
   query,
   type ActionCtx,
@@ -29,7 +30,7 @@ import {
 import { authEmailOf } from './lib/authUsers';
 import { feeLimitOf } from './lib/billedFeeCap';
 import { withFeeLimit } from './lib/billingRestrictions';
-import { connectedAccountOf } from './lib/connectedAccounts';
+import { connectedAccountOf, hasActiveAccount } from './lib/connectedAccounts';
 import { refreshTeamConfirmation } from './lib/feeAssessmentWrites';
 import { forbidden } from './lib/forbidden';
 import { adjustmentText, playerAdjustments } from './lib/paymentAdjustments';
@@ -41,6 +42,8 @@ import {
   checkoutSessionParams,
   checkoutSessionParamsValidator,
   FIRST_CHECKOUT_CHECK_MS,
+  FIRST_EXPIRE_RETRY_MS,
+  hasOpenCheckout,
   newestFreeAgentPayment,
   newestPlayerPayment,
   newestRegistrationPayment,
@@ -100,6 +103,7 @@ import {
 } from './payments/shownPayment';
 import {
   gatewayFailureReason,
+  isFinalFailure,
   stripeGateway,
   type StripeCheckoutSession,
   type StripeCheckoutSessionState,
@@ -594,7 +598,92 @@ export const storeCheckoutSession = internalMutation({
         paymentId,
       });
     }
+    if (stored && (await checkoutToExpire(ctx, paymentId)) !== null) {
+      await ctx.scheduler.runAfter(0, internal.payments.expireCheckout, { paymentId });
+    }
     return stored;
+  },
+});
+
+export const OPEN_CHECKOUTS_PAGE_SIZE = 100;
+
+/** Closes every open Checkout of an organization whose account takes no payments, one page at a time. */
+export const expireOpenCheckouts = internalMutation({
+  args: {
+    organizationId: v.id('organizations'),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: v.null(),
+  handler: async (ctx, { organizationId, cursor = null }) => {
+    if (await hasActiveAccount(ctx, organizationId)) return null;
+    const { page, isDone, continueCursor } = await ctx.db
+      .query('payments')
+      .withIndex('by_organizationId_and_status', (q) =>
+        q.eq('organizationId', organizationId).eq('status', 'pending'),
+      )
+      .paginate({ cursor, numItems: OPEN_CHECKOUTS_PAGE_SIZE });
+    for (const payment of page.filter(hasOpenCheckout)) {
+      await ctx.scheduler.runAfter(0, internal.payments.expireCheckout, { paymentId: payment._id });
+    }
+    if (!isDone) {
+      await ctx.scheduler.runAfter(0, internal.payments.expireOpenCheckouts, {
+        organizationId,
+        cursor: continueCursor,
+      });
+    }
+    return null;
+  },
+});
+
+const openSessionValidator = v.object({ sessionId: v.string(), stripeAccountId: v.string() });
+
+type OpenSession = Infer<typeof openSessionValidator>;
+
+async function checkoutToExpire(
+  ctx: Pick<QueryCtx, 'db'>,
+  paymentId: Id<'payments'>,
+): Promise<OpenSession | null> {
+  const payment = await ctx.db.get('payments', paymentId);
+  if (payment === null || !hasOpenCheckout(payment)) return null;
+  if (await hasActiveAccount(ctx, payment.organizationId)) return null;
+  return { sessionId: payment.checkoutSessionId, stripeAccountId: payment.stripeAccountId };
+}
+
+/** `null` once the payment has its answer, its Checkout has expired, or the account is active again. */
+export const sessionToExpire = internalQuery({
+  args: { paymentId: v.id('payments') },
+  returns: v.union(v.null(), openSessionValidator),
+  handler: (ctx, { paymentId }) => checkoutToExpire(ctx, paymentId),
+});
+
+/** Changes no payment: only what Stripe then says does, so a payer who finished first stays paid. */
+export const expireCheckout = internalAction({
+  args: { paymentId: v.id('payments'), attempt: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, { paymentId, attempt = 1 }): Promise<null> => {
+    const open: OpenSession | null = await ctx.runQuery(internal.payments.sessionToExpire, {
+      paymentId,
+    });
+    if (open === null) return null;
+    // Stripe answers a repeated key with the first answer, even when that was a failure.
+    const retry = attempt === 1 ? '' : `:${attempt}`;
+    try {
+      await stripeGateway(ctx).checkout.sessions.expire(open.sessionId, {
+        idempotencyKey: `checkout-expire:${paymentId}${retry}`,
+        stripeAccount: open.stripeAccountId,
+      });
+    } catch (error) {
+      console.error(
+        `Checkout of payment ${paymentId} was not closed: ${gatewayFailureReason(error)}`,
+      );
+      if (isFinalFailure(error)) return null;
+      await ctx.scheduler.runAfter(
+        FIRST_EXPIRE_RETRY_MS * 2 ** (attempt - 1),
+        internal.payments.expireCheckout,
+        { paymentId, attempt: attempt + 1 },
+      );
+    }
+    return null;
   },
 });
 

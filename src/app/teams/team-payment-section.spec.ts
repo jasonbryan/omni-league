@@ -135,11 +135,37 @@ describe('TeamPaymentSection', () => {
     '%s, for an organization that takes no payments: says so, with no Pay',
     async (state) => {
       await open({ ...DUE, state, availability: 'unavailable' });
-      expect(text(section())).toContain("Gulf Coast Sport & Social isn't taking payments yet.");
+      expect(text(section())).toContain(
+        "Gulf Coast Sport & Social isn't taking payments right now.",
+      );
       expect(status()).toBe('Payment due');
       expect(button()).toBeNull();
     },
   );
+
+  it('moves focus to the section when payments pause while Pay has it, and offers Pay again after', async () => {
+    await open(PENDING);
+    button()!.focus();
+    await o.answer({ ...PENDING, availability: 'unavailable' });
+    expect(text(section())).toContain("Gulf Coast Sport & Social isn't taking payments right now.");
+    expect(status()).toBe('Payment due');
+    expect(button()).toBeNull();
+    expect(document.activeElement).toBe(section());
+    await o.answer(DUE);
+    expect(text(section())).not.toContain('taking payments');
+    expect(text(button())).toBe('Pay $400.00');
+  });
+
+  it('a press as payments pause ends on the notice, with the focus on the section', async () => {
+    await open(DUE);
+    await pressPay();
+    await refuse(new ConvexError({ code: 'payments_unavailable' }));
+    await o.answer({ ...DUE, availability: 'unavailable' });
+    expect(text(section())).toContain("Gulf Coast Sport & Social isn't taking payments right now.");
+    expect(alert()).toBeNull();
+    expect(button()).toBeNull();
+    expect(document.activeElement).toBe(section());
+  });
 
   it('says when payments are not configured, with no Pay', async () => {
     await open({ ...DUE, availability: 'not_configured' });
@@ -370,7 +396,7 @@ describe('TeamPaymentSection', () => {
     });
 
     it.each([
-      { availability: 'unavailable', notice: "isn't taking payments yet." },
+      { availability: 'unavailable', notice: "isn't taking payments right now." },
       { availability: 'not_configured', notice: 'Payments are not configured' },
     ] as const)(
       'shows only the notice in place of Pay: $availability',

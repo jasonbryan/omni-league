@@ -26,6 +26,7 @@
 - **Amended:** 2026-12-28, by #1034: a free agent's payment comes before their team and roster entry, and moves with them. See "Amendment: a free agent's payment (2026-12-28)" at the end. Where "Fee rules mapped to Stripe objects", "a season or a tournament", or "place reuse before the season starts" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1162: an offline payment can name a free agent before a roster entry exists. See "Amendment: offline payments of a free agent (2026-12-28)" at the end. Where "offline payments" or "a free agent's payment" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1072: an organization can owe at most $100.00 in billed fees until it pays its first platform bill. See "Amendment: a cap before the first paid bill (2026-12-28)" at the end. Where Decision 3's table, Decision 6, "a past-due bill pauses billed additions", or "limits on new organizations and accounts" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-28, by #1041: a failed call to close a restricted account's Checkout is tried again with a numbered key. See "Amendment: closing the Checkouts of a restricted account (2026-12-28)" at the end. Where Decision 5 disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -922,3 +923,16 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 **Who is told what.** An org admin gets the cap and what lifts it. A league organizer is told to ask an org admin. A player gets the code and the page says only that joining is paused, as for a past-due bill.
 
 **What the cap never refuses.** Checkout, a shortfall, and the fees that Stripe's events or an account's refresh record. They count toward the cap, and can take the total over it.
+
+## Amendment: closing the Checkouts of a restricted account (2026-12-28)
+
+#1041 closes an organization's open Checkouts when Stripe restricts its account, as Decision 5 says for `account.updated`.
+
+| Part of this ADR                             | Was                                | Now                                                                                                                                                                                                                |
+| -------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Decision 5, key of "Expire Checkout Session" | `checkout-expire:<paymentId>`      | The same for the first try, then `checkout-expire:<paymentId>:<attempt>`. Stripe answers a repeated key with the first answer, so the old key could never succeed after a failure                                  |
+| The same, `account.updated`                  | Open Checkout Sessions are expired | Also a session that is stored after the restriction. A failed call is tried again after 1 minute, then after twice as long each time, until the Checkout expires by itself. What Stripe refuses is not tried again |
+
+**Closing changes no payment.** The payment becomes `expired` only through `checkout.session.expired`, or through the Checkout check when that event is lost. Stripe refuses to expire a completed Checkout, so money that arrives always counts.
+
+**A restriction that is lifted** stops the closing: each page and each call first reads the account's status. A Checkout already closed is replaced at the next press of Pay, once its event has arrived.

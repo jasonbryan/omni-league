@@ -9,6 +9,7 @@ import { stripeInvoiceOf } from './invoice';
 
 export {
   gatewayFailureReason,
+  isFinalFailure,
   StripeGatewayError,
   type StripeGatewayErrorCode,
 } from './gatewayError';
@@ -94,6 +95,8 @@ export interface StripeGateway {
         request: IdempotentRequest & ConnectedRequest,
       ): Promise<StripeCheckoutSession>;
       retrieve(sessionId: string, request: ConnectedRequest): Promise<StripeCheckoutSessionState>;
+      /** Closes an open session. Stripe refuses one that the payer has completed or that has expired. */
+      expire(sessionId: string, request: IdempotentRequest & ConnectedRequest): Promise<void>;
     };
   };
   invoices: {
@@ -261,6 +264,17 @@ class StripeApiGateway implements StripeGateway {
           currency: session.currency,
           paymentIntent: intent && { id: intent.id, status: intent.status },
         };
+      },
+
+      expire: async (
+        sessionId: string,
+        { idempotencyKey, stripeAccount }: IdempotentRequest & ConnectedRequest,
+      ): Promise<void> => {
+        await stripeClient().checkout.sessions.expire(
+          sessionId,
+          {},
+          { idempotencyKey, stripeAccount },
+        );
       },
     },
   };

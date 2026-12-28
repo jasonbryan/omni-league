@@ -588,7 +588,7 @@ describe('TournamentManagement', () => {
       await o.flush();
       const alert = page.querySelector<HTMLElement>('#waitlist [role="alert"]');
       expect(text(alert)).toBe(
-        "Late Lobsters could not be promoted. Coastal Bend Rec Club isn't taking payments yet, so teams can't be moved into this tournament.",
+        "Late Lobsters could not be promoted. Coastal Bend Rec Club isn't taking payments right now, so teams can't be moved into this tournament.",
       );
       expect(document.activeElement).toBe(alert);
     });

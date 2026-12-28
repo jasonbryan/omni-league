@@ -8,7 +8,12 @@ import type { CheckoutSessionParams } from '../lib/payments';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from '../lib/previewOrigin';
 import schema from '../schema';
 import { modules } from '../test.setup';
-import { StripeGatewayError, stripeGateway, type StripeGatewayCtx } from './gateway';
+import {
+  isFinalFailure,
+  StripeGatewayError,
+  stripeGateway,
+  type StripeGatewayCtx,
+} from './gateway';
 
 const NOW = Date.parse('2030-05-20T12:00:00Z');
 const FIVE_MINUTES = 5 * 60 * 1000;
@@ -41,6 +46,11 @@ const CHECKOUT: CheckoutSessionParams = {
   applicationFee: 2_000,
 };
 const CHECKOUT_REQUEST = { idempotencyKey: `checkout:${PAYMENT}`, stripeAccount: 'acct_a' };
+
+const EXPIRE_REQUEST = {
+  idempotencyKey: `checkout-expire:${PAYMENT}`,
+  stripeAccount: 'acct_a',
+};
 
 const BILL = 'k17billa';
 const INVOICE = { platformBillId: BILL, stripeAccountId: 'acct_a' };
@@ -270,6 +280,47 @@ describe('fake gateway, with IS_TEST "true"', () => {
         paymentIntent: { id: `pi_fake_${PAYMENT}`, status: paymentIntentStatus },
       });
     }
+  });
+
+  test('checkout.sessions.expire closes an open session once, and records the call with its key', async () => {
+    const { t, gateway, calls } = setup();
+    const { id } = await gateway.checkout.sessions.create(CHECKOUT, CHECKOUT_REQUEST);
+    await t.mutation(internal.testing.setFakeCheckoutSession, {
+      sessionId: id,
+      status: 'open',
+      paymentStatus: 'unpaid',
+    });
+
+    await gateway.checkout.sessions.expire(id, EXPIRE_REQUEST);
+
+    expect((await calls()).at(-1)).toEqual({
+      operation: 'checkout.sessions.expire',
+      account: 'acct_a',
+      idempotencyKey: `checkout-expire:${PAYMENT}`,
+    });
+    expect(await gateway.checkout.sessions.retrieve(id, { stripeAccount: 'acct_a' })).toMatchObject(
+      { status: 'expired', paymentStatus: 'unpaid' },
+    );
+    await expect(gateway.checkout.sessions.expire(id, EXPIRE_REQUEST)).rejects.toThrow(
+      'checkout_not_open',
+    );
+  });
+
+  test('checkout.sessions.expire refuses a completed session, and one no create made on the account', async () => {
+    const { t, gateway } = setup();
+    const { id } = await gateway.checkout.sessions.create(CHECKOUT, CHECKOUT_REQUEST);
+    await expect(
+      gateway.checkout.sessions.expire(id, { ...EXPIRE_REQUEST, stripeAccount: 'acct_b' }),
+    ).rejects.toThrow('resource_missing');
+    const paid = { status: 'complete', paymentStatus: 'paid' } as const;
+    await t.mutation(internal.testing.setFakeCheckoutSession, { sessionId: id, ...paid });
+
+    await expect(gateway.checkout.sessions.expire(id, EXPIRE_REQUEST)).rejects.toThrow(
+      'checkout_not_open',
+    );
+    expect(await gateway.checkout.sessions.retrieve(id, { stripeAccount: 'acct_a' })).toMatchObject(
+      paid,
+    );
   });
 
   test('checkout.sessions.retrieve throws resource_missing for a session no create made on the account', async () => {
@@ -742,6 +793,46 @@ describe('real Checkout Sessions, without IS_TEST', () => {
     expect(headers.get('Stripe-Account')).toBe('acct_a');
     expect(headers.has('Idempotency-Key')).toBe(false);
   });
+
+  test('expire closes the session on the organization account, with its key', async () => {
+    const fetchSpy = stubSession({ status: 'expired' });
+
+    await stripeGateway(NO_DATABASE).checkout.sessions.expire('cs_1', EXPIRE_REQUEST);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][1]?.method).toBe('POST');
+    expect(requestUrl(fetchSpy.mock.calls[0][0]).pathname).toBe(
+      '/v1/checkout/sessions/cs_1/expire',
+    );
+    const headers = requestHeaders(fetchSpy, 0);
+    expect(headers.get('Stripe-Account')).toBe('acct_a');
+    expect(headers.get('Idempotency-Key')).toBe(`checkout-expire:${PAYMENT}`);
+  });
+
+  test.each([
+    {
+      answer: 'a session that is not open',
+      status: 400,
+      type: 'invalid_request_error',
+      final: true,
+    },
+    { answer: 'an outage', status: 500, type: 'api_error', final: false },
+    { answer: 'too many requests', status: 429, type: 'rate_limit_error', final: false },
+  ])('a failure to expire $answer is final: $final', async ({ status, type, final }) => {
+    stubFetch(
+      () =>
+        new Response(JSON.stringify({ error: { type, message: 'No.' } }), {
+          status,
+          headers: { 'Content-Type': 'application/json', 'stripe-should-retry': 'false' },
+        }),
+    );
+
+    const failure: unknown = await stripeGateway(NO_DATABASE)
+      .checkout.sessions.expire('cs_1', EXPIRE_REQUEST)
+      .catch((error: unknown) => error);
+
+    expect(isFinalFailure(failure)).toBe(final);
+  });
 });
 
 describe('real invoices, without IS_TEST', () => {
@@ -941,14 +1032,20 @@ describe('test-only functions, without IS_TEST "true"', () => {
         paymentStatus: 'unpaid',
       }),
     ).rejects.toThrow(/IS_TEST/);
-    const { createInvoice, createInvoiceItem, finalizeInvoice, retrieveInvoice } =
-      internal.stripe.fakeGateway;
+    const {
+      createInvoice,
+      createInvoiceItem,
+      expireCheckoutSession,
+      finalizeInvoice,
+      retrieveInvoice,
+    } = internal.stripe.fakeGateway;
     const invoiceId = ITEM.stripeInvoiceId;
     for (const refused of [
       t.mutation(createInvoice, { platformBillId: BILL, account: 'acct_a', ...INVOICE_REQUEST }),
       t.mutation(createInvoiceItem, { ...ITEM, ...ITEM_REQUEST }),
       t.mutation(finalizeInvoice, { invoiceId, ...FINALIZE_REQUEST }),
       t.query(retrieveInvoice, { invoiceId }),
+      t.mutation(expireCheckoutSession, { sessionId: `cs_fake_${PAYMENT}` }),
     ]) {
       await expect(refused).rejects.toThrow(/IS_TEST/);
     }

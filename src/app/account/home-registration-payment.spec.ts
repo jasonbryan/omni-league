@@ -140,7 +140,7 @@ describe('paying for a camp or training registration from Home', () => {
   it.each([
     {
       availability: 'unavailable',
-      says: "Gulf Coast Sport & Social isn't taking payments yet.",
+      says: "Gulf Coast Sport & Social isn't taking payments right now.",
     },
     { availability: 'not_configured', says: 'Payments are not configured on this deployment.' },
   ] as const)(
@@ -200,6 +200,20 @@ describe('paying for a camp or training registration from Home', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe(
       'Payment for Sam R., Gulf Skills Camp: Week 1',
     );
+  });
+
+  it('gives focus to its card when payments pause while Pay has it, and offers Pay again after', async () => {
+    await open();
+    o.payButtons()[0].focus();
+    await o.answerCamps([campWith({ ...DUE, availability: 'unavailable' })]);
+    expect(text(card())).toContain("Gulf Coast Sport & Social isn't taking payments right now.");
+    expect(button()).toBeNull();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Payment for Sam R., Gulf Skills Camp: Week 1',
+    );
+    await o.answerCamps([campWith(DUE)]);
+    expect(text(card())).not.toContain('taking payments');
+    expect(button()).not.toBeNull();
   });
 
   describe('back from Checkout', () => {

@@ -1103,7 +1103,7 @@ describe('SeasonPage', () => {
           code: 'payments_unavailable',
           organizationName: 'Coastal Bend Rec Club',
         }),
-        "Coastal Bend Rec Club isn't taking payments yet, so players can't be placed on this team.",
+        "Coastal Bend Rec Club isn't taking payments right now, so players can't be placed on this team.",
       ],
       [new Error('Server Error: secret'), 'Check your connection and try again.'],
     ])(
@@ -1682,7 +1682,7 @@ describe('SeasonPage', () => {
       await o.flush();
       const alert = page.querySelector<HTMLElement>('#waitlist [role="alert"]');
       expect(text(alert)).toBe(
-        "Late Lobsters could not be promoted. Coastal Bend Rec Club isn't taking payments yet, so teams can't be moved into this season.",
+        "Late Lobsters could not be promoted. Coastal Bend Rec Club isn't taking payments right now, so teams can't be moved into this season.",
       );
       expect(document.activeElement).toBe(alert);
       expect(promoteButton('Late Lobsters')).toBeDefined();

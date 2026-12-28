@@ -25,7 +25,8 @@ const ADD = 'rosterEntries:addMinor';
 const START = 'payments:start';
 const CHECKOUT = 'https://checkout.example.test/cs_1';
 const NEW_MINOR = 're_maya' as typeof OWN_ENTRY;
-const REFUSED = "Gulf Coast Sport & Social isn't taking payments yet, so minors can't be added.";
+const REFUSED =
+  "Gulf Coast Sport & Social isn't taking payments right now, so minors can't be added.";
 const WAIT = "Your team's payment is in progress. Pay once it's done.";
 
 describe('adding a minor in a season with a player price', () => {

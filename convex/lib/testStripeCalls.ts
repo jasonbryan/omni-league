@@ -7,6 +7,7 @@ export const stripeOperationValidator = v.union(
   v.literal('accounts.retrieve'),
   v.literal('checkout.sessions.create'),
   v.literal('checkout.sessions.retrieve'),
+  v.literal('checkout.sessions.expire'),
   v.literal('invoices.create'),
   v.literal('invoices.retrieve'),
   v.literal('invoices.finalize'),

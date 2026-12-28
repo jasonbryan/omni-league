@@ -121,6 +121,29 @@ describe('TeamPaymentSection in a browser', () => {
     });
   });
 
+  it.each([
+    { screen: 'phone', size: PHONE },
+    { screen: 'desktop', size: DESKTOP },
+  ])('on a $screen, payments that pause take Pay away and leave the focus in view', async (on) => {
+    await setScreen(on.size);
+    if (on.screen === 'phone') await useTouch();
+    const o = await openTeamPayment(DUE);
+    payButton(o).scrollIntoView({ block: 'center' });
+    payButton(o).focus();
+    await settleLayout();
+    const section = o.page.querySelector<HTMLElement>('[data-testid="team-payment"]')!;
+    const top = section.getBoundingClientRect().top;
+
+    await o.answer({ ...DUE, availability: 'unavailable' });
+    await settleLayout();
+
+    expect(payButton(o)).toBeNull();
+    expect(section.textContent).toContain("isn't taking payments right now.");
+    expect(document.activeElement).toBe(section);
+    expect(section.getBoundingClientRect().top).toBe(top);
+    await expectNoAxeViolations(o.page);
+  });
+
   it('keeps its height when a due payment loads', async () => {
     await setScreen(PHONE);
     await useTouch();

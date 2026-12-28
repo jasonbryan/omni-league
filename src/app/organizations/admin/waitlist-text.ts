@@ -63,7 +63,7 @@ export function promoteFailureText(
     case 'paymentsUnavailable':
       return {
         title,
-        description: `${failure.organizationName} isn't taking payments yet, so teams can't be moved into this ${subject}.`,
+        description: `${failure.organizationName} isn't taking payments right now, so teams can't be moved into this ${subject}.`,
       };
     case 'billPastDue':
       return { title, ...pastDueBillText(payBillHref) };

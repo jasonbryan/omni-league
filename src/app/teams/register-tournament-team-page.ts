@@ -100,7 +100,7 @@ export const REGISTER_TOURNAMENT_MESSAGES = {
     return `${ahead} If an organizer gives your team a place, it appears under Your teams, and you can invite your players.`;
   },
   paymentsUnavailable: (organization: string) =>
-    `${organization} isn't taking payments yet, so teams can't register for this tournament.`,
+    `${organization} isn't taking payments right now, so teams can't register for this tournament.`,
 } as const;
 
 /** What the page shows after a refused submit, before the query catches up. */

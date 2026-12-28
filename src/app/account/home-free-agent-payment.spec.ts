@@ -102,7 +102,10 @@ describe('a free agent paying the player price from Home', () => {
   });
 
   it.each([
-    { availability: 'unavailable', says: "Gulf Coast Sport & Social isn't taking payments yet." },
+    {
+      availability: 'unavailable',
+      says: "Gulf Coast Sport & Social isn't taking payments right now.",
+    },
     { availability: 'not_configured', says: 'Payments are not configured on this deployment.' },
   ] as const)(
     'says when no payment can be taken: $availability',
@@ -157,6 +160,20 @@ describe('a free agent paying the player price from Home', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe(
       'Payment for yourself, Coed 7v7 Rec: Summer 2027',
     );
+  });
+
+  it('gives focus to its card when payments pause while Pay has it, and offers Pay again after', async () => {
+    await open({ freeAgents: [freeAgentWith()] });
+    button()!.focus();
+    await o.answerFreeAgents([freeAgentWith({ availability: 'unavailable' })]);
+    expect(text(card())).toContain("Gulf Coast Sport & Social isn't taking payments right now.");
+    expect(button()).toBeNull();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Payment for yourself, Coed 7v7 Rec: Summer 2027',
+    );
+    await o.answerFreeAgents([freeAgentWith()]);
+    expect(text(card())).not.toContain('taking payments');
+    expect(button()).not.toBeNull();
   });
 
   it('cancelled: says they are registered, on that card only, with Pay', async () => {

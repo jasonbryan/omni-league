@@ -36,7 +36,7 @@ function refusalMessage(error: unknown, name: string, codes: readonly string[]):
   if (typeof data !== 'object' || data === null) return null;
   const { code, message, organizationName } = data as Record<string, unknown>;
   if (isPaymentRefusal(error, 'payments_unavailable') && typeof organizationName === 'string') {
-    return `${organizationName} isn't taking payments yet, so ${name} can't be given a place.`;
+    return `${organizationName} isn't taking payments right now, so ${name} can't be given a place.`;
   }
   return codes.includes(code as string) && typeof message === 'string' ? message : null;
 }

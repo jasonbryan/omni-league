@@ -360,8 +360,8 @@ function refusalOf(failure: unknown): Refusal | 'invalid' {
                       >
                         <ng-icon name="lucideCircleAlert" aria-hidden="true" />
                         <div hlmAlertTitle>
-                          {{ invite.organizationName }} isn't taking payments yet, so you can't join
-                          this team.
+                          {{ invite.organizationName }} isn't taking payments right now, so you
+                          can't join this team.
                         </div>
                         <div hlmAlertDescription>
                           Your invite is still open. Try this link again later.

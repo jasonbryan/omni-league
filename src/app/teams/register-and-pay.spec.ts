@@ -24,7 +24,7 @@ import {
 } from './testing/register-pay-harness';
 
 const unavailableText = (subject: string) =>
-  `Gulf Coast Sport & Social isn't taking payments yet, so teams can't register for this ${subject}.`;
+  `Gulf Coast Sport & Social isn't taking payments right now, so teams can't register for this ${subject}.`;
 const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
 
 describe.each([SEASON, TOURNAMENT])(

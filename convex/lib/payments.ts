@@ -17,6 +17,8 @@ export const SIMULATED_CHECKOUT_CHECK_MS = 8_000;
 export const CHECKOUT_CHECK_INTERVAL_MS = 15 * MINUTE_MS;
 export const BANK_PAYMENT_CHECK_INTERVAL_MS = DAY_MS;
 export const CHECKOUT_CHECKS_LIFETIME_MS = 14 * DAY_MS;
+/** Doubled after each failure, so a Checkout is tried a few times before it expires by itself. */
+export const FIRST_EXPIRE_RETRY_MS = MINUTE_MS;
 
 export const PAYMENT_CURRENCY = 'usd';
 
@@ -157,6 +159,18 @@ export function checkoutSessionParams(payment: Doc<'payments'>): CheckoutSession
     expiresAt: payment.checkoutExpiresAt,
     applicationFee: payment.carried,
   };
+}
+
+/** Whether the payer can still pay on Stripe's page, as far as the system knows. */
+export function hasOpenCheckout(
+  payment: Doc<'payments'>,
+): payment is Doc<'payments'> & { checkoutSessionId: string } {
+  return (
+    payment.status === 'pending' &&
+    payment.checkoutSessionId !== undefined &&
+    payment.checkoutCompletedAt === undefined &&
+    payment.checkoutExpiresAt > Date.now()
+  );
 }
 
 export function paymentOfIntent(

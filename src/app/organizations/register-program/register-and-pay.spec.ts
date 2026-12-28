@@ -32,7 +32,7 @@ import {
 } from './testing/register-and-pay-harness';
 
 const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
-const UNAVAILABLE_TEXT = `${ORGANIZATION} isn't taking payments yet, so you can't register for this.`;
+const UNAVAILABLE_TEXT = `${ORGANIZATION} isn't taking payments right now, so you can't register for this.`;
 const NO_PRICE = { payment: undefined, payments: undefined };
 
 describe.each(OFFERS)('registering for a priced $kind', (offer: RegisterOffer) => {

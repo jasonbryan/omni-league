@@ -64,6 +64,13 @@ export async function connectedAccountByStripeId(
     .unique();
 }
 
+export async function hasActiveAccount(
+  ctx: Ctx,
+  organizationId: Id<'organizations'>,
+): Promise<boolean> {
+  return (await connectedAccountOf(ctx, organizationId))?.status === 'active';
+}
+
 /** Whether the platform can send the organization a bill: Stripe has once let the account take payments. */
 export function canBeBilled(
   account: Doc<'connectedAccounts'> | null,

@@ -576,7 +576,7 @@ describe('CampManagement waitlist', () => {
       expect(rows()).toHaveLength(2);
     });
 
-    it('says the organization takes no payments yet, in an alert that takes focus, and keeps the row', async () => {
+    it('says the organization takes no payments, in an alert that takes focus, and keeps the row', async () => {
       await openWith(withPlace);
       promoteButtons()[0].click();
       await o.flush();
@@ -590,7 +590,7 @@ describe('CampManagement waitlist', () => {
       const alert = panel()!.querySelector<HTMLElement>('[data-slot="alert"]')!;
       expect(alert.getAttribute('role')).toBe('alert');
       expect(text(alert)).toBe(
-        "Maya R. could not be given a place. Gulf Coast Sport & Social isn't taking payments yet, so Maya R. can't be given a place.",
+        "Maya R. could not be given a place. Gulf Coast Sport & Social isn't taking payments right now, so Maya R. can't be given a place.",
       );
       expect(document.activeElement).toBe(alert);
       expect(rows()).toHaveLength(2);
