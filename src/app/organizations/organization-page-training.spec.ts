@@ -107,7 +107,7 @@ const text = (el: Element | null | undefined) =>
   (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const section = (harness: RouterTestingHarness) => host(harness).querySelector('#training');
 const rows = (harness: RouterTestingHarness) => [
-  ...(section(harness)?.querySelectorAll(':scope > ul > li') ?? []),
+  ...(section(harness)?.querySelectorAll('li[id]') ?? []),
 ];
 const sectionIds = (harness: RouterTestingHarness) =>
   [...host(harness).querySelectorAll('main section')].map((el) => el.id);
@@ -200,7 +200,7 @@ describe('the Training section', () => {
         'Beach volleyball · North Beach Sand Courts',
       );
       expectBadge(row.querySelector('[data-slot="badge"]'), 'secondary', 'fit');
-      expect([...(row.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
+      expect([...(row.querySelector('[data-row-status]')?.children ?? [])].map(text)).toEqual([
         'Registration open',
         'Feb 2 – Mar 23, 2027 · closes Feb 1',
       ]);

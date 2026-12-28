@@ -56,7 +56,7 @@ export const LOAD_FILTER_OVERLAYS = new InjectionToken<
 >('LOAD_FILTER_OVERLAYS', { factory: () => () => import('./league-filter-overlays') });
 
 const FILTERS_BUTTON =
-  'inline-flex h-11 items-center gap-2 rounded-full border border-input px-4 text-sm font-medium hover:bg-muted aria-expanded:bg-muted md:hidden pointer-coarse:min-h-11';
+  'inline-flex h-11 items-center gap-2 rounded-full border border-border px-4 text-sm font-medium hover:bg-muted aria-expanded:bg-muted md:hidden pointer-coarse:min-h-11';
 
 const DIMENSION_BUTTON =
   'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap pointer-coarse:min-h-11';
@@ -84,6 +84,7 @@ const PILL =
           method="get"
           [attr.action]="path()"
           role="search"
+          class="flex flex-wrap items-center gap-x-4 gap-y-3"
           [attr.aria-label]="'Filter ' + kind().plural"
           (submit)="apply($event)"
         >
@@ -107,7 +108,7 @@ const PILL =
                   />Filters
                   @if (activeCount()) {
                     <span
-                      class="flex size-5 items-center justify-center rounded-full bg-foreground text-xs tabular-nums text-background"
+                      class="flex size-5 items-center justify-center rounded-full bg-primary text-xs tabular-nums text-primary-foreground"
                       >{{ activeCount() }}</span><span class="sr-only"> active</span>
                   }
                 </button>
@@ -136,9 +137,9 @@ const PILL =
                 </div>
               </div>
             } @else if (groups.length) {
-              <details class="group/filters">
+              <details class="group/filters open:basis-full">
                 <summary
-                  class="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-input px-4 text-sm font-medium select-none hover:bg-muted md:h-9 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
+                  class="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-border px-4 text-sm font-medium select-none hover:bg-muted md:h-9 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
                 >
                   <ng-icon
                     name="lucideSlidersHorizontal"
@@ -147,7 +148,7 @@ const PILL =
                   />Filters
                   @if (activeCount()) {
                     <span
-                      class="flex size-6 items-center justify-center rounded-full bg-foreground text-xs tabular-nums text-background"
+                      class="flex size-6 items-center justify-center rounded-full bg-primary text-xs tabular-nums text-primary-foreground"
                       >{{ activeCount() }}</span><span class="sr-only"> active</span>
                   }
                 </summary>
@@ -190,7 +191,7 @@ const PILL =
               class="block h-11 w-28 rounded-full md:h-9 pointer-coarse:min-h-11"
             ></span>
           }
-          <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <p
               #countStatus
               role="status"
@@ -285,8 +286,8 @@ export class LeagueFilters {
   protected readonly submitClass = PRIMARY_BUTTON_LARGE;
   protected readonly pillClass = PILL;
   protected readonly filtersButtonClass = FILTERS_BUTTON;
-  protected readonly activeDimensionClass = `${DIMENSION_BUTTON} border-foreground bg-muted`;
-  protected readonly idleDimensionClass = `${DIMENSION_BUTTON} border-input hover:bg-muted aria-expanded:bg-muted`;
+  protected readonly activeDimensionClass = `${DIMENSION_BUTTON} border-primary bg-accent text-accent-foreground`;
+  protected readonly idleDimensionClass = `${DIMENSION_BUTTON} border-border hover:bg-muted aria-expanded:bg-muted`;
 
   private readonly filtered = computed(() => hasDivisionFilters(this.filters()));
 
@@ -327,9 +328,7 @@ export class LeagueFilters {
   }
 
   protected readonly barClass = computed(() =>
-    this.rule() === 'above'
-      ? 'border-t border-border pt-5'
-      : 'border-b border-border pt-1 pb-4 md:pb-6',
+    this.rule() === 'above' ? 'border-t border-border pt-5' : 'border-b border-border pb-5 md:pb-6',
   );
 
   protected readonly pills = computed(() =>

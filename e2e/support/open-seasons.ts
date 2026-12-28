@@ -7,7 +7,8 @@ import { compare, openSeasonsBySoonestDeadline } from '../../src/app/organizatio
 
 interface ExpectedOpenCard {
   title: string;
-  subtitle: string;
+  /** A pattern for a camp with several open sessions, whose count leaves out the full ones. */
+  subtitle: string | RegExp;
 }
 
 type OpenSeasonRow = PublicOpenSeasonRows[number];
@@ -53,6 +54,8 @@ function openSeasonRows(orgSlug: string, nowMs: number, runMs: number): OpenSeas
   return openSeasonsBySoonestDeadline(rows, nowMs);
 }
 
+const SEVERAL_SESSIONS = 'sessions open';
+
 export function expectedRegistrationOpenCards(
   orgSlug: string,
   nowMs: number,
@@ -74,12 +77,18 @@ export function expectedRegistrationOpenCards(
   }
   for (const camp of DEMO_CAMPS) {
     if (camp.organizationSlug !== orgSlug || camp.published !== true) continue;
-    for (const session of camp.sessions) {
+    const open = camp.sessions.flatMap((session) => {
       const start = addCalendarDays(runToday, session.startDaysFromRun);
       const deadline = addCalendarDays(start, -session.deadlineDaysBeforeStart);
-      if (today > deadline || today >= start) continue;
-      cards.push({ deadline, title: camp.name, subtitle: session.name });
-    }
+      return today > deadline || today >= start ? [] : [{ name: session.name, deadline }];
+    });
+    if (open.length === 0) continue;
+    const [first] = open.sort((a, b) => compare(a.deadline, b.deadline));
+    cards.push({
+      deadline: first.deadline,
+      title: camp.name,
+      subtitle: open.length === 1 ? first.name : SEVERAL_SESSIONS,
+    });
   }
   return cards
     .sort(
@@ -88,5 +97,8 @@ export function expectedRegistrationOpenCards(
         compare(a.title, b.title) ||
         compare(a.subtitle, b.subtitle),
     )
-    .map(({ title, subtitle }) => ({ title, subtitle }));
+    .map(({ title, subtitle }) => ({
+      title,
+      subtitle: subtitle === SEVERAL_SESSIONS ? /^\d+ sessions open$/ : subtitle,
+    }));
 }

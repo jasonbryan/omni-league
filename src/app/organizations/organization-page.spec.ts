@@ -600,11 +600,13 @@ describe('OrganizationPage', () => {
       const badges = skeleton.querySelectorAll(
         'app-open-seasons-skeleton .rounded-xl > span:first-child',
       );
-      const chips = skeleton.querySelectorAll('.border-b > div > span');
+      const chips = skeleton.querySelectorAll(
+        '.border-b > div:not([data-testid="filters-skeleton"]) > span, [data-testid="filters-skeleton"] > span:first-child',
+      );
       expect(badges).toHaveLength(2);
-      expect(chips).toHaveLength(4);
+      expect(chips).toHaveLength(5);
       expect(allRadiusClasses([...badges, ...chips])).toEqual(
-        Array.from({ length: 6 }, () => ['rounded-full']),
+        Array.from({ length: 7 }, () => ['rounded-full']),
       );
       const logo = skeleton.querySelector('.items-start > span:first-child');
       expect(radiusClasses(logo)).toEqual(['rounded-lg', 'md:rounded-xl']);

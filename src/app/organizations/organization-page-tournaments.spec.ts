@@ -127,7 +127,7 @@ const text = (el: Element | null | undefined) =>
   (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const section = (harness: RouterTestingHarness) => host(harness).querySelector('#tournaments');
 const rows = (harness: RouterTestingHarness) => [
-  ...(section(harness)?.querySelectorAll(':scope > ul > li') ?? []),
+  ...(section(harness)?.querySelectorAll('li[id]') ?? []),
 ];
 const heroPlaceholder = (harness: RouterTestingHarness) =>
   host(harness).querySelector<HTMLElement>('[data-hero-actions] > span[aria-hidden="true"]');
@@ -230,7 +230,7 @@ describe('the Tournaments section', () => {
       expect(text(row.querySelector('h3 + p + p'))).toBe(
         'Beach volleyball · North Beach Sand Courts',
       );
-      expect(text(row.querySelector('p:last-of-type'))).toContain('May 15 – May 16, 2027');
+      expect(text(row.querySelector('[data-row-status]'))).toContain('May 15 – May 16, 2027');
     });
 
     it('gives each row an id to jump to', () => {
@@ -241,7 +241,7 @@ describe('the Tournaments section', () => {
       const row = rows(harness)[1];
       expectBadge(row.querySelector('[data-slot="badge"]'), 'secondary', 'fit');
       expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Registration open');
-      expect([...(row.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
+      expect([...(row.querySelector('[data-row-status]')?.children ?? [])].map(text)).toEqual([
         'Registration open',
         'May 15 – May 16, 2027 · closes May 8',
         'Register for Gulf Coast Beach Open',
@@ -259,7 +259,7 @@ describe('the Tournaments section', () => {
       const row = rows(harness)[0];
       expectBadge(row.querySelector('[data-slot="badge"]'), 'outline', 'fit');
       expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Full');
-      expect([...(row.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
+      expect([...(row.querySelector('[data-row-status]')?.children ?? [])].map(text)).toEqual([
         'Full',
         'May 15 – May 16, 2027 · waitlist open',
         'Register for Gulf Coast Beach Open',
@@ -826,16 +826,6 @@ describe('the Registration open section with tournaments', () => {
       expect(text(host(harness).querySelector('main a[href$="#registration-open"]'))).toBe(
         'Register for a tournament',
       );
-    });
-
-    it('rules off Registration open from the Leagues box when only a tournament shows', async () => {
-      const harness = await open(`${ORG}?gender=womens`);
-      await emit(harness, {
-        ...queryResults(withTournaments([BEACH_OPEN], [OPEN_ROW])),
-        'organizations:listPublicLeagues': { rows: [], page: 1, pageCount: 0, total: 0 },
-      });
-      const grid = openSection(harness)?.nextElementSibling;
-      expect(grid?.classList).toContain('border-t');
     });
 
     it('holds a section skeleton and the hero placeholder while the open cards load, once the organization has shown a card', async () => {

@@ -36,20 +36,20 @@ describe('chipLinkClasses', () => {
     });
   }
 
-  it('other chip: --input edge, hover fill, and no current fill', () => {
+  it('other chip: --border edge, hover fill, and no current fill', () => {
     const classes = names(chipLinkClasses(false));
-    expect(classes).toEqual(expect.arrayContaining(['border-input', 'hover:bg-muted']));
-    expect(classes).not.toContain('bg-foreground');
+    expect(classes).toEqual(expect.arrayContaining(['border-border', 'hover:bg-muted']));
+    expect(classes).not.toContain('bg-primary');
     expect(classes.filter((name) => name.includes('Highlight'))).toEqual([]);
   });
 
-  it('current chip: --background on --foreground, with a Highlight fill in forced colors', () => {
+  it('current chip: --primary-foreground on --primary, with a Highlight fill in forced colors', () => {
     const classes = names(chipLinkClasses(true));
     expect(classes).toEqual(
-      expect.arrayContaining(['border-foreground', 'bg-foreground', 'text-background']),
+      expect.arrayContaining(['border-primary', 'bg-primary', 'text-primary-foreground']),
     );
     for (const fill of FORCED_COLORS_FILL) expect(classes).toContain(`forced-colors:${fill}`);
-    expect(classes).not.toContain('border-input');
+    expect(classes).not.toContain('border-border');
   });
 
   it('keeps the focus ring in a system colour in forced colors, for every chip link', () => {
@@ -88,12 +88,12 @@ describe('choice chip classes', () => {
     expect(label).not.toContain('hover:bg-muted');
   });
 
-  it('draws the checked chip as --background on --foreground', () => {
+  it('draws the checked chip as --primary-foreground on --primary', () => {
     expect(label).toEqual(
       expect.arrayContaining([
-        'peer-checked:border-foreground',
-        'peer-checked:bg-foreground',
-        'peer-checked:text-background',
+        'peer-checked:border-primary',
+        'peer-checked:bg-primary',
+        'peer-checked:text-primary-foreground',
       ]),
     );
   });
@@ -170,9 +170,9 @@ describe('radio chip classes', () => {
   it('fills the checked chip with data-[checked=true]:, which outranks the radio classes’ has-checked fill', () => {
     expect(radio).toEqual(
       expect.arrayContaining([
-        'data-[checked=true]:border-foreground',
-        'data-[checked=true]:bg-foreground',
-        'data-[checked=true]:text-background',
+        'data-[checked=true]:border-primary',
+        'data-[checked=true]:bg-primary',
+        'data-[checked=true]:text-primary-foreground',
       ]),
     );
     expect(radio.filter((name) => name.startsWith('data-checked:'))).toEqual([]);

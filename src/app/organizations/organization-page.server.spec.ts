@@ -511,7 +511,7 @@ describe('Registration open on the server', () => {
     const { body } = await render('/organizations/gulf-coast-sport-social', (query) =>
       Promise.resolve(results[query]),
     );
-    const row = body.querySelector('#league-1 p:last-of-type');
+    const row = body.querySelector('#league-1 [data-row-status]');
     expect([...(row?.children ?? [])].map(text)).toEqual([
       'Full',
       'Soon 2027 · waitlist open',
@@ -548,7 +548,7 @@ describe('Registration open on the server', () => {
     const { body } = await render('/organizations/gulf-coast-sport-social', (query) =>
       Promise.resolve(results[query]),
     );
-    const row = body.querySelector('#tournament-1 p:last-of-type');
+    const row = body.querySelector('#tournament-1 [data-row-status]');
     expect([...(row?.children ?? [])].map(text)).toEqual([
       'Full',
       'Jun 5 – Jun 6, 2027 · waitlist open',
@@ -590,7 +590,7 @@ describe('Registration open on the server', () => {
     const { body } = await render('/organizations/gulf-coast-sport-social', (query) =>
       Promise.resolve(results[query]),
     );
-    const row = body.querySelector('#camp-1 p:last-of-type');
+    const row = body.querySelector('#camp-1 [data-row-status]');
     expect([...(row?.children ?? [])].map(text)).toEqual([
       'Full',
       'Jun 7 – Jun 11, 2027 · waitlist open',

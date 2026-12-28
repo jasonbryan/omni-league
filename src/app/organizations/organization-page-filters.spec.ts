@@ -211,7 +211,6 @@ describe('the no-matches state', () => {
     expect(text(leagues)).toContain('No leagues match these filters');
     expect(link(harness, 'Register for a season')).toBeUndefined();
     expect(host(harness).querySelector('#registration-open')).toBeNull();
-    expect(leagues?.parentElement?.classList.contains('border-t')).toBe(false);
     const clear = [...(leagues?.querySelectorAll<HTMLAnchorElement>('a') ?? [])].find(
       (a) => text(a) === 'Clear all',
     );

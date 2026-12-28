@@ -81,7 +81,7 @@ const heroManage = (harness: RouterTestingHarness) =>
     (link) => text(link) === 'Manage',
   );
 const rowStatus = (harness: RouterTestingHarness, n: number) =>
-  [...(host(harness).querySelector(`#league-${n} p:last-of-type`)?.children ?? [])].map(text);
+  [...(host(harness).querySelector(`#league-${n} [data-row-status]`)?.children ?? [])].map(text);
 const COED_7V7 = {
   name: 'Coed 7v7 Rec',
   slug: 'coed-7v7-rec',

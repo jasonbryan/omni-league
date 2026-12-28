@@ -683,9 +683,9 @@ describe('the sport view with a full open tournament', () => {
       ),
     );
     await settle(harness);
-    const row = host(harness).querySelector('#tournaments > ul > li');
+    const row = host(harness).querySelector('#tournaments li[id]');
     expect(text(row?.querySelector('[data-slot="badge"]'))).toBe('Full');
-    expect([...(row?.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
+    expect([...(row?.querySelector('[data-row-status]')?.children ?? [])].map(text)).toEqual([
       'Full',
       'May 15 – May 16, 2027 · waitlist open',
       'Register for Gulf Coast Beach Open',

@@ -292,7 +292,7 @@ describe('OrganizationPage offline', () => {
       stubOnLine(false);
       const harness = await open(PATH, { socket: 'down' });
       const status = (n: number) =>
-        [...(host(harness).querySelector(`#league-${n} p:last-of-type`)?.children ?? [])]
+        [...(host(harness).querySelector(`#league-${n} [data-row-status]`)?.children ?? [])]
           .map(text)
           .slice(0, 2);
       expect(status(1)).toEqual(['Full', 'Summer 2027 · waitlist open']);
