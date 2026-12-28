@@ -902,7 +902,7 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 
 **The creator counts after they leave,** so a change of role does not end the refusal. They are not told which organization it is.
 
-**Residual gap.** The limits are per account, and one verified email address is enough to get around them, because an account can be deleted and made again (#1177).
+**Residual gap.** The limits are per account, so a person with several email addresses gets several limits, and one mailbox can supply several (`name+2@`). A person cannot reset them by deleting the account, because self-serve deletion is off (#1177). The cap before the first paid bill limits what each new organization can leave unpaid.
 
 ## Amendment: a cap before the first paid bill (2026-12-28)
 

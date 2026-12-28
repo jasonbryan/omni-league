@@ -16,6 +16,7 @@
 - **Amended:** 2026-12-07, by #214: password reset by an emailed link while sending is on, and a completed reset marks a password account verified, a second way for it to become verified and so link Google. See "Amendment: password reset by link (2026-12-07)" at the end. Where "Deferred until #26" or "Identity key and account linking" disagree, the amendment applies.
 - **Amended:** 2026-12-07, by #216: Google sign-in and sign-up. See "Amendment: Google sign-in (2026-12-07)" at the end. Where "Server configuration" or "Angular wiring" disagree, the amendment applies.
 - **Amended:** 2026-12-07, by #1076: a completed reset records `passwordChangedAt`, and `/reset-password` refuses every link created at or before it, with no row limit. See "Amendment: reset links refused after a reset (2026-12-07)" at the end. It supersedes the scan and 1000-row sentences of the reset amendment's "Link format" bullet.
+- **Amended:** 2026-12-28, by #1177: self-serve account deletion is off, because a deletion resets the platform bill limits. See "Amendment: self-serve account deletion off (2026-12-28)" at the end. Where "Tokens, sessions, rate limits, redirects", "Server configuration", or "Data, ages, and deletion" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -800,3 +801,17 @@ The #62 tester found that ADR 0008's `returnTo` rule, which checks the raw input
 - **No row limit.** The check reads one `verification` row (`findVerificationValue`) and one `users` row (`by_authUserId`, through `passwordReset.changedAt`), whatever the number of reset rows, and `completed` reads no `verification` row.
 - **Changing a password.** The later change-password slice ("Passwords", "Changing a password") sets the same field, so a link sent before a password change is refused too.
 - **Still open.** The check and the password write are separate transactions, as the deletion was: a link used at the same moment another link's reset completes can still go through. A link created in the same millisecond as the reset is refused, and the user requests another.
+
+## Amendment: self-serve account deletion off (2026-12-28)
+
+#1177 removes `user.deleteUser.enabled: true` from `createAuth`. A signed-in person could call `POST /api/auth/delete-user`, though no screen offers it, and sign up again with the same address. The new `users` row has no link to what the person created, so the platform bill limits started again ([ADR 0012, "Amendment: limits on new organizations and accounts"](0012-stripe-connect.md#amendment-limits-on-new-organizations-and-accounts-2026-12-28)).
+
+| Section                                      | Was                                                                  | Now                                                                                                                                           |
+| -------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Server configuration"                       | `user.deleteUser.enabled: true`                                      | Not set. `/delete-user` answers 404 to a signed-in caller and 401 to a signed-out one, and `/delete-user/callback` answers 404                |
+| "Tokens, sessions, rate limits, redirects"   | `freshAge` means account deletion needs a session younger than a day | No session can delete the account, whatever its age                                                                                           |
+| "Data, ages, and deletion", the deletion row | `deleteUser` from the client, or `auth.api.deleteUser` on the server | Neither. Only the server's `internalAdapter.deleteUser` deletes an account, in the job that removes password accounts unverified after 7 days |
+
+- **What a deletion does is unchanged.** The `user.onDelete` trigger still removes the app's rows (`deleteUserRecord`).
+- **Not chosen.** Refusing a deletion while a bill is past due, or within 30 days of a creation, still lets a person delete after day 30 and before the bill is past due. Remembering the creations under a hash of the address keeps personal data about a person who asked to be deleted.
+- **Open.** Until the owner answers [how a person gets their account deleted](https://github.com/jasonbryan/omni-league/issues/252#issuecomment-8150699081), there is no supported way. Whichever way is chosen must keep the platform bill limits.
