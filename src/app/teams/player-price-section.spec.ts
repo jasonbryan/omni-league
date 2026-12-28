@@ -42,7 +42,7 @@ import {
 import { DUE as TEAM_DUE, TEAM_PAYMENT, TEAM_URL } from './testing/team-payment-harness';
 
 const CHECKOUT = 'https://checkout.example.test/cs_1';
-const NOT_TAKING = "Gulf Coast Sport & Social isn't taking payments yet.";
+const NOT_TAKING = "Gulf Coast Sport & Social isn't taking payments right now.";
 const NOT_CONFIGURED = 'Payments are not configured on this deployment.';
 const WAIT = "Your team's payment is in progress. Pay once it's done.";
 const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
@@ -513,6 +513,18 @@ describe('PlayerPriceSection', () => {
       await o.flush();
       expect(button()).toBeNull();
       expect(document.activeElement).toBe(section());
+    });
+
+    it('moves focus to the section when payments pause while Pay has it, and offers Pay again after', async () => {
+      await open([DUE]);
+      button()!.focus();
+      await o.answer(answerOf([DUE], { availability: 'unavailable' }));
+      expect(text(section())).toContain(NOT_TAKING);
+      expect(button()).toBeNull();
+      expect(document.activeElement).toBe(section());
+      await o.answer(answerOf([DUE]));
+      expect(text(section())).not.toContain(NOT_TAKING);
+      expect(button()).not.toBeNull();
     });
 
     it('moves focus to the section when the entry of the focused Pay is removed', async () => {

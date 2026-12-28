@@ -71,7 +71,7 @@ export const noPaymentsTitle = (
 ): string =>
   availability === 'not_configured'
     ? 'Payments are not configured on this deployment.'
-    : `${organizationName} isn't taking payments yet.`;
+    : `${organizationName} isn't taking payments right now.`;
 
 function failureOf(error: unknown): Failure {
   if (error instanceof ConvexOfflineError) return 'offline';

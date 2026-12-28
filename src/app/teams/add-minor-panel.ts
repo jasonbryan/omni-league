@@ -102,7 +102,7 @@ type PanelState = NewEntryPayment | 'loading' | 'failed';
           <div #notice hlmAlert [attr.role]="refused() ? 'alert' : 'status'" tabindex="-1">
             <ng-icon name="lucideCircleAlert" aria-hidden="true" />
             <p hlmAlertTitle>
-              {{ organizationName() }} isn't taking payments yet, so minors can't be added.
+              {{ organizationName() }} isn't taking payments right now, so minors can't be added.
             </p>
           </div>
         </div>

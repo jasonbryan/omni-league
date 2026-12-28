@@ -75,7 +75,7 @@ export function placeFailureText(
       return {
         kind: 'failed',
         title,
-        description: `${failure.organizationName} isn't taking payments yet, so players can't be placed on this team.`,
+        description: `${failure.organizationName} isn't taking payments right now, so players can't be placed on this team.`,
       };
     case 'billPastDue':
       return { kind: 'failed', title, ...pastDueBillText(payBillHref) };

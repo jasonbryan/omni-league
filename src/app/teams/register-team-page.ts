@@ -103,7 +103,7 @@ export const REGISTER_MESSAGES = {
   waitingDescription: TEAM_MESSAGES.waitingFreeAgent,
   waitingLink: 'View your free-agent registration',
   paymentsUnavailable: (organization: string) =>
-    `${organization} isn't taking payments yet, so teams can't register for this season.`,
+    `${organization} isn't taking payments right now, so teams can't register for this season.`,
 } as const;
 
 /** What the page shows after a refused submit, before the query catches up. */

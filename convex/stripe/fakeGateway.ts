@@ -104,6 +104,22 @@ export const checkoutSession = internalQuery({
   },
 });
 
+export const expireCheckoutSession = internalMutation({
+  args: { sessionId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { sessionId }) => {
+    assertUsesFakeStripe();
+    const set = await ctx.db
+      .query('testCheckoutSessions')
+      .withIndex('by_sessionId', (q) => q.eq('sessionId', sessionId))
+      .unique();
+    const expired = { sessionId, status: 'expired', paymentStatus: 'unpaid' } as const;
+    if (set) await ctx.db.replace('testCheckoutSessions', set._id, expired);
+    else await ctx.db.insert('testCheckoutSessions', expired);
+    return null;
+  },
+});
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Stripe forgets a key after a day, and refuses one that comes back with other parameters. */
@@ -340,6 +356,26 @@ export class FakeStripeGateway implements StripeGateway {
                   status: paymentIntentStatus,
                 },
         };
+      },
+
+      expire: async (
+        sessionId: string,
+        { idempotencyKey, stripeAccount }: IdempotentRequest & ConnectedRequest,
+      ): Promise<void> => {
+        await this.record({
+          operation: 'checkout.sessions.expire',
+          account: stripeAccount,
+          idempotencyKey,
+        });
+        const session = await this.ctx.runQuery(internal.stripe.fakeGateway.checkoutSession, {
+          sessionId,
+          account: stripeAccount,
+        });
+        if (session === null) throw new StripeGatewayError('resource_missing');
+        if (session.status !== 'open') throw new StripeGatewayError('checkout_not_open');
+        await this.ctx.runMutation(internal.stripe.fakeGateway.expireCheckoutSession, {
+          sessionId,
+        });
       },
     },
   };

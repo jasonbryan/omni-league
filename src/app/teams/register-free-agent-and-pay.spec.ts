@@ -15,7 +15,7 @@ import {
 const REGISTER = FREE_AGENT.register;
 const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
 const UNAVAILABLE =
-  "Gulf Coast Sport & Social isn't taking payments yet, so you can't register as a free agent.";
+  "Gulf Coast Sport & Social isn't taking payments right now, so you can't register as a free agent.";
 const PAY_TEXT =
   "You pay the player price now. An organizer then places you on a team. If you're never placed, Gulf Coast Sport & Social refunds you.";
 const TODAY_TEXT =

@@ -93,7 +93,7 @@ const MESSAGES = {
   joinFailedTitle: 'You could not be added to the waitlist.',
   joinFailedDescription: 'You were not added. Check your connection and try again.',
   paymentsUnavailable: (organization: string) =>
-    `${organization} isn't taking payments yet, so you can't register for this.`,
+    `${organization} isn't taking payments right now, so you can't register for this.`,
   chooseSomeoneElse: 'Choose someone else',
   childNameDescription: 'Only the name is stored. It is never shown on public pages.',
 } as const;

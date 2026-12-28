@@ -87,6 +87,22 @@ afterEach(() => {
 });
 
 describe('a Checkout on staging, with no key', () => {
+  test('is not closed, and still ends as paid, when the account is restricted', async () => {
+    const { world, payment } = await stagingWithCheckout();
+    await world.setAccountStatus('restricted');
+
+    await world.t.mutation(internal.payments.expireOpenCheckouts, { organizationId: world.a });
+    await advance(world, 1);
+    await advance(world, 1);
+    expect(vi.mocked(console.error).mock.calls.flat()).toEqual([
+      `Checkout of payment ${payment._id} was not closed: checkout_not_open`,
+    ]);
+    await advance(world, PAST_EARLY_CHECK_MS);
+
+    expect((await world.onlyPayment()).status).toBe('paid');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   test.each(PARENTS)(
     'is paid by itself 8 seconds after the press in a %s, with every place carried and no network',
     async (parent) => {

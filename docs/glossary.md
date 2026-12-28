@@ -154,6 +154,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An org admin pays it on Stripe.
 - **Player payment / team payment:** the payment of a player price for one roster entry, or by a free agent before they have one, and of a team price by the captain.
 - **Player price / team price:** what a season or tournament charges each roster entry, and each team. One with both has **split pricing**.
+- **Restricted:** a connected account that could take payments and that Stripe has since stopped. Until Stripe lifts it, nobody can pay the organization online.
 - **Session price:** what a camp charges each registrant in one camp session.
 - **Prepaid slot:** a roster place on a season or tournament team that is paid for and that nobody has taken.
 - **Price line:** the one text that says what a program costs, or "Free".

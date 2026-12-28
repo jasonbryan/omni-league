@@ -26,7 +26,7 @@ import {
 import { MINOR_ENTRY, OWN_ENTRY } from './testing/player-price-harness';
 
 const REFUSED =
-  "Gulf Coast Sport & Social isn't taking payments yet, so you can't join this team. Your invite is still open. Try this link again later.";
+  "Gulf Coast Sport & Social isn't taking payments right now, so you can't join this team. Your invite is still open. Try this link again later.";
 const WAIT = "Your team's payment is in progress. Pay once it's done.";
 const IS_COVERED =
   'Your team has a place ready. Pay the $30.00 player price from the team page once Gulf Coast Sport & Social takes payments.';

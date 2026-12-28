@@ -80,7 +80,7 @@ export const FREE_AGENT_MESSAGES = {
   payNow: (organization: string) =>
     `You pay the player price now. An organizer then places you on a team. If you're never placed, ${organization} refunds you.`,
   paymentsUnavailable: (organization: string) =>
-    `${organization} isn't taking payments yet, so you can't register as a free agent.`,
+    `${organization} isn't taking payments right now, so you can't register as a free agent.`,
   onTeamTitle: (team: string) => `You’re on ${team} in this season.`,
   onTeamDescription:
     'Each person plays on one team per season, so there’s no need to register as a free agent.',
