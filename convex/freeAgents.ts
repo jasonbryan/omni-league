@@ -17,10 +17,12 @@ import {
 } from './lib/teamInput';
 import { getCurrentUser } from './lib/users';
 import {
+  deletedFreeAgentPayments,
   freeAgentPaymentValidator,
   organizerFreeAgentPayment,
   organizerFreeAgentPaymentValidator,
   ownFreeAgentPayment,
+  unplacedPaymentValidator,
 } from './payments/freeAgent';
 import { availabilityOf } from './payments/takesPayments';
 
@@ -137,6 +139,8 @@ export const listForOrganizer = query({
         }),
       ),
       hasMore: v.boolean(),
+      /** What is owed on payments whose free agent has deleted their account. */
+      unplacedPayments: v.optional(v.array(unplacedPaymentValidator)),
     }),
   ),
   handler: async (ctx, slugs) => {
@@ -171,6 +175,12 @@ export const listForOrganizer = query({
         ...(payment !== null && { payment }),
       };
     });
-    return { rows, hasMore: waiting.length > ORGANIZER_FREE_AGENTS_LIMIT };
+    const unplacedPayments = await deletedFreeAgentPayments(
+      ctx,
+      season._id,
+      new Set(read.map(({ _id }) => _id)),
+      ORGANIZER_FREE_AGENTS_LIMIT,
+    );
+    return { rows, hasMore: waiting.length > ORGANIZER_FREE_AGENTS_LIMIT, unplacedPayments };
   },
 });

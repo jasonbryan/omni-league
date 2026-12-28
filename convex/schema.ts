@@ -790,6 +790,7 @@ export default defineSchema({
     .index('by_teamId_and_kind_and_status', ['teamId', 'kind', 'status'])
     .index('by_rosterEntryId_and_status', ['rosterEntryId', 'status'])
     .index('by_freeAgentId_and_status', ['freeAgentId', 'status'])
+    .index('by_seasonId_and_teamId_and_status', ['seasonId', 'teamId', 'status'])
     .index('by_campRegistrationId_and_status', ['campRegistrationId', 'status'])
     .index('by_trainingRegistrationId_and_status', ['trainingRegistrationId', 'status'])
     .index('by_checkoutSessionId', ['checkoutSessionId'])

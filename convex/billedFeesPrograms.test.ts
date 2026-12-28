@@ -29,6 +29,7 @@ import {
   type RegistrationWorld,
   type RegistrationWorldOptions,
 } from './registrationWorld.setup';
+import { fieldsOf } from './test.setup';
 
 const FLOOR = 200;
 const NOTHING = { fees: [], groups: [] };
@@ -313,15 +314,6 @@ test('fees of a camp, a training program, a season, and a tournament stay apart'
     { parent: world.trainingId, count: 1 },
   ]);
 });
-
-function fieldsOf<Row extends { _id: unknown; _creationTime: number }>(
-  row: Row,
-): Omit<Row, '_id' | '_creationTime'> {
-  const fields: Partial<Row> = { ...row };
-  delete fields._id;
-  delete fields._creationTime;
-  return fields as Omit<Row, '_id' | '_creationTime'>;
-}
 
 test('another camp, and another organization’s, has a group and a next bill of its own', async () => {
   const world = await freeWorld();

@@ -14,16 +14,20 @@ type Payment = Parameters<typeof freeAgentWith>[0];
 const FEE_SHOWN = { amountCents: 6_300, platformFeeCents: 300 };
 const PENDING = { ...FEE_SHOWN, state: 'pending', paymentId: PAYMENT_ID } as const;
 const PROCESSING = { ...PENDING, state: 'processing' } as const;
-const PAID = { ...PENDING, state: 'paid' } as const;
+const PAID = { ...PENDING, state: 'paid', refundableCents: 6_300 } as const;
 const PAID_OFFLINE = { state: 'paid', paidOffline: true } as const;
-const REFUNDED = { ...PAID, adjustments: ['Refunded'] };
+const REFUNDED = { ...PAID, refundableCents: undefined, adjustments: ['Refunded'] };
+const CLOSED = { registrationDeadline: '2027-05-15' };
+/** With a short name, the note about a refund takes a line more on a phone. */
+const SHORT = { ...CLOSED, organizationName: 'Rec Club' };
+const ENDED = { ...CLOSED, seasonStartDate: '2027-05-16', seasonEndDate: '2027-05-30' };
 const BACK = `?freeAgentPayment=${PAYMENT_ID}`;
 
 const shown =
-  (payment: Payment, query = '', simulated = false) =>
+  (payment: Payment, query = '', simulated = false, season = {}) =>
   () =>
     openHomePayments(
-      { freeAgents: [freeAgentWith(payment)], camps: [], payments: { simulated } },
+      { freeAgents: [freeAgentWith(payment, season)], camps: [], payments: { simulated } },
       query,
     );
 
@@ -37,6 +41,11 @@ const STATES = [
   { state: 'received', open: shown(PAID, BACK), stops: 0 },
   { state: 'refunded', open: shown(REFUNDED), stops: 0 },
   { state: 'paid offline', open: shown(PAID_OFFLINE), stops: 0 },
+  {
+    state: 'owed a refund after the season',
+    open: shown(PAID, '', false, ENDED),
+    stops: 0,
+  },
   { state: 'failed', open: shown({ state: 'failed' }), stops: 1 },
   {
     state: 'cancelled',
@@ -85,15 +94,17 @@ describe('the payment on a free agent’s Home card in a browser', () => {
     });
 
     it.each([
-      { visit: 'one that starts due', first: FEE_SHOWN, query: '' },
-      { visit: 'one that comes back from Checkout', first: PENDING, query: BACK },
-    ])('the card keeps its height as the payment settles: $visit', async ({ first, query }) => {
-      const o = await shown(first, query)();
+      { visit: 'one that starts due', first: FEE_SHOWN, query: '', season: {} },
+      { visit: 'one that comes back from Checkout', first: PENDING, query: BACK, season: {} },
+      { visit: 'one after registration closed', first: FEE_SHOWN, query: '', season: SHORT },
+    ])('the card keeps its height as the payment settles: $visit', async (visit) => {
+      const { first, query, season } = visit;
+      const o = await shown(first, query, false, season)();
       const height = () => o.freeAgentCards()[0].getBoundingClientRect().height;
       await settleLayout();
       const before = height();
       for (const payment of [PROCESSING, PAID, REFUNDED, PAID_OFFLINE]) {
-        await o.answerFreeAgents([freeAgentWith(payment)]);
+        await o.answerFreeAgents([freeAgentWith(payment, season)]);
         await settleLayout();
         expect(height()).toBe(before);
       }

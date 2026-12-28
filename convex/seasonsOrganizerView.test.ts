@@ -347,6 +347,7 @@ describe('freeAgents.listForOrganizer', () => {
         },
       ],
       hasMore: false,
+      unplacedPayments: [],
     });
     expect(await freeAgents(s, 'organizer-coed')).toEqual(result);
   });

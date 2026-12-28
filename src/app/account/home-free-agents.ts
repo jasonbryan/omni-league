@@ -8,9 +8,14 @@ import { HlmBadge } from '../ui/badge';
 import { HlmCardImports } from '../ui/card';
 import {
   HomeFreeAgentPayment,
+  owesRefund,
   type FreeAgentReturn,
   type HomeFreeAgent,
 } from './home-free-agent-payment';
+
+/** Nothing records cash given back, so one marked paid offline is always owed it. */
+const getsMoneyBack = (payment: HomeFreeAgent['payment']): boolean =>
+  payment?.paidOffline === true || owesRefund(payment);
 
 @Component({
   selector: 'app-home-free-agents',
@@ -32,7 +37,15 @@ import {
                 <p class="text-base font-medium wrap-anywhere">
                   {{ card.leagueName }} &middot; {{ card.seasonName }}
                 </p>
-                <p class="mt-0.5 text-sm text-muted-foreground wrap-anywhere">{{ card.note }}</p>
+                <div class="mt-0.5 grid text-sm text-muted-foreground wrap-anywhere">
+                  @if (card.longestNote; as longestNote) {
+                    <!-- As tall as the longest text, so the card keeps its height as the payment changes. -->
+                    <p class="invisible col-start-1 row-start-1" aria-hidden="true">
+                      {{ longestNote }}
+                    </p>
+                  }
+                  <p data-slot="free-agent-note" class="col-start-1 row-start-1">{{ card.note }}</p>
+                </div>
               </div>
               <span hlmBadge variant="muted">
                 <ng-icon name="lucideClock" data-icon="inline-start" aria-hidden="true" />
@@ -70,10 +83,16 @@ export class HomeFreeAgents {
         },
         this.now(),
       );
+      const { organizationName, payment } = registration;
       const placement = open
         ? `An organizer places you on a team before ${formatCalendarDate(registration.registrationDeadline)}.`
         : 'An organizer places you on a team.';
-      return { ...registration, note: `${registration.organizationName}. ${placement}` };
+      const refund = `You're not on a team yet. If you aren't placed, ${organizationName} refunds you.`;
+      return {
+        ...registration,
+        note: !open && getsMoneyBack(payment) ? refund : `${organizationName}. ${placement}`,
+        longestNote: !open && payment ? refund : null,
+      };
     }),
   );
 }

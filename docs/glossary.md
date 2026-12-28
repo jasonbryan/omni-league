@@ -12,7 +12,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Adult confirmation:** the required "I am 18 or older" box on sign-up.
 - **Captain:** the player who registers a team, invites people to it, and reports its scores.
 - **Coach:** the name of the person who leads a training program. Not an account.
-- **Free agent:** a person who registers for a season without a team, and pays its player price as they do. They are **waiting** until an organizer places them on a team, then **placed**.
+- **Free agent:** a person who registers for a season without a team, and pays its player price as they do. They are **waiting** until an organizer places them on a team, then **placed**; the organization refunds one it never places.
 - **Guardian:** an adult account holder who adds and manages a minor.
 - **League organizer:** a staff role that runs only the leagues, tournaments, camps, and training programs assigned to it.
 - **Membership:** a user's role in one organization: `orgAdmin` or `leagueOrganizer`.

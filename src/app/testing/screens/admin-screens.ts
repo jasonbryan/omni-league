@@ -497,7 +497,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
             name: 'Devon Park',
             email: 'devon.park@example.com',
             registeredAt: NOW - DAY,
-            payment: { state: 'paid' },
+            payment: { state: 'paid', refundableCents: 6_000 },
           },
           {
             freeAgentId: 'fa_1',
@@ -508,6 +508,14 @@ export const ADMIN_SCREENS: NamedScreen[] = [
           },
         ],
         hasMore: false,
+        unplacedPayments: [
+          {
+            paymentId: 'payment_1',
+            amountCents: 6_000,
+            paidAt: NOW - DAY,
+            stripePaymentId: 'pi_3QkT9vLkdIwHu7ix0aBcDeFg',
+          },
+        ],
       },
       'waitlist:listForOrganizer': { rows: [], waitlistCount: 0 },
     },

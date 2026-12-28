@@ -26,11 +26,14 @@ import {
   lucideUsersRound,
 } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { formatUsd } from '../../../../convex/lib/price';
+import { registrationIsOpen } from '../../../../convex/lib/registration';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { seasonPriceRules } from '../../../../convex/lib/seasonPricing';
 import { sportName } from '../../../../convex/lib/sports';
 import { everyTeamPrice } from '../../../../convex/lib/teamPricing';
 import { api, injectMutation } from '../../core/data/convex';
+import { injectNow } from '../../core/now';
 import { MarkOfflineDialog, type MarkOfflineOutcome } from '../../payments/mark-offline-dialog';
 import { markedOfflineText } from '../../payments/mark-offline-text';
 import { ConfirmationBadge } from '../../teams/confirmation-badge';
@@ -51,8 +54,14 @@ import { seasonDates } from '../league/season-dates';
 import { SEASON_PRICE_TEXTS } from '../prices/price-text';
 import { PricesCard } from '../prices/prices-card';
 import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
+import { FreeAgentRefundNotice } from './free-agent-refund-notice';
 import { PlaceFreeAgentDialog, type PlaceFreeAgentOutcome } from './place-free-agent-dialog';
-import { freeAgentPaymentText, placedText } from './place-free-agent-text';
+import {
+  freeAgentPaymentText,
+  freeAgentRefundText,
+  placedText,
+  RETURN_BY_HAND,
+} from './place-free-agent-text';
 import { SeasonContext, type SeasonFreeAgents } from './season-context';
 import { SeasonLimits } from './season-limits';
 import { seasonManagementPath } from './season-management-path';
@@ -106,6 +115,7 @@ function localDay(ms: number): string {
   imports: [
     AdminAlert,
     ConfirmationBadge,
+    FreeAgentRefundNotice,
     HlmBadge,
     HlmBreadcrumbImports,
     HlmCard,
@@ -403,8 +413,16 @@ function localDay(ms: number): string {
               </div>
             }
             @if (freeAgents(); as freeAgents) {
-              @if (freeAgents.rows.length > 0) {
-                @if (teams().length === 0) {
+              @if (freeAgents.rows.length > 0 || unplacedPayments().length > 0) {
+                @if (hasPricedFreeAgents()) {
+                  <app-free-agent-refund-notice
+                    [registrationClosed]="registrationClosed()"
+                    [owedCount]="owedCount()"
+                    [listedCount]="freeAgents.rows.length"
+                    [hasMore]="freeAgents.hasMore"
+                  />
+                }
+                @if (freeAgents.rows.length > 0 && teams().length === 0) {
                   <div [class]="panelNote">
                     <app-admin-alert
                       kind="info"
@@ -442,6 +460,28 @@ function localDay(ms: number): string {
                               aria-hidden="true"
                             /><span data-slot="free-agent-payment">{{ paymentText }}</span>
                           </p>
+                          @if (registrationClosed()) {
+                            <div class="grid">
+                              <!-- As tall as the longest text, so the rows below stay where they are. -->
+                              <p
+                                [class]="line + ' invisible col-start-1 row-start-1'"
+                                aria-hidden="true"
+                              >
+                                <ng-icon name="lucideInfo" [class]="lineIcon" /><span>{{
+                                  returnByHand
+                                }}</span>
+                              </p>
+                              @if (row.refundText; as refundText) {
+                                <p [class]="line + ' col-start-1 row-start-1'">
+                                  <ng-icon
+                                    name="lucideInfo"
+                                    [class]="lineIcon"
+                                    aria-hidden="true"
+                                  /><span data-slot="free-agent-refund">{{ refundText }}</span>
+                                </p>
+                              }
+                            </div>
+                          }
                         }
                       </div>
                       @if (row.canMark) {
@@ -486,6 +526,30 @@ function localDay(ms: number): string {
                           </button>
                         </div>
                       }
+                    </li>
+                  }
+                  @for (payment of unplacedPayments(); track payment.paymentId) {
+                    <li class="px-4 py-3.5 md:px-5">
+                      <p class="font-medium">Account deleted.</p>
+                      <div class="mt-1 flex flex-col gap-1">
+                        <p [class]="line">
+                          <ng-icon
+                            name="lucideBanknote"
+                            [class]="lineIcon"
+                            aria-hidden="true"
+                          /><span>Refund {{ payment.amount }}, paid {{ payment.paid }}.</span>
+                        </p>
+                        @if (payment.stripePaymentId; as stripePaymentId) {
+                          <p [class]="line">
+                            <ng-icon name="lucideInfo" [class]="lineIcon" aria-hidden="true" /><span
+                              >Find it in your Stripe Dashboard:
+                              <span class="inline-block break-all">{{
+                                stripePaymentId
+                              }}</span></span
+                            >
+                          </p>
+                        }
+                      </div>
                     </li>
                   }
                 </ul>
@@ -570,6 +634,7 @@ export class SeasonManagement {
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly dates = seasonDates;
   protected readonly day = formatCalendarDate;
+  protected readonly returnByHand = RETURN_BY_HAND;
 
   protected readonly orgSlug = this.context.orgSlug;
   protected readonly payBillHref = computed(() =>
@@ -640,10 +705,30 @@ export class SeasonManagement {
       registered: formatDay(row.registeredAt),
       datetime: localDay(row.registeredAt),
       paymentText: row.payment && freeAgentPaymentText(row.payment),
+      refundText: row.payment && freeAgentRefundText(row.payment),
       canMark: row.payment?.state === 'due',
       noPlaceYet: row.payment ? noPlaceYetText(row.payment, hasTeams) : null,
     }));
   });
+
+  private readonly now = injectNow();
+  protected readonly registrationClosed = computed(() => {
+    const season = this.season();
+    return season !== null && !registrationIsOpen(season, this.now());
+  });
+  protected readonly hasPricedFreeAgents = computed(() =>
+    this.freeAgentRows().some(({ payment }) => payment !== undefined),
+  );
+  protected readonly owedCount = computed(
+    () => this.freeAgentRows().filter(({ payment }) => payment?.refundableCents).length,
+  );
+  protected readonly unplacedPayments = computed(() =>
+    (this.freeAgents()?.unplacedPayments ?? []).map((payment) => ({
+      ...payment,
+      amount: formatUsd(payment.amountCents),
+      paid: formatDay(payment.paidAt),
+    })),
+  );
 
   private readonly placeDialog = viewChild(PlaceFreeAgentDialog);
   protected readonly placeOpen = computed(() => this.placeDialog()?.isOpen() ?? false);
@@ -683,9 +768,9 @@ export class SeasonManagement {
     }
   }
 
-  protected openPlace({ freeAgentId, name }: FreeAgentRef): void {
+  protected openPlace({ freeAgentId, name, payment }: FreeAgentRow): void {
     this.freeAgentStatus.set(null);
-    this.placeDialog()?.open({ freeAgentId, name });
+    this.placeDialog()?.open({ freeAgentId, name, refunded: payment?.refunded === true });
   }
 
   /** A placement moves focus to the status, because the row and its button are gone; a cancel puts focus back on the row's button, or on the first remaining button or the heading when the row is gone. */

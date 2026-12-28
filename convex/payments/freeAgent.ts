@@ -1,7 +1,7 @@
 import { type Infer, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { adjustmentText } from '../lib/paymentAdjustments';
+import { adjustmentText, paymentAdjustments, refundableCents } from '../lib/paymentAdjustments';
 import { offlineFreeAgentPayment } from '../lib/offlinePayments';
 import { newestFreeAgentPayment } from '../lib/payments';
 import { newEntryFee } from '../lib/playerCharge';
@@ -104,21 +104,35 @@ export async function freeAgentPaymentDue(
   return (await awaitedPriceState(ctx, season, availability, _id)) === 'due';
 }
 
+/** The one answer to what the organization owes back: what is left of a paid free agent payment while no team has it. */
+export function refundOwedCents(payment: Doc<'payments'>): number {
+  const { status, freeAgentId, teamId } = payment;
+  const isUnplaced = status === 'paid' && freeAgentId !== undefined && teamId === undefined;
+  return isUnplaced ? refundableCents(payment) : 0;
+}
+
+/** Absent when nothing is owed back. */
+const refundOwedField = { refundableCents: v.optional(v.number()) };
+
 export const freeAgentPaymentValidator = v.object({
   state: paymentStateValidator,
   ...shownPaymentFields,
+  ...refundOwedField,
   availability: paymentsAvailabilityValidator,
 });
 
 export type FreeAgentPayment = Infer<typeof freeAgentPaymentValidator>;
 
-async function adjustmentsOf(
-  ctx: Ctx,
-  freeAgentId: Id<'freeAgents'>,
-): Promise<{ adjustments?: string[] }> {
-  const paid = await newestFreeAgentPayment(ctx, freeAgentId, 'paid');
-  const text = paid && adjustmentText(paid);
-  return text === null ? {} : { adjustments: [text] };
+function moneyBackFields(paid: Doc<'payments'>): {
+  adjustments?: string[];
+  refundableCents?: number;
+} {
+  const text = adjustmentText(paid);
+  const owedCents = refundOwedCents(paid);
+  return {
+    ...(text !== null && { adjustments: [text] }),
+    ...(owedCents > 0 && { refundableCents: owedCents }),
+  };
 }
 
 /** What the free agent sees of their own price; `null` where the season charges none. */
@@ -129,6 +143,7 @@ export async function ownFreeAgentPayment(
 ): Promise<FreeAgentPayment | null> {
   const price = await pricedFreeAgents(ctx, season);
   if (price === null) return null;
+  const paid = await newestFreeAgentPayment(ctx, freeAgentId, 'paid');
   return {
     ...(await shownPayment(
       await freeAgentPricePaid(ctx, freeAgentId),
@@ -136,7 +151,7 @@ export async function ownFreeAgentPayment(
       (status) => newestFreeAgentPayment(ctx, freeAgentId, status),
       () => freeAgentCharge(price),
     )),
-    ...(await adjustmentsOf(ctx, freeAgentId)),
+    ...(paid !== null && moneyBackFields(paid)),
     availability: await availabilityOf(ctx, season.organizationId),
   };
 }
@@ -145,11 +160,14 @@ export const organizerFreeAgentPaymentValidator = v.object({
   state: v.union(v.literal('due'), v.literal('processing'), v.literal('paid')),
   ...paidOfflineField,
   ...adjustmentsField,
+  ...refundOwedField,
+  /** Refunded in full. A lost dispute is not a refund. */
+  refunded: v.optional(v.literal(true)),
 });
 
 export type OrganizerFreeAgentPayment = Infer<typeof organizerFreeAgentPaymentValidator>;
 
-/** What the season's organizers see of it, which holds no amount; `null` where nobody waits for it. */
+/** What the season's organizers see of it; `null` where nobody waits for it. */
 export async function organizerFreeAgentPayment(
   ctx: Ctx,
   season: Doc<'seasons'>,
@@ -159,5 +177,52 @@ export async function organizerFreeAgentPayment(
   const state = await awaitedPriceState(ctx, season, availability, freeAgentId);
   if (state === 'paid_offline') return { state: 'paid', paidOffline: true };
   if (state !== 'paid') return state && { state };
-  return { state, ...(await adjustmentsOf(ctx, freeAgentId)) };
+  const paid = await newestFreeAgentPayment(ctx, freeAgentId, 'paid');
+  if (paid === null) throw new Error('A free agent who has paid has a payment');
+  return {
+    state,
+    ...moneyBackFields(paid),
+    ...(paymentAdjustments(paid).fullyRefunded && { refunded: true as const }),
+  };
+}
+
+export const unplacedPaymentValidator = v.object({
+  paymentId: v.id('payments'),
+  /** What is owed back. */
+  amountCents: v.number(),
+  paidAt: v.number(),
+  /** Finds the payment in the organization's Stripe Dashboard. */
+  stripePaymentId: v.optional(v.string()),
+});
+
+export type UnplacedPayment = Infer<typeof unplacedPaymentValidator>;
+
+/** What is owed on payments whose free agent has deleted their account, at most `limit`. `waiting` are the free agents already listed, whose payments are read past. */
+export async function deletedFreeAgentPayments(
+  ctx: Ctx,
+  seasonId: Id<'seasons'>,
+  waiting: ReadonlySet<Id<'freeAgents'>>,
+  limit: number,
+): Promise<UnplacedPayment[]> {
+  const paid = await ctx.db
+    .query('payments')
+    .withIndex('by_seasonId_and_teamId_and_status', (q) =>
+      q.eq('seasonId', seasonId).eq('teamId', undefined).eq('status', 'paid'),
+    )
+    .take(limit + waiting.size);
+  const unplaced: UnplacedPayment[] = [];
+  for (const payment of paid) {
+    const { _id: paymentId, freeAgentId, paidAt, createdAt, paymentIntentId } = payment;
+    const amountCents = refundOwedCents(payment);
+    if (amountCents === 0 || freeAgentId === undefined || waiting.has(freeAgentId)) continue;
+    if ((await ctx.db.get('freeAgents', freeAgentId)) !== null) continue;
+    unplaced.push({
+      paymentId,
+      amountCents,
+      paidAt: paidAt ?? createdAt,
+      ...(paymentIntentId !== undefined && { stripePaymentId: paymentIntentId }),
+    });
+    if (unplaced.length === limit) break;
+  }
+  return unplaced;
 }
