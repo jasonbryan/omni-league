@@ -45,6 +45,16 @@ export type SportCounts = Infer<typeof sportCountsValidator>;
 
 export const ROSTER_SIZE_INPUT_MAX = 99;
 
+export const setsPerGameValidator = v.union(v.literal(1), v.literal(3));
+
+export type SetsPerGame = Infer<typeof setsPerGameValidator>;
+
+export const DEFAULT_SETS_PER_GAME: SetsPerGame = 1;
+
+export function setsPerGameIsChosen(sport: Sport): boolean {
+  return sport === 'beachVolleyball';
+}
+
 const setScoreValidator = v.object({ a: v.number(), b: v.number() });
 
 /** `a` is the first team of the game and `b` the second. */

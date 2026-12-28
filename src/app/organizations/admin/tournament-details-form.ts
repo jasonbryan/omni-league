@@ -17,11 +17,8 @@ import { FormField } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideCircleAlert, lucideUndo2 } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
-import {
-  editableOf,
-  sameEditable,
-  setsPerGameIsChosen,
-} from '../../../../convex/lib/tournamentEdit';
+import { setsPerGameIsChosen } from '../../../../convex/lib/sports';
+import { editableOf, sameEditable } from '../../../../convex/lib/tournamentEdit';
 import { BRACKET_MESSAGES } from '../../../../convex/lib/bracket';
 import { POOL_MESSAGES } from '../../../../convex/lib/pools';
 import { MAX_MAXIMUM_TEAMS, MIN_MAXIMUM_TEAMS } from '../../../../convex/lib/tournamentInput';
@@ -42,6 +39,7 @@ import { AdminOfflineAlert } from './admin-offline-alert';
 import { PRIMARY_BUTTON } from './button-classes';
 import { ChipRadioGroup, type ChipOption } from './chip-radio-group';
 import { FOOTER_STATUS } from './footer-status';
+import { SETS_OPTIONS, storedSetsText } from './sets-per-game-options';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
 import { DETAILS_ALERTS, TournamentDetails, type DetailsField } from './tournament-details-state';
@@ -53,11 +51,6 @@ type Earlier = FunctionReturnType<typeof api.tournaments.updateDetails>;
 type Status = { kind: 'saved'; earlier: Earlier } | { kind: 'restored' };
 
 const UNDO_FAILED = 'The earlier details could not be restored. Try again.';
-
-const SETS_OPTIONS: readonly ChipOption[] = [
-  { key: '1', label: '1 set' },
-  { key: '3', label: '3 sets' },
-];
 
 const STRUCTURE_OPTIONS: readonly ChipOption[] = [
   { key: 'bracket', label: 'Bracket only' },
@@ -399,9 +392,7 @@ export class TournamentDetailsForm implements OnInit {
       ? 'The bracket is created, so sets per game cannot change.'
       : POOL_MESSAGES.setsPerGameLocked,
   );
-  protected readonly storedSets = computed(() =>
-    this.tournament().setsPerGame === 3 ? 'Best of 3' : '1 set',
-  );
+  protected readonly storedSets = computed(() => storedSetsText(this.tournament().setsPerGame));
   protected readonly shownStatus = computed(() =>
     this.details.editedSinceLoad() ? null : this.status(),
   );

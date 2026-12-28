@@ -1,11 +1,7 @@
 import { v, type Infer } from 'convex/values';
-import type { Sport } from './sports';
+import { DEFAULT_SETS_PER_GAME, setsPerGameValidator, type SetsPerGame } from './sports';
 
 // Imports only `convex/values` and other `convex/lib` files that do the same, so `convex/schema.ts` and the app can import it.
-
-export const setsPerGameValidator = v.union(v.literal(1), v.literal(3));
-
-export type SetsPerGame = Infer<typeof setsPerGameValidator>;
 
 export const structureValidator = v.union(v.literal('bracket'), v.literal('pools'));
 
@@ -28,12 +24,6 @@ export const DEFAULT_GRAND_FINAL: GrandFinal = 'ifNecessary';
 
 export const playsDecidingGame = ({ grandFinal }: { grandFinal?: GrandFinal | undefined }) =>
   (grandFinal ?? DEFAULT_GRAND_FINAL) === 'ifNecessary';
-
-export const DEFAULT_SETS_PER_GAME: SetsPerGame = 1;
-
-export function setsPerGameIsChosen(sport: Sport): boolean {
-  return sport === 'beachVolleyball';
-}
 
 export const tournamentEditableValidator = v.object({
   startDate: v.string(),

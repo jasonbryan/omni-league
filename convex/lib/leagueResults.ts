@@ -2,6 +2,7 @@
 import { v, type Infer } from 'convex/values';
 import { formatGameDate, type LeagueGameStatus } from './leagueGameInput';
 import {
+  DEFAULT_SETS_PER_GAME,
   POOL_PLAY_TIES,
   checkScore,
   forfeitScore,
@@ -11,7 +12,6 @@ import {
   type ScoreIssue,
   type Sport,
 } from './sports';
-import { DEFAULT_SETS_PER_GAME } from './tournamentEdit';
 
 export const LEAGUE_SETS_PER_GAME = DEFAULT_SETS_PER_GAME;
 

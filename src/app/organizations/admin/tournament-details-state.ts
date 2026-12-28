@@ -5,14 +5,13 @@ import { limitFromText } from '../../../../convex/lib/seasonInput';
 import {
   DEFAULT_BRACKET_TYPE,
   DEFAULT_GRAND_FINAL,
-  DEFAULT_SETS_PER_GAME,
   DEFAULT_STRUCTURE,
   type BracketType,
   type GrandFinal,
-  type SetsPerGame,
   type Structure,
   type TournamentEditable,
 } from '../../../../convex/lib/tournamentEdit';
+import { DEFAULT_SETS_PER_GAME, type SetsPerGame } from '../../../../convex/lib/sports';
 import { checkTournamentDetails } from '../../../../convex/lib/tournamentInput';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { ShownUntilValid } from '../../core/forms/shown-errors';

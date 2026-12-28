@@ -28,11 +28,15 @@ import {
   testCheckoutSessionFields,
   testInvoiceFields,
 } from './lib/testStripeCalls';
-import { scoreValidator, sportCountsValidator, sportValidator } from './lib/sports';
+import {
+  scoreValidator,
+  setsPerGameValidator,
+  sportCountsValidator,
+  sportValidator,
+} from './lib/sports';
 import {
   bracketTypeValidator,
   grandFinalValidator,
-  setsPerGameValidator,
   structureValidator,
 } from './lib/tournamentEdit';
 import { trainingClassStatusValidator, trainingPatternValidator } from './lib/trainingPattern';
