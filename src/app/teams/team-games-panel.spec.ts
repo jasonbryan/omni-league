@@ -1,8 +1,11 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { LEAGUE_RESULT_MESSAGES } from '../../../convex/lib/leagueResults';
+import { api } from '../core/data/convex';
+import { plantSavedCopy } from '../core/data/convex/testing/saved-copy';
 import { MainFocusRecord } from '../core/replaced-focus';
 import { openAdmin, text } from '../organizations/admin/testing/admin-harness';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
@@ -10,6 +13,14 @@ import { TeamGamesPanel } from './team-games-panel';
 import { TEAM_GAMES } from './testing/team-games';
 
 const REPORT = 'leagueScoreReports:report';
+const STANDINGS_QUERY = 'leagueStandings:forSeason';
+const SLUGS = {
+  orgSlug: 'gulf-coast-sport-social',
+  leagueSlug: 'sunday-reverse-coed-4s',
+  seasonSlug: 'summer-2027',
+};
+const STANDINGS_HREF =
+  '/organizations/gulf-coast-sport-social/leagues/sunday-reverse-coed-4s/seasons/summer-2027#standings';
 const TODAY = '2027-06-12';
 const TOMORROW = '2027-06-13';
 const REPORTED_NOTE =
@@ -17,11 +28,21 @@ const REPORTED_NOTE =
 
 @Component({
   imports: [TeamGamesPanel],
-  template: '<app-team-games-panel [teamId]="teamId" path="/app/teams/t_shore" />',
+  template: `<app-team-games-panel
+    [teamId]="teamId"
+    path="/app/teams/t_shore"
+    [teamName]="teamName()"
+    [seasonSlugs]="slugs"
+  />`,
 })
 class Host {
   protected readonly teamId = 't_shore' as Id<'teams'>;
+  readonly teamName = signal('Shore Thing');
+  protected readonly slugs = SLUGS;
 }
+
+@Component({ template: '' })
+class Elsewhere {}
 
 const set = (a: number, b: number) => ({ kind: 'sets', sets: [{ a, b }] });
 const SHORE = { teamId: 't_shore', name: 'Shore Thing' };
@@ -69,6 +90,8 @@ describe('TeamGamesPanel', () => {
   let o: Awaited<ReturnType<typeof openAdmin>>;
 
   beforeEach(() => {
+    // Standings are a public query, so an answer one test saved would seed the next.
+    localStorage.clear();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.parse(`${TODAY}T18:00:00Z`));
   });
@@ -77,6 +100,7 @@ describe('TeamGamesPanel', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     window.dispatchEvent(new Event('online'));
+    localStorage.clear();
   });
 
   const show = async (answer: unknown) => {
@@ -84,7 +108,13 @@ describe('TeamGamesPanel', () => {
     await o.flush();
   };
   const open = async (answer?: unknown) => {
-    o = await openAdmin([{ path: 'host', component: Host }], '/host');
+    o = await openAdmin(
+      [
+        { path: 'host', component: Host },
+        { path: '**', component: Elsewhere },
+      ],
+      '/host',
+    );
     await o.flush();
     if (answer !== undefined) await show(answer);
   };
@@ -336,6 +366,109 @@ describe('TeamGamesPanel', () => {
       expect(calls()).toEqual([]);
       expect(panel().querySelector('[data-slot="field-error"]')).not.toBeNull();
       expect(box('a1').getAttribute('aria-invalid')).toBe('true');
+    });
+  });
+
+  describe('the season place', () => {
+    const STANDINGS = {
+      columns: [],
+      rows: [
+        { place: 1, name: 'Shore Thing', cells: [] },
+        { place: 2, name: 'Driftline', cells: [] },
+        { place: 2, name: 'Tide Pool', cells: [] },
+        { place: 4, name: 'Sandstorm', cells: [] },
+      ],
+      hasResult: true,
+      note: '',
+    };
+    const place = () => panel().querySelector<HTMLElement>('[data-slot="season-place"]');
+    const link = () => place()?.querySelector('a');
+    const answerStandings = async (standings: unknown) => {
+      o.subscription(STANDINGS_QUERY)!.emit(standings);
+      await o.flush();
+    };
+
+    it('asks for the standings of the team’s season', async () => {
+      await open();
+      expect(o.subscription(STANDINGS_QUERY)!.args).toEqual(SLUGS);
+    });
+
+    it.each([
+      ['the captain', answerOf([captained(GAME)], CONFIRMED)],
+      ['a teammate who is not captain', answerOf([GAME])],
+    ])('reads 1st of 4 for %s, with a link to the public standings', async (_who, games) => {
+      await open(games);
+      await answerStandings(STANDINGS);
+      expect(text(place()!.querySelector('span'))).toBe('1st of 4');
+      expect(link()!.getAttribute('href')).toBe(STANDINGS_HREF);
+      expect(text(link())).toBe('See standings');
+    });
+
+    it('opens the public page at #standings when its link is pressed', async () => {
+      await open(answerOf([GAME]));
+      await answerStandings(STANDINGS);
+      link()!.click();
+      await o.flush();
+      expect(TestBed.inject(Router).url).toBe(STANDINGS_HREF);
+    });
+
+    it.each(['Driftline', 'Tide Pool'])('reads Tied for 2nd of 4 on %s’s page', async (name) => {
+      await open(answerOf([GAME]));
+      (o.harness.routeDebugElement!.componentInstance as Host).teamName.set(name);
+      await answerStandings(STANDINGS);
+      expect(text(place()!.querySelector('span'))).toBe('Tied for 2nd of 4');
+    });
+
+    it('shows no place from a saved copy of the standings until they answer', async () => {
+      const older = { ...STANDINGS, rows: [...STANDINGS.rows].reverse() };
+      plantSavedCopy(api.leagueStandings.forSeason, SLUGS, older, Date.now() - 60_000);
+      await open(answerOf([GAME]));
+      expect(place()).toBeNull();
+      expect(rows()).toHaveLength(1);
+      await answerStandings(STANDINGS);
+      expect(text(place()!.querySelector('span'))).toBe('1st of 4');
+    });
+
+    it('shows no place while the season has no result', async () => {
+      await open(answerOf([GAME]));
+      await answerStandings({ ...STANDINGS, hasResult: false });
+      expect(place()).toBeNull();
+    });
+
+    it('shows the place from the table for a team with no result of its own', async () => {
+      await open(answerOf([GAME]));
+      await answerStandings(STANDINGS);
+      expect(panel().querySelector('[data-slot="game-result"]')).toBeNull();
+      expect(text(place()!.querySelector('span'))).toBe('1st of 4');
+    });
+
+    it.each([
+      ['while they load', null],
+      [
+        'when they fail',
+        () => {
+          o.subscription(STANDINGS_QUERY)!.fail(new Error('Server Error'));
+        },
+      ],
+      [
+        'when there are none',
+        () => {
+          o.subscription(STANDINGS_QUERY)!.emit(null);
+        },
+      ],
+      [
+        'when no row is the team’s',
+        () => {
+          o.subscription(STANDINGS_QUERY)!.emit({ ...STANDINGS, rows: STANDINGS.rows.slice(1) });
+        },
+      ],
+    ])('shows no place and no error %s, and keeps the games', async (_label, answer) => {
+      await open(answerOf([GAME]));
+      answer?.();
+      await o.flush();
+      expect(place()).toBeNull();
+      expect(alert()).toBeNull();
+      expect(rows()).toHaveLength(1);
     });
   });
 });

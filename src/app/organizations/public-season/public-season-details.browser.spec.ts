@@ -4,7 +4,7 @@ import { expectNoAxeViolations, expectReflow } from '../../core/testing/browser/
 import { DESKTOP, PHONE, setScreen, settleLayout } from '../../core/testing/browser/screen';
 import { PublicSeasonContent } from './public-season-content';
 import { PublicSeasonSkeleton } from './public-season-skeleton';
-import { SCHEDULE, SUMMER_2027, SUMMER_2027_VIEW } from './testing/season-data';
+import { SCHEDULE, STANDINGS, SUMMER_2027, SUMMER_2027_VIEW } from './testing/season-data';
 
 const BEFORE_DEADLINE = Date.parse('2027-04-01T18:00:00Z');
 
@@ -18,6 +18,7 @@ function loaded(season = SUMMER_2027): Promise<HTMLElement> {
   const fixture = TestBed.createComponent(PublicSeasonContent);
   fixture.componentRef.setInput('view', { ...SUMMER_2027_VIEW, season });
   fixture.componentRef.setInput('schedule', { state: 'answered', games: SCHEDULE });
+  fixture.componentRef.setInput('standings', { state: 'answered', standings: STANDINGS });
   fixture.componentRef.setInput('retryHref', '/');
   fixture.componentRef.setInput('now', BEFORE_DEADLINE);
   return shown(fixture);

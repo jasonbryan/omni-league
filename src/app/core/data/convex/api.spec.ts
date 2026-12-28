@@ -33,6 +33,7 @@ const SAVED_QUERY_NAMES = [
   'seasons:getPublicPage',
   'teams:listPublic',
   'leagueGames:listPublic',
+  'leagueStandings:forSeason',
   'tournaments:getPublicPage',
   'camps:getPublicPage',
   'trainings:getPublicPage',

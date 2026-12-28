@@ -588,6 +588,7 @@ describe('a confirmation cannot be gamed', () => {
     expect(names('leagueGames.enterForfeit')).toEqual(['expected', 'forfeitTeamId', 'gameId']);
     expect(names('leagueGames.clearResult')).toEqual(['expected', 'gameId']);
     expect(names('leagueGames.forTeam')).toEqual(['teamId']);
+    expect(names('leagueStandings.forSeason')).toEqual(['leagueSlug', 'orgSlug', 'seasonSlug']);
     expect([...minimums].sort()).toEqual([
       'leagues.create',
       'leagues.undoUpdate',

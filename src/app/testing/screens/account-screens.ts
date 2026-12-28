@@ -372,6 +372,16 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
           teamPaymentInProgress: false,
         },
       },
+      'leagueStandings:forSeason': {
+        columns: [],
+        rows: [
+          { place: 1, name: 'Dig Deep', cells: [] },
+          { place: 2, name: 'Net Gains', cells: [] },
+          { place: 2, name: 'Sand Sharks', cells: [] },
+        ],
+        hasResult: true,
+        note: '',
+      },
       'leagueGames:forTeam': {
         sport: 'beachVolleyball',
         setsPerGame: 1,
@@ -403,7 +413,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         total: 1,
       },
     },
-    stops: { phone: 18, desktop: 17 },
+    stops: { phone: 19, desktop: 18 },
   },
   {
     name: 'the team page of an organizer',
@@ -423,6 +433,12 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         viewerIsCaptain: false,
         viewerOnTeam: false,
         viewerTeamName: null,
+      },
+      'leagueStandings:forSeason': {
+        columns: [],
+        rows: [{ place: 1, name: 'Sand Sharks', cells: [] }],
+        hasResult: true,
+        note: '',
       },
       'leagueGames:forTeam': { sport: 'beachVolleyball', setsPerGame: 1, games: [PLAYED_GAME] },
       'payments:configured': { configured: true, simulated: false },
@@ -449,7 +465,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
       },
       'teamInvites:listPending': { rows: [], total: 0 },
     },
-    stops: { phone: 13, desktop: 12 },
+    stops: { phone: 14, desktop: 13 },
   },
   {
     name: 'the register a team page',

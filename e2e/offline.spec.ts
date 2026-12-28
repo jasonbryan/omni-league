@@ -188,7 +188,7 @@ test.describe('a tournament page offline', () => {
 test.describe('a season page offline', () => {
   test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: needs the local Convex backend');
 
-  test('a season viewed online opens from its saved copies, with its schedule and the note', async ({
+  test('a season viewed online opens from its saved copies, with its schedule, standings, and the note', async ({
     page,
     context,
     consoleGuard,
@@ -232,8 +232,11 @@ test.describe('a season page offline', () => {
     const schedule = page.locator('section#schedule');
     const note = page.locator('app-saved-copy-note');
 
+    const standings = page.locator('section#standings');
+
     await gotoHydrated(page, consoleGuard, season);
     await expect(schedule).toContainText('Shore Thing v Sandstorm');
+    await expect(standings).toContainText('Standings appear after the first result.');
     await expect(note).toHaveCount(0);
     await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').first().click();
     await expect(page).toHaveURL(tenant.path);
@@ -246,6 +249,7 @@ test.describe('a season page offline', () => {
     await expect(schedule.getByRole('heading', { level: 3 })).toHaveText(formatGameDay(date));
     await expect(schedule.getByRole('listitem')).toContainText('6:00 PM');
     await expect(schedule.getByRole('listitem')).toContainText('Shore Thing v Sandstorm');
+    await expect(standings).toContainText('Standings appear after the first result.');
     expect(describeViolations((await axeScan(page)).violations)).toEqual([]);
 
     await context.setOffline(false);

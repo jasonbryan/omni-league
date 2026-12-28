@@ -6,15 +6,16 @@ import {
   input,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCalendarDays } from '@ng-icons/lucide';
-import type { FunctionReturnType } from 'convex/server';
+import type { FunctionArgs, FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { formatGameDate, formatGameDay, formatGameTime } from '../../../convex/lib/leagueGameInput';
 import { reportWaitsFor, scoreDateHasCome } from '../../../convex/lib/leagueResults';
 import { dateAtUtcMinus12 } from '../../../convex/lib/registration';
 import type { Score } from '../../../convex/lib/sports';
-import { api, injectMutation, injectQuery } from '../core/data/convex';
+import { api, injectMutation, injectQuery, skipToken } from '../core/data/convex';
 import { injectNow } from '../core/now';
 import { keepFocusWhenAlertGoes } from '../core/replaced-focus';
 import { OfflineLine } from '../offline/offline-line';
@@ -22,14 +23,19 @@ import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { OUTLINE_BUTTON } from '../organizations/admin/button-classes';
 import { refusalMessageOf } from '../organizations/league/league-game-refusal';
+import { publicSeasonPath } from '../organizations/public-league/public-league-path';
+import { STANDINGS_FRAGMENT } from '../organizations/public-season/public-season-landing';
 import { poolGameResultText } from '../organizations/public-tournament/public-pool-text';
 import { HlmCard } from '../ui/card';
 import { HlmSkeleton } from '../ui/skeleton';
 import { ScoreReportForm, type ReportableGame } from './score-report-form';
 import { reportFromText } from './score-report-text';
+import { seasonPlaceText } from './season-place-text';
 import { GAMES_FRAGMENT } from './team-games-landing';
+import { ROW_LINK } from './team-links';
 
 type TeamGames = FunctionReturnType<typeof api.leagueGames.forTeam>;
+type SeasonSlugs = FunctionArgs<typeof api.leagueStandings.forSeason>;
 type Game = TeamGames['games'][number];
 
 /** Why the game takes no report now, and what the captain can do about their own team. */
@@ -43,7 +49,7 @@ const ROW = 'px-4 py-3.5 md:px-5';
 /** A season team's games: its captain reports their scores here, and everyone else reads them. */
 @Component({
   selector: 'app-team-games-panel',
-  imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, OfflineLine, ScoreReportForm],
+  imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, OfflineLine, RouterLink, ScoreReportForm],
   providers: [provideIcons({ lucideCalendarDays })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -57,8 +63,25 @@ const ROW = 'px-4 py-3.5 md:px-5';
       size="bare"
       class="overflow-hidden focus:outline-none"
     >
-      <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
+      <div
+        class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-1 md:px-5"
+      >
         <h2 id="games-heading" class="font-semibold">Games</h2>
+        @if (place(); as place) {
+          <p
+            data-slot="season-place"
+            class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 text-sm text-muted-foreground"
+          >
+            <span class="tabular-nums">{{ place }}</span>
+            <!-- The negative margin keeps a 44px touch target while two lines still fit the header. -->
+            <a
+              [routerLink]="standingsPath()"
+              [fragment]="standingsFragment"
+              class="${ROW_LINK} pointer-coarse:-my-3"
+              >See standings</a
+            >
+          </p>
+        }
       </div>
       @if (query.error() !== undefined) {
         <div class="px-4 py-4 md:px-5">
@@ -149,11 +172,18 @@ export class TeamGamesPanel {
   readonly teamId = input.required<Id<'teams'>>();
   /** The team page's own path, which Try again opens. */
   readonly path = input.required<string>();
+  readonly teamName = input.required<string>();
+  /** The season whose public page has the team's standings. */
+  readonly seasonSlugs = input.required<SeasonSlugs | null>();
 
   private readonly reportCall = injectMutation(api.leagueScoreReports.report);
   protected readonly query = injectQuery(api.leagueGames.forTeam, () => ({
     teamId: this.teamId(),
   }));
+  private readonly standings = injectQuery(
+    api.leagueStandings.forSeason,
+    () => this.seasonSlugs() ?? skipToken,
+  );
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.query]);
   /** Nothing below the panel moves any more. */
   readonly settled = computed(
@@ -161,6 +191,17 @@ export class TeamGamesPanel {
   );
 
   protected readonly fragment = GAMES_FRAGMENT;
+  protected readonly standingsFragment = STANDINGS_FRAGMENT;
+  /** A shortcut to the public table, which has its own states, so with no place to read the panel says nothing. */
+  protected readonly place = computed(() => {
+    // A saved copy of the table can be days older than the games beside it.
+    if (!this.query.value() || this.standings.savedAt() !== undefined) return null;
+    return seasonPlaceText(this.standings.value(), this.teamName());
+  });
+  protected readonly standingsPath = computed(() => {
+    const slugs = this.seasonSlugs();
+    return slugs ? publicSeasonPath(slugs.orgSlug, slugs.leagueSlug, slugs.seasonSlug) : '/';
+  });
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly refusalMessage = refusalMessageOf;
   protected readonly skeletonRows = [1, 2, 3];

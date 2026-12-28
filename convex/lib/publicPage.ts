@@ -424,13 +424,32 @@ export const publicBracketValidator = v.object({
 
 export type PublicBracket = Infer<typeof publicBracketValidator>;
 
-// Holds no ids, as the bracket does. A standings row's `cells` are text written for the sport's `columns`.
+const standingsColumnsValidator = v.array(v.object({ short: v.string(), label: v.string() }));
+
+/** A row's `cells` are text written for the sport's columns. */
+const standingsRowsValidator = v.array(
+  v.object({ place: v.number(), name: v.string(), cells: v.array(v.string()) }),
+);
+
+// Holds no ids, as a pool does. `rows` is empty while the season has no published game.
+export const publicLeagueStandingsValidator = v.object({
+  columns: standingsColumnsValidator,
+  rows: standingsRowsValidator,
+  hasResult: v.boolean(),
+  note: v.string(),
+});
+
+export type PublicLeagueStandings = Infer<typeof publicLeagueStandingsValidator>;
+
+export const getLeagueStandingsReturns = v.union(v.null(), publicLeagueStandingsValidator);
+
+// Holds no ids, as the bracket does.
 // `score` and `forfeit` are optional so an unplayed game, and a forfeit with no score, fit.
 export const publicPoolValidator = v.object({
   // A string, not `poolValidator`, which would bring all of `pools.ts` into the first bundle; the letter `A` to `H`.
   pool: v.string(),
-  columns: v.array(v.object({ short: v.string(), label: v.string() })),
-  standings: v.array(v.object({ place: v.number(), name: v.string(), cells: v.array(v.string()) })),
+  columns: standingsColumnsValidator,
+  standings: standingsRowsValidator,
   tiebreakers: v.string(),
   games: v.array(
     v.object({

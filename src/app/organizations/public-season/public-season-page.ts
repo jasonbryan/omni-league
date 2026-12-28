@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   Injector,
+  Signal,
   afterNextRender,
   computed,
   effect,
@@ -30,13 +31,44 @@ import { seasonDates } from '../league/season-dates';
 import { publicSeasonCanonicalPath } from '../public-league/public-league-path';
 import { readPublicPageNames } from '../public-league/public-page-names';
 import { PublicSeasonContent } from './public-season-content';
-import { PublicSeasonLanding, SCHEDULE_FRAGMENT } from './public-season-landing';
+import {
+  PublicSeasonLanding,
+  SCHEDULE_FRAGMENT,
+  STANDINGS_FRAGMENT,
+} from './public-season-landing';
 import { PublicSeasonSkeleton } from './public-season-skeleton';
 import type {
   PublicSeasonScheduleView,
+  PublicSeasonStandingsView,
   PublicSeasonTeams,
   PublicSeasonView,
 } from './public-season-view';
+
+interface Unanswered {
+  state: 'loading' | 'failed' | 'not-saved';
+}
+
+/** How a section whose own query answers apart from the page stands, with a load that stalls counted as failed. */
+function injectSectionView<Answer, Answered extends { state: 'answered' }>(
+  query: { value: () => Answer | undefined; error: () => unknown },
+  answered: (answer: Answer) => Answered,
+  page: { online: Signal<boolean>; shown: () => boolean; retryHref: () => string },
+): Signal<Answered | Unanswered> {
+  const phase = computed((): Answered | Unanswered => {
+    const answer = query.value();
+    if (answer !== undefined) return answered(answer);
+    if (query.error() !== undefined) return { state: 'failed' };
+    return { state: page.online() ? 'loading' : 'not-saved' };
+  });
+  const waitedOut = injectPageLoadWait(
+    () => page.shown() && phase().state === 'loading',
+    page.retryHref,
+  );
+  return computed(() => {
+    const current = phase();
+    return current.state === 'loading' && waitedOut() ? { state: 'failed' } : current;
+  });
+}
 
 /**
  * The query arguments are the route's slugs and the teams page asked for, `?page=N`, read with `parseListPage` from every value of the parameter,
@@ -61,6 +93,7 @@ import type {
         <app-public-season-content
           [view]="view"
           [schedule]="schedule()"
+          [standings]="standings()"
           [retryHref]="retryHref()"
           [savedAt]="savedAt()"
           [now]="now()"
@@ -128,6 +161,11 @@ export class PublicSeasonPage {
     leagueSlug: this.leagueSlug(),
     seasonSlug: this.seasonSlug(),
   }));
+  private readonly standingsQuery = injectQuery(api.leagueStandings.forSeason, () => ({
+    orgSlug: this.orgSlug(),
+    leagueSlug: this.leagueSlug(),
+    seasonSlug: this.seasonSlug(),
+  }));
   private readonly auth = inject(AuthService);
   // Asked only once Convex has accepted the sign-in, so the server render and a signed-out visitor make no call.
   private readonly registration = injectQuery(api.seasons.getForRegistration, () =>
@@ -185,7 +223,7 @@ export class PublicSeasonPage {
 
   protected readonly savedAt = computed(() => {
     if (this.online()) return undefined;
-    const times = [this.season, this.teams, this.scheduleQuery]
+    const times = [this.season, this.teams, this.scheduleQuery, this.standingsQuery]
       .map((query) => query.savedAt())
       .filter((time) => time !== undefined);
     return times.length > 0 ? Math.min(...times) : undefined;
@@ -208,20 +246,21 @@ export class PublicSeasonPage {
 
   protected readonly state = computed(() => (this.stalled() ? 'error' : this.phase()));
 
-  private readonly schedulePhase = computed((): PublicSeasonScheduleView => {
-    const games = this.scheduleQuery.value();
-    if (games) return { state: 'answered', games };
-    if (this.scheduleQuery.error() !== undefined) return { state: 'failed' };
-    return { state: this.online() ? 'loading' : 'not-saved' };
-  });
-  private readonly scheduleWaitedOut = injectPageLoadWait(
-    () => this.view() !== undefined && this.schedulePhase().state === 'loading',
-    () => this.retryHref(),
+  private readonly sectionPage = {
+    online: this.online,
+    shown: () => this.view() !== undefined,
+    retryHref: () => this.retryHref(),
+  };
+  protected readonly schedule: Signal<PublicSeasonScheduleView> = injectSectionView(
+    this.scheduleQuery,
+    (games) => ({ state: 'answered' as const, games }),
+    this.sectionPage,
   );
-  protected readonly schedule = computed((): PublicSeasonScheduleView => {
-    const phase = this.schedulePhase();
-    return phase.state === 'loading' && this.scheduleWaitedOut() ? { state: 'failed' } : phase;
-  });
+  protected readonly standings: Signal<PublicSeasonStandingsView> = injectSectionView(
+    this.standingsQuery,
+    (standings) => ({ state: 'answered' as const, standings }),
+    this.sectionPage,
+  );
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
@@ -231,7 +270,8 @@ export class PublicSeasonPage {
   constructor() {
     const setNoStore = injectNoStore();
     effect(() => {
-      if (this.view() && this.schedule().state === 'failed') setNoStore();
+      const failed = [this.schedule(), this.standings()].some(({ state }) => state === 'failed');
+      if (this.view() && failed) setNoStore();
     });
     effect(() => this.landOnceSettled());
     // The names are computed on first read, and the skeleton reads them only after the navigation that carried the state has ended.
@@ -260,10 +300,14 @@ export class PublicSeasonPage {
 
   private landOnceSettled(): void {
     if (!this.landing.pending() || !this.view() || this.schedule().state === 'loading') return;
+    const fragment =
+      this.route.snapshot.fragment === STANDINGS_FRAGMENT ? STANDINGS_FRAGMENT : SCHEDULE_FRAGMENT;
+    // The schedule sits above the standings, so both answer first or the target would move.
+    if (fragment === STANDINGS_FRAGMENT && this.standings().state === 'loading') return;
     this.landing.settle();
     afterNextRender(
       () => {
-        const section = this.host.querySelector<HTMLElement>(`#${SCHEDULE_FRAGMENT}`);
+        const section = this.host.querySelector<HTMLElement>(`#${fragment}`);
         if (section) this.sectionJump.jump(section);
       },
       { injector: this.injector },

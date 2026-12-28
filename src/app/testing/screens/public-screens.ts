@@ -8,7 +8,10 @@ import {
   WEEK_1,
 } from '../../organizations/public-camp/testing/camp-data';
 import { leagueQueryResults } from '../../organizations/public-league/testing/league-data';
-import { seasonQueryResults } from '../../organizations/public-season/testing/season-data';
+import {
+  seasonQueryResults,
+  STANDINGS,
+} from '../../organizations/public-season/testing/season-data';
 import {
   BEACH_OPEN,
   BEACH_OPEN_BRACKET,
@@ -121,8 +124,8 @@ export const PUBLIC_SCREENS: NamedScreen[] = [
     name: 'the season page',
     url: `${LEAGUE_PATH}/seasons/summer-2027`,
     today: OPEN_DAY,
-    answers: seasonQueryResults(),
-    stops: { phone: 8, desktop: 8 },
+    answers: seasonQueryResults({ standings: STANDINGS }),
+    stops: { phone: 9, desktop: 9 },
   },
   {
     name: 'the tournament page',

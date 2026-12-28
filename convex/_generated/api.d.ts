@@ -24,6 +24,7 @@ import type * as invites from "../invites.js";
 import type * as ipRateLimits from "../ipRateLimits.js";
 import type * as leagueGames from "../leagueGames.js";
 import type * as leagueScoreReports from "../leagueScoreReports.js";
+import type * as leagueStandings from "../leagueStandings.js";
 import type * as leagues from "../leagues.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_adminAttention from "../lib/adminAttention.js";
@@ -262,6 +263,7 @@ declare const fullApi: ApiFromModules<{
   ipRateLimits: typeof ipRateLimits;
   leagueGames: typeof leagueGames;
   leagueScoreReports: typeof leagueScoreReports;
+  leagueStandings: typeof leagueStandings;
   leagues: typeof leagues;
   "lib/access": typeof lib_access;
   "lib/adminAttention": typeof lib_adminAttention;

@@ -26,6 +26,7 @@ import {
   NO_TEAMS,
   PLAYED_RESULTS,
   PLAYED_SCHEDULE,
+  STANDINGS,
   seasonQueryResults,
   SUMMER_2027,
   TEAM_NAMES,
@@ -164,6 +165,7 @@ describe('PublicSeasonPage server render', () => {
 
     expect([...queries].sort((a, b) => (a.name < b.name ? -1 : 1))).toEqual([
       { name: 'leagueGames:listPublic', args: slugs },
+      { name: 'leagueStandings:forSeason', args: slugs },
       { name: 'seasons:getPublicPage', args: slugs },
       { name: 'teams:listPublic', args: { ...slugs, page: 1 } },
     ]);
@@ -506,6 +508,33 @@ describe('PublicSeasonPage server render', () => {
     expect(text(body.querySelector('main section#schedule'))).toContain(
       "The schedule hasn't been published yet.",
     );
+  });
+
+  it('writes the standings table', async () => {
+    const { body, responseInit } = await render(SEASON_PATH, answer({ standings: STANDINGS }));
+    const rows = [...body.querySelectorAll('main section#standings tbody tr')];
+    expect(rows.map((row) => [...row.children].map(text).join(' '))).toEqual([
+      '1 Dig Deep 1 1 0 100% +4',
+      '2 Block Party 0 0 0 0% 0',
+      '2 Spike Lee 0 0 0 0% 0',
+      '4 Net Gains 1 0 1 0% -4',
+    ]);
+    expect(responseInit.headers.get('Cache-Control')).toBe(PUBLIC_PAGE_CACHE);
+  });
+
+  it('writes the page without the standings when only they fail, and keeps it out of the cache', async () => {
+    const { html, body, responseInit } = await render(SEASON_PATH, (name) =>
+      name === 'leagueStandings:forSeason'
+        ? Promise.reject(new Error(CONNECTION_REFUSED))
+        : answer()(name),
+    );
+    expect(responseInit.status).toBeUndefined();
+    expect(responseInit.headers.get('Cache-Control')).toBe('no-store');
+    expect(text(body.querySelector('main h1'))).toBe('Sunday Reverse Coed 4s · Summer 2027');
+    expect(text(body.querySelector('main section#standings'))).toContain(
+      "Couldn't load the standings.",
+    );
+    expect(html).not.toContain(CONNECTION_REFUSED);
   });
 
   it('writes the page without the schedule when only the schedule fails, and keeps it out of the cache', async () => {
