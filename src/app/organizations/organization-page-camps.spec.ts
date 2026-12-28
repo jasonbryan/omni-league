@@ -141,7 +141,7 @@ const text = (el: Element | null | undefined) =>
   (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const section = (harness: RouterTestingHarness) => host(harness).querySelector('#camps');
 const rows = (harness: RouterTestingHarness) => [
-  ...(section(harness)?.querySelectorAll(':scope > ul > li') ?? []),
+  ...(section(harness)?.querySelectorAll('li[id]') ?? []),
 ];
 const openSection = (harness: RouterTestingHarness) =>
   host(harness).querySelector('#registration-open');
@@ -234,14 +234,14 @@ describe('the Camps section', () => {
       expect(text(row.querySelector('h3 + p + p'))).toBe(
         'Beach volleyball · North Beach Sand Courts',
       );
-      expect(text(row.querySelector('p:last-of-type'))).toContain('Jul 5 – Jul 9, 2027');
+      expect(text(row.querySelector('[data-row-status]'))).toContain('Jul 5 – Jul 9, 2027');
       expect(text(rows(harness)[0].querySelector('h3 + p'))).toBe('Age 8');
     });
 
     it('shows Registration open with its deadline and a Register link to the sessions', () => {
       const row = rows(harness)[1];
       expectBadge(row.querySelector('[data-slot="badge"]'), 'secondary', 'fit');
-      expect([...(row.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
+      expect([...(row.querySelector('[data-row-status]')?.children ?? [])].map(text)).toEqual([
         'Registration open',
         'Jul 5 – Jul 9, 2027 · closes Jul 1',
         'Register for Junior Beach Volleyball Camp',
@@ -258,7 +258,7 @@ describe('the Camps section', () => {
       });
       const row = rows(harness)[0];
       expectBadge(row.querySelector('[data-slot="badge"]'), 'outline', 'fit');
-      expect([...(row.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
+      expect([...(row.querySelector('[data-row-status]')?.children ?? [])].map(text)).toEqual([
         'Full',
         'Jul 5 – Jul 9, 2027 · waitlist open',
         'Register for Junior Beach Volleyball Camp',
@@ -341,13 +341,13 @@ describe('the Camps section', () => {
     it('moves a row to the next session when the first ends, with the same answer from the query', async () => {
       const harness = await open();
       await emit(harness, queryResults(withCamps([JUNIOR])));
-      expect(text(rows(harness)[0].querySelector('p:last-of-type'))).toContain(
+      expect(text(rows(harness)[0].querySelector('[data-row-status]'))).toContain(
         'Jul 5 – Jul 9, 2027 · closes Jul 1',
       );
       vi.setSystemTime(at('2027-07-09'));
       await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
       await settle(harness);
-      expect(text(rows(harness)[0].querySelector('p:last-of-type'))).toContain(
+      expect(text(rows(harness)[0].querySelector('[data-row-status]'))).toContain(
         'Jul 19 – Jul 23, 2027 · closes Jul 15',
       );
       expect(text(rows(harness)[0].querySelector('[data-slot="badge"]'))).toBe('Registration open');
@@ -367,7 +367,7 @@ describe('the Camps section', () => {
       await emit(harness, queryResults(withCamps([FULL_WEEK_1])));
       const row = rows(harness)[0];
       expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Registration open');
-      expect(text(row.querySelector('p:last-of-type'))).toContain(
+      expect(text(row.querySelector('[data-row-status]'))).toContain(
         'Jul 19 – Jul 23, 2027 · closes Jul 15',
       );
       expect(row.querySelector('a[href$="#sessions"]')).not.toBeNull();
@@ -388,7 +388,7 @@ describe('the Camps section', () => {
       );
       const row = rows(harness)[0];
       expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Full');
-      expect(text(row.querySelector('p:last-of-type'))).toContain(
+      expect(text(row.querySelector('[data-row-status]'))).toContain(
         'Jul 5 – Jul 9, 2027 · waitlist open',
       );
       expect(row.querySelector('a[href$="#sessions"]')).not.toBeNull();
@@ -406,7 +406,7 @@ describe('the Camps section', () => {
         );
         const row = rows(harness)[0];
         expect(text(row.querySelector('[data-slot="badge"]')), date).toBe('Full');
-        expect(text(row.querySelector('p:last-of-type')), date).toContain(
+        expect(text(row.querySelector('[data-row-status]')), date).toContain(
           'Jul 19 – Jul 23, 2027 · waitlist open',
         );
         expect(row.querySelector('a[href$="#sessions"]'), date).not.toBeNull();
@@ -425,13 +425,13 @@ describe('the Camps section', () => {
     it('moves from the next session to a later open one when the clock passes its deadline, with the same answer', async () => {
       const harness = await open();
       await emit(harness, queryResults(withCamps([JUNIOR])));
-      expect(text(rows(harness)[0].querySelector('p:last-of-type'))).toContain('Jul 5 – Jul 9');
+      expect(text(rows(harness)[0].querySelector('[data-row-status]'))).toContain('Jul 5 – Jul 9');
       vi.setSystemTime(at('2027-07-02'));
       await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
       await settle(harness);
       const row = rows(harness)[0];
       expect(text(row.querySelector('[data-slot="badge"]'))).toBe('Registration open');
-      expect(text(row.querySelector('p:last-of-type'))).toContain('Jul 19 – Jul 23, 2027');
+      expect(text(row.querySelector('[data-row-status]'))).toContain('Jul 19 – Jul 23, 2027');
       expect(row.querySelector('a[href$="#sessions"]')).not.toBeNull();
     });
   });
@@ -512,7 +512,7 @@ describe('the Camps section', () => {
         ),
       );
       const row = rows(harness)[0];
-      expect([...(row.querySelector('p:last-of-type')?.children ?? [])].map(text)).toEqual([
+      expect([...(row.querySelector('[data-row-status]')?.children ?? [])].map(text)).toEqual([
         'Full',
         'Jul 5 – Jul 9, 2027 · waitlist open',
         'Register for Junior Beach Volleyball Camp',
@@ -587,6 +587,8 @@ describe('the Camps section', () => {
 });
 
 describe('the Registration open section with camp sessions', () => {
+  const closes = (card: Element) =>
+    text(card.querySelector('p.text-sm.text-muted-foreground:not(h3 + p)'));
   const SEASON_ROW = {
     name: 'Summer 2027',
     slug: 'summer-2027',
@@ -611,7 +613,7 @@ describe('the Registration open section with camp sessions', () => {
     placesLeft: 1,
   };
 
-  it('draws a card for each open session, ordered with the seasons by deadline', async () => {
+  it('draws one card for a camp with several open sessions, ordered with the seasons by its first deadline', async () => {
     const harness = await open();
     await emit(harness, {
       ...queryResults(withCamps([JUNIOR], [WEEK_2, OPEN_SESSION])),
@@ -620,13 +622,38 @@ describe('the Registration open section with camp sessions', () => {
     expect(cards(harness).map((card) => text(card.querySelector('h3')))).toEqual([
       'Coed 7v7 Rec',
       'Junior Beach Volleyball Camp',
-      'Junior Beach Volleyball Camp',
     ]);
-    expect(cards(harness).map((card) => text(card.querySelector('h3 + p')))).toEqual([
-      'Summer 2027',
-      'Week 1',
-      'Week 2',
+    const camp = cards(harness)[1];
+    expect(text(camp.querySelector('h3 + p'))).toBe('2 sessions open');
+    expect([...camp.querySelectorAll('li')].map(text)).toEqual([
+      'Jul 5 – Jul 16, 2027',
+      'Ages 9 to 14',
+      'North Beach Sand Courts',
     ]);
+    expect(closes(camp)).toBe('First closes Jul 1');
+    expect(text(camp.querySelector('a[data-slot="button"]'))).toBe(
+      'Register for Junior Beach Volleyball Camp',
+    );
+  });
+
+  it.each([
+    ['the one price', 15000, 15000, '$150.00'],
+    ['that it varies', 0, 12000, 'Price depends on the session'],
+  ])('reads %s of a camp’s open sessions', async (_, first, second, line) => {
+    const harness = await open();
+    await emit(
+      harness,
+      queryResults(
+        withCamps(
+          [JUNIOR],
+          [
+            { ...OPEN_SESSION, priceCents: first },
+            { ...WEEK_2, priceCents: second },
+          ],
+        ),
+      ),
+    );
+    expect([...cards(harness)[0].querySelectorAll('li')].map(text)).toContain(line);
   });
 
   it('draws a camp card as a season card, with the dates, ages and places, locations, and deadline', async () => {
@@ -694,24 +721,38 @@ describe('the Registration open section with camp sessions', () => {
     expect(text(links[1])).toBe('Register for Junior Beach Volleyball Camp, Week 2');
   });
 
-  it('lists a full and an open session together, soonest deadline first, with only the full one marked Full', async () => {
+  it('covers only the session with places when another is full', async () => {
     const harness = await open();
     await emit(
       harness,
-      queryResults(withCamps([JUNIOR], [OPEN_SESSION, { ...WEEK_2, placesLeft: 0 }])),
+      queryResults(withCamps([JUNIOR], [{ ...OPEN_SESSION, placesLeft: 0 }, WEEK_2])),
     );
-    expect(cards(harness).map((card) => text(card.querySelector('h3 + p')))).toEqual([
-      'Week 1',
-      'Week 2',
-    ]);
-    expect(
-      cards(harness).map((card) => card.querySelectorAll('[data-slot="badge"]').length),
-    ).toEqual([1, 2]);
-    expect(
-      cards(harness).map((card) =>
-        text(card.querySelector('p.text-sm.text-muted-foreground:not(h3 + p)')),
+    expect(cards(harness)).toHaveLength(1);
+    const [card] = cards(harness);
+    expect(text(card.querySelector('h3 + p'))).toBe('Week 2');
+    expect(card.querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
+    expect(closes(card)).toBe('Closes Jul 8');
+  });
+
+  it('marks the card Full, with the waitlist, when every open session is full', async () => {
+    const harness = await open();
+    await emit(
+      harness,
+      queryResults(
+        withCamps(
+          [JUNIOR],
+          [
+            { ...OPEN_SESSION, placesLeft: 0 },
+            { ...WEEK_2, placesLeft: 0 },
+          ],
+        ),
       ),
-    ).toEqual(['Closes Jul 1', 'Waitlist open · closes Jul 8']);
+    );
+    expect(cards(harness)).toHaveLength(1);
+    const [card] = cards(harness);
+    expect(text(card.querySelector('h3 + p'))).toBe('2 sessions with a waitlist');
+    expect(card.querySelectorAll('[data-slot="badge"]')).toHaveLength(2);
+    expect(closes(card)).toBe('Waitlist open · first closes Jul 1');
   });
 
   it('lists the card and keeps the hero link when the only open session is full', async () => {

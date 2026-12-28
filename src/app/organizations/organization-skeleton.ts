@@ -8,23 +8,30 @@ const BAR = 'block rounded-md';
 
 @Component({
   selector: 'app-organization-rows-skeleton',
-  imports: [HlmSkeleton],
+  imports: [HlmCard, HlmSkeleton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="divide-y divide-border">
-      @for (row of rows(); track row) {
-        <div class="flex flex-col gap-2 py-4">
-          <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-1/2"></span>
-          @if (kind() === 'league') {
+    @if (kind() === 'league') {
+      <div hlmCard size="bare" class="divide-y divide-border">
+        @for (row of rows(); track row) {
+          <div class="flex flex-col gap-2 px-4 py-4 md:px-5">
+            <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-1/2"></span>
             <span hlmSkeleton aria-hidden="true" class="${BAR} h-4 w-1/3"></span>
             <span hlmSkeleton aria-hidden="true" class="${BAR} h-4 w-2/3"></span>
-          } @else {
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+        @for (row of rows(); track row) {
+          <div class="flex flex-col gap-2">
+            <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-1/2"></span>
             <span hlmSkeleton aria-hidden="true" class="${BAR} h-4 w-2/3"></span>
             <span hlmSkeleton aria-hidden="true" class="${BAR} h-3 w-1/4"></span>
-          }
-        </div>
-      }
-    </div>
+          </div>
+        }
+      </div>
+    }
   `,
 })
 export class OrganizationRowsSkeleton {
@@ -92,8 +99,8 @@ export class OpenSeasonsSkeleton {
   host: { 'data-testid': 'organization-skeleton', 'data-page-loading': '' },
   template: `
     <p role="status" class="sr-only">Loading the organization.</p>
-    <div class="mx-auto w-full max-w-6xl px-4 pt-6 pb-6 md:px-8 md:pt-12 md:pb-10">
-      <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-8">
+    <div class="mx-auto w-full max-w-6xl px-4 pt-6 pb-5 md:px-8 md:pt-10 md:pb-6">
+      <div class="flex flex-col gap-5 md:flex-row md:items-center md:justify-between md:gap-8">
         <div class="min-w-0 flex-1">
           <div class="flex items-start gap-3 md:items-center md:gap-4">
             <span
@@ -101,40 +108,40 @@ export class OpenSeasonsSkeleton {
               aria-hidden="true"
               class="block mt-0.5 size-8 shrink-0 rounded-lg md:mt-0 md:size-12 md:rounded-xl"
             ></span>
-            <span hlmSkeleton aria-hidden="true" class="${BAR} h-8 w-3/4 md:h-12 md:w-2/3"></span>
+            <span hlmSkeleton aria-hidden="true" class="${BAR} h-8 w-3/4 md:h-10 md:w-2/3"></span>
           </div>
           <span
             hlmSkeleton
             aria-hidden="true"
-            class="${BAR} mt-2 h-6 w-3/5 md:mt-3 md:h-7 md:w-1/3"
+            class="${BAR} mt-2 h-6 w-3/5 md:mt-3 md:w-1/3"
           ></span>
         </div>
         <span hlmSkeleton aria-hidden="true" class="${BAR} h-11 w-56 md:shrink-0"></span>
       </div>
     </div>
-    <div class="border-b border-border pb-4 md:pb-6">
+    <div class="border-b border-border pb-5 md:pb-6">
       <div class="mx-auto flex w-full max-w-6xl flex-wrap gap-2 px-4 md:px-8">
         @for (width of chipWidths; track $index) {
           <span
             hlmSkeleton
             aria-hidden="true"
-            class="block h-11 rounded-full md:h-9 pointer-coarse:min-h-11"
+            class="block h-9 rounded-full pointer-coarse:h-11"
             [class]="width"
           ></span>
         }
       </div>
     </div>
     <div class="mx-auto w-full max-w-6xl px-4 md:px-8">
-      <div class="py-8 md:py-12">
+      <div class="pt-8 md:pt-10">
         <span hlmSkeleton aria-hidden="true" class="${BAR} h-7 w-48"></span>
         <app-open-seasons-skeleton />
       </div>
-      <div class="grid gap-x-12 border-t border-border lg:grid-cols-3">
-        <div class="py-8 md:py-12 lg:col-span-2">
+      <div class="pb-10 md:pb-14">
+        <div class="pt-10 md:pt-12">
           <span hlmSkeleton aria-hidden="true" class="${BAR} h-7 w-32"></span>
-          <app-organization-rows-skeleton kind="league" class="mt-2 block" />
+          <app-organization-rows-skeleton kind="league" class="mt-4 block" />
         </div>
-        <div class="border-t border-border py-8 md:py-12 lg:border-t-0">
+        <div class="pt-10 md:pt-12">
           <span hlmSkeleton aria-hidden="true" class="${BAR} h-7 w-32"></span>
           <app-organization-rows-skeleton kind="location" class="mt-4 block" />
         </div>

@@ -21,8 +21,8 @@ const CHIP = `${CHIP_SHAPE} gap-2`;
 
 export function chipLinkClasses(current: boolean): string {
   return current
-    ? `${CHIP} border-foreground bg-foreground text-background ${FORCED_COLORS_FILL} ${FORCED_COLORS_LINK_FOCUS}`
-    : `${CHIP} border-input hover:bg-muted ${FORCED_COLORS_LINK_FOCUS}`;
+    ? `${CHIP} border-primary bg-primary text-primary-foreground ${FORCED_COLORS_FILL} ${FORCED_COLORS_LINK_FOCUS}`
+    : `${CHIP} border-border hover:bg-muted ${FORCED_COLORS_LINK_FOCUS}`;
 }
 
 // A peer variant only matches a later sibling, so the input comes first in the wrapper.
@@ -31,7 +31,7 @@ export const CHIP_CHOICE_INPUT_CLASSES = 'peer sr-only';
 export const CHIP_CHOICE_LABEL_CLASSES = [
   CHIP,
   'cursor-pointer border-input select-none not-peer-checked:hover:bg-muted',
-  'peer-checked:border-foreground peer-checked:bg-foreground peer-checked:text-background',
+  'peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground',
   'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring',
   WEBKIT_CHOICE_FOCUS,
   FORCED_COLORS_CHECKED_FILL,
@@ -44,7 +44,7 @@ export const CHIP_CHOICE_LABEL_CLASSES = [
 export const RADIO_CHIP_CLASSES = [
   CHIP_SHAPE,
   'mt-0! w-fit cursor-pointer select-none hover:bg-muted',
-  'data-[checked=true]:border-foreground data-[checked=true]:bg-foreground data-[checked=true]:text-background',
+  'data-[checked=true]:border-primary data-[checked=true]:bg-primary data-[checked=true]:text-primary-foreground',
   WEBKIT_RADIO_CHIP_FOCUS,
   'data-[checked=true]:forced-colors:forced-color-adjust-none data-[checked=true]:forced-colors:bg-[Highlight] data-[checked=true]:forced-colors:text-[HighlightText]',
   'has-[input:focus-visible]:forced-colors:outline-[CanvasText]',

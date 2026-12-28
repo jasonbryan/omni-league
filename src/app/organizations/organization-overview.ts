@@ -50,6 +50,7 @@ import { UNSEEN_OPEN_SEASON_COUNT } from './open-seasons-seen';
 import { leadingKind, openIntro, registerForText, type OpenCardKind } from './open-registration';
 import { campAgesLabel } from '../../../convex/lib/campInput';
 import { campStatus, shownCampSession, upcomingCamps } from './camp-status';
+import { campOfferDates, campOfferPrice, openCampOffers } from './open-camp-offers';
 import { pagingWithoutDropped, type ListPaging } from './list-paging';
 import { trainingAgesLabel } from '../../../convex/lib/trainingInput';
 import { trainingPatternText } from '../../../convex/lib/trainingPattern';
@@ -80,9 +81,9 @@ import {
 import { HlmSkeleton } from '../ui/skeleton';
 import { publicLeaguePath, publicSeasonPath } from './public-league/public-league-path';
 import { publicPageNames } from './public-league/public-page-names';
-import { campSessionPriceLine, teamPriceLine } from './program-price-lines';
+import { teamPriceLine } from './program-price-lines';
 import { closesText, compare, FULL_BADGE_TEXT, leagueSeasonStatus } from './season-status';
-import { hasSportChoice, SportChips } from './sport-chips';
+import { SportChips } from './sport-chips';
 import { sportsCommaList, sportsInSentence } from './sport-list';
 import { tournamentStatus, upcomingTournaments } from './tournament-status';
 
@@ -90,16 +91,17 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-const LOCATIONS_ROW_SPAN: Readonly<Record<number, string>> = {
-  1: 'lg:row-span-1',
-  2: 'lg:row-span-2',
-  3: 'lg:row-span-3',
-  4: 'lg:row-span-4',
-};
-
 /** A page left with no row after a date change still shows its section, for the way back to the pages before it. */
 function sectionShown(rowCount: number, paging: ListPaging | undefined): boolean {
   return rowCount > 0 || ((paging?.page ?? 1) > 1 && (paging?.total ?? 0) > LIST_PAGE_SIZE);
+}
+
+const STATUS_LINE =
+  'mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 md:mt-0 md:max-w-1/2 md:shrink-0 md:justify-end';
+
+function closesLabel(full: boolean, single: boolean): string {
+  const closes = single ? 'closes' : 'first closes';
+  return full ? `Waitlist open · ${closes}` : `${closes.charAt(0).toUpperCase()}${closes.slice(1)}`;
 }
 
 function placesLeftText(placesLeft: number): string {
@@ -148,16 +150,16 @@ function rowId(
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    <div class="mx-auto w-full max-w-6xl px-4 pt-6 pb-6 md:px-8 md:pt-12 md:pb-10">
-      <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-8">
+    <div class="mx-auto w-full max-w-6xl px-4 pt-6 pb-5 md:px-8 md:pt-10 md:pb-6">
+      <div class="flex flex-col gap-5 md:flex-row md:items-center md:justify-between md:gap-8">
         <div class="min-w-0 flex-1">
           <div class="flex items-start gap-3 md:items-center md:gap-4">
             <app-organization-mark [name]="page().name" [logoUrl]="page().logoUrl" />
-            <h1 class="min-w-0 text-2xl font-semibold tracking-tight text-balance md:text-5xl">
+            <h1 class="min-w-0 text-2xl font-semibold tracking-tight text-balance md:text-4xl">
               {{ page().name }}
             </h1>
           </div>
-          <p class="mt-2 text-muted-foreground md:mt-3 md:text-lg">{{ summary() }}</p>
+          <p class="mt-2 text-muted-foreground md:mt-3">{{ summary() }}</p>
           @if (savedAt(); as savedAt) {
             <app-saved-copy-note [savedAt]="savedAt" />
           }
@@ -251,7 +253,7 @@ function rowId(
           <section
             id="registration-open"
             aria-labelledby="registration-open-heading"
-            class="py-8 md:py-12"
+            class="pt-8 md:pt-10"
           >
             <h2
               id="registration-open-heading"
@@ -347,13 +349,9 @@ function rowId(
             }
           </section>
         }
-        <div [class]="gridClass()">
+        <div class="pb-10 md:pb-14">
           @if (!isEmpty()) {
-            <section
-              id="leagues"
-              aria-labelledby="leagues-heading"
-              class="py-8 md:py-12 lg:col-span-2"
-            >
+            <section id="leagues" aria-labelledby="leagues-heading" class="pt-10 md:pt-12">
               <h2
                 #heading
                 id="leagues-heading"
@@ -364,7 +362,7 @@ function rowId(
               </h2>
               @if (leaguesLoading()) {
                 <p role="status" class="sr-only">Loading the leagues.</p>
-                <app-organization-rows-skeleton kind="league" class="mt-2 block" />
+                <app-organization-rows-skeleton kind="league" class="mt-4 block" />
               } @else if (noMatches()) {
                 <div
                   class="mt-4 flex max-w-md flex-col items-start rounded-xl border border-dashed border-border p-6"
@@ -416,48 +414,133 @@ function rowId(
                   >
                 </div>
               } @else {
+                <div hlmCard size="bare" class="mt-4">
+                  <ul
+                    role="list"
+                    class="divide-y divide-border"
+                    [attr.aria-busy]="leaguesBusy() ? 'true' : null"
+                  >
+                    @for (league of leagueRows(); track league.id) {
+                      <li [id]="league.id" class="group relative">
+                        <div class="flex min-h-18 items-center gap-4 px-4 py-4 md:px-5">
+                          <div
+                            class="min-w-0 flex-1 md:flex md:items-center md:justify-between md:gap-6"
+                          >
+                            <div class="min-w-0">
+                              <h3 class="font-medium">
+                                <a
+                                  [routerLink]="league.href"
+                                  [state]="league.names"
+                                  class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring"
+                                  >{{ league.name }}</a
+                                >
+                              </h3>
+                              @if (league.divisionLabel) {
+                                <p class="mt-0.5 text-sm">{{ league.divisionLabel }}</p>
+                              }
+                              <p class="mt-0.5 text-sm text-muted-foreground">{{ league.where }}</p>
+                            </div>
+                            @if (league.status; as status) {
+                              <p data-row-status [class]="statusClass">
+                                @if (status.badge && status.badgeVariant; as variant) {
+                                  <span hlmBadge size="fit" [variant]="variant">{{
+                                    status.badge
+                                  }}</span>
+                                }
+                                <span class="text-xs text-muted-foreground">{{ status.text }}</span>
+                                @if (league.register; as register) {
+                                  <a
+                                    [routerLink]="register.href"
+                                    [state]="register.names"
+                                    fragment="registration"
+                                    class="relative z-10 rounded-md text-xs font-medium text-primary underline underline-offset-4 pointer-fine:-my-1 pointer-fine:py-1 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                                    >Register<span class="sr-only">
+                                      for {{ league.name }}, {{ register.seasonName }}</span
+                                    ></a
+                                  >
+                                }
+                              </p>
+                            }
+                          </div>
+                          <ng-icon
+                            name="lucideChevronRight"
+                            class="shrink-0 text-lg text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </li>
+                    }
+                  </ul>
+                  @if (leaguePaging(); as paging) {
+                    <app-page-control
+                      label="Leagues pages"
+                      noun="leagues"
+                      [page]="paging.page"
+                      [pageCount]="paging.pageCount"
+                      [total]="paging.total"
+                      [path]="pagePath()"
+                      fragment="leagues"
+                      [queryFor]="leagueQueryFor()"
+                      (pageActivated)="pageRequested.leagues = true"
+                    />
+                  }
+                </div>
+              }
+            </section>
+          }
+          @if (tournamentsShown()) {
+            <section id="tournaments" aria-labelledby="tournaments-heading" class="pt-10 md:pt-12">
+              <h2
+                #tournamentsHeading
+                id="tournaments-heading"
+                tabindex="-1"
+                class="text-xl font-semibold tracking-tight focus:outline-none md:text-2xl"
+              >
+                {{ tournamentsHeadingText() }}
+              </h2>
+              <div hlmCard size="bare" class="mt-4">
                 <ul
                   role="list"
-                  class="mt-2 divide-y divide-border"
-                  [attr.aria-busy]="leaguesBusy() ? 'true' : null"
+                  class="divide-y divide-border"
+                  [attr.aria-busy]="tournamentsBusy() ? 'true' : null"
                 >
-                  @for (league of leagueRows(); track league.id) {
-                    <li [id]="league.id" class="group relative">
-                      <div class="flex min-h-18 items-center gap-4 py-4">
-                        <div class="min-w-0 flex-1">
-                          <h3 class="font-medium">
-                            <a
-                              [routerLink]="league.href"
-                              [state]="league.names"
-                              class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-ring"
-                              >{{ league.name }}</a
-                            >
-                          </h3>
-                          @if (league.divisionLabel) {
-                            <p class="mt-0.5 text-sm font-medium">{{ league.divisionLabel }}</p>
-                          }
-                          <p class="mt-0.5 text-sm text-muted-foreground">{{ league.where }}</p>
-                          @if (league.status; as status) {
-                            <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                              @if (status.badge && status.badgeVariant; as variant) {
-                                <span hlmBadge size="fit" [variant]="variant">{{
-                                  status.badge
-                                }}</span>
-                              }
-                              <span class="text-xs text-muted-foreground">{{ status.text }}</span>
-                              @if (league.register; as register) {
-                                <a
-                                  [routerLink]="register.href"
-                                  [state]="register.names"
-                                  fragment="registration"
-                                  class="relative z-10 rounded-md text-xs font-medium text-primary underline underline-offset-4 pointer-fine:-my-1 pointer-fine:py-1 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-                                  >Register<span class="sr-only">
-                                    for {{ league.name }}, {{ register.seasonName }}</span
-                                  ></a
-                                >
-                              }
+                  @for (tournament of tournamentRows(); track tournament.id) {
+                    <li [id]="tournament.id" class="group relative">
+                      <div class="flex min-h-18 items-center gap-4 px-4 py-4 md:px-5">
+                        <div
+                          class="min-w-0 flex-1 md:flex md:items-center md:justify-between md:gap-6"
+                        >
+                          <div class="min-w-0">
+                            <h3 class="font-medium">
+                              <a
+                                [routerLink]="tournament.href"
+                                [state]="tournament.names"
+                                class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring"
+                                >{{ tournament.name }}</a
+                              >
+                            </h3>
+                            <p class="mt-0.5 text-sm">{{ tournament.divisionLabel }}</p>
+                            <p class="mt-0.5 text-sm text-muted-foreground">
+                              {{ tournament.where }}
                             </p>
-                          }
+                          </div>
+                          <p data-row-status [class]="statusClass">
+                            <span hlmBadge size="fit" [variant]="tournament.status.badgeVariant">{{
+                              tournament.status.badge
+                            }}</span>
+                            <span class="text-xs text-muted-foreground">{{
+                              tournament.status.text
+                            }}</span>
+                            @if (tournament.status.registrationOpen) {
+                              <a
+                                [routerLink]="tournament.href"
+                                [state]="tournament.names"
+                                fragment="registration"
+                                class="relative z-10 rounded-md text-xs font-medium text-primary underline underline-offset-4 pointer-fine:-my-1 pointer-fine:py-1 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                                >Register<span class="sr-only"> for {{ tournament.name }}</span></a
+                              >
+                            }
+                          </p>
                         </div>
                         <ng-icon
                           name="lucideChevronRight"
@@ -468,86 +551,7 @@ function rowId(
                     </li>
                   }
                 </ul>
-              }
-              @if (leaguePaging(); as paging) {
-                <div class="-mx-4 md:-mx-5">
-                  <app-page-control
-                    label="Leagues pages"
-                    noun="leagues"
-                    [page]="paging.page"
-                    [pageCount]="paging.pageCount"
-                    [total]="paging.total"
-                    [path]="pagePath()"
-                    fragment="leagues"
-                    [queryFor]="leagueQueryFor()"
-                    (pageActivated)="pageRequested.leagues = true"
-                  />
-                </div>
-              }
-            </section>
-          }
-          @if (tournamentsShown()) {
-            <section
-              id="tournaments"
-              aria-labelledby="tournaments-heading"
-              [class]="tournamentsClass()"
-            >
-              <h2
-                #tournamentsHeading
-                id="tournaments-heading"
-                tabindex="-1"
-                class="text-xl font-semibold tracking-tight focus:outline-none md:text-2xl"
-              >
-                {{ tournamentsHeadingText() }}
-              </h2>
-              <ul
-                role="list"
-                class="mt-2 divide-y divide-border"
-                [attr.aria-busy]="tournamentsBusy() ? 'true' : null"
-              >
-                @for (tournament of tournamentRows(); track tournament.id) {
-                  <li [id]="tournament.id" class="group relative">
-                    <div class="flex min-h-18 items-center gap-4 py-4">
-                      <div class="min-w-0 flex-1">
-                        <h3 class="font-medium">
-                          <a
-                            [routerLink]="tournament.href"
-                            [state]="tournament.names"
-                            class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-ring"
-                            >{{ tournament.name }}</a
-                          >
-                        </h3>
-                        <p class="mt-0.5 text-sm font-medium">{{ tournament.divisionLabel }}</p>
-                        <p class="mt-0.5 text-sm text-muted-foreground">{{ tournament.where }}</p>
-                        <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span hlmBadge size="fit" [variant]="tournament.status.badgeVariant">{{
-                            tournament.status.badge
-                          }}</span>
-                          <span class="text-xs text-muted-foreground">{{
-                            tournament.status.text
-                          }}</span>
-                          @if (tournament.status.registrationOpen) {
-                            <a
-                              [routerLink]="tournament.href"
-                              [state]="tournament.names"
-                              fragment="registration"
-                              class="relative z-10 rounded-md text-xs font-medium text-primary underline underline-offset-4 pointer-fine:-my-1 pointer-fine:py-1 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-                              >Register<span class="sr-only"> for {{ tournament.name }}</span></a
-                            >
-                          }
-                        </p>
-                      </div>
-                      <ng-icon
-                        name="lucideChevronRight"
-                        class="shrink-0 text-lg text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </li>
-                }
-              </ul>
-              @if (shownTournamentPaging(); as paging) {
-                <div class="-mx-4 md:-mx-5">
+                @if (shownTournamentPaging(); as paging) {
                   <app-page-control
                     label="Tournaments pages"
                     noun="tournaments"
@@ -560,12 +564,12 @@ function rowId(
                     [queryFor]="tournamentQueryFor()"
                     (pageActivated)="pageRequested.tournaments = true"
                   />
-                </div>
-              }
+                }
+              </div>
             </section>
           }
           @if (campsShown()) {
-            <section id="camps" aria-labelledby="camps-heading" [class]="campsClass()">
+            <section id="camps" aria-labelledby="camps-heading" class="pt-10 md:pt-12">
               <h2
                 #campsHeading
                 id="camps-heading"
@@ -574,52 +578,58 @@ function rowId(
               >
                 {{ campsHeadingText() }}
               </h2>
-              <ul
-                role="list"
-                class="mt-2 divide-y divide-border"
-                [attr.aria-busy]="campsBusy() ? 'true' : null"
-              >
-                @for (camp of campRows(); track camp.id) {
-                  <li [id]="camp.id" class="group relative">
-                    <div class="flex min-h-18 items-center gap-4 py-4">
-                      <div class="min-w-0 flex-1">
-                        <h3 class="font-medium">
-                          <a
-                            [routerLink]="camp.href"
-                            [state]="camp.names"
-                            class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-ring"
-                            >{{ camp.name }}</a
-                          >
-                        </h3>
-                        <p class="mt-0.5 text-sm font-medium">{{ camp.ages }}</p>
-                        <p class="mt-0.5 text-sm text-muted-foreground">{{ camp.where }}</p>
-                        <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span hlmBadge size="fit" [variant]="camp.status.badgeVariant">{{
-                            camp.status.badge
-                          }}</span>
-                          <span class="text-xs text-muted-foreground">{{ camp.status.text }}</span>
-                          @if (camp.status.registrationOpen) {
-                            <a
-                              [routerLink]="camp.href"
-                              [state]="camp.names"
-                              fragment="sessions"
-                              class="relative z-10 rounded-md text-xs font-medium text-primary underline underline-offset-4 pointer-fine:-my-1 pointer-fine:py-1 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-                              >Register<span class="sr-only"> for {{ camp.name }}</span></a
-                            >
-                          }
-                        </p>
+              <div hlmCard size="bare" class="mt-4">
+                <ul
+                  role="list"
+                  class="divide-y divide-border"
+                  [attr.aria-busy]="campsBusy() ? 'true' : null"
+                >
+                  @for (camp of campRows(); track camp.id) {
+                    <li [id]="camp.id" class="group relative">
+                      <div class="flex min-h-18 items-center gap-4 px-4 py-4 md:px-5">
+                        <div
+                          class="min-w-0 flex-1 md:flex md:items-center md:justify-between md:gap-6"
+                        >
+                          <div class="min-w-0">
+                            <h3 class="font-medium">
+                              <a
+                                [routerLink]="camp.href"
+                                [state]="camp.names"
+                                class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring"
+                                >{{ camp.name }}</a
+                              >
+                            </h3>
+                            <p class="mt-0.5 text-sm">{{ camp.ages }}</p>
+                            <p class="mt-0.5 text-sm text-muted-foreground">{{ camp.where }}</p>
+                          </div>
+                          <p data-row-status [class]="statusClass">
+                            <span hlmBadge size="fit" [variant]="camp.status.badgeVariant">{{
+                              camp.status.badge
+                            }}</span>
+                            <span class="text-xs text-muted-foreground">{{
+                              camp.status.text
+                            }}</span>
+                            @if (camp.status.registrationOpen) {
+                              <a
+                                [routerLink]="camp.href"
+                                [state]="camp.names"
+                                fragment="sessions"
+                                class="relative z-10 rounded-md text-xs font-medium text-primary underline underline-offset-4 pointer-fine:-my-1 pointer-fine:py-1 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                                >Register<span class="sr-only"> for {{ camp.name }}</span></a
+                              >
+                            }
+                          </p>
+                        </div>
+                        <ng-icon
+                          name="lucideChevronRight"
+                          class="shrink-0 text-lg text-muted-foreground"
+                          aria-hidden="true"
+                        />
                       </div>
-                      <ng-icon
-                        name="lucideChevronRight"
-                        class="shrink-0 text-lg text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </li>
-                }
-              </ul>
-              @if (shownCampPaging(); as paging) {
-                <div class="-mx-4 md:-mx-5">
+                    </li>
+                  }
+                </ul>
+                @if (shownCampPaging(); as paging) {
                   <app-page-control
                     label="Camps pages"
                     noun="camps"
@@ -632,12 +642,12 @@ function rowId(
                     [queryFor]="campQueryFor()"
                     (pageActivated)="pageRequested.camps = true"
                   />
-                </div>
-              }
+                }
+              </div>
             </section>
           }
           @if (trainingShown()) {
-            <section id="training" aria-labelledby="training-heading" [class]="trainingClass()">
+            <section id="training" aria-labelledby="training-heading" class="pt-10 md:pt-12">
               <h2
                 #trainingHeading
                 id="training-heading"
@@ -646,50 +656,54 @@ function rowId(
               >
                 {{ trainingHeadingText() }}
               </h2>
-              <ul
-                role="list"
-                class="mt-2 divide-y divide-border"
-                [attr.aria-busy]="trainingBusy() ? 'true' : null"
-              >
-                @for (program of trainingListRows(); track program.id) {
-                  <li [id]="program.id" class="group relative">
-                    <div class="flex min-h-18 items-center gap-4 py-4">
-                      <div class="min-w-0 flex-1">
-                        <h3 class="font-medium wrap-anywhere">
-                          <a
-                            [routerLink]="program.href"
-                            [state]="program.names"
-                            class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-ring"
-                            >{{ program.name }}</a
-                          >
-                        </h3>
-                        <p class="mt-0.5 text-sm font-medium">{{ program.pattern }}</p>
-                        <p class="mt-0.5 text-sm text-muted-foreground wrap-anywhere">
-                          {{ program.who }}
-                        </p>
-                        <p class="mt-0.5 text-sm text-muted-foreground wrap-anywhere">
-                          {{ program.where }}
-                        </p>
-                        <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span hlmBadge size="fit" [variant]="program.status.badgeVariant">{{
-                            program.status.badge
-                          }}</span>
-                          <span class="text-xs text-muted-foreground">{{
-                            program.status.text
-                          }}</span>
-                        </p>
+              <div hlmCard size="bare" class="mt-4">
+                <ul
+                  role="list"
+                  class="divide-y divide-border"
+                  [attr.aria-busy]="trainingBusy() ? 'true' : null"
+                >
+                  @for (program of trainingListRows(); track program.id) {
+                    <li [id]="program.id" class="group relative">
+                      <div class="flex min-h-18 items-center gap-4 px-4 py-4 md:px-5">
+                        <div
+                          class="min-w-0 flex-1 md:flex md:items-center md:justify-between md:gap-6"
+                        >
+                          <div class="min-w-0">
+                            <h3 class="font-medium wrap-anywhere">
+                              <a
+                                [routerLink]="program.href"
+                                [state]="program.names"
+                                class="rounded-md group-hover:underline focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring"
+                                >{{ program.name }}</a
+                              >
+                            </h3>
+                            <p class="mt-0.5 text-sm">{{ program.pattern }}</p>
+                            <p class="mt-0.5 text-sm text-muted-foreground wrap-anywhere">
+                              {{ program.who }}
+                            </p>
+                            <p class="mt-0.5 text-sm text-muted-foreground wrap-anywhere">
+                              {{ program.where }}
+                            </p>
+                          </div>
+                          <p data-row-status [class]="statusClass">
+                            <span hlmBadge size="fit" [variant]="program.status.badgeVariant">{{
+                              program.status.badge
+                            }}</span>
+                            <span class="text-xs text-muted-foreground">{{
+                              program.status.text
+                            }}</span>
+                          </p>
+                        </div>
+                        <ng-icon
+                          name="lucideChevronRight"
+                          class="shrink-0 text-lg text-muted-foreground"
+                          aria-hidden="true"
+                        />
                       </div>
-                      <ng-icon
-                        name="lucideChevronRight"
-                        class="shrink-0 text-lg text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </li>
-                }
-              </ul>
-              @if (shownTrainingPaging(); as paging) {
-                <div class="-mx-4 md:-mx-5">
+                    </li>
+                  }
+                </ul>
+                @if (shownTrainingPaging(); as paging) {
                   <app-page-control
                     label="Training pages"
                     noun="training programs"
@@ -702,12 +716,12 @@ function rowId(
                     [queryFor]="trainingQueryFor()"
                     (pageActivated)="pageRequested.training = true"
                   />
-                </div>
-              }
+                }
+              </div>
             </section>
           }
           @if (locationsLoading() || locationRows().length) {
-            <section id="locations" aria-labelledby="locations-heading" [class]="locationsClass()">
+            <section id="locations" aria-labelledby="locations-heading" class="pt-10 md:pt-12">
               <h2
                 #locationsHeading
                 id="locations-heading"
@@ -722,11 +736,11 @@ function rowId(
               } @else {
                 <ul
                   role="list"
-                  class="mt-4 divide-y divide-border"
+                  class="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3"
                   [attr.aria-busy]="locationsBusy() ? 'true' : null"
                 >
                   @for (location of locationRows(); track location.id) {
-                    <li [id]="location.id" class="flex gap-3 py-4">
+                    <li [id]="location.id" class="flex gap-3">
                       <span
                         class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
                         ><ng-icon name="lucideMapPin" class="text-lg" aria-hidden="true"
@@ -804,6 +818,7 @@ export class OrganizationOverview {
   protected readonly clearButton = `${OUTLINE_BUTTON} pointer-coarse:h-11`;
   protected readonly removeButton = `${OUTLINE_BUTTON} h-auto! min-h-9 max-w-full whitespace-normal! py-1.5 text-start`;
   protected readonly filterBar = viewChild(LeagueFilters);
+  protected readonly statusClass = STATUS_LINE;
   protected readonly fullBadgeText = FULL_BADGE_TEXT;
 
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
@@ -846,27 +861,6 @@ export class OrganizationOverview {
     const names = sportsInSentence(sports.map((sport) => sport.name));
     return names ? `${names} · ${counts}` : counts;
   });
-
-  // Beside Leagues, Tournaments, Camps, and Training, which stack in the first two columns.
-  protected readonly locationsClass = computed(() => {
-    if (this.isEmpty()) return 'py-8 md:py-12 lg:col-span-3';
-    const stacked =
-      1 +
-      Number(this.tournamentsShown()) +
-      Number(this.campsShown()) +
-      Number(this.trainingShown());
-    return `border-t border-border py-8 md:py-12 lg:col-start-3 lg:row-start-1 lg:border-t-0 ${LOCATIONS_ROW_SPAN[stacked]}`;
-  });
-
-  protected readonly tournamentsClass = computed(() => this.stackedSectionClass());
-  protected readonly campsClass = computed(() => this.stackedSectionClass());
-  protected readonly trainingClass = computed(() => this.stackedSectionClass());
-
-  private stackedSectionClass(): string {
-    return this.isEmpty()
-      ? 'py-8 md:py-12 lg:col-span-3'
-      : 'border-t border-border py-8 md:py-12 lg:col-span-2';
-  }
 
   protected readonly sportLeagueCounts = computed((): SportCounts =>
     Object.fromEntries(this.page().sports.map((sport) => [sport.key, sport.leagueCount])),
@@ -926,14 +920,6 @@ export class OrganizationOverview {
     const sport = this.sport();
     return sport ? `${sport.name} camps` : 'Camps';
   });
-
-  // The chip row and the filter bar end in a rule of their own, so the sections below start without one, unless the Registration open section sits between.
-  protected readonly gridClass = computed(() =>
-    (this.registrationOpenShown() || !this.noMatches()) &&
-    (!this.isEmpty() || !hasSportChoice(this.page().sports))
-      ? 'grid gap-x-12 border-t border-border lg:grid-cols-3'
-      : 'grid gap-x-12 lg:grid-cols-3',
-  );
 
   protected readonly pagePath = computed(() => {
     const { slug } = this.page();
@@ -1020,28 +1006,38 @@ export class OrganizationOverview {
     })),
   );
 
+  private readonly openCampOffers = computed(() => {
+    const sessions = this.openCamps();
+    return sessions && openCampOffers(sessions);
+  });
+
   private readonly openCampCards = computed(() =>
-    this.openCamps()?.map((session) => {
-      const href = publicProgramPath('camp', this.page().slug, session.slug);
-      const full = session.placesLeft === 0;
+    this.openCampOffers()?.map(({ sessions, full }) => {
+      const [first] = sessions;
+      const single = sessions.length === 1;
+      const href = publicProgramPath('camp', this.page().slug, first.slug);
+      const ages = campAgesLabel(first.minimumAge, first.maximumAge);
+      const subtitle = single
+        ? first.sessionName
+        : `${sessions.length} sessions ${full ? 'with a waitlist' : 'open'}`;
       return {
         kind: 'camp' as const,
-        key: `${href}#${session.startDate}#${session.sessionName}`,
+        key: href,
         fragment: 'sessions',
         href,
-        names: publicProgramNames('camp', this.page(), session),
-        sportName: session.sportName,
-        title: session.name,
-        subtitle: session.sessionName,
-        registerFor: `for ${session.name}, ${session.sessionName}`,
-        deadline: session.registrationDeadline,
-        dates: seasonDates(session.startDate, session.endDate),
-        teams: `${campAgesLabel(session.minimumAge, session.maximumAge)}, ${placesLeftText(session.placesLeft)}`,
-        price: campSessionPriceLine(session, session),
-        where: session.locationNames.join(', '),
-        closes: closesText(session.registrationDeadline),
+        names: publicProgramNames('camp', this.page(), first),
+        sportName: first.sportName,
+        title: first.name,
+        subtitle,
+        registerFor: single ? `for ${first.name}, ${first.sessionName}` : `for ${first.name}`,
+        deadline: first.registrationDeadline,
+        dates: campOfferDates(sessions),
+        teams: single ? `${ages}, ${placesLeftText(first.placesLeft)}` : ages,
+        price: campOfferPrice(sessions),
+        where: first.locationNames.join(', '),
+        closes: closesText(first.registrationDeadline),
         full,
-        closesLabel: full ? 'Waitlist open · closes' : 'Closes',
+        closesLabel: closesLabel(full, single),
       };
     }),
   );
