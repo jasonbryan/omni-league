@@ -1,6 +1,7 @@
 import { openAdmin, text } from '../organizations/admin/testing/admin-harness';
 import { expectBareCard } from '../ui/testing/card';
 import { TeamPage } from './team-page';
+import { NO_TEAM_GAMES, TEAM_GAMES } from './testing/team-games';
 
 const GET = 'teams:getForMember';
 const URL = '/app/teams/team_sharks';
@@ -34,6 +35,7 @@ describe('TeamPage: maximum roster size', () => {
 
   async function open(team: object, url = URL) {
     o = await openAdmin(ROUTES, url);
+    o.convex.answerEvery(TEAM_GAMES, NO_TEAM_GAMES);
     o.acceptToken();
     await o.flush();
     o.subscription(GET)!.emit(team);

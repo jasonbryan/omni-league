@@ -21,7 +21,13 @@ import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
 import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
 import { INVITE_LIFETIME_MS } from './lib/inviteInput';
 import { insertPendingInvite } from './lib/inviteWrites';
-import { insertDraftGame, publishGames } from './lib/leagueGameWrites';
+import {
+  insertDraftGame,
+  publishGames,
+  saveGameResult,
+  saveScoreReport,
+} from './lib/leagueGameWrites';
+import { outcomeOfScore } from './lib/leagueResults';
 import { insertMembership } from './lib/memberships';
 import { verifyPassword } from './lib/password';
 import type { Gender, StandardLevel } from './lib/divisions';
@@ -1995,6 +2001,12 @@ const DEMO_SCHEDULE = {
     { daysFromStart: 21, startTime: '19:00', teams: ['Sandstorm', 'Tide Pool'] },
   ],
   draft: { daysFromStart: 28, startTime: '18:00', teams: ['Shore Thing', 'Sunburnt'] },
+  /** Reported by the captain of `reporter`, team A's points first. admin@ confirmed the first round's; the last waits for organizer@. */
+  reports: [
+    { teams: ['Shore Thing', 'Sandstorm'], reporter: 'Shore Thing', a: 21, b: 17, confirmed: true },
+    { teams: ['Tide Pool', 'Driftline'], reporter: 'Driftline', a: 19, b: 21, confirmed: true },
+    { teams: ['Sandstorm', 'Driftline'], reporter: 'Sandstorm', a: 21, b: 15, confirmed: false },
+  ],
 } as const;
 
 /** organizer@ marks its team price paid offline once the captain and the placed free agent are on the team. */
@@ -3229,6 +3241,49 @@ export const insertDemoPaidTeam = internalMutation({
   },
 });
 
+/** Only while no game of the season has a report or a result, so a second run changes nothing. */
+async function insertDemoLeagueScores(
+  ctx: MutationCtx,
+  people: readonly { email: string; authUserId: string }[],
+  season: Doc<'seasons'>,
+  teamIds: ReadonlyMap<string, Id<'teams'>>,
+): Promise<void> {
+  const authUserId = people.find(({ email }) => email === DEMO_ACCOUNTS.admin.email)?.authUserId;
+  const admin =
+    authUserId !== undefined &&
+    (await ctx.db
+      .query('users')
+      .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
+      .unique());
+  const games = await ctx.db
+    .query('leagueGames')
+    .withIndex('by_seasonId_and_status_and_date_and_startTime', (q) =>
+      q.eq('seasonId', season._id).eq('status', 'published'),
+    )
+    .collect();
+  const report = await ctx.db
+    .query('leagueScoreReports')
+    .withIndex('by_seasonId', (q) => q.eq('seasonId', season._id))
+    .first();
+  if (!admin || report || games.some(({ score }) => score !== undefined)) return;
+  for (const { teams, reporter, a, b, confirmed } of DEMO_SCHEDULE.reports) {
+    const [teamAId, teamBId] = teams.map((name) => teamIds.get(name));
+    const game = games.find((row) => row.teamAId === teamAId && row.teamBId === teamBId);
+    const team = await ctx.db.get('teams', teamIds.get(reporter)!);
+    if (!game || !team) continue;
+    const score: Score = { kind: 'sets', sets: [{ a, b }] };
+    await saveScoreReport(ctx, game, {
+      teamId: team._id,
+      reportedByUserId: team.captainUserId,
+      score,
+    });
+    if (confirmed) {
+      const outcome = outcomeOfScore([game.teamAId, game.teamBId], score);
+      await saveGameResult(ctx, game, outcome, admin._id);
+    }
+  }
+}
+
 /** Players join in the run that inserts their team, and games come only while the season has none, so nothing removed is put back. Answers the teams inserted. */
 export const insertDemoSchedule = internalMutation({
   args: { people: v.array(v.object({ email: v.string(), authUserId: v.string() })) },
@@ -3257,7 +3312,11 @@ export const insertDemoSchedule = internalMutation({
       const team = await teamWithSortName(ctx, season._id, name);
       if (team) teamIds.set(name, team._id);
     }
-    if (game || teamIds.size < demo.teams.length) return inserted;
+    if (teamIds.size < demo.teams.length) return inserted;
+    if (game) {
+      await insertDemoLeagueScores(ctx, people, season, teamIds);
+      return inserted;
+    }
     const insertGame = async ({
       daysFromStart,
       startTime,
@@ -3277,6 +3336,7 @@ export const insertDemoSchedule = internalMutation({
     for (const each of demo.published) published.push(await insertGame(each));
     await publishGames(ctx, season._id, published);
     await insertGame(demo.draft);
+    await insertDemoLeagueScores(ctx, people, season, teamIds);
     return inserted;
   },
 });

@@ -62,6 +62,8 @@ import { SeasonTeamsPanel } from './season-teams-panel';
 import { RenameMinorForm, type RenameMinorOutcome } from './rename-minor-form';
 import { ScoreReportPanel } from './score-report-panel';
 import { TeamConfirmationStatus } from './team-confirmation-status';
+import { TeamGamesLanding } from './team-games-landing';
+import { TeamGamesPanel } from './team-games-panel';
 import { TeamInviteLanding } from './team-invite-landing';
 import { TeamInvitePanel } from './team-invite-panel';
 import { TeamPaymentSection } from './team-payment-section';
@@ -70,6 +72,7 @@ import { TeamPendingInvites } from './team-pending-invites';
 import { HlmCard } from '../ui/card';
 import { INLINE_LINK } from './team-links';
 import { HlmSkeleton } from '../ui/skeleton';
+import type { FragmentLanding } from '../core/fragment-landing';
 import { PageTitle } from '../core/page-title';
 
 type TeamPlayer = Pick<
@@ -77,6 +80,8 @@ type TeamPlayer = Pick<
   'rosterEntryId' | 'name' | 'placement'
 >;
 type TeamState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
+
+type LandingStep = 'wait' | 'nothing' | 'land';
 
 interface RosterNotice {
   title: string;
@@ -114,11 +119,13 @@ export interface TeamPageNavigationState {
     ServerErrorView,
     Shell,
     TeamConfirmationStatus,
+    TeamGamesPanel,
     TeamInvitePanel,
     TeamPaymentSection,
     TeamPendingInvites,
   ],
   providers: [
+    TeamGamesLanding,
     TeamInviteLanding,
     provideIcons({
       lucideArrowLeft,
@@ -327,6 +334,9 @@ export interface TeamPageNavigationState {
                         [gameCount]="team.tournament.reportableGameCount ?? 1"
                         [reportableGames]="team.tournament.reportableGames"
                       />
+                    }
+                    @if (team.season && teamIdOf(); as id) {
+                      <app-team-games-panel [teamId]="id" [path]="path()" />
                     }
                     <section aria-labelledby="roster-heading" hlmCard size="bare" class="${PANEL}">
                       <div
@@ -808,16 +818,29 @@ export class TeamPage {
   private readonly invitePanel = viewChild(TeamInvitePanel);
   private readonly fullSection = viewChild<ElementRef<HTMLElement>>('fullSection');
   private readonly fullHeading = viewChild<ElementRef<HTMLElement>>('fullHeading');
-  private readonly landing = inject(TeamInviteLanding);
+  private readonly inviteLanding = inject(TeamInviteLanding);
   private readonly paymentSection = viewChild(TeamPaymentSection);
-  /** The payments and the pending list sit above the invite panel, so landing before they answer would leave the panel moving. */
-  private readonly landingStep = computed<'wait' | 'nothing' | 'land'>(() => {
+  private readonly gamesPanel = viewChild(TeamGamesPanel);
+  private readonly gamesLanding = inject(TeamGamesLanding);
+  /** The payments sit above the games, and all of them above the invite panel on a narrow screen, so landing before they answer would leave the target moving. */
+  private readonly paymentsSettled = computed(() => {
+    const teamPaymentSettled =
+      !this.team()?.hasTeamPayment || this.paymentSection()?.settled() === true;
+    return teamPaymentSettled && this.playerPriceSettled();
+  });
+  private readonly gamesSettled = computed(
+    () => !this.team()?.season || this.gamesPanel()?.settled() === true,
+  );
+  private readonly inviteLandingStep = computed<LandingStep>(() => {
     if (this.state() === 'loading') return 'wait';
-    const team = this.team();
-    if (!team?.viewerCanManage) return 'nothing';
-    const paymentSettled = !team.hasTeamPayment || this.paymentSection()?.settled() === true;
+    if (!this.team()?.viewerCanManage) return 'nothing';
     const answered = this.pending.value() !== undefined || this.pending.error() !== undefined;
-    return answered && paymentSettled && this.playerPriceSettled() ? 'land' : 'wait';
+    return answered && this.paymentsSettled() && this.gamesSettled() ? 'land' : 'wait';
+  });
+  private readonly gamesLandingStep = computed<LandingStep>(() => {
+    if (this.state() === 'loading') return 'wait';
+    if (!this.team()?.season) return 'nothing';
+    return this.paymentsSettled() && this.gamesSettled() ? 'land' : 'wait';
   });
   private readonly playerPriceSection = viewChild(PlayerPriceSection);
   private readonly playerPriceSettled = computed(() => {
@@ -860,23 +883,12 @@ export class TeamPage {
       this.statusFocused.set(true);
       status.focus();
     });
-    effect(() => {
-      if (!this.landing.pending()) return;
-      const step = this.landingStep();
-      if (step === 'wait') return;
-      if (step === 'nothing') {
-        this.landing.settle();
-        return;
-      }
-      afterNextRender(
-        () => {
-          if (!this.landing.pending()) return;
-          this.showInvite();
-          this.landing.settle();
-        },
-        { injector: this.injector },
-      );
-    });
+    effect(() =>
+      this.landAt(this.inviteLanding, this.inviteLandingStep(), () => this.showInvite()),
+    );
+    effect(() =>
+      this.landAt(this.gamesLanding, this.gamesLandingStep(), () => this.gamesPanel()?.jumpTo()),
+    );
   }
 
   /** `null` where the row shows no state: the viewer may not read it, or there is no answer. */
@@ -1005,6 +1017,19 @@ export class TeamPage {
 
   protected jumpToPanel(event: MouseEvent): void {
     if (isPlainClick(event) && this.showInvite()) event.preventDefault();
+  }
+
+  private landAt(landing: FragmentLanding, step: LandingStep, show: () => void): void {
+    if (!landing.pending() || step === 'wait') return;
+    if (step === 'nothing') return landing.settle();
+    afterNextRender(
+      () => {
+        if (!landing.pending()) return;
+        show();
+        landing.settle();
+      },
+      { injector: this.injector },
+    );
   }
 
   private showInvite(): boolean {

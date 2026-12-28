@@ -54,7 +54,7 @@ const pointsOf = (text: string): number | null => (text.trim() === '' ? null : N
 
 const textOf = (points: number): string => String(points);
 
-/** The rules and messages are `convex/lib/sports.ts`, which `tournamentGames` applies again. */
+/** The rules and messages are `convex/lib/sports.ts`, which the server applies again. */
 export class GameResultDraft {
   readonly model: WritableSignal<ResultText> = signal({ ...EMPTY });
   readonly fields: FieldTree<ResultText>;
@@ -80,6 +80,8 @@ export class GameResultDraft {
     private readonly sport: () => Sport,
     private readonly setsPerGame: () => number,
     private readonly tiesAllowed: () => boolean = () => false,
+    /** The server's own words for a refusal that is not about the score, or `null` for any other failure. */
+    private readonly refusalMessage: (failure: unknown) => string | null = bracketRefusalMessage,
   ) {
     this.fields = form(this.model);
     const draft = computed<ScoreDraft>(() => {
@@ -230,7 +232,7 @@ export class GameResultDraft {
       this.serverIssue.set(refused);
       return { sent: false, focus: BOXES_OF[refused.field][0] };
     }
-    const refusal = bracketRefusalMessage(failure);
+    const refusal = this.refusalMessage(failure);
     this.alert.set('failed');
     this.refusal.set(refusal);
     return { sent: false, alert: 'failed', refusal };

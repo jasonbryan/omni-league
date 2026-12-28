@@ -45,7 +45,7 @@ import {
   type ScheduleGame,
 } from './season-game-form-state';
 import { ADD_GAME_FRAGMENT } from './season-schedule-landing';
-import { refusalOf } from './season-schedule-text';
+import { refusalOf } from '../league/league-game-refusal';
 
 type Saved = FunctionReturnType<typeof api.leagueGames.update>;
 

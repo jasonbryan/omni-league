@@ -144,7 +144,13 @@ const TEAMS = (
   pendingInviteCount: 0,
 }));
 const placed = ({ teamId, name }: { teamId: string; name: string }) => ({ teamId, name });
-const seasonGame = (gameId: string, date: string, status: string, confirmed: boolean) => ({
+const seasonGame = (
+  gameId: string,
+  date: string,
+  status: string,
+  confirmed: boolean,
+  scores: object = {},
+) => ({
   gameId,
   date,
   startTime: '18:00',
@@ -153,7 +159,11 @@ const seasonGame = (gameId: string, date: string, status: string, confirmed: boo
   locationId: COED.locations[0].locationId,
   locationName: COED.locations[0].name,
   status,
+  result: null,
+  reports: [],
+  ...scores,
 });
+const scoreOf = (a: number, b: number) => ({ kind: 'sets', sets: [{ a, b }] });
 const NOT_PLAYED = { winnerTeamId: null, result: null, locked: false, reports: [] };
 
 const TOURNAMENT_ANSWERS = {
@@ -485,7 +495,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the season management page',
     `${LEAGUE_URL}/seasons/summer-2027`,
-    { phone: 27, desktop: 27 },
+    { phone: 36, desktop: 36 },
     {
       ...LEAGUE_ANSWERS,
       'payments:offlineQuote': {
@@ -551,6 +561,20 @@ export const ADMIN_SCREENS: NamedScreen[] = [
       },
       'waitlist:listForOrganizer': { rows: [], waitlistCount: 0 },
       'leagueGames:listForOrganizer': [
+        seasonGame('game_reported', '2026-12-20', 'published', true, {
+          reports: [
+            { teamId: TEAMS[0].teamId, score: scoreOf(21, 17), reportedAt: NOW - DAY },
+            { teamId: TEAMS[1].teamId, score: scoreOf(19, 21), reportedAt: NOW - DAY },
+          ],
+        }),
+        seasonGame('game_played', '2026-12-27', 'published', true, {
+          result: {
+            score: scoreOf(21, 17),
+            winnerTeamId: TEAMS[0].teamId,
+            forfeitTeamId: null,
+            resultEnteredAt: NOW - DAY,
+          },
+        }),
         seasonGame('game_0', '2027-06-06', 'published', true),
         seasonGame('game_1', '2027-06-13', 'draft', true),
         seasonGame('game_2', '2027-06-20', 'draft', false),

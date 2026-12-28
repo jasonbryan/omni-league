@@ -15,7 +15,7 @@ import {
 import { ConvexOfflineError, type api } from '../../core/data/convex';
 import { ShownUntilValid } from '../../core/forms/shown-errors';
 import type { AlertTexts } from '../admin/alert-text';
-import { refusalOf } from './season-schedule-text';
+import { refusalOf } from '../league/league-game-refusal';
 
 export type ScheduleGame = FunctionReturnType<typeof api.leagueGames.listForOrganizer>[number];
 

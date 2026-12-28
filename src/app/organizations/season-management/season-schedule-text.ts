@@ -1,4 +1,3 @@
-import { ConvexError } from 'convex/values';
 import {
   LEAGUE_GAME_MESSAGES,
   formatGameDate,
@@ -55,7 +54,7 @@ export function publishBlockedText(
 export function deleteQuestion({ date }: { date: string }): QuestionText {
   return {
     heading: `Delete the game on ${formatGameDate(date)}?`,
-    body: "It goes off the public schedule. This can't be undone.",
+    body: "It goes off the public schedule, and its score reports are deleted. This can't be undone.",
   };
 }
 
@@ -71,9 +70,8 @@ export function gameName({ date, startTime, teamA, teamB }: NamedGame): string {
   return `${teamA.name} v ${teamB.name}, ${formatGameDay(date)}, ${formatGameTime(startTime)}`;
 }
 
-/** What a function of `convex/leagueGames.ts` refused, or `null` for any other failure. */
-export function refusalOf(failure: unknown): { code: string; message: string } | null {
-  if (!(failure instanceof ConvexError)) return null;
-  const { code, message } = failure.data as Record<string, unknown>;
-  return typeof code === 'string' && typeof message === 'string' ? { code, message } : null;
-}
+export const scoreFromText = (date: string): string =>
+  `The score can be entered from ${formatGameDate(date)}.`;
+
+export const waitingOnText = (teamNames: readonly string[]): string =>
+  `Waiting on ${LIST.format(teamNames)}: not confirmed`;

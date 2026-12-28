@@ -26,12 +26,10 @@ import {
 } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../../convex/_generated/dataModel';
-import {
-  LEAGUE_GAME_MESSAGES,
-  formatGameTime,
-  planPublish,
-} from '../../../../convex/lib/leagueGameInput';
+import { formatGameTime, planPublish } from '../../../../convex/lib/leagueGameInput';
+import { LEAGUE_RESULT_MESSAGES } from '../../../../convex/lib/leagueResults';
 import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
+import type { Sport } from '../../../../convex/lib/sports';
 import {
   api,
   ConvexOfflineError,
@@ -56,6 +54,7 @@ import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
 import type { ConfirmAlertView } from '../admin/confirm-dialog';
 import { FOOTER_STATUS } from '../admin/footer-status';
 import { injectSectionJump } from '../admin/section-jump';
+import { refusalOf } from '../league/league-game-refusal';
 import { scheduleDays } from '../league/schedule-days';
 import {
   DELETE_GAME_TEXTS,
@@ -67,12 +66,13 @@ import { PUBLISH_SCHEDULE_TEXTS, PublishScheduleDialog } from './publish-schedul
 import type { OrganizerSeason } from './season-context';
 import { SeasonGameForm } from './season-game-form';
 import type { GameFormSource, GameLocation, ScheduleGame } from './season-game-form-state';
+import { SeasonGameScore } from './season-game-score';
 import {
   ADD_GAME_FRAGMENT,
   SCHEDULE_FRAGMENT,
   SeasonScheduleLanding,
 } from './season-schedule-landing';
-import { gameName, publishBlockedText, publishedText, refusalOf } from './season-schedule-text';
+import { gameName, publishBlockedText, publishedText } from './season-schedule-text';
 
 type Removed = FunctionReturnType<typeof api.leagueGames.remove>['removed'];
 
@@ -113,6 +113,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
     OfflineLine,
     PublishScheduleDialog,
     SeasonGameForm,
+    SeasonGameScore,
   ],
   providers: [
     provideIcons({
@@ -281,6 +282,9 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
                           <span hlmBadge variant="outline">Not confirmed</span></span
                         >
                       }
+                      @if (row.status === 'published') {
+                        <app-season-game-score [game]="row" [sport]="sport()" [today]="today()" />
+                      }
                     </td>
                     <td
                       hlmTd
@@ -332,7 +336,9 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
                         <button
                           type="button"
                           data-slot="button"
-                          [attr.aria-haspopup]="row.status === 'published' ? 'dialog' : null"
+                          [attr.aria-haspopup]="
+                            row.status === 'published' && row.result === null ? 'dialog' : null
+                          "
                           [attr.data-delete-game-id]="row.gameId"
                           [class]="outlineButton"
                           [class.opacity-50]="!online()"
@@ -347,12 +353,12 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
                           }}<span class="sr-only"> {{ name(row) }}</span>
                         </button>
                       </span>
-                      @if (changedGame() === row.gameId) {
+                      @if (refusedDelete()?.gameId === row.gameId) {
                         <app-admin-alert
                           #failureAlert
                           class="mt-2"
                           kind="error"
-                          [title]="changedText"
+                          [title]="refusedDelete()?.message ?? ''"
                         />
                       }
                     </td>
@@ -417,6 +423,7 @@ export class SeasonSchedule {
 
   readonly season = input.required<OrganizerSeason>();
   readonly locations = input.required<readonly GameLocation[]>();
+  readonly sport = input.required<Sport>();
   readonly seasonPath = input.required<string>();
 
   private readonly query = injectQuery(api.leagueGames.listForOrganizer, () => ({
@@ -469,15 +476,16 @@ export class SeasonSchedule {
   protected readonly statusClass = `${FOOTER_STATUS} flex flex-wrap items-center gap-x-3 gap-y-1`;
   protected readonly time = formatGameTime;
   protected readonly name = gameName;
-  protected readonly changedText = LEAGUE_GAME_MESSAGES.changedBeforeDelete;
 
   protected readonly deleting = signal<Id<'leagueGames'> | null>(null);
   protected readonly undoing = signal(false);
   protected readonly undoNote = signal<string | null>(null);
   protected readonly outcome = signal<Outcome | null>(null);
   protected readonly failure = signal<ConfirmAlertView | null>(null);
-  /** The game whose delete was refused because its row showed an earlier status. */
-  protected readonly changedGame = signal<Id<'leagueGames'> | null>(null);
+  /** The game whose delete was refused, and why, which its row says. */
+  protected readonly refusedDelete = signal<{ gameId: Id<'leagueGames'>; message: string } | null>(
+    null,
+  );
 
   private readonly section = viewChild.required<ElementRef<HTMLElement>>('section');
   private readonly statusBox = viewChild<ElementRef<HTMLElement>>('statusBox');
@@ -543,6 +551,9 @@ export class SeasonSchedule {
   protected async remove(row: ScheduleGame): Promise<void> {
     if (this.deleting() !== null) return;
     this.clearOutcome();
+    if (row.result) {
+      return this.refuseDelete(row.gameId, LEAGUE_RESULT_MESSAGES.gameHasResult);
+    }
     if (!this.online()) return this.fail({ kind: 'offline', ...DELETE_GAME_TEXTS.offline });
     if (row.status === 'published') return this.deleteDialog().open(row);
     this.deleting.set(row.gameId);
@@ -554,7 +565,8 @@ export class SeasonSchedule {
       this.form()?.gameDeleted(row.gameId);
       this.report({ kind: 'undoable', text: DELETED, removed });
     } catch (failure) {
-      if (refusalOf(failure)?.code === 'changedBeforeDelete') return this.showChanged(row.gameId);
+      const refusal = refusalOf(failure);
+      if (refusal) return this.refuseDelete(row.gameId, refusal.message);
       const stillListed = this.games().some(({ gameId }) => gameId === row.gameId);
       this.fail(deleteFailureView(failure, stillListed));
     } finally {
@@ -607,7 +619,7 @@ export class SeasonSchedule {
     this.outcome.set(null);
     this.undoNote.set(null);
     this.failure.set(null);
-    this.changedGame.set(null);
+    this.refusedDelete.set(null);
   }
 
   /** The control pressed has gone: its row, the dialog, or Undo. */
@@ -621,8 +633,8 @@ export class SeasonSchedule {
     this.focusAfterRender(() => this.failureAlert()?.focus());
   }
 
-  private showChanged(gameId: Id<'leagueGames'>): void {
-    this.changedGame.set(gameId);
+  private refuseDelete(gameId: Id<'leagueGames'>, message: string): void {
+    this.refusedDelete.set({ gameId, message });
     this.focusAfterRender(() => this.failureAlert()?.focus());
   }
 

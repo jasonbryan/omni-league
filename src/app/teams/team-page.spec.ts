@@ -16,6 +16,7 @@ import {
 } from '../offline/testing/not-saved';
 import { TeamPage } from './team-page';
 import { routerLinkState } from '../ui/testing/router-link-state';
+import { NO_TEAM_GAMES, TEAM_GAMES } from './testing/team-games';
 
 @Component({ template: '<a id="go" href="/app/teams/team_sharks">go</a>' })
 class Start {}
@@ -45,6 +46,7 @@ describe('TeamPage', () => {
 
   async function open(url = URL) {
     o = await openAdmin(ROUTES, url);
+    o.convex.answerEvery(TEAM_GAMES, NO_TEAM_GAMES);
     o.acceptToken();
     await o.flush();
   }

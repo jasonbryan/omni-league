@@ -1,7 +1,13 @@
 import { TIED_GAME_TEXT } from '../../../../convex/lib/sports';
 import { offenders } from '../../ui/testing/app-sources';
 import { poolGameResultText } from '../public-tournament/public-pool-text';
-import { confirmedText, playedText, restoredText, savedText } from './game-result-text';
+import {
+  confirmedText,
+  playedText,
+  reportLines,
+  restoredText,
+  savedText,
+} from './game-result-text';
 
 const SCORE = { kind: 'goals' as const, a: 2, b: 2 };
 
@@ -36,14 +42,31 @@ describe('the wording of a tied game', () => {
     expect(playedText(tied)).toContain(TIED_GAME_TEXT);
     expect(savedText(null, null, false, 'pool').description).toBe(TIED_GAME_TEXT);
     expect(confirmedText(null, null, 'pool').description).toBe(TIED_GAME_TEXT);
-    expect(poolGameResultText({ round: 1, teams: ['Ace', 'Bay'], score: SCORE })).toContain(
-      TIED_GAME_TEXT,
-    );
+    expect(poolGameResultText({ teams: ['Ace', 'Bay'], score: SCORE })).toContain(TIED_GAME_TEXT);
   });
 
   it('is the only wording in the app: no template or string says the game was tied or gives the bare result Tied.', () => {
     expect(offenders('The game was tied.')).toEqual([]);
     expect(offenders(/['"`]Tied\./)).toEqual([]);
+  });
+});
+
+describe('reportLines', () => {
+  const report = (teamName: string, a: number) => ({
+    teamName,
+    score: { kind: 'goals' as const, a, b: 1 },
+  });
+
+  it('says one line for reports that agree, and one for each that does not', () => {
+    const lines = (...reports: ReturnType<typeof report>[]) =>
+      reportLines(['Ace', 'Bay'], reports).map(({ text }) => text);
+    expect(lines()).toEqual([]);
+    expect(lines(report('Ace', 2))).toEqual(['Ace reported Ace 2–1 Bay.']);
+    expect(lines(report('Ace', 2), report('Bay', 2))).toEqual(['Both teams reported Ace 2–1 Bay.']);
+    expect(lines(report('Ace', 2), report('Bay', 3))).toEqual([
+      'Ace reported Ace 2–1 Bay.',
+      'Bay reported Ace 3–1 Bay.',
+    ]);
   });
 });
 

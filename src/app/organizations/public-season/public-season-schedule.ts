@@ -14,8 +14,11 @@ import { HlmAlertImports } from '../../ui/alert';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { scheduleDays } from '../league/schedule-days';
+import { poolGameResultText } from '../public-tournament/public-pool-text';
 import { SCHEDULE_FRAGMENT } from './public-season-landing';
 import type { PublicSeasonScheduleView } from './public-season-view';
+
+type Game = Extract<PublicSeasonScheduleView, { state: 'answered' }>['games'][number];
 
 const DAY = 'border-b border-border bg-muted px-4 py-2 text-sm font-medium md:px-5';
 const GAME = 'flex gap-4 px-4 py-3.5 md:px-5';
@@ -57,6 +60,9 @@ const TIME = 'w-20 shrink-0 tabular-nums';
                       <p class="font-medium wrap-anywhere">
                         {{ game.teamAName }} v {{ game.teamBName }}
                       </p>
+                      @if (result(game); as result) {
+                        <p data-slot="game-result" class="text-sm wrap-anywhere">{{ result }}</p>
+                      }
                       <p class="text-sm wrap-anywhere text-muted-foreground">
                         {{ game.locationName }}
                       </p>
@@ -142,5 +148,9 @@ export class PublicSeasonSchedule {
       () => this.alert()?.nativeElement,
       () => this.section()?.nativeElement,
     );
+  }
+
+  protected result({ teamAName, teamBName, ...game }: Game): string | null {
+    return poolGameResultText({ ...game, teams: [teamAName, teamBName] });
   }
 }

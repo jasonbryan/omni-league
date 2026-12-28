@@ -587,6 +587,7 @@ function localDay(ms: number): string {
           class="mt-4 md:mt-6"
           [season]="season"
           [locations]="league.locations"
+          [sport]="league.sport"
           [seasonPath]="seasonHref()"
         />
         <app-place-free-agent-dialog

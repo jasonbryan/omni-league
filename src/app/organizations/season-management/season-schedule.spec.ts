@@ -1,5 +1,6 @@
 import { ConvexError } from 'convex/values';
 import { LEAGUE_GAME_MESSAGES } from '../../../../convex/lib/leagueGameInput';
+import { LEAGUE_RESULT_MESSAGES } from '../../../../convex/lib/leagueResults';
 import { chooseOption, openSelect, selectOptions } from '../../ui/testing/select-driver';
 import { text } from '../admin/testing/admin-harness';
 import { setBrowserOnline } from '../admin/testing/offline-view';
@@ -65,6 +66,8 @@ const game = (gameId: string, teamAId: string, teamBId: string, changes: object 
   locationId: 'loc_bayside',
   locationName: 'Bayside Athletic Complex',
   status: 'draft',
+  result: null,
+  reports: [],
   ...changes,
 });
 
@@ -541,6 +544,20 @@ describe('SeasonSchedule', () => {
       expect(formStatus()).toBe('Game changed. Undo');
     });
 
+    it.each(['gameHasReports', 'gameHasResult'] as const)(
+      'says under the first team why a game with %s keeps its teams',
+      async (code) => {
+        await open([PUBLISHED]);
+        await press(section(), 'Edit');
+        await press(form()!, 'Save game');
+        const message = LEAGUE_RESULT_MESSAGES[code];
+        o.convex.calls[0].reject(new ConvexError({ code, field: 'teamAId', message }));
+        await o.flush();
+        expect(fieldError('team-a')).toBe(message);
+        expect(document.activeElement).toBe(field('team-a'));
+      },
+    );
+
     it('says the game has gone when another organizer deleted it first', async () => {
       await open([DRAFT]);
       await press(section(), 'Edit');
@@ -587,7 +604,7 @@ describe('SeasonSchedule', () => {
       await open([{ ...DRAFT, status: 'published' }]);
       await press(section(), 'Delete');
       expect(spaced(dialog())).toContain(
-        "Delete the game on Feb 20, 2027? It goes off the public schedule. This can't be undone.",
+        "Delete the game on Feb 20, 2027? It goes off the public schedule, and its score reports are deleted. This can't be undone.",
       );
       expect(calls()).toEqual([]);
       await press(dialog()!, 'Delete game');
@@ -624,6 +641,34 @@ describe('SeasonSchedule', () => {
       expect(alertIn(section())).toBeNull();
       expect(dialog()).not.toBeNull();
       expect(calls()).toHaveLength(1);
+    });
+
+    it('sends an organizer to clear the result first, and asks nothing', async () => {
+      const result = {
+        score: { kind: 'sets', sets: [{ a: 21, b: 17 }] },
+        winnerTeamId: 't_driftline',
+        forfeitTeamId: null,
+        resultEnteredAt: 1,
+      };
+      await open([{ ...PUBLISHED, result }]);
+      await press(section(), 'Delete');
+      const note = alertIn(section().querySelector('[data-slot="game"]')!)!;
+      expect(text(note)).toBe(LEAGUE_RESULT_MESSAGES.gameHasResult);
+      expect(document.activeElement).toBe(note);
+      expect(buttonIn(section(), 'Delete')!.getAttribute('aria-haspopup')).toBeNull();
+      expect(dialog()).toBeNull();
+      expect(calls()).toEqual([]);
+    });
+
+    it('says in the question that a result entered meanwhile keeps the game, and leaves only Cancel', async () => {
+      await open([PUBLISHED]);
+      await press(section(), 'Delete');
+      await press(dialog()!, 'Delete game');
+      const { gameHasResult } = LEAGUE_RESULT_MESSAGES;
+      o.convex.calls[0].reject(new ConvexError({ code: 'gameHasResult', message: gameHasResult }));
+      await o.flush();
+      expect(spaced(dialog())).toContain(gameHasResult);
+      expect(buttonIn(dialog()!, 'Delete game')).toBeUndefined();
     });
 
     it('says a draft another organizer deleted first is no longer on the schedule', async () => {

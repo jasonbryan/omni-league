@@ -1,7 +1,7 @@
 import type { PublicPool } from '../../../../convex/lib/publicPage';
 import { scoreText, TIED_GAME_TEXT } from '../../../../convex/lib/sports';
 
-type Game = PublicPool['games'][number];
+type Game = Pick<PublicPool['games'][number], 'teams' | 'score' | 'winner' | 'forfeit'>;
 
 export const NO_STANDINGS_YET = 'Standings appear after the first result.';
 

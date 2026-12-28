@@ -571,8 +571,10 @@ describe('ScoreReportPanel', () => {
 
     it('separates the second game from the first with a line, and not the first from the heading', async () => {
       await open(TWO);
-      const hosts = [...page.querySelectorAll('app-score-report-form')];
-      expect(hosts.map((host) => host.classList.contains('border-t'))).toEqual([false, true]);
+      const games = [...page.querySelectorAll('app-score-report-form')].map(
+        (form) => form.parentElement!,
+      );
+      expect(games.map((game) => game.classList.contains('border-t'))).toEqual([false, true]);
     });
 
     it('sends the game and team of the form that was pressed, and leaves the other form alone', async () => {

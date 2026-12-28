@@ -49,10 +49,14 @@ export const LIST_GAMES = 'leagueGames:listForOrganizer';
 /** `'unanswered'` leaves the schedule loading. */
 export async function openSeason(
   view: unknown = EMPTY_SEASON,
-  { games = [], fragment }: { games?: unknown; fragment?: string } = {},
+  {
+    games = [],
+    fragment,
+    league = COED,
+  }: { games?: unknown; fragment?: string; league?: object } = {},
 ) {
   const o = await openLoadingSeason(fragment);
-  o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
+  o.subscription(GET_ORGANIZER_CONTEXT)!.emit(league);
   o.subscription(GET_VIEW)!.emit(view);
   await o.flush();
   o.subscription('waitlist:listForOrganizer')!.emit({ rows: [], waitlistCount: 0 });

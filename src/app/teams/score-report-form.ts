@@ -13,31 +13,30 @@ import {
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePencil } from '@ng-icons/lucide';
-import type { FunctionReturnType } from 'convex/server';
-import type { Id } from '../../../convex/_generated/dataModel';
-import { POOL_PLAY_TIES, type Sport } from '../../../convex/lib/sports';
-import { api, injectMutation, injectOnline } from '../core/data/convex';
+import { POOL_PLAY_TIES, type Score, type Sport } from '../../../convex/lib/sports';
+import { injectOnline } from '../core/data/convex';
 import { MousePressKeepsFocus } from '../core/forms/mouse-press-keeps-focus';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import type { AlertText } from '../organizations/admin/alert-text';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../organizations/admin/button-classes';
 import { GameResultDraft } from '../organizations/admin/game-result-state';
-import { SAVE_OFFLINE } from '../organizations/admin/game-result-text';
+import { SAVE_OFFLINE, type GameStage } from '../organizations/admin/game-result-text';
 import { GameScoreFields } from '../organizations/admin/game-score-fields';
 import { HlmBadge } from '../ui/badge';
 import { HlmSpinner } from '../ui/spinner';
-import {
-  gameLabel,
-  reportedLine,
-  reportedNote,
-  reportedStatus,
-  reportFailedText,
-} from './score-report-text';
+import { reportedLine, reportedNote, reportedStatus, reportFailedText } from './score-report-text';
 
-export type ReportableGame = NonNullable<
-  FunctionReturnType<typeof api.scoreReports.forTeam>
->['games'][number];
+export interface ReportableGame {
+  gameId: string;
+  stage: GameStage;
+  /** Names the game in the form's accessible name. */
+  label: string;
+  /** In the order of the game, `a` first. */
+  teamNames: readonly [string, string];
+  /** The team's own report. */
+  report: { score: Score } | null;
+}
 
 /** A new game gets a new form, so no box or status carries over. */
 @Component({
@@ -53,9 +52,8 @@ export type ReportableGame = NonNullable<
   ],
   providers: [provideIcons({ lucidePencil })],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block px-4 py-4 md:px-5' },
+  host: { class: 'block' },
   template: `
-    <p class="font-medium" data-slot="game-label">{{ label() }}</p>
     @if (status(); as status) {
       <app-admin-alert
         #statusAlert
@@ -69,7 +67,7 @@ export type ReportableGame = NonNullable<
       <form
         novalidate
         class="mt-3"
-        [attr.aria-label]="'Report the score of ' + label()"
+        [attr.aria-label]="'Report the score of ' + game().label"
         (submit)="submit($event)"
       >
         @if (draft.alert(); as kind) {
@@ -91,7 +89,7 @@ export type ReportableGame = NonNullable<
             [idPrefix]="idPrefix()"
             [sport]="sport()"
             [setsPerGame]="setsPerGame()"
-            [teamNames]="names()"
+            [teamNames]="game().teamNames"
           />
         </div>
         <div class="mt-4 flex flex-wrap gap-2">
@@ -135,28 +133,33 @@ export type ReportableGame = NonNullable<
       <p class="mt-1 text-sm text-muted-foreground" data-slot="reported-note">
         {{ reportedNote() }}
       </p>
-      <button
-        #openButton
-        type="button"
-        data-slot="button"
-        [class]="outlineButton + ' mt-3'"
-        (click)="edit()"
-      >
-        <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Change score
-      </button>
+      @if (changeable()) {
+        <button
+          #openButton
+          type="button"
+          data-slot="button"
+          [class]="outlineButton + ' mt-3'"
+          (click)="edit()"
+        >
+          <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Change score
+        </button>
+      }
     }
   `,
 })
 export class ScoreReportForm {
   readonly game = input.required<ReportableGame>();
-  readonly teamId = input.required<Id<'teams'>>();
   readonly sport = input.required<Sport>();
   readonly setsPerGame = input.required<number>();
+  readonly send = input.required<(score: Score) => Promise<unknown>>();
+  /** The server's own words for a refusal that is not about the score, or `null` for any other failure. */
+  readonly refusalMessage = input.required<(failure: unknown) => string | null>();
+  /** Whether the game takes a report now. One it already has shows either way. */
+  readonly changeable = input(true);
 
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly reportCall = injectMutation(api.scoreReports.report);
 
   protected readonly online = injectOnline();
   protected readonly primaryButton = PRIMARY_BUTTON;
@@ -167,22 +170,23 @@ export class ScoreReportForm {
     () => this.sport(),
     () => this.setsPerGame(),
     () => this.game().stage === 'pool' && POOL_PLAY_TIES[this.sport()],
+    (failure) => this.refusalMessage()(failure),
   );
   private readonly editing = signal(false);
   protected readonly status = signal<AlertText | null>(null);
 
   protected readonly idPrefix = computed(() => `report-${this.game().gameId}`);
-  protected readonly names = computed(() => {
-    const [a, b] = this.game().teams;
-    return [a.name, b.name] as const;
-  });
-  protected readonly label = computed(() => gameLabel(this.game().roundName, this.names()));
   protected readonly reportedText = computed(() => {
-    const { report } = this.game();
-    return report ? reportedLine(this.names(), report.score) : '';
+    const { report, teamNames } = this.game();
+    return report ? reportedLine(teamNames, report.score) : '';
   });
-  protected readonly reportedNote = computed(() => reportedNote(this.game().stage));
-  protected readonly formOpen = computed(() => this.editing() || this.game().report === null);
+  protected readonly reportedNote = computed(() => {
+    const { stage } = this.game();
+    return this.changeable() ? reportedNote(stage) : reportedStatus(stage).description;
+  });
+  protected readonly formOpen = computed(
+    () => this.changeable() && (this.editing() || this.game().report === null),
+  );
   protected readonly failure = computed(() => reportFailedText(this.draft.refusal()));
 
   private readonly statusAlert = viewChild<AdminAlert>('statusAlert');
@@ -206,11 +210,7 @@ export class ScoreReportForm {
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     if (this.draft.submitting()) return;
-    const gameId = this.game().gameId;
-    const teamId = this.teamId();
-    const outcome = await this.draft.submitScore(this.online(), (score) =>
-      this.reportCall.run({ gameId, teamId, score }),
-    );
+    const outcome = await this.draft.submitScore(this.online(), this.send());
     if (outcome.sent) {
       this.editing.set(false);
       this.status.set(reportedStatus(this.game().stage));

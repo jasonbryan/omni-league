@@ -1,3 +1,4 @@
+import { formatGameDate } from '../../../convex/lib/leagueGameInput';
 import { scoreText, type Score } from '../../../convex/lib/sports';
 import type { AlertText } from '../organizations/admin/alert-text';
 import type { GameStage } from '../organizations/admin/game-result-text';
@@ -42,3 +43,6 @@ export function reportFailedText(refusal: string | null): AlertText {
     description: refusal ?? CHECK_CONNECTION,
   };
 }
+
+export const reportFromText = (date: string): string =>
+  `You can report this score from ${formatGameDate(date)}.`;
