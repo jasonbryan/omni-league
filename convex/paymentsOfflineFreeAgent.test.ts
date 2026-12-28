@@ -270,6 +270,15 @@ describe('placing a free agent marked paid offline', () => {
     expect(await world.billed()).toEqual(billed);
   });
 
+  test('tells the captain that the mark leaves with them if they are removed', async () => {
+    const { world, freeAgentId } = await markedWorld();
+    await place(world, freeAgentId);
+    const page = await world
+      .as(world.captain)
+      .query(api.teams.getForMember, { teamId: world.teamId });
+    expect(page!.roster.at(-1)).toMatchObject({ placement: { takesPayment: true } });
+  });
+
   test('writes the place with no billed fee when none was owed', async () => {
     const { world, freeAgentId } = await waitingWorld();
     await world.patchParent({ feePercentBps: 0, feeFloorCents: 0 });
