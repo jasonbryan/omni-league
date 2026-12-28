@@ -473,6 +473,39 @@ describe('registering for a series after paying for classes of it', () => {
       expect(callNames()).toEqual([SERIES.register]);
     });
 
+    it('a refused press for someone who still owes leads back to the form, for the child whose classes cover it', async () => {
+      await open({ ...UNAVAILABLE, credits: [{ ...FULL_CREDIT, participant: SAM }] });
+      await o.press();
+      await o.refuse(
+        new ConvexError({ code: 'payments_unavailable', organizationName: ORGANIZATION }),
+      );
+      const card = o.page.querySelector<HTMLElement>('main [role="alert"]');
+      expect(text(card)).toBe(UNAVAILABLE_TEXT);
+      expect(document.activeElement).toBe(card);
+      expect(o.submitButton()).toBeNull();
+
+      const back = o.page.querySelector<HTMLButtonElement>('[data-testid="refusal-action"]')!;
+      expect(text(back)).toBe('Choose someone else');
+      back.click();
+      await o.flush();
+      expect(document.activeElement).toBe(o.page.querySelector('#participant-self'));
+      await o.nameChild('Sam R.');
+      expect(underButton()).toBe(COVERED_LINE);
+      await o.press();
+      await o.registered();
+      expect(callNames()).toEqual([SERIES.register, SERIES.register]);
+    });
+
+    it('a refused press where no classes cover the series has no way back to the form', async () => {
+      await open({ credits: [PART_CREDIT] });
+      await o.press();
+      await o.refuse(
+        new ConvexError({ code: 'payments_unavailable', organizationName: ORGANIZATION }),
+      );
+      expect(text(o.page)).toContain(UNAVAILABLE_TEXT);
+      expect(o.page.querySelector('[data-testid="refusal-action"]')).toBeNull();
+    });
+
     it('shows a person with something left to pay that it takes none', async () => {
       await open({ ...UNAVAILABLE, credits: [PART_CREDIT] });
       expect(o.submitButton()).toBeNull();

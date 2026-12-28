@@ -122,6 +122,17 @@ describe.each([SEASON, TOURNAMENT])(
         },
       );
 
+      it('goes to the team page as finished when the server says there is nothing to pay after all', async () => {
+        o = await open();
+        const navigate = vi.spyOn(router(), 'navigateByUrl');
+        await o.press();
+        await o.registered();
+        o.callsOf(START)[0].reject(new ConvexError({ code: 'already_paid' }));
+        await o.flush();
+        expect(navigate.mock.calls).toEqual([['/app/teams/team_sharks', { replaceUrl: true }]]);
+        expect(o.replaced).toEqual([]);
+      });
+
       it('leaves a captain who went to another page there', async () => {
         o = await open();
         await o.press();
