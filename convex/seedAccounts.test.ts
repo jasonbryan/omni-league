@@ -11,8 +11,10 @@ import { hashInviteToken } from './lib/inviteToken';
 import { deleteMembership } from './lib/memberships';
 import { BILLED_FEE_CAP_CENTS, firstBillLimitField } from './lib/billedFeeCap';
 import { periodBefore } from './lib/platformBills';
+import { SEASON_GAMES_LIMIT } from './lib/leagueGameInput';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
-import { addCalendarDays, registrationIsOpen } from './lib/registration';
+import { addCalendarDays, dateAtUtcMinus12, registrationIsOpen } from './lib/registration';
+import { planRoundRobin, startingRoundRobin } from './lib/roundRobin';
 import { removeRosterEntry } from './lib/rosterWrites';
 import schema from './schema';
 import seedSource from './seed.ts?raw';
@@ -1434,6 +1436,67 @@ describe('seed:demo accounts: confirmed teams', () => {
 });
 
 describe('seed:demo accounts: the schedule of a season under way', () => {
+  test(
+    'organizer@ can generate the three games the unconfirmed team has not played, on three game days',
+    async () => {
+      const t = setup();
+      await run(t);
+      const slugs = {
+        orgSlug: GULF_COAST,
+        leagueSlug: 'sunday-reverse-coed-4s',
+        seasonSlug: 'current-season',
+      };
+      const organizer = await as(t, EMAILS.organizer);
+      const view = (await organizer.query(api.seasons.getOrganizerView, slugs))!;
+      const { seasonSlug: _, ...leagueSlugs } = slugs;
+      const league = (await organizer.query(api.leagues.getOrganizerContext, leagueSlugs))!;
+      const seasonId = view.seasonId;
+      const games = await organizer.query(api.leagueGames.listForOrganizer, { seasonId });
+      const scheduled = games.map(({ teamA, teamB, date, startTime, locationId, status }) => ({
+        teamAId: teamA.teamId,
+        teamBId: teamB.teamId,
+        date,
+        startTime,
+        locationId,
+        status,
+      }));
+      const today = dateAtUtcMinus12(Date.now());
+      const start = startingRoundRobin({
+        today,
+        startDate: view.startDate,
+        endDate: view.endDate,
+        locationIds: league.locations.map(({ locationId }) => locationId),
+        games: scheduled,
+      });
+      const settings = {
+        ...start,
+        locationIds: start.locationIds as Id<'locations'>[],
+        teamIds: view.teams.map(({ teamId }) => teamId),
+      };
+      const plan = planRoundRobin(settings, {
+        today,
+        games: scheduled,
+        room: SEASON_GAMES_LIMIT - games.length,
+      });
+      if (plan.kind !== 'games') throw new Error(plan.kind);
+
+      const { made } = await organizer.mutation(api.leagueGames.generate, {
+        seasonId,
+        settings,
+        expected: plan.games,
+      });
+
+      const name = (id: string) => view.teams.find(({ teamId }) => teamId === id)!.name;
+      expect(
+        made
+          .map(({ teamAId, teamBId }) => [name(teamAId), name(teamBId)].sort().join(' v '))
+          .sort(),
+      ).toEqual(['Driftline v Sunburnt', 'Sandstorm v Sunburnt', 'Sunburnt v Tide Pool']);
+      expect(new Set(made.map(({ date }) => date)).size).toBe(3);
+    },
+    TIMEOUT,
+  );
+
   test(
     'six games of four confirmed teams are published around the run and one with Sunburnt is a draft, with the first round’s results and one report waiting, once',
     async () => {

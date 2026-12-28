@@ -96,6 +96,8 @@ export const LEAGUE_GAME_MESSAGES = {
   changedBeforeDelete: 'This game changed, so it was not deleted.',
   seasonNotPublished: 'Publish the season first.',
   scheduleChanged: 'The schedule changed since you opened this. Check the games and publish again.',
+  scheduleMoved:
+    'The schedule changed, so no games were made. Check the games below and try again.',
 } as const;
 
 export interface LeagueGameTeam {
@@ -167,9 +169,14 @@ function teamError(
   return null;
 }
 
-function dateError(
-  { date }: LeagueGameEntry,
-  { today, seasonEndDate, stored, restoring }: LeagueGameContext,
+export function checkGameDate(
+  date: string,
+  {
+    today,
+    seasonEndDate,
+    stored,
+    restoring,
+  }: Pick<LeagueGameContext, 'today' | 'seasonEndDate' | 'stored' | 'restoring'>,
 ): LeagueGameError | null {
   const field = 'date';
   if (date === '') return { field, code: 'dateEmpty', message: LEAGUE_GAME_MESSAGES.dateEmpty };
@@ -189,7 +196,7 @@ function dateError(
   return null;
 }
 
-function timeError({ startTime }: LeagueGameEntry): LeagueGameError | null {
+export function checkGameTime(startTime: string): LeagueGameError | null {
   const field = 'startTime';
   if (startTime === '') {
     return { field, code: 'timeEmpty', message: LEAGUE_GAME_MESSAGES.timeEmpty };
@@ -207,8 +214,8 @@ export function checkLeagueGame(
   const found = [
     teamError('teamAId', entry, context),
     teamError('teamBId', entry, context),
-    dateError(entry, context),
-    timeError(entry),
+    checkGameDate(entry.date, context),
+    checkGameTime(entry.startTime),
     context.locationIds.includes(entry.locationId)
       ? null
       : {
