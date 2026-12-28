@@ -8,7 +8,6 @@ import {
   viewChild,
 } from '@angular/core';
 import type { FunctionReturnType } from 'convex/server';
-import { formatUsd } from '../../../convex/lib/price';
 import type { api } from '../core/data/convex';
 import { CheckoutFocusTarget } from '../payments/checkout-focus-target';
 import { AdminAlert } from '../organizations/admin/admin-alert';
@@ -20,6 +19,7 @@ import {
   type CheckoutCopy,
 } from '../payments/checkout-panel';
 import { CANCELLED, NOT_OPENED, returnedTo } from '../payments/checkout-return';
+import { PaySpace } from '../payments/pay-space';
 
 export type HomeFreeAgent = FunctionReturnType<typeof api.freeAgents.listMine>[number];
 
@@ -48,7 +48,7 @@ const copyOf = ({ leagueName, seasonName }: HomeFreeAgent): CheckoutCopy & { pay
 /** The player price of a waiting free agent, on their Home card. */
 @Component({
   selector: 'app-home-free-agent-payment',
-  imports: [AdminAlert, CheckoutPanel],
+  imports: [AdminAlert, CheckoutPanel, PaySpace],
   providers: [{ provide: CheckoutFocusTarget, useExisting: HomeFreeAgentPayment }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'grid border-t border-border pt-4' },
@@ -80,11 +80,12 @@ const copyOf = ({ leagueName, seasonName }: HomeFreeAgent): CheckoutCopy & { pay
         @if (openedAlert(); as title) {
           <app-admin-alert class="mt-4" kind="info" [title]="title" />
         }
-        @if (opened.availability === 'available' && !opened.unconfirmed) {
-          <div class="mt-4 h-9 pointer-coarse:h-11"></div>
-          @if (opened.platformFeeCents; as platformFeeCents) {
-            <p class="mt-2 text-sm">Includes a {{ usd(platformFeeCents) }} platform fee.</p>
-          }
+        @if (!opened.unconfirmed) {
+          <app-pay-space
+            class="mt-4"
+            [noPaymentsTitle]="noPaymentsTitle()"
+            [platformFeeCents]="opened.platformFeeCents"
+          />
         }
       </div>
     }
@@ -95,7 +96,6 @@ export class HomeFreeAgentPayment extends CheckoutFocusTarget {
   readonly payment = input.required<ShownPayment>();
   readonly returned = input.required<FreeAgentReturn>();
 
-  protected readonly usd = formatUsd;
   protected readonly copy = computed(() => copyOf(this.registration()));
   protected readonly returnedWith = computed(() => {
     const { freeAgentPayment, freeAgent } = this.returned();
@@ -118,12 +118,12 @@ export class HomeFreeAgentPayment extends CheckoutFocusTarget {
   /** The alert the panel opened with. Only its height counts here. */
   protected readonly openedAlert = computed(() => {
     const opened = this.openedUnpaid();
-    if (opened === null || opened.unconfirmed) return null;
-    if (opened.availability !== 'available') {
-      return noPaymentsTitle(opened.availability, this.registration().organizationName);
-    }
+    if (opened?.unconfirmed || opened?.availability !== 'available') return null;
     return this.returnedWith() === NOT_OPENED ? this.copy().registeredNotOpened : null;
   });
+  protected readonly noPaymentsTitle = computed(() =>
+    noPaymentsTitle(this.openedUnpaid()?.availability, this.registration().organizationName),
+  );
 
   private readonly group = viewChild.required<ElementRef<HTMLElement>>('group');
 

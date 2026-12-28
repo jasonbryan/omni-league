@@ -265,7 +265,9 @@ describe('an organization that disconnects its Stripe account', () => {
     ).toEqual([
       {
         ...{ operation: 'checkout.sessions.expire', account: ACCOUNT },
-        idempotencyKey: `checkout-expire:${open._id}`,
+        idempotencyKey: expect.stringMatching(
+          new RegExp(`^checkout-expire:${open._id}:\\d+$`),
+        ) as unknown,
       },
     ]);
   });

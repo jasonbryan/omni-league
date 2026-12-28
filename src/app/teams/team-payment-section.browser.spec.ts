@@ -19,6 +19,7 @@ import {
   PAYMENT_ID,
   PENDING,
   PROCESSING,
+  SHARKS,
   TEAM_PAYMENT,
   UNCONFIRMED,
   type TeamPayment,
@@ -146,14 +147,56 @@ describe('TeamPaymentSection in a browser', () => {
     await expectNoAxeViolations(o.page);
   });
 
-  it('keeps its height when a due payment loads', async () => {
-    await setScreen(PHONE);
-    await useTouch();
-    const o = await openLoadingTeamPayment();
-    const height = () =>
-      o.page.querySelector('[data-testid="team-payment"]')!.getBoundingClientRect().height;
-    const loading = height();
-    await o.answer(DUE);
-    expect(height()).toBe(loading);
+  const LONG_NAME = 'Coastal Bend Adult Recreational Volleyball, Soccer, and Softball Association';
+
+  describe.each([
+    { screen: 'phone', size: PHONE },
+    { screen: 'desktop', size: DESKTOP },
+  ])('on a $screen', ({ screen, size }) => {
+    beforeEach(async () => {
+      await setScreen(size);
+      if (screen === 'phone') await useTouch();
+    });
+
+    it.each([
+      { what: 'a due payment', payment: DUE, name: SHARKS.organization.name },
+      { what: 'a payment with a shown fee', payment: FEE_SHOWN, name: SHARKS.organization.name },
+      { what: 'an organization with a long name', payment: DUE, name: LONG_NAME },
+    ])(
+      'nothing below moves as payments pause and start again: $what',
+      async ({ payment, name }) => {
+        const team = { ...SHARKS, organization: { ...SHARKS.organization, name } };
+        const o = await openTeamPayment(payment, '', {}, team);
+        const height = () =>
+          o.page.querySelector('[data-testid="team-payment"]')!.getBoundingClientRect().height;
+        await settleLayout();
+        const due = height();
+
+        await o.answer({ ...payment, availability: 'unavailable' });
+        await settleLayout();
+        expect(o.page.textContent).toContain(`${name} isn't taking payments right now.`);
+        expect(payButton(o)).toBeNull();
+        expect(height()).toBe(due);
+
+        await o.answer(payment);
+        await settleLayout();
+        expect(payButton(o)).not.toBeNull();
+        expect(height()).toBe(due);
+      },
+    );
+
+    it.each([
+      { what: 'is due', payment: DUE },
+      { what: 'can’t be paid', payment: { ...DUE, availability: 'unavailable' as const } },
+    ])('keeps its height when a payment that $what loads', async ({ payment }) => {
+      const o = await openLoadingTeamPayment();
+      const height = () =>
+        o.page.querySelector('[data-testid="team-payment"]')!.getBoundingClientRect().height;
+      await settleLayout();
+      const loading = height();
+      await o.answer(payment);
+      await settleLayout();
+      expect(height()).toBe(loading);
+    });
   });
 });

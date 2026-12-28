@@ -121,6 +121,22 @@ describe('the payment on a free agent’s Home card in a browser', () => {
     });
 
     it.each([
+      { visit: 'due', payment: {} },
+      { visit: 'due with a shown fee', payment: FEE_SHOWN },
+    ])('the card keeps its height as payments pause and start again: $visit', async (visit) => {
+      const { payment } = visit;
+      const o = await shown(payment)();
+      const height = () => o.freeAgentCards()[0].getBoundingClientRect().height;
+      await settleLayout();
+      const before = height();
+      for (const availability of ['unavailable', 'available'] as const) {
+        await o.answerFreeAgents([freeAgentWith({ ...payment, availability })]);
+        await settleLayout();
+        expect(height()).toBe(before);
+      }
+    });
+
+    it.each([
       { opened: 'not taking payments', first: { availability: 'unavailable' }, query: '' },
       {
         opened: 'with no payments configured',

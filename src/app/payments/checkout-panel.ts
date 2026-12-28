@@ -29,6 +29,7 @@ import { HlmSpinner } from '../ui/spinner';
 import { CheckoutFocusTarget } from './checkout-focus-target';
 import { CANCELLED, NOT_OPENED } from './checkout-return';
 import { TEAM_PAYING } from './new-entry-payment';
+import { PaySpace } from './pay-space';
 
 type PlayerPayments = NonNullable<FunctionReturnType<typeof api.payments.playerPayments>>;
 
@@ -87,7 +88,7 @@ function failureOf(error: unknown): Failure {
 /** One price with its state and Pay, inside what provides its `CheckoutFocusTarget`. */
 @Component({
   selector: 'app-checkout-panel',
-  imports: [AdminAlert, AdminOfflineAlert, HlmSkeleton, HlmSpinner, NgIcon],
+  imports: [AdminAlert, AdminOfflineAlert, HlmSkeleton, HlmSpinner, NgIcon, PaySpace],
   providers: [provideIcons({ lucideCircleAlert, lucideCircleCheck })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-4', '(window:pageshow)': 'pageShown($event)' },
@@ -181,39 +182,52 @@ function failureOf(error: unknown): Failure {
         <app-admin-alert #alert kind="error" [title]="failureTitle()[failure]" />
       }
     }
-    @if (payment(); as payment) {
-      @if (canPay()) {
-        <div>
-          <button
-            #payButton
-            type="button"
-            data-slot="button"
-            [class]="primaryButton"
-            [class.opacity-50]="!online() && !opening()"
-            [attr.aria-disabled]="opening() || !online() ? 'true' : null"
-            [attr.aria-describedby]="payment.platformFeeCents === undefined ? null : feeId()"
-            (click)="pay()"
-          >
-            @if (opening()) {
-              <hlm-spinner data-icon="inline-start" />Opening checkout…
-            } @else {
-              Pay {{ usd(payment.amountCents) }}
-              @if (copy().payFor; as payFor) {
-                <span class="sr-only"> for {{ payFor }}</span>
+    @if (status() === null || owes()) {
+      <div class="grid items-start">
+        <app-pay-space
+          class="col-start-1 row-start-1 min-w-0"
+          [noPaymentsTitle]="noPaymentsTitle()"
+          [platformFeeCents]="payment()?.platformFeeCents"
+        />
+        <div class="col-start-1 row-start-1 min-w-0">
+          @if (payment(); as payment) {
+            @if (canPay()) {
+              <button
+                #payButton
+                type="button"
+                data-slot="button"
+                [class]="primaryButton"
+                [class.opacity-50]="!online() && !opening()"
+                [attr.aria-disabled]="opening() || !online() ? 'true' : null"
+                [attr.aria-describedby]="payment.platformFeeCents === undefined ? null : feeId()"
+                (click)="pay()"
+              >
+                @if (opening()) {
+                  <hlm-spinner data-icon="inline-start" />Opening checkout…
+                } @else {
+                  Pay {{ usd(payment.amountCents) }}
+                  @if (copy().payFor; as payFor) {
+                    <span class="sr-only"> for {{ payFor }}</span>
+                  }
+                }
+              </button>
+              @if (payment.platformFeeCents !== undefined) {
+                <p [id]="feeId()" class="mt-2 text-sm text-muted-foreground">
+                  Includes a {{ usd(payment.platformFeeCents) }} platform fee.
+                </p>
               }
+            } @else {
+              <app-admin-alert kind="info" [title]="noPaymentsTitle()" />
             }
-          </button>
-          @if (payment.platformFeeCents !== undefined) {
-            <p [id]="feeId()" class="mt-2 text-sm text-muted-foreground">
-              Includes a {{ usd(payment.platformFeeCents) }} platform fee.
-            </p>
+          } @else {
+            <div
+              hlmSkeleton
+              class="h-9 w-28 rounded-lg pointer-coarse:h-11"
+              aria-hidden="true"
+            ></div>
           }
         </div>
-      } @else if (owes()) {
-        <app-admin-alert kind="info" [title]="noPaymentsTitle()" />
-      }
-    } @else {
-      <div hlmSkeleton class="h-9 w-28 rounded-lg pointer-coarse:h-11" aria-hidden="true"></div>
+      </div>
     }
   `,
 })

@@ -605,7 +605,10 @@ export const storeCheckoutSession = internalMutation({
       });
     }
     if (stored && (await checkoutToExpire(ctx, paymentId)) !== null) {
-      await ctx.scheduler.runAfter(0, internal.payments.expireCheckout, { paymentId });
+      await ctx.scheduler.runAfter(0, internal.payments.expireCheckout, {
+        paymentId,
+        startedAt: Date.now(),
+      });
     }
     return stored;
   },
@@ -618,9 +621,10 @@ export const expireOpenCheckouts = internalMutation({
   args: {
     organizationId: v.id('organizations'),
     cursor: v.optional(v.union(v.string(), v.null())),
+    startedAt: v.optional(v.number()),
   },
   returns: v.null(),
-  handler: async (ctx, { organizationId, cursor = null }) => {
+  handler: async (ctx, { organizationId, cursor = null, startedAt = Date.now() }) => {
     if (await hasActiveAccount(ctx, organizationId)) return null;
     const { page, isDone, continueCursor } = await ctx.db
       .query('payments')
@@ -629,12 +633,16 @@ export const expireOpenCheckouts = internalMutation({
       )
       .paginate({ cursor, numItems: OPEN_CHECKOUTS_PAGE_SIZE });
     for (const payment of page.filter(hasOpenCheckout)) {
-      await ctx.scheduler.runAfter(0, internal.payments.expireCheckout, { paymentId: payment._id });
+      await ctx.scheduler.runAfter(0, internal.payments.expireCheckout, {
+        paymentId: payment._id,
+        startedAt,
+      });
     }
     if (!isDone) {
       await ctx.scheduler.runAfter(0, internal.payments.expireOpenCheckouts, {
         organizationId,
         cursor: continueCursor,
+        startedAt,
       });
     }
     return null;
@@ -664,18 +672,19 @@ export const sessionToExpire = internalQuery({
 
 /** Changes no payment: only what Stripe then says does, so a payer who finished first stays paid. */
 export const expireCheckout = internalAction({
-  args: { paymentId: v.id('payments'), attempt: v.optional(v.number()) },
+  args: { paymentId: v.id('payments'), startedAt: v.number(), attempt: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { paymentId, attempt = 1 }): Promise<null> => {
+  handler: async (ctx, { paymentId, startedAt, attempt = 1 }): Promise<null> => {
     const open: OpenSession | null = await ctx.runQuery(internal.payments.sessionToExpire, {
       paymentId,
     });
     if (open === null) return null;
-    // Stripe answers a repeated key with the first answer, even when that was a failure.
+    // Stripe answers a repeated key with the first answer, even when that was a failure, so each try
+    // of each closing has a key of its own.
     const retry = attempt === 1 ? '' : `:${attempt}`;
     try {
       await stripeGateway(ctx).checkout.sessions.expire(open.sessionId, {
-        idempotencyKey: `checkout-expire:${paymentId}${retry}`,
+        idempotencyKey: `checkout-expire:${paymentId}:${startedAt}${retry}`,
         stripeAccount: open.stripeAccountId,
       });
     } catch (error) {
@@ -686,7 +695,7 @@ export const expireCheckout = internalAction({
       await ctx.scheduler.runAfter(
         FIRST_EXPIRE_RETRY_MS * 2 ** (attempt - 1),
         internal.payments.expireCheckout,
-        { paymentId, attempt: attempt + 1 },
+        { paymentId, startedAt, attempt: attempt + 1 },
       );
     }
     return null;

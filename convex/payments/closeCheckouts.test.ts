@@ -71,10 +71,14 @@ const lift = (world: PaymentRecords) => setCardPayments(world, true);
 const expires = async (world: PaymentRecords) =>
   (await world.calls()).filter(({ operation }) => operation === 'checkout.sessions.expire');
 
-const expireOf = ({ _id, stripeAccountId }: Doc<'payments'>, key = `checkout-expire:${_id}`) => ({
+/** The key ends in the time its closing started, which differs per run. */
+const expireKeyOf = (paymentId: Id<'payments'>): unknown =>
+  expect.stringMatching(new RegExp(`^checkout-expire:${paymentId}:\\d+$`));
+
+const expireOf = ({ _id, stripeAccountId }: Doc<'payments'>) => ({
   operation: 'checkout.sessions.expire',
   account: stripeAccountId,
-  idempotencyKey: key,
+  idempotencyKey: expireKeyOf(_id),
 });
 
 /** Everything a person holds a place with. */
@@ -265,6 +269,7 @@ describe('closing the open Checkouts of a restricted account', () => {
 
     await restrict(world);
 
+    expect(await scheduled(world, 'expireCheckout')).toBe(0);
     expect(await expires(world)).toEqual([]);
     expect(await world.payments()).toEqual(before);
   });
@@ -277,8 +282,9 @@ describe('closing the open Checkouts of a restricted account', () => {
 
     await restrict(world);
 
-    const keys = (await expires(world)).map(({ idempotencyKey }) => idempotencyKey);
-    expect(keys.sort()).toEqual(ids.map((id) => `checkout-expire:${id}`).sort());
+    const keys = (await expires(world)).map(({ idempotencyKey }) => idempotencyKey!.split(':'));
+    expect(keys.map(([, id]) => id).sort()).toEqual([...ids].sort());
+    expect(new Set(keys.map(([, , startedAt]) => startedAt)).size).toBe(1);
   });
 
   test('stops, with nothing closed, when the account is active again before it gets there', async () => {
@@ -369,12 +375,38 @@ describe('closing the open Checkouts of a restricted account', () => {
     await runAfter(world, 10 * MINUTE);
 
     const request = { stripeAccount: ACCOUNT };
-    const key = `checkout-expire:${payment._id}`;
+    const key = expire.mock.calls[0][1].idempotencyKey;
+    expect(key).toEqual(expireKeyOf(payment._id));
     expect(expire.mock.calls).toEqual([
       [payment.checkoutSessionId, { ...request, idempotencyKey: key }],
       [payment.checkoutSessionId, { ...request, idempotencyKey: `${key}:2` }],
     ]);
     expect(loggedErrors()).toEqual([line]);
+  });
+
+  test('closes at once in a second restriction, whose keys repeat no failure of the first', async () => {
+    const { world, payment } = await openCheckout();
+    let isOut = true;
+    const answers = new Map<string, Error | undefined>();
+    const expire = vi.fn<Sessions['expire']>((_session, { idempotencyKey }) => {
+      if (!answers.has(idempotencyKey)) answers.set(idempotencyKey, isOut ? outage() : undefined);
+      const stored = answers.get(idempotencyKey);
+      return stored ? Promise.reject(stored) : Promise.resolve();
+    });
+    stripe.sessions = { expire };
+
+    await restrict(world);
+    await runAfter(world, MINUTE);
+    await lift(world);
+    await runAfter(world, 2 * MINUTE);
+    expect(expire).toHaveBeenCalledTimes(2);
+
+    isOut = false;
+    await restrict(world);
+
+    expect(expire).toHaveBeenCalledTimes(3);
+    await expect(expire.mock.results[2].value).resolves.toBeUndefined();
+    expect(expire.mock.lastCall![0]).toBe(payment.checkoutSessionId);
   });
 
   test('does not try again once the payment has its answer, or the account is active', async () => {
