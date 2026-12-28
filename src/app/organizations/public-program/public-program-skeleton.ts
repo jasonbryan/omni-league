@@ -9,6 +9,7 @@ import {
   CRUMB_LIST,
   LEAGUE_HEADING,
 } from '../public-league/public-league-header-classes';
+import { PROGRAM_ROW, SESSION_ACTIONS } from './program-row-classes';
 import type { PublicProgramNames, PublicProgramType } from './public-program-names';
 
 const BAR = 'block rounded-md';
@@ -96,28 +97,45 @@ const SESSION_ROWS = [1, 2, 3];
         } @else {
           <div class="py-8 md:py-10 lg:col-span-2 lg:row-start-1">
             <div aria-hidden="true" hlmCard size="bare" class="overflow-hidden">
-              <div class="border-b border-border px-4 py-3 md:px-5">
+              <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
                 <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-24"></span>
               </div>
               <div class="divide-y divide-border">
                 @for (row of sessionRows; track row) {
-                  <div class="px-4 py-4 md:px-5">
-                    <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-24"></span>
-                    <span
-                      hlmSkeleton
-                      aria-hidden="true"
-                      class="${BAR} mt-2 h-4 w-48 max-w-full"
-                    ></span>
-                    <span hlmSkeleton aria-hidden="true" class="${BAR} mt-1.5 h-4 w-32"></span>
+                  <div class="${PROGRAM_ROW}">
+                    <div class="min-w-0 flex-1">
+                      <span hlmSkeleton aria-hidden="true" class="${BAR} h-6 w-32"></span>
+                      <span
+                        hlmSkeleton
+                        aria-hidden="true"
+                        class="${BAR} mt-0.5 h-5 w-48 max-w-full"
+                      ></span>
+                      @if (type() === 'camp') {
+                        <span
+                          hlmSkeleton
+                          aria-hidden="true"
+                          class="${BAR} mt-1 h-5 w-64 max-w-full"
+                        ></span>
+                      }
+                    </div>
+                    <div class="${SESSION_ACTIONS}">
+                      <span
+                        hlmSkeleton
+                        aria-hidden="true"
+                        class="ms-auto block h-9 w-20 rounded-lg pointer-coarse:h-11"
+                      ></span>
+                    </div>
                   </div>
                 }
               </div>
             </div>
           </div>
           <div class="pb-6 md:pb-10 lg:col-start-3 lg:row-start-1 lg:pt-10">
-            @for (fact of facts(); track fact) {
-              <ng-container [ngTemplateOutlet]="factTemplate" />
-            }
+            <div class="lg:-my-3">
+              @for (fact of facts(); track fact) {
+                <ng-container [ngTemplateOutlet]="factTemplate" />
+              }
+            </div>
           </div>
         }
       </div>

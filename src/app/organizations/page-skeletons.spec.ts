@@ -81,7 +81,7 @@ describe('page skeletons', () => {
         { count: 0, noOpenText: 'None open' },
         { 'rounded-md': 1 },
       ],
-      ['league', PublicLeagueSkeleton, {}, { 'rounded-md': 14, 'rounded-full': 2 }],
+      ['league', PublicLeagueSkeleton, {}, { 'rounded-md': 16, 'rounded-full': 2 }],
       [
         'season',
         PublicSeasonSkeleton,
@@ -94,12 +94,12 @@ describe('page skeletons', () => {
         PROGRAMS.tournament.inputs,
         { 'rounded-md': 16, 'rounded-lg': 5 },
       ],
-      ['camp', PROGRAMS.camp.skeleton, PROGRAMS.camp.inputs, { 'rounded-md': 18, 'rounded-lg': 2 }],
+      ['camp', PROGRAMS.camp.skeleton, PROGRAMS.camp.inputs, { 'rounded-md': 18, 'rounded-lg': 5 }],
       [
         'training',
         PROGRAMS.training.skeleton,
         PROGRAMS.training.inputs,
-        { 'rounded-md': 22, 'rounded-lg': 4 },
+        { 'rounded-md': 19, 'rounded-lg': 7 },
       ],
       [
         'season given names',
@@ -194,7 +194,7 @@ describe('page skeletons', () => {
       const cards = render(PublicLeagueSkeleton).querySelectorAll('[data-slot="card"]');
       expect(cards).toHaveLength(2);
       expectBareCard(cards[0], 'mt-5 flex flex-col gap-3 p-5 md:p-6');
-      expectBareCard(cards[1], 'mt-10 divide-y divide-border');
+      expectBareCard(cards[1], 'mt-5 divide-y divide-border');
     });
 
     it('the season skeleton draws its registration card as a bare helm card, with its test id kept', () => {
@@ -514,12 +514,26 @@ describe('page skeletons', () => {
       bar('h-4 w-20'),
       bar('h-5 w-40'),
     ];
-    const ROW: Element5[] = [
-      plain('div', 'px-4 py-4 md:px-5'),
-      bar('h-5 w-24'),
-      bar('mt-2 h-4 w-48 max-w-full'),
-      bar('mt-1.5 h-4 w-32'),
+    const rowOf = (secondLine: Element5[]): Element5[] => [
+      plain('div', 'px-4 py-4 md:flex md:items-center md:gap-6 md:px-5'),
+      plain('div', 'min-w-0 flex-1'),
+      bar('h-6 w-32'),
+      bar('mt-0.5 h-5 w-48 max-w-full'),
+      ...secondLine,
+      plain(
+        'div',
+        'mt-3 flex min-h-10 items-center gap-3 pointer-coarse:min-h-11 md:mt-0 md:shrink-0 md:justify-end md:w-56',
+      ),
+      [
+        'span',
+        'bg-muted motion-safe:animate-pulse ms-auto block h-9 w-20 rounded-lg pointer-coarse:h-11',
+        '',
+        'true',
+        '',
+      ],
     ];
+    const CAMP_ROW = rowOf([bar('mt-1 h-5 w-64 max-w-full')]);
+    const TRAINING_ROW = rowOf([]);
     const SUBTITLE = bar('mt-1 h-6 w-3/5 md:w-1/3');
 
     const header = (
@@ -595,7 +609,7 @@ describe('page skeletons', () => {
       ...FACT,
       ...FACT,
     ];
-    const listBody = (facts: Element5[][]): Element5[] => [
+    const listBody = (row: Element5[], facts: Element5[][]): Element5[] => [
       plain('div', 'border-t border-border'),
       plain('div', 'mx-auto grid w-full max-w-6xl gap-x-12 px-4 md:px-8 lg:grid-cols-3'),
       plain('div', 'py-8 md:py-10 lg:col-span-2 lg:row-start-1'),
@@ -606,13 +620,14 @@ describe('page skeletons', () => {
         'true',
         '',
       ],
-      plain('div', 'border-b border-border px-4 py-3 md:px-5'),
+      plain('div', 'flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5'),
       bar('h-5 w-24'),
       plain('div', 'divide-y divide-border'),
-      ...ROW,
-      ...ROW,
-      ...ROW,
+      ...row,
+      ...row,
+      ...row,
       plain('div', 'pb-6 md:pb-10 lg:col-start-3 lg:row-start-1 lg:pt-10'),
+      plain('div', 'lg:-my-3'),
       ...facts.flat(),
     ];
 
@@ -659,13 +674,19 @@ describe('page skeletons', () => {
         'camp',
         'camp',
         false,
-        [...header('camp', 'Loading the camp.', 'w-32', 'Camps', false), ...listBody([FACT, FACT])],
+        [
+          ...header('camp', 'Loading the camp.', 'w-32', 'Camps', false),
+          ...listBody(CAMP_ROW, [FACT, FACT]),
+        ],
       ],
       [
         'camp given names',
         'camp',
         true,
-        [...header('camp', 'Loading the camp.', 'w-32', 'Camps', true), ...listBody([FACT, FACT])],
+        [
+          ...header('camp', 'Loading the camp.', 'w-32', 'Camps', true),
+          ...listBody(CAMP_ROW, [FACT, FACT]),
+        ],
       ],
       [
         'training',
@@ -673,7 +694,7 @@ describe('page skeletons', () => {
         false,
         [
           ...header('training', 'Loading the training program.', 'w-32', 'Training', false),
-          ...listBody([FACT, FACT, FACT, FACT]),
+          ...listBody(TRAINING_ROW, [FACT, FACT, FACT, FACT]),
         ],
       ],
       [
@@ -682,7 +703,7 @@ describe('page skeletons', () => {
         true,
         [
           ...header('training', 'Loading the training program.', 'w-32', 'Training', true),
-          ...listBody([FACT, FACT, FACT, FACT]),
+          ...listBody(TRAINING_ROW, [FACT, FACT, FACT, FACT]),
         ],
       ],
     ])('the %s skeleton lists these elements, in this order', (_, program, named, expected) => {

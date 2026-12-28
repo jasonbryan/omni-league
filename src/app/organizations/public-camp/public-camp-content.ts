@@ -19,7 +19,7 @@ import { HlmCard } from '../../ui/card';
 import { seasonDateParts } from '../league/season-dates';
 import { organizationPath } from '../organization-path';
 import { campSessionPriceLine } from '../program-price-lines';
-import { PROGRAM_ROW, PROGRAM_ROW_ACTIONS } from '../public-program/program-row-classes';
+import { PROGRAM_ROW, SESSION_ACTIONS } from '../public-program/program-row-classes';
 import { registeredLine } from '../registered-line';
 import { RegisteredText } from '../registered-text';
 import { registerCampPath } from '../register-camp/register-camp-path';
@@ -144,7 +144,7 @@ function waitingLine(participant: Participant, position: number): string {
                     session.registeredLine ||
                     session.waitingLines.length > 0
                   ) {
-                    <div data-slot="session-actions" class="${PROGRAM_ROW_ACTIONS}">
+                    <div data-slot="session-actions" class="${SESSION_ACTIONS}">
                       @if (session.registeredLine || session.waitingLines.length > 0) {
                         <div class="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
                           @if (session.registeredLine; as line) {

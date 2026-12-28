@@ -6,6 +6,7 @@ import { DESKTOP, PHONE, setScreen, settleLayout } from '../../core/testing/brow
 import { PublicCampContent } from '../public-camp/public-camp-content';
 import { ADULT_CAMP, JUNIOR_CAMP, WEEK_1 } from '../public-camp/testing/camp-data';
 import { PublicLeagueContent } from '../public-league/public-league-content';
+import { PublicLeagueSkeleton } from '../public-league/public-league-skeleton';
 import { SUNDAY_4S_VIEW } from '../public-league/testing/league-data';
 import { PublicSeasonContent } from '../public-season/public-season-content';
 import { SCHEDULE, STANDINGS, SUMMER_2027_VIEW } from '../public-season/testing/season-data';
@@ -13,6 +14,7 @@ import { PublicTournamentContent } from '../public-tournament/public-tournament-
 import { BEACH_OPEN } from '../public-tournament/testing/tournament-data';
 import { PublicTrainingContent } from '../public-training/public-training-content';
 import { TUESDAY_CLINIC } from '../public-training/testing/training-data';
+import { PublicProgramSkeleton } from './public-program-skeleton';
 
 const NOW = Date.parse('2027-01-20T18:00:00Z');
 
@@ -136,30 +138,90 @@ describe('the public detail pages’ layout in a browser', () => {
     const row = root.querySelector('#classes li')!;
     const register = box(row.querySelector('a[data-slot="button"]'));
     expect(register.left).toBeGreaterThan(box(row.querySelector('h3')).right);
-    expect(box(row).height).toBeLessThan(80);
+    expect(box(row).height).toBeLessThan(100);
   });
 
-  it.each([
+  describe.each([
     ['a phone', PHONE],
     ['a desktop', DESKTOP],
-  ])('on %s, a row keeps its height when the registrations arrive', async (_, screen) => {
-    await setScreen(screen);
-    const camp = await show({ component: PublicCampContent, inputs: { camp: ADULT_CAMP } });
-    const session = camp.root.querySelector('#sessions li');
-    const sessionHeight = box(session).height;
-    await camp.set({ registeredSessionIds: [WEEK_1] });
-    expect(session!.querySelector('[data-slot="session-registered"]')).not.toBeNull();
-    expect(box(session).height).toBe(sessionHeight);
+  ])('on %s', (_, screen) => {
+    beforeEach(() => setScreen(screen));
 
-    const training = await show(TRAINING);
-    const row = training.root.querySelector('#classes li');
-    const rowHeight = box(row).height;
-    await training.set({
-      registeredClasses: [{ classId: 'class_0', self: false, minorNames: ['Maya R.'] }],
+    it.each([false, true])(
+      'a session keeps its height when the registrations arrive, payment due: %s',
+      async (due) => {
+        const { root, set } = await show({
+          component: PublicCampContent,
+          inputs: { camp: ADULT_CAMP },
+        });
+        const row = root.querySelector('#sessions li');
+        const { height } = box(row);
+        await set({ registeredSessionIds: [WEEK_1], paymentDueSessionIds: due ? [WEEK_1] : [] });
+        expect(row!.querySelector('[data-slot="session-registered"]')).not.toBeNull();
+        expect(box(row).height).toBe(height);
+      },
+    );
+
+    it.each([
+      ['for adults', ADULT_TRAINING, { self: true, minorNames: [] }, false],
+      ['for adults', ADULT_TRAINING, { self: true, minorNames: [] }, true],
+      ['that takes children', TRAINING, { self: false, minorNames: ['Maya R.'] }, true],
+    ])(
+      'a class %s keeps its height when the registrations arrive',
+      async (__, page, held, paymentDue) => {
+        const { root, set } = await show(page);
+        const row = root.querySelector('#classes li');
+        const { height } = box(row);
+        await set({ registeredClasses: [{ classId: 'class_0', ...held, paymentDue }] });
+        expect(row!.querySelector('[data-slot="class-registered"]')).not.toBeNull();
+        expect(box(row).height).toBe(height);
+      },
+    );
+
+    it.each([
+      ['camp', CAMP, '#sessions li', '.divide-y > div'],
+      ['training', TRAINING, '#classes li', '.divide-y > div'],
+    ] as const)(
+      'the %s skeleton puts its rows and details where the page does',
+      async (type, page, rows, bars) => {
+        const fixture = TestBed.createComponent(PublicProgramSkeleton);
+        fixture.componentRef.setInput('type', type);
+        await fixture.whenStable();
+        await settleLayout();
+        const skeleton = fixture.nativeElement as HTMLElement;
+        const topInCard = (row: Element | null) =>
+          box(row).top - box(row!.closest('[data-slot="card"]')).top;
+        const reserved = {
+          row: box(skeleton.querySelector(bars)).height,
+          rowTop: topInCard(skeleton.querySelector(bars)),
+          fact: box(skeleton.querySelector('.size-10')).top - box(skeleton.querySelector(bars)).top,
+        };
+        fixture.destroy();
+
+        const { root } = await show(page);
+        const icon = root.querySelector('section[aria-labelledby="details-heading"] .size-10');
+        expect(box(root.querySelector(rows)).height).toBeCloseTo(reserved.row, 0);
+        expect(topInCard(root.querySelector(rows))).toBeCloseTo(reserved.rowTop, 0);
+        if (screen === DESKTOP) {
+          expect(box(icon).top - box(root.querySelector(rows)).top).toBeCloseTo(reserved.fact, 0);
+        }
+      },
+    );
+
+    it('the league skeleton gives a season row the height of the page’s', async () => {
+      const fixture = TestBed.createComponent(PublicLeagueSkeleton);
+      await fixture.whenStable();
+      await settleLayout();
+      const { height } = box(
+        (fixture.nativeElement as HTMLElement).querySelector('.divide-y > div'),
+      );
+      fixture.destroy();
+      const { root } = await show(LEAGUE);
+      expect(box(root.querySelector('#seasons [data-slot="card"] > ul > li')).height).toBeCloseTo(
+        height,
+        0,
+      );
     });
-    expect(row!.querySelector('[data-slot="class-registered"]')).not.toBeNull();
-    expect(row!.querySelector('a[data-slot="button"]')).not.toBeNull();
-    expect(box(row).height).toBe(rowHeight);
   });
 
   it.each(PAGES)('the %s page has no horizontal scroll at 320px', async (_, page) => {

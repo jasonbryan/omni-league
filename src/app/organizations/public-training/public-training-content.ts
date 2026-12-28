@@ -32,8 +32,8 @@ import { organizationPath } from '../organization-path';
 import { trainingPriceLine } from '../program-price-lines';
 import { CLASS_QUERY, registerTrainingPath } from '../register-training/register-training-path';
 import {
+  CLASS_ACTIONS,
   PROGRAM_ROW,
-  PROGRAM_ROW_ACTIONS,
   SHORT_ROW,
   SHORT_ROW_ACTIONS,
 } from '../public-program/program-row-classes';
@@ -414,7 +414,7 @@ export class PublicTrainingContent {
   // A line about a child can come beside the button, which a phone has no room for next to the date.
   protected readonly classRowClasses = computed(() =>
     participantsOffered(this.training()).includes('minor')
-      ? { row: PROGRAM_ROW, actions: PROGRAM_ROW_ACTIONS }
+      ? { row: PROGRAM_ROW, actions: CLASS_ACTIONS }
       : { row: SHORT_ROW, actions: SHORT_ROW_ACTIONS },
   );
   protected readonly fact = FACT;

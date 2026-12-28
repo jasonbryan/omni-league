@@ -294,12 +294,12 @@ describe('FindPage results', () => {
   });
 
   it('says there are more than 50 and to add a word', async () => {
-    subscription().emit(manyResults(50, true));
+    subscription().emit({ ...manyResults(50, true), facets: SOCCER_FACETS });
     await settle(harness);
     expect(results(harness)!.querySelectorAll('ul > li')).toHaveLength(50);
-    expect(text(results(harness)!.querySelector('[role="status"]'))).toBe(
-      'Showing the first 50. Add a word to narrow the search.',
-    );
+    const line = results(harness)!.querySelector('[role="status"]')!;
+    expect(text(line)).toBe('Showing the first 50. Add a word to narrow the search.');
+    expect(line.classList.contains('sr-only')).toBe(false);
   });
 
   it('follows the live result', async () => {

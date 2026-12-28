@@ -154,7 +154,7 @@ describe('PublicLeaguePage queries', () => {
     subscription(LEAGUE).emit(results[LEAGUE]);
     await settle(harness);
     const badges = host(harness).querySelectorAll(
-      '[data-testid="league-skeleton"] .divide-y > div > span:last-child',
+      '[data-testid="league-skeleton"] .divide-y > div > div > span:last-child',
     );
     expect(badges.length).toBeGreaterThan(0);
     expect(allRadiusClasses(badges)).toEqual(Array.from(badges, () => ['rounded-full']));

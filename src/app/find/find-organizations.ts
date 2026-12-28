@@ -132,7 +132,7 @@ export class FindOrganizationsSkeleton {
                 }
               </ul>
               @if (paging(); as paging) {
-                <div class="mt-4">
+                <div class="-mx-4 mt-2 md:-mx-5">
                   <app-page-control
                     label="Organizations pages"
                     noun="organizations"
