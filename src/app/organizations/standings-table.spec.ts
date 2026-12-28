@@ -40,7 +40,7 @@ describe('StandingsTable', () => {
 
   it('lets a team name wrap and keeps the numbers on one line', () => {
     const row = create().querySelector('tbody tr')!;
-    expect(row.querySelector('th')!.classList).toContain('wrap-anywhere');
+    expect(row.querySelector('th')!.classList).not.toContain('whitespace-nowrap');
     expect(row.querySelector('td')!.classList).toContain('whitespace-nowrap');
   });
 

@@ -39,7 +39,7 @@ const NUMBER_CELL = 'text-center tabular-nums whitespace-nowrap';
             @for (row of rows(); track $index) {
               <tr hlmTr data-testid="standing">
                 <td hlmTd class="${NUMBER_CELL}">{{ row.place }}</td>
-                <th hlmTh scope="row" class="text-start wrap-anywhere">{{ row.name }}</th>
+                <th hlmTh scope="row" class="text-start">{{ row.name }}</th>
                 @for (cell of row.cells; track $index) {
                   <td hlmTd class="${NUMBER_CELL}">{{ cell }}</td>
                 }
