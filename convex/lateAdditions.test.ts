@@ -814,6 +814,19 @@ describe('the place of a player who leaves a tournament whose start date moves',
     expect(await totals(world)).toEqual(lateFees(1));
   });
 
+  test('passes on from a player who left before the real start date, whatever past dates follow it', async () => {
+    const { world, moveStart } = await movableWorld();
+    await closeRegistrationEarly(world);
+    vi.setSystemTime(FIRST_MOMENT_OF_START - DAY);
+    await moveStart('2030-05-20');
+    await remove(world, (await assessments(world))[1].rosterEntryId!);
+    vi.setSystemTime(FIRST_MOMENT_OF_START + DAY);
+    await moveStart('2030-05-25');
+    await moveStart('2030-07-01');
+    await accept(world, world.player);
+    expect(await world.billed()).toEqual({ fees: [], groups: [] });
+  });
+
   test('stays with a player who left between two start dates that both came and moved', async () => {
     const { world, moveStart } = await movableWorld();
     vi.setSystemTime(FIRST_MOMENT_OF_START);

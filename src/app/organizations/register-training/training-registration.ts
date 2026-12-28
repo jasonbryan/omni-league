@@ -70,7 +70,8 @@ const MESSAGES = {
     'The organizer offers the series to the first person waiting. Your position is on the training page.',
   classWaitlistedTitle: (date: string) => `You're on the waitlist for ${trainingClassDate(date)}.`,
   classPaymentOpenTitle: "Your payment for a class isn't finished.",
-  classPaymentOpenDescription: 'Finish it on Home, or try again in about an hour.',
+  classPaymentOpenDescription:
+    'Finish it on Home, or try again in about an hour. A bank payment can take a few days.',
   tryAgain: 'Try again',
   classWaitlistedDescription:
     'The organizer offers a place to the first person waiting. Your position is on the training page.',

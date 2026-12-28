@@ -476,7 +476,7 @@ describe('a series in place of single classes', () => {
   const OPEN = {
     code: 'classPaymentOpen',
     message:
-      "Your payment for a class isn't finished. Finish it on Home, or try again in about an hour.",
+      "Your payment for a class isn't finished. Finish it on Home, or try again in about an hour. A bank payment can take a few days.",
   };
   const PAYMENTS_OPEN = ['open', 'settling'] as const;
   const settleLater = (world: RegistrationWorld, payment: Doc<'payments'>) =>
