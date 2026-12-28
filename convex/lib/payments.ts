@@ -52,6 +52,8 @@ export const paymentFields = {
   /** Absent, with the season and the tournament, on a `registration`, which one of the registration ids names. */
   teamId: v.optional(v.id('teams')),
   ...registrationIdFields,
+  /** The series that took the place of the class this payment paid for, whatever the series costs. */
+  creditedToRegistrationId: v.optional(v.id('trainingRegistrations')),
   payerUserId: v.id('users'),
   kind: paymentKindValidator,
   /** The one entry a payment of a `PLAYER_PAYMENT_KINDS` kind covers. The entry may be gone, as on an assessment. */

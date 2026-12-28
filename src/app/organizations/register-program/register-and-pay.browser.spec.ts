@@ -16,8 +16,12 @@ import {
 import { CONFIGURED, PAYMENTS } from '../admin/testing/payments-harness';
 import {
   CAMP,
+  FULL_CREDIT,
   openRegisterProgram,
   ORGANIZATION,
+  PART_CREDIT,
+  PART_CREDIT_WITH_FEE,
+  SAM,
   SERIES,
   UNAVAILABLE,
   type OpenedRegisterProgram,
@@ -63,6 +67,25 @@ async function classPaymentOpen(): Promise<OpenedRegisterProgram> {
   return o;
 }
 
+const openSeries = (changes: object) => () =>
+  openRegisterProgram(SERIES, changes, { simulated: true });
+
+/** One child whose classes cover the series, and one with something left, whose lines are the longest. */
+const CHILDREN = {
+  ...SERIES.feeShown,
+  credits: [
+    { ...FULL_CREDIT, participant: SAM },
+    { ...PART_CREDIT_WITH_FEE, participant: { kind: 'minor', minorName: 'Mia R.' } },
+  ],
+};
+
+async function childWithCredit(): Promise<OpenedRegisterProgram> {
+  const o = await openSeries(CHILDREN)();
+  await o.nameChild('Mia R.');
+  expect(o.submitButton()!.textContent).toContain('Register and pay $105.00');
+  return o;
+}
+
 /** The link back, then the form's choice, its fields, and its button, or the card's own links. */
 const STATES = [
   { state: 'pay', show: openCamp(), stops: 4 },
@@ -82,6 +105,18 @@ const STATES = [
   },
   { state: 'unavailable', show: openCamp(UNAVAILABLE), stops: 2 },
   { state: 'refused while unavailable', show: refused, stops: 2 },
+  { state: 'a class credit', show: openSeries({ credits: [PART_CREDIT] }), stops: 4 },
+  {
+    state: 'classes that cover the series',
+    show: openSeries({ credits: [FULL_CREDIT] }),
+    stops: 4,
+  },
+  { state: 'a class credit for a child, with a shown fee', show: childWithCredit, stops: 5 },
+  {
+    state: 'waitlist with a class credit',
+    show: openSeries({ ...SERIES.full, credits: [PART_CREDIT] }),
+    stops: 4,
+  },
   { state: 'a class payment not finished', show: classPaymentOpen, stops: 3 },
 ];
 
@@ -123,6 +158,32 @@ describe('the register page of a priced camp or training program in a browser', 
       await settleLayout();
       expect(form()!.getBoundingClientRect().height).toBe(height);
       expect(form()!.textContent).toContain('Simulated payments:');
+    });
+
+    it.each([
+      { form: 'register', changes: CHILDREN },
+      { form: 'waitlist', changes: { ...CHILDREN, ...SERIES.full } },
+    ])('typing a child’s name moves nothing on the $form form', async ({ changes }) => {
+      await setScreen(size);
+      // The age statement names the child too, and wraps by the length of the name.
+      const o = await openSeries({ ...changes, minimumAge: undefined, maximumAge: undefined })();
+      await o.nameChild('');
+      const boxes = () =>
+        [
+          o.page.querySelector('form')!,
+          o.page.querySelector('#minor-name')!,
+          o.submitButton()!,
+        ].map((element) => {
+          const { height, top } = element.getBoundingClientRect();
+          return { height, top: top + scrollY };
+        });
+      await settleLayout();
+      const before = boxes();
+      for (const name of ['Sam', 'Sam R.', 'Mia R.', 'mia  r.', 'Ana B.']) {
+        await o.nameChild(name);
+        await settleLayout();
+        expect(boxes(), name).toEqual(before);
+      }
     });
 
     it('keeps the form and its button in place from the press until Checkout opens', async () => {

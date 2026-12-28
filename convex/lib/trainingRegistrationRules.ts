@@ -222,25 +222,14 @@ export async function checkedTrainingRegistrant(
   return { participant, replaced };
 }
 
-/** The series takes the place of the participant's classes, so one they have paid for, or are paying for, would be paid for twice. */
-export async function refusePaidClasses(
+/** A payment that ends after the series has taken the place of its class could no longer be credited. */
+export async function refuseOpenClassPayments(
   ctx: Pick<QueryCtx, 'db'>,
   replaced: readonly Doc<'trainingRegistrations'>[],
-  {
-    messages,
-    field,
-  }: {
-    messages: Readonly<Record<'classesPaid' | 'classPaymentOpen', string>>;
-    field?: 'minorName';
-  },
+  refusal: Pick<TrainingRegistrationRefusal, 'message' | 'field'>,
 ): Promise<void> {
-  for (const [status, code] of [
-    ['paid', 'classesPaid'],
-    ['pending', 'classPaymentOpen'],
-  ] as const) {
-    for (const row of replaced) {
-      if ((await newestRegistrationPayment(ctx, registrationRef(row), status)) === null) continue;
-      refuseTrainingRegistration({ code, ...(field && { field }), message: messages[code] });
-    }
+  for (const row of replaced) {
+    if ((await newestRegistrationPayment(ctx, registrationRef(row), 'pending')) === null) continue;
+    refuseTrainingRegistration({ code: 'classPaymentOpen', ...refusal });
   }
 }

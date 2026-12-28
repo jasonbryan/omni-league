@@ -19,7 +19,6 @@ export type TrainingRegistrationCode =
   | 'classFull'
   | 'classNotFound'
   | 'singleClassNotAllowed'
-  | 'classesPaid'
   | 'classPaymentOpen';
 
 export const TRAINING_NOT_FOUND_CODE = 'trainingNotFound';
@@ -46,10 +45,8 @@ export const TRAINING_REGISTRATION_MESSAGES = {
   classFull: (date: string) => `${trainingClassDate(date)} is full.`,
   classNotFound: 'This class is not open for registration.',
   singleClassNotAllowed: 'This training program does not take registrations for a single class.',
-  classesPaid:
-    "You've already paid for a class in this program. Ask the organizer about moving to the series.",
   classPaymentOpen:
-    "Your payment for a class isn't finished. Finish it on Home, or try again in about an hour.",
+    "Your payment for a class isn't finished. Finish it on Home, or try again in about an hour. A bank payment can take a few days.",
   classRegistrationClosed: (date: string) =>
     `Registration for ${trainingClassDate(date)} is closed.`,
   alreadyRegisteredForClass: (participant: Participant, date: string) =>

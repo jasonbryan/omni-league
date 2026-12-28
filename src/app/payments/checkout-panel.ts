@@ -41,6 +41,8 @@ export type Payment = Omit<
 /** What differs between the prices a Checkout can be opened for. */
 export interface CheckoutCopy {
   price: string;
+  /** What came off the price before it is paid. */
+  credit?: string;
   loading: string;
   cancelled: string;
   expiring: string;
@@ -81,6 +83,9 @@ function failureOf(error: unknown): Failure {
     <div>
       @if (payment(); as payment) {
         <p class="font-medium tabular-nums">{{ copy().price }} {{ usd(payment.priceCents) }}</p>
+        @if (copy().credit; as credit) {
+          <p class="mt-1 text-sm text-muted-foreground">{{ credit }}</p>
+        }
       } @else {
         <div hlmSkeleton class="w-fit rounded-md font-medium" aria-hidden="true">
           <span class="invisible">{{ copy().price }} $400.00</span>

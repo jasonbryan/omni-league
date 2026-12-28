@@ -499,19 +499,16 @@ describe('TrainingManagement waitlist', () => {
       expect(rows()).toHaveLength(2);
     });
 
-    it.each(['classesPaid', 'classPaymentOpen'] as const)(
-      'says why the series cannot take the place of a class: %s',
-      async (code) => {
-        const message = TRAINING_WAITLIST_MESSAGES[code]('Maya R.');
-        promoteButton().click();
-        await o.flush();
-        promoteCalls()[0].reject(new ConvexError({ code, message }));
-        await o.flush();
-        const alert = panel()!.querySelector('[data-slot="alert"]');
-        expect(text(alert)).toBe(`Maya R. could not be given a place. ${message}`);
-        expect(document.activeElement).toBe(alert);
-      },
-    );
+    it('says why the series cannot take the place of a class whose payment is not finished', async () => {
+      const message = TRAINING_WAITLIST_MESSAGES.classPaymentOpen('Maya R.');
+      promoteButton().click();
+      await o.flush();
+      promoteCalls()[0].reject(new ConvexError({ code: 'classPaymentOpen', message }));
+      await o.flush();
+      const alert = panel()!.querySelector('[data-slot="alert"]');
+      expect(text(alert)).toBe(`Maya R. could not be given a place. ${message}`);
+      expect(document.activeElement).toBe(alert);
+    });
 
     it('any other failure says to check the connection and never shows the server detail', async () => {
       promoteButton().click();

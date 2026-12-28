@@ -4,6 +4,7 @@ import type { Participant } from '../../../../convex/lib/individualRegistration'
 import { formatUsd } from '../../../../convex/lib/price';
 import { AuthService } from '../../core/auth/auth.service';
 import type { api } from '../../core/data/convex';
+import type { PricedOffer } from './place-cost';
 
 export type Attending = 'self' | 'minor';
 
@@ -20,7 +21,6 @@ export type NoticeState =
   | 'no-training'
   | 'class-not-open'
   | 'single-not-allowed'
-  | 'classes-paid'
   | 'class-payment-open'
   | 'payments-unavailable';
 
@@ -52,9 +52,8 @@ export interface RegistrationRequest {
 
 type CampAnswer = NonNullable<FunctionReturnType<typeof api.campRegistrations.getForRegistration>>;
 
-/** The price of the place, as the page's query answers it. Both are absent with no price. */
-export interface PlaceOffer {
-  payment?: CampAnswer['payment'] | undefined;
+/** The price of the place, as the page's query answers it. All are absent with no price. */
+export interface PlaceOffer extends PricedOffer {
   payments?: CampAnswer['payments'] | undefined;
 }
 

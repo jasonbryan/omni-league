@@ -48,19 +48,17 @@ export const PROMOTE_HINT =
 
 type EntryId = Id<'trainingWaitlistEntries'>;
 
-const REFUSAL_CODES: readonly (
-  TrainingWaitlistCode | 'alreadyRegistered' | 'classesPaid' | 'classPaymentOpen'
-)[] = [
-  'alreadyRegistered',
-  'classesPaid',
-  'classPaymentOpen',
-  'noFreePlace',
-  'notWaiting',
-  'notNext',
-  'noUpcomingClass',
-  'accountGone',
-  'classGone',
-];
+const REFUSAL_CODES: readonly (TrainingWaitlistCode | 'alreadyRegistered' | 'classPaymentOpen')[] =
+  [
+    'alreadyRegistered',
+    'classPaymentOpen',
+    'noFreePlace',
+    'notWaiting',
+    'notNext',
+    'noUpcomingClass',
+    'accountGone',
+    'classGone',
+  ];
 
 interface WaitingRow {
   trainingWaitlistEntryId: EntryId;

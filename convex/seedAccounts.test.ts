@@ -327,7 +327,7 @@ describe('seed:demo accounts: a new deployment', () => {
         freeAgents: 6,
         campRegistrations: 3,
         campWaitlistEntries: 1,
-        trainingRegistrations: 2,
+        trainingRegistrations: 3,
         trainingWaitlistEntries: 2,
         accounts: ALL('created'),
       });
@@ -1563,7 +1563,9 @@ describe('seed:demo accounts: registration payments', () => {
       await run(t);
       await run(t);
       const payments = await t.run(async (ctx) =>
-        (await ctx.db.query('payments').collect()).filter(({ kind }) => kind === 'registration'),
+        (await ctx.db.query('payments').collect()).filter(
+          ({ campRegistrationId }) => campRegistrationId !== undefined,
+        ),
       );
       expect(payments).toHaveLength(1);
       expect(payments[0]).toMatchObject({
@@ -1596,13 +1598,58 @@ describe('seed:demo accounts: registration payments', () => {
   );
 
   test(
+    'guardian@ has paid for Maya R. in the first class of the Tuesday Serving Clinic, once, and is offered the series for what is left',
+    async () => {
+      const t = setup();
+      await run(t);
+      await run(t);
+      const payments = await t.run(async (ctx) =>
+        (await ctx.db.query('payments').collect()).filter(
+          ({ trainingRegistrationId }) => trainingRegistrationId !== undefined,
+        ),
+      );
+      expect(payments).toHaveLength(1);
+      expect(payments[0]).toMatchObject({
+        ...{ status: 'paid', stripeAccountId: 'acct_demo_gulf_coast' },
+        ...{ amount: 2_000, count: 1, owed: 200, shortfall: 0 },
+        checkoutSessionId: 'cs_demo_serving_class',
+        paymentIntentId: 'pi_demo_serving_class',
+      });
+
+      // The rest of what makes a deployment staging, where payments are simulated.
+      vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+      const guardian = await as(t, EMAILS.guardian);
+      const maya = { kind: 'minor' as const, minorName: 'Maya R.' };
+      const clinic = { orgSlug: GULF_COAST, trainingSlug: 'tuesday-serving-clinic' };
+      const page = await guardian.query(api.trainingRegistrations.getForRegistration, clinic);
+      expect(page).toMatchObject({
+        credits: [{ participant: maya, creditCents: 2_000, payment: { amountCents: 10_000 } }],
+      });
+
+      await guardian.mutation(api.trainingRegistrations.register, {
+        ...{ trainingId: page!.trainingId, participant: maya, ageConfirmed: true },
+      });
+      const homeRows = await guardian.query(api.trainingRegistrations.listMine, {});
+      expect(
+        homeRows.find(({ trainingSlug }) => trainingSlug === clinic.trainingSlug),
+      ).toMatchObject({
+        kind: 'series',
+        payment: { state: 'due', creditCents: 2_000, amountCents: 10_000 },
+      });
+      expect((await run(t)).trainingRegistrations).toBe(0);
+    },
+    TIMEOUT,
+  );
+
+  test(
     'admin@ sees player@ as paid in Week 1 and as due in each class of the clinic, and player@ has nothing due in the camp',
     async () => {
       const t = setup();
       await run(t);
       const { sessionId, classIds } = await t.run(async (ctx) => {
         const registration = (await ctx.db.query('payments').collect()).find(
-          ({ kind }) => kind === 'registration',
+          ({ campRegistrationId }) => campRegistrationId !== undefined,
         )!;
         const camp = await ctx.db.get('campRegistrations', registration.campRegistrationId!);
         const clinic = (await ctx.db.query('trainings').collect()).find(
@@ -1619,10 +1666,12 @@ describe('seed:demo accounts: registration payments', () => {
         { name: 'Demo Player', payment: { state: 'paid' } },
       ]);
       expect(classIds).toHaveLength(8);
-      for (const trainingClassId of classIds) {
+      const seriesRow = { name: 'Demo Player', kind: 'series', payment: { state: 'due' } };
+      const classRow = { name: 'Maya R.', kind: 'class', payment: { state: 'paid' } };
+      for (const [index, trainingClassId] of classIds.entries()) {
         expect(
           await admin.query(api.trainingRegistrations.listForClass, { trainingClassId }),
-        ).toMatchObject([{ name: 'Demo Player', kind: 'series', payment: { state: 'due' } }]);
+        ).toMatchObject(index === 0 ? [seriesRow, classRow] : [seriesRow]);
       }
       const player = await as(t, EMAILS.player);
       expect(
@@ -1764,10 +1813,10 @@ describe('seed:demo accounts: training registration', () => {
   const CLINIC = { orgSlug: GULF_COAST, trainingSlug: 'tuesday-serving-clinic' };
 
   test(
-    'player@ holds a place in every class of the Tuesday Serving Clinic series, which only that account sees, and a rerun adds none',
+    'player@ holds a place in every class of the Tuesday Serving Clinic series, which only that account sees, guardian@ holds Maya R. in the first class, and a rerun adds none',
     async () => {
       const t = setup();
-      expect((await run(t)).trainingRegistrations).toBe(2);
+      expect((await run(t)).trainingRegistrations).toBe(3);
       const { rows, classes, users } = await t.run(async (ctx) => {
         const training = (await ctx.db.query('trainings').collect()).find(
           (row) => row.coachName === 'Dana Ruiz',
@@ -1782,15 +1831,20 @@ describe('seed:demo accounts: training registration', () => {
           users: await ctx.db.query('users').collect(),
         };
       });
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({
+      expect(rows).toHaveLength(2);
+      const series = rows.find((row) => row.classId === undefined);
+      expect(series).toMatchObject({
         participant: { kind: 'self' },
         participantKey: 'self',
         userId: users.find((user) => user.name === 'Demo Player')!._id,
       });
-      expect(rows[0]).not.toHaveProperty('classId');
       expect(classes).toHaveLength(8);
-      expect(classes.map((row) => row.registeredCount)).toEqual(Array(8).fill(1));
+      expect(rows.find((row) => row.classId !== undefined)).toMatchObject({
+        classId: classes[0]._id,
+        participant: { kind: 'minor', minorName: 'Maya R.' },
+        userId: users.find((user) => user.name === 'Demo Guardian')!._id,
+      });
+      expect(classes.map((row) => row.registeredCount)).toEqual([2, ...Array<number>(7).fill(1)]);
 
       const player = await as(t, EMAILS.player);
       expect(await player.query(api.trainingRegistrations.listMineForTraining, CLINIC)).toEqual({
@@ -1809,10 +1863,13 @@ describe('seed:demo accounts: training registration', () => {
         classes: [],
       });
       const page = await captain.query(api.trainings.getPublicPage, CLINIC);
-      expect(page?.classes.map((row) => row.placesLeft)).toEqual(Array(8).fill(11));
+      expect(page?.classes.map((row) => row.placesLeft)).toEqual([
+        10,
+        ...Array<number>(7).fill(11),
+      ]);
 
       expect((await run(t)).trainingRegistrations).toBe(0);
-      expect(await t.run((ctx) => ctx.db.query('trainingRegistrations').collect())).toHaveLength(2);
+      expect(await t.run((ctx) => ctx.db.query('trainingRegistrations').collect())).toHaveLength(3);
     },
     TIMEOUT,
   );

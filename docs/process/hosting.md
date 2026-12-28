@@ -67,7 +67,7 @@ Every staging build clears the data and runs the internal action `seed:demo` (`c
 | `organizer@` | League organizer of one league and one tournament of Gulf Coast Sport & Social. The tournament has a confirmed team, and teams with a team price due that can be marked paid offline                                       |
 | `captain@`   | Captain of a team with a team price due, and of a team with a player price paid                                                                                                                                            |
 | `player@`    | A rostered player, the captain of a tournament team with a team price due, a waiting free agent, a camp registrant who has paid, and a training registrant with a price due                                                |
-| `guardian@`  | A guardian of minors on teams, in camps, and on waitlists                                                                                                                                                                  |
+| `guardian@`  | A guardian of minors on teams, in camps, and on waitlists. Maya R. has a paid class of the Tuesday Serving Clinic, so its series costs her $20.00 less                                                                     |
 
 Other demo people have a discarded random password, so nobody can sign in as them. Anyone who holds the shared password can change demo data until the next merge resets it.
 

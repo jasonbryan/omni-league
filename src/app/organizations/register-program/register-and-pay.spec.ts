@@ -15,11 +15,15 @@ import {
   ADULTS_ONLY,
   CAMP,
   CHECKOUT,
+  FULL_CREDIT,
   NOT_CONFIGURED,
   NOT_OPENED_HOME,
   OFFERS,
   openRegisterProgram,
   ORGANIZATION,
+  PART_CREDIT,
+  PART_CREDIT_WITH_FEE,
+  SAM,
   SERIES,
   START,
   UNAVAILABLE,
@@ -302,19 +306,17 @@ describe('registering for a series in place of a class', () => {
   let o: OpenedRegisterProgram;
   const alert = () => o.page.querySelector<HTMLElement>('main [role="alert"]');
 
-  it.each(['classesPaid', 'classPaymentOpen'] as const)(
-    'tells the account holder why it is refused, in an alert that takes focus: %s',
-    async (code) => {
-      o = await openRegisterProgram(SERIES);
-      const message = TRAINING_REGISTRATION_MESSAGES[code];
-      await o.press();
-      await o.refuse(new ConvexError({ code, message }));
-      const said = [...alert()!.querySelectorAll('span')].map(text).join(' ');
-      expect(said).toBe(message);
-      expect(document.activeElement).toBe(alert());
-      expect(o.callsOf(START)).toEqual([]);
-    },
-  );
+  const message = TRAINING_REGISTRATION_MESSAGES.classPaymentOpen;
+
+  it('tells the account holder that a class payment is not finished, in an alert that takes focus', async () => {
+    o = await openRegisterProgram(SERIES);
+    await o.press();
+    await o.refuse(new ConvexError({ code: 'classPaymentOpen', message }));
+    const said = [...alert()!.querySelectorAll('span')].map(text).join(' ');
+    expect(said).toBe(message);
+    expect(document.activeElement).toBe(alert());
+    expect(o.callsOf(START)).toEqual([]);
+  });
 
   it('offers the form again after a payment that was not finished', async () => {
     o = await openRegisterProgram(SERIES);
@@ -329,10 +331,153 @@ describe('registering for a series in place of a class', () => {
     o = await openRegisterProgram(SERIES);
     await o.nameChild('Sam R.');
     await o.press();
-    const message = TRAINING_REGISTRATION_MESSAGES.classesPaid;
-    await o.refuse(new ConvexError({ code: 'classesPaid', field: 'minorName', message }));
+    await o.refuse(new ConvexError({ code: 'classPaymentOpen', field: 'minorName', message }));
     expect(text(o.page.querySelector('#minor-name-error'))).toBe(message);
     expect(document.activeElement?.id).toBe('minor-name');
+  });
+});
+
+describe('registering for a series after paying for classes of it', () => {
+  const CREDIT_LINE = "Includes a $20.00 credit for classes you've paid for.";
+  const COVERED_LINE = 'Nothing more to pay. Your classes cover the series.';
+  let o: OpenedRegisterProgram;
+  const open = async (changes: object, payments?: Partial<Payments>) => {
+    o = await openRegisterProgram(SERIES, changes, payments);
+  };
+  const label = () => text(o.submitButton());
+  /** What a person sees or hears under the button. */
+  const underButton = () => {
+    const id = o.submitButton()!.getAttribute('aria-describedby');
+    if (id === null) return null;
+    return [...document.getElementById(id)!.querySelectorAll('p')].map(text).join(' ');
+  };
+  const waitlistNote = () =>
+    [...o.page.querySelectorAll('form [role="note"] p')]
+      .filter((line) => line.closest('.invisible') === null)
+      .map(text)
+      .at(-1);
+  const callNames = () => o.convex.calls.map(({ name }) => name);
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('names what is left on the button and the credit under it, and one press pays it', async () => {
+    await open({ credits: [PART_CREDIT] });
+    expect(label()).toBe('Register and pay $100.00');
+    expect(underButton()).toBe(CREDIT_LINE);
+    expect(text(o.page)).toContain('Price$120.00');
+
+    await o.press();
+    await o.registered();
+    expect(underButton()).toBe(CREDIT_LINE);
+    o.callsOf(START)[0].resolve({ url: CHECKOUT });
+    await o.flush();
+    expect(o.replaced).toEqual([CHECKOUT]);
+  });
+
+  it('with nothing left, says so, and registers with no Checkout', async () => {
+    await open({ credits: [FULL_CREDIT] });
+    expect(label()).toBe('Register');
+    expect(underButton()).toBe(COVERED_LINE);
+
+    await o.press();
+    await o.registered();
+    expect(callNames()).toEqual([SERIES.register]);
+    expect(TestBed.inject(Router).url).toBe(SERIES.programPath);
+  });
+
+  it('a platform fee added on top is named after the credit', async () => {
+    await open({ ...SERIES.feeShown, credits: [PART_CREDIT_WITH_FEE] });
+    expect(label()).toBe('Register and pay $105.00');
+    expect(underButton()).toBe(`${CREDIT_LINE} Includes a $5.00 platform fee.`);
+  });
+
+  it('says nothing of a credit that a refund took back whole', async () => {
+    const payment = { priceCents: 12_000, amountCents: 12_000 };
+    await open({ credits: [{ ...PART_CREDIT, creditCents: 0, payment }] });
+    expect(label()).toBe('Register and pay $120.00');
+    expect(underButton()).toBeNull();
+  });
+
+  it.each(['Sam R.', '  sam   r. '])(
+    'finds the child whose class was paid by the name as typed: "%s"',
+    async (name) => {
+      await open({ credits: [{ ...PART_CREDIT, participant: SAM }] });
+      expect(label()).toBe('Register and pay $120.00');
+      expect(underButton()).toBeNull();
+      await o.nameChild('Sam');
+      expect(label()).toBe('Register and pay $120.00');
+      await o.nameChild(name);
+      expect(label()).toBe('Register and pay $100.00');
+      expect(underButton()).toBe(CREDIT_LINE);
+      await o.nameChild('Mia R.');
+      expect(label()).toBe('Register and pay $120.00');
+      expect(underButton()).toBeNull();
+    },
+  );
+
+  it('keeps the simulation notice for a person who pays nothing, so it never comes and goes', async () => {
+    await open({ credits: [{ ...FULL_CREDIT, participant: SAM }] }, { simulated: true });
+    expect(text(o.page)).toContain(SIMULATED);
+    await o.nameChild('Sam R.');
+    expect(label()).toBe('Register');
+    expect(text(o.page)).toContain(SIMULATED);
+  });
+
+  it('opens Home as finished when the server says there is nothing to pay after all', async () => {
+    await open({ credits: [PART_CREDIT] });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    await o.press();
+    await o.registered();
+    await o.refuse(new ConvexError({ code: 'already_paid' }), START);
+    expect(navigate.mock.calls).toEqual([['/app', { replaceUrl: true }]]);
+  });
+
+  describe('where the series is full', () => {
+    it.each([
+      {
+        credit: PART_CREDIT,
+        says: "If you get a place, $100.00 is due: the price less a $20.00 credit for classes you've paid for.",
+      },
+      {
+        credit: PART_CREDIT_WITH_FEE,
+        says: "If you get a place, $105.00 is due: the price less a $20.00 credit for classes you've paid for, and a $5.00 platform fee.",
+      },
+      {
+        credit: FULL_CREDIT,
+        says: "If you get a place, there's nothing more to pay. Your classes cover the series.",
+      },
+    ])('the waitlist note says "$says"', async ({ credit, says }) => {
+      await open({ ...SERIES.full, credits: [credit] });
+      expect(label()).toBe('Join the waitlist');
+      expect(waitlistNote()).toBe(says);
+      expect(underButton()).toBeNull();
+    });
+
+    it('the note follows the child who is named', async () => {
+      await open({ ...SERIES.full, credits: [{ ...FULL_CREDIT, participant: SAM }] });
+      expect(waitlistNote()).toBe('If you get a place, the price of $120.00 is due.');
+      await o.nameChild('Sam R.');
+      expect(waitlistNote()).toBe(
+        "If you get a place, there's nothing more to pay. Your classes cover the series.",
+      );
+    });
+  });
+
+  describe('while the organization takes no payments', () => {
+    it('still registers a person whose classes cover the series', async () => {
+      await open({ ...UNAVAILABLE, credits: [FULL_CREDIT] });
+      expect(label()).toBe('Register');
+      expect(underButton()).toBe(COVERED_LINE);
+      await o.press();
+      await o.registered();
+      expect(callNames()).toEqual([SERIES.register]);
+    });
+
+    it('shows a person with something left to pay that it takes none', async () => {
+      await open({ ...UNAVAILABLE, credits: [PART_CREDIT] });
+      expect(o.submitButton()).toBeNull();
+      expect(text(o.page)).toContain(UNAVAILABLE_TEXT);
+    });
   });
 });
 

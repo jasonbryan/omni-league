@@ -29,8 +29,6 @@ export const TRAINING_WAITLIST_MESSAGES = {
   alreadyHolds: 'This person already has the place.',
   classHasPlace: 'This class has a place free. Register for it instead.',
   classGone: 'This class has passed or is cancelled.',
-  classesPaid: (name: string) =>
-    `${name} has already paid for a class in this program, so they can't move to the series.`,
   classPaymentOpen: (name: string) =>
     `${name}'s payment for a class isn't finished. Try again once it's done.`,
   alreadyWaitingForClass: (participant: Participant, classDate: string) =>

@@ -391,10 +391,12 @@ async function reserveForRegistration(
   const { user, registration } = await requireOwnRegistrationOrForbidden(ctx, ref);
   const priced = await pricedRegistration(ctx, registration);
   if (priced === null) throw paymentRefused('not_priced');
+  const { due } = priced;
+  if (due === null) throw paymentRefused('already_paid');
   return reserveCheckout(ctx, user, registration.organizationId, {
     pricePaid: () => registrationPricePaid(ctx, ref),
     newest: (status) => newestRegistrationPayment(ctx, ref, status),
-    reserve: (payer, origin) => reserveRegistrationPayment(ctx, priced, payer, origin),
+    reserve: (payer, origin) => reserveRegistrationPayment(ctx, priced, due, payer, origin),
   });
 }
 

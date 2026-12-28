@@ -151,6 +151,23 @@ export const SERIES: RegisterOffer = {
   programPath: `/${TRAINING_PATH}`,
 };
 
+type ClassCredit = NonNullable<TrainingAnswer['credits']>[number];
+
+export const SAM = { kind: 'minor', minorName: 'Sam R.' } as const;
+
+/** One $20.00 class of the series, paid for the account holder. */
+export const PART_CREDIT: ClassCredit = {
+  participant: { kind: 'self' },
+  creditCents: 2_000,
+  payment: { priceCents: 12_000, amountCents: 10_000 },
+};
+export const PART_CREDIT_WITH_FEE: ClassCredit = {
+  ...PART_CREDIT,
+  payment: { priceCents: 12_000, amountCents: 10_500, platformFeeCents: 500 },
+};
+/** Classes that cost as much as the series. */
+export const FULL_CREDIT: ClassCredit = { participant: { kind: 'self' }, creditCents: 12_000 };
+
 export const SINGLE: RegisterOffer = {
   ...SERIES,
   kind: 'class',
@@ -169,7 +186,7 @@ export const OFFERS = [CAMP, SERIES, SINGLE];
 const registeredAnswer = (answer: RegisterOffer['answer']) =>
   'singleClass' in answer
     ? { ...answer, singleClass: { ...answer.singleClass, held: 'class' } }
-    : { ...answer, registered: true };
+    : { ...answer, registered: true, credits: undefined };
 
 /** The page with its first answer. `replaced` collects the addresses that take its place. */
 export async function openRegisterProgram(

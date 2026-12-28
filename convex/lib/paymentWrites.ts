@@ -3,7 +3,7 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import type { CheckoutFee } from '../payments/fee';
-import type { PricedRegistration } from '../payments/registration';
+import type { PlaceDue, PricedRegistration } from '../payments/registration';
 import {
   carryAssessments,
   releaseAssessments,
@@ -71,7 +71,8 @@ export async function reservePlayerPayment(
 /** The payment is the registration's own fee record, so it reserves no place of a team and nothing of its fee is billed. */
 export async function reserveRegistrationPayment(
   ctx: MutationCtx,
-  { ref, organizationId, item, fee, ...price }: PricedRegistration,
+  { ref, organizationId, item }: PricedRegistration,
+  { fee, count, ...price }: PlaceDue,
   payer: PaymentPayer,
   origin: CheckoutOrigin,
 ): Promise<Doc<'payments'>> {
@@ -84,11 +85,20 @@ export async function reserveRegistrationPayment(
     item,
     fee,
     places: { entryIds: [], slots: 0 },
-    count: 1,
+    count,
     returnPath: '/app',
     returnParameter: 'registrationPayment',
     cancelledQuery: `&registration=${registrationId}`,
   });
+}
+
+/** Names the series on the payments of the classes it takes the place of. They stay paid for those classes. */
+export async function creditClassPayments(
+  ctx: MutationCtx,
+  payments: readonly Doc<'payments'>[],
+  creditedToRegistrationId: Id<'trainingRegistrations'>,
+): Promise<void> {
+  for (const { _id } of payments) await ctx.db.patch('payments', _id, { creditedToRegistrationId });
 }
 
 type PaysFor = Pick<Doc<'payments'>, 'organizationId' | 'kind'> &

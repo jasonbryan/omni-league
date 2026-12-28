@@ -72,6 +72,23 @@ export const SERIES_ROW: HomeTrainingRow = {
   },
 };
 
+const seriesWith = (
+  payment: Omit<NonNullable<HomeTrainingRow['payment']>, 'registrationId'>,
+): HomeTrainingRow => ({
+  ...SERIES_ROW,
+  payment: { ...payment, registrationId: 'training_reg_1' as Id<'trainingRegistrations'> },
+});
+const CREDITED = { priceCents: 12_000, creditCents: 2_000, amountCents: 10_000 };
+
+/** The series after one $20.00 class the account holder had paid for. */
+export const CREDITED_DUE = seriesWith({ ...DUE, ...CREDITED });
+export const CREDITED_PAID = seriesWith({ ...PAID, ...CREDITED });
+/** The series after classes that cost as much as it does. */
+export const COVERED = seriesWith({
+  ...{ ...DUE, state: 'paid' },
+  ...{ priceCents: 12_000, creditCents: 12_000, amountCents: 0 },
+});
+
 export const campWith = (payment: CampPayment): HomeCampRow => ({ ...CAMP_ROW, payment });
 
 interface HomeAnswers {

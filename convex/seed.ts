@@ -40,10 +40,14 @@ import { applyInvoice, insertDraftBill, storeInvoiceId } from './lib/platformBil
 import { pricedPlayers } from './lib/playerCharge';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { addCalendarDays, dateAtUtcMinus12 } from './lib/registration';
+import type { RegistrationDoc } from './lib/registrationRef';
 import { findTrainingBySlugs } from './lib/trainingLookup';
 import { hasScheduledClass } from './lib/trainingPublicList';
 import { classesToAttend } from './lib/trainingRegistrationReads';
-import { insertTrainingSeriesRegistration } from './lib/trainingRegistrationWrites';
+import {
+  insertTrainingClassRegistration,
+  insertTrainingSeriesRegistration,
+} from './lib/trainingRegistrationWrites';
 import { waitingClassEntriesOfUser } from './lib/trainingWaitlistReads';
 import { insertTrainingWaitlistEntry } from './lib/trainingWaitlistWrites';
 import { WEEKDAY_NAMES, weekdayOf } from './lib/trainingPattern';
@@ -1909,6 +1913,19 @@ const DEMO_REGISTRATION_PAYMENT = {
   paymentIntentId: 'pi_demo_beach_skills',
 } as const;
 
+/**
+ * guardian@'s child "Maya R." has paid for the first class of the Tuesday Serving Clinic, so the series would cost them what is left of its
+ * price. Inserted once: any registration of the account in the program means it was.
+ */
+const DEMO_PAID_CLASS = {
+  organizationSlug: 'gulf-coast-sport-social',
+  trainingSlug: 'tuesday-serving-clinic',
+  email: `guardian@${DEMO_ACCOUNT_DOMAIN}`,
+  participant: { kind: 'minor', minorName: 'Maya R.' },
+  sessionId: 'cs_demo_serving_class',
+  paymentIntentId: 'pi_demo_serving_class',
+} as const;
+
 const CAMP_REGISTRATION_ACCOUNTS = ['player', 'guardian', 'mayaChen'] as const;
 
 /**
@@ -2852,21 +2869,21 @@ async function payForDemoTeam(
   return team;
 }
 
-async function payForDemoCampRegistration(
+async function payForDemoRegistration(
   ctx: MutationCtx,
-  registrationId: Id<'campRegistrations'>,
+  registration: RegistrationDoc | null,
+  demo: Pick<DemoTeamPayment, 'sessionId' | 'paymentIntentId'>,
 ): Promise<void> {
-  const registration = await ctx.db.get('campRegistrations', registrationId);
-  if (registration === null) throw new Error('No camp registration has this id');
+  if (registration === null) throw new Error('No registration has this id');
   const priced = await pricedRegistration(ctx, registration);
   const account = await connectedAccountOf(ctx, registration.organizationId);
-  if (priced === null || account?.stripeAccountId === undefined) return;
+  if (!priced?.due || account?.stripeAccountId === undefined) return;
   const payer = { userId: registration.userId, email: null };
-  const payment = await reserveRegistrationPayment(ctx, priced, payer, {
+  const payment = await reserveRegistrationPayment(ctx, priced, priced.due, payer, {
     stripeAccountId: account.stripeAccountId,
     siteUrl: STAGING_ORIGIN,
   });
-  await settleDemoPayment(ctx, payment, DEMO_REGISTRATION_PAYMENT);
+  await settleDemoPayment(ctx, payment, demo);
 }
 
 async function settleDemoPayment(
@@ -3094,7 +3111,8 @@ export const insertDemoCampRegistration = internalMutation({
       ageConfirmedAt: Date.now(),
     });
     if (account === DEMO_REGISTRATION_PAYMENT.account) {
-      await payForDemoCampRegistration(ctx, registrationId);
+      const registration = await ctx.db.get('campRegistrations', registrationId);
+      await payForDemoRegistration(ctx, registration, DEMO_REGISTRATION_PAYMENT);
     }
     return true;
   },
@@ -3129,6 +3147,39 @@ export const insertDemoTrainingRegistration = internalMutation({
       userId: user._id,
       participant: demo.participant,
     });
+    return true;
+  },
+});
+
+export const insertDemoPaidClass = internalMutation({
+  args: { authUserId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { authUserId }) => {
+    assertPreviewDeployment();
+    const demo = DEMO_PAID_CLASS;
+    const organization = await organizationBySlug(ctx, demo.organizationSlug);
+    const found = organization && (await findTrainingBySlugs(ctx, organization, demo.trainingSlug));
+    if (found?.program.status !== 'published') return false;
+    const user = await ctx.db
+      .query('users')
+      .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
+      .unique();
+    if (!user) return false;
+    const held = await ctx.db
+      .query('trainingRegistrations')
+      .withIndex('by_trainingId_and_userId_and_participantKey', (q) =>
+        q.eq('trainingId', found.training._id).eq('userId', user._id),
+      )
+      .first();
+    if (held) return false;
+    const [first] = await classesToAttend(ctx, found.training._id, dateAtUtcMinus12(Date.now()));
+    if (first === undefined || first.registeredCount >= first.places) return false;
+    const registrationId = await insertTrainingClassRegistration(ctx, found.training, first, {
+      userId: user._id,
+      participant: demo.participant,
+    });
+    const registration = await ctx.db.get('trainingRegistrations', registrationId);
+    await payForDemoRegistration(ctx, registration, demo);
     return true;
   },
 });
@@ -3556,6 +3607,13 @@ export const demo = internalAction({
         if (trainee) {
           const inserted = await ctx.runMutation(internal.seed.insertDemoTrainingRegistration, {
             authUserId: trainee.authUserId,
+          });
+          if (inserted) trainingRegistrations++;
+        }
+        const classPayer = people.find((person) => person.email === DEMO_PAID_CLASS.email);
+        if (classPayer) {
+          const inserted = await ctx.runMutation(internal.seed.insertDemoPaidClass, {
+            authUserId: classPayer.authUserId,
           });
           if (inserted) trainingRegistrations++;
         }

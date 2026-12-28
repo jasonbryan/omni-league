@@ -38,7 +38,7 @@ export function startAfterMove(
       dueStartDate: hasCome(nextStartDate, nowMs) ? dueStartDate : undefined,
     };
   }
-  if (nextStartDate <= startDate) return { firstStartAt, dueStartDate };
+  if (nextStartDate <= dueStartDate) return { firstStartAt, dueStartDate };
   return {
     firstStartAt: Math.min(startOfDateAtUtcMinus12(dueStartDate), firstStartAt ?? Infinity),
     dueStartDate: undefined,

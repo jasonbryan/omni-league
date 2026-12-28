@@ -474,6 +474,8 @@ export default defineSchema({
     participantKey: v.string(),
     /** Absent when the program has no age range, which asks no age box. */
     ageConfirmedAt: v.optional(v.number()),
+    /** On a series with a price that took the place of paid classes: what comes off the price, fixed when it did. */
+    creditCents: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index('by_trainingId_and_userId_and_participantKey', [

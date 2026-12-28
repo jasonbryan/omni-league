@@ -9,15 +9,20 @@ import {
 import { CheckoutFocusTarget } from '../payments/checkout-focus-target';
 import { CheckoutPanel, type CheckoutCopy } from '../payments/checkout-panel';
 import { CANCELLED, NOT_OPENED } from '../payments/checkout-return';
+import { CLASSES_COVER_SERIES, classCreditText } from '../payments/class-credit-text';
 import type { RegistrationPayment } from './home-program-cards';
 
 /** What the address held when Checkout, or the form before it, sent the payer Home. */
 export type RegistrationReturn = Record<'registrationPayment' | 'registration', string | null>;
 
-function copyOf({ who, subject }: RegistrationPayment): CheckoutCopy {
+const creditText = (creditCents: number, amountCents: number): string =>
+  amountCents === 0 ? CLASSES_COVER_SERIES : `Less a ${classCreditText(creditCents)}.`;
+
+function copyOf({ who, subject, creditCents, payment }: RegistrationPayment): CheckoutCopy {
   const isRegistered = who === null ? "You're registered" : `${who} is registered`;
   return {
     price: 'Price',
+    ...(creditCents && { credit: creditText(creditCents, payment.amountCents) }),
     loading: 'Loading the payment.',
     cancelled: `Payment not finished. ${isRegistered}; pay when you're ready.`,
     expiring: 'Your last checkout is still closing. Try again later.',

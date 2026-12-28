@@ -137,6 +137,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Billed fee:** a platform fee no player payment carries. The organization owes it on a **platform bill**.
 - **Billed fee cap:** the most an organization's unpaid billed fees may reach before it pays its first platform bill.
 - **Checkout check:** the server asking Stripe about a pending payment whose events may be lost.
+- **Class credit:** what a person paid for single classes, taken off the price of the series that replaces them.
 - **Class price / series price:** what a training program charges for one class, and for the whole series.
 - **Connected account:** an organization's own Stripe account, linked to the platform. Players' payments go to it.
 - **Dispute:** a payer asking their bank to take a payment back. The organization answers it in Stripe.

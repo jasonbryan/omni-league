@@ -8,6 +8,8 @@ import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testi
 import { CONFIGURED, PAYMENTS } from '../organizations/admin/testing/payments-harness';
 import {
   campWith,
+  COVERED,
+  CREDITED_DUE,
   DUE,
   FAILED,
   FEE_SHOWN,
@@ -23,10 +25,10 @@ type Payment = Parameters<typeof campWith>[0];
 
 /** The camp in the state, beside a training series that is due. */
 const shown =
-  (payment: Payment, query = '', simulated = false) =>
+  (payment: Payment, query = '', simulated = false, series = SERIES_ROW) =>
   () =>
     openHomePayments(
-      { camps: [campWith(payment)], trainings: [SERIES_ROW], payments: { simulated } },
+      { camps: [campWith(payment)], trainings: [series], payments: { simulated } },
       query,
     );
 
@@ -69,6 +71,8 @@ const STATES = [
     open: shown(DUE, '?registrationPayment=not_opened&registration=camp_reg_1'),
     stops: 1,
   },
+  { state: 'a series with a class credit', open: shown(DUE, '', false, CREDITED_DUE), stops: 1 },
+  { state: 'a series the classes cover', open: shown(DUE, '', false, COVERED), stops: 0 },
   { state: 'unavailable', open: shown({ ...DUE, availability: 'unavailable' }), stops: 0 },
   { state: 'not configured', open: shown({ ...DUE, availability: 'not_configured' }), stops: 0 },
 ];

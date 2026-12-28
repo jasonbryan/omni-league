@@ -141,6 +141,26 @@ const CAMP_TO_REGISTER = {
   waitlisted: false,
 };
 
+const SERIES_TO_REGISTER = {
+  trainingId: 'training_1',
+  organizationName: GULF_NAME,
+  name: 'Tuesday Serving Clinic',
+  pattern: {
+    weekday: 2,
+    startTime: '18:00',
+    endTime: '19:00',
+    firstDate: '2027-06-08',
+    weeks: 8,
+    registrationDeadline: '2027-06-01',
+  },
+  minimumAge: 14,
+  maximumAge: 30,
+  classCount: 8,
+  placesLeft: 12,
+  registered: false,
+  waitlisted: false,
+};
+
 const SEASON_TO_REGISTER = {
   organizationName: GULF_NAME,
   leagueName: LEAGUE_NAME,
@@ -473,27 +493,29 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     url: `/app/organizations/${GULF}/training/tuesday-serving-clinic/register`,
     today: TODAY,
     signedIn: true,
+    answers: { ...HOME, 'trainingRegistrations:getForRegistration': SERIES_TO_REGISTER },
+    stops: { phone: 4, desktop: 4 },
+  },
+  {
+    name: 'the register for a training series page of a person who has paid for a class',
+    url: `/app/organizations/${GULF}/training/tuesday-serving-clinic/register`,
+    today: TODAY,
+    signedIn: true,
     answers: {
       ...HOME,
       'trainingRegistrations:getForRegistration': {
-        trainingId: 'training_1',
-        organizationName: GULF_NAME,
-        name: 'Tuesday Serving Clinic',
-        pattern: {
-          weekday: 2,
-          startTime: '18:00',
-          endTime: '19:00',
-          firstDate: '2027-06-08',
-          weeks: 8,
-          registrationDeadline: '2027-06-01',
-        },
-        minimumAge: 14,
-        maximumAge: 30,
-        classCount: 8,
-        placesLeft: 12,
-        registered: false,
-        waitlisted: false,
+        ...SERIES_TO_REGISTER,
+        payment: { priceCents: 12_000, amountCents: 12_600, platformFeeCents: 600 },
+        payments: 'available',
+        credits: [
+          {
+            participant: { kind: 'self' },
+            creditCents: 2_000,
+            payment: { priceCents: 12_000, amountCents: 10_500, platformFeeCents: 500 },
+          },
+        ],
       },
+      'payments:configured': { configured: true, simulated: true },
     },
     stops: { phone: 4, desktop: 4 },
   },

@@ -1,6 +1,8 @@
-import { type ObjectType, v } from 'convex/values';
+import { type Infer, type ObjectType, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { classCreditOf } from '../lib/classCredit';
+import { participantKey, participantValidator } from '../lib/individualRegistration';
 import { lookupOnce } from '../lib/myRegistrations';
 import { adjustmentText } from '../lib/paymentAdjustments';
 import { newestRegistrationPayment } from '../lib/payments';
@@ -52,8 +54,39 @@ export const trainingPlacePrice = (
 ): PlacePrice | null =>
   placePrice(training, place === 'class' ? training.classPriceCents : training.seriesPriceCents);
 
-/** One person is one place, whoever the account holder registers. */
-const placeFee = (price: PlacePrice): CheckoutFee => checkoutFee(price, 1);
+/** Stripe's smallest charge is $0.50, and less than this might not leave room for the fee above it. */
+const LEAST_DUE_CENTS = 100;
+
+/** The price left to pay, with its fee. */
+export interface PlaceDue extends PlacePrice {
+  /** The people the fee's floor is taken for. */
+  count: number;
+  fee: CheckoutFee;
+}
+
+interface PlaceCharge {
+  price: PlacePrice;
+  /** Set on a series that takes the place of a paid class. */
+  creditCents?: number;
+  /** `null` where the paid classes cover the series. */
+  due: PlaceDue | null;
+}
+
+/** One person is one place, whoever the account holder registers, and a class payment has carried this person's floor already. */
+function placeCharge(price: PlacePrice, creditCents?: number): PlaceCharge {
+  if (creditCents === undefined) return { price, due: dueOf(price, 1) };
+  const left = { ...price, priceCents: price.priceCents - creditCents };
+  return { price, creditCents, due: left.priceCents < LEAST_DUE_CENTS ? null : dueOf(left, 0) };
+}
+
+const dueOf = (price: PlacePrice, count: number): PlaceDue => ({
+  ...price,
+  count,
+  fee: checkoutFee(price, count),
+});
+
+const creditCentsOf = (registration: RegistrationDoc): number | undefined =>
+  isCampRegistration(registration) ? undefined : registration.creditCents;
 
 /** Every way a person takes a place calls this after its own checks and before its first write. Joining a waitlist takes no place and does not call it. */
 export async function assertPlacePayable(
@@ -62,6 +95,19 @@ export async function assertPlacePayable(
   price: PlacePrice | null,
 ): Promise<void> {
   if (price !== null) await assertTakesPayments(ctx, organizationId);
+}
+
+/** As `assertPlacePayable`, for a series that takes the place of the participant's `replaced` classes. */
+export async function assertSeriesPayable(
+  ctx: Ctx,
+  training: Doc<'trainings'>,
+  replaced: readonly Doc<'trainingRegistrations'>[],
+): Promise<void> {
+  const price = trainingPlacePrice(training, 'series');
+  if (price === null) return;
+  const credit = await classCreditOf(ctx, replaced);
+  const { due } = placeCharge(price, credit?.creditCents);
+  if (due !== null) await assertTakesPayments(ctx, training.organizationId);
 }
 
 /** What a register page is told of the price. Both are absent signed out and with no price. */
@@ -82,14 +128,51 @@ export async function placeOffer(
   };
 }
 
-const chargeOf = (price: PlacePrice): ShownCharge => shownCharge(price, placeFee(price));
+const classCreditValidator = v.object({
+  participant: participantValidator,
+  creditCents: v.number(),
+  /** Absent where nothing is left to pay. */
+  payment: v.optional(shownChargeValidator),
+});
 
-export interface PricedRegistration extends PlacePrice {
+/** The caller and each of their children who has paid for a class, and what the series would cost them. Absent with none. */
+export const classCreditsField = { credits: v.optional(v.array(classCreditValidator)) };
+
+/** `singles` are the caller's own single-class registrations: the caller has checked that. */
+export async function classCreditsToOffer(
+  ctx: Ctx,
+  price: PlacePrice,
+  singles: readonly Doc<'trainingRegistrations'>[],
+): Promise<ObjectType<typeof classCreditsField>> {
+  const byParticipant = new Map<string, Doc<'trainingRegistrations'>[]>();
+  for (const row of singles) {
+    const key = participantKey(row.participant);
+    byParticipant.set(key, [...(byParticipant.get(key) ?? []), row]);
+  }
+  const credits: Infer<typeof classCreditValidator>[] = [];
+  for (const classes of byParticipant.values()) {
+    const credit = await classCreditOf(ctx, classes);
+    if (credit === null) continue;
+    const charge = placeCharge(price, credit.creditCents);
+    credits.push({
+      participant: classes[0].participant,
+      creditCents: credit.creditCents,
+      ...(charge.due && { payment: shownDue(price, charge.due) }),
+    });
+  }
+  return credits.length === 0 ? {} : { credits };
+}
+
+/** The price as listed, beside the amount that is left of it. */
+const shownDue = (price: PlacePrice, { fee }: PlaceDue): ShownCharge => shownCharge(price, fee);
+
+const chargeOf = (price: PlacePrice): ShownCharge => shownDue(price, dueOf(price, 1));
+
+export interface PricedRegistration extends PlaceCharge {
   ref: RegistrationRef;
   organizationId: Id<'organizations'>;
   /** What Checkout calls it. It never names the participant, who may be a minor. */
   item: string;
-  fee: CheckoutFee;
 }
 
 /** The one reader of what a registration owes; `null` where nothing is charged. */
@@ -104,11 +187,10 @@ export async function pricedRegistration(
   const program = await ctx.db.get('programs', place.programId);
   if (program === null) throw new Error('No program has this id');
   return {
-    ...place.price,
+    ...placeCharge(place.price, creditCentsOf(registration)),
     ref: registrationRef(registration),
     organizationId: registration.organizationId,
     item: `${program.name}: ${place.name}`,
-    fee: placeFee(place.price),
   };
 }
 
@@ -163,6 +245,8 @@ export async function registrationPricePaid(
 export const registrationPaymentFields = {
   state: paymentStateValidator,
   ...shownPaymentFields,
+  /** What paid classes took off the price. */
+  creditCents: v.optional(v.number()),
   availability: paymentsAvailabilityValidator,
 };
 
@@ -189,14 +273,27 @@ async function registrationPayment(
 ): Promise<RegistrationPayment | null> {
   const priced = await pricedRegistration(ctx, registration);
   if (priced === null) return null;
-  const { ref } = priced;
+  const { ref, price, creditCents, due } = priced;
+  const { priceCents } = price;
+  // A stored payment holds only what was left of the price.
+  const credited = creditCents === undefined ? {} : { priceCents, creditCents };
+  if (due === null) {
+    return {
+      state: 'paid',
+      paymentId: null,
+      priceCents,
+      amountCents: 0,
+      ...credited,
+      availability,
+    };
+  }
   const shown = await shownPayment(
     await registrationPricePaid(ctx, ref),
-    priced,
+    price,
     (status) => newestRegistrationPayment(ctx, ref, status),
-    () => shownCharge(priced, priced.fee),
+    () => shownDue(price, due),
   );
-  return { ...shown, ...(await adjustmentsOf(ctx, ref)), availability };
+  return { ...shown, ...credited, ...(await adjustmentsOf(ctx, ref)), availability };
 }
 
 async function adjustmentsOf(
@@ -208,7 +305,13 @@ async function adjustmentsOf(
   return text === null ? {} : { adjustments: [text] };
 }
 
-async function registrationPriceState(ctx: Ctx, ref: RegistrationRef): Promise<PriceState> {
+async function registrationPriceState(
+  ctx: Ctx,
+  registration: RegistrationDoc,
+  price: PlacePrice,
+): Promise<PriceState> {
+  if (placeCharge(price, creditCentsOf(registration)).due === null) return 'paid';
+  const ref = registrationRef(registration);
   const pricePaid = await registrationPricePaid(ctx, ref);
   // A full session is read whole, so a row reads no more than it needs.
   const pending = pricePaid === null ? await newestRegistrationPayment(ctx, ref, 'pending') : null;
@@ -232,10 +335,10 @@ export async function registrantPayment(
   price: PlacePrice | null,
 ): Promise<ObjectType<typeof registrantPaymentField>> {
   if (price === null) return {};
-  const ref = registrationRef(registration);
-  const state = await registrationPriceState(ctx, ref);
+  const state = await registrationPriceState(ctx, registration, price);
   if (state === 'due' || state === 'processing') return { payment: { state } };
-  return { payment: { state: 'paid', ...(await adjustmentsOf(ctx, ref)) } };
+  const adjustments = await adjustmentsOf(ctx, registrationRef(registration));
+  return { payment: { state: 'paid', ...adjustments } };
 }
 
 /** Whether any of these registrations, each of a place at `price`, has its payment due. */
@@ -246,7 +349,7 @@ export async function anyPaymentDue(
 ): Promise<boolean> {
   if (price === null) return false;
   for (const registration of registrations) {
-    if ((await registrationPriceState(ctx, registrationRef(registration))) === 'due') return true;
+    if ((await registrationPriceState(ctx, registration, price)) === 'due') return true;
   }
   return false;
 }
