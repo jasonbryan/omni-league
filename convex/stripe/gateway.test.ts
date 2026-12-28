@@ -311,7 +311,7 @@ describe('fake gateway, with IS_TEST "true"', () => {
       hostedInvoiceUrl: null,
       dueAt: NOW + 14 * 24 * 60 * 60 * 1000,
     };
-    expect(await gateway.invoices.retrieve(id)).toEqual(draft);
+    expect(await gateway.invoices.retrieve(id)).toEqual({ ...draft, paymentProcessing: false });
     await gateway.invoiceItems.create(second, { idempotencyKey: 'invoice-item:k17groupb' });
     await create();
 
@@ -323,7 +323,7 @@ describe('fake gateway, with IS_TEST "true"', () => {
     };
     expect(await gateway.invoices.finalize(id, FINALIZE_REQUEST)).toEqual(open);
     expect(await gateway.invoices.finalize(id, FINALIZE_REQUEST)).toEqual(open);
-    expect(await gateway.invoices.retrieve(id)).toEqual(open);
+    expect(await gateway.invoices.retrieve(id)).toEqual({ ...open, paymentProcessing: false });
     await expect(
       gateway.invoices.finalize(id, { idempotencyKey: 'invoice-finalize:other' }),
     ).rejects.toThrow('Only a draft invoice is finalized');
@@ -331,6 +331,20 @@ describe('fake gateway, with IS_TEST "true"', () => {
       { operation: 'invoices.create', account: 'acct_a', ...INVOICE_REQUEST },
       { operation: 'invoiceItems.create', account: 'acct_a', ...ITEM_REQUEST, amount: 600 },
     ]);
+  });
+
+  test('answers what a test set about a processing payment, and nothing for null', async () => {
+    const { t, gateway } = setup();
+    const { id } = await gateway.invoices.create(INVOICE, INVOICE_REQUEST);
+    const answers = [];
+    for (const paymentProcessing of [true, null, false]) {
+      await t.run(async (ctx) => {
+        const invoice = await ctx.db.query('testInvoices').first();
+        await ctx.db.patch('testInvoices', invoice!._id, { paymentProcessing });
+      });
+      answers.push((await gateway.invoices.retrieve(id)).paymentProcessing);
+    }
+    expect(answers).toEqual([true, undefined, false]);
   });
 
   test('refuses an invoice key that comes back with other parameters, and forgets one after a day', async () => {
@@ -844,7 +858,48 @@ describe('real invoices, without IS_TEST', () => {
       ...answer,
     });
     expect(sent(fetchSpy)).toEqual({ request: 'GET /v1/invoices/in_1', key: null, body: {} });
+    const [[input]] = fetchSpy.mock.calls;
+    expect([...requestUrl(input).searchParams]).toEqual([
+      ['expand[0]', 'payments.data.payment.payment_intent'],
+    ]);
   });
+
+  const intent = (status: string) => ({
+    payment: { type: 'payment_intent', payment_intent: { id: 'pi_1', status } },
+  });
+  const UNEXPANDED = { payment: { type: 'payment_intent', payment_intent: 'pi_1' } };
+  const CHARGE = { payment: { type: 'charge', charge: 'ch_1' } };
+
+  test.each([
+    { what: 'no payment', data: [], processing: false },
+    { what: 'an unpaid one', data: [intent('requires_payment_method')], processing: false },
+    { what: 'one that is no PaymentIntent', data: [CHARGE], processing: false },
+    { what: 'a processing one', data: [intent('processing')], processing: true },
+    {
+      what: 'a processing one after a failed one',
+      data: [intent('requires_payment_method'), intent('processing')],
+      processing: true,
+    },
+    {
+      what: 'one that Stripe did not expand',
+      data: [intent('requires_payment_method'), UNEXPANDED],
+      processing: undefined,
+    },
+    {
+      what: 'more than the answer holds',
+      data: [intent('requires_payment_method')],
+      hasMore: true,
+      processing: undefined,
+    },
+  ])(
+    'retrieve with $what answers $processing for a processing payment',
+    async ({ data, hasMore = false, processing }) => {
+      const payments = { object: 'list', data, has_more: hasMore };
+      stubFetch(() => stripeResponse({ ...STRIPE_INVOICE, payments }));
+      const invoice = await stripeGateway(NO_DATABASE).invoices.retrieve('in_1');
+      expect(invoice.paymentProcessing).toBe(processing);
+    },
+  );
 });
 
 describe('test-only functions, without IS_TEST "true"', () => {

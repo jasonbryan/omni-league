@@ -11,6 +11,7 @@ import {
   type QueryCtx,
 } from './_generated/server';
 import { attentionValidator, getAttention as readAttention } from './lib/adminAttention';
+import { overdueBillsField, overdueBillsValidator } from './lib/billingRestrictions';
 import { assignablePrograms, programsOfType } from './lib/assignedPrograms';
 import {
   hasOrgAdminRole,
@@ -290,6 +291,7 @@ export const getAdminContext = query({
       slug: v.string(),
       cityState: v.optional(v.string()),
       logoUrl: v.optional(v.string()),
+      overdueBills: v.optional(overdueBillsValidator),
     }),
   ),
   handler: async (ctx, { slug }) => {
@@ -303,6 +305,7 @@ export const getAdminContext = query({
       slug: organization.slug,
       ...(organization.cityState !== undefined && { cityState: organization.cityState }),
       ...(await logoUrlField(ctx, organization)),
+      ...(await overdueBillsField(ctx, organization._id)),
     };
   },
 });

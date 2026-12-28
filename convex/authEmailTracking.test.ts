@@ -294,6 +294,7 @@ describe('crons', () => {
         schedule: { type: 'monthly', day: 1, hourUTC: 6, minuteUTC: 7 },
       },
       { name: 'platformBills:sendDraftBills', schedule: { type: 'hourly', minuteUTC: 41 } },
+      { name: 'platformBills:checkUnpaidBills', schedule: { type: 'hourly', minuteUTC: 11 } },
     ]);
   });
 });

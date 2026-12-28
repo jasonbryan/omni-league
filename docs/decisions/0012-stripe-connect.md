@@ -19,6 +19,7 @@
 - **Amended:** 2026-12-27, by #1155: an offline payment's parent is a season or a tournament. See "Amendment: offline payments of a tournament (2026-12-27)" at the end. Where "a season or a tournament" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-27, by #1046: a camp or training registration can be a payment's parent, and that payment is its fee record. See "Amendment: a registration as a payment's parent (2026-12-27)" at the end. Where "a season or a tournament" or "Fee rules mapped to Stripe objects" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1047: what a person paid for single training classes comes off the price of the series that replaces them. See "Amendment: a class credit (2026-12-28)" at the end. Where "a registration as a payment's parent" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-28, by #1159: an hourly check reads Stripe before it marks a bill past due, and a processing bank payment is not past due. See "Amendment: past-due bills (2026-12-28)" at the end. Where Decision 3's table or "the monthly run" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -786,3 +787,20 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 **Under $1.00 left, the series is paid.** No Checkout opens and `payments.start` refuses `already_paid`, because Stripe's minimum charge is $0.50 and the fee must fit above it. The organization then needs no active account for that registration.
 
 **A series with no price** stores no credit. The class payment still names it, so #366 can see that the floor was carried.
+
+## Amendment: past-due bills (2026-12-28)
+
+#1159 finds the platform bills that are unpaid after their due date and shows them to the org admins with a link that works. #1040 adds the restrictions.
+
+| Part of this ADR                                           | Was                                             | Now                                                                                                                                                                                    |
+| ---------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Decision 3, "Unpaid bill", what triggers `past_due`        | A daily cron finds an `open` bill past its date | An hourly cron asks Stripe about each `open` bill past its date, applies the answer, and marks the bill only if Stripe says `open` and no payment on the invoice is `processing`       |
+| The same, the 14 days                                      | From Stripe's due date                          | Also from when the bill became `open`, stored as `openedAt`. Stripe counts `days_until_due` from the draft, so a bill finalized late would have less                                   |
+| "Amendment: the monthly run", the order of a bill's status | `draft`, `open`, `uncollectible`, then final    | `draft`, `open`, `past_due`, `uncollectible`, then `paid` or `void`. Stripe has no `past_due`: its `open` for such a bill updates the link and the due date, and keeps the status      |
+| Decision 5, a lost invoice event                           | Not stated                                      | The same check asks about every `past_due` and `uncollectible` bill too, so a payment shows at most about an hour late. An organization that has paid is never marked for a lost event |
+
+**No clear answer marks nothing.** Stripe leaves `payments` off an invoice unless the request expands `payments.data.payment.payment_intent`. An answer without it, one whose list stops short, one for another account, currency, or total, or a failed call leaves the bill as it was, and the next hour asks again.
+
+**The link.** A hosted invoice link [expires 30 days after the due date](https://docs.stripe.com/invoicing/hosted-invoice-page.md), and one read through the API works for at least 10 more days. The check stores the link it reads, so the pages never show an expired one.
+
+**A bank payment made after the bill is past due** changes nothing until it settles, which takes up to 4 business days. `invoice.paid` then makes the bill `paid`.

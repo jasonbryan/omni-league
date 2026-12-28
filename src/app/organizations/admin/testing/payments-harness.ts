@@ -3,6 +3,7 @@ import type { FunctionReturnType } from 'convex/server';
 import type { api } from '../../../core/data/convex';
 import { LOAD_PAGE } from '../../../shell/follow-link';
 import { AdminArea } from '../admin-area';
+import type { AdminOrganization } from '../admin-context';
 import { AdminPayments } from '../admin-payments';
 import { adminRoutes, COASTAL, GET_ADMIN_CONTEXT, openAdmin } from './admin-harness';
 
@@ -74,15 +75,32 @@ export const OPEN_BILL: PlatformBill = {
   hostedInvoiceUrl: 'https://invoice.example.test/in_december',
 };
 
+export const PAST_DUE_BILL: PlatformBill = {
+  period: '2026-11',
+  amountCents: 1_200,
+  status: 'open',
+  pastDue: true,
+  dueAt: Date.parse('2026-12-15T18:00:00Z'),
+  hostedInvoiceUrl: 'https://invoice.example.test/in_november',
+};
+
+type OverdueBills = NonNullable<AdminOrganization['overdueBills']>;
+
+export const ONE_OVERDUE: OverdueBills = {
+  count: 1,
+  amountCents: 1_200,
+  hostedInvoiceUrl: 'https://invoice.example.test/in_november',
+};
+
 /** Opens the page with its queries unanswered. `opened` collects the addresses it leaves for. */
-export async function openLoadingPayments(query = '') {
+export async function openLoadingPayments(query = '', overdueBills?: OverdueBills) {
   const opened: string[] = [];
   TestBed.configureTestingModule({
     providers: [{ provide: LOAD_PAGE, useValue: (url: string) => opened.push(url) }],
   });
   const o = await openAdmin(PAYMENTS_ROUTES, `${PAYMENTS_URL}${query}`);
   o.acceptToken();
-  o.subscription(GET_ADMIN_CONTEXT)!.emit(COASTAL);
+  o.subscription(GET_ADMIN_CONTEXT)!.emit({ ...COASTAL, overdueBills });
   await o.flush();
   const answer = async (account: Account, payments: Partial<Payments> = {}) => {
     o.subscription(CONFIGURED)!.emit({ ...PAYMENTS, ...payments });
@@ -106,10 +124,16 @@ export async function openPayments(
     query,
     bill = NO_FEES,
     platformBills = [],
+    overdueBills,
     ...payments
-  }: { query?: string; bill?: NextBill; platformBills?: PlatformBill[] } & Partial<Payments> = {},
+  }: {
+    query?: string;
+    bill?: NextBill;
+    platformBills?: PlatformBill[];
+    overdueBills?: OverdueBills;
+  } & Partial<Payments> = {},
 ) {
-  const o = await openLoadingPayments(query);
+  const o = await openLoadingPayments(query, overdueBills);
   await o.answer(account, payments);
   await o.answerBill(bill);
   await o.answerPlatformBills(platformBills);

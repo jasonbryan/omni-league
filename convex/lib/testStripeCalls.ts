@@ -1,5 +1,5 @@
 import { type Infer, v } from 'convex/values';
-import { platformBillFields } from './platformBills';
+import { stripeInvoiceStatusValidator } from './platformBills';
 
 export const stripeOperationValidator = v.union(
   v.literal('accounts.create'),
@@ -56,7 +56,9 @@ export const testInvoiceFields = {
   ...testKeyFields,
   invoiceId: v.string(),
   account: v.string(),
-  status: platformBillFields.status,
+  status: stripeInvoiceStatusValidator,
+  /** What a retrieve says about a processing payment, `false` until a test sets it. `null` leaves it out. */
+  paymentProcessing: v.optional(v.union(v.null(), v.boolean())),
   finalizeKey: v.optional(v.string()),
   items: v.array(
     v.object({

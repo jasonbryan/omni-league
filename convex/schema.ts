@@ -820,6 +820,7 @@ export default defineSchema({
   // Written only through `convex/lib/platformBillWrites.ts`, and never deleted. At most one per organization and period.
   platformBills: defineTable(platformBillFields)
     .index('by_organizationId_and_period', ['organizationId', 'period'])
+    .index('by_organizationId_and_status', ['organizationId', 'status'])
     .index('by_stripeInvoiceId', ['stripeInvoiceId'])
     .index('by_status', ['status']),
 

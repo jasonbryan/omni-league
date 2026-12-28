@@ -1,7 +1,12 @@
 // The only writer of `platformBills`. A bill only moves forward, whether Stripe's answer or its event comes first.
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
-import { isInvoiceOfBill, type PlatformBillStatus, type StripeInvoice } from './platformBills';
+import {
+  isInvoiceOfBill,
+  isPastDue,
+  type PlatformBillStatus,
+  type StripeInvoice,
+} from './platformBills';
 import type { StripeEventOutcome } from './stripeEvents';
 
 type Ctx = Pick<MutationCtx, 'db'>;
@@ -30,27 +35,52 @@ export async function storeInvoiceId(
 const STEP: Record<PlatformBillStatus, number> = {
   draft: 0,
   open: 1,
-  uncollectible: 2,
-  paid: 3,
-  void: 3,
+  past_due: 2,
+  uncollectible: 3,
+  paid: 4,
+  void: 4,
 };
+
+type InvoiceOutcome = Extract<StripeEventOutcome, 'applied' | 'rejected_mismatch'>;
 
 export async function applyInvoice(
   ctx: Ctx,
   platformBillId: Id<'platformBills'>,
   invoice: StripeInvoice,
-): Promise<Extract<StripeEventOutcome, 'applied' | 'rejected_mismatch'>> {
+  now = Date.now(),
+): Promise<InvoiceOutcome> {
   const bill = await ctx.db.get('platformBills', platformBillId);
   if (bill === null) throw new Error('No platform bill has this id');
-  const { status, hostedInvoiceUrl, dueAt } = invoice;
-  if (status === null || invoice.id !== bill.stripeInvoiceId || !isInvoiceOfBill(bill, invoice)) {
+  const { hostedInvoiceUrl, dueAt } = invoice;
+  if (
+    invoice.status === null ||
+    invoice.id !== bill.stripeInvoiceId ||
+    !isInvoiceOfBill(bill, invoice)
+  ) {
     return 'rejected_mismatch';
   }
+  const status =
+    invoice.status === 'open' && bill.status === 'past_due' ? 'past_due' : invoice.status;
   if (status !== bill.status && STEP[status] <= STEP[bill.status]) return 'applied';
   await ctx.db.patch('platformBills', platformBillId, {
     status,
+    ...(status === 'open' && bill.status !== 'open' && { openedAt: now }),
     ...(hostedInvoiceUrl !== null && { hostedInvoiceUrl }),
     ...(dueAt !== null && { dueAt }),
   });
   return 'applied';
+}
+
+/** Applies what Stripe answered about an unpaid bill, then marks it past due if it is still open. */
+export async function applyCheckedInvoice(
+  ctx: Ctx,
+  platformBillId: Id<'platformBills'>,
+  invoice: StripeInvoice,
+): Promise<InvoiceOutcome> {
+  const outcome = await applyInvoice(ctx, platformBillId, invoice);
+  const bill = await ctx.db.get('platformBills', platformBillId);
+  if (outcome === 'applied' && bill?.status === 'open' && isPastDue(bill, invoice, Date.now())) {
+    await ctx.db.patch('platformBills', platformBillId, { status: 'past_due' });
+  }
+  return outcome;
 }

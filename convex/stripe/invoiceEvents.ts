@@ -3,7 +3,7 @@ import type { MutationCtx } from '../_generated/server';
 import {
   isInvoiceOfBill,
   platformBillOfInvoice,
-  type PlatformBillStatus,
+  type StripeInvoiceStatus,
 } from '../lib/platformBills';
 import { applyInvoice } from '../lib/platformBillWrites';
 import type { StripeEventOutcome } from '../lib/stripeEvents';
@@ -12,7 +12,7 @@ import { stripeInvoiceOf } from './invoice';
 interface InvoiceEvent {
   invoice: Stripe.Invoice;
   /** `null` for a failed payment, which leaves the invoice open to be paid again. */
-  status: PlatformBillStatus | null;
+  status: StripeInvoiceStatus | null;
 }
 
 function invoiceEventOf(event: Stripe.Event): InvoiceEvent {

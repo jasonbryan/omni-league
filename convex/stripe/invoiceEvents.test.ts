@@ -83,6 +83,7 @@ async function billWorld(fields: Partial<Doc<'platformBills'>> = {}) {
 }
 
 const OPEN = { status: 'open', hostedInvoiceUrl: LINK, dueAt: DUE_AT } as const;
+const PAST_DUE = { ...OPEN, status: 'past_due' } as const;
 
 let warnings: string[];
 
@@ -105,27 +106,53 @@ describe('an invoice event', () => {
   test('invoice.finalized opens the bill with its link and due date', async () => {
     const world = await billWorld();
     expect(await world.send('finalized')).toBe('applied');
-    expect(await world.bill()).toMatchObject(OPEN);
+    expect(await world.bill()).toMatchObject({
+      ...OPEN,
+      openedAt: expect.closeTo(NOW, -2) as number,
+    });
     expect(warnings).toEqual([]);
+  });
+
+  test('invoice.finalized again keeps the time the bill opened', async () => {
+    const world = await billWorld();
+    await world.send('finalized');
+    const { openedAt } = await world.bill();
+    vi.setSystemTime(NOW + DAY);
+    await world.send('finalized');
+    expect((await world.bill()).openedAt).toBe(openedAt);
+  });
+
+  test('invoice.finalized on a past-due bill keeps it past due, with the invoice’s link and due date', async () => {
+    const world = await billWorld({ ...PAST_DUE, openedAt: NOW - 15 * DAY });
+    const before = await world.bill();
+    const renewed = { hosted_invoice_url: `${LINK}?renewed`, due_date: DUE_AT / 1000 + 60 };
+    expect(await world.send('finalized', renewed)).toBe('applied');
+    expect(await world.bill()).toEqual({
+      ...before,
+      hostedInvoiceUrl: `${LINK}?renewed`,
+      dueAt: DUE_AT + 60_000,
+    });
   });
 
   test.each([
     { type: 'paid', status: 'paid' },
     { type: 'voided', status: 'void' },
     { type: 'marked_uncollectible', status: 'uncollectible' },
-  ])('invoice.$type makes an open bill $status, and also a draft one', async ({ type, status }) => {
-    for (const before of [OPEN, {}]) {
+  ])('invoice.$type makes an open, past-due, or draft bill $status', async ({ type, status }) => {
+    for (const before of [OPEN, PAST_DUE, {}]) {
       const world = await billWorld(before);
       expect(await world.send(type, { status })).toBe('applied');
       expect((await world.bill()).status).toBe(status);
     }
   });
 
-  test('invoice.payment_failed changes nothing, so the bill stays open with its link', async () => {
-    const world = await billWorld(OPEN);
-    const before = await world.bill();
-    expect(await world.send('payment_failed')).toBe('applied');
-    expect(await world.bill()).toEqual(before);
+  test('invoice.payment_failed changes nothing, so the bill stays open or past due with its link', async () => {
+    for (const fields of [OPEN, PAST_DUE]) {
+      const world = await billWorld(fields);
+      const before = await world.bill();
+      expect(await world.send('payment_failed')).toBe('applied');
+      expect(await world.bill()).toEqual(before);
+    }
 
     const draft = await billWorld();
     expect(await draft.send('payment_failed')).toBe('applied');
@@ -140,9 +167,11 @@ describe('an invoice event', () => {
     { events: ['marked_uncollectible', 'paid'], status: 'paid' },
     { events: ['marked_uncollectible', 'voided'], status: 'void' },
   ])('$events in this order leaves the bill $status', async ({ events, status }) => {
-    const world = await billWorld();
-    for (const type of events) expect(await world.send(type)).toBe('applied');
-    expect((await world.bill()).status).toBe(status);
+    for (const before of [{}, PAST_DUE]) {
+      const world = await billWorld(before);
+      for (const type of events) expect(await world.send(type)).toBe('applied');
+      expect((await world.bill()).status).toBe(status);
+    }
   });
 
   test('delivered twice is applied once', async () => {

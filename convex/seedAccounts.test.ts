@@ -308,7 +308,7 @@ const DATA = {
   trainings: 2,
   trainingClasses: 12,
   connectedAccounts: 2,
-  platformBills: 1,
+  platformBills: 2,
 };
 
 describe('seed:demo accounts: a new deployment', () => {
@@ -1432,7 +1432,7 @@ describe('seed:demo accounts: the next platform bill', () => {
   );
 
   test(
-    'admin@ sees one paid platform bill of $12.00 for the month before on Gulf Coast’s page and none on Rockport’s, also when the seed runs again a month later',
+    'admin@ sees one platform bill of $12.00 for the month before, paid on Gulf Coast’s page and past due on Rockport’s, also when the seed runs again a month later',
     async () => {
       const t = setup();
       await run(t);
@@ -1454,7 +1454,19 @@ describe('seed:demo accounts: the next platform bill', () => {
         hostedInvoiceUrl: null,
       };
       expect(await billsOf(GULF_COAST)).toEqual([paid]);
-      expect(await billsOf(ROCKPORT)).toEqual([]);
+      const pastDue = {
+        ...paid,
+        status: 'open',
+        pastDue: true,
+        dueAt: expect.any(Number) as number,
+      };
+      const rockport = await billsOf(ROCKPORT);
+      expect(rockport).toEqual([pastDue]);
+      expect(Date.now() - rockport[0].dueAt!).toBeGreaterThan(0);
+      const overdue = async (slug: string) =>
+        (await admin.query(api.organizations.getAdminContext, { slug }))?.overdueBills;
+      expect(await overdue(ROCKPORT)).toEqual({ count: 1, amountCents: 1_200 });
+      expect(await overdue(GULF_COAST)).toBeUndefined();
 
       vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 32 * 24 * 60 * 60 * 1000 });
       onTestFinished(() => {
@@ -1462,6 +1474,7 @@ describe('seed:demo accounts: the next platform bill', () => {
       });
       await t.mutation(internal.seed.insertDemoData, {});
       expect(await billsOf(GULF_COAST)).toEqual([paid]);
+      expect(await billsOf(ROCKPORT)).toEqual(rockport);
     },
     TIMEOUT,
   );

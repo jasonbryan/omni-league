@@ -9,6 +9,7 @@ import { injectAdminTabOffline } from './admin-tab-offline';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { AdminOpenSeasons } from './admin-open-seasons';
 import { AdminOverviewData } from './admin-overview-data';
+import { OverdueBillsBanner } from './overdue-bills-banner';
 import { adminPath } from './admin-path';
 import { PRIMARY_BUTTON } from './button-classes';
 import { HlmCard } from '../../ui/card';
@@ -30,6 +31,7 @@ const COUNT_LINK =
     HlmCard,
     HlmSkeleton,
     NgIcon,
+    OverdueBillsBanner,
     RouterLink,
   ],
   providers: [AdminOverviewData, provideIcons({ lucideArrowRight, lucidePlus })],
@@ -39,9 +41,18 @@ const COUNT_LINK =
     @if (offline.shown()) {
       <app-not-saved-view body="signedIn" [retryHref]="offline.retryHref()" />
     } @else if (organization(); as organization) {
+      @if (organization.overdueBills; as bills) {
+        <app-overdue-bills-banner [bills]="bills" [heading]="heading" />
+      }
       <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div class="min-w-0">
-          <h1 class="text-2xl font-semibold tracking-tight text-balance md:text-3xl">Overview</h1>
+          <h1
+            #heading
+            tabindex="-1"
+            class="text-2xl font-semibold tracking-tight text-balance md:text-3xl"
+          >
+            Overview
+          </h1>
           <p
             data-slot="overview-counts"
             class="mt-1 flex min-h-6 flex-wrap items-center gap-x-2 text-muted-foreground pointer-coarse:min-h-11"

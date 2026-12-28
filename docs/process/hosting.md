@@ -61,13 +61,13 @@ Every staging build clears the data and runs the internal action `seed:demo` (`c
 
 **Demo accounts.** Every address ends in `@demo.omni-league.test` and shares the password in `DEMO_ACCOUNT_PASSWORD`, which only the owner holds ([Owner setup, step 7](#owner-setup-one-time)):
 
-| Account      | Shows                                                                                                                                                                                                                      |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `admin@`     | Org admin of four organizations. Gulf Coast Sport & Social has data for most features, with a camp registrant who has paid and a training registrant who has not; Port Aransas Beach Volleyball Club shows the empty state |
-| `organizer@` | League organizer of one league and one tournament of Gulf Coast Sport & Social. The tournament has a confirmed team, and teams with a team price due that can be marked paid offline                                       |
-| `captain@`   | Captain of a team with a team price due, and of a team with a player price paid                                                                                                                                            |
-| `player@`    | A rostered player, the captain of a tournament team with a team price due, a waiting free agent, a camp registrant who has paid, and a training registrant with a price due                                                |
-| `guardian@`  | A guardian of minors on teams, in camps, and on waitlists. Maya R. has a paid class of the Tuesday Serving Clinic, so its series costs her $20.00 less                                                                     |
+| Account      | Shows                                                                                                                                                                                                                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin@`     | Org admin of four organizations. Gulf Coast Sport & Social has data for most features, with a camp registrant who has paid and a training registrant who has not; Rockport Sand Volleyball has a past-due platform bill, with no link to pay it; Port Aransas Beach Volleyball Club shows the empty state |
+| `organizer@` | League organizer of one league and one tournament of Gulf Coast Sport & Social. The tournament has a confirmed team, and teams with a team price due that can be marked paid offline                                                                                                                      |
+| `captain@`   | Captain of a team with a team price due, and of a team with a player price paid                                                                                                                                                                                                                           |
+| `player@`    | A rostered player, the captain of a tournament team with a team price due, a waiting free agent, a camp registrant who has paid, and a training registrant with a price due                                                                                                                               |
+| `guardian@`  | A guardian of minors on teams, in camps, and on waitlists. Maya R. has a paid class of the Tuesday Serving Clinic, so its series costs her $20.00 less                                                                                                                                                    |
 
 Other demo people have a discarded random password, so nobody can sign in as them. Anyone who holds the shared password can change demo data until the next merge resets it.
 
@@ -109,6 +109,8 @@ The first production deploy validates every stored row against every field `conv
 The log line `Platform bill <id> does not match Stripe invoice <id>, which was not finalized or applied` means the invoice's account, currency, or total differs from the bill's. The bill stays `draft`, shown as "Preparing", and no money moves. The usual cause is a second invoice item for one group, left by a lost response.
 
 The same extra item on a bill of exactly 250 groups, Stripe's limit, makes Stripe refuse the last one. The log then says `Platform bill <id> was not sent: <reason>` every hour, and the fix is the same.
+
+The log line `Platform bill <id> was not checked: Stripe's answer does not match it` means the same difference on a bill that is already sent. The bill keeps its status, and the next hour asks again. In the Stripe Dashboard, compare the invoice with the bill; the steps below are only for a draft.
 
 In production only the owner can fix it, in the Stripe Dashboard:
 

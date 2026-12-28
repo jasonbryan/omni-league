@@ -14,6 +14,7 @@ import { closeFeeGroup, storeInvoiceItem } from './lib/feeAssessmentWrites';
 import { feeGroupParent } from './lib/feeGroupParent';
 import { feeReasonText } from './lib/feeReasonText';
 import {
+  dueHasPassed,
   isInvoiceOfBill,
   MAX_BILL_GROUPS,
   MIN_BILL_CENTS,
@@ -22,7 +23,12 @@ import {
   stripeInvoiceValidator,
   type StripeInvoice,
 } from './lib/platformBills';
-import { applyInvoice, insertDraftBill, storeInvoiceId } from './lib/platformBillWrites';
+import {
+  applyCheckedInvoice,
+  applyInvoice,
+  insertDraftBill,
+  storeInvoiceId,
+} from './lib/platformBillWrites';
 import { billsPlatformFees } from './lib/stripeConfig';
 import { gatewayFailureReason, stripeGateway } from './stripe/gateway';
 
@@ -257,6 +263,88 @@ export const sendDraftBills = internalMutation({
       await ctx.scheduler.runAfter(0, internal.platformBills.sendDraftBills, {
         cursor: continueCursor,
       });
+    }
+    return null;
+  },
+});
+
+const unpaidStatusValidator = v.union(
+  v.literal('uncollectible'),
+  v.literal('past_due'),
+  v.literal('open'),
+);
+
+/** A bill moves from the last to the first, so a run that marks one does not meet it again. */
+const UNPAID_STATUSES = unpaidStatusValidator.members.map(({ value }) => value);
+
+/** Checks with Stripe each bill that is unpaid after its due date, and renews its link, which expires. */
+export const checkUnpaidBills = internalMutation({
+  args: { ...cursorArg, status: v.optional(unpaidStatusValidator) },
+  returns: v.null(),
+  handler: async (ctx, { cursor = null, status = UNPAID_STATUSES[0] }) => {
+    if (!billsPlatformFees()) return null;
+    const { page, isDone, continueCursor } = await ctx.db
+      .query('platformBills')
+      .withIndex('by_status', (q) => q.eq('status', status))
+      .paginate({ cursor, numItems: BILL_PAGE_SIZE });
+    const now = Date.now();
+    for (const bill of page) {
+      if (status === 'open' && !dueHasPassed(bill, now)) continue;
+      await ctx.scheduler.runAfter(0, internal.platformBills.checkUnpaidBill, {
+        platformBillId: bill._id,
+      });
+    }
+    const next = isDone
+      ? { cursor: null, status: UNPAID_STATUSES[UNPAID_STATUSES.indexOf(status) + 1] }
+      : { cursor: continueCursor, status };
+    if (next.status !== undefined) {
+      await ctx.scheduler.runAfter(0, internal.platformBills.checkUnpaidBills, next);
+    }
+    return null;
+  },
+});
+
+/** The Stripe invoice of a bill that waits for its payment, else `null`. */
+export const unpaidInvoice = internalQuery({
+  args: billArgs,
+  returns: v.union(v.null(), v.string()),
+  handler: async (ctx, { platformBillId }) => {
+    if (!billsPlatformFees()) return null;
+    const bill = await ctx.db.get('platformBills', platformBillId);
+    const unpaid = UNPAID_STATUSES.some((status) => status === bill?.status);
+    return unpaid ? (bill?.stripeInvoiceId ?? null) : null;
+  },
+});
+
+export const storeChecked = internalMutation({
+  args: { ...billArgs, invoice: stripeInvoiceValidator },
+  returns: v.boolean(),
+  handler: async (ctx, { platformBillId, invoice }) =>
+    (await applyCheckedInvoice(ctx, platformBillId, invoice)) === 'applied',
+});
+
+/** Stripe is asked first, so a paid bill whose event was lost is never past due, and no answer changes nothing. */
+export const checkUnpaidBill = internalAction({
+  args: billArgs,
+  returns: v.null(),
+  handler: async (ctx, { platformBillId }): Promise<null> => {
+    const notChecked = (reason: string) => {
+      console.error(`Platform bill ${platformBillId} was not checked: ${reason}`);
+    };
+    try {
+      const stripeInvoiceId: string | null = await ctx.runQuery(
+        internal.platformBills.unpaidInvoice,
+        { platformBillId },
+      );
+      if (stripeInvoiceId === null) return null;
+      const invoice = await stripeGateway(ctx).invoices.retrieve(stripeInvoiceId);
+      const applied: boolean = await ctx.runMutation(internal.platformBills.storeChecked, {
+        platformBillId,
+        invoice,
+      });
+      if (!applied) notChecked("Stripe's answer does not match it");
+    } catch (error) {
+      notChecked(gatewayFailureReason(error));
     }
     return null;
   },

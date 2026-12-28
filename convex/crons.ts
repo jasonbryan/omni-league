@@ -63,4 +63,11 @@ crons.hourly(
   {},
 );
 
+crons.hourly(
+  'check with Stripe the platform bills unpaid after their due date',
+  { minuteUTC: 11 },
+  internal.platformBills.checkUnpaidBills,
+  {},
+);
+
 export default crons;

@@ -22,6 +22,7 @@ import {
   openLoadingPayments,
   openPayments,
   PAID_BILL,
+  PAST_DUE_BILL,
   PAYMENTS,
   PAYMENTS_ROUTES,
   PAYMENTS_URL,
@@ -397,6 +398,15 @@ describe('AdminPayments', () => {
       expect(link.rel).toBe('noopener noreferrer');
       const month = document.getElementById(link.getAttribute('aria-describedby')!);
       expect(text(month)).toBe('December 2026');
+    });
+
+    it('past due: says when it was due, and still opens Stripe’s page', async () => {
+      await open(ACTIVE, { platformBills: [OPEN_BILL, PAST_DUE_BILL] });
+      expect(rows()).toEqual([
+        'December 2026 Open · Due Jan 15, 2027 $28.50 View and pay (new tab)',
+        'November 2026 Past due · Was due Dec 15, 2026 $12.00 View and pay (new tab)',
+      ]);
+      expect(payLinks()[1].href).toBe(PAST_DUE_BILL.hostedInvoiceUrl);
     });
 
     it('turns to Paid with no reload, and keeps focus in the section when its link goes', async () => {
