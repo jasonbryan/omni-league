@@ -12,8 +12,8 @@ import {
 const ALL_TYPES = ['league', 'tournament', 'camp', 'training'];
 
 describe('publishableProgramTypes', () => {
-  test('opens leagues and tournaments while no other type carries payments', () => {
-    expect(PROGRAM_TYPES_WITH_PAYMENTS).toEqual(['league', 'tournament']);
+  test('opens every type, since each carries payments', () => {
+    expect(PROGRAM_TYPES_WITH_PAYMENTS).toEqual(ALL_TYPES);
   });
 
   test('opens every type on the local e2e backend', () => {

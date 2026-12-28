@@ -1,9 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideBanknote } from '@ng-icons/lucide';
 import { OfflineLine } from '../../offline/offline-line';
 import { HlmBadge } from '../../ui/badge';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmTableImports } from '../../ui/table';
 import { AdminAlert } from './admin-alert';
+import type { AlertText } from './alert-text';
+import { OUTLINE_BUTTON } from './button-classes';
 import { guardianLine } from './guardian-line';
 import { formatDay } from './format-day';
 import { RegistrantPayment, type RegistrantPaymentData } from './registrant-payment';
@@ -21,12 +25,33 @@ export interface RegistrantRow {
   payment?: RegistrantPaymentData;
 }
 
+/** As tall as the button that marks a price paid offline, so a row keeps its height as the list loads and as it is marked. */
+const PAYMENT_CELL = 'flex min-h-9 items-center gap-3 pointer-coarse:min-h-11';
+
 @Component({
   selector: 'app-registrants-list',
-  imports: [AdminAlert, HlmBadge, HlmSkeleton, HlmTableImports, OfflineLine, RegistrantPayment],
+  imports: [
+    AdminAlert,
+    HlmBadge,
+    HlmSkeleton,
+    HlmTableImports,
+    NgIcon,
+    OfflineLine,
+    RegistrantPayment,
+  ],
+  providers: [provideIcons({ lucideBanknote })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
+    @if (marked(); as marked) {
+      <app-admin-alert
+        data-slot="registrant-marked"
+        class="mb-3"
+        kind="success"
+        [title]="marked.title"
+        [description]="marked.description"
+      />
+    }
     @if (failed()) {
       <app-admin-alert
         kind="error"
@@ -86,12 +111,30 @@ export interface RegistrantRow {
                     </td>
                   }
                   @if (showPayment()) {
-                    <td hlmTd data-slot="registrant-payment" class="py-0">
-                      @if (row.payment; as payment) {
-                        <app-registrant-payment [payment]="payment" />
-                      } @else if (row.kind && row.kind === unpricedKind()) {
-                        <span class="whitespace-nowrap text-muted-foreground">No price</span>
-                      }
+                    <td hlmTd data-slot="registrant-payment" class="py-1">
+                      <div [class]="paymentCell">
+                        @if (row.payment; as payment) {
+                          <app-registrant-payment [payment]="payment" />
+                          @if (payment.state === 'due') {
+                            <button
+                              type="button"
+                              aria-haspopup="dialog"
+                              data-slot="button"
+                              [attr.data-mark-offline-registration-id]="row.registrationId"
+                              [class]="outlineButton"
+                              (click)="markOffline.emit(row)"
+                            >
+                              <ng-icon
+                                name="lucideBanknote"
+                                data-icon="inline-start"
+                                aria-hidden="true"
+                              />Mark paid offline<span class="sr-only"> for {{ row.name }}</span>
+                            </button>
+                          }
+                        } @else if (row.kind && row.kind === unpricedKind()) {
+                          <span class="whitespace-nowrap text-muted-foreground">No price</span>
+                        }
+                      </div>
                     </td>
                   }
                   <td hlmTd class="text-end whitespace-nowrap">{{ day(row.registeredAt) }}</td>
@@ -146,8 +189,10 @@ export interface RegistrantRow {
                     </td>
                   }
                   @if (showPayment()) {
-                    <td hlmTd>
-                      <div hlmSkeleton class="h-4 w-24 rounded-md"></div>
+                    <td hlmTd class="py-1">
+                      <div [class]="paymentCell">
+                        <div hlmSkeleton class="h-4 w-24 rounded-md"></div>
+                      </div>
                     </td>
                   }
                   <td hlmTd class="text-end">
@@ -176,7 +221,13 @@ export class RegistrantsList {
   readonly unpricedKind = input<RegistrantKind | null>(null);
   /** So the skeleton takes the room the rows will. */
   readonly registeredCount = input.required<number>();
+  /** Says that a registrant of this list was marked paid offline. */
+  readonly marked = input<AlertText | null>(null);
+  /** The registrant whose price is to be marked paid offline. */
+  readonly markOffline = output<RegistrantRow>();
 
+  protected readonly paymentCell = PAYMENT_CELL;
+  protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly skeletonRows = computed(() =>
     Array.from({ length: this.registeredCount() }, (_, index) => index),
   );

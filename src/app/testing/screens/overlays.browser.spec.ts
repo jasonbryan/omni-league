@@ -33,7 +33,9 @@ const EVERY_SIZE = [
   },
   { screen: 'the admin details tab', button: /^Remove logo$/ },
   { screen: 'the camp management page', button: /^Publish/ },
+  { screen: 'the camp management page', button: /^Mark paid offline/ },
   { screen: 'the training management page', button: /^Publish/ },
+  { screen: 'the training management page', button: /^Mark paid offline/ },
   { screen: 'the team page of a captain', button: /^Remove/ },
 ];
 

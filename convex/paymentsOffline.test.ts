@@ -844,22 +844,29 @@ describe.each(PARENTS)('who may mark in a %s', (parent) => {
     const world = await worldIn(parent, SPLIT);
     const rosterEntryId = await world.entryOf(world.captain);
     for (const target of [{}, { teamId: world.teamId, rosterEntryId }]) {
-      expect(await refusal(mark(world, target as Target))).toMatch(/one team or.*one roster entry/);
+      expect(await refusal(mark(world, target as Target))).toMatch(
+        /one team, one roster entry, or/,
+      );
       expect(await refusal(quote(world, target as Target))).toMatch(
-        /one team or.*one roster entry/,
+        /one team, one roster entry, or/,
       );
     }
     expect(await marks(world)).toEqual([]);
   });
 
-  test('neither function takes anything but the team or the entry', () => {
+  test('neither function takes anything but the id of a team, an entry, or a registration', () => {
     const argsOf = (fn: unknown): unknown =>
       JSON.parse((fn as { exportArgs: () => string }).exportArgs());
     const idOf = (tableName: string) => ({ fieldType: { type: 'id', tableName }, optional: true });
     for (const fn of [markOffline, offlineQuote]) {
       expect(argsOf(fn)).toEqual({
         type: 'object',
-        value: { teamId: idOf('teams'), rosterEntryId: idOf('rosterEntries') },
+        value: {
+          teamId: idOf('teams'),
+          rosterEntryId: idOf('rosterEntries'),
+          campRegistrationId: idOf('campRegistrations'),
+          trainingRegistrationId: idOf('trainingRegistrations'),
+        },
       });
     }
   });

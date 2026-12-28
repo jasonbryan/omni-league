@@ -681,8 +681,12 @@ describe('any order of registrations and payments', () => {
             });
             if ((kind === 'series' ? seriesPriceCents : classPriceCents) === 0 || pick(2) === 0)
               return;
-            await world.start(registration, who);
-            await deliver(world, checkoutEvent((await world.payments()).at(-1)!, 'completed'));
+            if (pick(2) === 0) {
+              await world.as(world.admin).mutation(api.payments.markOffline, refOf(registration));
+            } else {
+              await world.start(registration, who);
+              await deliver(world, checkoutEvent((await world.payments()).at(-1)!, 'completed'));
+            }
             made.get(id)!.isPaid = true;
           }),
       );
@@ -690,15 +694,27 @@ describe('any order of registrations and payments', () => {
 
     expect(made.size).toBeGreaterThan(5);
     const { fees, groups } = await world.billed();
-    const paid = (await world.payments()).filter(({ status }) => status === 'paid');
+    const paid = [
+      ...(await world.payments()).filter(({ status }) => status === 'paid'),
+      ...(await world.t.run((ctx) => ctx.db.query('offlinePayments').collect())),
+    ];
+    const free = fees.filter(({ reason }) => reason === 'free_season');
     const collected = [
-      ...fees.map(({ trainingRegistrationId }) => trainingRegistrationId!),
+      ...free.map(({ trainingRegistrationId }) => trainingRegistrationId!),
       ...paid.flatMap(({ count, trainingRegistrationId }) =>
         count === 1 ? [trainingRegistrationId!] : [],
       ),
     ];
     expect(new Set(collected).size).toBe(collected.length);
-    expect(totals({ fees, groups })).toEqual(fees.length === 0 ? [] : pendingTotals(fees.length));
+    expect(
+      groups.map(({ reason, count, amountCents }) => [reason, count, amountCents]).sort(),
+    ).toEqual(
+      (['free_season', 'offline'] as const).flatMap((reason) => {
+        const inGroup = fees.filter((fee) => fee.reason === reason);
+        const amountCents = inGroup.reduce((sum, fee) => sum + fee.amountCents, 0);
+        return inGroup.length === 0 ? [] : [[reason, inGroup.length, amountCents]];
+      }),
+    );
     for (const [id, { kind, who, isPaid }] of made) {
       const isFree = (kind === 'series' ? seriesPriceCents : classPriceCents) === 0;
       const classesOf = [...made].filter((row) => row[1].kind === 'class' && row[1].who === who);

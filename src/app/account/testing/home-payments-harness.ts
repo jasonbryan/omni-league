@@ -31,6 +31,7 @@ export const FEE_SHOWN = { ...DUE, amountCents: 15_750, platformFeeCents: 750 };
 export const PENDING = { ...DUE, state: 'pending', paymentId: PAYMENT_ID } satisfies CampPayment;
 export const PROCESSING = { ...PENDING, state: 'processing' } satisfies CampPayment;
 export const PAID = { ...PENDING, state: 'paid' } satisfies CampPayment;
+export const PAID_OFFLINE = { ...DUE, state: 'paid', paidOffline: true } satisfies CampPayment;
 export const FAILED = { ...DUE, state: 'failed' } satisfies CampPayment;
 
 /** Sam R., the account holder's child, in Week 1 of a camp. */

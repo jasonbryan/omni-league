@@ -204,6 +204,17 @@ const REGISTRANTS = [
   { registrationId: 're_maya', name: 'Maya R.', guardian: GUARDIAN, registeredAt: NOW - DAY },
   { registrationId: 're_pat', name: 'Pat Player', registeredAt: NOW - DAY },
 ];
+const [MAYA_DUE, PAT_MARKED] = [
+  { ...REGISTRANTS[0], payment: { state: 'due' } },
+  { ...REGISTRANTS[1], payment: { state: 'paid', paidOffline: true } },
+];
+const offlineQuoteOf = (name: string, priceCents: number, feeCents: number) => ({
+  'payments:offlineQuote': {
+    ...{ name, priceCents, feeCents },
+    refusal: null,
+    viewerIsOrgAdmin: true,
+  },
+});
 
 const PLAYED_TOURNAMENT = {
   ...TOURNAMENT,
@@ -547,12 +558,13 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the camp management page',
     CAMP_URL,
-    { phone: 30, desktop: 30 },
+    { phone: 31, desktop: 31 },
     {
       ...ADMIN,
       'camps:getForManagement': CAMP,
       'campSessions:listForCamp': SESSIONS.map((row) => ({ ...row, priceCents: 15000 })),
-      'campRegistrations:listForSession': REGISTRANTS,
+      'campRegistrations:listForSession': [MAYA_DUE, PAT_MARKED],
+      ...offlineQuoteOf('Maya R.', 15_000, 750),
       'campWaitlist:listForSession': [
         { campWaitlistEntryId: 'cw_lee', name: 'Lee Park', requestedAt: NOW - DAY },
       ],
@@ -561,7 +573,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the training management page',
     TRAINING_URL,
-    { phone: 15, desktop: 15 },
+    { phone: 16, desktop: 16 },
     {
       ...ADMIN,
       'trainings:getForManagement': {
@@ -571,7 +583,11 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         pricesLocked: true,
       },
       'trainingClasses:listForTraining': CLASSES,
-      'trainingRegistrations:listForClass': REGISTRANTS.map((row) => ({ ...row, kind: 'series' })),
+      'trainingRegistrations:listForClass': [MAYA_DUE, PAT_MARKED].map((row) => ({
+        ...row,
+        kind: 'series',
+      })),
+      ...offlineQuoteOf('Maya R.', 12_000, 600),
     },
   ),
 ];

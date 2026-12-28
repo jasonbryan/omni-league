@@ -1,5 +1,6 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
+import { creditOfflinePayments } from '../payments/offline';
 import { replacedClassesOf } from './classCredit';
 import { billFreeRegistration } from './feeAssessmentWrites';
 import { participantKey, type Participant } from './individualRegistration';
@@ -57,7 +58,10 @@ export async function insertTrainingSeriesRegistration(
     ...(credit && training.seriesPriceCents && { creditCents: credit.creditCents }),
     ...(floorCovered && { floorCovered }),
   });
-  if (credit) await creditClassPayments(ctx, credit.payments, series._id);
+  if (credit) {
+    await creditClassPayments(ctx, credit.payments, series._id);
+    await creditOfflinePayments(ctx, credit.marks, series._id);
+  }
   if (!training.seriesPriceCents && !floorCovered) {
     await billFreeRegistration(ctx, training, series);
   }

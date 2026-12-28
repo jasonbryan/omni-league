@@ -1,6 +1,14 @@
+import { MARK_OFFLINE, OFFLINE_QUOTE, offlineQuote } from '../../payments/testing/offline-quote';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { NO_REGISTRANTS_YET } from './registrants-list';
 import { openAdmin, text } from './testing/admin-harness';
+import {
+  inMarkDialog,
+  markButtons,
+  markDialog,
+  markedNotice,
+  paymentTexts,
+} from './testing/mark-registrant';
 import { setBrowserOnline } from './testing/offline-view';
 import {
   CLASSES,
@@ -239,8 +247,7 @@ describe('TrainingManagement registrants', () => {
   });
 
   describe('payment', () => {
-    const cells = () =>
-      [...panel(SECOND)!.querySelectorAll('[data-slot="registrant-payment"]')].map(text);
+    const cells = () => paymentTexts(panel(SECOND)!);
     const heads = () => [...panel(SECOND)!.querySelectorAll('thead th')].map(text);
     const WITH_COLUMN = ['Name', 'Registered for', 'Payment', 'Registered'];
     const openPriced = async (prices: { seriesPriceCents?: number; classPriceCents?: number }) => {
@@ -290,6 +297,99 @@ describe('TrainingManagement registrants', () => {
       expect(cells()).toEqual(['', '']);
       expect(panel(SECOND)!.querySelector('[role="alert"]')).toBeNull();
     });
+  });
+
+  describe('marking a registrant paid offline', () => {
+    const DUE = { payment: { state: 'due' } };
+    const MARKED = { payment: { state: 'paid', paidOffline: true } };
+    const listFor = (trainingClassId: string) =>
+      registrantsAsked().find(
+        (s) => (s.args as { trainingClassId: string }).trainingClassId === trainingClassId,
+      )!;
+    const inert = () => page.querySelector('app-training-management')!.hasAttribute('inert');
+    const press = async (date: string, name: string) => {
+      const button = markButtons(panel(date)!).find((mark) => text(mark)!.endsWith(name))!;
+      button.focus();
+      button.click();
+      await o.flush();
+      return button;
+    };
+    const answer = async (priceCents: number, name: string) => {
+      o.subscription(OFFLINE_QUOTE)!.emit(offlineQuote({ name, priceCents, feeCents: 500 }));
+      await o.flush();
+    };
+    const choose = async (label: string) => {
+      inMarkDialog(label).click();
+      await o.flush();
+    };
+
+    /** Pat, of the series, is in both lists. */
+    beforeEach(async () => {
+      o.subscription(GET_TRAINING)!.emit({
+        ...TRAINING,
+        ...{ seriesPriceCents: 12_000, classPriceCents: 2_000 },
+      });
+      await o.flush();
+      await open(FIRST);
+      await open(SECOND);
+      listFor('tc_1').emit([{ ...PAT, ...DUE }]);
+      listFor('tc_2').emit([
+        { ...MAYA, ...DUE },
+        { ...PAT, ...DUE },
+      ]);
+      await o.flush();
+    });
+
+    it.each([
+      { name: 'Maya R.', id: 'tr_maya', cents: 2_000, owed: 'the $20.00 class price' },
+      { name: 'Pat Player', id: 'tr_pat', cents: 10_000, owed: 'the $100.00 due for the series' },
+    ])(
+      'asks about $owed for $name, the page behind it inert',
+      async ({ name, id, cents, owed }) => {
+        await press(SECOND, name);
+        await answer(cents, name);
+        expect(o.subscription(OFFLINE_QUOTE)!.args).toEqual({ trainingRegistrationId: id });
+        expect(text(markDialog())).toContain(
+          `Mark it only once ${name} has paid ${owed} outside Omni League.`,
+        );
+        expect(inert()).toBe(true);
+      },
+    );
+
+    it('a marked series reads "Paid offline" in every list, with the status in the list it was marked from', async () => {
+      await press(SECOND, 'Pat Player');
+      await answer(10_000, 'Pat Player');
+      await choose('Mark paid offline');
+      expect(o.convex.calls.map(({ name, args }) => [name, args])).toEqual([
+        [MARK_OFFLINE, { trainingRegistrationId: 'tr_pat' }],
+      ]);
+      listFor('tc_1').emit([{ ...PAT, ...MARKED }]);
+      listFor('tc_2').emit([
+        { ...MAYA, ...DUE },
+        { ...PAT, ...MARKED },
+      ]);
+      o.convex.calls[0].resolve({ feeCents: 500 });
+      await o.flush();
+      expect(paymentTexts(panel(FIRST)!)).toEqual(['Paid offline']);
+      expect(paymentTexts(panel(SECOND)!)).toEqual(['Payment due', 'Paid offline']);
+      expect(text(markedNotice(panel(SECOND)!))).toBe(
+        'Pat Player marked paid offline. $5.00 added to the next platform bill.',
+      );
+      expect(markedNotice(panel(FIRST)!)).toBeNull();
+      expect(document.activeElement).toBe(markedNotice(panel(SECOND)!));
+      expect(inert()).toBe(false);
+    });
+
+    it.each([FIRST, SECOND])(
+      'Cancel returns focus to the button of the list of %s',
+      async (date) => {
+        const button = await press(date, 'Pat Player');
+        await answer(10_000, 'Pat Player');
+        await choose('Cancel');
+        expect(o.convex.calls).toEqual([]);
+        expect(document.activeElement).toBe(button);
+      },
+    );
   });
 
   it('closes on the second press and stops asking', async () => {

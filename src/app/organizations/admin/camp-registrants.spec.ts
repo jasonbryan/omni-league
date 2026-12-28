@@ -1,6 +1,20 @@
+import { ConvexError } from 'convex/values';
+import {
+  MARK_OFFLINE,
+  OFFLINE_QUOTE,
+  offlineQuote,
+  refusedQuote,
+} from '../../payments/testing/offline-quote';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { NO_REGISTRANTS_YET } from './registrants-list';
 import { openAdmin, text } from './testing/admin-harness';
+import {
+  inMarkDialog,
+  markButtons,
+  markDialog,
+  markedNotice,
+  paymentTexts,
+} from './testing/mark-registrant';
 import { setBrowserOnline } from './testing/offline-view';
 import {
   CAMP,
@@ -233,8 +247,7 @@ describe('CampManagement registrants', () => {
   });
 
   describe('payment', () => {
-    const cells = () =>
-      [...panel('Week 1')!.querySelectorAll('[data-slot="registrant-payment"]')].map(text);
+    const cells = () => paymentTexts(panel('Week 1')!);
     const heads = () => [...panel('Week 1')!.querySelectorAll('thead th')].map(text);
     const price = async (priceCents?: number) => {
       o.subscription(LIST_SESSIONS)!.emit([session({ ...ENDED, registeredCount: 2, priceCents })]);
@@ -301,6 +314,134 @@ describe('CampManagement registrants', () => {
       await list([MAYA, PAT]);
       expect(cells()).toEqual(['', '']);
       expect(panel('Week 1')!.querySelector('[role="alert"]')).toBeNull();
+    });
+  });
+
+  describe('marking a registrant paid offline', () => {
+    const DUE = { state: 'due' };
+    const list = async (maya: object = DUE, pat: object = DUE) => {
+      registrantsAsked()[0].emit([
+        { ...MAYA, payment: maya },
+        { ...PAT, payment: pat },
+      ]);
+      await o.flush();
+    };
+    const buttons = () => markButtons(panel('Week 1')!);
+    const notice = () => markedNotice(panel('Week 1')!);
+    const inert = () => page.querySelector('app-camp-management')!.hasAttribute('inert');
+    const press = async (index = 0) => {
+      buttons()[index].focus();
+      buttons()[index].click();
+      await o.flush();
+    };
+    const answer = async (quote: object) => {
+      o.subscription(OFFLINE_QUOTE)!.emit(quote);
+      await o.flush();
+    };
+    const choose = async (label: string) => {
+      inMarkDialog(label).focus();
+      inMarkDialog(label).click();
+      await o.flush();
+    };
+    const QUOTE = offlineQuote({ name: 'Maya R.', priceCents: 15_000, feeCents: 750 });
+
+    beforeEach(async () => {
+      o.subscription(LIST_SESSIONS)!.emit([
+        session({ ...ENDED, registeredCount: 2, priceCents: 15_000 }),
+      ]);
+      await o.flush();
+      await open();
+      await list();
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('is offered on each row that is due, by the registrant’s name, and on no other', async () => {
+      expect(buttons().map(text)).toEqual([
+        'Mark paid offline for Maya R.',
+        'Mark paid offline for Pat Player',
+      ]);
+      await list({ state: 'processing' }, { state: 'paid' });
+      expect(buttons()).toEqual([]);
+      await list({ state: 'paid', paidOffline: true });
+      expect(buttons().map(text)).toEqual(['Mark paid offline for Pat Player']);
+      expect(paymentTexts(panel('Week 1')!)).toEqual(['Paid offline', 'Payment due']);
+    });
+
+    it('asks with the price and the fee of the server, the page behind it inert', async () => {
+      await press();
+      await answer(QUOTE);
+      expect(o.subscription(OFFLINE_QUOTE)!.args).toEqual({ campRegistrationId: 'cr_maya' });
+      expect(text(markDialog()!.querySelector('h2'))).toBe('Mark Maya R. paid offline?');
+      expect(text(markDialog())).toContain(
+        'Mark it only once Maya R. has paid the $150.00 session price outside Omni League.',
+      );
+      expect(text(markDialog())).not.toContain('Guardian');
+      expect(inert()).toBe(true);
+    });
+
+    it('a mark reads "Paid offline" on the row without a reload, and moves focus to a status above the list', async () => {
+      await press();
+      await answer(QUOTE);
+      await choose('Mark paid offline');
+      expect(o.convex.calls.map(({ name, args }) => [name, args])).toEqual([
+        [MARK_OFFLINE, { campRegistrationId: 'cr_maya' }],
+      ]);
+      await list({ state: 'paid', paidOffline: true });
+      o.convex.calls[0].resolve({ feeCents: 750 });
+      await o.flush();
+      expect(markDialog()).toBeNull();
+      expect(inert()).toBe(false);
+      expect(text(notice())).toBe(
+        'Maya R. marked paid offline. $7.50 added to the next platform bill.',
+      );
+      expect(document.activeElement).toBe(notice());
+      const table = panel('Week 1')!.querySelector('table')!;
+      expect(notice()!.compareDocumentPosition(table)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(paymentTexts(panel('Week 1')!)).toEqual(['Paid offline', 'Payment due']);
+      expect(buttons()).toHaveLength(1);
+
+      await press();
+      expect(notice()).toBeNull();
+    });
+
+    it('Cancel marks nothing and returns focus to the row’s button', async () => {
+      await press(1);
+      await answer(offlineQuote({ name: 'Pat Player' }));
+      await choose('Cancel');
+      expect(markDialog()).toBeNull();
+      expect(o.convex.calls).toEqual([]);
+      expect(notice()).toBeNull();
+      expect(document.activeElement).toBe(buttons()[1]);
+    });
+
+    it('Cancel after the registrant paid online moves focus to the button of the list', async () => {
+      await press();
+      await answer(refusedQuote('Maya R.', { code: 'already_paid' }));
+      await list({ state: 'paid' });
+      expect(text(markDialog())).toContain('Maya R. has already paid.');
+      await choose('Cancel');
+      expect(document.activeElement).toBe(toggle('Week 1'));
+    });
+
+    it('a refused mark says why in the dialog and leaves the row due', async () => {
+      await press();
+      await answer(QUOTE);
+      await choose('Mark paid offline');
+      o.convex.calls[0].reject(new ConvexError({ code: 'payment_processing' }));
+      await o.flush();
+      expect(text(markDialog())).toContain("It wasn't marked.");
+      expect(notice()).toBeNull();
+      expect(paymentTexts(panel('Week 1')!)).toEqual(['Payment due', 'Payment due']);
+    });
+
+    it('sends nothing while offline', async () => {
+      await press();
+      await answer(QUOTE);
+      setBrowserOnline(false);
+      await o.flush();
+      await choose('Mark paid offline');
+      expect(o.convex.calls).toEqual([]);
+      expect(text(markDialog())).toContain('Nothing was marked.');
     });
   });
 

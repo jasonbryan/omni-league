@@ -4,6 +4,7 @@ import {
   expectReflow,
   expectTouchTargets,
 } from '../../core/testing/browser/accessible';
+import { markedOfflineText } from '../../payments/mark-offline-text';
 import {
   DESKTOP,
   PHONE,
@@ -27,6 +28,12 @@ const ROWS: RegistrantRow[] = [
     payment: { state: 'paid', adjustments: ['Partly refunded ($1,045.00) · Dispute lost'] },
   },
   { registrationId: 'r4', name: 'Pat Player', kind: 'series' },
+  {
+    registrationId: 'r5',
+    name: 'Zed Zimmer',
+    kind: 'class',
+    payment: { state: 'paid', paidOffline: true },
+  },
 ].map((row) => ({ ...row, registeredAt }) as RegistrantRow);
 
 const FREE_ROWS = ROWS.map(({ registrationId, name, kind }) => ({
@@ -62,6 +69,35 @@ const SCREENS = [
   { screen: 'a touch phone', size: PHONE, touch: true },
   { screen: 'a desktop', size: DESKTOP, touch: false },
 ];
+
+describe('a mark in the registrants list in a browser', () => {
+  it.each(SCREENS)('moves no other row and keeps the row’s height on $screen', async (on) => {
+    await setScreen(on.size);
+    if (on.touch) await useTouch();
+    const { root, set, rowBoxes } = render({ showPayment: true });
+    set({ rows: ROWS });
+    await settleLayout();
+    const before = rowBoxes();
+    expect(root.querySelectorAll('button')).toHaveLength(1);
+
+    set({
+      rows: [{ ...ROWS[0], payment: { state: 'paid', paidOffline: true } }, ...ROWS.slice(1)],
+    });
+    await settleLayout();
+    expect(root.querySelector('button')).toBeNull();
+    expect(rowBoxes()).toEqual(before);
+  });
+
+  it.each(SCREENS)('says so in a status that passes axe on $screen', async (on) => {
+    await setScreen(on.size);
+    if (on.touch) await useTouch();
+    const { root, set } = render({ showPayment: true });
+    set({ rows: ROWS, marked: markedOfflineText('Zed Zimmer', 750) });
+    await settleLayout();
+    await expectNoAxeViolations(root);
+    await expectReflow();
+  });
+});
 
 describe.each(LISTS)('the registrants list $name in a browser', ({ showPayment, rows }) => {
   it.each(SCREENS)('keeps every row where its skeleton was on $screen', async ({ size, touch }) => {

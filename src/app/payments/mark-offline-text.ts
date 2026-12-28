@@ -2,6 +2,7 @@ import { ConvexError } from 'convex/values';
 import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { formatUsd } from '../../../convex/lib/price';
+import type { RegistrationRef } from '../../../convex/lib/registrationRef';
 import type { api } from '../core/data/convex';
 import type { AlertText } from '../organizations/admin/alert-text';
 import { billPastDueLine } from '../organizations/admin/platform-bill-text';
@@ -9,12 +10,22 @@ import { billPastDueLine } from '../organizations/admin/platform-bill-text';
 export type OfflineQuote = FunctionReturnType<typeof api.payments.offlineQuote>;
 export type OfflineRefusal = NonNullable<OfflineQuote['refusal']>;
 
-export type OfflineProgram = 'season' | 'tournament';
+export type OfflineProgram = 'season' | 'tournament' | 'camp' | 'training';
 
-/** `name` is the team's, or the player's. */
-export type MarkOfflineTarget =
-  | { kind: 'team'; teamId: Id<'teams'>; name: string }
-  | { kind: 'player'; rosterEntryId: Id<'rosterEntries'>; name: string };
+/** What a registrant's price is for. */
+export type RegisteredPlace = 'session' | 'series' | 'class';
+
+/** `name` is the team's, the player's, or the registrant's. */
+export type OfflineSubject =
+  | { kind: 'team' | 'player'; name: string }
+  | { kind: 'registration'; place: RegisteredPlace; name: string };
+
+export type MarkOfflineTarget = OfflineSubject &
+  (
+    | { kind: 'team'; teamId: Id<'teams'> }
+    | { kind: 'player'; rosterEntryId: Id<'rosterEntries'> }
+    | { kind: 'registration'; registration: RegistrationRef }
+  );
 
 const REFUSAL_CODES: Record<OfflineRefusal['code'], true> = {
   not_rostered: true,
@@ -39,15 +50,18 @@ export function offlineRefusalOf(error: unknown): OfflineRefusal | null {
 
 export function offlineRefusalText(
   { code, teamPayment }: OfflineRefusal,
-  { kind, name }: Pick<MarkOfflineTarget, 'kind' | 'name'>,
+  subject: OfflineSubject,
   viewerIsOrgAdmin: boolean,
   program: OfflineProgram,
 ): string {
+  const { name } = subject;
   switch (code) {
     case 'not_rostered':
       return `${name} is no longer on the roster.`;
     case 'not_priced':
-      return `This ${program} has no ${kind} price.`;
+      return subject.kind === 'registration'
+        ? `This ${subject.place} has no price.`
+        : `This ${program} has no ${subject.kind} price.`;
     case 'already_paid':
       return `${name} has already paid.`;
     case 'payment_processing':
@@ -70,13 +84,18 @@ export function offlineRefusalText(
 }
 
 /** `priceCents` is `null` until the price is known. */
-export function offlineConditionText(
-  { kind, name }: Pick<MarkOfflineTarget, 'kind' | 'name'>,
-  priceCents: number | null,
-): string {
-  const price = priceCents === null ? '' : `${formatUsd(priceCents)} `;
-  const payer = kind === 'team' ? 'the team' : name;
-  return `Mark it only once ${payer} has paid the ${price}${kind} price outside Omni League.`;
+export function offlineConditionText(subject: OfflineSubject, priceCents: number | null): string {
+  const payer = subject.kind === 'team' ? 'the team' : subject.name;
+  return `Mark it only once ${payer} has paid the ${owedText(subject, priceCents)} outside Omni League.`;
+}
+
+/** A series can cost less than its price, so its text names what is due. */
+function owedText(subject: OfflineSubject, priceCents: number | null): string {
+  const what = subject.kind === 'registration' ? subject.place : subject.kind;
+  if (what === 'series') {
+    return `${priceCents === null ? 'amount' : formatUsd(priceCents)} due for the series`;
+  }
+  return `${priceCents === null ? '' : `${formatUsd(priceCents)} `}${what} price`;
 }
 
 export function offlineFeeText(feeCents: number): string {
