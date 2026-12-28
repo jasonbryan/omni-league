@@ -2,6 +2,7 @@ import type { FunctionReference, FunctionReturnType } from 'convex/server';
 import type { GenericValidator, Validator } from 'convex/values';
 import {
   getCampPublicPageReturns,
+  getLeagueStandingsReturns,
   getTrainingPublicPageReturns,
   getLeaguePublicPageReturns,
   getPublicPageReturns,
@@ -67,6 +68,7 @@ const SEASON_PAGE_QUERIES: readonly OfflineSavedQuery[] = [
   savedQuery(api.seasons.getPublicPage, getSeasonPublicPageReturns, 1),
   savedQuery(api.teams.listPublic, publicTeamsValidator, 1),
   savedQuery(api.leagueGames.listPublic, publicSeasonScheduleValidator, 1),
+  savedQuery(api.leagueStandings.forSeason, getLeagueStandingsReturns, 1),
 ];
 
 const TOURNAMENT_PAGE_QUERIES: readonly OfflineSavedQuery[] = [

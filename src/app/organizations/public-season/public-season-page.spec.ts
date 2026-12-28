@@ -14,10 +14,12 @@ import { allRadiusClasses } from '../../ui/testing/radius-classes';
 import { slotsOf } from '../../ui/testing/helm-slots';
 import { PublicSeasonPage } from './public-season-page';
 import {
+  NO_STANDINGS,
   NO_TEAMS,
   PLAYED_RESULTS,
   PLAYED_SCHEDULE,
   seasonQueryResults,
+  STANDINGS,
   SUMMER_2027,
   TEAM_NAMES,
   teamsPage,
@@ -29,6 +31,7 @@ import { expectBareCard } from '../../ui/testing/card';
 const SEASON = 'seasons:getPublicPage';
 const TEAMS = 'teams:listPublic';
 const SCHEDULE_QUERY = 'leagueGames:listPublic';
+const STANDINGS_QUERY = 'leagueStandings:forSeason';
 const LEAGUE_PATH = '/organizations/gulf-coast-sport-social/leagues/sunday-reverse-coed-4s';
 const PATH = `${LEAGUE_PATH}/seasons/summer-2027`;
 
@@ -114,7 +117,7 @@ afterEach(() => {
 });
 
 describe('PublicSeasonPage queries', () => {
-  it("asks for the season and its schedule with the route's slugs only, and its teams' page 1", async () => {
+  it("asks for the season, its schedule, and its standings with the route's slugs only, and its teams' page 1", async () => {
     await open(`${PATH}?ott=SECRET&utm_source=x#details`);
     expect(
       client.activeSubscriptions
@@ -123,6 +126,14 @@ describe('PublicSeasonPage queries', () => {
     ).toEqual([
       {
         name: SCHEDULE_QUERY,
+        args: {
+          orgSlug: 'gulf-coast-sport-social',
+          leagueSlug: 'sunday-reverse-coed-4s',
+          seasonSlug: 'summer-2027',
+        },
+      },
+      {
+        name: STANDINGS_QUERY,
         args: {
           orgSlug: 'gulf-coast-sport-social',
           leagueSlug: 'sunday-reverse-coed-4s',
@@ -1027,7 +1038,9 @@ describe('PublicSeasonPage schedule', () => {
 
   async function openWithoutSchedule(url = PATH): Promise<RouterTestingHarness> {
     const harness = await open(url);
-    for (const name of [SEASON, TEAMS]) subscription(name).emit(seasonQueryResults()[name]);
+    for (const name of [SEASON, TEAMS, STANDINGS_QUERY]) {
+      subscription(name).emit(seasonQueryResults()[name]);
+    }
     await settle(harness);
     return harness;
   }
@@ -1158,5 +1171,116 @@ describe('PublicSeasonPage schedule', () => {
     const harness = await openWithoutSchedule();
     await answerSchedule(harness, []);
     expect(scrolled).not.toHaveBeenCalled();
+  });
+});
+
+describe('PublicSeasonPage standings', () => {
+  const section = (harness: RouterTestingHarness) =>
+    host(harness).querySelector<HTMLElement>('main section#standings');
+  const footerHidden = (harness: RouterTestingHarness) =>
+    host(harness).querySelector('[data-page-loading]') !== null;
+
+  async function openWithoutStandings(): Promise<RouterTestingHarness> {
+    const harness = await open();
+    for (const name of [SEASON, TEAMS, SCHEDULE_QUERY]) {
+      subscription(name).emit(seasonQueryResults()[name]);
+    }
+    await settle(harness);
+    return harness;
+  }
+
+  async function answer(harness: RouterTestingHarness, standings: unknown): Promise<void> {
+    subscription(STANDINGS_QUERY).emit(standings);
+    await settle(harness);
+  }
+
+  async function openWith(standings: unknown): Promise<RouterTestingHarness> {
+    const harness = await openWithoutStandings();
+    await answer(harness, standings);
+    return harness;
+  }
+
+  it('shows the table, captioned Standings, after the schedule', async () => {
+    const harness = await openWith(STANDINGS);
+    expect(text(section(harness)!.querySelector('h2'))).toBe('Standings');
+    expect(text(section(harness)!.querySelector('caption'))).toBe('Standings');
+    expect(
+      [...section(harness)!.querySelectorAll('tbody tr')].map((row) =>
+        [...row.children].map(text).join(' '),
+      ),
+    ).toEqual([
+      '1 Dig Deep 1 1 0 100% +4',
+      '2 Block Party 0 0 0 0% 0',
+      '2 Spike Lee 0 0 0 0% 0',
+      '4 Net Gains 1 0 1 0% -4',
+    ]);
+    expect(text(section(harness))).toContain(
+      'P played, W won, L lost, Win % win percentage, +/- point differential.',
+    );
+    expect(text(section(harness))).toContain(
+      'Teams still level share a place and are listed by name.',
+    );
+    const schedule = host(harness).querySelector('main section#schedule')!;
+    expect(
+      schedule.compareDocumentPosition(section(harness)!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('says when standings appear while no game has a result', async () => {
+    const harness = await openWith({ ...STANDINGS, hasResult: false });
+    expect(text(section(harness))).toContain('Standings appear after the first result.');
+    expect(section(harness)!.querySelector('table')).toBeNull();
+  });
+
+  it.each([
+    ['there is no published game', NO_STANDINGS],
+    ['the query answers null', null],
+  ])('shows no section when %s', async (_label, standings) => {
+    const harness = await openWith(standings);
+    expect(section(harness)).toBeNull();
+    expect(text(host(harness).querySelector('main'))).not.toContain('Standings');
+  });
+
+  it('shows a skeleton of the table, and no footer, until the standings answer', async () => {
+    const harness = await openWithoutStandings();
+    expect(section(harness)!.querySelector('[data-testid="standings-skeleton"]')).not.toBeNull();
+    const status = section(harness)!.querySelector('[role="status"]');
+    expect(text(status)).toBe('Loading the standings.');
+    expect(status?.classList).toContain('sr-only');
+    expect(footerHidden(harness)).toBe(true);
+
+    await answer(harness, STANDINGS);
+    expect(section(harness)!.querySelector('[data-testid="standings-skeleton"]')).toBeNull();
+    expect(footerHidden(harness)).toBe(false);
+  });
+
+  it.each([
+    [
+      'its query fails',
+      () => {
+        subscription(STANDINGS_QUERY).fail(new Error('Server Error'));
+      },
+    ],
+    [
+      'it does not answer in time',
+      () => {
+        vi.advanceTimersByTime(PAGE_LOAD_WAIT_MS);
+      },
+    ],
+  ])('keeps the page and says the standings did not load when %s', async (_label, fail) => {
+    const harness = await openWithoutStandings();
+    fail();
+    await settle(harness);
+    const alert = section(harness)!.querySelector('[role="alert"]')!;
+    expect(text(alert)).toContain("Couldn't load the standings.");
+    expect(text(alert.querySelector('a'))).toBe('Try again');
+    expect(alert.querySelector('a')?.getAttribute('href')).toBe(PATH);
+    expect(host(harness).querySelector('main section#teams')).not.toBeNull();
+    expect(host(harness).querySelector('main section#schedule')).not.toBeNull();
+    expect(footerHidden(harness)).toBe(false);
+
+    alert.querySelector('a')!.focus();
+    await answer(harness, STANDINGS);
+    expect(document.activeElement).toBe(section(harness));
   });
 });

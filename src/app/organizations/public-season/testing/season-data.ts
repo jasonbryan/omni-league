@@ -1,5 +1,9 @@
 import { ORGANIZATION } from '../../public-league/testing/league-data';
-import type { PublicSeasonSchedule } from '../../../../../convex/lib/publicPage';
+import type {
+  PublicLeagueStandings,
+  PublicSeasonSchedule,
+} from '../../../../../convex/lib/publicPage';
+import { LEAGUE_STANDINGS_NOTES, standingsColumns } from '../../../../../convex/lib/standings';
 import type { PublicSeasonData, PublicSeasonTeams, PublicSeasonView } from '../public-season-view';
 
 export { ORGANIZATION };
@@ -100,17 +104,39 @@ export const PLAYED_RESULTS = [
   null,
 ];
 
+/** A season with no published game, which hides the section. */
+export const NO_STANDINGS: PublicLeagueStandings = {
+  columns: standingsColumns('beachVolleyball'),
+  rows: [],
+  hasResult: false,
+  note: LEAGUE_STANDINGS_NOTES.beachVolleyball,
+};
+
+/** Two teams share second place. */
+export const STANDINGS: PublicLeagueStandings = {
+  ...NO_STANDINGS,
+  rows: [
+    { place: 1, name: 'Dig Deep', cells: ['1', '1', '0', '100%', '+4'] },
+    { place: 2, name: 'Block Party', cells: ['0', '0', '0', '0%', '0'] },
+    { place: 2, name: 'Spike Lee', cells: ['0', '0', '0', '0%', '0'] },
+    { place: 4, name: 'Net Gains', cells: ['1', '0', '1', '0%', '-4'] },
+  ],
+  hasResult: true,
+};
+
 export function seasonQueryResults(
   options: {
     season?: PublicSeasonData | null;
     teams?: PublicSeasonTeams;
     schedule?: PublicSeasonSchedule;
+    standings?: PublicLeagueStandings | null;
   } = {},
 ): Record<string, unknown> {
   return {
     'seasons:getPublicPage': options.season === undefined ? SUMMER_2027 : options.season,
     'teams:listPublic': options.teams ?? teamsPage(1),
     'leagueGames:listPublic': options.schedule ?? SCHEDULE,
+    'leagueStandings:forSeason': options.standings === undefined ? NO_STANDINGS : options.standings,
   };
 }
 
