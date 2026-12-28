@@ -19,6 +19,7 @@ import {
   publishTraining,
 } from './lib/tenantWrites';
 import type { TrainingPattern } from './lib/trainingPattern';
+import { connectAccount } from './paymentWorld.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -32,6 +33,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   vi.stubEnv('IS_TEST', undefined);
   vi.stubEnv('PREVIEW_ORIGIN_PATTERN', undefined);
+  vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_example');
 });
 
 afterEach(() => {
@@ -159,6 +161,7 @@ async function setup() {
     await member('admin-a', organizationA);
     await member('admin-b', organizationB);
     await member('stranger', null);
+    await connectAccount(ctx, organizationA);
     return {
       organizationA,
       alpha,

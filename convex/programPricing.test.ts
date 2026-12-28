@@ -71,13 +71,14 @@ const TRAINING = ([seriesPriceCents, classPriceCents]: Pair) => ({
 async function tournament(status: 'draft' | 'published'): Promise<Program> {
   vi.setSystemTime(OPEN_NOW);
   const w = await tournamentWorld();
-  await w.t.run((ctx) =>
-    ctx.db.patch('tournaments', w.gulf, {
+  await w.t.run(async (ctx) => {
+    await connectAccount(ctx, w.a);
+    await ctx.db.patch('tournaments', w.gulf, {
       feePercentBps: undefined,
       feeFloorCents: undefined,
       feeShownToPayer: undefined,
-    }),
-  );
+    });
+  });
   const tournamentId = status === 'draft' ? w.draft : w.gulf;
   const tournamentSlug = status === 'draft' ? 'draft-open' : TOURNAMENT_SLUGS.tournamentSlug;
   const callers = {
@@ -106,7 +107,6 @@ async function tournament(status: 'draft' | 'published'): Promise<Program> {
       'a team': () =>
         w.t.run(async (ctx) => {
           const row = (await ctx.db.get('tournaments', tournamentId))!;
-          await connectAccount(ctx, row.organizationId);
           await insertTournamentTeamWithCaptain(ctx, row, {
             name: 'Sharks',
             captainUserId: w.captain.userId,
@@ -154,15 +154,13 @@ function trainingOf(s: SetupWithPeople, key: string): Program {
         requestedAt: NOW,
       }),
     );
-  const register = (classId?: Id<'trainingClasses'>) => async () => {
-    await s.t.run((ctx) => connectAccount(ctx, s.organization));
-    await s.alice.mutation(api.trainingRegistrations.register, {
+  const register = (classId?: Id<'trainingClasses'>) => () =>
+    s.alice.mutation(api.trainingRegistrations.register, {
       trainingId,
       ...(classId && { classId }),
       participant: SELF,
       ageConfirmed: true,
     });
-  };
   return {
     fields: ['seriesPrice', 'classPrice'],
     setPrices: (prices, expected = [0, 0], who) =>
@@ -197,7 +195,9 @@ function trainingOf(s: SetupWithPeople, key: string): Program {
 
 async function training(status: 'draft' | 'published'): Promise<Program> {
   vi.setSystemTime(NOW);
-  return trainingOf(await setupWithPeople(), status === 'draft' ? 'draft' : 'dropIn');
+  const s = await setupWithPeople();
+  await s.t.run((ctx) => connectAccount(ctx, s.organization));
+  return trainingOf(s, status === 'draft' ? 'draft' : 'dropIn');
 }
 
 const PROGRAMS = [
@@ -496,6 +496,7 @@ test.each([
   async ({ teamPriceCents, billed }) => {
     vi.setSystemTime(OPEN_NOW);
     const w = await tournamentWorld();
+    await w.t.run((ctx) => connectAccount(ctx, w.a));
     if (teamPriceCents) {
       await w.as(w.admin).mutation(api.tournaments.setPrices, {
         tournamentId: w.draft,
@@ -504,9 +505,6 @@ test.each([
       });
     }
     await w.as(w.admin).mutation(api.tournaments.publish, { tournamentId: w.draft });
-    await w.t.run(async (ctx) => {
-      await connectAccount(ctx, (await ctx.db.get('tournaments', w.draft))!.organizationId);
-    });
     await w.as(w.captain).mutation(api.teams.registerForTournament, {
       ...TOURNAMENT_SLUGS,
       tournamentSlug: 'draft-open',

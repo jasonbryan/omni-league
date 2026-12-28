@@ -3,7 +3,7 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { api, components, internal } from './_generated/api';
-import type { Doc } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { isForbidden } from './lib/forbidden';
 import { authUserIdByEmail } from './lib/authUsers';
@@ -1585,6 +1585,62 @@ describe('seed:demo accounts: the next platform bill', () => {
       await t.run((ctx) => ctx.db.patch('platformBills', platformBillId, { status: 'paid' }));
       await publish();
       expect((await t.run((ctx) => ctx.db.get('seasons', seasonId)))!.status).toBe('published');
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'on staging, admin@ publishes for Gulf Coast, but not for Rockport, whose account is restricted, or Port Aransas, which has none',
+    async () => {
+      const t = setup();
+      await run(t);
+      // Staging has these set, so payments are simulated there.
+      vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+      vi.stubEnv('STRIPE_SECRET_KEY', undefined);
+      const admin = await as(t, EMAILS.admin);
+      const { draftSeasonOf, portAransasId } = await t.run(async (ctx) => {
+        // Rockport's bill would refuse it first.
+        for (const { _id } of await ctx.db.query('platformBills').collect()) {
+          await ctx.db.patch('platformBills', _id, { status: 'paid' });
+        }
+        const organizations = await ctx.db.query('organizations').collect();
+        const idOf = (slug: string) => organizations.find((row) => row.slug === slug)!._id;
+        const drafts = (await ctx.db.query('seasons').collect()).filter(
+          ({ status }) => status === 'draft',
+        );
+        return {
+          draftSeasonOf: {
+            gulfCoast: drafts.find((row) => row.organizationId === idOf(GULF_COAST))!._id,
+            rockport: drafts.find((row) => row.organizationId === idOf(ROCKPORT))!._id,
+          },
+          portAransasId: idOf(PORT_ARANSAS),
+        };
+      });
+      const publish = (seasonId: Id<'seasons'>) =>
+        admin.mutation(api.seasons.publish, { seasonId });
+      const refused = (slug: string) => ({
+        data: {
+          code: 'stripe_not_active',
+          paymentsPath: `/app/organizations/${slug}/payments`,
+        },
+      });
+
+      expect(await publish(draftSeasonOf.gulfCoast)).toBeNull();
+      await expect(publish(draftSeasonOf.rockport)).rejects.toMatchObject(refused(ROCKPORT));
+      const { locationId } = await admin.mutation(api.locations.create, {
+        ...{ organizationId: portAransasId, name: 'Island Courts', address: '1 Beach Rd' },
+      });
+      const { tournamentId } = await admin.mutation(api.tournaments.create, {
+        ...{ organizationId: portAransasId, name: 'Island Open', slug: 'island-open' },
+        ...{ sport: 'beachVolleyball', locationIds: [locationId] },
+        ...{ gender: 'coed', playersPerSide: 2, level: 'open', ageGroup: 'adult' },
+        ...{ startDate: '2099-07-04', endDate: '2099-07-05', registrationDeadline: '2099-07-01' },
+        maximumTeams: 8,
+      });
+      await expect(admin.mutation(api.tournaments.publish, { tournamentId })).rejects.toMatchObject(
+        refused(PORT_ARANSAS),
+      );
     },
     TIMEOUT,
   );

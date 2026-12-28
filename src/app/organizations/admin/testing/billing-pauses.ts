@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 import { ConvexError } from 'convex/values';
+import { stripeNotActive } from '../../../../../convex/lib/paymentRefusal';
 import { text } from './admin-harness';
 
 export const pastDueRefusal = () =>
@@ -8,6 +9,9 @@ export const pastDueRefusal = () =>
 export const disconnectedRefusal = () =>
   new ConvexError({ code: 'stripe_disconnected', message: 'secret' });
 
+/** The server gives the Payments page to an org admin only. */
+export const notActiveRefusal = (paymentsPath: string | null) => stripeNotActive(paymentsPath);
+
 interface PauseAlert {
   title: string;
   /** The Payments page an org admin is linked to; `null` for a league organizer. */
@@ -15,12 +19,17 @@ interface PauseAlert {
 }
 
 const alertThatSays =
-  ({ what, orgAdmin, organizer }: Record<'what' | 'orgAdmin' | 'organizer', string>) =>
+  ({
+    what,
+    orgAdmin,
+    organizer,
+    link = 'Payments page',
+  }: Record<'what' | 'orgAdmin' | 'organizer', string> & { link?: string }) =>
   (alert: HTMLElement | null, { title, paymentsPath }: PauseAlert): void => {
     expect(text(alert)).toBe(`${title} ${what} ${paymentsPath ? orgAdmin : organizer}`);
     expect(
       [...alert!.querySelectorAll('a')].map((link) => [text(link), link.getAttribute('href')]),
-    ).toEqual(paymentsPath ? [['Payments page', paymentsPath]] : []);
+    ).toEqual(paymentsPath ? [[link, paymentsPath]] : []);
     expect(document.activeElement).toBe(alert);
   };
 
@@ -47,3 +56,11 @@ export const BILLING_PAUSES = [
     }),
   },
 ];
+
+/** What a publish says until the organization's Stripe account can take payments. */
+export const expectNotActiveAlert = alertThatSays({
+  what: "Your organization's Stripe account must be able to take payments before you publish.",
+  orgAdmin: 'Go to Payments',
+  organizer: 'Ask an org admin.',
+  link: 'Go to Payments',
+});

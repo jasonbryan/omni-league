@@ -7,7 +7,7 @@ import { overlayPanes } from './support/overlay';
 import { fetchRawHtml } from './support/raw-html';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
-import { seedTenant, type TenantSeed } from './support/tenant';
+import { connectAccount, seedTenant, type TenantSeed } from './support/tenant';
 import { newUser } from './support/users';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
@@ -99,6 +99,7 @@ test.describe('League management: publishing a season', () => {
     request,
   }, testInfo) => {
     const { tenant, base } = await memberOf(page, 'orgAdmin');
+    await connectAccount(tenant);
     await page.goto(`${base}/leagues/${COED}`);
     await expect(rows(page)).toHaveCount(3);
     await expect(rows(page).locator('h3')).toHaveText(['Fall 2027', 'Summer 2027', 'Spring 2027']);

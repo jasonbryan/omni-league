@@ -7,6 +7,7 @@ import type { AlertText } from './alert-text';
   selector: 'app-pay-bill-line',
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'contents' },
   template: `
     @if (step(); as step) {
       {{ step.verb }} it on the
@@ -14,10 +15,18 @@ import type { AlertText } from './alert-text';
         >Payments page</a
       >{{ step.end }}
     }
+    @if (text().paymentsHref; as href) {
+      <a
+        [routerLink]="href"
+        class="mt-1 flex w-fit items-center underline underline-offset-4 hover:text-foreground pointer-coarse:mt-0 pointer-coarse:min-h-11"
+        >Go to Payments</a
+      >
+    }
   `,
 })
 export class PayBillLine {
-  readonly text = input.required<Pick<AlertText, 'payBillHref' | 'setUpHref' | 'connectHref'>>();
+  readonly text =
+    input.required<Pick<AlertText, 'payBillHref' | 'setUpHref' | 'connectHref' | 'paymentsHref'>>();
 
   protected readonly step = computed(() => {
     const { payBillHref, setUpHref, connectHref } = this.text();

@@ -19,7 +19,7 @@ import { teamPriceFields } from '../../../../convex/lib/teamPricing';
 import { publishRefusalText } from '../prices/price-text';
 import type { AlertTexts } from './alert-text';
 import { confirmAlertView, ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
-import { billingPauseText } from './platform-bill-text';
+import { billingPauseText, stripeNotActiveText } from './platform-bill-text';
 
 export interface PublishTournamentTarget {
   tournamentId: Id<'tournaments'>;
@@ -131,8 +131,8 @@ function failureView(failure: unknown, payBillHref: string | null): ConfirmAlert
     return { kind: 'failed', ...PUBLISH_TOURNAMENT_ALERTS.notOpen };
   }
   const { title, description } = PUBLISH_TOURNAMENT_ALERTS.failed;
-  const paused = billingPauseText(failure, payBillHref);
-  if (paused !== null) return { kind: 'failed', title, ...paused };
+  const refused = billingPauseText(failure, payBillHref) ?? stripeNotActiveText(failure);
+  if (refused !== null) return { kind: 'failed', title, ...refused };
   return {
     kind: 'failed',
     title,

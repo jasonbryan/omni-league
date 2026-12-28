@@ -488,3 +488,41 @@ describe('the optional seed division', () => {
     });
   });
 });
+
+describe('testing:seedConnectedAccount', () => {
+  const ORGANIZATION = { organizationSlug: TENANT.organization.slug };
+  const accounts = (t: T) => t.run((ctx) => ctx.db.query('connectedAccounts').collect());
+
+  test('gives the named organization alone an active account, once', async () => {
+    vi.stubEnv('IS_TEST', 'true');
+    const t = setup();
+    await t.action(internal.testing.seedLeague, TENANT);
+    await t.action(internal.testing.seedLeague, {
+      ...{ organization: { name: 'Other', slug: 'other' }, locations: [], leagues: [] },
+    });
+    await t.mutation(internal.testing.seedConnectedAccount, ORGANIZATION);
+    const [account, ...more] = await accounts(t);
+    expect(more).toEqual([]);
+    expect(account.status).toBe('active');
+    expect((await t.run((ctx) => ctx.db.get('organizations', account.organizationId)))!.slug).toBe(
+      TENANT.organization.slug,
+    );
+    await expect(t.mutation(internal.testing.seedConnectedAccount, ORGANIZATION)).rejects.toThrow(
+      'already has a connected account',
+    );
+  });
+
+  test.each([undefined, 'false', 'TRUE', ''])(
+    'throws with IS_TEST %j and writes nothing',
+    async (value) => {
+      vi.stubEnv('IS_TEST', 'true');
+      const t = setup();
+      await t.action(internal.testing.seedLeague, TENANT);
+      vi.stubEnv('IS_TEST', value);
+      await expect(t.mutation(internal.testing.seedConnectedAccount, ORGANIZATION)).rejects.toThrow(
+        /IS_TEST/,
+      );
+      expect(await accounts(t)).toEqual([]);
+    },
+  );
+});

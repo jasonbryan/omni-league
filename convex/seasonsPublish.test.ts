@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { insertSeason, insertTenant, publishSeason, defaultDivision } from './lib/tenantWrites';
+import { connectAccounts } from './paymentWorld.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -118,6 +119,7 @@ async function setup() {
     await member('organizer-d', organizationA, 'leagueOrganizer', [leagueD._id]);
     await member('admin-b', organizationB);
     await member('stranger', null);
+    await connectAccounts(ctx, { a: organizationA, b: organizationB });
     return { seasonL, publishedL, seasonM, seasonD, seasonB };
   });
   return {
@@ -471,7 +473,13 @@ describe('seasons.publish and the season’s prices', () => {
 
   test.each([
     ['fee_settings_invalid', () => vi.stubEnv('APPLICATION_FEE_FLOOR_CENTS', 'abc')],
-    ['fee_settings_unset', () => vi.stubEnv('IS_TEST', undefined)],
+    [
+      'fee_settings_unset',
+      () => {
+        vi.stubEnv('IS_TEST', undefined);
+        vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_example');
+      },
+    ],
   ])('refuses %s, and the season stays a draft', async (code, breakSettings) => {
     const s = await setup();
     breakSettings();

@@ -7,7 +7,7 @@ import { expect, test } from './support/fixtures';
 import { fetchRawHtml } from './support/raw-html';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
-import { dateFromToday, seedTenant, type Tenant } from './support/tenant';
+import { connectAccount, dateFromToday, seedTenant, type Tenant } from './support/tenant';
 import { newUser } from './support/users';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
@@ -152,6 +152,7 @@ async function adminOfDraftCamp(page: Page, sessions: ReturnType<typeof week>[])
   const user = newUser('Admin');
   await signUp(page, user);
   const tenant = await seedTenantWithPlace('E2E Camp Publish');
+  await connectAccount(tenant);
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,

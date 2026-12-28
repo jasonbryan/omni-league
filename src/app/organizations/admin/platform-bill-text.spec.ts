@@ -7,6 +7,7 @@ import {
   billTitle,
   overdueBillsText,
   pausedUntilPaidText,
+  stripeNotActiveText,
 } from './platform-bill-text';
 
 describe('billMonthText', () => {
@@ -96,4 +97,12 @@ describe('billingPauseText', () => {
       expect(billingPauseText(failure, '/payments')).toBeNull();
     },
   );
+});
+
+describe('stripeNotActiveText', () => {
+  it('says nothing for another refusal, which has words of its own', () => {
+    for (const failure of [new Error('Server Error'), pastDueRefusal(), disconnectedRefusal()]) {
+      expect(stripeNotActiveText(failure)).toBeNull();
+    }
+  });
 });

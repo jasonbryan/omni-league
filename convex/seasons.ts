@@ -64,6 +64,7 @@ import {
 import { getCurrentUser } from './lib/users';
 import { paymentsAvailabilityValidator } from './payments/availability';
 import { freeAgentCharge, freeAgentPaymentDue, pricedFreeAgents } from './payments/freeAgent';
+import { assertCanPublish } from './payments/publishReadiness';
 import { teamPlacePayment } from './payments/teamPlace';
 
 export const ORGANIZER_SEASONS_LIMIT = 200;
@@ -232,6 +233,7 @@ export const publish = mutation({
     if (season.status === 'published') return null;
     if (league.status !== 'published') throw new Error('Publish the league first');
     await assertBillingNotPaused(ctx, season.organizationId);
+    await assertCanPublish(ctx, season.organizationId);
     await publishSeason(ctx, season, requirePublishableSeason(season));
     return null;
   },
