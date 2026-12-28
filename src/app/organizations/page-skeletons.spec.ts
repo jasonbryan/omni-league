@@ -70,7 +70,7 @@ describe('page skeletons', () => {
         'organization',
         OrganizationSkeleton,
         {},
-        { 'rounded-lg md:rounded-xl': 1, 'rounded-md': 38, 'rounded-full': 6 },
+        { 'rounded-lg md:rounded-xl': 1, 'rounded-md': 39, 'rounded-full': 7 },
       ],
       ['league rows', OrganizationRowsSkeleton, { kind: 'league' }, { 'rounded-md': 9 }],
       ['location rows', OrganizationRowsSkeleton, { kind: 'location' }, { 'rounded-md': 6 }],

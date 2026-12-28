@@ -130,6 +130,17 @@ export class OpenSeasonsSkeleton {
           ></span>
         }
       </div>
+      <div
+        data-testid="filters-skeleton"
+        class="mx-auto mt-4 flex w-full max-w-6xl flex-wrap items-center gap-x-4 px-4 md:px-8"
+      >
+        <span
+          hlmSkeleton
+          aria-hidden="true"
+          class="block h-11 w-28 rounded-full md:h-9 pointer-coarse:h-11"
+        ></span>
+        <span hlmSkeleton aria-hidden="true" class="${BAR} h-5 w-20"></span>
+      </div>
     </div>
     <div class="mx-auto w-full max-w-6xl px-4 md:px-8">
       <div class="pt-8 md:pt-10">
