@@ -406,7 +406,6 @@ describe('MarkOfflineDialog', () => {
     it.each([
       ['a server error', new Error('Server Error: secret')],
       ['a refusal it does not know', new ConvexError({ code: 'a_later_code', message: 'secret' })],
-      ['a lost right', new ConvexError({ code: 'FORBIDDEN', message: 'secret' })],
     ])(
       '%s: says it was not marked, without the detail, and can be pressed again',
       async (_name, error) => {
@@ -421,6 +420,67 @@ describe('MarkOfflineDialog', () => {
         expect(calls()).toHaveLength(2);
       },
     );
+  });
+
+  describe('someone who left the list while the dialog was open', () => {
+    const gone = () => new ConvexError({ code: 'FORBIDDEN', message: 'secret' });
+    const quoteGone = async () => {
+      o.subscription(OFFLINE_QUOTE)!.fail(gone());
+      await o.flush();
+    };
+    const buttons = () => [...box()!.querySelectorAll('button')].map((each) => text(each));
+    const CHANGED = 'This registration has changed. Check the list.';
+
+    it.each([
+      { target: SESSION, says: CHANGED },
+      { target: FREE_AGENT, says: CHANGED },
+      { target: PLAYER, says: "This player's place has changed. Check the list." },
+      { target: TEAM, says: 'This team has changed. Check the list.' },
+    ])(
+      '$target.kind: says that it has changed, and leaves only Cancel',
+      async ({ target, says }) => {
+        await open(target, offlineQuote({ name: target.name }));
+        mark()!.focus();
+        await quoteGone();
+        expect(status()).toBe(says);
+        expect(alert()).toBeNull();
+        expect(text(box())).not.toContain('Mark it only once');
+        expect(buttons()).toEqual(['Cancel']);
+        expect(document.activeElement).toBe(button('Cancel'));
+        await press('Cancel');
+        expect(o.outcomes).toEqual([{ target, feeCents: null }]);
+        expect(calls()).toEqual([]);
+      },
+    );
+
+    it.each(['before', 'after'])(
+      'a mark refused %s the fee is says so once, in a focused alert, with only Cancel',
+      async (order) => {
+        await open(SESSION, mayaQuote(15_000, 750));
+        await press();
+        if (order === 'after') await quoteGone();
+        o.convex.calls[0].reject(gone());
+        await o.flush();
+        if (order === 'before') await quoteGone();
+        expect(text(alert())).toBe(`${NOT_MARKED} ${CHANGED}`);
+        expect(document.activeElement).toBe(alert());
+        expect(text(box())!.split(CHANGED)).toHaveLength(2);
+        expect(text(box())).not.toContain('Mark it only once');
+        expect(buttons()).toEqual(['Cancel']);
+      },
+    );
+
+    it('keeps the question while its own mark is on its way, and closes once it is made', async () => {
+      await open(SESSION, mayaQuote(15_000, 750));
+      const asked = text(box());
+      await press();
+      await quoteGone();
+      expect(text(box())).toBe(asked!.replace(/Mark paid offline$/, 'Marking…'));
+      o.convex.calls[0].resolve({ feeCents: 750 });
+      await o.flush();
+      expect(box()).toBeNull();
+      expect(o.outcomes).toEqual([{ target: SESSION, feeCents: 750 }]);
+    });
   });
 
   describe('offline', () => {

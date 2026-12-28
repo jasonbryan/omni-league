@@ -87,6 +87,23 @@ export function offlineRefusalText(
   }
 }
 
+/** For someone the page's list no longer holds as it did when the dialog opened. */
+export function changedText(subject: OfflineSubject): string {
+  return `${changedThing(subject)} has changed. Check the list.`;
+}
+
+function changedThing({ kind }: OfflineSubject): string {
+  switch (kind) {
+    case 'team':
+      return 'This team';
+    case 'player':
+      return "This player's place";
+    case 'free_agent':
+    case 'registration':
+      return 'This registration';
+  }
+}
+
 /** `priceCents` is `null` until the price is known. */
 export function offlineConditionText(subject: OfflineSubject, priceCents: number | null): string {
   const payer = subject.kind === 'team' ? 'the team' : subject.name;

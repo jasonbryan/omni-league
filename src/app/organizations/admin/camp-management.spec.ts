@@ -271,7 +271,7 @@ describe('CampManagement', () => {
     it('draws the details, the sessions, and the add form as bare helm cards', () => {
       expectBareCards(main(), [
         'mt-6 max-w-2xl overflow-hidden',
-        'mt-4 max-w-2xl overflow-hidden md:mt-6',
+        'mt-4 max-w-4xl overflow-hidden md:mt-6',
         'mt-4 max-w-2xl overflow-clip focus:outline-none md:mt-6',
       ]);
     });

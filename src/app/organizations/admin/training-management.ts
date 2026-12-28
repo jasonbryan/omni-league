@@ -173,7 +173,7 @@ type Outcome =
             aria-labelledby="classes-heading"
             hlmCard
             size="bare"
-            class="mt-4 max-w-2xl overflow-hidden md:mt-6"
+            class="mt-4 max-w-4xl overflow-hidden md:mt-6"
           >
             <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
               <h2 id="classes-heading" class="font-semibold">Classes</h2>
