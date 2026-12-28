@@ -204,7 +204,7 @@ describe('TeamGamesPanel', () => {
     });
 
     it('says from which date a later game takes a report, whoever is not confirmed', async () => {
-      const later = captained({ ...GAME, date: TOMORROW } as typeof GAME, {
+      const later = captained({ ...GAME, date: TOMORROW }, {
         canReport: false,
         opponentConfirmed: false,
       });
