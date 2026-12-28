@@ -150,6 +150,45 @@ describe('TeamPage: removing a player', () => {
       expect(await says('2027-03-01T12:00:00Z')).toEqual([LEAVES, STAYS]);
     });
 
+    describe('in a season with a published game', () => {
+      const withGameOn = (earliestPublishedGameDate: string) => ({
+        season: { ...SHARKS.season, ...PRICED, earliestPublishedGameDate },
+      });
+      const BEFORE_FIRST_GAME =
+        'Their place is paid for, and it’s before Feb 20, 2027, the first date a game was scheduled for, so it passes to the next player who needs one.';
+      const FROM_FIRST_GAME =
+        'Their place is paid for, but a game was scheduled for Feb 20, 2027, so it doesn’t pass to another player.';
+
+      // The answer keeps Feb 20 after the game moves later, so these hold for a moved game too.
+      it.each(['2027-02-15T12:00:00Z', '2027-02-19T12:00:00Z', '2027-02-20T11:59:59Z'])(
+        'passes on before the first date a game was scheduled for: %s',
+        async (at) => {
+          expect(await says(at, withGameOn('2027-02-20'))).toEqual([LEAVES, BEFORE_FIRST_GAME]);
+        },
+      );
+
+      it.each(['2027-02-20T12:00:00Z', '2027-02-21T12:00:00Z', '2027-03-02T12:00:00Z'])(
+        'stays with the player from that date, also once the season has started: %s',
+        async (at) => {
+          expect(await says(at, withGameOn('2027-02-20'))).toEqual([LEAVES, FROM_FIRST_GAME]);
+        },
+      );
+
+      it.each(['2027-03-01', '2027-03-03'])(
+        'follows the start date when the first game is on %s',
+        async (date) => {
+          expect(await says('2027-03-01T11:59:59Z', withGameOn(date))).toEqual([LEAVES, PASSES_ON]);
+        },
+      );
+
+      it.each(['2027-03-01', '2027-03-03'])(
+        'says the season has started from its start date when the first game is on %s',
+        async (date) => {
+          expect(await says('2027-03-01T12:00:00Z', withGameOn(date))).toEqual([LEAVES, STAYS]);
+        },
+      );
+    });
+
     describe('on a tournament team', () => {
       const team = (more: object = {}) => ({
         league: undefined,

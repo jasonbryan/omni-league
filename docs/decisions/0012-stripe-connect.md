@@ -29,6 +29,7 @@
 - **Amended:** 2026-12-28, by #1041: a call to close a restricted account's Checkout has a key of its own for each closing and each try. See "Amendment: closing the Checkouts of a restricted account (2026-12-28)" at the end. Where Decision 5 disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1160: a disconnected account's row stays beside the one that replaces it, its fees are closed onto a bill of their own, and the owner settles a payment Stripe can no longer confirm. See "Amendment: a disconnected account (2026-12-28)" at the end. Where Decision 3, 5, or 6, "the monthly run", or "limits on new organizations and accounts" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1063: `owner_review` and `rejected_mismatch` events reach the owner in a daily email. See "Amendment: the owner's daily email (2026-12-28)" at the end. Where Decision 5 disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-28, by #1073: a season's paid places pass on only until the earlier of its start date and its earliest published game date. See "Amendment: place reuse cutoff (2026-12-28)" at the end. Where "place reuse before the season starts" or "place reuse in a tournament" disagrees with the amendment about a season, the amendment applies.
 
 ## Context
 
@@ -972,3 +973,13 @@ Every day at 00:20 UTC, `stripe/ownerDigest.send` emails `OWNER_ALERT_EMAIL` ([A
 **Order.** `owner_review` events come first, because an organization can cause any number of mismatches with sessions of its own.
 
 **Known gaps.** The email uses the daily email quota. One that is skipped, because the quota is used up or a setting is missing, is not sent later, and its events stay only in the table and the log. What the system finds when it asks Stripe itself is no event, so it is only logged: the Checkout check (`payments.checkCheckout`), and, for a platform bill, `platformBills.sendBill` and the check of an unpaid bill (`platformBills.checkUnpaidBill`), which can also end in `rejected_mismatch`.
+
+## Amendment: place reuse cutoff (2026-12-28)
+
+#1073 supersedes the start-date cutoff of #1036's amendment. Its released row and replacement slot stand, and so do a tournament's limits (#1045).
+
+A removed entry's paid place passes to the next player added only before the cutoff. The cutoff is the earlier of the season's start date and `seasons.earliestPublishedGameDate`: the earliest date any game of the season has had while published.
+
+- **What moves it.** Publishing a game, or moving a published game earlier, lowers it. A later move, an Undo, or a delete never raises it. Publish holds a draft dated before today, and a published game moves only to today or later, so the stored date is never lowered below today.
+- **When it passes.** Both dates are calendar dates read at UTC−12 (`dateAtUtcMinus12`), so the cutoff passes at 12:00 UTC on that date. A game's start time has no time zone, so it does not count. A first game that starts before 12:00 UTC on its date leaves reuse open until then: before 7:00 AM Eastern, 4:00 AM Pacific, or 2:00 AM Hawaii in winter.
+- **A game on its own date.** A game published, or moved, on its own date (today at UTC−12) sets a cutoff that passed at 12:00 UTC on that date, up to a day earlier. A release still pending then follows it, so an entry removed earlier that day while its payment was pending keeps its place.

@@ -314,6 +314,8 @@ const teamForMemberValidator = v.object({
       slug: v.string(),
       /** Absent on a tournament team's stand-in. */
       startDate: v.optional(v.string()),
+      /** The earliest date any of its games has had while published. */
+      earliestPublishedGameDate: v.optional(v.string()),
       hasPrice: v.optional(v.literal(true)),
     }),
   ),
@@ -487,6 +489,9 @@ export const getForMember = query({
         name: season.name,
         slug: season.slug,
         startDate: season.startDate,
+        ...(season.earliestPublishedGameDate !== undefined && {
+          earliestPublishedGameDate: season.earliestPublishedGameDate,
+        }),
         ...(!chargesNothing(season) && { hasPrice: true }),
       },
       minimumRosterSize: season.minimumRosterSize,
