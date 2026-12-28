@@ -63,6 +63,7 @@ import { CampSessionForm } from './camp-session-form';
 import { CAMP_SESSION_PRICE_TEXTS, priceRefusalOf } from '../prices/price-text';
 import { PlacesEditor, type PlacesSave } from './places-editor';
 import { ProgramFrame } from './program-frame';
+import { RegistrantMarks } from './registrant-marks';
 import { injectSectionJump } from './section-jump';
 import { SessionPriceEditor, type SessionPriceSave } from './session-price-editor';
 import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
@@ -85,6 +86,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
     NgIcon,
     PlacesEditor,
     ProgramFrame,
+    RegistrantMarks,
     SessionPriceEditor,
   ],
   providers: [
@@ -103,7 +105,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block', '[attr.inert]': 'publishOpen() ? "" : null' },
+  host: { class: 'block', '[attr.inert]': 'publishOpen() || markOfflineOpen() ? "" : null' },
   template: `
     <app-program-frame
       programType="camp"
@@ -323,6 +325,8 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                               [retryHref]="retryHref()"
                               [registeredCount]="row.registeredCount"
                               [priceCents]="row.priceCents"
+                              [marked]="marks.markedIn(registrantsId(row))"
+                              (markOffline)="marks.open(registrantsId(row), $event)"
                             />
                             <app-camp-waitlist
                               class="mt-5"
@@ -459,6 +463,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
         }
       </ng-template>
     </app-program-frame>
+    <app-registrant-marks #marks program="camp" [organizationSlug]="context.orgSlug()" />
   `,
 })
 export class CampManagement {
@@ -544,6 +549,7 @@ export class CampManagement {
   protected readonly failure = signal<{ title: string; description: string } | null>(null);
 
   private readonly frame = viewChild(ProgramFrame);
+  private readonly registrantMarks = viewChild(RegistrantMarks);
   private readonly statusBox = viewChild<ElementRef<HTMLElement>>('statusBox');
   private readonly failureAlert = viewChild<AdminAlert>('failureAlert');
   private readonly addSection = viewChild<ElementRef<HTMLElement>>('addSection');
@@ -552,6 +558,7 @@ export class CampManagement {
   );
 
   protected readonly publishOpen = computed(() => this.frame()?.publishOpen() ?? false);
+  protected readonly markOfflineOpen = computed(() => this.registrantMarks()?.isOpen() ?? false);
 
   constructor() {
     effect(() => this.landOnceTheFormRenders());

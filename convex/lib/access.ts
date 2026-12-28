@@ -1,7 +1,7 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { forbidden, forbiddenTournamentTeam } from './forbidden';
-import type { RegistrationDoc, RegistrationRef } from './registrationRef';
+import { isCampRegistration, type RegistrationDoc, type RegistrationRef } from './registrationRef';
 import { isMinorEntry, rosteredEntriesInSeason, rosteredEntriesInTournament } from './rosterWrites';
 import { getCurrentUser } from './users';
 
@@ -227,16 +227,22 @@ export async function requireOwnEntryOrForbidden(
   return { user, entry, team };
 }
 
+function registrationOf(
+  ctx: Pick<QueryCtx, 'db'>,
+  ref: RegistrationRef,
+): Promise<RegistrationDoc | null> {
+  return 'campRegistrationId' in ref
+    ? ctx.db.get('campRegistrations', ref.campRegistrationId)
+    : ctx.db.get('trainingRegistrations', ref.trainingRegistrationId);
+}
+
 /** The account holder, for themself or their child. An unknown registration and another person's look alike, also to the program's organizers. */
 export async function requireOwnRegistrationOrForbidden(
   ctx: Ctx,
   ref: RegistrationRef,
 ): Promise<{ user: Doc<'users'>; registration: RegistrationDoc }> {
   const user = await getCurrentUser(ctx);
-  const registration =
-    'campRegistrationId' in ref
-      ? await ctx.db.get('campRegistrations', ref.campRegistrationId)
-      : await ctx.db.get('trainingRegistrations', ref.trainingRegistrationId);
+  const registration = await registrationOf(ctx, ref);
   if (!user || registration?.userId !== user._id) throw forbidden();
   return { user, registration };
 }
@@ -403,6 +409,24 @@ export async function requireGameOrganizer(
   if (!game) throw new Error('Not allowed');
   const access = await requireTournamentOrganizer(ctx, game.tournamentId);
   return { ...access, game };
+}
+
+/** For the organizers of the registration's camp or training program. An unknown registration and another organization's look alike. */
+export async function requireRegistrationOrganizerOrForbidden(
+  ctx: Ctx,
+  ref: RegistrationRef,
+): Promise<{ user: Doc<'users'>; registration: RegistrationDoc }> {
+  await requireUser(ctx);
+  const registration = await registrationOf(ctx, ref);
+  const parent =
+    registration &&
+    (isCampRegistration(registration)
+      ? await ctx.db.get('camps', registration.campId)
+      : await ctx.db.get('trainings', registration.trainingId));
+  const program = parent && (await ctx.db.get('programs', parent.programId));
+  if (!registration || program?.organizationId !== registration.organizationId) throw forbidden();
+  const { user } = await requireProgramOrganizerOrForbidden(ctx, program);
+  return { user, registration };
 }
 
 export async function requireStaffOrForbidden(

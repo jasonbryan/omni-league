@@ -5,6 +5,7 @@ import { assertFreeRegistrationBillable } from '../lib/billingRestrictions';
 import { replacedClassesOf } from '../lib/classCredit';
 import { participantKey, participantValidator } from '../lib/individualRegistration';
 import { lookupOnce } from '../lib/myRegistrations';
+import { offlineRegistrationPayment } from '../lib/offlinePayments';
 import { adjustmentText } from '../lib/paymentAdjustments';
 import { newestRegistrationPayment } from '../lib/payments';
 import { checkoutFee, type ParentPrice } from '../lib/priced';
@@ -22,6 +23,7 @@ import { paymentsAvailabilityValidator, type PaymentsAvailability } from './avai
 import type { CheckoutFee } from './fee';
 import {
   adjustmentsField,
+  paidOfflineField,
   paymentStateValidator,
   shownPayment,
   shownPaymentFields,
@@ -250,7 +252,8 @@ export async function registrationPricePaid(
   ctx: Ctx,
   ref: RegistrationRef,
 ): Promise<PricePaid | null> {
-  return (await newestRegistrationPayment(ctx, ref, 'paid')) === null ? null : 'checkout';
+  if ((await newestRegistrationPayment(ctx, ref, 'paid')) !== null) return 'checkout';
+  return (await offlineRegistrationPayment(ctx, ref)) === null ? null : 'offline';
 }
 
 /** On the account holder's own registration, beside its id. */
@@ -287,7 +290,7 @@ async function registrationPayment(
   if (priced === null) return null;
   const { ref, price, creditCents, due } = priced;
   const { priceCents } = price;
-  // A stored payment holds only what was left of the price.
+  // A stored payment and a mark hold only what was left of the price.
   const credited = creditCents === undefined ? {} : { priceCents, creditCents };
   if (due === null) {
     return {
@@ -301,7 +304,7 @@ async function registrationPayment(
   }
   const shown = await shownPayment(
     await registrationPricePaid(ctx, ref),
-    price,
+    due,
     (status) => newestRegistrationPayment(ctx, ref, status),
     () => shownDue(price, due),
   );
@@ -335,6 +338,7 @@ export const registrantPaymentField = {
   payment: v.optional(
     v.object({
       state: v.union(v.literal('due'), v.literal('processing'), v.literal('paid')),
+      ...paidOfflineField,
       ...adjustmentsField,
     }),
   ),
@@ -349,6 +353,7 @@ export async function registrantPayment(
   if (price === null) return {};
   const state = await registrationPriceState(ctx, registration, price);
   if (state === 'due' || state === 'processing') return { payment: { state } };
+  if (state === 'paid_offline') return { payment: { state: 'paid', paidOffline: true } };
   const adjustments = await adjustmentsOf(ctx, registrationRef(registration));
   return { payment: { state: 'paid', ...adjustments } };
 }

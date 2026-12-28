@@ -15,6 +15,7 @@ import {
   FEE_SHOWN,
   openHomePayments,
   PAID,
+  PAID_OFFLINE,
   PENDING,
   PROCESSING,
   SERIES_ROW,
@@ -55,6 +56,7 @@ const STATES = [
   { state: 'refused', open: refused, stops: 1 },
   { state: 'processing', open: shown(PROCESSING), stops: 0 },
   { state: 'received', open: shown(PAID, `?registrationPayment=${PAID.paymentId}`), stops: 0 },
+  { state: 'marked paid offline', open: shown(PAID_OFFLINE), stops: 0 },
   {
     state: 'refunded, with a lost dispute',
     open: shown({ ...PAID, adjustments: ['Refunded · Dispute lost'] }),

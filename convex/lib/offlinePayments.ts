@@ -1,16 +1,21 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { parentIdFields } from './parent';
+import { feeParentIdFields } from './parent';
+import { registrationIdFields, type RegistrationRef } from './registrationRef';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
 /** A price an organizer recorded as paid outside the platform. It has no status, because a mark is never taken back. */
 export const offlinePaymentFields = {
   organizationId: v.id('organizations'),
-  ...parentIdFields,
-  teamId: v.id('teams'),
-  kind: v.union(v.literal('team'), v.literal('player')),
+  ...feeParentIdFields,
+  /** Absent on a `registration`, which one of the registration ids names. */
+  teamId: v.optional(v.id('teams')),
+  ...registrationIdFields,
+  /** The series that took the place of the class this mark paid for, whatever the series costs. */
+  creditedToRegistrationId: v.optional(v.id('trainingRegistrations')),
+  kind: v.union(v.literal('team'), v.literal('player'), v.literal('registration')),
   /** Set on a `player` mark. The entry may be gone: the mark is the platform's fee record. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
   /** What the fee was calculated from, and its parts. */
@@ -21,7 +26,7 @@ export const offlinePaymentFields = {
   percentPart: v.number(),
   floorPart: v.number(),
   owed: v.number(),
-  /** The places the fee is the first to pay for, `count` in all. */
+  /** The places of a team the fee is the first to pay for, `count` in all. */
   entriesBilled: v.number(),
   slotsBilled: v.number(),
   /** Absent when nothing is `owed`. */
@@ -60,4 +65,20 @@ export function offlinePlayerPaymentsOfTeam(
     .query('offlinePayments')
     .withIndex('by_teamId_and_kind', (q) => q.eq('teamId', teamId).eq('kind', 'player'))
     .collect();
+}
+
+export function offlineRegistrationPayment(
+  ctx: Ctx,
+  ref: RegistrationRef,
+): Promise<Doc<'offlinePayments'> | null> {
+  const marks = ctx.db.query('offlinePayments');
+  const ofRegistration =
+    'campRegistrationId' in ref
+      ? marks.withIndex('by_campRegistrationId', (q) =>
+          q.eq('campRegistrationId', ref.campRegistrationId),
+        )
+      : marks.withIndex('by_trainingRegistrationId', (q) =>
+          q.eq('trainingRegistrationId', ref.trainingRegistrationId),
+        );
+  return ofRegistration.first();
 }

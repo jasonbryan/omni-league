@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, injectQuery } from '../../core/data/convex';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
-import { RegistrantsList } from './registrants-list';
+import type { MarkOfflineTarget } from '../../payments/mark-offline-text';
+import type { AlertText } from './alert-text';
+import { RegistrantsList, type RegistrantRow } from './registrants-list';
 
 @Component({
   selector: 'app-training-registrants',
@@ -19,6 +21,8 @@ import { RegistrantsList } from './registrants-list';
     [showKind]="true"
     [showPayment]="showPayment()"
     [unpricedKind]="unpricedKind()"
+    [marked]="marked()"
+    (markOffline)="emitTarget($event)"
   />`,
 })
 export class TrainingRegistrants {
@@ -28,6 +32,8 @@ export class TrainingRegistrants {
   readonly registeredCount = input.required<number>();
   readonly seriesPriceCents = input.required<number | undefined>();
   readonly classPriceCents = input.required<number | undefined>();
+  readonly marked = input<AlertText | null>(null);
+  readonly markOffline = output<MarkOfflineTarget>();
 
   protected readonly result = injectQuery(api.trainingRegistrations.listForClass, () => ({
     trainingClassId: this.trainingClassId(),
@@ -41,4 +47,12 @@ export class TrainingRegistrants {
   });
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.result]);
   protected readonly failed = computed(() => this.result.error() !== undefined);
+
+  protected emitTarget({ registrationId, name, kind = 'class' }: RegistrantRow): void {
+    const trainingRegistrationId = registrationId as Id<'trainingRegistrations'>;
+    this.markOffline.emit({
+      ...{ kind: 'registration', place: kind, name },
+      registration: { trainingRegistrationId },
+    });
+  }
 }

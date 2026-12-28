@@ -62,6 +62,7 @@ import { ProgramFrame } from './program-frame';
 import { TRAINING_PUBLISH_MESSAGES } from '../../../../convex/lib/trainingInput';
 import { openRows } from './open-rows';
 import { PlacesEditor, type PlacesRule, type PlacesSave } from './places-editor';
+import { RegistrantMarks } from './registrant-marks';
 import { injectSectionJump } from './section-jump';
 import { TrainingContext, type TrainingClassRow } from './training-context';
 import { trainingPath } from './training-path';
@@ -90,6 +91,7 @@ type Outcome =
     PlacesEditor,
     PricesCard,
     ProgramFrame,
+    RegistrantMarks,
     TrainingRegistrants,
     TrainingScheduleForm,
     TrainingWaitlist,
@@ -111,7 +113,7 @@ type Outcome =
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block', '[attr.inert]': 'publishOpen() ? "" : null' },
+  host: { class: 'block', '[attr.inert]': 'publishOpen() || markOfflineOpen() ? "" : null' },
   template: `
     <app-program-frame
       programType="training"
@@ -391,6 +393,8 @@ type Outcome =
                                 [registeredCount]="row.registeredCount"
                                 [seriesPriceCents]="training.seriesPriceCents"
                                 [classPriceCents]="training.classPriceCents"
+                                [marked]="marks.markedIn(registrantsId(row))"
+                                (markOffline)="marks.open(registrantsId(row), $event)"
                               />
                             </div>
                           }
@@ -486,6 +490,7 @@ type Outcome =
         }
       </ng-template>
     </app-program-frame>
+    <app-registrant-marks #marks program="training" [organizationSlug]="context.orgSlug()" />
   `,
 })
 export class TrainingManagement {
@@ -600,12 +605,14 @@ export class TrainingManagement {
   });
 
   protected readonly publishOpen = computed(() => this.frame()?.publishOpen() ?? false);
+  protected readonly markOfflineOpen = computed(() => this.registrantMarks()?.isOpen() ?? false);
   protected readonly working = signal<string | null>(null);
   protected readonly undoNote = signal<string | null>(null);
   protected readonly outcome = signal<Outcome | null>(null);
   protected readonly failure = signal<{ title: string; description: string } | null>(null);
 
   private readonly frame = viewChild(ProgramFrame);
+  private readonly registrantMarks = viewChild(RegistrantMarks);
   private readonly statusBox = viewChild<ElementRef<HTMLElement>>('statusBox');
   private readonly failureAlert = viewChild<AdminAlert>('failureAlert');
   private readonly scheduleSection = viewChild<ElementRef<HTMLElement>>('scheduleSection');

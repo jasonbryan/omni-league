@@ -19,6 +19,7 @@ import {
   requireEntryOrganizerOrForbidden,
   requireOwnEntryOrForbidden,
   requireOwnRegistrationOrForbidden,
+  requireRegistrationOrganizerOrForbidden,
   requireTeamOrganizerOrForbidden,
   requireUser,
 } from './lib/access';
@@ -73,6 +74,7 @@ import {
 import { paymentsAvailability, paymentsAvailabilityValidator } from './payments/availability';
 import {
   offlineQuoteValidator,
+  organizationOf,
   quoteOffline,
   recordOfflinePayment,
   type OfflineQuote,
@@ -468,21 +470,39 @@ function createCheckout(payment: Doc<'payments'>): ReservedCheckout {
 const offlineTargetArgs = {
   teamId: v.optional(v.id('teams')),
   rosterEntryId: v.optional(v.id('rosterEntries')),
+  ...registrationIdFields,
 };
 
 async function requireOfflineTarget(
   ctx: QueryCtx,
-  { teamId, rosterEntryId }: ObjectType<typeof offlineTargetArgs>,
+  ids: ObjectType<typeof offlineTargetArgs>,
 ): Promise<{ user: Doc<'users'>; target: OfflineTarget }> {
-  if (teamId !== undefined && rosterEntryId === undefined) {
-    const { user, team } = await requireTeamOrganizerOrForbidden(ctx, teamId);
-    return { user, target: { kind: 'team', team } };
+  const { teamId, rosterEntryId, campRegistrationId, trainingRegistrationId } = ids;
+  if (Object.values(ids).filter((id) => id !== undefined).length === 1) {
+    if (teamId !== undefined) {
+      const { user, team } = await requireTeamOrganizerOrForbidden(ctx, teamId);
+      return { user, target: { kind: 'team', team } };
+    }
+    if (rosterEntryId !== undefined) {
+      const { user, team, entry } = await requireEntryOrganizerOrForbidden(ctx, rosterEntryId);
+      return { user, target: { kind: 'player', team, entry } };
+    }
+    if (campRegistrationId !== undefined) {
+      return requireOfflineRegistration(ctx, { campRegistrationId });
+    }
+    if (trainingRegistrationId !== undefined) {
+      return requireOfflineRegistration(ctx, { trainingRegistrationId });
+    }
   }
-  if (rosterEntryId !== undefined && teamId === undefined) {
-    const { user, team, entry } = await requireEntryOrganizerOrForbidden(ctx, rosterEntryId);
-    return { user, target: { kind: 'player', team, entry } };
-  }
-  throw new Error('An offline payment is for one team or for one roster entry');
+  throw new Error('An offline payment is for one team, one roster entry, or one registration');
+}
+
+async function requireOfflineRegistration(
+  ctx: QueryCtx,
+  ref: RegistrationRef,
+): Promise<{ user: Doc<'users'>; target: OfflineTarget }> {
+  const { user, registration } = await requireRegistrationOrganizerOrForbidden(ctx, ref);
+  return { user, target: { kind: 'registration', registration } };
 }
 
 /** What marking the price paid offline would bill the organization, or why it can't be marked. */
@@ -493,12 +513,12 @@ export const offlineQuote = query({
     const { target } = await requireOfflineTarget(ctx, args);
     return {
       ...(await quoteOffline(ctx, target)),
-      viewerIsOrgAdmin: await hasOrgAdminRole(ctx, target.team.organizationId),
+      viewerIsOrgAdmin: await hasOrgAdminRole(ctx, organizationOf(target)),
     };
   },
 });
 
-/** Records that the team price or the player price was paid outside the platform, and bills the fee. It can't be undone. */
+/** Records that the team price, the player price, or the price of a registration was paid outside the platform, and bills the fee. It can't be undone. */
 export const markOffline = mutation({
   args: offlineTargetArgs,
   returns: v.object({ feeCents: v.number() }),

@@ -14,6 +14,10 @@ import { OFFLINE_QUOTE, offlineQuote, refusedQuote } from './testing/offline-quo
 const NAME = 'The Extraordinarily Long Named Beach Volleyball Team';
 const TEAM: MarkOfflineTarget = { kind: 'team', teamId: 'team_1' as Id<'teams'>, name: NAME };
 const QUOTE = offlineQuote({ name: NAME });
+const SERIES: MarkOfflineTarget = {
+  ...{ kind: 'registration', place: 'series', name: 'Maya R.' },
+  registration: { trainingRegistrationId: 'tr_1' as Id<'trainingRegistrations'> },
+};
 
 const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')!;
 const content = () => dialog().querySelector<HTMLElement>('[data-slot="alert-dialog-content"]')!;
@@ -107,13 +111,16 @@ describe('MarkOfflineDialog in a browser', () => {
     });
   });
 
-  it('keeps its height when the fee loads', async () => {
+  it.each([
+    { target: TEAM, quote: QUOTE },
+    { target: SERIES, quote: offlineQuote({ name: 'Maya R.', priceCents: 10_000, feeCents: 500 }) },
+  ])('keeps its height when the fee of a $target.kind loads', async ({ target, quote }) => {
     await setScreen(PHONE);
-    const o = await openMarkOffline(TEAM);
+    const o = await openMarkOffline(target);
     await settleLayout();
     const height = () => content().getBoundingClientRect().height;
     const loading = height();
-    await o.answer(QUOTE);
+    await o.answer(quote);
     expect(height()).toBe(loading);
   });
 });

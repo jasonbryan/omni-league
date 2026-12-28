@@ -22,6 +22,7 @@
 - **Amended:** 2026-12-28, by #1159: an hourly check reads Stripe before it marks a bill past due, and a processing bank payment is not past due. See "Amendment: past-due bills (2026-12-28)" at the end. Where Decision 3's table or "the monthly run" disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #1040: a past-due bill pauses tournaments as it pauses seasons, and the owner can clear an uncollectible bill. See "Amendment: a past-due bill pauses billed additions (2026-12-28)" at the end. Where Decision 3's table disagrees with the amendment, the amendment applies.
 - **Amended:** 2026-12-28, by #366: a camp or a training program can be a billed fee's parent, and a class's floor is not collected again by the series that replaces it. See "Amendment: free camp and training registrations (2026-12-28)" at the end. Where "a season or a tournament", "a registration as a payment's parent", or "a class credit" disagrees with the amendment, the amendment applies.
+- **Amended:** 2026-12-28, by #1163: an offline payment's parent can be a camp or training registration. See "Amendment: offline payments of a registration (2026-12-28)" at the end. Where "offline payments of a tournament", "a registration as a payment's parent", "a class credit", or "free camp and training registrations" disagrees with the amendment, the amendment applies.
 
 ## Context
 
@@ -837,3 +838,17 @@ Recommendation row 3 is unchanged: one-off monthly invoices to the customer-conf
 **A fee is never taken back.** It stays when the class it was for is replaced, and when the registrant deletes their account.
 
 **No backfill.** Production has never opened camp or training registration, and staging clears its data on every build. A program with no copied fees bills nothing.
+
+## Amendment: offline payments of a registration (2026-12-28)
+
+#1163 lets an organizer of the camp or training program or an org admin mark a registration's price paid outside the platform. The owner decided it on 2026-12-27: "Yes, and bill the fee".
+
+| Part of this ADR                                                                       | Was                                                           | Now                                                                                                                                                                                                                             |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Amendment: offline payments of a tournament", the parent of an `offlinePayments` row  | Exactly one of `seasonId` and `tournamentId`, with a `teamId` | The same, or, with the kind `registration`, exactly one of `campId` and `trainingId`, the id of the registration, and no `teamId`                                                                                               |
+| "Amendment: a registration as a payment's parent", "Not yet"                           | A camp or training price cannot be marked                     | It can, with the refusals of a team's mark. A price the class credit covers is refused `already_paid`, and a registration with no price `not_priced`, because its floor is already billed                                       |
+| The same, the fee record of a registration                                             | Its own payment                                               | Its payment, or its mark. The mark's fee is what a Checkout of the same registration would carry, as one billed fee with the reason `offline` in the camp's or the training program's group. No `feeAssessments` row is written |
+| "Amendment: a class credit", what the credit adds up                                   | The `paid` payments of the replaced classes                   | Also the marks of the replaced classes, each at its `base`. Each names the series in `creditedToRegistrationId`                                                                                                                 |
+| "Amendment: free camp and training registrations", when a series stores `floorCovered` | After a class that was paid online or whose floor was billed  | Also after a class that was marked, whose fee took the floor                                                                                                                                                                    |
+
+**One of two wins.** A mark and `payments.start` read the same rows in one transaction each, so a price is never both marked and in a Checkout. A mark is refused while a Checkout is open or its payment is processing.

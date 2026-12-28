@@ -54,28 +54,28 @@ export async function reserveAssessments(
   await refreshTeamConfirmation(ctx, payment.teamId);
 }
 
-/** Bills what an offline payment owes, once, and writes the places it is the first to pay for. Answers the billed fee, or `null` when nothing is owed. */
+/** Bills what an offline payment owes, once, and writes the places of a team it is the first to pay for. Answers the billed fee, or `null` when nothing is owed. */
 export async function billOffline(
   ctx: MutationCtx,
   payment: Doc<'offlinePayments'>,
   { entryIds, slots }: ReservedPlaces,
 ): Promise<Id<'billedFees'> | null> {
   const { _id: offlinePaymentId, organizationId, teamId } = payment;
-  const parent = parentFieldsOf(payment);
   const { base, bps, floorCents, count, owed } = payment;
   const billedFeeId =
     owed === 0
       ? null
       : await recordBilledFee(ctx, {
           ...{ organizationId, base, bps, floorCents, count },
-          ...parent,
+          ...feeParentFieldsOf(payment),
           reason: 'offline',
           offlinePaymentId,
           amountCents: owed,
         });
+  if (teamId === undefined) return billedFeeId;
   const row = {
     ...{ organizationId, teamId, offlinePaymentId },
-    ...parent,
+    ...parentFieldsOf(payment),
     ...(billedFeeId !== null && { billedFeeId }),
     status: 'billed' as const,
   };

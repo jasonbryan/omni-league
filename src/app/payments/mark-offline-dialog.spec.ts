@@ -26,6 +26,19 @@ const PLAYER: MarkOfflineTarget = {
   name: 'Tasha Greene',
 };
 
+const MAYA = { kind: 'registration', name: 'Maya R.' } as const;
+const SESSION: MarkOfflineTarget = {
+  ...{ ...MAYA, place: 'session' },
+  registration: { campRegistrationId: 'cr_1' as Id<'campRegistrations'> },
+};
+const SERIES: MarkOfflineTarget = {
+  ...{ ...MAYA, place: 'series' },
+  registration: { trainingRegistrationId: 'tr_1' as Id<'trainingRegistrations'> },
+};
+const CLASS: MarkOfflineTarget = { ...SERIES, place: 'class' };
+
+const mayaQuote = (priceCents: number, feeCents: number) =>
+  offlineQuote({ name: 'Maya R.', priceCents, feeCents });
 const TEAM_QUOTE = offlineQuote({ name: 'Sand Sharks', priceCents: 40_000, feeCents: 2_000 });
 const PLAYER_QUOTE = offlineQuote({ name: 'Tasha Greene', priceCents: 6_000, feeCents: 300 });
 const PAYMENTS_PATH = '/app/organizations/gulf-coast-sport-social/payments';
@@ -79,6 +92,32 @@ describe('MarkOfflineDialog', () => {
           'Mark it only once Tasha Greene has paid the $60.00 player price outside Omni League.',
         fee: "$3.00 is added to your organization's next platform bill. This can't be undone.",
       },
+      {
+        target: SESSION,
+        quote: mayaQuote(15_000, 750),
+        args: { campRegistrationId: 'cr_1' },
+        heading: 'Mark Maya R. paid offline?',
+        condition:
+          'Mark it only once Maya R. has paid the $150.00 session price outside Omni League.',
+        fee: "$7.50 is added to your organization's next platform bill. This can't be undone.",
+      },
+      {
+        target: SERIES,
+        quote: mayaQuote(10_000, 500),
+        args: { trainingRegistrationId: 'tr_1' },
+        heading: 'Mark Maya R. paid offline?',
+        condition:
+          'Mark it only once Maya R. has paid the $100.00 due for the series outside Omni League.',
+        fee: "$5.00 is added to your organization's next platform bill. This can't be undone.",
+      },
+      {
+        target: CLASS,
+        quote: mayaQuote(2_000, 200),
+        args: { trainingRegistrationId: 'tr_1' },
+        heading: 'Mark Maya R. paid offline?',
+        condition: 'Mark it only once Maya R. has paid the $20.00 class price outside Omni League.',
+        fee: "$2.00 is added to your organization's next platform bill. This can't be undone.",
+      },
     ])(
       'asks about a $target.kind with the price and the fee of the server',
       async ({ target, quote, args, heading, condition, fee }) => {
@@ -106,6 +145,15 @@ describe('MarkOfflineDialog', () => {
       expect(mark()!.getAttribute('aria-disabled')).toBe('true');
       await press();
       expect(calls()).toEqual([]);
+    });
+
+    it.each([
+      { target: SESSION, says: 'Maya R. has paid the session price outside' },
+      { target: SERIES, says: 'Maya R. has paid the amount due for the series outside' },
+      { target: CLASS, says: 'Maya R. has paid the class price outside' },
+    ])('names what a $target.place costs before its price loads', async ({ target, says }) => {
+      await open(target);
+      expect(text(box())).toContain(says);
     });
 
     it('follows the fee as the season’s prices change', async () => {
@@ -158,6 +206,9 @@ describe('MarkOfflineDialog', () => {
       },
       { refusal: { code: 'not_priced' }, target: TEAM, says: 'This season has no team price.' },
       { refusal: { code: 'not_priced' }, target: PLAYER, says: 'This season has no player price.' },
+      { refusal: { code: 'not_priced' }, target: SESSION, says: 'This session has no price.' },
+      { refusal: { code: 'not_priced' }, target: SERIES, says: 'This series has no price.' },
+      { refusal: { code: 'already_paid' }, target: SERIES, says: 'Maya R. has already paid.' },
       { refusal: { code: 'already_paid' }, target: TEAM, says: 'Sand Sharks has already paid.' },
       {
         refusal: { code: 'payment_processing' },
@@ -252,6 +303,8 @@ describe('MarkOfflineDialog', () => {
     it.each([
       { target: TEAM, quote: TEAM_QUOTE, args: { teamId: 'team_sharks' } },
       { target: PLAYER, quote: PLAYER_QUOTE, args: { rosterEntryId: 're_1' } },
+      { target: SESSION, quote: mayaQuote(15_000, 750), args: { campRegistrationId: 'cr_1' } },
+      { target: SERIES, quote: mayaQuote(10_000, 500), args: { trainingRegistrationId: 'tr_1' } },
     ])(
       'sends the $target.kind only, once, and reports the fee that was billed',
       async ({ target, quote, args }) => {

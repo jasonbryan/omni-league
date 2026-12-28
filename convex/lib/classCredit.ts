@@ -1,10 +1,13 @@
 import type { Doc } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { offlineRegistrationPayment } from './offlinePayments';
 import { newestRegistrationPayment } from './payments';
 
 export interface ClassCredit {
   creditCents: number;
   payments: readonly Doc<'payments'>[];
+  /** The classes an organizer marked paid offline. */
+  marks: readonly Doc<'offlinePayments'>[];
 }
 
 /** The class price alone: a platform fee added on top of it bought no class. */
@@ -22,7 +25,7 @@ function keptCents({
 export interface ReplacedClasses {
   /** `null` where none is paid. */
   credit: ClassCredit | null;
-  /** Whether a payment or a billed fee has taken this person's floor. A refund gives none of it back. */
+  /** Whether a payment, a mark, or a billed fee has taken this person's floor. A refund gives none of it back. */
   floorCovered: boolean;
 }
 
@@ -52,15 +55,14 @@ async function classCreditOf(
   ctx: Pick<QueryCtx, 'db'>,
   replaced: readonly Doc<'trainingRegistrations'>[],
 ): Promise<ClassCredit | null> {
-  const newest = await Promise.all(
-    replaced.map(({ _id }) =>
-      newestRegistrationPayment(ctx, { trainingRegistrationId: _id }, 'paid'),
-    ),
-  );
+  const refs = replaced.map(({ _id }) => ({ trainingRegistrationId: _id }));
+  const [newest, offline] = await Promise.all([
+    Promise.all(refs.map((ref) => newestRegistrationPayment(ctx, ref, 'paid'))),
+    Promise.all(refs.map((ref) => offlineRegistrationPayment(ctx, ref))),
+  ]);
   const payments = newest.filter((payment) => payment !== null);
-  if (payments.length === 0) return null;
-  return {
-    creditCents: payments.reduce((total, payment) => total + keptCents(payment), 0),
-    payments,
-  };
+  const marks = offline.filter((mark) => mark !== null);
+  if (payments.length + marks.length === 0) return null;
+  const kept = [...payments.map(keptCents), ...marks.map(({ base }) => base)];
+  return { creditCents: kept.reduce((total, cents) => total + cents, 0), payments, marks };
 }

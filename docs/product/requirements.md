@@ -153,6 +153,7 @@ Owner answer, 2026-10-09 (chat): "Yes, org is invoiced."
 - The floor also applies to every registration for a camp session, a training series, or a class with no price. When a participant moves from single classes to the series, a floor already billed or paid for a class is not charged again.
 - When no player payment carries the fee, the platform bills the organization's connected account for it.
 - **An offline mark cannot be undone** (owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443)). Before the organizer marks a team or a player paid offline, the confirmation names the team or player and the fee, and says it cannot be undone. The fee stays on the platform bill, the same fee an online payment would have carried.
+- **A camp or training registrant can be marked paid offline too** (owner decision, 2026-12-27, on [#1163](https://github.com/jasonbryan/omni-league/issues/1163): "Yes, and bill the fee"). The same rules apply: the mark is final, and the organization is billed the fee once. A class marked paid offline comes off the series price as a class paid online does.
 - **A past-due platform bill pauses what would add to the next one** (ADR 0012, #1040): joins, places, camp and training registrations, and offline marks that would add a billed fee, and publishing a season or a tournament. Player Checkout payments go on. The pause ends as soon as the bill is paid or voided. For an uncollectible bill, the owner can also end it.
 - **A voided platform bill is forgiven** (owner decision, 2026-12-27, on #1040): when the owner voids a platform bill in Stripe, its fees are forgiven and never billed again.
 
@@ -174,7 +175,7 @@ Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league
 Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443) (was Open 9):
 
 - **League registration ships with league payments.** The first production release that offers league registration waits for the league payment slices (#1026 to #1041).
-- Tournament, camp, and training registration stays closed on production until their own payment slices and #366 ship. Tournaments opened with #366; camps and training wait for #1163.
+- Tournament, camp, and training registration stays closed on production until their own payment slices and #366 ship. Tournaments opened with #366, and camps and training with #1163.
 
 ## Installable app (PWA)
 

@@ -38,6 +38,7 @@ import {
   type OfflineProgram,
   type OfflineQuote,
   type OfflineRefusal,
+  type OfflineSubject,
 } from './mark-offline-text';
 
 export interface MarkOfflineOutcome {
@@ -147,9 +148,9 @@ export class MarkOfflineDialog {
   protected readonly loading = computed(() => !this.quoteFailed() && !this.offlineWithoutAnswer());
   protected readonly refusal = computed(() => this.quote()?.refusal ?? null);
 
-  private readonly subject = computed(() => {
-    const { kind, name } = this.target() ?? { kind: 'team' as const, name: '' };
-    return { kind, name: this.quote()?.name ?? name };
+  private readonly subject = computed<OfflineSubject>(() => {
+    const subject = this.target() ?? { kind: 'team', name: '' };
+    return { ...subject, name: this.quote()?.name ?? subject.name };
   });
   protected readonly heading = computed(() => `Mark ${this.subject().name} paid offline?`);
   protected readonly condition = computed(() =>
@@ -251,7 +252,12 @@ export class MarkOfflineDialog {
 }
 
 function argsOf(target: MarkOfflineTarget) {
-  return target.kind === 'team'
-    ? { teamId: target.teamId }
-    : { rosterEntryId: target.rosterEntryId };
+  switch (target.kind) {
+    case 'team':
+      return { teamId: target.teamId };
+    case 'player':
+      return { rosterEntryId: target.rosterEntryId };
+    case 'registration':
+      return target.registration;
+  }
 }

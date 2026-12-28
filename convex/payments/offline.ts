@@ -9,9 +9,16 @@ import {
   refreshTeamConfirmation,
   type ReservedPlaces,
 } from '../lib/feeAssessmentWrites';
-import { newestPlayerPayment, newestTeamPayment, type PaymentStatus } from '../lib/payments';
+import { feeParentFieldsOf, parentFieldsOf } from '../lib/parent';
+import {
+  newestPlayerPayment,
+  newestRegistrationPayment,
+  newestTeamPayment,
+  type PaymentStatus,
+} from '../lib/payments';
 import { playerCharge, pricedPlayers } from '../lib/playerCharge';
-import { billedFee, type Priced } from '../lib/priced';
+import { billedFee, type ParentPrice } from '../lib/priced';
+import { registrationRef, type RegistrationDoc } from '../lib/registrationRef';
 import { pricedTeam, teamCharge } from '../lib/teamCharge';
 import {
   playerPricePaid,
@@ -20,6 +27,7 @@ import {
   type PricePaid,
 } from '../lib/teamConfirmation';
 import type { ApplicationFee } from './fee';
+import { pricedRegistration, registrationPricePaid } from './registration';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
@@ -41,7 +49,7 @@ export type OfflineRefusal = Infer<typeof refusalValidator>;
 
 export const offlineQuoteValidator = v.object({
   name: v.string(),
-  /** `null` with no such price. */
+  /** What is left to pay of a series that takes the place of paid classes; `null` with no such price. */
   priceCents: v.union(v.null(), v.number()),
   /** `null` when the mark is refused. */
   feeCents: v.union(v.null(), v.number()),
@@ -54,11 +62,23 @@ export type OfflineQuote = Infer<typeof offlineQuoteValidator>;
 
 export type OfflineTarget =
   | { kind: 'team'; team: Doc<'teams'> }
-  | { kind: 'player'; team: Doc<'teams'>; entry: Doc<'rosterEntries'> };
+  | { kind: 'player'; team: Doc<'teams'>; entry: Doc<'rosterEntries'> }
+  | { kind: 'registration'; registration: RegistrationDoc };
 
-interface OfflineCharge {
-  priced: Priced;
+export const organizationOf = (target: OfflineTarget): Id<'organizations'> =>
+  target.kind === 'registration' ? target.registration.organizationId : target.team.organizationId;
+
+type Price = Pick<ParentPrice, 'priceCents' | 'fees'>;
+
+/** What the fee is taken for, as a Checkout of the same price would count it. */
+interface Counted {
+  /** The people the fee's floor is taken for. */
+  count: number;
+  /** The places of a team among them. A registration has none. */
   places: ReservedPlaces;
+}
+
+interface OfflineCharge extends Price, Counted {
   fee: ApplicationFee;
 }
 
@@ -70,63 +90,102 @@ async function assessMark(ctx: Ctx, target: OfflineTarget): Promise<Assessed> {
   if (target.kind === 'player' && target.entry.status !== 'rostered') {
     return { refusal: { code: 'not_rostered' }, priceCents: null };
   }
-  const { priced, paid, newest, placesOf } = await subjectOf(ctx, target);
-  if (priced === null) {
+  const subject = await subjectOf(ctx, target);
+  if (subject === null) {
     return { refusal: { code: 'not_priced' }, priceCents: null };
   }
-  const refused = (refusal: OfflineRefusal) => ({ refusal, priceCents: priced.priceCents });
-  const pending = await newest('pending');
-  const state = priceState(paid, pending);
+  const { priceCents, fees } = subject.price;
+  const refused = (refusal: OfflineRefusal) => ({ refusal, priceCents });
+  const pending = await subject.newest('pending');
+  const state = priceState(subject.paid, pending);
   if (state !== 'due') {
     return refused({ code: state === 'processing' ? 'payment_processing' : 'already_paid' });
   }
   if (pending !== null) return refused({ code: 'payment_in_progress' });
-  const places = await placesOf(priced);
-  if (places === 'held_by_team_payment') {
-    const teamPayment = await newestTeamPayment(ctx, target.team._id, 'pending');
-    return refused({
-      code: 'payment_in_progress',
-      teamPayment: teamPayment?.checkoutCompletedAt === undefined ? 'open' : 'processing',
-    });
-  }
-  if (!canBeBilled(await connectedAccountOf(ctx, target.team.organizationId))) {
+  const counted = await subject.counted();
+  if ('teamPayment' in counted) return refused({ code: 'payment_in_progress', ...counted });
+  const organizationId = organizationOf(target);
+  if (!canBeBilled(await connectedAccountOf(ctx, organizationId))) {
     return refused({ code: 'billing_unavailable' });
   }
-  const code = await billingRefusal(ctx, target.team.organizationId);
+  const code = await billingRefusal(ctx, organizationId);
   if (code !== null) return refused({ code });
-  const count = places.entryIds.length + places.slots;
-  return { refusal: null, charge: { priced, places, fee: billedFee(priced, count) } };
+  const fee = billedFee({ priceCents, fees }, counted.count);
+  return { refusal: null, charge: { priceCents, fees, ...counted, fee } };
 }
 
 interface Subject {
-  priced: Priced | null;
+  price: Price;
   paid: PricePaid | null;
   newest: (status: PaymentStatus) => Promise<Doc<'payments'> | null>;
-  /** The places a Checkout of the same price would be the first to pay for. */
-  placesOf: (priced: Priced) => Promise<ReservedPlaces | 'held_by_team_payment'>;
+  /** The team's payment, where it pays for the place or may. */
+  counted: () => Promise<Counted | Required<Pick<OfflineRefusal, 'teamPayment'>>>;
 }
 
-async function subjectOf(ctx: Ctx, target: OfflineTarget): Promise<Subject> {
-  const { team } = target;
-  if (target.kind === 'team') {
-    return {
-      priced: await pricedTeam(ctx, team),
+/** `null` with no such price. */
+function subjectOf(ctx: Ctx, target: OfflineTarget): Promise<Subject | null> {
+  switch (target.kind) {
+    case 'team':
+      return teamSubject(ctx, target.team);
+    case 'player':
+      return playerSubject(ctx, target.team, target.entry);
+    case 'registration':
+      return registrationSubject(ctx, target.registration);
+  }
+}
+
+async function teamSubject(ctx: Ctx, team: Doc<'teams'>): Promise<Subject | null> {
+  const priced = await pricedTeam(ctx, team);
+  return (
+    priced && {
+      price: priced,
       paid: await teamPricePaid(ctx, team._id),
       newest: (status) => newestTeamPayment(ctx, team._id, status),
-      placesOf: (priced) => teamCharge(ctx, priced),
-    };
-  }
-  const { entry } = target;
+      counted: async () => {
+        const { entryIds, slots } = await teamCharge(ctx, priced);
+        return { count: entryIds.length + slots, places: { entryIds, slots } };
+      },
+    }
+  );
+}
+
+async function playerSubject(
+  ctx: Ctx,
+  team: Doc<'teams'>,
+  entry: Doc<'rosterEntries'>,
+): Promise<Subject | null> {
+  const priced = await pricedPlayers(ctx, team);
+  return (
+    priced && {
+      price: priced,
+      paid: await playerPricePaid(ctx, entry._id),
+      newest: (status) => newestPlayerPayment(ctx, entry._id, status),
+      counted: async () => {
+        const { heldByTeamPayment, count } = await playerCharge(ctx, priced, entry);
+        if (!heldByTeamPayment) {
+          return { count, places: { entryIds: count === 1 ? [entry._id] : [], slots: 0 } };
+        }
+        const teamPayment = await newestTeamPayment(ctx, team._id, 'pending');
+        const isOpen = teamPayment?.checkoutCompletedAt === undefined;
+        return { teamPayment: isOpen ? 'open' : 'processing' };
+      },
+    }
+  );
+}
+
+async function registrationSubject(
+  ctx: Ctx,
+  registration: RegistrationDoc,
+): Promise<Subject | null> {
+  const priced = await pricedRegistration(ctx, registration);
+  if (priced === null) return null;
+  const { ref, price, due } = priced;
   return {
-    priced: await pricedPlayers(ctx, team),
-    paid: await playerPricePaid(ctx, entry._id),
-    newest: (status) => newestPlayerPayment(ctx, entry._id, status),
-    placesOf: async (priced) => {
-      const { heldByTeamPayment, count } = await playerCharge(ctx, priced, entry);
-      return heldByTeamPayment
-        ? 'held_by_team_payment'
-        : { entryIds: count === 1 ? [entry._id] : [], slots: 0 };
-    },
+    price: due ?? price,
+    // Paid classes can leave nothing of a series to pay.
+    paid: due === null ? 'checkout' : await registrationPricePaid(ctx, ref),
+    newest: (status) => newestRegistrationPayment(ctx, ref, status),
+    counted: () => Promise.resolve({ count: due?.count ?? 0, places: { entryIds: [], slots: 0 } }),
   };
 }
 
@@ -137,14 +196,34 @@ export async function quoteOffline(
   const name = await nameOf(ctx, target);
   const assessed = await assessMark(ctx, target);
   if (assessed.refusal !== null) return { name, ...assessed, feeCents: null };
-  const { priced, fee } = assessed.charge;
-  return { name, priceCents: priced.priceCents, feeCents: fee.owed, refusal: null };
+  const { priceCents, fee } = assessed.charge;
+  return { name, priceCents, feeCents: fee.owed, refusal: null };
 }
 
 async function nameOf(ctx: Ctx, target: OfflineTarget): Promise<string> {
   if (target.kind === 'team') return target.team.name;
-  const { minorName, userId } = target.entry;
+  const { minorName, userId } = target.kind === 'player' ? target.entry : personOf(target);
   return minorName ?? (await ctx.db.get('users', userId))?.name ?? '';
+}
+
+function personOf({ registration }: { registration: RegistrationDoc }) {
+  const { userId, participant } = registration;
+  return { userId, minorName: participant.kind === 'minor' ? participant.minorName : undefined };
+}
+
+/** What the mark names as paid for. */
+function paidForFieldsOf(target: OfflineTarget) {
+  const { kind } = target;
+  if (kind === 'registration') {
+    const { registration } = target;
+    return { kind, ...feeParentFieldsOf(registration), ...registrationRef(registration) };
+  }
+  const { team } = target;
+  return {
+    ...{ kind, teamId: team._id },
+    ...parentFieldsOf(team),
+    ...(kind === 'player' && { rosterEntryId: target.entry._id }),
+  };
 }
 
 /** Answers the fee billed, in cents. */
@@ -154,20 +233,17 @@ export async function recordOfflinePayment(
   markedByUserId: Id<'users'>,
 ): Promise<number> {
   // A place the team has paid for is taken first, so the entry's fee is not billed again.
-  await refreshTeamConfirmation(ctx, target.team._id);
+  if (target.kind !== 'registration') await refreshTeamConfirmation(ctx, target.team._id);
   const assessed = await assessMark(ctx, target);
   if (assessed.refusal !== null) throw new ConvexError(assessed.refusal);
-  const { priced, places, fee } = assessed.charge;
+  const { priceCents, fees, count, places, fee } = assessed.charge;
   const offlinePaymentId = await ctx.db.insert('offlinePayments', {
-    organizationId: priced.team.organizationId,
-    ...priced.parent.fields,
-    teamId: priced.team._id,
-    kind: target.kind,
-    ...(target.kind === 'player' && { rosterEntryId: target.entry._id }),
-    base: priced.priceCents,
-    bps: priced.fees.feePercentBps,
-    floorCents: priced.fees.feeFloorCents,
-    count: places.entryIds.length + places.slots,
+    organizationId: organizationOf(target),
+    ...paidForFieldsOf(target),
+    base: priceCents,
+    bps: fees.feePercentBps,
+    floorCents: fees.feeFloorCents,
+    count,
     percentPart: fee.percentPart,
     floorPart: fee.floorPart,
     owed: fee.owed,
@@ -181,4 +257,15 @@ export async function recordOfflinePayment(
   const billedFeeId = await billOffline(ctx, payment, places);
   if (billedFeeId !== null) await ctx.db.patch('offlinePayments', payment._id, { billedFeeId });
   return fee.owed;
+}
+
+/** Names the series on the marks of the classes it takes the place of. They stay paid for those classes. */
+export async function creditOfflinePayments(
+  ctx: MutationCtx,
+  marks: readonly Doc<'offlinePayments'>[],
+  creditedToRegistrationId: Id<'trainingRegistrations'>,
+): Promise<void> {
+  for (const { _id } of marks) {
+    await ctx.db.patch('offlinePayments', _id, { creditedToRegistrationId });
+  }
 }

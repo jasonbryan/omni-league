@@ -7,7 +7,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { CheckoutFocusTarget } from '../payments/checkout-focus-target';
-import { CheckoutPanel, type CheckoutCopy } from '../payments/checkout-panel';
+import { CheckoutPanel, PAID_ANOTHER_WAY, type CheckoutCopy } from '../payments/checkout-panel';
 import { CANCELLED, NOT_OPENED } from '../payments/checkout-return';
 import { CLASSES_COVER_SERIES, classCreditText } from '../payments/class-credit-text';
 import type { RegistrationPayment } from './home-program-cards';
@@ -27,6 +27,7 @@ function copyOf({ who, subject, creditCents, payment }: RegistrationPayment): Ch
     cancelled: `Payment not finished. ${isRegistered}; pay when you're ready.`,
     expiring: 'Your last checkout is still closing. Try again later.',
     registeredNotOpened: `Checkout didn't open. ${isRegistered}. Press Pay to try again.`,
+    paidAnotherWay: PAID_ANOTHER_WAY,
     payFor: `${who ?? 'yourself'}, ${subject}`,
   };
 }

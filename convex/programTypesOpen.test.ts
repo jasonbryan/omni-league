@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
-import { programTypeNotOpenMessage } from './lib/programTypesOpen';
+import { copiedFees } from './lib/priceWrites';
 import {
   defaultDivision,
   insertCampSession,
@@ -25,7 +25,6 @@ import { modules } from './test.setup';
 // 2027-01-04, a Monday, at noon UTC.
 const NOW = Date.UTC(2027, 0, 4, 12, 0, 0);
 
-const PRODUCTION_TYPES = ['league', 'tournament'];
 const ALL_TYPES = ['league', 'tournament', 'camp', 'training'];
 
 beforeEach(() => {
@@ -217,6 +216,7 @@ const publishes = [
         const tournament = (await ctx.db.get('tournaments', s.tournamentId))!;
         return {
           row: tournament.status,
+          fees: copiedFees(tournament),
           program: (await ctx.db.get('programs', tournament.programId))!,
         };
       }),
@@ -230,7 +230,7 @@ const publishes = [
       s.t.run(async (ctx) => {
         const camp = (await ctx.db.get('camps', s.campWithSession))!;
         const program = (await ctx.db.get('programs', camp.programId))!;
-        return { row: program.status, program };
+        return { row: program.status, fees: copiedFees(camp), program };
       }),
   },
   {
@@ -242,12 +242,10 @@ const publishes = [
       s.t.run(async (ctx) => {
         const training = (await ctx.db.get('trainings', s.trainingWithClasses))!;
         const program = (await ctx.db.get('programs', training.programId))!;
-        return { row: program.status, program };
+        return { row: program.status, fees: copiedFees(training), program };
       }),
   },
 ] as const;
-
-const closedPublishes = publishes.filter(({ type }) => type !== 'tournament');
 
 function setFeeSettings(): void {
   vi.stubEnv('APPLICATION_FEE_PERCENT_BPS', '500');
@@ -264,26 +262,16 @@ async function refusalCode(call: Promise<unknown>): Promise<unknown> {
   return (error as ConvexError<{ code: string }>).data.code;
 }
 
-describe('publishing a type production keeps closed', () => {
-  test.each(closedPublishes)(
-    'on a production-like deployment, $type publish refuses and the draft is unchanged',
-    async ({ type, run, programOf }) => {
+describe('publishing each type', () => {
+  test.each(publishes)(
+    'on a production-like deployment, a $type publishes with the platform fees copied onto it',
+    async ({ run, programOf }) => {
+      setFeeSettings();
       const s = await setup();
-      const before = await programOf(s);
-      const error = await run(s.adminA, s).then(
-        () => null,
-        (failure: unknown) => failure,
-      );
-      expect(error).toBeInstanceOf(ConvexError);
-      expect((error as ConvexError<{ code: string; message: string }>).data).toEqual({
-        code: 'program_type_not_open',
-        message: programTypeNotOpenMessage(type),
-      });
-      const after = await programOf(s);
-      expect(after.row).toBe('draft');
-      expect(after.program.status).toBe('draft');
-      expect(after.program.searchText).toBe(before.program.searchText);
-      expect(after.program.type).toBe(type);
+      await expect(run(s.adminA, s)).resolves.toBeNull();
+      const { row, program, fees } = await programOf(s);
+      expect([row, program.status]).toEqual(['published', 'published']);
+      expect(fees).toEqual({ feePercentBps: 500, feeFloorCents: 200, feeShownToPayer: false });
     },
   );
 
@@ -296,20 +284,20 @@ describe('publishing a type production keeps closed', () => {
     },
   );
 
-  test('on a production-like deployment, a camp with no session is refused as not open, not noSessions', async () => {
+  test('on a production-like deployment, a camp with no session is refused as such', async () => {
     const s = await setup();
     expect(
       await refusalCode(s.adminA.mutation(api.camps.publish, { campId: s.campWithoutSession })),
-    ).toBe('program_type_not_open');
+    ).toBe('noSessions');
   });
 
-  test('on a production-like deployment, a training program with no classes is refused as not open, not noClasses', async () => {
+  test('on a production-like deployment, a training program with no classes is refused as such', async () => {
     const s = await setup();
     expect(
       await refusalCode(
         s.adminA.mutation(api.trainings.publish, { trainingId: s.trainingWithoutClasses }),
       ),
-    ).toBe('program_type_not_open');
+    ).toBe('noClasses');
   });
 
   test.each([
@@ -325,12 +313,15 @@ describe('publishing a type production keeps closed', () => {
     }
   });
 
-  test('another PREVIEW_ORIGIN_PATTERN keeps camps and training programs closed', async () => {
+  test('another PREVIEW_ORIGIN_PATTERN publishes as production does, and only with fee settings', async () => {
     vi.stubEnv('PREVIEW_ORIGIN_PATTERN', 'https://wrong.example');
     const s = await setup();
-    for (const { run } of closedPublishes) {
-      expect(await refusalCode(run(s.adminA, s))).toBe('program_type_not_open');
+    for (const { run, programOf } of publishes) {
+      await expect(run(s.adminA, s)).rejects.toThrow();
+      expect((await programOf(s)).program.status).toBe('draft');
     }
+    setFeeSettings();
+    for (const { run } of publishes) await expect(run(s.adminA, s)).resolves.toBeNull();
   });
 
   test('on a production-like deployment, an already published tournament, camp, or training program returns null and nothing changes', async () => {
@@ -356,25 +347,6 @@ describe('publishing a type production keeps closed', () => {
       s.adminA.mutation(api.trainings.publish, { trainingId: s.publishedTraining }),
     ).resolves.toBeNull();
     expect(await snapshot()).toEqual(before);
-  });
-
-  test('on a production-like deployment, a tournament publishes with the platform fees copied onto it', async () => {
-    setFeeSettings();
-    const s = await setup();
-    await expect(
-      s.adminA.mutation(api.tournaments.publish, { tournamentId: s.tournamentId }),
-    ).resolves.toBeNull();
-    const { tournament, program } = await s.t.run(async (ctx) => {
-      const tournament = (await ctx.db.get('tournaments', s.tournamentId))!;
-      return { tournament, program: (await ctx.db.get('programs', tournament.programId))! };
-    });
-    expect(program.status).toBe('published');
-    expect(tournament).toMatchObject({
-      status: 'published',
-      feePercentBps: 500,
-      feeFloorCents: 200,
-      feeShownToPayer: false,
-    });
   });
 
   test('on a production-like deployment, leagues and seasons publish', async () => {
@@ -427,9 +399,9 @@ describe('publishing a type production keeps closed', () => {
 });
 
 describe('programs.publishableTypes', () => {
-  test('answers leagues and tournaments on a production-like deployment', async () => {
+  test('answers every type on a production-like deployment', async () => {
     const s = await setup();
-    expect(await s.adminA.query(api.programs.publishableTypes, {})).toEqual(PRODUCTION_TYPES);
+    expect(await s.adminA.query(api.programs.publishableTypes, {})).toEqual(ALL_TYPES);
   });
 
   test('answers every type under IS_TEST', async () => {
@@ -446,8 +418,8 @@ describe('programs.publishableTypes', () => {
 
   test('answers a signed-in caller of another organization, or of none, the same', async () => {
     const s = await setup();
-    expect(await s.adminB.query(api.programs.publishableTypes, {})).toEqual(PRODUCTION_TYPES);
-    expect(await s.stranger.query(api.programs.publishableTypes, {})).toEqual(PRODUCTION_TYPES);
+    expect(await s.adminB.query(api.programs.publishableTypes, {})).toEqual(ALL_TYPES);
+    expect(await s.stranger.query(api.programs.publishableTypes, {})).toEqual(ALL_TYPES);
   });
 
   test('refuses a signed-out caller', async () => {

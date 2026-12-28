@@ -16,6 +16,7 @@ import {
   FEE_SHOWN,
   openHomePayments,
   PAID,
+  PAID_OFFLINE,
   PAYMENT_ID,
   PENDING,
   PROCESSING,
@@ -44,7 +45,19 @@ describe('paying for a camp or training registration from Home', () => {
     expect(text(card())).toContain('Price $150.00');
     expect(status()).toBe('Payment due');
     expect(text(button())).toBe('Pay $150.00 for Sam R., Gulf Skills Camp: Week 1');
+    expect(text(card())).toContain(
+      'Paid the organizer another way? Ask them to mark it paid offline.',
+    );
+  });
+
+  it('reads "Paid offline" once the organizer marks it, without a reload, with nothing left to do', async () => {
+    await open({ trainings: [SERIES_ROW] });
+    await o.answerCamps([campWith(PAID_OFFLINE)]);
+    expect(status()).toBe('Paid offline');
+    expect(text(card())).toContain('Price $150.00');
     expect(text(card())).not.toContain('Paid the organizer another way?');
+    expect(button()).toBeNull();
+    expect(status(o.cards()[1])).toBe('Payment due');
   });
 
   it.each([

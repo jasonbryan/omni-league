@@ -7,7 +7,12 @@ import { PROGRAM_TYPES, type ProgramType } from './programs';
 export const PROGRAM_TYPE_NOT_OPEN_CODE = 'program_type_not_open';
 
 // Production takes no registration that cannot carry the application fee.
-export const PROGRAM_TYPES_WITH_PAYMENTS: readonly ProgramType[] = ['league', 'tournament'];
+export const PROGRAM_TYPES_WITH_PAYMENTS: readonly ProgramType[] = [
+  'league',
+  'tournament',
+  'camp',
+  'training',
+];
 
 export interface ProgramTypesEnv {
   readonly IS_TEST?: string | undefined;
