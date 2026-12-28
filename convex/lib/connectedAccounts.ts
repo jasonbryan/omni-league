@@ -15,6 +15,7 @@ const ONBOARDED_STATUSES = [
 export const connectedAccountStatusValidator = v.union(
   v.literal('creating'),
   ...ONBOARDED_STATUSES,
+  v.literal('disconnected'),
 );
 
 export type ConnectedAccountStatus = Infer<typeof connectedAccountStatusValidator>;
@@ -25,6 +26,8 @@ export const connectedAccountViewValidator = v.object({
   requirementsAreDue: v.boolean(),
   checking: v.boolean(),
   checkFailed: v.boolean(),
+  /** Beside `connected: false`, because an earlier release of the page has no words for another status. */
+  disconnected: v.optional(v.literal(true)),
 });
 
 export type ConnectedAccountView = Infer<typeof connectedAccountViewValidator>;
@@ -32,6 +35,8 @@ export type ConnectedAccountView = Infer<typeof connectedAccountViewValidator>;
 export const connectedAccountFields = {
   organizationId: v.id('organizations'),
   stripeAccountId: v.optional(v.string()),
+  /** Which of the organization's accounts this is, from 2. Absent for the first. */
+  accountNumber: v.optional(v.number()),
   contactEmail: v.string(),
   status: connectedAccountStatusValidator,
   requirementsDue: v.array(v.string()),
@@ -44,6 +49,7 @@ export const connectedAccountFields = {
   ...createdByFields,
 };
 
+/** The newest one. An older one is disconnected, and stays for the events of its own payments. */
 export async function connectedAccountOf(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
@@ -51,7 +57,8 @@ export async function connectedAccountOf(
   return ctx.db
     .query('connectedAccounts')
     .withIndex('by_organizationId', (q) => q.eq('organizationId', organizationId))
-    .unique();
+    .order('desc')
+    .first();
 }
 
 export async function connectedAccountByStripeId(
@@ -81,6 +88,21 @@ export function canBeBilled(
   );
 }
 
+/** Whether the organization has disconnected its account, and no other can be billed yet. */
+export function awaitsReconnect(account: Doc<'connectedAccounts'> | null): boolean {
+  if (account === null || canBeBilled(account)) return false;
+  return account.status === 'disconnected' || account.accountNumber !== undefined;
+}
+
+/** Whether Stripe can no longer tell the platform what became of a pending payment. */
+export async function isUnconfirmed(
+  ctx: Ctx,
+  { status, checkoutSessionId, stripeAccountId }: Doc<'payments'>,
+): Promise<boolean> {
+  if (status !== 'pending' || checkoutSessionId === undefined) return false;
+  return (await connectedAccountByStripeId(ctx, stripeAccountId))?.status === 'disconnected';
+}
+
 export function isChecking({
   checkRequestedAt,
   checkedAt,
@@ -92,13 +114,14 @@ export function isChecking({
 
 /** What an org admin may read: never the account id, the contact email, or a requirement. */
 export function connectedAccountView(row: Doc<'connectedAccounts'> | null): ConnectedAccountView {
-  if (row === null || row.status === 'creating') {
+  if (row === null || row.status === 'creating' || row.status === 'disconnected') {
     return {
       connected: false,
       status: null,
       requirementsAreDue: false,
       checking: false,
       checkFailed: false,
+      ...(awaitsReconnect(row) && { disconnected: true }),
     };
   }
   return {

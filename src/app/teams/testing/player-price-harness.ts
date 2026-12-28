@@ -84,6 +84,7 @@ export const DUE: OwnPayment = {
 export const FEE_SHOWN: OwnPayment = { ...DUE, amountCents: 6_300, platformFeeCents: 300 };
 export const PENDING: OwnPayment = { ...DUE, state: 'pending', paymentId: PLAYER_PAYMENT_ID };
 export const PROCESSING: OwnPayment = { ...PENDING, state: 'processing' };
+export const UNCONFIRMED: OwnPayment = { ...PENDING, unconfirmed: true };
 export const PAID: OwnPayment = { ...PENDING, state: 'paid' };
 export const PAID_OFFLINE: OwnPayment = { ...PAID, paymentId: null, paidOffline: true };
 /** The most a payment can say: a refund and a dispute, after an earlier payment with both too. */

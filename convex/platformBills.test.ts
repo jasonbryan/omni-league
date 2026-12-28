@@ -787,7 +787,7 @@ describe('the hourly check of unpaid bills', () => {
         .query(api.organizations.getAdminContext, { slug: 'org-a' });
       return { bill, overdue: context?.overdueBills };
     };
-    const { dueAt } = await world.onlyBill();
+    const { _id: platformBillId, dueAt } = await world.onlyBill();
     expect((await read()).bill).not.toHaveProperty('pastDue');
     expect((await read()).overdue).toBeUndefined();
 
@@ -798,7 +798,7 @@ describe('the hourly check of unpaid bills', () => {
       expect(await read()).toEqual({
         bill: {
           ...{ period: PERIOD, amountCents: 1_200, status: 'open', pastDue: true },
-          ...{ dueAt, hostedInvoiceUrl },
+          ...{ platformBillId, dueAt, hostedInvoiceUrl },
         },
         overdue: { count: 1, amountCents: 1_200, hostedInvoiceUrl },
       });
@@ -1007,23 +1007,28 @@ describe('billing.platformBills', () => {
     await world.runMonth();
     const { dueAt, hostedInvoiceUrl, ...open } = await world.onlyBill();
     const others = ['draft', 'paid', 'void', 'uncollectible'] as const;
-    await world.t.run(async (ctx) => {
+    const [draft, paid, voided, uncollectible] = await world.t.run((ctx) => {
       const fields = fieldsOf(open);
-      for (const [index, status] of others.entries()) {
-        await ctx.db.insert('platformBills', {
-          ...fields,
-          ...{ status, dueAt, hostedInvoiceUrl, period: `2030-0${index + 6}` },
-        });
-      }
+      return Promise.all(
+        others.map((status, index) =>
+          ctx.db.insert('platformBills', {
+            ...fields,
+            ...{ status, dueAt, hostedInvoiceUrl, period: `2030-0${index + 6}` },
+          }),
+        ),
+      );
     });
 
     const closed = { amountCents: 600, dueAt: null, hostedInvoiceUrl: null };
     expect(await query(world, world.admin)).toEqual([
-      { ...closed, period: '2030-09', status: 'uncollectible' },
-      { ...closed, period: '2030-08', status: 'void' },
-      { ...closed, period: '2030-07', status: 'paid' },
-      { ...closed, period: '2030-06', status: 'draft' },
-      { period: PERIOD, amountCents: 600, status: 'open', dueAt, hostedInvoiceUrl },
+      { ...closed, platformBillId: uncollectible, period: '2030-09', status: 'uncollectible' },
+      { ...closed, platformBillId: voided, period: '2030-08', status: 'void' },
+      { ...closed, platformBillId: paid, period: '2030-07', status: 'paid' },
+      { ...closed, platformBillId: draft, period: '2030-06', status: 'draft' },
+      {
+        ...{ platformBillId: open._id, period: PERIOD, amountCents: 600, status: 'open' },
+        ...{ dueAt, hostedInvoiceUrl },
+      },
     ]);
     expect(await query(world, world.foreignAdmin, world.b)).toEqual([]);
   });

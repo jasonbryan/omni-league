@@ -13,6 +13,7 @@ import type { api } from '../core/data/convex';
 import { CheckoutFocusTarget } from '../payments/checkout-focus-target';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import {
+  CANT_CONFIRM,
   CheckoutPanel,
   noPaymentsTitle,
   PAID_ANOTHER_WAY,
@@ -71,13 +72,15 @@ const copyOf = ({ leagueName, seasonName }: HomeFreeAgent): CheckoutCopy & { pay
       <!-- As tall as the panel the card opened with, so the card keeps its height once the price is paid. -->
       <div class="invisible col-start-1 row-start-1 min-w-0" aria-hidden="true">
         <p class="font-medium">{{ copy().price }}</p>
-        <p class="mt-1 text-sm">{{ openedCancelled() ? copy().cancelled : 'Payment due' }}</p>
+        <p class="mt-1 text-sm">{{ openedStatus() }}</p>
         <p class="mt-1 text-sm">{{ copy().untilPaid }}</p>
-        <p class="mt-1 text-sm">{{ copy().paidAnotherWay }}</p>
+        @if (!opened.unconfirmed) {
+          <p class="mt-1 text-sm">{{ copy().paidAnotherWay }}</p>
+        }
         @if (openedAlert(); as title) {
           <app-admin-alert class="mt-4" kind="info" [title]="title" />
         }
-        @if (opened.availability === 'available') {
+        @if (opened.availability === 'available' && !opened.unconfirmed) {
           <div class="mt-4 h-9 pointer-coarse:h-11"></div>
           @if (opened.platformFeeCents; as platformFeeCents) {
             <p class="mt-2 text-sm">Includes a {{ usd(platformFeeCents) }} platform fee.</p>
@@ -105,13 +108,17 @@ export class HomeFreeAgentPayment extends CheckoutFocusTarget {
       previous ? previous.value : payment.state === 'paid' ? null : payment,
   });
 
-  protected readonly openedCancelled = computed(
-    () => this.openedUnpaid()?.availability === 'available' && this.returnedWith() === CANCELLED,
-  );
+  protected readonly openedStatus = computed(() => {
+    const opened = this.openedUnpaid();
+    if (opened?.unconfirmed) return CANT_CONFIRM;
+    return opened?.availability === 'available' && this.returnedWith() === CANCELLED
+      ? this.copy().cancelled
+      : 'Payment due';
+  });
   /** The alert the panel opened with. Only its height counts here. */
   protected readonly openedAlert = computed(() => {
     const opened = this.openedUnpaid();
-    if (opened === null) return null;
+    if (opened === null || opened.unconfirmed) return null;
     if (opened.availability !== 'available') {
       return noPaymentsTitle(opened.availability, this.registration().organizationName);
     }

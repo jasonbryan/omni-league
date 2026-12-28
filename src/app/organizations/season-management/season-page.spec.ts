@@ -37,7 +37,7 @@ import {
   FEE_LIMIT_READERS,
   overFeeLimitRefusal,
 } from '../admin/testing/over-fee-limit';
-import { expectPastDueAlert, pastDueRefusal } from '../admin/testing/past-due-bill';
+import { BILLING_PAUSES } from '../admin/testing/billing-pauses';
 
 const GET_VIEW = 'seasons:getOrganizerView';
 const LIST_FREE_AGENTS = 'freeAgents:listForOrganizer';
@@ -1121,25 +1121,27 @@ describe('SeasonPage', () => {
       },
     );
 
-    it.each([
-      { role: 'orgAdmin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
-      { role: 'leagueOrganizer', paymentsPath: null },
-    ])(
-      'a past-due platform bill tells the $role who pays it, and keeps the chosen team',
-      async ({ role, paymentsPath }) => {
-        await open({ ...COED, role }, VIEW, FREE_AGENTS);
-        placeButton(0).click();
-        await o.flush();
-        await chooseAndPlace(0);
-        o.convex.calls[0].reject(pastDueRefusal());
-        await o.flush();
-        expectPastDueAlert(dialog()!.querySelector('[role="alert"]'), {
-          title: 'Player 0 could not be placed.',
-          paymentsPath,
-        });
-        expect(radios()[0].checked).toBe(true);
-      },
-    );
+    describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
+      it.each([
+        { role: 'orgAdmin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
+        { role: 'leagueOrganizer', paymentsPath: null },
+      ])(
+        'says what ends it to the $role, and keeps the chosen team',
+        async ({ role, paymentsPath }) => {
+          await open({ ...COED, role }, VIEW, FREE_AGENTS);
+          placeButton(0).click();
+          await o.flush();
+          await chooseAndPlace(0);
+          o.convex.calls[0].reject(refusal());
+          await o.flush();
+          expectAlert(dialog()!.querySelector('[role="alert"]'), {
+            title: 'Player 0 could not be placed.',
+            paymentsPath,
+          });
+          expect(radios()[0].checked).toBe(true);
+        },
+      );
+    });
 
     it.each(FEE_LIMIT_READERS)(
       'the billed fee cap tells $reader what lifts it, and keeps the chosen team',
@@ -1688,23 +1690,22 @@ describe('SeasonPage', () => {
       expect(promoteButton('Late Lobsters')).toBeDefined();
     });
 
-    it.each([
-      { role: 'orgAdmin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
-      { role: 'leagueOrganizer', paymentsPath: null },
-    ])(
-      'promote refused over a past-due platform bill tells the $role who pays it',
-      async ({ role, paymentsPath }) => {
+    describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
+      it.each([
+        { role: 'orgAdmin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
+        { role: 'leagueOrganizer', paymentsPath: null },
+      ])('promote refused says what ends it to the $role', async ({ role, paymentsPath }) => {
         await open({ ...COED, role }, ROOM_VIEW, FREE_AGENTS, WAITLIST);
         promoteButton('Late Lobsters')!.click();
         await o.flush();
-        o.convex.calls[0].reject(pastDueRefusal());
+        o.convex.calls[0].reject(refusal());
         await o.flush();
-        expectPastDueAlert(page.querySelector('#waitlist [role="alert"]'), {
+        expectAlert(page.querySelector('#waitlist [role="alert"]'), {
           title: 'Late Lobsters could not be promoted.',
           paymentsPath,
         });
-      },
-    );
+      });
+    });
 
     it.each(FEE_LIMIT_READERS)(
       'promote refused over the billed fee cap tells $reader what lifts it',

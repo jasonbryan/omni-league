@@ -30,6 +30,7 @@ import { ConfirmDialog, type ConfirmAlertView } from '../organizations/admin/con
 import { PayBillLine } from '../organizations/admin/pay-bill-line';
 import { OUTLINE_BUTTON } from '../ui/button/button-classes';
 import { HlmSkeleton } from '../ui/skeleton';
+import { SupportContact } from '../verify-email/support-contact';
 import {
   changedText,
   offlineConditionText,
@@ -54,7 +55,7 @@ type Failure =
 
 @Component({
   selector: 'app-mark-offline-dialog',
-  imports: [AdminAlert, ConfirmDialog, HlmSkeleton, PayBillLine, RouterLink],
+  imports: [AdminAlert, ConfirmDialog, HlmSkeleton, PayBillLine, RouterLink, SupportContact],
   providers: [provideIcons({ lucideBanknote })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -88,6 +89,9 @@ type Failure =
           </div>
         }
       </div>
+      @if (refusal()?.unconfirmed) {
+        <app-support-contact class="mt-2" />
+      }
       @if (setUpHref(); as href) {
         <p class="mt-2">
           Finish it on the
@@ -98,7 +102,7 @@ type Failure =
       }
       @if (payBillHref(); as href) {
         @if (!failureSaysWhy()) {
-          <p class="mt-2"><app-pay-bill-line [href]="href" /></p>
+          <p class="mt-2"><app-pay-bill-line [text]="{ payBillHref: href }" /></p>
         }
       }
       @if (quoteFailed()) {

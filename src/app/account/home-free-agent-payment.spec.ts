@@ -70,6 +70,12 @@ describe('a free agent paying the player price from Home', () => {
       says: 'Payment processing…',
       pays: false,
     },
+    {
+      state: 'not to be confirmed',
+      payment: { ...PENDING, unconfirmed: true as const },
+      says: "This payment can't be confirmed. Ask the organizer if they received it.",
+      pays: false,
+    },
     { state: 'paid', payment: PAID, says: 'Paid', pays: false },
     { state: 'paid offline', payment: PAID_OFFLINE, says: 'Paid offline', pays: false },
     {

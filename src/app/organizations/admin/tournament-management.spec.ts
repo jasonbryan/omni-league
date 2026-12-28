@@ -31,7 +31,7 @@ import {
   FEE_LIMIT_READERS,
   overFeeLimitRefusal,
 } from './testing/over-fee-limit';
-import { expectPastDueAlert, pastDueRefusal } from './testing/past-due-bill';
+import { BILLING_PAUSES } from './testing/billing-pauses';
 
 const ROUTES: Routes = [
   {
@@ -593,20 +593,22 @@ describe('TournamentManagement', () => {
       expect(document.activeElement).toBe(alert);
     });
 
-    it.each(BILL_READERS)(
-      'promote refused over a past-due platform bill tells the $role who pays it',
-      async ({ role, paymentsPath }) => {
-        await open({ ...ROOM, role }, URL, WAITLIST);
-        promoteButton('Late Lobsters')!.click();
-        await o.flush();
-        o.convex.calls[0].reject(pastDueRefusal());
-        await o.flush();
-        expectPastDueAlert(page.querySelector('#waitlist [role="alert"]'), {
-          title: 'Late Lobsters could not be promoted.',
-          paymentsPath,
-        });
-      },
-    );
+    describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
+      it.each(BILL_READERS)(
+        'promote refused says what ends it to the $role',
+        async ({ role, paymentsPath }) => {
+          await open({ ...ROOM, role }, URL, WAITLIST);
+          promoteButton('Late Lobsters')!.click();
+          await o.flush();
+          o.convex.calls[0].reject(refusal());
+          await o.flush();
+          expectAlert(page.querySelector('#waitlist [role="alert"]'), {
+            title: 'Late Lobsters could not be promoted.',
+            paymentsPath,
+          });
+        },
+      );
+    });
 
     it.each(FEE_LIMIT_READERS)(
       'promote refused over the billed fee cap tells $reader what lifts it',
@@ -983,22 +985,24 @@ describe('TournamentManagement', () => {
       expect(document.activeElement).toBe(alert);
     });
 
-    it.each(BILL_READERS)(
-      'a refusal over a past-due platform bill tells the $role who pays it',
-      async ({ role, paymentsPath }) => {
-        o.subscription(GET)!.emit({ ...DRAFT, role });
-        await o.flush();
-        await pressPublish();
-        dialogButton('Publish tournament').click();
-        await o.flush();
-        o.convex.calls[0].reject(pastDueRefusal());
-        await o.flush();
-        expectPastDueAlert(dialog()!.querySelector('[role="alert"]'), {
-          title: 'The tournament could not be published.',
-          paymentsPath,
-        });
-      },
-    );
+    describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
+      it.each(BILL_READERS)(
+        'a refusal says what ends it to the $role',
+        async ({ role, paymentsPath }) => {
+          o.subscription(GET)!.emit({ ...DRAFT, role });
+          await o.flush();
+          await pressPublish();
+          dialogButton('Publish tournament').click();
+          await o.flush();
+          o.convex.calls[0].reject(refusal());
+          await o.flush();
+          expectAlert(dialog()!.querySelector('[role="alert"]'), {
+            title: 'The tournament could not be published.',
+            paymentsPath,
+          });
+        },
+      );
+    });
 
     it('a failure shows the destructive alert in the open dialog with focus on it, and the draft stays', async () => {
       await pressPublish();

@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { ConvexOfflineError } from '../core/data/convex';
@@ -9,9 +10,10 @@ import {
   feeLimit,
   overFeeLimitRefusal,
 } from '../organizations/admin/testing/over-fee-limit';
-import { expectPastDueAlert, pastDueRefusal } from '../organizations/admin/testing/past-due-bill';
+import { expectPastDueAlert, pastDueRefusal } from '../organizations/admin/testing/billing-pauses';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import { expectPendingSpinner } from '../ui/testing/spinner';
+import { SUPPORT_CONTACT } from '../verify-email/support-contact';
 import type { MarkOfflineTarget } from './mark-offline-text';
 import { openMarkOffline } from './testing/mark-offline-harness';
 import {
@@ -58,6 +60,8 @@ const PAYMENTS_PATH = '/app/organizations/gulf-coast-sport-social/payments';
 const PAST_DUE = "Your organization's platform bill is past due.";
 const ASK_AN_ADMIN = 'Ask an org admin to pay it.';
 /** A mark needs a Stripe account first, so its reader is never told to set one up. */
+const UNCONFIRMED_BECAUSE =
+  'because its Stripe account is disconnected. Contact support to settle it.';
 const MARK_READERS = FEE_LIMIT_READERS.filter(({ lift }) => lift?.by !== 'set_up_stripe');
 const NOT_MARKED = "It wasn't marked.";
 const NOTHING_MARKED = 'Nothing was marked. Try again when you’re connected.';
@@ -265,6 +269,21 @@ describe('MarkOfflineDialog', () => {
         says: "The team's bank payment is processing. Try again once it finishes, which can take a few days.",
       },
       {
+        refusal: { code: 'payment_in_progress', unconfirmed: true },
+        target: TEAM,
+        says: `A payment for Sand Sharks can't be confirmed, ${UNCONFIRMED_BECAUSE}`,
+      },
+      {
+        refusal: { code: 'payment_processing', unconfirmed: true },
+        target: SERIES,
+        says: `A payment for Maya R. can't be confirmed, ${UNCONFIRMED_BECAUSE}`,
+      },
+      {
+        refusal: { code: 'payment_in_progress', teamPayment: 'open', unconfirmed: true },
+        target: PLAYER,
+        says: `The team's payment can't be confirmed, ${UNCONFIRMED_BECAUSE}`,
+      },
+      {
         refusal: { code: 'billing_unavailable' },
         target: TEAM,
         says: "Your organization can't be billed until its Stripe account is set up. Ask an org admin to finish it on the Payments page.",
@@ -279,6 +298,20 @@ describe('MarkOfflineDialog', () => {
         expect(box()!.querySelector('a')).toBeNull();
       },
     );
+
+    it('gives the support address beside a payment that can’t be confirmed, and beside no other reason', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: SUPPORT_CONTACT, useValue: 'help@example.com' }],
+      });
+      await open(
+        TEAM,
+        refusedQuote('Sand Sharks', { code: 'payment_in_progress', unconfirmed: true }),
+      );
+      const link = () => box()!.querySelector('a');
+      expect(link()?.getAttribute('href')).toBe('mailto:help@example.com');
+      await o.answer(refusedQuote('Sand Sharks', { code: 'payment_in_progress' }));
+      expect(link()).toBeNull();
+    });
 
     it('links an org admin to the Payments page when the organization cannot be billed', async () => {
       await open(TEAM, {

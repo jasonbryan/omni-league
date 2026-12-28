@@ -11,7 +11,7 @@ import {
   FEE_LIMIT_READERS,
   overFeeLimitRefusal,
 } from './testing/over-fee-limit';
-import { expectPastDueAlert, pastDueRefusal } from './testing/past-due-bill';
+import { BILLING_PAUSES } from './testing/billing-pauses';
 import {
   AS_ORGANIZER,
   CAMP,
@@ -596,24 +596,23 @@ describe('CampManagement waitlist', () => {
       expect(rows()).toHaveLength(2);
     });
 
-    it.each([
-      { camp: CAMP, reader: 'an org admin', paymentsPath: PAYMENTS_URL },
-      { camp: AS_ORGANIZER, reader: 'a league organizer', paymentsPath: null },
-    ])(
-      'over a past-due platform bill, tells $reader who pays it, and keeps the row',
-      async ({ camp, paymentsPath }) => {
+    describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
+      it.each([
+        { camp: CAMP, reader: 'an org admin', paymentsPath: PAYMENTS_URL },
+        { camp: AS_ORGANIZER, reader: 'a league organizer', paymentsPath: null },
+      ])('says what ends it to $reader, and keeps the row', async ({ camp, paymentsPath }) => {
         await openWith(withPlace, camp);
         promoteButtons()[0].click();
         await o.flush();
-        promoteCalls()[0].reject(pastDueRefusal());
+        promoteCalls()[0].reject(refusal());
         await o.flush();
-        expectPastDueAlert(panel()!.querySelector('[role="alert"]'), {
+        expectAlert(panel()!.querySelector('[role="alert"]'), {
           title: 'Maya R. could not be given a place.',
           paymentsPath,
         });
         expect(rows()).toHaveLength(2);
-      },
-    );
+      });
+    });
 
     it.each(FEE_LIMIT_READERS)(
       'over the billed fee cap, tells $reader what lifts it, and keeps the row',

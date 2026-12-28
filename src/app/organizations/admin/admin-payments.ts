@@ -76,11 +76,17 @@ const FAILURE_TEXT: Record<Step, { title: string; offline: string }> = {
 
 const STRIPE_DASHBOARD = 'https://dashboard.stripe.com/';
 
-function statusText({ connected, requirementsAreDue }: Account): string {
+const CANNOT_TAKE_PAYMENTS =
+  'This account cannot take payments right now. If you have finished setup, Stripe is reviewing your details, and this page updates when Stripe is done.';
+
+function statusText({ connected, disconnected, requirementsAreDue }: Account): string {
+  if (disconnected) {
+    return "Stripe is disconnected, so your organization can't take payments. Connect Stripe to start again.";
+  }
   if (!connected) return 'Connect a Stripe account so players can pay your organization.';
   return requirementsAreDue
     ? 'Stripe needs more details before you can take payments.'
-    : 'This account cannot take payments right now. If you have finished setup, Stripe is reviewing your details, and this page updates when Stripe is done.';
+    : CANNOT_TAKE_PAYMENTS;
 }
 
 @Component({
@@ -149,127 +155,141 @@ function statusText({ connected, requirementsAreDue }: Account): string {
           @if (simulated()) {
             <app-simulated-payments-notice />
           }
-          <div role="status" class="flex flex-col gap-4">
-            @if (loaded(); as account) {
-              @if (checking()) {
-                <p class="flex items-center gap-2"><hlm-spinner />Checking with Stripe…</p>
-              } @else {
-                @if (account.checkFailed) {
-                  <div hlmAlert variant="destructive">
-                    <ng-icon name="lucideCircleAlert" aria-hidden="true" />
-                    <p hlmAlertTitle>
-                      Stripe could not be reached. The status shown may be out of date.
-                    </p>
-                  </div>
-                }
-                @if (account.status === 'active') {
-                  <p class="flex items-center gap-2 font-medium">
-                    <ng-icon
-                      name="lucideCircleCheck"
-                      class="shrink-0 text-base text-primary"
-                      aria-hidden="true"
-                    />Ready to take payments
-                  </p>
-                } @else {
-                  <p>{{ statusText(account) }}</p>
-                }
-              }
-            } @else {
-              <span class="sr-only">Loading the Stripe account.</span>
-            }
-          </div>
-          @if (failure(); as failure) {
-            @if (failure.limit; as limit) {
-              <app-limit-alert #alert [text]="limit" />
-            } @else if (failure.offline) {
-              <app-admin-offline-alert #alert [description]="failureText[failure.step].offline">
-                <ng-container [ngTemplateOutlet]="tryAgain" />
-              </app-admin-offline-alert>
-            } @else {
-              <app-admin-alert
-                #alert
-                kind="error"
-                [title]="failureText[failure.step].title"
-                description="Check your connection and try again."
-              >
-                <ng-container [ngTemplateOutlet]="tryAgain" />
-              </app-admin-alert>
-            }
-            <ng-template #tryAgain>
-              <div class="mt-2">
-                <button
-                  type="button"
-                  data-slot="button"
-                  [class]="outlineButton"
-                  [class.opacity-50]="!online()"
-                  [attr.aria-disabled]="online() ? null : 'true'"
-                  (click)="retry(failure.step)"
-                >
-                  Try again
-                </button>
-              </div>
-            </ng-template>
-          }
-          @if (loaded(); as account) {
-            @if (!notConfigured()) {
-              <div class="flex flex-wrap items-center gap-2 empty:hidden">
-                @if (hasDashboard()) {
-                  <a
-                    [href]="stripeDashboard"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-slot="button"
-                    [class]="outlineButton"
-                    ><ng-icon
-                      name="lucideExternalLink"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />Open Stripe Dashboard (new tab)</a
-                  >
-                } @else if (account.status !== 'active') {
-                  <button
-                    #startButton
-                    type="button"
-                    data-slot="button"
-                    [class]="primaryButton"
-                    [class.opacity-50]="!online() && !opening()"
-                    [attr.aria-disabled]="opening() || !online() ? 'true' : null"
-                    (click)="start({ pressed: true })"
-                  >
-                    @if (opening()) {
-                      <hlm-spinner data-icon="inline-start" />Opening Stripe…
-                    } @else {
-                      {{ account.connected ? 'Continue setup' : 'Connect Stripe' }}
+          <div class="grid">
+            <div class="col-start-1 row-start-1 flex min-w-0 flex-col gap-4">
+              <div role="status" class="flex flex-col gap-4">
+                @if (loaded(); as account) {
+                  @if (checking()) {
+                    <p class="flex items-center gap-2"><hlm-spinner />Checking with Stripe…</p>
+                  } @else {
+                    @if (account.checkFailed) {
+                      <div hlmAlert variant="destructive">
+                        <ng-icon name="lucideCircleAlert" aria-hidden="true" />
+                        <p hlmAlertTitle>
+                          Stripe could not be reached. The status shown may be out of date.
+                        </p>
+                      </div>
                     }
-                  </button>
-                }
-                @if (account.checkFailed) {
-                  <button
-                    #checkButton
-                    type="button"
-                    data-slot="button"
-                    [class]="outlineButton"
-                    [class.opacity-50]="!online() && !checking()"
-                    [attr.aria-disabled]="checking() || !online() ? 'true' : null"
-                    (click)="check({ pressed: true })"
-                  >
-                    <ng-icon name="lucideRotateCw" data-icon="inline-start" aria-hidden="true" />
-                    Check again
-                  </button>
+                    @if (account.status === 'active') {
+                      <p class="flex items-center gap-2 font-medium">
+                        <ng-icon
+                          name="lucideCircleCheck"
+                          class="shrink-0 text-base text-primary"
+                          aria-hidden="true"
+                        />Ready to take payments
+                      </p>
+                    } @else {
+                      <p>{{ statusText(account) }}</p>
+                    }
+                  }
+                } @else {
+                  <span class="sr-only">Loading the Stripe account.</span>
                 }
               </div>
-              @if (hasDashboard()) {
-                <p class="text-sm text-muted-foreground">
-                  Make refunds and see payouts in your Stripe Dashboard.
-                </p>
+              @if (failure(); as failure) {
+                @if (failure.limit; as limit) {
+                  <app-limit-alert #alert [text]="limit" />
+                } @else if (failure.offline) {
+                  <app-admin-offline-alert #alert [description]="failureText[failure.step].offline">
+                    <ng-container [ngTemplateOutlet]="tryAgain" />
+                  </app-admin-offline-alert>
+                } @else {
+                  <app-admin-alert
+                    #alert
+                    kind="error"
+                    [title]="failureText[failure.step].title"
+                    description="Check your connection and try again."
+                  >
+                    <ng-container [ngTemplateOutlet]="tryAgain" />
+                  </app-admin-alert>
+                }
+                <ng-template #tryAgain>
+                  <div class="mt-2">
+                    <button
+                      type="button"
+                      data-slot="button"
+                      [class]="outlineButton"
+                      [class.opacity-50]="!online()"
+                      [attr.aria-disabled]="online() ? null : 'true'"
+                      (click)="retry(failure.step)"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                </ng-template>
               }
-            }
-          } @else {
-            <div aria-hidden="true">
-              <div hlmSkeleton class="h-4 w-72 max-w-full rounded-md"></div>
-              <div hlmSkeleton class="mt-4 h-9 w-36 rounded-md"></div>
+              @if (loaded(); as account) {
+                @if (!notConfigured()) {
+                  <div class="flex flex-wrap items-center gap-2 empty:hidden">
+                    @if (hasDashboard()) {
+                      <a
+                        #dashboardLink
+                        [href]="stripeDashboard"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-slot="button"
+                        [class]="outlineButton"
+                        ><ng-icon
+                          name="lucideExternalLink"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />Open Stripe Dashboard (new tab)</a
+                      >
+                    } @else if (account.status !== 'active') {
+                      <button
+                        #startButton
+                        type="button"
+                        data-slot="button"
+                        [class]="primaryButton"
+                        [class.opacity-50]="!online() && !opening()"
+                        [attr.aria-disabled]="opening() || !online() ? 'true' : null"
+                        (click)="start({ pressed: true })"
+                      >
+                        @if (opening()) {
+                          <hlm-spinner data-icon="inline-start" />Opening Stripe…
+                        } @else {
+                          {{ account.connected ? 'Continue setup' : 'Connect Stripe' }}
+                        }
+                      </button>
+                    }
+                    @if (account.checkFailed) {
+                      <button
+                        #checkButton
+                        type="button"
+                        data-slot="button"
+                        [class]="outlineButton"
+                        [class.opacity-50]="!online() && !checking()"
+                        [attr.aria-disabled]="checking() || !online() ? 'true' : null"
+                        (click)="check({ pressed: true })"
+                      >
+                        <ng-icon
+                          name="lucideRotateCw"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />
+                        Check again
+                      </button>
+                    }
+                  </div>
+                  @if (hasDashboard()) {
+                    <p class="text-sm text-muted-foreground">
+                      Make refunds and see payouts in your Stripe Dashboard.
+                    </p>
+                  }
+                }
+              } @else {
+                <div aria-hidden="true">
+                  <div hlmSkeleton class="h-4 w-72 max-w-full rounded-md"></div>
+                  <div hlmSkeleton class="mt-4 h-9 w-36 rounded-md pointer-coarse:h-11"></div>
+                </div>
+              }
             </div>
-          }
+            <!-- As tall as the longest status with its button, so the card keeps its height when the answer arrives. -->
+            <div class="invisible col-start-1 row-start-1 min-w-0" aria-hidden="true">
+              <p>{{ longestStatus }}</p>
+              <div class="mt-4 h-9 pointer-coarse:h-11"></div>
+            </div>
+          </div>
         </div>
       </section>
       <app-next-bill-section
@@ -328,6 +348,7 @@ export class AdminPayments {
   protected readonly failure = signal<Failure | null>(null);
 
   protected readonly statusText = statusText;
+  protected readonly longestStatus = CANNOT_TAKE_PAYMENTS;
   protected readonly failureText = FAILURE_TEXT;
   protected readonly stripeDashboard = STRIPE_DASHBOARD;
   protected readonly primaryButton = PRIMARY_BUTTON;
@@ -340,6 +361,7 @@ export class AdminPayments {
   });
   private readonly startButton = viewChild<ElementRef<HTMLElement>>('startButton');
   private readonly checkButton = viewChild<ElementRef<HTMLElement>>('checkButton');
+  private readonly dashboardLink = viewChild<ElementRef<HTMLElement>>('dashboardLink');
 
   constructor() {
     bindAdminTitle('Payments', { offline: this.offline.shown, replaced: this.failed });
@@ -347,6 +369,7 @@ export class AdminPayments {
     keepFocusWhenAlertGoes(() => this.alertHost()?.nativeElement, card);
     keepFocusWhenAlertGoes(() => this.startButton()?.nativeElement, card);
     keepFocusWhenAlertGoes(() => this.checkButton()?.nativeElement, card);
+    keepFocusWhenAlertGoes(() => this.dashboardLink()?.nativeElement, card);
     this.whenBackFromStripe();
   }
 

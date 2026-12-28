@@ -56,11 +56,14 @@ export interface CheckoutCopy {
   payFor?: string;
 }
 
-type Status = 'due' | 'cancelled' | 'teamPaying' | 'processing' | 'paid' | 'failed';
+type Status = 'due' | 'cancelled' | 'teamPaying' | 'processing' | 'unconfirmed' | 'paid' | 'failed';
 type Failure =
   'offline' | 'expiring' | 'teamPaying' | 'processing' | 'notOpened' | 'registeredNotOpened';
 
 export const PAID_ANOTHER_WAY = 'Paid the organizer another way? Ask them to mark it paid offline.';
+
+export const CANT_CONFIRM =
+  "This payment can't be confirmed. Ask the organizer if they received it.";
 
 const CHECKOUT_NOT_OPENED = "Checkout didn't open. Try again.";
 
@@ -113,6 +116,9 @@ function failureOf(error: unknown): Failure {
           }
           @case ('processing') {
             <p class="flex items-center gap-2"><hlm-spinner />Payment processing…</p>
+          }
+          @case ('unconfirmed') {
+            <p>{{ cantConfirm }}</p>
           }
           @case ('failed') {
             <p class="flex items-start gap-1.5 font-medium text-destructive">
@@ -258,6 +264,7 @@ export class CheckoutPanel {
     this.processedId();
     const state = this.progress()?.state;
     if (state === undefined) return null;
+    if (this.payment()?.unconfirmed) return 'unconfirmed';
     if (state === 'paid' || state === 'processing') return state;
     if (state === 'team_payment_in_progress') return 'teamPaying';
     if (!this.available()) return 'due';
@@ -293,6 +300,7 @@ export class CheckoutPanel {
 
   protected readonly usd = formatUsd;
   protected readonly teamPaying = TEAM_PAYING;
+  protected readonly cantConfirm = CANT_CONFIRM;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly feeId = computed(() => {
     const ids = Object.entries(this.target()).flatMap(([key, id]) => (key === 'kind' ? [] : [id]));

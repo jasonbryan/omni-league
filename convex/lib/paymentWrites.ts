@@ -300,6 +300,20 @@ export async function closeUnpaid(
   if (isTeamPayment(payment)) await releaseAssessments(ctx, payment);
 }
 
+export async function markPaid(
+  ctx: MutationCtx,
+  payment: Doc<'payments'>,
+  paymentIntentId: string | null = null,
+): Promise<void> {
+  if (payment.status !== 'pending') throw new Error('Only a pending payment can be marked paid');
+  await ctx.db.patch('payments', payment._id, {
+    status: 'paid',
+    paidAt: Date.now(),
+    ...(paymentIntentId !== null && { paymentIntentId }),
+  });
+  if (isTeamPayment(payment)) await carryAssessments(ctx, payment);
+}
+
 /** `processing` is a finished Checkout whose bank payment has not settled. */
 export type CheckoutResult = 'open' | 'processing' | 'paid' | 'failed' | 'expired';
 
@@ -322,7 +336,13 @@ export async function applyCheckoutSession(
   report: CheckoutSessionReport,
 ): Promise<PaymentOutcome> {
   if (!isOwnSession(payment, report)) return 'rejected_mismatch';
-  if (payment.status === 'paid') return 'applied';
+  if (payment.status === 'paid') {
+    // A payment that was settled by hand has no PaymentIntent, which refunds and disputes are found by.
+    if (payment.paymentIntentId === undefined && report.paymentIntentId !== null) {
+      await ctx.db.patch('payments', payment._id, { paymentIntentId: report.paymentIntentId });
+    }
+    return 'applied';
+  }
   if (payment.status !== 'pending') return report.result === 'paid' ? 'owner_review' : 'applied';
   switch (report.result) {
     case 'open':
@@ -333,12 +353,7 @@ export async function applyCheckoutSession(
       }
       break;
     case 'paid':
-      await ctx.db.patch('payments', payment._id, {
-        status: 'paid',
-        paidAt: Date.now(),
-        ...(report.paymentIntentId !== null && { paymentIntentId: report.paymentIntentId }),
-      });
-      if (isTeamPayment(payment)) await carryAssessments(ctx, payment);
+      await markPaid(ctx, payment, report.paymentIntentId);
       break;
     case 'failed':
       await closeUnpaid(ctx, payment, 'failed');

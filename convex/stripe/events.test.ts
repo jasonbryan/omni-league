@@ -439,6 +439,7 @@ describe('the event store, across both routes', () => {
       ],
       connect: [
         'account.updated',
+        'account.application.deauthorized',
         'checkout.session.completed',
         'checkout.session.async_payment_succeeded',
         'checkout.session.async_payment_failed',

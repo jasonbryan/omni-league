@@ -363,6 +363,8 @@ describe('adding a minor while billed additions are paused', () => {
   it.each([
     { playsIn: 'season', team: PLAYER_TEAM, code: 'platform_bill_past_due' },
     { playsIn: 'tournament', team: TOURNAMENT_TEAM, code: 'platform_bill_past_due' },
+    { playsIn: 'season', team: PLAYER_TEAM, code: 'stripe_disconnected' },
+    { playsIn: 'tournament', team: TOURNAMENT_TEAM, code: 'stripe_disconnected' },
     { playsIn: 'season', team: PLAYER_TEAM, code: 'billed_fee_cap' },
     { playsIn: 'tournament', team: TOURNAMENT_TEAM, code: 'billed_fee_cap' },
   ])(

@@ -20,6 +20,7 @@ import {
   PENDING,
   PROCESSING,
   TEAM_PAYMENT,
+  UNCONFIRMED,
   type TeamPayment,
 } from './testing/team-payment-harness';
 
@@ -72,6 +73,7 @@ const STATES = [
   { state: 'due with a shown fee', open: answered(FEE_SHOWN), stops: 1 },
   { state: 'opening', open: opening, stops: 1 },
   { state: 'processing', open: answered(PROCESSING), stops: 0 },
+  { state: 'not to be confirmed', open: answered(UNCONFIRMED), stops: 0 },
   { state: 'received', open: answered(PAID, `?payment=${PAYMENT_ID}`), stops: 0 },
   { state: 'paid offline', open: answered(PAID_OFFLINE), stops: 0 },
   { state: 'partly refunded', open: answered(PARTLY_REFUNDED), stops: 0 },

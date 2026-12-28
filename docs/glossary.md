@@ -141,6 +141,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Class credit:** what a person paid for single classes, taken off the price of the series that replaces them.
 - **Class price / series price:** what a training program charges for one class, and for the whole series.
 - **Connected account:** an organization's own Stripe account, linked to the platform. Players' payments go to it.
+- **Disconnected:** a connected account whose organization has ended its link to the platform in Stripe. Nobody can pay the organization online, and nothing can be billed to it, until an org admin connects another.
 - **Dispute:** a payer asking their bank to take a payment back. The organization answers it in Stripe.
 - **Fake gateway:** the stand-in for Stripe in tests and on staging. It makes no network call.
 - **Fee assessment:** the record that the per-player floor was charged for one roster place.
@@ -166,6 +167,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Simulated payments:** how staging runs the payment screens, on the fake gateway with no money.
 - **Stripe gateway:** `convex/stripe/gateway.ts`, the one place every Stripe call goes through.
 - **Stripe sandbox:** an isolated Stripe test environment with its own keys, created by the owner.
+- **Unconfirmed payment:** a pending payment whose connected account is disconnected, so Stripe can't say whether it was paid. The owner settles it from what the organizer says.
 
 ## Screens
 

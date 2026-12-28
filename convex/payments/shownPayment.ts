@@ -1,5 +1,7 @@
 import { type ObjectType, v } from 'convex/values';
 import type { Doc } from '../_generated/dataModel';
+import type { QueryCtx } from '../_generated/server';
+import { isUnconfirmed } from '../lib/connectedAccounts';
 import type { PaymentStatus } from '../lib/payments';
 import type { ParentPrice } from '../lib/priced';
 import { shownChargeFields, type ShownCharge } from '../lib/shownCharge';
@@ -11,8 +13,12 @@ export const paidOfflineField = { paidOffline: v.optional(v.literal(true)) };
 /** Refunds and disputes in words, each a line of its own, so a page from before a new word still shows it. */
 export const adjustmentsField = { adjustments: v.optional(v.array(v.string())) };
 
+/** Set on a pending payment whose Stripe account is disconnected, so Stripe can't say whether it was paid. */
+export const unconfirmedField = { unconfirmed: v.optional(v.literal(true)) };
+
 export const shownPaymentFields = {
   ...paidOfflineField,
+  ...unconfirmedField,
   paymentId: v.union(v.null(), v.id('payments')),
   ...shownChargeFields,
   ...adjustmentsField,
@@ -35,6 +41,7 @@ export type NewestPayment = (status: PaymentStatus) => Promise<Doc<'payments'> |
 
 /** What the payer of one price sees of it. */
 export async function shownPayment(
+  ctx: Pick<QueryCtx, 'db'>,
   pricePaid: PricePaid | null,
   { priceCents }: Pick<ParentPrice, 'priceCents'>,
   newest: NewestPayment,
@@ -54,7 +61,8 @@ export async function shownPayment(
   if (paid !== null) return { state: 'paid', ...storedCharge(paid) };
   if (pending !== null && isFixed(pending)) {
     const state = pending.checkoutCompletedAt === undefined ? 'pending' : 'processing';
-    return { state, ...storedCharge(pending) };
+    const unconfirmed = await isUnconfirmed(ctx, pending);
+    return { state, ...(unconfirmed && { unconfirmed }), ...storedCharge(pending) };
   }
   const failedLast =
     failed !== null && (expired === null || failed._creationTime > expired._creationTime);

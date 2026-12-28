@@ -15,6 +15,8 @@ export type NextBill = FunctionReturnType<typeof api.billing.nextBill>;
 
 export type PlatformBill = FunctionReturnType<typeof api.billing.platformBills>[number];
 
+type PlatformBillId = NonNullable<PlatformBill['platformBillId']>;
+
 export const PAYMENTS_URL = `/app/organizations/${COASTAL.slug}/payments`;
 export const PAYMENTS_ROUTES = adminRoutes(AdminArea, [
   { path: 'payments', component: AdminPayments },
@@ -33,6 +35,7 @@ export const NOT_CONNECTED: Account = {
   checking: false,
   checkFailed: false,
 };
+export const DISCONNECTED: Account = { ...NOT_CONNECTED, disconnected: true };
 export const REVIEWING: Account = { ...NOT_CONNECTED, connected: true, status: 'onboarding' };
 export const DETAILS_DUE: Account = { ...REVIEWING, requirementsAreDue: true };
 export const RESTRICTED: Account = { ...DETAILS_DUE, status: 'restricted' };
@@ -102,6 +105,16 @@ export const PAST_DUE_BILL: PlatformBill = {
   dueAt: Date.parse('2026-12-15T18:00:00Z'),
   hostedInvoiceUrl: 'https://invoice.example.test/in_november',
 };
+
+/** The month's own bill, and the one closed when the organization disconnected its account in that month. */
+export const TWO_BILLS_IN_A_MONTH: PlatformBill[] = [
+  { ...PAID_BILL, period: '2026-12', platformBillId: 'bill_month' as PlatformBillId },
+  {
+    ...OPEN_BILL,
+    platformBillId: 'bill_disconnect' as PlatformBillId,
+    closedOnDisconnect: true,
+  },
+];
 
 type OverdueBills = NonNullable<AdminOrganization['overdueBills']>;
 

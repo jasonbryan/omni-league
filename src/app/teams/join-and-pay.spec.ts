@@ -376,6 +376,8 @@ describe('joining a team while billed additions are paused', () => {
   it.each([
     { playsIn: 'season', invite: FREE, code: 'platform_bill_past_due' },
     { playsIn: 'tournament', invite: TOURNAMENT_INVITE, code: 'platform_bill_past_due' },
+    { playsIn: 'season', invite: FREE, code: 'stripe_disconnected' },
+    { playsIn: 'tournament', invite: TOURNAMENT_INVITE, code: 'stripe_disconnected' },
     { playsIn: 'season', invite: FREE, code: 'billed_fee_cap' },
     { playsIn: 'tournament', invite: TOURNAMENT_INVITE, code: 'billed_fee_cap' },
   ])(

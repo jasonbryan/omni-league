@@ -17,13 +17,21 @@ import {
 import { CONVEX_CLIENT } from '../../core/data/convex';
 import type { FakeConvexClient } from '../../core/data/convex/testing/fake-convex-client';
 import { overFeeLimitRefusal } from '../../organizations/admin/testing/over-fee-limit';
-import { pastDueRefusal } from '../../organizations/admin/testing/past-due-bill';
+import {
+  disconnectedRefusal,
+  pastDueRefusal,
+} from '../../organizations/admin/testing/billing-pauses';
 import { screenNamed } from './screen-list';
 
 const PAST_DUE = {
   over: 'a past-due bill',
   refusal: pastDueRefusal,
   says: 'Pay it on the Payments page to continue.',
+};
+const DISCONNECTED = {
+  over: 'a disconnected Stripe account',
+  refusal: disconnectedRefusal,
+  says: 'Connect it on the Payments page to continue.',
 };
 const FEE_CAP = {
   over: 'the billed fee cap',
@@ -36,7 +44,7 @@ const FEE_CAP_WITHOUT_STRIPE = {
   says: 'Finish it on the Payments page.',
 };
 
-/** The buttons an org admin presses to publish, which only a past-due platform bill refuses. */
+/** The buttons an org admin presses to publish, which only a pause of billing refuses. */
 const PUBLISHING = [
   { screen: 'the league management page', press: [/^Publish/, /^Publish season$/] },
   { screen: 'the tournament management page', press: [/^Publish/, /^Publish tournament$/] },
@@ -53,7 +61,9 @@ const BILLING = [
 ];
 
 const REFUSED = [
-  ...[...PUBLISHING, ...BILLING].map((action) => ({ ...action, ...PAST_DUE })),
+  ...[...PUBLISHING, ...BILLING].flatMap((action) =>
+    [PAST_DUE, DISCONNECTED].map((refused) => ({ ...action, ...refused })),
+  ),
   ...BILLING.flatMap((action) =>
     [FEE_CAP, FEE_CAP_WITHOUT_STRIPE].map((refused) => ({ ...action, ...refused })),
   ),

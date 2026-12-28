@@ -7,7 +7,7 @@ import {
 } from '../core/testing/browser/accessible';
 import { DESKTOP, PHONE, setScreen, settleLayout, useTouch } from '../core/testing/browser/screen';
 import { feeLimit, overFeeLimitRefusal } from '../organizations/admin/testing/over-fee-limit';
-import { pastDueRefusal } from '../organizations/admin/testing/past-due-bill';
+import { pastDueRefusal } from '../organizations/admin/testing/billing-pauses';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
 import type { MarkOfflineTarget } from './mark-offline-text';
 import { openMarkOffline } from './testing/mark-offline-harness';

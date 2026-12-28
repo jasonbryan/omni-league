@@ -375,6 +375,7 @@ describe('stripeConnect.status', () => {
       requirementsAreDue: boolean;
       checking: boolean;
       checkFailed: boolean;
+      disconnected?: true;
     }>();
   });
 });

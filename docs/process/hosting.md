@@ -126,9 +126,20 @@ A past-due platform bill stops its organization from publishing seasons and tour
 
 - **Forgive the bill.** Open the invoice, choose Change invoice status, then Void. The pause ends at once, unless another of its bills is past due or uncollectible. The fees on the bill are never billed again, and a void cannot be undone.
 - **Give up on the bill but keep the pause.** Open the invoice, choose Change invoice status, then Uncollectible. The organization can still pay it, which ends the pause.
-- **End the pause of an uncollectible bill.** In the Convex dashboard, open Functions, choose `billing:clearRestriction`, and run it with `{ "platformBillId": "<the bill's _id>" }`. The organization goes on without paying, and its org admins no longer see the bill as past due. The bill stays uncollectible, and can still be paid or voided. For a bill with any other status the function fails and changes nothing.
+- **End the pause of an uncollectible bill.** In the Convex dashboard, open Functions, choose `billing:clearRestriction`, and run it with `{ "platformBillId": "<the bill's _id>" }`. The pause ends, and its org admins no longer see the bill as past due. The bill stays uncollectible, and can still be paid or voided. While the organization has never paid a platform bill, this one still counts toward its billed fee cap: void the invoice in Stripe to free that room. For a bill with any other status the function fails and changes nothing.
 
 A later bill that goes past due pauses the organization again.
+
+## A payment that can't be confirmed
+
+An organization can disconnect its Stripe account while a payment is open. Stripe then no longer answers for that account, so the payment stays `pending`, and its payer reads "This payment can't be confirmed. Ask the organizer if they received it." The log says `Payment <id> can't be confirmed, because its Stripe account is disconnected: <reason>` once.
+
+An event from Stripe that still arrives settles the payment by itself. Otherwise only the owner can settle it in production. Ask the organizer to look for the payment in their own Stripe Dashboard, and look for its application fee in the platform's own, under Connect, Collected fees: the money arrived only if both show it. Where the two disagree, leave the payment as it is and ask Stripe. Then, in the Convex dashboard, open Functions, choose `payments:settleUnconfirmed`, and run it:
+
+- **The money arrived:** `{ "paymentId": "<id>", "paid": true }`. The payment is paid, as if Stripe had said so. It has no PaymentIntent id until an event for it arrives, so a refund or dispute of it does not show in the app before that.
+- **It did not arrive:** `{ "paymentId": "<id>", "paid": false }`. The payment is `expired`, and the payer can pay again once another account is connected.
+
+Neither can be undone. The function fails and changes nothing for a payment that is not pending, whose Checkout has not expired yet, or whose Stripe account is still connected.
 
 ## Web Push keys
 
