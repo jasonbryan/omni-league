@@ -275,7 +275,7 @@ const FIELD_IDS: Record<LeagueGameField, string> = {
               </div>
             }
           </div>
-          <div class="flex flex-wrap gap-3">
+          <div class="flex gap-3">
             <button
               type="submit"
               data-slot="button"
@@ -332,7 +332,7 @@ export class SeasonGameForm implements OnInit {
     { field: 'date', label: 'Date' },
     { field: 'startTime', label: 'Start time' },
   ] as const;
-  protected readonly submitClass = `${PRIMARY_BUTTON} flex-1 sm:flex-none`;
+  protected readonly submitClass = `${PRIMARY_BUTTON} flex-1`;
   protected readonly cancelClass = OUTLINE_BUTTON;
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
   protected readonly statusClass = `${FOOTER_STATUS} flex flex-wrap items-center gap-x-3 gap-y-1`;

@@ -19,7 +19,7 @@ import type { PublicSeasonScheduleView } from './public-season-view';
 
 const DAY = 'border-b border-border bg-muted px-4 py-2 text-sm font-medium md:px-5';
 const GAME = 'flex gap-4 px-4 py-3.5 md:px-5';
-const TIME = 'w-18 shrink-0 tabular-nums';
+const TIME = 'w-20 shrink-0 tabular-nums';
 
 @Component({
   selector: 'app-public-season-schedule',
@@ -43,26 +43,28 @@ const TIME = 'w-18 shrink-0 tabular-nums';
       @switch (view().state) {
         @case ('answered') {
           @for (day of days(); track day.date) {
-            <h3 class="${DAY} not-first-of-type:border-t">
-              <time [attr.datetime]="day.date">{{ day.heading }}</time>
-            </h3>
-            <ul role="list" class="divide-y divide-border">
-              @for (game of day.games; track $index) {
-                <li class="${GAME}">
-                  <time [attr.datetime]="game.startTime" class="${TIME}">{{
-                    time(game.startTime)
-                  }}</time>
-                  <div class="min-w-0">
-                    <p class="font-medium wrap-anywhere">
-                      {{ game.teamAName }} v {{ game.teamBName }}
-                    </p>
-                    <p class="text-sm wrap-anywhere text-muted-foreground">
-                      {{ game.locationName }}
-                    </p>
-                  </div>
-                </li>
-              }
-            </ul>
+            <div class="border-b border-border last:border-b-0">
+              <h3 class="${DAY}">
+                <time [attr.datetime]="day.date">{{ day.heading }}</time>
+              </h3>
+              <ul role="list" class="divide-y divide-border">
+                @for (game of day.games; track $index) {
+                  <li class="${GAME}">
+                    <time [attr.datetime]="game.startTime" class="${TIME}">{{
+                      time(game.startTime)
+                    }}</time>
+                    <div class="min-w-0">
+                      <p class="font-medium wrap-anywhere">
+                        {{ game.teamAName }} v {{ game.teamBName }}
+                      </p>
+                      <p class="text-sm wrap-anywhere text-muted-foreground">
+                        {{ game.locationName }}
+                      </p>
+                    </div>
+                  </li>
+                }
+              </ul>
+            </div>
           } @empty {
             <div class="flex flex-col items-center px-6 py-10 text-center">
               <span
@@ -93,9 +95,7 @@ const TIME = 'w-18 shrink-0 tabular-nums';
           <p role="status" class="sr-only">Loading the schedule.</p>
           <div aria-hidden="true" data-testid="schedule-skeleton">
             <div class="${DAY}">
-              <span hlmSkeleton class="inline-block rounded-md align-middle leading-none"
-                ><span class="invisible">Sat, Feb 20, 2027</span></span
-              >
+              <div hlmSkeleton class="h-5 w-32 rounded-md"></div>
             </div>
             <div class="divide-y divide-border">
               @for (row of skeletonRows; track row) {

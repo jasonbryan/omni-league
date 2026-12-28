@@ -44,6 +44,21 @@ describe('the Schedule section in a browser', () => {
     ]);
   });
 
+  it('keeps Save game and Cancel in view beside each other on a phone', async () => {
+    await setScreen(PHONE);
+    const root = await open();
+    await userEvent.click(root.querySelector('[data-edit-game-id]')!);
+    await settleLayout();
+    const footer = root.querySelector('#add-game [data-slot="form-footer"]')!;
+    const [save, cancel] = [...footer.querySelectorAll('button')].map((button) =>
+      button.getBoundingClientRect(),
+    );
+    expect(cancel.top).toBe(save.top);
+    expect(cancel.left).toBeGreaterThanOrEqual(save.right);
+    expect(cancel.right).toBeLessThanOrEqual(innerWidth);
+    expect(cancel.bottom).toBeLessThanOrEqual(innerHeight);
+  });
+
   it.each([
     ['a phone', PHONE],
     ['a desktop', DESKTOP],

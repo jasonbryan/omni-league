@@ -77,9 +77,14 @@ const RESTORE_FAILED = 'The game could not be restored. Try again.';
 const editButton = (gameId: Id<'leagueGames'>) => `button[data-edit-game-id="${gameId}"]`;
 const deleteButton = (gameId: Id<'leagueGames'>) => `button[data-delete-game-id="${gameId}"]`;
 
-const CELL = 'block max-xl:p-0 xl:table-cell xl:align-top';
-const ROW = 'grid gap-y-1 px-4 py-3.5 md:px-5 xl:table-row';
-const HEAD_CELL = 'text-start whitespace-nowrap xl:first:ps-5 xl:last:pe-5';
+// A table row ignores padding and a table cell ignores margin, so those need no `xl` counterpart. Every
+// class here adds to the stylesheet of the first load.
+const ROW = 'block py-2 xl:table-row';
+const CELL_BASE = 'block px-4 md:px-5 xl:table-cell xl:align-top';
+const CELL = `${CELL_BASE} py-0.5 xl:p-3`;
+const DATE_CELL = `${CELL_BASE} -mt-2 mb-2 bg-muted py-2.5 text-start whitespace-nowrap xl:bg-transparent xl:py-3`;
+const ACTIONS_CELL = `${CELL_BASE} pt-2 xl:p-2`;
+const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
 
 /**
  * One table: below `xl` its rows stack, and a day's date stands above its first game. The roles are
@@ -165,25 +170,27 @@ const HEAD_CELL = 'text-start whitespace-nowrap xl:first:ps-5 xl:last:pe-5';
       }
       <div role="status" data-slot="schedule-status">
         @if (outcome(); as outcome) {
-          <div #statusBox tabindex="-1" [class]="statusClass">
-            <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
-            <span class="font-medium">{{ outcome.text }}</span>
-            @if (outcome.kind === 'undoable') {
-              <button
-                type="button"
-                class="inline-flex items-center gap-1 rounded-md font-medium underline underline-offset-4 pointer-coarse:min-h-11"
-                [class.opacity-50]="!online() && !undoing()"
-                [attr.aria-disabled]="undoing() || !online() ? 'true' : null"
-                (click)="undo(outcome.removed)"
-              >
-                <ng-icon name="lucideUndo2" class="text-base" aria-hidden="true" />{{
-                  undoing() ? 'Undoing…' : 'Undo'
-                }}
-              </button>
-              @if (undoNote(); as note) {
-                <span class="basis-full">{{ note }}</span>
+          <div class="px-4 pt-4 md:px-5">
+            <div #statusBox tabindex="-1" [class]="statusClass">
+              <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
+              <span class="font-medium">{{ outcome.text }}</span>
+              @if (outcome.kind === 'undoable') {
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded-md font-medium underline underline-offset-4 pointer-coarse:min-h-11"
+                  [class.opacity-50]="!online() && !undoing()"
+                  [attr.aria-disabled]="undoing() || !online() ? 'true' : null"
+                  (click)="undo(outcome.removed)"
+                >
+                  <ng-icon name="lucideUndo2" class="text-base" aria-hidden="true" />{{
+                    undoing() ? 'Undoing…' : 'Undo'
+                  }}
+                </button>
+                @if (undoNote(); as note) {
+                  <span class="basis-full">{{ note }}</span>
+                }
               }
-            }
+            </div>
           </div>
         }
       </div>
@@ -219,8 +226,15 @@ const HEAD_CELL = 'text-start whitespace-nowrap xl:first:ps-5 xl:last:pe-5';
           <table hlmTable role="table" aria-labelledby="schedule-heading" class="block xl:table">
             <thead hlmTHead role="rowgroup" class="hidden xl:table-header-group">
               <tr hlmTr role="row">
-                @for (column of columns; track column) {
-                  <th hlmTh role="columnheader" scope="col" [class]="headCell">{{ column }}</th>
+                @for (column of columns; track column; let first = $first) {
+                  <th
+                    hlmTh
+                    role="columnheader"
+                    scope="col"
+                    [class]="first ? headCell + ' ps-5' : headCell"
+                  >
+                    {{ column }}
+                  </th>
                 }
                 <th hlmTh role="columnheader" scope="col" [class]="headCell">
                   <span class="sr-only">Actions</span>
@@ -238,17 +252,17 @@ const HEAD_CELL = 'text-start whitespace-nowrap xl:first:ps-5 xl:last:pe-5';
                         scope="rowgroup"
                         data-slot="game-date"
                         [attr.rowspan]="day.games.length"
-                        class="block h-auto max-xl:-mx-4 max-xl:-mt-3.5 max-xl:mb-2 max-xl:border-b max-xl:border-border max-xl:bg-muted max-xl:px-4 max-xl:py-2 md:max-xl:-mx-5 md:max-xl:px-5 text-start whitespace-nowrap xl:table-cell xl:py-3 xl:ps-5 xl:align-top"
+                        [class]="dateCell"
                       >
                         <time [attr.datetime]="day.date">{{ day.heading }}</time>
                       </th>
                     }
-                    <td hlmTd role="cell" data-slot="game-time" [class]="cell + ' xl:py-3'">
+                    <td hlmTd role="cell" data-slot="game-time" [class]="cell">
                       <time [attr.datetime]="row.startTime" class="whitespace-nowrap">{{
                         time(row.startTime)
                       }}</time>
                     </td>
-                    <td hlmTd role="cell" data-slot="game-teams" [class]="cell + ' xl:py-3'">
+                    <td hlmTd role="cell" data-slot="game-teams" [class]="cell">
                       <span class="font-medium wrap-anywhere"
                         >{{ row.teamA.name }} v {{ row.teamB.name }}</span
                       >
@@ -263,16 +277,11 @@ const HEAD_CELL = 'text-start whitespace-nowrap xl:first:ps-5 xl:last:pe-5';
                       hlmTd
                       role="cell"
                       data-slot="game-location"
-                      [class]="cell + ' text-muted-foreground wrap-anywhere xl:py-3'"
+                      [class]="cell + ' text-muted-foreground wrap-anywhere'"
                     >
                       {{ row.locationName }}
                     </td>
-                    <td
-                      hlmTd
-                      role="cell"
-                      data-slot="game-status-badges"
-                      [class]="cell + ' xl:py-3'"
-                    >
+                    <td hlmTd role="cell" data-slot="game-status-badges" [class]="cell">
                       <span class="flex flex-wrap gap-1.5">
                         @if (row.status === 'published') {
                           <span hlmBadge variant="default"
@@ -296,8 +305,8 @@ const HEAD_CELL = 'text-start whitespace-nowrap xl:first:ps-5 xl:last:pe-5';
                         }
                       </span>
                     </td>
-                    <td hlmTd role="cell" [class]="cell + ' xl:pe-5'">
-                      <span class="mt-2 flex flex-wrap gap-2 xl:mt-0 xl:flex-nowrap xl:justify-end">
+                    <td hlmTd role="cell" [class]="actionsCell">
+                      <span class="flex flex-wrap gap-2">
                         <button
                           type="button"
                           data-slot="button"
@@ -341,7 +350,7 @@ const HEAD_CELL = 'text-start whitespace-nowrap xl:first:ps-5 xl:last:pe-5';
               class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
               ><ng-icon name="lucideCalendarDays" class="text-xl" aria-hidden="true"
             /></span>
-            <p data-slot="schedule-empty" class="mt-4 max-w-sm text-sm text-balance">
+            <p data-slot="schedule-empty" class="mt-4 max-w-xs text-sm text-balance">
               {{ emptyText() }}
             </p>
           </div>
@@ -355,7 +364,7 @@ const HEAD_CELL = 'text-start whitespace-nowrap xl:first:ps-5 xl:last:pe-5';
         <p role="status" class="sr-only">Loading the schedule.</p>
         <div aria-hidden="true" data-slot="schedule-skeleton" class="divide-y divide-border">
           @for (row of skeletonRows; track row) {
-            <div class="grid gap-y-2 px-4 py-3.5 md:px-5 xl:grid-cols-5 xl:gap-x-4">
+            <div class="grid gap-y-2 px-4 py-3.5 md:px-5 gap-x-4 xl:grid-cols-5">
               <div hlmSkeleton class="h-5 w-28 rounded-md"></div>
               <div hlmSkeleton class="h-5 w-16 rounded-md"></div>
               <div hlmSkeleton class="h-5 w-44 max-w-full rounded-md"></div>
@@ -437,8 +446,10 @@ export class SeasonSchedule {
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly headCell = HEAD_CELL;
   protected readonly cell = CELL;
+  protected readonly dateCell = DATE_CELL;
+  protected readonly actionsCell = ACTIONS_CELL;
   protected readonly rowClass = ROW;
-  protected readonly statusClass = `${FOOTER_STATUS} mx-4 mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 md:mx-5`;
+  protected readonly statusClass = `${FOOTER_STATUS} flex flex-wrap items-center gap-x-3 gap-y-1`;
   protected readonly time = formatGameTime;
   protected readonly name = gameName;
 
