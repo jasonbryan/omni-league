@@ -96,7 +96,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                 </h1>
                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
                   @if (program.status === 'published') {
-                    <span hlmBadge variant="default"
+                    <span hlmBadge variant="secondary"
                       ><ng-icon
                         name="lucideCircleCheck"
                         data-icon="inline-start"
@@ -112,7 +112,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                       />Draft</span
                     >
                   }
-                  <span hlmBadge variant="secondary">{{ program.sportName }}</span>
+                  <span hlmBadge variant="muted">{{ program.sportName }}</span>
                 </div>
               </div>
               <div class="flex flex-col items-start gap-1.5 md:items-end">
@@ -175,14 +175,14 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
               aria-labelledby="details-heading"
               hlmCard
               size="bare"
-              class="mt-6 max-w-2xl overflow-hidden"
+              class="mt-6 overflow-hidden"
             >
               <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
                 <h2 id="details-heading" class="font-semibold">Details</h2>
               </div>
-              <dl class="divide-y divide-border">
+              <dl class="grid py-1.5 sm:grid-cols-2">
                 <ng-container [ngTemplateOutlet]="detailsBeforeAges() ?? null" />
-                <div class="px-4 py-3.5 md:px-5">
+                <div class="px-4 py-2.5 md:px-5">
                   <dt class="flex items-center gap-2 text-sm text-muted-foreground">
                     <ng-icon name="lucideUsers" class="shrink-0 text-base" aria-hidden="true" />{{
                       agesLabel()
@@ -191,7 +191,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                   <dd class="mt-1 font-medium">{{ ages() }}</dd>
                 </div>
                 @if (program.locations.length) {
-                  <div class="px-4 py-3.5 md:px-5">
+                  <div class="px-4 py-2.5 md:px-5">
                     <dt class="flex items-center gap-2 text-sm text-muted-foreground">
                       <ng-icon
                         name="lucideMapPin"
@@ -226,13 +226,13 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
           <div hlmSkeleton aria-hidden="true" class="rounded-md h-4 w-56 max-w-full"></div>
           <div hlmSkeleton aria-hidden="true" class="rounded-md mt-3 h-8 w-64 max-w-full"></div>
           <div hlmSkeleton aria-hidden="true" class="rounded-md mt-3 h-5 w-40"></div>
-          <div aria-hidden="true" hlmCard size="bare" class="mt-6 max-w-2xl overflow-hidden">
+          <div aria-hidden="true" hlmCard size="bare" class="mt-6 overflow-hidden">
             <div class="border-b border-border px-4 py-3 md:px-5">
               <div hlmSkeleton aria-hidden="true" class="rounded-md h-5 w-24"></div>
             </div>
-            <div class="divide-y divide-border">
+            <div class="grid py-1.5 sm:grid-cols-2">
               @for (row of detailRows; track row) {
-                <div class="px-4 py-3.5 md:px-5">
+                <div class="px-4 py-2.5 md:px-5">
                   <div hlmSkeleton aria-hidden="true" class="rounded-md h-3.5 w-24"></div>
                   <div
                     hlmSkeleton

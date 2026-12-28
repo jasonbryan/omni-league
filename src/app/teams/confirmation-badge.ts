@@ -11,7 +11,7 @@ import { HlmBadge } from '../ui/badge';
   host: { class: 'inline-flex' },
   template: `
     @if (confirmed()) {
-      <span hlmBadge variant="default"
+      <span hlmBadge variant="secondary"
         ><ng-icon
           name="lucideCircleCheck"
           data-icon="inline-start"

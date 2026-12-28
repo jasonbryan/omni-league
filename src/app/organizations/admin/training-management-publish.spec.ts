@@ -148,7 +148,7 @@ describe('TrainingManagement publishing', () => {
     it('shows Published, no Publish button and no draft note', () => {
       expect(badge()).toBe('Published');
       expect(main().querySelector('[data-slot="badge"]')!.getAttribute('data-variant')).toBe(
-        'default',
+        'secondary',
       );
       expect(publishButton()).toBeNull();
       expect(main().querySelector('[data-slot="alert"]')).toBeNull();

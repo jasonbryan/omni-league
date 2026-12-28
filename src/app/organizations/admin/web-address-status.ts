@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleCheck } from '@ng-icons/lucide';
 import { FIELD_NOTE } from './field-note';
 
-const ROOM_FOR_ONE_LINE = `${FIELD_NOTE} min-h-5`;
-
-/** A polite status that is in the page from the first render, so a screen reader announces its text when it appears. */
+/**
+ * A polite status that is in the page from the first render, so a screen reader announces its text when it appears. It sits at the end of the
+ * label's line in a `relative` field, so the form below does not move when it arrives.
+ */
 @Component({
   selector: 'app-web-address-status',
   imports: [NgIcon],
@@ -15,7 +16,7 @@ const ROOM_FOR_ONE_LINE = `${FIELD_NOTE} min-h-5`;
     role: 'status',
     id: 'slug-availability',
     'data-slot': 'field-status',
-    '[class]': 'hostClass()',
+    class: `${FIELD_NOTE} absolute end-0 top-0 w-auto!`,
   },
   template: `
     @if (available()) {
@@ -26,10 +27,4 @@ const ROOM_FOR_ONE_LINE = `${FIELD_NOTE} min-h-5`;
 })
 export class WebAddressStatus {
   readonly available = input.required<boolean>();
-  /** Keeps a line free while the answer is on its way, so the form below does not move when it arrives. */
-  readonly reserveRoom = input.required<boolean>();
-
-  protected readonly hostClass = computed(() =>
-    this.reserveRoom() ? ROOM_FOR_ONE_LINE : 'sr-only',
-  );
 }

@@ -13,17 +13,13 @@ import {
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
-  lucideCalendarClock,
   lucideCalendarDays,
   lucideCheck,
   lucideChevronDown,
   lucideChevronUp,
-  lucideCircleDollarSign,
-  lucideClock,
   lucidePlus,
   lucideTrash2,
   lucideUndo2,
-  lucideUsers,
 } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import { campAgesLabel } from '../../../../convex/lib/campInput';
@@ -91,17 +87,13 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
   ],
   providers: [
     provideIcons({
-      lucideCalendarClock,
       lucideCalendarDays,
       lucideCheck,
       lucideChevronDown,
       lucideChevronUp,
-      lucideCircleDollarSign,
-      lucideClock,
       lucidePlus,
       lucideTrash2,
       lucideUndo2,
-      lucideUsers,
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -126,7 +118,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
             aria-labelledby="sessions-heading"
             hlmCard
             size="bare"
-            class="mt-4 max-w-4xl overflow-hidden md:mt-6"
+            class="mt-4 overflow-hidden md:mt-6"
           >
             <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
               <h2 id="sessions-heading" class="font-semibold">Sessions</h2>
@@ -191,57 +183,19 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                       >
                         <div class="min-w-0">
                           <h3 class="font-medium">{{ row.name }}</h3>
-                          <p
-                            data-slot="session-dates"
-                            class="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground"
-                          >
-                            <ng-icon
-                              name="lucideCalendarDays"
-                              class="mt-0.5 shrink-0 text-base"
-                              aria-hidden="true"
-                            /><span>{{ dates(row) }}</span>
+                          <p class="mt-1 text-sm text-muted-foreground">
+                            <span data-slot="session-dates">{{ dates(row) }}</span>
+                            @if (times(row); as times) {
+                              &middot; <span data-slot="session-times">{{ times }}</span>
+                            }
                           </p>
-                          @if (times(row); as times) {
-                            <p
-                              data-slot="session-times"
-                              class="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground"
+                          <p class="mt-0.5 text-sm text-muted-foreground">
+                            <span data-slot="session-places">{{ places(row.places) }}</span>
+                            &middot; <span data-slot="session-price">{{ price(row) }}</span>
+                            &middot;
+                            <span data-slot="session-deadline"
+                              >Registration closes {{ closes(row) }}</span
                             >
-                              <ng-icon
-                                name="lucideClock"
-                                class="mt-0.5 shrink-0 text-base"
-                                aria-hidden="true"
-                              /><span>{{ times }}</span>
-                            </p>
-                          }
-                          <p
-                            data-slot="session-places"
-                            class="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground"
-                          >
-                            <ng-icon
-                              name="lucideUsers"
-                              class="mt-0.5 shrink-0 text-base"
-                              aria-hidden="true"
-                            /><span>{{ places(row.places) }}</span>
-                          </p>
-                          <p
-                            data-slot="session-price"
-                            class="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground"
-                          >
-                            <ng-icon
-                              name="lucideCircleDollarSign"
-                              class="mt-0.5 shrink-0 text-base"
-                              aria-hidden="true"
-                            /><span>{{ price(row) }}</span>
-                          </p>
-                          <p
-                            data-slot="session-deadline"
-                            class="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground"
-                          >
-                            <ng-icon
-                              name="lucideCalendarClock"
-                              class="mt-0.5 shrink-0 text-base"
-                              aria-hidden="true"
-                            /><span>Registration closes {{ closes(row) }}</span>
                           </p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
@@ -452,7 +406,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
               aria-labelledby="add-session-heading"
               hlmCard
               size="bare"
-              class="mt-4 max-w-2xl overflow-clip focus:outline-none md:mt-6"
+              class="mt-4 overflow-clip focus:outline-none md:mt-6"
             >
               <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
                 <h2 id="add-session-heading" class="font-semibold">Add a session</h2>

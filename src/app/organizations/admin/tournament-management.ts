@@ -115,7 +115,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                 </h1>
                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
                   @if (tournament.status === 'published') {
-                    <span hlmBadge variant="default"
+                    <span hlmBadge variant="secondary"
                       ><ng-icon
                         name="lucideCircleCheck"
                         data-icon="inline-start"
@@ -131,7 +131,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                       />Draft</span
                     >
                   }
-                  <span hlmBadge variant="secondary">{{ tournament.sportName }}</span>
+                  <span hlmBadge variant="muted">{{ tournament.sportName }}</span>
                 </div>
                 <p class="mt-2 font-medium" data-slot="tournament-division">
                   {{ tournament.divisionLabel }}

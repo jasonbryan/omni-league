@@ -129,7 +129,7 @@ type Outcome =
     >
       <ng-template #detailsBeforeAges>
         @if (training(); as training) {
-          <div class="px-4 py-3.5 md:px-5">
+          <div class="px-4 py-2.5 md:px-5">
             <dt class="flex items-center gap-2 text-sm text-muted-foreground">
               <ng-icon name="lucideUserRound" class="shrink-0 text-base" aria-hidden="true" />Coach
             </dt>
@@ -139,14 +139,14 @@ type Outcome =
       </ng-template>
       <ng-template #detailsAfterLocations>
         @if (pattern(); as pattern) {
-          <div class="px-4 py-3.5 md:px-5">
+          <div class="px-4 py-2.5 md:px-5">
             <dt class="flex items-center gap-2 text-sm text-muted-foreground">
               <ng-icon name="lucideRepeat" class="shrink-0 text-base" aria-hidden="true" />
               Weekly classes
             </dt>
             <dd data-slot="pattern" class="mt-1 font-medium">{{ pattern.summary }}</dd>
           </div>
-          <div class="px-4 py-3.5 md:px-5">
+          <div class="px-4 py-2.5 md:px-5">
             <dt class="flex items-center gap-2 text-sm text-muted-foreground">
               <ng-icon
                 name="lucideCalendarClock"
@@ -165,7 +165,7 @@ type Outcome =
       </ng-template>
       <ng-template #sections>
         @if (pricing(); as pricing) {
-          <app-prices-card class="mt-4 max-w-2xl md:mt-6" [pricing]="pricing" [save]="savePrices" />
+          <app-prices-card class="mt-4 md:mt-6" [pricing]="pricing" [save]="savePrices" />
         }
         @if (training(); as training) {
           <section
@@ -173,7 +173,7 @@ type Outcome =
             aria-labelledby="classes-heading"
             hlmCard
             size="bare"
-            class="mt-4 max-w-4xl overflow-hidden md:mt-6"
+            class="mt-4 overflow-hidden md:mt-6"
           >
             <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
               <h2 id="classes-heading" class="font-semibold">Classes</h2>
@@ -460,13 +460,14 @@ type Outcome =
               aria-labelledby="schedule-heading"
               hlmCard
               size="bare"
-              class="mt-4 max-w-2xl overflow-clip focus:outline-none md:mt-6"
+              class="mt-4 overflow-clip focus:outline-none md:mt-6"
             >
               <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
                 <h2 id="schedule-heading" class="font-semibold">Schedule classes</h2>
               </div>
               @if (scheduling() === 'form') {
                 <app-training-schedule-form
+                  class="max-w-2xl"
                   [trainingId]="training.trainingId"
                   (scheduled)="scheduled($event)"
                 />

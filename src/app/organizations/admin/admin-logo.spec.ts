@@ -123,11 +123,11 @@ describe('AdminDetails: the Logo section', () => {
 
     it('draws the hint, and the error once a file is refused, with the helm description and error', async () => {
       expect(formShapes(section())).toEqual([
-        shapeOf('field-description', { id: 'logo-hint' }, 'mt-3'),
+        shapeOf('field-description', { id: 'logo-hint' }, ''),
       ]);
       await choose(file('image/svg+xml', 1024, 'logo.svg'));
       expect(formShapes(section())).toEqual([
-        shapeOf('field-description', { id: 'logo-hint' }, 'mt-3'),
+        shapeOf('field-description', { id: 'logo-hint' }, ''),
         shapeOf('field-error', { id: 'logo-error' }, 'mt-2'),
       ]);
     });

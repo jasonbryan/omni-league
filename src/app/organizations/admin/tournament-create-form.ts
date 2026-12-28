@@ -197,6 +197,7 @@ const FOCUS_SELECTOR: Record<
         </div>
         <div
           hlmField
+          class="relative"
           [attr.data-matches-spartan-invalid]="form.errors.slug() ? 'true' : null"
           [attr.data-invalid]="form.errors.slug() ? 'true' : null"
         >
@@ -218,10 +219,7 @@ const FOCUS_SELECTOR: Record<
             [attr.data-invalid]="form.errors.slug() ? 'true' : null"
             [attr.data-matches-spartan-invalid]="form.errors.slug() ? 'true' : null"
           />
-          <app-web-address-status
-            [available]="form.slugAvailable()"
-            [reserveRoom]="form.slugStatusReservesRoom()"
-          />
+          <app-web-address-status [available]="form.slugAvailable()" />
           @if (form.errors.slug(); as error) {
             <div hlmFieldError id="slug-error">
               <ng-icon

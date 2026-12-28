@@ -23,27 +23,19 @@ describe('the field note and the web address status', () => {
     expect(note.textContent).toContain('Someone else changed this to "Bay Rec".');
   });
 
-  it('keeps a line free in the note class set while the answer is on its way', () => {
+  it('draws the web address status as an empty polite status, and says Available when it is', () => {
     const fixture = TestBed.createComponent(WebAddressStatus);
     fixture.componentRef.setInput('available', false);
-    fixture.componentRef.setInput('reserveRoom', true);
     fixture.detectChanges();
 
     const status = fixture.nativeElement as HTMLElement;
-    expect(tokens(status.className)).toEqual(tokens(`${NOTE_CLASSES} min-h-5`));
     expect(status.getAttribute('role')).toBe('status');
     expect(status.id).toBe('slug-availability');
     expect(status.getAttribute('data-slot')).toBe('field-status');
-  });
+    expect(status.textContent.trim()).toBe('');
 
-  it('hides the status from sight when no room is reserved, and says Available when it is', () => {
-    const fixture = TestBed.createComponent(WebAddressStatus);
     fixture.componentRef.setInput('available', true);
-    fixture.componentRef.setInput('reserveRoom', false);
     fixture.detectChanges();
-
-    const status = fixture.nativeElement as HTMLElement;
-    expect(tokens(status.className)).toEqual(['sr-only']);
     expect(status.textContent).toContain('Available');
   });
 
