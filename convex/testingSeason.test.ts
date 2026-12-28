@@ -3,6 +3,7 @@ import betterAuthTest from '@convex-dev/better-auth/test';
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { internal } from './_generated/api';
+import { insertTeamWithCaptain } from './lib/rosterWrites';
 import schema from './schema';
 import {
   insertCampProgram,
@@ -448,4 +449,44 @@ describe('testing:seedSeasons', () => {
     ).rejects.toThrow(/No league/);
     expect(await seasons(t)).toEqual([]);
   }, 30_000);
+});
+
+describe('testing:seedPublishedGame', () => {
+  test('publishes a game between two teams at the league’s first location, and refuses an unknown team', async () => {
+    const t = await seeded();
+    await t.mutation(internal.testing.seedSeason, SEASON);
+    const slugs = {
+      organizationSlug: SEASON.organizationSlug,
+      leagueSlug: SEASON.leagueSlug,
+      seasonSlug: SEASON.slug,
+    };
+    await t.run(async (ctx) => {
+      const season = (await ctx.db.query('seasons').first())!;
+      for (const name of ['Shore Thing', 'Sandstorm']) {
+        const captainUserId = await ctx.db.insert('users', {
+          name,
+          authUserId: `auth of ${name}`,
+          adultConfirmedAt: 1,
+        });
+        await insertTeamWithCaptain(ctx, season, { name, captainUserId });
+      }
+    });
+    const game = {
+      ...slugs,
+      teamAName: 'Shore Thing',
+      teamBName: 'Sandstorm',
+      date: '2026-09-08',
+      startTime: '18:00',
+    };
+    await t.mutation(internal.testing.seedPublishedGame, game);
+    const { games, season } = await t.run(async (ctx) => ({
+      games: await ctx.db.query('leagueGames').collect(),
+      season: await ctx.db.query('seasons').first(),
+    }));
+    expect(games).toMatchObject([{ status: 'published', date: '2026-09-08', startTime: '18:00' }]);
+    expect(season?.earliestPublishedGameDate).toBe('2026-09-08');
+    await expect(
+      t.mutation(internal.testing.seedPublishedGame, { ...game, teamBName: 'Nobody' }),
+    ).rejects.toThrow('The season has no team named "Nobody"');
+  });
 });

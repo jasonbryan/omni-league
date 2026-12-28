@@ -99,6 +99,7 @@ import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
 import { insertTrainingWaitlistEntry } from './lib/trainingWaitlistWrites';
 import { participantValidator } from './lib/individualRegistration';
+import { insertDraftGame, publishGames } from './lib/leagueGameWrites';
 import { findTournamentBySlugs } from './lib/tournamentLookup';
 import { findTrainingBySlugs } from './lib/trainingLookup';
 import { MAX_TRAINING_WEEKS } from './lib/trainingPattern';
@@ -1149,6 +1150,47 @@ export const seedTeam = internalMutation({
     const captain = await userByEmail(ctx, captainEmail);
     const teamId = await insertTeamWithCaptain(ctx, season, { name, captainUserId: captain._id });
     return { teamId };
+  },
+});
+
+/** A published game at the league's first location, through the writer the schedule uses. Skips its rules and the organizer check. */
+export const seedPublishedGame = internalMutation({
+  args: {
+    organizationSlug: v.string(),
+    leagueSlug: v.string(),
+    seasonSlug: v.string(),
+    teamAName: v.string(),
+    teamBName: v.string(),
+    date: v.string(),
+    startTime: v.string(),
+  },
+  returns: v.object({ gameId: v.id('leagueGames') }),
+  handler: async (
+    ctx,
+    { organizationSlug, leagueSlug, seasonSlug, teamAName, teamBName, ...at },
+  ) => {
+    assertTestDeployment();
+    const season = await seasonBySlugs(ctx, organizationSlug, leagueSlug, seasonSlug);
+    const league = await ctx.db.get('leagues', season.leagueId);
+    const locationId = league?.locationIds[0];
+    if (!locationId) throw new Error(`The league ${JSON.stringify(leagueSlug)} has no location`);
+    const teams = await ctx.db
+      .query('teams')
+      .withIndex('by_seasonId_and_sortName', (q) => q.eq('seasonId', season._id))
+      .collect();
+    const teamId = (name: string) => {
+      const team = teams.find((candidate) => candidate.name === name);
+      if (!team) throw new Error(`The season has no team named ${JSON.stringify(name)}`);
+      return team._id;
+    };
+    const gameId = await insertDraftGame(ctx, season, {
+      teamAId: teamId(teamAName),
+      teamBId: teamId(teamBName),
+      ...at,
+      locationId,
+    });
+    await publishGames(ctx, season._id, [{ gameId, date: at.date }]);
+    return { gameId };
   },
 });
 
