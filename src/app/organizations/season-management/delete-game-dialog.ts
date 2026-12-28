@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  input,
   output,
   signal,
   viewChild,
@@ -19,7 +20,19 @@ export const DELETE_GAME_TEXTS = {
     title: 'The game could not be deleted.',
     description: 'Check your connection and try again.',
   },
+  gone: {
+    title: 'The game could not be deleted.',
+    description: 'It is no longer on the schedule.',
+  },
 } as const;
+
+export function deleteFailureView(failure: unknown, stillListed: boolean): ConfirmAlertView {
+  if (failure instanceof ConvexOfflineError) {
+    return confirmAlertView('offline', DELETE_GAME_TEXTS);
+  }
+  const { gone, failed } = DELETE_GAME_TEXTS;
+  return confirmAlertView('failed', { ...DELETE_GAME_TEXTS, failed: stillListed ? failed : gone });
+}
 
 export interface DeleteGameOutcome {
   gameId: Id<'leagueGames'>;
@@ -41,6 +54,7 @@ export interface DeleteGameOutcome {
       [heading]="question().heading"
       [pending]="deleting()"
       [alert]="alert()"
+      [withoutConfirm]="gone()"
       (confirmed)="remove()"
       (closed)="onClosed()"
     >
@@ -49,6 +63,7 @@ export interface DeleteGameOutcome {
   `,
 })
 export class DeleteGameDialog {
+  readonly games = input.required<readonly { gameId: Id<'leagueGames'> }[]>();
   readonly dismissed = output<DeleteGameOutcome>();
 
   private readonly removeCall = injectMutation(api.leagueGames.remove);
@@ -57,6 +72,7 @@ export class DeleteGameDialog {
   protected readonly question = signal<QuestionText>({ heading: '', body: '' });
   protected readonly deleting = signal(false);
   protected readonly alert = signal<ConfirmAlertView | null>(null);
+  protected readonly gone = signal(false);
   private gameId: Id<'leagueGames'> | null = null;
   private deleted = false;
 
@@ -69,19 +85,22 @@ export class DeleteGameDialog {
     this.gameId = game.gameId;
     this.deleted = false;
     this.alert.set(null);
+    this.gone.set(false);
     this.dialog().open();
   }
 
   protected async remove(): Promise<void> {
     if (this.deleting() || this.gameId === null) return;
     this.alert.set(null);
-    if (!this.online()) return this.fail('offline');
+    if (!this.online()) return this.fail(confirmAlertView('offline', DELETE_GAME_TEXTS));
     this.deleting.set(true);
     try {
-      await this.removeCall.run({ gameId: this.gameId });
+      await this.removeCall.run({ gameId: this.gameId, shownStatus: 'published' });
     } catch (failure) {
       this.deleting.set(false);
-      return this.fail(failure instanceof ConvexOfflineError ? 'offline' : 'failed');
+      const stillListed = this.games().some(({ gameId }) => gameId === this.gameId);
+      this.gone.set(!stillListed && !(failure instanceof ConvexOfflineError));
+      return this.fail(deleteFailureView(failure, stillListed));
     }
     this.deleting.set(false);
     this.deleted = true;
@@ -93,8 +112,8 @@ export class DeleteGameDialog {
     this.dismissed.emit({ gameId: this.gameId, deleted: this.deleted });
   }
 
-  private fail(kind: 'offline' | 'failed'): void {
-    this.alert.set(confirmAlertView(kind, DELETE_GAME_TEXTS));
+  private fail(view: ConfirmAlertView): void {
+    this.alert.set(view);
     this.dialog().focusAlert();
   }
 }

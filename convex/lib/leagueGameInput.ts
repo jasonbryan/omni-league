@@ -93,6 +93,7 @@ export const LEAGUE_GAME_MESSAGES = {
   locationEmpty: 'Choose a location.',
   seasonGamesLimit: `This season has ${SEASON_GAMES_LIMIT} games, the most it can hold. Delete a game to add another.`,
   changedSince: 'The game changed since this save, so it cannot be undone.',
+  changedBeforeDelete: 'This game changed, so it was not deleted.',
   seasonNotPublished: 'Publish the season first.',
   scheduleChanged: 'The schedule changed since you opened this. Check the games and publish again.',
 } as const;

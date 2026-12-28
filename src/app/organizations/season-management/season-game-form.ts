@@ -5,7 +5,6 @@ import {
   Injector,
   OnInit,
   afterNextRender,
-  computed,
   inject,
   input,
   output,
@@ -346,8 +345,6 @@ export class SeasonGameForm implements OnInit {
   protected readonly undoing = signal(false);
   protected readonly undoNote = signal<string | null>(null);
 
-  readonly editingId = computed(() => this.game.editing()?.gameId ?? null);
-
   private readonly section = viewChild.required<ElementRef<HTMLElement>>('section');
   private readonly formElement = viewChild.required<ElementRef<HTMLFormElement>>('formElement');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
@@ -371,8 +368,10 @@ export class SeasonGameForm implements OnInit {
     this.jumpTo();
   }
 
-  stopEditing(): void {
-    this.game.stopEditing();
+  gameDeleted(gameId: Id<'leagueGames'>): void {
+    if (this.game.editing()?.gameId === gameId) this.game.stopEditing();
+    const status = this.status();
+    if (status?.kind === 'saved' && status.gameId === gameId) this.clearStatus();
   }
 
   protected choose(field: LeagueGameField, value: string | null | undefined): void {
@@ -427,7 +426,7 @@ export class SeasonGameForm implements OnInit {
     });
   }
 
-  protected async undo({ gameId, saved }: Extract<Status, { kind: 'saved' }>): Promise<void> {
+  protected async undo(shown: Extract<Status, { kind: 'saved' }>): Promise<void> {
     if (this.undoing()) return;
     this.undoNote.set(null);
     if (!this.online()) {
@@ -436,7 +435,8 @@ export class SeasonGameForm implements OnInit {
     }
     this.undoing.set(true);
     try {
-      await this.undoCall.run({ gameId, ...saved });
+      await this.undoCall.run({ gameId: shown.gameId, ...shown.saved });
+      if (this.status() !== shown) return;
       this.status.set({ kind: 'restored' });
       // The Undo button that had focus is gone.
       this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());

@@ -274,7 +274,10 @@ describe('building a schedule', () => {
     await organizer.mutation(api.leagueGames.undoUpdate, { gameId, ...saved });
     expect(await world.stored(gameId)).toMatchObject(earlier);
 
-    const { removed } = await organizer.mutation(api.leagueGames.remove, { gameId });
+    const { removed } = await organizer.mutation(api.leagueGames.remove, {
+      gameId,
+      shownStatus: 'draft',
+    });
     expect(removed).toEqual({ ...earlier, status: 'draft' });
     expect(await world.list()).toEqual([]);
     const back = await organizer.mutation(api.leagueGames.undoRemove, { seasonId, game: earlier });
@@ -295,7 +298,10 @@ describe('building a schedule', () => {
     await organizer.mutation(api.leagueGames.undoUpdate, { gameId: moved, ...saved });
     expect((await world.stored(moved))?.date).toBe('2027-02-20');
 
-    const { removed } = await organizer.mutation(api.leagueGames.remove, { gameId: draft });
+    const { removed } = await organizer.mutation(api.leagueGames.remove, {
+      gameId: draft,
+      shownStatus: 'draft',
+    });
     const { status, ...game } = removed;
     expect(status).toBe('draft');
     const back = await organizer.mutation(api.leagueGames.undoRemove, { seasonId, game });
@@ -457,10 +463,28 @@ describe('publishing a schedule', () => {
     ]);
   });
 
+  test('a delete is refused when the game was published after its row was shown', async () => {
+    const world = await scheduleWorld();
+    const gameId = await world.addPublished('Shore Thing', 'Sandstorm', '2027-02-20');
+
+    expect(
+      await refusalOf(
+        world.organizer.mutation(api.leagueGames.remove, { gameId, shownStatus: 'draft' }),
+      ),
+    ).toEqual({
+      code: 'changedBeforeDelete',
+      message: 'This game changed, so it was not deleted.',
+    });
+    expect(await world.stored(gameId)).toMatchObject({ status: 'published' });
+  });
+
   test('a published game is deleted for good', async () => {
     const world = await scheduleWorld();
     const gameId = await world.addPublished('Shore Thing', 'Sandstorm', '2027-02-20');
-    const { removed } = await world.organizer.mutation(api.leagueGames.remove, { gameId });
+    const { removed } = await world.organizer.mutation(api.leagueGames.remove, {
+      gameId,
+      shownStatus: 'published',
+    });
     expect(removed.status).toBe('published');
     expect(await world.t.query(api.leagueGames.listPublic, SLUGS)).toEqual([]);
   });
@@ -482,7 +506,7 @@ describe('the earliest published game date', () => {
     expect(await world.cutoff()).toBe('2027-02-18');
     await world.organizer.mutation(api.leagueGames.undoUpdate, { gameId, ...moved });
     expect(await world.cutoff()).toBe('2027-02-18');
-    await world.organizer.mutation(api.leagueGames.remove, { gameId });
+    await world.organizer.mutation(api.leagueGames.remove, { gameId, shownStatus: 'published' });
     expect(await world.cutoff()).toBe('2027-02-18');
   });
 
@@ -512,7 +536,7 @@ describe('the earliest published game date', () => {
     expect((await world.stored(gameId))?.date).toBe('2027-03-05');
     expect(await world.cutoff()).toBe('2027-03-05');
 
-    await world.organizer.mutation(api.leagueGames.remove, { gameId });
+    await world.organizer.mutation(api.leagueGames.remove, { gameId, shownStatus: 'published' });
     const draft = await world.add('Shore Thing', 'Sandstorm', '2027-03-05');
     await undoTo(draft, 'draft');
     expect((await world.stored(draft))?.date).toBe('2027-02-12');
@@ -554,7 +578,11 @@ describe('who may build a schedule', () => {
             (who: Caller) =>
               who.mutation(api.leagueGames.publishSchedule, { seasonId, expected: 2 }),
           ]),
-      (who: Caller) => who.mutation(api.leagueGames.remove, { gameId }),
+      (who: Caller) =>
+        who.mutation(api.leagueGames.remove, {
+          gameId,
+          shownStatus: draft ? 'draft' : 'published',
+        }),
       (who: Caller) => who.mutation(api.leagueGames.undoRemove, { seasonId, game: values }),
     ];
   }

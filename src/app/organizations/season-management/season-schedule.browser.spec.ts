@@ -1,7 +1,12 @@
+import { TestBed } from '@angular/core/testing';
+import { ConvexError } from 'convex/values';
 import { userEvent } from 'vitest/browser';
+import { LEAGUE_GAME_MESSAGES } from '../../../../convex/lib/leagueGameInput';
 import { expectNoAxeViolations, expectReflow } from '../../core/testing/browser/accessible';
 import { openScreen } from '../../core/testing/browser/open-screen';
 import { DESKTOP, PHONE, setScreen, settleLayout } from '../../core/testing/browser/screen';
+import { CONVEX_CLIENT } from '../../core/data/convex';
+import type { FakeConvexClient } from '../../core/data/convex/testing/fake-convex-client';
 import { screenNamed } from '../../testing/screens/screen-list';
 
 const CELLS = ['date', 'time', 'teams', 'location', 'status-badges'].map(
@@ -57,6 +62,29 @@ describe('the Schedule section in a browser', () => {
     expect(cancel.left).toBeGreaterThanOrEqual(save.right);
     expect(cancel.right).toBeLessThanOrEqual(innerWidth);
     expect(cancel.bottom).toBeLessThanOrEqual(innerHeight);
+  });
+
+  it.each([
+    ['a phone', PHONE],
+    ['a desktop', DESKTOP],
+  ])('shows the refused delete of a changed game in its row on %s', async (_, screen) => {
+    await setScreen(screen);
+    const root = await open();
+    const convex = TestBed.inject(CONVEX_CLIENT) as unknown as FakeConvexClient;
+    const row = [...root.querySelectorAll('[data-slot="game"]')].find((each) =>
+      each.textContent.includes('Draft'),
+    )!;
+    await userEvent.click(row.querySelector('[data-delete-game-id]')!);
+    const code = 'changedBeforeDelete';
+    convex.calls[0].reject(new ConvexError({ code, message: LEAGUE_GAME_MESSAGES[code] }));
+    await vi.waitFor(() => expect(row.querySelector('[role="alert"]')).not.toBeNull());
+    await settleLayout();
+    const note = row.querySelector('[role="alert"]')!.getBoundingClientRect();
+    expect(document.activeElement).toBe(row.querySelector('[role="alert"]'));
+    expect(note.left).toBeGreaterThanOrEqual(0);
+    expect(note.right).toBeLessThanOrEqual(innerWidth);
+    await expectNoAxeViolations(root);
+    await expectReflow();
   });
 
   it.each([

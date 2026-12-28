@@ -80,8 +80,9 @@ const VALUES = {
   locationId: 'loc_bayside',
 };
 
-const refusal = (code: 'seasonGamesLimit' | 'changedSince' | 'scheduleChanged') =>
-  new ConvexError({ code, message: LEAGUE_GAME_MESSAGES[code] });
+const refusal = (
+  code: 'seasonGamesLimit' | 'changedSince' | 'scheduleChanged' | 'changedBeforeDelete',
+) => new ConvexError({ code, message: LEAGUE_GAME_MESSAGES[code] });
 
 describe('SeasonSchedule', () => {
   type Opened = Awaited<ReturnType<typeof openSeason>>;
@@ -507,6 +508,39 @@ describe('SeasonSchedule', () => {
       expect(calls()).toHaveLength(1);
     });
 
+    it('leaves focus and the form alone when an Undo answers after another game’s Edit', async () => {
+      await saveEdit(DRAFT, 'draft');
+      await show([DRAFT, HELD]);
+      await press(form()!, 'Undo');
+      await press(section(), /^Edit Shore Thing v Sunburnt/);
+      o.convex.calls[1].resolve(null);
+      await o.flush();
+      expect(text(form()!.querySelector('h2'))).toBe('Edit game');
+      expect(document.activeElement).toBe(field('team-a'));
+      expect(formStatus()).toBe('');
+    });
+
+    it.each(['draft', 'published'])(
+      'takes back the Undo of a saved %s game once it is deleted',
+      async (stored) => {
+        await saveEdit({ ...DRAFT, status: stored }, stored);
+        await press(section(), 'Delete');
+        if (stored === 'published') await press(dialog()!, 'Delete game');
+        o.convex.calls[1].resolve({ removed: { ...VALUES, status: stored } });
+        await show([]);
+        expect(formStatus()).toBe('');
+      },
+    );
+
+    it('keeps the Undo of a save when another game is deleted', async () => {
+      await saveEdit(DRAFT, 'draft');
+      await show([DRAFT, HELD]);
+      await press(section(), /^Delete Shore Thing v Sunburnt/);
+      o.convex.calls[1].resolve({ removed: { ...VALUES, status: 'draft' } });
+      await show([DRAFT]);
+      expect(formStatus()).toBe('Game changed. Undo');
+    });
+
     it('says the game has gone when another organizer deleted it first', async () => {
       await open([DRAFT]);
       await press(section(), 'Edit');
@@ -523,7 +557,7 @@ describe('SeasonSchedule', () => {
       await open([DRAFT, HELD]);
       await press(section(), /^Delete Shore Thing v Sandstorm/);
       expect(dialog()).toBeNull();
-      expect(calls()).toEqual([[REMOVE, { gameId: 'g_draft' }]]);
+      expect(calls()).toEqual([[REMOVE, { gameId: 'g_draft', shownStatus: 'draft' }]]);
       o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
       await show([HELD]);
       expect(status()).toBe('Game deleted. Undo');
@@ -557,7 +591,7 @@ describe('SeasonSchedule', () => {
       );
       expect(calls()).toEqual([]);
       await press(dialog()!, 'Delete game');
-      expect(calls()).toEqual([[REMOVE, { gameId: 'g_draft' }]]);
+      expect(calls()).toEqual([[REMOVE, { gameId: 'g_draft', shownStatus: 'published' }]]);
       o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'published' } });
       await show([]);
       expect(dialog()).toBeNull();
@@ -573,12 +607,60 @@ describe('SeasonSchedule', () => {
       expect(calls()).toEqual([]);
     });
 
-    it('offers no Undo when the draft was published by someone else first', async () => {
+    it('says in its row that a draft published meanwhile changed, and asks before the next delete', async () => {
+      await open([DRAFT, HELD]);
+      await press(section(), /^Delete Shore Thing v Sandstorm/);
+      await show([{ ...DRAFT, status: 'published' }, HELD]);
+      o.convex.calls[0].reject(refusal('changedBeforeDelete'));
+      await o.flush();
+      const note = alertIn(section().querySelector('[data-slot="game"]')!)!;
+      expect(text(note)).toBe('This game changed, so it was not deleted.');
+      expect(document.activeElement).toBe(note);
+      expect(rows()[0].badges).toEqual(['Published']);
+      expect(section().querySelectorAll('[data-slot="alert"]')).toHaveLength(1);
+      expect(status()).toBe('');
+
+      await press(section(), /^Delete Shore Thing v Sandstorm/);
+      expect(alertIn(section())).toBeNull();
+      expect(dialog()).not.toBeNull();
+      expect(calls()).toHaveLength(1);
+    });
+
+    it('says a draft another organizer deleted first is no longer on the schedule', async () => {
       await open([DRAFT]);
       await press(section(), 'Delete');
-      o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'published' } });
       await show([]);
-      expect(status()).toBe('Game deleted.');
+      o.convex.calls[0].reject(new Error('Not allowed'));
+      await o.flush();
+      expect(text(alertIn(section()))).toContain('It is no longer on the schedule.');
+      expect(document.activeElement).toBe(alertIn(section()));
+    });
+
+    it('says a published game another organizer deleted first is gone, and leaves only Cancel', async () => {
+      await open([PUBLISHED]);
+      await press(section(), 'Delete');
+      await show([]);
+      await press(dialog()!, 'Delete game');
+      o.convex.calls[0].reject(new Error('Not allowed'));
+      await o.flush();
+      expect(spaced(dialog())).toContain('It is no longer on the schedule.');
+      expect(spaced(dialog())).not.toContain('Check your connection');
+      expect(buttonIn(dialog()!, 'Delete game')).toBeUndefined();
+      await press(dialog()!, 'Cancel');
+      expect(document.activeElement).toBe(section().querySelector('#schedule-heading'));
+    });
+
+    it('asks again about another game after one that had gone', async () => {
+      await open([PUBLISHED]);
+      await press(section(), 'Delete');
+      await show([]);
+      await press(dialog()!, 'Delete game');
+      o.convex.calls[0].reject(new Error('Not allowed'));
+      await o.flush();
+      await press(dialog()!, 'Cancel');
+      await show([{ ...DRAFT, status: 'published' }]);
+      await press(section(), 'Delete');
+      expect(buttonIn(dialog()!, 'Delete game')).toBeDefined();
     });
 
     it('returns the form to Add game when the game being edited is deleted', async () => {

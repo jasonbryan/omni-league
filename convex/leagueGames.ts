@@ -33,7 +33,12 @@ const storedGameValidator = v.object({
 });
 
 function refuse(
-  code: 'seasonGamesLimit' | 'changedSince' | 'seasonNotPublished' | 'scheduleChanged',
+  code:
+    | 'seasonGamesLimit'
+    | 'changedSince'
+    | 'changedBeforeDelete'
+    | 'seasonNotPublished'
+    | 'scheduleChanged',
 ): never {
   throw new ConvexError({ code, message: LEAGUE_GAME_MESSAGES[code] });
 }
@@ -160,10 +165,11 @@ export const undoUpdate = mutation({
 });
 
 export const remove = mutation({
-  args: { gameId: v.id('leagueGames') },
+  args: { gameId: v.id('leagueGames'), shownStatus: leagueGameStatusValidator },
   returns: v.object({ removed: storedGameValidator }),
-  handler: async (ctx, { gameId }) => {
+  handler: async (ctx, { gameId, shownStatus }) => {
     const { game } = await requireLeagueGameOrganizer(ctx, gameId);
+    if (game.status !== shownStatus) refuse('changedBeforeDelete');
     await deleteGame(ctx, game);
     return { removed: { ...valuesOf(game), status: game.status } };
   },
