@@ -194,6 +194,23 @@ describe('TeamGamesPanel', () => {
       ]);
       expect(panel().querySelector('form')).toBeNull();
     });
+
+    it('offers the stat lines of a game with a played result only', async () => {
+      const played = { ...GAME, gameId: 'g_2', result: result('t_shore') };
+      const forfeited = result('t_shore', { forfeitTeamId: 't_tide' });
+      await open(answerOf([GAME, played, { ...GAME, gameId: 'g_3', result: forfeited }]));
+      expect(rows().map((row) => text(row.querySelector('app-game-stat-lines button')))).toEqual([
+        undefined,
+        'Stat lines of Shore Thing v Tide Pool, Jun 12, 2027',
+        undefined,
+      ]);
+      rows()[1].querySelector<HTMLButtonElement>('app-game-stat-lines button')!.click();
+      await o.flush();
+      expect(o.subscription('statLines:forGame')!.args).toEqual({ gameId: 'g_2' });
+      o.subscription('statLines:forGame')!.fail(new Error('boom'));
+      await o.flush();
+      expect(alert()!.querySelector('a')!.getAttribute('href')).toBe('/app/teams/t_shore');
+    });
   });
 
   describe('for the captain', () => {

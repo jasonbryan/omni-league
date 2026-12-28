@@ -15,6 +15,7 @@ import { formatGameDate, formatGameDay, formatGameTime } from '../../../convex/l
 import { reportWaitsFor, scoreDateHasCome } from '../../../convex/lib/leagueResults';
 import { dateAtUtcMinus12 } from '../../../convex/lib/registration';
 import type { Score } from '../../../convex/lib/sports';
+import { gameTakesNoStatLines } from '../../../convex/lib/statLineInput';
 import { api, injectMutation, injectQuery, skipToken } from '../core/data/convex';
 import { injectNow } from '../core/now';
 import { keepFocusWhenAlertGoes } from '../core/replaced-focus';
@@ -22,6 +23,7 @@ import { OfflineLine } from '../offline/offline-line';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { AdminAlert } from '../organizations/admin/admin-alert';
 import { OUTLINE_BUTTON } from '../organizations/admin/button-classes';
+import { GameStatLines } from '../organizations/league/game-stat-lines';
 import { refusalMessageOf } from '../organizations/league/league-game-refusal';
 import { publicSeasonPath } from '../organizations/public-league/public-league-path';
 import { STANDINGS_FRAGMENT } from '../organizations/public-season/public-season-landing';
@@ -49,7 +51,16 @@ const ROW = 'px-4 py-3.5 md:px-5';
 /** A season team's games: its captain reports their scores here, and everyone else reads them. */
 @Component({
   selector: 'app-team-games-panel',
-  imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, OfflineLine, RouterLink, ScoreReportForm],
+  imports: [
+    AdminAlert,
+    GameStatLines,
+    HlmCard,
+    HlmSkeleton,
+    NgIcon,
+    OfflineLine,
+    RouterLink,
+    ScoreReportForm,
+  ],
   providers: [provideIcons({ lucideCalendarDays })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -61,7 +72,7 @@ const ROW = 'px-4 py-3.5 md:px-5';
       aria-labelledby="games-heading"
       hlmCard
       size="bare"
-      class="overflow-hidden focus:outline-none"
+      class="overflow-clip focus:outline-none"
     >
       <div
         class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-1 md:px-5"
@@ -108,6 +119,14 @@ const ROW = 'px-4 py-3.5 md:px-5';
               <h3 class="mt-1 font-medium wrap-anywhere">{{ row.teams }}</h3>
               @if (row.result; as result) {
                 <p data-slot="game-result" class="mt-1 wrap-anywhere">{{ result }}</p>
+              }
+              @if (row.hasStatLines) {
+                <app-game-stat-lines
+                  [gameId]="row.gameId"
+                  [name]="row.name"
+                  [path]="path()"
+                  [section]="section"
+                />
               }
               @if (row.reportable; as reportable) {
                 <app-score-report-form
@@ -243,7 +262,9 @@ export class TeamGamesPanel {
       day: formatGameDay(date),
       time: formatGameTime(startTime),
       teams: teamNames.join(' v '),
+      name: nameOf(game),
       result: resultText(game),
+      hasStatLines: game.result !== null && gameTakesNoStatLines(game.result) === null,
       wait,
       reportable: reportableOf(game),
       send: (score: Score) => this.reportCall.run({ gameId, score }),
@@ -256,23 +277,27 @@ export class TeamGamesPanel {
       return { text: reportFromText(captain.reportFrom), reasons: [] };
     }
     const isOwn = ({ teamId }: Game['teams'][number]) => teamId === this.teamId();
-    const nameOf = (own: boolean) => teams.find((team) => isOwn(team) === own)?.name ?? '';
+    const teamNameOf = (own: boolean) => teams.find((team) => isOwn(team) === own)?.name ?? '';
     const refusal = reportWaitsFor(
-      { name: nameOf(true), confirmed: ownTeam.confirmed },
-      { name: nameOf(false), confirmed: captain.opponentConfirmed },
+      { name: teamNameOf(true), confirmed: ownTeam.confirmed },
+      { name: teamNameOf(false), confirmed: captain.opponentConfirmed },
     );
     return refusal && { text: refusal.message, reasons: ownTeam.reasons.map(({ text }) => text) };
   }
 }
 
+/** Tells one game's controls from another's for a screen reader. */
+const nameOf = ({ teams, date }: Game): string =>
+  `${teams[0].name} v ${teams[1].name}, ${formatGameDate(date)}`;
+
 function reportableOf(game: Game): ReportableGame | null {
-  const { gameId, date, teams, result, captain } = game;
+  const { gameId, teams, result, captain } = game;
   if (!captain || result) return null;
   const teamNames = [teams[0].name, teams[1].name] as const;
   return {
     gameId,
     stage: 'pool',
-    label: `${teamNames.join(' v ')}, ${formatGameDate(date)}`,
+    label: nameOf(game),
     teamNames,
     report: captain.report,
   };

@@ -54,7 +54,7 @@ export function publishBlockedText(
 export function deleteQuestion({ date }: { date: string }): QuestionText {
   return {
     heading: `Delete the game on ${formatGameDate(date)}?`,
-    body: "It goes off the public schedule, and its score reports are deleted. This can't be undone.",
+    body: "It goes off the public schedule, and its score reports and stat lines are deleted. This can't be undone.",
   };
 }
 

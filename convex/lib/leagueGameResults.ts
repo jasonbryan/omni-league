@@ -16,6 +16,7 @@ import {
 import type { PublicSeasonSchedule } from './publicPage';
 import { dateAtUtcMinus12 } from './registration';
 import type { Score, SetsPerGame, Sport } from './sports';
+import { gameHasStatLines } from './statLineWrites';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type Game = Doc<'leagueGames'>;
@@ -134,15 +135,16 @@ export async function saveOutcome(
   };
 }
 
-/** A score is for the teams that played, so a scored game keeps both, each on its side. */
+/** A score and its stat lines are for the teams that played, so a scored game keeps both, each on its side. */
 export async function refuseTeamChangeOfScoredGame(
   ctx: ReadCtx,
   game: Game,
   { teamAId, teamBId }: Pick<Game, 'teamAId' | 'teamBId'>,
 ): Promise<void> {
   if (teamAId === game.teamAId && teamBId === game.teamBId) return;
-  const refuse = (code: 'gameHasResult' | 'gameHasReports') =>
+  const refuse = (code: 'gameHasResult' | 'gameHasReports' | 'gameHasStatLines') =>
     refuseLeagueGame({ field: 'teamAId', code, message: LEAGUE_RESULT_MESSAGES[code] });
   if (game.score !== undefined) refuse('gameHasResult');
   if ((await reportsOfLeagueGame(ctx, game._id)).length > 0) refuse('gameHasReports');
+  if (await gameHasStatLines(ctx, game._id)) refuse('gameHasStatLines');
 }

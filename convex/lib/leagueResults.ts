@@ -23,6 +23,7 @@ export const LEAGUE_RESULT_MESSAGES = {
     `This game is on ${formatGameDate(date)}. Its score can be entered from that date.`,
   reportsWaitFor: (teamName: string) => `Scores can be reported once ${teamName} is confirmed.`,
   gameHasReports: 'This game has a score report, so its teams cannot change.',
+  gameHasStatLines: 'This game has stat lines, so its teams cannot change.',
   gameHasResult: 'This game has a result. Clear the result first.',
 } as const;
 

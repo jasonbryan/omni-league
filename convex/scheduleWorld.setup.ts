@@ -4,8 +4,10 @@ import { expect, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { LeagueGameValues } from './lib/leagueGameInput';
+import { feesOf } from './lib/priceWrites';
 import { addRosterEntry, insertTeamWithCaptain } from './lib/rosterWrites';
 import { insertSeason, insertTenant } from './lib/tenantWrites';
+import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { tournamentWorld, type Person } from './tournamentWorld.setup';
 
 export const SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s', seasonSlug: 'current-season' };
@@ -21,8 +23,8 @@ export type TeamName = (typeof NAMES)[number];
 /** Noon UTC, when the date at UTC−12 has just begun. */
 export const on = (date: string) => vi.setSystemTime(Date.parse(`${date}T12:00:00Z`));
 
-/** A season of five teams, Sunburnt the only one not confirmed, and `player` a teammate of Shore Thing's captain. */
-export async function scheduleWorld() {
+/** A season of five teams, Sunburnt the only one not confirmed, and `player` a teammate of Shore Thing's captain. With `fees`, the organization owes the fee of every entry of the seasons, so each is active. */
+export async function scheduleWorld({ fees = false }: { fees?: boolean } = {}) {
   const world = await tournamentWorld();
   const { t, as, captain, player, admin } = world;
   const made = await t.run(async (ctx) => {
@@ -35,7 +37,12 @@ export async function scheduleWorld() {
     const seasonNamed = async (name: string, slug: string, status: 'draft' | 'published') =>
       (await ctx.db.get(
         'seasons',
-        await insertSeason(ctx, league, { ...SEASON, name, slug }, status),
+        await insertSeason(
+          ctx,
+          league,
+          { ...SEASON, name, slug, ...(fees && { fees: feesOf(TEST_FEE_SETTINGS) }) },
+          status,
+        ),
       ))!;
     const season = await seasonNamed('Current season', 'current-season', 'published');
     const draftSeason = await seasonNamed('Draft season', 'draft-season', 'draft');

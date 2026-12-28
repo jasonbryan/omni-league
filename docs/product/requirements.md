@@ -96,6 +96,13 @@ Owner answers, 2026-10-09 (chat):
 
 Results keep **per-player stat lines**, not only team scores, so that the planned Player Pro tier (see Future) can be added without restructuring.
 
+**Stat lines of league games** (default, on [#1069](https://github.com/jasonbryan/omni-league/issues/1069); the owner can change it):
+
+- A stat line means that the player played. Beach volleyball records aces, kills, blocks, and digs; soccer records goals, assists, and saves; softball records at bats, hits, runs, and RBIs.
+- A team's captain enters its lines, only for active players and only once the game has a result that is not a forfeit. Organizers can enter and correct both teams' lines.
+- They lock for the captain 7 days after the result is entered or corrected. For organizers they lock once the season has ended, or with the captain's 7 days if that is later.
+- Everyone on a team in the season and its organizers can see them. A minor's full name shows only to their own team and the organizers.
+
 ## Payments
 
 Owner answers, 2026-10-09 (chat):

@@ -22,6 +22,7 @@ import { programStatusValidator, programTypeValidator } from './lib/programs';
 import { roleValidator } from './lib/roles';
 import { rosterEntrySourceValidator, rosterEntryStatusValidator } from './lib/rosterEntry';
 import { seasonStatusValidator } from './lib/seasonStatus';
+import { statValuesValidator } from './lib/statLineInput';
 import { stripeEventFields } from './lib/stripeEvents';
 import {
   stripeCallFields,
@@ -642,6 +643,22 @@ export default defineSchema({
   })
     .index('by_gameId_and_teamId', ['gameId', 'teamId'])
     .index('by_seasonId', ['seasonId']),
+
+  // Written only through `convex/lib/statLineWrites.ts`. A line says that the player played in the game.
+  // It is kept when the player leaves the roster or the game's result is cleared.
+  statLines: defineTable({
+    organizationId: v.id('organizations'),
+    seasonId: v.id('seasons'),
+    gameId: v.id('leagueGames'),
+    teamId: v.id('teams'),
+    rosterEntryId: v.id('rosterEntries'),
+    values: statValuesValidator,
+    enteredByUserId: v.id('users'),
+    /** The same on all the team's lines of the game. What a save sends back as `expected`, so it replaces only the lines the page showed. */
+    enteredAt: v.number(),
+  })
+    .index('by_gameId_and_teamId', ['gameId', 'teamId'])
+    .index('by_rosterEntryId', ['rosterEntryId']),
 
   // Written only through `convex/lib/rosterWrites.ts`, which keeps `rosterCount` and the parent's `teamCount`.
   // A team has exactly one parent: `leagueId` with `seasonId`, or `tournamentId`.

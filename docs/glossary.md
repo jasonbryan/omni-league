@@ -126,7 +126,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Seed:** a confirmed team's place in the bracket order, 1 being the top seed. Not the demo seed.
 - **Sets per game:** how many sets a beach volleyball game has, 1 or 3, set for a tournament (`tournaments.setsPerGame`) or for a season (`seasons.setsPerGame`, in the Schedule section of the season management page, until its first score report or result). The shared rules are in `convex/lib/sports.ts`.
 - **Standings:** the ranking of teams in a season or pool, by the sport's rules in `convex/lib/standings.ts`. A season ranks the teams in a published game, lists level teams by name, and its note says so.
-- **Stat line:** one player's recorded statistics for one game.
+- **Stat line:** one active player's record that they played in one league game, with a whole number for each stat of the sport (`STAT_FIELDS` in `convex/lib/sports.ts`), in the table `statLines`. The team's captain enters it until 7 days after the result, and an organizer until the season has ended or those 7 days are over, whichever is later ([Payments, rule 2](product/requirements.md#application-fee-cannot-be-avoided)).
 - **Structure:** how a tournament plays: Bracket only, or Pools, then bracket.
 - **Tied game:** a pool game that ended level in soccer or softball. It has a score and no winner.
 - **Tournament:** a one-time event where teams play a bracket, optionally after pools.

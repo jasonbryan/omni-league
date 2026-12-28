@@ -35,8 +35,8 @@ afterEach(() => {
 });
 
 /** Shore Thing v Tide Pool, published and dated today, with the calls an organizer's page sends. */
-async function playedToday() {
-  const world = await scheduleWorld();
+async function playedToday(options: Parameters<typeof scheduleWorld>[0] = {}) {
+  const world = await scheduleWorld(options);
   const { organizer, teams } = world;
   const gameId = await world.addPublished('Shore Thing', 'Tide Pool', DATE);
   on(DATE);
@@ -338,6 +338,70 @@ describe('what a scored game keeps', () => {
     });
     await world.organizer.mutation(api.leagueGames.remove, { gameId, shownStatus: 'published' });
     expect((await world.reports()).map((report) => report.gameId)).toEqual([other]);
+  });
+
+  /** Shore Thing v Tide Pool with a stat line of Shore Thing's captain, and its result cleared since. */
+  async function clearedWithStatLines() {
+    const world = await playedToday({ fees: true });
+    const { gameId, t, teams, captain } = world;
+    const { resultEnteredAt } = await world.enter(set(21, 18));
+    const statLines = () => t.run((ctx) => ctx.db.query('statLines').collect());
+    const saveLine = async (id: Id<'leagueGames'>) => {
+      const entry = await t.run(async (ctx) =>
+        (await ctx.db.query('rosterEntries').collect()).find(
+          (row) => row.teamId === teams['Shore Thing'] && row.userId === captain.userId,
+        ),
+      );
+      await world.as(captain).mutation(api.statLines.save, {
+        gameId: id,
+        teamId: teams['Shore Thing'],
+        lines: [{ rosterEntryId: entry!._id, values: { aces: 1 } }],
+      });
+    };
+    await saveLine(gameId);
+    return { ...world, resultEnteredAt: resultEnteredAt!, statLines, saveLine };
+  }
+
+  const HAS_STAT_LINES = {
+    field: 'teamAId',
+    code: 'gameHasStatLines',
+    message: 'This game has stat lines, so its teams cannot change.',
+  };
+
+  test('its teams, once it has stat lines, with the result cleared and no report', async () => {
+    const world = await clearedWithStatLines();
+    const { organizer, gameId } = world;
+    await world.clear(world.resultEnteredAt);
+    for (const values of swapTeams(world, gameId)) {
+      expect(await refusalOf(organizer.mutation(api.leagueGames.update, values))).toEqual(
+        HAS_STAT_LINES,
+      );
+    }
+    const { teamAId, teamBId, date, startTime, locationId, status } = (await world.stored(gameId))!;
+    const undo = organizer.mutation(api.leagueGames.undoUpdate, {
+      gameId,
+      earlier: world.gameOf('Shore Thing', 'Sandstorm', DATE),
+      written: { teamAId, teamBId, date, startTime, locationId, status },
+    });
+    expect(await refusalOf(undo)).toEqual(HAS_STAT_LINES);
+    await world.move('2027-02-21');
+    expect(await world.stored(gameId)).toMatchObject({ date: '2027-02-21' });
+  });
+
+  test('no stat line once it is deleted, and another game keeps its own', async () => {
+    const world = await clearedWithStatLines();
+    const other = await world.addPublished('Shore Thing', 'Sandstorm', DATE, '20:00');
+    await world.organizer.mutation(api.leagueGames.enterResult, {
+      gameId: other,
+      score: set(21, 18),
+    });
+    await world.saveLine(other);
+    await world.clear(world.resultEnteredAt);
+    await world.organizer.mutation(api.leagueGames.remove, {
+      gameId: world.gameId,
+      shownStatus: 'published',
+    });
+    expect((await world.statLines()).map(({ gameId }) => gameId)).toEqual([other]);
   });
 
   test('its report and result when it moves to a later date, where only a clear is taken', async () => {

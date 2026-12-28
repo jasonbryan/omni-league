@@ -12,12 +12,12 @@ import {
   type TeamReader,
 } from './lib/access';
 import { setsPerGameOf } from './lib/gameResults';
-import { shortMinorName } from './lib/minorName';
 import { organizerTeamFees, teamPriceAdjustmentValidator } from './lib/organizerTeam';
 import type { ParentDoc } from './lib/parent';
 import { pageOf, pageRows, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
 import { publicTeamsValidator, type PublicTeams } from './lib/publicPage';
 import { registrationIsOpen } from './lib/registration';
+import { rosterEntryName, seesFullMinorNames } from './lib/rosterNames';
 import {
   insertTournamentTeamWithCaptain,
   isMinorEntry,
@@ -659,20 +659,20 @@ async function rosterOf(
     reader.organizes && playerPriceCents ? await playerPriceStates(ctx, team._id) : null;
   const markOfflineOf = ({ _id }: Doc<'rosterEntries'>) =>
     priceStateOf?.(_id) === 'due' && { viewerCanMarkOffline: true as const };
-  // Requirements, Accounts: players on other teams see a minor's first name and last initial.
-  const seesMinors = reader.organizes || reader.rosteredTeamIds.has(team._id);
+  const seesMinors = seesFullMinorNames(reader, team._id);
   const entries = await ctx.db
     .query('rosterEntries')
     .withIndex('by_teamId_and_status', (q) => q.eq('teamId', team._id).eq('status', 'rostered'))
     .take(ROSTER_READ_LIMIT);
   const rows = [];
   for (const entry of entries) {
-    if (entry.minorName !== undefined) {
+    const name = await rosterEntryName(ctx, entry, { fullMinorNames: seesMinors });
+    if (isMinorEntry(entry)) {
       const isGuardian = entry.userId === viewerId;
       const guardian = seesMinors ? await ctx.db.get('users', entry.userId) : null;
       rows.push({
         rosterEntryId: entry._id,
-        name: seesMinors ? entry.minorName : shortMinorName(entry.minorName),
+        name,
         isCaptain: false,
         isViewer: false,
         minor: seesMinors ? { guardianName: guardian?.name ?? '' } : null,
@@ -682,12 +682,11 @@ async function rosterOf(
       });
       continue;
     }
-    const player = await ctx.db.get('users', entry.userId);
     const isCaptain = entry.userId === team.captainUserId;
     const placement = viewerCanManage ? await placementOf(ctx, entry) : null;
     rows.push({
       rosterEntryId: entry._id,
-      name: player?.name ?? '',
+      name,
       isCaptain,
       isViewer: entry.userId === viewerId,
       minor: null,

@@ -111,12 +111,12 @@ jobs:
             exit 1
           fi
           # /version answers before `convex dev` has pushed the functions that setup and seed-demo run.
-          for _ in $(seq 60); do
+          for _ in $(seq 180); do
             if grep -q 'Convex functions ready!' "$RUNNER_TEMP/convex.log"; then exit 0; fi
             sleep 1
           done
           cat "$RUNNER_TEMP/convex.log"
-          echo "::error::convex dev did not push the functions within 60 s"
+          echo "::error::convex dev did not push the functions within 180 s"
           exit 1
       # The specs below run with E2E_BASE_URL set, where no test can read the verification email,
       # so this backend has sending off, as previews do.

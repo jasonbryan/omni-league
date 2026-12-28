@@ -355,6 +355,30 @@ export async function requireLeagueGameOrganizer(
   return { ...access, game };
 }
 
+/** The game team's captain, or the league's organizers. Signed in first, so a game that does not exist, a team that is not in it, and another organization's look alike. */
+export async function requireStatLineEditor(
+  ctx: Ctx,
+  { gameId, teamId }: { gameId: Id<'leagueGames'>; teamId: Id<'teams'> },
+): Promise<{
+  user: Doc<'users'>;
+  game: Doc<'leagueGames'>;
+  team: Doc<'teams'>;
+  season: Doc<'seasons'>;
+  league: Doc<'leagues'>;
+  organizes: boolean;
+}> {
+  const user = await requireUser(ctx);
+  const game = await ctx.db.get('leagueGames', gameId);
+  if (!game || (teamId !== game.teamAId && teamId !== game.teamBId)) throw new Error('Not allowed');
+  const team = await ctx.db.get('teams', teamId);
+  const season = await ctx.db.get('seasons', game.seasonId);
+  const league = await ctx.db.get('leagues', game.leagueId);
+  if (!team || !season || !league) throw new Error('Not allowed');
+  const organizes = await organizesLeague(ctx, user._id, league);
+  if (!organizes && team.captainUserId !== user._id) throw new Error('Not allowed');
+  return { user, game, team, season, league, organizes };
+}
+
 function mayOrganizeProgram(membership: Doc<'memberships'>, program: Doc<'programs'>): boolean {
   return membership.role === 'orgAdmin' || (membership.programIds ?? []).includes(program._id);
 }
