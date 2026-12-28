@@ -20,6 +20,7 @@ const REFUNDED = { ...PAID, refundableCents: undefined, adjustments: ['Refunded'
 const CLOSED = { registrationDeadline: '2027-05-15' };
 /** With a short name, the note about a refund takes a line more on a phone. */
 const SHORT = { ...CLOSED, organizationName: 'Rec Club' };
+const LEFT = { ...SHORT, seasonStartDate: '2027-05-16', leftTeamAfterStart: true as const };
 const ENDED = { ...CLOSED, seasonStartDate: '2027-05-16', seasonEndDate: '2027-05-30' };
 const BACK = `?freeAgentPayment=${PAYMENT_ID}`;
 const CANCELLED = '?freeAgentPayment=cancelled&freeAgent=fa_1';
@@ -46,6 +47,11 @@ const STATES = [
   {
     state: 'owed a refund after the season',
     open: shown(PAID, '', false, ENDED),
+    stops: 0,
+  },
+  {
+    state: 'off their team since the season started',
+    open: shown(PAID, '', false, LEFT),
     stops: 0,
   },
   { state: 'failed', open: shown({ state: 'failed' }), stops: 1 },
@@ -130,6 +136,20 @@ describe('the payment on a free agent’s Home card in a browser', () => {
       await o.answerFreeAgents([freeAgentWith({ ...first, ...PAID_OFFLINE })]);
       await settleLayout();
       expect(height()).toBe(before);
+    });
+
+    it.each([
+      { who: 'never placed', season: SHORT },
+      { who: 'off their team since the season started', season: LEFT },
+    ])('the payment stays where it is as a refund arrives: $who', async ({ season }) => {
+      const o = await shown(PAID, '', false, season)();
+      const top = () =>
+        o.freeAgentCards()[0].querySelector('[role="group"]')!.getBoundingClientRect().top;
+      await settleLayout();
+      const before = top();
+      await o.answerFreeAgents([freeAgentWith(REFUNDED, season)]);
+      await settleLayout();
+      expect(top()).toBe(before);
     });
 
     it('a card that opens paid holds no empty space for a button', async () => {

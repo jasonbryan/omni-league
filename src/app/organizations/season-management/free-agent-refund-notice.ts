@@ -2,10 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { AdminAlert } from '../admin/admin-alert';
 import type { AlertText } from '../admin/alert-text';
 
-const NOBODY_OWED: AlertText = {
-  title: 'Nobody waiting here has an online payment to refund.',
-  description: 'Refunds and disputes show here when Stripe reports them.',
-};
+/** Someone who is owed can be among those who are not listed. */
+function nobodyOwedText(hasMore: boolean): AlertText {
+  return {
+    title: `Nobody ${hasMore ? 'listed' : 'waiting'} here has an online payment to refund.`,
+    description: 'Refunds and disputes show here when Stripe reports them.',
+  };
+}
 
 function owedText(count: number, hasMore: boolean): AlertText {
   const people =
@@ -29,14 +32,16 @@ function owedText(count: number, hasMore: boolean): AlertText {
   },
   template: `
     @if (registrationClosed()) {
-      <!-- As tall as the longest text, so the rows stay where they are as Stripe reports refunds. -->
-      <app-admin-alert
-        class="invisible col-start-1 row-start-1"
-        aria-hidden="true"
-        kind="info"
-        [title]="longest().title"
-        [description]="longest().description"
-      />
+      <!-- As tall as the tallest text, so the rows stay where they are as Stripe reports refunds. -->
+      @for (text of reserved(); track $index) {
+        <app-admin-alert
+          class="invisible col-start-1 row-start-1"
+          aria-hidden="true"
+          kind="info"
+          [title]="text.title"
+          [description]="text.description"
+        />
+      }
     }
     <div role="status" class="col-start-1 row-start-1">
       @if (registrationClosed()) {
@@ -55,9 +60,11 @@ export class FreeAgentRefundNotice {
 
   protected readonly shown = computed(() => {
     const count = this.owedCount();
-    return count === 0 ? NOBODY_OWED : owedText(count, this.hasMore());
+    return count === 0 ? nobodyOwedText(this.hasMore()) : owedText(count, this.hasMore());
   });
-  protected readonly longest = computed(() =>
+  /** Which one is tallest depends on the width. */
+  protected readonly reserved = computed(() => [
+    nobodyOwedText(this.hasMore()),
     owedText(Math.max(2, this.listedCount()), this.hasMore()),
-  );
+  ]);
 }

@@ -37,6 +37,8 @@ const SPLIT = {
   teamPriceCents: 40_000,
   playerPriceCents: 6_000,
 } as const satisfies PaymentWorldOptions;
+/** The first moment of the start date, in the last time zone to reach it. */
+const SEASON_STARTS = Date.parse('2030-06-01T12:00:00Z');
 const SEASON_STARTED = Date.parse('2030-06-05T12:00:00Z');
 const LATER = { created: NOW / 1000 + 60 };
 
@@ -147,6 +149,36 @@ describe('what a waiting free agent is owed', () => {
     vi.setSystemTime(SEASON_STARTED);
     await removeFromTeam(world, world.player);
     expect(await owedOnBothPages(world)).toEqual([6_000, 6_000]);
+  });
+
+  test.each([
+    { when: 'before the season starts', removedAt: SEASON_STARTS - 1, left: undefined },
+    { when: 'as it starts', removedAt: SEASON_STARTS, left: true },
+  ])(
+    'someone taken off their team $when is told so only from the start on',
+    async ({ removedAt, left }) => {
+      const { world, freeAgentId } = await paidWorld();
+      const home = async () => {
+        const [row] = await world.as(world.player).query(api.freeAgents.listMine, {});
+        return row.leftTeamAfterStart;
+      };
+      expect(await home()).toBeUndefined();
+      await place(world, freeAgentId);
+      vi.setSystemTime(removedAt);
+      await removeFromTeam(world, world.player);
+      vi.setSystemTime(SEASON_STARTED);
+      expect(await home()).toBe(left);
+      expect(await owedOnBothPages(world)).toEqual([6_000, 6_000]);
+    },
+  );
+
+  test('someone never placed is not told they left a team, before and after the start', async () => {
+    const { world } = await paidWorld();
+    for (const now of [NOW, SEASON_STARTED]) {
+      vi.setSystemTime(now);
+      const [row] = await world.as(world.player).query(api.freeAgents.listMine, {});
+      expect(row).not.toHaveProperty('leftTeamAfterStart');
+    }
   });
 
   test('is nothing for one who has not paid, whose payment settles, or whom an organizer marked paid offline', async () => {

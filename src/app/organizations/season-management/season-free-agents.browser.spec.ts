@@ -1,3 +1,4 @@
+import { onTestFinished } from 'vitest';
 import {
   expectNoAxeViolations,
   expectReflow,
@@ -71,8 +72,8 @@ async function openFreeAgents(
   unplacedPayments: object[] = [],
 ) {
   const o = await openSeason(view);
-  const answer = async (next: object[], unplaced = unplacedPayments) => {
-    o.subscription(LIST)!.emit({ rows: next, hasMore: false, unplacedPayments: unplaced });
+  const answer = async (next: object[], unplaced = unplacedPayments, hasMore = false) => {
+    o.subscription(LIST)!.emit({ rows: next, hasMore, unplacedPayments: unplaced });
     await o.flush();
     await settleLayout();
   };
@@ -172,4 +173,34 @@ describe('the season’s free agents who pay a player price, in a browser', () =
       });
     });
   });
+
+  // The two texts of the notice break into a different number of lines at these widths.
+  it.each([
+    { width: 420, height: 900, hasMore: false },
+    { width: 1175, height: 900, hasMore: false },
+    { width: 420, height: 900, hasMore: true },
+    { width: 1175, height: 900, hasMore: true },
+  ])(
+    'no row moves when the last refund arrives, $width px wide, more waiting: $hasMore',
+    async ({ width, height, hasMore }) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: CLOSED });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      await setScreen({ width, height });
+      const { page, answer } = await openFreeAgents([]);
+      const top = () =>
+        page.querySelector('#free-agents-list > li')!.getBoundingClientRect().top + scrollY;
+      const tops: number[] = [];
+      for (const rows of [
+        [OWED, PART_REFUNDED],
+        [REFUNDED, PART_REFUNDED],
+        [REFUNDED, DISPUTED],
+      ]) {
+        await answer(rows, [], hasMore);
+        tops.push(top());
+      }
+      expect(new Set(tops).size).toBe(1);
+    },
+  );
 });

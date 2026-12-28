@@ -124,6 +124,12 @@ describe('the free agents who are owed a refund, on the season page', () => {
     expect(notice()).toContain('At least 1 free agent has paid');
   });
 
+  it('speaks only of those it lists when nobody listed is owed and more are waiting', async () => {
+    await open([]);
+    await answer([row('Sam', REFUNDED)], [], { hasMore: true });
+    expect(notice()).toBe(NOBODY_OWED.replace('waiting here', 'listed here'));
+  });
+
   it.each([
     { what: 'unpaid', payment: { state: 'due' } as const, says: 'Payment due' },
     { what: 'refunded in full', payment: REFUNDED, says: 'Refunded' },
