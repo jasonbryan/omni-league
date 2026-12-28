@@ -71,9 +71,9 @@ describe('SeasonGameScore', () => {
     vi.restoreAllMocks();
   });
 
-  const open = async (changes: object = {}) => {
+  const open = async (changes: object = {}, season: object = {}) => {
     o = await openSeason(
-      { ...EMPTY_SEASON, teams: [], teamCount: 0 },
+      { ...EMPTY_SEASON, teams: [], teamCount: 0, ...season },
       { games: [{ ...GAME, ...changes }], league: { ...COED, sport: 'beachVolleyball' } },
     );
   };
@@ -335,6 +335,18 @@ describe('SeasonGameScore', () => {
       expect(button('Undo')).toBeUndefined();
     });
 
+    it('names a change of sets per game when that refuses the Undo of a clear', async () => {
+      await open({ result: RESULT });
+      await press('Clear');
+      await answer(saved(null, null, { score: set(21, 17) }), {});
+      await press('Undo');
+      await refuse('invalidScore', 'Enter the score of set 2.');
+      expect(text(row().querySelector('[data-slot="score-failure"]'))).toBe(
+        'The result could not be restored. Sets per game has changed since. Enter the result again.',
+      );
+      expect(button('Undo')).toBeDefined();
+    });
+
     it('drops the status when the result it speaks of is gone', async () => {
       await open({ result: RESULT });
       await press('Clear');
@@ -368,5 +380,28 @@ describe('SeasonGameScore', () => {
       expect(text(score())).toContain('The game still has no result.');
       expect(button('Undo')).toBeDefined();
     });
+  });
+
+  it('takes a result of three sets in a season of three', async () => {
+    await open({}, { setsPerGame: 3, setsPerGameLocked: false });
+    await press('Enter result');
+    expect([...row().querySelectorAll('legend')].map(text)).toEqual(['Set 1', 'Set 2', 'Set 3']);
+    for (const [id, value] of Object.entries({
+      a1: '21',
+      b1: '18',
+      a2: '18',
+      b2: '21',
+      a3: '15',
+      b3: '10',
+    })) {
+      type(id, value);
+    }
+    await press('Save result');
+    const sets = [
+      { a: 21, b: 18 },
+      { a: 18, b: 21 },
+      { a: 15, b: 10 },
+    ];
+    expect(calls()).toEqual([[ENTER, { gameId: 'g_1', score: { kind: 'sets', sets } }]]);
   });
 });

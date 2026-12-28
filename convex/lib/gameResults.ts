@@ -6,6 +6,7 @@ import { BRACKET_MESSAGES } from './bracket';
 import { playoffRoundName } from './doubleBracket';
 import { POOL_MESSAGES } from './pools';
 import {
+  DEFAULT_SETS_PER_GAME,
   POOL_PLAY_TIES,
   checkScore,
   forfeitScore,
@@ -14,7 +15,6 @@ import {
   type Score,
   type Sport,
 } from './sports';
-import { DEFAULT_SETS_PER_GAME } from './tournamentEdit';
 import {
   allPlayoffGames,
   bracketExists,

@@ -45,6 +45,22 @@ export type SportCounts = Infer<typeof sportCountsValidator>;
 
 export const ROSTER_SIZE_INPUT_MAX = 99;
 
+export const setsPerGameValidator = v.union(v.literal(1), v.literal(3));
+
+export type SetsPerGame = Infer<typeof setsPerGameValidator>;
+
+export const DEFAULT_SETS_PER_GAME: SetsPerGame = 1;
+
+export function setsPerGameIsChosen(sport: Sport): boolean {
+  return sport === 'beachVolleyball';
+}
+
+export const SETS_PER_GAME_MESSAGES = {
+  setsPerGameLocked: 'Sets per game cannot change once a game has a score report or a result.',
+  setsPerGameChanged: 'Another organizer changed sets per game. Check it and choose again.',
+  setsPerGameNotChosen: 'Sets per game is chosen only for beach volleyball.',
+} as const;
+
 const setScoreValidator = v.object({ a: v.number(), b: v.number() });
 
 /** `a` is the first team of the game and `b` the second. */
@@ -202,7 +218,7 @@ function setsIssue(
   const wins: [number, number] = [0, 0];
   for (const [index, set] of sets.entries()) {
     const number = index + 1;
-    // A set past the game's sets has no row on the page, so its refusal stands under the score.
+    // A set past the game's sets has no row on the page, so its refusal is about the whole score.
     const field = number > setsPerGame ? 'score' : (SET_FIELDS[number - 1] ?? 'score');
     if (wins[0] === toWin || wins[1] === toWin || number > setsPerGame) {
       return { field, message: SCORE_MESSAGES.extraSet(number) };

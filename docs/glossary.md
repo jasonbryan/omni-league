@@ -124,7 +124,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Schedule:** the games of a season, each a draft that organizers see or published for everyone. Publishing it holds back a draft whose team is not confirmed or whose date has passed.
 - **Score report:** a captain's report of a score. It changes nothing until an organizer confirms or corrects it. A season's are in the table `leagueScoreReports`, and one is accepted from the game's date and only while both teams are confirmed.
 - **Seed:** a confirmed team's place in the bracket order, 1 being the top seed. Not the demo seed.
-- **Sets per game:** how many sets a beach volleyball tournament game has, 1 or 3.
+- **Sets per game:** how many sets a beach volleyball game has, 1 or 3, set for a tournament (`tournaments.setsPerGame`) or for a season (`seasons.setsPerGame`, in the Schedule section of the season management page, until its first score report or result). The shared rules are in `convex/lib/sports.ts`.
 - **Standings:** the ranking of teams in a season or pool, by the sport's rules in `convex/lib/standings.ts`. A season ranks the teams in a published game, lists level teams by name, and its note says so.
 - **Stat line:** one player's recorded statistics for one game.
 - **Structure:** how a tournament plays: Bracket only, or Pools, then bracket.

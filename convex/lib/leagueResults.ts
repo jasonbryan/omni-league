@@ -2,6 +2,7 @@
 import { v, type Infer } from 'convex/values';
 import { formatGameDate, type LeagueGameStatus } from './leagueGameInput';
 import {
+  DEFAULT_SETS_PER_GAME,
   POOL_PLAY_TIES,
   checkScore,
   forfeitScore,
@@ -9,11 +10,12 @@ import {
   scoreWinnerSide,
   type Score,
   type ScoreIssue,
+  type SetsPerGame,
   type Sport,
 } from './sports';
-import { DEFAULT_SETS_PER_GAME } from './tournamentEdit';
 
-export const LEAGUE_SETS_PER_GAME = DEFAULT_SETS_PER_GAME;
+export const setsPerGameOfSeason = ({ setsPerGame }: { setsPerGame?: SetsPerGame | undefined }) =>
+  setsPerGame ?? DEFAULT_SETS_PER_GAME;
 
 export const LEAGUE_RESULT_MESSAGES = {
   notPublished: 'This game is not published yet.',
@@ -83,8 +85,12 @@ export function reportWaitsFor(own: NamedTeam, opponent: NamedTeam): LeagueResul
 
 export const leagueTiesAllowed = (sport: Sport): boolean => POOL_PLAY_TIES[sport];
 
-export function checkLeagueScore(sport: Sport, score: Score): ScoreIssue | null {
-  return checkScore(sport, LEAGUE_SETS_PER_GAME, score, { allowTie: leagueTiesAllowed(sport) });
+export function checkLeagueScore(
+  sport: Sport,
+  setsPerGame: SetsPerGame,
+  score: Score,
+): ScoreIssue | null {
+  return checkScore(sport, setsPerGame, score, { allowTie: leagueTiesAllowed(sport) });
 }
 
 export interface LeagueOutcome<TeamId> {
@@ -106,11 +112,12 @@ export function outcomeOfScore<TeamId>(
 /** `null` for a team that is not in the game. */
 export function outcomeOfForfeit<TeamId>(
   sport: Sport,
+  setsPerGame: SetsPerGame,
   teamIds: readonly [TeamId, TeamId],
   forfeitTeamId: TeamId,
 ): LeagueOutcome<TeamId> | null {
   const side = teamIds.indexOf(forfeitTeamId);
   if (side !== 0 && side !== 1) return null;
-  const score = forfeitScore(sport, LEAGUE_SETS_PER_GAME, side);
+  const score = forfeitScore(sport, setsPerGame, side);
   return { ...outcomeOfScore(teamIds, score), forfeitTeamId };
 }

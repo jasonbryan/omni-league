@@ -28,11 +28,15 @@ import {
   testCheckoutSessionFields,
   testInvoiceFields,
 } from './lib/testStripeCalls';
-import { scoreValidator, sportCountsValidator, sportValidator } from './lib/sports';
+import {
+  scoreValidator,
+  setsPerGameValidator,
+  sportCountsValidator,
+  sportValidator,
+} from './lib/sports';
 import {
   bracketTypeValidator,
   grandFinalValidator,
-  setsPerGameValidator,
   structureValidator,
 } from './lib/tournamentEdit';
 import { trainingClassStatusValidator, trainingPatternValidator } from './lib/trainingPattern';
@@ -571,6 +575,8 @@ export default defineSchema({
     sport: sportValidator,
     /** The earliest date any game of the season has had while published, written only by `convex/lib/leagueGameWrites.ts`, which only lowers it. Absent until a game is published. */
     earliestPublishedGameDate: v.optional(v.string()),
+    /** Absent reads as `DEFAULT_SETS_PER_GAME`; chosen only for beach volleyball. */
+    setsPerGame: v.optional(setsPerGameValidator),
   })
     .index('by_leagueId_and_slug', ['leagueId', 'slug'])
     .index('by_leagueId_and_startDate', ['leagueId', 'startDate'])

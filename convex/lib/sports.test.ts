@@ -6,10 +6,12 @@ import {
   POOL_PLAY_TIES,
   ROSTER_SIZE_INPUT_MAX,
   SCORE_MESSAGES,
+  SETS_PER_GAME_MESSAGES,
   scoreKindOf,
   scoreText,
   scoresEqual,
   scoreWinnerSide,
+  setsPerGameIsChosen,
   SPORT_NAMES,
   SPORT_SEGMENTS,
   sportFromSegment,
@@ -22,6 +24,20 @@ const sports = Object.keys(SPORT_NAMES) as Sport[];
 describe('ROSTER_SIZE_INPUT_MAX', () => {
   test('is the largest roster size an input accepts', () => {
     expect(ROSTER_SIZE_INPUT_MAX).toBe(99);
+  });
+});
+
+describe('sets per game', () => {
+  test('is chosen for beach volleyball alone', () => {
+    expect(sports.filter(setsPerGameIsChosen)).toEqual(['beachVolleyball']);
+  });
+
+  test('says why a season’s choice is refused', () => {
+    expect(SETS_PER_GAME_MESSAGES).toEqual({
+      setsPerGameLocked: 'Sets per game cannot change once a game has a score report or a result.',
+      setsPerGameChanged: 'Another organizer changed sets per game. Check it and choose again.',
+      setsPerGameNotChosen: 'Sets per game is chosen only for beach volleyball.',
+    });
   });
 });
 

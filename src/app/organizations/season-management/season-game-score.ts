@@ -14,12 +14,8 @@ import {
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideEraser, lucidePencil, lucideUndo2 } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
-import {
-  LEAGUE_SETS_PER_GAME,
-  leagueTiesAllowed,
-  scoreDateHasCome,
-} from '../../../../convex/lib/leagueResults';
-import type { Score, Sport } from '../../../../convex/lib/sports';
+import { leagueTiesAllowed, scoreDateHasCome } from '../../../../convex/lib/leagueResults';
+import type { Score, SetsPerGame, Sport } from '../../../../convex/lib/sports';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { HlmBadge } from '../../ui/badge';
 import { HlmSpinner } from '../../ui/spinner';
@@ -34,6 +30,7 @@ import {
   CLEARED_TEXT,
   CONFIRM_OFFLINE,
   RESTORE_OFFLINE,
+  UNDO_AFTER_SETS_CHANGE,
   UNDO_OFFLINE,
   clearFailedText,
   confirmFailedText,
@@ -140,7 +137,7 @@ const TEXT_BUTTON =
         [draft]="draft"
         [idPrefix]="idPrefix()"
         [sport]="sport()"
-        [setsPerGame]="setsPerGame"
+        [setsPerGame]="setsPerGame()"
         [teamNames]="teamNames()"
         [correcting]="mode.correcting"
         (submitted)="submit(mode)"
@@ -232,6 +229,7 @@ const TEXT_BUTTON =
 export class SeasonGameScore {
   readonly game = input.required<ScheduleGame>();
   readonly sport = input.required<Sport>();
+  readonly setsPerGame = input.required<SetsPerGame>();
   /** The page's clock as a calendar date (`dateAtUtcMinus12`). */
   readonly today = input.required<string>();
 
@@ -246,7 +244,6 @@ export class SeasonGameScore {
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly textButton = TEXT_BUTTON;
-  protected readonly setsPerGame = LEAGUE_SETS_PER_GAME;
 
   /** `expected` is the result the form was opened on, so one entered since is not overwritten unseen. */
   protected readonly formMode = signal<{ correcting: boolean; expected?: number } | null>(null);
@@ -256,7 +253,7 @@ export class SeasonGameScore {
 
   protected readonly draft = new GameResultDraft(
     () => this.sport(),
-    () => LEAGUE_SETS_PER_GAME,
+    () => this.setsPerGame(),
     () => leagueTiesAllowed(this.sport()),
     refusalMessageOf,
   );
@@ -460,7 +457,10 @@ export class SeasonGameScore {
       }
       const refusal = refusalOf(failure);
       if (refusal && STALE_CODES.includes(refusal.code)) this.status.set(null);
-      this.fail({ kind: 'failed', ...failed(refusal?.message ?? null) });
+      // An Undo sends a score that was accepted before, so only the sets per game can now refuse it.
+      const outdated = busy === 'undo' && refusal?.code === 'invalidScore';
+      const reason = outdated ? UNDO_AFTER_SETS_CHANGE : (refusal?.message ?? null);
+      this.fail({ kind: 'failed', ...failed(reason) });
     } finally {
       this.busy.set(null);
     }

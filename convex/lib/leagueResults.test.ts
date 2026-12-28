@@ -55,18 +55,18 @@ describe('whom a report waits for', () => {
 
 describe('the score', () => {
   test('may be tied in soccer and softball, and not in beach volleyball', () => {
-    expect(checkLeagueScore('soccer', { kind: 'goals', a: 1, b: 1 })).toBeNull();
-    expect(checkLeagueScore('softball', { kind: 'runs', a: 4, b: 4 })).toBeNull();
-    expect(checkLeagueScore('beachVolleyball', set(21, 21))).toEqual({
+    expect(checkLeagueScore('soccer', 1, { kind: 'goals', a: 1, b: 1 })).toBeNull();
+    expect(checkLeagueScore('softball', 1, { kind: 'runs', a: 4, b: 4 })).toBeNull();
+    expect(checkLeagueScore('beachVolleyball', 1, set(21, 21))).toEqual({
       field: 'set1',
       message: 'Set 1 is tied. A set needs a winner.',
     });
   });
 
   test('is one set in beach volleyball', () => {
-    expect(checkLeagueScore('beachVolleyball', set(21, 18))).toBeNull();
+    expect(checkLeagueScore('beachVolleyball', 1, set(21, 18))).toBeNull();
     const two: Score = { kind: 'sets', sets: [1, 2].map(() => ({ a: 21, b: 18 })) };
-    expect(checkLeagueScore('beachVolleyball', two)).not.toBeNull();
+    expect(checkLeagueScore('beachVolleyball', 1, two)).not.toBeNull();
   });
 
   test('names the winner by side, and nobody for a tie', () => {
@@ -78,16 +78,16 @@ describe('the score', () => {
   });
 
   test('of a forfeit is the sport’s, for the other team', () => {
-    expect(outcomeOfForfeit('beachVolleyball', TEAMS, 'shore')).toEqual({
+    expect(outcomeOfForfeit('beachVolleyball', 1, TEAMS, 'shore')).toEqual({
       score: set(0, 21),
       winnerTeamId: 'tide',
       forfeitTeamId: 'shore',
     });
-    expect(outcomeOfForfeit('soccer', TEAMS, 'tide')).toEqual({
+    expect(outcomeOfForfeit('soccer', 1, TEAMS, 'tide')).toEqual({
       score: { kind: 'goals', a: 3, b: 0 },
       winnerTeamId: 'shore',
       forfeitTeamId: 'tide',
     });
-    expect(outcomeOfForfeit('soccer', TEAMS as readonly [string, string], 'reef')).toBeNull();
+    expect(outcomeOfForfeit('soccer', 1, TEAMS as readonly [string, string], 'reef')).toBeNull();
   });
 });

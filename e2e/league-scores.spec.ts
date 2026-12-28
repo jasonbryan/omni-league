@@ -3,6 +3,8 @@ import { axeScan, checkReflow, describeViolations, expectAccessible } from './su
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
+import { holdMutations } from './support/hold-mutations';
+import { holdQueries } from './support/hold-queries';
 import { screenshot } from './support/screenshot';
 import { seedBatch } from './support/seed-batch';
 import { signUp } from './support/session';
@@ -10,6 +12,8 @@ import { dateFromToday, newTenant } from './support/tenant';
 import { newUser } from './support/users';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
+// The choice made after a score report is refused on purpose.
+test.use({ expectedConvexErrors: ['seasons:setSetsPerGame'] });
 
 const LEAGUE_SLUG = 'thursday-coed-2s';
 const SEASON_SLUG = 'spring-open';
@@ -90,6 +94,10 @@ async function expectAccessibleAtBothWidths(page: Page): Promise<void> {
   expect(await checkReflow(page)).toMatchObject({ passed: true });
 }
 
+const LOCKED_TEXT = 'Sets per game cannot change once a game has a score report or a result.';
+
+const setsControl = (page: Page) => page.locator('app-season-sets-per-game');
+
 test('a captain reports a score, the organizer confirms it, and the public schedule shows the result', async ({
   page,
   browser,
@@ -104,6 +112,39 @@ test('a captain reports a score, the organizer confirms it, and the public sched
     await Promise.all([signUp(page, admin), signUp(captainPage, captain)]);
     const { teamPage, managed, shown } = await seedPlayedSeason(admin.email, captain.email);
     const publicResults = visitor.locator('section#schedule [data-slot="game-result"]');
+    const heldSave = await holdMutations(page);
+    // A second organizer tab, which does not hear of the captain's report before it acts.
+    const stale = await page.context().newPage();
+    const heldView = await holdQueries(stale, ['seasons:getOrganizerView'], {
+      holdFromStart: false,
+    });
+
+    await test.step('the organizer sets three sets, holds an arrow key off, and takes it back', async () => {
+      await page.goto(`${managed}#schedule`);
+      const sets = setsControl(page);
+      const three = sets.getByRole('radio', { name: '3 sets' });
+      await expect(three).not.toBeChecked();
+      heldSave.hold();
+      await sets.getByText('3 sets', { exact: true }).click();
+      await expect(sets.getByRole('status')).toHaveText('Saving…');
+      await expect(three).toHaveAttribute('aria-disabled', 'true');
+      await three.focus();
+      await page.keyboard.press('ArrowLeft');
+      await expect(three).toBeChecked();
+      await expect(three).toBeFocused();
+      heldSave.release();
+      await expect(sets.getByRole('status')).toContainText('Sets per game saved.');
+      await expect(three).toBeChecked();
+      await sets.getByRole('button', { name: 'Undo' }).click();
+      const restored = sets.getByRole('status').filter({ hasText: 'Sets per game restored.' });
+      await expect(restored.locator('[tabindex="-1"]')).toBeFocused();
+      await expect(sets.getByRole('radio', { name: '1 set' })).toBeChecked();
+      await screenshot(page, testInfo, 'league-sets-per-game');
+      await expectAccessibleAtBothWidths(page);
+      await stale.goto(`${managed}#schedule`);
+      await expect(setsControl(stale).getByRole('radio', { name: '1 set' })).toBeChecked();
+      heldView.holdNextAnswer();
+    });
 
     await test.step('the captain reports a score, and not one of a team that is not confirmed', async () => {
       await captainPage.goto(`${teamPage}#games`);
@@ -131,6 +172,22 @@ test('a captain reports a score, the organizer confirms it, and the public sched
       await expectAccessibleAtBothWidths(captainPage);
     });
 
+    await test.step('a choice made after the report is refused, and the value shows locked', async () => {
+      await expect.poll(heldView.isHolding).toBe(true);
+      const sets = setsControl(stale);
+      await sets.getByText('3 sets', { exact: true }).click();
+      const refused = sets.getByRole('alert');
+      await expect(refused).toHaveText(LOCKED_TEXT);
+      await expect(refused).toBeFocused();
+      await expect(sets.getByRole('radio', { name: '1 set' })).toBeChecked();
+      await screenshot(stale, testInfo, 'league-sets-per-game-refused');
+      await expectAccessibleAtBothWidths(stale);
+      heldView.release();
+      await expect(sets.getByRole('radio')).toHaveCount(0);
+      await expect(sets.locator('[data-slot="sets-per-game"]')).toContainText('1 set');
+      await stale.close();
+    });
+
     await test.step('a visitor sees no result for a report', async () => {
       await visitor.goto(`${shown}#schedule`);
       await expect(visitor.locator('section#schedule').getByRole('listitem')).toHaveCount(3);
@@ -139,6 +196,8 @@ test('a captain reports a score, the organizer confirms it, and the public sched
 
     await test.step('the organizer enters one result, waits on another, and confirms the report', async () => {
       await page.goto(`${managed}#schedule`);
+      await expect(setsControl(page).getByRole('radio')).toHaveCount(0);
+      await expect(setsControl(page)).toContainText(LOCKED_TEXT);
       const waiting = gameAt(page, 'schedule', '19:00');
       await expect(waiting).toContainText('Waiting on Sunburnt: not confirmed');
       await expect(waiting.getByRole('button', { name: /^(Confirm|Enter|Correct)/ })).toHaveCount(

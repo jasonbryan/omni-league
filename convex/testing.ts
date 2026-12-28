@@ -36,11 +36,13 @@ import { seasonStatusValidator, type SeasonStatus } from './lib/seasonStatus';
 import { formatLabel, isPlayersPerSideOfSport } from './lib/divisions';
 import { programStatusValidator } from './lib/programs';
 import {
+  DEFAULT_SETS_PER_GAME,
   POOL_PLAY_TIES,
   checkScore,
   forfeitScore,
   scoreValidator,
   scoreWinnerSide,
+  setsPerGameValidator,
   sportValidator,
   type Score,
 } from './lib/sports';
@@ -71,10 +73,8 @@ import { checkAdvance } from './lib/poolBracket';
 import { throttleKey } from './lib/signInThrottle';
 import { teamSortName } from './lib/teamInput';
 import {
-  DEFAULT_SETS_PER_GAME,
   bracketTypeValidator,
   grandFinalValidator,
-  setsPerGameValidator,
   structureValidator,
 } from './lib/tournamentEdit';
 import { poolResults, replaceBracketFromPools } from './lib/tournamentPoolBracket';

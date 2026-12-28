@@ -495,7 +495,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the season management page',
     `${LEAGUE_URL}/seasons/summer-2027`,
-    { phone: 36, desktop: 36 },
+    { phone: 37, desktop: 37 },
     {
       ...LEAGUE_ANSWERS,
       'payments:offlineQuote': {
@@ -531,6 +531,8 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         pricesLocked: true,
         pricesAvailable: true,
         priceLimits: PRICE_LIMITS,
+        setsPerGame: 1,
+        setsPerGameLocked: false,
       },
       'freeAgents:listForOrganizer': {
         rows: [

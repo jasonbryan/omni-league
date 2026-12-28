@@ -156,4 +156,6 @@ export const UNDO_OFFLINE = 'The result is unchanged. Try again when you’re co
 
 export const RESTORE_OFFLINE = 'The game still has no result. Try again when you’re connected.';
 
+export const UNDO_AFTER_SETS_CHANGE = 'Sets per game has changed since. Enter the result again.';
+
 export const FORFEIT_CHOICE_ERROR = 'Choose the team that forfeits.';

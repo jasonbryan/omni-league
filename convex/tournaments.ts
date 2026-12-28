@@ -61,16 +61,20 @@ import {
   tournamentDetails,
   tournamentSlugsValidator,
 } from './lib/tournamentLookup';
-import { sportName, sportValidator, type Sport } from './lib/sports';
+import {
+  DEFAULT_SETS_PER_GAME,
+  setsPerGameIsChosen,
+  setsPerGameValidator,
+  sportName,
+  sportValidator,
+  type Sport,
+} from './lib/sports';
 import {
   bracketTypeValidator,
   editableOf,
   grandFinalValidator,
   sameEditable,
   DEFAULT_GRAND_FINAL,
-  DEFAULT_SETS_PER_GAME,
-  setsPerGameIsChosen,
-  setsPerGameValidator,
   structureValidator,
   tournamentEditableValidator,
   type BracketType,

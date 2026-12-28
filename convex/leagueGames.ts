@@ -44,10 +44,10 @@ import {
 } from './lib/leagueGameWrites';
 import {
   LEAGUE_RESULT_MESSAGES,
-  LEAGUE_SETS_PER_GAME,
   leagueResultViewValidator,
   outcomeOfForfeit,
   outcomeOfScore,
+  setsPerGameOfSeason,
 } from './lib/leagueResults';
 import { publicSeasonScheduleValidator, type PublicSeasonSchedule } from './lib/publicPage';
 import { dateAtUtcMinus12 } from './lib/registration';
@@ -251,9 +251,9 @@ export const enterResult = mutation({
   returns: changedResultValidator,
   handler: async (ctx, { gameId, score, expected }) => {
     const access = await requireLeagueGameOrganizer(ctx, gameId);
-    const { game, league } = access;
+    const { game, league, season } = access;
     await refuseUnlessTakesResult(ctx, game, expected);
-    refuseInvalidLeagueScore(league.sport, score);
+    refuseInvalidLeagueScore(league.sport, setsPerGameOfSeason(season), score);
     return saveOutcome(ctx, access, outcomeOfScore([game.teamAId, game.teamBId], score));
   },
 });
@@ -263,8 +263,13 @@ export const enterForfeit = mutation({
   returns: changedResultValidator,
   handler: async (ctx, { gameId, forfeitTeamId, expected }) => {
     const access = await requireLeagueGameOrganizer(ctx, gameId);
-    const { game, league } = access;
-    const outcome = outcomeOfForfeit(league.sport, [game.teamAId, game.teamBId], forfeitTeamId);
+    const { game, league, season } = access;
+    const outcome = outcomeOfForfeit(
+      league.sport,
+      setsPerGameOfSeason(season),
+      [game.teamAId, game.teamBId],
+      forfeitTeamId,
+    );
     if (!outcome) throw new Error('Not allowed');
     await refuseUnlessTakesResult(ctx, game, expected);
     return saveOutcome(ctx, access, outcome);
@@ -502,7 +507,7 @@ export const forTeam = query({
     }
     return {
       sport: league.sport,
-      setsPerGame: LEAGUE_SETS_PER_GAME,
+      setsPerGame: setsPerGameOfSeason(season),
       ...(isCaptain && { captain: await teamConfirmation(ctx, own, season) }),
       games,
     };

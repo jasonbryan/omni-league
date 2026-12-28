@@ -419,3 +419,50 @@ describe('who may decide a result', () => {
     expect(await world.result()).toBeNull();
   });
 });
+
+describe('a season of three sets', () => {
+  const sets = (...scores: [number, number][]): Score => ({
+    kind: 'sets',
+    sets: scores.map(([a, b]) => ({ a, b })),
+  });
+  const SECOND_SET_MISSING = {
+    code: 'invalidScore',
+    field: 'set2',
+    message: 'Enter the score of set 2.',
+  };
+
+  async function bestOfThree() {
+    const world = await playedToday();
+    await world.organizer.mutation(api.seasons.setSetsPerGame, {
+      seasonId: world.season,
+      setsPerGame: 3,
+      expected: 1,
+    });
+    return world;
+  }
+
+  test('takes a result of two or three sets, not of one', async () => {
+    const world = await bestOfThree();
+    expect(await refusalOf(world.enter(sets([21, 18])))).toEqual(SECOND_SET_MISSING);
+    const score = sets([21, 18], [18, 21], [15, 10]);
+    await world.enter(score);
+    expect(await world.result()).toMatchObject({ score, winnerTeamId: world.teams['Shore Thing'] });
+  });
+
+  test('stores a forfeit as two sets', async () => {
+    const world = await bestOfThree();
+    await world.forfeit('Shore Thing');
+    expect(await world.result()).toMatchObject({
+      score: sets([0, 21], [0, 21]),
+      winnerTeamId: world.teams['Tide Pool'],
+    });
+  });
+
+  test('confirms a report of three sets', async () => {
+    const world = await bestOfThree();
+    const score = sets([21, 18], [18, 21], [15, 10]);
+    const { reportedAt } = await world.report(score, 'Shore Thing');
+    await world.confirm('Shore Thing', reportedAt);
+    expect(await world.result()).toMatchObject({ score });
+  });
+});

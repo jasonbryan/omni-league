@@ -471,4 +471,46 @@ describe('TeamGamesPanel', () => {
       expect(rows()).toHaveLength(1);
     });
   });
+
+  describe('sets per game', () => {
+    const open3 = () => open({ ...answerOf([captained(GAME)], CONFIRMED), setsPerGame: 3 });
+    const legends = () => [...panel().querySelectorAll('legend')].map(text);
+    const error = (set: number) =>
+      text(panel().querySelector(`#report-g_1-set${set}-error`)) ?? null;
+
+    it('shows three sets in a season of three, the third only if each team won one', async () => {
+      await open3();
+      expect(legends()).toEqual(['Set 1', 'Set 2', 'Set 3']);
+      expect(text(panel().querySelector('#report-g_1-set3-note'))).toBe(
+        'Only if each team won a set.',
+      );
+    });
+
+    it('refuses one set there under Set 2, and sends nothing', async () => {
+      await open3();
+      type('a1', '21');
+      type('b1', '18');
+      await press('Report score');
+      expect(error(2)).toBe('Enter the score of set 2.');
+      expect(calls()).toEqual([]);
+    });
+
+    it('shows a refusal about a set the form lacks under Set 1, at the first box', async () => {
+      await open(answerOf([captained(GAME)], CONFIRMED));
+      type('a1', '21');
+      type('b1', '18');
+      await press('Report score');
+      o.convex.calls.at(-1)!.reject(
+        new ConvexError({
+          code: 'invalidScore',
+          field: 'set2',
+          message: 'Enter the score of set 2.',
+        }),
+      );
+      await o.flush();
+      expect(legends()).toEqual(['Set 1']);
+      expect(error(1)).toBe('Enter the score of set 2.');
+      expect(document.activeElement).toBe(box('a1'));
+    });
+  });
 });
