@@ -1519,6 +1519,36 @@ describe('seed:demo accounts: the schedule of a season under way', () => {
   );
 });
 
+describe('seed:demo accounts: sets per game', () => {
+  test(
+    'organizer@ may choose it on the season with no score and not on the one under way, and admin@ has none in soccer',
+    async () => {
+      const t = setup();
+      await run(t);
+      const organizer = await as(t, EMAILS.organizer);
+      const fours = { orgSlug: GULF_COAST, leagueSlug: 'sunday-reverse-coed-4s' };
+      for (const [seasonSlug, setsPerGameLocked] of [
+        ['upcoming-season', false],
+        ['current-season', true],
+      ] as const) {
+        expect(
+          await organizer.query(api.seasons.getOrganizerView, { ...fours, seasonSlug }),
+          seasonSlug,
+        ).toMatchObject({ setsPerGame: 1, setsPerGameLocked });
+      }
+      const admin = await as(t, EMAILS.admin);
+      const soccer = await admin.query(api.seasons.getOrganizerView, {
+        orgSlug: GULF_COAST,
+        leagueSlug: 'coed-7v7-rec',
+        seasonSlug: 'upcoming-season',
+      });
+      expect(soccer?.teams).toBeDefined();
+      expect(soccer).not.toHaveProperty('setsPerGame');
+    },
+    TIMEOUT,
+  );
+});
+
 describe('seed:demo accounts: the next platform bill', () => {
   test(
     'admin@ sees a late addition, a team marked paid offline, the players of a free season and of free tournaments, and the registrants of free camps and a free training program on Gulf Coast’s bill and nothing on Rockport’s, with Pair of Aces confirmed, once',

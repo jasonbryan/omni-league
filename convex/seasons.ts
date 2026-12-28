@@ -3,6 +3,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import {
   requireLeagueOrganizer,
+  requireSeasonGameOrganizer,
   requireSeasonOrganizerOrForbidden,
   requireUser,
 } from './lib/access';
@@ -47,7 +48,15 @@ import {
 import { seasonStatusValidator } from './lib/seasonStatus';
 import { isChoosableSlug } from './lib/slugs';
 import { formatLabel } from './lib/divisions';
-import { sportName, sportValidator } from './lib/sports';
+import { setsPerGameOfSeason } from './lib/leagueResults';
+import { setsPerGameLockedFor } from './lib/seasonSetsPerGame';
+import {
+  SETS_PER_GAME_MESSAGES,
+  setsPerGameIsChosen,
+  setsPerGameValidator,
+  sportName,
+  sportValidator,
+} from './lib/sports';
 import { shownChargeValidator } from './lib/shownCharge';
 import { confirmationFields } from './lib/teamConfirmation';
 import { insertSeason, publishSeason, seasonSlugTaken } from './lib/tenantWrites';
@@ -221,6 +230,29 @@ export const setMaxRosterSize = mutation({
   },
 });
 
+function refuseSetsPerGame(code: keyof typeof SETS_PER_GAME_MESSAGES): never {
+  throw new ConvexError({ code, message: SETS_PER_GAME_MESSAGES[code] });
+}
+
+export const setSetsPerGame = mutation({
+  args: {
+    seasonId: v.id('seasons'),
+    setsPerGame: setsPerGameValidator,
+    /** The value the page showed, so a choice another organizer made since is not overwritten unseen. */
+    expected: setsPerGameValidator,
+  },
+  returns: v.object({ previous: setsPerGameValidator }),
+  handler: async (ctx, { seasonId, setsPerGame, expected }) => {
+    const { season, league } = await requireSeasonGameOrganizer(ctx, seasonId);
+    if (!setsPerGameIsChosen(league.sport)) refuseSetsPerGame('setsPerGameNotChosen');
+    if (await setsPerGameLockedFor(ctx, season)) refuseSetsPerGame('setsPerGameLocked');
+    const previous = setsPerGameOfSeason(season);
+    if (previous !== expected) refuseSetsPerGame('setsPerGameChanged');
+    await ctx.db.patch('seasons', seasonId, { setsPerGame });
+    return { previous };
+  },
+});
+
 export const publish = mutation({
   args: { seasonId: v.id('seasons') },
   returns: v.null(),
@@ -317,6 +349,9 @@ export const getOrganizerView = query({
       pricesLocked: v.boolean(),
       pricesAvailable: v.boolean(),
       priceLimits: v.optional(priceLimitsValidator),
+      /** Both set for a sport whose sets per game an organizer chooses. */
+      setsPerGame: v.optional(setsPerGameValidator),
+      setsPerGameLocked: v.optional(v.boolean()),
     }),
   ),
   handler: async (ctx, slugs) => {
@@ -361,6 +396,10 @@ export const getOrganizerView = query({
       pricesLocked: await pricesLocked(ctx, season),
       pricesAvailable: priceLimits !== null,
       ...(priceLimits && { priceLimits }),
+      ...(setsPerGameIsChosen(league.sport) && {
+        setsPerGame: setsPerGameOfSeason(season),
+        setsPerGameLocked: await setsPerGameLockedFor(ctx, season),
+      }),
     };
   },
 });

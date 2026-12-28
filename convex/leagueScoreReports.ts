@@ -9,7 +9,7 @@ import {
   teamsOfGame,
 } from './lib/leagueGameResults';
 import { saveScoreReport } from './lib/leagueGameWrites';
-import { reportWaitsFor } from './lib/leagueResults';
+import { reportWaitsFor, setsPerGameOfSeason } from './lib/leagueResults';
 import { scoreValidator } from './lib/sports';
 
 /** The reporting team is the caller's own in the game, never a field of the caller's. */
@@ -20,7 +20,8 @@ export const report = mutation({
     const user = await requireUser(ctx);
     const game = await ctx.db.get('leagueGames', gameId);
     const league = game && (await ctx.db.get('leagues', game.leagueId));
-    if (!game || !league) throw new Error('Not allowed');
+    const season = game && (await ctx.db.get('seasons', game.seasonId));
+    if (!game || !league || !season) throw new Error('Not allowed');
     const teams = await teamsOfGame(ctx, game);
     const own = teams.find((team) => team.captainUserId === user._id);
     if (!own) throw new Error('Not allowed');
@@ -33,7 +34,7 @@ export const report = mutation({
     );
     const waits = reportWaitsFor(ownState, opponentState);
     if (waits) refuseLeagueGame({ ...waits });
-    refuseInvalidLeagueScore(league.sport, score);
+    refuseInvalidLeagueScore(league.sport, setsPerGameOfSeason(season), score);
     const reportedAt = await saveScoreReport(ctx, game, {
       teamId: own._id,
       reportedByUserId: user._id,

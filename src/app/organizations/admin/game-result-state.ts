@@ -231,8 +231,11 @@ export class GameResultDraft {
     if (failure instanceof ConvexOfflineError) return this.showAlert('offline');
     const refused = scoreRefusalOf(failure);
     if (refused) {
-      this.serverIssue.set(refused);
-      return { sent: false, focus: BOXES_OF[refused.field][0] };
+      const shown = this.shownFields();
+      // The server's sets per game can differ from the form's, so it can name a row the form lacks.
+      const field = shown.includes(refused.field) ? refused.field : shown[0];
+      this.serverIssue.set({ ...refused, field });
+      return { sent: false, focus: BOXES_OF[field][0] };
     }
     const refusal = this.refusalMessage(failure);
     this.alert.set('failed');

@@ -300,3 +300,32 @@ describe('a team that is not confirmed', () => {
     expect(await rows(world)).toHaveLength(1);
   });
 });
+
+describe('reporting a score in a season of three sets', () => {
+  const sets = (...scores: [number, number][]): Score => ({
+    kind: 'sets',
+    sets: scores.map(([a, b]) => ({ a, b })),
+  });
+
+  test('refuses one set, takes three, and gives the captain’s form the season’s sets', async () => {
+    const world = await playedToday();
+    await world.organizer.mutation(api.seasons.setSetsPerGame, {
+      seasonId: world.season,
+      setsPerGame: 3,
+      expected: 1,
+    });
+    const teamId = world.teams['Shore Thing'];
+    const seen = () => world.as(world.captain).query(api.leagueGames.forTeam, { teamId });
+    expect(await seen()).toMatchObject({ setsPerGame: 3 });
+
+    expect(await refusalOf(world.report(sets([21, 18])))).toEqual({
+      code: 'invalidScore',
+      field: 'set2',
+      message: 'Enter the score of set 2.',
+    });
+    expect(await rows(world)).toEqual([]);
+    const score = sets([21, 18], [18, 21], [15, 10]);
+    await world.report(score);
+    expect(await rows(world)).toMatchObject([{ score }]);
+  });
+});

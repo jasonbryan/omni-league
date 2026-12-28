@@ -15,7 +15,7 @@ import {
 } from './leagueResults';
 import type { PublicSeasonSchedule } from './publicPage';
 import { dateAtUtcMinus12 } from './registration';
-import type { Score, Sport } from './sports';
+import type { Score, SetsPerGame, Sport } from './sports';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type Game = Doc<'leagueGames'>;
@@ -84,8 +84,12 @@ export function refuseWhileNoScore(game: Game): void {
   if (refusal) refuseLeagueGame(refusal);
 }
 
-export function refuseInvalidLeagueScore(sport: Sport, score: Score): void {
-  const issue = checkLeagueScore(sport, score);
+export function refuseInvalidLeagueScore(
+  sport: Sport,
+  setsPerGame: SetsPerGame,
+  score: Score,
+): void {
+  const issue = checkLeagueScore(sport, setsPerGame, score);
   if (issue) refuseLeagueGame({ code: 'invalidScore', ...issue });
 }
 
