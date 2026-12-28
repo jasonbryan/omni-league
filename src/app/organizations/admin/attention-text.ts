@@ -7,18 +7,20 @@ interface AttentionTotals {
   draftSeasons: AttentionTotal;
   leaguesWithoutSeason: AttentionTotal;
   pendingInvites: AttentionTotal;
-  disputedPayments: AttentionTotal;
+  /** An older server, as after a rollback, does not send it. */
+  disputedPayments?: AttentionTotal;
 }
 
 /** The invites are one item however many there are, and so are the disputes, so only the other two kinds make the count "n+". */
 export function attentionCount(
   attention: AttentionTotals,
 ): { shown: string; spoken: string } | null {
+  const disputes = attention.disputedPayments?.total ?? 0;
   const total =
     attention.draftSeasons.total +
     attention.leaguesWithoutSeason.total +
     (attention.pendingInvites.total > 0 ? 1 : 0) +
-    (attention.disputedPayments.total > 0 ? 1 : 0);
+    (disputes > 0 ? 1 : 0);
   if (total === 0) return null;
   // The leagues past the first 100 are never checked, so a capped league count can be exact; a capped draft count is at least one more.
   if (attention.draftSeasons.capped) {

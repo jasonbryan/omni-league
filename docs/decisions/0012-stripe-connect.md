@@ -971,4 +971,4 @@ Every day at 00:20 UTC, `stripe/ownerDigest.send` emails `OWNER_ALERT_EMAIL` ([A
 
 **Order.** `owner_review` events come first, because an organization can cause any number of mismatches with sessions of its own.
 
-**Known gaps.** The email uses the daily email quota. One that is skipped, because the quota is used up or a setting is missing, is not sent later, and its events stay only in the table and the log. What the Checkout check finds is no event, so it is only logged.
+**Known gaps.** The email uses the daily email quota. One that is skipped, because the quota is used up or a setting is missing, is not sent later, and its events stay only in the table and the log. What the system finds when it asks Stripe itself is no event, so it is only logged: the Checkout check (`payments.checkCheckout`), and, for a platform bill, `platformBills.sendBill` and the check of an unpaid bill (`platformBills.checkUnpaidBill`), which can also end in `rejected_mismatch`.

@@ -16,6 +16,7 @@ import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
 import { HlmTableImports } from '../../ui/table';
+import { SupportContact } from '../../verify-email/support-contact';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { ICON_ONLY_BELOW_SM_OUTLINE_BUTTON } from './button-classes';
@@ -86,6 +87,7 @@ interface WaitingRow {
     NgTemplateOutlet,
     OfflineLine,
     PayBillLine,
+    SupportContact,
   ],
   providers: [provideIcons({ lucideCircleArrowUp })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -123,6 +125,9 @@ interface WaitingRow {
             >
               <app-pay-bill-line [text]="result.text" />
             </app-admin-alert>
+            @if (result.kind === 'refused' && result.supportSettles) {
+              <app-support-contact class="mt-3" />
+            }
           }
         </div>
       }
