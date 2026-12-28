@@ -7,7 +7,7 @@ import { expect, test } from './support/fixtures';
 import { fetchRawHtml } from './support/raw-html';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
-import { dateFromToday, seedTenant, type Tenant } from './support/tenant';
+import { connectAccount, dateFromToday, seedTenant, type Tenant } from './support/tenant';
 import {
   seedPublishedTraining,
   seedTraining,
@@ -149,6 +149,7 @@ async function adminOfDraft(page: Page, scheduled: boolean) {
   const user = newUser('Admin');
   await signUp(page, user);
   const tenant = await seedTenantWithPlace('E2E Training Publish');
+  await connectAccount(tenant);
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,

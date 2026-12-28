@@ -6,6 +6,7 @@ import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import { insertSeason, insertTenant, type NewSeason, defaultDivision } from './lib/tenantWrites';
+import { connectAccount } from './paymentWorld.setup';
 import schema from './schema';
 import { modules } from './test.setup';
 
@@ -62,6 +63,7 @@ async function admin(t: T, organizationId: Id<'organizations'>) {
       adultConfirmedAt: 1,
     });
     await ctx.db.insert('memberships', { userId, organizationId, role: 'orgAdmin', leagueIds: [] });
+    await connectAccount(ctx, organizationId);
   });
   return t.withIdentity({
     subject: 'admin-a',

@@ -100,6 +100,7 @@ import {
   updateTournamentDetails,
 } from './lib/tenantWrites';
 import { paymentsAvailabilityValidator } from './payments/availability';
+import { assertCanPublish } from './payments/publishReadiness';
 import { teamPlacePayment } from './payments/teamPlace';
 
 export const ADMIN_TOURNAMENTS_LIMIT = 200;
@@ -331,6 +332,7 @@ export const publish = mutation({
     if (program.status === 'published') return null;
     assertProgramTypeOpen(env, 'tournament');
     await assertBillingNotPaused(ctx, tournament.organizationId);
+    await assertCanPublish(ctx, tournament.organizationId);
     await publishTournament(ctx, tournament, requirePublishableTournament(tournament));
     return null;
   },

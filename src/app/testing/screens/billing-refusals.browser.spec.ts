@@ -14,11 +14,13 @@ import {
   settleLayout,
   useTouch,
 } from '../../core/testing/browser/screen';
+import { provideFocusMainAfterNavigation } from '../../core/focus-main';
 import { CONVEX_CLIENT } from '../../core/data/convex';
 import type { FakeConvexClient } from '../../core/data/convex/testing/fake-convex-client';
 import { overFeeLimitRefusal } from '../../organizations/admin/testing/over-fee-limit';
 import {
   disconnectedRefusal,
+  notActiveRefusal,
   pastDueRefusal,
 } from '../../organizations/admin/testing/billing-pauses';
 import { screenNamed } from './screen-list';
@@ -33,6 +35,16 @@ const DISCONNECTED = {
   refusal: disconnectedRefusal,
   says: 'Connect it on the Payments page to continue.',
 };
+const NOT_ACTIVE = {
+  over: 'a Stripe account that takes no payments',
+  refusal: () => notActiveRefusal('/app/organizations/gulf-coast-sport-social/payments'),
+  says: 'Go to Payments',
+};
+const NOT_ACTIVE_FOR_AN_ORGANIZER = {
+  over: 'a Stripe account an org admin must set up',
+  refusal: () => notActiveRefusal(null),
+  says: 'Ask an org admin.',
+};
 const FEE_CAP = {
   over: 'the billed fee cap',
   refusal: () => overFeeLimitRefusal({ by: 'pay_bill' }),
@@ -44,11 +56,16 @@ const FEE_CAP_WITHOUT_STRIPE = {
   says: 'Finish it on the Payments page.',
 };
 
-/** The buttons an org admin presses to publish, which only a pause of billing refuses. */
+/** The buttons that publish what a pause of billing keeps a draft. */
 const PUBLISHING = [
   { screen: 'the league management page', press: [/^Publish/, /^Publish season$/] },
   { screen: 'the tournament management page', press: [/^Publish/, /^Publish tournament$/] },
 ];
+const PUBLISHING_PLACES = [
+  { screen: 'the camp management page', press: [/^Publish/, /^Publish camp$/] },
+  { screen: 'the training management page', press: [/^Publish/, /^Publish training program$/] },
+];
+const PUBLISHING_ANYTHING = [...PUBLISHING, ...PUBLISHING_PLACES];
 
 /** The buttons an org admin presses to add a billed fee. */
 const BILLING = [
@@ -67,7 +84,12 @@ const REFUSED = [
   ...BILLING.flatMap((action) =>
     [FEE_CAP, FEE_CAP_WITHOUT_STRIPE].map((refused) => ({ ...action, ...refused })),
   ),
+  ...PUBLISHING_ANYTHING.map((action) => ({ ...action, ...NOT_ACTIVE })),
 ];
+const REFUSED_WITHOUT_LINK = PUBLISHING_ANYTHING.map((action) => ({
+  ...action,
+  ...NOT_ACTIVE_FOR_AN_ORGANIZER,
+}));
 type Refused = (typeof REFUSED)[number];
 
 const nameOf = (element: HTMLElement) => (element.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -99,7 +121,9 @@ async function refuse({ screen, press: names, refusal, says }: Refused) {
   return { alert, around: dialog() ?? root };
 }
 
-describe.each(REFUSED)('$press.0 on $screen, refused over $over', (refused) => {
+const TITLE = '$press.0 on $screen, refused over $over';
+
+describe.each([...REFUSED, ...REFUSED_WITHOUT_LINK])(TITLE, (refused) => {
   it('passes axe, 44px targets, and reflow on a phone, with the alert in view', async () => {
     await setScreen(PHONE);
     await useTouch();
@@ -117,15 +141,28 @@ describe.each(REFUSED)('$press.0 on $screen, refused over $over', (refused) => {
     const { around } = await refuse(refused);
     await expectNoAxeViolations(around);
   });
+});
 
-  it('is one press from the Payments page, and leaves no dialog over it', async () => {
+describe.each(REFUSED)(TITLE, (refused) => {
+  it('is one press from the Payments page, which takes focus and has no dialog over it', async () => {
     await setScreen(PHONE);
+    TestBed.configureTestingModule({ providers: [provideFocusMainAfterNavigation()] });
     const { alert } = await refuse(refused);
-    await userEvent.click(alert.querySelector('a')!);
+    const link = alert.querySelector('a')!;
+    const focused: string[] = [];
+    const record = ({ target }: FocusEvent) => {
+      if (target !== link) focused.push((target as HTMLElement).id);
+    };
+    document.addEventListener('focusin', record);
+    onTestFinished(() => {
+      document.removeEventListener('focusin', record);
+    });
+    await userEvent.click(link);
     await vi.waitFor(() => {
       expect(TestBed.inject(Router).url).toMatch(/\/payments$/);
       expect(dialog()).toBeNull();
       expect(document.querySelector('.cdk-overlay-backdrop')).toBeNull();
+      expect(focused).toEqual(['main']);
     });
   });
 });

@@ -221,6 +221,7 @@ describe('convex/testing.ts exports', () => {
       'seedCampRegistrations',
       'seedCampSession',
       'seedCampWaitlistEntry',
+      'seedConnectedAccount',
       'seedFreeAgent',
       'seedLeague',
       'seedPendingInvites',

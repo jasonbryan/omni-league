@@ -91,6 +91,11 @@ export async function seedTenant(seed: TenantSeed = {}): Promise<Tenant> {
   return tenant;
 }
 
+/** Gives the organization an active Stripe account, which publishing a program needs. Local runs only. */
+export async function connectAccount(tenant: Tenant): Promise<void> {
+  await convexRun('testing:seedConnectedAccount', { organizationSlug: tenant.slug });
+}
+
 export function numberedLocations(count: number): { name: string; address: string }[] {
   return Array.from({ length: count }, (_, i) => ({
     name: `Location ${String(i + 1).padStart(2, '0')}`,

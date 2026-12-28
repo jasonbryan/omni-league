@@ -76,17 +76,18 @@ type ParentPatch = Partial<
   >
 >;
 
-/** Gives the organization an active Stripe account, so it takes payments. */
+/** Gives the organization a Stripe account, active unless `status` says otherwise, so it takes payments and can publish. */
 export async function connectAccount(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
   stripeAccountId = ACCOUNT,
+  status: ConnectedAccountStatus = 'active',
 ): Promise<void> {
   await ctx.db.insert('connectedAccounts', {
     organizationId,
     stripeAccountId,
     contactEmail: 'admin@example.test',
-    status: 'active',
+    status,
     requirementsDue: [],
     linkAttempts: 1,
     checkFailed: false,

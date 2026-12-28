@@ -426,6 +426,30 @@ export const seedSignInFailures = internalMutation({
   },
 });
 
+/** An active Stripe account, which publishing needs, without the onboarding. */
+export const seedConnectedAccount = internalMutation({
+  args: { organizationSlug: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { organizationSlug }) => {
+    assertTestDeployment();
+    const { _id: organizationId } = await organizationBySlug(ctx, organizationSlug);
+    if (await connectedAccountOf(ctx, organizationId)) {
+      throw new Error(`${organizationSlug} already has a connected account`);
+    }
+    await ctx.db.insert('connectedAccounts', {
+      organizationId,
+      stripeAccountId: `acct_seeded_${organizationId}`,
+      contactEmail: 'admin@example.test',
+      status: 'active',
+      requirementsDue: [],
+      linkAttempts: 1,
+      checkFailed: false,
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
 export const addMembership = internalMutation({
   args: { organizationSlug: v.string(), email: v.string(), role: roleValidator },
   returns: v.null(),

@@ -5,6 +5,7 @@ import { CAMP_SESSION_MESSAGES } from '../../../../convex/lib/campSessionInput';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { COASTAL, openAdmin, text } from './testing/admin-harness';
+import { expectNotActiveAlert, notActiveRefusal } from './testing/billing-pauses';
 import {
   AS_ORGANIZER,
   CAMP,
@@ -319,6 +320,25 @@ describe('CampManagement publishing', () => {
       expect(document.activeElement).toBe(alert);
       expect(badge()).toBe('Draft');
     });
+
+    it.each([
+      { reader: 'an org admin', paymentsPath: `/app/organizations/${COASTAL.slug}/payments` },
+      { reader: 'a league organizer', paymentsPath: null },
+    ])(
+      'a refusal because the Stripe account takes no payments tells $reader what to do',
+      async ({ paymentsPath }) => {
+        await pressPublish();
+        dialogButton('Publish camp').click();
+        await o.flush();
+        o.convex.calls[0].reject(notActiveRefusal(paymentsPath));
+        await o.flush();
+        expectNotActiveAlert(dialog()!.querySelector('[role="alert"]'), {
+          title: 'The camp could not be published.',
+          paymentsPath,
+        });
+        expect(badge()).toBe('Draft');
+      },
+    );
 
     it('a refusal because production keeps camps closed says so in the open dialog, with focus on it', async () => {
       await pressPublish();

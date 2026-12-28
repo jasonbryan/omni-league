@@ -15,7 +15,7 @@ import { teamPriceFields } from '../../../../convex/lib/teamPricing';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import type { AlertText } from '../admin/alert-text';
 import { ConfirmDialog, type ConfirmAlertView } from '../admin/confirm-dialog';
-import { billingPauseText } from '../admin/platform-bill-text';
+import { billingPauseText, stripeNotActiveText } from '../admin/platform-bill-text';
 import { publishRefusalText } from '../prices/price-text';
 
 export interface PublishSeasonTarget {
@@ -136,7 +136,8 @@ export class PublishSeasonDialog {
 
   private refusalText(error: unknown): Omit<AlertText, 'title'> {
     return (
-      billingPauseText(error, this.payBillHref()) ?? {
+      billingPauseText(error, this.payBillHref()) ??
+      stripeNotActiveText(error) ?? {
         description:
           publishRefusalText(error, PRICED_SEASON) ?? 'Check your connection and try again.',
       }

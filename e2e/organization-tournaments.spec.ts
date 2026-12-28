@@ -6,7 +6,7 @@ import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
-import { dateFromToday, seedTenant, type TenantSeed } from './support/tenant';
+import { connectAccount, dateFromToday, seedTenant, type TenantSeed } from './support/tenant';
 import { seedTournament } from './support/tournament';
 import { newUser } from './support/users';
 
@@ -44,6 +44,7 @@ const PELICAN = LOCATIONS[0].name;
 
 async function managedBy(page: Page, role: Role | null) {
   const { user, tenant } = await memberOf(page, role);
+  await connectAccount(tenant);
   const publicPath = await seedTournament(tenant, {
     name: 'Winter Doubles Classic',
     slug: 'winter-doubles-classic',

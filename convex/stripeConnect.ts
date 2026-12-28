@@ -23,6 +23,7 @@ import {
 import { createdNowBy } from './lib/createdBy';
 import { forbidden } from './lib/forbidden';
 import { assertMayConnectAccount } from './lib/organizationLimits';
+import { paymentsPath } from './lib/paymentsPath';
 import { gatewayFailureReason, stripeGateway, type StripeAccountStatus } from './stripe/gateway';
 
 const CHECK_INTERVAL_MS = 10_000;
@@ -161,10 +162,7 @@ export const startOnboarding = action({
   handler: async (ctx, { organizationId }): Promise<{ url: string }> => {
     const admin = await requireOnboardingAdmin(ctx, organizationId);
     if (!env.SITE_URL) throw new ConvexError({ code: 'site_url_unset' });
-    const page = new URL(
-      `/app/organizations/${encodeURIComponent(admin.organizationSlug)}/payments`,
-      env.SITE_URL,
-    );
+    const page = new URL(paymentsPath(admin.organizationSlug), env.SITE_URL);
     const pageAfter = (outcome: 'return' | 'refresh') => `${page.href}?stripe=${outcome}`;
 
     const gateway = stripeGateway(ctx);

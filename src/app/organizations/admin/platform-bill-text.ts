@@ -1,4 +1,8 @@
-import { isPaymentRefusal } from '../../../../convex/lib/paymentRefusal';
+import {
+  isPaymentRefusal,
+  STRIPE_NOT_ACTIVE_MESSAGE,
+  stripeNotActiveOf,
+} from '../../../../convex/lib/paymentRefusal';
 import type { PlatformBillView } from '../../../../convex/lib/platformBills';
 import { formatUsd } from '../../../../convex/lib/price';
 import type { AdminOrganization } from './admin-context';
@@ -84,4 +88,19 @@ export function billingPauseText(
   if (isPaymentRefusal(failure, 'platform_bill_past_due')) return pastDueBillText(paymentsHref);
   if (isPaymentRefusal(failure, 'stripe_disconnected')) return disconnectedText(paymentsHref);
   return null;
+}
+
+/** `null` for any failure but a publish that waits for a Stripe account that can take payments. */
+export function stripeNotActiveText(
+  failure: unknown,
+): Pick<AlertText, 'description' | 'paymentsHref'> | null {
+  const refusal = stripeNotActiveOf(failure);
+  if (refusal === null) return null;
+  const { paymentsPath } = refusal;
+  return {
+    description: paymentsPath
+      ? STRIPE_NOT_ACTIVE_MESSAGE
+      : `${STRIPE_NOT_ACTIVE_MESSAGE} Ask an org admin.`,
+    paymentsHref: paymentsPath,
+  };
 }

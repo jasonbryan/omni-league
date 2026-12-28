@@ -31,7 +31,7 @@ import {
   FEE_LIMIT_READERS,
   overFeeLimitRefusal,
 } from './testing/over-fee-limit';
-import { BILLING_PAUSES } from './testing/billing-pauses';
+import { BILLING_PAUSES, expectNotActiveAlert, notActiveRefusal } from './testing/billing-pauses';
 
 const ROUTES: Routes = [
   {
@@ -1003,6 +1003,23 @@ describe('TournamentManagement', () => {
         },
       );
     });
+
+    it.each(BILL_READERS)(
+      'while the Stripe account takes no payments, a refusal tells the $role what to do',
+      async ({ role, paymentsPath }) => {
+        o.subscription(GET)!.emit({ ...DRAFT, role });
+        await o.flush();
+        await pressPublish();
+        dialogButton('Publish tournament').click();
+        await o.flush();
+        o.convex.calls[0].reject(notActiveRefusal(paymentsPath));
+        await o.flush();
+        expectNotActiveAlert(dialog()!.querySelector('[role="alert"]'), {
+          title: 'The tournament could not be published.',
+          paymentsPath,
+        });
+      },
+    );
 
     it('a failure shows the destructive alert in the open dialog with focus on it, and the draft stays', async () => {
       await pressPublish();

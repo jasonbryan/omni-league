@@ -4,6 +4,7 @@ import { ConvexError } from 'convex/values';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { COASTAL, openAdmin, text } from './testing/admin-harness';
+import { expectNotActiveAlert, notActiveRefusal } from './testing/billing-pauses';
 import {
   CLASSES,
   GET_TRAINING,
@@ -292,6 +293,25 @@ describe('TrainingManagement publishing', () => {
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(why);
       expect(document.activeElement).toBe(alert);
     });
+
+    it.each([
+      { reader: 'an org admin', paymentsPath: `/app/organizations/${COASTAL.slug}/payments` },
+      { reader: 'a league organizer', paymentsPath: null },
+    ])(
+      'a refusal because the Stripe account takes no payments tells $reader what to do',
+      async ({ paymentsPath }) => {
+        await pressPublish();
+        dialogButton('Publish training program').click();
+        await o.flush();
+        o.convex.calls[0].reject(notActiveRefusal(paymentsPath));
+        await o.flush();
+        expectNotActiveAlert(dialog()!.querySelector('[role="alert"]'), {
+          title: 'The training program could not be published.',
+          paymentsPath,
+        });
+        expect(badge()).toBe('Draft');
+      },
+    );
 
     it('a refusal because production keeps training programs closed says so in the open dialog, with focus on it', async () => {
       await pressPublish();

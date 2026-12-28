@@ -16,7 +16,11 @@ import {
   PUBLISH_SEASON,
   SEASONS,
 } from './testing/league-harness';
-import { BILLING_PAUSES } from '../admin/testing/billing-pauses';
+import {
+  BILLING_PAUSES,
+  expectNotActiveAlert,
+  notActiveRefusal,
+} from '../admin/testing/billing-pauses';
 
 const FALL = SEASONS[0];
 const SUMMER = SEASONS[1];
@@ -364,6 +368,30 @@ describe('LeagueManagement: publishing a season', () => {
         expect(publishButton(0)).not.toBeNull();
       });
     });
+
+    it.each([
+      {
+        context: COED,
+        reader: 'an org admin where to get it ready',
+        paymentsPath: `/app/organizations/${COED.organization.slug}/payments`,
+      },
+      { context: COED_AS_ORGANIZER, reader: 'a league organizer whom to ask', paymentsPath: null },
+    ])(
+      'while the Stripe account takes no payments, tells $reader',
+      async ({ context, paymentsPath }) => {
+        await open(context);
+        await pressPublish(0);
+        dialogButton('Publish season').click();
+        await o.flush();
+        o.convex.calls[0].reject(notActiveRefusal(paymentsPath));
+        await o.flush();
+        expectNotActiveAlert(dialog()!.querySelector('[role="alert"]'), {
+          title: 'The season could not be published.',
+          paymentsPath,
+        });
+        expect(publishButton(0)).not.toBeNull();
+      },
+    );
 
     it('titles the failure alert with its heading above its description', async () => {
       await open();

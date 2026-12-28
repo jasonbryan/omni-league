@@ -48,6 +48,7 @@ import {
   TRAINING_PUBLISH_MESSAGES,
   type TrainingInputError,
 } from './lib/trainingInput';
+import { assertCanPublish } from './payments/publishReadiness';
 
 export const ADMIN_TRAININGS_LIMIT = 200;
 
@@ -251,6 +252,7 @@ export const publish = mutation({
         message: TRAINING_PUBLISH_MESSAGES.noClasses,
       });
     }
+    await assertCanPublish(ctx, training.organizationId);
     await publishTraining(ctx, training, requirePublishableTraining(training));
     return null;
   },

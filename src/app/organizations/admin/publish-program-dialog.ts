@@ -19,6 +19,7 @@ import {
 import { TRAINING_PRICE_FIELDS } from '../../../../convex/lib/trainingPricing';
 import { publishRefusalText } from '../prices/price-text';
 import { ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
+import { stripeNotActiveText } from './platform-bill-text';
 import { PROGRAM_NOUNS, type PlacesProgramType } from './program-nouns';
 
 const PRICE_FIELDS: Readonly<
@@ -119,6 +120,8 @@ export class PublishProgramDialog {
     if (isProgramTypeNotOpen(failure)) {
       return { kind: 'failed', title, description: programTypeNotOpenMessage(this.programType()) };
     }
+    const notActive = stripeNotActiveText(failure);
+    if (notActive !== null) return { kind: 'failed', title, ...notActive };
     const priceRefusal = publishRefusalText(failure, {
       noun: this.nouns().one,
       fields: PRICE_FIELDS[this.programType()],

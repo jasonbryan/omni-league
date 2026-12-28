@@ -42,13 +42,37 @@ export function paymentsUnavailable(
   return new ConvexError({ code: 'payments_unavailable', organizationName });
 }
 
+export const STRIPE_NOT_ACTIVE_MESSAGE =
+  "Your organization's Stripe account must be able to take payments before you publish.";
+
+/** Holds the message too, for a page from an earlier release that shows it as it is. `paymentsPath` is for an org admin of the organization only. */
+export function stripeNotActive(
+  paymentsPath: string | null,
+): ConvexError<{ code: 'stripe_not_active'; message: string; paymentsPath?: string }> {
+  return new ConvexError({
+    code: 'stripe_not_active',
+    message: STRIPE_NOT_ACTIVE_MESSAGE,
+    ...(paymentsPath !== null && { paymentsPath }),
+  });
+}
+
 /** Whichever the reason, a player is told only that joining is paused. */
 export const isBillingRefusal = (failure: unknown): boolean =>
   isPaymentRefusal(failure, 'platform_bill_past_due') ||
   isPaymentRefusal(failure, 'stripe_disconnected') ||
   isPaymentRefusal(failure, 'billed_fee_cap');
 
-export function isPaymentRefusal(failure: unknown, code: PaymentRefusal | BillingRefusal): boolean {
+/** `null` for any other failure. */
+export function stripeNotActiveOf(failure: unknown): { paymentsPath: string | null } | null {
+  if (!isPaymentRefusal(failure, 'stripe_not_active')) return null;
+  const { paymentsPath } = (failure as ConvexError<{ paymentsPath?: string }>).data;
+  return { paymentsPath: paymentsPath ?? null };
+}
+
+export function isPaymentRefusal(
+  failure: unknown,
+  code: PaymentRefusal | BillingRefusal | 'stripe_not_active',
+): boolean {
   if (!(failure instanceof ConvexError)) return false;
   const data: unknown = failure.data;
   return typeof data === 'object' && data !== null && (data as { code?: unknown }).code === code;

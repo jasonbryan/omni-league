@@ -107,7 +107,8 @@ async function setup() {
     await member('unassigned', organizationA, [other.programId]);
     await member('other-admin', organizationB);
     const registrantId = await member('registrant');
-    return { organizationA, campId, registrantId };
+    await connectAccount(ctx, organizationA);
+    return { campId, registrantId };
   });
   const as = (authUserId: string) =>
     t.withIdentity({
@@ -430,7 +431,6 @@ test.each([
   const s = await setup();
   if (priceCents) await s.setPrice(s.week1, priceCents);
   await s.publish();
-  await s.t.run((ctx) => connectAccount(ctx, s.organizationA));
   await s.as('registrant').mutation(api.campRegistrations.register, {
     sessionId: s.week1,
     participant: SELF,

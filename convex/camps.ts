@@ -43,6 +43,7 @@ import { findOrganizationBySlug } from './lib/seasonLookup';
 import { isChoosableSlug } from './lib/slugs';
 import { sportValidator } from './lib/sports';
 import { insertDraftCamp, leagueSlugTaken, publishCamp } from './lib/tenantWrites';
+import { assertCanPublish } from './payments/publishReadiness';
 
 export const ADMIN_CAMPS_LIMIT = 200;
 
@@ -209,6 +210,7 @@ export const publish = mutation({
         message: CAMP_PUBLISH_MESSAGES.noSessions,
       });
     }
+    await assertCanPublish(ctx, camp.organizationId);
     await publishCamp(ctx, camp, requirePublishableCamp(await sessionsOf(ctx, camp._id)));
     return null;
   },
