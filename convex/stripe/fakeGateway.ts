@@ -205,7 +205,9 @@ export const retrieveInvoice = internalQuery({
   handler: async (ctx, { invoiceId }) => {
     assertUsesFakeStripe();
     const invoice = await fakeInvoice(ctx, invoiceId);
-    return invoice && invoiceAnswer(invoice);
+    if (invoice === null) return null;
+    const { paymentProcessing = false } = invoice;
+    return { ...invoiceAnswer(invoice), ...(paymentProcessing !== null && { paymentProcessing }) };
   },
 });
 

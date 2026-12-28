@@ -5,8 +5,17 @@ import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import type { BilledFeeReason } from './lib/billedFees';
 import { FORBIDDEN_CODE } from './lib/forbidden';
+import { overdueBillsOf } from './lib/billingRestrictions';
+import type { StripeInvoice } from './lib/platformBills';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
-import { ACCOUNT, DAY, OTHER_ACCOUNT, paymentWorld, stubPaymentEnv } from './paymentWorld.setup';
+import {
+  ACCOUNT,
+  DAY,
+  deliver,
+  OTHER_ACCOUNT,
+  paymentWorld,
+  stubPaymentEnv,
+} from './paymentWorld.setup';
 import type { StripeGateway } from './stripe/gateway';
 
 type Moment = 'before' | 'after';
@@ -22,6 +31,8 @@ interface Stop {
 const stripe = vi.hoisted(() => ({
   sent: [] as { operation: string; args: unknown[] }[],
   stop: null as Stop | null,
+  /** Changes what a retrieve answers, or does something before its answer is used. */
+  onRetrieve: null as ((invoice: StripeInvoice) => StripeInvoice | Promise<StripeInvoice>) | null,
 }));
 
 vi.mock('./stripe/gateway', async (importOriginal) => {
@@ -54,7 +65,10 @@ vi.mock('./stripe/gateway', async (importOriginal) => {
         checkout: gateway.checkout,
         invoices: {
           create: watch('invoices.create', (...args) => invoices.create(...args)),
-          retrieve: watch('invoices.retrieve', (...args) => invoices.retrieve(...args)),
+          retrieve: watch('invoices.retrieve', async (...args) => {
+            const invoice = await invoices.retrieve(...args);
+            return stripe.onRetrieve === null ? invoice : stripe.onRetrieve(invoice);
+          }),
           finalize: watch('invoices.finalize', (...args) => invoices.finalize(...args)),
         },
         invoiceItems: {
@@ -142,6 +156,20 @@ const DESCRIPTIONS = [
   "Coed 4s · Summer 2030 · Fee a payment couldn't fully carry: 1 payment",
 ];
 
+/** Deployments that send no platform bill. */
+const UNBILLED = [
+  { state: 'no Stripe key', variables: { IS_TEST: undefined } },
+  {
+    state: 'simulated payments',
+    variables: {
+      IS_TEST: undefined,
+      SITE_URL: STAGING_ORIGIN,
+      PREVIEW_ORIGIN_PATTERN,
+      AUTH_EMAIL_DISABLED: 'true',
+    },
+  },
+];
+
 const sentOf = (operation: string) =>
   stripe.sent.filter((each) => each.operation === operation).map(({ args }) => args);
 
@@ -173,6 +201,7 @@ beforeEach(() => {
   stubPaymentEnv();
   stripe.sent = [];
   stripe.stop = null;
+  stripe.onRetrieve = null;
   errors = [];
   vi.spyOn(console, 'error').mockImplementation((message: unknown) => {
     errors.push(String(message));
@@ -223,6 +252,7 @@ describe('the monthly run', () => {
       stripeAccountId: ACCOUNT,
       amountCents: 600,
       status: 'open',
+      openedAt: expect.closeTo(RUN_AT, -2) as number,
       stripeInvoiceId,
       hostedInvoiceUrl: `https://invoice.example.test/${stripeInvoiceId}`,
       dueAt: RUN_AT + 14 * DAY,
@@ -461,34 +491,364 @@ describe('the monthly run', () => {
     expect((await world.invoices())[0].items.map(({ amountCents }) => amountCents)).toEqual(oldest);
   });
 
-  test.each([
-    { state: 'no Stripe key', variables: { IS_TEST: undefined } },
-    {
-      state: 'simulated payments',
-      variables: {
-        IS_TEST: undefined,
-        SITE_URL: STAGING_ORIGIN,
-        PREVIEW_ORIGIN_PATTERN,
-        AUTH_EMAIL_DISABLED: 'true',
-      },
+  test.each(UNBILLED)(
+    'with $state, closes no group and asks Stripe for nothing',
+    async ({ variables }) => {
+      const world = await billWorld();
+      await world.close();
+      const before = { bills: await world.bills(), groups: await world.groups() };
+      await world.addGroups([{ organizationId: world.b, amountCents: 700 }]);
+      const waiting = await world.groups();
+      for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
+
+      await world.runMonth();
+      await world.close(world.b);
+      await world.runHour();
+      await world.send(before.bills[0]._id);
+
+      expect(await world.bills()).toEqual(before.bills);
+      expect(await world.groups()).toEqual(waiting);
+      expect(stripe.sent).toEqual([]);
+      expect(errors).toEqual([]);
     },
-  ])('with $state, closes no group and asks Stripe for nothing', async ({ variables }) => {
-    const world = await billWorld();
-    await world.close();
-    const before = { bills: await world.bills(), groups: await world.groups() };
-    await world.addGroups([{ organizationId: world.b, amountCents: 700 }]);
-    const waiting = await world.groups();
+  );
+});
+
+describe('the hourly check of unpaid bills', () => {
+  /** A bill of $12.00, opened 15 days ago and due yesterday. */
+  async function dueWorld(fields: Partial<Doc<'platformBills'>> = {}) {
+    const world = await billWorld([{ amountCents: 1_200 }]);
+    await world.runMonth();
+    vi.setSystemTime(RUN_AT + 15 * DAY);
+    stripe.sent = [];
+    const { _id: platformBillId } = await world.onlyBill();
+    const patchBill = (patch: Partial<Doc<'platformBills'>>) =>
+      world.t.run((ctx) => ctx.db.patch('platformBills', platformBillId, patch));
+    await patchBill(fields);
+    return {
+      ...world,
+      patchBill,
+      patchInvoice: async (patch: Partial<Doc<'testInvoices'>>) => {
+        const [{ _id }] = await world.invoices();
+        await world.t.run((ctx) => ctx.db.patch('testInvoices', _id, patch));
+      },
+      /** As the cron does. */
+      check: async () => {
+        await world.t.mutation(internal.platformBills.checkUnpaidBills, {});
+        await world.settle();
+      },
+      checkOne: () => world.t.action(internal.platformBills.checkUnpaidBill, { platformBillId }),
+      sendEvent: async (type: 'paid' | 'finalized') => {
+        const { stripeInvoiceId, stripeAccountId, amountCents } = await world.onlyBill();
+        const object = {
+          ...{ id: stripeInvoiceId, object: 'invoice', customer_account: stripeAccountId },
+          ...{ currency: 'usd', total: amountCents, hosted_invoice_url: null, due_date: null },
+        };
+        const { text } = await deliver(
+          world,
+          {
+            ...{ id: `evt_${type}`, object: 'event', livemode: false, type: `invoice.${type}` },
+            ...{ created: RUN_AT / 1000, data: { object } },
+          },
+          { route: 'platform' },
+        );
+        return text;
+      },
+    };
+  }
+
+  test('marks a bill past due when Stripe says it is open, and then renews only its link and due date', async () => {
+    const world = await dueWorld();
+    const before = await world.onlyBill();
+
+    await world.check();
+
+    const marked = await world.onlyBill();
+    expect(marked).toEqual({ ...before, status: 'past_due' });
+
+    const hostedInvoiceUrl = 'https://invoice.example.test/renewed';
+    const dueAt = before.dueAt! + DAY;
+    stripe.onRetrieve = (invoice) => ({ ...invoice, hostedInvoiceUrl, dueAt });
+    await world.check();
+
+    expect(await world.onlyBill()).toEqual({ ...marked, hostedInvoiceUrl, dueAt });
+    expect(sentOf('invoices.retrieve')).toEqual([
+      [before.stripeInvoiceId],
+      [before.stripeInvoiceId],
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  test.each(
+    (['open', 'past_due'] as const).flatMap((before) =>
+      (['paid', 'void', 'uncollectible'] as const).map((status) => ({ before, status })),
+    ),
+  )(
+    'makes a bill that is $before $status when Stripe says so and the event was lost',
+    async ({ before, status }) => {
+      const world = await dueWorld({ status: before });
+      await world.patchInvoice({ status });
+      const applied = vi.fn<(status: string) => void>();
+      stripe.onRetrieve = async (invoice) => {
+        applied((await world.onlyBill()).status);
+        return invoice;
+      };
+
+      await world.check();
+
+      expect(applied.mock.calls).toEqual([[before]]);
+      expect((await world.onlyBill()).status).toBe(status);
+      expect(errors).toEqual([]);
+    },
+  );
+
+  test('makes an uncollectible bill paid when the event was lost', async () => {
+    const world = await dueWorld({ status: 'uncollectible' });
+    await world.patchInvoice({ status: 'paid' });
+    await world.check();
+    expect((await world.onlyBill()).status).toBe('paid');
+  });
+
+  test('changes nothing when Stripe fails, logs it once, and tries again the next hour', async () => {
+    const world = await dueWorld();
+    const before = await world.onlyBill();
+    stripe.stop = { operation: 'invoices.retrieve', nth: 1, moment: 'before' };
+
+    await world.check();
+    expect(await world.onlyBill()).toEqual(before);
+    expect(errors).toEqual([`Platform bill ${before._id} was not checked: Error`]);
+
+    await world.check();
+    expect((await world.onlyBill()).status).toBe('past_due');
+    expect(errors).toHaveLength(1);
+  });
+
+  test.each([
+    { what: 'account', answer: { stripeAccountId: OTHER_ACCOUNT } },
+    { what: 'currency', answer: { currency: 'cad' } },
+    { what: 'total', answer: { total: 1_201 } },
+    { what: 'id', answer: { id: 'in_other' } },
+    { what: 'status the system does not know', answer: { status: null } },
+  ])(
+    'changes nothing when Stripe answers with another $what, and logs it once',
+    async ({ answer }) => {
+      const world = await dueWorld();
+      const before = await world.onlyBill();
+      for (const status of ['open', 'paid'] as const) {
+        stripe.onRetrieve = (invoice) => ({ ...invoice, status, ...answer });
+        errors = [];
+        await world.check();
+        expect(await world.onlyBill()).toEqual(before);
+        expect(errors).toEqual([
+          `Platform bill ${before._id} was not checked: Stripe's answer does not match it`,
+        ]);
+      }
+    },
+  );
+
+  test('leaves a bill paid when invoice.paid arrives after Stripe answered that it is open', async () => {
+    const world = await dueWorld();
+    stripe.onRetrieve = async (invoice) => {
+      expect(await world.sendEvent('paid')).toBe('applied');
+      return invoice;
+    };
+    await world.check();
+    expect(sentOf('invoices.retrieve')).toHaveLength(1);
+    expect((await world.onlyBill()).status).toBe('paid');
+  });
+
+  const NOW_DUE = RUN_AT + 15 * DAY;
+  test.each([
+    { why: 'a bank payment is processing', invoice: { paymentProcessing: true } },
+    { why: 'Stripe’s answer holds no payments', invoice: { paymentProcessing: null } },
+    { why: 'Stripe has its invoice as a draft', invoice: { status: 'draft' as const } },
+    { why: 'its due date is later today', bill: { dueAt: NOW_DUE + 60 * 60_000 } },
+    { why: 'it was opened 13 days ago', bill: { openedAt: NOW_DUE - 13 * DAY } },
+  ])('keeps a bill open while $why', async ({ invoice, bill = {} }) => {
+    const world = await dueWorld(bill);
+    if (invoice) await world.patchInvoice(invoice);
+    if ('dueAt' in bill) stripe.onRetrieve = (answer) => ({ ...answer, dueAt: bill.dueAt! });
+
+    await world.check();
+    await world.checkOne();
+
+    expect(sentOf('invoices.retrieve')).not.toEqual([]);
+    expect((await world.onlyBill()).status).toBe('open');
+    expect(errors).toEqual([]);
+  });
+
+  test('marks a bill once its bank payment has failed, and one with no opening time', async () => {
+    const world = await dueWorld({ openedAt: undefined });
+    await world.patchInvoice({ paymentProcessing: true });
+    await world.check();
+    expect((await world.onlyBill()).status).toBe('open');
+    await world.patchInvoice({ paymentProcessing: false });
+    await world.check();
+    expect((await world.onlyBill()).status).toBe('past_due');
+  });
+
+  test('keeps a past-due bill past due while a later bank payment is processing', async () => {
+    const world = await dueWorld({ status: 'past_due' });
+    await world.patchInvoice({ paymentProcessing: true });
+    await world.check();
+    expect((await world.onlyBill()).status).toBe('past_due');
+  });
+
+  test('asks Stripe once an hour about each unpaid bill, past the first page, and about no other', async () => {
+    const world = await dueWorld();
+    const { hostedInvoiceUrl, ...bill } = fieldsOf(await world.onlyBill());
+    const asked: string[] = [];
+    await world.t.run(async (ctx) => {
+      const insert = async (
+        count: number,
+        status: Doc<'platformBills'>['status'],
+        fields: Partial<Doc<'platformBills'>> = {},
+      ) => {
+        for (let index = 0; index < count; index++) {
+          const stripeInvoiceId = `in_${status}_${JSON.stringify(fields)}_${index}`;
+          await ctx.db.insert('platformBills', { ...bill, status, stripeInvoiceId, ...fields });
+          if (fields.dueAt === undefined && !['draft', 'paid', 'void'].includes(status)) {
+            asked.push(stripeInvoiceId);
+          }
+        }
+      };
+      await insert(101, 'past_due');
+      await insert(101, 'uncollectible');
+      await insert(100, 'open');
+      await insert(3, 'open', { dueAt: NOW_DUE + DAY });
+      await insert(3, 'draft');
+      await insert(3, 'paid');
+      await insert(3, 'void');
+    });
+    expect(hostedInvoiceUrl).toBeDefined();
+
+    await world.check();
+
+    const sent = sentOf('invoices.retrieve').map(([stripeInvoiceId]) => stripeInvoiceId as string);
+    expect(sent.sort()).toEqual([...asked, bill.stripeInvoiceId!].sort());
+  });
+
+  test.each(UNBILLED)('with $state, asks Stripe for nothing', async ({ variables }) => {
+    const world = await dueWorld();
+    const before = await world.onlyBill();
+    const scheduled = () =>
+      world.t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
+    const earlier = await scheduled();
     for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
 
-    await world.runMonth();
-    await world.close(world.b);
-    await world.runHour();
-    await world.send(before.bills[0]._id);
+    await world.check();
+    expect(await scheduled()).toHaveLength(earlier.length);
+    await world.checkOne();
 
-    expect(await world.bills()).toEqual(before.bills);
-    expect(await world.groups()).toEqual(waiting);
     expect(stripe.sent).toEqual([]);
+    expect(await world.onlyBill()).toEqual(before);
     expect(errors).toEqual([]);
+  });
+
+  test('the next monthly bill has none of a voided bill’s fees', async () => {
+    const world = await dueWorld();
+    await world.patchInvoice({ status: 'void' });
+    await world.check();
+    await world.addGroups([{ reason: 'offline', amountCents: 700 }]);
+    vi.setSystemTime(Date.parse('2030-07-01T06:07:00Z'));
+
+    await world.runMonth();
+
+    expect((await world.bills()).map(({ status, amountCents }) => [status, amountCents])).toEqual([
+      ['void', 1_200],
+      ['open', 700],
+    ]);
+    const [, next] = await world.invoices();
+    expect(next.items.map(({ amountCents }) => amountCents)).toEqual([700]);
+  });
+
+  test('gives an org admin the past-due bill, as an open one that is past due, with its new link', async () => {
+    const world = await dueWorld();
+    const read = async () => {
+      const [bill] = await world
+        .as(world.admin)
+        .query(api.billing.platformBills, { organizationId: world.a });
+      const context = await world
+        .as(world.admin)
+        .query(api.organizations.getAdminContext, { slug: 'org-a' });
+      return { bill, overdue: context?.overdueBills };
+    };
+    const { dueAt } = await world.onlyBill();
+    expect((await read()).bill).not.toHaveProperty('pastDue');
+    expect((await read()).overdue).toBeUndefined();
+
+    for (const link of ['first', 'renewed']) {
+      const hostedInvoiceUrl = `https://invoice.example.test/${link}`;
+      stripe.onRetrieve = (invoice) => ({ ...invoice, hostedInvoiceUrl });
+      await world.check();
+      expect(await read()).toEqual({
+        bill: {
+          ...{ period: PERIOD, amountCents: 1_200, status: 'open', pastDue: true },
+          ...{ dueAt, hostedInvoiceUrl },
+        },
+        overdue: { count: 1, amountCents: 1_200, hostedInvoiceUrl },
+      });
+    }
+  });
+
+  test('counts every past-due and uncollectible bill of the organization, oldest first', async () => {
+    const world = await dueWorld({ status: 'uncollectible', hostedInvoiceUrl: undefined });
+    const bill = fieldsOf(await world.onlyBill());
+    await world.t.run(async (ctx) => {
+      for (const [period, status] of [
+        ['2030-04', 'past_due'],
+        ['2030-01', 'paid'],
+        ['2030-02', 'void'],
+        ['2030-03', 'uncollectible'],
+        ['2030-06', 'open'],
+        ['2030-07', 'draft'],
+      ] as const) {
+        const hostedInvoiceUrl = `https://invoice.example.test/${period}`;
+        await ctx.db.insert('platformBills', { ...bill, period, status, hostedInvoiceUrl });
+      }
+      const foreign = { ...bill, organizationId: world.b, status: 'past_due' as const };
+      await ctx.db.insert('platformBills', { ...foreign, period: '2029-12' });
+    });
+
+    const overdue = await world.t.run((ctx) => overdueBillsOf(ctx, world.a));
+    expect(overdue.map(({ period, status }) => [period, status])).toEqual([
+      ['2030-03', 'uncollectible'],
+      ['2030-04', 'past_due'],
+      [PERIOD, 'uncollectible'],
+    ]);
+    const context = (who: Parameters<BillWorld['as']>[0], slug: string) =>
+      world.as(who).query(api.organizations.getAdminContext, { slug });
+    expect((await context(world.admin, 'org-a'))?.overdueBills).toEqual({
+      count: 3,
+      amountCents: 3_600,
+      hostedInvoiceUrl: 'https://invoice.example.test/2030-03',
+    });
+    expect((await context(world.foreignAdmin, 'org-b'))?.overdueBills).toEqual({
+      count: 1,
+      amountCents: 1_200,
+    });
+  });
+
+  test('tells nobody but the organization’s own admins of a past-due bill', async () => {
+    const world = await dueWorld();
+    await world.check();
+    const callers = [
+      ...[world.leagueOrganizer, world.assignedOrganizer, world.foreignAdmin],
+      ...[world.captain, world.stranger],
+    ].map((who) => world.as(who));
+    for (const caller of [...callers, world.t]) {
+      for (const attempt of [
+        caller.query(api.organizations.getAdminContext, { slug: 'org-a' }),
+        caller.query(api.billing.platformBills, { organizationId: world.a }),
+      ]) {
+        const error = await attempt.then(
+          () => null,
+          (refusal: unknown) => refusal,
+        );
+        expect(error).toBeInstanceOf(ConvexError);
+        expect((error as ConvexError<{ code: string }>).data).toEqual({ code: FORBIDDEN_CODE });
+      }
+    }
   });
 });
 

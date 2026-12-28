@@ -48,7 +48,7 @@ const ROWS = {
   trainings: 2,
   trainingClasses: 12,
   connectedAccounts: 2,
-  platformBills: 1,
+  platformBills: 2,
 };
 const NO_ROWS = {
   organizations: 0,

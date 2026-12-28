@@ -31,6 +31,7 @@ import type * as lib_authEmailTemplates from "../lib/authEmailTemplates.js";
 import type * as lib_authOrigins from "../lib/authOrigins.js";
 import type * as lib_authUsers from "../lib/authUsers.js";
 import type * as lib_billedFees from "../lib/billedFees.js";
+import type * as lib_billingRestrictions from "../lib/billingRestrictions.js";
 import type * as lib_bracket from "../lib/bracket.js";
 import type * as lib_campInput from "../lib/campInput.js";
 import type * as lib_campLookup from "../lib/campLookup.js";
@@ -252,6 +253,7 @@ declare const fullApi: ApiFromModules<{
   "lib/authOrigins": typeof lib_authOrigins;
   "lib/authUsers": typeof lib_authUsers;
   "lib/billedFees": typeof lib_billedFees;
+  "lib/billingRestrictions": typeof lib_billingRestrictions;
   "lib/bracket": typeof lib_bracket;
   "lib/campInput": typeof lib_campInput;
   "lib/campLookup": typeof lib_campLookup;

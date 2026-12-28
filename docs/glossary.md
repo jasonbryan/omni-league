@@ -147,6 +147,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Free season / free tournament:** a season or tournament with no team price and no player price.
 - **Next platform bill:** the list, on the Payments page, of billed fees waiting for the next platform bill.
 - **Offline payment:** a team price or a player price, in a season or a tournament, that an organizer marks as paid outside the platform. The application fee still applies, as a **billed fee**.
+- **Past due:** a platform bill that is unpaid after its due date, while no payment of it is on its way.
 - **Payment:** money a player, captain, or guardian pays an organization through Stripe.
 - **Per-player floor:** the minimum application fee for each roster entry, $2.00.
 - **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An org admin pays it on Stripe.

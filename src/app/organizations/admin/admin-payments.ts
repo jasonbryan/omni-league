@@ -47,6 +47,7 @@ import { adminPath } from './admin-path';
 import { injectAdminTabOffline } from './admin-tab-offline';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { NextBillSection } from './next-bill-section';
+import { OverdueBillsBanner } from './overdue-bills-banner';
 import { PlatformBillsSection } from './platform-bills-section';
 
 type Account = FunctionReturnType<typeof api.stripeConnect.status>;
@@ -91,6 +92,7 @@ function statusText({ connected, requirementsAreDue }: Account): string {
     NgIcon,
     NgTemplateOutlet,
     NotSavedView,
+    OverdueBillsBanner,
     PlatformBillsSection,
     ServerErrorView,
     SimulatedPaymentsNotice,
@@ -109,8 +111,17 @@ function statusText({ connected, requirementsAreDue }: Account): string {
     } @else if (failed()) {
       <app-server-error-view [retryHref]="path()" />
     } @else if (organization(); as organization) {
+      @if (organization.overdueBills; as bills) {
+        <app-overdue-bills-banner [bills]="bills" [heading]="heading" />
+      }
       <p class="text-sm font-medium text-muted-foreground">{{ organization.name }}</p>
-      <h1 class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl">Payments</h1>
+      <h1
+        #heading
+        tabindex="-1"
+        class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl"
+      >
+        Payments
+      </h1>
       <p class="mt-2 max-w-2xl text-sm text-muted-foreground">
         Your organization's Stripe account, and whether it can take payments.
       </p>

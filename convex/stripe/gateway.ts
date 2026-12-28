@@ -99,6 +99,7 @@ export interface StripeGateway {
   invoices: {
     /** A draft with no items, which Stripe never finalizes by itself. */
     create(params: CreateInvoiceParams, request: IdempotentRequest): Promise<{ id: string }>;
+    /** The one answer that says whether a payment is processing. */
     retrieve(invoiceId: string): Promise<StripeInvoice>;
     finalize(invoiceId: string, request: IdempotentRequest): Promise<StripeInvoice>;
   };
@@ -285,7 +286,11 @@ class StripeApiGateway implements StripeGateway {
     },
 
     retrieve: async (invoiceId: string): Promise<StripeInvoice> =>
-      stripeInvoiceOf(await stripeClient().invoices.retrieve(invoiceId)),
+      stripeInvoiceOf(
+        await stripeClient().invoices.retrieve(invoiceId, {
+          expand: ['payments.data.payment.payment_intent'],
+        }),
+      ),
 
     finalize: async (
       invoiceId: string,

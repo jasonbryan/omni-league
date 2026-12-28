@@ -1,49 +1,31 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  Directive,
   ElementRef,
-  afterNextRender,
   computed,
-  inject,
   input,
   linkedSignal,
   viewChild,
 } from '@angular/core';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideExternalLink } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { formatUsd } from '../../../../convex/lib/price';
 import { api, injectQuery } from '../../core/data/convex';
-import { keepFocusWhenAlertGoes, keepFocusWhenDestroyed } from '../../core/replaced-focus';
+import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
 import { OfflineLine } from '../../offline/offline-line';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON } from './button-classes';
+import { PayLink } from './pay-link';
 import { billMonthText, billStatusText } from './platform-bill-text';
 
 const SKELETON_ROWS = [0, 1, 2];
 
-/** Goes when its bill is paid, which can happen while the payer is still on it. */
-@Directive({ selector: 'a[appPayLink]' })
-export class PayLink {
-  constructor() {
-    const link = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    let section: HTMLElement | null = null;
-    afterNextRender(() => {
-      section = link.closest('section');
-    });
-    keepFocusWhenDestroyed(() => section?.focus({ preventScroll: true }));
-  }
-}
-
 /** Answers for itself, so bills that fail to load leave the rest of the page usable. */
 @Component({
   selector: 'app-platform-bills-section',
-  imports: [AdminAlert, HlmCard, HlmSkeleton, NgIcon, OfflineLine, PayLink],
-  providers: [provideIcons({ lucideExternalLink })],
+  imports: [AdminAlert, HlmCard, HlmSkeleton, OfflineLine, PayLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -92,20 +74,11 @@ export class PayLink {
                       </p>
                     </div>
                     @if (bill.hostedInvoiceUrl; as url) {
-                      <a
-                        appPayLink
+                      <app-pay-link
+                        class="mt-2"
                         [href]="url"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        data-slot="button"
-                        [attr.aria-describedby]="'bill-' + bill.period"
-                        [class]="outlineButton + ' mt-2'"
-                        ><ng-icon
-                          name="lucideExternalLink"
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />View and pay (new tab)</a
-                      >
+                        [describedBy]="'bill-' + bill.period"
+                      />
                     }
                   </li>
                 }
