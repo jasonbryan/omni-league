@@ -10,14 +10,16 @@ type Ctx = Pick<QueryCtx, 'db'>;
 export const offlinePaymentFields = {
   organizationId: v.id('organizations'),
   ...feeParentIdFields,
-  /** Absent on a `registration`, which one of the registration ids names. */
+  /** Absent on a `registration`, which one of the registration ids names. Also absent on a free agent's mark while they wait. */
   teamId: v.optional(v.id('teams')),
   ...registrationIdFields,
   /** The series that took the place of the class this mark paid for, whatever the series costs. */
   creditedToRegistrationId: v.optional(v.id('trainingRegistrations')),
   kind: v.union(v.literal('team'), v.literal('player'), v.literal('registration')),
-  /** Set on a `player` mark. The entry may be gone: the mark is the platform's fee record. */
+  /** Set on a `player` mark, but not while a free agent waits. The entry may be gone: the mark is the platform's fee record. */
   rosterEntryId: v.optional(v.id('rosterEntries')),
+  /** Who was marked before they had a team. Placement adds the team and the entry, and removal takes both off again. */
+  freeAgentId: v.optional(v.id('freeAgents')),
   /** What the fee was calculated from, and its parts. */
   base: v.number(),
   bps: v.number(),
@@ -26,7 +28,7 @@ export const offlinePaymentFields = {
   percentPart: v.number(),
   floorPart: v.number(),
   owed: v.number(),
-  /** The places of a team the fee is the first to pay for, `count` in all. */
+  /** The places of a team the fee is the first to pay for, `count` in all. None for a free agent, whose place goes with them. */
   entriesBilled: v.number(),
   slotsBilled: v.number(),
   /** Absent when nothing is `owed`. */
@@ -53,6 +55,16 @@ export function offlinePlayerPayment(
   return ctx.db
     .query('offlinePayments')
     .withIndex('by_rosterEntryId', (q) => q.eq('rosterEntryId', rosterEntryId))
+    .first();
+}
+
+export function offlineFreeAgentPayment(
+  ctx: Ctx,
+  freeAgentId: Id<'freeAgents'>,
+): Promise<Doc<'offlinePayments'> | null> {
+  return ctx.db
+    .query('offlinePayments')
+    .withIndex('by_freeAgentId', (q) => q.eq('freeAgentId', freeAgentId))
     .first();
 }
 

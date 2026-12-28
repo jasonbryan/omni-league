@@ -77,7 +77,21 @@ const PANEL_NOTE = 'border-b border-border px-4 py-3 md:px-5';
 const EMAIL_LINK =
   'inline-flex items-center break-all underline underline-offset-4 hover:text-foreground pointer-coarse:min-h-11';
 
-type SeasonFreeAgentId = SeasonFreeAgents['rows'][number]['freeAgentId'];
+type FreeAgentRow = SeasonFreeAgents['rows'][number];
+type FreeAgentRef = Pick<FreeAgentRow, 'freeAgentId' | 'name'>;
+
+/** The one button a row has: Mark paid offline, or Place on team. */
+const freeAgentButton = (freeAgentId: FreeAgentRow['freeAgentId']) =>
+  `button[data-free-agent-id="${freeAgentId}"]`;
+
+/** Stands where a priced row's button would, so the row keeps its height as they pay. */
+function noPlaceYetText(
+  { state }: NonNullable<FreeAgentRow['payment']>,
+  hasTeams: boolean,
+): string | null {
+  if (!hasTeams) return 'No team to place them on yet.';
+  return state === 'paid' ? null : "You can place them once they've paid.";
+}
 
 const twoDigits = (n: number) => String(n).padStart(2, '0');
 
@@ -378,13 +392,13 @@ function localDay(ms: number): string {
             <div [class]="panelHead">
               <h2 id="free-agents-heading" tabindex="-1" class="font-semibold">Free agents</h2>
             </div>
-            @if (placed(); as placed) {
+            @if (freeAgentStatus(); as status) {
               <div [class]="panelNote">
                 <app-admin-alert
-                  #placedNotice
+                  #freeAgentNotice
                   kind="success"
-                  [title]="placed.title"
-                  [description]="placed.description"
+                  [title]="status.title"
+                  [description]="status.description"
                 />
               </div>
             }
@@ -430,11 +444,28 @@ function localDay(ms: number): string {
                           </p>
                         }
                       </div>
-                      @if (teams().length > 0 && !row.canPlace) {
+                      @if (row.canMark) {
+                        <div class="mt-3">
+                          <button
+                            type="button"
+                            aria-haspopup="dialog"
+                            data-slot="button"
+                            [attr.data-free-agent-id]="row.freeAgentId"
+                            [class]="outlineButton"
+                            (click)="openMarkFreeAgent(row)"
+                          >
+                            <ng-icon
+                              name="lucideBanknote"
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />Mark paid offline<span class="sr-only"> for {{ row.name }}</span>
+                          </button>
+                        </div>
+                      } @else if (row.noPlaceYet) {
                         <p
                           class="mt-3 flex min-h-9 items-center text-sm text-muted-foreground pointer-coarse:min-h-11"
                         >
-                          You can place them once they've paid.
+                          {{ row.noPlaceYet }}
                         </p>
                       } @else if (teams().length > 0) {
                         <div class="mt-3">
@@ -601,21 +632,24 @@ export class SeasonManagement {
       expected: everyTeamPrice(expected),
     });
 
-  protected readonly freeAgentRows = computed(() =>
-    (this.freeAgents()?.rows ?? []).map((row) => ({
+  protected readonly freeAgentRows = computed(() => {
+    const hasTeams = this.teams().length > 0;
+    return (this.freeAgents()?.rows ?? []).map((row) => ({
       ...row,
       mailto: `mailto:${row.email}`,
       registered: formatDay(row.registeredAt),
       datetime: localDay(row.registeredAt),
       paymentText: row.payment && freeAgentPaymentText(row.payment),
-      canPlace: row.payment === undefined || row.payment.state === 'paid',
-    })),
-  );
+      canMark: row.payment?.state === 'due',
+      noPlaceYet: row.payment ? noPlaceYetText(row.payment, hasTeams) : null,
+    }));
+  });
 
   private readonly placeDialog = viewChild(PlaceFreeAgentDialog);
-  private readonly placedNotice = viewChild<AdminAlert>('placedNotice');
   protected readonly placeOpen = computed(() => this.placeDialog()?.isOpen() ?? false);
-  protected readonly placed = signal<AlertText | null>(null);
+
+  private readonly freeAgentNotice = viewChild<AdminAlert>('freeAgentNotice');
+  protected readonly freeAgentStatus = signal<AlertText | null>(null);
 
   private readonly markOfflineDialog = viewChild(MarkOfflineDialog);
   private readonly markedNotice = viewChild<AdminAlert>('markedNotice');
@@ -627,47 +661,56 @@ export class SeasonManagement {
     this.markOfflineDialog()?.open({ kind: 'team', teamId, name });
   }
 
-  /** A mark moves focus to the status, because the row's button is gone; a cancel puts it back on the button, or on the heading when the team has paid since. */
-  protected markOfflineDismissed({ target, feeCents }: MarkOfflineOutcome): void {
-    if (feeCents !== null) {
-      this.markedOffline.set(markedOfflineText(target.name, feeCents));
-      afterNextRender(() => this.markedNotice()?.focus(), { injector: this.injector });
-      return;
-    }
-    if (target.kind !== 'team') return;
-    afterNextRender(
-      () => {
-        const host: HTMLElement = this.host.nativeElement;
-        const button = host.querySelector<HTMLElement>(
-          `button[data-mark-offline-team-id="${target.teamId}"]`,
-        );
-        (button ?? host.querySelector<HTMLElement>('#teams-heading'))?.focus();
-      },
-      { injector: this.injector },
-    );
+  protected openMarkFreeAgent({ freeAgentId, name }: FreeAgentRef): void {
+    this.freeAgentStatus.set(null);
+    this.markOfflineDialog()?.open({ kind: 'free_agent', freeAgentId, name });
   }
 
-  protected openPlace(row: { freeAgentId: SeasonFreeAgentId; name: string }): void {
-    this.placed.set(null);
-    this.placeDialog()?.open({ freeAgentId: row.freeAgentId, name: row.name });
+  /** A mark moves focus to the status, because the row's button is gone; a cancel puts it back on the row's button, or on the heading when that is gone. */
+  protected markOfflineDismissed({ target, feeCents }: MarkOfflineOutcome): void {
+    const isFreeAgent = target.kind === 'free_agent';
+    if (feeCents !== null) {
+      const status = isFreeAgent ? this.freeAgentStatus : this.markedOffline;
+      const notice = isFreeAgent ? this.freeAgentNotice : this.markedNotice;
+      status.set(markedOfflineText(target.name, feeCents));
+      afterNextRender(() => notice()?.focus(), { injector: this.injector });
+      return;
+    }
+    if (target.kind === 'team') {
+      this.focusFirstOf(`button[data-mark-offline-team-id="${target.teamId}"]`, '#teams-heading');
+    } else if (isFreeAgent) {
+      this.focusFirstOf(freeAgentButton(target.freeAgentId), '#free-agents-heading');
+    }
+  }
+
+  protected openPlace({ freeAgentId, name }: FreeAgentRef): void {
+    this.freeAgentStatus.set(null);
+    this.placeDialog()?.open({ freeAgentId, name });
   }
 
   /** A placement moves focus to the status, because the row and its button are gone; a cancel puts focus back on the row's button, or on the first remaining button or the heading when the row is gone. */
   protected placeDismissed({ freeAgentId, name, placedOn }: PlaceFreeAgentOutcome): void {
     if (placedOn) {
       const minimum = this.season()?.minimumRosterSize ?? 0;
-      this.placed.set(placedText(name, placedOn.teamName, placedOn.rosterCount, minimum));
-      afterNextRender(() => this.placedNotice()?.focus(), { injector: this.injector });
+      this.freeAgentStatus.set(placedText(name, placedOn.teamName, placedOn.rosterCount, minimum));
+      afterNextRender(() => this.freeAgentNotice()?.focus(), { injector: this.injector });
       return;
     }
+    this.focusFirstOf(
+      freeAgentButton(freeAgentId),
+      '#free-agents-list button[data-free-agent-id]',
+      '#free-agents-heading',
+    );
+  }
+
+  private focusFirstOf(...selectors: string[]): void {
     afterNextRender(
       () => {
         const host: HTMLElement = this.host.nativeElement;
-        const target =
-          host.querySelector<HTMLElement>(`button[data-free-agent-id="${freeAgentId}"]`) ??
-          host.querySelector<HTMLElement>('#free-agents-list button[data-free-agent-id]') ??
-          host.querySelector<HTMLElement>('#free-agents-heading');
-        target?.focus();
+        for (const selector of selectors) {
+          const element = host.querySelector<HTMLElement>(selector);
+          if (element) return element.focus();
+        }
       },
       { injector: this.injector },
     );

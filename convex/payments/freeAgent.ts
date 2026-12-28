@@ -2,14 +2,16 @@ import { type Infer, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { adjustmentText } from '../lib/paymentAdjustments';
+import { offlineFreeAgentPayment } from '../lib/offlinePayments';
 import { newestFreeAgentPayment } from '../lib/payments';
 import { newEntryFee } from '../lib/playerCharge';
 import { parentPrice, type ParentPrice } from '../lib/priced';
 import { shownCharge, type ShownCharge } from '../lib/shownCharge';
-import { priceState, type PricePaid } from '../lib/teamConfirmation';
+import { priceState, type PricePaid, type PriceState } from '../lib/teamConfirmation';
 import { paymentsAvailabilityValidator, type PaymentsAvailability } from './availability';
 import {
   adjustmentsField,
+  paidOfflineField,
   paymentStateValidator,
   shownPayment,
   shownPaymentFields,
@@ -27,11 +29,25 @@ export function pricedFreeAgents(ctx: Ctx, season: Doc<'seasons'>): Promise<Pare
 export const freeAgentCharge = (price: ParentPrice): ShownCharge =>
   shownCharge(price, newEntryFee(price, 0));
 
+/** What paid a free agent's price: their own payment, or an organizer's mark. */
+export type FreeAgentPaid =
+  { how: 'checkout'; row: Doc<'payments'> } | { how: 'offline'; row: Doc<'offlinePayments'> };
+
+export async function freeAgentPaid(
+  ctx: Ctx,
+  freeAgentId: Id<'freeAgents'>,
+): Promise<FreeAgentPaid | null> {
+  const payment = await newestFreeAgentPayment(ctx, freeAgentId, 'paid');
+  if (payment !== null) return { how: 'checkout', row: payment };
+  const mark = await offlineFreeAgentPayment(ctx, freeAgentId);
+  return mark && { how: 'offline', row: mark };
+}
+
 export async function freeAgentPricePaid(
   ctx: Ctx,
   freeAgentId: Id<'freeAgents'>,
 ): Promise<PricePaid | null> {
-  return (await newestFreeAgentPayment(ctx, freeAgentId, 'paid')) === null ? null : 'checkout';
+  return (await freeAgentPaid(ctx, freeAgentId))?.how ?? null;
 }
 
 /** The one answer to where a free agent's price stands. */
@@ -39,13 +55,12 @@ async function freeAgentPriceState(
   ctx: Ctx,
   season: Doc<'seasons'>,
   freeAgentId: Id<'freeAgents'>,
-): Promise<'not_priced' | 'due' | 'processing' | 'paid'> {
+): Promise<'not_priced' | PriceState> {
   if ((await pricedFreeAgents(ctx, season)) === null) return 'not_priced';
-  const state = priceState(
+  return priceState(
     await freeAgentPricePaid(ctx, freeAgentId),
     await newestFreeAgentPayment(ctx, freeAgentId, 'pending'),
   );
-  return state === 'paid_offline' ? 'paid' : state;
 }
 
 /** Registering calls this before its first write. The platform's fee rides on their payment, so a past-due bill refuses nothing. */
@@ -60,10 +75,11 @@ async function awaitedPriceState(
   season: Doc<'seasons'>,
   availability: PaymentsAvailability,
   freeAgentId: Id<'freeAgents'>,
-): Promise<'due' | 'processing' | 'paid' | null> {
+): Promise<PriceState | null> {
   const state = await freeAgentPriceState(ctx, season, freeAgentId);
   if (state === 'not_priced') return null;
-  return state !== 'paid' && availability === 'not_configured' ? null : state;
+  const isPaid = state === 'paid' || state === 'paid_offline';
+  return !isPaid && availability === 'not_configured' ? null : state;
 }
 
 /** Whether they must pay before an organizer can place them. */
@@ -127,6 +143,7 @@ export async function ownFreeAgentPayment(
 
 export const organizerFreeAgentPaymentValidator = v.object({
   state: v.union(v.literal('due'), v.literal('processing'), v.literal('paid')),
+  ...paidOfflineField,
   ...adjustmentsField,
 });
 
@@ -140,6 +157,7 @@ export async function organizerFreeAgentPayment(
   freeAgentId: Id<'freeAgents'>,
 ): Promise<OrganizerFreeAgentPayment | null> {
   const state = await awaitedPriceState(ctx, season, availability, freeAgentId);
+  if (state === 'paid_offline') return { state: 'paid', paidOffline: true };
   if (state !== 'paid') return state && { state };
   return { state, ...(await adjustmentsOf(ctx, freeAgentId)) };
 }

@@ -20,6 +20,7 @@ import {
   type NewTeam,
 } from './lib/rosterWrites';
 import { feesOf, type CopiedFees } from './lib/priceWrites';
+import { deleteUserRecord } from './lib/users';
 import { replaceBracket } from './lib/tournamentBracket';
 import { replacePoolGames } from './lib/tournamentPools';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
@@ -320,7 +321,44 @@ export const place = (
   onTeamId = teamId,
 ) => as(who).mutation(api.freeAgents.place, { freeAgentId, teamId: onTeamId });
 
-/** Every row that joining, adding, registering, placing, or promoting writes. */
+/** What Home shows of the free agent's player price. */
+export const homePayment = async ({ as }: PaymentWorld, who: Person) =>
+  (await as(who).query(api.freeAgents.listMine, {}))[0]?.payment;
+
+export const organizerRows = async ({ as, leagueOrganizer }: PaymentWorld) =>
+  (await as(leagueOrganizer).query(api.freeAgents.listForOrganizer, SEASON_SLUGS))!.rows;
+
+/** What the season page shows of the first waiting free agent's. */
+export const organizerPayment = async (world: PaymentWorld) =>
+  (await organizerRows(world))[0]?.payment;
+
+export const assessments = ({ t }: PaymentWorld) =>
+  t.run((ctx) => ctx.db.query('feeAssessments').collect());
+
+/** The places of a team that are paid for and that nobody has taken. */
+export const freePlaces = async (world: PaymentWorld, teamId = world.teamId) =>
+  (await assessments(world)).filter(
+    (row) => row.teamId === teamId && row.rosterEntryId === undefined,
+  ).length;
+
+export const rosteredEntry = ({ t }: PaymentWorld, who: Person) =>
+  t.run(async (ctx) => {
+    const entries = await ctx.db.query('rosterEntries').collect();
+    return entries.find((row) => row.userId === who.userId && row.status === 'rostered')!;
+  });
+
+export const removeFromTeam = async (world: PaymentWorld, who: Person) => {
+  const entry = await rosteredEntry(world, who);
+  await world
+    .as(world.leagueOrganizer)
+    .mutation(api.rosterEntries.remove, { rosterEntryId: entry._id });
+  return entry;
+};
+
+export const deleteAccount = ({ t }: PaymentWorld, who: Person) =>
+  t.run((ctx) => deleteUserRecord(ctx, who.authUserId));
+
+/** Every row that joining, adding, registering, placing, promoting, or marking paid offline writes. */
 export const written = ({ t }: PaymentWorld) =>
   t.run(async (ctx) => ({
     teams: await ctx.db.query('teams').collect(),
@@ -333,6 +371,7 @@ export const written = ({ t }: PaymentWorld) =>
     billedFees: await ctx.db.query('billedFees').collect(),
     billedFeeGroups: await ctx.db.query('billedFeeGroups').collect(),
     payments: await ctx.db.query('payments').collect(),
+    offlinePayments: await ctx.db.query('offlinePayments').collect(),
     feeAssessments: await ctx.db.query('feeAssessments').collect(),
   }));
 

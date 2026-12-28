@@ -14,8 +14,10 @@ import {
 } from './testing/home-payments-harness';
 
 const SIMULATED = 'Simulated payments: no real Stripe account or money is used on this site.';
+const ANOTHER_WAY = 'Paid the organizer another way? Ask them to mark it paid offline.';
 const PENDING = { state: 'pending', paymentId: PAYMENT_ID } as const;
 const PAID = { state: 'paid', paymentId: PAYMENT_ID } as const;
+const PAID_OFFLINE = { state: 'paid', paidOffline: true } as const;
 const OTHER = freeAgentWith({}, { freeAgentId: 'fa_2' as never, leagueName: 'Monday Kickball' });
 
 describe('a free agent paying the player price from Home', () => {
@@ -26,6 +28,7 @@ describe('a free agent paying the player price from Home', () => {
   };
   const card = (index = 0) => o.freeAgentCards()[index];
   const status = (index = 0) => text(card(index).querySelector('[role="status"]'));
+  const panel = (index = 0) => text(card(index).querySelector('[role="group"]'))!;
   const button = (index = 0) => card(index).querySelector('button');
   const alert = () => o.page.querySelector<HTMLElement>('main [role="alert"]');
   const notices = () => text(o.page)!.split(SIMULATED).length - 1;
@@ -42,7 +45,7 @@ describe('a free agent paying the player price from Home', () => {
     expect(status()).toBe('Payment due');
     expect(text(card())).toContain("An organizer can place you on a team once you've paid.");
     expect(text(button())).toBe('Pay $60.00 for yourself, Coed 7v7 Rec: Summer 2027');
-    expect(text(card())).not.toContain('Paid the organizer another way?');
+    expect(panel()).toContain(ANOTHER_WAY);
   });
 
   it('still offers Pay after registration has closed', async () => {
@@ -68,6 +71,7 @@ describe('a free agent paying the player price from Home', () => {
       pays: false,
     },
     { state: 'paid', payment: PAID, says: 'Paid', pays: false },
+    { state: 'paid offline', payment: PAID_OFFLINE, says: 'Paid offline', pays: false },
     {
       state: 'failed',
       payment: { state: 'failed' as const },
@@ -84,6 +88,17 @@ describe('a free agent paying the player price from Home', () => {
     await open({ freeAgents: [freeAgentWith(payment)] });
     expect(status()).toBe(says);
     expect(button() !== null).toBe(pays);
+    expect(panel().includes(ANOTHER_WAY)).toBe(pays);
+  });
+
+  it('reads "Paid offline" once the organizer marks it, without a reload, with the focus kept', async () => {
+    await open({ freeAgents: [freeAgentWith(), OTHER] });
+    button()!.focus();
+    await o.answerFreeAgents([freeAgentWith(PAID_OFFLINE), OTHER]);
+    expect(status()).toBe('Paid offline');
+    expect(button()).toBeNull();
+    expect(card().contains(document.activeElement)).toBe(true);
+    expect(status(1)).toBe('Payment due');
   });
 
   it.each([

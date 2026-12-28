@@ -795,16 +795,17 @@ export default defineSchema({
     .index('by_checkoutSessionId', ['checkoutSessionId'])
     .index('by_paymentIntentId', ['paymentIntentId']),
 
-  // Written only through `convex/payments/offline.ts`. At most one per team, per roster entry, and per registration, and none beside a pending or paid payment of the same price.
+  // Written only through `convex/payments/offline.ts`. At most one per team, per roster entry, per free agent, and per registration, and none beside a pending or paid payment of the same price.
   offlinePayments: defineTable(offlinePaymentFields)
     .index('by_teamId_and_kind', ['teamId', 'kind'])
     .index('by_rosterEntryId', ['rosterEntryId'])
+    .index('by_freeAgentId', ['freeAgentId'])
     .index('by_campRegistrationId', ['campRegistrationId'])
     .index('by_trainingRegistrationId', ['trainingRegistrationId']),
 
   // Written only through `convex/lib/feeAssessmentWrites.ts`. A roster entry with no row has not been assessed.
   // Removing an entry, or deleting the account behind it, keeps its row; while places still pass on, a new free row takes over its place.
-  // A free agent who had paid before they were placed takes their place with them instead.
+  // A free agent who had paid, online or offline, before they were placed takes their place with them instead.
   feeAssessments: defineTable(feeAssessmentFields)
     .index('by_rosterEntryId', ['rosterEntryId'])
     .index('by_paymentId', ['paymentId'])

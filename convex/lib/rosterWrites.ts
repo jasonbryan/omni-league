@@ -5,10 +5,16 @@
 import { ConvexError } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { assertFreeAgentPayable, awaitsFreeAgentPayment } from '../payments/freeAgent';
+import {
+  assertFreeAgentPayable,
+  awaitsFreeAgentPayment,
+  freeAgentPaid,
+  type FreeAgentPaid,
+} from '../payments/freeAgent';
+import { attachFreeAgentMark, detachFreeAgentMark } from '../payments/offline';
 import { assertEntriesPayable } from '../payments/playerEntry';
 import { assertTeamPlacePayable } from '../payments/teamPlace';
-import { refreshTeamConfirmation } from './feeAssessmentWrites';
+import { refreshTeamConfirmation, type EntryPlace } from './feeAssessmentWrites';
 import {
   MAX_MINORS_PER_GUARDIAN_IN_SEASON,
   MINOR_MESSAGES,
@@ -22,7 +28,6 @@ import {
 } from './minorName';
 import { parentFieldsOf } from './parent';
 import type { RosterEntrySource } from './rosterEntry';
-import { newestFreeAgentPayment } from './payments';
 import { attachFreeAgentPayment, detachFreeAgentPayment } from './paymentWrites';
 import { WAITLIST_READ_LIMIT } from './waitlist';
 import {
@@ -940,7 +945,7 @@ export async function insertPlacedFreeAgent(
   });
 }
 
-/** Their payment goes to the entry, so nothing about it is left to charge or to bill. */
+/** What they paid, online or offline, goes to the entry, so nothing about it is left to charge or to bill. */
 export async function placeFreeAgent(
   ctx: MutationCtx,
   freeAgent: Doc<'freeAgents'>,
@@ -951,8 +956,8 @@ export async function placeFreeAgent(
   if (freeAgent.status !== 'waiting') {
     refuse({ code: 'alreadyPlaced', message: TEAM_MESSAGES.alreadyPlaced });
   }
-  const payment = await newestFreeAgentPayment(ctx, freeAgent._id, 'paid');
-  if (payment === null) {
+  const paid = await freeAgentPaid(ctx, freeAgent._id);
+  if (paid === null) {
     const season = await currentSeason(ctx, freeAgent.seasonId);
     if (await awaitsFreeAgentPayment(ctx, season, freeAgent._id)) {
       refuse({ code: 'freeAgentUnpaid', message: TEAM_MESSAGES.freeAgentUnpaid });
@@ -964,13 +969,25 @@ export async function placeFreeAgent(
     source: 'placement',
     addedByUserId: placedByUserId,
   });
-  if (payment === null) await refreshTeamConfirmation(ctx, team._id);
-  else await attachFreeAgentPayment(ctx, payment, { teamId: team._id, rosterEntryId });
+  if (paid === null) await refreshTeamConfirmation(ctx, team._id);
+  else await attachPaid(ctx, paid, { teamId: team._id, rosterEntryId });
   await ctx.db.patch('freeAgents', freeAgent._id, {
     status: 'placed',
     placedTeamId: team._id,
     placedAt: Date.now(),
   });
+}
+
+function attachPaid(ctx: MutationCtx, paid: FreeAgentPaid, place: EntryPlace): Promise<void> {
+  return paid.how === 'offline'
+    ? attachFreeAgentMark(ctx, paid.row, place)
+    : attachFreeAgentPayment(ctx, paid.row, place);
+}
+
+function detachPaid(ctx: MutationCtx, paid: FreeAgentPaid, place: EntryPlace): Promise<void> {
+  return paid.how === 'offline'
+    ? detachFreeAgentMark(ctx, paid.row, place)
+    : detachFreeAgentPayment(ctx, paid.row, place);
 }
 
 /** A free agent placed on the entry's team waits again, and keeps what they paid, so an organizer can place them on another. */
@@ -992,25 +1009,25 @@ export async function removeRosterEntry(
     await refreshTeamConfirmation(ctx, entry.teamId);
     return;
   }
-  const { freeAgent, payment } = placement;
+  const { freeAgent, paid } = placement;
   await ctx.db.patch('freeAgents', freeAgent._id, {
     status: 'waiting',
     placedTeamId: undefined,
     placedAt: undefined,
   });
-  if (payment === null) await refreshTeamConfirmation(ctx, entry.teamId);
-  else await detachFreeAgentPayment(ctx, payment);
+  if (paid === null) await refreshTeamConfirmation(ctx, entry.teamId);
+  else await detachPaid(ctx, paid, { teamId: entry.teamId, rosterEntryId: entry._id });
 }
 
-/** The free agent an entry on the team placed, and the payment that leaves the team with them. */
+/** The free agent an entry on the team placed, and what they paid that leaves the team with them. */
 export async function placementOf(
   ctx: ReadCtx,
   entry: Doc<'rosterEntries'>,
-): Promise<{ freeAgent: Doc<'freeAgents'>; payment: Doc<'payments'> | null } | null> {
+): Promise<{ freeAgent: Doc<'freeAgents'>; paid: FreeAgentPaid | null } | null> {
   const freeAgent = await placedFreeAgentOf(ctx, entry);
   if (freeAgent === null) return null;
-  const payment = await newestFreeAgentPayment(ctx, freeAgent._id, 'paid');
-  return { freeAgent, payment: payment?.rosterEntryId === entry._id ? payment : null };
+  const paid = await freeAgentPaid(ctx, freeAgent._id);
+  return { freeAgent, paid: paid?.row.rosterEntryId === entry._id ? paid : null };
 }
 
 async function placedFreeAgentOf(

@@ -203,6 +203,19 @@ export async function requireEntryOrganizerOrForbidden(
   return { ...(await requireTeamOrganizerOrForbidden(ctx, entry.teamId)), entry };
 }
 
+/** For the organizers of the league the person waits in. An unknown free agent and another league's look alike. */
+export async function requireFreeAgentOrganizerOrForbidden(
+  ctx: Ctx,
+  freeAgentId: Id<'freeAgents'>,
+): Promise<{ user: Doc<'users'>; freeAgent: Doc<'freeAgents'>; season: Doc<'seasons'> }> {
+  const user = await requireUser(ctx);
+  const freeAgent = await ctx.db.get('freeAgents', freeAgentId);
+  const season = freeAgent && (await ctx.db.get('seasons', freeAgent.seasonId));
+  const league = season && (await ctx.db.get('leagues', season.leagueId));
+  if (!league || !(await organizesLeague(ctx, user._id, league))) throw forbidden();
+  return { user, freeAgent, season };
+}
+
 /** An unknown team and another organization's look alike. */
 export async function requireCaptainOrForbidden(
   ctx: Ctx,

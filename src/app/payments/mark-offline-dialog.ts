@@ -257,6 +257,8 @@ function argsOf(target: MarkOfflineTarget) {
       return { teamId: target.teamId };
     case 'player':
       return { rosterEntryId: target.rosterEntryId };
+    case 'free_agent':
+      return { freeAgentId: target.freeAgentId };
     case 'registration':
       return target.registration;
   }

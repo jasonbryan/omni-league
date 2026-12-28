@@ -183,7 +183,7 @@ test.describe('register as a free agent', () => {
         `/app/organizations/${tenant.slug}/leagues/${leagueSlug}/seasons/${seasonSlug}`,
       );
       await expect(row).toContainText('Payment due');
-      await expect(row.getByRole('button')).toHaveCount(0);
+      await expect(row.getByRole('button')).toHaveText(`Mark paid offline for ${player.name}`);
 
       const checkouts = async () =>
         (

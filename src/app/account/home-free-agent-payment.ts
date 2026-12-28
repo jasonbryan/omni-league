@@ -11,10 +11,12 @@ import type { FunctionReturnType } from 'convex/server';
 import { formatUsd } from '../../../convex/lib/price';
 import type { api } from '../core/data/convex';
 import { CheckoutFocusTarget } from '../payments/checkout-focus-target';
-import { CheckoutPanel, type CheckoutCopy } from '../payments/checkout-panel';
+import { CheckoutPanel, PAID_ANOTHER_WAY, type CheckoutCopy } from '../payments/checkout-panel';
 import { returnedTo } from '../payments/checkout-return';
 
 export type HomeFreeAgent = FunctionReturnType<typeof api.freeAgents.listMine>[number];
+
+type ShownPayment = NonNullable<HomeFreeAgent['payment']>;
 
 /** What the address held when Checkout, or the form before it, sent the free agent Home. */
 export type FreeAgentReturn = Record<'freeAgentPayment' | 'freeAgent', string | null>;
@@ -28,6 +30,7 @@ const copyOf = ({ leagueName, seasonName }: HomeFreeAgent): CheckoutCopy & { pay
   expiring: 'Your last checkout is still closing. Try again later.',
   registeredNotOpened: "Checkout didn't open. You're registered. Press Pay to try again.",
   untilPaid: UNTIL_PAID,
+  paidAnotherWay: PAID_ANOTHER_WAY,
   payFor: `yourself, ${leagueName}: ${seasonName}`,
 });
 
@@ -54,14 +57,15 @@ const copyOf = ({ leagueName, seasonName }: HomeFreeAgent): CheckoutCopy & { pay
         [returnedWith]="returnedWith()"
       />
     </div>
-    @if (openedUnpaid()) {
+    @if (openedUnpaid(); as opened) {
       <!-- As tall as the panel with its button, so the card keeps its height once the button goes. -->
       <div class="invisible col-start-1 row-start-1 min-w-0" aria-hidden="true">
         <p class="font-medium">{{ copy().price }}</p>
         <p class="mt-1 text-sm">Payment due</p>
         <p class="mt-1 text-sm">{{ copy().untilPaid }}</p>
+        <p class="mt-1 text-sm">{{ copy().paidAnotherWay }}</p>
         <div class="mt-4 h-9 pointer-coarse:h-11"></div>
-        @if (payment().platformFeeCents; as platformFeeCents) {
+        @if (opened.platformFeeCents; as platformFeeCents) {
           <p class="mt-2 text-sm">Includes a {{ usd(platformFeeCents) }} platform fee.</p>
         }
       </div>
@@ -70,7 +74,7 @@ const copyOf = ({ leagueName, seasonName }: HomeFreeAgent): CheckoutCopy & { pay
 })
 export class HomeFreeAgentPayment extends CheckoutFocusTarget {
   readonly registration = input.required<HomeFreeAgent>();
-  readonly payment = input.required<NonNullable<HomeFreeAgent['payment']>>();
+  readonly payment = input.required<ShownPayment>();
   readonly returned = input.required<FreeAgentReturn>();
 
   protected readonly usd = formatUsd;
@@ -79,9 +83,11 @@ export class HomeFreeAgentPayment extends CheckoutFocusTarget {
     const { freeAgentPayment, freeAgent } = this.returned();
     return returnedTo(freeAgentPayment, freeAgent, this.registration().freeAgentId);
   });
-  protected readonly openedUnpaid = linkedSignal<string, boolean>({
-    source: () => this.payment().state,
-    computation: (state, previous) => previous?.value ?? state !== 'paid',
+  /** The payment the card opened with, when that was unpaid. */
+  protected readonly openedUnpaid = linkedSignal<ShownPayment, ShownPayment | null>({
+    source: this.payment,
+    computation: (payment, previous) =>
+      previous ? previous.value : payment.state === 'paid' ? null : payment,
   });
 
   private readonly group = viewChild.required<ElementRef<HTMLElement>>('group');

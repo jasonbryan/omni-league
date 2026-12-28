@@ -7,18 +7,23 @@ import type { PaymentRefusal } from './lib/paymentRefusal';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import { insertPlacedFreeAgent, removeRosterEntry } from './lib/rosterWrites';
 import { TEAM_MESSAGES } from './lib/teamInput';
-import { deleteUserRecord } from './lib/users';
 import {
   accept,
   ACCOUNT,
   addPlatformBill,
+  assessments,
   checkoutEvent,
+  deleteAccount,
   deliver,
   disputeEvent,
   freeAgentOf,
+  freePlaces,
+  homePayment,
   inviteTo,
   MINUTE,
   NOW,
+  organizerPayment,
+  organizerRows,
   paidFreeAgent,
   paymentWorld,
   place,
@@ -26,6 +31,8 @@ import {
   refusal,
   registerTeam,
   removeAccount,
+  removeFromTeam,
+  rosteredEntry,
   SEASON_SLUGS,
   SITE_URL,
   startFreeAgent,
@@ -58,47 +65,14 @@ const register = ({ as }: PaymentWorld, who: Person) =>
 const registerPage = ({ as }: PaymentWorld, who: Person) =>
   as(who).query(api.seasons.getForRegistration, SEASON_SLUGS);
 
-const homePayment = async ({ as }: PaymentWorld, who: Person) =>
-  (await as(who).query(api.freeAgents.listMine, {}))[0]?.payment;
-
-const organizerRows = async ({ as, leagueOrganizer }: PaymentWorld) =>
-  (await as(leagueOrganizer).query(api.freeAgents.listForOrganizer, SEASON_SLUGS))!.rows;
-
-const organizerPayment = async (world: PaymentWorld) => (await organizerRows(world))[0]?.payment;
-
 const freeAgentRow = ({ t }: PaymentWorld, freeAgentId: Id<'freeAgents'>) =>
   t.run((ctx) => ctx.db.get('freeAgents', freeAgentId));
 
 const paymentRow = async (world: PaymentWorld, paymentId: Id<'payments'>) =>
   (await world.payments()).find(({ _id }) => _id === paymentId)!;
 
-const assessments = ({ t }: PaymentWorld) =>
-  t.run((ctx) => ctx.db.query('feeAssessments').collect());
-
 const teamRow = ({ t, teamId }: PaymentWorld, id = teamId) =>
   t.run(async (ctx) => (await ctx.db.get('teams', id))!);
-
-const freePlaces = async (world: PaymentWorld, teamId = world.teamId) =>
-  (await assessments(world)).filter(
-    (row) => row.teamId === teamId && row.rosterEntryId === undefined,
-  ).length;
-
-const rosteredEntry = ({ t }: PaymentWorld, who: Person) =>
-  t.run(async (ctx) => {
-    const entries = await ctx.db.query('rosterEntries').collect();
-    return entries.find((row) => row.userId === who.userId && row.status === 'rostered')!;
-  });
-
-const removeFromTeam = async (world: PaymentWorld, who: Person) => {
-  const entry = await rosteredEntry(world, who);
-  await world
-    .as(world.leagueOrganizer)
-    .mutation(api.rosterEntries.remove, { rosterEntryId: entry._id });
-  return entry;
-};
-
-const deleteAccount = ({ t }: PaymentWorld, who: Person) =>
-  t.run((ctx) => deleteUserRecord(ctx, who.authUserId));
 
 /** So the captain's own entry takes no place that comes free. */
 async function payAsCaptain(world: PaymentWorld): Promise<void> {

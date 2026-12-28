@@ -453,7 +453,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the season management page',
     `${LEAGUE_URL}/seasons/summer-2027`,
-    { phone: 11, desktop: 11 },
+    { phone: 13, desktop: 13 },
     {
       ...LEAGUE_ANSWERS,
       'payments:offlineQuote': {
@@ -485,6 +485,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         ),
         teamCount: TEAMS.length,
         teamPriceCents: 40000,
+        playerPriceCents: 6000,
         pricesLocked: true,
         pricesAvailable: true,
         priceLimits: PRICE_LIMITS,
@@ -496,6 +497,14 @@ export const ADMIN_SCREENS: NamedScreen[] = [
             name: 'Devon Park',
             email: 'devon.park@example.com',
             registeredAt: NOW - DAY,
+            payment: { state: 'paid' },
+          },
+          {
+            freeAgentId: 'fa_1',
+            name: 'Lena Ortiz',
+            email: 'lena.ortiz@example.com',
+            registeredAt: NOW - DAY,
+            payment: { state: 'due' },
           },
         ],
         hasMore: false,

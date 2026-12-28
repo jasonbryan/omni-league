@@ -111,6 +111,7 @@ const WAITLIST = {
   rows: [waiting(0, 'Late Lobsters'), waiting(1, 'Shore Thing')],
   waitlistCount: 2,
 };
+const NO_TEAMS = { ...VIEW, teams: [], teamCount: 0 };
 const tokens = (value: string) => value.split(' ').sort();
 
 describe('SeasonPage', () => {
@@ -699,29 +700,35 @@ describe('SeasonPage', () => {
 
   describe('free agents in a season with a player price', () => {
     const NOT_YET = "You can place them once they've paid.";
+    const NO_TEAM = 'No team to place them on yet.';
+    const MARK = 'Mark paid offline for Player 0';
+    const PLACE = 'Place on team';
     const withPayment = (payment: unknown) => ({ ...freeAgent(0), payment });
     const paymentLine = (row: HTMLElement) =>
       text(row.querySelector('[data-slot="free-agent-payment"]'));
 
     it.each([
-      { payment: { state: 'due' }, says: 'Payment due', canPlace: false },
-      { payment: { state: 'processing' }, says: 'Payment processing…', canPlace: false },
-      { payment: { state: 'paid' }, says: 'Paid', canPlace: true },
+      { payment: { state: 'due' }, says: 'Payment due', offers: MARK },
+      { payment: { state: 'processing' }, says: 'Payment processing…', offers: undefined },
+      { payment: { state: 'paid' }, says: 'Paid', offers: PLACE },
+      { payment: { state: 'paid', paidOffline: true }, says: 'Paid offline', offers: PLACE },
       {
         payment: { state: 'paid', adjustments: ['Refunded'] },
         says: 'Refunded',
-        canPlace: true,
+        offers: PLACE,
       },
-    ])('$says: placed only once they have paid', async ({ payment, says, canPlace }) => {
+    ])('$says: placed only once they have paid', async ({ payment, says, offers }) => {
       await open(COED, VIEW, { rows: [withPayment(payment)], hasMore: false });
       const [row] = freeAgentRows();
       expect(paymentLine(row)).toBe(says);
-      expect(row.querySelector('button') !== null).toBe(canPlace);
-      expect(text(row)!.includes(NOT_YET)).toBe(!canPlace);
+      expect([...row.querySelectorAll('button')].map((button) => text(button))).toEqual(
+        offers === undefined ? [] : [offers],
+      );
+      expect(text(row)!.includes(NOT_YET)).toBe(offers === undefined);
     });
 
     it('a payment that settles brings the button, without a reload', async () => {
-      await open(COED, VIEW, { rows: [withPayment({ state: 'due' })], hasMore: false });
+      await open(COED, VIEW, { rows: [withPayment({ state: 'processing' })], hasMore: false });
       expect(freeAgentRows()[0].querySelector('button')).toBeNull();
       o.subscription(LIST_FREE_AGENTS)!.emit({
         rows: [withPayment({ state: 'paid' })],
@@ -731,14 +738,168 @@ describe('SeasonPage', () => {
       expect(text(freeAgentRows()[0].querySelector('button'))).toBe('Place on team');
     });
 
-    it('with no team yet, says nothing of placing them on a row', async () => {
-      await open(
-        COED,
-        { ...VIEW, teams: [], teamCount: 0 },
-        { rows: [withPayment({ state: 'due' })], hasMore: false },
+    it.each([
+      { payment: { state: 'due' }, says: 'Payment due', offers: MARK },
+      { payment: { state: 'processing' }, says: 'Payment processing…', offers: undefined },
+      { payment: { state: 'paid' }, says: 'Paid', offers: undefined },
+      { payment: { state: 'paid', paidOffline: true }, says: 'Paid offline', offers: undefined },
+    ])(
+      'with no team yet, $says: can be marked while it is due, and placed never',
+      async ({ payment, says, offers }) => {
+        await open(COED, NO_TEAMS, { rows: [withPayment(payment)], hasMore: false });
+        const [row] = freeAgentRows();
+        expect(paymentLine(row)).toBe(says);
+        expect(text(row.querySelector('button'))).toBe(offers);
+        expect(text(row)).not.toContain(NOT_YET);
+        expect(text(row)!.includes(NO_TEAM)).toBe(offers === undefined);
+      },
+    );
+
+    describe('marking one paid offline', () => {
+      const ROWS = [withPayment({ state: 'due' }), { ...freeAgent(1), payment: { state: 'paid' } }];
+      const MARKED = [withPayment({ state: 'paid', paidOffline: true }), ROWS[1]];
+      const QUOTE = offlineQuote({ name: 'Player 0', priceCents: 6_000, feeCents: 300 });
+
+      const markButton = () => freeAgentRows()[0].querySelector<HTMLElement>('button');
+      const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+      const inDialog = (name: string) =>
+        [...dialog()!.querySelectorAll('button')].find((button) => text(button) === name)!;
+      const notice = () => page.querySelector<HTMLElement>('#free-agents [data-slot="alert"]');
+      const answerRows = (rows: unknown[]) =>
+        o.subscription(LIST_FREE_AGENTS)!.emit({ rows, hasMore: false });
+
+      afterEach(() => vi.restoreAllMocks());
+
+      async function openDialog(view: unknown = VIEW) {
+        await open(COED, view, { rows: ROWS, hasMore: false });
+        markButton()!.focus();
+        markButton()!.click();
+        await o.flush();
+        o.subscription(OFFLINE_QUOTE)!.emit(QUOTE);
+        await o.flush();
+      }
+
+      it('offers it with a button that opens a dialog about that person, the page behind it inert', async () => {
+        await open(COED, VIEW, { rows: ROWS, hasMore: false });
+        expect(markButton()!.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(tokens(markButton()!.className)).toEqual(tokens(OUTLINE_BUTTON));
+        markButton()!.click();
+        await o.flush();
+        o.subscription(OFFLINE_QUOTE)!.emit(QUOTE);
+        await o.flush();
+        expect(o.subscription(OFFLINE_QUOTE)!.args).toEqual({ freeAgentId: 'fa_0' });
+        expect(text(dialog()!.querySelector('h2'))).toBe('Mark Player 0 paid offline?');
+        expect(text(dialog())).toContain('$60.00 player price');
+        expect(page.querySelector('app-season-management')?.hasAttribute('inert')).toBe(true);
+      });
+
+      it('a mark sends the person, brings Place on team, and moves focus to a status above the list', async () => {
+        await openDialog();
+        inDialog('Mark paid offline').click();
+        await o.flush();
+        expect(o.convex.calls.map((call) => [call.name, call.args])).toEqual([
+          [MARK_OFFLINE, { freeAgentId: 'fa_0' }],
+        ]);
+        answerRows(MARKED);
+        o.convex.calls[0].resolve({ feeCents: 300 });
+        await o.flush();
+        expect(dialog()).toBeNull();
+        expect(text(notice())).toBe(
+          'Player 0 marked paid offline. $3.00 added to the next platform bill.',
+        );
+        expect(notice()!.getAttribute('role')).toBe('status');
+        expect(document.activeElement).toBe(notice());
+        const list = page.querySelector('#free-agents-list')!;
+        expect(
+          notice()!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(paymentLine(freeAgentRows()[0])).toBe('Paid offline');
+        expect(text(markButton())).toBe(PLACE);
+      });
+
+      it('the status gives way to the next one, as they are placed', async () => {
+        await openDialog();
+        inDialog('Mark paid offline').click();
+        await o.flush();
+        answerRows(MARKED);
+        o.convex.calls[0].resolve({ feeCents: 300 });
+        await o.flush();
+        markButton()!.click();
+        await o.flush();
+        expect(notice()).toBeNull();
+      });
+
+      it('with no team yet, a mark leaves the note that says why nobody can be placed', async () => {
+        await openDialog(NO_TEAMS);
+        inDialog('Mark paid offline').click();
+        await o.flush();
+        answerRows(MARKED);
+        o.convex.calls[0].resolve({ feeCents: 300 });
+        await o.flush();
+        expect(text(document.activeElement)).toContain('Player 0 marked paid offline.');
+        expect(text(page.querySelector('#free-agents'))).toContain('No team to place them on yet');
+        expect(freeAgentRows()[0].querySelector('button')).toBeNull();
+      });
+
+      it.each(['Cancel', 'Escape'])(
+        '%s marks nothing and returns focus to the row’s button',
+        async (way) => {
+          await openDialog();
+          if (way === 'Cancel') inDialog('Cancel').click();
+          else {
+            document.activeElement!.dispatchEvent(
+              new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+            );
+          }
+          await o.flush();
+          expect(dialog()).toBeNull();
+          expect(o.convex.calls).toEqual([]);
+          expect(notice()).toBeNull();
+          expect(document.activeElement).toBe(markButton());
+          expect(text(markButton())).toBe(MARK);
+        },
       );
-      expect(paymentLine(freeAgentRows()[0])).toBe('Payment due');
-      expect(text(freeAgentRows()[0])).not.toContain(NOT_YET);
+
+      it('a failure, then going offline, marks nothing, and Cancel returns to the row’s button', async () => {
+        await openDialog();
+        inDialog('Mark paid offline').click();
+        await o.flush();
+        o.convex.calls[0].reject(new Error('Server Error'));
+        await o.flush();
+        expect(text(document.activeElement)).toContain("It wasn't marked.");
+        setBrowserOnline(false);
+        await o.flush();
+        inDialog('Mark paid offline').click();
+        await o.flush();
+        expect(text(document.activeElement)).toContain('Nothing was marked.');
+        expect(o.convex.calls).toHaveLength(1);
+        inDialog('Cancel').click();
+        await o.flush();
+        expect(notice()).toBeNull();
+        expect(document.activeElement).toBe(markButton());
+      });
+
+      it.each([
+        {
+          since: 'paid online',
+          rows: [withPayment({ state: 'paid' }), ROWS[1]],
+          focus: 'their Place on team',
+          target: () => markButton(),
+        },
+        {
+          since: 'left the list',
+          rows: [ROWS[1]],
+          focus: 'the Free agents heading',
+          target: () => page.querySelector('#free-agents-heading'),
+        },
+      ])('Cancel after they $since moves focus to $focus', async ({ rows, target }) => {
+        await openDialog();
+        answerRows(rows);
+        await o.flush();
+        inDialog('Cancel').click();
+        await o.flush();
+        expect(document.activeElement).toBe(target());
+      });
     });
 
     it('with no player price, a row has no payment line', async () => {

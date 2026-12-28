@@ -6,13 +6,15 @@ import type { CheckoutFee } from '../payments/fee';
 import type { PlaceDue, PricedRegistration } from '../payments/registration';
 import {
   carryAssessments,
-  carryEntry,
+  coverEntry,
   releaseAssessments,
   releaseEntry,
   reserveAssessments,
+  type EntryPlace,
   type ReservedPlaces,
   type TeamPayment,
 } from './feeAssessmentWrites';
+import { parentFieldsOf } from './parent';
 import { paymentRefused } from './paymentRefusal';
 import { CHECKOUT_LIFETIME_MS, PAYMENT_CURRENCY } from './payments';
 import { newEntryFee, playerCharge } from './playerCharge';
@@ -127,20 +129,25 @@ export async function reserveFreeAgentPayment(
 export async function attachFreeAgentPayment(
   ctx: MutationCtx,
   payment: Doc<'payments'>,
-  { teamId, rosterEntryId }: { teamId: Id<'teams'>; rosterEntryId: Id<'rosterEntries'> },
+  place: EntryPlace,
 ): Promise<void> {
-  await ctx.db.patch('payments', payment._id, { teamId, rosterEntryId });
-  await carryEntry(ctx, { ...payment, teamId }, rosterEntryId);
+  await ctx.db.patch('payments', payment._id, place);
+  await coverEntry(ctx, place, {
+    organizationId: payment.organizationId,
+    ...parentFieldsOf(payment),
+    paymentId: payment._id,
+    status: 'carried',
+  });
 }
 
 /** Takes the payment back off the entry they were removed from, for their next team. */
 export async function detachFreeAgentPayment(
   ctx: MutationCtx,
   payment: Doc<'payments'>,
+  place: EntryPlace,
 ): Promise<void> {
-  if (!isTeamPayment(payment)) throw new Error('The payment is on no team');
   await ctx.db.patch('payments', payment._id, { teamId: undefined, rosterEntryId: undefined });
-  await releaseEntry(ctx, payment);
+  await releaseEntry(ctx, place);
 }
 
 /** Names the series on the payments of the classes it takes the place of. They stay paid for those classes. */
