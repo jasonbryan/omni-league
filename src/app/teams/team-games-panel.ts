@@ -68,10 +68,16 @@ const ROW = 'px-4 py-3.5 md:px-5';
       >
         <h2 id="games-heading" class="font-semibold">Games</h2>
         @if (place(); as place) {
-          <p data-slot="season-place" class="flex items-center gap-2 text-sm text-muted-foreground">
+          <p
+            data-slot="season-place"
+            class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 text-sm text-muted-foreground"
+          >
             <span class="tabular-nums">{{ place }}</span>
-            <span aria-hidden="true">&middot;</span>
-            <a [routerLink]="standingsPath()" [fragment]="standingsFragment" class="${ROW_LINK}"
+            <!-- The negative margin keeps a 44px touch target while two lines still fit the header. -->
+            <a
+              [routerLink]="standingsPath()"
+              [fragment]="standingsFragment"
+              class="${ROW_LINK} pointer-coarse:-my-3"
               >See standings</a
             >
           </p>
@@ -187,9 +193,11 @@ export class TeamGamesPanel {
   protected readonly fragment = GAMES_FRAGMENT;
   protected readonly standingsFragment = STANDINGS_FRAGMENT;
   /** A shortcut to the public table, which has its own states, so with no place to read the panel says nothing. */
-  protected readonly place = computed(() =>
-    this.query.value() ? seasonPlaceText(this.standings.value(), this.teamName()) : null,
-  );
+  protected readonly place = computed(() => {
+    // A saved copy of the table can be days older than the games beside it.
+    if (!this.query.value() || this.standings.savedAt() !== undefined) return null;
+    return seasonPlaceText(this.standings.value(), this.teamName());
+  });
   protected readonly standingsPath = computed(() => {
     const slugs = this.seasonSlugs();
     return slugs ? publicSeasonPath(slugs.orgSlug, slugs.leagueSlug, slugs.seasonSlug) : '/';

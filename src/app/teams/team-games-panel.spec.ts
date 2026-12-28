@@ -4,6 +4,8 @@ import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { LEAGUE_RESULT_MESSAGES } from '../../../convex/lib/leagueResults';
+import { api } from '../core/data/convex';
+import { plantSavedCopy } from '../core/data/convex/testing/saved-copy';
 import { MainFocusRecord } from '../core/replaced-focus';
 import { openAdmin, text } from '../organizations/admin/testing/admin-harness';
 import { setBrowserOnline } from '../organizations/admin/testing/offline-view';
@@ -415,6 +417,16 @@ describe('TeamGamesPanel', () => {
       (o.harness.routeDebugElement!.componentInstance as Host).teamName.set(name);
       await answerStandings(STANDINGS);
       expect(text(place()!.querySelector('span'))).toBe('Tied for 2nd of 4');
+    });
+
+    it('shows no place from a saved copy of the standings until they answer', async () => {
+      const older = { ...STANDINGS, rows: [...STANDINGS.rows].reverse() };
+      plantSavedCopy(api.leagueStandings.forSeason, SLUGS, older, Date.now() - 60_000);
+      await open(answerOf([GAME]));
+      expect(place()).toBeNull();
+      expect(rows()).toHaveLength(1);
+      await answerStandings(STANDINGS);
+      expect(text(place()!.querySelector('span'))).toBe('1st of 4');
     });
 
     it('shows no place while the season has no result', async () => {
