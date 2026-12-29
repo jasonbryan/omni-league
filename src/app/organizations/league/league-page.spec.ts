@@ -3,7 +3,8 @@ import { Router } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { LOAD_SHELL_SHEET } from '../../shell/shell';
 import * as shellSheet from '../../shell/shell-sheet';
-import { OUTLINE_BUTTON } from '../admin/button-classes';
+import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
+import { buttonNamed } from '../admin/testing/press';
 import { forbiddenError, ME, openAdmin, text } from '../admin/testing/admin-harness';
 import {
   expectHomeSidebarInColumn,
@@ -14,11 +15,9 @@ import {
   COED,
   COED_AS_ORGANIZER,
   GET_ORGANIZER_CONTEXT,
-  GET_PRICING,
   GULF,
   LEAGUE_ROUTES,
   LEAGUE_URL,
-  LIST_CUSTOM_LEVELS,
   LIST_FOR_ORGANIZER,
   SEASONS,
 } from './testing/league-harness';
@@ -46,6 +45,13 @@ describe('LeaguePage', () => {
   }
 
   const rows = () => [...page.querySelectorAll<HTMLElement>('#seasons-list > li')];
+  const panel = () => document.querySelector<HTMLElement>('[role="dialog"]');
+  const createButton = () => buttonNamed(page.querySelector('main')!, 'Create a season')!;
+  const closePanel = async () => {
+    document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    await o.flush();
+    await o.flush();
+  };
 
   describe('loading (state 1)', () => {
     it('asks nothing until Convex has accepted the token, and shows the polite status', async () => {
@@ -179,8 +185,6 @@ describe('LeaguePage', () => {
         [ME, {}],
         [ME, {}],
         [LIST_FOR_ORGANIZER, { leagueId: COED.leagueId }],
-        [GET_PRICING, { leagueId: COED.leagueId }],
-        [LIST_CUSTOM_LEVELS, { organizationId: COED.organizationId, sport: 'soccer' }],
         ...sidebarCounts,
       ];
       expect(
@@ -235,56 +239,84 @@ describe('LeaguePage', () => {
       expect(page.querySelector('button[aria-label="Open navigation"]')).not.toBeNull();
     });
 
-    it('the "Create a season" link jumps to the form from below 1024px, and moves focus to it', async () => {
+    it('opens Create a season from a primary button in the header, with focus in Name', async () => {
       await open(COED, []);
-      const link = page.querySelector<HTMLAnchorElement>('main a[data-slot="button"]')!;
-      expect(text(link)).toBe('Create a season');
-      expect(link.getAttribute('href')).toBe(`${LEAGUE_URL}#create-season`);
-      expect(link.classList.contains('lg:hidden')).toBe(true);
-      expect(tokens(link.className.replace(' lg:hidden', ''))).toEqual(tokens(OUTLINE_BUTTON));
-      const section = page.querySelector<HTMLElement>('#create-season')!;
-      const scrolled = vi.fn();
-      section.scrollIntoView = scrolled;
-      link.click();
+      const button = createButton();
+      expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(tokens(button.className)).toEqual(tokens(PRIMARY_BUTTON));
+      expect(panel()).toBeNull();
+      button.click();
       await o.flush();
-      expect(scrolled).toHaveBeenCalledTimes(1);
-      expect(document.activeElement).toBe(page.querySelector('#name'));
+      expect(document.querySelector('#create-season form')).not.toBeNull();
+      expect(document.activeElement).toBe(document.querySelector('#create-season #name'));
+      await closePanel();
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(button);
     });
   });
 
   describe('cards', () => {
-    it('draws the seasons, create season, and league details panels as bare helm cards', async () => {
+    it('draws the seasons and league details as bare helm cards, with no form on the page', async () => {
       await open(COED, []);
-      expectBareCards(page.querySelector('main')!, [
-        'overflow-hidden lg:col-span-2',
-        'overflow-clip lg:col-start-3 lg:row-span-2 lg:row-start-1',
-        'overflow-clip lg:col-span-2',
-      ]);
+      expectBareCards(page.querySelector('main')!, ['overflow-hidden', 'overflow-hidden']);
+      expect(document.querySelector('form')).toBeNull();
     });
   });
 
   describe('the league details', () => {
-    it('is a section under the seasons, with its own link to jump to it from every width', async () => {
+    const shown = () =>
+      [...page.querySelectorAll('#details dl > div')].map((row) => [
+        text(row.querySelector('dt')),
+        text(row.querySelector('dd')),
+      ]);
+
+    it('shows them as text in a section under the seasons', async () => {
       await open(COED, []);
-      const link = [...page.querySelectorAll<HTMLAnchorElement>('main a[data-slot="button"]')].find(
-        (a) => text(a) === 'Edit details',
-      )!;
-      expect(link.getAttribute('href')).toBe(`${LEAGUE_URL}#details`);
-      expect(link.classList.contains('lg:hidden')).toBe(false);
       const section = page.querySelector<HTMLElement>('#details')!;
       expect(section.tagName).toBe('SECTION');
-      const scrolled = vi.fn();
-      section.scrollIntoView = scrolled;
-      link.click();
-      await o.flush();
-      expect(scrolled).toHaveBeenCalledTimes(1);
-      expect(document.activeElement).toBe(page.querySelector('#league-name'));
+      expect(text(section.querySelector('h2'))).toBe('League details');
+      expect(shown()).toEqual([
+        ['Name', 'Coed 7v7 Rec'],
+        ['Gender', 'Coed'],
+        ['Format', '7v7'],
+        ['Level', 'Rec'],
+        ['Age group', 'Adult'],
+        ['Minimum roster size', '7 players, set by the 7v7 format'],
+      ]);
+      expect(section.querySelector('input, form')).toBeNull();
     });
 
-    it('is shown to the league organizer too', async () => {
-      await open(COED_AS_ORGANIZER, []);
-      expect(page.querySelector('#details form')).not.toBeNull();
+    it('names a custom level and a raised minimum', async () => {
+      await open(
+        {
+          ...COED,
+          sport: 'beachVolleyball',
+          division: {
+            ...COED.division,
+            level: 'a',
+            customLevel: { customLevelId: 'cl_gold', name: 'Gold' },
+            minimumRosterSize: 9,
+          },
+        },
+        [],
+      );
+      expect(shown()).toContainEqual(['Level', 'Gold (A)']);
+      expect(shown()).toContainEqual(['Minimum roster size', '9 players, raised for this league']);
     });
+
+    it.each([COED, COED_AS_ORGANIZER])(
+      'opens Edit details from an outline button, for $role too',
+      async (context) => {
+        await open(context, []);
+        const button = buttonNamed(page, 'Edit details')!;
+        expect(tokens(button.className)).toEqual(tokens(OUTLINE_BUTTON));
+        button.click();
+        await o.flush();
+        expect(document.activeElement).toBe(document.querySelector('#league-name'));
+        await closePanel();
+        expect(document.activeElement).toBe(button);
+      },
+    );
   });
 
   describe('a league organizer (states 12 and 13)', () => {
@@ -320,14 +352,13 @@ describe('LeaguePage', () => {
   });
 
   describe('the seasons list (states 2 and 3)', () => {
-    it('loading: placeholder rows and a polite status, with the create panel already there', async () => {
+    it('loading: placeholder rows and a polite status, with Create a season already there', async () => {
       await open(COED);
       const panel = page.querySelector('section[aria-labelledby="seasons-heading"]')!;
-      expect(text(panel.querySelector('[role="status"]'))).toBe('Loading the seasons.');
+      expect(text(panel.querySelector('p[role="status"]'))).toBe('Loading the seasons.');
       expect(panel.querySelector('ul')).toBeNull();
       expect(panel.querySelectorAll('[aria-hidden="true"].divide-y > div')).toHaveLength(3);
-      expect(text(page.querySelector('#create-season h2'))).toBe('Create a season');
-      expect(page.querySelector('#create-season form')).not.toBeNull();
+      expect(createButton()).toBeDefined();
     });
 
     it('loading: every row placeholder is drawn through the skeleton', async () => {
@@ -348,27 +379,26 @@ describe('LeaguePage', () => {
       expect(panel.querySelector('ul')).toBeNull();
     });
 
-    it('none yet: the empty state’s "Create a season" link jumps to the form and moves focus to it', async () => {
+    it('none yet: the empty state’s "Create a season" button opens the panel', async () => {
       await open(COED, []);
-      const link = page.querySelector<HTMLAnchorElement>(
-        'section[aria-labelledby="seasons-heading"] a',
+      const button = buttonNamed(
+        page.querySelector('section[aria-labelledby="seasons-heading"]')!,
+        'Create a season',
       )!;
-      expect(text(link)).toBe('Create a season');
-      expect(link.getAttribute('href')).toBe(`${LEAGUE_URL}#create-season`);
-      const section = page.querySelector<HTMLElement>('#create-season')!;
-      const scrolled = vi.fn();
-      section.scrollIntoView = scrolled;
-      link.click();
+      button.click();
       await o.flush();
-      expect(scrolled).toHaveBeenCalledTimes(1);
-      expect(document.activeElement).toBe(page.querySelector('#name'));
+      expect(document.activeElement).toBe(document.querySelector('#create-season #name'));
+      await closePanel();
+      expect(document.activeElement).toBe(button);
     });
-
-    it('populated: the list carries no "Create a season" link', async () => {
+    it('populated: the list carries no "Create a season" button', async () => {
       await open(COED, SEASONS);
       expect(
-        page.querySelector('section[aria-labelledby="seasons-heading"] a[href$="#create-season"]'),
-      ).toBeNull();
+        buttonNamed(
+          page.querySelector('section[aria-labelledby="seasons-heading"]')!,
+          'Create a season',
+        ),
+      ).toBeUndefined();
     });
 
     it('populated (state 3): a row per season, in the order given, with status, dates, deadline, and format', async () => {
@@ -524,8 +554,7 @@ describe('LeaguePage', () => {
     const FIELDS = { details: '#league-name', 'create-season': '#name' } as const;
     const url = (fragment: string) => `${LEAGUE_URL}#${fragment}`;
     const field = (fragment: keyof typeof FIELDS) =>
-      page.querySelector<HTMLElement>(FIELDS[fragment])!;
-    const scrolledTo = () => (scrolled.mock.contexts as HTMLElement[]).map((element) => element.id);
+      document.querySelector<HTMLElement>(FIELDS[fragment])!;
 
     async function openPending(target: string) {
       o = await openAdmin(LEAGUE_ROUTES, target);
@@ -564,14 +593,14 @@ describe('LeaguePage', () => {
     };
 
     it.each(Object.keys(FIELDS) as (keyof typeof FIELDS)[])(
-      'focuses the field of #%s once the league loads, and scrolls to its section',
+      'opens the panel of #%s once the league loads, with focus in its first field',
       async (fragment) => {
         await openPending(url(fragment));
         expect(document.activeElement).toBe(document.body);
+        expect(panel()).toBeNull();
         await league();
         await o.flush();
         expect(document.activeElement).toBe(field(fragment));
-        expect(scrolledTo()).toEqual([fragment]);
       },
     );
 
@@ -585,14 +614,14 @@ describe('LeaguePage', () => {
       },
     );
 
-    it('lands once: a later update of the league or the list leaves focus where the user put it', async () => {
+    it('lands once: a later update of the league or the list leaves the panel closed', async () => {
       await open(COED, SEASONS, url('details'));
       expect(document.activeElement).toBe(field('details'));
-      field('create-season').focus();
+      await closePanel();
       o.subscription(GET_ORGANIZER_CONTEXT)!.emit({ ...COED, name: 'Renamed' });
       o.subscription(LIST_FOR_ORGANIZER)!.emit([...SEASONS]);
       await o.flush();
-      expect(document.activeElement).toBe(field('create-season'));
+      expect(panel()).toBeNull();
     });
 
     it('lands again on the next arrival at the page', async () => {
@@ -658,6 +687,7 @@ describe('LeaguePage', () => {
           await league();
           await o.flush();
           expect(document.activeElement).toBe(focused);
+          expect(panel()).toBeNull();
           expect(scrolled).not.toHaveBeenCalled();
         },
       );
@@ -734,32 +764,35 @@ describe('LeaguePage', () => {
     it('lands once: a later update of the list leaves focus where the user put it', async () => {
       await open(COED, SEASONS, FRAGMENT_URL);
       expect(document.activeElement).toBe(title(1));
-      page.querySelector<HTMLInputElement>('#name')!.focus();
+      createButton().focus();
       o.subscription(LIST_FOR_ORGANIZER)!.emit([
         ...SEASONS,
         { ...SEASONS[0], seasonId: 'se_x', slug: 'x-2028', name: 'X 2028' },
       ]);
       await o.flush();
-      expect(document.activeElement).toBe(page.querySelector('#name'));
+      expect(document.activeElement).toBe(createButton());
     });
 
     describe('the Show it in Seasons link', () => {
       async function createdIn(context: unknown, seasons?: unknown[]) {
         await open(context, seasons);
+        createButton().click();
+        await o.flush();
         for (const [id, value] of [
           ['name', 'Summer 2027'],
           ['start-date', '2027-06-02'],
           ['end-date', '2027-08-25'],
           ['registration-deadline', '2027-05-19'],
         ]) {
-          const input = page.querySelector<HTMLInputElement>(`#${id}`)!;
+          const input = document.querySelector<HTMLInputElement>(`#${id}`)!;
           input.value = value;
           input.dispatchEvent(new Event('input'));
           await o.harness.fixture.whenStable();
         }
-        page.querySelector<HTMLButtonElement>('#create-season button[type="submit"]')!.click();
+        document.querySelector<HTMLButtonElement>('#create-season button[type="submit"]')!.click();
         await o.flush();
         o.convex.calls[0].resolve({ seasonId: 'se_summer27' });
+        await o.flush();
         await o.flush();
       }
       const link = () => page.querySelector<HTMLAnchorElement>('[data-created-action]')!;
@@ -795,7 +828,7 @@ describe('LeaguePage', () => {
       });
 
       const choices = {
-        'focusing a field': () => page.querySelector<HTMLInputElement>('#name')!.focus(),
+        'focusing a button': () => buttonNamed(page, 'Edit details')!.focus(),
         'pressing a control': () => page.querySelector<HTMLButtonElement>('button')!.click(),
         Tab: () =>
           document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })),
@@ -845,23 +878,23 @@ describe('LeaguePage', () => {
       it('does not move focus for a later update of the list once it has landed', async () => {
         await pressWhileLoading();
         await arrive();
-        page.querySelector<HTMLInputElement>('#name')!.focus();
+        createButton().focus();
         await arrive([
           ...SEASONS,
           { ...SEASONS[0], seasonId: 'se_x', slug: 'x-2028', name: 'X 2028' },
         ]);
-        expect(document.activeElement).toBe(page.querySelector('#name'));
+        expect(document.activeElement).toBe(createButton());
       });
 
       it('does not move focus for a later update of the list after it was cancelled', async () => {
         await pressWhileLoading();
-        page.querySelector<HTMLInputElement>('#name')!.focus();
+        createButton().focus();
         await arrive();
         await arrive([
           ...SEASONS,
           { ...SEASONS[0], seasonId: 'se_x', slug: 'x-2028', name: 'X 2028' },
         ]);
-        expect(document.activeElement).toBe(page.querySelector('#name'));
+        expect(document.activeElement).toBe(createButton());
       });
 
       it('lands on the pressed season, not an earlier target', async () => {

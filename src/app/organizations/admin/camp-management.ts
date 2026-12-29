@@ -10,6 +10,7 @@ import {
   linkedSignal,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -17,6 +18,7 @@ import {
   lucideCheck,
   lucideChevronDown,
   lucideChevronUp,
+  lucidePencil,
   lucidePlus,
   lucideTrash2,
   lucideUndo2,
@@ -41,26 +43,29 @@ import {
   offlineTitle,
   ConvexOfflineError,
 } from '../../core/data/convex';
-import { isPlainClick } from '../../shell/follow-link';
 import { OfflineLine } from '../../offline/offline-line';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
 import { AdminAlert } from './admin-alert';
 import { adminPath } from './admin-path';
-import { OUTLINE_BUTTON } from './button-classes';
-import { ADD_SESSION_FRAGMENT, CampAddSessionLanding } from './camp-add-session-landing';
+import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
+import { CampAddSessionLanding } from './camp-add-session-landing';
 import { CampContext, type CampSessionRow } from './camp-context';
 import { CampRegistrants } from './camp-registrants';
 import { CampWaitlist } from './camp-waitlist';
 import { campPath } from './camp-path';
 import { openRows } from './open-rows';
+import { RowSaves } from './row-saves';
 import { CampSessionForm } from './camp-session-form';
+import type { CampSessionTextModel } from './camp-session-form-state';
+import { FormPanel } from '../../core/forms/form-panel';
+import { heldRow } from './held-row';
 import { CAMP_SESSION_PRICE_TEXTS, priceRefusalOf } from '../prices/price-text';
 import { PlacesEditor, type PlacesSave } from './places-editor';
 import { ProgramFrame } from './program-frame';
 import { RegistrantMarks } from './registrant-marks';
-import { injectSectionJump } from './section-jump';
+import { SavedNotice, type SavedChange } from './saved-notice';
 import { SessionPriceEditor, type SessionPriceSave } from './session-price-editor';
 import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
 
@@ -76,6 +81,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
     CampRegistrants,
     CampWaitlist,
     CampSessionForm,
+    FormPanel,
     HlmCard,
     HlmSkeleton,
     OfflineLine,
@@ -83,6 +89,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
     PlacesEditor,
     ProgramFrame,
     RegistrantMarks,
+    SavedNotice,
     SessionPriceEditor,
   ],
   providers: [
@@ -91,6 +98,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
       lucideCheck,
       lucideChevronDown,
       lucideChevronUp,
+      lucidePencil,
       lucidePlus,
       lucideTrash2,
       lucideUndo2,
@@ -120,9 +128,23 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
             size="bare"
             class="mt-4 overflow-hidden md:mt-6"
           >
-            <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
+            <div
+              class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
+            >
               <h2 id="sessions-heading" class="font-semibold">Sessions</h2>
+              <button
+                #addButton
+                type="button"
+                data-slot="button"
+                aria-haspopup="dialog"
+                [class]="primaryButton"
+                (click)="startAdd(addButton)"
+              >
+                <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add a
+                session
+              </button>
             </div>
+            <app-saved-notice #savedNotice [change]="notice()" spacing="px-4 pt-4 md:px-5" />
             <div role="status" data-slot="session-status">
               @if (outcome(); as outcome) {
                 <div #statusBox tabindex="-1" [class]="statusClass">
@@ -197,6 +219,14 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                               >Registration closes {{ closes(row) }}</span
                             >
                           </p>
+                          <app-saved-notice
+                            [change]="rowSaves.of(row.campSessionId, 'places')"
+                            spacing="mt-2"
+                          />
+                          <app-saved-notice
+                            [change]="rowSaves.of(row.campSessionId, 'price')"
+                            spacing="mt-2"
+                          />
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                           <button
@@ -220,6 +250,20 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                               >
                             }
                             <span class="sr-only"> in {{ row.name }}</span>
+                          </button>
+                          <button
+                            #editButton
+                            type="button"
+                            data-slot="button"
+                            aria-haspopup="dialog"
+                            [class]="outlineButton"
+                            (click)="startEdit(row, editButton)"
+                          >
+                            <ng-icon
+                              name="lucidePencil"
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />Edit<span class="sr-only"> {{ row.name }}</span>
                           </button>
                           @if (
                             row.registeredCount === 0 &&
@@ -252,25 +296,6 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                             </button>
                           }
                         </div>
-                        <app-places-editor
-                          class="basis-full"
-                          [target]="row.campSessionId"
-                          [subject]="row.name"
-                          [places]="row.places"
-                          [registered]="row.registeredCount"
-                          [maximum]="maxPlaces"
-                          [rule]="placesRule"
-                          [save]="savePlaces"
-                        />
-                        <app-session-price-editor
-                          class="basis-full"
-                          [target]="row.campSessionId"
-                          [subject]="row.name"
-                          [priceCents]="row.priceCents"
-                          [locked]="row.priceLocked"
-                          [floorCents]="floorCents()"
-                          [save]="savePrice"
-                        />
                         @if (isOpen(row)) {
                           <div [id]="registrantsId(row)" class="basis-full min-w-0">
                             <app-camp-registrants
@@ -307,16 +332,17 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                       Add a session with its dates, places, and registration deadline.
                     </p>
                     <div class="mt-5">
-                      <!-- The fragment link is explicit: a bare #add-session would resolve against <base href="/"> to the home page. -->
-                      <a
-                        [href]="addPath()"
+                      <button
+                        #emptyAddButton
+                        type="button"
                         data-slot="button"
+                        aria-haspopup="dialog"
                         [class]="outlineButton"
-                        (click)="jumpToForm($event)"
+                        (click)="startAdd(emptyAddButton)"
                       >
                         <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add
                         a session
-                      </a>
+                      </button>
                     </div>
                   </div>
                 }
@@ -341,32 +367,10 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                             <div hlmSkeleton class="rounded-md h-3.5 w-full"></div>
                           </div>
                         </div>
-                        <div hlmSkeleton class="rounded-md h-9 w-44 pointer-coarse:h-11"></div>
-                        @for (editor of editors; track editor.name) {
-                          <div
-                            class="flex basis-full flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-3"
-                          >
-                            <div class="flex h-lh items-center text-sm leading-snug">
-                              <div hlmSkeleton class="rounded-md h-3.5 w-14"></div>
-                            </div>
-                            <div class="flex items-start gap-2">
-                              <div
-                                hlmSkeleton
-                                class="rounded-lg h-9 w-28 pointer-coarse:h-11"
-                              ></div>
-                              <div
-                                hlmSkeleton
-                                class="rounded-lg h-9 w-32 pointer-coarse:h-11"
-                              ></div>
-                            </div>
-                            <div
-                              class="flex h-lh items-center text-sm leading-normal"
-                              [class]="editor.description"
-                            >
-                              <div hlmSkeleton class="rounded-md h-3.5 w-28"></div>
-                            </div>
-                          </div>
-                        }
+                        <div class="flex flex-wrap items-center gap-2">
+                          <div hlmSkeleton class="rounded-md h-9 w-44 pointer-coarse:h-11"></div>
+                          <div hlmSkeleton class="rounded-md h-9 w-40 pointer-coarse:h-11"></div>
+                        </div>
                       </div>
                     }
                   </div>
@@ -394,30 +398,64 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
               }
             }
           </section>
-          @if (sessionsSettled()) {
-            <section
-              #addSection
-              id="add-session"
-              tabindex="-1"
-              aria-labelledby="add-session-heading"
-              hlmCard
-              size="bare"
-              class="mt-4 overflow-clip focus:outline-none md:mt-6"
-            >
-              <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
-                <h2 id="add-session-heading" class="font-semibold">Add a session</h2>
-              </div>
-              <app-camp-session-form
-                class="max-w-2xl"
-                [campId]="camp.campId"
-                [floorCents]="floorCents()"
-              />
-            </section>
-          }
         }
       </ng-template>
     </app-program-frame>
     <app-registrant-marks #marks program="camp" [organizationSlug]="context.orgSlug()" />
+    @if (camp(); as camp) {
+      <app-form-panel
+        #addPanel
+        panelId="add-session"
+        heading="Add a session"
+        [busy]="addForm()?.saving() ?? false"
+      >
+        <ng-template>
+          <app-camp-session-form
+            [campId]="camp.campId"
+            [floorCents]="floorCents()"
+            [startingFrom]="carried()"
+            (added)="added($event)"
+          />
+        </ng-template>
+      </app-form-panel>
+      <app-form-panel
+        #editPanel
+        panelId="edit-session"
+        [heading]="'Edit ' + (editing()?.name ?? 'session')"
+        [busy]="editBusy()"
+        (closed)="editClosed()"
+      >
+        <ng-template>
+          @if (editing(); as row) {
+            @for (target of [row.campSessionId]; track target) {
+              <div class="flex flex-col gap-6 px-4 py-4 md:px-5 md:py-5">
+                <app-places-editor
+                  [target]="target"
+                  [subject]="row.name"
+                  [places]="row.places"
+                  [registered]="row.registeredCount"
+                  [maximum]="maxPlaces"
+                  [rule]="placesRule"
+                  [save]="savePlaces"
+                  (saved)="rowSaved('places', $event)"
+                  (undone)="rowSaves.drop('places')"
+                />
+                <app-session-price-editor
+                  [target]="target"
+                  [subject]="row.name"
+                  [priceCents]="row.priceCents"
+                  [locked]="row.priceLocked"
+                  [floorCents]="floorCents()"
+                  [save]="savePrice"
+                  (saved)="rowSaved('price', $event)"
+                  (undone)="rowSaves.drop('price')"
+                />
+              </div>
+            }
+          }
+        </ng-template>
+      </app-form-panel>
+    }
   `,
 })
 export class CampManagement {
@@ -433,14 +471,11 @@ export class CampManagement {
 
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly statusClass =
     'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground';
   protected readonly maxPlaces = MAX_CAMP_SESSION_PLACES;
   protected readonly placesRule = checkCampSessionPlaces;
-  protected readonly editors = [
-    { name: 'places', description: '' },
-    { name: 'price', description: 'max-md:h-[3lh] md:w-full' },
-  ];
 
   protected readonly state = this.context.state;
   protected readonly camp = this.context.camp;
@@ -449,29 +484,10 @@ export class CampManagement {
     const view = this.sessions();
     return view.status === 'ready' ? view.sessions : [];
   });
-  /**
-   * Nothing sits below the Add session card, so it waits for the sessions and no row moves it.
-   * It then stays, so a reconnect that puts the sessions back to loading keeps what was typed.
-   */
-  private readonly campWithSettledSessions = linkedSignal<
-    { campId: string | null; loading: boolean },
-    string | null
-  >({
-    source: () => ({
-      campId: this.camp()?.campId ?? null,
-      loading: this.sessions().status === 'loading',
-    }),
-    computation: ({ campId, loading }, previous) =>
-      campId !== null && (previous?.value === campId || !loading) ? campId : null,
-  });
-  protected readonly sessionsSettled = computed(() => this.campWithSettledSessions() !== null);
   protected readonly ages = computed(() => {
     const camp = this.camp();
     return camp ? campAgesLabel(camp.minimumAge, camp.maximumAge) : '';
   });
-  protected readonly addPath = computed(
-    () => `${campPath(this.context.orgSlug(), this.context.campSlug())}#${ADD_SESSION_FRAGMENT}`,
-  );
   protected readonly noSessions = computed(() => this.camp()?.sessionCount === 0);
   protected readonly floorCents = computed(() => this.camp()?.priceLimits?.floorCents);
   protected readonly placeholders = computed(() =>
@@ -509,24 +525,87 @@ export class CampManagement {
   private readonly registrantMarks = viewChild(RegistrantMarks);
   private readonly statusBox = viewChild<ElementRef<HTMLElement>>('statusBox');
   private readonly failureAlert = viewChild<AdminAlert>('failureAlert');
-  private readonly addSection = viewChild<ElementRef<HTMLElement>>('addSection');
-  private readonly sectionJump = injectSectionJump((section) =>
-    section.querySelector<HTMLElement>('#name'),
+  private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('addButton');
+  private readonly addPanel = viewChild<FormPanel>('addPanel');
+  private readonly editPanel = viewChild<FormPanel>('editPanel');
+  private readonly savedNotice = viewChild<SavedNotice>('savedNotice');
+  private readonly savedNotices = viewChildren(SavedNotice);
+  protected readonly rowSaves = new RowSaves<'places' | 'price'>();
+  protected readonly addForm = viewChild(CampSessionForm);
+  protected readonly placesEditor = viewChild(PlacesEditor);
+  protected readonly priceEditor = viewChild(SessionPriceEditor);
+
+  private readonly campId = computed(() => this.camp()?.campId);
+  protected readonly notice = linkedSignal<string | undefined, SavedChange | null>({
+    source: this.campId,
+    computation: () => null,
+  });
+  protected readonly carried = linkedSignal<string | undefined, CampSessionTextModel | null>({
+    source: this.campId,
+    computation: () => null,
+  });
+  private readonly editingId = signal<string | null>(null);
+  protected readonly editing = heldRow(this.rows, (row) => row.campSessionId, this.editingId);
+
+  private readonly editors = computed(() => [this.placesEditor(), this.priceEditor()]);
+  private readonly editUndoing = computed(() => this.editors().some((editor) => editor?.undoing()));
+  protected readonly editBusy = computed(
+    () => this.editUndoing() || this.editors().some((editor) => editor?.saving()),
   );
 
   protected readonly publishOpen = computed(() => this.frame()?.publishOpen() ?? false);
   protected readonly markOfflineOpen = computed(() => this.registrantMarks()?.isOpen() ?? false);
 
   constructor() {
-    effect(() => this.landOnceTheFormRenders());
+    effect(() => this.landOnceAnswered());
+  }
+
+  /** Waits for a running Undo, whose failure would otherwise be told to no one. */
+  private clearNotices(): boolean {
+    if (this.savedNotices().some((notice) => notice.undoing())) return false;
+    this.notice.set(null);
+    this.rowSaves.clear();
+    return true;
+  }
+
+  protected startAdd(opener: HTMLElement): void {
+    if (!this.clearNotices()) return;
+    this.addPanel()?.open(opener);
+  }
+
+  protected startEdit(row: CampSessionRow, opener: HTMLElement): void {
+    if (!this.clearNotices()) return;
+    this.editingId.set(row.campSessionId);
+    this.editPanel()?.open(opener);
+  }
+
+  protected added(next: CampSessionTextModel): void {
+    this.carried.set(next);
+    this.addPanel()?.close({
+      onClosed: () => this.notice.set({ saved: 'Session added.' }),
+      whenOpenerGone: () => this.savedNotice()?.focus(),
+    });
+  }
+
+  /** The panel stays while the other value holds typing or its Undo runs, so a save never discards either. */
+  protected rowSaved(value: 'places' | 'price', change: SavedChange): void {
+    this.rowSaves.add(value, change);
+    if (this.placesEditor()?.unsaved() || this.priceEditor()?.unsaved()) return;
+    if (this.editUndoing()) return;
+    this.editPanel()?.close();
+  }
+
+  protected editClosed(): void {
+    this.rowSaves.show(this.editingId()!);
   }
 
   protected readonly savePlaces: PlacesSave = async (target, places) => {
     const campSessionId = target as Id<'campSessions'>;
+    const { name } = this.editing()!;
     const { previousPlaces } = await this.placesCall.run({ campSessionId, places });
     return {
-      saved: 'Places saved.',
-      restored: 'Places restored.',
+      saved: `Places saved for ${name}.`,
+      restored: `Places restored for ${name}.`,
       undo: () => this.placesCall.run({ campSessionId, places: previousPlaces }),
     };
   };
@@ -574,25 +653,17 @@ export class CampManagement {
     return formatCalendarDate(row.registrationDeadline);
   }
 
-  protected jumpToForm(event: MouseEvent): void {
-    if (!isPlainClick(event)) return;
-    const section = this.addSection()?.nativeElement;
-    if (!section) return;
-    event.preventDefault();
-    this.sectionJump.jump(section);
-  }
-
-  private landOnceTheFormRenders(): void {
+  private landOnceAnswered(): void {
     if (!this.landing.pending()) return;
     const state = this.state();
     if (state === 'loading') return;
-    if (state === 'ready' && !this.sessionsSettled()) return;
+    if (state === 'ready' && this.sessions().status === 'loading') return;
     this.landing.settle();
     if (state !== 'ready') return;
     afterNextRender(
       () => {
-        const section = this.addSection()?.nativeElement;
-        if (section) this.sectionJump.jump(section);
+        const opener = this.addButton()?.nativeElement;
+        if (opener) this.startAdd(opener);
       },
       { injector: this.injector },
     );
@@ -602,6 +673,7 @@ export class CampManagement {
     if (this.deleting() !== null) return;
     this.failure.set(null);
     this.outcome.set(null);
+    this.clearNotices();
     this.undoNote.set(null);
     this.deleting.set(row.campSessionId);
     try {

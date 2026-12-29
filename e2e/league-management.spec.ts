@@ -88,6 +88,8 @@ async function memberOf(
 }
 
 const main = (page: Page) => page.getByRole('main');
+const createSeason = (page: Page) =>
+  main(page).getByRole('button', { name: 'Create a season' }).first();
 const form = (page: Page) => page.locator('#create-season form');
 const submit = (page: Page) => form(page).getByRole('button', { name: /^Create draft season/ });
 const rows = (page: Page) => page.locator('#seasons-list > li');
@@ -110,6 +112,10 @@ test.describe('League management: an org admin', () => {
     await expect(page).toHaveTitle(`Coed 7v7 Rec | ${tenant.name} | Omni League`);
     await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Coed 7v7 Rec');
     await expect(page.getByText('No seasons yet')).toBeVisible();
+    await screenshot(page, testInfo, '125-league-empty');
+    await expectAccessible(page);
+
+    await createSeason(page).click();
     await expect(page.locator('#create-season').getByRole('radio')).toHaveCount(0);
     await expect(page.locator('#minimum-roster-size')).toHaveCount(0);
     await expect(fromLeague(page).locator('[data-slot="season-division"]')).toHaveText(
@@ -118,17 +124,15 @@ test.describe('League management: an org admin', () => {
     await expect(fromLeague(page).locator('[data-slot="season-minimum"]')).toHaveText(
       '7 players, set by the 7v7 format',
     );
-    await screenshot(page, testInfo, '125-league-empty');
-    await expectAccessible(page);
 
     await fillFall2026(page);
     await screenshot(page, testInfo, '125-league-filled');
     await submit(page).click();
 
-    const status = form(page).getByRole('status').filter({ hasText: 'created as a draft' });
+    const status = page.locator('[data-slot="created-status"]');
     await expect(status).toContainText('Fall 2026 created as a draft.');
-    await expect(page.locator('#name')).toHaveValue('');
-    await expect(submit(page)).toBeFocused();
+    await expect(page.locator('#create-season')).toHaveCount(0);
+    await expect(createSeason(page)).toBeFocused();
 
     await expect(rows(page)).toHaveCount(1);
     const row = rows(page).first();
@@ -161,6 +165,7 @@ test.describe('League management: an assigned league organizer', () => {
     if (page.viewportSize()!.width < 1024) await closeNavigationSheet(page);
     await screenshot(page, testInfo, '125-league-organizer');
 
+    await createSeason(page).click();
     await fillFall2026(page);
     await submit(page).click();
     await expect(rows(page)).toHaveCount(1);

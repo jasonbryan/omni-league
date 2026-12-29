@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { checkReflow, expectAccessible } from './support/a11y';
+import { checkReflow, expectAccessible, expectPanelAccessible } from './support/a11y';
 import { chipLabel, chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
@@ -36,7 +36,6 @@ async function memberOf(page: Page, role: Role | null, seed: TenantSeed = {}) {
   return { user, tenant, base: `/app/organizations/${tenant.slug}` };
 }
 
-const main = (page: Page) => page.getByRole('main');
 const form = (page: Page) => page.locator('#create-training form');
 const submit = (page: Page) =>
   form(page).getByRole('button', { name: /^Create draft training program/ });
@@ -90,14 +89,12 @@ test.describe('Training: scheduling the classes', () => {
     await next.click();
 
     await expect(page).toHaveURL(new RegExp(`/training/tuesday-serving-clinic#schedule$`));
-    await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(
-      'Tuesday Serving Clinic',
-    );
+    await expect(page.locator('main h1')).toHaveText('Tuesday Serving Clinic');
     await expect(page).toHaveTitle(`Tuesday Serving Clinic | ${tenant.name} | Omni League`);
     await expect(page.getByText('No classes yet')).toBeVisible();
     await expect(page.locator('#schedule #weekday input').first()).toBeFocused();
     await screenshot(page, testInfo, 'training-page-empty');
-    await expectAccessible(page);
+    await expectPanelAccessible(page);
 
     const first = firstTuesdayTwoWeeksOut();
     await fillPattern(page, first);

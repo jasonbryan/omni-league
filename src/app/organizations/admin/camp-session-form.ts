@@ -1,17 +1,19 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
   inject,
   input,
-  signal,
+  output,
   viewChild,
+  type OnInit,
 } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideCircleAlert, lucidePlus } from '@ng-icons/lucide';
+import { lucideCircleAlert, lucidePlus } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, injectMutation, injectOnline } from '../../core/data/convex';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
@@ -27,8 +29,8 @@ import {
   CAMP_SESSION_FORM_ALERTS,
   CampSessionFormState,
   type CampSessionField,
+  type CampSessionTextModel,
 } from './camp-session-form-state';
-import { CREATED_STATUS, CREATED_TITLE } from './footer-status';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
 
@@ -92,7 +94,7 @@ const FOCUS_SELECTOR: Record<CampSessionField, string> = {
     StickyFooter,
     StickyFooterFocus,
   ],
-  providers: [provideIcons({ lucideCheck, lucideCircleAlert, lucidePlus })],
+  providers: [provideIcons({ lucideCircleAlert, lucidePlus })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -102,7 +104,6 @@ const FOCUS_SELECTOR: Record<CampSessionField, string> = {
       aria-labelledby="add-session-heading"
       class="px-4 py-4 md:px-5 md:py-5"
       (submit)="submit($event)"
-      (input)="edited()"
     >
       @if (form.alert(); as kind) {
         @if (kind === 'offline') {
@@ -270,16 +271,7 @@ const FOCUS_SELECTOR: Record<CampSessionField, string> = {
         </fieldset>
       </div>
       <div appStickyFooter>
-        <div role="status" data-slot="added-status">
-          @if (added()) {
-            <div [class]="addedClass">
-              <ng-icon name="lucideCheck" class="mt-0.5 shrink-0 text-base" aria-hidden="true" />
-              <span [class]="addedTitleClass">Session added.</span>
-            </div>
-          }
-        </div>
         <button
-          #submitButton
           type="submit"
           data-slot="button"
           appMousePressKeepsFocus
@@ -298,8 +290,9 @@ const FOCUS_SELECTOR: Record<CampSessionField, string> = {
     </form>
   `,
 })
-export class CampSessionForm {
+export class CampSessionForm implements OnInit {
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly add = injectMutation(api.campSessions.add);
 
@@ -316,13 +309,18 @@ export class CampSessionForm {
 
   protected readonly buttonClass = `${PRIMARY_BUTTON} w-full`;
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
-  protected readonly addedClass = CREATED_STATUS;
-  protected readonly addedTitleClass = CREATED_TITLE;
 
-  protected readonly added = signal(false);
+  /** What the last session added here left for the next one. */
+  readonly startingFrom = input<CampSessionTextModel | null>(null);
+  readonly added = output<CampSessionTextModel>();
+  readonly saving = this.form.submitting.asReadonly();
 
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
-  private readonly submitButton = viewChild.required<ElementRef<HTMLButtonElement>>('submitButton');
+
+  ngOnInit(): void {
+    const carried = this.startingFrom();
+    if (carried) this.form.model.set(carried);
+  }
 
   protected describedBy(field: CampSessionField, id: string, hasDescription = true): string | null {
     const ids = [
@@ -333,22 +331,17 @@ export class CampSessionForm {
     return described === '' ? null : described;
   }
 
-  protected edited(): void {
-    this.added.set(false);
-  }
-
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     if (this.form.submitting()) return;
-    this.added.set(false);
     const campId = this.campId();
     const outcome = await this.form.submit(this.online(), (values) =>
       this.add.run({ campId, ...values }),
     );
+    if (this.destroyRef.destroyed) return;
     if (outcome.sent) {
-      this.added.set(true);
       this.form.clear();
-      this.focusAfterRender(() => this.submitButton().nativeElement.focus());
+      this.added.emit(this.form.model());
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.focusField(outcome.focus));
     } else {

@@ -41,7 +41,9 @@ describe('CampManagement publishing', () => {
 
   const main = () => page.querySelector('main')!;
   const publishButton = () =>
-    main().querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+    [...main().querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')].find(
+      (button) => text(button)?.startsWith('Publish'),
+    ) ?? null;
   const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
   const dialogButton = (label: string) =>
     [...dialog()!.querySelectorAll<HTMLButtonElement>('button')].find((b) =>

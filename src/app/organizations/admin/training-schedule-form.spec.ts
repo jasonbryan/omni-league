@@ -4,6 +4,7 @@ import { ConvexOfflineError } from '../../core/data/convex';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { PRIMARY_BUTTON } from './button-classes';
 import { openAdmin, text } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 import {
   GET_TRAINING,
   LIST_CLASSES,
@@ -46,12 +47,14 @@ describe('TrainingScheduleForm', () => {
     await o.flush();
     o.subscription(LIST_CLASSES)!.emit([]);
     await o.flush();
+    buttonNamed(page, 'Schedule classes')!.click();
+    await o.flush();
   }
 
-  const input = (id: string) => page.querySelector<HTMLInputElement>(`#schedule #${id}`)!;
-  const form = () => page.querySelector<HTMLFormElement>('#schedule form')!;
+  const input = (id: string) => document.querySelector<HTMLInputElement>(`#schedule #${id}`)!;
+  const form = () => document.querySelector<HTMLFormElement>('#schedule form')!;
   const submitButton = () => form().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const error = (id: string) => text(page.querySelector(`#schedule #${id}-error`)) ?? null;
+  const error = (id: string) => text(document.querySelector(`#schedule #${id}-error`)) ?? null;
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
 
   async function type(id: string, value: string) {
@@ -120,17 +123,17 @@ describe('TrainingScheduleForm', () => {
 
     it('offers the seven weekdays, Monday first', () => {
       expect(
-        [...page.querySelectorAll('#schedule #weekday label')].map((label) => text(label)),
+        [...document.querySelectorAll('#schedule #weekday label')].map((label) => text(label)),
       ).toEqual(WEEKDAYS);
     });
 
     it('says what the times, weeks, places, and deadline mean', () => {
-      expect(text(page.querySelector('#start-time-description'))).toBe(
+      expect(text(document.querySelector('#start-time-description'))).toBe(
         'Shown as entered, with no time zone.',
       );
-      expect(text(page.querySelector('#weeks-description'))).toBe('From 1 to 52.');
-      expect(text(page.querySelector('#places-per-class-description'))).toBe('From 1 to 200.');
-      expect(text(page.querySelector('#registration-deadline-description'))).toBe(
+      expect(text(document.querySelector('#weeks-description'))).toBe('From 1 to 52.');
+      expect(text(document.querySelector('#places-per-class-description'))).toBe('From 1 to 200.');
+      expect(text(document.querySelector('#registration-deadline-description'))).toBe(
         'On or before the first class.',
       );
     });
@@ -298,7 +301,7 @@ describe('TrainingScheduleForm', () => {
     it('submitted empty: every message, focus on the weekday, nothing sent', async () => {
       await submit();
       expect(o.convex.calls).toEqual([]);
-      expect(text(page.querySelector('#weekday-error'))).toBe(
+      expect(text(document.querySelector('#weekday-error'))).toBe(
         TRAINING_PATTERN_MESSAGES.weekdayEmpty,
       );
       expect(error('start-time')).toBe(TRAINING_PATTERN_MESSAGES.startTimeEmpty);
@@ -307,7 +310,7 @@ describe('TrainingScheduleForm', () => {
       expect(error('weeks')).toBe(TRAINING_PATTERN_MESSAGES.weeksEmpty);
       expect(error('places-per-class')).toBe(TRAINING_PATTERN_MESSAGES.placesEmpty);
       expect(error('registration-deadline')).toBe(TRAINING_PATTERN_MESSAGES.deadlineEmpty);
-      expect(document.activeElement).toBe(page.querySelector('#schedule #weekday input'));
+      expect(document.activeElement).toBe(document.querySelector('#schedule #weekday input'));
     });
 
     it('focus goes to the first invalid field, in page order', async () => {
@@ -371,6 +374,7 @@ describe('TrainingScheduleForm', () => {
       expect(error('weeks')).toBe(TRAINING_PATTERN_MESSAGES.lastClassTooLate);
       expect(document.activeElement).toBe(input('weeks'));
       expect(input('start-time').value).toBe('18:00');
+      expect(document.querySelector('#schedule')).not.toBeNull();
     });
 
     it('the server saying the classes are already scheduled shows the form alert, focuses it, and keeps every value', async () => {
@@ -390,7 +394,7 @@ describe('TrainingScheduleForm', () => {
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
         TRAINING_PATTERN_MESSAGES.alreadyScheduled,
       );
-      expect(page.querySelector('#weekday-error')).toBeNull();
+      expect(document.querySelector('#weekday-error')).toBeNull();
       expect(document.activeElement).toBe(alert);
       expect(input('weeks').value).toBe('8');
     });
@@ -407,7 +411,7 @@ describe('TrainingScheduleForm', () => {
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
         'Check your connection and try again.',
       );
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
       expect(document.activeElement).toBe(alert);
       expect(input('weeks').value).toBe('8');
       expect(text(submitButton())).toBe('Schedule classes');

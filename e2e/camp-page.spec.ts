@@ -185,9 +185,12 @@ test.describe('Camps: the management page and Publish', () => {
     });
     await page.goto(`/app${publicPath}`);
     const row = main(page).locator('#sessions-list > li').filter({ hasText: 'Week 1' });
-    await row.getByLabel('Price (USD) for Week 1').fill('150');
-    await row.getByRole('button', { name: 'Save price for Week 1' }).click();
-    await expect(row.getByRole('status').filter({ hasText: 'Price saved.' })).toBeVisible();
+    await row.getByRole('button', { name: 'Edit Week 1' }).click();
+    const panel = page.locator('#edit-session');
+    await panel.getByLabel('Price (USD) for Week 1').fill('150');
+    await panel.getByRole('button', { name: 'Save price for Week 1' }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(row).toContainText('Price saved for Week 1.');
     await expect(row.locator('[data-slot="session-price"]')).toHaveText('$150.00');
     await screenshot(page, testInfo, 'camp-session-price');
 

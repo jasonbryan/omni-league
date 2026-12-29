@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   OnInit,
@@ -10,24 +11,16 @@ import {
   inject,
   input,
   linkedSignal,
-  signal,
+  output,
   untracked,
   viewChild,
 } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideCircleAlert, lucideSparkles, lucideUndo2 } from '@ng-icons/lucide';
+import { lucideCircleAlert, lucideSparkles } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import { filledFromNameMessage } from '../admin/league-division';
-import { inputErrorOf } from '../admin/league-form';
-import {
-  api,
-  ConvexOfflineError,
-  injectMutation,
-  injectOfflineCause,
-  injectOnline,
-  offlineTitle,
-} from '../../core/data/convex';
+import { api, injectMutation, injectOnline } from '../../core/data/convex';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { PRIMARY_BUTTON } from '../admin/button-classes';
@@ -37,7 +30,6 @@ import {
   type DivisionField,
   type OwnCustomLevel,
 } from '../admin/league-division-fields';
-import { FOOTER_STATUS } from '../admin/footer-status';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from '../admin/sticky-footer';
 import { StickyFooterFocus } from '../admin/sticky-footer-focus';
 import type { OrganizerLeague } from './league-context';
@@ -46,7 +38,6 @@ import {
   LeagueDetails,
   savedDetails,
   type DetailsField,
-  type SavedDetails,
 } from './league-details-state';
 import { formatHint, publishedSeasonsEarliestFirst } from './league-format-hint';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
@@ -54,25 +45,7 @@ import { HlmFieldImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
 import { HlmSpinner } from '../../ui/spinner';
 
-type Earlier = FunctionReturnType<typeof api.leagues.update>;
-
-type Status = { kind: 'saved'; earlier: Earlier } | { kind: 'restored' };
-
-const UNDO_FAILED = 'The earlier details could not be restored. Try again.';
-
-function savedFromEarlier({ league }: Earlier): SavedDetails {
-  return {
-    name: league.name,
-    division: {
-      gender: league.gender,
-      playersPerSide: league.playersPerSide,
-      level: league.level,
-      customLevelId: league.customLevelId,
-      ageGroup: league.ageGroup,
-      minimumRosterSize: league.minimumRosterSize,
-    },
-  };
-}
+export type EarlierLeague = FunctionReturnType<typeof api.leagues.update>;
 
 @Component({
   selector: 'app-league-details-form',
@@ -92,10 +65,8 @@ function savedFromEarlier({ league }: Earlier): SavedDetails {
   ],
   providers: [
     provideIcons({
-      lucideCheck,
       lucideCircleAlert,
       lucideSparkles,
-      lucideUndo2,
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -104,7 +75,7 @@ function savedFromEarlier({ league }: Earlier): SavedDetails {
     <form
       appStickyFooterFocus
       novalidate
-      aria-labelledby="details-heading"
+      aria-labelledby="edit-league-details-heading"
       class="px-4 py-5 md:px-6 md:py-6"
       (submit)="submit($event)"
     >
@@ -196,37 +167,7 @@ function savedFromEarlier({ league }: Earlier): SavedDetails {
         </fieldset>
       </div>
       <div appStickyFooter>
-        <div role="status" data-slot="save-status">
-          @if (shownStatus(); as status) {
-            <div #statusBox tabindex="-1" [class]="statusClass">
-              <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
-              @if (status.kind === 'saved') {
-                <span class="font-medium">League details saved.</span>
-                @if (undoOffered()) {
-                  <button
-                    type="button"
-                    appMousePressKeepsFocus
-                    class="inline-flex items-center gap-1 rounded-md font-medium underline underline-offset-4 pointer-coarse:min-h-11"
-                    [class.opacity-50]="!online() && !undoing()"
-                    [attr.aria-disabled]="undoing() || !online() ? 'true' : null"
-                    (click)="undo(status.earlier)"
-                  >
-                    <ng-icon name="lucideUndo2" class="text-base" aria-hidden="true" />{{
-                      undoing() ? 'Undoing…' : 'Undo'
-                    }}
-                  </button>
-                }
-                @if (undoNote(); as note) {
-                  <span class="basis-full">{{ note }}</span>
-                }
-              } @else {
-                <span class="font-medium">Earlier details restored.</span>
-              }
-            </div>
-          }
-        </div>
         <button
-          #submitButton
           type="submit"
           appMousePressKeepsFocus
           data-slot="button"
@@ -254,8 +195,8 @@ function savedFromEarlier({ league }: Earlier): SavedDetails {
 })
 export class LeagueDetailsForm implements OnInit {
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly updateCall = injectMutation(api.leagues.update);
-  private readonly undoCall = injectMutation(api.leagues.undoUpdate);
 
   readonly league = input.required<OrganizerLeague>();
   readonly seasons = input<
@@ -268,14 +209,11 @@ export class LeagueDetailsForm implements OnInit {
 
   protected readonly buttonClass = `${PRIMARY_BUTTON} w-full sm:w-auto`;
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
-  protected readonly statusClass = `${FOOTER_STATUS} flex flex-wrap items-center gap-x-3 gap-y-1`;
 
-  protected readonly status = signal<Status | null>(null);
-  protected readonly undoing = signal(false);
-  protected readonly undoNote = signal<string | null>(null);
-  private readonly cause = injectOfflineCause();
+  readonly saved = output<EarlierLeague>();
+  readonly saving = this.details.submitting.asReadonly();
 
-  // Kept once seen, so Undo can choose the level again after a save replaced it with a standard one.
+  // Kept once seen, so the level can be chosen again after a change replaced it with a standard one.
   protected readonly ownCustomLevel = linkedSignal<
     OrganizerLeague['division'],
     OwnCustomLevel | null
@@ -285,17 +223,6 @@ export class LeagueDetailsForm implements OnInit {
       division.customLevel
         ? { ...division.customLevel, standardLevel: division.level }
         : (previous?.value ?? null),
-  });
-
-  protected readonly shownStatus = computed(() =>
-    this.details.editedSinceLoad() ? null : this.status(),
-  );
-  // Someone else's save leaves the league holding neither set of values, and Undo would revert it.
-  protected readonly undoOffered = computed(() => {
-    const status = this.status();
-    if (status?.kind !== 'saved') return false;
-    const { league, written } = status.earlier;
-    return this.leagueHolds(written) || this.leagueHolds(league);
   });
 
   protected readonly nameDescribedBy = computed(() =>
@@ -317,7 +244,6 @@ export class LeagueDetailsForm implements OnInit {
   private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('name');
   private readonly divisionFields = viewChild.required(LeagueDivisionFields);
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
-  private readonly statusBox = viewChild<ElementRef<HTMLElement>>('statusBox');
 
   private loadedLeagueId = '';
 
@@ -326,27 +252,6 @@ export class LeagueDetailsForm implements OnInit {
       const league = this.league();
       untracked(() => this.follow(league));
     });
-  }
-
-  private leagueHolds(values: {
-    name: string;
-    gender?: string | undefined;
-    playersPerSide?: number | undefined;
-    level?: string | undefined;
-    customLevelId?: string | undefined;
-    ageGroup?: string | undefined;
-    minimumRosterSize?: number | undefined;
-  }): boolean {
-    const { name, division } = this.league();
-    return (
-      values.name === name &&
-      values.gender === division.gender &&
-      values.playersPerSide === division.playersPerSide &&
-      values.level === division.level &&
-      values.customLevelId === division.customLevel?.customLevelId &&
-      values.ageGroup === division.ageGroup &&
-      values.minimumRosterSize === division.minimumRosterSize
-    );
   }
 
   ngOnInit(): void {
@@ -361,7 +266,6 @@ export class LeagueDetailsForm implements OnInit {
   private follow(league: OrganizerLeague): void {
     if (league.leagueId !== this.loadedLeagueId) {
       this.loadLeague(league);
-      this.status.set(null);
       return;
     }
     this.details.takeNewerLeague(savedDetails(league.name, league.division));
@@ -369,16 +273,14 @@ export class LeagueDetailsForm implements OnInit {
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.details.submitting() || this.undoing()) return;
-    this.status.set(null);
-    this.undoNote.set(null);
+    if (this.details.submitting()) return;
     const leagueId = this.league().leagueId;
     const outcome = await this.details.submit(this.online(), (values, expected) =>
       this.updateCall.run({ leagueId, ...values, expected }),
     );
+    if (this.destroyRef.destroyed) return;
     if (outcome.sent) {
-      this.details.load({ name: outcome.values.name, division: outcome.values });
-      this.status.set({ kind: 'saved', earlier: outcome.result });
+      this.saved.emit(outcome.result);
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.focusField(outcome.focus));
     } else {
@@ -386,36 +288,6 @@ export class LeagueDetailsForm implements OnInit {
       // The newer level may be a custom level this form has not shown yet.
       if (customLevel && level) this.ownCustomLevel.set({ ...customLevel, standardLevel: level });
       this.focusAfterRender(() => this.failureAlert()?.focus());
-    }
-  }
-
-  private undoOfflineNote(): string {
-    return `${offlineTitle(this.cause(), 'undone')} Try again when you're connected.`;
-  }
-
-  protected async undo(earlier: Earlier): Promise<void> {
-    if (this.undoing()) return;
-    this.undoNote.set(null);
-    if (!this.online()) {
-      this.undoNote.set(this.undoOfflineNote());
-      return;
-    }
-    this.undoing.set(true);
-    try {
-      await this.undoCall.run({ leagueId: this.league().leagueId, ...earlier });
-      this.details.load(savedFromEarlier(earlier));
-      this.divisionFields().collapseMinimum();
-      this.status.set({ kind: 'restored' });
-      // The Undo button that had focus is gone.
-      this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
-    } catch (failure) {
-      this.undoNote.set(
-        failure instanceof ConvexOfflineError
-          ? this.undoOfflineNote()
-          : (inputErrorOf(failure)?.message ?? UNDO_FAILED),
-      );
-    } finally {
-      this.undoing.set(false);
     }
   }
 

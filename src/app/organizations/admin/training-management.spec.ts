@@ -17,6 +17,7 @@ import {
   text,
   PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 import {
   expectHomeSidebarInColumn,
   expectNotSavedView,
@@ -68,6 +69,12 @@ describe('TrainingManagement', () => {
   const items = () => [...page.querySelectorAll<HTMLElement>('#classes-list > li')];
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
   const status = () => page.querySelector<HTMLElement>('[data-slot="class-status"]')!;
+  const scheduleButton = () => buttonNamed(page, 'Schedule classes');
+  async function openSchedule() {
+    scheduleButton()!.click();
+    await o.flush();
+    return document.querySelector<HTMLFormElement>('#schedule form')!;
+  }
   const rowButton = (date: string, label: string) =>
     [
       ...items()
@@ -161,7 +168,7 @@ describe('TrainingManagement', () => {
       expect(links.map(text)).toEqual(['Your organizations', 'Tuesday Serving Clinic']);
       expect(links.map((a) => a.getAttribute('href'))).toEqual(['/app', TRAINING_URL]);
       expect(links.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page']);
-      expect(page.querySelector('#schedule')).not.toBeNull();
+      expect(scheduleButton()).toBeDefined();
     });
 
     it('gets the organizer sidebar, listing their training programs as links with this one marked, and none of the admin counts', async () => {
@@ -196,7 +203,7 @@ describe('TrainingManagement', () => {
     });
 
     it('schedules the classes with the same call an org admin makes', async () => {
-      const form = page.querySelector<HTMLFormElement>('#schedule form')!;
+      const form = await openSchedule();
       const set = (id: string, value: string) => {
         const input = form.querySelector<HTMLInputElement>(`#${id}`)!;
         input.value = value;
@@ -286,13 +293,13 @@ describe('TrainingManagement', () => {
       ]);
     });
 
-    it('draws the details, the prices, the classes, and the schedule form as bare helm cards', () => {
+    it('draws the details, the prices, and the classes as bare helm cards, with no form on the page', () => {
       expectBareCards(main(), [
         'mt-6 overflow-hidden',
         'overflow-clip',
         'mt-4 overflow-hidden md:mt-6',
-        'mt-4 overflow-clip focus:outline-none md:mt-6',
       ]);
+      expect(main().querySelector('form')).toBeNull();
     });
   });
 
@@ -331,40 +338,36 @@ describe('TrainingManagement', () => {
       );
     });
 
-    it('takes the schedule form away once there are classes', async () => {
+    it('offers no Schedule classes once there are classes', async () => {
       await open(TRAINING, CLASSES);
-      expect(page.querySelector('#schedule')).toBeNull();
+      expect(scheduleButton()).toBeUndefined();
     });
   });
 
   describe('the classes', () => {
-    it('loading: a skeleton and a polite status inside the card, with the details already there and a skeleton for the form', async () => {
+    it('loading: a skeleton and a polite status inside the card, with the details already there and no Schedule classes yet', async () => {
       await open(TRAINING);
       expect(text(classesCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
         'Loading the classes.',
       );
       expect(classesCard().querySelector('#classes-list')).toBeNull();
       expect(page.querySelector('#details')).not.toBeNull();
-      expect(text(page.querySelector('#schedule [role="status"]'))).toBe('Loading the schedule.');
-      expect(page.querySelector('#schedule form')).toBeNull();
+      expect(scheduleButton()).toBeUndefined();
     });
 
-    it('empty: says what will appear and has the link to the form, which moves focus to the first weekday', async () => {
+    it('empty: says what will appear and has a button that opens the form, with focus on the first weekday', async () => {
       await open(TRAINING, []);
       expect(text(classesCard())).toContain('No classes yet');
-      const schedule = [...classesCard().querySelectorAll<HTMLAnchorElement>('a')].find(
-        (a) => text(a) === 'Schedule classes',
-      )!;
-      expect(schedule).toBeDefined();
-      expect(schedule.getAttribute('href')).toBe(`${TRAINING_URL}#schedule`);
+      const schedule = [...classesCard().querySelectorAll('button')].filter(
+        (button) => text(button) === 'Schedule classes',
+      )[1];
       expect(schedule.getAttribute('data-slot')).toBe('button');
-      page.querySelector<HTMLElement>('#schedule')!.scrollIntoView = vi.fn();
       schedule.click();
       await o.flush();
-      expect(document.activeElement).toBe(page.querySelector('#schedule #weekday input'));
+      expect(document.activeElement).toBe(document.querySelector('#schedule #weekday input'));
     });
 
-    it('a failed list shows the destructive alert, never the error message, and leaves out the form', async () => {
+    it('a failed list shows the destructive alert, never the error message, and offers no scheduling', async () => {
       await open(TRAINING);
       o.subscription(LIST_CLASSES)!.fail(new Error('Server Error: secret'));
       await o.flush();
@@ -373,7 +376,7 @@ describe('TrainingManagement', () => {
         'The classes could not be loaded.',
       );
       expect(page.textContent).not.toContain('secret');
-      expect(page.querySelector('#schedule')).toBeNull();
+      expect(scheduleButton()).toBeUndefined();
       expect(page.querySelector('#details')).not.toBeNull();
     });
 
@@ -423,14 +426,14 @@ describe('TrainingManagement', () => {
           'Tue, Jan 5, 2027',
           [
             '0 of 12 registered in Tue, Jan 5, 2027',
+            'Edit Tue, Jan 5, 2027',
             'Cancel Tue, Jan 5, 2027',
-            'Save places for Tue, Jan 5, 2027',
           ],
           null,
         ],
         [
           'Tue, Jan 12, 2027',
-          ['3 of 12 registered in Tue, Jan 12, 2027', 'Save places for Tue, Jan 12, 2027'],
+          ['3 of 12 registered in Tue, Jan 12, 2027', 'Edit Tue, Jan 12, 2027'],
           'Has registrations',
         ],
         ['Tue, Jan 19, 2027', ['Restore Tue, Jan 19, 2027'], null],
@@ -445,7 +448,7 @@ describe('TrainingManagement', () => {
       expect(text(first.querySelector('[data-slot="class-required"]'))).toBe('Has a waitlist');
       expect([...first.querySelectorAll('button')].map((button) => text(button))).toEqual([
         '0 of 12 registered in Tue, Jan 5, 2027',
-        'Save places for Tue, Jan 5, 2027',
+        'Edit Tue, Jan 5, 2027',
       ]);
     });
 
@@ -586,10 +589,11 @@ describe('TrainingManagement', () => {
   });
 
   describe('scheduling', () => {
-    it('shows the form while there are no classes, and its success replaces the form with "<n> classes scheduled." and focuses the status', async () => {
+    it('opens the form while there are no classes, and its success closes the panel and focuses "<n> classes scheduled."', async () => {
       await open(TRAINING, []);
-      expect(page.querySelector('#schedule form')).not.toBeNull();
-      const form = page.querySelector<HTMLFormElement>('#schedule form')!;
+      const header = scheduleButton()!;
+      expect(tokens(header.className)).toEqual(tokens(PRIMARY_BUTTON));
+      const form = await openSchedule();
       const set = (id: string, value: string) => {
         const input = form.querySelector<HTMLInputElement>(`#${id}`)!;
         input.value = value;
@@ -617,7 +621,8 @@ describe('TrainingManagement', () => {
       await o.flush();
       expect(text(status())).toBe('8 classes scheduled.');
       expect(status().querySelector('[tabindex="-1"]')).toBe(document.activeElement);
-      expect(page.querySelector('#schedule')).toBeNull();
+      expect(document.querySelector('#schedule')).toBeNull();
+      expect(scheduleButton()).toBeUndefined();
       expect(items()).toHaveLength(8);
     });
   });
@@ -661,25 +666,24 @@ describe('TrainingManagement', () => {
       await open(PUBLISHED_TRAINING);
       await goOffline();
       expect(line()).not.toBeNull();
-      expect(page.querySelector('#schedule')).toBeNull();
-      expect(page.textContent).not.toContain('Loading the schedule.');
+      expect(scheduleButton()).toBeUndefined();
       expect(page.querySelector('app-training-waitlist')).toBeNull();
     });
 
-    it('shows the skeleton, the loading status, and the schedule skeleton, and no line, while online', async () => {
+    it('shows the skeleton and the loading status, and no line, while online', async () => {
       await open(TRAINING);
       expect(line()).toBeNull();
       expect(text(classesCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
         'Loading the classes.',
       );
-      expect(text(page.querySelector('#schedule [role="status"]'))).toBe('Loading the schedule.');
+      expect(scheduleButton()).toBeUndefined();
     });
 
     it('shows the line to an assigned organizer too', async () => {
       await open(AS_ORGANIZER);
       await goOffline();
       expect(text(line())).toBe(LINE);
-      expect(page.querySelector('#schedule')).toBeNull();
+      expect(scheduleButton()).toBeUndefined();
     });
 
     it('takes no focus when it appears, and leaves focus where it was', async () => {
@@ -722,7 +726,7 @@ describe('TrainingManagement', () => {
       expect(text(classesCard().querySelector('[data-slot="alert-title"]'))).toBe(
         'The classes could not be loaded.',
       );
-      expect(page.querySelector('#schedule')).toBeNull();
+      expect(scheduleButton()).toBeUndefined();
     });
 
     it('shows the rows without a reload when the connection returns and the classes answer', async () => {
@@ -736,19 +740,19 @@ describe('TrainingManagement', () => {
       o.subscription(LIST_CLASSES)!.emit(CLASSES);
       await o.flush();
       expect(items()).toHaveLength(CLASSES.length);
-      expect(page.querySelector('#schedule')).toBeNull();
+      expect(scheduleButton()).toBeUndefined();
     });
 
     it('brings Schedule classes back for a program with no classes when the connection returns', async () => {
       await open(TRAINING);
       await goOffline();
-      expect(page.querySelector('#schedule')).toBeNull();
+      expect(scheduleButton()).toBeUndefined();
       await reconnect();
       o.subscription(LIST_CLASSES)!.emit([]);
       await o.flush();
       expect(line()).toBeNull();
       expect(text(classesCard())).toContain('No classes yet');
-      expect(page.querySelector('#schedule form')).not.toBeNull();
+      expect(scheduleButton()).toBeDefined();
     });
   });
 

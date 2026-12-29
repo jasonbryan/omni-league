@@ -8,6 +8,7 @@ import {
 import {
   CLASSES,
   SCHEDULED_TRAINING,
+  TRAINING,
   TRAINING_URL,
 } from '../../organizations/admin/testing/training-harness';
 import { COED, LEAGUE_URL, SEASONS } from '../../organizations/league/testing/league-harness';
@@ -491,7 +492,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
       'trainings:listForOrganization': [TRAINING_ROW],
     },
   ),
-  admin('the league management page', LEAGUE_URL, { phone: 27, desktop: 26 }, LEAGUE_ANSWERS),
+  admin('the league management page', LEAGUE_URL, { phone: 8, desktop: 8 }, LEAGUE_ANSWERS),
   admin(
     'the season management page',
     `${LEAGUE_URL}/seasons/summer-2027`,
@@ -586,19 +587,19 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the tournament management page',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 22, desktop: 22 },
+    { phone: 18, desktop: 18 },
     TOURNAMENT_ANSWERS,
   ),
   admin(
     'the management page of a tournament with a bracket',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 23, desktop: 23 },
+    { phone: 19, desktop: 19 },
     { ...TOURNAMENT_ANSWERS, 'tournaments:getForManagement': PLAYED_TOURNAMENT },
   ),
   admin(
     'the management page of a tournament with no confirmed team',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 20, desktop: 20 },
+    { phone: 13, desktop: 13 },
     {
       ...TOURNAMENT_ANSWERS,
       'tournaments:getForManagement': { ...PLAYED_TOURNAMENT, bracketCreated: false },
@@ -608,7 +609,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the management page of a tournament with pools',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 50, desktop: 50 },
+    { phone: 46, desktop: 46 },
     {
       ...POOLS_ANSWERS,
       'tournamentGames:getPools': {
@@ -632,13 +633,13 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the management page of a tournament with pools and a bracket',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 53, desktop: 53 },
+    { phone: 49, desktop: 49 },
     POOLS_ANSWERS,
   ),
   admin(
     'the camp management page',
     CAMP_URL,
-    { phone: 31, desktop: 31 },
+    { phone: 16, desktop: 16 },
     {
       ...ADMIN,
       'camps:getForManagement': CAMP,
@@ -653,7 +654,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the training management page',
     TRAINING_URL,
-    { phone: 16, desktop: 16 },
+    { phone: 13, desktop: 13 },
     {
       ...ADMIN,
       'trainings:getForManagement': {
@@ -668,6 +669,16 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         kind: 'series',
       })),
       ...offlineQuoteOf('Maya R.', 12_000, 600),
+    },
+  ),
+  admin(
+    'the management page of a training program with no classes',
+    TRAINING_URL,
+    { phone: 7, desktop: 7 },
+    {
+      ...ADMIN,
+      'trainings:getForManagement': TRAINING,
+      'trainingClasses:listForTraining': [],
     },
   ),
 ];

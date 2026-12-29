@@ -142,20 +142,6 @@ export class TournamentDetails {
   private readonly shown: Record<DetailsField, ShownUntilValid>;
   private readonly serverErrors: Record<DetailsField, WritableSignal<string | null>>;
 
-  readonly editedSinceLoad = computed(() => {
-    const baseline = this.baseline();
-    if (baseline === null) return false;
-    const was = textOf(baseline);
-    const now = this.model();
-    return (
-      DETAILS_FIELDS.some((field) => now[field] !== was[field]) ||
-      this.setsPerGame() !== baseline.setsPerGame ||
-      this.structure() !== (baseline.structure ?? DEFAULT_STRUCTURE) ||
-      this.bracketType() !== (baseline.bracketType ?? DEFAULT_BRACKET_TYPE) ||
-      this.grandFinal() !== (baseline.grandFinal ?? DEFAULT_GRAND_FINAL)
-    );
-  });
-
   constructor(private readonly teamCount: () => number) {
     this.fields = form(this.model, (path) => {
       required(path.startDate);

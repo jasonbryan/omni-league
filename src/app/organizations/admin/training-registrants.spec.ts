@@ -409,11 +409,11 @@ describe('TrainingManagement registrants', () => {
     ]);
   });
 
-  it('puts the count ahead of Cancel on a class with no registrations, and keeps the places field after it', () => {
+  it('puts the count ahead of Edit and Cancel on a class with no registrations', () => {
     expect([...item(FIRST).querySelectorAll('button')].map((button) => text(button))).toEqual([
       `0 of 12 registered in ${FIRST}`,
+      `Edit ${FIRST}`,
       `Cancel ${FIRST}`,
-      `Save places for ${FIRST}`,
     ]);
   });
 

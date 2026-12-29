@@ -8,6 +8,7 @@ import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
 import { STICKY_FOOTER_CLEARANCE } from '../admin/sticky-footer';
 import { expectStickyFooterWithFocusFix } from '../admin/testing/sticky-footer-check';
 import { openAdmin, text } from '../admin/testing/admin-harness';
+import { buttonNamed, press } from '../admin/testing/press';
 import { SeasonForm } from './season-form';
 import {
   COED,
@@ -45,8 +46,17 @@ describe('SeasonCreateForm', () => {
     o.subscription(GET_ORGANIZER_CONTEXT)!.emit(context);
     await o.flush();
     o.subscription(LIST_FOR_ORGANIZER)!.emit([]);
+    await o.flush();
+    await openPanel();
     o.subscription(GET_PRICING)!.emit(PRICING);
     await o.flush();
+  }
+
+  const createButton = () => buttonNamed(o.page, 'Create a season')!;
+
+  async function openPanel() {
+    await press(o, 'Create a season');
+    page = document.body;
   }
 
   const input = (id: string) => page.querySelector<HTMLInputElement>(`#${id}`)!;
@@ -90,7 +100,7 @@ describe('SeasonCreateForm', () => {
   });
 
   describe('the sticky footer', () => {
-    it('holds the submit button in the shared sticky footer, below the fields, and the card clips instead of hiding overflow', async () => {
+    it('holds the submit button in the shared sticky footer, below the fields, in the scrolling body of the panel', async () => {
       await open();
       const footer = submitButton().parentElement!;
       expect(footer.getAttribute('data-slot')).toBe('form-footer');
@@ -100,9 +110,7 @@ describe('SeasonCreateForm', () => {
         form().querySelector('[data-slot="field-group"]')!.compareDocumentPosition(footer) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      const card = page.querySelector('#create-season')!;
-      expect(tokens(card.className)).toContain('overflow-clip');
-      expect(tokens(card.className)).not.toContain('overflow-hidden');
+      expect(form().closest('[data-slot="form-panel-body"]')).not.toBeNull();
     });
 
     it('keeps its fields clear of the footer when they take focus (WCAG 2.4.11)', async () => {
@@ -563,12 +571,14 @@ describe('SeasonCreateForm', () => {
       expect(error('slug')).toBe(SEASON_MESSAGES.slugInvalid);
     });
 
-    it('a form emptied after a create starts again: passing through its fields shows nothing', async () => {
+    it('a panel opened again after a create starts afresh: passing through its fields shows nothing', async () => {
       await open();
       await fill();
       await submit();
       o.convex.calls[0].resolve({ seasonId: 'se_new' });
       await o.flush();
+      await o.flush();
+      await openPanel();
       expect(input('name').value).toBe('');
       for (const id of ['name', 'slug', 'start-date', 'end-date', 'registration-deadline']) {
         await leave(id);
@@ -627,14 +637,88 @@ describe('SeasonCreateForm', () => {
       );
     });
 
-    it('a click on the link scrolls to the league details and moves focus into the form', async () => {
-      await open();
-      const scrolled = vi.fn();
-      page.querySelector<HTMLElement>('#details')!.scrollIntoView = scrolled;
+    const saveStatus = '[data-slot="save-status"]';
+    const panelNotice = () => block().querySelector<HTMLElement>(saveStatus)!;
+    const pageNotice = () => text(page.querySelector(saveStatus));
+
+    // jsdom has no scrollIntoView.
+    beforeEach(() => (Element.prototype.scrollIntoView = vi.fn<() => void>()));
+    afterEach(() => delete (Element.prototype as Partial<Element>).scrollIntoView);
+
+    async function saveDetailsOverThePanel() {
       block().querySelector<HTMLAnchorElement>('a')!.click();
-      await o.harness.fixture.whenStable();
-      expect(scrolled).toHaveBeenCalledOnce();
-      expect(page.querySelector('#details')!.contains(document.activeElement)).toBe(true);
+      await o.flush();
+      const details = document.querySelector<HTMLElement>('#edit-league-details')!;
+      expect(details.querySelector('form')).not.toBeNull();
+      expect(details.contains(document.activeElement)).toBe(true);
+      details.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      await o.flush();
+      o.convex.calls[0].resolve({
+        league: COED.division,
+        draftSeasons: [],
+        written: { name: COED.name, ...COED.division },
+      });
+      await o.flush();
+      await o.flush();
+    }
+
+    async function closeCreatePanel() {
+      document.querySelector<HTMLElement>('[aria-label="Close"]')!.click();
+      await o.flush();
+    }
+
+    async function pressPanelUndo() {
+      panelNotice().querySelector('button')!.click();
+      await o.flush();
+    }
+
+    it('a click on the link opens the league details over the panel, keeps what was typed, and says the save beside the link', async () => {
+      await open();
+      await type('name', 'Fall 2026');
+      const link = block().querySelector<HTMLAnchorElement>('a')!;
+      await saveDetailsOverThePanel();
+      expect(document.querySelector('#edit-league-details')).toBeNull();
+      expect(input('name').value).toBe('Fall 2026');
+      expect(document.activeElement).toBe(link);
+      expect(text(panelNotice())).toBe('League details saved.Undo');
+      expect(pageNotice()).toBe('');
+    });
+
+    it('creates no season while the Undo of the details runs, and offers no Undo while a season is created', async () => {
+      await open();
+      await fill();
+      await saveDetailsOverThePanel();
+      await pressPanelUndo();
+      await submit();
+      expect(o.convex.calls).toHaveLength(2);
+      o.convex.calls[1].reject(new Error('Server Error'));
+      await o.flush();
+      expect(panelNotice().querySelector('button')).not.toBeNull();
+      await submit();
+      expect(o.convex.calls[2].name).toBe(CREATE_SEASON);
+      expect(panelNotice().querySelector('button')).toBeNull();
+    });
+
+    it('the page says the details were saved once the panel is closed', async () => {
+      await open();
+      await saveDetailsOverThePanel();
+      await closeCreatePanel();
+      expect(document.querySelector('#create-season')).toBeNull();
+      expect(pageNotice()).toBe('League details saved.Undo');
+    });
+
+    it('the panel stays open while the Undo of the details runs, and the page does not offer it again', async () => {
+      await open();
+      await saveDetailsOverThePanel();
+      await pressPanelUndo();
+      await closeCreatePanel();
+      expect(document.querySelector('#create-season')).not.toBeNull();
+      o.convex.calls[1].resolve(null);
+      await o.flush();
+      expect(text(panelNotice())).toBe('Earlier details restored.');
+      await closeCreatePanel();
+      expect(document.querySelector('#create-season')).toBeNull();
+      expect(pageNotice()).toBe('');
     });
 
     it('sends only the name, slug, and dates', async () => {
@@ -709,6 +793,8 @@ describe('SeasonCreateForm', () => {
       o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
       await o.flush();
       o.subscription(LIST_FOR_ORGANIZER)!.emit([]);
+      await o.flush();
+      await openPanel();
       if (pricing) o.subscription(GET_PRICING)!.emit(pricing);
       await o.flush();
     }
@@ -754,7 +840,7 @@ describe('SeasonCreateForm', () => {
       expect(values()).toEqual(['90', '60.50']);
     });
 
-    it('a later answer leaves the form alone, and the cleared form starts from it', async () => {
+    it('a later answer leaves the form alone, and the next panel starts from it', async () => {
       await openWith(PRICED);
       await fill();
       await type('team-price', '450');
@@ -765,7 +851,10 @@ describe('SeasonCreateForm', () => {
       expect(values()).toEqual(['450', '']);
       o.convex.calls[0].resolve({ seasonId: 'se_new' });
       await o.flush();
-      expect(input('name').value).toBe('');
+      await o.flush();
+      await openPanel();
+      o.subscription(GET_PRICING)!.emit({ ...PRICING, teamPriceCents: 45000 });
+      await o.flush();
       expect(values()).toEqual(['450', '']);
       await leave('team-price');
       expect(error('team-price')).toBeNull();
@@ -898,7 +987,8 @@ describe('SeasonCreateForm', () => {
       expect(o.convex.calls).toHaveLength(1);
     });
 
-    const createdStatus = () => form().querySelector<HTMLElement>('[data-slot="created-status"]');
+    const createdStatus = () =>
+      document.querySelector<HTMLElement>('[data-slot="created-status"]')!;
 
     async function created(name?: string) {
       await fill();
@@ -907,24 +997,58 @@ describe('SeasonCreateForm', () => {
       await submit();
       o.convex.calls[0].resolve({ seasonId: 'se_new' });
       await o.flush();
+      await o.flush();
     }
 
-    it('on success (state 9): "<season> created as a draft." in the footer above the button, the form cleared, focus kept on the button', async () => {
+    it('on success (state 9): the panel closes, "<season> created as a draft." shows with the seasons, and focus returns to Create a season', async () => {
       await open();
       await created();
-      const status = createdStatus()!;
+      expect(document.querySelector('#create-season')).toBeNull();
+      const status = createdStatus();
       expect(text(status.querySelector('[data-slot="created-title"]'))).toBe(
         'Fall 2026 created as a draft.',
       );
-      expect(text(form())).not.toContain('Publish it when');
-      expect(status.parentElement!.getAttribute('data-slot')).toBe('form-footer');
-      expect(status.nextElementSibling).toBe(submitButton());
+      expect(status.closest('section[aria-labelledby="seasons-heading"]')).not.toBeNull();
+      expect(document.activeElement).toBe(createButton());
+    });
+
+    it('opens again with an empty form, and the status goes', async () => {
+      await open();
+      await created();
+      await openPanel();
       for (const id of ['name', 'slug', 'start-date', 'end-date', 'registration-deadline']) {
         expect(input(id).value, id).toBe('');
       }
-      expect(document.activeElement).toBe(submitButton());
-      expect(text(submitButton())).toBe('Create draft season');
-      expect(submitButton().hasAttribute('aria-disabled')).toBe(false);
+      expect(text(createdStatus())).toBe('');
+    });
+
+    it('moves focus to the status when the button that opened the panel has gone with the empty list', async () => {
+      await open();
+      document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+      await o.flush();
+      const empty = [...o.page.querySelectorAll('button')].filter(
+        (button) => text(button) === 'Create a season',
+      )[1];
+      empty.click();
+      await o.flush();
+      await fill();
+      await submit();
+      o.subscription(LIST_FOR_ORGANIZER)!.emit(SEASONS);
+      o.convex.calls[0].resolve({ seasonId: 'se_new' });
+      await o.flush();
+      await o.flush();
+      expect(document.activeElement).toBe(createdStatus().querySelector('[tabindex="-1"]'));
+    });
+
+    it('cannot be closed while the season is being created', async () => {
+      await open();
+      await fill();
+      await submit();
+      const close = document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+      expect(close.getAttribute('aria-disabled')).toBe('true');
+      close.click();
+      await o.flush();
+      expect(input('name').value).toBe('Fall 2026');
     });
 
     it('holds the whole name in the title, so the region announces it even where the title is clamped', async () => {
@@ -933,40 +1057,23 @@ describe('SeasonCreateForm', () => {
       expect(name).toHaveLength(MAX_SEASON_NAME_LENGTH);
       await open();
       await created(name);
-      const title = createdStatus()!.querySelector<HTMLElement>('[data-slot="created-title"]')!;
+      const title = createdStatus().querySelector<HTMLElement>('[data-slot="created-title"]')!;
       expect(title.style.getPropertyValue('-webkit-line-clamp')).toBe('2');
       expect(title.textContent).toBe(`${name} created as a draft.`);
     });
 
-    it('announces the result in one status region that was in the footer, empty, before the press, with no status inside another', async () => {
+    it('announces the result in one status region that was on the page, empty, before the press', async () => {
       await open();
-      const region = createdStatus()!;
+      const region = createdStatus();
       expect(region.getAttribute('role')).toBe('status');
       expect(text(region)).toBe('');
       await created();
       expect(createdStatus()).toBe(region);
-      const holding = [...form().querySelectorAll('[role="status"]')].filter((element) =>
+      const holding = [...document.querySelectorAll('[role="status"]')].filter((element) =>
         element.textContent.includes('created as a draft.'),
       );
       expect(holding).toEqual([region]);
-      expect(form().querySelectorAll('[role="status"] [role="status"]')).toHaveLength(0);
-    });
-
-    it('clears the created status on the next edit of the cleared form', async () => {
-      await open();
-      await created();
-      input('name').value = 'N';
-      input('name').dispatchEvent(new Event('input', { bubbles: true }));
-      await o.harness.fixture.whenStable();
-      expect(text(createdStatus())).toBe('');
-      expect(createdStatus()).not.toBeNull();
-    });
-
-    it('clears the created status when the next create starts', async () => {
-      await open();
-      await created();
-      await submit();
-      expect(text(createdStatus())).toBe('');
+      expect(document.querySelectorAll('[role="status"] [role="status"]')).toHaveLength(0);
     });
 
     it('the server saying the address is taken (state 7) shows the message with the address in bold, and focus on Web address', async () => {
@@ -1098,9 +1205,10 @@ describe('SeasonCreateForm', () => {
       await submit();
       o.convex.calls[0].resolve({ seasonId: 'se_new' });
       await o.flush();
+      await o.flush();
     }
 
-    const status = () => form().querySelector<HTMLElement>('[data-slot="created-status"]')!;
+    const status = () => document.querySelector<HTMLElement>('[data-slot="created-status"]')!;
     const action = () => status().querySelector<HTMLElement>('[data-created-action]');
 
     it('a published league offers Publish season, named for the season, an outline button that opens a dialog', async () => {
@@ -1113,7 +1221,6 @@ describe('SeasonCreateForm', () => {
       expect(button.getAttribute('aria-haspopup')).toBe('dialog');
       expect(tokens(button.className)).toEqual(tokens(OUTLINE_BUTTON));
       expect(status().querySelector('a')).toBeNull();
-      expect(document.activeElement).toBe(submitButton());
     });
 
     it('pressing Publish season opens the publish dialog for the new season, with its deadline', async () => {
@@ -1159,24 +1266,23 @@ describe('SeasonCreateForm', () => {
       expect(text(action())).toBe('Publish season Fall 2026');
     });
 
-    it('goes with the status on the next edit', async () => {
+    it('goes with the status when the panel opens again', async () => {
       await created();
-      input('name').value = 'N';
-      input('name').dispatchEvent(new Event('input', { bubbles: true }));
-      await o.harness.fixture.whenStable();
+      await openPanel();
       expect(action()).toBeNull();
     });
 
     it('keeps the one status region, with no status inside another and the action inside it', async () => {
       await created();
-      const holding = [...form().querySelectorAll('[role="status"]')].filter((element) =>
+      const holding = [...document.querySelectorAll('[role="status"]')].filter((element) =>
         element.textContent.includes('created as a draft.'),
       );
       expect(holding).toEqual([status()]);
-      expect(form().querySelectorAll('[role="status"] [role="status"]')).toHaveLength(0);
+      expect(document.querySelectorAll('[role="status"] [role="status"]')).toHaveLength(0);
       expect(status().contains(action())).toBe(true);
     });
   });
+
   describe('Web address availability', () => {
     const IS_AVAILABLE = 'seasons:isSlugAvailable';
     const asked = () => o.convex.subscriptions.filter((s) => s.name === IS_AVAILABLE);

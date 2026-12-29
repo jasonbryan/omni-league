@@ -318,15 +318,15 @@ test.describe('the waitlist of a full tournament: an organizer', () => {
     await expect(row).toHaveCount(1);
     await screenshot(page, testInfo, '341-management-no-room');
 
+    await page.getByRole('main').getByRole('button', { name: 'Edit details' }).click();
     const maximum = page.locator('#details-maximum-teams');
     await maximum.fill('3');
     await page
       .locator('#edit-details form')
       .getByRole('button', { name: /^Save changes/ })
       .click();
-    await expect(page.locator('#edit-details [data-slot="save-status"]')).toContainText(
-      'Details saved.',
-    );
+    await expect(page.locator('#edit-details')).toHaveCount(0);
+    await expect(page.locator('[data-slot="save-status"]')).toContainText('Details saved.');
     await expect(
       panel.locator('[data-slot="alert"]').filter({ hasText: 'Room for 1 more team' }),
     ).toBeVisible();

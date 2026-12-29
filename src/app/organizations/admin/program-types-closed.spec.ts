@@ -295,7 +295,9 @@ describe.each(MANAGEMENT_PAGES)('a draft $type’s management page', (spec) => {
   let o: Opened;
   const main = () => o.page.querySelector('main')!;
   const publishButton = () =>
-    main().querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+    [...main().querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')].find(
+      (button) => text(button)?.startsWith('Publish'),
+    ) ?? null;
   const draftAlert = () =>
     [...main().querySelectorAll<HTMLElement>('[data-slot="alert"]')].find(
       (alert) => text(alert.querySelector('[data-slot="alert-title"]')) === spec.draftTitle,

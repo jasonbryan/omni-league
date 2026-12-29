@@ -10,6 +10,7 @@ import {
   inject,
   input,
   linkedSignal,
+  output,
   signal,
   viewChild,
   untracked,
@@ -32,6 +33,7 @@ import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { OUTLINE_BUTTON } from './button-classes';
+import type { SavedChange } from './saved-notice';
 
 export interface RowSaved {
   saved: string;
@@ -222,6 +224,8 @@ export class RowEditor {
   readonly check = input.required<(text: string) => string | null>();
   readonly save = input.required<RowSave>();
   readonly refusalOf = input.required<RowRefusalOf>();
+  readonly saved = output<SavedChange>();
+  readonly undone = output();
 
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
@@ -253,8 +257,12 @@ export class RowEditor {
   });
 
   private readonly typed = signal(false);
-  protected readonly saving = signal(false);
-  protected readonly undoing = signal(false);
+  readonly saving = signal(false);
+  /** The field holds typing that no save has taken. */
+  readonly unsaved = computed(
+    () => this.closed() === null && this.typed() && this.model().text !== this.model().seen,
+  );
+  readonly undoing = signal(false);
   protected readonly alert = signal<FormAlert | null>(null);
   protected readonly undoNote = signal<string | null>(null);
   protected readonly outcome = signal<{
@@ -307,11 +315,28 @@ export class RowEditor {
       this.settle(text);
       this.restored = { status: saved.restored, value: seen };
       this.outcome.set({ text: saved.saved, undo: saved.undo });
+      if (!this.destroyed) this.saved.emit(this.changeOf(saved));
     } catch (failure) {
       this.failed(failure);
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private changeOf({ saved, restored, undo }: RowSaved): SavedChange {
+    const refusalOf = this.refusalOf();
+    const { restoreFailed } = this.words();
+    return {
+      saved,
+      undo: {
+        restored,
+        run: undo,
+        failureOf: (failure) => {
+          const refusal = refusalOf(failure, 'undo');
+          return { message: refusal?.message ?? restoreFailed, final: refusal?.under === 'alert' };
+        },
+      },
+    };
   }
 
   /** The live answer can come before the save's, and the user can type during either. */
@@ -339,6 +364,7 @@ export class RowEditor {
         model.seen === undone ? { ...model, seen: this.restored.value } : model,
       );
       this.outcome.set({ text: this.restored.status, undo: null });
+      if (!this.destroyed) this.undone.emit();
       // The Undo button that had focus is gone.
       this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
     } catch (failure) {

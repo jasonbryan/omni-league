@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expectAccessible } from './support/a11y';
+import { expectAccessible, expectPanelAccessible } from './support/a11y';
 import { chipLabel, chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
@@ -73,9 +73,12 @@ async function openDetails(page: Page, role: 'orgAdmin' | 'leagueOrganizer' = 'o
   return { tenant, path };
 }
 
-const details = (page: Page) => page.locator('#details');
+const summary = (page: Page) => page.locator('#details');
+const details = (page: Page) => page.locator('#edit-league-details');
+const editDetails = (page: Page) =>
+  page.getByRole('main').getByRole('button', { name: 'Edit details' }).click();
 const save = (page: Page) => details(page).getByRole('button', { name: 'Save changes' });
-const status = (page: Page) => details(page).locator('[data-slot="save-status"]');
+const status = (page: Page) => page.locator('[data-slot="save-status"]');
 const chip = (page: Page, group: string, label: string) =>
   details(page).locator(`#details-${group}`).getByRole('radio', { name: label, exact: true });
 const seasonRow = (page: Page, name: string) =>
@@ -86,19 +89,25 @@ test.describe('League management: league details', () => {
     page,
   }, testInfo) => {
     await openDetails(page);
-    await expect(details(page).getByRole('heading', { name: 'League details' })).toBeVisible();
+    await expect(summary(page).getByRole('heading', { name: 'League details' })).toBeVisible();
+    await expect(summary(page)).toContainText('4v4');
+    await expect(seasonRow(page, 'Fall 2027')).toContainText('4v4 · at least 4 players');
+    await screenshot(page, testInfo, '237-league-details');
+    await expectAccessible(page);
+
+    await editDetails(page);
     await expect(details(page).getByLabel('Name')).toHaveValue('Sunday Reverse Coed 4s');
     await expect(chip(page, 'format', '4v4')).toBeChecked();
     await expect(page.locator('#details-format-description')).toHaveText(
       'Players on each side, and so the minimum roster size. A change applies to new seasons; Summer 2027 keeps 4v4.',
     );
-    await expect(seasonRow(page, 'Fall 2027')).toContainText('4v4 · at least 4 players');
-    await screenshot(page, testInfo, '237-league-details');
-    await expectAccessible(page);
+    await screenshot(page, testInfo, '237-league-details-panel');
+    await expectPanelAccessible(page);
 
     await chooseChip(chipLabel(details(page).locator('#details-format'), '6v6'));
     await save(page).click();
 
+    await expect(details(page)).toHaveCount(0);
     await expect(status(page)).toContainText('League details saved.');
     await expect(status(page).getByRole('button', { name: 'Undo' })).toBeVisible();
     await expect(seasonRow(page, 'Fall 2027')).toContainText('6v6 · at least 6 players');
@@ -110,7 +119,7 @@ test.describe('League management: league details', () => {
     await status(page).getByRole('button', { name: 'Undo' }).click();
     await expect(status(page)).toContainText('Earlier details restored.');
     await expect(status(page).locator('[tabindex="-1"]')).toBeFocused();
-    await expect(chip(page, 'format', '4v4')).toBeChecked();
+    await expect(summary(page)).toContainText('4v4');
     await expect(seasonRow(page, 'Fall 2027')).toContainText('4v4 · at least 4 players');
     await expect(seasonRow(page, 'Summer 2027')).toContainText('4v4 · at least 4 players');
     await expect(page.locator('[data-slot="league-division"]')).toHaveText('Coed · 4v4 · BB');
@@ -134,10 +143,12 @@ test.describe('League management: league details', () => {
         });
         const held = await holdQueries(page, [ORGANIZER_CONTEXT], { holdFromStart: false });
         await page.reload();
+        await editDetails(page);
         await expect(details(page).getByLabel('Name')).toHaveValue('Sunday Reverse Coed 4s');
         held.holdNextAnswer();
 
         await adminPage.goto(path);
+        await editDetails(adminPage);
         await chooseChip(chipLabel(details(adminPage).locator('#details-format'), '6v6'));
         await save(adminPage).click();
         await expect(status(adminPage)).toContainText('League details saved.');
@@ -159,7 +170,7 @@ test.describe('League management: league details', () => {
         await expect(chip(page, 'format', '6v6')).toBeChecked();
         await expect(page.locator('#league-name-error')).toHaveCount(0);
         await screenshot(page, testInfo, '322-league-details-changed');
-        await expectAccessible(page);
+        await expectPanelAccessible(page);
 
         // A save resolves only once the held league query catches up.
         held.release();
@@ -168,6 +179,7 @@ test.describe('League management: league details', () => {
         await expect(alert).toHaveCount(0);
 
         await adminPage.reload();
+        await editDetails(adminPage);
         await expect(details(adminPage).getByLabel('Name')).toHaveValue('Sunday Sand Coed 4s');
         await expect(chip(adminPage, 'format', '6v6')).toBeChecked();
         await expect(

@@ -144,9 +144,6 @@ export class LeagueDetails {
     source: () => this.model().name,
     computation: () => null,
   });
-  readonly editedSinceLoad = computed(
-    () => this.model().name !== this.baselineName() || this.division.edited().size > 0,
-  );
   private readonly clientErrors: Record<DetailsField, Signal<string | null>>;
   private readonly shown: Record<DetailsField, ShownUntilValid>;
   private readonly serverErrors: Record<DetailsField, WritableSignal<string | null>>;

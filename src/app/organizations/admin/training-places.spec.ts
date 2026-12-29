@@ -1,6 +1,7 @@
 import { ConvexError } from 'convex/values';
 import { TRAINING_PATTERN_MESSAGES } from '../../../../convex/lib/trainingPattern';
 import { openAdmin, text } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 import {
   CLASSES,
   GET_TRAINING,
@@ -33,18 +34,31 @@ describe('PlacesEditor on the training management page', () => {
     await o.flush();
   }
 
-  const row = (date: string) =>
-    [...page.querySelectorAll<HTMLElement>('#classes-list > li')].find(
-      (li) => text(li.querySelector('[data-slot="class-date"]')) === date,
-    )!;
-  const rowEditor = (date: string) => row(date).querySelector<HTMLElement>('app-places-editor');
-  const all = () => page.querySelector<HTMLElement>('[data-slot="all-places"]');
-  const allEditor = () => all()!.querySelector<HTMLElement>('app-places-editor')!;
+  const editButton = (date: string) => buttonNamed(page, `Edit ${date}`);
+  const allButton = () => buttonNamed(page, 'Change places for every class');
+  const panel = (id: string) => document.querySelector<HTMLElement>(`#${id}`);
+  async function openClass(date: string) {
+    editButton(date)!.click();
+    await o.flush();
+    return panel('edit-class')!.querySelector<HTMLElement>('app-places-editor')!;
+  }
+  async function openAll() {
+    allButton()!.click();
+    await o.flush();
+    return panel('edit-all-classes')!.querySelector<HTMLElement>('app-places-editor')!;
+  }
+  async function closePanel() {
+    document.querySelector<HTMLElement>('[aria-label="Close"]')!.click();
+    await o.flush();
+  }
+  const notice = () =>
+    page.querySelector<HTMLElement>('app-saved-notice [data-slot="save-status"]')!;
+  const rowNotice = () =>
+    page.querySelector<HTMLElement>('#classes-list > li [data-slot="save-status"]')!;
+  const noticeUndo = () => notice().querySelector<HTMLButtonElement>('button')!;
   const input = (editor: HTMLElement) => editor.querySelector<HTMLInputElement>('input')!;
   const save = (editor: HTMLElement) =>
     editor.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const status = (editor: HTMLElement) =>
-    editor.querySelector<HTMLElement>('[data-slot="places-status"]')!;
   const error = (editor: HTMLElement) => text(editor.querySelector('[data-slot="field-error"]'));
 
   async function enter(editor: HTMLElement, value: string) {
@@ -60,28 +74,34 @@ describe('PlacesEditor on the training management page', () => {
   }
 
   describe('a class row', () => {
-    it('has a field for each scheduled class, named by its date, holding its places, and none on a cancelled class', async () => {
+    it('has an Edit button for each scheduled class, and none on a cancelled class', async () => {
       await open();
-      const editor = rowEditor('Tue, Jan 5, 2027')!;
+      expect(page.querySelector('#classes-list input')).toBeNull();
+      expect(editButton('Tue, Jan 5, 2027')).toBeDefined();
+      expect(editButton('Tue, Jan 12, 2027')).toBeDefined();
+      expect(editButton('Tue, Jan 19, 2027')).toBeUndefined();
+    });
+
+    it('opens the class’s places in the side panel, named by its date', async () => {
+      await open();
+      const editor = await openClass('Tue, Jan 5, 2027');
+      expect(text(panel('edit-class')!.querySelector('h2'))).toBe('Edit Tue, Jan 5, 2027');
       expect(text(editor.querySelector('label'))).toBe('Places for Tue, Jan 5, 2027');
       expect(input(editor).value).toBe('12');
-      expect(rowEditor('Tue, Jan 12, 2027')).not.toBeNull();
-      expect(rowEditor('Tue, Jan 19, 2027')).toBeNull();
     });
 
     it('says the range, from the registered count up to 200', async () => {
       await open();
-      expect(
-        text(rowEditor('Tue, Jan 5, 2027')!.querySelector('[data-slot="field-description"]')),
-      ).toBe('From 1 to 200.');
-      expect(
-        text(rowEditor('Tue, Jan 12, 2027')!.querySelector('[data-slot="field-description"]')),
-      ).toBe('From 3 to 200.');
+      const first = await openClass('Tue, Jan 5, 2027');
+      expect(text(first.querySelector('[data-slot="field-description"]'))).toBe('From 1 to 200.');
+      await closePanel();
+      const second = await openClass('Tue, Jan 12, 2027');
+      expect(text(second.querySelector('[data-slot="field-description"]'))).toBe('From 3 to 200.');
     });
 
     it('shows places below the registered count under the field on leaving it, with the shared message', async () => {
       await open();
-      const editor = rowEditor('Tue, Jan 12, 2027')!;
+      const editor = await openClass('Tue, Jan 12, 2027');
       await enter(editor, '2');
       expect(error(editor)).toBeUndefined();
       input(editor).dispatchEvent(new Event('blur'));
@@ -90,9 +110,9 @@ describe('PlacesEditor on the training management page', () => {
       expect(input(editor).value).toBe('2');
     });
 
-    it('sends the class and the places, says "Places saved." with Undo, and Undo sends the places it replaced', async () => {
+    it('sends the class and the places, closes the panel, says "Places saved." with Undo, and Undo sends the places it replaced', async () => {
       await open();
-      const editor = rowEditor('Tue, Jan 5, 2027')!;
+      const editor = await openClass('Tue, Jan 5, 2027');
       await enter(editor, '14');
       await press(editor);
       expect(o.convex.calls.map((c) => [c.name, c.args])).toEqual([
@@ -100,20 +120,66 @@ describe('PlacesEditor on the training management page', () => {
       ]);
       o.convex.calls[0].resolve({ previousPlaces: 12 });
       await o.flush();
-      expect(text(status(editor))).toBe('Places saved.Undo');
+      expect(panel('edit-class')).toBeNull();
+      expect(document.activeElement).toBe(editButton('Tue, Jan 5, 2027'));
+      expect(text(rowNotice())).toBe('Places saved for Tue, Jan 5, 2027.Undo');
 
-      [...status(editor).querySelectorAll('button')].find((b) => text(b) === 'Undo')!.click();
+      rowNotice().querySelector('button')!.click();
       await o.flush();
       expect(o.convex.calls[1].name).toBe(UPDATE_CLASS_PLACES);
       expect(o.convex.calls[1].args).toEqual({ trainingClassId: 'tc_1', places: 12 });
       o.convex.calls[1].resolve({ previousPlaces: 14 });
       await o.flush();
-      expect(text(status(editor))).toBe('Places restored.');
+      expect(text(rowNotice())).toBe('Places restored for Tue, Jan 5, 2027.');
     });
 
-    it('shows the server’s refusal under the field and keeps the text', async () => {
+    it('stays open while an Undo in the panel runs, and leaves out a save that was undone', async () => {
       await open();
-      const editor = rowEditor('Tue, Jan 5, 2027')!;
+      const editor = await openClass('Tue, Jan 5, 2027');
+      await enter(editor, '14');
+      await press(editor);
+      await enter(editor, '15');
+      o.convex.calls[0].resolve({ previousPlaces: 12 });
+      await o.flush();
+      editor.querySelector<HTMLButtonElement>('[data-slot="places-status"] button')!.click();
+      await o.flush();
+      await closePanel();
+      expect(panel('edit-class')).not.toBeNull();
+      o.convex.calls[1].resolve({ previousPlaces: 14 });
+      await o.flush();
+      await closePanel();
+      expect(panel('edit-class')).toBeNull();
+      expect(text(rowNotice())).toBe('');
+    });
+
+    it('says a save whose panel was closed by hand with more typed', async () => {
+      await open();
+      const editor = await openClass('Tue, Jan 5, 2027');
+      await enter(editor, '14');
+      await press(editor);
+      await enter(editor, '15');
+      o.convex.calls[0].resolve({ previousPlaces: 12 });
+      await o.flush();
+      await closePanel();
+      expect(text(rowNotice())).toBe('Places saved for Tue, Jan 5, 2027.Undo');
+    });
+
+    it('drops the save from the row when the class is cancelled', async () => {
+      await open();
+      const editor = await openClass('Tue, Jan 5, 2027');
+      await enter(editor, '14');
+      await press(editor);
+      o.convex.calls[0].resolve({ previousPlaces: 12 });
+      await o.flush();
+      expect(text(rowNotice())).toBe('Places saved for Tue, Jan 5, 2027.Undo');
+      buttonNamed(page, 'Cancel Tue, Jan 5, 2027')!.click();
+      await o.flush();
+      expect(text(rowNotice())).toBe('');
+    });
+
+    it('shows the server’s refusal under the field, keeps the text, and leaves the panel open', async () => {
+      await open();
+      const editor = await openClass('Tue, Jan 5, 2027');
       await enter(editor, '14');
       await press(editor);
       o.convex.calls[0].reject(
@@ -124,23 +190,27 @@ describe('PlacesEditor on the training management page', () => {
         }),
       );
       await o.flush();
+      expect(panel('edit-class')).not.toBeNull();
       expect(error(editor)).toBe(TRAINING_PATTERN_MESSAGES.placesBelowRegistered(15));
       expect(input(editor).value).toBe('14');
     });
 
     it('still has its field after the class list changes under it', async () => {
       await open();
+      const editor = await openClass('Tue, Jan 5, 2027');
       o.subscription(LIST_CLASSES)!.emit([trainingClass({ places: 16 })]);
       await o.flush();
-      expect(input(rowEditor('Tue, Jan 5, 2027')!).value).toBe('16');
+      expect(input(editor).value).toBe('16');
     });
   });
 
   describe('Change places for every class', () => {
-    it('is a section with its own heading and a field for every upcoming class, from 1 to 200', async () => {
+    it('opens in the side panel with its own heading and a field for every upcoming class, from 1 to 200', async () => {
       await open();
-      expect(text(all()!.querySelector('h3'))).toBe('Change places for every class');
-      const editor = allEditor();
+      const editor = await openAll();
+      expect(text(panel('edit-all-classes')!.querySelector('h2'))).toBe(
+        'Change places for every class',
+      );
       expect(text(editor.querySelector('label'))).toBe('Places for every upcoming class');
       expect(text(editor.querySelector('[data-slot="field-description"]'))).toBe('From 1 to 200.');
       expect(input(editor).value).toBe('12');
@@ -153,24 +223,24 @@ describe('PlacesEditor on the training management page', () => {
       await o.flush();
       o.subscription(GET_TRAINING)!.emit(SCHEDULED_TRAINING);
       await o.flush();
-      expect(all()).toBeNull();
+      expect(allButton()).toBeUndefined();
       o.subscription(LIST_CLASSES)!.emit([]);
       await o.flush();
-      expect(all()).toBeNull();
+      expect(allButton()).toBeUndefined();
       o.subscription(LIST_CLASSES)!.emit([
         trainingClass({ status: 'cancelled' }),
         trainingClass({ trainingClassId: 'tc_9', date: '2026-11-10' }),
       ]);
       await o.flush();
-      expect(all()).toBeNull();
+      expect(allButton()).toBeUndefined();
       o.subscription(LIST_CLASSES)!.emit([trainingClass({ date: '2026-11-17' })]);
       await o.flush();
-      expect(all()).not.toBeNull();
+      expect(allButton()).toBeDefined();
     });
 
     it('sends the training program and the places, says how many classes changed, and Undo sends each class’s previous places', async () => {
       await open();
-      const editor = allEditor();
+      const editor = await openAll();
       await enter(editor, '14');
       await press(editor);
       expect(o.convex.calls.map((c) => [c.name, c.args])).toEqual([
@@ -183,20 +253,41 @@ describe('PlacesEditor on the training management page', () => {
       ];
       o.convex.calls[0].resolve({ classCount: 2, previous });
       await o.flush();
-      expect(text(status(editor))).toBe('Places saved for 2 classes.Undo');
+      expect(panel('edit-all-classes')).toBeNull();
+      expect(document.activeElement).toBe(allButton());
+      expect(text(notice())).toBe('Places saved for 2 classes.Undo');
 
-      [...status(editor).querySelectorAll('button')].find((b) => text(b) === 'Undo')!.click();
+      noticeUndo().click();
       await o.flush();
       expect(o.convex.calls[1].name).toBe(RESTORE_PLACES);
       expect(o.convex.calls[1].args).toEqual({ trainingId: 'tr_serving', classes: previous });
       o.convex.calls[1].resolve({ classCount: 3 });
       await o.flush();
-      expect(text(status(editor))).toBe('Places restored for 2 classes.');
+      expect(text(notice())).toBe('Places restored for 2 classes.');
+    });
+
+    it('stays open while an Undo in the panel runs, and leaves out a save that was undone', async () => {
+      await open();
+      const editor = await openAll();
+      await enter(editor, '14');
+      await press(editor);
+      await enter(editor, '15');
+      o.convex.calls[0].resolve({ classCount: 2, previous: [] });
+      await o.flush();
+      editor.querySelector<HTMLButtonElement>('[data-slot="places-status"] button')!.click();
+      await o.flush();
+      await closePanel();
+      expect(panel('edit-all-classes')).not.toBeNull();
+      o.convex.calls[1].resolve({ classCount: 2 });
+      await o.flush();
+      await closePanel();
+      expect(panel('edit-all-classes')).toBeNull();
+      expect(text(notice())).toBe('');
     });
 
     it('says "1 class" for one', async () => {
       await open();
-      const editor = allEditor();
+      const editor = await openAll();
       await enter(editor, '14');
       await press(editor);
       o.convex.calls[0].resolve({
@@ -204,12 +295,12 @@ describe('PlacesEditor on the training management page', () => {
         previous: [{ trainingClassId: 'tc_1', places: 12 }],
       });
       await o.flush();
-      expect(text(status(editor))).toBe('Places saved for 1 class.Undo');
+      expect(text(notice())).toBe('Places saved for 1 class.Undo');
     });
 
     it('shows the server’s refusal, which names the class by its date, under the field and keeps the text', async () => {
       await open();
-      const editor = allEditor();
+      const editor = await openAll();
       await enter(editor, '2');
       await press(editor);
       expect(error(editor)).toBeUndefined();
@@ -230,7 +321,7 @@ describe('PlacesEditor on the training management page', () => {
 
     it('checks only the range itself, so the server names the class that is too full', async () => {
       await open();
-      const editor = allEditor();
+      const editor = await openAll();
       await enter(editor, '201');
       input(editor).dispatchEvent(new Event('blur'));
       await o.harness.fixture.whenStable();

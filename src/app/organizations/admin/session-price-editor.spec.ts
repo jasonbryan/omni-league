@@ -2,6 +2,7 @@ import { ConvexError } from 'convex/values';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { PRICES_UNAVAILABLE } from '../prices/price-text';
 import { openAdmin, text } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 import {
   CAMP,
   CAMP_ROUTES,
@@ -34,6 +35,13 @@ describe('SessionPriceEditor in a camp session row', () => {
     o.subscription(GET_CAMP)!.emit(camp);
     await o.flush();
     await emit(...sessions);
+    await edit();
+  }
+
+  const editButton = () => buttonNamed(page, 'Edit Week 1')!;
+  async function edit() {
+    editButton().click();
+    await o.flush();
   }
 
   async function emit(...sessions: unknown[]) {
@@ -43,7 +51,11 @@ describe('SessionPriceEditor in a camp session row', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  const editor = () => page.querySelector<HTMLElement>('app-session-price-editor')!;
+  const panel = () => document.querySelector<HTMLElement>('#edit-session');
+  const editor = () => panel()!.querySelector<HTMLElement>('app-session-price-editor')!;
+  const notice = () =>
+    page.querySelectorAll<HTMLElement>('#sessions-list > li [data-slot="save-status"]')[1];
+  const rowPrice = () => text(page.querySelector('[data-slot="session-price"]'));
   const input = () => editor().querySelector<HTMLInputElement>('input')!;
   const saveButton = () => editor().querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const status = () => editor().querySelector<HTMLElement>('[data-slot="price-status"]')!;
@@ -51,7 +63,7 @@ describe('SessionPriceEditor in a camp session row', () => {
   const description = () => text(editor().querySelector('[data-slot="field-description"]'));
   const alert = () => editor().querySelector<HTMLElement>('[data-slot="alert"]');
   const alertText = () => text(alert()?.querySelector('[data-slot="alert-description"]'));
-  const undoButton = () => status().querySelector<HTMLButtonElement>('button');
+  const undoButton = () => notice().querySelector<HTMLButtonElement>('button');
   const sent = () => o.convex.calls.map((call) => [call.name, call.args]);
 
   async function type(value: string) {
@@ -71,6 +83,14 @@ describe('SessionPriceEditor in a camp session row', () => {
     await save('150');
     o.convex.calls[0].resolve(null);
     await emit({ ...PRICED, priceCents: 15000 });
+  }
+
+  /** Typed places hold the panel open after the price is saved. */
+  async function typePlaces(value: string) {
+    const element = panel()!.querySelector<HTMLInputElement>('app-places-editor input')!;
+    element.value = value;
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    await o.harness.fixture.whenStable();
   }
 
   async function undo() {
@@ -109,7 +129,7 @@ describe('SessionPriceEditor in a camp session row', () => {
     expect(sent()).toEqual([]);
   });
 
-  it('sends the price with the one it replaces, and offers Undo', async () => {
+  it('sends the price with the one it replaces, closes the panel, and offers Undo', async () => {
     await open();
     await saved();
     expect(sent()).toEqual([
@@ -118,7 +138,20 @@ describe('SessionPriceEditor in a camp session row', () => {
         { campSessionId: 'cs_week1', priceCents: 15000, expected: { priceCents: 12000 } },
       ],
     ]);
-    expect(text(status())).toBe('Price saved.Undo');
+    expect(panel()).toBeNull();
+    expect(text(notice())).toBe('Price saved for Week 1.Undo');
+    expect(document.activeElement).toBe(editButton());
+    expect(rowPrice()).toBe('$150.00');
+    await edit();
+    expect(input().value).toBe('150');
+  });
+
+  it('keeps the panel open while the places hold typing, with the status in the panel', async () => {
+    await open();
+    await typePlaces('30');
+    await saved();
+    expect(text(status())).toBe('Price saved for Week 1.Undo');
+    expect(text(notice())).toBe('');
     expect(input().value).toBe('150');
   });
 
@@ -130,7 +163,7 @@ describe('SessionPriceEditor in a camp session row', () => {
     o.convex.calls[0].resolve(null);
     await o.flush();
     expect(input().value).toBe('160');
-    expect(text(status())).toContain('Price saved.');
+    expect(text(status())).toContain('Price saved for Week 1.');
     saveButton().click();
     await o.flush();
     expect(sent()[1]).toEqual([
@@ -141,6 +174,7 @@ describe('SessionPriceEditor in a camp session row', () => {
 
   it('after the live price came before the save’s answer, a second price replaces the first', async () => {
     await open();
+    await typePlaces('30');
     await save('150');
     await emit({ ...PRICED, priceCents: 15000 });
     o.convex.calls[0].resolve(null);
@@ -151,11 +185,12 @@ describe('SessionPriceEditor in a camp session row', () => {
 
   it('keeps a price typed while Undo was on its way, and saves it over the one restored', async () => {
     await open();
+    await typePlaces('30');
     await save('150');
     await emit({ ...PRICED, priceCents: 15000 });
     o.convex.calls[0].resolve(null);
     await o.flush();
-    undoButton()!.click();
+    status().querySelector<HTMLButtonElement>('button')!.click();
     await o.flush();
     await type('160');
     await emit(PRICED);
@@ -169,8 +204,10 @@ describe('SessionPriceEditor in a camp session row', () => {
 
   it('saves over the price another organizer set just before Undo answered', async () => {
     await open();
+    await typePlaces('30');
     await saved();
-    await undo();
+    status().querySelector<HTMLButtonElement>('button')!.click();
+    await o.flush();
     await emit({ ...PRICED, priceCents: 20000 });
     o.convex.calls[1].resolve(null);
     await o.flush();
@@ -200,8 +237,8 @@ describe('SessionPriceEditor in a camp session row', () => {
     });
     o.convex.calls[1].resolve(null);
     await emit(PRICED);
-    expect(text(status())).toBe('Price restored.');
-    expect(input().value).toBe('120');
+    expect(text(notice())).toBe('Price restored for Week 1.');
+    expect(rowPrice()).toBe('$120.00');
   });
 
   it.each([
@@ -218,10 +255,10 @@ describe('SessionPriceEditor in a camp session row', () => {
       await saved();
       await undo();
       await reject(1, failure);
-      expect(text(status())).toBe(`Price saved.${message}`);
+      expect(text(notice())).toBe(`Price saved for Week 1.${message}`);
       expect(undoButton()).toBeNull();
-      expect(status().contains(document.activeElement)).toBe(true);
-      expect(input().value).toBe('150');
+      expect(notice().contains(document.activeElement)).toBe(true);
+      expect(rowPrice()).toBe('$150.00');
     },
   );
 
@@ -230,7 +267,9 @@ describe('SessionPriceEditor in a camp session row', () => {
     await saved();
     await undo();
     await reject(1, new Error('Server Error: secret'));
-    expect(text(status())).toBe('Price saved.Undo The price could not be restored. Try again.');
+    expect(text(notice())).toBe(
+      'Price saved for Week 1.Undo The price could not be restored. Try again.',
+    );
   });
 
   it('names a price another organizer saved meanwhile, and a second Save replaces it', async () => {

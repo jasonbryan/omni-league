@@ -27,6 +27,7 @@ import {
 import { stubSelectBrowserApis } from '../../ui/testing/select-browser-apis';
 import { chooseOption, openSelect, selectGroups } from '../../ui/testing/select-driver';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
+import { buttonNamed, press } from '../admin/testing/press';
 
 const SUNDAY = {
   ...COED,
@@ -100,20 +101,28 @@ describe('LeagueDetailsForm', () => {
     await o.flush();
     o.subscription(LIST_FOR_ORGANIZER)!.emit(seasons);
     await o.flush();
+    await openPanel();
+  }
+
+  async function openPanel() {
+    await press(o, 'Edit details');
+    page = document.body;
   }
 
   const ageGroupTrigger = () => page.querySelector<HTMLButtonElement>('button#details-age-group')!;
   const ageGroupLabel = () => text(ageGroupTrigger());
-  const section = () => page.querySelector<HTMLElement>('#details')!;
+  const section = () => page.querySelector<HTMLElement>('#edit-league-details')!;
   const form = () => section().querySelector<HTMLFormElement>('form')!;
   const nameInput = () => page.querySelector<HTMLInputElement>('#league-name')!;
   const save = () => form().querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const chip = (group: string, key: string) =>
     page.querySelector<HTMLInputElement>(`[id="details-${group}-${key}"]`)!;
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
-  const status = () => form().querySelector<HTMLElement>('[data-slot="save-status"]');
+  const status = () => page.querySelector<HTMLElement>('[data-slot="save-status"]');
+  const statusBox = () => status()!.querySelector<HTMLElement>('[tabindex="-1"]');
+  const editButton = () => buttonNamed(o.page, 'Edit details')!;
   const undoButton = () =>
-    [...form().querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+    [...(status()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
       text(b)?.startsWith('Undo'),
     );
 
@@ -140,17 +149,23 @@ describe('LeagueDetailsForm', () => {
     await o.flush();
   }
 
+  async function resolveSave(call: number, earlier: unknown = EARLIER) {
+    o.convex.calls[call].resolve(earlier);
+    await o.flush();
+    await o.flush();
+  }
+
   it('carries the directive that keeps a mouse press from losing the click', async () => {
     await open();
     expect(save().hasAttribute('appMousePressKeepsFocus')).toBe(true);
   });
 
   describe('the section', () => {
-    it('is the League details form with the name, division, and Save changes', async () => {
+    it('is the Edit details panel with the name, division, and Save changes', async () => {
       await open();
-      expect(section().getAttribute('aria-labelledby')).toBe('details-heading');
-      expect(text(section().querySelector('h2'))).toBe('League details');
-      expect(form().getAttribute('aria-labelledby')).toBe('details-heading');
+      expect(section().getAttribute('aria-labelledby')).toBe('edit-league-details-heading');
+      expect(text(section().querySelector('h2'))).toBe('Edit details');
+      expect(form().getAttribute('aria-labelledby')).toBe('edit-league-details-heading');
       expect(form().hasAttribute('novalidate')).toBe(true);
       expect(text(page.querySelector('label[for="league-name"]'))).toBe('Name');
       expect(text(page.querySelector('#league-name-description'))).toBe(
@@ -225,32 +240,30 @@ describe('LeagueDetailsForm', () => {
   });
 
   describe('the sticky footer', () => {
-    it('holds Save in the shared sticky footer, with the save status in it just above Save', async () => {
+    it('holds Save in the shared sticky footer, in the scrolling body of the panel', async () => {
       await open();
       const footer = save().parentElement!;
       expect(footer.getAttribute('data-slot')).toBe('form-footer');
       expect(footer.className.split(' ')).toEqual(expect.arrayContaining(['sticky', 'bottom-0']));
-      expect(status()!.parentElement).toBe(footer);
-      expect(save().previousElementSibling).toBe(status());
+      expect(form().closest('[data-slot="form-panel-body"]')).not.toBeNull();
     });
 
-    it('announces a save in one status region that was in the footer, empty, before the press, with no status inside another, and keeps focus on Save', async () => {
+    it('closes the panel and announces the save in one status region that was on the page before, with focus back on Edit details', async () => {
       await open();
       const region = status()!;
       expect(region.getAttribute('role')).toBe('status');
       expect(text(region)).toBe('');
       await typeName('Sunday Sand');
-      save().focus();
       await submit();
-      o.convex.calls[0].resolve({ ...EARLIER, draftSeasons: [] });
-      await o.flush();
+      await resolveSave(0, { ...EARLIER, draftSeasons: [] });
+      expect(section()).toBeNull();
       expect(status()).toBe(region);
-      const holding = [...form().querySelectorAll('[role="status"]')].filter((element) =>
+      const holding = [...page.querySelectorAll('[role="status"]')].filter((element) =>
         element.textContent.includes('League details saved.'),
       );
       expect(holding).toEqual([region]);
-      expect(form().querySelectorAll('[role="status"] [role="status"]')).toHaveLength(0);
-      expect(document.activeElement).toBe(save());
+      expect(page.querySelectorAll('[role="status"] [role="status"]')).toHaveLength(0);
+      expect(document.activeElement).toBe(editButton());
     });
 
     it('keeps its fields clear of the footer when they take focus (WCAG 2.4.11)', async () => {
@@ -261,7 +274,7 @@ describe('LeagueDetailsForm', () => {
       );
     });
 
-    it('brings a focused field, Undo, or the status it focuses back above the footer (WCAG 2.4.11)', async () => {
+    it('brings a focused field back above the footer (WCAG 2.4.11)', async () => {
       await open();
       expectStickyFooterWithFocusFix(o.harness.fixture.debugElement, form());
     });
@@ -379,9 +392,8 @@ describe('LeagueDetailsForm', () => {
       expect(text(save())).toBe('Saving…');
       expect(save().getAttribute('aria-disabled')).toBe('true');
       expectPendingSpinner(save());
-      o.convex.calls[0].resolve(EARLIER);
-      await o.flush();
-      expect(text(save())).toBe('Save changes');
+      await resolveSave(0);
+      expect(section()).toBeNull();
     });
 
     it('sends the custom level and the raised minimum that were chosen', async () => {
@@ -416,13 +428,18 @@ describe('LeagueDetailsForm', () => {
       });
     });
 
-    it('sends the values it saved as the baselines of the next save', async () => {
+    it('sends what the league holds as the baselines when the panel opens again', async () => {
       await open();
       await typeName('Sunday Sand');
       await choose('format', '6');
       await submit();
-      o.convex.calls[0].resolve(EARLIER);
-      await o.flush();
+      o.subscription(GET_ORGANIZER_CONTEXT)!.emit({
+        ...SUNDAY,
+        name: 'Sunday Sand',
+        division: { ...SUNDAY.division, playersPerSide: 6 },
+      });
+      await resolveSave(0);
+      await openPanel();
       await typeName('Sunday Sand 2');
       await submit();
       expect(o.convex.calls[1].args).toMatchObject({
@@ -431,33 +448,13 @@ describe('LeagueDetailsForm', () => {
       });
     });
 
-    it('sends the values Undo restored as the baselines of the next save', async () => {
-      await open();
-      await typeName('Sunday Sand');
-      await choose('format', '6');
-      await submit();
-      o.convex.calls[0].resolve(EARLIER);
-      await o.flush();
-      undoButton()!.click();
-      await o.flush();
-      o.convex.calls[1].resolve(null);
-      await o.flush();
-      await typeName('Sunday Sand 2');
-      await submit();
-      expect(o.convex.calls[2].args).toMatchObject({
-        expected: { name: 'Sunday Reverse Coed 4s', playersPerSide: 4 },
-      });
-    });
-
-    it('says League details saved. with Undo, and keeps the values in the form', async () => {
+    it('says League details saved. with Undo', async () => {
       await open();
       await typeName('Sunday Sand');
       await submit();
-      o.convex.calls[0].resolve({ ...EARLIER, draftSeasons: [] });
-      await o.flush();
+      await resolveSave(0, { ...EARLIER, draftSeasons: [] });
       expect(text(status())).toContain('League details saved.');
       expect(text(undoButton())).toBe('Undo');
-      expect(nameInput().value).toBe('Sunday Sand');
     });
 
     it('ignores a second press while the first is pending', async () => {
@@ -535,11 +532,10 @@ describe('LeagueDetailsForm', () => {
       await typeName('Sunday Sand');
       await choose('format', '6');
       await submit();
-      o.convex.calls[0].resolve(EARLIER);
-      await o.flush();
+      await resolveSave(0);
     }
 
-    it('sends what the save returned, and puts the earlier values back in the form', async () => {
+    it('sends what the save returned, and says the earlier values are back', async () => {
       await saved();
       undoButton()!.click();
       await o.flush();
@@ -548,11 +544,9 @@ describe('LeagueDetailsForm', () => {
       expect(text(undoButton())).toBe('Undoing…');
       o.convex.calls[1].resolve(null);
       await o.flush();
-      expect(nameInput().value).toBe('Sunday Reverse Coed 4s');
-      expect(chip('format', '4').checked).toBe(true);
       expect(text(status())).toBe('Earlier details restored.');
       expect(undoButton()).toBeUndefined();
-      expect(document.activeElement).toBe(status()!.firstElementChild);
+      expect(document.activeElement).toBe(statusBox());
     });
 
     it('says nothing was undone when it is refused, and keeps Undo', async () => {
@@ -629,26 +623,23 @@ describe('LeagueDetailsForm', () => {
       expect(undoButton()).toBeUndefined();
     });
 
-    it('goes away when the user edits the form again', async () => {
+    it('goes when the panel opens again', async () => {
       await saved();
-      await typeName('Sunday Sand again');
+      await openPanel();
       expect(status()!.textContent.trim()).toBe('');
       expect(undoButton()).toBeUndefined();
     });
 
-    it('does not start a save while the Undo is pending', async () => {
+    it('does not open the form while the Undo is pending', async () => {
       await saved();
       undoButton()!.click();
       await o.flush();
-      await submit();
-      expect(o.convex.calls).toHaveLength(2);
-    });
-
-    it('is gone once the next save starts', async () => {
-      await saved();
-      await typeName('Sunday Sand 2');
-      await submit();
-      expect(undoButton()).toBeUndefined();
+      await openPanel();
+      expect(section()).toBeNull();
+      o.convex.calls[1].resolve(null);
+      await o.flush();
+      await openPanel();
+      expect(section()).not.toBeNull();
     });
   });
 
@@ -912,14 +903,12 @@ describe('LeagueDetailsForm', () => {
         });
       });
 
-      it('does not count as an edit, so the saved status stays', async () => {
+      it('keeps the saved status on the page', async () => {
         await open();
         await typeName('Sunday Sand');
         await submit();
-        o.convex.calls[0].resolve({ ...EARLIER, draftSeasons: [] });
-        await o.flush();
+        await resolveSave(0, { ...EARLIER, draftSeasons: [] });
         await live({ ageGroup: 'over40' }, 'Sunday Sand');
-        expect(ageGroupLabel()).toBe('40+');
         expect(text(status())).toContain('League details saved.');
       });
     });
@@ -1038,17 +1027,16 @@ describe('LeagueDetailsForm', () => {
         expect(page.querySelector('[data-slot="alert"]')).toBeNull();
       });
 
-      it('clears every note when the save lands', async () => {
+      it('closes the panel, with its notes, when the save lands', async () => {
         await open();
         await choose('format', '2');
         await typeName('Sunday Sand');
         await live({ playersPerSide: 6 }, 'Sunday Gold');
         expect(notes()).toHaveLength(2);
         await submit();
-        o.convex.calls[0].resolve(EARLIER);
-        await o.flush();
+        await resolveSave(0);
+        expect(section()).toBeNull();
         expect(notes()).toEqual([]);
-        expect(announced()).toEqual([]);
       });
 
       it('shows a newer custom level by its name', async () => {
@@ -1179,50 +1167,50 @@ describe('LeagueDetailsForm', () => {
     });
 
     describe('the user’s own save and Undo', () => {
-      it('shows no note when the league’s live value follows the save, before or after it resolves', async () => {
+      it('shows no note when the league’s live value follows the save before it resolves', async () => {
         await open();
         await typeName('Sunday Sand');
         await choose('format', '6');
         await submit();
-        await live({ playersPerSide: 6 }, 'Sunday Sand');
-        o.convex.calls[0].resolve(EARLIER);
-        await o.flush();
         await live({ playersPerSide: 6 }, 'Sunday Sand');
         expect(notes()).toEqual([]);
         expect(announced()).toEqual([]);
+        await resolveSave(0);
+        await live({ playersPerSide: 6 }, 'Sunday Sand');
         expect(text(status())).toContain('League details saved.');
+        expect(text(undoButton())).toBe('Undo');
       });
 
-      it('shows no note when the live value follows Undo', async () => {
+      it('opens with what Undo restored, and no note', async () => {
         await open();
         await typeName('Sunday Sand');
         await choose('format', '6');
         await submit();
-        o.convex.calls[0].resolve(EARLIER);
-        await o.flush();
+        await resolveSave(0);
         await live({ playersPerSide: 6 }, 'Sunday Sand');
         undoButton()!.click();
         await o.flush();
         await live();
         o.convex.calls[1].resolve(null);
         await o.flush();
+        await openPanel();
         expect(notes()).toEqual([]);
         expect(announced()).toEqual([]);
         expect(nameInput().value).toBe('Sunday Reverse Coed 4s');
         expect(chip('format', '4').checked).toBe(true);
       });
 
-      it('takes a change that arrived while Undo was pending when Undo fails', async () => {
+      it('opens with a change that arrived while Undo was pending when Undo fails', async () => {
         await open();
         await typeName('Sunday Sand');
         await submit();
-        o.convex.calls[0].resolve(EARLIER);
-        await o.flush();
+        await resolveSave(0);
         undoButton()!.click();
         await o.flush();
         await live({ ageGroup: 'over40' }, 'Sunday Sand');
         o.convex.calls[1].reject(new Error('Server Error: secret'));
         await o.flush();
+        await openPanel();
         expect(ageGroupLabel()).toBe('40+');
       });
     });
