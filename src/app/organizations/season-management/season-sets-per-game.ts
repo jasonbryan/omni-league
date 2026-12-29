@@ -16,7 +16,6 @@ import { lucideCheck, lucideUndo2 } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { SETS_PER_GAME_MESSAGES, type SetsPerGame } from '../../../../convex/lib/sports';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
-import { focusUnlessPanelOpen } from '../../core/forms/focus-unless-panel-open';
 import { HlmFieldImports } from '../../ui/field';
 import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from '../admin/admin-alert';
@@ -190,6 +189,6 @@ export class SeasonSetsPerGame {
   }
 
   private focusAfterRender(focus: () => void): void {
-    afterNextRender(() => focusUnlessPanelOpen(focus), { injector: this.injector });
+    afterNextRender(focus, { injector: this.injector });
   }
 }

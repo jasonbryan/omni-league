@@ -17,7 +17,6 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePencil, lucideUndo2 } from '@ng-icons/lucide';
 import { centsOf, isFree, samePrices } from '../../../../convex/lib/priceFields';
 import { ConvexOfflineError, injectOnline } from '../../core/data/convex';
-import { focusUnlessPanelOpen } from '../../core/forms/focus-unless-panel-open';
 import { FormPanel } from '../../core/forms/form-panel';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
@@ -315,6 +314,6 @@ export class PricesCard {
   }
 
   private focusAfterRender(focus: () => void): void {
-    afterNextRender(() => focusUnlessPanelOpen(focus), { injector: this.injector });
+    afterNextRender(focus, { injector: this.injector });
   }
 }

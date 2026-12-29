@@ -43,7 +43,6 @@ import {
   injectQuery,
   offlineTitle,
 } from '../../core/data/convex';
-import { focusUnlessPanelOpen } from '../../core/forms/focus-unless-panel-open';
 import { FormPanel } from '../../core/forms/form-panel';
 import { injectNow } from '../../core/now';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
@@ -692,7 +691,6 @@ export class SeasonSchedule {
 
   protected readonly deleting = signal<Id<'leagueGames'> | 'drafts' | null>(null);
   protected readonly undoing = signal(false);
-  /** A reply moves focus to the status, which would take it out of a panel opened meanwhile. */
   protected readonly busy = computed(() => this.undoing() || this.deleting() !== null);
   protected readonly editor = signal<{ row: ScheduleGame | null } | null>(null);
   protected readonly gameHeading = computed(() => {
@@ -1050,6 +1048,6 @@ export class SeasonSchedule {
   }
 
   private focusAfterRender(focus: () => void): void {
-    afterNextRender(() => focusUnlessPanelOpen(focus), { injector: this.injector });
+    afterNextRender(focus, { injector: this.injector });
   }
 }

@@ -1670,6 +1670,22 @@ describe('SeasonPage', () => {
       expect(document.activeElement).toBe(status);
     });
 
+    it('promote answered while a panel is open: says so and leaves focus in the panel', async () => {
+      await open(COED, ROOM_VIEW, FREE_AGENTS, WAITLIST);
+      promoteButton('Late Lobsters')!.click();
+      await o.flush();
+      [...page.querySelectorAll<HTMLButtonElement>('button')]
+        .find((button) => text(button) === 'Edit maximum teams')!
+        .click();
+      await o.flush();
+      const limit = document.querySelector('#limit-form input');
+      expect(document.activeElement).toBe(limit);
+      o.convex.calls[0].resolve({ teamId: 'tm_late', teamCount: 4, maxTeams: 5 });
+      await o.flush();
+      expect(text(page.querySelector('#waitlist'))).toContain('Late Lobsters is a team now.');
+      expect(document.activeElement).toBe(limit);
+    });
+
     it('promote refused for no room: the destructive alert, focused', async () => {
       await open(COED, FULL_VIEW, FREE_AGENTS, WAITLIST);
       promoteButton('Shore Thing')!.click();
