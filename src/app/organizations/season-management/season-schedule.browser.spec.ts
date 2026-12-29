@@ -90,6 +90,29 @@ describe('the Schedule section in a browser', () => {
   it.each([
     ['a phone', PHONE],
     ['a desktop', DESKTOP],
+  ])('fits and names both schedule buttons and the deleted status on %s', async (_, screen) => {
+    await setScreen(screen);
+    const root = await open();
+    const bulk = [...root.querySelectorAll('button')].find(
+      (button) => button.textContent.trim() === 'Delete draft games (2)',
+    )!;
+    await expectNoAxeViolations(root);
+    await expectReflow();
+
+    await setScreen(screen);
+    await userEvent.click(bulk);
+    const convex = TestBed.inject(CONVEX_CLIENT) as unknown as FakeConvexClient;
+    convex.calls[0].resolve({ removed: [{}, {}] });
+    const status = root.querySelector('[data-slot="schedule-status"]')!;
+    await vi.waitFor(() => expect(status.textContent).toContain('2 draft games deleted.'));
+    await settleLayout();
+    await expectNoAxeViolations(root);
+    await expectReflow();
+  });
+
+  it.each([
+    ['a phone', PHONE],
+    ['a desktop', DESKTOP],
   ])('has no accessibility violation with every field in error on %s', async (_, screen) => {
     await setScreen(screen);
     const root = await open();

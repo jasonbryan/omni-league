@@ -51,8 +51,10 @@ export const NEW_TOURNAMENT = {
   maximumTeams: 4,
 };
 
-export async function tournamentWorld() {
-  const t = convexTest(schema, modules);
+export async function tournamentWorld({
+  transactionLimits = false,
+}: { transactionLimits?: boolean } = {}) {
+  const t = convexTest({ schema, modules, transactionLimits });
   betterAuthTest.register(t, 'betterAuth');
   const ids = await t.run(async (ctx) => {
     const a = await insertTenant(ctx, {
