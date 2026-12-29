@@ -24,6 +24,9 @@ const CLEAR = 'leagueGames:clearResult';
 const ENTER = 'leagueGames:enterResult';
 const UNDO_REMOVE = 'leagueGames:undoRemove';
 const PUBLISH = 'leagueGames:publishSchedule';
+const REMOVE_DRAFTS = 'leagueGames:removeDrafts';
+const UNDO_REMOVE_DRAFTS = 'leagueGames:undoRemoveDrafts';
+const GENERATE = 'leagueGames:generate';
 
 const SEASON_ID = 'se_summer27';
 const SEASON_PATH = `/app/organizations/${GULF.slug}/leagues/${COED.slug}/seasons/summer-2027`;
@@ -95,7 +98,12 @@ const VALUES = {
 };
 
 const refusal = (
-  code: 'seasonGamesLimit' | 'changedSince' | 'scheduleChanged' | 'changedBeforeDelete',
+  code:
+    | 'seasonGamesLimit'
+    | 'changedSince'
+    | 'scheduleChanged'
+    | 'changedBeforeDelete'
+    | 'draftsChanged',
 ) => new ConvexError({ code, message: LEAGUE_GAME_MESSAGES[code] });
 
 describe('SeasonSchedule', () => {
@@ -128,6 +136,7 @@ describe('SeasonSchedule', () => {
   }
 
   const section = () => o.page.querySelector<HTMLElement>('section#schedule')!;
+  const table = () => section().querySelector<HTMLElement>('table')!;
   const form = () => o.page.querySelector<HTMLElement>('section#add-game');
   const calls = () => o.convex.calls.map(({ name, args }) => [name, args]);
   const buttonIn = (root: ParentNode, label: string | RegExp) =>
@@ -560,7 +569,7 @@ describe('SeasonSchedule', () => {
       'takes back the Undo of a saved %s game once it is deleted',
       async (stored) => {
         await saveEdit({ ...DRAFT, status: stored }, stored);
-        await press(section(), 'Delete');
+        await press(table(), 'Delete');
         if (stored === 'published') await press(dialog()!, 'Delete game');
         o.convex.calls[1].resolve({ removed: { ...VALUES, status: stored } });
         await show([]);
@@ -624,7 +633,7 @@ describe('SeasonSchedule', () => {
 
     it('says why the Undo of a delete is refused', async () => {
       await open([DRAFT]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
       await show([]);
       await press(section(), 'Undo');
@@ -635,7 +644,7 @@ describe('SeasonSchedule', () => {
 
     it('asks before it deletes a published game, then offers no Undo', async () => {
       await open([{ ...DRAFT, status: 'published' }]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       expect(spaced(dialog())).toContain(
         "Delete the game on Feb 20, 2027? It goes off the public schedule, and its score reports and stat lines are deleted. This can't be undone.",
       );
@@ -651,7 +660,7 @@ describe('SeasonSchedule', () => {
 
     it('puts focus back on Delete when the question is cancelled', async () => {
       await open([PUBLISHED]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       await press(dialog()!, 'Cancel');
       expect(document.activeElement).toBe(buttonIn(section(), 'Delete'));
       expect(calls()).toEqual([]);
@@ -678,7 +687,7 @@ describe('SeasonSchedule', () => {
 
     it('sends an organizer to clear the result first, and asks nothing', async () => {
       await open([{ ...PUBLISHED, result: RESULT }]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       const note = alertIn(section().querySelector('[data-slot="game"]')!)!;
       expect(text(note)).toBe(LEAGUE_RESULT_MESSAGES.gameHasResult);
       expect(document.activeElement).toBe(note);
@@ -689,7 +698,7 @@ describe('SeasonSchedule', () => {
 
     it('drops the refusal once the result is cleared, and keeps it away when the clear is undone', async () => {
       await open([{ ...PUBLISHED, result: RESULT }]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       await press(section(), 'Clear');
       expect(calls()).toEqual([[CLEAR, { gameId: 'g_published', expected: 1 }]]);
       const { score } = RESULT;
@@ -710,7 +719,7 @@ describe('SeasonSchedule', () => {
       await open([{ ...PUBLISHED, result: RESULT }]);
       o.page.id = 'main';
       TestBed.inject(MainFocusRecord).listen();
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       expect(document.activeElement).toBe(alertIn(section()));
       await show([PUBLISHED]);
       expect(alertIn(section())).toBeNull();
@@ -719,7 +728,7 @@ describe('SeasonSchedule', () => {
 
     it('says in the question that a result entered meanwhile keeps the game, and leaves only Cancel', async () => {
       await open([PUBLISHED]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       await press(dialog()!, 'Delete game');
       const { gameHasResult } = LEAGUE_RESULT_MESSAGES;
       o.convex.calls[0].reject(new ConvexError({ code: 'gameHasResult', message: gameHasResult }));
@@ -730,7 +739,7 @@ describe('SeasonSchedule', () => {
 
     it('says a draft another organizer deleted first is no longer on the schedule', async () => {
       await open([DRAFT]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       await show([]);
       o.convex.calls[0].reject(new Error('Not allowed'));
       await o.flush();
@@ -740,7 +749,7 @@ describe('SeasonSchedule', () => {
 
     it('says a published game another organizer deleted first is gone, and leaves only Cancel', async () => {
       await open([PUBLISHED]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       await show([]);
       await press(dialog()!, 'Delete game');
       o.convex.calls[0].reject(new Error('Not allowed'));
@@ -754,21 +763,21 @@ describe('SeasonSchedule', () => {
 
     it('asks again about another game after one that had gone', async () => {
       await open([PUBLISHED]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       await show([]);
       await press(dialog()!, 'Delete game');
       o.convex.calls[0].reject(new Error('Not allowed'));
       await o.flush();
       await press(dialog()!, 'Cancel');
       await show([{ ...DRAFT, status: 'published' }]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       expect(buttonIn(dialog()!, 'Delete game')).toBeDefined();
     });
 
     it('returns the form to Add game when the game being edited is deleted', async () => {
       await open([DRAFT]);
       await press(section(), 'Edit');
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
       await show([]);
       expect(text(form()!.querySelector('h2'))).toBe('Add a game');
@@ -776,16 +785,256 @@ describe('SeasonSchedule', () => {
 
     it('deletes and undoes nothing offline, and says so', async () => {
       await open([DRAFT, HELD]);
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
       await show([HELD]);
       setBrowserOnline(false);
       await press(section(), 'Undo');
       expect(status()).toContain("You're offline. Nothing was undone.");
-      await press(section(), 'Delete');
+      await press(table(), 'Delete');
       expect(text(alertIn(section()))).toContain("You're offline. Nothing was sent.");
       expect(document.activeElement).toBe(alertIn(section()));
       expect(calls()).toHaveLength(1);
+    });
+  });
+
+  describe('deleting every draft', () => {
+    const dayOf = (index: number) => `2027-03-${String(index + 1).padStart(2, '0')}`;
+    const draftsOf = (count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        game(`g_${index}`, 't_shore', 't_sandstorm', { date: dayOf(index) }),
+      );
+    const DRAFTS = draftsOf(28);
+    const KEPT = Array.from({ length: 6 }, (_, index) =>
+      game(`g_kept_${index}`, 't_driftline', 't_tide', {
+        date: dayOf(index),
+        startTime: '20:00',
+        status: 'published',
+      }),
+    );
+    const removedOf = (drafts: readonly ReturnType<typeof game>[]) =>
+      drafts.map(({ teamA, teamB, date, startTime, locationId }) => ({
+        teamAId: teamA.teamId,
+        teamBId: teamB.teamId,
+        date,
+        startTime,
+        locationId,
+      }));
+
+    const bulkButton = () => buttonIn(section(), /^(Delete draft games|Deleting…)/);
+    const pressBulk = () => press(section(), /^Delete draft games/);
+    async function deleteDrafts(drafts = DRAFTS, left: unknown[] = KEPT) {
+      await pressBulk();
+      await show(left);
+      o.convex.calls[0].resolve({ removed: removedOf(drafts) });
+      await o.flush();
+    }
+
+    it('deletes them all at once, keeps the published games, and offers Undo with focus', async () => {
+      await open([...DRAFTS, ...KEPT]);
+      expect(text(bulkButton())).toBe('Delete draft games (28)');
+
+      await pressBulk();
+      expect(calls()).toEqual([[REMOVE_DRAFTS, { seasonId: SEASON_ID, expected: 28 }]]);
+      expect(text(bulkButton())).toBe('Deleting…');
+      expect(bulkButton()!.getAttribute('aria-disabled')).toBe('true');
+      bulkButton()!.click();
+      await o.flush();
+      expect(calls()).toHaveLength(1);
+      await show(KEPT);
+      o.convex.calls[0].resolve({ removed: removedOf(DRAFTS) });
+      await o.flush();
+
+      expect(dialog()).toBeNull();
+      expect(rows()).toHaveLength(6);
+      expect(bulkButton()).toBeUndefined();
+      expect(status()).toBe('28 draft games deleted. Undo');
+      expect(spaced(document.activeElement)).toBe('28 draft games deleted. Undo');
+    });
+
+    it('adds them back with Undo', async () => {
+      await open([...DRAFTS, ...KEPT]);
+      await deleteDrafts();
+
+      await press(section(), 'Undo');
+      expect(calls()[1]).toEqual([
+        UNDO_REMOVE_DRAFTS,
+        { seasonId: SEASON_ID, games: removedOf(DRAFTS) },
+      ]);
+      await show([...DRAFTS, ...KEPT]);
+      o.convex.calls[1].resolve(null);
+      await o.flush();
+
+      expect(status()).toBe('28 draft games restored.');
+      expect(text(document.activeElement)).toBe('28 draft games restored.');
+    });
+
+    it.each([
+      [
+        'a team is busy',
+        {
+          code: 'teamBusy',
+          message: 'Sandstorm already plays at 6:00 PM on Mar 8, 2027.',
+        },
+      ],
+      ['the season is full', refusal('seasonGamesLimit').data],
+    ])('says why Undo restores nothing when %s', async (_label, data) => {
+      await open([...DRAFTS, ...KEPT]);
+      await deleteDrafts();
+
+      await press(section(), 'Undo');
+      o.convex.calls[1].reject(new ConvexError(data));
+      await o.flush();
+
+      expect(status()).toBe(`28 draft games deleted. Undo ${data.message}`);
+    });
+
+    it('says the draft games changed, and that none were deleted', async () => {
+      await open([DRAFT, HELD]);
+      await pressBulk();
+      await show([DRAFT, HELD, ...KEPT]);
+      o.convex.calls[0].reject(refusal('draftsChanged'));
+      await o.flush();
+
+      expect(text(alertIn(section()))).toBe(
+        'The draft games changed, so none were deleted. Check them and try again.',
+      );
+      expect(document.activeElement).toBe(alertIn(section()));
+      expect(rows()).toHaveLength(8);
+      expect(status()).toBe('');
+    });
+
+    it('says when they could not be deleted', async () => {
+      await open([DRAFT, HELD]);
+      await pressBulk();
+      o.convex.calls[0].reject(new Error('Server Error'));
+      await o.flush();
+
+      expect(spaced(alertIn(section()))).toBe(
+        'The draft games could not be deleted. Check your connection and try again.',
+      );
+      expect(document.activeElement).toBe(alertIn(section()));
+      expect(text(bulkButton())).toBe('Delete draft games (2)');
+    });
+
+    it('says when they could not be restored', async () => {
+      await open([DRAFT, HELD]);
+      await deleteDrafts([DRAFT, HELD], []);
+      await press(section(), 'Undo');
+      o.convex.calls[1].reject(new Error('Server Error'));
+      await o.flush();
+
+      expect(status()).toContain('The draft games could not be restored. Try again.');
+    });
+
+    it.each([
+      ['no draft', KEPT],
+      ['one draft', [DRAFT, ...KEPT]],
+    ])('has no button with %s', async (_label, games) => {
+      await open(games);
+      expect(bulkButton()).toBeUndefined();
+    });
+
+    it('deletes and undoes nothing offline, and says so', async () => {
+      await open([DRAFT, HELD]);
+      setBrowserOnline(false);
+      await o.flush();
+      expect(bulkButton()!.getAttribute('aria-disabled')).toBe('true');
+      await pressBulk();
+      expect(text(alertIn(section()))).toContain("You're offline. Nothing was sent.");
+      expect(text(alertIn(section()))).toContain('The draft games are still on the schedule.');
+      expect(document.activeElement).toBe(alertIn(section()));
+      expect(calls()).toEqual([]);
+
+      setBrowserOnline(true);
+      await o.flush();
+      await deleteDrafts([DRAFT, HELD], []);
+      setBrowserOnline(false);
+      await press(section(), 'Undo');
+
+      expect(status()).toContain("You're offline. Nothing was undone.");
+      expect(calls()).toHaveLength(1);
+    });
+
+    it('returns the form to Add game when the game being edited is deleted', async () => {
+      await open([DRAFT, HELD]);
+      await press(section().querySelector('[data-slot="game"]')!, 'Edit');
+      expect(text(form()!.querySelector('h2'))).toBe('Edit game');
+      await pressBulk();
+      o.convex.calls[0].resolve({ removed: removedOf([DRAFT, HELD]) });
+      await o.flush();
+
+      expect(text(form()!.querySelector('h2'))).toBe('Add a game');
+    });
+
+    const generator = () => o.page.querySelector<HTMLElement>('section#generate-games');
+    const chosen = (group: string) =>
+      [...generator()!.querySelectorAll(`#generate-${group} [aria-checked="true"]`)].map(
+        (box) => text(box) || box.id,
+      );
+    const summary = () => text(generator()!.querySelector('[data-slot="generate-summary"] p'));
+    const startTimes = () =>
+      [...generator()!.querySelectorAll<HTMLInputElement>('input[type="time"]')].map(
+        ({ value }) => value,
+      );
+
+    it('opens Generate games with their days, times, and locations when no game is left, and makes a full round robin', async () => {
+      const north = { locationId: 'loc_north', locationName: 'North Beach Sand Courts' };
+      const made = [
+        game('g_1', 't_shore', 't_sandstorm', { date: '2027-03-02', ...north }),
+        game('g_2', 't_driftline', 't_tide', { date: '2027-03-04', startTime: '19:30', ...north }),
+      ];
+      o = await openSeason(SEASON, {
+        games: made,
+        league: {
+          ...COED,
+          locations: [
+            { locationId: 'loc_bayside', name: 'Bayside Athletic Complex' },
+            { locationId: 'loc_north', name: 'North Beach Sand Courts' },
+          ],
+        },
+      });
+      expect(generator()).toBeNull();
+
+      await deleteDrafts(made, []);
+
+      expect(chosen('weekdays')).toEqual(['Tuesday', 'Thursday']);
+      expect(startTimes()).toEqual(['18:00', '19:30']);
+      expect(chosen('locations')).toEqual(['generate-location-loc_north']);
+      expect(spaced(document.activeElement)).toBe('2 draft games deleted. Undo');
+      await press(generator()!, 'Make 10 draft games');
+      expect(calls()[1]).toEqual([
+        GENERATE,
+        expect.objectContaining({
+          settings: expect.objectContaining({
+            weekdays: [2, 4],
+            startTimes: ['18:00', '19:30'],
+            locationIds: ['loc_north'],
+            teamIds: TEAMS.map(({ teamId }) => teamId),
+          }),
+        }),
+      ]);
+    });
+
+    it('keeps the settings of an open Generate games form, with a new preview', async () => {
+      await open([]);
+      const time = generator()!.querySelector<HTMLInputElement>('#generate-time-0')!;
+      time.value = '20:15';
+      time.dispatchEvent(new Event('input'));
+      await show([DRAFT, HELD]);
+      const before = summary();
+
+      await deleteDrafts([DRAFT, HELD], []);
+
+      expect(startTimes()).toEqual(['20:15']);
+      expect(summary()).not.toBe(before);
+      expect(summary()).toContain('10 games');
+    });
+
+    it('leaves Generate games closed while published games stay', async () => {
+      await open([DRAFT, HELD, ...KEPT]);
+      await deleteDrafts([DRAFT, HELD]);
+      expect(generator()).toBeNull();
     });
   });
 

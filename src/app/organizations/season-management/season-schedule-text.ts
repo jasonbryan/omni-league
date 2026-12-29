@@ -15,6 +15,22 @@ export function madeText(count: number): string {
   return `${count} draft ${count === 1 ? 'game' : 'games'} made. ${check}, then publish the schedule.`;
 }
 
+export const DELETE_DRAFTS_TEXTS = {
+  offline: {
+    description: "The draft games are still on the schedule. Try again when you're connected.",
+  },
+  failed: {
+    title: 'The draft games could not be deleted.',
+    description: 'Check your connection and try again.',
+  },
+} as const;
+
+export const draftsDeletedText = (count: number): string =>
+  `${count} draft ${count === 1 ? 'game' : 'games'} deleted.`;
+
+export const draftsRestoredText = (count: number): string =>
+  `${count} draft ${count === 1 ? 'game' : 'games'} restored.`;
+
 export function removedText(removed: number, kept: number): string {
   const gone = `${removed === 0 ? 'No' : removed} draft ${removed === 1 ? 'game' : 'games'} removed.`;
   if (kept === 0) return gone;
