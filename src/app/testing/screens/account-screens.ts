@@ -280,6 +280,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
       ...HOME,
       'push:getConfig': { vapidPublicKey: 'key' },
       'push:getMyDeviceStatus': null,
+      'push:getMyUserId': 'user-a',
     },
     stops: { phone: 1, desktop: 1 },
   },

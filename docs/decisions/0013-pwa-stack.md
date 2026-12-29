@@ -14,6 +14,7 @@
 - **Amended:** 2026-11-10, by #617: a session answer to a check sent before a sign-out's `/sign-out` request confirms nothing. See the Classification row of "Amendment: a kept session on an offline fresh load (2026-11-09)". It adds one sentence to that row and changes nothing else in it.
 - **Amended:** 2026-11-23, by #699: a tab on a signed-in page follows a sign-out or an account change made in another tab. See "Amendment: a tab follows a session that ended elsewhere (2026-11-23)" at the end. It extends the Refusal redirect and Re-check rows of the kept-session amendment to a `signed-in` tab and adds the Convex identity, Confirmed user, and Account change rows; the other rows are unchanged.
 - **Amended:** 2026-11-28, by #606: the auth client keeps no name or email in `localStorage`, only the raw session token. See "Amendment: no name or email in the auth client's storage (2026-11-28)" at the end. It adds to section 3's "Signed-in data is never saved" and changes nothing else.
+- **Amended:** 2026-12-29, by #1224: a user who had notifications on in a browser gets them back at the next sign-in there. See "Amendment: notifications return at the next sign-in (2026-12-29)" at the end. Where section 7's Lifecycle bullets disagree with it, the amendment applies.
 
 ## Context
 
@@ -594,3 +595,21 @@ Issue #606. Section 3 says signed-in data is never saved, and the kept-session a
 **Out of scope.** The session token in `localStorage` (ADR 0008, Cons), and the Convex JWT in memory and on the socket.
 
 **Evidence.** `make-auth-client.spec.ts` runs the real `createAuthClient` and `crossDomainClient` in jsdom with a stubbed `fetch` that sends the server's `Set-Better-Auth-Cookie` headers: after a session answer, after a sign-out, after a `null` answer, on the cleanup of earlier entries (odd stored values and storage errors included), and on the header the next request sends. `auth.service.spec.ts` ("with the real crossDomain store") covers the `kept` and `signed-out` states over the cleaned store. `e2e/auth-session.spec.ts` signs up on a local build, reloads, and checks that no stored value holds the name or email, in text or in a JWT payload.
+
+## Amendment: notifications return at the next sign-in (2026-12-29)
+
+Issue #1224, asked for by the owner on 2026-12-29. Section 7 made every user turn notifications on again after each sign-out. Sign-out still turns them off on that browser. Now the same user gets them back when they sign in there again, and nobody else does.
+
+| Item                     | Rule                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `omni-league.push-users` | A `localStorage` list of at most 10 `[user id, on]` pairs. Turn on records `on`. Turn off records `off` before its call, and `on` again only if the call fails. Sign-out changes nothing. The start-up check records `on` only for a user with no entry                                                                                   |
+| Restore                  | At start-up and every sign-in, when the browser has no subscription or had another user's, which is removed first. It needs a controlled page, permission `granted`, and an `on` entry for the caller. It subscribes and saves without a prompt. Safari may refuse to subscribe without a click, and the page then shows Off              |
+| Other tabs               | A tab's Convex token outlives a sign-out made in another tab. So just before and just after it subscribes, the restore checks that the stored session is the one its token came from. A key change and Turn on check it once the browser has subscribed. Sign-out looks for a browser subscription once more after the session is cleared |
+| `push.subscribe`         | Returns the caller's id. `onlyFor` rejects a caller who is someone else: the Convex client re-sends an unfinished call under the identity it holds by then. `whileOwning` rejects unless the caller still owns that endpoint's row, so the start-up and key-change saves cannot undo a Turn off                                           |
+| `push.getMyUserId`       | A query, identity required, that returns the caller's own id                                                                                                                                                                                                                                                                              |
+
+**What stays on a shared browser.** Section 3 says a shared device keeps nothing private. The list keeps up to 10 opaque Convex user ids after sign-out, with no name, email, or endpoint, because the browser must recognise the user who comes back. An id opens nothing by itself.
+
+**Unchanged.** A session that ends without a sign-out (expiry, or revoked) leaves the browser subscription in place until the next sign-in there, when the check removes it unless it is that user's.
+
+**Rejected.** Keeping the row and the browser subscription through sign-out: the browser would show a signed-out user's notifications. A server table of devices a user had on: it needs a schema change, cleanup, and a device id in the same storage, for the same result.

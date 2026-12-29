@@ -25,6 +25,10 @@ const keyBytes = (seed: number) =>
 const CURRENT_KEY = keyBytes(1);
 const OLD_KEY = keyBytes(7);
 const VAPID_KEY = base64Url(CURRENT_KEY);
+// Spelled out, because a renamed key would forget every user.
+const PUSH_USERS_KEY = 'omni-league.push-users';
+const USER_A = 'user-a';
+const USER_B = 'user-b';
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-1';
 const NEW_ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-2';
 // Stays under Vitest's 5 s test timeout.
@@ -192,6 +196,7 @@ describe('PushSubscriptionLifecycle', () => {
   let check: MockInstance<PushSubscriptionLifecycle['check']>;
 
   beforeEach(() => {
+    localStorage.clear();
     check = vi.spyOn(PushSubscriptionLifecycle.prototype, 'check');
     log = [];
     auth = new FakeAuthClient();
@@ -250,6 +255,7 @@ describe('PushSubscriptionLifecycle', () => {
 
   // The lifecycle loads through a dynamic import that, in a full run, can outlast any fixed number of timer turns.
   async function convexAccepts() {
+    await authService().fetchToken({ forceRefreshToken: false });
     const checksBefore = check.mock.calls.length;
     authService().onChange(true);
     await vi.waitFor(() => expect(check.mock.calls.length).toBeGreaterThan(checksBefore), {
@@ -276,7 +282,7 @@ describe('PushSubscriptionLifecycle', () => {
   }
 
   async function settleCalls() {
-    for (const call of [...convex.calls]) call.resolve(null);
+    for (const call of [...convex.calls]) call.resolve(USER_A);
     await flush();
   }
 
@@ -323,6 +329,7 @@ describe('PushSubscriptionLifecycle', () => {
           endpoint: ENDPOINT,
           expirationTime: null,
           keys: { p256dh: 'p256dh-key', auth: 'auth-secret' },
+          whileOwning: ENDPOINT,
         },
       ]);
       expect(swPush.unsubscribes).toBe(0);
@@ -442,6 +449,239 @@ describe('PushSubscriptionLifecycle', () => {
     });
   });
 
+  describe('turning notifications back on at sign-in', () => {
+    const remember = (...entries: [string, boolean][]) =>
+      localStorage.setItem(PUSH_USERS_KEY, JSON.stringify(entries));
+    const remembered = () => JSON.parse(localStorage.getItem(PUSH_USERS_KEY) ?? '[]') as unknown;
+    const userIdQueries = () =>
+      convex.activeSubscriptions.filter((s) => s.name === 'push:getMyUserId');
+
+    async function signIn() {
+      await signedIn();
+      await convexAccepts();
+    }
+
+    async function answerUserId(userId: string) {
+      for (const sub of userIdQueries()) sub.emit(userId);
+      await flush();
+    }
+
+    async function signInAs(userId: string) {
+      await signIn();
+      await answerUserId(userId);
+      await answerConfig();
+    }
+
+    const expectNothingAsked = () => {
+      expect(swPush.requests).toEqual([]);
+      expect(convex.calls).toEqual([]);
+    };
+    const expectNothingLeft = () => {
+      expect(registration.held).toBeNull();
+      expect(callsTo('push:subscribe')).toEqual([]);
+    };
+
+    it('subscribes once with the current key and saves it for that user only', async () => {
+      remember([USER_A, true]);
+      await signInAs(USER_A);
+
+      expect(swPush.requests).toEqual([{ serverPublicKey: VAPID_KEY }]);
+      expect(callsTo('push:subscribe').map((c) => c.args)).toEqual([
+        {
+          endpoint: NEW_ENDPOINT,
+          expirationTime: null,
+          keys: { p256dh: 'p256dh-key', auth: 'auth-secret' },
+          onlyFor: USER_A,
+        },
+      ]);
+      await settleCalls();
+      expect(registration.held?.endpoint).toBe(NEW_ENDPOINT);
+      expect(callsTo('push:unsubscribe')).toEqual([]);
+    });
+
+    it('follows a sign-out by the same user, whose device the start-up check found on', async () => {
+      swPush.subscription.next(fakeSubscription(ENDPOINT));
+      await signIn();
+      await answerStatus(true);
+      await answerConfig();
+      await settleCalls();
+      expect(remembered()).toEqual([[USER_A, true]]);
+
+      const signedOut = authService().signOut();
+      await flush();
+      await settleCalls();
+      await signedOut;
+      expect(callsTo('push:unsubscribe')).toHaveLength(1);
+      expect(registration.held).toBeNull();
+      expect(remembered()).toEqual([[USER_A, true]]);
+      expect(swPush.requests).toEqual([]);
+
+      auth.storedCookie = 'better-auth.session_token=next';
+      await signInAs(USER_A);
+      expect(callsTo('push:subscribe').at(-1)!.args).toMatchObject({
+        endpoint: NEW_ENDPOINT,
+        onlyFor: USER_A,
+      });
+    });
+
+    it('gives another user nothing', async () => {
+      remember([USER_A, true]);
+      await signInAs(USER_B);
+      expectNothingAsked();
+    });
+
+    it('removes another user’s leftover subscription before making a new one', async () => {
+      remember([USER_A, true], [USER_B, true]);
+      swPush.subscription.next(fakeSubscription(ENDPOINT));
+      await signIn();
+      await answerStatus(false);
+      await answerUserId(USER_B);
+      await answerConfig();
+
+      expect(log).toEqual(['SwPush.unsubscribe', 'SwPush.requestSubscription', 'push:subscribe']);
+      expect(callsTo('push:subscribe')[0].args).toMatchObject({
+        endpoint: NEW_ENDPOINT,
+        onlyFor: USER_B,
+      });
+    });
+
+    it('leaves them off for a user who turned them off', async () => {
+      remember([USER_A, false], [USER_B, true]);
+      await signInAs(USER_A);
+      expectNothingAsked();
+    });
+
+    it('does not record On over a Turn off when the start-up check’s save succeeds', async () => {
+      remember([USER_A, false]);
+      swPush.subscription.next(fakeSubscription(ENDPOINT));
+      await signIn();
+      await answerStatus(true);
+      await answerConfig();
+      await settleCalls();
+      expect(remembered()).toEqual([[USER_A, false]]);
+    });
+
+    it.each([
+      ['permission is not granted', () => device.permission.set('default')],
+      ['permission is denied', () => device.permission.set('denied')],
+      ['no worker controls the page', () => device.controlled.set(false)],
+      ['the build has no worker', () => (swPush.isEnabled = false)],
+      ['nobody is remembered', () => localStorage.clear()],
+      ['the stored list is not JSON', () => localStorage.setItem(PUSH_USERS_KEY, '{')],
+      ['the stored list is not a list', () => localStorage.setItem(PUSH_USERS_KEY, '{"a":1}')],
+      ['the entries are malformed', () => localStorage.setItem(PUSH_USERS_KEY, '["user-a",null]')],
+    ])('asks for nothing when %s', async (_case, arrange) => {
+      remember([USER_A, true]);
+      arrange();
+      await signInAs(USER_A);
+      expectNothingAsked();
+    });
+
+    it('asks for nothing when the site has no push key', async () => {
+      remember([USER_A, true]);
+      await signIn();
+      await answerUserId(USER_A);
+      for (const sub of convex.activeSubscriptions) {
+        if (sub.name === 'push:getConfig') sub.emit({ vapidPublicKey: null });
+      }
+      await flush();
+      expectNothingAsked();
+    });
+
+    it('stays off when the browser refuses without a click', async () => {
+      remember([USER_A, true]);
+      swPush.nextSubscription = new Error('NotAllowedError');
+      await signInAs(USER_A);
+      expectNothingLeft();
+      expect(remembered()).toEqual([[USER_A, true]]);
+    });
+
+    it('removes the browser subscription, and remembers the user, when the save fails', async () => {
+      remember([USER_A, true]);
+      await signInAs(USER_A);
+      callsTo('push:subscribe')[0].reject(new ConvexOfflineError());
+      await flush();
+      expect(registration.held).toBeNull();
+      expect(remembered()).toEqual([[USER_A, true]]);
+    });
+
+    it('undoes the save when the user turns them off in another tab while it runs', async () => {
+      remember([USER_A, true]);
+      await signInAs(USER_A);
+      remember([USER_A, false]);
+      await settleCalls();
+      expect(callsTo('push:unsubscribe').map((c) => c.args)).toEqual([{ endpoint: NEW_ENDPOINT }]);
+      await settleCalls();
+      expect(registration.held).toBeNull();
+    });
+
+    const elsewhere: [string, () => void][] = [
+      ['another tab signs out', () => (auth.storedCookie = '')],
+      [
+        'another user signs in in another tab',
+        () => (auth.storedCookie = 'better-auth.session_token=other'),
+      ],
+      ['another tab turns them off', () => remember([USER_A, false])],
+    ];
+
+    describe.each(elsewhere)('when %s', (_case, happens) => {
+      it('during the wait for the user id and the key, subscribes nothing', async () => {
+        remember([USER_A, true]);
+        await signIn();
+        happens();
+        await answerUserId(USER_A);
+        await answerConfig();
+        expectNothingAsked();
+      });
+
+      it('during the wait for the browser, removes the new subscription and saves nothing', async () => {
+        remember([USER_A, true]);
+        swPush.holdRequests = true;
+        await signInAs(USER_A);
+        happens();
+        swPush.releaseRequest();
+        await flush();
+        expectNothingLeft();
+      });
+    });
+
+    it('subscribes nothing when sign-out starts during the wait for the user id and the key', async () => {
+      remember([USER_A, true]);
+      await signIn();
+      const signedOut = authService().signOut();
+      await flush();
+      await answerUserId(USER_A);
+      await answerConfig();
+      await signedOut;
+      expectNothingAsked();
+      expect(registration.held).toBeNull();
+    });
+
+    it('leaves nothing when sign-out starts during the wait for the browser', async () => {
+      remember([USER_A, true]);
+      swPush.holdRequests = true;
+      await signInAs(USER_A);
+      const signedOut = authService().signOut();
+      await flush();
+      swPush.releaseRequest();
+      await flush();
+      await settleCalls();
+      await signedOut;
+      expectNothingLeft();
+    });
+
+    it('sign-out removes a subscription another tab made while the session was ending', async () => {
+      await signIn();
+      auth.holdSignOut = true;
+      const signedOut = authService().signOut();
+      await flush();
+      swPush.subscription.next(fakeSubscription(NEW_ENDPOINT));
+      auth.releaseSignOut();
+      await signedOut;
+      expect(registration.held).toBeNull();
+    });
+  });
+
   describe('a key or subscription change', () => {
     async function expectReplaced() {
       await settleCalls();
@@ -453,9 +693,14 @@ describe('PushSubscriptionLifecycle', () => {
       ]);
       expect(callsTo('push:unsubscribe').map((c) => c.args)).toEqual([{ endpoint: ENDPOINT }]);
       expect(swPush.requests).toEqual([{ serverPublicKey: VAPID_KEY }]);
-      expect(
-        callsTo('push:subscribe').map((c) => (c.args as { endpoint: string }).endpoint),
-      ).toEqual([NEW_ENDPOINT]);
+      expect(callsTo('push:subscribe').map((c) => c.args)).toEqual([
+        {
+          endpoint: NEW_ENDPOINT,
+          expirationTime: null,
+          keys: { p256dh: 'p256dh-key', auth: 'auth-secret' },
+          whileOwning: ENDPOINT,
+        },
+      ]);
       expect(swPush.subscription.value?.endpoint).toBe(NEW_ENDPOINT);
     }
 
@@ -497,6 +742,23 @@ describe('PushSubscriptionLifecycle', () => {
       await answerConfig();
 
       await expectReplaced();
+    });
+
+    it('saves nothing when another tab signs out while the browser subscribes again', async () => {
+      swPush.subscription.next(fakeSubscription(ENDPOINT, { key: OLD_KEY }));
+      swPush.holdRequests = true;
+      await signedIn();
+      await convexAccepts();
+      await answerStatus(true);
+      await answerConfig();
+      auth.storedCookie = '';
+      swPush.releaseRequest();
+      await flush();
+      await settleCalls();
+
+      expect(callsTo('push:subscribe')).toEqual([]);
+      expect(callsTo('push:unsubscribe').map((c) => c.args)).toEqual([{ endpoint: ENDPOINT }]);
+      expect(registration.held).toBeNull();
     });
 
     it('saves nothing when the browser subscription changed after the status query confirmed it', async () => {
@@ -550,6 +812,7 @@ describe('PushSubscriptionLifecycle', () => {
       await signedIn();
       const harness = await RouterTestingHarness.create('/app/notifications');
       await convexAccepts();
+      convex.answerEvery('push:getMyUserId', USER_A);
       await answerConfig();
       return harness.routeNativeElement!;
     }

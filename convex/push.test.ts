@@ -3,6 +3,7 @@ import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import crons from './crons';
+import { PUSH_DEVICE_NOT_OWNED_CODE, PUSH_USER_CHANGED_CODE } from './push';
 import type { Id } from './_generated/dataModel';
 import { MAX_ENDPOINT_LENGTH } from './lib/pushSubscription';
 import { deleteUserRecord } from './lib/users';
@@ -86,7 +87,7 @@ describe('push.getConfig', () => {
 describe('push.subscribe', () => {
   test('saves the caller’s subscription with createdAt, lastSeenAt, and no failures', async () => {
     const s = await setup();
-    expect(await s.a.mutation(api.push.subscribe, subscription())).toBeNull();
+    expect(await s.a.mutation(api.push.subscribe, subscription())).toBe(s.users.a);
 
     const [row] = await s.rows();
     expect(row).toMatchObject({
@@ -307,6 +308,85 @@ describe('push.subscribe edge cases', () => {
     expect(endpointsOf(s.users.b)).toHaveLength(10);
     expect(endpointsOf(s.users.b)).toContain('a-0');
     expect(endpointsOf(s.users.b)).not.toContain('b-0');
+  });
+});
+
+describe('push.subscribe guards', () => {
+  test('onlyFor another user rejects, and leaves that user’s row for the endpoint alone', async () => {
+    const s = await setup();
+    await s.a.mutation(api.push.subscribe, subscription());
+    const before = await s.rows();
+
+    await expect(
+      s.b.mutation(api.push.subscribe, { ...subscription(), onlyFor: s.users.a }),
+    ).rejects.toMatchObject({ data: { code: PUSH_USER_CHANGED_CODE } });
+
+    expect(await s.rows()).toEqual(before);
+  });
+
+  test('onlyFor the caller saves and returns the caller’s id', async () => {
+    const s = await setup();
+    expect(await s.a.mutation(api.push.subscribe, { ...subscription(), onlyFor: s.users.a })).toBe(
+      s.users.a,
+    );
+    expect(await s.rows()).toHaveLength(1);
+  });
+
+  test('whileOwning an endpoint with no row rejects, so a re-save cannot undo Turn off', async () => {
+    const s = await setup();
+    await s.a.mutation(api.push.subscribe, subscription());
+    await s.a.mutation(api.push.unsubscribe, { endpoint: subscription().endpoint });
+
+    await expect(
+      s.a.mutation(api.push.subscribe, {
+        ...subscription(),
+        whileOwning: subscription().endpoint,
+      }),
+    ).rejects.toMatchObject({ data: { code: PUSH_DEVICE_NOT_OWNED_CODE } });
+
+    expect(await s.rows()).toEqual([]);
+  });
+
+  test('whileOwning another user’s endpoint rejects and moves no row', async () => {
+    const s = await setup();
+    await s.a.mutation(api.push.subscribe, subscription());
+    const before = await s.rows();
+
+    for (const endpoint of [subscription().endpoint, 'https://fcm.googleapis.com/fcm/send/new']) {
+      await expect(
+        s.b.mutation(api.push.subscribe, {
+          ...subscription(endpoint),
+          whileOwning: subscription().endpoint,
+        }),
+      ).rejects.toMatchObject({ data: { code: PUSH_DEVICE_NOT_OWNED_CODE } });
+    }
+
+    expect(await s.rows()).toEqual(before);
+  });
+
+  test('whileOwning the caller’s own endpoint saves', async () => {
+    const s = await setup();
+    await s.a.mutation(api.push.subscribe, subscription());
+    expect(
+      await s.a.mutation(api.push.subscribe, {
+        ...subscription('https://fcm.googleapis.com/fcm/send/new'),
+        whileOwning: subscription().endpoint,
+      }),
+    ).toBe(s.users.a);
+    expect(await s.rows()).toHaveLength(2);
+  });
+});
+
+describe('push.getMyUserId', () => {
+  test('returns the caller’s own id', async () => {
+    const s = await setup();
+    expect(await s.a.query(api.push.getMyUserId, {})).toBe(s.users.a);
+    expect(await s.b.query(api.push.getMyUserId, {})).toBe(s.users.b);
+  });
+
+  test('rejects an unauthenticated caller', async () => {
+    const s = await setup();
+    await expect(s.t.query(api.push.getMyUserId, {})).rejects.toThrow('Sign in required');
   });
 });
 
