@@ -31,7 +31,7 @@ Owner answers, 2026-10-09 (chat), with the roles as changed on 2026-12-29 (chat)
   - **Owners** manage everything in the organization. Only they connect Stripe, pay the platform bill, and add or change owners and admins (owner decision, 2026-12-29, on [#1228](https://github.com/jasonbryan/omni-league/issues/1228): "Payments setup, bills, owners and admins").
   - **Admins** manage everything else, and invite and change managers. They see a platform bill's amount and due date, and are told to ask an owner to pay it.
   - **Managers** run the specific leagues, tournaments, camps, and training programs they are assigned to.
-- **An organization always has an owner.** Nobody changes their own role. When the last owner's account is deleted, its oldest admin becomes the owner.
+- **An organization keeps an owner.** Nobody changes their own role. When the last owner's account is deleted, its oldest admin becomes the owner. With no admin either, the project owner appoints one ([hosting](../process/hosting.md#an-organization-without-an-owner)).
 - **Organizer** means whoever may run a program: an owner, an admin, or a manager of it.
 - One person can belong to several organizations, with a role in each.
 - **Any signed-in user may create an organization** and becomes its first owner (owner answer, 2026-10-09, chat: "Any signed-in user"), within the limits in [Payments, Platform bill limits](#platform-bill-limits).

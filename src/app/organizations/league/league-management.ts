@@ -76,7 +76,7 @@ interface PublishedSeason {
 
 /**
  * A draft league has no Publish buttons and no dialog: a note says why, and what to do depends on the role. An admin gets a link to the Leagues page;
- * a manager is told to ask an admin, with no link, because the admin area shows them the no-access view.
+ * a manager is told to ask an owner or admin, with no link, because the admin area shows them the no-access view.
  */
 @Component({
   selector: 'app-league-management',
@@ -215,7 +215,7 @@ interface PublishedSeason {
               } @else {
                 <app-admin-alert
                   kind="info"
-                  title="Ask an admin to publish the league"
+                  title="Ask an owner or admin to publish the league"
                   description="Seasons of a draft league can’t be published. You can create and prepare seasons until the league is published."
                 />
               }

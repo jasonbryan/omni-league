@@ -135,7 +135,7 @@ describe('CampManagement', () => {
       await o.flush();
       expect(text(main().querySelector('h1'))).toBe('You can’t manage this camp');
       expect(text(main().querySelector('h1 + p'))).toBe(
-        'Only admins and the managers assigned to it can open it. If you should have access, ask an admin to assign it to you.',
+        'Only owners, admins, and the managers assigned to it can open it. If you should have access, ask an owner or admin to assign it to you.',
       );
       const link = main().querySelector<HTMLAnchorElement>('a[data-slot="button"]')!;
       expect([text(link), link.getAttribute('href')]).toEqual(['Go to your organizations', '/app']);
