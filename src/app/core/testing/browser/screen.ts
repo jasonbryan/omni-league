@@ -29,6 +29,8 @@ export async function useTouch(): Promise<void> {
   await emulateTouch(true);
 }
 
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
 /**
  * Waits for the scroll and the finite animations to end: an error under the field just left renders
  * after the focus scroll, and a top bar link changes width after a resize.
@@ -36,7 +38,7 @@ export async function useTouch(): Promise<void> {
 export async function settleLayout(): Promise<void> {
   let last = scrollY;
   for (let still = 0, frame = 0; still < 2 && frame < 60; frame++) {
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextFrame();
     still = scrollY === last ? still + 1 : 0;
     last = scrollY;
   }
@@ -48,5 +50,6 @@ export async function settleLayout(): Promise<void> {
         timeline === document.timeline &&
         effect?.getComputedTiming().endTime !== Infinity,
     );
-  await Promise.all(finite.map(({ finished }) => finished.catch(() => undefined)));
+  // Chromium can leave `finished` unsettled on a CSS transition it cancels.
+  while (finite.some(({ playState }) => playState === 'running')) await nextFrame();
 }
