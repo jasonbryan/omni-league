@@ -18,6 +18,7 @@ import {
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideX } from '@ng-icons/lucide';
 import { HlmSheet, HlmSheetContent, HlmSheetPortal } from '../../ui/sheet';
+import { holdPage, releasePage } from './page-hold';
 
 export interface PanelClose {
   /** Runs once the page is no longer hidden from a screen reader, so a status set here is announced. */
@@ -113,36 +114,19 @@ export class FormPanel {
   readonly isOpen = computed(() => this.sheet().stateComputed() === 'open');
 
   private opener: HTMLElement | null = null;
-  private lastFocused: HTMLElement | null = null;
   private closing: PanelClose = {};
 
   constructor() {
-    this.destroyRef.onDestroy(() => document.removeEventListener('focusin', this.keepFocus));
+    this.destroyRef.onDestroy(() => releasePage(this));
   }
-
-  /**
-   * A late reply on the page focuses its status, which the open panel hides from a screen reader.
-   * Focus in another overlay is left alone: a list of a select, or a panel opened over this one.
-   */
-  private readonly keepFocus = ({ target }: FocusEvent): void => {
-    const content = this.content()?.nativeElement;
-    const element = target as HTMLElement;
-    const sheet = content?.closest('hlm-sheet-content');
-    if (!content || !sheet) return;
-    if (sheet.contains(element)) this.lastFocused = element;
-    else if (this.lastFocused && !element.closest('.cdk-overlay-container')) {
-      (this.lastFocused.isConnected ? this.lastFocused : content).focus({ preventScroll: true });
-    }
-  };
 
   /** Focus goes back to `opener` on close. It is passed in, because Safari does not focus a button that is pressed. */
   open(opener: HTMLElement): void {
     this.opener = opener;
     this.closing = {};
     this.refusePresses(false);
-    this.lastFocused = null;
-    document.addEventListener('focusin', this.keepFocus);
     this.sheet().open();
+    holdPage(this);
   }
 
   close(closing: PanelClose = {}): void {
@@ -155,7 +139,7 @@ export class FormPanel {
   }
 
   protected async sheetClosed(): Promise<void> {
-    document.removeEventListener('focusin', this.keepFocus);
+    releasePage(this);
     // The dialog shows the page to a screen reader again right after it reports the close.
     await Promise.resolve();
     if (this.destroyRef.destroyed) return;

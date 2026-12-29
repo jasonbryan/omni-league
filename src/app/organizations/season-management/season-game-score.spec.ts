@@ -160,17 +160,16 @@ describe('SeasonGameScore', () => {
   });
 
   describe('confirming a report', () => {
-    it('a failure that answers while the game is being edited leaves focus in the panel', async () => {
+    it('a failure that answers while the game is being edited shows on the page, which cannot take focus', async () => {
       await open({ reports: [REPORT_A] });
       await press('Confirm');
       await press('Edit');
       const panel = document.querySelector<HTMLElement>('#game-form')!;
       expect(panel.contains(document.activeElement)).toBe(true);
-      const focused = document.activeElement;
       o.convex.calls[0].reject(new Error('Server Error'));
       await o.flush();
       expect(alert()).not.toBeNull();
-      expect(document.activeElement).toBe(focused);
+      expect(alert()!.closest('[inert]')).not.toBeNull();
     });
 
     it('confirms the report on screen, says who won, and undoes it to no result', async () => {

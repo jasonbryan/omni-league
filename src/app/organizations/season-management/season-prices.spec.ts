@@ -344,7 +344,7 @@ describe('SeasonPrices', () => {
   });
 
   describe('Undo', () => {
-    it('answered while another panel is open, leaves focus in that panel', async () => {
+    it('answered while another panel is open, says so on the page, which cannot take focus', async () => {
       await saved();
       await press('Undo');
       const limits = [...o.page.querySelectorAll('button')];
@@ -354,7 +354,7 @@ describe('SeasonPrices', () => {
       expect(document.activeElement).toBe(limit);
       await answer(1);
       expect(text(alert())).toContain('Prices restored.');
-      expect(document.activeElement).toBe(limit);
+      expect(o.page.closest('[inert]')).not.toBeNull();
     });
 
     it('a save shows a focused status with the prices and Undo, and Undo sends the previous ones', async () => {

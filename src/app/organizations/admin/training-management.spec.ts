@@ -490,17 +490,16 @@ describe('TrainingManagement', () => {
         expect(items()[0].getAttribute('data-status')).toBe('cancelled');
       });
 
-      it('leaves focus in a panel opened before the reply', async () => {
+      it('says so on the page, which cannot take focus, when a panel was opened before the reply', async () => {
         await cancel();
         rowButton('Tue, Jan 12, 2027', 'Edit').click();
         await o.flush();
         const panel = document.querySelector('hlm-sheet-content')!;
-        const focused = document.activeElement;
-        expect(panel.contains(focused)).toBe(true);
+        expect(panel.contains(document.activeElement)).toBe(true);
         o.convex.calls[0].resolve(null);
         await o.flush();
         expect(text(status())).toBe('Tue, Jan 5, 2027 cancelled.Undo');
-        expect(document.activeElement).toBe(focused);
+        expect(page.closest('[inert]')).not.toBeNull();
       });
 
       it('Undo restores the same class, and says it was restored', async () => {

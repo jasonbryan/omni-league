@@ -9,6 +9,26 @@ import { HlmSelectImports } from '../../ui/select';
 import { FormPanel } from './form-panel';
 
 @Component({
+  imports: [FormPanel],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <button #opener type="button" id="opener" (click)="lower.open(opener)">Open</button>
+    <app-form-panel #lower panelId="lower" heading="Lower">
+      <ng-template>
+        <button #second type="button" id="second" (click)="upper.open(second)">Open</button>
+      </ng-template>
+    </app-form-panel>
+    <app-form-panel #upper panelId="upper" heading="Upper">
+      <ng-template><input id="typing" aria-label="Typing" /></ng-template>
+    </app-form-panel>
+  `,
+})
+class TwoPanels {
+  readonly lower = viewChild.required<FormPanel>('lower');
+  readonly upper = viewChild.required<FormPanel>('upper');
+}
+
+@Component({
   imports: [BrnSelectTrigger, FormPanel, HlmSelectImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -147,24 +167,46 @@ describe('FormPanel in a browser', () => {
       await vi.waitFor(() => expect(document.activeElement?.id).toBe('notice'));
     });
 
-    it('keeps focus when a late reply focuses something on the page behind it', async () => {
+    it('never takes focus from a control when a late reply focuses something on the page', async () => {
       await openHost();
-      document.querySelector<HTMLElement>('#age')!.focus();
+      const age = document.querySelector<HTMLElement>('#age')!;
+      age.focus();
+      const blurred = vi.fn();
+      age.addEventListener('blur', blurred);
       document.querySelector<HTMLElement>('#notice')!.focus();
-      expect(document.activeElement?.id).toBe('age');
+      expect(blurred).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(age);
       await userEvent.keyboard('{Escape}');
       await gone();
       document.querySelector<HTMLElement>('#notice')!.focus();
       expect(document.activeElement?.id).toBe('notice');
     });
 
-    it('takes focus itself when a late reply comes after its focused control has gone', async () => {
+    it('keeps focus off the page after the control that had it is disabled', async () => {
       await openHost();
-      const age = document.querySelector<HTMLElement>('#age')!;
-      age.focus();
-      age.remove();
+      const save = document.querySelector<HTMLButtonElement>('#save')!;
+      save.focus();
+      save.disabled = true;
       document.querySelector<HTMLElement>('#notice')!.focus();
-      expect(document.activeElement?.id).toBe('host');
+      expect(document.activeElement?.id).not.toBe('notice');
+    });
+
+    it('gives the page back after it was opened twice', async () => {
+      const host = await openHost();
+      const page = document.querySelector('#notice')!.closest('body > *')!;
+      host.panel().open(document.querySelector<HTMLElement>('#opener')!);
+      expect(page.hasAttribute('inert')).toBe(true);
+      host.panel().close();
+      await gone();
+      expect(page.hasAttribute('inert')).toBe(false);
+    });
+
+    it('leaves the page to a reader and the keyboard again when it is destroyed while open', async () => {
+      await openHost();
+      const page = document.querySelector('#notice')!.closest('body > *')!;
+      expect(page.hasAttribute('inert')).toBe(true);
+      TestBed.resetTestingModule();
+      expect(page.hasAttribute('inert')).toBe(false);
     });
 
     it('leaves Escape to an open select, and closes on the next one', async () => {
@@ -177,6 +219,52 @@ describe('FormPanel in a browser', () => {
       expect(document.querySelector('#save')).not.toBeNull();
       await userEvent.keyboard('{Escape}');
       await gone();
+    });
+  });
+
+  describe('opened over another panel', () => {
+    async function openBoth() {
+      await setScreen(DESKTOP);
+      const fixture = TestBed.createComponent(TwoPanels);
+      await fixture.whenStable();
+      await userEvent.click(document.querySelector('#opener')!);
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('second'));
+      await settleLayout();
+      await userEvent.click(document.querySelector('#second')!);
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('typing'));
+      await settleLayout();
+      const page = document.querySelector('#opener')!.closest('body > *')!;
+      const held = () => page.hasAttribute('inert');
+      return { ...fixture.componentInstance, held };
+    }
+    const gone = (id: string) =>
+      vi.waitFor(() => expect(document.querySelector(`#${id}`)).toBeNull());
+
+    it('keeps focus when the lower one closes first, and gives the page back after both', async () => {
+      const { lower, upper, held } = await openBoth();
+      const blurred = vi.fn();
+      document.querySelector('#typing')!.addEventListener('blur', blurred);
+      lower().close();
+      await gone('lower');
+      await settleLayout();
+      expect(blurred).not.toHaveBeenCalled();
+      expect(document.activeElement?.id).toBe('typing');
+      expect(held()).toBe(true);
+      upper().close();
+      await gone('upper');
+      expect(held()).toBe(false);
+    });
+
+    it('returns focus to the lower one when the upper one closes first, and still holds the page', async () => {
+      const { lower, upper, held } = await openBoth();
+      upper().close();
+      await gone('upper');
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('second'));
+      expect(held()).toBe(true);
+      lower().close();
+      await gone('lower');
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('opener'));
+      expect(held()).toBe(false);
     });
   });
 });
