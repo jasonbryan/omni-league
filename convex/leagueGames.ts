@@ -252,7 +252,7 @@ export const undoRemove = mutation({
 export const removeDrafts = mutation({
   args: {
     seasonId: v.id('seasons'),
-    /** How many drafts the page showed, so none is deleted that the organizer has not seen. */
+    /** How many drafts the page showed. A different number now refuses the delete. */
     expected: v.number(),
   },
   returns: v.object({ removed: v.array(leagueGameValuesValidator) }),
