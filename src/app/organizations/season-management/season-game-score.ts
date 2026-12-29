@@ -17,6 +17,7 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { leagueTiesAllowed, scoreDateHasCome } from '../../../../convex/lib/leagueResults';
 import type { Score, SetsPerGame, Sport } from '../../../../convex/lib/sports';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
+import { focusUnlessPanelOpen } from '../../core/forms/focus-unless-panel-open';
 import { HlmBadge } from '../../ui/badge';
 import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from '../admin/admin-alert';
@@ -481,6 +482,6 @@ export class SeasonGameScore {
   }
 
   private focusAfterRender(focus: () => void): void {
-    afterNextRender(focus, { injector: this.injector });
+    afterNextRender(() => focusUnlessPanelOpen(focus), { injector: this.injector });
   }
 }

@@ -15,7 +15,7 @@ const LANDING_FRAGMENTS: readonly (string | null)[] = [
 
 const isLandingFragment = (fragment: string | null) => LANDING_FRAGMENTS.includes(fragment);
 
-/** Provided by the season management page, which renders the form only once the schedule has settled. */
+/** Provided by the season management page, which renders the buttons that open the forms only once the schedule has settled. */
 @Injectable()
 export class SeasonScheduleLanding extends FragmentLanding {
   constructor() {

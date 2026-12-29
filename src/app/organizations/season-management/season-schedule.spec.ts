@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import { LEAGUE_GAME_MESSAGES } from '../../../../convex/lib/leagueGameInput';
 import { LEAGUE_RESULT_MESSAGES } from '../../../../convex/lib/leagueResults';
@@ -621,6 +622,28 @@ describe('SeasonSchedule', () => {
       expect(form()).not.toBeNull();
     });
 
+    it('opens no form while a delete runs, and shows the buttons as unavailable', async () => {
+      await open([DRAFT]);
+      await press(table(), 'Delete');
+      expect(addLink().getAttribute('aria-disabled')).toBe('true');
+      expect(addLink().classList.contains('opacity-50')).toBe(true);
+      await openAdd();
+      await press(section(), 'Edit');
+      expect(form()).toBeNull();
+    });
+
+    it('a delete that answers while another panel is open leaves focus in that panel', async () => {
+      await open([DRAFT]);
+      await press(table(), 'Delete');
+      await press(o.page, 'Edit maximum teams');
+      const limit = document.querySelector<HTMLInputElement>('#limit-form input')!;
+      expect(document.activeElement).toBe(limit);
+      o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
+      await show([]);
+      expect(status()).toBe('Game deleted. Undo');
+      expect(document.activeElement).toBe(limit);
+    });
+
     it.each(['draft', 'published'])(
       'takes back the Undo of a saved %s game once it is deleted',
       async (stored) => {
@@ -1183,6 +1206,7 @@ describe('SeasonSchedule', () => {
       await show([DRAFT, HELD]);
       expect(scrolled).not.toHaveBeenCalled();
       expect(form()).toBeNull();
+      expect(TestBed.inject(Router).url).toBe(SEASON_PATH);
     });
 
     it('lands #add-game on the section when the season has too few teams for the form', async () => {

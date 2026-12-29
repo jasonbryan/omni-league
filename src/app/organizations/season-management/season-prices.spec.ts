@@ -344,6 +344,19 @@ describe('SeasonPrices', () => {
   });
 
   describe('Undo', () => {
+    it('answered while another panel is open, leaves focus in that panel', async () => {
+      await saved();
+      await press('Undo');
+      const limits = [...o.page.querySelectorAll('button')];
+      limits.find((each) => text(each) === 'Edit maximum teams')!.click();
+      await o.flush();
+      const limit = document.querySelector('#limit-form input');
+      expect(document.activeElement).toBe(limit);
+      await answer(1);
+      expect(text(alert())).toContain('Prices restored.');
+      expect(document.activeElement).toBe(limit);
+    });
+
     it('a save shows a focused status with the prices and Undo, and Undo sends the previous ones', async () => {
       await saved();
       expect(alert()!.getAttribute('role')).toBe('status');

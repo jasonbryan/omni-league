@@ -13,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideCalendarDays,
@@ -43,6 +43,7 @@ import {
   injectQuery,
   offlineTitle,
 } from '../../core/data/convex';
+import { focusUnlessPanelOpen } from '../../core/forms/focus-unless-panel-open';
 import { FormPanel } from '../../core/forms/form-panel';
 import { injectNow } from '../../core/now';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
@@ -430,7 +431,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
                           aria-haspopup="dialog"
                           [attr.data-edit-game-id]="row.gameId"
                           [class]="outlineButton"
-                          [class.opacity-50]="undoing()"
+                          [class.opacity-50]="busy()"
                           [attr.aria-disabled]="busy() ? 'true' : null"
                           (click)="edit(row, $event)"
                         >
@@ -530,7 +531,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
         data-slot="button"
         [href]="seasonPath() + '#' + addFragment"
         [class]="look"
-        [class.opacity-50]="undoing()"
+        [class.opacity-50]="busy()"
         [attr.aria-disabled]="busy() ? 'true' : null"
         (click)="openAdd($event)"
         ><ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add a game</a
@@ -543,7 +544,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
         data-slot="button"
         [href]="seasonPath() + '#' + generateFragment"
         [class]="look"
-        [class.opacity-50]="undoing()"
+        [class.opacity-50]="busy()"
         [attr.aria-disabled]="busy() ? 'true' : null"
         (click)="openGenerate($event)"
         ><ng-icon name="lucideCalendarPlus" data-icon="inline-start" aria-hidden="true" />Generate
@@ -595,6 +596,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
 export class SeasonSchedule {
   private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly landing = inject(SeasonScheduleLanding);
   private readonly cause = injectOfflineCause();
   private readonly removeCall = injectMutation(api.leagueGames.remove);
@@ -789,6 +791,7 @@ export class SeasonSchedule {
 
   protected gameClosed(): void {
     this.editor.set(null);
+    this.leaveFormFragment();
     this.focusIfOpenerGone();
   }
 
@@ -811,7 +814,19 @@ export class SeasonSchedule {
   /** With no games to work them out from, the kept settings wait for the next opening. */
   protected generateClosed(): void {
     if (this.games().length > 0) this.generateDraft.set(null);
+    this.leaveFormFragment();
     this.focusIfOpenerGone();
+  }
+
+  /** So Back or a reload does not open the closed form again. */
+  private leaveFormFragment(): void {
+    const { fragment } = this.route.snapshot;
+    if (fragment !== ADD_GAME_FRAGMENT && fragment !== GENERATE_GAMES_FRAGMENT) return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParamsHandling: 'preserve',
+      replaceUrl: true,
+    });
   }
 
   protected openPublish(): void {
@@ -1035,6 +1050,6 @@ export class SeasonSchedule {
   }
 
   private focusAfterRender(focus: () => void): void {
-    afterNextRender(focus, { injector: this.injector });
+    afterNextRender(() => focusUnlessPanelOpen(focus), { injector: this.injector });
   }
 }
