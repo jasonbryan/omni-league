@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   Injector,
   afterNextRender,
   inject,
@@ -34,17 +33,16 @@ export interface AdminLocation {
   template: `
     <form
       novalidate
-      aria-labelledby="edit-heading"
+      aria-labelledby="edit-location-heading"
+      class="px-4 py-4 md:px-5 md:py-5"
       (submit)="save($event)"
-      (keydown.escape)="cancel()"
     >
-      <h3 id="edit-heading" class="text-sm font-semibold">Edit location</h3>
       @if (form.alert(); as kind) {
         @if (kind === 'offline') {
           <app-admin-offline-alert
             #failureAlert
             [description]="alerts.offline.description"
-            class="mt-3"
+            class="mb-5"
           />
         } @else {
           <app-admin-alert
@@ -52,20 +50,19 @@ export interface AdminLocation {
             kind="error"
             [title]="alerts[kind].title"
             [description]="alerts[kind].description"
-            class="mt-3"
+            class="mb-5"
           />
         }
       }
       <app-location-fields
         #locationFields
         idPrefix="edit-"
-        class="mt-3"
         [fields]="form.fields"
         [errors]="form.errors"
         [descriptions]="descriptions"
         (fieldLeft)="form.left($event)"
       />
-      <div class="mt-5 flex flex-wrap gap-2">
+      <div class="mt-6 flex flex-wrap gap-2">
         <button
           type="submit"
           appMousePressKeepsFocus
@@ -96,7 +93,6 @@ export interface AdminLocation {
 })
 export class LocationEditForm implements OnInit {
   private readonly injector = inject(Injector);
-  private destroyed = false;
   private readonly update = injectMutation(api.locations.update);
 
   readonly location = input.required<AdminLocation>();
@@ -124,11 +120,6 @@ export class LocationEditForm implements OnInit {
   ngOnInit(): void {
     const { name, address } = this.location();
     this.form.model.set({ name, address });
-    afterNextRender(() => this.locationFields().focus('name'), { injector: this.injector });
-  }
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
   }
 
   protected cancel(): void {
@@ -143,7 +134,6 @@ export class LocationEditForm implements OnInit {
     const outcome = await this.form.submit(this.online(), (values) =>
       this.update.run({ locationId, ...values }),
     );
-    if (this.destroyed) return;
     if (outcome.sent) {
       this.saved.emit(outcome.values.name);
     } else if ('focus' in outcome) {

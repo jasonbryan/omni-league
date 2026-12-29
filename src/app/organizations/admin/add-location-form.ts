@@ -1,12 +1,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   Injector,
   afterNextRender,
   inject,
   input,
-  signal,
+  output,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -41,15 +40,6 @@ import { HlmSpinner } from '../../ui/spinner';
       class="px-4 py-4 md:px-5 md:py-5"
       (submit)="submit($event)"
     >
-      @if (added(); as name) {
-        <app-admin-alert
-          #addedAlert
-          kind="success"
-          [title]="name + ' added.'"
-          description="It’s on your public page now."
-          class="mb-5"
-        />
-      }
       @if (form.alert(); as kind) {
         @if (kind === 'offline') {
           <app-admin-offline-alert
@@ -75,7 +65,6 @@ import { HlmSpinner } from '../../ui/spinner';
         (fieldLeft)="form.left($event)"
       />
       <button
-        #submitButton
         type="submit"
         appMousePressKeepsFocus
         data-slot="button"
@@ -109,24 +98,21 @@ export class AddLocationForm {
       'Street, city, state, and ZIP code, so visitors can find it on a map. Up to 200 characters.',
   };
 
-  protected readonly added = signal<string | null>(null);
+  readonly added = output<string>();
+  readonly saving = this.form.submitting.asReadonly();
 
   private readonly locationFields = viewChild.required<LocationFields>('locationFields');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
-  private readonly submitButton = viewChild.required<ElementRef<HTMLButtonElement>>('submitButton');
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     if (this.form.submitting()) return;
-    this.added.set(null);
     const organizationId = this.organizationId();
     const outcome = await this.form.submit(this.online(), (values) =>
       this.create.run({ organizationId, ...values }),
     );
     if (outcome.sent) {
-      this.added.set(outcome.values.name);
-      this.form.clear();
-      this.focusAfterRender(() => this.submitButton().nativeElement.focus());
+      this.added.emit(outcome.values.name);
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.locationFields().focus(outcome.focus));
     } else {

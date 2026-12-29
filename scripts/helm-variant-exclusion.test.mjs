@@ -34,9 +34,9 @@ describe('the helm variant exclusion in src/styles.css', () => {
     assert.deepEqual(helmVariantProblems(inputs), []);
   });
 
-  it('lists 36 classes, each named by one group', () => {
-    assert.equal(HELM_VARIANT_CLASSES.size, 36);
-    assert.equal(HELM_VARIANT_GROUPS.flatMap((group) => group.classes).length, 36);
+  it('lists 29 classes, each named by one group', () => {
+    assert.equal(HELM_VARIANT_CLASSES.size, 29);
+    assert.equal(HELM_VARIANT_GROUPS.flatMap((group) => group.classes).length, 29);
   });
 
   it('names the file, the group, and the fix in each message', () => {
@@ -52,7 +52,7 @@ describe('the helm variant exclusion in src/styles.css', () => {
   });
 
   describe('a listed class outside its helm file', () => {
-    it('fails for each of the 36 classes in a page', () => {
+    it('fails for each of the 29 classes in a page', () => {
       for (const group of HELM_VARIANT_GROUPS) {
         for (const className of group.classes) {
           const found = problems({ 'src/app/a.ts': `const c = "flex ${className} p-2";` });
@@ -85,11 +85,11 @@ describe('the helm variant exclusion in src/styles.css', () => {
   });
 
   describe('sheet sides', () => {
-    it('passes a sheet on the left or the bottom, bound or static, and brnSheet', () => {
+    it('passes a sheet on the left, the right, or the bottom, bound or static, and brnSheet', () => {
       assert.deepEqual(
         problems({
           'src/app/a.ts': component(
-            `<hlm-sheet [side]="'left'"></hlm-sheet><hlm-sheet side="bottom"></hlm-sheet>` +
+            `<hlm-sheet [side]="'left'"></hlm-sheet><hlm-sheet side="bottom"></hlm-sheet><hlm-sheet side="right"></hlm-sheet>` +
               `<div brnSheet [side]="x ? 'left' : 'bottom'"></div>` +
               `<hlm-sheet-content [showCloseButton]="false"></hlm-sheet-content>` +
               `<button hlmSheetTrigger side="left"></button><button hlmSheetTrigger></button>`,
@@ -103,7 +103,7 @@ describe('the helm variant exclusion in src/styles.css', () => {
       ['an hlm-sheet with no side', '<hlm-sheet (closed)="x()"></hlm-sheet>'],
       ['a brnSheet with no side', '<div brnSheet></div>'],
       ['a brn-sheet with no side', '<brn-sheet></brn-sheet>'],
-      ['a brn-sheet with side right', '<brn-sheet side="right"></brn-sheet>'],
+      ['a brn-sheet with side top', '<brn-sheet side="top"></brn-sheet>'],
       [
         'an hlm-sheet whose only side is [attr.side]',
         `<hlm-sheet [attr.side]="'left'"></hlm-sheet>`,
@@ -117,16 +117,13 @@ describe('the helm variant exclusion in src/styles.css', () => {
         'a hlmSheetTrigger with bind-side bound to a name',
         '<button hlmSheetTrigger bind-side="s"></button>',
       ],
-      ['a side of right', `<hlm-sheet [side]="'right'"></hlm-sheet>`],
+      ['a bound side of top', `<hlm-sheet [side]="'top'"></hlm-sheet>`],
       ['a static side of top', '<hlm-sheet side="top"></hlm-sheet>'],
       ['a hlmSheetTrigger with side top', '<button hlmSheetTrigger side="top"></button>'],
       ['a brnSheetTrigger with a bound side', '<button brnSheetTrigger [side]="x"></button>'],
       ['a side read from a signal', '<hlm-sheet [side]="side()"></hlm-sheet>'],
       ['an interpolated side', '<hlm-sheet side="{{ side }}"></hlm-sheet>'],
-      [
-        'a side that holds a right literal',
-        `<hlm-sheet [side]="x ? 'left' : 'right'"></hlm-sheet>`,
-      ],
+      ['a side that holds a top literal', `<hlm-sheet [side]="x ? 'left' : 'top'"></hlm-sheet>`],
     ]) {
       it(`fails on ${title}`, () => {
         const found = problems({ 'src/app/a.ts': component(template) });
@@ -137,7 +134,7 @@ describe('the helm variant exclusion in src/styles.css', () => {
     }
 
     it('fails on a write to sideState in a .ts file outside ui/sheet', () => {
-      const found = problems({ 'src/app/a.ts': "sheet.sideState.set('right');" });
+      const found = problems({ 'src/app/a.ts': "sheet.sideState.set('top');" });
       assert.equal(found.length, 1);
       assert.match(found[0], /src\/app\/a\.ts/);
       assert.match(found[0], /sideState/);
@@ -570,7 +567,7 @@ describe('the helm variant exclusion in src/styles.css', () => {
 describe('the production stylesheet matcher', () => {
   const FIXTURE = join(ROOT, 'scripts/fixtures/helm-variant-exclusion/unexcluded-styles.min.txt');
 
-  it('finds all 36 classes in rules cut from a stylesheet built without the exclusion', async () => {
+  it('finds all 29 classes in rules cut from a stylesheet built without the exclusion', async () => {
     const found = helmVariantClassesIn(await readFile(FIXTURE, 'utf8'));
     assert.deepEqual([...found].sort(), [...HELM_VARIANT_CLASSES].sort());
   });
@@ -620,7 +617,7 @@ describe('the production stylesheet matcher', () => {
         { 'styles-ABC123.css': await readFile(FIXTURE, 'utf8'), 'main-XYZ.js': '"file:h-6"' },
         builtHelmVariantProblems,
       );
-      assert.equal(found.length, 36);
+      assert.equal(found.length, 29);
       for (const className of HELM_VARIANT_CLASSES) {
         assert.equal(found.filter((line) => line.includes(`"${className}"`)).length, 1, className);
       }

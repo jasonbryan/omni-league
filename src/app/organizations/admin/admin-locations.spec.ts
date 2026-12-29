@@ -47,14 +47,22 @@ describe('AdminLocations', () => {
     }
   }
 
-  const input = (id: string) => page.querySelector<HTMLInputElement>(`#${id}`)!;
-  const addForm = () => page.querySelector<HTMLFormElement>('#add-location form')!;
+  const input = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+  const addForm = () => document.querySelector<HTMLFormElement>('#add-location form')!;
   const addSubmit = () => addForm().querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const addStatus = () => addForm().querySelector('p[role="status"].sr-only');
+  const addButton = () =>
+    [...page.querySelectorAll('button')].find((button) => text(button) === 'Add a location')!;
   const rows = () => [...page.querySelectorAll<HTMLElement>('#locations-list > app-location-row')];
-  const error = (id: string) => text(page.querySelector(`#${id}-error`)) ?? null;
+  const error = (id: string) => text(document.querySelector(`#${id}-error`)) ?? null;
   const flushNow = () => o.flush();
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
+
+  async function openAdd(rows: unknown[] = []) {
+    await open(rows);
+    addButton().click();
+    await o.flush();
+  }
 
   async function type(id: string, value: string) {
     const element = input(id);
@@ -69,7 +77,7 @@ describe('AdminLocations', () => {
   }
 
   it('carries the directive that keeps a mouse press from losing the click', async () => {
-    await open([]);
+    await openAdd();
     expect(addSubmit().hasAttribute('appMousePressKeepsFocus')).toBe(true);
   });
 
@@ -113,21 +121,18 @@ describe('AdminLocations', () => {
       expect(TestBed.inject(Title).getTitle()).toBe('Locations | Harbor Rec League | Omni League');
     });
 
-    it('draws the list and the add form as bare helm cards', async () => {
+    it('draws the list as a bare helm card', async () => {
       await open([]);
-      expectBareCards(page.querySelector('main')!, [
-        'overflow-hidden lg:col-span-2',
-        'overflow-hidden',
-      ]);
+      expectBareCards(page.querySelector('main')!, ['mt-6 overflow-hidden']);
     });
 
-    it('loading: placeholder rows and a polite status, with the add form already there', async () => {
+    it('loading: placeholder rows and a polite status, with no form in the page', async () => {
       await open();
       const panel = page.querySelector('section[aria-labelledby="locations-heading"]')!;
       expect(text(panel.querySelector('[role="status"]'))).toBe('Loading the locations.');
       expect(panel.querySelector('ul')).toBeNull();
       expect(panel.querySelectorAll('[aria-hidden="true"].divide-y > div')).toHaveLength(3);
-      expect(page.querySelector('#add-location form')).not.toBeNull();
+      expect(document.querySelector('form')).toBeNull();
     });
 
     it('loading: every placeholder is drawn through the skeleton', async () => {
@@ -190,35 +195,63 @@ describe('AdminLocations', () => {
     });
   });
 
-  describe('the "Add location" jump link (phones)', () => {
-    it('is hidden from 1024px, targets the form, and moves focus and scroll to it', async () => {
+  describe('Add a location', () => {
+    it('opens the form in a panel, with focus on Name', async () => {
       await open([]);
-      const link = page.querySelector<HTMLAnchorElement>('main a[data-slot="button"]')!;
-      expect(text(link)).toBe('Add location');
-      expect(link.getAttribute('href')).toBe(`${URL}#add-location`);
-      expect(link.classList.contains('lg:hidden')).toBe(true);
-      expect(tokens(link.className.replace(' lg:hidden', ''))).toEqual(tokens(OUTLINE_BUTTON));
-      const section = page.querySelector<HTMLElement>('#add-location')!;
-      const scrolled = vi.fn();
-      section.scrollIntoView = scrolled;
-      link.click();
+      expect(addButton().getAttribute('aria-haspopup')).toBe('dialog');
+      expect(tokens(addButton().className)).toEqual(tokens(PRIMARY_BUTTON));
+      expect(addForm()).toBeNull();
+      addButton().click();
       await flushNow();
-      expect(scrolled).toHaveBeenCalledTimes(1);
+      const dialog = addForm().closest('[role="dialog"]')!;
+      expect(dialog.getAttribute('aria-labelledby')).toBe('add-location-heading');
       expect(document.activeElement).toBe(input('name'));
+    });
+
+    it.each([
+      [
+        'Close',
+        () => document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click(),
+      ],
+      [
+        'Escape',
+        () =>
+          input('name').dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+          ),
+      ],
+    ])('%s closes the panel, and focus is back on the button', async (_name, close) => {
+      await openAdd();
+      close();
+      await flushNow();
+      expect(addForm()).toBeNull();
+      expect(document.activeElement).toBe(addButton());
+    });
+
+    it('stays open while the location is being added', async () => {
+      await openAdd();
+      await type('name', 'Redfish Flats Fields');
+      await type('address', '880 Redfish Flats Ln');
+      await submitAdd();
+      const close = document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+      expect(close.getAttribute('aria-disabled')).toBe('true');
+      close.click();
+      await flushNow();
+      expect(addForm()).not.toBeNull();
     });
   });
 
   describe('the add form (states 7, 9, 10, 11, 12)', () => {
     it('is a labelled section and form, with Name and Address as the mockup attributes say', async () => {
-      await open([]);
-      const section = page.querySelector('#add-location')!;
+      await openAdd();
+      const section = document.querySelector('#add-location')!;
       expect(section.tagName).toBe('SECTION');
       expect(section.getAttribute('aria-labelledby')).toBe('add-location-heading');
       expect(text(section.querySelector('h2#add-location-heading'))).toBe('Add a location');
       expect(addForm().getAttribute('aria-labelledby')).toBe('add-location-heading');
       expect(addForm().hasAttribute('novalidate')).toBe(true);
-      expect(text(page.querySelector('label[for="name"]'))).toBe('Name');
-      expect(text(page.querySelector('label[for="address"]'))).toBe('Address');
+      expect(text(document.querySelector('label[for="name"]'))).toBe('Name');
+      expect(text(document.querySelector('label[for="address"]'))).toBe('Address');
       for (const id of ['name', 'address']) {
         const field = input(id);
         expect([field.type, field.required, field.getAttribute('autocomplete')]).toEqual([
@@ -229,10 +262,10 @@ describe('AdminLocations', () => {
         expect(field.hasAttribute('maxlength')).toBe(false);
         expect(field.getAttribute('aria-describedby')).toBe(`${id}-description`);
       }
-      expect(text(page.querySelector('#name-description'))).toBe(
+      expect(text(document.querySelector('#name-description'))).toBe(
         'For example, the park or beach. Up to 100 characters.',
       );
-      expect(text(page.querySelector('#address-description'))).toBe(
+      expect(text(document.querySelector('#address-description'))).toBe(
         'Street, city, state, and ZIP code, so visitors can find it on a map. Up to 200 characters.',
       );
       expect(text(addSubmit())).toBe('Add location');
@@ -241,21 +274,21 @@ describe('AdminLocations', () => {
     });
 
     it('submitted empty (state 9): both messages, aria-invalid and describedby, focus on Name, nothing sent', async () => {
-      await open([]);
+      await openAdd();
       await submitAdd();
       expect(error('name')).toBe('Enter the location’s name.');
       expect(error('address')).toBe('Enter the location’s address.');
       for (const id of ['name', 'address']) {
         expect(input(id).getAttribute('aria-invalid')).toBe('true');
         expect(input(id).getAttribute('aria-describedby')).toBe(`${id}-description ${id}-error`);
-        expect(page.querySelector(`#${id}-error`)?.getAttribute('role')).toBe('alert');
+        expect(document.querySelector(`#${id}-error`)?.getAttribute('role')).toBe('alert');
       }
       expect(document.activeElement).toBe(input('name'));
       expect(calls()).toEqual([]);
     });
 
     it('a valid name and an empty address: the address message, focus on Address', async () => {
-      await open([]);
+      await openAdd();
       await type('name', 'Redfish Flats Fields');
       await submitAdd();
       expect(error('name')).toBeNull();
@@ -264,7 +297,7 @@ describe('AdminLocations', () => {
     });
 
     it('whitespace-only counts as empty', async () => {
-      await open([]);
+      await openAdd();
       await type('name', '   ');
       await type('address', '  \t ');
       await submitAdd();
@@ -274,7 +307,7 @@ describe('AdminLocations', () => {
     });
 
     it('101 and 201 characters get the count messages, and 100 and 200 are sent', async () => {
-      await open([]);
+      await openAdd();
       await type('name', 'n'.repeat(101));
       await type('address', 'a'.repeat(201));
       await submitAdd();
@@ -298,7 +331,7 @@ describe('AdminLocations', () => {
     });
 
     it('an error clears once its field is valid, and is not shown again while typing', async () => {
-      await open([]);
+      await openAdd();
       await submitAdd();
       await type('name', 'Redfish Flats Fields');
       expect(error('name')).toBeNull();
@@ -314,7 +347,7 @@ describe('AdminLocations', () => {
       }
 
       it('shows the error with aria-invalid and aria-describedby once a changed field is left', async () => {
-        await open([]);
+        await openAdd();
         await type('name', 'n'.repeat(101));
         await leave('name');
         expect(error('name')).toBe('Use 100 characters or fewer. This name has 101.');
@@ -327,14 +360,14 @@ describe('AdminLocations', () => {
       });
 
       it('shows nothing while the user types an invalid partial value', async () => {
-        await open([]);
+        await openAdd();
         await type('name', 'n'.repeat(101));
         expect(error('name')).toBeNull();
         expect(input('name').hasAttribute('aria-invalid')).toBe(false);
       });
 
       it('shows nothing when focus passes through a field that was never changed; a submit still shows it', async () => {
-        await open([]);
+        await openAdd();
         await leave('name');
         await leave('address');
         expect(error('name')).toBeNull();
@@ -345,7 +378,7 @@ describe('AdminLocations', () => {
       });
 
       it('clears the error on the keystroke that makes the value valid', async () => {
-        await open([]);
+        await openAdd();
         await type('name', 'n'.repeat(101));
         await leave('name');
         await type('name', 'Redfish Flats Fields');
@@ -353,22 +386,21 @@ describe('AdminLocations', () => {
         expect(input('name').hasAttribute('aria-invalid')).toBe(false);
       });
 
-      it('a form emptied after an add starts again: passing through its fields shows nothing', async () => {
-        await open([]);
+      it('opens empty after an add', async () => {
+        await openAdd();
         await type('name', 'Redfish Flats Fields');
         await type('address', '880 Redfish Flats Ln, Rockport, TX 78382');
         await submitAdd();
         o.convex.calls[0]?.resolve({ locationId: 'loc_new' });
         await flushNow();
+        addButton().click();
+        await flushNow();
         expect(input('name').value).toBe('');
-        await leave('name');
-        await leave('address');
-        expect(error('name')).toBeNull();
-        expect(error('address')).toBeNull();
+        expect(input('address').value).toBe('');
       });
 
       it('a server refusal about a field shows under it until the field changes', async () => {
-        await open([]);
+        await openAdd();
         await type('name', 'Redfish Flats Fields');
         await type('address', '880 Redfish Flats Ln, Rockport, TX 78382');
         await submitAdd();
@@ -385,7 +417,7 @@ describe('AdminLocations', () => {
     });
 
     it('sends the trimmed values to locations.create; while in flight the button says so (state 10)', async () => {
-      await open([]);
+      await openAdd();
       await type('name', '  Redfish Flats Fields ');
       await type('address', ' 880 Redfish Flats Ln, Rockport, TX 78382 ');
       await submitAdd();
@@ -409,35 +441,25 @@ describe('AdminLocations', () => {
       expect(o.convex.calls).toHaveLength(1);
     });
 
-    it('on success (state 11): "<name> added." in a status above the form, the form cleared, focus on the button', async () => {
-      await open([]);
+    it('on success the panel closes, and the list says "<name> added."', async () => {
+      await openAdd();
       await type('name', '  Redfish Flats Fields ');
       await type('address', '880 Redfish Flats Ln, Rockport, TX 78382');
       await submitAdd();
       o.convex.calls[0].resolve({ locationId: 'loc_new' });
       await flushNow();
-      const status = addForm().querySelector<HTMLElement>('[data-slot="alert"]')!;
+      expect(addForm()).toBeNull();
+      const status = page.querySelector<HTMLElement>('[data-slot="alert"]')!;
       expect(status.getAttribute('role')).toBe('status');
-      expect(text(status.querySelector('[data-slot="alert-title"]'))).toBe(
-        'Redfish Flats Fields added.',
-      );
-      expect(text(status.querySelector('[data-slot="alert-description"]'))).toBe(
-        'It’s on your public page now.',
-      );
-      expect(
-        status.compareDocumentPosition(input('name')) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      expect(input('name').value).toBe('');
-      expect(input('address').value).toBe('');
-      expect(document.activeElement).toBe(addSubmit());
-      expect(text(addSubmit())).toBe('Add location');
-      expect(addSubmit().hasAttribute('aria-disabled')).toBe(false);
-      await submitAdd();
-      expect(addForm().querySelector('[data-slot="alert"][role="status"]')).toBeNull();
+      expect(text(status)).toBe('Redfish Flats Fields added. It’s on your public page now.');
+      expect(document.activeElement).toBe(addButton());
+      addButton().click();
+      await flushNow();
+      expect(page.querySelector('[data-slot="alert"]')).toBeNull();
     });
 
     it('the server refusing a field the client let through shows its message there, with focus', async () => {
-      await open([]);
+      await openAdd();
       await type('name', 'Redfish Flats Fields');
       await type('address', '880 Redfish Flats Ln');
       await submitAdd();
@@ -460,7 +482,7 @@ describe('AdminLocations', () => {
       ['a network failure', new Error('Connection lost')],
       ['a ConvexError that is not about a field', new ConvexError('Not allowed')],
     ])('%s (state 12): the form alert takes focus, values stay', async (_name, failure) => {
-      await open([]);
+      await openAdd();
       await type('name', 'Redfish Flats Fields');
       await type('address', '880 Redfish Flats Ln');
       await submitAdd();
@@ -492,7 +514,7 @@ describe('AdminLocations', () => {
       }
 
       it('the button looks disabled but stays focusable, and a press shows the offline alert and sends nothing', async () => {
-        await open([]);
+        await openAdd();
         await type('name', 'Redfish Flats Fields');
         await type('address', '880 Redfish Flats Ln');
         await goOffline();
@@ -513,7 +535,7 @@ describe('AdminLocations', () => {
       });
 
       it('with the site answering and the socket down, the button looks disabled, a press sends nothing, and the alert says Omni League cannot be reached', async () => {
-        await open([]);
+        await openAdd();
         await type('name', 'Redfish Flats Fields');
         await type('address', '880 Redfish Flats Ln');
         // Fake timers only from here: `flush` waits on a real timer.
@@ -541,7 +563,7 @@ describe('AdminLocations', () => {
       });
 
       it('validation comes first: an empty form offline shows the field errors, not the alert', async () => {
-        await open([]);
+        await openAdd();
         await goOffline();
         await submitAdd();
         expect(error('name')).toBe(LOCATION_MESSAGES.nameEmpty);
@@ -552,7 +574,7 @@ describe('AdminLocations', () => {
 
   describe('the field markup the helm directives draw', () => {
     const shapes = (prefix: string, invalid: { name?: boolean; address?: boolean }) => [
-      { ...shapeOf('field-group', {}, prefix ? 'mt-3' : ''), tag: 'app-location-fields' },
+      { ...shapeOf('field-group', {}, ''), tag: 'app-location-fields' },
       ...(['name', 'address'] as const).flatMap((field) => {
         const id = `${prefix}${field}`;
         const bad = !!invalid[field];
@@ -576,18 +598,18 @@ describe('AdminLocations', () => {
     ];
 
     it('draws the add form with the same elements, class sets, and attributes when valid', async () => {
-      await open([]);
+      await openAdd();
       expect(formShapes(addForm())).toEqual(shapes('', {}));
     });
 
     it('marks both fields invalid and ties each error to its input after an empty submit', async () => {
-      await open([]);
+      await openAdd();
       await submitAdd();
       expect(formShapes(addForm())).toEqual(shapes('', { name: true, address: true }));
     });
 
     it('marks only the field the server refuses', async () => {
-      await open([]);
+      await openAdd();
       await type('name', 'Redfish Flats Fields');
       await type('address', '880 Redfish Flats Ln, Rockport, TX 78382');
       await submitAdd();
@@ -602,13 +624,15 @@ describe('AdminLocations', () => {
       await open(COASTAL_LOCATIONS);
       page.querySelectorAll<HTMLButtonElement>('#locations-list button')[1].click();
       await flushNow();
-      expect(formShapes(page.querySelector('#locations-list form')!)).toEqual(shapes('edit-', {}));
+      expect(formShapes(document.querySelector('#edit-location form')!)).toEqual(
+        shapes('edit-', {}),
+      );
     });
   });
 
   describe('editing a row (states 13 to 16)', () => {
     const editButton = (row: number) => rows()[row].querySelector<HTMLButtonElement>('button')!;
-    const editForm = () => page.querySelector<HTMLFormElement>('#locations-list form')!;
+    const editForm = () => document.querySelector<HTMLFormElement>('#edit-location form')!;
     const editSave = () => editForm().querySelector<HTMLButtonElement>('button[type="submit"]')!;
     const cancel = () => editForm().querySelector<HTMLButtonElement>('button[type="button"]')!;
 
@@ -617,14 +641,12 @@ describe('AdminLocations', () => {
       await flushNow();
     }
 
-    it('Edit turns the row into a form in place (state 13), with the values and focus on Name', async () => {
+    it('Edit opens a panel with the values and focus on Name', async () => {
       await open(COASTAL_LOCATIONS);
       await startEdit();
       expect(rows()).toHaveLength(3);
-      expect(rows()[1].querySelector('form')).toBe(editForm());
-      expect(rows()[1].querySelector('h3')?.id).toBe('edit-heading');
-      expect(text(rows()[1].querySelector('h3'))).toBe('Edit location');
-      expect(editForm().getAttribute('aria-labelledby')).toBe('edit-heading');
+      expect(text(document.querySelector('#edit-location-heading'))).toBe('Edit location');
+      expect(editForm().getAttribute('aria-labelledby')).toBe('edit-location-heading');
       expect(editForm().hasAttribute('novalidate')).toBe(true);
       expect(input('edit-name').value).toBe('Redfish Flats Fields');
       expect(input('edit-address').value).toBe('880 Redfish Flats Ln, Rockport, TX 78382');
@@ -633,9 +655,11 @@ describe('AdminLocations', () => {
         expect(input(id).required).toBe(true);
         expect(input(id).getAttribute('aria-describedby')).toBe(`${id}-description`);
       }
-      expect(text(page.querySelector('label[for="edit-name"]'))).toBe('Name');
-      expect(text(page.querySelector('#edit-name-description'))).toBe('Up to 100 characters.');
-      expect(text(page.querySelector('#edit-address-description'))).toBe('Up to 200 characters.');
+      expect(text(document.querySelector('label[for="edit-name"]'))).toBe('Name');
+      expect(text(document.querySelector('#edit-name-description'))).toBe('Up to 100 characters.');
+      expect(text(document.querySelector('#edit-address-description'))).toBe(
+        'Up to 200 characters.',
+      );
       expect(text(editSave())).toBe('Save changes');
       expect(tokens(editSave().className)).toEqual(tokens(PRIMARY_BUTTON));
       expect(text(cancel())).toBe('Cancel');
@@ -651,13 +675,13 @@ describe('AdminLocations', () => {
       expect(cancel().hasAttribute('appMousePressKeepsFocus')).toBe(true);
     });
 
-    it('Cancel restores the row, drops the changes, and returns focus to Edit', async () => {
+    it('Cancel closes the panel, drops the changes, and returns focus to Edit', async () => {
       await open(COASTAL_LOCATIONS);
       await startEdit();
       await type('edit-name', 'Changed');
       cancel().click();
       await flushNow();
-      expect(page.querySelector('#locations-list form')).toBeNull();
+      expect(document.querySelector('#edit-location form')).toBeNull();
       expect(text(rows()[1].querySelector('h3'))).toBe('Redfish Flats Fields');
       expect(document.activeElement).toBe(editButton(1));
       expect(calls()).toEqual([]);
@@ -672,17 +696,8 @@ describe('AdminLocations', () => {
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
       );
       await flushNow();
-      expect(page.querySelector('#locations-list form')).toBeNull();
+      expect(document.querySelector('#edit-location form')).toBeNull();
       expect(document.activeElement).toBe(editButton(2));
-    });
-
-    it('only one row is edited at a time: Edit on another row moves the form', async () => {
-      await open(COASTAL_LOCATIONS);
-      await startEdit(0);
-      await startEdit(2);
-      expect(page.querySelectorAll('#locations-list form')).toHaveLength(1);
-      expect(rows()[2].querySelector('form')).not.toBeNull();
-      expect(input('edit-name').value).toBe('Tern Point Softball Complex');
     });
 
     it('refused edits (state 14): messages by id, focus on Name then on Address, nothing sent', async () => {
@@ -759,7 +774,7 @@ describe('AdminLocations', () => {
       expect(o.convex.calls).toHaveLength(1);
     });
 
-    it('on success (state 16): the row is restored, "<name> saved." sits above the list, focus is on that row’s Edit', async () => {
+    it('on success the panel closes, "<name> saved." sits above the list, focus is on that row’s Edit', async () => {
       await open(COASTAL_LOCATIONS);
       await startEdit();
       await type('edit-name', 'Redfish Flats Soccer Fields');
@@ -773,7 +788,7 @@ describe('AdminLocations', () => {
         COASTAL_LOCATIONS[2],
       ]);
       await flushNow();
-      expect(page.querySelector('#locations-list form')).toBeNull();
+      expect(document.querySelector('#edit-location form')).toBeNull();
       const panel = page.querySelector('section[aria-labelledby="locations-heading"]')!;
       const status = panel.querySelector<HTMLElement>('[data-slot="alert"]')!;
       expect(status.getAttribute('role')).toBe('status');
@@ -790,73 +805,21 @@ describe('AdminLocations', () => {
       expect(text(editButton(1))).toBe('Edit Redfish Flats Soccer Fields');
     });
 
-    describe('Edit on another row while a save is in flight', () => {
-      const panel = () => page.querySelector('section[aria-labelledby="locations-heading"]')!;
-
-      async function pressOtherEditWhileSaving() {
-        await open(COASTAL_LOCATIONS);
-        await startEdit();
-        await type('edit-name', 'Redfish Flats Soccer Fields');
-        editSave().click();
-        await flushNow();
-        editButton(0).click();
-        await flushNow();
-      }
-
-      it('is ignored: the saving form stays where it is', async () => {
-        await pressOtherEditWhileSaving();
-        expect(page.querySelectorAll('#locations-list form')).toHaveLength(1);
-        expect(rows()[1].querySelector('form')).not.toBeNull();
-        expect(rows()[0].querySelector('form')).toBeNull();
-        expect(text(editSave())).toBe('Saving…');
-        expect(input('edit-name').value).toBe('Redfish Flats Soccer Fields');
-      });
-
-      it('a success is reported as "<name> saved." and the pressed Edit works afterwards', async () => {
-        await pressOtherEditWhileSaving();
-        o.convex.calls[0].resolve(null);
-        await flushNow();
-        expect(page.querySelector('#locations-list form')).toBeNull();
-        expect(text(panel().querySelector('[data-slot="alert-title"]'))).toBe(
-          'Redfish Flats Soccer Fields saved.',
-        );
-        expect(document.activeElement).toBe(editButton(1));
-        await startEdit(0);
-        expect(rows()[0].querySelector('form')).not.toBeNull();
-        expect(panel().querySelector('[data-slot="alert"]')).toBeNull();
-      });
-
-      it('a failure is reported in the form, which keeps the typed values, and the pressed Edit works afterwards', async () => {
-        await pressOtherEditWhileSaving();
-        o.convex.calls[0].reject(new Error('Connection lost'));
-        await flushNow();
-        expect(rows()[1].querySelector('form')).not.toBeNull();
-        expect(text(editForm().querySelector('[data-slot="alert-title"]'))).toBe(
-          'The location could not be saved.',
-        );
-        expect(input('edit-name').value).toBe('Redfish Flats Soccer Fields');
-        expect(text(panel())).not.toContain('Fields saved.');
-        await startEdit(0);
-        expect(page.querySelectorAll('#locations-list form')).toHaveLength(1);
-        expect(rows()[0].querySelector('form')).not.toBeNull();
-      });
-
-      it('a row that leaves the list during its save reports nothing and raises no error', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-        await open(COASTAL_LOCATIONS);
-        await startEdit();
-        editSave().click();
-        await flushNow();
-        o.subscription(LIST_FOR_ADMIN)!.emit([COASTAL_LOCATIONS[0], COASTAL_LOCATIONS[2]]);
-        await flushNow();
-        expect(rows()).toHaveLength(2);
-        o.convex.calls[0].resolve(null);
-        await flushNow();
-        expect(warn).not.toHaveBeenCalled();
-        warn.mockRestore();
-        await startEdit(0);
-        expect(rows()[0].querySelector('form')).not.toBeNull();
-      });
+    it('a location that leaves the list during its save still says how the save ended', async () => {
+      await open(COASTAL_LOCATIONS);
+      await startEdit();
+      editSave().click();
+      await flushNow();
+      o.subscription(LIST_FOR_ADMIN)!.emit([COASTAL_LOCATIONS[0], COASTAL_LOCATIONS[2]]);
+      await flushNow();
+      expect(rows()).toHaveLength(2);
+      expect(text(editSave())).toBe('Saving…');
+      o.convex.calls[0].resolve(null);
+      await flushNow();
+      expect(editForm()).toBeNull();
+      expect(text(page.querySelector('[data-slot="alert-title"]'))).toBe(
+        'Redfish Flats Fields saved.',
+      );
     });
 
     it('the saved message goes when the next edit starts', async () => {
@@ -899,7 +862,7 @@ describe('AdminLocations', () => {
       expect(document.activeElement).toBe(box);
       cancel().click();
       await flushNow();
-      expect(page.querySelector('#locations-list form')).toBeNull();
+      expect(document.querySelector('#edit-location form')).toBeNull();
     });
   });
 });

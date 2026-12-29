@@ -19,6 +19,8 @@ const PHONE_ONLY = [
 const DESKTOP_ONLY = [{ screen: 'an organization page with filters', button: /^Gender/ }];
 const EVERY_SIZE = [
   { screen: 'the admin leagues tab', button: /^Publish/ },
+  { screen: 'the admin locations tab', button: /^Add a location$/ },
+  { screen: 'the admin locations tab', button: /^Edit / },
   { screen: 'the league management page', button: /^Publish/ },
   { screen: 'the season management page', button: /^Place on team/ },
   { screen: 'the season management page', button: /^Mark paid offline for Bravo/ },

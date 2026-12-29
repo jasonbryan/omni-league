@@ -33,7 +33,7 @@ const GROUP_NAMES = {
 const BUTTON_OWN_CALL_ARGUMENTS = '{ variant: this.variant(), size: this.size() }';
 const squash = (text) => text.replace(/[\s,]+/g, '');
 
-const ALLOWED_SIDES = new Set(['left', 'bottom']);
+const ALLOWED_SIDES = new Set(['left', 'right', 'bottom']);
 const SMALL_BUTTON_SIZES = new Set(['xs', 'sm', 'icon-xs', 'icon-sm']);
 const FOCUSABLE_TAGS = new Set(['a', 'button', 'input', 'select', 'textarea', 'summary']);
 const FOCUS_OR_VALIDITY_ATTRIBUTES = new Set([
@@ -281,7 +281,7 @@ function elementProblems(file, text) {
           report(
             element,
             GROUP_NAMES.sheet,
-            `<${element.tag}> side: ${problem}; use left or bottom`,
+            `<${element.tag}> side: ${problem}; use left, right, or bottom`,
           );
       }
     }
@@ -300,7 +300,7 @@ function elementProblems(file, text) {
           report(
             element,
             GROUP_NAMES.sheet,
-            `a sheet trigger's side: ${problem}; use left or bottom`,
+            `a sheet trigger's side: ${problem}; use left, right, or bottom`,
           );
       }
     }
