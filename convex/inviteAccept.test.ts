@@ -30,7 +30,7 @@ const identity = (authUserId: string) => ({
   sessionId: 's1',
 });
 
-type Role = 'admin' | 'assigned';
+type Role = 'owner' | 'admin' | 'assigned';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -119,7 +119,7 @@ async function setup() {
       ),
       winter: await insertTournamentProgram(ctx, organizationA, 'Winter Classic', 'winter-classic'),
       tournamentB: await insertTournamentProgram(ctx, organizationB, 'B Open', 'b-open'),
-      adminA: await person('admin-a', { organizationId: organizationA, role: 'admin' }),
+      ownerA: await person('owner-a', { organizationId: organizationA, role: 'owner' }),
       dana: await person('dana', null),
       eli: await person('eli', null),
       fran: await person('fran', { organizationId: organizationA, role: 'assigned' }),
@@ -129,7 +129,7 @@ async function setup() {
   return {
     t,
     ...ids,
-    asAdminA: as(ids.adminA),
+    asOwnerA: as(ids.ownerA),
     asDana: as(ids.dana),
     asEli: as(ids.eli),
     asFran: as(ids.fran),
@@ -145,7 +145,7 @@ const invite = (
   leagueIds: Id<'leagues'>[] = [],
   programIds?: Id<'programs'>[],
 ) =>
-  s.asAdminA.action(api.invites.create, {
+  s.asOwnerA.action(api.invites.create, {
     organizationId: s.organizationA,
     email,
     role,
@@ -211,7 +211,7 @@ describe('invites.getByToken', () => {
     const unknown = await s.t.query(api.invites.getByToken, { token: 'nope' });
 
     const revoked = await invite(s, 'dana@example.test');
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId: revoked.inviteId });
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId: revoked.inviteId });
 
     const expired = await invite(s, 'eli@example.test');
     const accepted = await invite(s, 'fran-new@example.test');
@@ -283,7 +283,9 @@ describe('invites.accept', () => {
       await expect(requireLeagueOrganizer(ctx, s.coed)).resolves.toBeDefined();
       await expect(requireLeagueOrganizer(ctx, s.sand)).rejects.toThrow('Not allowed');
       await expect(requireLeagueOrganizer(ctx, s.other)).rejects.toThrow('Not allowed');
-      await expect(requireOrgAdmin(ctx, s.organizationA)).rejects.toThrow('Not allowed');
+      await expect(requireOrgAdmin(ctx, s.organizationA, 'manageOrganization')).rejects.toThrow(
+        'Not allowed',
+      );
     });
   });
 
@@ -336,8 +338,12 @@ describe('invites.accept', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ role: 'admin', leagueIds: [] });
     await s.asDana.run(async (ctx) => {
-      await expect(requireOrgAdmin(ctx, s.organizationA)).resolves.toBeDefined();
-      await expect(requireOrgAdmin(ctx, s.organizationB)).rejects.toThrow('Not allowed');
+      await expect(
+        requireOrgAdmin(ctx, s.organizationA, 'manageOrganization'),
+      ).resolves.toBeDefined();
+      await expect(requireOrgAdmin(ctx, s.organizationB, 'manageOrganization')).rejects.toThrow(
+        'Not allowed',
+      );
     });
   });
 
@@ -363,7 +369,7 @@ describe('invites.accept', () => {
   test('a revoked invite is refused', async () => {
     const s = await setup();
     const { token, inviteId } = await invite(s, 'dana@example.test');
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId });
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId });
     expect(await refusalCode(s.asDana.mutation(api.invites.accept, { token }))).toBe('invalid');
     expect(await membershipsOf(s, s.dana.userId)).toHaveLength(0);
   });
@@ -517,7 +523,9 @@ describe('invites.accept with tournaments', () => {
       await expect(requireProgramOrganizer(ctx, s.gulf)).resolves.toBeDefined();
       await expect(requireProgramOrganizer(ctx, s.winter)).rejects.toThrow('Not allowed');
       await expect(requireProgramOrganizer(ctx, s.tournamentB)).rejects.toThrow('Not allowed');
-      await expect(requireOrgAdmin(ctx, s.organizationA)).rejects.toThrow('Not allowed');
+      await expect(requireOrgAdmin(ctx, s.organizationA, 'manageOrganization')).rejects.toThrow(
+        'Not allowed',
+      );
     });
   });
 
@@ -595,7 +603,7 @@ describe('invites.accept: edge cases', () => {
   test('unknown, revoked, expired, and accepted tokens are refused with identical data: no oracle', async () => {
     const s = await setup();
     const revoked = await invite(s, 'dana@example.test');
-    await s.asAdminA.mutation(api.invites.revoke, { inviteId: revoked.inviteId });
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId: revoked.inviteId });
     const expired = await invite(s, 'eli@example.test');
     const accepted = await invite(s, 'fran-new@example.test');
     await s.t.run((ctx) => ctx.db.patch('invites', accepted.inviteId, { status: 'accepted' }));
@@ -669,7 +677,9 @@ describe('invites.accept: edge cases', () => {
     expect(rows[0]).toMatchObject({ role: 'assigned', leagueIds: [] });
     await s.asDana.run(async (ctx) => {
       await expect(requireLeagueOrganizer(ctx, s.sand)).rejects.toThrow('Not allowed');
-      await expect(requireOrgAdmin(ctx, s.organizationA)).rejects.toThrow('Not allowed');
+      await expect(requireOrgAdmin(ctx, s.organizationA, 'manageOrganization')).rejects.toThrow(
+        'Not allowed',
+      );
     });
   });
 });

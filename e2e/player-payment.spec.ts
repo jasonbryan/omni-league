@@ -50,7 +50,7 @@ test('a guardian joins with a minor and pays in one press, pays for the minor la
     await convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
       email: captain.email,
-      role: 'admin',
+      role: 'owner',
     });
     const inSeason = { leagueSlug: LEAGUE_SLUG, seasonSlug: SEASON_SLUG };
     const {

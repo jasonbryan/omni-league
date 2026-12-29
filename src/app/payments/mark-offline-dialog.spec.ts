@@ -17,9 +17,12 @@ import { SUPPORT_CONTACT } from '../verify-email/support-contact';
 import type { MarkOfflineTarget } from './mark-offline-text';
 import { openMarkOffline } from './testing/mark-offline-harness';
 import {
+  ADMIN,
+  MANAGER,
   MARK_OFFLINE,
   OFFLINE_QUOTE,
   offlineQuote,
+  OWNER,
   refusedQuote,
   type OfflineQuote,
 } from './testing/offline-quote';
@@ -58,10 +61,16 @@ const TEAM_QUOTE = offlineQuote({ name: 'Sand Sharks', priceCents: 40_000, feeCe
 const PLAYER_QUOTE = offlineQuote({ name: 'Tasha Greene', priceCents: 6_000, feeCents: 300 });
 const PAYMENTS_PATH = '/app/organizations/gulf-coast-sport-social/payments';
 const PAST_DUE = "Your organization's platform bill is past due.";
-const ASK_AN_ADMIN = 'Ask an admin to pay it.';
+const ASK_AN_OWNER = 'Ask an owner to pay it.';
 /** A mark needs a Stripe account first, so its reader is never told to set one up. */
 const UNCONFIRMED_BECAUSE =
   'because its Stripe account is disconnected. Contact support to settle it.';
+const VIEWERS = { owner: OWNER, admin: ADMIN, assigned: MANAGER };
+const PAST_DUE_READERS = [
+  { reader: 'an owner', viewer: OWNER },
+  { reader: 'an admin', viewer: ADMIN },
+  { reader: 'a manager', viewer: MANAGER },
+];
 const MARK_READERS = FEE_LIMIT_READERS.filter(({ lift }) => lift?.by !== 'set_up_stripe');
 const NOT_MARKED = "It wasn't marked.";
 const NOTHING_MARKED = 'Nothing was marked. Try again when you’re connected.';
@@ -286,7 +295,7 @@ describe('MarkOfflineDialog', () => {
       {
         refusal: { code: 'billing_unavailable' },
         target: TEAM,
-        says: "Your organization can't be billed until its Stripe account is set up. Ask an admin to finish it on the Payments page.",
+        says: "Your organization can't be billed until its Stripe account is set up. Ask an owner to finish it on the Payments page.",
       },
     ])(
       '$refusal.code of a $target.kind: gives the reason in place of the question, with only Cancel',
@@ -313,10 +322,10 @@ describe('MarkOfflineDialog', () => {
       expect(link()).toBeNull();
     });
 
-    it('links an admin to the Payments page when the organization cannot be billed', async () => {
+    it('links an owner to the Payments page when the organization cannot be billed', async () => {
       await open(TEAM, {
         ...refusedQuote('Sand Sharks', { code: 'billing_unavailable' }),
-        viewerIsOrgAdmin: true,
+        viewer: OWNER,
       });
       expect(status()).toBe(
         "Your organization can't be billed until its Stripe account is set up.",
@@ -326,23 +335,33 @@ describe('MarkOfflineDialog', () => {
       expect(link.getAttribute('href')).toBe('/app/organizations/gulf-coast-sport-social/payments');
     });
 
-    it.each([
-      { reader: 'an admin', viewerIsOrgAdmin: true },
-      { reader: 'a manager', viewerIsOrgAdmin: false },
-    ])(
+    it('sends an admin to an owner when the organization cannot be billed, with the link', async () => {
+      await open(TEAM, {
+        ...refusedQuote('Sand Sharks', { code: 'billing_unavailable' }),
+        viewer: ADMIN,
+      });
+      expect(status()).toContain('Ask an owner');
+      const link = box()!.querySelector('a')!;
+      expect(text(link.closest('p'))).toBe('Go to Payments');
+      expect(link.getAttribute('href')).toBe(PAYMENTS_PATH);
+    });
+
+    it.each(PAST_DUE_READERS)(
       'before a press, tells $reader who pays a past-due platform bill',
-      async ({ viewerIsOrgAdmin }) => {
+      async ({ viewer }) => {
         await open(TEAM, {
           ...refusedQuote('Sand Sharks', { code: 'platform_bill_past_due' }),
-          viewerIsOrgAdmin,
+          viewer,
         });
-        expect(status()).toBe(viewerIsOrgAdmin ? PAST_DUE : `${PAST_DUE} ${ASK_AN_ADMIN}`);
+        expect(status()).toBe(viewer.mayPay ? PAST_DUE : `${PAST_DUE} ${ASK_AN_OWNER}`);
         expect(mark()).toBeUndefined();
         expect(text(box())).not.toContain('outside Omni League');
         const link = box()!.querySelector('a');
-        expect(link === null).toBe(!viewerIsOrgAdmin);
+        expect(link !== null).toBe(viewer.viewsPayments);
         if (link) {
-          expect(text(link.closest('p'))).toBe('Pay it on the Payments page to continue.');
+          expect(text(link.closest('p'))).toBe(
+            viewer.mayPay ? 'Pay it on the Payments page to continue.' : 'Go to Payments',
+          );
           expect(link.getAttribute('href')).toBe(PAYMENTS_PATH);
         }
       },
@@ -356,7 +375,7 @@ describe('MarkOfflineDialog', () => {
             code: 'billed_fee_cap',
             ...(lift && { feeLimit: feeLimit(lift) }),
           }),
-          viewerIsOrgAdmin: role === 'admin',
+          viewer: VIEWERS[role],
         });
         const link = box()!.querySelector('a');
         const line = link ? ` ${text(link.closest('p'))}` : '';
@@ -370,7 +389,7 @@ describe('MarkOfflineDialog', () => {
     it('says the price can still be paid online where nothing lifts the billed fee cap yet', async () => {
       await open(TEAM, {
         ...refusedQuote('Sand Sharks', { code: 'billed_fee_cap', feeLimit: feeLimit() }),
-        viewerIsOrgAdmin: true,
+        viewer: OWNER,
       });
       expect(status()).toBe(`${FEE_LIMIT_LINE} The price can still be paid online.`);
       expect(box()!.querySelector('a')).toBeNull();
@@ -450,25 +469,26 @@ describe('MarkOfflineDialog', () => {
       expect(o.outcomes).toEqual([]);
     });
 
-    it.each([
-      { reader: 'an admin', viewerIsOrgAdmin: true },
-      { reader: 'a manager', viewerIsOrgAdmin: false },
-    ])(
+    it.each(PAST_DUE_READERS)(
       'a mark refused over a past-due platform bill tells $reader who pays it, once',
-      async ({ viewerIsOrgAdmin }) => {
-        const paymentsPath = viewerIsOrgAdmin ? PAYMENTS_PATH : null;
-        await open(TEAM, { ...TEAM_QUOTE, viewerIsOrgAdmin });
+      async ({ viewer }) => {
+        const told = {
+          title: NOT_MARKED,
+          paymentsPath: viewer.viewsPayments ? PAYMENTS_PATH : null,
+          asksOwner: !viewer.mayPay,
+        };
+        await open(TEAM, { ...TEAM_QUOTE, viewer });
         await press();
         o.convex.calls[0].reject(pastDueRefusal());
         await o.flush();
-        expectPastDueAlert(alert(), { title: NOT_MARKED, paymentsPath });
+        expectPastDueAlert(alert(), told);
         await o.answer({
           ...refusedQuote('Sand Sharks', { code: 'platform_bill_past_due' }),
-          viewerIsOrgAdmin,
+          viewer,
         });
-        expectPastDueAlert(alert(), { title: NOT_MARKED, paymentsPath });
+        expectPastDueAlert(alert(), told);
         expect(text(box())!.split(PAST_DUE)).toHaveLength(2);
-        expect(box()!.querySelectorAll('a')).toHaveLength(viewerIsOrgAdmin ? 1 : 0);
+        expect(box()!.querySelectorAll('a')).toHaveLength(viewer.viewsPayments ? 1 : 0);
         expect(mark()).toBeUndefined();
       },
     );
@@ -476,9 +496,9 @@ describe('MarkOfflineDialog', () => {
     it.each(MARK_READERS)(
       'a mark refused over the billed fee cap tells $reader what lifts it, once',
       async ({ role, lift, says, linked }) => {
-        const viewerIsOrgAdmin = role === 'admin';
+        const viewer = VIEWERS[role];
         const told = { title: NOT_MARKED, says, paymentsPath: linked ? PAYMENTS_PATH : null };
-        await open(TEAM, { ...TEAM_QUOTE, viewerIsOrgAdmin });
+        await open(TEAM, { ...TEAM_QUOTE, viewer });
         await press();
         o.convex.calls[0].reject(overFeeLimitRefusal(lift));
         await o.flush();
@@ -488,7 +508,7 @@ describe('MarkOfflineDialog', () => {
             code: 'billed_fee_cap',
             ...(lift && { feeLimit: feeLimit(lift) }),
           }),
-          viewerIsOrgAdmin,
+          viewer,
         });
         expectFeeLimitAlert(alert(), told);
         expect(box()!.querySelectorAll('a')).toHaveLength(linked ? 1 : 0);

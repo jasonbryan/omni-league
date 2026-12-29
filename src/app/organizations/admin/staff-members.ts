@@ -17,6 +17,7 @@ import {
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideClipboardList,
+  lucideCrown,
   lucideListChecks,
   lucideShieldCheck,
   lucideUndo2,
@@ -29,6 +30,7 @@ import {
   ROLE_CHANGE_MESSAGES,
   type RoleChangeRefusal,
 } from '../../../../convex/lib/roleChange';
+import { isOrganizationWide } from '../../../../convex/lib/permissions';
 import type { Role } from '../../../../convex/lib/roles';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { FormPanel } from '../../core/forms/form-panel';
@@ -56,13 +58,9 @@ import {
   type OrganizerSaved,
 } from './staff-organizer-form';
 import { initials } from '../initials';
+import { ROLE_LABEL, ROLE_WITH_ARTICLE } from '../staff-roles';
 
 export type MemberRow = FunctionReturnType<typeof api.memberships.listForOrganization>[number];
-
-export const ROLE_LABEL: Record<Role, string> = {
-  admin: 'Admin',
-  assigned: 'Manager',
-};
 
 export function assignedNames(row: {
   leagueNames: string[];
@@ -86,6 +84,8 @@ interface RoleUndo {
   kind: 'role';
   membershipId: Id<'memberships'>;
   name: string;
+  /** The role it puts back. */
+  earlier: Role;
   made: Role;
   leagueIds: Id<'leagues'>[];
   programIds: Id<'programs'>[];
@@ -104,6 +104,28 @@ type UndoTarget = RoleUndo | AssignmentsUndo;
 interface OpenForm {
   membershipId: Id<'memberships'>;
   mode: OrganizerFormMode;
+  /** The member's when it opened. */
+  role: Role;
+}
+
+/** Over the whole organization, so it is given at once, with nothing to choose. */
+type WideRole = 'admin' | 'owner';
+
+const WIDE_ROLES: readonly WideRole[] = ['admin', 'owner'];
+
+const MAKE_WIDE: Record<WideRole, { label: string; icon: string }> = {
+  admin: { label: 'Make admin', icon: 'lucideShieldCheck' },
+  owner: { label: 'Make owner', icon: 'lucideCrown' },
+};
+
+interface RowActions {
+  wideRoles: readonly WideRole[];
+  form: OrganizerFormMode;
+}
+
+interface Saving {
+  membershipId: Id<'memberships'>;
+  role: WideRole;
 }
 
 interface OpenEntry {
@@ -115,18 +137,13 @@ type Notice =
   | { kind: 'changed'; undo: RoleUndo; assignedNames: string[] }
   | { kind: 'assignmentsSaved'; undo: AssignmentsUndo }
   | { kind: 'undoOffline'; undo: UndoTarget }
-  | { kind: 'undone'; name: string; made: Role }
+  | { kind: 'undone'; name: string; earlier: Role }
   | { kind: 'assignmentsUndone'; name: string; names: string[] }
-  | { kind: 'refused'; name: string; reason: RoleChangeRefusal }
+  | { kind: 'refused'; name: string; role: Role; reason: RoleChangeRefusal }
   | { kind: 'assignmentsRefused'; name: string; reason: RoleChangeRefusal; names: string[] }
   | { kind: 'failed'; name: string }
   | { kind: 'assignmentsFailed'; name: string }
   | { kind: 'offline'; name: string };
-
-const ROLE_REQUIRED_BY: Record<OrganizerFormMode, Role> = {
-  make: 'admin',
-  change: 'assigned',
-};
 
 function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null {
   if (!(failure instanceof ConvexError)) return null;
@@ -138,7 +155,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
   return REFUSALS.includes(code) ? (code as RoleChangeRefusal) : null;
 }
 
-/** A role change is reversible, so it acts at once and offers Undo rather than a confirmation; `fromRole` makes a late Undo refuse rather than overwrite another admin's change. */
+/** A role change is reversible, so it acts at once and offers Undo rather than a confirmation; `fromRole` makes a late Undo refuse rather than overwrite someone else's change. */
 @Component({
   selector: 'app-staff-members',
   imports: [
@@ -154,7 +171,13 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
     StaffOrganizerForm,
   ],
   providers: [
-    provideIcons({ lucideClipboardList, lucideListChecks, lucideShieldCheck, lucideUndo2 }),
+    provideIcons({
+      lucideClipboardList,
+      lucideCrown,
+      lucideListChecks,
+      lucideShieldCheck,
+      lucideUndo2,
+    }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -216,8 +239,8 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
               <app-admin-alert
                 #noticeAlert
                 kind="success"
-                [title]="notice.name + ' is ' + roleArticle(earlier(notice.made)) + ' again.'"
-                [description]="undoneDescription(notice.made)"
+                [title]="notice.name + ' is ' + roleArticle(notice.earlier) + ' again.'"
+                [description]="undoneDescription(notice.earlier)"
               />
             }
             @case ('refused') {
@@ -225,7 +248,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                 #noticeAlert
                 kind="error"
                 title="The role could not be changed."
-                [description]="refusalText(notice.reason, notice.name)"
+                [description]="refusalText(notice.reason, notice.name, notice.role)"
               />
             }
             @case ('undoOffline') {
@@ -281,63 +304,62 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                   }
                 </p>
               </div>
-              @if (row.role === 'assigned' && !row.isYou) {
-                <div class="w-full ps-12 sm:w-auto">
-                  <button
-                    type="button"
-                    data-slot="button"
-                    [class]="
-                      promoteDimmed() && savingId() !== row.membershipId
-                        ? outlineButton + ' opacity-50'
-                        : outlineButton
-                    "
-                    [attr.aria-disabled]="promoteDimmed() ? 'true' : null"
-                    (click)="promote(row, $event.currentTarget)"
-                  >
-                    @if (savingId() === row.membershipId) {
-                      <hlm-spinner data-icon="inline-start" />Saving…
-                    } @else {
+              @if (actionsOf(row); as actions) {
+                <div class="flex w-full flex-wrap gap-3 ps-12">
+                  @for (role of actions.wideRoles; track role) {
+                    <button
+                      type="button"
+                      data-slot="button"
+                      [class]="
+                        promoteDimmed() && !isSaving(row, role)
+                          ? outlineButton + ' opacity-50'
+                          : outlineButton
+                      "
+                      [attr.aria-disabled]="promoteDimmed() ? 'true' : null"
+                      (click)="giveWideRole(row, role, $event.currentTarget)"
+                    >
+                      @if (isSaving(row, role)) {
+                        <hlm-spinner data-icon="inline-start" />Saving…
+                      } @else {
+                        <ng-icon
+                          [name]="makeWide[role].icon"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />{{ makeWide[role].label }}<span class="sr-only"> for {{ row.name }}</span>
+                      }
+                    </button>
+                  }
+                  @if (actions.form === 'change') {
+                    <button
+                      type="button"
+                      data-slot="button"
+                      [class]="busy() ? wrapButton + ' opacity-50' : wrapButton"
+                      [attr.aria-disabled]="busy() ? 'true' : null"
+                      aria-haspopup="dialog"
+                      (click)="openOrganizerForm(row, 'change', $event)"
+                    >
                       <ng-icon
-                        name="lucideShieldCheck"
+                        name="lucideListChecks"
                         data-icon="inline-start"
                         aria-hidden="true"
-                      />Make admin<span class="sr-only"> for {{ row.name }}</span>
-                    }
-                  </button>
-                </div>
-                <div class="w-full ps-12 sm:w-auto sm:ps-0">
-                  <button
-                    type="button"
-                    data-slot="button"
-                    [class]="busy() ? wrapButton + ' opacity-50' : wrapButton"
-                    [attr.aria-disabled]="busy() ? 'true' : null"
-                    aria-haspopup="dialog"
-                    (click)="openOrganizerForm(row, 'change', $event)"
-                  >
-                    <ng-icon
-                      name="lucideListChecks"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />Change leagues and programs<span class="sr-only"> for {{ row.name }}</span>
-                  </button>
-                </div>
-              }
-              @if (row.role === 'admin' && !row.isYou) {
-                <div class="w-full ps-12 sm:w-auto">
-                  <button
-                    type="button"
-                    data-slot="button"
-                    [class]="busy() ? outlineButton + ' opacity-50' : outlineButton"
-                    [attr.aria-disabled]="busy() ? 'true' : null"
-                    aria-haspopup="dialog"
-                    (click)="openOrganizerForm(row, 'make', $event)"
-                  >
-                    <ng-icon
-                      name="lucideClipboardList"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />Make manager<span class="sr-only"> for {{ row.name }}</span>
-                  </button>
+                      />Change leagues and programs<span class="sr-only"> for {{ row.name }}</span>
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      data-slot="button"
+                      [class]="busy() ? outlineButton + ' opacity-50' : outlineButton"
+                      [attr.aria-disabled]="busy() ? 'true' : null"
+                      aria-haspopup="dialog"
+                      (click)="openOrganizerForm(row, 'make', $event)"
+                    >
+                      <ng-icon
+                        name="lucideClipboardList"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />Make manager<span class="sr-only"> for {{ row.name }}</span>
+                    </button>
+                  }
                 </div>
               }
             </li>
@@ -422,6 +444,8 @@ export class StaffMembers {
   readonly failed = input.required<boolean>();
   readonly capNote = input.required<string | null>();
   readonly organizationSlug = input.required<string>();
+  /** Whether the viewer may choose who is an owner or an admin. */
+  readonly mayManageAdmins = input.required<boolean>();
   readonly leagues = input<readonly InviteLeagueChoice[] | undefined>();
   readonly tournaments = input<readonly InviteTournamentChoice[] | undefined>();
   readonly camps = input<readonly InviteCampChoice[] | undefined>();
@@ -442,11 +466,12 @@ export class StaffMembers {
   protected readonly undoClass = `${OUTLINE_BUTTON} pointer-coarse:min-h-11 pointer-coarse:px-4`;
   protected readonly capNoteClass = CAP_NOTE;
   protected readonly placeholders = [1, 2, 3];
+  protected readonly makeWide = MAKE_WIDE;
   protected readonly initialsOf = initials;
   protected readonly assigned = assignedNames;
 
   protected readonly notice = signal<Notice | null>(null);
-  protected readonly savingId = signal<Id<'memberships'> | null>(null);
+  protected readonly saving = signal<Saving | null>(null);
   protected readonly openForm = linkedSignal<MemberRow[] | undefined, OpenForm | null>({
     source: this.rows,
     computation: (rows, previous) =>
@@ -473,7 +498,7 @@ export class StaffMembers {
   private readonly panel = viewChild<FormPanel>('organizerPanel');
   protected readonly organizerSaving = computed(() => this.organizerForm()?.saving() ?? false);
   protected readonly busy = computed(
-    () => this.savingId() !== null || this.undoing() || this.organizerSaving(),
+    () => this.saving() !== null || this.undoing() || this.organizerSaving(),
   );
   protected readonly promoteDimmed = computed(() => !this.online() || this.busy());
   protected readonly undoTarget = computed(() => {
@@ -484,7 +509,7 @@ export class StaffMembers {
   private pressed: EventTarget | null = null;
   private opener: HTMLElement | null = null;
   // The computation of `openForm` cannot set a signal, so it leaves the dropped member here for the effect.
-  private droppedName: string | null = null;
+  private dropped: Pick<MemberRow, 'name' | 'role'> | null = null;
   private readonly noticeAlert = viewChild<AdminAlert | AdminOfflineAlert>('noticeAlert');
   private readonly noticeHost = viewChild<unknown, ElementRef<HTMLElement>>('noticeAlert', {
     read: ElementRef,
@@ -500,12 +525,27 @@ export class StaffMembers {
     });
   }
 
+  /** `null` for a member whose role the viewer can't change. */
+  protected actionsOf({ role, isYou }: MemberRow): RowActions | null {
+    const isWide = isOrganizationWide(role);
+    if (isYou || (isWide && !this.mayManageAdmins())) return null;
+    return {
+      wideRoles: this.mayManageAdmins() ? WIDE_ROLES.filter((wide) => wide !== role) : [],
+      form: isWide ? 'make' : 'change',
+    };
+  }
+
+  protected isSaving(row: MemberRow, role: WideRole): boolean {
+    const saving = this.saving();
+    return saving?.membershipId === row.membershipId && saving.role === role;
+  }
+
   protected roleLabel(role: Role): string {
     return ROLE_LABEL[role];
   }
 
-  protected refusalText(reason: RoleChangeRefusal, name: string): string {
-    return ROLE_CHANGE_MESSAGES[reason](name);
+  protected refusalText(reason: RoleChangeRefusal, name: string, role: Role): string {
+    return ROLE_CHANGE_MESSAGES[reason](name, this.roleArticle(role));
   }
 
   protected offlineText(name: string): string {
@@ -522,23 +562,24 @@ export class StaffMembers {
   }
 
   protected roleArticle(role: Role): string {
-    return role === 'admin' ? 'an admin' : 'a manager';
-  }
-
-  protected earlier(made: Role): Role {
-    return made === 'admin' ? 'assigned' : 'admin';
+    return ROLE_WITH_ARTICLE[role];
   }
 
   protected roleDescription(role: Role, assignedNames: string[]): string {
-    return role === 'admin'
-      ? `They can manage everything in ${this.organizationName()}, including staff.`
-      : `They run ${AND.format(assignedNames)}.`;
+    switch (role) {
+      case 'owner':
+        return `They can manage everything in ${this.organizationName()}, including Stripe, platform bills, owners, and admins.`;
+      case 'admin':
+        return `They can manage everything in ${this.organizationName()} but Stripe, platform bills, owners, and admins.`;
+      case 'assigned':
+        return `They run ${AND.format(assignedNames)}.`;
+    }
   }
 
-  protected undoneDescription(made: Role): string {
-    return made === 'admin'
+  protected undoneDescription(earlier: Role): string {
+    return earlier === 'assigned'
       ? 'They run the same leagues and programs as before.'
-      : this.roleDescription('admin', []);
+      : this.roleDescription(earlier, []);
   }
 
   protected savedTitle(name: string): string {
@@ -578,7 +619,7 @@ export class StaffMembers {
         ? `Change ${row.name}'s leagues and programs`
         : `Make ${row.name} a manager`,
     );
-    this.openForm.set({ membershipId: row.membershipId, mode });
+    this.openForm.set({ membershipId: row.membershipId, mode, role: row.role });
     this.panel()?.open(opener);
   }
 
@@ -589,14 +630,14 @@ export class StaffMembers {
   protected panelClosed(): void {
     this.openForm.set(null);
     this.shownEntry.set(null);
-    // The save, or another admin, can take the pressed button away, and then the status is what is left.
+    // The save, or someone else's, can take the pressed button away, and then the status is what is left.
     if (this.opener?.isConnected === false) {
       afterNextRender(() => this.noticeAlert()?.focus(), { injector: this.injector });
     }
   }
 
   protected assignmentsSaved({ member, previous, saved }: AssignmentsSaved): void {
-    this.droppedName = null;
+    this.dropped = null;
     this.closePanel(() =>
       this.notice.set({
         kind: 'assignmentsSaved',
@@ -615,7 +656,7 @@ export class StaffMembers {
     // Set first, so the new role on the live row does not read as a change that dropped the form.
     this.openForm.set(null);
     // The live row can reach `rows` before this reply, and the save succeeded, so no role-changed notice follows it.
-    this.droppedName = null;
+    this.dropped = null;
     this.closePanel(() =>
       this.notice.set({
         kind: 'changed',
@@ -623,6 +664,7 @@ export class StaffMembers {
           kind: 'role',
           membershipId: member.membershipId,
           name: member.name,
+          earlier: member.role,
           made: 'assigned',
           leagueIds: [],
           programIds: [],
@@ -639,28 +681,32 @@ export class StaffMembers {
   ): OpenForm | null {
     if (open === null) return null;
     const row = rows?.find((candidate) => candidate.membershipId === open.membershipId);
-    if (row?.role === ROLE_REQUIRED_BY[open.mode] && !row.isYou) return open;
+    if (row?.role === open.role && !row.isYou) return open;
     // With no rows the list shows its own error or loading state, which is the status.
     if (rows === undefined) return null;
     const name = (
       row ?? earlierRows?.find((candidate) => candidate.membershipId === open.membershipId)
     )?.name;
-    if (name !== undefined) this.droppedName = name;
+    if (name !== undefined) this.dropped = { name, role: open.role };
     return null;
   }
 
   private noticeDroppedForm(): void {
-    const name = this.droppedName;
-    if (name === null) return;
-    this.droppedName = null;
-    this.notice.set({ kind: 'refused', name, reason: 'roleChanged' });
+    const { dropped } = this;
+    if (dropped === null) return;
+    this.dropped = null;
+    this.notice.set({ kind: 'refused', ...dropped, reason: 'roleChanged' });
   }
 
   protected failedText(name: string): string {
     return `${name}'s role is unchanged. Reload the page and try again.`;
   }
 
-  protected async promote(row: MemberRow, pressed: EventTarget | null): Promise<void> {
+  protected async giveWideRole(
+    row: MemberRow,
+    role: WideRole,
+    pressed: EventTarget | null,
+  ): Promise<void> {
     if (this.busy()) return;
     this.pressed = pressed;
     this.notice.set(null);
@@ -668,12 +714,12 @@ export class StaffMembers {
       this.show({ kind: 'offline', name: row.name });
       return;
     }
-    this.savingId.set(row.membershipId);
+    this.saving.set({ membershipId: row.membershipId, role });
     try {
       await this.promoteCall.run({
         membershipId: row.membershipId,
-        fromRole: 'assigned',
-        role: 'admin',
+        fromRole: row.role,
+        role,
         leagueIds: [],
         programIds: [],
       });
@@ -683,16 +729,17 @@ export class StaffMembers {
           kind: 'role',
           membershipId: row.membershipId,
           name: row.name,
-          made: 'admin',
+          earlier: row.role,
+          made: role,
           leagueIds: row.leagueIds ?? [],
           programIds: row.programIds ?? [],
         },
         assignedNames: [],
       });
     } catch (failure) {
-      this.show(this.failureNotice(failure, row.name, false));
+      this.show(this.failureNotice(failure, row, false));
     } finally {
-      this.savingId.set(null);
+      this.saving.set(null);
     }
   }
 
@@ -720,11 +767,11 @@ export class StaffMembers {
         await this.undoCall.run({
           membershipId: target.membershipId,
           fromRole: target.made,
-          role: this.earlier(target.made),
+          role: target.earlier,
           leagueIds: target.leagueIds,
           programIds: target.programIds,
         });
-        this.show({ kind: 'undone', name: target.name, made: target.made });
+        this.show({ kind: 'undone', name: target.name, earlier: target.earlier });
       }
     } catch (failure) {
       this.show(
@@ -736,17 +783,23 @@ export class StaffMembers {
   }
 
   private undoFailureNotice(failure: unknown, target: UndoTarget): Notice {
-    if (target.kind === 'role') return this.failureNotice(failure, target.name, true);
+    if (target.kind === 'role') {
+      return this.failureNotice(failure, { name: target.name, role: target.made }, true);
+    }
     const reason = refusalOf(failure, true);
     return reason
       ? { kind: 'assignmentsRefused', name: target.name, reason, names: target.saved.names }
       : { kind: 'assignmentsFailed', name: target.name };
   }
 
-  private failureNotice(failure: unknown, name: string, undoing: boolean): Notice {
+  private failureNotice(
+    failure: unknown,
+    { name, role }: Pick<MemberRow, 'name' | 'role'>,
+    undoing: boolean,
+  ): Notice {
     if (failure instanceof ConvexOfflineError) return { kind: 'offline', name };
     const reason = refusalOf(failure, undoing);
-    return reason ? { kind: 'refused', name, reason } : { kind: 'failed', name };
+    return reason ? { kind: 'refused', name, role, reason } : { kind: 'failed', name };
   }
 
   /** WebKit does not focus a clicked button, so `document.activeElement` cannot say what the user pressed last. */

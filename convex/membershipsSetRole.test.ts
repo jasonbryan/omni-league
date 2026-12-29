@@ -81,20 +81,20 @@ async function setup() {
       gulf: await insertTournamentProgram(ctx, organizationA, 'Gulf Coast Beach Open', 'gulf'),
       junior: await insertCampProgram(ctx, organizationA, 'Junior Camp', 'junior'),
       tournamentB: await insertTournamentProgram(ctx, organizationB, 'B Open', 'b-open'),
-      adminA: await person('admin-a', organizationA, 'admin'),
+      ownerA: await person('owner-a', organizationA, 'owner'),
       adminA2: await person('admin-a2', organizationA, 'admin'),
       organizerA: await person('organizer-a', organizationA, 'assigned', [coed.leagueId]),
-      adminB: await person('admin-b', organizationB, 'admin'),
+      ownerB: await person('owner-b', organizationB, 'owner'),
     };
   });
   const as = (who: { authUserId: string }) => t.withIdentity(identity(who.authUserId));
   return {
     t,
     ...ids,
-    asAdminA: as(ids.adminA),
+    asOwnerA: as(ids.ownerA),
     asAdminA2: as(ids.adminA2),
     asOrganizerA: as(ids.organizerA),
-    asAdminB: as(ids.adminB),
+    asOwnerB: as(ids.ownerB),
   };
 }
 
@@ -137,7 +137,7 @@ describe('memberships.setRole', () => {
     const s = await setup();
     const before = await staffCountOf(s, s.organizationA);
     expect(
-      await s.asAdminA.mutation(api.memberships.setRole, promote(s.organizerA.membershipId)),
+      await s.asOwnerA.mutation(api.memberships.setRole, promote(s.organizerA.membershipId)),
     ).toBeNull();
     const row = await membership(s, s.organizerA.membershipId);
     expect(row).toMatchObject({ role: 'admin', leagueIds: [] });
@@ -153,7 +153,7 @@ describe('memberships.setRole', () => {
   test('makes an admin a manager of exactly the league and tournament given', async () => {
     const s = await setup();
     const before = await staffCountOf(s, s.organizationA);
-    await s.asAdminA.mutation(
+    await s.asOwnerA.mutation(
       api.memberships.setRole,
       demote(s.adminA2.membershipId, [s.coed, s.coed], [s.gulf]),
     );
@@ -176,7 +176,7 @@ describe('memberships.setRole', () => {
 
   test('a manager made one of leagues only stores no programIds', async () => {
     const s = await setup();
-    await s.asAdminA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [s.coed]));
+    await s.asOwnerA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [s.coed]));
     expect(await membership(s, s.adminA2.membershipId)).not.toHaveProperty('programIds');
   });
 
@@ -200,13 +200,13 @@ describe('memberships.setRole', () => {
     const before = await stored(s);
     const args = promote(s.organizerA.membershipId);
     await expect(s.t.mutation(api.memberships.setRole, args)).rejects.toThrow(/Sign in required/);
-    for (const caller of [s.asOrganizerA, s.asAdminB]) {
+    for (const caller of [s.asOrganizerA, s.asOwnerB]) {
       await expect(caller.mutation(api.memberships.setRole, args)).rejects.toThrow(/Not allowed/);
       await expect(
         caller.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [s.coed])),
       ).rejects.toThrow(/Not allowed/);
     }
-    await expect(s.asAdminA.mutation(api.memberships.setRole, promote(gone))).rejects.toThrow(
+    await expect(s.asOwnerA.mutation(api.memberships.setRole, promote(gone))).rejects.toThrow(
       /Not allowed/,
     );
     expect(await stored(s)).toEqual(before);
@@ -215,12 +215,12 @@ describe('memberships.setRole', () => {
   test('refuses the caller’s own membership for either role with ownRole', async () => {
     const s = await setup();
     const before = await stored(s);
-    const own = s.adminA.membershipId;
+    const own = s.ownerA.membershipId;
     await expect(
-      s.asAdminA.mutation(api.memberships.setRole, demote(own, [s.coed])),
+      s.asOwnerA.mutation(api.memberships.setRole, demote(own, [s.coed])),
     ).rejects.toMatchObject({ data: { code: 'ownRole' } });
     await expect(
-      s.asAdminA.mutation(api.memberships.setRole, {
+      s.asOwnerA.mutation(api.memberships.setRole, {
         membershipId: own,
         fromRole: 'admin',
         role: 'admin',
@@ -235,21 +235,21 @@ describe('memberships.setRole', () => {
     const s = await setup();
     const before = await stored(s);
     await expect(
-      s.asAdminA.mutation(api.memberships.setRole, promote(s.adminA2.membershipId)),
+      s.asOwnerA.mutation(api.memberships.setRole, promote(s.adminA2.membershipId)),
     ).rejects.toMatchObject({ data: { code: 'roleChanged' } });
     await expect(
-      s.asAdminA.mutation(api.memberships.setRole, demote(s.organizerA.membershipId, [s.sunday])),
+      s.asOwnerA.mutation(api.memberships.setRole, demote(s.organizerA.membershipId, [s.sunday])),
     ).rejects.toMatchObject({ data: { code: 'roleChanged' } });
     expect(await stored(s)).toEqual(before);
   });
 
-  test('an admin made a manager can no longer change the role of the admin who did it', async () => {
+  test('an admin made a manager can no longer change the role of the owner who did it', async () => {
     const s = await setup();
-    await s.asAdminA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [s.coed]));
+    await s.asOwnerA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [s.coed]));
     await expect(
-      s.asAdminA2.mutation(api.memberships.setRole, demote(s.adminA.membershipId, [s.coed])),
+      s.asAdminA2.mutation(api.memberships.setRole, demote(s.ownerA.membershipId, [s.coed])),
     ).rejects.toThrow(/Not allowed/);
-    expect(await membership(s, s.adminA.membershipId)).toMatchObject({ role: 'admin' });
+    expect(await membership(s, s.ownerA.membershipId)).toMatchObject({ role: 'owner' });
   });
 
   describe('assignments', () => {
@@ -257,7 +257,7 @@ describe('memberships.setRole', () => {
       const s = await setup();
       const before = await stored(s);
       await expect(
-        s.asAdminA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [])),
+        s.asOwnerA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [])),
       ).rejects.toMatchObject({
         data: {
           field: 'leagues',
@@ -275,7 +275,7 @@ describe('memberships.setRole', () => {
         await ctx.db.delete('programs', s.junior);
       });
       await expect(
-        s.asAdminA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [])),
+        s.asOwnerA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [])),
       ).rejects.toMatchObject({
         data: { code: 'leaguesEmpty', message: 'Choose at least one league.' },
       });
@@ -293,7 +293,7 @@ describe('memberships.setRole', () => {
       ];
       for (const [leagueIds, programIds] of cases) {
         await expect(
-          s.asAdminA.mutation(
+          s.asOwnerA.mutation(
             api.memberships.setRole,
             demote(s.adminA2.membershipId, leagueIds, programIds),
           ),
@@ -313,7 +313,7 @@ describe('memberships.setRole', () => {
         [[s.coed], [s.junior]],
       ] as [Id<'leagues'>[], Id<'programs'>[]][]) {
         await expect(
-          s.asAdminA.mutation(
+          s.asOwnerA.mutation(
             api.memberships.setRole,
             demote(s.adminA2.membershipId, leagueIds, programIds),
           ),
@@ -326,11 +326,11 @@ describe('memberships.setRole', () => {
       const before = await stored(s);
       for (const extra of [{ leagueIds: [s.coed] }, { programIds: [s.gulf] }]) {
         await expect(
-          s.asAdminA.mutation(api.memberships.setRole, {
+          s.asOwnerA.mutation(api.memberships.setRole, {
             ...promote(s.organizerA.membershipId),
             ...extra,
           }),
-        ).rejects.toThrow(/An admin carries no leagues or programs/);
+        ).rejects.toThrow(/An owner or admin carries no leagues or programs/);
       }
       expect(await stored(s)).toEqual(before);
     });
@@ -340,7 +340,7 @@ describe('memberships.setRole', () => {
     test('replaces a manager’s assignments and keeps the staff count', async () => {
       const s = await setup();
       const before = await staffCountOf(s, s.organizationA);
-      await s.asAdminA.mutation(api.memberships.setRole, {
+      await s.asOwnerA.mutation(api.memberships.setRole, {
         membershipId: s.organizerA.membershipId,
         fromRole: 'assigned',
         role: 'assigned',
@@ -358,7 +358,7 @@ describe('memberships.setRole', () => {
       const s = await setup();
       const before = await stored(s);
       expect(
-        await s.asAdminA.mutation(api.memberships.setRole, {
+        await s.asOwnerA.mutation(api.memberships.setRole, {
           membershipId: s.adminA2.membershipId,
           fromRole: 'admin',
           role: 'admin',
@@ -382,7 +382,7 @@ describe('memberships.listForOrganization ids', () => {
       await ctx.db.delete('leagues', s.sunday);
       await ctx.db.delete('programs', s.gulf);
     });
-    const rows = await s.asAdminA.query(api.memberships.listForOrganization, {
+    const rows = await s.asOwnerA.query(api.memberships.listForOrganization, {
       organizationId: s.organizationA,
     });
     const organizer = rows.find((row) => row.name === 'organizer-a')!;
@@ -393,7 +393,7 @@ describe('memberships.listForOrganization ids', () => {
       programIds: [s.junior],
     });
     expect(organizer).not.toHaveProperty('tournamentNames');
-    const admin = rows.find((row) => row.name === 'admin-a')!;
+    const admin = rows.find((row) => row.name === 'owner-a')!;
     expect(admin).not.toHaveProperty('leagueIds');
     expect(admin).not.toHaveProperty('programIds');
   });
@@ -403,11 +403,11 @@ describe('memberships.setRole: tenancy and stale pages', () => {
   test('an admin of one organization who is a manager of another cannot change a role there', async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
-      await insertMembership(ctx, s.adminA.userId, s.organizationB, 'assigned', [s.leagueB]);
+      await insertMembership(ctx, s.ownerA.userId, s.organizationB, 'assigned', [s.leagueB]);
     });
     const before = await stored(s);
     await expect(
-      s.asAdminA.mutation(api.memberships.setRole, demote(s.adminB.membershipId, [s.leagueB])),
+      s.asOwnerA.mutation(api.memberships.setRole, demote(s.ownerB.membershipId, [s.leagueB])),
     ).rejects.toThrow(/Not allowed/);
     expect(await stored(s)).toEqual(before);
   });
@@ -420,27 +420,28 @@ describe('memberships.setRole: tenancy and stale pages', () => {
       });
     });
     const original = await membership(s, s.organizerA.membershipId);
-    const rows = await s.asAdminA.query(api.memberships.listForOrganization, {
+    const rows = await s.asOwnerA.query(api.memberships.listForOrganization, {
       organizationId: s.organizationA,
     });
     const row = rows.find((r) => r.membershipId === s.organizerA.membershipId)!;
-    await s.asAdminA.mutation(api.memberships.setRole, promote(s.organizerA.membershipId));
-    await s.asAdminA.mutation(
+    await s.asOwnerA.mutation(api.memberships.setRole, promote(s.organizerA.membershipId));
+    await s.asOwnerA.mutation(
       api.memberships.setRole,
       demote(s.organizerA.membershipId, row.leagueIds ?? [], row.programIds ?? []),
     );
     expect(await membership(s, s.organizerA.membershipId)).toEqual(original);
   });
 
-  test('a late Undo after another admin changed the role again refuses roleChanged and keeps that change', async () => {
+  test('a late Undo after another owner changed the role again refuses roleChanged and keeps that change', async () => {
     const s = await setup();
-    await s.asAdminA.mutation(api.memberships.setRole, promote(s.organizerA.membershipId));
+    await s.asOwnerA.mutation(api.memberships.setRole, promote(s.organizerA.membershipId));
+    await s.t.run((ctx) => ctx.db.patch('memberships', s.adminA2.membershipId, { role: 'owner' }));
     await s.asAdminA2.mutation(
       api.memberships.setRole,
       demote(s.organizerA.membershipId, [s.sunday]),
     );
     await expect(
-      s.asAdminA.mutation(api.memberships.setRole, demote(s.organizerA.membershipId, [s.coed])),
+      s.asOwnerA.mutation(api.memberships.setRole, demote(s.organizerA.membershipId, [s.coed])),
     ).rejects.toMatchObject({ data: { code: 'roleChanged' } });
     expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
       role: 'assigned',
@@ -450,7 +451,7 @@ describe('memberships.setRole: tenancy and stale pages', () => {
 
   test('stores a program given twice once', async () => {
     const s = await setup();
-    await s.asAdminA.mutation(
+    await s.asOwnerA.mutation(
       api.memberships.setRole,
       demote(s.adminA2.membershipId, [], [s.gulf, s.gulf]),
     );
@@ -489,7 +490,7 @@ describe('memberships.setRole: stale assignments', () => {
     const s = await organizerOfCoedAndGulf();
     const before = await staffCountOf(s, s.organizationA);
     expect(
-      await s.asAdminA.mutation(
+      await s.asOwnerA.mutation(
         api.memberships.setRole,
         change(s.organizerA.membershipId, [s.sunday, s.sunday], [s.junior], {
           leagueIds: [s.coed, s.coed],
@@ -513,7 +514,7 @@ describe('memberships.setRole: stale assignments', () => {
         programIds: [s.gulf, s.junior],
       });
     });
-    await s.asAdminA.mutation(
+    await s.asOwnerA.mutation(
       api.memberships.setRole,
       change(s.organizerA.membershipId, [s.coed], [], {
         leagueIds: [s.sunday, s.coed],
@@ -536,7 +537,7 @@ describe('memberships.setRole: stale assignments', () => {
     ];
     for (const fromAssignments of stale) {
       await expect(
-        s.asAdminA.mutation(
+        s.asOwnerA.mutation(
           api.memberships.setRole,
           change(s.organizerA.membershipId, [s.sunday], [], fromAssignments),
         ),
@@ -549,7 +550,7 @@ describe('memberships.setRole: stale assignments', () => {
     const s = await setup();
     const before = await stored(s);
     await expect(
-      s.asAdminA.mutation(
+      s.asOwnerA.mutation(
         api.memberships.setRole,
         change(s.adminA2.membershipId, [s.sunday], [], { leagueIds: [s.coed], programIds: [] }),
       ),
@@ -567,7 +568,7 @@ describe('memberships.setRole: stale assignments', () => {
       await ctx.db.delete('leagues', s.sunday);
       await ctx.db.delete('programs', s.junior);
     });
-    await s.asAdminA.mutation(
+    await s.asOwnerA.mutation(
       api.memberships.setRole,
       change(s.organizerA.membershipId, [s.coed], [], {
         leagueIds: [s.coed],
@@ -585,7 +586,7 @@ describe('memberships.setRole: stale assignments', () => {
       await ctx.db.delete('leagues', s.sunday);
       await ctx.db.delete('programs', s.junior);
     });
-    await s.asAdminA.mutation(
+    await s.asOwnerA.mutation(
       api.memberships.setRole,
       change(s.organizerA.membershipId, [s.coed], [], {
         leagueIds: [s.coed, s.sunday, s.leagueB],
@@ -607,7 +608,7 @@ describe('memberships.setRole: stale assignments', () => {
     });
     const before = await stored(s);
     await expect(
-      s.asAdminA.mutation(
+      s.asOwnerA.mutation(
         api.memberships.setRole,
         change(s.organizerA.membershipId, [s.coed, s.sunday], [], {
           leagueIds: [s.coed, s.sunday],
@@ -621,7 +622,7 @@ describe('memberships.setRole: stale assignments', () => {
   test('refuses an empty choice with leaguesEmpty once fromAssignments matches', async () => {
     const s = await setup();
     await expect(
-      s.asAdminA.mutation(
+      s.asOwnerA.mutation(
         api.memberships.setRole,
         change(s.organizerA.membershipId, [], [], { leagueIds: [s.coed], programIds: [] }),
       ),
@@ -630,7 +631,7 @@ describe('memberships.setRole: stale assignments', () => {
 
   test('the manager then runs the new league and tournament only', async () => {
     const s = await organizerOfCoedAndGulf();
-    await s.asAdminA.mutation(
+    await s.asOwnerA.mutation(
       api.memberships.setRole,
       change(s.organizerA.membershipId, [s.sunday], [s.junior], {
         leagueIds: [s.coed],
@@ -680,13 +681,13 @@ describe('memberships.setRole: stale assignments', () => {
     );
     const before = await stored(s);
     await expect(
-      s.asAdminB.mutation(
+      s.asOwnerB.mutation(
         api.memberships.setRole,
         change(s.organizerA.membershipId, [s.sunday], [], { leagueIds: [s.coed], programIds: [] }),
       ),
     ).rejects.toThrow(/Not allowed/);
     await expect(
-      s.asAdminA.mutation(
+      s.asOwnerA.mutation(
         api.memberships.setRole,
         change(organizerB, [s.leagueB], [], { leagueIds: [s.leagueB], programIds: [] }),
       ),
@@ -702,7 +703,7 @@ describe('memberships.setRole: stale assignments', () => {
       [[s.coed], [s.tournamentB]],
     ] as [Id<'leagues'>[], Id<'programs'>[]][]) {
       await expect(
-        s.asAdminA.mutation(
+        s.asOwnerA.mutation(
           api.memberships.setRole,
           change(s.organizerA.membershipId, leagueIds, programIds, {
             leagueIds: [s.coed],
@@ -732,7 +733,7 @@ describe('memberships.setRole: two admins change the same manager', () => {
   test('the second Save from the same page read refuses assignmentsChanged and keeps the first Save', async () => {
     const s = await setup();
     const { coed, sunday, gulf } = s;
-    await s.asAdminA.mutation(
+    await s.asOwnerA.mutation(
       api.memberships.setRole,
       change(s.organizerA.membershipId, [sunday], [coed]),
     );
@@ -750,7 +751,7 @@ describe('memberships.setRole: two admins change the same manager', () => {
   test('a late Undo refuses assignmentsChanged once another admin saved over the change', async () => {
     const s = await setup();
     const { coed, sunday } = s;
-    await s.asAdminA.mutation(
+    await s.asOwnerA.mutation(
       api.memberships.setRole,
       change(s.organizerA.membershipId, [sunday], [coed]),
     );
@@ -759,7 +760,7 @@ describe('memberships.setRole: two admins change the same manager', () => {
       change(s.organizerA.membershipId, [coed, sunday], [sunday]),
     );
     await expect(
-      s.asAdminA.mutation(
+      s.asOwnerA.mutation(
         api.memberships.setRole,
         change(s.organizerA.membershipId, [coed], [sunday]),
       ),
@@ -773,8 +774,8 @@ describe('memberships.setRole: two admins change the same manager', () => {
     const s = await setup();
     const before = await stored(s);
     await expect(
-      s.asAdminA.mutation(api.memberships.setRole, {
-        ...change(s.adminA.membershipId, [s.coed], [s.sunday]),
+      s.asOwnerA.mutation(api.memberships.setRole, {
+        ...change(s.ownerA.membershipId, [s.coed], [s.sunday]),
         fromRole: 'admin',
       }),
     ).rejects.toMatchObject({ data: { code: 'ownRole' } });

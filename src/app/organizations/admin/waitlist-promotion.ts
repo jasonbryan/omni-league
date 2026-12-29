@@ -7,6 +7,7 @@ import type { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
 import { feeLimitIn, feeLimitText } from './billed-fee-limit-text';
 import { billingPauseText } from './platform-bill-text';
+import type { PaymentsViewer } from './payments-viewer';
 
 export type PromotionResult =
   | { kind: 'promoted'; text: AlertText }
@@ -58,8 +59,7 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
   resultAlert: () => AdminAlert | AdminOfflineAlert | undefined;
   /** Takes focus when there is no result alert to take it. */
   headingSelector: string;
-  /** The Payments page; `null` for a viewer who is not an admin. */
-  payBillHref: () => string | null;
+  paymentsViewer: () => PaymentsViewer;
 }): WaitlistPromotion<EntryId> {
   const injector = inject(Injector);
   const host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -120,11 +120,11 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
         text: { title: `${name} has a place.`, description: promotedDescription() },
       });
     } catch (error) {
-      const paused = billingPauseText(error, options.payBillHref());
+      const paused = billingPauseText(error, options.paymentsViewer());
       if (error instanceof ConvexOfflineError) showOffline(name);
       else if (paused !== null) showRefused(name, paused);
       else if (isPaymentRefusal(error, 'billed_fee_cap')) {
-        showRefused(name, feeLimitText(feeLimitIn(error), options.payBillHref()));
+        showRefused(name, feeLimitText(feeLimitIn(error), options.paymentsViewer()));
       } else {
         const refusal = refusalOf(error, name, options.refusalCodes);
         const description = refusal?.description ?? 'Check your connection and try again.';

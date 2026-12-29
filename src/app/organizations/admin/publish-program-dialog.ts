@@ -21,6 +21,7 @@ import { publishRefusalText } from '../prices/price-text';
 import { ConfirmDialog, type ConfirmAlertView } from './confirm-dialog';
 import { stripeNotActiveText } from './platform-bill-text';
 import { PROGRAM_NOUNS, type PlacesProgramType } from './program-nouns';
+import type { PaymentsViewer } from './payments-viewer';
 
 const PRICE_FIELDS: Readonly<
   Record<PlacesProgramType, readonly { field: string; label: string }[]>
@@ -54,6 +55,7 @@ interface PublishTarget {
 })
 export class PublishProgramDialog {
   readonly programType = input.required<PlacesProgramType>();
+  readonly paymentsViewer = input.required<PaymentsViewer>();
   readonly dismissed = output<{ published: boolean }>();
 
   protected readonly online = injectOnline();
@@ -120,7 +122,7 @@ export class PublishProgramDialog {
     if (isProgramTypeNotOpen(failure)) {
       return { kind: 'failed', title, description: programTypeNotOpenMessage(this.programType()) };
     }
-    const notActive = stripeNotActiveText(failure);
+    const notActive = stripeNotActiveText(failure, this.paymentsViewer());
     if (notActive !== null) return { kind: 'failed', title, ...notActive };
     const priceRefusal = publishRefusalText(failure, {
       noun: this.nouns().one,

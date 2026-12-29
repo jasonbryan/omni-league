@@ -2,6 +2,7 @@ import { ConvexError } from 'convex/values';
 import { limitRefusalText } from './limit-text';
 import {
   overLimit,
+  PAST_DUE,
   PAST_DUE_PAYMENTS,
   pastDueOf,
   pastDueOfCreator,
@@ -35,22 +36,36 @@ describe('limitRefusalText', () => {
   });
 
   it.each([
-    { opening: 'organization', next: 'Pay it before creating another organization.' },
-    { opening: 'stripeAccount', next: 'Pay it before connecting Stripe here.' },
-  ] as const)('names the organization with the past-due bill: $next', ({ opening, next }) => {
+    {
+      opening: 'organization',
+      next: 'Pay it before creating another organization.',
+      ask: 'Ask an owner to pay it before you create another organization.',
+    },
+    {
+      opening: 'stripeAccount',
+      next: 'Pay it before connecting Stripe here.',
+      ask: 'Ask an owner to pay it before you connect Stripe here.',
+    },
+  ] as const)('names the organization with the past-due bill: $next', ({ opening, next, ask }) => {
+    const title = 'Rockport Sand Volleyball has a past-due platform bill.';
     expect(limitRefusalText(pastDueOf(), opening)).toEqual({
-      title: 'Rockport Sand Volleyball has a past-due platform bill.',
+      title,
       description: next,
       payBillHref: PAST_DUE_PAYMENTS,
+    });
+    expect(limitRefusalText(pastDueOf({ ...PAST_DUE, mayPay: false }), opening)).toEqual({
+      title,
+      description: ask,
+      paymentsHref: PAST_DUE_PAYMENTS,
     });
   });
 
   it.each(['organization', 'stripeAccount'] as const)(
-    'names no organization and links nowhere for a creator who is not its admin (%s)',
+    'names no organization and links nowhere for a creator who is not on its staff (%s)',
     (opening) => {
       expect(limitRefusalText(pastDueOfCreator(), opening)).toEqual({
         title: 'An organization you created has a past-due platform bill.',
-        description: 'Ask its admin to pay it.',
+        description: 'Ask an owner to pay it.',
       });
     },
   );

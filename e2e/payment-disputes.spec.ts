@@ -31,7 +31,7 @@ test('a payer disputes a payment: the admin sees it on the Overview, opens it on
     teamIds: [teamId],
   } = await seedBatch({
     organizationSlug: tenant.slug,
-    memberships: [{ email: admin.email, role: 'admin' }],
+    memberships: [{ email: admin.email, role: 'owner' }],
     seasons: [
       {
         leagueSlug: LEAGUE_SLUG,

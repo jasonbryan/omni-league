@@ -33,7 +33,7 @@ export const TRAINING = {
   trainingId: 'tr_serving',
   organizationId: COASTAL.organizationId,
   organization: { name: COASTAL.name, slug: COASTAL.slug },
-  role: 'admin',
+  role: 'owner',
   name: 'Tuesday Serving Clinic',
   slug: 'tuesday-serving-clinic',
   status: 'draft',

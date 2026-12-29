@@ -58,13 +58,11 @@ import { TRAINING_PRICE_TEXTS } from '../prices/price-text';
 import { PricesCard } from '../prices/prices-card';
 import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
 import { AdminAlert } from './admin-alert';
-import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { FormPanel } from '../../core/forms/form-panel';
 import { heldRow } from './held-row';
 import { ProgramFrame } from './program-frame';
 import { TRAINING_PUBLISH_MESSAGES } from '../../../../convex/lib/trainingInput';
-import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { openRows } from './open-rows';
 import { RowSaves } from './row-saves';
 import { PlacesEditor, type PlacesRule, type PlacesSave } from './places-editor';
@@ -76,6 +74,7 @@ import { TrainingRegistrants } from './training-registrants';
 import { TrainingWaitlist } from './training-waitlist';
 import { TrainingScheduleLanding } from './training-schedule-landing';
 import { TrainingScheduleForm } from './training-schedule-form';
+import { paymentsViewer } from './payments-viewer';
 
 const CANCEL_FAILED = 'Check your connection and try again.';
 const RESTORE_FAILED = 'could not be restored. Try again.';
@@ -134,6 +133,7 @@ type Outcome =
       [publishClosed]="context.publishClosed()"
       [unready]="noClasses()"
       [unreadyHint]="noClassesHint"
+      [paymentsViewer]="paymentsViewer()"
       [publishProgram]="publishProgram()"
     >
       <ng-template #detailsBeforeAges>
@@ -481,7 +481,7 @@ type Outcome =
               [trainingId]="training.trainingId"
               [trainingName]="training.name"
               [retryHref]="retryHref()"
-              [payBillHref]="payBillHref()"
+              [paymentsViewer]="paymentsViewer()"
               [waitlistCount]="training.waitlistCount ?? 0"
             />
           }
@@ -656,10 +656,8 @@ export class TrainingManagement {
   protected readonly retryHref = computed(() =>
     trainingPath(this.context.orgSlug(), this.context.trainingSlug()),
   );
-  protected readonly payBillHref = computed(() =>
-    mayInOrganization(this.training()?.role, 'viewPayments')
-      ? adminPath(this.context.orgSlug(), 'payments')
-      : null,
+  protected readonly paymentsViewer = computed(() =>
+    paymentsViewer(this.training()?.role, this.context.orgSlug()),
   );
 
   private readonly openClasses = openRows<TrainingClassRow>({

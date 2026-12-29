@@ -25,6 +25,7 @@ import {
   SHRUNK_COLUMN,
 } from './detail-row-classes';
 import { PINNED_CELL, PINNED_SKELETON_CELL } from './pinned-column-classes';
+import type { PaymentsViewer } from './payments-viewer';
 
 export const NO_ONE_WAITING = 'No one is waiting.';
 
@@ -310,8 +311,7 @@ export class CampWaitlist {
   /** So the skeleton takes the room the rows will. */
   readonly waitlistCount = input.required<number>();
   readonly retryHref = input.required<string>();
-  /** The Payments page; `null` for a viewer who is not an admin. */
-  readonly payBillHref = input.required<string | null>();
+  readonly paymentsViewer = input.required<PaymentsViewer>();
 
   private readonly list = injectQuery(api.campWaitlist.listForSession, () => ({
     sessionId: this.sessionId(),
@@ -344,7 +344,7 @@ export class CampWaitlist {
     refusalCodes: REFUSAL_CODES,
     resultAlert: this.resultAlert,
     headingSelector: 'h4',
-    payBillHref: this.payBillHref,
+    paymentsViewer: this.paymentsViewer,
   });
   protected readonly online = this.promotion.online;
   protected readonly promoting = this.promotion.promoting;

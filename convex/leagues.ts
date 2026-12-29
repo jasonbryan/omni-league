@@ -71,7 +71,7 @@ export const listForAdmin = query({
     }),
   ),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
     const leagues = await ctx.db
       .query('leagues')
       .withIndex('by_organizationId_and_sortName', (q) => q.eq('organizationId', organizationId))
@@ -161,7 +161,7 @@ export const isSlugAvailable = query({
   args: { organizationId: v.id('organizations'), slug: v.string() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     return (
       isChoosableSlug(args.slug) && !(await leagueSlugTaken(ctx, args.organizationId, args.slug))
     );
@@ -185,7 +185,7 @@ export const create = mutation({
   },
   returns: v.object({ leagueId: v.id('leagues') }),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     const name = checkLeagueName(args.name);
     if (!name.ok) refuse(name.error);
     const slugError = checkLeagueSlug(args.slug);
@@ -316,7 +316,7 @@ export const publishedCount = query({
   args: { organizationId: v.id('organizations') },
   returns: v.number(),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
     const organization = await ctx.db.get('organizations', organizationId);
     return organization?.leagueCount ?? 0;
   },
@@ -326,7 +326,7 @@ export const draftCount = query({
   args: { organizationId: v.id('organizations') },
   returns: v.number(),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
     const organization = await ctx.db.get('organizations', organizationId);
     return organization?.draftLeagueCount ?? 0;
   },

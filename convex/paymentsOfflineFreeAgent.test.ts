@@ -454,12 +454,16 @@ describe('payments.offlineQuote for a free agent', () => {
       priceCents: 6_000,
       feeCents: 300,
       refusal: null,
-      viewerIsOrgAdmin: false,
+      viewer: { viewsPayments: false, mayConnect: false, mayPay: false },
     };
     expect(await quote(world, freeAgentId)).toEqual(expected);
     expect(await quote(world, freeAgentId, world.admin)).toEqual({
       ...expected,
-      viewerIsOrgAdmin: true,
+      viewer: { viewsPayments: true, mayConnect: false, mayPay: false },
+    });
+    expect(await quote(world, freeAgentId, world.owner)).toEqual({
+      ...expected,
+      viewer: { viewsPayments: true, mayConnect: true, mayPay: true },
     });
   });
 });

@@ -3,6 +3,7 @@ import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
+import { overdueBillsField } from './lib/billingRestrictions';
 import { removeRosterEntry } from './lib/rosterWrites';
 import { insertSeason } from './lib/tenantWrites';
 import {
@@ -413,4 +414,15 @@ describe('how long the pause holds', () => {
       expect(await billOf(world, platformBillId)).toEqual(before);
     },
   );
+});
+
+test('overdueBillsField holds the invoice link only for someone who may pay', async () => {
+  const world = await paymentWorld(FREE);
+  const hostedInvoiceUrl = 'https://invoice.example.test/in_1';
+  await addPlatformBill(world, { hostedInvoiceUrl });
+  const fieldFor = (mayPay: boolean) =>
+    world.t.run((ctx) => overdueBillsField(ctx, world.a, mayPay));
+  const overdueBills = { count: 1, amountCents: 1_200 };
+  expect(await fieldFor(true)).toEqual({ overdueBills: { ...overdueBills, hostedInvoiceUrl } });
+  expect(await fieldFor(false)).toEqual({ overdueBills });
 });

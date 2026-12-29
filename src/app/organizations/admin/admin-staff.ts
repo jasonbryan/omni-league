@@ -24,6 +24,7 @@ import {
 } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { INVITE_MESSAGES, INVITE_RESTORE_WINDOW_MS } from '../../../../convex/lib/inviteInput';
+import { mayInOrganization, staffActionFor } from '../../../../convex/lib/permissions';
 import type { Role } from '../../../../convex/lib/roles';
 import {
   api,
@@ -47,7 +48,8 @@ import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-cla
 import { formatDay } from './format-day';
 import { CAP_NOTE } from './note-classes';
 import { StaffInvitePanel } from './staff-invite-panel';
-import { assignedNames, ROLE_LABEL, StaffMembers } from './staff-members';
+import { assignedNames, StaffMembers } from './staff-members';
+import { ROLE_LABEL } from '../staff-roles';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 
@@ -89,7 +91,7 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
  * Revoke acts at once, with no confirmation: a status above the list says so and takes focus, because the button that had it is gone. The status carries Undo, which `invites.restore` allows
  * for 10 minutes after the revoke (the server enforces it, the page hides Undo when the time is up) and which makes the link already sent work again.
  * A failure that is not offline came from the server, so retrying the same press would fail the same way, and Undo goes.
- * Every query here is for admins only; the area's parent has already shown the no-access view to anyone else, so none is asked for them.
+ * Every query here is for owners and admins only; the area's parent has already shown the no-access view to anyone else, so none is asked for them.
  */
 @Component({
   selector: 'app-admin-staff',
@@ -128,9 +130,15 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
           <p class="text-sm font-medium text-muted-foreground">{{ organization.name }}</p>
           <h1 class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl">Staff</h1>
           <p class="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Admins manage everything here. Managers run the leagues, tournaments, camps, and
-            training programs you assign them.
+            Owners manage everything here. Admins manage all but Stripe, platform bills, owners, and
+            admins. Managers run the leagues, tournaments, camps, and training programs you assign
+            them.
           </p>
+          @if (!mayManageAdmins()) {
+            <p class="mt-1 max-w-2xl text-sm text-muted-foreground">
+              Ask an owner to add or change owners and admins.
+            </p>
+          }
         </div>
         <button
           #inviteButton
@@ -150,6 +158,7 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
           [failed]="membersFailed()"
           [capNote]="membersCapNote()"
           [organizationSlug]="organization.slug"
+          [mayManageAdmins]="mayManageAdmins()"
           [leagues]="leagueChoices()"
           [leaguesFailed]="leaguesFailed()"
           [tournaments]="tournamentChoices()"
@@ -271,7 +280,11 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
                           />Expired {{ day(row.expiresAt) }}
                         </p>
                         <p class="mt-0.5 text-sm text-muted-foreground">
-                          Revoke it to invite this address again.
+                          {{
+                            mayRevoke(row.role)
+                              ? 'Revoke it to invite this address again.'
+                              : 'Ask an owner to revoke it, to invite this address again.'
+                          }}
                         </p>
                       } @else {
                         <p class="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -283,29 +296,31 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
                         </p>
                       }
                     </div>
-                    <div class="w-full ps-12 sm:w-auto sm:ps-0">
-                      <button
-                        type="button"
-                        data-slot="button"
-                        [class]="
-                          revokeDimmed() && revokingId() !== row.inviteId
-                            ? destructiveButton + ' opacity-50'
-                            : destructiveButton
-                        "
-                        [attr.aria-disabled]="revokeDimmed() ? 'true' : null"
-                        (click)="revoke(row.inviteId, row.email, $event.currentTarget)"
-                      >
-                        @if (revokingId() === row.inviteId) {
-                          <hlm-spinner data-icon="inline-start" />Revoking…
-                        } @else {
-                          <ng-icon
-                            name="lucideBan"
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />Revoke<span class="sr-only"> the invite to {{ row.email }}</span>
-                        }
-                      </button>
-                    </div>
+                    @if (mayRevoke(row.role)) {
+                      <div class="w-full ps-12 sm:w-auto sm:ps-0">
+                        <button
+                          type="button"
+                          data-slot="button"
+                          [class]="
+                            revokeDimmed() && revokingId() !== row.inviteId
+                              ? destructiveButton + ' opacity-50'
+                              : destructiveButton
+                          "
+                          [attr.aria-disabled]="revokeDimmed() ? 'true' : null"
+                          (click)="revoke(row.inviteId, row.email, $event.currentTarget)"
+                        >
+                          @if (revokingId() === row.inviteId) {
+                            <hlm-spinner data-icon="inline-start" />Revoking…
+                          } @else {
+                            <ng-icon
+                              name="lucideBan"
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />Revoke<span class="sr-only"> the invite to {{ row.email }}</span>
+                          }
+                        </button>
+                      </div>
+                    }
                   </li>
                 }
               </ul>
@@ -350,6 +365,8 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
           <app-staff-invite-panel
             [organizationId]="organization.organizationId"
             [organizationName]="organization.name"
+            [organizationSlug]="organization.slug"
+            [mayManageAdmins]="mayManageAdmins()"
             [leagues]="leagueChoices()"
             [leaguesFailed]="leaguesFailed()"
             [tournaments]="tournamentChoices()"
@@ -399,6 +416,9 @@ export class AdminStaff {
   private readonly restoreCall = injectMutation(api.invites.restore);
 
   protected readonly organization = this.context.organization;
+  protected readonly mayManageAdmins = computed(() =>
+    mayInOrganization(this.organization()?.role, 'manageOwnersAndAdmins'),
+  );
   protected readonly online = injectOnline();
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly destructiveButton = DESTRUCTIVE_BUTTON;
@@ -552,6 +572,10 @@ export class AdminStaff {
   constructor() {
     bindAdminTitle('Staff', { offline: this.offline.shown });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.undoWindowTimer));
+  }
+
+  protected mayRevoke(role: Role): boolean {
+    return mayInOrganization(this.organization()?.role, staffActionFor(role));
   }
 
   protected roleLabel(role: Role): string {

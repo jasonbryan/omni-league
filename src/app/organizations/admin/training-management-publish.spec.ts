@@ -4,7 +4,7 @@ import { ConvexError } from 'convex/values';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { COASTAL, openAdmin, text } from './testing/admin-harness';
-import { expectNotActiveAlert, notActiveRefusal } from './testing/billing-pauses';
+import { expectNotActiveAlert, notActiveRefusal, billReaders } from './testing/billing-pauses';
 import {
   CLASSES,
   GET_TRAINING,
@@ -296,12 +296,11 @@ describe('TrainingManagement publishing', () => {
       expect(document.activeElement).toBe(alert);
     });
 
-    it.each([
-      { reader: 'an admin', paymentsPath: `/app/organizations/${COASTAL.slug}/payments` },
-      { reader: 'a manager', paymentsPath: null },
-    ])(
+    it.each(billReaders(`/app/organizations/${COASTAL.slug}/payments`))(
       'a refusal because the Stripe account takes no payments tells $reader what to do',
-      async ({ paymentsPath }) => {
+      async ({ role, paymentsPath, asksOwner }) => {
+        o.subscription(GET_TRAINING)!.emit({ ...TRAINING, role });
+        await o.flush();
         await pressPublish();
         dialogButton('Publish training program').click();
         await o.flush();
@@ -310,6 +309,7 @@ describe('TrainingManagement publishing', () => {
         expectNotActiveAlert(dialog()!.querySelector('[role="alert"]'), {
           title: 'The training program could not be published.',
           paymentsPath,
+          asksOwner,
         });
         expect(badge()).toBe('Draft');
       },

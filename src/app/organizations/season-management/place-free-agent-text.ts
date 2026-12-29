@@ -5,6 +5,7 @@ import type { AlertText, OfflineAlertText } from '../admin/alert-text';
 import { feeLimitIn, feeLimitText } from '../admin/billed-fee-limit-text';
 import { disconnectedText, pastDueBillText } from '../admin/platform-bill-text';
 import type { SeasonFreeAgents } from './season-context';
+import type { PaymentsViewer } from '../admin/payments-viewer';
 
 export type PlaceFailure =
   | { kind: 'offline' }
@@ -52,7 +53,7 @@ export function placeFailureOf(error: unknown): PlaceFailure {
 export function placeFailureText(
   failure: PlaceFailure,
   name: string,
-  payBillHref: string | null,
+  viewer: PaymentsViewer,
 ): PlaceAlertView {
   const title = `${name} could not be placed.`;
   switch (failure.kind) {
@@ -80,11 +81,11 @@ export function placeFailureText(
         description: `${failure.organizationName} isn't taking payments right now, so players can't be placed on this team.`,
       };
     case 'billPastDue':
-      return { kind: 'failed', title, ...pastDueBillText(payBillHref) };
+      return { kind: 'failed', title, ...pastDueBillText(viewer) };
     case 'stripeDisconnected':
-      return { kind: 'failed', title, ...disconnectedText(payBillHref) };
+      return { kind: 'failed', title, ...disconnectedText(viewer) };
     case 'overFeeLimit':
-      return { kind: 'failed', title, ...feeLimitText(failure.feeLimit, payBillHref) };
+      return { kind: 'failed', title, ...feeLimitText(failure.feeLimit, viewer) };
     case 'failed':
       return { kind: 'failed', title, description: 'Check your connection and try again.' };
   }

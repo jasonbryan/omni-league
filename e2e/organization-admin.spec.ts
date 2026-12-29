@@ -154,7 +154,7 @@ test.describe('who may open the admin area', () => {
         ).toBeVisible();
         await expect(page).toHaveTitle('You can’t manage this organization | Omni League');
         await expect(main(page)).toContainText(
-          'Only its admins can open the admin area. If you should have access, ask one of them to invite you as an admin.',
+          'Only its owners and admins can open the admin area. If you should have access, ask an owner to invite you as an admin.',
         );
         const adminNavigation = page.getByRole('navigation', { name: `${tenant.name} admin` });
         await expect(adminNavigation).toHaveCount(0);

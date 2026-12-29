@@ -6,8 +6,8 @@ import { ONE_OVERDUE } from './testing/payments-harness';
 describe.each(OVERDUE_PAGES)('the overdue bills banner on $name', ({ url, heading, answers }) => {
   let o: Awaited<ReturnType<typeof openOverduePage>>;
 
-  async function open(overdueBills: OverdueBills) {
-    o = await openOverduePage(url, overdueBills);
+  async function open(overdueBills: OverdueBills, role?: 'admin') {
+    o = await openOverduePage(url, overdueBills, role);
   }
   const banner = () => o.banner();
   const h1 = () => o.h1();
@@ -51,6 +51,20 @@ describe.each(OVERDUE_PAGES)('the overdue bills banner on $name', ({ url, headin
       'Pay them to publish seasons and tournaments, and to add people where joining is free.',
     ]);
     expect(banner()!.querySelector('a')).toBeNull();
+  });
+
+  it('asks an admin to find an owner to pay, with no link', async () => {
+    await open({ count: 1, amountCents: 1_200 }, 'admin');
+    expect([...banner()!.querySelectorAll('p')].map((line) => text(line))).toEqual([
+      'Your platform bill of $12.00 is past due.',
+      'Ask an owner to pay it. Until then, nobody can publish seasons and tournaments, or add people where joining is free.',
+    ]);
+    expect(banner()!.querySelector('a, button')).toBeNull();
+  });
+
+  it('never tells an owner to ask an owner, even with no link to pay on', async () => {
+    await open({ count: 1, amountCents: 1_200 });
+    expect(text(banner())).not.toContain('Ask an owner');
   });
 
   it('opens the new link once it has changed, and keeps focus on it', async () => {

@@ -328,7 +328,9 @@ describe('invites.accept with camps', () => {
       await expect(requireProgramOrganizer(ctx, s.junior)).resolves.toBeDefined();
       await expect(requireProgramOrganizer(ctx, s.fall)).rejects.toThrow('Not allowed');
       await expect(requireProgramOrganizer(ctx, s.campB)).rejects.toThrow('Not allowed');
-      await expect(requireOrgAdmin(ctx, s.organizationA)).rejects.toThrow('Not allowed');
+      await expect(requireOrgAdmin(ctx, s.organizationA, 'manageOrganization')).rejects.toThrow(
+        'Not allowed',
+      );
     });
   });
 

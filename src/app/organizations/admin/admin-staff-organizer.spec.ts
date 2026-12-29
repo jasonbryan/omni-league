@@ -249,7 +249,9 @@ describe('AdminStaff: Make manager', () => {
       expect(text(button)).toBe('Make manager for Luis Herrera');
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Luis Herrera');
       expect(button.getAttribute('aria-haspopup')).toBe('dialog');
-      expect(tokens(button.parentElement!.className)).toEqual(tokens('w-full ps-12 sm:w-auto'));
+      expect(tokens(button.parentElement!.className)).toEqual(
+        tokens('flex w-full flex-wrap gap-3 ps-12'),
+      );
     });
   });
 
@@ -539,7 +541,7 @@ describe('AdminStaff: Make manager', () => {
       const status = statusBox()!;
       expect(status.getAttribute('role')).toBe('status');
       expect(text(status)).toBe(
-        `Luis Herrera is an admin again. They can manage everything in ${COASTAL.name}, including staff.`,
+        `Luis Herrera is an admin again. They can manage everything in ${COASTAL.name} but Stripe, platform bills, owners, and admins.`,
       );
       expect(document.activeElement).toBe(status);
       expect(undoButton()).toBeUndefined();
@@ -645,7 +647,7 @@ describe('AdminStaff: Make manager', () => {
         'The role could not be changed.',
       );
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
-        chosenAssignmentGone('Luis Herrera'),
+        chosenAssignmentGone('Luis Herrera', 'an admin'),
       );
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
         'Luis Herrera is still an admin. A league or program you chose no longer exists. Choose again and save.',

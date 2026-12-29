@@ -38,6 +38,7 @@ import {
   waitlistNote,
   type WaitlistSubject,
 } from './waitlist-text';
+import type { PaymentsViewer } from './payments-viewer';
 
 const PANEL = 'overflow-hidden';
 const PANEL_HEAD =
@@ -222,8 +223,7 @@ export class WaitlistPanel {
   readonly waitlist = input.required<WaitlistView | null>();
   readonly teamCount = input.required<number>();
   readonly maxTeams = input<number | undefined>(undefined);
-  /** The Payments page; `null` for a viewer who is not an admin. */
-  readonly payBillHref = input.required<string | null>();
+  readonly paymentsViewer = input.required<PaymentsViewer>();
   /** A tournament with a bracket takes no more teams, so a waiting team cannot be promoted. */
   readonly promotionClosed = input(false);
 
@@ -296,7 +296,7 @@ export class WaitlistPanel {
                 row.teamName,
                 row.captainName,
                 this.subject(),
-                this.payBillHref(),
+                this.paymentsViewer(),
               ),
             },
       );

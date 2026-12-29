@@ -334,7 +334,9 @@ describe('invites.accept with trainings', () => {
       await expect(requireProgramOrganizer(ctx, s.tuesday)).resolves.toBeDefined();
       await expect(requireProgramOrganizer(ctx, s.thursday)).rejects.toThrow('Not allowed');
       await expect(requireProgramOrganizer(ctx, s.trainingB)).rejects.toThrow('Not allowed');
-      await expect(requireOrgAdmin(ctx, s.organizationA)).rejects.toThrow('Not allowed');
+      await expect(requireOrgAdmin(ctx, s.organizationA, 'manageOrganization')).rejects.toThrow(
+        'Not allowed',
+      );
     });
   });
 

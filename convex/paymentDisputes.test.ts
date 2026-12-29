@@ -364,6 +364,22 @@ describe('payments.openDisputes', () => {
     );
   });
 
+  test('gives the attention count to whoever may list the disputes: the owners and the admins', async () => {
+    const { world, payment } = await paidTeam();
+    await addDisputes(world, payment, [{}]);
+    const args = { organizationId: world.a };
+    for (const who of [world.owner, world.admin]) {
+      const { disputedPayments } = await world.as(who).query(api.organizations.getAttention, args);
+      expect(disputedPayments, who.name).toEqual({ total: 1, capped: false });
+      const { disputes } = await world.as(who).query(api.payments.openDisputes, args);
+      expect(disputes, who.name).toHaveLength(1);
+    }
+    for (const who of [world.leagueOrganizer, world.foreignAdmin]) {
+      const query = world.as(who).query(api.organizations.getAttention, args);
+      await expect(query, who.name).rejects.toThrow(/Not allowed/);
+    }
+  });
+
   describe('on a Stripe account the organization has disconnected', () => {
     async function disputedThenDisconnected(fields: DisputeFields) {
       const { world, payment } = await paidTeam();

@@ -1,7 +1,7 @@
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
-import { signUp } from './support/session';
+import { otherUser, signUp } from './support/session';
 import { CONNECT_ROUTE, deliverStripeEvent, stripeTestEvent } from './support/stripe-events';
 import { seedTenant } from './support/tenant';
 import { newUser } from './support/users';
@@ -17,24 +17,41 @@ interface StripeCall {
 const stripeCalls = (organizationSlug: string) =>
   convexRun('testing:readOrganizationStripeCalls', { organizationSlug }) as Promise<StripeCall[]>;
 
-test('an admin connects Stripe and comes back ready to take payments', async ({ page }) => {
+test('an owner connects Stripe, which an admin can only ask for, and comes back ready to take payments', async ({
+  page,
+  browser,
+}) => {
   const user = newUser('Payments');
   await signUp(page, user);
   const tenant = await seedTenant({ name: 'E2E Payments' });
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,
+    role: 'owner',
+  });
+  const admin = newUser('Payments Admin');
+  const adminPage = await otherUser(browser, admin);
+  await convexRun('testing:addMembership', {
+    organizationSlug: tenant.slug,
+    email: admin.email,
     role: 'admin',
   });
   const payments = `/app/organizations/${tenant.slug}/payments`;
   await page.goto(payments);
   const main = page.getByRole('main');
 
+  await adminPage.goto(payments);
+  const adminAccount = adminPage.getByRole('main').getByRole('region', { name: 'Stripe account' });
+  await expect(adminAccount).toContainText('Ask an owner to connect Stripe.');
+  await expect(adminAccount.getByRole('button')).toHaveCount(0);
+
   await main.getByRole('button', { name: 'Connect Stripe' }).click();
   // The fake Stripe sends the browser straight back.
   await page.waitForURL(/\?stripe=return$/);
   const stripeAccount = main.getByRole('region', { name: 'Stripe account' });
   await expect(stripeAccount.getByRole('status')).toHaveText('Ready to take payments');
+  await expect(adminAccount).toContainText('Ready to take payments');
+  await adminPage.context().close();
   await expect(page).toHaveURL(`${baseURL}${payments}`);
   await expect(main.getByRole('link', { name: /Open Stripe Dashboard/ })).toBeVisible();
 

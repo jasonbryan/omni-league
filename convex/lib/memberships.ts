@@ -50,12 +50,13 @@ export async function insertMembership(
   return membershipId;
 }
 
-export async function insertOrgAdminMembership(
+/** For whoever creates the organization. */
+export async function insertOwnerMembership(
   ctx: MutationCtx,
   userId: Id<'users'>,
   organizationId: Id<'organizations'>,
 ): Promise<Id<'memberships'>> {
-  return insertMembership(ctx, userId, organizationId, 'admin');
+  return insertMembership(ctx, userId, organizationId, 'owner');
 }
 
 // An empty `programIds` is left out, as `insertMembership` leaves it, so a changed membership matches an invited one.
@@ -82,6 +83,30 @@ export async function deleteMembership(
   await changeStaffCount(ctx, membership.organizationId, -1);
 }
 
+async function firstMembershipWithRole(
+  ctx: Pick<QueryCtx, 'db'>,
+  organizationId: Id<'organizations'>,
+  role: Role,
+): Promise<Doc<'memberships'> | null> {
+  return ctx.db
+    .query('memberships')
+    .withIndex('by_organizationId_and_role', (q) =>
+      q.eq('organizationId', organizationId).eq('role', role),
+    )
+    .first();
+}
+
+/** Never throws, because a throw would roll back the account deletion that reached here. A manager is not promoted, because that would show them payments. */
+async function replaceLastOwner(
+  ctx: Pick<MutationCtx, 'db'>,
+  organizationId: Id<'organizations'>,
+): Promise<void> {
+  if (await firstMembershipWithRole(ctx, organizationId, 'owner')) return;
+  const oldestAdmin = await firstMembershipWithRole(ctx, organizationId, 'admin');
+  if (oldestAdmin) await updateMembershipRole(ctx, oldestAdmin, 'owner', [], []);
+  else console.error(`organization_without_owner organization=${organizationId}`);
+}
+
 export async function deleteUserMemberships(
   ctx: Pick<MutationCtx, 'db'>,
   userId: Id<'users'>,
@@ -91,7 +116,10 @@ export async function deleteUserMemberships(
       .query('memberships')
       .withIndex('by_userId_and_organizationId', (q) => q.eq('userId', userId))
       .take(USER_MEMBERSHIPS_BATCH);
-    for (const membership of batch) await deleteMembership(ctx, membership);
+    for (const membership of batch) {
+      await deleteMembership(ctx, membership);
+      if (membership.role === 'owner') await replaceLastOwner(ctx, membership.organizationId);
+    }
     if (batch.length < USER_MEMBERSHIPS_BATCH) return;
   }
 }

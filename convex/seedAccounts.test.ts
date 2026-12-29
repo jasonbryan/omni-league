@@ -25,6 +25,7 @@ import { modules } from './test.setup';
 const SITE_URL = 'http://localhost:4000';
 const DOMAIN = 'demo.omni-league.test';
 const EMAILS = {
+  owner: `owner@${DOMAIN}`,
   admin: `admin@${DOMAIN}`,
   organizer: `organizer@${DOMAIN}`,
   player: `player@${DOMAIN}`,
@@ -46,8 +47,8 @@ const OWED_FREE_AGENT = `owen.blake@${DOMAIN}`;
 const PLACED_FREE_AGENT = `nia.brooks@${DOMAIN}`;
 const REMOVED_PLAYER = `rio.santos@${DOMAIN}`;
 const PAID_TEAM_CAPTAIN = `rosa.delgado@${DOMAIN}`;
-/** The five demo accounts, the three fictional captains, the captain of the paid team, the six fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, the partner of Pair of Aces, and the second player of Sunburnt. */
-const USERS = 26;
+/** The six demo accounts, the three fictional captains, the captain of the paid team, the six fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, the partner of Pair of Aces, and the second player of Sunburnt. */
+const USERS = 27;
 const INVITED = `invited@${DOMAIN}`;
 const PASSWORD = 'throwaway demo passphrase 2026';
 const OTHER_PASSWORD = 'a different throwaway phrase 2026';
@@ -270,6 +271,7 @@ async function refused(fn: () => Promise<unknown>) {
 }
 
 const ALL = (code: string) => ({
+  owner: code,
   admin: code,
   organizer: code,
   player: code,
@@ -325,14 +327,14 @@ const DATA = {
 
 describe('seed:demo accounts: a new deployment', () => {
   test(
-    'creates the five accounts, which sign in with the password, and the demo teams',
+    'creates the six accounts, which sign in with the password, and the demo teams',
     async () => {
       const t = setup();
       const result = await run(t);
       expect(result).toEqual({
         ...DATA,
         logos: 7,
-        memberships: 5,
+        memberships: 9,
         invites: 1,
         teams: 50,
         teamInvites: 4,
@@ -389,6 +391,12 @@ describe('seed:demo accounts: a new deployment', () => {
     async () => {
       const t = setup();
       await run(t);
+      expect(await membershipsOf(t, EMAILS.owner)).toEqual([
+        { organization: GULF_COAST, role: 'owner', leagues: [] },
+        { organization: PORT_ARANSAS, role: 'owner', leagues: [] },
+        { organization: ROCKPORT, role: 'owner', leagues: [] },
+        { organization: SAGUARO, role: 'owner', leagues: [] },
+      ]);
       expect(await membershipsOf(t, EMAILS.admin)).toEqual([
         { organization: GULF_COAST, role: 'admin', leagues: [] },
         { organization: PORT_ARANSAS, role: 'admin', leagues: [] },
@@ -406,7 +414,7 @@ describe('seed:demo accounts: a new deployment', () => {
       expect(await membershipsOf(t, EMAILS.player)).toEqual([]);
       expect(await membershipsOf(t, EMAILS.captain)).toEqual([]);
       const { memberships, invites, leagues, organizations } = await appRows(t);
-      expect(memberships).toHaveLength(5);
+      expect(memberships).toHaveLength(9);
       for (const organization of organizations) {
         const recount = memberships.filter((m) => m.organizationId === organization._id).length;
         expect(organization.staffCount, organization.slug).toBe(recount);
@@ -491,6 +499,7 @@ describe('seed:demo accounts: a new deployment', () => {
       expect(staff.map((s) => [s.email, s.role]).sort()).toEqual([
         [EMAILS.admin, 'admin'],
         [EMAILS.organizer, 'assigned'],
+        [EMAILS.owner, 'owner'],
       ]);
       expect(staff.find((s) => s.email === EMAILS.organizer)?.tournamentNames).toEqual([
         'Gulf Coast Beach Open',
@@ -1896,7 +1905,7 @@ describe('seed:demo accounts: the next platform bill', () => {
   );
 
   test(
-    'admin@ can’t create an organization or connect Port Aransas over Rockport’s bill, and no demo account is at a limit',
+    'owner@ and admin@ can’t create an organization, and owner@ can’t connect Port Aransas, over Rockport’s bill, and no demo account is at a limit',
     async () => {
       const t = setup();
       await run(t);
@@ -1905,6 +1914,7 @@ describe('seed:demo accounts: the next platform bill', () => {
       vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
       vi.stubEnv('STRIPE_SECRET_KEY', undefined);
       const admin = await as(t, EMAILS.admin);
+      const owner = await as(t, EMAILS.owner);
       const [player, portAransasId] = [
         await as(t, EMAILS.player),
         await t.run(async (ctx) => {
@@ -1913,17 +1923,22 @@ describe('seed:demo accounts: the next platform bill', () => {
           return organizations.find(({ slug }) => slug === PORT_ARANSAS)!._id;
         }),
       ];
-      const owed = {
+      const owed = (mayPay: boolean) => ({
         data: {
           code: 'platform_bill_past_due',
-          organization: { name: 'Rockport Sand Volleyball', slug: ROCKPORT },
+          organization: { name: 'Rockport Sand Volleyball', slug: ROCKPORT, mayPay },
         },
-      };
+      });
       const club = { name: 'New Club', slug: 'new-club' };
-      await expect(admin.mutation(api.organizations.create, club)).rejects.toMatchObject(owed);
+      await expect(admin.mutation(api.organizations.create, club)).rejects.toMatchObject(
+        owed(false),
+      );
+      await expect(owner.mutation(api.organizations.create, club)).rejects.toMatchObject(
+        owed(true),
+      );
       await expect(
-        admin.action(api.stripeConnect.startOnboarding, { organizationId: portAransasId }),
-      ).rejects.toMatchObject(owed);
+        owner.action(api.stripeConnect.startOnboarding, { organizationId: portAransasId }),
+      ).rejects.toMatchObject(owed(true));
       expect(await player.mutation(api.organizations.create, club)).toEqual({ slug: club.slug });
     },
     TIMEOUT,
@@ -2597,6 +2612,20 @@ describe('seed:demo accounts: a second run', () => {
   );
 
   test(
+    'gives every organization with staff an owner',
+    async () => {
+      const t = setup();
+      await run(t);
+      const { memberships } = await appRows(t);
+      const staffed = new Set(memberships.map((m) => m.organizationId));
+      const owned = memberships.filter((m) => m.role === 'owner').map((m) => m.organizationId);
+      expect(staffed.size).toBeGreaterThan(0);
+      expect(new Set(owned)).toEqual(staffed);
+    },
+    TIMEOUT,
+  );
+
+  test(
     'puts back a deleted membership and changes no other row',
     async () => {
       const t = setup();
@@ -2609,7 +2638,7 @@ describe('seed:demo accounts: a second run', () => {
       expect(second.memberships).toBe(1);
       expect(second.accounts).toEqual(ALL('exists'));
       const after = await appRows(t);
-      expect(after.memberships).toHaveLength(5);
+      expect(after.memberships).toHaveLength(9);
       expect(after.memberships.map((m) => [m.userId, m.organizationId, m.role]).sort()).toEqual(
         before.memberships.map((m) => [m.userId, m.organizationId, m.role]).sort(),
       );
@@ -2635,6 +2664,7 @@ describe('seed:demo accounts: an address someone else holds', () => {
 
       const result = await run(t);
       expect(result.accounts).toEqual({
+        owner: 'created',
         admin: 'created',
         organizer: 'conflict',
         player: 'created',
@@ -2647,7 +2677,7 @@ describe('seed:demo accounts: an address someone else holds', () => {
       expect(await authRows(t, 'session')).toEqual(expect.arrayContaining(sessionsBefore));
       expect((await signIn(t, EMAILS.organizer, OTHER_PASSWORD)).status).toBe(200);
       expect((await signIn(t, EMAILS.organizer, PASSWORD)).status).toBe(401);
-      expect(result.memberships).toBe(4);
+      expect(result.memberships).toBe(8);
     },
     TIMEOUT,
   );
@@ -2673,6 +2703,7 @@ describe('seed:demo accounts: an address someone else holds', () => {
       );
       const result = await run(t);
       expect(result.accounts).toEqual({
+        owner: 'created',
         admin: 'created',
         organizer: 'created',
         player: 'conflict',
@@ -2891,7 +2922,7 @@ describe('seed:demo accounts: two runs at once', () => {
       expect(third.accounts).toEqual(ALL('exists'));
       const rows = await appRows(t);
       expect(rows.users).toHaveLength(USERS);
-      expect(rows.memberships).toHaveLength(5);
+      expect(rows.memberships).toHaveLength(9);
       expect(rows.invites).toHaveLength(1);
       expect(await membershipsOf(t, EMAILS.admin)).toHaveLength(4);
       expect(await membershipsOf(t, EMAILS.organizer)).toHaveLength(1);
@@ -3078,7 +3109,7 @@ describe('seed:demo accounts: three runs at once', () => {
       expect((await run(t)).accounts).toEqual(ALL('exists'));
       const rows = await appRows(t);
       expect(rows.users).toHaveLength(USERS);
-      expect(rows.memberships).toHaveLength(5);
+      expect(rows.memberships).toHaveLength(9);
       expect(rows.invites).toHaveLength(1);
     },
     TIMEOUT,

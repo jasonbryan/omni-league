@@ -21,6 +21,7 @@ export const COASTAL = {
   organizationId: 'org_coastal',
   name: 'Coastal Bend Rec Club',
   slug: 'coastal-bend-rec-club',
+  role: 'owner',
 };
 
 export const COASTAL_LOCATIONS = [

@@ -21,6 +21,7 @@ import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import { HlmRadioGroupImports } from '../../ui/radio-group';
 import { placeFailureText, type PlaceFailure, placeFailureOf } from './place-free-agent-text';
 import { teamRowLines } from './team-row-lines';
+import type { PaymentsViewer } from '../admin/payments-viewer';
 
 export interface PlaceFreeAgentTarget {
   freeAgentId: Id<'freeAgents'>;
@@ -124,8 +125,7 @@ export class PlaceFreeAgentDialog {
   readonly teams = input.required<readonly PlaceTeamOption[]>();
   readonly minimumRosterSize = input.required<number>();
   readonly maxRosterSize = input<number | undefined>(undefined);
-  /** The Payments page; `null` for a viewer who is not an admin. */
-  readonly payBillHref = input.required<string | null>();
+  readonly paymentsViewer = input.required<PaymentsViewer>();
   readonly dismissed = output<PlaceFreeAgentOutcome>();
 
   protected readonly online = injectOnline();
@@ -154,7 +154,7 @@ export class PlaceFreeAgentDialog {
   protected readonly alert = computed(() => {
     const failure = this.failure();
     const target = this.target();
-    return failure && target ? placeFailureText(failure, target.name, this.payBillHref()) : null;
+    return failure && target ? placeFailureText(failure, target.name, this.paymentsViewer()) : null;
   });
   protected readonly heading = computed(() => `Place ${this.target()?.name} on a team`);
 

@@ -24,6 +24,10 @@ import type { AlertText } from './admin/alert-text';
         <div class="col-start-2 mt-2">
           <a [routerLink]="href" data-slot="button" [class]="outlineButton">View and pay</a>
         </div>
+      } @else if (text().paymentsHref; as href) {
+        <div class="col-start-2 mt-2">
+          <a [routerLink]="href" data-slot="button" [class]="outlineButton">Go to Payments</a>
+        </div>
       }
     </div>
   `,

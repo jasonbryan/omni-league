@@ -258,16 +258,18 @@ describe('AdminStaff: Change leagues and programs', () => {
   };
 
   describe('the button', () => {
-    it('shows on each manager’s row only, after Make admin, never on an admin’s or the caller’s', async () => {
+    it('shows on each manager’s row only, after the roles it can give, never on an admin’s or the caller’s', async () => {
       await open();
       expect(changeButton('Priya')).toBeDefined();
       expect(changeButton('Dana')).toBeDefined();
       expect(changeButton('Luis')).toBeUndefined();
       expect(changeButton('Maya')).toBeUndefined();
       const buttons = [...rowOf('Priya').querySelectorAll('button')];
-      expect(buttons.indexOf(changeButton('Priya')!)).toBe(
-        buttons.indexOf(adminButton('Priya')!) + 1,
-      );
+      expect(buttons.map((button) => text(button))).toEqual([
+        'Make admin for Priya Natarajan',
+        'Make owner for Priya Natarajan',
+        'Change leagues and programs for Priya Natarajan',
+      ]);
     });
 
     it('never shows on the caller’s own row', async () => {
@@ -287,7 +289,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Priya Natarajan');
       expect(button.getAttribute('aria-haspopup')).toBe('dialog');
       expect(tokens(button.parentElement!.className)).toEqual(
-        tokens('w-full ps-12 sm:w-auto sm:ps-0'),
+        tokens('flex w-full flex-wrap gap-3 ps-12'),
       );
     });
   });

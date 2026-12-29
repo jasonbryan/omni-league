@@ -32,7 +32,6 @@ import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { seasonPriceRules } from '../../../../convex/lib/seasonPricing';
 import { sportName } from '../../../../convex/lib/sports';
 import { everyTeamPrice } from '../../../../convex/lib/teamPricing';
-import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { api, injectMutation } from '../../core/data/convex';
 import { injectNow } from '../../core/now';
 import { MarkOfflineDialog, type MarkOfflineOutcome } from '../../payments/mark-offline-dialog';
@@ -41,7 +40,6 @@ import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { teamPath } from '../../teams/team-paths';
 import { HlmBreadcrumbImports } from '../../ui/breadcrumb';
 import { AdminAlert } from '../admin/admin-alert';
-import { adminPath } from '../admin/admin-path';
 import type { AlertText } from '../admin/alert-text';
 import { OUTLINE_BUTTON } from '../admin/button-classes';
 import { HlmBadge } from '../../ui/badge';
@@ -69,6 +67,7 @@ import { SeasonSchedule } from './season-schedule';
 import { seasonManagementPath } from './season-management-path';
 import { teamRowLines } from './team-row-lines';
 import { HlmCard } from '../../ui/card';
+import { paymentsViewer } from '../admin/payments-viewer';
 
 const LINE = 'flex items-start gap-1.5 text-sm text-muted-foreground';
 const LINE_ICON = 'mt-0.5 shrink-0 text-base';
@@ -393,7 +392,7 @@ function localDay(ms: number): string {
             [waitlist]="waitlist()"
             [teamCount]="season.teamCount"
             [maxTeams]="season.maxTeams"
-            [payBillHref]="payBillHref()"
+            [paymentsViewer]="paymentsViewer()"
           />
           <section
             id="free-agents"
@@ -595,7 +594,7 @@ function localDay(ms: number): string {
           [teams]="teams()"
           [minimumRosterSize]="season.minimumRosterSize"
           [maxRosterSize]="season.maxRosterSize"
-          [payBillHref]="payBillHref()"
+          [paymentsViewer]="paymentsViewer()"
           (dismissed)="placeDismissed($event)"
         />
         <app-mark-offline-dialog
@@ -647,10 +646,8 @@ export class SeasonManagement {
   protected readonly returnByHand = RETURN_BY_HAND;
 
   protected readonly orgSlug = this.context.orgSlug;
-  protected readonly payBillHref = computed(() =>
-    mayInOrganization(this.context.league()?.role, 'viewPayments')
-      ? adminPath(this.orgSlug(), 'payments')
-      : null,
+  protected readonly paymentsViewer = computed(() =>
+    paymentsViewer(this.context.league()?.role, this.orgSlug()),
   );
   protected readonly leagueHref = computed(() =>
     leaguePath(this.context.orgSlug(), this.context.leagueSlug()),

@@ -7,16 +7,21 @@ import { formatDay } from './admin/format-day';
 /** What the refused press would have opened. */
 export type Opening = 'organization' | 'stripeAccount';
 
-const WORDS: Record<Opening, { verb: string; plural: string; onceUnpaid: string }> = {
+const WORDS: Record<
+  Opening,
+  { verb: string; plural: string; onceUnpaid: string; askOnceUnpaid: string }
+> = {
   organization: {
     verb: 'create',
     plural: 'organizations',
     onceUnpaid: 'Pay it before creating another organization.',
+    askOnceUnpaid: 'Ask an owner to pay it before you create another organization.',
   },
   stripeAccount: {
     verb: 'connect',
     plural: 'Stripe accounts',
     onceUnpaid: 'Pay it before connecting Stripe here.',
+    askOnceUnpaid: 'Ask an owner to pay it before you connect Stripe here.',
   },
 };
 
@@ -44,7 +49,7 @@ function limitRefusalOf(failure: unknown): LimitRefusal | null {
 export function limitRefusalText(failure: unknown, opening: Opening): AlertText | null {
   const refusal = limitRefusalOf(failure);
   if (refusal === null) return null;
-  const { verb, plural, onceUnpaid } = WORDS[opening];
+  const { verb, plural, onceUnpaid, askOnceUnpaid } = WORDS[opening];
   if (refusal.code !== 'platform_bill_past_due') {
     return {
       title: `You can ${verb} ${refusal.limit} ${plural} in ${refusal.windowDays} days.`,
@@ -52,14 +57,15 @@ export function limitRefusalText(failure: unknown, opening: Opening): AlertText 
     };
   }
   const { organization } = refusal;
-  return organization === undefined
-    ? {
-        title: 'An organization you created has a past-due platform bill.',
-        description: 'Ask its admin to pay it.',
-      }
-    : {
-        title: `${organization.name} has a past-due platform bill.`,
-        description: onceUnpaid,
-        payBillHref: adminPath(organization.slug, 'payments'),
-      };
+  if (organization === undefined) {
+    return {
+      title: 'An organization you created has a past-due platform bill.',
+      description: 'Ask an owner to pay it.',
+    };
+  }
+  const title = `${organization.name} has a past-due platform bill.`;
+  const paymentsHref = adminPath(organization.slug, 'payments');
+  return organization.mayPay
+    ? { title, description: onceUnpaid, payBillHref: paymentsHref }
+    : { title, description: askOnceUnpaid, paymentsHref };
 }

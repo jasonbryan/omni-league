@@ -207,12 +207,16 @@ describe.each(REGISTRATIONS)('a %s registration marked paid offline', (kind) => 
     const organizer = await organizerOfPrograms(world);
     const sam = await world.register();
     const answer = { priceCents: LISTED_PRICES[kind], feeCents: FEES[kind], refusal: null };
-    expect(await quote(world, sam)).toEqual({ name: 'Sam R.', ...answer, viewerIsOrgAdmin: true });
+    expect(await quote(world, sam)).toEqual({
+      name: 'Sam R.',
+      ...answer,
+      viewer: { viewsPayments: true, mayConnect: false, mayPay: false },
+    });
     const adult = await world.register(world.captain, SELF_PARTICIPANT);
     expect(await quote(world, adult, organizer)).toEqual({
       name: 'Name captain',
       ...answer,
-      viewerIsOrgAdmin: false,
+      viewer: { viewsPayments: false, mayConnect: false, mayPay: false },
     });
   });
 

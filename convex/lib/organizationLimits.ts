@@ -25,13 +25,13 @@ export type LimitRefusal =
     }
   | {
       code: 'platform_bill_past_due';
-      /** Only for a user who is an admin there, so can pay the bill. */
-      organization?: { name: string; slug: string };
+      /** Only for a user who may open the Payments page there. `mayPay` tells whether they may pay the bill themselves. */
+      organization?: { name: string; slug: string; mayPay: boolean };
     };
 
 const refused = (refusal: LimitRefusal) => new ConvexError(refusal);
 
-/** Counts the creator too, so leaving an organization or its admin role does not leave its bill behind. */
+/** Counts the creator too, so leaving an organization or a role there does not leave its bill behind. */
 async function pastDueOrganizationsOf(
   ctx: Ctx,
   userId: Id<'users'>,
@@ -57,31 +57,42 @@ async function pastDueOrganizationsOf(
   return checked.flat();
 }
 
-async function administeredBy(
+interface OwingOrganization {
+  organization: Doc<'organizations'>;
+  mayPay: boolean;
+}
+
+async function withPaymentsOpenTo(
   ctx: Ctx,
   userId: Id<'users'>,
   organizationIds: Id<'organizations'>[],
-): Promise<Doc<'organizations'>[]> {
-  const administered = await Promise.all(
+): Promise<OwingOrganization[]> {
+  const opened = await Promise.all(
     organizationIds.map(async (organizationId) => {
-      const membership = await membershipOf(ctx, userId, organizationId);
-      return mayInOrganization(membership?.role, 'manageOrganization')
-        ? ctx.db.get('organizations', organizationId)
-        : null;
+      const role = (await membershipOf(ctx, userId, organizationId))?.role;
+      if (!mayInOrganization(role, 'viewPayments')) return null;
+      const organization = await ctx.db.get('organizations', organizationId);
+      return organization && { organization, mayPay: mayInOrganization(role, 'payPlatformBill') };
     }),
   );
-  return administered.filter((organization) => organization !== null);
+  return opened.filter((owing) => owing !== null);
 }
 
 async function assertOwesNoBill(ctx: Ctx, userId: Id<'users'>): Promise<void> {
   const pastDue = await pastDueOrganizationsOf(ctx, userId);
   if (pastDue.length === 0) return;
-  const [first] = (await administeredBy(ctx, userId, pastDue)).sort((a, b) =>
-    a.sortName < b.sortName ? -1 : 1,
+  const [first] = (await withPaymentsOpenTo(ctx, userId, pastDue)).sort((a, b) =>
+    a.organization.sortName < b.organization.sortName ? -1 : 1,
   );
   throw refused({
     code: 'platform_bill_past_due',
-    ...(first !== undefined && { organization: { name: first.name, slug: first.slug } }),
+    ...(first !== undefined && {
+      organization: {
+        name: first.organization.name,
+        slug: first.organization.slug,
+        mayPay: first.mayPay,
+      },
+    }),
   });
 }
 

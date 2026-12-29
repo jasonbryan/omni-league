@@ -14,8 +14,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
+import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
+  lucideArrowRight,
   lucideCheck,
   lucideCircleAlert,
   lucideCopy,
@@ -27,6 +29,7 @@ import { api, injectAction, injectOnline } from '../../core/data/convex';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
+import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { INVITE_FORM_ALERTS, InviteForm, type InviteField } from './invite-form';
 import {
@@ -74,12 +77,14 @@ type CopyOutcome = 'copied' | 'blocked' | null;
     MousePressKeepsFocus,
     NgIcon,
     RevealOnFocus,
+    RouterLink,
     StaffAssignmentPicker,
     StickyFooter,
     StickyFooterFocus,
   ],
   providers: [
     provideIcons({
+      lucideArrowRight,
       lucideCheck,
       lucideCircleAlert,
       lucideCopy,
@@ -174,7 +179,18 @@ type CopyOutcome = 'copied' | 'blocked' | null;
         class="focus:outline-none"
         [attr.data-autofocus]="ready() ? null : ''"
       >
-        @if (ready()) {
+        @if (ready() && nobodyToInvite()) {
+          <div class="px-4 py-4 text-sm md:px-5 md:py-5">
+            <p>Create a league or program first to invite a manager.</p>
+            <p class="mt-1 text-muted-foreground">Ask an owner to invite an owner or an admin.</p>
+            <a
+              [routerLink]="leaguesPath()"
+              fragment="create-league"
+              class="mt-2 inline-flex items-center gap-1 rounded-md font-medium text-primary underline underline-offset-4 pointer-coarse:min-h-11"
+              >Create a league<ng-icon name="lucideArrowRight" class="text-base" aria-hidden="true"
+            /></a>
+          </div>
+        } @else if (ready()) {
           <form
             appStickyFooterFocus
             novalidate
@@ -241,63 +257,87 @@ type CopyOutcome = 'copied' | 'blocked' | null;
                   </div>
                 }
               </div>
-              <fieldset hlmFieldSet id="role">
-                <legend hlmFieldLegend id="role-legend" variant="label">Role</legend>
-                <hlm-radio-group
-                  name="role"
-                  aria-labelledby="role-legend"
-                  [value]="form.role()"
-                  (valueChange)="form.chosenRole.set($event)"
-                >
-                  <div hlmField orientation="horizontal">
-                    <hlm-radio
-                      inputId="role-organizer"
-                      value="assigned"
-                      [disabled]="!form.canChooseOrganizer()"
-                      [aria-describedby]="
-                        form.canChooseOrganizer()
-                          ? 'role-organizer-description'
-                          : 'role-organizer-description role-unavailable'
-                      "
-                    >
-                      <hlm-radio-indicator />
-                    </hlm-radio>
-                    <div hlmFieldContent>
-                      <label
-                        hlmFieldLabel
-                        for="role-organizer"
-                        [class.opacity-50]="!form.canChooseOrganizer()"
-                        >Manager</label
+              @if (mayManageAdmins()) {
+                <fieldset hlmFieldSet id="role">
+                  <legend hlmFieldLegend id="role-legend" variant="label">Role</legend>
+                  <hlm-radio-group
+                    name="role"
+                    aria-labelledby="role-legend"
+                    [value]="form.role()"
+                    (valueChange)="form.chosenRole.set($event)"
+                  >
+                    <div hlmField orientation="horizontal">
+                      <hlm-radio
+                        inputId="role-organizer"
+                        value="assigned"
+                        [disabled]="!form.canChooseOrganizer()"
+                        [aria-describedby]="
+                          form.canChooseOrganizer()
+                            ? 'role-organizer-description'
+                            : 'role-organizer-description role-unavailable'
+                        "
                       >
-                      <p hlmFieldDescription id="role-organizer-description">
-                        Runs only the
-                        {{ phrases().chosenFrom }}
-                        you choose.
-                      </p>
+                        <hlm-radio-indicator />
+                      </hlm-radio>
+                      <div hlmFieldContent>
+                        <label
+                          hlmFieldLabel
+                          for="role-organizer"
+                          [class.opacity-50]="!form.canChooseOrganizer()"
+                          >Manager</label
+                        >
+                        <p hlmFieldDescription id="role-organizer-description">
+                          Runs only the
+                          {{ phrases().chosenFrom }}
+                          you choose.
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div hlmField orientation="horizontal">
-                    <hlm-radio
-                      inputId="role-admin"
-                      value="admin"
-                      aria-describedby="role-admin-description"
-                    >
-                      <hlm-radio-indicator />
-                    </hlm-radio>
-                    <div hlmFieldContent>
-                      <label hlmFieldLabel for="role-admin">Admin</label>
-                      <p hlmFieldDescription id="role-admin-description">
-                        Manages everything in {{ organizationName() }}, including staff.
-                      </p>
+                    <div hlmField orientation="horizontal">
+                      <hlm-radio
+                        inputId="role-admin"
+                        value="admin"
+                        aria-describedby="role-admin-description"
+                      >
+                        <hlm-radio-indicator />
+                      </hlm-radio>
+                      <div hlmFieldContent>
+                        <label hlmFieldLabel for="role-admin">Admin</label>
+                        <p hlmFieldDescription id="role-admin-description">
+                          Manages everything in {{ organizationName() }} but Stripe, platform bills,
+                          owners, and admins.
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                </hlm-radio-group>
-                @if (!form.canChooseOrganizer()) {
-                  <p hlmFieldDescription id="role-unavailable">
-                    Create a league first to invite a manager.
-                  </p>
-                }
-              </fieldset>
+                    <div hlmField orientation="horizontal">
+                      <hlm-radio
+                        inputId="role-owner"
+                        value="owner"
+                        aria-describedby="role-owner-description"
+                      >
+                        <hlm-radio-indicator />
+                      </hlm-radio>
+                      <div hlmFieldContent>
+                        <label hlmFieldLabel for="role-owner">Owner</label>
+                        <p hlmFieldDescription id="role-owner-description">
+                          Manages everything in {{ organizationName() }}, including Stripe, platform
+                          bills, owners, and admins.
+                        </p>
+                      </div>
+                    </div>
+                  </hlm-radio-group>
+                  @if (!form.canChooseOrganizer()) {
+                    <p hlmFieldDescription id="role-unavailable">
+                      Create a league or program first to invite a manager.
+                    </p>
+                  }
+                </fieldset>
+              } @else {
+                <p id="role-note" class="text-sm text-muted-foreground">
+                  You’re inviting a manager, who runs only the {{ phrases().chosenFrom }} you
+                  choose. Ask an owner to invite an owner or an admin.
+                </p>
+              }
               @if (form.role() === 'assigned') {
                 <app-staff-assignment-picker
                   [choice]="form.assignments"
@@ -353,6 +393,9 @@ export class StaffInvitePanel {
 
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly organizationName = input.required<string>();
+  readonly organizationSlug = input.required<string>();
+  /** Whether the viewer may invite an owner or an admin. */
+  readonly mayManageAdmins = input.required<boolean>();
   readonly leagues = input<readonly InviteLeagueChoice[] | undefined>();
   readonly tournaments = input<readonly InviteTournamentChoice[] | undefined>();
   readonly leaguesFailed = input(false);
@@ -369,6 +412,7 @@ export class StaffInvitePanel {
     () => (this.tournaments() ?? []).map((t) => t.programId),
     () => (this.camps() ?? []).map((c) => c.programId),
     () => (this.training() ?? []).map((t) => t.programId),
+    () => this.mayManageAdmins(),
   );
   readonly saving = this.form.submitting.asReadonly();
   protected readonly alerts = INVITE_FORM_ALERTS;
@@ -385,6 +429,11 @@ export class StaffInvitePanel {
       this.camps() !== undefined &&
       this.training() !== undefined,
   );
+
+  protected readonly nobodyToInvite = computed(
+    () => !this.mayManageAdmins() && !this.form.canChooseOrganizer(),
+  );
+  protected readonly leaguesPath = computed(() => adminPath(this.organizationSlug(), 'leagues'));
 
   protected readonly phrases = computed(() =>
     assignmentPhrases({
@@ -410,7 +459,7 @@ export class StaffInvitePanel {
   private readonly sectionJump = injectSectionJump(
     (section) =>
       section.querySelector<HTMLElement>('#email') ??
-      section.querySelector<HTMLElement>('[data-slot="alert"]'),
+      section.querySelector<HTMLElement>('[data-slot="alert"], a[href]'),
   );
   private readonly section = viewChild<ElementRef<HTMLElement>>('section');
   private readonly emailInput = viewChild<ElementRef<HTMLInputElement>>('email');

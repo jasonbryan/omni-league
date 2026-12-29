@@ -60,6 +60,7 @@ import { minimumRosterText, SeasonCreateForm, type CreatedSeason } from './seaso
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { ProgramBreadcrumb } from '../admin/program-breadcrumb';
+import { paymentsViewer } from '../admin/payments-viewer';
 
 const UNDO_FAILED = 'The earlier details could not be restored. Try again.';
 
@@ -478,7 +479,7 @@ interface PublishedSeason {
       </app-form-panel>
       @if (league.status === 'published') {
         <app-publish-season-dialog
-          [payBillHref]="payBillHref()"
+          [paymentsViewer]="paymentsViewer()"
           (dismissed)="publishDismissed($event)"
         />
       }
@@ -555,10 +556,8 @@ export class LeagueManagement {
   });
 
   protected readonly leaguesPath = computed(() => adminPath(this.context.orgSlug(), 'leagues'));
-  protected readonly payBillHref = computed(() =>
-    mayInOrganization(this.league()?.role, 'viewPayments')
-      ? adminPath(this.context.orgSlug(), 'payments')
-      : null,
+  protected readonly paymentsViewer = computed(() =>
+    paymentsViewer(this.league()?.role, this.context.orgSlug()),
   );
   protected readonly detailsHref = computed(() => `${this.leagueHref()}#details`);
   private readonly createButton = viewChild<ElementRef<HTMLButtonElement>>('createButton');

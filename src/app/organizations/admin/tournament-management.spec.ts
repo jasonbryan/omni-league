@@ -32,7 +32,12 @@ import {
   FEE_LIMIT_READERS,
   overFeeLimitRefusal,
 } from './testing/over-fee-limit';
-import { BILLING_PAUSES, expectNotActiveAlert, notActiveRefusal } from './testing/billing-pauses';
+import {
+  BILLING_PAUSES,
+  expectNotActiveAlert,
+  notActiveRefusal,
+  billReaders,
+} from './testing/billing-pauses';
 
 const ROUTES: Routes = [
   {
@@ -120,10 +125,7 @@ const DRAFT = {
   priceLimits: { floorCents: 200 },
 };
 const PUBLISHED = { ...DRAFT, status: 'published' };
-const BILL_READERS = [
-  { role: 'admin', paymentsPath: `/app/organizations/${COASTAL.slug}/payments` },
-  { role: 'assigned', paymentsPath: null },
-];
+const BILL_READERS = billReaders(`/app/organizations/${COASTAL.slug}/payments`);
 const AS_ORGANIZER = { ...DRAFT, role: 'assigned' };
 const POOLS_TOURNAMENT = { ...PUBLISHED, structure: 'pools', poolGamesCreated: false };
 const POOLS_ANSWER = {
@@ -591,8 +593,8 @@ describe('TournamentManagement', () => {
 
     describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
       it.each(BILL_READERS)(
-        'promote refused says what ends it to the $role',
-        async ({ role, paymentsPath }) => {
+        'promote refused says what ends it to $reader',
+        async ({ role, paymentsPath, asksOwner }) => {
           await open({ ...ROOM, role }, URL, WAITLIST);
           promoteButton('Late Lobsters')!.click();
           await o.flush();
@@ -601,6 +603,7 @@ describe('TournamentManagement', () => {
           expectAlert(page.querySelector('#waitlist [role="alert"]'), {
             title: 'Late Lobsters could not be promoted.',
             paymentsPath,
+            asksOwner,
           });
         },
       );
@@ -983,8 +986,8 @@ describe('TournamentManagement', () => {
 
     describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
       it.each(BILL_READERS)(
-        'a refusal says what ends it to the $role',
-        async ({ role, paymentsPath }) => {
+        'a refusal says what ends it to $reader',
+        async ({ role, paymentsPath, asksOwner }) => {
           o.subscription(GET)!.emit({ ...DRAFT, role });
           await o.flush();
           await pressPublish();
@@ -995,14 +998,15 @@ describe('TournamentManagement', () => {
           expectAlert(dialog()!.querySelector('[role="alert"]'), {
             title: 'The tournament could not be published.',
             paymentsPath,
+            asksOwner,
           });
         },
       );
     });
 
     it.each(BILL_READERS)(
-      'while the Stripe account takes no payments, a refusal tells the $role what to do',
-      async ({ role, paymentsPath }) => {
+      'while the Stripe account takes no payments, a refusal tells $reader what to do',
+      async ({ role, paymentsPath, asksOwner }) => {
         o.subscription(GET)!.emit({ ...DRAFT, role });
         await o.flush();
         await pressPublish();
@@ -1013,6 +1017,7 @@ describe('TournamentManagement', () => {
         expectNotActiveAlert(dialog()!.querySelector('[role="alert"]'), {
           title: 'The tournament could not be published.',
           paymentsPath,
+          asksOwner,
         });
       },
     );

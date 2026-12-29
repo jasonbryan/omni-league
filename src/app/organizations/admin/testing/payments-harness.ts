@@ -163,15 +163,22 @@ export const ONE_OVERDUE: OverdueBills = {
 };
 
 /** Opens the page with its queries unanswered. `opened` collects the addresses it leaves for. */
-export async function openLoadingPayments(query = '', overdueBills?: OverdueBills) {
+export async function openLoadingPayments(
+  query = '',
+  overdueBills?: OverdueBills,
+  role: AdminOrganization['role'] = 'owner',
+) {
   const opened: string[] = [];
   TestBed.configureTestingModule({
     providers: [{ provide: LOAD_PAGE, useValue: (url: string) => opened.push(url) }],
   });
   const o = await openAdmin(PAYMENTS_ROUTES, `${PAYMENTS_URL}${query}`);
+  const answerContextAs = async (as: AdminOrganization['role']) => {
+    o.subscription(GET_ADMIN_CONTEXT)!.emit({ ...COASTAL, role: as, overdueBills });
+    await o.flush();
+  };
   o.acceptToken();
-  o.subscription(GET_ADMIN_CONTEXT)!.emit({ ...COASTAL, overdueBills });
-  await o.flush();
+  await answerContextAs(role);
   const answer = async (account: Account, payments: Partial<Payments> = {}) => {
     o.subscription(CONFIGURED)!.emit({ ...PAYMENTS, ...payments });
     o.subscription(STATUS)!.emit(account);
@@ -189,7 +196,7 @@ export async function openLoadingPayments(query = '', overdueBills?: OverdueBill
     o.subscription(PLATFORM_BILLS)!.emit(bills);
     await o.flush();
   };
-  return { ...o, opened, answer, answerDisputes, answerBill, answerPlatformBills };
+  return { ...o, opened, answer, answerContextAs, answerDisputes, answerBill, answerPlatformBills };
 }
 
 export async function openPayments(
@@ -200,6 +207,7 @@ export async function openPayments(
     bill = NO_FEES,
     platformBills = [],
     overdueBills,
+    role,
     ...payments
   }: {
     query?: string;
@@ -207,9 +215,10 @@ export async function openPayments(
     bill?: NextBill;
     platformBills?: PlatformBill[];
     overdueBills?: OverdueBills;
+    role?: AdminOrganization['role'];
   } & Partial<Payments> = {},
 ) {
-  const o = await openLoadingPayments(query, overdueBills);
+  const o = await openLoadingPayments(query, overdueBills, role);
   await o.answer(account, payments);
   await o.answerDisputes(disputes);
   await o.answerBill(bill);

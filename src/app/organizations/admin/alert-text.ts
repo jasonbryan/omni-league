@@ -1,13 +1,13 @@
 export interface AlertText {
   readonly title: string;
   readonly description: string;
-  /** The Payments page, where an admin pays the bill the description names. */
+  /** The Payments page, where an owner pays the bill the description names. */
   readonly payBillHref?: string | null;
-  /** The Payments page, where an admin sets up the Stripe account the description names. */
+  /** The Payments page, where an owner sets up the Stripe account the description names. */
   readonly setUpHref?: string | null;
-  /** The Payments page, where an admin connects Stripe again. */
+  /** The Payments page, where an owner connects Stripe again. */
   readonly connectHref?: string | null;
-  /** The Payments page, whatever the Stripe account still needs there. */
+  /** The Payments page, for whatever is left to do or to read there. */
   readonly paymentsHref?: string | null;
 }
 

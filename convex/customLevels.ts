@@ -27,7 +27,7 @@ export const listForSport = query({
     }),
   ),
   handler: async (ctx, { organizationId, sport }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
     const levels = await ctx.db
       .query('customLevels')
       .withIndex('by_organizationId_and_sport_and_nameKey', (q) =>
@@ -52,7 +52,7 @@ export const create = mutation({
   },
   returns: v.id('customLevels'),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     const name = checkCustomLevelName(args.sport, args.name);
     if (!name.ok) refuse(name.error);
     const standard = checkCustomLevelStandard(args.sport, name.name, args.standardLevel);
@@ -91,7 +91,7 @@ export const remove = mutation({
   handler: async (ctx, { customLevelId }) => {
     const level = await ctx.db.get('customLevels', customLevelId);
     if (!level) throw new Error('Not allowed');
-    await requireOrgAdmin(ctx, level.organizationId);
+    await requireOrgAdmin(ctx, level.organizationId, 'manageOrganization');
     const programUsing = await ctx.db
       .query('programs')
       .withIndex('by_customLevelId', (q) => q.eq('customLevelId', customLevelId))

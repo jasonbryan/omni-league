@@ -231,7 +231,7 @@ describe('seed:demo', () => {
       );
     });
 
-    const contactEmail = 'admin@demo.omni-league.test';
+    const contactEmail = 'owner@demo.omni-league.test';
     expect(accounts).toEqual([
       {
         slug: 'gulf-coast-sport-social',
@@ -1026,6 +1026,7 @@ describe('seed:demo', () => {
     expect(Array.isArray(DEMO_TOURNAMENTS)).toBe(true);
     expect(Array.isArray(DEMO_CAMPS)).toBe(true);
     expect(Object.keys(DEMO_ACCOUNTS)).toEqual([
+      'owner',
       'admin',
       'organizer',
       'player',

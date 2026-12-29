@@ -9,27 +9,28 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 ## People and accounts
 
 - **Account:** the sign-in identity of a user. Only adults hold one.
-- **Admin:** a staff role that manages everything in one organization and invites people. [ADR 0012](decisions/0012-stripe-connect.md) calls it an org admin.
+- **Admin:** a staff role that manages everything in one organization but its Stripe account, its platform bills, and who its owners and admins are. [ADR 0012](decisions/0012-stripe-connect.md) calls it an org admin.
 - **Adult confirmation:** the required "I am 18 or older" box on sign-up.
 - **Captain:** the player who registers a team, invites people to it, and reports its scores.
 - **Coach:** the name of the person who leads a training program. Not an account.
 - **Free agent:** a person who registers for a season without a team, and pays its player price as they do. They are **waiting** until an organizer places them on a team, then **placed**; the organization refunds one it never places.
 - **Guardian:** an adult account holder who adds and manages a minor.
-- **Manager:** a staff role that runs only the leagues, tournaments, camps, and training programs assigned to it.
-- **Membership:** a user's stored role in one organization: `admin`, or `assigned` with the leagues and programs a manager runs.
+- **Manager:** a staff role that runs only the leagues, tournaments, camps, and training programs assigned to it. [ADR 0011](decisions/0011-transactional-email.md) and [ADR 0012](decisions/0012-stripe-connect.md) call it a league organizer.
+- **Membership:** a user's stored role in one organization: `owner`, `admin`, or `assigned` with the leagues and programs a manager runs.
 - **Minor:** a person below adult age. They hold no account, and only a display name is stored.
-- **Organizer:** whoever may run a program: an admin, or a manager of it.
+- **Organizer:** whoever may run a program: an owner, an admin, or a manager of it.
+- **Owner:** the staff role that manages everything in one organization. Only an owner connects its Stripe account, pays its platform bills, and chooses its owners and admins.
 - **Permission table:** `convex/lib/permissions.ts`, the one place that says what each staff role may do.
 - **Player:** a person on a team's roster.
 - **Registrant:** a person registered for a camp session or training, either the account holder or a minor under a guardian.
-- **Staff:** the admins and managers of an organization.
+- **Staff:** the owners, admins, and managers of an organization.
 - **User:** a person with an account.
 - **Visitor:** anyone viewing a public page without signing in.
 
 ## Signing in
 
 - **Auth email:** a verification or password reset email. **Email paused** is the state once the platform's daily sending budget is reached. See [ADR 0011](decisions/0011-transactional-email.md).
-- **Auth email digest:** the daily email to the owner that counts auth email problems. It holds no address.
+- **Auth email digest:** the daily email to the project owner that counts auth email problems. It holds no address.
 - **Auth email suppression:** the record that stops auth email to an address that bounced or complained.
 - **Check your email:** the screen after sign-up that says a verification link was sent.
 - **Continue with Google:** the button that signs in or signs up with a Google account.
@@ -144,7 +145,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Class credit:** what a person paid for single classes, taken off the price of the series that replaces them.
 - **Class price / series price:** what a training program charges for one class, and for the whole series.
 - **Connected account:** an organization's own Stripe account, linked to the platform. Players' payments go to it.
-- **Disconnected:** a connected account whose organization has ended its link to the platform in Stripe. Nobody can pay the organization online, and nothing can be billed to it, until an admin connects another.
+- **Disconnected:** a connected account whose organization has ended its link to the platform in Stripe. Nobody can pay the organization online, and nothing can be billed to it, until an owner connects another.
 - **Dispute:** a payer asking their bank to take a payment back. The organization answers it in Stripe. An open dispute has not ended yet.
 - **Fake gateway:** the stand-in for Stripe in tests and on staging. It makes no network call.
 - **Fee assessment:** the record that the per-player floor was charged for one roster place.
@@ -152,12 +153,12 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Free season / free tournament:** a season or tournament with no team price and no player price.
 - **Next platform bill:** the list, on the Payments page, of billed fees waiting for the next platform bill.
 - **Offline payment:** a team price, a player price, or the price of a camp or training registration, that an organizer marks as paid outside the platform. A free agent's player price can be marked before they have a team. The application fee still applies, as a **billed fee**.
-- **Owner review:** the outcome of a Stripe event that the system does not apply, because only the owner can settle it. The owner's daily email reports it.
+- **Owner review:** the outcome of a Stripe event that the system does not apply, because only the project owner can settle it. The project owner's daily email reports it.
 - **Past due:** a platform bill that is unpaid after its due date, while no payment of it is on its way.
 - **Payment:** money a player, captain, or guardian pays an organization through Stripe.
 - **Per-player floor:** the minimum application fee for each roster entry, $2.00.
 - **Place reuse cutoff:** the date from which a removed player's paid place no longer passes to another player: the earlier of a season's start date and its **earliest published game date** (`placeReuseCutoffDate`). It never moves later.
-- **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An admin pays it on Stripe.
+- **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An owner pays it on Stripe.
 - **Player payment / team payment:** the payment of a player price for one roster entry, or by a free agent before they have one, and of a team price by the captain.
 - **Player price / team price:** what a season or tournament charges each roster entry, and each team. One with both has **split pricing**.
 - **Restricted:** a connected account that could take payments and that Stripe has since stopped. Until Stripe lifts it, nobody can pay the organization online.
@@ -171,13 +172,13 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Shortfall:** the part of an application fee that a payment cannot carry. It becomes a billed fee.
 - **Simulated payments:** how staging runs the payment screens, on the fake gateway with no money.
 - **Stripe gateway:** `convex/stripe/gateway.ts`, the one place every Stripe call goes through.
-- **Stripe sandbox:** an isolated Stripe test environment with its own keys, created by the owner.
-- **Unconfirmed payment:** a pending payment whose connected account is disconnected, so Stripe can't say whether it was paid. The owner settles it from what the organizer says.
+- **Stripe sandbox:** an isolated Stripe test environment with its own keys, created by the project owner.
+- **Unconfirmed payment:** a pending payment whose connected account is disconnected, so Stripe can't say whether it was paid. The project owner settles it from what the organizer says.
 
 ## Screens
 
 - **Account link / account row:** the signed-in user's initials and name, in the public top bar and at the foot of the app shell's sidebar.
-- **Admin area:** the pages at `/app/organizations/<slug>` where admins manage an organization.
+- **Admin area:** the pages at `/app/organizations/<slug>` where owners and admins manage an organization.
 - **App shell:** the layout of the signed-in pages under `/app`, with a sidebar. Public pages use the public layout.
 - **Details page / Payments page:** the admin pages for an organization's place and logo, and for its Stripe account, open disputes, next platform bill, and platform bills.
 - **Find a program:** `/programs`, the public search page.
@@ -185,7 +186,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Home sidebar:** the app shell's sidebar on `/app` and on pages with no sidebar of their own.
 - **Landing:** opening a page at one of its sections, which scrolls to it and focuses it.
 - **Management page:** the signed-in page where organizers run one league, season, tournament, camp, or training program.
-- **Needs your attention:** the list on the admin Overview of what an admin should act on.
+- **Needs your attention:** the list on the admin Overview of what an owner or admin should act on.
 - **Next season:** a league's published season that starts earliest among those that have not ended.
 - **No-access view:** what a page shows a signed-in user who may not open it.
 - **Not-found view:** the page for an unknown address, with HTTP 404 on public pages.
@@ -255,14 +256,14 @@ The process is in [dev cycle](process/dev-cycle.md) and [CI](process/ci.md).
 - **Design tokens:** the shared colours, radius, and font in `src/styles/tokens.css`.
 - **E2E tests:** Playwright tests of whole user journeys in a real browser.
 - **Frontier:** the `status:ready` issues with nothing open in `Blocked by`.
-- **Gate:** an approval only the owner gives: `gate:technology` or `gate:production`. A **gate PR** carries its proposal.
+- **Gate:** an approval only the project owner gives: `gate:technology` or `gate:production`. A **gate PR** carries its proposal.
 - **`IS_TEST`:** the variable that turns on test-only functions. Set only on the local e2e backend.
 - **Mockup:** a static HTML page in `design/mockups/` that shows a screen's states.
 - **Orchestrator, planner, implementer, reviewer:** the main session, and the three agents it sends work to.
-- **Owner:** the human project owner.
-- **Owner-merge scope:** the PRs only the owner merges: gate PRs, and changes to secrets or security policy.
+- **Owner-merge scope:** the PRs only the project owner merges: gate PRs, and changes to secrets or security policy.
 - **`PREVIEW_ORIGIN_PATTERN`:** the pattern of the staging addresses the backend trusts, from `convex/lib/previewOrigin.ts`.
 - **Production:** the live environment real users use.
+- **Project owner:** the person who runs the project and approves gates. Process docs and records of decisions say "the owner" for short.
 - **Proof:** tests that pass with a PR's change and fail without it, run by the `proof` check.
 - **Service worker kill switch:** the build option that, when removed, makes every installed app drop its service worker.
 - **Slice:** one issue that covers one user-visible behaviour end to end, small enough for one PR.

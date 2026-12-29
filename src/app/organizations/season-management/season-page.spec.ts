@@ -37,7 +37,7 @@ import {
   FEE_LIMIT_READERS,
   overFeeLimitRefusal,
 } from '../admin/testing/over-fee-limit';
-import { BILLING_PAUSES } from '../admin/testing/billing-pauses';
+import { BILLING_PAUSES, billReaders } from '../admin/testing/billing-pauses';
 
 const GET_VIEW = 'seasons:getOrganizerView';
 const LIST_FREE_AGENTS = 'freeAgents:listForOrganizer';
@@ -118,6 +118,8 @@ const WAITLIST = {
 };
 const NO_TEAMS = { ...VIEW, teams: [], teamCount: 0 };
 const tokens = (value: string) => value.split(' ').sort();
+
+const BILL_READERS = billReaders(`/app/organizations/${GULF.slug}/payments`);
 
 describe('SeasonPage', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
@@ -1123,12 +1125,9 @@ describe('SeasonPage', () => {
     );
 
     describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
-      it.each([
-        { role: 'admin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
-        { role: 'assigned', paymentsPath: null },
-      ])(
-        'says what ends it to the $role, and keeps the chosen team',
-        async ({ role, paymentsPath }) => {
+      it.each(BILL_READERS)(
+        'says what ends it to $reader, and keeps the chosen team',
+        async ({ role, paymentsPath, asksOwner }) => {
           await open({ ...COED, role }, VIEW, FREE_AGENTS);
           placeButton(0).click();
           await o.flush();
@@ -1138,6 +1137,7 @@ describe('SeasonPage', () => {
           expectAlert(dialog()!.querySelector('[role="alert"]'), {
             title: 'Player 0 could not be placed.',
             paymentsPath,
+            asksOwner,
           });
           expect(radios()[0].checked).toBe(true);
         },
@@ -1725,20 +1725,21 @@ describe('SeasonPage', () => {
     });
 
     describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
-      it.each([
-        { role: 'admin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
-        { role: 'assigned', paymentsPath: null },
-      ])('promote refused says what ends it to the $role', async ({ role, paymentsPath }) => {
-        await open({ ...COED, role }, ROOM_VIEW, FREE_AGENTS, WAITLIST);
-        promoteButton('Late Lobsters')!.click();
-        await o.flush();
-        o.convex.calls[0].reject(refusal());
-        await o.flush();
-        expectAlert(page.querySelector('#waitlist [role="alert"]'), {
-          title: 'Late Lobsters could not be promoted.',
-          paymentsPath,
-        });
-      });
+      it.each(BILL_READERS)(
+        'promote refused says what ends it to $reader',
+        async ({ role, paymentsPath, asksOwner }) => {
+          await open({ ...COED, role }, ROOM_VIEW, FREE_AGENTS, WAITLIST);
+          promoteButton('Late Lobsters')!.click();
+          await o.flush();
+          o.convex.calls[0].reject(refusal());
+          await o.flush();
+          expectAlert(page.querySelector('#waitlist [role="alert"]'), {
+            title: 'Late Lobsters could not be promoted.',
+            paymentsPath,
+            asksOwner,
+          });
+        },
+      );
     });
 
     it.each(FEE_LIMIT_READERS)(

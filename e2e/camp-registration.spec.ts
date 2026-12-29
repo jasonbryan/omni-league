@@ -230,7 +230,7 @@ test('a guardian registers a child for a priced session and pays in one press, a
     await convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
       email: admin.email,
-      role: 'admin',
+      role: 'owner',
     });
     await adminPage.goto(`/app/organizations/${tenant.slug}/payments`);
     const payments = adminPage.getByRole('main');

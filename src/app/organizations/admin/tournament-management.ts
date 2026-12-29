@@ -63,6 +63,7 @@ import { WaitlistPanel } from './waitlist-panel';
 import { PageTitle } from '../../core/page-title';
 import { ProgramBreadcrumb } from './program-breadcrumb';
 import { ProgramNoAccess } from './program-no-access';
+import { paymentsViewer } from './payments-viewer';
 
 const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its page online.';
 const UNDO_FAILED = 'The earlier details could not be restored. Try again.';
@@ -309,7 +310,7 @@ interface DetailsSave extends SavedChange {
               [teamCount]="tournament.teamCount"
               [maxTeams]="tournament.maximumTeams"
               [promotionClosed]="tournament.bracketCreated"
-              [payBillHref]="payBillHref()"
+              [paymentsViewer]="paymentsViewer()"
             />
             @if (tournament.structure === 'pools') {
               <app-pools-panel
@@ -334,7 +335,7 @@ interface DetailsSave extends SavedChange {
             }
           </div>
           <app-publish-tournament-dialog
-            [payBillHref]="payBillHref()"
+            [paymentsViewer]="paymentsViewer()"
             (dismissed)="publishDismissed($event)"
           />
           <app-form-panel
@@ -431,11 +432,9 @@ export class TournamentManagement {
       ...everyTeamPrice(prices),
       expected: everyTeamPrice(expected),
     });
-  protected readonly payBillHref = computed(() => {
+  protected readonly paymentsViewer = computed(() => {
     const tournament = this.tournament();
-    return tournament && mayInOrganization(tournament.role, 'viewPayments')
-      ? adminPath(tournament.organization.slug, 'payments')
-      : null;
+    return paymentsViewer(tournament?.role, tournament?.organization.slug ?? '');
   });
   protected readonly dates = computed(() => {
     const tournament = this.tournament();

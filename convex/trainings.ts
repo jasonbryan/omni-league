@@ -63,7 +63,7 @@ export const isSlugAvailable = query({
   args: { organizationId: v.id('organizations'), slug: v.string() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     return (
       isChoosableSlug(args.slug) && !(await leagueSlugTaken(ctx, args.organizationId, args.slug))
     );
@@ -83,7 +83,7 @@ export const create = mutation({
   },
   returns: v.object({ trainingId: v.id('trainings') }),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     const locationIds = [...new Set(args.locationIds)];
     const refusal = firstTrainingError(
       checkTrainingFields({
@@ -141,7 +141,7 @@ export const listForOrganization = query({
     }),
   ),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
     const trainings = await ctx.db
       .query('trainings')
       .withIndex('by_organizationId', (q) => q.eq('organizationId', organizationId))

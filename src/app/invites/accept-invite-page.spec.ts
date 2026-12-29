@@ -30,6 +30,10 @@ const ORGANIZER = {
   expiresAt: EXPIRES,
 };
 const ADMIN = { ...ORGANIZER, role: 'admin', leagueNames: [] };
+const WIDE_ROLES = [
+  { role: 'owner', label: 'Owner', named: 'an owner' },
+  { role: 'admin', label: 'Admin', named: 'an admin' },
+];
 
 @Component({ template: 'elsewhere' })
 class Elsewhere {}
@@ -149,7 +153,7 @@ describe('AcceptInvitePage', () => {
       await flush();
       expect(text(page.querySelector('h1'))).toBe('This invite link can’t be used');
       expect(text(page.querySelector('main p'))).toContain(
-        'Ask the admin who invited you for a new link.',
+        'Ask the person who invited you for a new link.',
       );
       expect(convex.subscriptions.filter((s) => s.name === GET_BY_TOKEN)).toEqual([]);
       expect(TestBed.inject(Title).getTitle()).toBe('Invite unavailable | Omni League');
@@ -275,19 +279,22 @@ describe('AcceptInvitePage', () => {
       );
     });
 
-    it('an admin invite reads Admin and has no League row', async () => {
-      const { page, emitInvite } = await open();
-      await emitInvite(ADMIN);
-      expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to help manage the organization as an admin.',
-      );
-      expect([...page.querySelectorAll('dl dt')].map((dt) => text(dt))).toEqual([
-        'Organization',
-        'Role',
-        'Expires',
-      ]);
-      expect(text(page.querySelectorAll('dl dd')[1])).toBe('Admin');
-    });
+    it.each(WIDE_ROLES)(
+      'as $named: the invite reads $label and has no League row',
+      async ({ role, label, named }) => {
+        const { page, emitInvite } = await open();
+        await emitInvite({ ...ADMIN, role });
+        expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
+          `You’re invited to help manage the organization as ${named}.`,
+        );
+        expect([...page.querySelectorAll('dl dt')].map((dt) => text(dt))).toEqual([
+          'Organization',
+          'Role',
+          'Expires',
+        ]);
+        expect(text(page.querySelectorAll('dl dd')[1])).toBe(label);
+      },
+    );
 
     it('shows the checking view, not the sign-in buttons, until the session answers', async () => {
       const { page, flush, auth, emitInvite } = await open({ signedIn: false });
@@ -356,21 +363,21 @@ describe('AcceptInvitePage', () => {
       expect(TestBed.inject(Title).getTitle()).toBe('Invite accepted | Omni League');
     });
 
-    it('an admin acceptance says so', async () => {
+    it.each(WIDE_ROLES)('as $named: the acceptance says so', async ({ role, named }) => {
       const { page, emitInvite, signIn, accept, flush, call } = await open({ signedIn: true });
-      await emitInvite(ADMIN);
+      await emitInvite({ ...ADMIN, role });
       await signIn();
       accept()?.click();
       await flush();
       call()?.resolve({
         organizationName: 'Coastal Bend Rec Club',
         organizationSlug: 'coastal-bend',
-        role: 'admin',
+        role,
         leagueNames: [],
         leagues: [],
       });
       await flush();
-      expect(text(page.querySelector('main p'))).toBe('You’re an admin.');
+      expect(text(page.querySelector('main p'))).toBe(`You’re ${named}.`);
       const link = [...page.querySelectorAll('main a')].find((a) => text(a)?.startsWith('Open'));
       expect(text(link)).toBe('Open Coastal Bend Rec Club');
       expect(link?.getAttribute('href')).toBe('/app/organizations/coastal-bend');
@@ -835,7 +842,7 @@ describe('AcceptInvitePage', () => {
         'You’re already on the staff of Coastal Bend Rec Club.',
       );
       expect(text(alert?.querySelector('[data-slot="alert-description"]'))).toBe(
-        'This invite can’t change your role. Ask an admin if it should change.',
+        'This invite can’t change your role. Ask an owner if it should change.',
       );
       expect(document.activeElement).toBe(alert);
       expect(alert?.className).toContain('text-card-foreground');
@@ -979,7 +986,7 @@ describe('AcceptInvitePage', () => {
         await emitInvite(answer);
         expect(text(page.querySelector('h1'))).toBe('This invite link can’t be used');
         expect(text(page.querySelector('main p'))).toBe(
-          'It may have expired, been revoked, or already been accepted. Ask the admin who invited you for a new link.',
+          'It may have expired, been revoked, or already been accepted. Ask the person who invited you for a new link.',
         );
         expect(sessionStorage.getItem(INVITE_TOKEN_KEY)).toBeNull();
         expect(page.querySelector('dl')).toBeNull();

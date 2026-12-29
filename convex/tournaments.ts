@@ -134,7 +134,7 @@ export const isSlugAvailable = query({
   args: { organizationId: v.id('organizations'), slug: v.string() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     return (
       isChoosableSlug(args.slug) && !(await leagueSlugTaken(ctx, args.organizationId, args.slug))
     );
@@ -166,7 +166,7 @@ export const create = mutation({
   },
   returns: v.object({ tournamentId: v.id('tournaments') }),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, 'manageOrganization');
     const locationIds = [...new Set(args.locationIds)];
     const endDate = args.endDate ?? '';
     const refusal = firstTournamentError(
@@ -242,7 +242,7 @@ export const getPricing = query({
     v.object({ available: v.literal(true), floorCents: v.number() }),
   ),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
     const floorCents = currentFloorCents();
     return floorCents === null
       ? { available: false as const }
@@ -300,7 +300,7 @@ export const listForOrganization = query({
     }),
   ),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
     const tournaments = await ctx.db
       .query('tournaments')
       .withIndex('by_organizationId_and_startDate', (q) => q.eq('organizationId', organizationId))
@@ -640,7 +640,7 @@ export const getForCopy = query({
     await requireUser(ctx);
     const organization = await findOrganizationBySlug(ctx, organizationSlug);
     if (!organization) throw new Error('Not allowed');
-    await requireOrgAdmin(ctx, organization._id);
+    await requireOrgAdmin(ctx, organization._id, 'manageOrganization');
     const found = await findTournamentBySlugs(ctx, organization, slug);
     if (!found) return null;
     const { program, tournament } = found;

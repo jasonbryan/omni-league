@@ -837,7 +837,7 @@ describe('AdminPayments', () => {
         failure: pastDueOfCreator(),
         shows: [
           'An organization you created has a past-due platform bill.',
-          'Ask its admin to pay it.',
+          'Ask an owner to pay it.',
         ],
       },
     ])('refused over $refusal: says so with focus, and has no Try again', async (row) => {

@@ -26,6 +26,8 @@ const EVERY_SIZE = [
   { screen: 'the admin locations tab', button: /^Add a location$/ },
   { screen: 'the admin locations tab', button: /^Edit / },
   { screen: 'the admin staff tab', button: /^Invite staff$/ },
+  { screen: 'the admin staff tab as an admin sees it', button: /^Invite staff$/ },
+  { screen: 'the admin staff tab', button: /^Make manager/ },
   { screen: 'the admin staff tab', button: /^Change leagues and programs/ },
   { screen: 'the league management page', button: /^Publish/ },
   { screen: 'the league management page', button: /^Create a season$/ },

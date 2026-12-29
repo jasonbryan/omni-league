@@ -165,6 +165,7 @@ describe('the City, state on the pages', () => {
       organizationId: a,
       name: 'Org A',
       slug: 'org-a',
+      role: 'admin',
       cityState: 'Corpus Christi, TX',
     });
   });

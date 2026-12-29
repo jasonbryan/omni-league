@@ -23,14 +23,14 @@ const main = (page: Page) => page.getByRole('main');
 const members = (page: Page) => page.locator('section[aria-labelledby="members-heading"]');
 
 test.describe('Staff: changing a role', () => {
-  test('an admin makes a manager an admin, then undoes it', async ({ page }, testInfo) => {
-    const admin = newUser('Admin');
-    await signUp(page, admin);
+  test('an owner makes a manager an admin, then undoes it', async ({ page }, testInfo) => {
+    const owner = newUser('Owner');
+    await signUp(page, owner);
     const tenant = await seedTenant({ name: 'E2E Role', locations: LOCATIONS, leagues: LEAGUES });
     await convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
-      email: admin.email,
-      role: 'admin',
+      email: owner.email,
+      role: 'owner',
     });
     const organizer = await seedUser(newUser('Organizer'));
     await convexRun('testing:addLeagueOrganizer', {
@@ -46,7 +46,7 @@ test.describe('Staff: changing a role', () => {
     await expect(
       members(page)
         .locator('#members-list > li')
-        .filter({ hasText: admin.name })
+        .filter({ hasText: owner.name })
         .getByRole('button'),
     ).toHaveCount(0);
 
@@ -54,7 +54,7 @@ test.describe('Staff: changing a role', () => {
     const promoted = members(page).getByRole('status');
     await expect(promoted).toContainText(`${organizer.name} is now an admin.`);
     await expect(promoted).toContainText(
-      `They can manage everything in ${tenant.name}, including staff.`,
+      `They can manage everything in ${tenant.name} but Stripe, platform bills, owners, and admins.`,
     );
     await expect(promoted).toBeFocused();
     await expect(row).toContainText('Admin');

@@ -357,7 +357,7 @@ describe('AdminStaff', () => {
       expect(document.querySelectorAll('h1')).toHaveLength(1);
       expect(text(main.querySelector('h1'))).toBe('Staff');
       expect(text(main.querySelector('h1 + p'))).toBe(
-        'Admins manage everything here. Managers run the leagues, tournaments, camps, and training programs you assign them.',
+        'Owners manage everything here. Admins manage all but Stripe, platform bills, owners, and admins. Managers run the leagues, tournaments, camps, and training programs you assign them.',
       );
       expect(TestBed.inject(Title).getTitle()).toBe('Staff | Coastal Bend Rec Club | Omni League');
       expectBar(page, 'Staff');
@@ -864,7 +864,12 @@ describe('AdminStaff', () => {
       );
       expect(text(document.querySelector('label[for="role-admin"]'))).toBe('Admin');
       expect(text(document.querySelector('#role-admin-description'))).toBe(
-        'Manages everything in Coastal Bend Rec Club, including staff.',
+        'Manages everything in Coastal Bend Rec Club but Stripe, platform bills, owners, and admins.',
+      );
+      expect(text(document.querySelector('label[for="role-owner"]'))).toBe('Owner');
+      expect(input('role-owner').checked).toBe(false);
+      expect(text(document.querySelector('#role-owner-description'))).toBe(
+        'Manages everything in Coastal Bend Rec Club, including Stripe, platform bills, owners, and admins.',
       );
       expect(input('role-organizer').getAttribute('aria-describedby')).toBe(
         'role-organizer-description',
@@ -881,13 +886,18 @@ describe('AdminStaff', () => {
       expect(groups[0].getAttribute('aria-labelledby')).toBe(legend.id);
       expect(groups[0].hasAttribute('aria-invalid')).toBe(false);
       const radios = [...groups[0].querySelectorAll('brn-radio')];
-      expect(radios.map((radio) => radio.id)).toEqual(['role-organizer-radio', 'role-admin-radio']);
+      expect(radios.map((radio) => radio.id)).toEqual([
+        'role-organizer-radio',
+        'role-admin-radio',
+        'role-owner-radio',
+      ]);
       expect(radios.map((radio) => radio.querySelectorAll('input[type="radio"]').length)).toEqual([
-        1, 1,
+        1, 1, 1,
       ]);
       expect(radios.map((radio) => radio.querySelector('input')!.id)).toEqual([
         'role-organizer',
         'role-admin',
+        'role-owner',
       ]);
     });
 
@@ -935,7 +945,7 @@ describe('AdminStaff', () => {
       expect(input('role-admin').checked).toBe(true);
       expect(input('role-admin').disabled).toBe(false);
       const message = role.querySelector('#role-unavailable')!;
-      expect(text(message)).toBe('Create a league first to invite a manager.');
+      expect(text(message)).toBe('Create a league or program first to invite a manager.');
       expect(input('role-organizer').getAttribute('aria-describedby')).toBe(
         'role-organizer-description role-unavailable',
       );
@@ -1005,6 +1015,7 @@ describe('AdminStaff', () => {
       shapeOf('field-legend', { id: 'role-legend', 'data-variant': 'label' }),
       ...radio('role-organizer'),
       ...radio('role-admin'),
+      ...radio('role-owner'),
       shapeOf('field-set', {
         id: 'leagues',
         'aria-describedby': errors.leagues
@@ -1059,6 +1070,7 @@ describe('AdminStaff', () => {
         shapeOf('field-legend', { id: 'role-legend', 'data-variant': 'label' }),
         ...radio('role-organizer', 'opacity-50'),
         ...radio('role-admin'),
+        ...radio('role-owner'),
         shapeOf('field-description', { id: 'role-unavailable' }),
       ]);
     });
@@ -1276,7 +1288,7 @@ describe('AdminStaff', () => {
     it('with neither a league nor a tournament, says to create one first', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: [] });
       expect(text(document.querySelector('#role-unavailable'))).toBe(
-        'Create a league first to invite a manager.',
+        'Create a league or program first to invite a manager.',
       );
     });
 

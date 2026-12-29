@@ -75,7 +75,7 @@ const accountCreateKey = (organizationId: Id<'organizations'>, accountNumber: nu
     ? `account-create:${organizationId}`
     : `account-create:${organizationId}:${accountNumber}`;
 
-/** The first admin's email stays on the row: Stripe refuses a reused key whose parameters changed. */
+/** The email of whoever started onboarding first stays on the row: Stripe refuses a reused key whose parameters changed. */
 export const ensureRow = internalMutation({
   args: { ...organizationArgs, contactEmail: v.string() },
   returns: v.object({

@@ -25,14 +25,16 @@ Leagues belong to an organization.
 
 ## Organizations and staff
 
-Owner answers, 2026-10-09 (chat), with the roles as changed on 2026-12-29 (chat): "Id like to change the permission and roles a bit. there should be Owner, admin, coach for camps (allow more than one for camps and training), then something for individual or multiple camp and tournament, season, training specific management". [#1226](https://github.com/jasonbryan/omni-league/issues/1226) plans the owner, coach, and single-season roles.
+Owner answers, 2026-10-09 (chat), with the roles as changed on 2026-12-29 (chat): "Id like to change the permission and roles a bit. there should be Owner, admin, coach for camps (allow more than one for camps and training), then something for individual or multiple camp and tournament, season, training specific management". [#1226](https://github.com/jasonbryan/omni-league/issues/1226) plans the coach and single-season roles.
 
-- An organization has two staff roles today:
-  - **Admins** manage everything in the organization and invite people.
+- An organization has three staff roles today:
+  - **Owners** manage everything in the organization. Only they connect Stripe, pay the platform bill, and add or change owners and admins (owner decision, 2026-12-29, on [#1228](https://github.com/jasonbryan/omni-league/issues/1228): "Payments setup, bills, owners and admins").
+  - **Admins** manage everything else, and invite and change managers. They see a platform bill's amount and due date, and are told to ask an owner to pay it.
   - **Managers** run the specific leagues, tournaments, camps, and training programs they are assigned to.
-- **Organizer** means whoever may run a program: an admin, or a manager of it.
+- **An organization always has an owner.** Nobody changes their own role. When the last owner's account is deleted, its oldest admin becomes the owner.
+- **Organizer** means whoever may run a program: an owner, an admin, or a manager of it.
 - One person can belong to several organizations, with a role in each.
-- **Any signed-in user may create an organization** and becomes its first admin (owner answer, 2026-10-09, chat: "Any signed-in user"), within the limits in [Payments, Platform bill limits](#platform-bill-limits).
+- **Any signed-in user may create an organization** and becomes its first owner (owner answer, 2026-10-09, chat: "Any signed-in user"), within the limits in [Payments, Platform bill limits](#platform-bill-limits).
 - **The organization is the access boundary for staff.** Staff see and change only their own organization's data. A manager is further limited to what is assigned to them.
 
 ## Accounts, players, and guardians
@@ -177,7 +179,7 @@ Owner answer, 2026-10-09 (chat): "Yes, org is invoiced."
 - **A camp or training registrant can be marked paid offline too** (owner decision, 2026-12-27, on [#1163](https://github.com/jasonbryan/omni-league/issues/1163): "Yes, and bill the fee"). The same rules apply: the mark is final, and the organization is billed the fee once. A class marked paid offline comes off the series price as a class paid online does.
 - **A free agent can be marked paid offline before they have a team** (default, on [#1162](https://github.com/jasonbryan/omni-league/issues/1162); the owner can change it). The same rules apply, and the mark goes with them to each team they are placed on, with no second fee.
 - **A past-due platform bill pauses what would add to the next one** (ADR 0012, #1040): joins, places, camp and training registrations, and offline marks that would add a billed fee, and publishing a season or a tournament. Player Checkout payments go on. The pause ends as soon as the bill is paid or voided. For an uncollectible bill, the owner can also end it.
-- **A disconnected Stripe account pauses the same actions** (ADR 0012, #1160). Player Checkout payments stop too. The fees owed so far are billed at once. Both start again once an admin has connected an account that can take payments.
+- **A disconnected Stripe account pauses the same actions** (ADR 0012, #1160). Player Checkout payments stop too. The fees owed so far are billed at once. Both start again once an owner has connected an account that can take payments.
 - **A voided platform bill is forgiven** (owner decision, 2026-12-27, on #1040): when the owner voids a platform bill in Stripe, its fees are forgiven and never billed again.
 
 **Residual gap:** the platform cannot see who turns up in person or money paid outside the platform. An organization that both lists fewer players than play and takes their money outside the platform still pays less. The minimum roster size, rostered-only scores and stat lines, and visible rosters limit this. Beyond that it is a terms-of-service matter for the owner.
@@ -188,7 +190,7 @@ How the fee is collected and calculated (Connect account type, charge type, the 
 
 Owner decision, 2026-12-07, [on #1025](https://github.com/jasonbryan/omni-league/issues/1025#issuecomment-7491801443). These stop a user from leaving an unpaid platform bill on one organization and starting again in another:
 
-- **Organizations and connected accounts per user:** a user may create at most 3 organizations and 3 connected accounts in any 30 days. A user who is an admin or the creator of an organization with a past-due platform bill cannot create another organization or connected account.
+- **Organizations and connected accounts per user:** a user may create at most 3 organizations and 3 connected accounts in any 30 days. A user who is an owner, an admin, or the creator of an organization with a past-due platform bill cannot create another organization or connected account.
 - **Billed fee cap:** until an organization pays its first platform bill, an action that would add a fee to its platform bill (a free-season join, a free camp or training registration, an offline mark, or a team-only late addition) is refused when its unpaid billed fees would pass $100.00. Player Checkout payments are never refused.
 - **Any paid platform bill lifts the cap,** whatever its amount.
 - **No early bill:** an organization at the cap waits for its monthly platform bill. An offline mark whose fee alone passes the cap cannot be made before the first bill is paid; its players can still pay online.
@@ -231,7 +233,7 @@ An organization offers **programs** of four **program types**: league, tournamen
 - **Training** (question 5): classes only at first. People register for a weekly series, or for a single class where the organizer allows it. There are no bookable private lessons.
 - **Grand final** (owner, 2026-10-28, "2Organizer chooses either" in "1A 2Organizer chooses either 3A 4A", on #349): in a double-elimination bracket, the organizer chooses per tournament between a deciding second game if the losers' bracket team wins the first, and a single game.
 - **Waitlists** (owner, 2026-10-28, "3A" in the same answer, on #323): full camp sessions and training classes take a waitlist, as full seasons do.
-- **Staff** (owner, 2026-10-28, "4A" in the same answer, on #323): an admin can assign managers to tournaments, camps, and training, with the same rights as for a league, including publish.
+- **Staff** (owner, 2026-10-28, "4A" in the same answer, on #323): an owner or admin can assign managers to tournaments, camps, and training, with the same rights as for a league, including publish.
 - **Search** (question 6): one "Find a program" search with type chips. `/leagues` keeps working as the league view. "Program" appears only in the admin area and the search; elsewhere the type names are used.
 - **Application fee** (question 7): the same rule as seasons. Each tournament roster entry, and each camp or training registrant, counts as one roster entry. Free and offline registrations go on the platform bill (#366).
 
