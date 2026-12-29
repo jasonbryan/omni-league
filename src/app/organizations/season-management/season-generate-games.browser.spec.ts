@@ -1,8 +1,18 @@
 import { TestBed } from '@angular/core/testing';
 import { userEvent } from 'vitest/browser';
-import { expectNoAxeViolations, expectReflow } from '../../core/testing/browser/accessible';
+import {
+  expectNoAxeViolations,
+  expectReflow,
+  expectTouchTargets,
+} from '../../core/testing/browser/accessible';
 import { openScreen } from '../../core/testing/browser/open-screen';
-import { DESKTOP, PHONE, setScreen, settleLayout } from '../../core/testing/browser/screen';
+import {
+  DESKTOP,
+  PHONE,
+  setScreen,
+  settleLayout,
+  useTouch,
+} from '../../core/testing/browser/screen';
 import { CONVEX_CLIENT } from '../../core/data/convex';
 import type { FakeConvexClient } from '../../core/data/convex/testing/fake-convex-client';
 import { screenNamed } from '../../testing/screens/screen-list';
@@ -102,6 +112,18 @@ describe('the Generate games form in a browser', () => {
 
     await expectNoAxeViolations(root);
     await expectReflow();
+  });
+
+  it('gives every control a touch target on a phone', async () => {
+    await useTouch();
+    await setScreen(PHONE);
+    const root = await openForm();
+    formIn(root).querySelector('summary')!.click();
+    await userEvent.fill(inputIn(root, 'time-0'), '18:00');
+    await pressed(root, 'Add a time');
+    await pressed(root, 'Show all 28 games');
+
+    expectTouchTargets(formIn(root));
   });
 
   it('keeps the submit button in view down the whole preview on a phone', async () => {
