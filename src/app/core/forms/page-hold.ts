@@ -6,8 +6,9 @@ let held: Element[] = [];
  * A late reply on the page focuses its status, which would interrupt typing in the panel.
  */
 export function holdPage(holder: object): void {
+  const alreadyHeld = holders.size > 0;
   holders.add(holder);
-  if (holders.size > 1) return;
+  if (alreadyHeld) return;
   held = [
     ...document.querySelectorAll(
       'body > :not(.cdk-overlay-container, [aria-live], [inert], script, style)',

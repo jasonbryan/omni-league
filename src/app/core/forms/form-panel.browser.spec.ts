@@ -191,6 +191,16 @@ describe('FormPanel in a browser', () => {
       expect(document.activeElement?.id).not.toBe('notice');
     });
 
+    it('gives the page back after it was opened twice', async () => {
+      const host = await openHost();
+      const page = document.querySelector('#notice')!.closest('body > *')!;
+      host.panel().open(document.querySelector<HTMLElement>('#opener')!);
+      expect(page.hasAttribute('inert')).toBe(true);
+      host.panel().close();
+      await gone();
+      expect(page.hasAttribute('inert')).toBe(false);
+    });
+
     it('leaves the page to a reader and the keyboard again when it is destroyed while open', async () => {
       await openHost();
       const page = document.querySelector('#notice')!.closest('body > *')!;
@@ -254,16 +264,6 @@ describe('FormPanel in a browser', () => {
       lower().close();
       await gone('lower');
       await vi.waitFor(() => expect(document.activeElement?.id).toBe('opener'));
-      expect(held()).toBe(false);
-    });
-
-    it('gives the page back after it was opened twice', async () => {
-      const { lower, upper, held } = await openBoth();
-      upper().open(document.querySelector<HTMLElement>('#second')!);
-      upper().close();
-      await gone('upper');
-      lower().close();
-      await gone('lower');
       expect(held()).toBe(false);
     });
   });
