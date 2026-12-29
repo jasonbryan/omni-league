@@ -23,7 +23,7 @@ export interface ConvexAuthSource {
   fetchToken: (args: { forceRefreshToken: boolean }) => Promise<string | null | undefined>;
   signedIn: Signal<boolean>;
   onChange?: (isAuthenticated: boolean) => void;
-  /** A change while `signedIn` is true calls `setAuth` again: the Convex client does not ask for a token again after it was given none. */
+  /** A change while `signedIn` is true calls `setAuth` again: the Convex client does not ask for a token again after it was given none, or after a refusal. */
   authEpoch?: Signal<number>;
   /** Called each time the `online` signal turns true, the first time included. */
   onOnline?: () => void;

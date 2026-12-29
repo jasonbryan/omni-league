@@ -269,6 +269,10 @@ export class AuthService implements ConvexAuthSource {
       this.checkKeptSession();
     } else if (this.session() === 'signed-in') {
       this.refetchUnlessCheckedRecently();
+      if (this.refusedTokenTimer !== undefined) {
+        this.refusedTokenRetries = 0;
+        this.askConvexAgain();
+      }
     } else if (this.refusedWithTokenStored() && this.onSignedOutOnlyRoute()) {
       this.refetchUnlessCheckedRecently();
     }
@@ -355,7 +359,7 @@ export class AuthService implements ConvexAuthSource {
   /**
    * Signed out, it returns `null` without a request. The token is cached until the Convex client asks for a fresh one before it expires (15 minutes).
    * Calls that do not force a refresh share the request in flight, so the Convex client's overlapping `setAuth` calls on a signed-in load make one request.
-   * While kept, no request but the session check carries the stored token. `authEpoch` advances on confirm, because the Convex client does not ask again after `null`.
+   * While kept, no request but the session check carries the stored token. `authEpoch` advances on confirm and after a refusal, because the Convex client does not ask again after `null` or a refused token.
    */
   readonly fetchToken = async ({
     forceRefreshToken,
@@ -432,9 +436,15 @@ export class AuthService implements ConvexAuthSource {
         this.scheduleRefusedTokenRetry();
         return;
       }
-      this.forgetToken();
-      this.epoch.update((epoch) => epoch + 1);
+      this.askConvexAgain();
     }, delay);
+  }
+
+  private askConvexAgain(): void {
+    clearTimeout(this.refusedTokenTimer);
+    this.refusedTokenTimer = undefined;
+    this.forgetToken();
+    this.epoch.update((epoch) => epoch + 1);
   }
 
   private stopRefusedTokenRetries(): void {

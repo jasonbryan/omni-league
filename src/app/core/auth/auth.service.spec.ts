@@ -1473,6 +1473,22 @@ describe('AuthService', () => {
           expect(auth.authEpoch()).toBe(1);
         });
 
+        it('asks again at once when the connection returns, and starts the delays over', async () => {
+          const auth = await signedInWithTimers();
+          setBrowserOnline(false);
+          auth.onChange(false);
+          await vi.advanceTimersByTimeAsync(5_000 + 15_000);
+          expect(auth.authEpoch()).toBe(0);
+
+          setBrowserOnline(true);
+          auth.onOnline();
+          expect(auth.authEpoch()).toBe(1);
+
+          auth.onChange(false);
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(auth.authEpoch()).toBe(2);
+        });
+
         it.each([
           ['gets no answer', new TypeError('Failed to fetch')],
           ['fails with a 503', { status: 503, statusText: 'Service Unavailable' }],
