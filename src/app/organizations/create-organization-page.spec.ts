@@ -1073,7 +1073,7 @@ describe('CreateOrganizationPage', () => {
       ),
       shapeOf('field-description', { id: 'cityState-description' }),
       ...(errors.cityState ? [shapeOf('field-error', { id: 'cityState-error' })] : []),
-      fieldShape(!!errors.slug),
+      fieldShape(!!errors.slug, 'vertical', 'relative'),
       shapeOf('field-label', { for: 'slug' }),
       inputShape(
         'slug',

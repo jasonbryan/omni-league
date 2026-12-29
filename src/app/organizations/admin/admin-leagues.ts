@@ -144,7 +144,7 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
                           >
                         </h3>
                         @if (row.status === 'published') {
-                          <span hlmBadge variant="default"
+                          <span hlmBadge variant="secondary"
                             ><ng-icon
                               name="lucideCircleCheck"
                               data-icon="inline-start"
@@ -160,7 +160,7 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
                             />Draft</span
                           >
                         }
-                        <span hlmBadge variant="secondary">{{ row.sportName }}</span>
+                        <span hlmBadge variant="muted">{{ row.sportName }}</span>
                       </div>
                       @if (row.divisionLabel) {
                         <p data-slot="league-division" class="mt-1 text-sm font-medium">

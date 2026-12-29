@@ -78,7 +78,7 @@ const PILL =
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block', '(document:keydown.escape)': 'dropPendingPress()' },
   template: `
-    <div [class]="barClass()">
+    <div class="border-b border-border pb-5 md:pb-6">
       <div class="mx-auto w-full max-w-6xl px-4 md:px-8">
         <form
           method="get"
@@ -257,8 +257,6 @@ export class LeagueFilters {
   readonly kind = input<ListedKind>(LEAGUES);
   /** For the sheet and popovers, which list the age groups in this order. */
   readonly ageOrder = input<readonly AgeGroup[] | undefined>(undefined);
-  /** `above` draws the rule over the bar, for a page whose chips and search sit in the same block. */
-  readonly rule = input<'above' | 'below'>('below');
 
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
@@ -326,10 +324,6 @@ export class LeagueFilters {
       listPagesQuery({ leagues: 1, locations: this.locationsPage() }, this.sportView(), filters)
     );
   }
-
-  protected readonly barClass = computed(() =>
-    this.rule() === 'above' ? 'border-t border-border pt-5' : 'border-b border-border pb-5 md:pb-6',
-  );
 
   protected readonly pills = computed(() =>
     filterPills(this.filters()).map((pill) => ({ ...pill, query: this.queryFor(pill.without) })),

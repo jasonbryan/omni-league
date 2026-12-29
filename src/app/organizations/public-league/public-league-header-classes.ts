@@ -9,4 +9,4 @@ export const CRUMB_BOX = 'inline-flex items-center rounded-md font-medium pointe
 export const CRUMB_LINK = `${CRUMB_BOX} hover:underline`;
 
 export const LEAGUE_HEADING =
-  'mt-4 text-3xl font-semibold tracking-tight text-balance md:mt-6 md:text-5xl';
+  'mt-4 text-3xl font-semibold tracking-tight text-balance md:mt-6 md:text-4xl';

@@ -248,9 +248,7 @@ describe('AdminStaff: Make league organizer', () => {
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Luis Herrera');
       expect(button.getAttribute('aria-expanded')).toBe('false');
       expect(button.getAttribute('aria-controls')).toMatch(/\S/);
-      expect(tokens(button.parentElement!.className)).toEqual(
-        tokens('w-full ps-12 sm:w-auto sm:ps-0'),
-      );
+      expect(tokens(button.parentElement!.className)).toEqual(tokens('w-full ps-12 sm:w-auto'));
     });
   });
 

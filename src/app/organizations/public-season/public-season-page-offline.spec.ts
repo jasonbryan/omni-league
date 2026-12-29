@@ -166,12 +166,13 @@ describe('PublicSeasonPage offline', () => {
       expect(text(games[0].querySelector('p'))).toBe('Dig Deep v Net Gains');
     });
 
-    it('shows the saved-copy note right under the h1, with the saved time', () => {
+    it('shows the saved-copy note under the heading lines, with the saved time', () => {
       const expected = formatSavedTime(SAVED_AT, NOW);
       const h1 = host(harness).querySelector('main h1');
       const shown = note(harness);
-      expect(h1?.nextElementSibling?.tagName).toBe('APP-SAVED-COPY-NOTE');
-      expect(h1?.nextElementSibling?.firstElementChild).toBe(shown);
+      const last = h1?.parentElement?.lastElementChild;
+      expect(last?.tagName).toBe('APP-SAVED-COPY-NOTE');
+      expect(last?.firstElementChild).toBe(shown);
       expect(text(shown)).toBe(`Saved copy from ${expected.text}. It may have changed since.`);
     });
 

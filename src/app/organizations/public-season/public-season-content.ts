@@ -66,14 +66,14 @@ import type {
 } from './public-season-view';
 
 const SEE_SEASON_BUTTON = `${BUTTON_BASE} border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 mt-5 h-11 w-full gap-2 px-5 has-data-[icon=inline-end]:pe-4`;
-const FACT = 'relative min-h-18 py-4 ps-14';
+const FACT = 'relative min-h-16 py-3 ps-14';
 const PHASE_BADGES: Record<RegistrationCard['kind'], HlmBadgeVariant> = {
   open: 'secondary',
   full: 'outline',
   closed: 'muted',
 };
 const FACT_ICON =
-  'absolute start-0 top-4 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
+  'absolute start-0 top-3 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
 
 /** The dates are written from the stored text (`seasonDateParts`), never through `Date`, so the server and a browser in any time zone render the same text. */
 @Component({
@@ -129,17 +129,17 @@ const FACT_ICON =
           </li>
         </ol>
       </nav>
-      <div class="mt-4 flex flex-wrap items-center gap-2 md:mt-6">
-        <span hlmBadge variant="secondary" size="fit">{{ season().league.sportName }}</span>
+      <h1 class="${SEASON_HEADING}">
+        {{ season().league.name }}&nbsp;&middot; {{ season().name }}
+      </h1>
+      <p class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:mt-3">
+        <span class="text-muted-foreground">{{ season().league.sportName }}</span>
         @if (card(); as card) {
           <span data-testid="season-phase" hlmBadge size="fit" [variant]="phaseBadge()">{{
             phaseLabel(card)
           }}</span>
         }
-      </div>
-      <h1 class="${SEASON_HEADING}">
-        {{ season().league.name }}&nbsp;&middot; {{ season().name }}
-      </h1>
+      </p>
       @if (savedAt(); as savedAt) {
         <app-saved-copy-note [savedAt]="savedAt" />
       }
@@ -150,7 +150,7 @@ const FACT_ICON =
           <section
             id="registration"
             aria-labelledby="registration-heading"
-            class="scroll-mt-20 pt-2 lg:col-start-3 lg:row-start-1 lg:pt-10 lg:pb-10"
+            class="scroll-mt-20 pt-6 lg:col-start-3 lg:row-start-1 lg:pt-10 lg:pb-10"
           >
             <div hlmCard size="bare" [class]="registrationCardClass()">
               <h2 id="registration-heading" class="sr-only">Registration</h2>
@@ -275,10 +275,10 @@ const FACT_ICON =
             </div>
           </section>
         }
-        <div class="lg:col-span-2 lg:row-start-1">
-          <section aria-labelledby="details-heading" class="py-8 md:py-10">
+        <div class="flex flex-col gap-10 py-8 md:py-10 lg:col-span-2 lg:row-start-1">
+          <section aria-labelledby="details-heading">
             <h2 id="details-heading" class="sr-only">Season details</h2>
-            <dl class="grid divide-y divide-border sm:grid-cols-2 sm:gap-x-8 sm:divide-y-0">
+            <dl class="-my-3 grid sm:grid-cols-2 sm:gap-x-8">
               <div [class]="fact">
                 <dt class="text-sm text-muted-foreground">
                   <span [class]="factIcon"
@@ -350,7 +350,7 @@ const FACT_ICON =
             </dl>
           </section>
           @if (card()?.kind === 'open') {
-            <section aria-labelledby="how-heading" class="border-t border-border py-8 md:py-10">
+            <section aria-labelledby="how-heading">
               <h2 id="how-heading" class="text-xl font-semibold tracking-tight">
                 How registration works
               </h2>
@@ -372,7 +372,7 @@ const FACT_ICON =
             </section>
           }
           @if (view().teams; as teams) {
-            <div class="border-t border-border py-8 md:py-10">
+            <div>
               <section
                 id="teams"
                 aria-labelledby="teams-heading"
@@ -436,12 +436,12 @@ const FACT_ICON =
             </div>
           }
           @if (schedule().state !== 'not-saved') {
-            <div class="border-t border-border py-8 md:py-10">
+            <div>
               <app-public-season-schedule [view]="schedule()" [retryHref]="retryHref()" />
             </div>
           }
           @if (showsStandings()) {
-            <div class="border-t border-border py-8 md:py-10">
+            <div>
               <app-public-season-standings [view]="standings()" [retryHref]="retryHref()" />
             </div>
           }

@@ -1523,7 +1523,7 @@ describe('seed:demo accounts: the schedule of a season under way', () => {
         ['Tide Pool', 4, true],
       ]);
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = dateAtUtcMinus12(Date.now());
       const [start, last, next, later] = [-14, -7, 7, 14].map((days) =>
         addCalendarDays(today, days),
       );

@@ -360,7 +360,7 @@ describe('TournamentManagement', () => {
       const badges = [...main().querySelectorAll('h1 + div [data-slot="badge"]')];
       expect(badges.map((b) => [b.getAttribute('data-variant'), text(b)])).toEqual([
         ['outline', 'Draft'],
-        ['secondary', 'Beach volleyball'],
+        ['muted', 'Beach volleyball'],
       ]);
       for (const badge of badges) expectBadgeSize(badge, 'default');
       expect(text(main().querySelector('[data-slot="tournament-division"]'))).toBe(
@@ -382,12 +382,12 @@ describe('TournamentManagement', () => {
         ['Player price', ['None']],
       ]);
       expectBareCards(main(), [
-        'mt-6 max-w-2xl overflow-hidden',
+        'mt-6 overflow-hidden',
         'overflow-clip',
         'overflow-hidden',
         'overflow-hidden',
         'overflow-hidden',
-        'mt-4 max-w-2xl overflow-clip md:mt-6',
+        'mt-4 overflow-clip md:mt-6',
       ]);
     });
 
@@ -427,7 +427,7 @@ describe('TournamentManagement', () => {
     it('shows Published, no Publish button and no draft note', () => {
       expect(text(main().querySelector('[data-slot="badge"]'))).toBe('Published');
       expect(main().querySelector('[data-slot="badge"]')!.getAttribute('data-variant')).toBe(
-        'default',
+        'secondary',
       );
       expect(publishButton()).toBeNull();
       expect(main().querySelector('[data-slot="alert"]')).toBeNull();

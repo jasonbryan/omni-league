@@ -187,9 +187,9 @@ describe('PublicTrainingPage server render', () => {
     const { html, body } = await render(TRAINING_PATH, answer());
     const classes = [...body.querySelectorAll('main #classes li')].map((row) => spacedText(row));
     expect(classes).toEqual([
-      'Tue, Feb 2, 2027 6 to 7 pm 12 places left',
-      'Tue, Feb 9, 2027 6 to 7 pm 1 place left',
-      'Tue, Feb 16, 2027 Full 6 to 7 pm Full',
+      'Tue, Feb 2, 2027 6 to 7 pm · 12 places left',
+      'Tue, Feb 9, 2027 6 to 7 pm · 1 place left',
+      'Tue, Feb 16, 2027 6 to 7 pm · Full',
     ]);
     expect([...body.querySelectorAll('main dl > div')].map((row) => spacedText(row))).toEqual([
       'Coach Dana Ruiz',

@@ -105,7 +105,7 @@ interface PublishedSeason {
           </h1>
           <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
             @if (league.status === 'published') {
-              <span hlmBadge variant="default"
+              <span hlmBadge variant="secondary"
                 ><ng-icon
                   name="lucideCircleCheck"
                   data-icon="inline-start"
@@ -121,7 +121,7 @@ interface PublishedSeason {
                 />Draft</span
               >
             }
-            <span hlmBadge variant="secondary">{{ sport() }}</span>
+            <span hlmBadge variant="muted">{{ sport() }}</span>
           </div>
           @if (league.locationNames.length > 0) {
             <p class="flex items-start gap-1.5 text-sm text-muted-foreground mt-2">
@@ -161,7 +161,8 @@ interface PublishedSeason {
           >
         </div>
       </div>
-      <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3">
+      <!-- The season form is taller than the cards beside it, and the last row takes what is left of its height. -->
+      <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
         <section
           aria-labelledby="seasons-heading"
           hlmCard
@@ -227,7 +228,7 @@ interface PublishedSeason {
                           }}</a>
                         </h3>
                         @if (row.status === 'published') {
-                          <span hlmBadge variant="default"
+                          <span hlmBadge variant="secondary"
                             ><ng-icon
                               name="lucideCircleCheck"
                               data-icon="inline-start"
@@ -343,7 +344,7 @@ interface PublishedSeason {
           aria-labelledby="create-season-heading"
           hlmCard
           size="bare"
-          class="overflow-clip"
+          class="overflow-clip lg:col-start-3 lg:row-span-2 lg:row-start-1"
         >
           <div
             class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
@@ -365,20 +366,20 @@ interface PublishedSeason {
             (seasonShown)="showSeason($event)"
           />
         </section>
+        <section
+          #detailsSection
+          id="details"
+          aria-labelledby="details-heading"
+          hlmCard
+          size="bare"
+          class="overflow-clip lg:col-span-2"
+        >
+          <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-6">
+            <h2 id="details-heading" class="font-semibold">League details</h2>
+          </div>
+          <app-league-details-form [league]="league" [seasons]="rows() ?? []" />
+        </section>
       </div>
-      <section
-        #detailsSection
-        id="details"
-        aria-labelledby="details-heading"
-        hlmCard
-        size="bare"
-        class="mt-4 max-w-2xl overflow-clip md:mt-6"
-      >
-        <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-6">
-          <h2 id="details-heading" class="font-semibold">League details</h2>
-        </div>
-        <app-league-details-form [league]="league" [seasons]="rows() ?? []" />
-      </section>
       @if (league.status === 'published') {
         <app-publish-season-dialog
           [payBillHref]="league.role === 'orgAdmin' ? paymentsPath() : null"

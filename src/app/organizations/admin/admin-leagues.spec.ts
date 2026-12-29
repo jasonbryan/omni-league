@@ -196,12 +196,12 @@ describe('AdminLeagues', () => {
           text(b),
         ]);
       expect(badges(items()[0])).toEqual([
-        ['default', 'Published'],
-        ['secondary', 'Soccer'],
+        ['secondary', 'Published'],
+        ['muted', 'Soccer'],
       ]);
       expect(badges(items()[1])).toEqual([
         ['outline', 'Draft'],
-        ['secondary', 'Beach volleyball'],
+        ['muted', 'Beach volleyball'],
       ]);
       for (const badge of page.querySelectorAll('[data-slot="badge"]')) {
         expectBadgeSize(badge, 'default');
@@ -1676,7 +1676,7 @@ describe('AdminLeagues', () => {
       ),
       shapeOf('field-description', { id: 'name-description' }),
       ...(errors.name ? [shapeOf('field-error', { id: 'name-error' })] : []),
-      fieldShape(!!errors.slug),
+      fieldShape(!!errors.slug, 'vertical', 'relative'),
       shapeOf('field-label', { for: 'slug' }),
       inputShape(
         'slug',

@@ -117,8 +117,6 @@ export class LeagueForm {
 
   readonly slugAvailable: Signal<boolean>;
 
-  readonly slugStatusReservesRoom: Signal<boolean>;
-
   readonly reservedParts: Signal<{ before: string; after: string } | null>;
 
   constructor(
@@ -222,7 +220,6 @@ export class LeagueForm {
     this.slugAvailable = computed(
       () => this.slugAnswer.answer() === 'available' && this.errors.slug() === null,
     );
-    this.slugStatusReservesRoom = computed(() => this.errors.slug() === null);
     this.reservedParts = computed(() => {
       if (this.errors.slug() !== LEAGUE_MESSAGES.slugInvalid) return null;
       const message = LEAGUE_MESSAGES.slugInvalid;
