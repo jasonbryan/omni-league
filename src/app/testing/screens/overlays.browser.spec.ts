@@ -169,7 +169,7 @@ describe('overlays', () => {
   it('opens a select list in view with 44px options on a phone', async () => {
     await setScreen(PHONE);
     await useTouch();
-    await open('the league management page', /^Edit details$/);
+    await open({ screen: 'the league management page', button: /^Edit details$/ });
     const trigger = document.querySelector<HTMLElement>('#details-age-group')!;
     await userEvent.click(trigger);
     await vi.waitFor(() => expect(document.querySelector('[role="option"]')).not.toBeNull());
