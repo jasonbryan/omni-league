@@ -46,7 +46,7 @@ export interface SavedChange {
           <div
             #box
             tabindex="-1"
-            class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground"
+            class="flex scroll-mb-24 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground md:scroll-mb-0"
           >
             <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
             <span class="font-medium">{{ restored() ? change.undo?.restored : change.saved }}</span>
@@ -93,6 +93,7 @@ export class SavedNotice {
     computation: () => null,
   });
 
+  private keepsInView = false;
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
 
   focus(): void {
@@ -101,8 +102,14 @@ export class SavedNotice {
 
   /** For a notice below the control that keeps focus, where the edge or a sticky footer can hide it. */
   scrollIntoView(): void {
-    const box = this.box()?.nativeElement;
-    (box?.querySelector('button') ?? box)?.scrollIntoView({ block: 'nearest' });
+    this.keepsInView = true;
+    this.box()?.nativeElement.scrollIntoView({ block: 'nearest' });
+  }
+
+  private showNote(note: string): void {
+    this.note.set(note);
+    if (!this.keepsInView) return;
+    afterNextRender(() => this.scrollIntoView(), { injector: this.injector });
   }
 
   protected async undo(change: SavedChange): Promise<void> {
@@ -110,7 +117,7 @@ export class SavedNotice {
     if (!undo || this.undoing()) return;
     this.note.set(null);
     if (!this.online()) {
-      this.note.set(this.offlineNote());
+      this.showNote(this.offlineNote());
       return;
     }
     this.undoing.set(true);
@@ -123,11 +130,11 @@ export class SavedNotice {
     } catch (failure) {
       if (this.change() !== change) return;
       if (failure instanceof ConvexOfflineError) {
-        this.note.set(this.offlineNote());
+        this.showNote(this.offlineNote());
         return;
       }
       const { message, final } = undo.failureOf(failure);
-      this.note.set(message);
+      this.showNote(message);
       if (!final) return;
       this.closed.set(true);
       this.focusButtonGone();

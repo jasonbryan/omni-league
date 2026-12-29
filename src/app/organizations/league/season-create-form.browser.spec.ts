@@ -236,6 +236,14 @@ describe('SeasonCreateForm in a browser', () => {
     await vi.waitFor(() => expect(isUncovered(undo()!)).toBe(true));
     const { bottom } = undo()!.getBoundingClientRect();
     expect(Math.floor(bottom)).toBeLessThanOrEqual(panelBody.getBoundingClientRect().bottom);
+
+    undo()!.click();
+    await o.flush();
+    o.convex.calls[1].reject(new Error('Server Error'));
+    const note = () => form.querySelector<HTMLElement>('[data-slot="save-status"] .basis-full');
+    await vi.waitFor(() => expect(note()).not.toBeNull());
+    await settleLayout();
+    await vi.waitFor(() => expect(isUncovered(note()!)).toBe(true));
   });
 
   it('keeps the footer in the page flow on a desktop', async () => {
