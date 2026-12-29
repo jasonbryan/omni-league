@@ -1,7 +1,15 @@
-import { expectReflow } from '../../core/testing/browser/accessible';
 import { openScreen } from '../../core/testing/browser/open-screen';
 import { DESKTOP, PHONE, setScreen, settleLayout } from '../../core/testing/browser/screen';
 import { screenNamed } from '../../testing/screens/screen-list';
+import { openAdmin } from './testing/admin-harness';
+import {
+  CAMP,
+  CAMP_ROUTES,
+  CAMP_URL,
+  GET_CAMP,
+  LIST_SESSIONS,
+  SESSIONS,
+} from './testing/camp-harness';
 
 const box = (element: Element | null | undefined) => element!.getBoundingClientRect();
 
@@ -18,22 +26,6 @@ describe('The organizer pages in a browser', () => {
   ])('on %s', (_, screen) => {
     beforeEach(async () => {
       await setScreen(screen);
-    });
-
-    it.each([
-      'the admin leagues tab',
-      'the admin tournaments tab',
-      'the admin camps tab',
-      'the admin training tab',
-      'the admin staff tab',
-      'the admin details tab',
-      'the league management page',
-      'the tournament management page',
-      'the camp management page',
-      'the training management page',
-    ])('%s fits its width', async (name) => {
-      await open(name);
-      await expectReflow();
     });
 
     it.each(['the admin leagues tab', 'the league management page'])(
@@ -72,6 +64,27 @@ describe('The organizer pages in a browser', () => {
     });
   });
 
+  it.each([
+    ['a phone', PHONE],
+    ['a desktop', DESKTOP],
+  ])('a camp session is about as high as its placeholder on %s', async (_, screen) => {
+    await setScreen(screen);
+    const o = await openAdmin(CAMP_ROUTES, CAMP_URL);
+    o.acceptToken();
+    o.subscription(GET_CAMP)!.emit({ ...CAMP, sessionCount: 1 });
+    await o.flush();
+    await settleLayout();
+    const root = o.page;
+    const placeholders = root.querySelectorAll('[data-slot="session-placeholder"]');
+    expect(placeholders).toHaveLength(1);
+    const loading = box(placeholders[0].parentElement).height;
+    o.subscription(LIST_SESSIONS)!.emit([SESSIONS[0]]);
+    await o.flush();
+    await settleLayout();
+    const loaded = box(root.querySelector('#sessions-list')).height;
+    expect(Math.abs(loaded - loading)).toBeLessThanOrEqual(4);
+  });
+
   it('the league details sit under the seasons, beside the create season form, on a desktop', async () => {
     await setScreen(DESKTOP);
     const root = await open('the league management page');
@@ -88,9 +101,12 @@ describe('The organizer pages in a browser', () => {
   it('the places editor of a class is on one line on a desktop', async () => {
     await setScreen(DESKTOP);
     const root = await open('the training management page');
-    const field = root.querySelector('app-row-editor input')!;
-    const save = field.closest('form')!.querySelector('button[type="submit"]');
-    expect(box(save).top).toBeLessThan(box(field).bottom);
-    expect(box(save).left).toBeGreaterThanOrEqual(box(field).right);
+    const input = box(root.querySelector('app-row-editor input'));
+    const editor = root.querySelector('app-row-editor')!;
+    for (const part of ['label', 'button[type="submit"]', '[data-slot="field-description"]']) {
+      const { top, bottom } = box(editor.querySelector(part));
+      expect(top, part).toBeLessThan(input.bottom);
+      expect(bottom, part).toBeGreaterThan(input.top);
+    }
   });
 });

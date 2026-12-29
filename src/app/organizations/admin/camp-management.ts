@@ -330,29 +330,22 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                         data-slot="session-placeholder"
                         class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 py-3.5 md:px-5"
                       >
-                        <div class="w-60 max-w-full">
+                        <div class="w-96 max-w-full">
                           <div class="flex h-lh items-center font-medium">
                             <div hlmSkeleton class="rounded-md h-4 w-24"></div>
                           </div>
-                          <div class="mt-1.5 flex h-lh items-center text-sm">
-                            <div hlmSkeleton class="rounded-md h-3.5 w-44 max-w-full"></div>
-                          </div>
                           <div class="mt-1 flex h-lh items-center text-sm">
-                            <div hlmSkeleton class="rounded-md h-3.5 w-36 max-w-full"></div>
+                            <div hlmSkeleton class="rounded-md h-3.5 w-52 max-w-full"></div>
                           </div>
-                          <div class="mt-1 flex h-lh items-center text-sm">
-                            <div hlmSkeleton class="rounded-md h-3.5 w-20"></div>
-                          </div>
-                          <div class="mt-1 flex h-lh items-center text-sm">
-                            <div hlmSkeleton class="rounded-md h-3.5 w-16"></div>
-                          </div>
-                          <div class="mt-1 flex h-lh items-center text-sm">
+                          <div class="mt-0.5 flex h-lh items-center text-sm max-md:h-[2lh]">
                             <div hlmSkeleton class="rounded-md h-3.5 w-full"></div>
                           </div>
                         </div>
                         <div hlmSkeleton class="rounded-md h-9 w-44 pointer-coarse:h-11"></div>
-                        @for (editor of editors; track editor) {
-                          <div class="flex basis-full flex-col gap-2">
+                        @for (editor of editors; track editor.name) {
+                          <div
+                            class="flex basis-full flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-3"
+                          >
                             <div class="flex h-lh items-center text-sm leading-snug">
                               <div hlmSkeleton class="rounded-md h-3.5 w-14"></div>
                             </div>
@@ -366,7 +359,10 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                                 class="rounded-lg h-9 w-32 pointer-coarse:h-11"
                               ></div>
                             </div>
-                            <div class="flex h-lh items-center text-sm leading-normal">
+                            <div
+                              class="flex h-lh items-center text-sm leading-normal"
+                              [class]="editor.description"
+                            >
                               <div hlmSkeleton class="rounded-md h-3.5 w-28"></div>
                             </div>
                           </div>
@@ -411,7 +407,11 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
               <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
                 <h2 id="add-session-heading" class="font-semibold">Add a session</h2>
               </div>
-              <app-camp-session-form [campId]="camp.campId" [floorCents]="floorCents()" />
+              <app-camp-session-form
+                class="max-w-2xl"
+                [campId]="camp.campId"
+                [floorCents]="floorCents()"
+              />
             </section>
           }
         }
@@ -437,7 +437,10 @@ export class CampManagement {
     'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground';
   protected readonly maxPlaces = MAX_CAMP_SESSION_PLACES;
   protected readonly placesRule = checkCampSessionPlaces;
-  protected readonly editors = ['places', 'price'];
+  protected readonly editors = [
+    { name: 'places', description: '' },
+    { name: 'price', description: 'max-md:h-[3lh] md:w-full' },
+  ];
 
   protected readonly state = this.context.state;
   protected readonly camp = this.context.camp;

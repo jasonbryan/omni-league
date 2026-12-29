@@ -199,13 +199,13 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
               aria-labelledby="details-heading"
               hlmCard
               size="bare"
-              class="mt-6 max-w-2xl overflow-hidden"
+              class="mt-6 overflow-hidden"
             >
               <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
                 <h2 id="details-heading" class="font-semibold">Details</h2>
               </div>
-              <dl class="divide-y divide-border">
-                <div class="px-4 py-3.5 md:px-5">
+              <dl class="grid py-1.5 sm:grid-cols-2">
+                <div class="px-4 py-2.5 md:px-5">
                   <dt class="flex items-center gap-2 text-sm text-muted-foreground">
                     <ng-icon
                       name="lucideCalendarDays"
@@ -215,7 +215,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                   </dt>
                   <dd class="mt-1 font-medium">{{ dates() }}</dd>
                 </div>
-                <div class="px-4 py-3.5 md:px-5">
+                <div class="px-4 py-2.5 md:px-5">
                   <dt class="flex items-center gap-2 text-sm text-muted-foreground">
                     <ng-icon
                       name="lucideCalendarClock"
@@ -225,7 +225,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                   </dt>
                   <dd class="mt-1 font-medium">{{ closes() }}</dd>
                 </div>
-                <div class="px-4 py-3.5 md:px-5">
+                <div class="px-4 py-2.5 md:px-5">
                   <dt class="flex items-center gap-2 text-sm text-muted-foreground">
                     <ng-icon
                       name="lucideUsers"
@@ -239,7 +239,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                   </dd>
                 </div>
                 @if (tournament.locations.length) {
-                  <div class="px-4 py-3.5 md:px-5">
+                  <div class="px-4 py-2.5 md:px-5">
                     <dt class="flex items-center gap-2 text-sm text-muted-foreground">
                       <ng-icon
                         name="lucideMapPin"
@@ -260,20 +260,16 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
               </dl>
             </section>
             @if (pricing(); as pricing) {
-              <app-prices-card
-                class="mt-4 max-w-2xl md:mt-6"
-                [pricing]="pricing"
-                [save]="savePrices"
-              />
+              <app-prices-card class="mt-4 md:mt-6" [pricing]="pricing" [save]="savePrices" />
             }
             <app-tournament-teams
-              class="mt-4 max-w-2xl md:mt-6"
+              class="mt-4 md:mt-6"
               [tournament]="tournament"
               [view]="teams()"
               [retryHref]="retryHref()"
             />
             <app-waitlist-panel
-              class="mt-4 max-w-2xl md:mt-6"
+              class="mt-4 md:mt-6"
               subject="tournament"
               [waitlist]="waitlist()"
               [teamCount]="tournament.teamCount"
@@ -283,20 +279,20 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
             />
             @if (tournament.structure === 'pools') {
               <app-pools-panel
-                class="mt-4 max-w-2xl md:mt-6"
+                class="mt-4 md:mt-6"
                 [tournament]="tournament"
                 [view]="pools()"
                 [retryHref]="retryHref()"
               />
               <app-pool-bracket-panel
-                class="mt-4 max-w-2xl md:mt-6"
+                class="mt-4 md:mt-6"
                 [tournament]="tournament"
                 [view]="poolBracket()"
                 [retryHref]="retryHref()"
               />
             } @else {
               <app-bracket-panel
-                class="mt-4 max-w-2xl md:mt-6"
+                class="mt-4 md:mt-6"
                 [tournament]="tournament"
                 [view]="bracket()"
                 [retryHref]="retryHref()"
@@ -308,12 +304,12 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
               aria-labelledby="edit-details-heading"
               hlmCard
               size="bare"
-              class="mt-4 max-w-2xl overflow-clip md:mt-6"
+              class="mt-4 overflow-clip md:mt-6"
             >
               <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-6">
                 <h2 id="edit-details-heading" class="font-semibold">Edit details</h2>
               </div>
-              <app-tournament-details-form [tournament]="tournament" />
+              <app-tournament-details-form class="max-w-2xl" [tournament]="tournament" />
             </section>
           </div>
           <app-publish-tournament-dialog
@@ -328,13 +324,13 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
           <div hlmSkeleton aria-hidden="true" class="rounded-md h-4 w-56 max-w-full"></div>
           <div hlmSkeleton aria-hidden="true" class="rounded-md mt-3 h-8 w-64 max-w-full"></div>
           <div hlmSkeleton aria-hidden="true" class="rounded-md mt-3 h-5 w-40"></div>
-          <div aria-hidden="true" hlmCard size="bare" class="mt-6 max-w-2xl overflow-hidden">
+          <div aria-hidden="true" hlmCard size="bare" class="mt-6 overflow-hidden">
             <div class="border-b border-border px-4 py-3 md:px-5">
               <div hlmSkeleton aria-hidden="true" class="rounded-md h-5 w-24"></div>
             </div>
-            <div class="divide-y divide-border">
+            <div class="grid py-1.5 sm:grid-cols-2">
               @for (row of rows; track row) {
-                <div class="px-4 py-3.5 md:px-5">
+                <div class="px-4 py-2.5 md:px-5">
                   <div hlmSkeleton aria-hidden="true" class="rounded-md h-3.5 w-24"></div>
                   <div
                     hlmSkeleton

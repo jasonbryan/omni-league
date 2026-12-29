@@ -382,12 +382,12 @@ describe('TournamentManagement', () => {
         ['Player price', ['None']],
       ]);
       expectBareCards(main(), [
-        'mt-6 max-w-2xl overflow-hidden',
+        'mt-6 overflow-hidden',
         'overflow-clip',
         'overflow-hidden',
         'overflow-hidden',
         'overflow-hidden',
-        'mt-4 max-w-2xl overflow-clip md:mt-6',
+        'mt-4 overflow-clip md:mt-6',
       ]);
     });
 
