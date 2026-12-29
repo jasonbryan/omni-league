@@ -482,11 +482,12 @@ export class NotificationsPage {
     return 'off';
   });
 
-  protected readonly waitingHelp = computed(() =>
-    this.online() && this.userId.error()
+  protected readonly waitingHelp = computed(() => {
+    if (!this.online()) return 'Connect to the internet to change this.';
+    return this.userId.error()
       ? 'Reload this page to change this.'
-      : 'Connect to the internet to change this.',
-  );
+      : 'Reconnecting. This takes a few seconds.';
+  });
   /** The server's key answers some time after the connection returns, and turning on needs it. */
   protected readonly turnOnReady = computed(
     () => this.online() && this.config.value() !== undefined && this.userId.value() !== undefined,

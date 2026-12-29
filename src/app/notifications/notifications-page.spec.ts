@@ -1399,6 +1399,7 @@ describe('NotificationsPage', () => {
 
   describe('opened offline, before push.getConfig answers', () => {
     const CONNECT_TEXT = 'Connect to the internet to change this.';
+    const RECONNECTING_TEXT = 'Reconnecting. This takes a few seconds.';
     const READY_TEXT = 'Getting this device ready. This takes a few seconds the first time.';
 
     async function openOffline() {
@@ -1605,7 +1606,7 @@ describe('NotificationsPage', () => {
         expect(button()!.getAttribute('aria-disabled')).toBe('true');
         expect(button()!.hasAttribute('disabled')).toBe(false);
         expect(button()!.classList.contains('opacity-50')).toBe(true);
-        expect(describedBy(button())).toBe(CONNECT_TEXT);
+        expect(describedBy(button())).toBe(RECONNECTING_TEXT);
 
         button()!.click();
         await settle();
@@ -1619,7 +1620,24 @@ describe('NotificationsPage', () => {
         expect(button()!.classList.contains('opacity-50')).toBe(false);
       });
 
-      it('Turn off waits for push.getMyDeviceStatus: aria-disabled with the connect line, and a press sends nothing', async () => {
+      it('Off with no subscription is also held between the answers to push.getConfig and push.getMyUserId', async () => {
+        swPush.subscription.next(null);
+        await openOffline();
+        await goOnline();
+        for (const sub of subscriptionsTo('push:getConfig')) {
+          sub.emit({ vapidPublicKey: VAPID_KEY });
+        }
+        await settle();
+        expectHeld('Off');
+        expect(button()!.getAttribute('aria-disabled')).toBe('true');
+        expect(describedBy(button())).toBe(RECONNECTING_TEXT);
+        for (const sub of subscriptionsTo('push:getMyUserId')) sub.emit(USER_ID);
+        await settle();
+        expectHeld('Off');
+        expect(button()!.getAttribute('aria-disabled')).toBeNull();
+      });
+
+      it('Turn off waits for push.getMyDeviceStatus: aria-disabled with the reconnecting line, and a press sends nothing', async () => {
         await openOffline();
         await goOnline();
         await emitConfig(VAPID_KEY);
@@ -1627,7 +1645,7 @@ describe('NotificationsPage', () => {
         expect(button()!.getAttribute('aria-disabled')).toBe('true');
         expect(button()!.hasAttribute('disabled')).toBe(false);
         expect(button()!.classList.contains('opacity-50')).toBe(true);
-        expect(describedBy(button())).toBe(CONNECT_TEXT);
+        expect(describedBy(button())).toBe(RECONNECTING_TEXT);
 
         button()!.click();
         await settle();
