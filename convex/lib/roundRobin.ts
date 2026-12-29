@@ -43,24 +43,34 @@ export type RoundRobinPlan<TeamId extends string = string, LocationId extends st
   | { kind: 'doNotFit'; placed: number; needed: number; gameDays: number };
 
 type Pair<TeamId> = readonly [TeamId, TeamId];
+type Slot<LocationId extends string = string> = Pick<
+  PlannedGame<string, LocationId>,
+  'date' | 'startTime' | 'locationId'
+>;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const pairKey = (one: string, other: string) =>
   one < other ? `${one} ${other}` : `${other} ${one}`;
 
+const teamsOf = <TeamId extends string>({
+  teamAId,
+  teamBId,
+}: Pick<PlannedGame<TeamId>, 'teamAId' | 'teamBId'>) => [teamAId, teamBId] as const;
+
 /** Published games count whatever their date. A draft whose date has passed can't be published, so it counts for nothing. */
-function gamesByPair({ games, today }: RoundRobinContext): Map<string, number> {
+const gamesThatCount = ({ games, today }: RoundRobinContext) =>
+  games.filter(({ status, date }) => status === 'published' || date >= today);
+
+function gamesByPair(context: RoundRobinContext): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const { teamAId, teamBId, date, status } of games) {
-    if (status !== 'published' && date < today) continue;
+  for (const { teamAId, teamBId } of gamesThatCount(context)) {
     const key = pairKey(teamAId, teamBId);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
 }
 
-/** Each round starts one game further along than the last, so no team always has the first time. */
 function rounds(teamCount: number): (readonly [number, number])[][] {
   const byRound: (readonly [number, number])[][] = [];
   for (const { round, entrants } of planPoolGames(teamCount)) {
@@ -69,7 +79,7 @@ function rounds(teamCount: number): (readonly [number, number])[][] {
   return byRound;
 }
 
-/** The games still missing, in the order they are to be played. */
+/** The games still missing, in the order they are to be played. Each round starts one game further along than the last, to vary who plays first. */
 function missingPairs<TeamId extends string>(
   teamIds: readonly TeamId[],
   meetings: number,
@@ -93,52 +103,212 @@ function missingPairs<TeamId extends string>(
   return missing;
 }
 
+function* gameDates({
+  weekdays,
+  firstDate,
+  lastDate,
+}: Pick<RoundRobinSettings, 'weekdays' | 'firstDate' | 'lastDate'>): Generator<string> {
+  const days = (Date.parse(lastDate) - Date.parse(firstDate)) / DAY_MS;
+  for (let day = 0; day <= days; day++) {
+    const date = addCalendarDays(firstDate, day);
+    if (weekdays.includes(weekdayOf(date))) yield date;
+  }
+}
+
+/** The games on the schedule, and whether one more fits beside them. */
+class Board {
+  /** The lowest limit that lets in a team this one kept out. */
+  nextLimit = Infinity;
+  private readonly busyAt = new Set<string>();
+  private readonly gamesOnDay = new Map<string, number>();
+  private readonly taken = new Map<string, number>();
+
+  constructor(
+    games: readonly PlannedGame[],
+    private readonly gamesAtOnce: number,
+    private readonly dayLimit: number,
+  ) {
+    for (const game of games) this.add(game);
+  }
+
+  add(game: PlannedGame): void {
+    this.count(game, 1);
+    for (const team of teamsOf(game)) this.busyAt.add(`${team} ${game.date} ${game.startTime}`);
+  }
+
+  remove(game: PlannedGame): void {
+    this.count(game, -1);
+    for (const team of teamsOf(game)) this.busyAt.delete(`${team} ${game.date} ${game.startTime}`);
+  }
+
+  gamesFreeAt({ date, startTime, locationId }: Slot): number {
+    const held = this.taken.get(`${date} ${startTime} ${locationId}`) ?? 0;
+    return Math.max(0, this.gamesAtOnce - held);
+  }
+
+  canPlay(team: string, { date, startTime }: Pick<Slot, 'date' | 'startTime'>): boolean {
+    if (this.busyAt.has(`${team} ${date} ${startTime}`)) return false;
+    const held = this.gamesOnDay.get(`${team} ${date}`) ?? 0;
+    if (held < this.dayLimit) return true;
+    this.nextLimit = Math.min(this.nextLimit, held + 1);
+    return false;
+  }
+
+  /** Puts `to` in the place of `from`, or changes nothing when a game does not fit. */
+  replace(from: readonly PlannedGame[], to: readonly PlannedGame[]): boolean {
+    for (const game of from) this.remove(game);
+    const added: PlannedGame[] = [];
+    for (const game of to) {
+      const fits =
+        this.gamesFreeAt(game) > 0 && teamsOf(game).every((team) => this.canPlay(team, game));
+      if (!fits) {
+        for (const undone of added) this.remove(undone);
+        for (const kept of from) this.add(kept);
+        return false;
+      }
+      this.add(game);
+      added.push(game);
+    }
+    return true;
+  }
+
+  private count(game: PlannedGame, change: 1 | -1): void {
+    const { date, startTime, locationId } = game;
+    const slot = `${date} ${startTime} ${locationId}`;
+    this.taken.set(slot, (this.taken.get(slot) ?? 0) + change);
+    for (const team of teamsOf(game)) {
+      const day = `${team} ${date}`;
+      this.gamesOnDay.set(day, (this.gamesOnDay.get(day) ?? 0) + change);
+    }
+  }
+}
+
 function place<TeamId extends string, LocationId extends string>(
   missing: readonly Pair<TeamId>[],
   settings: RoundRobinSettings<TeamId, LocationId>,
-  games: readonly ScheduledGame[],
-  dayLimit: number,
+  board: Board,
 ): PlannedGame<TeamId, LocationId>[] {
-  const busyAt = new Set<string>();
-  const gamesOnDay = new Map<string, number>();
-  const taken = new Map<string, number>();
-  const hold = (teamAId: string, teamBId: string, date: string, startTime: string) => {
-    for (const team of [teamAId, teamBId]) {
-      busyAt.add(`${team} ${date} ${startTime}`);
-      gamesOnDay.set(`${team} ${date}`, (gamesOnDay.get(`${team} ${date}`) ?? 0) + 1);
-    }
-  };
-  for (const { teamAId, teamBId, date, startTime, locationId } of games) {
-    hold(teamAId, teamBId, date, startTime);
-    const slot = `${date} ${startTime} ${locationId}`;
-    taken.set(slot, (taken.get(slot) ?? 0) + 1);
-  }
-
   const waiting = [...missing];
   const planned: PlannedGame<TeamId, LocationId>[] = [];
   const startTimes = [...settings.startTimes].sort();
-  const weekdays = new Set(settings.weekdays);
-  const days = (Date.parse(settings.lastDate) - Date.parse(settings.firstDate)) / DAY_MS;
-  for (let day = 0; day <= days && waiting.length > 0; day++) {
-    const date = addCalendarDays(settings.firstDate, day);
-    if (!weekdays.has(weekdayOf(date))) continue;
+  for (const date of gameDates(settings)) {
     for (const startTime of startTimes) {
-      const canPlay = (team: TeamId) =>
-        !busyAt.has(`${team} ${date} ${startTime}`) &&
-        (gamesOnDay.get(`${team} ${date}`) ?? 0) < dayLimit;
-      for (const locationId of settings.locationIds) {
-        const held = taken.get(`${date} ${startTime} ${locationId}`) ?? 0;
-        for (let free = settings.gamesAtOnce - held; free > 0; free--) {
-          const next = waiting.findIndex(([one, other]) => canPlay(one) && canPlay(other));
-          if (next === -1) break;
-          const [[teamAId, teamBId]] = waiting.splice(next, 1);
-          hold(teamAId, teamBId, date, startTime);
-          planned.push({ teamAId, teamBId, date, startTime, locationId });
-        }
+      const canPlay = (team: TeamId) => board.canPlay(team, { date, startTime });
+      const freeLocations = settings.locationIds.flatMap((locationId) =>
+        Array.from(
+          { length: board.gamesFreeAt({ date, startTime, locationId }) },
+          () => locationId,
+        ),
+      );
+      for (const locationId of freeLocations) {
+        const next = waiting.findIndex((pair) => pair.every(canPlay));
+        if (next === -1) break;
+        const [[teamAId, teamBId]] = waiting.splice(next, 1);
+        const game = { teamAId, teamBId, date, startTime, locationId };
+        board.add(game);
+        planned.push(game);
       }
     }
+    if (waiting.length === 0) break;
   }
   return planned;
+}
+
+function inPlayingOrder<TeamId extends string, LocationId extends string>(
+  games: Iterable<PlannedGame<TeamId, LocationId>>,
+  locationIds: readonly LocationId[],
+): PlannedGame<TeamId, LocationId>[] {
+  const compare = (one: string, other: string) => (one < other ? -1 : one > other ? 1 : 0);
+  return [...games].sort(
+    (one, other) =>
+      compare(one.date, other.date) ||
+      compare(one.startTime, other.startTime) ||
+      locationIds.indexOf(one.locationId) - locationIds.indexOf(other.locationId),
+  );
+}
+
+/**
+ * Gives a later game to each team that has only the first start time, on as many game days as before.
+ *
+ * With an empty schedule, one game a day for each team, and three or more teams, a swap on one of the team's days always works.
+ * To fail, each of those days needs a later game that is the only one of a team in it. The team has at least as many days as
+ * rivals, so every rival would have exactly one later game, and there would be a game for each rival. But a game takes two.
+ */
+function shareFirstTime<TeamId extends string, LocationId extends string>(
+  placed: readonly PlannedGame<TeamId, LocationId>[],
+  settings: RoundRobinSettings<TeamId, LocationId>,
+  existing: readonly PlannedGame[],
+  board: Board,
+): PlannedGame<TeamId, LocationId>[] {
+  type Game = PlannedGame<TeamId, LocationId>;
+  const { teamIds, locationIds } = settings;
+  const [firstTime, ...laterTimes] = [...settings.startTimes].sort();
+  if (laterTimes.length === 0) return [...placed];
+  const planned = new Set(placed);
+  const laterGames = new Map<string, number>();
+  const laterGamesOf = (team: string) => laterGames.get(team) ?? 0;
+  const countIfLater = (game: PlannedGame, change: 1 | -1) => {
+    if (game.startTime === firstTime) return;
+    for (const team of teamsOf(game)) laterGames.set(team, laterGamesOf(team) + change);
+  };
+  for (const game of [...existing, ...planned]) countIfLater(game, 1);
+
+  const replace = (from: readonly Game[], to: readonly Game[]): boolean => {
+    if (!board.replace(from, to)) return false;
+    for (const game of from) {
+      planned.delete(game);
+      countIfLater(game, -1);
+    }
+    for (const game of to) {
+      planned.add(game);
+      countIfLater(game, 1);
+    }
+    return true;
+  };
+  const trade = (game: Game, late: Game): boolean => {
+    const canSpare = (team: TeamId) => laterGamesOf(team) > 1 || teamsOf(game).includes(team);
+    if (!teamsOf(late).every(canSpare)) return false;
+    const { teamAId, teamBId } = game;
+    return replace(
+      [game, late],
+      [
+        { ...late, teamAId, teamBId },
+        { ...game, teamAId: late.teamAId, teamBId: late.teamBId },
+      ],
+    );
+  };
+  const playLater = (game: Game, date: string): boolean =>
+    [...planned].some(
+      (late) => late.date === date && late.startTime !== firstTime && trade(game, late),
+    ) ||
+    laterTimes.some((startTime) =>
+      locationIds.some((locationId) => replace([game], [{ ...game, date, startTime, locationId }])),
+    );
+  const playLaterOnAnotherDay = (game: Game): boolean => {
+    const others = [...planned].filter((other) => other !== game);
+    const leavesItsDayEmpty = others.every(({ date }) => date !== game.date);
+    const dates = leavesItsDayEmpty ? gameDates(settings) : new Set(others.map(({ date }) => date));
+    for (const date of dates) if (playLater(game, date)) return true;
+    return false;
+  };
+
+  const giveLaterGame = (team: TeamId): boolean => {
+    const atFirstTime = [...planned].filter(
+      (game) => game.startTime === firstTime && teamsOf(game).includes(team),
+    );
+    return (
+      atFirstTime.some((game) => playLater(game, game.date)) ||
+      atFirstTime.some(playLaterOnAnotherDay)
+    );
+  };
+
+  const teams = [...teamIds].sort();
+  for (const team of teams) {
+    if (laterGamesOf(team) > 0 || giveLaterGame(team)) continue;
+    // A rival with a second later game can trade one of them away.
+    teams.some((rival) => rival !== team && giveLaterGame(rival) && giveLaterGame(team));
+  }
+  return inPlayingOrder(planned, locationIds);
 }
 
 /** The settings must have passed `checkRoundRobinSettings`. */
@@ -151,10 +321,16 @@ export function planRoundRobin<TeamId extends string, LocationId extends string>
   if (needed === 0) return { kind: 'complete' };
   if (needed > context.room) return { kind: 'overRoom', needed, room: context.room };
   let most: PlannedGame<TeamId, LocationId>[] = [];
-  for (let dayLimit = 1; dayLimit <= settings.startTimes.length; dayLimit++) {
-    const planned = place(missing, settings, context.games, dayLimit);
-    if (planned.length === needed) return { kind: 'games', games: planned, dayLimit };
+  let dayLimit = 1;
+  while (dayLimit < Infinity) {
+    const board = new Board(context.games, settings.gamesAtOnce, dayLimit);
+    const planned = place(missing, settings, board);
+    if (planned.length === needed) {
+      const games = shareFirstTime(planned, settings, gamesThatCount(context), board);
+      return { kind: 'games', games, dayLimit };
+    }
     if (planned.length > most.length) most = planned;
+    dayLimit = board.nextLimit;
   }
   return {
     kind: 'doNotFit',

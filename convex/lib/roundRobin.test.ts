@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { checkLeagueGame } from './leagueGameInput';
 import {
   planRoundRobin,
@@ -195,6 +195,150 @@ describe('planRoundRobin', () => {
         expect(today.length).toBeLessThanOrEqual(2);
       }
     }
+  });
+
+  describe('with two or more start times', () => {
+    const TIMES = ['18:00', '19:00', '20:00', '21:00'];
+    const onlyAtFirstTime = (
+      teamIds: readonly string[],
+      games: readonly { teamAId: string; teamBId: string; startTime: string }[],
+    ) =>
+      teamIds.filter((team) =>
+        games
+          .filter(({ teamAId, teamBId }) => [teamAId, teamBId].includes(team))
+          .every(({ startTime }) => startTime === TIMES[0]),
+      );
+    const existingGame = (teams: string, date: string, startTime: string): ScheduledGame => {
+      const [teamAId, teamBId] = teams.split(' v ');
+      return { teamAId, teamBId, date, startTime, locationId: 'beach', status: 'published' };
+    };
+
+    test.each([
+      { count: 5, gamesAtOnce: 1 },
+      { count: 8, gamesAtOnce: 3 },
+    ])(
+      'gives each of $count teams a later game, $gamesAtOnce at once',
+      ({ count, gamesAtOnce }) => {
+        const { games } = planned(
+          plan({ teamIds: teams(count), startTimes: TIMES.slice(0, 2), gamesAtOnce }),
+        );
+        expect(onlyAtFirstTime(teams(count), games)).toEqual([]);
+      },
+    );
+
+    test.each(Array.from({ length: 23 }, (_, index) => index + 3))(
+      'gives each of %i teams a later game on the fewest game days, whatever the times, games at once, and meetings',
+      (count) => {
+        for (const timeCount of [2, 3, 4]) {
+          for (const gamesAtOnce of [1, 2, 3, 4]) {
+            for (const meetings of [1, 2]) {
+              const { games, dayLimit } = planned(
+                plan({
+                  teamIds: teams(count),
+                  startTimes: TIMES.slice(0, timeCount),
+                  gamesAtOnce,
+                  meetings,
+                  lastDate: '2040-12-31',
+                }),
+              );
+              const wanted = `${timeCount} times, ${gamesAtOnce} at once, ${meetings} meetings`;
+              const gamesADay = Math.min(Math.floor(count / 2), timeCount * gamesAtOnce);
+              const slots = games.map(({ date, startTime }) => `${date} ${startTime}`);
+              const inSlot = (slot: string) => slots.filter((other) => other === slot).length;
+              expect(onlyAtFirstTime(teams(count), games), wanted).toEqual([]);
+              expect(dayLimit, wanted).toBe(1);
+              expect(onDate(games).length, wanted).toBe(Math.ceil(games.length / gamesADay));
+              expect(meetingsByPair(games).size, wanted).toBe((count * (count - 1)) / 2);
+              expect(new Set(meetingsByPair(games).values()), wanted).toEqual(new Set([meetings]));
+              expect(Math.max(...new Set(slots.map(inSlot))), wanted).toBeLessThanOrEqual(
+                gamesAtOnce,
+              );
+              expect(slots, wanted).toEqual([...slots].sort());
+            }
+          }
+        }
+      },
+    );
+
+    test('counts the games already on the schedule', () => {
+      const existing = [existingGame('t01 v t03', '2027-03-08', '19:00')];
+      const { games } = planned(
+        plan({ teamIds: teams(2), startTimes: TIMES.slice(0, 2) }, existing),
+      );
+      expect(games).toMatchObject([{ date: '2027-03-01', startTime: '19:00' }]);
+    });
+
+    test('moves a game to another day when the later time of its own day is taken', () => {
+      const existing = [existingGame('t03 v t04', '2027-03-01', '19:00')];
+      const { games } = planned(
+        plan({ teamIds: teams(2), startTimes: TIMES.slice(0, 2) }, existing),
+      );
+      expect(games).toMatchObject([{ date: '2027-03-08', startTime: '19:00' }]);
+    });
+
+    test('gives a rival a second later game when that frees one to trade', () => {
+      const existing = [existingGame('t02 v t03', '2027-03-15', '18:00')];
+      const wanted = settings({
+        teamIds: teams(4),
+        startTimes: TIMES.slice(0, 2),
+        lastDate: '2027-03-22',
+      });
+      const { games, dayLimit } = planned(
+        planRoundRobin(wanted, { today: TODAY, games: existing, room: 1e6 }),
+      );
+      expect(games).toHaveLength(5);
+      expect(dayLimit).toBe(1);
+      expect(onDate(games)).toHaveLength(3);
+      expect(onlyAtFirstTime(teams(4), [...existing, ...games])).toEqual([]);
+      expect(refusals(wanted, games, existing)).toEqual([]);
+    });
+
+    test('keeps the first time for a team when other games hold every later one', () => {
+      const existing = [
+        existingGame('t03 v t04', '2027-03-01', '19:00'),
+        existingGame('t03 v t04', '2027-03-08', '19:00'),
+      ];
+      const { games } = planned(
+        plan(
+          { teamIds: teams(2), startTimes: TIMES.slice(0, 2), lastDate: '2027-03-08' },
+          existing,
+        ),
+      );
+      expect(games).toMatchObject([{ date: '2027-03-01', startTime: '18:00' }]);
+    });
+  });
+
+  test('raises the day limit past the games teams already have at other times', () => {
+    const existing = ['2027-03-01', '2027-03-08'].map((date) => ({
+      teamAId: 't01',
+      teamBId: 't02',
+      date,
+      startTime: '10:00',
+      locationId: 'beach',
+      status: 'published' as const,
+    }));
+    const result = plan({ teamIds: teams(2), meetings: 3, lastDate: '2027-03-08' }, existing);
+    expect(planned(result).dayLimit).toBe(2);
+    expect(planned(result).games).toMatchObject([{ date: '2027-03-01', startTime: '18:00' }]);
+  });
+
+  test('searches the waiting games no more often with 50 locations than with 10', () => {
+    const lookUps = (locationCount: number) => {
+      const has = vi.spyOn(Set.prototype, 'has');
+      const { games } = planned(
+        plan({
+          teamIds: teams(12),
+          startTimes: ['17:00', '18:00', '19:00', '20:00'],
+          locationIds: Array.from({ length: locationCount }, (_, index) => `court${index}`),
+          lastDate: '2027-04-19',
+        }),
+      );
+      const { length } = has.mock.calls;
+      has.mockRestore();
+      expect(games).toHaveLength(66);
+      return length;
+    };
+    expect(lookUps(50)).toBe(lookUps(10));
   });
 
   const playedByFour = (): ScheduledGame[] =>
