@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   Injector,
   afterNextRender,
   inject,
@@ -14,7 +15,7 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, injectMutation, injectOnline } from '../../core/data/convex';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
-import { PRIMARY_BUTTON } from './button-classes';
+import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { FORM_ALERTS, LocationForm } from './location-form';
 import { LocationFields } from './location-fields';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
@@ -64,20 +65,31 @@ import { HlmSpinner } from '../../ui/spinner';
         [descriptions]="descriptions"
         (fieldLeft)="form.left($event)"
       />
-      <button
-        type="submit"
-        appMousePressKeepsFocus
-        data-slot="button"
-        [class]="buttonClass"
-        [class.opacity-50]="!online() && !form.submitting()"
-        [attr.aria-disabled]="form.submitting() || !online() ? 'true' : null"
-      >
-        @if (form.submitting()) {
-          <hlm-spinner data-icon="inline-start" />Adding location…
-        } @else {
-          <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add location
-        }
-      </button>
+      <div class="mt-6 flex flex-wrap gap-2">
+        <button
+          type="submit"
+          appMousePressKeepsFocus
+          data-slot="button"
+          [class]="primaryButton"
+          [class.opacity-50]="!online() && !form.submitting()"
+          [attr.aria-disabled]="form.submitting() || !online() ? 'true' : null"
+        >
+          @if (form.submitting()) {
+            <hlm-spinner data-icon="inline-start" />Adding location…
+          } @else {
+            <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add location
+          }
+        </button>
+        <button
+          type="button"
+          appMousePressKeepsFocus
+          data-slot="button"
+          [class]="outlineButton"
+          (click)="cancel()"
+        >
+          Cancel
+        </button>
+      </div>
       <p role="status" class="sr-only">{{ form.submitting() ? 'Adding the location.' : '' }}</p>
     </form>
   `,
@@ -91,18 +103,30 @@ export class AddLocationForm {
   protected readonly online = injectOnline();
   protected readonly form = new LocationForm({ name: '', address: '' });
   protected readonly alerts = FORM_ALERTS;
-  protected readonly buttonClass = `${PRIMARY_BUTTON} mt-6 w-full`;
+  protected readonly primaryButton = PRIMARY_BUTTON;
+  protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly descriptions = {
     name: 'For example, the park or beach. Up to 100 characters.',
     address:
       'Street, city, state, and ZIP code, so visitors can find it on a map. Up to 200 characters.',
   };
 
+  readonly cancelled = output();
   readonly added = output<string>();
   readonly saving = this.form.submitting.asReadonly();
 
   private readonly locationFields = viewChild.required<LocationFields>('locationFields');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
+
+  private destroyed = false;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+  }
+
+  protected cancel(): void {
+    if (!this.form.submitting()) this.cancelled.emit();
+  }
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
@@ -111,6 +135,7 @@ export class AddLocationForm {
     const outcome = await this.form.submit(this.online(), (values) =>
       this.create.run({ organizationId, ...values }),
     );
+    if (this.destroyed) return;
     if (outcome.sent) {
       this.added.emit(outcome.values.name);
     } else if ('focus' in outcome) {

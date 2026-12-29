@@ -15,7 +15,7 @@ import { AdminContext, bindAdminTitle } from './admin-context';
 import { injectAdminTabOffline } from './admin-tab-offline';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { PRIMARY_BUTTON } from './button-classes';
-import { FormPanel } from './form-panel';
+import { FormPanel } from '../../core/forms/form-panel';
 import { LocationEditForm, type AdminLocation } from './location-edit-form';
 import { LocationRow } from './location-row';
 import { HlmCard } from '../../ui/card';
@@ -132,6 +132,7 @@ import { HlmSkeleton } from '../../ui/skeleton';
         <ng-template>
           <app-add-location-form
             [organizationId]="organization.organizationId"
+            (cancelled)="addPanel.close()"
             (added)="added($event)"
           />
         </ng-template>
@@ -198,12 +199,13 @@ export class AdminLocations {
   }
 
   protected added(name: string): void {
-    this.addPanel()?.close();
-    this.notice.set({ title: `${name} added.`, description: 'It’s on your public page now.' });
+    this.addPanel()?.close({
+      onClosed: () =>
+        this.notice.set({ title: `${name} added.`, description: 'It’s on your public page now.' }),
+    });
   }
 
   protected saved(name: string): void {
-    this.editPanel()?.close();
-    this.notice.set({ title: `${name} saved.` });
+    this.editPanel()?.close({ onClosed: () => this.notice.set({ title: `${name} saved.` }) });
   }
 }

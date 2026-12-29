@@ -228,6 +228,17 @@ describe('AdminLocations', () => {
       expect(document.activeElement).toBe(addButton());
     });
 
+    it('closes on Cancel, and gives focus back to the button', async () => {
+      await openAdd();
+      await type('name', 'Redfish Flats Fields');
+      const cancel = [...addForm().querySelectorAll('button')].find((b) => text(b) === 'Cancel')!;
+      cancel.click();
+      await flushNow();
+      expect(addForm()).toBeNull();
+      expect(document.activeElement).toBe(addButton());
+      expect(calls()).toEqual([]);
+    });
+
     it('stays open while the location is being added', async () => {
       await openAdd();
       await type('name', 'Redfish Flats Fields');
@@ -240,6 +251,16 @@ describe('AdminLocations', () => {
       expect(addForm()).not.toBeNull();
     });
   });
+
+  async function errorsAfterLeaving(call: number) {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    o.harness.fixture.destroy();
+    o.convex.calls[call].reject(new Error('Connection lost'));
+    await new Promise((resolve) => setTimeout(resolve));
+    process.off('unhandledRejection', unhandled);
+    return unhandled.mock.calls;
+  }
 
   describe('the add form (states 7, 9, 10, 11, 12)', () => {
     it('is a labelled section and form, with Name and Address as the mockup attributes say', async () => {
@@ -269,7 +290,7 @@ describe('AdminLocations', () => {
         'Street, city, state, and ZIP code, so visitors can find it on a map. Up to 200 characters.',
       );
       expect(text(addSubmit())).toBe('Add location');
-      expect(tokens(addSubmit().className)).toEqual(tokens(`${PRIMARY_BUTTON} mt-6 w-full`));
+      expect(tokens(addSubmit().className)).toEqual(tokens(PRIMARY_BUTTON));
       expect(text(addStatus())).toBe('');
     });
 
@@ -439,6 +460,14 @@ describe('AdminLocations', () => {
       expect(input('name').value).toBe('  Redfish Flats Fields ');
       await submitAdd();
       expect(o.convex.calls).toHaveLength(1);
+    });
+
+    it('a failure after the user has left the page does nothing', async () => {
+      await openAdd();
+      await type('name', 'Redfish Flats Fields');
+      await type('address', '880 Redfish Flats Ln');
+      await submitAdd();
+      expect(await errorsAfterLeaving(0)).toEqual([]);
     });
 
     it('on success the panel closes, and the list says "<name> added."', async () => {
@@ -772,6 +801,14 @@ describe('AdminLocations', () => {
       editSave().click();
       await flushNow();
       expect(o.convex.calls).toHaveLength(1);
+    });
+
+    it('a failure after the user has left the page does nothing', async () => {
+      await open(COASTAL_LOCATIONS);
+      await startEdit();
+      editSave().click();
+      await flushNow();
+      expect(await errorsAfterLeaving(0)).toEqual([]);
     });
 
     it('on success the panel closes, "<name> saved." sits above the list, focus is on that row’s Edit', async () => {

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   Injector,
   afterNextRender,
   inject,
@@ -113,6 +114,12 @@ export class LocationEditForm implements OnInit {
   private readonly locationFields = viewChild.required<LocationFields>('locationFields');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
 
+  private destroyed = false;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+  }
+
   /**
    * Inputs are bound after construction, so this starts from the values at the moment Edit was pressed, not in a field initializer.
    * A live change to the row while the user types does not overwrite their text.
@@ -134,6 +141,7 @@ export class LocationEditForm implements OnInit {
     const outcome = await this.form.submit(this.online(), (values) =>
       this.update.run({ locationId, ...values }),
     );
+    if (this.destroyed) return;
     if (outcome.sent) {
       this.saved.emit(outcome.values.name);
     } else if ('focus' in outcome) {
