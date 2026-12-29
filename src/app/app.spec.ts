@@ -29,10 +29,10 @@ describe('App routing', () => {
     return outlet?.nextElementSibling;
   }
 
-  it("renders the placeholder inside the root router-outlet for ''", async () => {
+  it("renders the front page inside the root router-outlet for ''", async () => {
     const page = routed(await renderAt('/'));
-    expect(page?.tagName.toLowerCase()).toBe('app-placeholder');
-    expect(page?.querySelector('h1')?.textContent).toBe('Omni League');
+    expect(page?.tagName.toLowerCase()).toBe('app-front-page');
+    expect(page?.querySelector('h1')?.textContent.trim()).toBe('Find your next game');
   });
 
   it('renders the placeholder in the public layout, with no sidebar', async () => {
@@ -65,7 +65,7 @@ describe('App routing', () => {
     const fixture = await renderAt('/this-page-does-not-exist');
     await TestBed.inject(Router).navigateByUrl('/');
     await fixture.whenStable();
-    expect(routed(fixture)?.tagName.toLowerCase()).toBe('app-placeholder');
+    expect(routed(fixture)?.tagName.toLowerCase()).toBe('app-front-page');
     expect(TestBed.inject(Title).getTitle()).toBe('Omni League');
   });
 });

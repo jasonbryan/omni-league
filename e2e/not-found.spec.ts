@@ -110,7 +110,9 @@ test.describe('not-found page', () => {
     await expect(home).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${baseURL}/`);
-    await expect(page.getByRole('heading', { level: 1, name: 'Omni League' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Find your next game' }),
+    ).toBeVisible();
     await expect(page).toHaveTitle('Omni League');
   });
 });

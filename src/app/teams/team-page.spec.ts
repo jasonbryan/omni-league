@@ -74,7 +74,7 @@ describe('TeamPage', () => {
 
   it('while loading, every placeholder is drawn through the skeleton, each with its own radius', async () => {
     await open();
-    expectSkeletonBoxes(main(), { 'rounded-full': 3, 'rounded-md': 12 });
+    expectSkeletonBoxes(main(), { 'rounded-full': 3, 'rounded-md': 11 });
   });
 
   it('while loading, each roster avatar placeholder is rounded-full and its text bars are rounded-md', async () => {

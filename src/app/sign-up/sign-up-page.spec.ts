@@ -246,15 +246,13 @@ describe('SignUpPage', () => {
       expect(box.querySelector('ng-icon')).not.toBeNull();
     });
 
-    it("draws the buttons with the mockup's unmerged class strings (outline: no visible edge)", () => {
+    it("draws the buttons with the mockup's unmerged class strings", () => {
       const classes = (element: Element) => [...element.classList].sort();
       const expected = (value: string) => value.split(' ').sort();
       expect(classes(showButton())).toEqual(
         expected(buttonVariants({ variant: 'outline', size: 'md' })),
       );
-      expect(classes(showButton())).toEqual(
-        expect.arrayContaining(['border-transparent', 'border-border']),
-      );
+      expect(classes(showButton())).toEqual(expect.arrayContaining(['border-border!', 'bg-card']));
       expect(classes(submitButton())).toEqual(
         expected(`${buttonVariants({ size: 'md' })} mt-6 w-full`),
       );

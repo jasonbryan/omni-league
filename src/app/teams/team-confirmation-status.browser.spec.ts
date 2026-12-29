@@ -123,7 +123,7 @@ describe('TeamConfirmationStatus in a browser', () => {
       );
       acceptToken();
       await flush();
-      expect(page.querySelectorAll('main [data-slot="skeleton"]')).toHaveLength(15);
+      expect(page.querySelectorAll('main [data-slot="skeleton"]')).toHaveLength(14);
       await expectNoAxeViolations(page);
     },
   );

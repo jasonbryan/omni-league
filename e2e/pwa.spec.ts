@@ -132,7 +132,9 @@ test.describe('service worker (production build)', () => {
     expect(home?.status()).toBe(200);
     expect(home?.fromServiceWorker()).toBe(true);
     await expect(page.getByRole('banner')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1, name: 'Omni League' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Find your next game' }),
+    ).toBeVisible();
     await expect(note).toHaveText("You're offline. Changes need a connection.");
 
     const unknown = await page.goto('/never-visited/offline-path');

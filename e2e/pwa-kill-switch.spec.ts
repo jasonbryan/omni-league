@@ -151,7 +151,9 @@ test.describe('service worker kill switch (local production builds)', () => {
     const next = await page.reload();
     expect(next?.status()).toBe(200);
     expect(next?.fromServiceWorker()).toBe(false);
-    await expect(page.getByRole('heading', { level: 1, name: 'Omni League' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Find your next game' }),
+    ).toBeVisible();
     const reloadedA = Date.now();
 
     await page.waitForTimeout(
