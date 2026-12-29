@@ -93,21 +93,23 @@ test.describe('the admin area: entry and navigation', () => {
 });
 
 test.describe('Locations', () => {
-  test('adds a location: the status above the form, the form cleared, the list and the public page show it', async ({
+  test('adds a location in a panel: the panel closes, and the list and the public page show it', async ({
     page,
   }, testInfo) => {
     const { tenant, base } = await memberOf(page, 'orgAdmin');
     await page.goto(`${base}/locations`);
+    const open = main(page).getByRole('button', { name: 'Add a location' });
+    await open.click();
+    await expect(nameField(page)).toBeFocused();
     await nameField(page).fill('  Mustang Courts ');
     await addressField(page).fill('1 Mustang Way, Port Aransas, TX 78373');
     await addButton(page).click();
 
-    const status = addForm(page).getByRole('status').filter({ hasText: 'added' });
+    const status = main(page).getByRole('status').filter({ hasText: 'added' });
     await expect(status).toContainText('Mustang Courts added.');
     await expect(status).toContainText('It’s on your public page now.');
-    await expect(nameField(page)).toHaveValue('');
-    await expect(addressField(page)).toHaveValue('');
-    await expect(addButton(page)).toBeFocused();
+    await expect(addForm(page)).toHaveCount(0);
+    await expect(open).toBeFocused();
     await expect(listRows(page)).toHaveCount(1);
     await expect(listRows(page).first()).toContainText('Mustang Courts');
     await screenshot(page, testInfo, '65-locations-added');

@@ -333,7 +333,7 @@ const admin = (
 
 export const ADMIN_SCREENS: NamedScreen[] = [
   admin('the admin overview', BASE, { phone: 7, desktop: 7 }, OVERVIEW),
-  admin('the admin locations tab', `${BASE}/locations`, { phone: 7, desktop: 6 }, ADMIN),
+  admin('the admin locations tab', `${BASE}/locations`, { phone: 4, desktop: 4 }, ADMIN),
   admin(
     'the admin details tab',
     `${BASE}/details`,
