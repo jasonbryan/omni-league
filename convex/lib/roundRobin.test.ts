@@ -137,7 +137,7 @@ describe('planRoundRobin', () => {
     expect(order).toEqual([...order].sort());
   });
 
-  test('plays 8 teams over 7 Mondays, one game a day each, without one team keeping one time', () => {
+  test('plays 8 teams over 7 Mondays, one game a day each, sharing both times evenly', () => {
     const { games, dayLimit } = planned(plan({ startTimes: ['18:00', '19:00'], gamesAtOnce: 2 }));
     expect(games).toHaveLength(28);
     expect(dayLimit).toBe(1);
@@ -154,7 +154,7 @@ describe('planRoundRobin', () => {
       const own = games.filter((game) => game.teamAId === team || game.teamBId === team);
       expect(onDate(own)).toHaveLength(7);
       for (const time of ['18:00', '19:00']) {
-        expect(own.filter((game) => game.startTime === time).length).toBeLessThanOrEqual(5);
+        expect(own.filter((game) => game.startTime === time).length).toBeGreaterThanOrEqual(3);
       }
     }
   });
@@ -199,35 +199,55 @@ describe('planRoundRobin', () => {
 
   describe('with two or more start times', () => {
     const TIMES = ['18:00', '19:00', '20:00', '21:00'];
-    const onlyAtFirstTime = (
-      teamIds: readonly string[],
-      games: readonly { teamAId: string; teamBId: string; startTime: string }[],
-    ) =>
-      teamIds.filter((team) =>
-        games
-          .filter(({ teamAId, teamBId }) => [teamAId, teamBId].includes(team))
-          .every(({ startTime }) => startTime === TIMES[0]),
+    type ScheduledSlot = Pick<ScheduledGame, 'date' | 'startTime'>;
+    type Timed = Pick<ScheduledGame, 'teamAId' | 'teamBId' | 'startTime'>;
+    const gamesAt = (team: string, time: string, games: readonly Timed[]) =>
+      games.filter(
+        ({ teamAId, teamBId, startTime }) =>
+          startTime === time && [teamAId, teamBId].includes(team),
+      ).length;
+    /** The most games any team has at one start time more than another team has at it. */
+    const unevenness = (teamIds: readonly string[], games: readonly Timed[]) =>
+      Math.max(
+        ...TIMES.map((time) => {
+          const counts = teamIds.map((team) => gamesAt(team, time, games));
+          return Math.max(...counts) - Math.min(...counts);
+        }),
       );
+    const onlyAtFirstTime = (teamIds: readonly string[], games: readonly Timed[]) =>
+      teamIds.filter((team) => TIMES.slice(1).every((time) => gamesAt(team, time, games) === 0));
     const existingGame = (teams: string, date: string, startTime: string): ScheduledGame => {
       const [teamAId, teamBId] = teams.split(' v ');
       return { teamAId, teamBId, date, startTime, locationId: 'beach', status: 'published' };
     };
+    const slotCounts = (games: readonly ScheduledSlot[]) => {
+      const counts = new Map<string, number>();
+      for (const { date, startTime } of games) {
+        const slot = `${date} ${startTime}`;
+        counts.set(slot, (counts.get(slot) ?? 0) + 1);
+      }
+      return counts;
+    };
+    /** With one game a day for each team, every day but the last plays as many games as it can, the earliest times first. */
+    const fullestSlots = (games: readonly ScheduledSlot[], gamesADay: number, atOnce: number) =>
+      new Map(
+        onDate(games).flatMap((date, day) => {
+          const today = Math.min(gamesADay, games.length - day * gamesADay);
+          return TIMES.slice(0, Math.ceil(today / atOnce)).map(
+            (time, index) => [`${date} ${time}`, Math.min(atOnce, today - index * atOnce)] as const,
+          );
+        }),
+      );
 
-    test.each([
-      { count: 5, gamesAtOnce: 1 },
-      { count: 8, gamesAtOnce: 3 },
-    ])(
-      'gives each of $count teams a later game, $gamesAtOnce at once',
-      ({ count, gamesAtOnce }) => {
-        const { games } = planned(
-          plan({ teamIds: teams(count), startTimes: TIMES.slice(0, 2), gamesAtOnce }),
-        );
-        expect(onlyAtFirstTime(teams(count), games)).toEqual([]);
-      },
-    );
+    const FOUR_TEAMS_ONE_COURT_ONCE = { count: 4, gamesAtOnce: 1, meetings: 1 };
+    const largestUnevenness = (count: number, gamesAtOnce: number, meetings: number) => {
+      const { count: four, gamesAtOnce: one, meetings: once } = FOUR_TEAMS_ONE_COURT_ONCE;
+      if (count === four && gamesAtOnce === one && meetings === once) return 2;
+      return count <= 8 ? 1 : 2;
+    };
 
     test.each(Array.from({ length: 23 }, (_, index) => index + 3))(
-      'gives each of %i teams a later game on the fewest game days, whatever the times, games at once, and meetings',
+      'shares the start times among %i teams on the fewest game days, the earliest times filled first',
       (count) => {
         for (const timeCount of [2, 3, 4]) {
           for (const gamesAtOnce of [1, 2, 3, 4]) {
@@ -243,16 +263,19 @@ describe('planRoundRobin', () => {
               );
               const wanted = `${timeCount} times, ${gamesAtOnce} at once, ${meetings} meetings`;
               const gamesADay = Math.min(Math.floor(count / 2), timeCount * gamesAtOnce);
+              const usesALaterTime = games.some(({ startTime }) => startTime !== TIMES[0]);
               const slots = games.map(({ date, startTime }) => `${date} ${startTime}`);
-              const inSlot = (slot: string) => slots.filter((other) => other === slot).length;
-              expect(onlyAtFirstTime(teams(count), games), wanted).toEqual([]);
+              expect(unevenness(teams(count), games), wanted).toBeLessThanOrEqual(
+                largestUnevenness(count, gamesAtOnce, meetings),
+              );
+              if (usesALaterTime) expect(onlyAtFirstTime(teams(count), games), wanted).toEqual([]);
+              expect(slotCounts(games), wanted).toEqual(
+                fullestSlots(games, gamesADay, gamesAtOnce),
+              );
               expect(dayLimit, wanted).toBe(1);
               expect(onDate(games).length, wanted).toBe(Math.ceil(games.length / gamesADay));
               expect(meetingsByPair(games).size, wanted).toBe((count * (count - 1)) / 2);
               expect(new Set(meetingsByPair(games).values()), wanted).toEqual(new Set([meetings]));
-              expect(Math.max(...new Set(slots.map(inSlot))), wanted).toBeLessThanOrEqual(
-                gamesAtOnce,
-              );
               expect(slots, wanted).toEqual([...slots].sort());
             }
           }
@@ -260,51 +283,67 @@ describe('planRoundRobin', () => {
       },
     );
 
-    test('counts the games already on the schedule', () => {
-      const existing = [existingGame('t01 v t03', '2027-03-08', '19:00')];
-      const { games } = planned(
-        plan({ teamIds: teams(2), startTimes: TIMES.slice(0, 2) }, existing),
+    test('cannot share two times more evenly among 4 teams that play one game at once', () => {
+      const days = [
+        ['t01 v t02', 't03 v t04'],
+        ['t01 v t03', 't02 v t04'],
+        ['t01 v t04', 't02 v t03'],
+      ];
+      const orders = Array.from({ length: 2 ** days.length }, (_, order) =>
+        days.flatMap((pairs, day) => {
+          const first = (order >> day) & 1;
+          return [
+            existingGame(pairs[first], '2027-03-01', TIMES[0]),
+            existingGame(pairs[1 - first], '2027-03-01', TIMES[1]),
+          ];
+        }),
       );
-      expect(games).toMatchObject([{ date: '2027-03-01', startTime: '19:00' }]);
+      expect(Math.min(...orders.map((games) => unevenness(teams(4), games)))).toBe(2);
     });
 
-    test('moves a game to another day when the later time of its own day is taken', () => {
-      const existing = [existingGame('t03 v t04', '2027-03-01', '19:00')];
-      const { games } = planned(
-        plan({ teamIds: teams(2), startTimes: TIMES.slice(0, 2) }, existing),
-      );
-      expect(games).toMatchObject([{ date: '2027-03-08', startTime: '19:00' }]);
-    });
-
-    test('gives a rival a second later game when that frees one to trade', () => {
-      const existing = [existingGame('t02 v t03', '2027-03-15', '18:00')];
+    test('shares the times when teams play more than once a day', () => {
       const wanted = settings({
-        teamIds: teams(4),
-        startTimes: TIMES.slice(0, 2),
+        teamIds: teams(8),
+        startTimes: TIMES,
+        gamesAtOnce: 2,
         lastDate: '2027-03-22',
       });
       const { games, dayLimit } = planned(
-        planRoundRobin(wanted, { today: TODAY, games: existing, room: 1e6 }),
+        planRoundRobin(wanted, { today: TODAY, games: [], room: 1e6 }),
       );
-      expect(games).toHaveLength(5);
-      expect(dayLimit).toBe(1);
-      expect(onDate(games)).toHaveLength(3);
-      expect(onlyAtFirstTime(teams(4), [...existing, ...games])).toEqual([]);
-      expect(refusals(wanted, games, existing)).toEqual([]);
+      expect(dayLimit).toBe(2);
+      expect(unevenness(teams(8), games)).toBeLessThanOrEqual(1);
+      expect(refusals(wanted, games)).toEqual([]);
     });
 
-    test('keeps the first time for a team when other games hold every later one', () => {
-      const existing = [
-        existingGame('t03 v t04', '2027-03-01', '19:00'),
-        existingGame('t03 v t04', '2027-03-08', '19:00'),
-      ];
-      const { games } = planned(
-        plan(
-          { teamIds: teams(2), startTimes: TIMES.slice(0, 2), lastDate: '2027-03-08' },
-          existing,
-        ),
+    test('gives the later times to teams whose games on the schedule are at the first', () => {
+      const existing = ['2027-01-18', '2027-01-25', '2027-02-01'].map((date) =>
+        existingGame('t01 v t02', date, TIMES[0]),
       );
-      expect(games).toMatchObject([{ date: '2027-03-01', startTime: '18:00' }]);
+      const wanted = settings({ startTimes: TIMES.slice(0, 2), gamesAtOnce: 2 });
+      const { games } = planned(
+        planRoundRobin(wanted, { today: TODAY, games: existing, room: 1e6 }),
+      );
+      expect(games).toHaveLength(27);
+      expect(refusals(wanted, games, existing)).toEqual([]);
+      for (const team of ['t01', 't02']) {
+        expect(gamesAt(team, TIMES[1], games), team).toBeGreaterThan(
+          gamesAt(team, TIMES[0], games),
+        );
+      }
+    });
+
+    test('plays a single game at the first time', () => {
+      const { games } = planned(plan({ teamIds: teams(2), startTimes: TIMES.slice(0, 2) }));
+      expect(games).toMatchObject([{ date: '2027-03-01', startTime: TIMES[0] }]);
+    });
+
+    test('keeps every game on its day when other games hold the later time', () => {
+      const existing = [existingGame('t03 v t04', '2027-03-01', TIMES[1])];
+      const { games } = planned(
+        plan({ teamIds: teams(2), startTimes: TIMES.slice(0, 2) }, existing),
+      );
+      expect(games).toMatchObject([{ date: '2027-03-01', startTime: TIMES[0] }]);
     });
   });
 

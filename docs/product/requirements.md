@@ -101,7 +101,7 @@ Results keep **per-player stat lines**, not only team scores, so that the planne
 - Organizers can generate a season's round robin from its game days and start times as draft games. Existing games stay and count, so generating again adds only the missing ones.
 - All or nothing: when the games don't fit, none are made.
 - One game a day for each team. The limit rises, one at a time, only when the games don't fit otherwise.
-- With two or more start times, no team has only the first one, unless avoiding that would take more game days.
+- Start times are shared among the teams as evenly as each day's games allow. Earlier times fill first, so when one time holds all of a day's games, they are all at the first time.
 - Every team of the season is included, confirmed or not, unless the organizer leaves it out.
 - Games at the same time starts at 1, for each location.
 - Each pair plays once, or up to 4 times.
