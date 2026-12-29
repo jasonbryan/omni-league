@@ -9,6 +9,7 @@ import {
   internalQuery,
   type MutationCtx,
   type QueryCtx,
+  env,
 } from './_generated/server';
 import { ADULT_CONFIRMATION_FIELD, createAuth } from './auth';
 import { authEmailKindValidator } from './lib/authEmail';
@@ -237,6 +238,12 @@ const resetCountsValidator = v.object({
   files: v.number(),
 });
 
+// Convex refuses tokens signed with a new key until the key set it holds expires, so staging keeps
+// its keys. A test run has a new `BETTER_AUTH_SECRET`, which cannot decrypt an earlier run's key.
+function keepsSigningKeys(): boolean {
+  return env.IS_TEST !== 'true';
+}
+
 // An action: each batch is its own transaction, under the read limit.
 export const reset = internalAction({
   args: {},
@@ -251,10 +258,9 @@ export const reset = internalAction({
         if (count < RESET_BATCH) break;
       }
     }
-    // The component's `jwks` key is encrypted with the run's `BETTER_AUTH_SECRET`; a key left from an
-    // earlier run fails every token request with HTTP 500.
     let authDocuments = 0;
     for (const model of AUTH_COMPONENT_TABLES) {
+      if (model === 'jwks' && keepsSigningKeys()) continue;
       for (;;) {
         const count: number = await ctx.runMutation(internal.testing.resetAuthBatch, { model });
         authDocuments += count;

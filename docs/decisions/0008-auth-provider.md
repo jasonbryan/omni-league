@@ -464,7 +464,7 @@ Email + password needs **no email sender on any deployment** until #26.
   - It calls Better Auth's own `auth.api.signUpEmail` with an email and a password that the test generates per run (random, never stored). That creates the user and a `credential` account with a real scrypt hash.
   - It then calls an internal mutation that writes the app's `users` row (keyed on the Better Auth id) and the tenant's leagues.
   - It is an action because the sign-up runs through the component's adapter (`ctx.runMutation`). ADR 0005's list of test-only function kinds already includes `internalAction` for this.
-- **Reset:** `testing:reset` (ADR 0005) also clears the component's tables, **including `jwks`**, and the `signInFailures` table. Otherwise a new per-run `BETTER_AUTH_SECRET` cannot decrypt the old key, and every token request returns HTTP 500.
+- **Reset:** `testing:reset` (ADR 0005) also clears the component's tables, **including `jwks`**, and the `signInFailures` table. Otherwise a new per-run `BETTER_AUTH_SECRET` cannot decrypt the old key, and every token request returns HTTP 500. Amended 2026-12-29: only a run with `IS_TEST` clears `jwks`; the staging reset keeps it, as [ADR 0005](0005-e2e-and-accessibility-testing.md) says.
 - **Guard, and why the path cannot be used elsewhere:**
   - The only test-only piece is seeding. Sign-in itself is the production code path, so there is no test sign-in backdoor at all.
   - The seeding functions are internal, so no client can call them, and they throw unless `IS_TEST` is set.
