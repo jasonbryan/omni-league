@@ -260,7 +260,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                 class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground"
                 >{{ initialsOf(row.name) }}</span
               >
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 flex-1 basis-[calc(100%-3rem)]">
                 <h3 class="font-medium">
                   {{ row.name }}
                   @if (row.isYou) {
@@ -278,7 +278,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                 </p>
               </div>
               @if (row.role === 'leagueOrganizer' && !row.isYou) {
-                <div class="w-full ps-12 sm:w-auto sm:ps-0">
+                <div class="w-full ps-12 sm:w-auto">
                   <button
                     type="button"
                     data-slot="button"
@@ -320,7 +320,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                 </div>
               }
               @if (row.role === 'orgAdmin' && !row.isYou) {
-                <div class="w-full ps-12 sm:w-auto sm:ps-0">
+                <div class="w-full ps-12 sm:w-auto">
                   <button
                     type="button"
                     data-slot="button"

@@ -176,7 +176,7 @@ describe('AdminStaff: Make org admin', () => {
       expect(makeButton('Priya')).toBeUndefined();
     });
 
-    it('is a helm outline button named for the member, under the text on phones and beside it from sm', async () => {
+    it('is a helm outline button named for the member, on its own line under the text', async () => {
       await open();
       const button = makeButton('Priya')!;
       expect(button.getAttribute('type')).toBe('button');
@@ -184,9 +184,7 @@ describe('AdminStaff: Make org admin', () => {
       expect(tokens(button.className)).toEqual(tokens(OUTLINE_BUTTON));
       expect(text(button)).toBe('Make org admin for Priya Natarajan');
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Priya Natarajan');
-      expect(tokens(button.parentElement!.className)).toEqual(
-        tokens('w-full ps-12 sm:w-auto sm:ps-0'),
-      );
+      expect(tokens(button.parentElement!.className)).toEqual(tokens('w-full ps-12 sm:w-auto'));
       expect(rowOf('Priya').classList.contains('flex-wrap')).toBe(true);
     });
 

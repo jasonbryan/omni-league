@@ -143,7 +143,7 @@ async function postFile(url: string, file: File): Promise<Id<'_storage'>> {
               }
             }
           }
-          <div class="flex items-center gap-4">
+          <div class="mb-3 flex items-center gap-4">
             <app-organization-mark
               size="preview"
               [name]="organization.name"
@@ -195,7 +195,7 @@ async function postFile(url: string, file: File): Promise<Id<'_storage'>> {
               }
             </div>
           </div>
-          <p hlmFieldDescription id="logo-hint" class="mt-3">{{ hint }}</p>
+          <p hlmFieldDescription id="logo-hint">{{ hint }}</p>
           @if (error(); as error) {
             <div hlmFieldError id="logo-error" class="mt-2">
               <ng-icon

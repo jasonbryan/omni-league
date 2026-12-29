@@ -205,7 +205,7 @@ describe('AdminCamps', () => {
           b.getAttribute('data-variant'),
           text(b),
         ]);
-      expect(badges(items()[0])).toEqual([['default', 'Published']]);
+      expect(badges(items()[0])).toEqual([['secondary', 'Published']]);
       expect(badges(items()[1])).toEqual([['outline', 'Draft']]);
       for (const badge of page.querySelectorAll('[data-slot="badge"]')) {
         expectBadgeSize(badge, 'default');

@@ -230,6 +230,7 @@ function inputErrorOf(failure: unknown): OrganizationInputError | null {
                 </div>
                 <div
                   hlmField
+                  class="relative"
                   [attr.data-matches-spartan-invalid]="errors.slug() ? 'true' : null"
                   [attr.data-invalid]="errors.slug() ? 'true' : null"
                 >
@@ -250,10 +251,7 @@ function inputErrorOf(failure: unknown): OrganizationInputError | null {
                     [attr.data-invalid]="errors.slug() ? 'true' : null"
                     [attr.data-matches-spartan-invalid]="errors.slug() ? 'true' : null"
                   />
-                  <app-web-address-status
-                    [available]="slugAvailable()"
-                    [reserveRoom]="slugStatusReservesRoom()"
-                  />
+                  <app-web-address-status [available]="slugAvailable()" />
                   @if (errors.slug(); as error) {
                     <div hlmFieldError id="slug-error">
                       <ng-icon
@@ -389,8 +387,6 @@ export class CreateOrganizationPage {
   protected readonly slugAvailable = computed(
     () => this.slugAnswer.answer() === 'available' && this.errors.slug() === null,
   );
-
-  protected readonly slugStatusReservesRoom = computed(() => this.errors.slug() === null);
 
   protected readonly reservedParts = computed(() => {
     if (this.errors.slug() !== ORGANIZATION_MESSAGES.slugInvalid) return null;

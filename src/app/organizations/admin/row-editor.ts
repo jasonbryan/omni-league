@@ -110,6 +110,7 @@ const STATUS_CLASSES =
       <div
         #box
         hlmField
+        class="md:flex-row md:flex-wrap md:items-center md:gap-x-3 md:*:w-auto"
         [attr.data-disabled]="closed() ? 'true' : null"
         [attr.data-matches-spartan-invalid]="error() ? 'true' : null"
         [attr.data-invalid]="error() ? 'true' : null"
@@ -118,7 +119,7 @@ const STATUS_CLASSES =
           >{{ words().label }}<span class="sr-only"> for {{ subject() }}</span></label
         >
         @if (closed(); as note) {
-          <div class="w-28">
+          <div class="w-28!">
             <input
               hlmInput
               disabled
@@ -166,7 +167,7 @@ const STATUS_CLASSES =
           </div>
           <p hlmFieldDescription [id]="ids().description">{{ description()(model().text) }}</p>
           @if (error(); as error) {
-            <div hlmFieldError [id]="ids().error">
+            <div hlmFieldError [id]="ids().error" class="md:w-full!">
               <ng-icon
                 name="lucideCircleAlert"
                 class="mt-0.5 shrink-0 text-base"

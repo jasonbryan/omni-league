@@ -203,8 +203,8 @@ describe('LeaguePage', () => {
           text(b),
         ]),
       ).toEqual([
-        ['default', 'Published'],
-        ['secondary', 'Soccer'],
+        ['secondary', 'Published'],
+        ['muted', 'Soccer'],
       ]);
       expect(text(main.querySelector('h1 + div + p'))).toBe('Location: Bayside Athletic Complex');
       expect(TestBed.inject(Title).getTitle()).toBe(
@@ -257,8 +257,8 @@ describe('LeaguePage', () => {
       await open(COED, []);
       expectBareCards(page.querySelector('main')!, [
         'overflow-hidden lg:col-span-2',
-        'overflow-clip',
-        'mt-4 max-w-2xl overflow-clip md:mt-6',
+        'overflow-clip lg:col-start-3 lg:row-span-2 lg:row-start-1',
+        'overflow-clip lg:col-span-2',
       ]);
     });
   });
@@ -382,7 +382,7 @@ describe('LeaguePage', () => {
         return [element.getAttribute('data-variant'), text(element)];
       };
       expect(badge(rows()[0])).toEqual(['outline', 'Draft']);
-      expect(badge(rows()[1])).toEqual(['default', 'Published']);
+      expect(badge(rows()[1])).toEqual(['secondary', 'Published']);
       for (const row of rows())
         expectBadgeSize(row.querySelector('[data-slot="badge"]'), 'default');
       expect([...rows()[0].querySelectorAll('p')].map((p) => text(p))).toEqual([

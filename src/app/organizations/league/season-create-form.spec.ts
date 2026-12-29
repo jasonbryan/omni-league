@@ -252,7 +252,10 @@ describe('SeasonCreateForm', () => {
       | 'player-price';
     type Errors = Partial<Record<Id, boolean>>;
 
-    const DEADLINE_SPAN = 'sm:max-lg:col-span-2';
+    const OWN_FIELD_CLASSES: Partial<Record<string, string>> = {
+      slug: 'relative',
+      'registration-deadline': 'sm:max-lg:col-span-2',
+    };
 
     function unit(
       id: Id,
@@ -271,7 +274,7 @@ describe('SeasonCreateForm', () => {
         shapeOf(
           'field',
           { 'data-orientation': 'vertical', ...(invalid ? INVALID_ATTRIBUTES : {}) },
-          id === 'registration-deadline' ? DEADLINE_SPAN : '',
+          OWN_FIELD_CLASSES[id] ?? '',
         ),
         shapeOf('field-label', { for: id }),
         inputShape(

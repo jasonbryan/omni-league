@@ -151,8 +151,6 @@ export class TournamentForm {
 
   readonly slugAvailable: Signal<boolean>;
 
-  readonly slugStatusReservesRoom: Signal<boolean>;
-
   readonly reservedParts: Signal<{ before: string; after: string } | null>;
 
   readonly prices: NewPrices<TeamPriceField>;
@@ -277,7 +275,6 @@ export class TournamentForm {
     this.slugAvailable = computed(
       () => this.slugAnswer.answer() === 'available' && this.errors.slug() === null,
     );
-    this.slugStatusReservesRoom = computed(() => this.errors.slug() === null);
     this.reservedParts = computed(() => {
       const message = this.errors.slug();
       if (message === null) return null;

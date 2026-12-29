@@ -373,7 +373,7 @@ describe('SeasonPage', () => {
         'Not confirmed',
         'Confirmed',
       ]);
-      expectBadge(rows[0].querySelector('[data-slot="badge"]'), 'default', 'default');
+      expectBadge(rows[0].querySelector('[data-slot="badge"]'), 'secondary', 'default');
       expectBadge(rows[1].querySelector('[data-slot="badge"]'), 'outline-destructive', 'default');
       expect(text(rows[1])).toContain('Captain: Captain of Dig Deep');
     });

@@ -145,11 +145,12 @@ export function inputShape(
   );
 }
 
-export function fieldShape(invalid = false, orientation = 'vertical'): FormShape {
-  return shapeOf('field', {
-    'data-orientation': orientation,
-    ...(invalid ? INVALID_ATTRIBUTES : {}),
-  });
+export function fieldShape(invalid = false, orientation = 'vertical', ownClasses = ''): FormShape {
+  return shapeOf(
+    'field',
+    { 'data-orientation': orientation, ...(invalid ? INVALID_ATTRIBUTES : {}) },
+    ownClasses,
+  );
 }
 
 export function selectTriggerShape(

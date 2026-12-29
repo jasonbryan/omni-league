@@ -143,7 +143,7 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
                         }}</a>
                       </h3>
                       @if (row.status === 'published') {
-                        <span hlmBadge variant="default"
+                        <span hlmBadge variant="secondary"
                           ><ng-icon
                             name="lucideCircleCheck"
                             data-icon="inline-start"
