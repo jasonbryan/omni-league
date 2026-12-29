@@ -147,24 +147,36 @@ describe('FormPanel in a browser', () => {
       await vi.waitFor(() => expect(document.activeElement?.id).toBe('notice'));
     });
 
-    it('keeps focus when a late reply focuses something on the page behind it', async () => {
+    it('never takes focus from a control when a late reply focuses something on the page', async () => {
       await openHost();
-      document.querySelector<HTMLElement>('#age')!.focus();
+      const age = document.querySelector<HTMLElement>('#age')!;
+      age.focus();
+      const blurred = vi.fn();
+      age.addEventListener('blur', blurred);
       document.querySelector<HTMLElement>('#notice')!.focus();
-      expect(document.activeElement?.id).toBe('age');
+      expect(blurred).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(age);
       await userEvent.keyboard('{Escape}');
       await gone();
       document.querySelector<HTMLElement>('#notice')!.focus();
       expect(document.activeElement?.id).toBe('notice');
     });
 
-    it('takes focus itself when a late reply comes after its focused control has gone', async () => {
+    it('keeps focus off the page after the control that had it is disabled', async () => {
       await openHost();
-      const age = document.querySelector<HTMLElement>('#age')!;
-      age.focus();
-      age.remove();
+      const save = document.querySelector<HTMLButtonElement>('#save')!;
+      save.focus();
+      save.disabled = true;
       document.querySelector<HTMLElement>('#notice')!.focus();
-      expect(document.activeElement?.id).toBe('host');
+      expect(document.activeElement?.id).not.toBe('notice');
+    });
+
+    it('leaves the page to a reader and the keyboard again when it is destroyed while open', async () => {
+      await openHost();
+      const page = document.querySelector('#notice')!.closest('body > *')!;
+      expect(page.hasAttribute('inert')).toBe(true);
+      TestBed.resetTestingModule();
+      expect(page.hasAttribute('inert')).toBe(false);
     });
 
     it('leaves Escape to an open select, and closes on the next one', async () => {

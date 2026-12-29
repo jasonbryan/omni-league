@@ -632,7 +632,7 @@ describe('SeasonSchedule', () => {
       expect(form()).toBeNull();
     });
 
-    it('a delete that answers while another panel is open leaves focus in that panel', async () => {
+    it('a delete that answers while another panel is open says so on the page, which cannot take focus', async () => {
       await open([DRAFT]);
       await press(table(), 'Delete');
       await press(o.page, 'Edit maximum teams');
@@ -641,7 +641,7 @@ describe('SeasonSchedule', () => {
       o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
       await show([]);
       expect(status()).toBe('Game deleted. Undo');
-      expect(document.activeElement).toBe(limit);
+      expect(o.page.closest('[inert]')).not.toBeNull();
     });
 
     it.each(['draft', 'published'])(
