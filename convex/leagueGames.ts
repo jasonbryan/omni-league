@@ -77,6 +77,7 @@ function refuse(
     | 'changedSince'
     | 'changedBeforeDelete'
     | 'seasonNotPublished'
+    | 'draftsChanged'
     | 'scheduleChanged'
     | 'scheduleMoved',
 ): never {
@@ -158,9 +159,22 @@ function gamesOfSeason(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<Doc<'leag
     .take(SEASON_GAMES_LIMIT);
 }
 
-async function requireRoomForGame(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<void> {
+async function requireRoomForGames(
+  ctx: ReadCtx,
+  seasonId: Id<'seasons'>,
+  count = 1,
+): Promise<void> {
   const games = await gamesOfSeason(ctx, seasonId);
-  if (games.length >= SEASON_GAMES_LIMIT) refuse('seasonGamesLimit');
+  if (games.length + count > SEASON_GAMES_LIMIT) refuse('seasonGamesLimit');
+}
+
+function draftsOfSeason(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<Doc<'leagueGames'>[]> {
+  return ctx.db
+    .query('leagueGames')
+    .withIndex('by_seasonId_and_status_and_date_and_startTime', (q) =>
+      q.eq('seasonId', seasonId).eq('status', 'draft'),
+    )
+    .take(SEASON_GAMES_LIMIT);
 }
 
 export const create = mutation({
@@ -169,7 +183,7 @@ export const create = mutation({
   handler: async (ctx, { seasonId, ...values }) => {
     const access = await requireSeasonGameOrganizer(ctx, seasonId);
     await requireValidGame(ctx, access, values);
-    await requireRoomForGame(ctx, seasonId);
+    await requireRoomForGames(ctx, seasonId);
     return { gameId: await insertDraftGame(ctx, access.season, values) };
   },
 });
@@ -230,8 +244,40 @@ export const undoRemove = mutation({
   handler: async (ctx, { seasonId, game }) => {
     const access = await requireSeasonGameOrganizer(ctx, seasonId);
     await requireValidGame(ctx, access, game, { restoring: true });
-    await requireRoomForGame(ctx, seasonId);
+    await requireRoomForGames(ctx, seasonId);
     return { gameId: await insertDraftGame(ctx, access.season, game) };
+  },
+});
+
+export const removeDrafts = mutation({
+  args: {
+    seasonId: v.id('seasons'),
+    /** How many drafts the page showed, so none is deleted that the organizer has not seen. */
+    expected: v.number(),
+  },
+  returns: v.object({ removed: v.array(leagueGameValuesValidator) }),
+  handler: async (ctx, { seasonId, expected }) => {
+    await requireSeasonGameOrganizer(ctx, seasonId);
+    const drafts = await draftsOfSeason(ctx, seasonId);
+    if (drafts.length !== expected) refuse('draftsChanged');
+    for (const game of drafts) await deleteGame(ctx, game);
+    return { removed: drafts.map(valuesOf) };
+  },
+});
+
+export const undoRemoveDrafts = mutation({
+  args: { seasonId: v.id('seasons'), games: v.array(leagueGameValuesValidator) },
+  returns: v.null(),
+  handler: async (ctx, { seasonId, games }) => {
+    const access = await requireSeasonGameOrganizer(ctx, seasonId);
+    if (games.length > SEASON_GAMES_LIMIT) throw new Error('Not allowed');
+    // Counted once: a count before each insert would read more documents than one transaction may.
+    await requireRoomForGames(ctx, seasonId, games.length);
+    for (const game of games) {
+      await requireValidGame(ctx, access, game, { restoring: true });
+      await insertDraftGame(ctx, access.season, game);
+    }
+    return null;
   },
 });
 
@@ -424,12 +470,7 @@ export const publishSchedule = mutation({
   handler: async (ctx, { seasonId, expected }) => {
     const { season } = await requireSeasonGameOrganizer(ctx, seasonId);
     if (season.status !== 'published') refuse('seasonNotPublished');
-    const drafts = await ctx.db
-      .query('leagueGames')
-      .withIndex('by_seasonId_and_status_and_date_and_startTime', (q) =>
-        q.eq('seasonId', seasonId).eq('status', 'draft'),
-      )
-      .take(SEASON_GAMES_LIMIT);
+    const drafts = await draftsOfSeason(ctx, seasonId);
     const team = lookup(ctx, 'teams');
     const games = [];
     for (const { _id, status, date, teamAId, teamBId } of drafts) {

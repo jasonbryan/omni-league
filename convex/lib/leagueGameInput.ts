@@ -95,6 +95,7 @@ export const LEAGUE_GAME_MESSAGES = {
   changedSince: 'The game changed since this save, so it cannot be undone.',
   changedBeforeDelete: 'This game changed, so it was not deleted.',
   seasonNotPublished: 'Publish the season first.',
+  draftsChanged: 'The draft games changed, so none were deleted. Check them and try again.',
   scheduleChanged: 'The schedule changed since you opened this. Check the games and publish again.',
   scheduleMoved:
     'The schedule changed, so no games were made. Check the games below and try again.',
