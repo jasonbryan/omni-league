@@ -275,7 +275,7 @@ const STEP_NUMBER =
                   <p role="status" class="sr-only">Turning off notifications.</p>
                 } @else if (!turnOffReady()) {
                   <p id="device-help" class="text-sm text-muted-foreground">
-                    Connect to the internet to change this.
+                    {{ waitingHelp() }}
                   </p>
                 }
                 <app-test-notification class="w-full" />
@@ -337,7 +337,7 @@ const STEP_NUMBER =
                   </p>
                 } @else if (!turnOnReady()) {
                   <p id="device-help" class="text-sm text-muted-foreground">
-                    Connect to the internet to change this.
+                    {{ waitingHelp() }}
                   </p>
                 } @else if (!alert()) {
                   <p class="text-sm text-muted-foreground">Your browser will ask for permission.</p>
@@ -414,13 +414,18 @@ export class NotificationsPage {
   protected readonly needsReload = computed(
     () => !this.controlled() && this.registrationRead.value()?.activated === true,
   );
+  private readonly userIdAnswered = computed(
+    () => this.userId.value() !== undefined || this.userId.error() !== undefined,
+  );
   /** True from an offline open until the answers it waited for arrive, so the card does not fall back to the skeleton in between. */
   private readonly openedOffline = linkedSignal<'unanswered' | 'answered' | 'waiting', boolean>({
     source: () => {
       if (!this.online() && this.config.value() === undefined) return 'unanswered';
       const statusAsked = this.endpoint() !== null;
       const statusAnswered = this.status.value() !== undefined || this.status.error() !== undefined;
-      return this.config.value() !== undefined && (!statusAsked || statusAnswered)
+      return this.config.value() !== undefined &&
+        this.userIdAnswered() &&
+        (!statusAsked || statusAnswered)
         ? 'answered'
         : 'waiting';
     },
@@ -461,6 +466,7 @@ export class NotificationsPage {
       return 'not-available';
     }
     if (this.device.permission() === 'denied') return 'blocked';
+    if (!this.userIdAnswered() && this.online() && !openedOffline) return 'checking';
     if (!this.controlled()) {
       const read = this.registrationRead.value();
       if (read === undefined) return 'checking';
@@ -476,6 +482,11 @@ export class NotificationsPage {
     return 'off';
   });
 
+  protected readonly waitingHelp = computed(() =>
+    this.online() && this.userId.error()
+      ? 'Reload this page to change this.'
+      : 'Connect to the internet to change this.',
+  );
   /** The server's key answers some time after the connection returns, and turning on needs it. */
   protected readonly turnOnReady = computed(
     () => this.online() && this.config.value() !== undefined && this.userId.value() !== undefined,
@@ -570,6 +581,11 @@ export class NotificationsPage {
       if (!isAllowedPushEndpoint(subscription.endpoint)) {
         await this.forgetBrowserSubscription();
         this.unlistedPushService.set(true);
+        return;
+      }
+      if (!(await this.auth.tokenSessionIsStored())) {
+        await this.forgetBrowserSubscription();
+        this.showAlert({ kind: 'failed', change: 'on' });
         return;
       }
       const { keys } = subscription.toJSON();

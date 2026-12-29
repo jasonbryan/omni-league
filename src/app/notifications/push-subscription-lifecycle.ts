@@ -240,7 +240,6 @@ export class PushSubscriptionLifecycle {
   }
 
   private async mayRestore(run: number, userId: Id<'users'>): Promise<boolean> {
-    // This tab's Convex token outlasts a sign-out made in another tab.
     const sameSession = await this.auth.tokenSessionIsStored();
     return (
       sameSession &&
@@ -272,7 +271,8 @@ export class PushSubscriptionLifecycle {
       await this.removeRow(oldEndpoint);
       return;
     }
-    if (!isAllowedPushEndpoint(next.endpoint) || this.signingOutSince(run)) {
+    const sameSession = await this.auth.tokenSessionIsStored();
+    if (!isAllowedPushEndpoint(next.endpoint) || !sameSession || this.signingOutSince(run)) {
       await this.unsubscribeBrowser();
       await this.removeRow(oldEndpoint);
       return;

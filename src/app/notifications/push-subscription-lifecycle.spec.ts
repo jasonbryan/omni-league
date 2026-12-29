@@ -255,6 +255,7 @@ describe('PushSubscriptionLifecycle', () => {
 
   // The lifecycle loads through a dynamic import that, in a full run, can outlast any fixed number of timer turns.
   async function convexAccepts() {
+    await authService().fetchToken({ forceRefreshToken: false });
     const checksBefore = check.mock.calls.length;
     authService().onChange(true);
     await vi.waitFor(() => expect(check.mock.calls.length).toBeGreaterThan(checksBefore), {
@@ -457,7 +458,6 @@ describe('PushSubscriptionLifecycle', () => {
 
     async function signIn() {
       await signedIn();
-      await authService().fetchToken({ forceRefreshToken: false });
       await convexAccepts();
     }
 
@@ -693,9 +693,14 @@ describe('PushSubscriptionLifecycle', () => {
       ]);
       expect(callsTo('push:unsubscribe').map((c) => c.args)).toEqual([{ endpoint: ENDPOINT }]);
       expect(swPush.requests).toEqual([{ serverPublicKey: VAPID_KEY }]);
-      expect(
-        callsTo('push:subscribe').map((c) => (c.args as { endpoint: string }).endpoint),
-      ).toEqual([NEW_ENDPOINT]);
+      expect(callsTo('push:subscribe').map((c) => c.args)).toEqual([
+        {
+          endpoint: NEW_ENDPOINT,
+          expirationTime: null,
+          keys: { p256dh: 'p256dh-key', auth: 'auth-secret' },
+          whileOwning: ENDPOINT,
+        },
+      ]);
       expect(swPush.subscription.value?.endpoint).toBe(NEW_ENDPOINT);
     }
 
@@ -737,6 +742,23 @@ describe('PushSubscriptionLifecycle', () => {
       await answerConfig();
 
       await expectReplaced();
+    });
+
+    it('saves nothing when another tab signs out while the browser subscribes again', async () => {
+      swPush.subscription.next(fakeSubscription(ENDPOINT, { key: OLD_KEY }));
+      swPush.holdRequests = true;
+      await signedIn();
+      await convexAccepts();
+      await answerStatus(true);
+      await answerConfig();
+      auth.storedCookie = '';
+      swPush.releaseRequest();
+      await flush();
+      await settleCalls();
+
+      expect(callsTo('push:subscribe')).toEqual([]);
+      expect(callsTo('push:unsubscribe').map((c) => c.args)).toEqual([{ endpoint: ENDPOINT }]);
+      expect(registration.held).toBeNull();
     });
 
     it('saves nothing when the browser subscription changed after the status query confirmed it', async () => {
@@ -790,6 +812,7 @@ describe('PushSubscriptionLifecycle', () => {
       await signedIn();
       const harness = await RouterTestingHarness.create('/app/notifications');
       await convexAccepts();
+      convex.answerEvery('push:getMyUserId', USER_A);
       await answerConfig();
       return harness.routeNativeElement!;
     }

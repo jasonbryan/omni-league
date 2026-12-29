@@ -174,6 +174,7 @@ describe('NotificationsPage', () => {
     auth.emitSession({ id: 's1' });
     harness = await RouterTestingHarness.create('/app/notifications');
     page = harness.routeNativeElement!;
+    await TestBed.inject(AuthService).fetchToken({ forceRefreshToken: false });
     TestBed.inject(AuthService).onChange(true);
     await settle();
   }
@@ -626,6 +627,44 @@ describe('NotificationsPage', () => {
         convex.calls[0].resolve(USER_ID);
         await settle();
         expect(remembered()).toEqual([[USER_ID, true]]);
+      });
+
+      it('Turn on saves nothing when another tab signs out while the prompt is open', async () => {
+        await open();
+        await emitConfig(VAPID_KEY);
+        button()!.click();
+        auth.storedCookie = '';
+        device.respond('granted');
+        await settle();
+        expect(convex.calls).toEqual([]);
+        expect(swPush.unsubscribes).toBe(1);
+        expect(remembered()).toEqual([]);
+        expect(alertBox()).not.toBeNull();
+      });
+
+      it('keeps checking until the user id answers', async () => {
+        await open();
+        for (const sub of subscriptionsTo('push:getConfig'))
+          sub.emit({ vapidPublicKey: VAPID_KEY });
+        await settle();
+        expect(badge()).toBe('');
+        for (const sub of subscriptionsTo('push:getMyUserId')) sub.emit(USER_ID);
+        await settle();
+        expect(badge()).toBe('Off');
+        expect(text(panel())).toContain('Your browser will ask for permission.');
+      });
+
+      it('says to reload when the user id fails to load', async () => {
+        await open();
+        for (const sub of subscriptionsTo('push:getConfig'))
+          sub.emit({ vapidPublicKey: VAPID_KEY });
+        for (const sub of subscriptionsTo('push:getMyUserId')) sub.fail(new Error('Server Error'));
+        await settle();
+        expect(badge()).toBe('Off');
+        expect(button()!.getAttribute('aria-disabled')).toBe('true');
+        expect(text(panel().querySelector('#device-help'))).toBe(
+          'Reload this page to change this.',
+        );
       });
 
       it('Turn off records it before the reply, so a lost reply cannot bring them back', async () => {
@@ -1614,6 +1653,11 @@ describe('NotificationsPage', () => {
           if (openedOffline) {
             await openOffline();
             await goOnline();
+            // The server confirms the kept session, and only then does the Convex client get its token.
+            TestBed.inject(AuthService).onOnline();
+            await TestBed.inject(AuthService).fetchToken({ forceRefreshToken: false });
+            TestBed.inject(AuthService).onChange(true);
+            await settle();
           } else {
             await open();
           }
