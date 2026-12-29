@@ -356,6 +356,27 @@ describe('PlacesEditor in a camp session row', () => {
       ]);
     });
 
+    it('deleting another session clears it, unless its Undo runs', async () => {
+      await open([FULL, OTHER]);
+      const remove = async () => {
+        buttonNamed(page, 'Delete Week 2')!.click();
+        await o.flush();
+      };
+      await save('22');
+      o.convex.calls[0].resolve({ previousPlaces: 20 });
+      await o.flush();
+      undoButton().click();
+      await o.flush();
+      await remove();
+      expect(text(notice())).toContain('Undoing…');
+      o.convex.calls[1].reject(new Error('Server Error'));
+      o.convex.calls[2].reject(new Error('Server Error'));
+      await o.flush();
+      expect(text(notice())).toContain('Places could not be restored. Try again.');
+      await remove();
+      expect(text(notice())).toBe('');
+    });
+
     async function savePriceToo() {
       await typePrice('150');
       panel()!

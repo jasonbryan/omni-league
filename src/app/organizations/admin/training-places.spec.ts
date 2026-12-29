@@ -133,6 +133,37 @@ describe('PlacesEditor on the training management page', () => {
       expect(text(rowNotice())).toBe('Places restored for Tue, Jan 5, 2027.');
     });
 
+    it('stays open while an Undo in the panel runs, and leaves out a save that was undone', async () => {
+      await open();
+      const editor = await openClass('Tue, Jan 5, 2027');
+      await enter(editor, '14');
+      await press(editor);
+      await enter(editor, '15');
+      o.convex.calls[0].resolve({ previousPlaces: 12 });
+      await o.flush();
+      editor.querySelector<HTMLButtonElement>('[data-slot="places-status"] button')!.click();
+      await o.flush();
+      await closePanel();
+      expect(panel('edit-class')).not.toBeNull();
+      o.convex.calls[1].resolve({ previousPlaces: 14 });
+      await o.flush();
+      await closePanel();
+      expect(panel('edit-class')).toBeNull();
+      expect(text(rowNotice())).toBe('');
+    });
+
+    it('says a save whose panel was closed by hand with more typed', async () => {
+      await open();
+      const editor = await openClass('Tue, Jan 5, 2027');
+      await enter(editor, '14');
+      await press(editor);
+      await enter(editor, '15');
+      o.convex.calls[0].resolve({ previousPlaces: 12 });
+      await o.flush();
+      await closePanel();
+      expect(text(rowNotice())).toBe('Places saved for Tue, Jan 5, 2027.Undo');
+    });
+
     it('drops the save from the row when the class is cancelled', async () => {
       await open();
       const editor = await openClass('Tue, Jan 5, 2027');
@@ -233,6 +264,25 @@ describe('PlacesEditor on the training management page', () => {
       o.convex.calls[1].resolve({ classCount: 3 });
       await o.flush();
       expect(text(notice())).toBe('Places restored for 2 classes.');
+    });
+
+    it('stays open while an Undo in the panel runs, and leaves out a save that was undone', async () => {
+      await open();
+      const editor = await openAll();
+      await enter(editor, '14');
+      await press(editor);
+      await enter(editor, '15');
+      o.convex.calls[0].resolve({ classCount: 2, previous: [] });
+      await o.flush();
+      editor.querySelector<HTMLButtonElement>('[data-slot="places-status"] button')!.click();
+      await o.flush();
+      await closePanel();
+      expect(panel('edit-all-classes')).not.toBeNull();
+      o.convex.calls[1].resolve({ classCount: 2 });
+      await o.flush();
+      await closePanel();
+      expect(panel('edit-all-classes')).toBeNull();
+      expect(text(notice())).toBe('');
     });
 
     it('says "1 class" for one', async () => {

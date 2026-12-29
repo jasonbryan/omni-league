@@ -211,7 +211,16 @@ describe('SeasonCreateForm in a browser', () => {
   ])('says on the screen that the league details were saved over it, on %s', async (_, screen) => {
     await setScreen(screen);
     await open();
-    await userEvent.click(form.querySelector('[aria-labelledby="from-league-heading"] a')!);
+    const link = form.querySelector<HTMLElement>('[aria-labelledby="from-league-heading"] a')!;
+    const panelBody = document.querySelector<HTMLElement>('[data-slot="form-panel-body"]')!;
+    const edge = Math.min(
+      panelBody.getBoundingClientRect().bottom,
+      getComputedStyle(footer()).position === 'sticky'
+        ? footer().getBoundingClientRect().top
+        : Infinity,
+    );
+    panelBody.scrollBy(0, link.getBoundingClientRect().bottom - edge + 2);
+    link.click();
     const details = '#edit-league-details';
     await vi.waitFor(() => expect(document.querySelector(details)).not.toBeNull());
     document.querySelector<HTMLButtonElement>(`${details} button[type="submit"]`)!.click();
@@ -224,11 +233,9 @@ describe('SeasonCreateForm in a browser', () => {
     await vi.waitFor(() => expect(document.querySelector(details)).toBeNull());
     const undo = () => form.querySelector<HTMLButtonElement>('[data-slot="save-status"] button');
     await vi.waitFor(() => expect(undo()).not.toBeNull());
-    await settleLayout();
-    const body = document.querySelector('[data-slot="form-panel-body"]')!.getBoundingClientRect();
-    const { top, bottom } = undo()!.getBoundingClientRect();
-    expect(top).toBeGreaterThanOrEqual(body.top);
-    expect(bottom).toBeLessThanOrEqual(body.bottom);
+    await vi.waitFor(() => expect(isUncovered(undo()!)).toBe(true));
+    const { bottom } = undo()!.getBoundingClientRect();
+    expect(Math.floor(bottom)).toBeLessThanOrEqual(panelBody.getBoundingClientRect().bottom);
   });
 
   it('keeps the footer in the page flow on a desktop', async () => {

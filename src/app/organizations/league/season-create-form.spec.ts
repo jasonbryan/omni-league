@@ -641,6 +641,10 @@ describe('SeasonCreateForm', () => {
     const panelNotice = () => block().querySelector<HTMLElement>(saveStatus)!;
     const pageNotice = () => text(page.querySelector(saveStatus));
 
+    // jsdom has no scrollIntoView.
+    beforeEach(() => (Element.prototype.scrollIntoView = vi.fn<() => void>()));
+    afterEach(() => delete (Element.prototype as Partial<Element>).scrollIntoView);
+
     async function saveDetailsOverThePanel() {
       block().querySelector<HTMLAnchorElement>('a')!.click();
       await o.flush();
@@ -678,6 +682,21 @@ describe('SeasonCreateForm', () => {
       expect(document.activeElement).toBe(link);
       expect(text(panelNotice())).toBe('League details saved.Undo');
       expect(pageNotice()).toBe('');
+    });
+
+    it('creates no season while the Undo of the details runs, and offers no Undo while a season is created', async () => {
+      await open();
+      await fill();
+      await saveDetailsOverThePanel();
+      await pressPanelUndo();
+      await submit();
+      expect(o.convex.calls).toHaveLength(2);
+      o.convex.calls[1].reject(new Error('Server Error'));
+      await o.flush();
+      expect(panelNotice().querySelector('button')).not.toBeNull();
+      await submit();
+      expect(o.convex.calls[2].name).toBe(CREATE_SEASON);
+      expect(panelNotice().querySelector('button')).toBeNull();
     });
 
     it('the page says the details were saved once the panel is closed', async () => {

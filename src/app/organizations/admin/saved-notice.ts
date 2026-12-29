@@ -99,6 +99,12 @@ export class SavedNotice {
     this.box()?.nativeElement.focus();
   }
 
+  /** For a notice below the control that keeps focus, where the edge or a sticky footer can hide it. */
+  scrollIntoView(): void {
+    const box = this.box()?.nativeElement;
+    (box?.querySelector('button') ?? box)?.scrollIntoView({ block: 'nearest' });
+  }
+
   protected async undo(change: SavedChange): Promise<void> {
     const { undo } = change;
     if (!undo || this.undoing()) return;

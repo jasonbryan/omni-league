@@ -394,8 +394,8 @@ export function minimumRosterText({
           appMousePressKeepsFocus
           data-slot="button"
           [class]="buttonClass"
-          [class.opacity-50]="!online() && !form.submitting()"
-          [attr.aria-disabled]="form.submitting() || !online() ? 'true' : null"
+          [class.opacity-50]="(!online() && !form.submitting()) || held()"
+          [attr.aria-disabled]="form.submitting() || held() || !online() ? 'true' : null"
         >
           @if (form.submitting()) {
             <hlm-spinner data-icon="inline-start" />Creating season…
@@ -421,6 +421,8 @@ export class SeasonCreateForm {
   readonly leagueSlug = input.required<string>();
   readonly division = input.required<OrganizerLeague['division']>();
   readonly detailsHref = input.required<string>();
+  /** An Undo of the league's details runs, which the season would be created from. */
+  readonly held = input(false);
   readonly detailsOpened = output<MouseEvent>();
   readonly created = output<CreatedSeason>();
 
@@ -489,7 +491,7 @@ export class SeasonCreateForm {
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.form.submitting()) return;
+    if (this.form.submitting() || this.held()) return;
     const leagueId = this.leagueId();
     let seasonId: Id<'seasons'> | undefined;
     const outcome = await this.form.submit(this.online(), async (values) => {

@@ -447,12 +447,14 @@ interface PublishedSeason {
             [leagueSlug]="context.leagueSlug()"
             [division]="league.division"
             [detailsHref]="detailsHref()"
+            [held]="undoingDetails()"
             (detailsOpened)="openDetailsOverCreate($event)"
             (created)="seasonCreated($event)"
           >
             <app-saved-notice
+              #panelNotice
               [change]="createPanelTells() ? detailsSave() : null"
-              [offered]="undoOffered()"
+              [offered]="undoOffered() && !createForm()?.saving()"
               spacing="mt-3"
               (undone)="undoneInCreatePanel = true"
             />
@@ -557,6 +559,7 @@ export class LeagueManagement {
   private readonly detailsPanel = viewChild<FormPanel>('detailsPanel');
   private readonly createdNotice = viewChild<ElementRef<HTMLElement>>('createdNotice');
   private readonly detailsNotice = viewChild<SavedNotice>('detailsNotice');
+  private readonly panelNotice = viewChild<SavedNotice>('panelNotice');
   private readonly savedNotices = viewChildren(SavedNotice);
   private readonly publishDialog = viewChild(PublishSeasonDialog);
   protected readonly createForm = viewChild(SeasonCreateForm);
@@ -669,7 +672,7 @@ export class LeagueManagement {
   protected detailsSaved(earlier: EarlierLeague): void {
     const { leagueId } = this.league()!;
     this.detailsPanel()?.close({
-      onClosed: () =>
+      onClosed: () => {
         this.detailsSave.set({
           earlier,
           saved: 'League details saved.',
@@ -678,8 +681,17 @@ export class LeagueManagement {
             run: () => this.undoDetails.run({ leagueId, ...earlier }),
             failureOf: (failure) => ({ message: inputErrorOf(failure)?.message ?? UNDO_FAILED }),
           },
-        }),
+        });
+        if (this.createPanelTells()) this.showPanelNotice();
+      },
       whenOpenerGone: () => this.detailsNotice()?.focus(),
+    });
+  }
+
+  /** Waits a frame, because focus going back to the link scrolls first. */
+  private showPanelNotice(): void {
+    afterNextRender(() => requestAnimationFrame(() => this.panelNotice()?.scrollIntoView()), {
+      injector: this.injector,
     });
   }
 

@@ -91,7 +91,9 @@ const dialog = (page: Page) => page.getByRole('alertdialog');
 const publishButton = (page: Page, season: string) =>
   page.getByRole('button', { name: `Publish ${season}` });
 const result = (page: Page) =>
-  main(page).locator('section[aria-labelledby="seasons-heading"] [role="status"]');
+  main(page).locator(
+    'section[aria-labelledby="seasons-heading"] [data-slot="alert"][role="status"]',
+  );
 
 test.describe('League management: publishing a season', () => {
   test('confirming publishes it: Published in the list, the result announced and focused, and the dialog names the league and the deadline', async ({
