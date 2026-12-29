@@ -18,6 +18,7 @@ import {
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideX } from '@ng-icons/lucide';
 import { HlmSheet, HlmSheetContent, HlmSheetPortal } from '../../ui/sheet';
+import { holdPage, releasePage } from './page-hold';
 
 export interface PanelClose {
   /** Runs once the page is no longer hidden from a screen reader, so a status set here is announced. */
@@ -113,11 +114,10 @@ export class FormPanel {
   readonly isOpen = computed(() => this.sheet().stateComputed() === 'open');
 
   private opener: HTMLElement | null = null;
-  private inertBehind: Element[] = [];
   private closing: PanelClose = {};
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.releasePage());
+    this.destroyRef.onDestroy(() => releasePage(this));
   }
 
   /** Focus goes back to `opener` on close. It is passed in, because Safari does not focus a button that is pressed. */
@@ -126,7 +126,7 @@ export class FormPanel {
     this.closing = {};
     this.refusePresses(false);
     this.sheet().open();
-    this.holdPage();
+    holdPage(this);
   }
 
   close(closing: PanelClose = {}): void {
@@ -139,7 +139,7 @@ export class FormPanel {
   }
 
   protected async sheetClosed(): Promise<void> {
-    this.releasePage();
+    releasePage(this);
     // The dialog shows the page to a screen reader again right after it reports the close.
     await Promise.resolve();
     if (this.destroyRef.destroyed) return;
@@ -167,21 +167,6 @@ export class FormPanel {
       '[role="combobox"][aria-expanded="true"]',
     );
     if (!event.defaultPrevented && !closesAList) this.dismiss();
-  }
-
-  /** A late reply on the page focuses its status, which would interrupt typing in the panel. */
-  private holdPage(): void {
-    this.inertBehind = [
-      ...document.querySelectorAll(
-        'body > :not(.cdk-overlay-container, [aria-live], [inert], script, style)',
-      ),
-    ];
-    for (const element of this.inertBehind) element.setAttribute('inert', '');
-  }
-
-  private releasePage(): void {
-    for (const element of this.inertBehind) element.removeAttribute('inert');
-    this.inertBehind = [];
   }
 
   private refusePresses(refuse: boolean): void {

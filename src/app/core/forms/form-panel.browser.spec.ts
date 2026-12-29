@@ -9,6 +9,26 @@ import { HlmSelectImports } from '../../ui/select';
 import { FormPanel } from './form-panel';
 
 @Component({
+  imports: [FormPanel],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <button #opener type="button" id="opener" (click)="lower.open(opener)">Open</button>
+    <app-form-panel #lower panelId="lower" heading="Lower">
+      <ng-template>
+        <button #second type="button" id="second" (click)="upper.open(second)">Open</button>
+      </ng-template>
+    </app-form-panel>
+    <app-form-panel #upper panelId="upper" heading="Upper">
+      <ng-template><input id="typing" aria-label="Typing" /></ng-template>
+    </app-form-panel>
+  `,
+})
+class TwoPanels {
+  readonly lower = viewChild.required<FormPanel>('lower');
+  readonly upper = viewChild.required<FormPanel>('upper');
+}
+
+@Component({
   imports: [BrnSelectTrigger, FormPanel, HlmSelectImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -189,6 +209,62 @@ describe('FormPanel in a browser', () => {
       expect(document.querySelector('#save')).not.toBeNull();
       await userEvent.keyboard('{Escape}');
       await gone();
+    });
+  });
+
+  describe('opened over another panel', () => {
+    async function openBoth() {
+      await setScreen(DESKTOP);
+      const fixture = TestBed.createComponent(TwoPanels);
+      await fixture.whenStable();
+      await userEvent.click(document.querySelector('#opener')!);
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('second'));
+      await settleLayout();
+      await userEvent.click(document.querySelector('#second')!);
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('typing'));
+      await settleLayout();
+      const page = document.querySelector('#opener')!.closest('body > *')!;
+      const held = () => page.hasAttribute('inert');
+      return { ...fixture.componentInstance, held };
+    }
+    const gone = (id: string) =>
+      vi.waitFor(() => expect(document.querySelector(`#${id}`)).toBeNull());
+
+    it('keeps focus when the lower one closes first, and gives the page back after both', async () => {
+      const { lower, upper, held } = await openBoth();
+      const blurred = vi.fn();
+      document.querySelector('#typing')!.addEventListener('blur', blurred);
+      lower().close();
+      await gone('lower');
+      await settleLayout();
+      expect(blurred).not.toHaveBeenCalled();
+      expect(document.activeElement?.id).toBe('typing');
+      expect(held()).toBe(true);
+      upper().close();
+      await gone('upper');
+      expect(held()).toBe(false);
+    });
+
+    it('returns focus to the lower one when the upper one closes first, and still holds the page', async () => {
+      const { lower, upper, held } = await openBoth();
+      upper().close();
+      await gone('upper');
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('second'));
+      expect(held()).toBe(true);
+      lower().close();
+      await gone('lower');
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('opener'));
+      expect(held()).toBe(false);
+    });
+
+    it('gives the page back after it was opened twice', async () => {
+      const { lower, upper, held } = await openBoth();
+      upper().open(document.querySelector<HTMLElement>('#second')!);
+      upper().close();
+      await gone('upper');
+      lower().close();
+      await gone('lower');
+      expect(held()).toBe(false);
     });
   });
 });
