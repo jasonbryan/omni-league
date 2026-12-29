@@ -274,18 +274,35 @@ describe('NotificationsPage', () => {
       "This browser can't show notifications from Omni League. Try a current version of Chrome, Edge, Firefox, or Safari. On an iPhone or iPad, you need iOS 16.4 or later.";
 
     it.each([
-      ['the deployment has no VAPID key', () => undefined, null],
-      ['there is no service worker', () => (swPush.isEnabled = false), VAPID_KEY],
-      ['the browser has no Push API', () => (device.hasPushApis = false), VAPID_KEY],
-    ])('shows when %s, with no button', async (_case, arrange, key) => {
+      ['there is no service worker', () => (swPush.isEnabled = false)],
+      ['the browser has no Push API', () => (device.hasPushApis = false)],
+    ])('shows when %s, with no button', async (_case, arrange) => {
       arrange();
       await open();
-      await emitConfig(key);
+      await emitConfig(VAPID_KEY);
       expect(badge()).toBe('Not available');
       expectDeviceBadge('secondary');
       expect(text(panel())).toContain(NOT_AVAILABLE);
       expect(button()).toBeNull();
     });
+
+    it.each([
+      ['a browser that supports push', () => undefined],
+      ['a browser with no Push API', () => (device.hasPushApis = false)],
+      ['an iPhone that has not installed the app', () => (device.needsHomeScreenInstall = true)],
+    ])(
+      'says the site is not set up when the deployment has no VAPID key, in %s',
+      async (_case, arrange) => {
+        arrange();
+        await open();
+        await emitConfig(null);
+        expect(badge()).toBe('Not available');
+        expectDeviceBadge('secondary');
+        expect(text(panel())).toContain("Notifications aren't set up on this site yet.");
+        expect(text(panel())).not.toContain('This browser');
+        expect(button()).toBeNull();
+      },
+    );
 
     it('shows with the real device when the Notification global is absent, with no button', async () => {
       const win = window as unknown as Record<string, unknown>;
