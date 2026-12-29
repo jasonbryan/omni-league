@@ -8,7 +8,7 @@ import { topBarFind } from './support/top-bar-find';
 const UNKNOWN = '/this-page-does-not-exist';
 const PUBLIC_PAGE_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
 const NOT_FOUND_H1 = /<h1\b[^>]*>\s*Page not found\s*<\/h1>/g;
-const HOME_H1 = /<h1\b[^>]*>\s*Omni League\s*<\/h1>/;
+const HOME_H1 = /<h1\b[^>]*>\s*Find your next game\s*<\/h1>/;
 const FIND_LINK_BEFORE_HOME =
   /<main\b[\s\S]*<a\b[^>]*\bhref="\/programs"[^>]*>(?:(?!<\/a>)[\s\S])*Find a program\s*<\/a>[\s\S]*Go to the home page/;
 // The home link's text is "Go to the home page"; Angular may leave comment nodes beside it.

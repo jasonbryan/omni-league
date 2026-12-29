@@ -226,7 +226,7 @@ export interface TeamPageNavigationState {
                 <a routerLink="/app" [class]="backLink"
                   ><ng-icon name="lucideArrowLeft" class="text-base" aria-hidden="true" />Home</a
                 >
-                <div class="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                <div class="mt-3 flex flex-col items-start gap-3">
                   <div class="min-w-0">
                     <h1 class="text-2xl font-semibold tracking-tight text-balance md:text-3xl">
                       {{ team.name }}

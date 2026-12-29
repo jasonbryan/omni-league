@@ -35,7 +35,7 @@ describe('App routing', () => {
     expect(page?.querySelector('h1')?.textContent.trim()).toBe('Find your next game');
   });
 
-  it('renders the placeholder in the public layout, with no sidebar', async () => {
+  it('renders the front page in the public layout, with no sidebar', async () => {
     const page = routed(await renderAt('/'));
     expect(page?.firstElementChild?.tagName.toLowerCase()).toBe('app-public-layout');
     expect(page?.querySelector('footer')).not.toBeNull();
