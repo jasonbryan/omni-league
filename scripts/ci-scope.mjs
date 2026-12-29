@@ -18,6 +18,7 @@ export const APP_TEST_INPUTS = ['docs/process/hosting.md'];
 // Docs and design files that script tests read: a change to one must run `test:scripts`.
 export const TOOLING_TEST_INPUTS = [
   'docs/conventions/angular.md',
+  'design/demo-logos/',
   'design/icons/',
   'design/mockup-kit/',
   'design/mockups/80-app-icon.html',
