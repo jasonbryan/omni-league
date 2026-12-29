@@ -19,7 +19,7 @@ import { removeRosterEntry } from './lib/rosterWrites';
 import schema from './schema';
 import seedSource from './seed.ts?raw';
 import { DEMO_TOURNAMENT } from './seed';
-import { DEMO_LOGO_ORGANIZATION_SLUG, demoLogoBytes } from './seedAssets';
+import { DEMO_LOGO_SLUGS, DEMO_LOGO_TYPE, demoLogoBytes } from './seedAssets';
 import { modules } from './test.setup';
 
 const SITE_URL = 'http://localhost:4000';
@@ -278,27 +278,33 @@ const ALL = (code: string) => ({
 });
 
 // An action's storage write can land in another function's transaction in convex-test: https://github.com/convex/convex-test/pull/151
-async function seedDataWithLogo(t: T) {
+async function seedDataWithLogos(t: T) {
   await t.mutation(internal.seed.insertDemoData, {});
   return t.run(async (ctx) => {
-    const id = await ctx.storage.store(new Blob([demoLogoBytes().slice()], { type: 'image/png' }));
-    const organization = await ctx.db
-      .query('organizations')
-      .withIndex('by_slug', (q) => q.eq('slug', DEMO_LOGO_ORGANIZATION_SLUG))
-      .unique();
-    await ctx.db.patch('organizations', organization!._id, { logoStorageId: id });
-    return id;
+    const ids: Id<'_storage'>[] = [];
+    for (const slug of DEMO_LOGO_SLUGS) {
+      const id = await ctx.storage.store(
+        new Blob([demoLogoBytes(slug).slice()], { type: DEMO_LOGO_TYPE }),
+      );
+      const organization = await ctx.db
+        .query('organizations')
+        .withIndex('by_slug', (q) => q.eq('slug', slug))
+        .unique();
+      await ctx.db.patch('organizations', organization!._id, { logoStorageId: id });
+      ids.push(id);
+    }
+    return ids.sort();
   });
 }
 
 async function logoFiles(t: T) {
   return t.run(async (ctx) => {
-    const organization = await ctx.db
-      .query('organizations')
-      .withIndex('by_slug', (q) => q.eq('slug', DEMO_LOGO_ORGANIZATION_SLUG))
-      .unique();
+    const organizations = await ctx.db.query('organizations').collect();
     const files = await ctx.db.system.query('_storage').collect();
-    return { files: files.map((file) => file._id), logo: organization?.logoStorageId };
+    return {
+      files: files.map((file) => file._id).sort(),
+      logos: organizations.map((organization) => organization.logoStorageId).sort(),
+    };
   });
 }
 
@@ -325,7 +331,7 @@ describe('seed:demo accounts: a new deployment', () => {
       const result = await run(t);
       expect(result).toEqual({
         ...DATA,
-        logos: 1,
+        logos: 7,
         memberships: 5,
         invites: 1,
         teams: 50,
@@ -2698,7 +2704,7 @@ describe('seed:demo accounts: the password', () => {
       const result = await run(t);
       expect(result).toEqual({
         ...DATA,
-        logos: 1,
+        logos: 7,
         memberships: 0,
         invites: 1,
         teams: 0,
@@ -2863,7 +2869,7 @@ describe('seed:demo accounts: two runs at once', () => {
     'neither throws, and the final rows are one per address and one membership and invite each',
     async () => {
       const t = setup();
-      const logo = await seedDataWithLogo(t);
+      const logos = await seedDataWithLogos(t);
       expect(await authRows(t, 'user')).toEqual([]);
       const results = await Promise.all([run(t), run(t)]);
       for (const result of results) {
@@ -2872,7 +2878,7 @@ describe('seed:demo accounts: two runs at once', () => {
           expect(['created', 'exists', 'conflict']).toContain(code);
         }
       }
-      expect(await logoFiles(t)).toEqual({ files: [logo], logo });
+      expect(await logoFiles(t)).toEqual({ files: logos, logos });
       const users = await authRows(t, 'user');
       const accounts = await authRows(t, 'account');
       for (const email of Object.values(EMAILS)) {
@@ -3052,7 +3058,7 @@ describe('seed:demo accounts: three runs at once', () => {
     'none throws, and the rows end one per address, membership, and invite',
     async () => {
       const t = setup();
-      const logo = await seedDataWithLogo(t);
+      const logos = await seedDataWithLogos(t);
       expect(await authRows(t, 'user')).toEqual([]);
       const results = await Promise.all([run(t), run(t), run(t)]);
       for (const result of results) {
@@ -3061,7 +3067,7 @@ describe('seed:demo accounts: three runs at once', () => {
           expect(['created', 'exists', 'conflict']).toContain(code);
         }
       }
-      expect(await logoFiles(t)).toEqual({ files: [logo], logo });
+      expect(await logoFiles(t)).toEqual({ files: logos, logos });
       const users = await authRows(t, 'user');
       const accounts = await authRows(t, 'account');
       for (const email of Object.values(EMAILS)) {

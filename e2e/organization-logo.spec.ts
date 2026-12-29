@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
-import { demoLogoBytes } from '../convex/seedAssets';
 import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
+import { logoPngBytes } from './support/logo-png';
 import { fetchRawHtml } from './support/raw-html';
 import { screenshot } from './support/screenshot';
 import { signUp } from './support/session';
@@ -15,7 +15,7 @@ const SIZE_100_KB = 100 * 1024;
 
 /** Decoders ignore bytes after the end chunk. */
 const paddedPng = (size = SIZE_100_KB) =>
-  Buffer.concat([Buffer.from(demoLogoBytes()), Buffer.alloc(size - demoLogoBytes().length)]);
+  Buffer.concat([Buffer.from(logoPngBytes()), Buffer.alloc(size - logoPngBytes().length)]);
 
 const pngFile = (name = 'logo.png', size = SIZE_100_KB) => ({
   name,

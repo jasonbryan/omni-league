@@ -1064,7 +1064,7 @@ describe('seed:demo', () => {
     const exports = Object.entries(functions);
     expect(exports.map(([name]) => name).sort()).toEqual([
       'demo',
-      'demoLogoNeeded',
+      'demoLogosNeeded',
       'findDemoCredential',
       'findFictionalDemoUser',
       'grantDemoMemberships',
