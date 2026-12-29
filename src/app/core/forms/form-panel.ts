@@ -12,7 +12,6 @@ import {
   contentChild,
   inject,
   input,
-  output,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -22,8 +21,6 @@ import { HlmSheet, HlmSheetContent, HlmSheetPortal } from '../../ui/sheet';
 export interface PanelClose {
   /** Runs once the page is no longer hidden from a screen reader, so a status set here is announced. */
   onClosed?: () => void;
-  /** `false` when the page moves focus somewhere else itself. */
-  returnFocus?: boolean;
   /** Moves focus when the save has taken the opener off the page. */
   whenOpenerGone?: () => void;
 }
@@ -97,12 +94,7 @@ export class FormPanel {
   /** A save is running, so the panel stays open until it can show how the save ended. */
   readonly busy = input(false, { transform: booleanAttribute });
 
-  /** The panel has gone and the page behind it scrolls again. */
-  readonly closed = output();
-
-  // `[data-autofocus]` lets a form that is still loading take focus in place of the Close button.
-  protected readonly firstControl =
-    ':is(input, textarea, select, button):enabled, a[href], [data-autofocus]';
+  protected readonly firstControl = ':is(input, textarea, select, button):enabled, a[href]';
   protected readonly body = contentChild.required(TemplateRef);
   protected readonly headingId = computed(() => `${this.panelId()}-heading`);
   protected readonly closeButton =
@@ -124,6 +116,8 @@ export class FormPanel {
   }
 
   close(closing: PanelClose = {}): void {
+    // A press on Close while the panel slides out must not drop what the save asked for.
+    if (!this.isOpen()) return;
     this.closing = closing;
     // The form stays on the screen while the panel slides out, and a second Enter would save twice.
     this.refusePresses(true);
@@ -134,10 +128,8 @@ export class FormPanel {
     // The dialog shows the page to a screen reader again right after it reports the close.
     await Promise.resolve();
     if (this.destroyRef.destroyed) return;
-    const { onClosed, returnFocus = true, whenOpenerGone } = this.closing;
-    this.closed.emit();
+    const { onClosed, whenOpenerGone } = this.closing;
     onClosed?.();
-    if (!returnFocus) return;
     afterNextRender(
       () => {
         if (this.opener?.isConnected) this.opener.focus();

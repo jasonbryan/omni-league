@@ -132,6 +132,15 @@ describe('FormPanel in a browser', () => {
       expect(host.hiddenAtNotice).toBe(false);
     });
 
+    it('still says what was saved when Close is pressed while the panel slides out', async () => {
+      const host = await openHost();
+      const close = document.querySelector<HTMLElement>('[aria-label="Close"]')!;
+      document.querySelector<HTMLElement>('#save')!.click();
+      close.click();
+      await gone();
+      await vi.waitFor(() => expect(host.notice()).toBe('Saved.'));
+    });
+
     it('focuses what the page names when the save takes the opener away', async () => {
       await openHost(false);
       await userEvent.keyboard('{Enter}');
