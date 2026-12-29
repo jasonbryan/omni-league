@@ -1423,6 +1423,91 @@ describe('AuthService', () => {
         });
       });
 
+      describe('a token that Convex refuses', () => {
+        async function signedInWithTimers() {
+          vi.useFakeTimers();
+          TestBed.configureTestingModule({ providers: [provideFakeAuthClient(client)] });
+          const auth = TestBed.inject(AuthService);
+          await vi.advanceTimersByTimeAsync(0);
+          client.emitSession({ id: 's1' });
+          await auth.fetchToken({ forceRefreshToken: false });
+          await vi.advanceTimersByTimeAsync(SESSION_CHECK_LIMIT_MS);
+          return auth;
+        }
+
+        it('checks the session, then asks again with a new token at each delay until Convex accepts one', async () => {
+          const auth = await signedInWithTimers();
+          const delays = [5_000, 15_000, 30_000, 60_000, 60_000];
+          for (const [index, delay] of delays.entries()) {
+            auth.onChange(false);
+            client.emitSession({ id: 's1' });
+            expect(client.refetches).toBe(index + 1);
+            await vi.advanceTimersByTimeAsync(delay - 1);
+            expect(auth.authEpoch()).toBe(index);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(auth.authEpoch()).toBe(index + 1);
+            await auth.fetchToken({ forceRefreshToken: false });
+            expect(client.tokenRequests).toBe(index + 2);
+          }
+
+          auth.onChange(true);
+          await vi.advanceTimersByTimeAsync(10 * 60_000);
+          expect(auth.authEpoch()).toBe(delays.length);
+          expect(auth.convexAuthenticated()).toBe(true);
+
+          auth.onChange(false);
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(auth.authEpoch()).toBe(delays.length + 1);
+        });
+
+        it('waits for the network before it asks again', async () => {
+          const auth = await signedInWithTimers();
+          setBrowserOnline(false);
+          auth.onChange(false);
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(client.refetches).toBe(0);
+          expect(auth.authEpoch()).toBe(0);
+
+          setBrowserOnline(true);
+          await vi.advanceTimersByTimeAsync(15_000);
+          expect(auth.authEpoch()).toBe(1);
+        });
+
+        it.each([
+          ['gets no answer', new TypeError('Failed to fetch')],
+          ['fails with a 503', { status: 503, statusText: 'Service Unavailable' }],
+        ])('stays signed in and asks again when the session check %s', async (_, error) => {
+          const auth = await signedInWithTimers();
+          client.nextToken = null;
+          await auth.fetchToken({ forceRefreshToken: true });
+          auth.onChange(false);
+          expect(client.refetches).toBe(1);
+          client.emitError(error);
+          expect(auth.signedIn()).toBe(true);
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(auth.authEpoch()).toBe(1);
+        });
+
+        it('stops asking after a sign-out', async () => {
+          const auth = await signedInWithTimers();
+          auth.onChange(false);
+          client.emitSession({ id: 's1' });
+          await auth.signOut();
+          await vi.advanceTimersByTimeAsync(10 * 60_000);
+          expect(auth.authEpoch()).toBe(0);
+        });
+
+        it('on a guarded route, goes to sign-in with returnTo when the session has ended', async () => {
+          const { router, auth } = await signedInOn('/app/account');
+          const checkedAt = Date.now();
+          vi.spyOn(Date, 'now').mockReturnValue(checkedAt + SESSION_CHECK_LIMIT_MS);
+          auth.onChange(false);
+          expect(client.refetches).toBe(1);
+          client.emitSession(null);
+          await vi.waitFor(() => expect(router.url).toBe('/sign-in?returnTo=%2Fapp%2Faccount'));
+        });
+      });
+
       describe('onOnline while signed in', () => {
         it('refetches once the last check started at least the limit ago, and not within it', async () => {
           vi.useFakeTimers();

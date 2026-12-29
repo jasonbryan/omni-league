@@ -255,10 +255,12 @@ Every merge to `main` builds `[context.branch-deploy]`, which runs `scripts/depl
 
 1. **Deploy** the functions and build the app against the Convex deployment `staging`, which every merge reuses.
 2. **Check** its variables ([Deploy environment check](#deploy-environment-check)).
-3. **Clear** its data with `testing:reset`, which refuses any deployment without the staging values of `SITE_URL`, `PREVIEW_ORIGIN_PATTERN`, and `AUTH_EMAIL_DISABLED`. The production check refuses the last two.
+3. **Clear** its data with `testing:reset`, which refuses any deployment without the staging values of `SITE_URL`, `PREVIEW_ORIGIN_PATTERN`, and `AUTH_EMAIL_DISABLED`. The production check refuses the last two. The auth signing keys (`jwks`) stay: Convex refuses tokens signed with a new key until the key set it holds expires.
 4. **Seed** the demo data and the demo logins.
 
 Netlify then publishes the new frontend. Data and sessions created on staging do not survive a merge.
+
+**After a new `BETTER_AUTH_SECRET` on `staging`.** Delete the rows of `jwks` in the `betterAuth` component in the Convex dashboard, or every token request fails with HTTP 500. The next sign-in creates a key.
 
 **A schema that refuses the stored rows.** The script clears the data and deploys once more. Any other failed deploy keeps the data and the published frontend. If the second deploy is refused too, delete the deployment `staging` in the Convex dashboard and trigger a deploy.
 

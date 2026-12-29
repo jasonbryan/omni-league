@@ -6,6 +6,7 @@ import { components, internal } from './_generated/api';
 import schema from './schema';
 import { recountMemberships } from './lib/memberships';
 import { ACCOUNTS_PER_SEED_CALL } from './lib/seedCallLimits';
+import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { AUTH_COMPONENT_TABLES } from './lib/testOnly';
 import { modules } from './test.setup';
 
@@ -279,6 +280,28 @@ describe('testing:reset and the auth component', () => {
 
       await t.action(internal.testing.seedLeague, { ...TENANT, users: [USER] });
       expect(await authDocs(t, 'user')).toHaveLength(1);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('testing:reset on staging', () => {
+  test(
+    'keeps the signing keys, and clears every other auth table',
+    async () => {
+      vi.stubEnv('IS_TEST', undefined);
+      vi.stubEnv('SITE_URL', STAGING_ORIGIN);
+      vi.stubEnv('PREVIEW_ORIGIN_PATTERN', PREVIEW_ORIGIN_PATTERN);
+      vi.stubEnv('AUTH_EMAIL_DISABLED', 'true');
+      const t = setup();
+      await seedAuthDocs(t);
+      const keys = await authDocs(t, 'jwks');
+      expect(keys).toHaveLength(1);
+
+      await t.action(internal.testing.reset, {});
+      expect(await authDocs(t, 'jwks')).toEqual(keys);
+      for (const model of AUTH_COMPONENT_TABLES.filter((name) => name !== 'jwks'))
+        expect(await authDocs(t, model), model).toEqual([]);
     },
     TIMEOUT,
   );
