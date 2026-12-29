@@ -39,9 +39,13 @@ async function memberOf(page: Page, role: Role | null, seed: TenantSeed = {}) {
 const form = (page: Page) => page.locator('#create-league form');
 const submit = (page: Page) => form(page).getByRole('button', { name: /^Create draft league/ });
 const leagueRows = (page: Page) => page.locator('#leagues-list > li');
+const createButton = (page: Page) =>
+  page.getByRole('main').getByRole('button', { name: 'Create a league', exact: true });
+const notice = (page: Page) =>
+  page.getByRole('main').getByRole('status').filter({ hasText: 'created' });
 
 test.describe('Leagues: creating a draft', () => {
-  test('creates a draft: Draft in the list, the status next to the button, the form cleared, and nothing on the public page', async ({
+  test('creates a draft in the panel: it closes, the list shows Draft and says so, and nothing is on the public page', async ({
     page,
     request,
   }, testInfo) => {
@@ -52,21 +56,20 @@ test.describe('Leagues: creating a draft', () => {
     await screenshot(page, testInfo, '66-leagues-empty');
     await expectAccessible(page);
 
+    await createButton(page).click();
+    await expect(page.locator('#name')).toBeFocused();
     await page.locator('#name').fill('  Sunday Reverse Coed 4s ');
     await chooseChip(chipLabel(page, 'Beach volleyball'));
     await expect(page.getByRole('radio', { name: '4v4' })).toBeChecked();
     await page.getByRole('checkbox', { name: 'Pelican Shoals Sand Courts' }).click();
     await screenshot(page, testInfo, '66-leagues-filled');
+    await expectAccessible(page);
     await submit(page).click();
 
-    const status = form(page).getByRole('status').filter({ hasText: 'created as a draft' });
-    await expect(status).toHaveText(
-      /^Sunday Reverse Coed 4s created as a draft\.\s*Add the first season$/,
-    );
-    await expect(page.locator('#name')).toHaveValue('');
-    await expect(page.locator('#slug')).toHaveValue('');
-    await expect(page.getByRole('radio', { name: 'Beach volleyball' })).not.toBeChecked();
-    await expect(submit(page)).toBeFocused();
+    await expect(form(page)).toHaveCount(0);
+    await expect(notice(page)).toContainText('Sunday Reverse Coed 4s created as a draft.');
+    await expect(notice(page).getByRole('link', { name: 'Add the first season' })).toBeVisible();
+    await expect(createButton(page)).toBeFocused();
 
     await expect(leagueRows(page)).toHaveCount(1);
     const row = leagueRows(page).first();

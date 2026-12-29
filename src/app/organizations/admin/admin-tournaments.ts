@@ -1,12 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
-  Injector,
-  afterNextRender,
-  afterRenderEffect,
   computed,
-  effect,
   inject,
   signal,
   viewChild,
@@ -18,8 +13,6 @@ import {
   lucideCalendarDays,
   lucideCircleCheck,
   lucideCircleDashed,
-  lucideMapPin,
-  lucideMapPinOff,
   lucidePlus,
   lucideSwords,
 } from '@ng-icons/lucide';
@@ -30,8 +23,6 @@ import {
   programTypeClosedTitle,
 } from '../../../../convex/lib/programTypesOpen';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
-import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
-import { isPlainClick } from '../../shell/follow-link';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
@@ -42,20 +33,18 @@ import { AdminContext, bindAdminTitle } from './admin-context';
 import { injectAdminTabOffline } from './admin-tab-offline';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { adminPath } from './admin-path';
-import { ROW_TITLE_LINK } from './link-classes';
+import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
 import { tournamentPath } from './tournament-path';
-import { OUTLINE_BUTTON } from './button-classes';
-import { CreateFormLanding } from './create-form-landing';
-import { injectSectionJump } from './section-jump';
+import { PRIMARY_BUTTON } from './button-classes';
+import { CreatePanel, type CreatedProgram } from './create-panel';
 import { TournamentCreateForm } from './tournament-create-form';
-
-const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="alert"]'];
 
 @Component({
   selector: 'app-admin-tournaments',
   imports: [
     NotSavedView,
     AdminAlert,
+    CreatePanel,
     HlmBadge,
     HlmCard,
     HlmSkeleton,
@@ -68,8 +57,6 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
       lucideCalendarDays,
       lucideCircleCheck,
       lucideCircleDashed,
-      lucideMapPin,
-      lucideMapPinOff,
       lucidePlus,
       lucideSwords,
     }),
@@ -90,205 +77,166 @@ const NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT = ['#name', 'a[href]', '[data-slot="a
             A tournament is a one-time event with a bracket. Drafts are visible only to your staff.
           </p>
         </div>
-        <!-- The fragment link is explicit: a bare #create-tournament would resolve against <base href="/"> to the home page. -->
-        <a [href]="createPath()" data-slot="button" [class]="jumpClass" (click)="jumpToForm($event)"
-          ><ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create a
-          tournament</a
+        <button
+          #createButton
+          type="button"
+          data-slot="button"
+          aria-haspopup="dialog"
+          [class]="primaryButton"
+          (click)="startCreate()"
         >
+          <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create a
+          tournament
+        </button>
       </div>
-      <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3">
-        <section
-          aria-labelledby="tournaments-heading"
-          hlmCard
-          size="bare"
-          class="overflow-hidden lg:col-span-2"
+      <section
+        aria-labelledby="tournaments-heading"
+        hlmCard
+        size="bare"
+        class="mt-6 overflow-hidden"
+      >
+        <div
+          class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
         >
-          <div
-            class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
-          >
-            <h2 id="tournaments-heading" class="font-semibold">Tournaments</h2>
+          <h2 id="tournaments-heading" class="font-semibold">Tournaments</h2>
+        </div>
+        @if (created(); as created) {
+          <div class="border-b border-border px-4 py-3 md:px-5">
+            <app-admin-alert
+              kind="success"
+              [title]="created.name + ' created.'"
+              description="It stays a draft until you publish it."
+              ><a [routerLink]="tournamentHref(created.slug)" [class]="noticeLink"
+                >Open {{ created.name }}</a
+              ></app-admin-alert
+            >
           </div>
-          @if (failed()) {
-            <div class="px-4 py-4 md:px-5">
+        }
+        @if (failed()) {
+          <div class="px-4 py-4 md:px-5">
+            <app-admin-alert
+              kind="error"
+              title="The tournaments could not be loaded."
+              description="Check your connection and try again."
+            />
+          </div>
+        } @else if (rows(); as rows) {
+          @if (closed()) {
+            <div class="px-4 pt-4 md:px-5">
               <app-admin-alert
-                kind="error"
-                title="The tournaments could not be loaded."
-                description="Check your connection and try again."
+                kind="info"
+                [title]="closedTitle"
+                [description]="closedDescription"
               />
             </div>
-          } @else if (rows(); as rows) {
-            @if (closed()) {
-              <div class="px-4 pt-4 md:px-5">
-                <app-admin-alert
-                  kind="info"
-                  [title]="closedTitle"
-                  [description]="closedDescription"
-                />
-              </div>
-            }
-            @if (rows.length > 0) {
-              <ul id="tournaments-list" role="list" class="divide-y divide-border">
-                @for (row of rows; track row.tournamentId) {
-                  <li class="px-4 py-3.5 md:px-5">
-                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                      <h3 class="me-1 font-medium">
-                        <a [routerLink]="tournamentHref(row.slug)" [class]="rowLink">{{
-                          row.name
-                        }}</a>
-                      </h3>
-                      @if (row.status === 'published') {
-                        <span hlmBadge variant="secondary"
-                          ><ng-icon
-                            name="lucideCircleCheck"
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />Published</span
-                        >
-                      } @else {
-                        <span hlmBadge variant="outline"
-                          ><ng-icon
-                            name="lucideCircleDashed"
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />Draft</span
-                        >
-                      }
-                    </div>
-                    <p class="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground">
-                      <ng-icon
-                        name="lucideCalendarDays"
-                        class="mt-0.5 shrink-0 text-base"
-                        aria-hidden="true"
-                      /><span
-                        ><span class="sr-only">Dates: </span
-                        >{{ dates(row.startDate, row.endDate) }}</span
+          }
+          @if (rows.length > 0) {
+            <ul id="tournaments-list" role="list" class="divide-y divide-border">
+              @for (row of rows; track row.tournamentId) {
+                <li class="px-4 py-3.5 md:px-5">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    <h3 class="me-1 font-medium">
+                      <a [routerLink]="tournamentHref(row.slug)" [class]="rowLink">{{
+                        row.name
+                      }}</a>
+                    </h3>
+                    @if (row.status === 'published') {
+                      <span hlmBadge variant="secondary"
+                        ><ng-icon
+                          name="lucideCircleCheck"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />Published</span
                       >
-                    </p>
-                  </li>
-                }
-              </ul>
-            } @else {
-              <div class="flex flex-col items-center px-6 py-10 text-center">
-                <span
-                  class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-                  ><ng-icon name="lucideSwords" class="text-xl" aria-hidden="true"
-                /></span>
-                <p class="mt-4 font-medium">No tournaments yet</p>
-                <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
-                  Create a tournament to run a one-time event with a bracket.
-                </p>
-              </div>
-            }
-          } @else {
-            <p role="status" class="sr-only">Loading the tournaments.</p>
-            <div aria-hidden="true" class="divide-y divide-border">
-              @for (placeholder of placeholders; track placeholder) {
-                <div class="flex gap-3 px-4 py-3.5 md:px-5">
-                  <div class="flex-1">
-                    <div hlmSkeleton class="rounded-md h-4 w-48 max-w-full"></div>
-                    <div hlmSkeleton class="rounded-md mt-2 h-3.5 w-64 max-w-full"></div>
+                    } @else {
+                      <span hlmBadge variant="outline"
+                        ><ng-icon
+                          name="lucideCircleDashed"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />Draft</span
+                      >
+                    }
                   </div>
-                </div>
+                  <p class="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground">
+                    <ng-icon
+                      name="lucideCalendarDays"
+                      class="mt-0.5 shrink-0 text-base"
+                      aria-hidden="true"
+                    /><span
+                      ><span class="sr-only">Dates: </span
+                      >{{ dates(row.startDate, row.endDate) }}</span
+                    >
+                  </p>
+                </li>
               }
+            </ul>
+          } @else {
+            <div class="flex flex-col items-center px-6 py-10 text-center">
+              <span
+                class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+                ><ng-icon name="lucideSwords" class="text-xl" aria-hidden="true"
+              /></span>
+              <p class="mt-4 font-medium">No tournaments yet</p>
+              <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
+                Create a tournament to run a one-time event with a bracket.
+              </p>
             </div>
           }
-        </section>
-        <section
-          #createSection
-          id="create-tournament"
-          tabindex="-1"
-          aria-labelledby="create-tournament-heading"
-          hlmCard
-          size="bare"
-          class="overflow-clip focus:outline-none"
-        >
-          <div
-            class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
-          >
-            <h2 id="create-tournament-heading" class="font-semibold">Create a tournament</h2>
-          </div>
-          @if (locations(); as locations) {
-            @if (locations.length > 0) {
-              @if (copyFailed()) {
-                <div class="px-4 pt-4 md:px-5 md:pt-5">
-                  <app-admin-alert
-                    kind="error"
-                    title="The tournament to copy could not be loaded."
-                    description="The form is empty. Check your connection and reload to try again."
-                  />
-                </div>
-              }
-              @if (!copyLoading()) {
-                <app-tournament-create-form
-                  [organizationId]="organization.organizationId"
-                  [organizationName]="organization.name"
-                  [organizationSlug]="organization.slug"
-                  [locations]="locations"
-                  [copy]="copySource()"
-                />
-              }
-            } @else {
-              <div class="flex flex-col items-center px-6 py-10 text-center">
-                <span
-                  class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-                  ><ng-icon name="lucideMapPinOff" class="text-xl" aria-hidden="true"
-                /></span>
-                <p class="mt-4 font-medium">Add a location first</p>
-                <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
-                  Every tournament is held at one or more of your locations.
-                </p>
-                <div class="mt-5">
-                  <a [routerLink]="locationsPath()" data-slot="button" [class]="outlineButton"
-                    ><ng-icon name="lucideMapPin" data-icon="inline-start" aria-hidden="true" />Go
-                    to Locations</a
-                  >
+        } @else {
+          <p role="status" class="sr-only">Loading the tournaments.</p>
+          <div aria-hidden="true" class="divide-y divide-border">
+            @for (placeholder of placeholders; track placeholder) {
+              <div class="flex gap-3 px-4 py-3.5 md:px-5">
+                <div class="flex-1">
+                  <div hlmSkeleton class="rounded-md h-4 w-48 max-w-full"></div>
+                  <div hlmSkeleton class="rounded-md mt-2 h-3.5 w-64 max-w-full"></div>
                 </div>
               </div>
             }
-          } @else if (locationsFailed()) {
-            <div class="px-4 py-4 md:px-5">
+          </div>
+        }
+      </section>
+      <app-create-panel
+        kind="tournament"
+        noun="tournament"
+        [locations]="locations()"
+        [locationsFailed]="locationsFailed()"
+        [locationsPath]="locationsPath()"
+        [opener]="createButton"
+        [busy]="createForm()?.saving() ?? false"
+        [waitingFor]="copyLoading() ? 'Loading the tournament to copy.' : null"
+        [requestedBy]="requestedCopy()"
+      >
+        <ng-template>
+          @if (copyFailed()) {
+            <div class="px-4 pt-4 md:px-5 md:pt-5">
               <app-admin-alert
-                #locationsAlert
                 kind="error"
-                title="The locations could not be loaded."
-                description="Check your connection and try again."
+                title="The tournament to copy could not be loaded."
+                description="The form is empty. Check your connection and reload to try again."
               />
             </div>
           }
-          @if (skeletonShown()) {
-            <p role="status" class="sr-only">{{ loadingStatus() }}</p>
-            <div aria-hidden="true" class="px-4 py-4 md:px-5 md:py-5">
-              <div class="flex flex-col gap-5">
-                @for (field of skeletonFields; track field) {
-                  <div class="flex flex-col gap-2">
-                    <div class="flex h-5 items-center">
-                      <div hlmSkeleton class="rounded-md h-3.5 w-16"></div>
-                    </div>
-                    <div
-                      hlmSkeleton
-                      data-slot="skeleton-input"
-                      class="h-9 w-full rounded-lg pointer-coarse:h-11"
-                    ></div>
-                  </div>
-                }
-              </div>
-            </div>
-          }
-        </section>
-      </div>
+          <app-tournament-create-form
+            [organizationId]="organization.organizationId"
+            [organizationName]="organization.name"
+            [locations]="locations()!"
+            [copy]="copySource()"
+            (created)="tournamentCreated($event)"
+          />
+        </ng-template>
+      </app-create-panel>
     }
   `,
 })
 export class AdminTournaments {
   private readonly context = inject(AdminContext);
-  private readonly injector = inject(Injector);
-  private readonly landing = inject(CreateFormLanding);
 
   protected readonly organization = this.context.organization;
-  protected readonly jumpClass = `${OUTLINE_BUTTON} lg:hidden`;
-  protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly primaryButton = PRIMARY_BUTTON;
+  protected readonly noticeLink = NOTICE_LINK;
   protected readonly placeholders = [1, 2, 3];
-  protected readonly skeletonFields = [1, 2, 3];
   protected readonly dates = seasonDates;
   protected readonly rowLink = ROW_TITLE_LINK;
 
@@ -313,53 +261,39 @@ export class AdminTournaments {
   protected readonly failed = computed(() => this.list.error() !== undefined);
   protected readonly locations = computed(() => this.locationList.value());
   protected readonly locationsFailed = computed(() => this.locationList.error() !== undefined);
-  protected readonly locationsLoading = computed(
-    () => this.locations() === undefined && !this.locationsFailed(),
-  );
 
+  private readonly route = inject(ActivatedRoute);
   private readonly copyOf = toSignal(
-    inject(ActivatedRoute).queryParamMap.pipe(map((params) => params.get('copyOf') ?? '')),
+    this.route.queryParamMap.pipe(map((params) => params.get('copyOf') ?? '')),
     { requireSync: true },
   );
+  private readonly fragment = toSignal(this.route.fragment, { requireSync: true });
+  // With a fragment the landing opens the panel, so a choice made while it loads cancels both.
+  protected readonly requestedCopy = computed(() =>
+    this.fragment() === null ? this.copyOf() : '',
+  );
+  /** The source of a copy that was created, so the next form starts empty. */
+  private readonly copyUsed = signal<string | null>(null);
   private readonly source = injectQuery(api.tournaments.getForCopy, () => {
     const organization = this.context.organization();
     const slug = this.copyOf();
     return organization && slug !== '' ? { organizationSlug: organization.slug, slug } : skipToken;
   });
-  protected readonly copySource = computed(() => this.source.value() ?? null);
+  protected readonly copySource = computed(() =>
+    this.copyOf() === this.copyUsed() ? null : (this.source.value() ?? null),
+  );
   protected readonly copyFailed = computed(() => this.source.error() !== undefined);
   protected readonly copyLoading = computed(
     () => this.copyOf() !== '' && this.source.value() === undefined && !this.copyFailed(),
-  );
-  // The form is built only once both answers are in, so the copy fills it before the first paint.
-  private readonly formLoading = computed(
-    () => this.locationsLoading() || (this.copyLoading() && (this.locations()?.length ?? 0) > 0),
-  );
-  protected readonly loadingStatus = computed(() =>
-    this.copyLoading() ? 'Loading the tournament to copy.' : 'Loading the locations.',
-  );
-  protected readonly createPath = computed(
-    () => `${adminPath(this.context.slug(), 'tournaments')}#create-tournament`,
   );
   protected tournamentHref(slug: string): string {
     return tournamentPath(this.context.slug(), slug);
   }
   protected readonly locationsPath = computed(() => adminPath(this.context.slug(), 'locations'));
 
-  private readonly createSection = viewChild<ElementRef<HTMLElement>>('createSection');
-  private readonly locationsAlertHost = viewChild<unknown, ElementRef<HTMLElement>>(
-    'locationsAlert',
-    { read: ElementRef },
-  );
-  private readonly sectionJump = injectSectionJump((section) => {
-    for (const selector of NAME_THEN_GO_TO_LOCATIONS_THEN_ALERT) {
-      const target = section.querySelector<HTMLElement>(selector);
-      if (target) return target;
-    }
-    return null;
-  });
-
-  protected readonly skeletonShown = signal(true);
+  private readonly createPanel = viewChild(CreatePanel);
+  protected readonly createForm = viewChild(TournamentCreateForm);
+  protected readonly created = signal<CreatedProgram | null>(null);
 
   protected readonly offline = injectAdminTabOffline({
     section: 'tournaments',
@@ -369,34 +303,17 @@ export class AdminTournaments {
 
   constructor() {
     bindAdminTitle('Tournaments', { offline: this.offline.shown });
-    effect(() => this.landOnceItsTargetRenders());
-    keepFocusWhenAlertGoes(
-      () => this.locationsAlertHost()?.nativeElement,
-      () => this.createSection()?.nativeElement,
-    );
-    // WebKit moves the scroll when the content's arrival and the skeleton's removal reach the same
-    // layout, so the skeleton goes one render later, after a layout with both in the page.
-    afterRenderEffect({
-      earlyRead: () => {
-        if (!this.formLoading()) this.createSection()?.nativeElement.getBoundingClientRect();
-      },
-      write: () => this.skeletonShown.set(this.formLoading()),
+  }
+
+  protected startCreate(): void {
+    this.created.set(null);
+    this.createPanel()?.open();
+  }
+
+  protected tournamentCreated(tournament: CreatedProgram): void {
+    this.createPanel()?.close(() => {
+      this.copyUsed.set(this.copyOf());
+      this.created.set(tournament);
     });
-  }
-
-  private landOnceItsTargetRenders(): void {
-    if (!this.landing.pending() || this.formLoading()) return;
-    const section = this.createSection()?.nativeElement;
-    if (!section) return;
-    this.landing.settle();
-    afterNextRender(() => this.sectionJump.jump(section), { injector: this.injector });
-  }
-
-  protected jumpToForm(event: MouseEvent): void {
-    if (!isPlainClick(event)) return;
-    const section = this.createSection()?.nativeElement;
-    if (!section) return;
-    event.preventDefault();
-    this.sectionJump.jump(section);
   }
 }

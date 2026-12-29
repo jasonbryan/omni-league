@@ -412,7 +412,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin leagues tab',
     `${BASE}/leagues`,
-    { phone: 11, desktop: 10 },
+    { phone: 4, desktop: 4 },
     {
       ...ADMIN,
       'leagues:listForAdmin': LEAGUES,
@@ -423,7 +423,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin tournaments tab',
     `${BASE}/tournaments`,
-    { phone: 15, desktop: 14 },
+    { phone: 2, desktop: 2 },
     {
       ...ADMIN,
       'tournaments:listForOrganization': [TOURNAMENT_ROW],
@@ -434,7 +434,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin camps tab',
     `${BASE}/camps`,
-    { phone: 11, desktop: 10 },
+    { phone: 2, desktop: 2 },
     {
       ...ADMIN,
       'camps:listForOrganization': [CAMP_ROW],
@@ -444,7 +444,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin training tab',
     `${BASE}/training`,
-    { phone: 12, desktop: 11 },
+    { phone: 2, desktop: 2 },
     {
       ...ADMIN,
       'trainings:listForOrganization': [TRAINING_ROW],

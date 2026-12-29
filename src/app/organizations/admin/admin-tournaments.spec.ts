@@ -13,8 +13,7 @@ import { openSelect, selectOptions } from '../../ui/testing/select-driver';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { AdminArea } from './admin-area';
 import { AdminTournaments } from './admin-tournaments';
-import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
-import { TournamentForm } from './tournament-form';
+import { PRIMARY_BUTTON } from './button-classes';
 import {
   adminRoutes,
   COASTAL,
@@ -27,7 +26,9 @@ import {
   forbiddenError,
   PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
+import { describeCreatePanel } from './testing/create-panel-tab';
 import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
+import { errorsAfterLeaving } from './testing/errors-after-leaving';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'tournaments', component: AdminTournaments }]);
 const URL = `/app/organizations/${COASTAL.slug}/tournaments`;
@@ -79,13 +80,24 @@ describe('AdminTournaments', () => {
     await o.flush();
   }
 
-  const input = (id: string) => page.querySelector<HTMLInputElement>(`#${id}`)!;
-  const form = () => page.querySelector<HTMLFormElement>('#create-tournament form')!;
+  const createButton = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('main button')].find(
+      (button) => text(button) === 'Create a tournament',
+    )!;
+
+  async function openForm(...args: Parameters<typeof open>) {
+    await open(...args);
+    createButton().click();
+    await o.flush();
+  }
+
+  const input = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+  const form = () => document.querySelector<HTMLFormElement>('#create-tournament form')!;
   const submitButton = () => form().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const items = () => [...page.querySelectorAll<HTMLElement>('#tournaments-list > li')];
-  const error = (id: string) => text(page.querySelector(`#${id}-error`)) ?? null;
+  const items = () => [...document.querySelectorAll<HTMLElement>('#tournaments-list > li')];
+  const error = (id: string) => text(document.querySelector(`#${id}-error`)) ?? null;
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
-  const location = (n: number) => page.querySelector<HTMLButtonElement>(`#location-${n}`)!;
+  const location = (n: number) => document.querySelector<HTMLButtonElement>(`#location-${n}`)!;
 
   async function type(id: string, value: string) {
     const element = input(id);
@@ -144,9 +156,15 @@ describe('AdminTournaments', () => {
         [GET_ADMIN_CONTEXT, { slug: COASTAL.slug }],
         [LIST_TOURNAMENTS, { organizationId: COASTAL.organizationId }],
         [LIST_FOR_ADMIN, { organizationId: COASTAL.organizationId }],
-        [GET_PRICING, { organizationId: COASTAL.organizationId }],
         [PUBLISHABLE_TYPES, {}],
       ]);
+    });
+
+    it('asks tournaments.getPricing once the form is open', async () => {
+      await openForm([]);
+      expect(o.subscription(GET_PRICING)!.args).toEqual({
+        organizationId: COASTAL.organizationId,
+      });
     });
 
     it('asks for nothing when the caller has no access', async () => {
@@ -161,9 +179,9 @@ describe('AdminTournaments', () => {
 
     it('has the organization, the h1, the sentence, and the title', async () => {
       await open([]);
-      const main = page.querySelector('main')!;
+      const main = document.querySelector('main')!;
       expect(text(main.querySelector('p.text-sm.font-medium'))).toBe('Coastal Bend Rec Club');
-      expect(page.querySelectorAll('h1')).toHaveLength(1);
+      expect(document.querySelectorAll('h1')).toHaveLength(1);
       expect(text(main.querySelector('h1'))).toBe('Tournaments');
       expect(text(main.querySelector('h1 + p'))).toBe(
         'A tournament is a one-time event with a bracket. Drafts are visible only to your staff.',
@@ -174,31 +192,26 @@ describe('AdminTournaments', () => {
       expectBar(page, 'Tournaments');
     });
 
-    it('draws the list and the create panel as bare helm cards, the create panel still focusable and outline-free', async () => {
+    it('draws the list as a bare helm card, at full width', async () => {
       await open([]);
-      const main = page.querySelector('main')!;
-      expectBareCards(main, ['overflow-hidden lg:col-span-2', 'overflow-clip focus:outline-none']);
-      expect(main.querySelector('#create-tournament')!.getAttribute('tabindex')).toBe('-1');
+      expectBareCards(document.querySelector('main')!, ['mt-6 overflow-hidden']);
     });
 
-    it('loading: skeleton rows and a polite status, with the create panel already there', async () => {
+    it('loading: skeleton rows and a polite status', async () => {
       await open(undefined, null);
-      const panel = page.querySelector('section[aria-labelledby="tournaments-heading"]')!;
+      const panel = document.querySelector('section[aria-labelledby="tournaments-heading"]')!;
       expect(text(panel.querySelector('[role="status"]'))).toBe('Loading the tournaments.');
       expect(panel.querySelector('ul')).toBeNull();
       expect(panel.querySelectorAll('[aria-hidden="true"].divide-y > div')).toHaveLength(3);
       expectSkeletonBoxes(panel, { 'rounded-md': 6 });
-      expect(text(page.querySelector('#create-tournament h2'))).toBe('Create a tournament');
-      expect(page.querySelector('#create-tournament form')).toBeNull();
     });
 
-    it('empty: says what will appear, and the form is below', async () => {
+    it('empty: says what will appear', async () => {
       await open([]);
-      const panel = page.querySelector('section[aria-labelledby="tournaments-heading"]')!;
+      const panel = document.querySelector('section[aria-labelledby="tournaments-heading"]')!;
       expect(text(panel.querySelector('p.font-medium'))).toBe('No tournaments yet');
       expect(text(panel)).toContain('Create a tournament to run a one-time event with a bracket.');
       expect(panel.querySelector('ul')).toBeNull();
-      expect(page.querySelector('#create-tournament form')).not.toBeNull();
     });
 
     it('populated: a row per tournament with its name, dates, and Draft or Published', async () => {
@@ -214,7 +227,7 @@ describe('AdminTournaments', () => {
         ]);
       expect(badges(items()[0])).toEqual([['secondary', 'Published']]);
       expect(badges(items()[1])).toEqual([['outline', 'Draft']]);
-      for (const badge of page.querySelectorAll('[data-slot="badge"]')) {
+      for (const badge of document.querySelectorAll('[data-slot="badge"]')) {
         expectBadgeSize(badge, 'default');
       }
       expect(text(items()[0].querySelector('p'))).toBe('Dates: Apr 10, 2027');
@@ -241,13 +254,13 @@ describe('AdminTournaments', () => {
       await open(undefined, COASTAL_LOCATIONS);
       o.subscription(LIST_TOURNAMENTS)!.fail(new Error('Server Error: secret'));
       await o.flush();
-      const alert = page.querySelector(
+      const alert = document.querySelector(
         'section[aria-labelledby="tournaments-heading"] [role="alert"]',
       );
       expect(text(alert)).toBe(
         'The tournaments could not be loaded. Check your connection and try again.',
       );
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
     });
 
     it('lists a tournament created elsewhere at once (the list is live)', async () => {
@@ -256,35 +269,11 @@ describe('AdminTournaments', () => {
       await o.flush();
       expect(items()).toHaveLength(2);
     });
-
-    it('replaces the form with "Add a location first" and a link to Locations when there is none', async () => {
-      await open(TOURNAMENTS, []);
-      const panel = page.querySelector('#create-tournament')!;
-      expect(text(panel.querySelector('p.font-medium'))).toBe('Add a location first');
-      expect(text(panel)).toContain('Every tournament is held at one or more of your locations.');
-      const link = panel.querySelector<HTMLAnchorElement>('a')!;
-      expect(link.getAttribute('href')).toBe(`/app/organizations/${COASTAL.slug}/locations`);
-      expect(tokens(link.className)).toEqual(tokens(OUTLINE_BUTTON));
-      expect(page.querySelector('form')).toBeNull();
-      expect(items()).toHaveLength(2);
-    });
-
-    it('has a jump link to the form for phones, which moves focus to Name', async () => {
-      await open([]);
-      const link = page.querySelector<HTMLAnchorElement>('main a[data-slot="button"]')!;
-      expect(text(link)).toBe('Create a tournament');
-      expect(link.getAttribute('href')).toBe(`${URL}#create-tournament`);
-      expect(link.classList.contains('lg:hidden')).toBe(true);
-      page.querySelector<HTMLElement>('#create-tournament')!.scrollIntoView = vi.fn();
-      link.click();
-      await o.flush();
-      expect(document.activeElement).toBe(input('name'));
-    });
   });
 
   describe('the form', () => {
     it('has Name, Web address, Sport, the division, Locations, the dates, and Maximum teams, and no minimum roster size', async () => {
-      await open([]);
+      await openForm([]);
       await choose('sport-beachVolleyball');
       const labels = [...form().querySelectorAll('label, legend')].map((element) => text(element));
       for (const label of [
@@ -308,7 +297,7 @@ describe('AdminTournaments', () => {
     });
 
     it('names the tournament, not the league, in the division fields', async () => {
-      await open([]);
+      await openForm([]);
       await choose('sport-beachVolleyball');
       const division = text(form().querySelector('app-league-division-fields'));
       expect(division).toContain('Adult unless the tournament is for an age bracket');
@@ -316,17 +305,17 @@ describe('AdminTournaments', () => {
     });
 
     it('shows the only location checked, so a valid form needs no tick', async () => {
-      await open([], COASTAL_LOCATIONS.slice(0, 1));
+      await openForm([], COASTAL_LOCATIONS.slice(0, 1));
       expect(location(1).getAttribute('aria-checked')).toBe('true');
     });
 
     it('with two or more locations none is checked', async () => {
-      await open([]);
+      await openForm([]);
       expect(location(1).getAttribute('aria-checked')).toBe('false');
     });
 
     it('typing a name fills Web address from it until Web address is edited', async () => {
-      await open([]);
+      await openForm([]);
       await type('name', 'Winter Doubles Classic');
       expect(input('slug').value).toBe('winter-doubles-classic');
       await type('slug', 'winter-classic');
@@ -336,7 +325,7 @@ describe('AdminTournaments', () => {
 
     describe('checking a field when the user leaves it', () => {
       it('shows an end date before the start, under the end date, with the shared message', async () => {
-        await open([]);
+        await openForm([]);
         await type('start-date', '2027-01-16');
         await type('end-date', '2027-01-15');
         expect(error('end-date')).toBeNull();
@@ -349,7 +338,7 @@ describe('AdminTournaments', () => {
       });
 
       it('shows a deadline after the start, naming the start date', async () => {
-        await open([]);
+        await openForm([]);
         await type('start-date', '2027-01-16');
         await type('registration-deadline', '2027-01-17');
         await leave('registration-deadline');
@@ -359,7 +348,7 @@ describe('AdminTournaments', () => {
       });
 
       it('accepts a deadline on the start date, and a blank end date', async () => {
-        await open([]);
+        await openForm([]);
         await type('start-date', '2027-01-16');
         await type('registration-deadline', '2027-01-16');
         await leave('registration-deadline');
@@ -371,7 +360,7 @@ describe('AdminTournaments', () => {
       it.each(['1', '129', '2.5', 'many'])(
         'shows %s as a maximum outside 2 to 128',
         async (value) => {
-          await open([]);
+          await openForm([]);
           await type('maximum-teams', value);
           await leave('maximum-teams');
           expect(error('maximum-teams')).toBe(TOURNAMENT_MESSAGES.maximumTeamsInvalid);
@@ -379,7 +368,7 @@ describe('AdminTournaments', () => {
       );
 
       it('accepts 2 and 128', async () => {
-        await open([]);
+        await openForm([]);
         for (const value of ['2', '128']) {
           await type('maximum-teams', value);
           await leave('maximum-teams');
@@ -388,7 +377,7 @@ describe('AdminTournaments', () => {
       });
 
       it('shows nothing while the user types a partial value, and nothing for a field never changed', async () => {
-        await open([]);
+        await openForm([]);
         await type('maximum-teams', '1');
         expect(error('maximum-teams')).toBeNull();
         await leave('start-date');
@@ -396,7 +385,7 @@ describe('AdminTournaments', () => {
       });
 
       it('clears the error on the keystroke that makes the value valid', async () => {
-        await open([]);
+        await openForm([]);
         await type('maximum-teams', '1');
         await leave('maximum-teams');
         expect(error('maximum-teams')).not.toBeNull();
@@ -406,12 +395,12 @@ describe('AdminTournaments', () => {
     });
 
     it('submitted empty: every message, focus on Name, nothing sent', async () => {
-      await open([]);
+      await openForm([]);
       await submit();
       expect(o.convex.calls).toEqual([]);
       expect(error('name')).toBe(TOURNAMENT_MESSAGES.nameEmpty);
       expect(error('slug')).toBe(TOURNAMENT_MESSAGES.slugEmpty);
-      expect(page.querySelector('#sport-error')).not.toBeNull();
+      expect(document.querySelector('#sport-error')).not.toBeNull();
       expect(error('start-date')).toBe('Enter the start date.');
       expect(error('registration-deadline')).toBe('Enter the registration deadline.');
       expect(error('maximum-teams')).toBe(TOURNAMENT_MESSAGES.maximumTeamsEmpty);
@@ -419,7 +408,7 @@ describe('AdminTournaments', () => {
     });
 
     it('focus goes to the first invalid field: the web address, the sport, then the start date', async () => {
-      await open([]);
+      await openForm([]);
       await type('name', 'Winter Doubles Classic');
       await type('slug', '');
       await submit();
@@ -435,7 +424,7 @@ describe('AdminTournaments', () => {
     });
 
     it('sends the values, with no end date when it is blank, as a number for the maximum; while in flight the button says so', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await type('name', '  Winter Doubles Classic ');
       await type('end-date', '');
@@ -458,68 +447,72 @@ describe('AdminTournaments', () => {
     });
 
     it('sends the end date when there is one', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await submit();
       expect(calls()).toEqual([[CREATE, VALID_ARGS]]);
     });
 
-    const createdStatus = () => form().querySelector<HTMLElement>('[data-slot="created-status"]');
+    const notice = () => document.querySelector<HTMLElement>('main [data-slot="alert"]');
 
     async function created() {
       await fill();
-      submitButton().focus();
       await submit();
       o.convex.calls[0].resolve({ tournamentId: 'tn_new' });
       await o.flush();
     }
 
-    it('on success: "<name> created. It stays a draft until you publish it." above the button, the form cleared, focus kept on the button', async () => {
-      await open([]);
+    it('on success: the panel closes, and the list says "<name> created. It stays a draft until you publish it."', async () => {
+      await openForm([]);
       await created();
-      const status = createdStatus()!;
-      expect(text(status)).toBe(
-        'Winter Doubles Classic created. It stays a draft until you publish it.Open Winter Doubles Classic',
+      expect(form()).toBeNull();
+      expect(notice()!.getAttribute('role')).toBe('status');
+      expect(text(notice()!.querySelector('[data-slot="alert-title"]'))).toBe(
+        'Winter Doubles Classic created.',
       );
-      const openLink = status.querySelector('a')!;
-      expect(text(openLink)).toBe('Open Winter Doubles Classic');
-      expect(openLink.getAttribute('href')).toBe(
+      expect(text(notice()!.querySelector('[data-slot="alert-description"]'))).toBe(
+        'It stays a draft until you publish it. Open Winter Doubles Classic',
+      );
+      expect(notice()!.querySelector('a')!.getAttribute('href')).toBe(
         `/app/organizations/${COASTAL.slug}/tournaments/winter-doubles-classic`,
       );
-      expect(status.getAttribute('role')).toBe('status');
-      expect(status.nextElementSibling).toBe(submitButton());
-      for (const id of [
-        'name',
-        'slug',
-        'start-date',
-        'end-date',
-        'registration-deadline',
-        'maximum-teams',
-      ]) {
-        expect(input(id).value, id).toBe('');
-      }
-      expect(input('sport-beachVolleyball').checked).toBe(false);
-      expect(location(1).getAttribute('aria-checked')).toBe('false');
-      expect(document.activeElement).toBe(submitButton());
-      expect(text(submitButton())).toBe('Create draft tournament');
+      expect(document.activeElement).toBe(createButton());
     });
 
-    it('clears the created status on the next edit of the cleared form, and when a location is ticked', async () => {
-      await open([]);
+    it('drops the notice on the next press of the button, which opens an empty form', async () => {
+      await openForm([]);
       await created();
-      input('name').value = 'N';
-      input('name').dispatchEvent(new Event('input', { bubbles: true }));
-      await o.harness.fixture.whenStable();
-      expect(text(createdStatus())).toBe('');
-      expect(createdStatus()).not.toBeNull();
-      await created();
-      location(2).click();
-      await o.harness.fixture.whenStable();
-      expect(text(createdStatus())).toBe('');
+      createButton().click();
+      await o.flush();
+      expect(notice()).toBeNull();
+      for (const id of ['name', 'slug', 'start-date', 'maximum-teams']) {
+        expect(input(id).value, id).toBe('');
+      }
+    });
+
+    it('a failure after the user has left the page does nothing', async () => {
+      await openForm([]);
+      await fill();
+      await submit();
+      expect(await errorsAfterLeaving(o)).toEqual([]);
+    });
+
+    it('stays open while the tournament is being created', async () => {
+      await openForm([]);
+      await fill();
+      await submit();
+      const close = document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+      expect(close.getAttribute('aria-disabled')).toBe('true');
+      close.click();
+      input('name').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await o.flush();
+      expect(form()).not.toBeNull();
     });
 
     it('the server refusing the address shows the shared message with the address in bold, focus on Web address, and every value kept', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await submit();
       o.convex.calls[0].reject(
@@ -533,7 +526,9 @@ describe('AdminTournaments', () => {
       expect(error('slug')).toBe(
         'winter-doubles-classic is already taken. Choose another web address.',
       );
-      expect(page.querySelector('#slug-error strong')?.textContent).toBe('winter-doubles-classic');
+      expect(document.querySelector('#slug-error strong')?.textContent).toBe(
+        'winter-doubles-classic',
+      );
       expect(document.activeElement).toBe(input('slug'));
       expect(input('name').value).toBe('Winter Doubles Classic');
       expect(input('start-date').value).toBe('2027-01-16');
@@ -543,7 +538,7 @@ describe('AdminTournaments', () => {
     });
 
     it('the server refusing a date shows its message under that field, focus on it, values kept', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await submit();
       o.convex.calls[0].reject(
@@ -560,7 +555,7 @@ describe('AdminTournaments', () => {
     });
 
     it('any other failure shows the form alert, titled and with what to do, focuses it, and keeps every value', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await submit();
       o.convex.calls[0].reject(new Error('Server Error: secret'));
@@ -572,7 +567,7 @@ describe('AdminTournaments', () => {
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
         'Check your connection and try again.',
       );
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
       expect(document.activeElement).toBe(alert);
       expect(input('name').value).toBe('Winter Doubles Classic');
       expect(input('end-date').value).toBe('2027-01-17');
@@ -581,7 +576,7 @@ describe('AdminTournaments', () => {
     });
 
     it('a refusal from the adapter at call time (offline) shows the offline alert and keeps every value', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await submit();
       o.convex.calls[0].reject(new ConvexOfflineError());
@@ -597,7 +592,7 @@ describe('AdminTournaments', () => {
       afterEach(() => vi.restoreAllMocks());
 
       it('the button looks disabled but stays focusable, and a press shows the offline alert and sends nothing', async () => {
-        await open([]);
+        await openForm([]);
         await fill();
         vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
         window.dispatchEvent(new Event('offline'));
@@ -623,7 +618,7 @@ describe('AdminTournaments', () => {
     const description = (id: string) => text(form().querySelector(`#${id}-description`));
 
     async function openPriced(pricing: unknown = { available: true, floorCents: 200 }) {
-      await open(TOURNAMENTS);
+      await openForm(TOURNAMENTS);
       o.subscription(GET_PRICING)!.emit(pricing);
       await o.flush();
     }
@@ -696,7 +691,7 @@ describe('AdminTournaments', () => {
     ])(
       'payment settings that %s: blank, disabled fields that say why, and the form still creates with no price',
       async (_, answerPricing) => {
-        await open(TOURNAMENTS);
+        await openForm(TOURNAMENTS);
         await type('team-price', '80');
         answerPricing();
         await o.flush();
@@ -711,17 +706,6 @@ describe('AdminTournaments', () => {
         expect(calls()).toEqual([['tournaments:create', VALID_ARGS]]);
       },
     );
-
-    it('a created tournament clears the prices', async () => {
-      await openPriced();
-      await fill();
-      await type('team-price', '80');
-      await submit();
-      o.convex.calls[0].resolve(null);
-      await o.flush();
-      expect(input('team-price').value).toBe('');
-      expect(error('team-price')).toBeNull();
-    });
   });
 
   describe('filling the division from the name', () => {
@@ -729,34 +713,34 @@ describe('AdminTournaments', () => {
       text(form().querySelector('fieldset [role="status"]:not(.sr-only)'));
 
     it('chooses Coed, 2v2, Rec, and U14 from Co-Rec U14 2s, and names all four in the status', async () => {
-      await open([]);
+      await openForm([]);
       await choose('sport-beachVolleyball');
       await type('name', 'Co-Rec U14 2s');
       await leave('name');
       expect(input('gender-coed').checked).toBe(true);
       expect(input('format-2').checked).toBe(true);
       expect(input('level-rec').checked).toBe(true);
-      expect(text(page.querySelector<HTMLButtonElement>('button#age-group'))).toBe('U14');
+      expect(text(document.querySelector<HTMLButtonElement>('button#age-group'))).toBe('U14');
       expect(divisionStatus()).toBe(
         'Gender, format, level, and age group were filled in from the name. Change any that are wrong.',
       );
     });
 
     it('shows Age group and Filters as as helm selects, each named by its label', async () => {
-      await open([]);
+      await openForm([]);
       await choose('sport-beachVolleyball');
-      const age = page.querySelector<HTMLButtonElement>('button#age-group')!;
+      const age = document.querySelector<HTMLButtonElement>('button#age-group')!;
       expect(age.getAttribute('role')).toBe('combobox');
-      expect(text(page.querySelector('label[for="age-group"]'))).toBe('Age group');
-      expect(page.querySelector('select')).toBeNull();
+      expect(text(document.querySelector('label[for="age-group"]'))).toBe('Age group');
+      expect(document.querySelector('select')).toBeNull();
 
-      page.querySelector<HTMLButtonElement>('button[aria-controls="custom-level"]')!.click();
+      document.querySelector<HTMLButtonElement>('button[aria-controls="custom-level"]')!.click();
       await o.flush();
-      const standard = page.querySelector<HTMLButtonElement>('button#custom-level-maps')!;
+      const standard = document.querySelector<HTMLButtonElement>('button#custom-level-maps')!;
       expect(standard.getAttribute('role')).toBe('combobox');
-      expect(text(page.querySelector('label[for="custom-level-maps"]'))).toBe('Filters as');
+      expect(text(document.querySelector('label[for="custom-level-maps"]'))).toBe('Filters as');
       expect(text(standard)).toBe('Choose a standard level');
-      expect(text(page.querySelector('#custom-level-maps-description'))).toBe(
+      expect(text(document.querySelector('#custom-level-maps-description'))).toBe(
         'Players who filter for this standard level find your tournament.',
       );
       await openSelect(standard, () => o.harness.fixture.whenStable());
@@ -771,7 +755,7 @@ describe('AdminTournaments', () => {
     });
 
     it('sends the age group the name filled', async () => {
-      await open([]);
+      await openForm([]);
       await choose('sport-beachVolleyball');
       location(1).click();
       await type('name', 'Co-Rec U14 2s');
@@ -809,7 +793,7 @@ describe('AdminTournaments', () => {
     const note = () => form().querySelector<HTMLElement>('[data-slot="copy-note"]');
     const divisionStatus = () =>
       text(form().querySelector('fieldset [role="status"]:not(.sr-only)'));
-    const panel = () => page.querySelector<HTMLElement>('#create-tournament')!;
+    const panel = () => document.querySelector<HTMLElement>('#create-tournament')!;
 
     async function openCopy(source?: unknown, url = COPY_URL) {
       await open(TOURNAMENTS, COASTAL_LOCATIONS, url);
@@ -825,8 +809,19 @@ describe('AdminTournaments', () => {
       });
     });
 
-    it('while the source loads, the form’s fields wait behind a skeleton with a polite status', async () => {
+    it('opens the panel once the source has answered too', async () => {
       await openCopy();
+      expect(panel()).toBeNull();
+      copySubscription()!.emit(COPY);
+      await o.flush();
+      expect(document.activeElement).toBe(input('name'));
+    });
+
+    it('pressed while the source loads, the fields wait behind a skeleton with a polite status', async () => {
+      await open(TOURNAMENTS, null, COPY_URL);
+      createButton().click();
+      o.subscription(LIST_FOR_ADMIN)!.emit(COASTAL_LOCATIONS);
+      await o.flush();
       expect(form()).toBeNull();
       expect(text(panel().querySelector('[role="status"]'))).toBe(
         'Loading the tournament to copy.',
@@ -834,15 +829,9 @@ describe('AdminTournaments', () => {
       expect(panel().querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
       copySubscription()!.emit(COPY);
       await o.flush();
-      expect(form()).not.toBeNull();
       expect(panel().querySelector('[data-slot="skeleton"]')).toBeNull();
-    });
-
-    it('while the locations and the source both load, the status names the source', async () => {
-      await open(TOURNAMENTS, null, COPY_URL);
-      expect(text(panel().querySelector('[role="status"]'))).toBe(
-        'Loading the tournament to copy.',
-      );
+      expect(input('name').value).toBe('Winter Doubles Classic');
+      expect(document.activeElement).toBe(input('name'));
     });
 
     it('fills the name, the next free web address, the sport, the division, the location, and the maximum, and leaves the dates blank', async () => {
@@ -1012,11 +1001,46 @@ describe('AdminTournaments', () => {
       expect(text(panel().querySelector('[role="alert"]'))).toBe(
         'The tournament to copy could not be loaded. The form is empty. Check your connection and reload to try again.',
       );
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
+    });
+
+    it('opens the panel for copyOf with no fragment too', async () => {
+      await openCopy(COPY, `${URL}?copyOf=winter-doubles-classic`);
+      expect(input('name').value).toBe('Winter Doubles Classic');
+      expect(document.activeElement).toBe(input('name'));
+    });
+
+    it('opens the panel on "Add a location first" for copyOf when there is no location', async () => {
+      await open(TOURNAMENTS, [], COPY_URL);
+      expect(text(panel().querySelector('p.font-medium'))).toBe('Add a location first');
+    });
+
+    it('keeps the copy for the next opening after a close', async () => {
+      await openCopy(COPY);
+      document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+      await o.flush();
+      expect(form()).toBeNull();
+      createButton().click();
+      await o.flush();
+      expect(input('name').value).toBe('Winter Doubles Classic');
+      expect(note()).not.toBeNull();
+    });
+
+    it('opens an empty form once the copy is created', async () => {
+      await openCopy(COPY);
+      await type('start-date', '2028-01-15');
+      await type('registration-deadline', '2028-01-08');
+      await submit();
+      o.convex.calls.find((c) => c.name === CREATE)!.resolve({ tournamentId: 'tn_new' });
+      await o.flush();
+      createButton().click();
+      await o.flush();
+      expect(input('name').value).toBe('');
+      expect(note()).toBeNull();
     });
 
     it('the plain Tournaments page has no note and an empty form', async () => {
-      await open([]);
+      await openForm([]);
       expect(note()).toBeNull();
       expect(input('name').value).toBe('');
     });
@@ -1030,7 +1054,7 @@ describe('AdminTournaments', () => {
     };
 
     it('asks tournaments.isSlugAvailable with the organization id, and says Available', async () => {
-      await open([]);
+      await openForm([]);
       await type('name', 'Winter Doubles Classic');
       await pause();
       expect(asked().at(-1)!.args).toEqual({
@@ -1039,11 +1063,11 @@ describe('AdminTournaments', () => {
       });
       asked().at(-1)!.emit(true);
       await o.flush();
-      expect(text(page.querySelector('#slug-availability'))).toBe('Available');
+      expect(text(document.querySelector('#slug-availability'))).toBe('Available');
     });
 
     it('says the address is taken, with the shared message, before a submit', async () => {
-      await open([]);
+      await openForm([]);
       await type('name', 'Winter Doubles Classic');
       await pause();
       asked().at(-1)!.emit(false);
@@ -1055,7 +1079,7 @@ describe('AdminTournaments', () => {
     });
 
     it('keeps the Web address children in the order label, input, status, error, description', async () => {
-      await open([]);
+      await openForm([]);
       const order = () =>
         [...input('slug').closest('[data-slot="field"]')!.children].map(
           (child) => child.getAttribute('data-slot') ?? child.tagName.toLowerCase(),
@@ -1069,40 +1093,40 @@ describe('AdminTournaments', () => {
         'field-error',
         'field-description',
       ]);
-      expect(page.querySelector('#slug-availability')?.getAttribute('role')).toBe('status');
+      expect(document.querySelector('#slug-availability')?.getAttribute('role')).toBe('status');
     });
 
     it('ties the Web address input to its error first, then its description', async () => {
-      await open([]);
+      await openForm([]);
       expect(input('slug').getAttribute('aria-describedby')).toBe('slug-description');
       await submit();
       expect(input('slug').getAttribute('aria-describedby')).toBe('slug-error slug-description');
     });
 
     it('names the web address status and error for the sticky footer to keep in view when the field takes focus', async () => {
-      await open([]);
+      await openForm([]);
       expect(input('slug').dataset['keepInView']).toBe('slug-availability slug-error');
     });
 
     it('says the address is unique across leagues, tournaments, camps, and training programs', async () => {
-      await open([]);
-      expect(text(page.querySelector('#slug-description'))).toBe(
+      await openForm([]);
+      expect(text(document.querySelector('#slug-description'))).toBe(
         '3 to 60 lowercase letters and digits, with single hyphens between them. Unique within Coastal Bend Rec Club, across its leagues, tournaments, camps, and training programs.',
       );
     });
 
     it('keeps the taken message, the same element with the same text, through the flight and the refusal', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await pause();
       asked().at(-1)!.emit(false);
       await o.flush();
-      const shown = page.querySelector('#slug-error');
+      const shown = document.querySelector('#slug-error');
       const message = 'winter-doubles-classic is already taken. Choose another web address.';
       expect(error('slug')).toBe(message);
       await submit();
       expect(o.convex.calls).toHaveLength(1);
-      expect(page.querySelector('#slug-error')).toBe(shown);
+      expect(document.querySelector('#slug-error')).toBe(shown);
       expect(error('slug')).toBe(message);
       o.convex.calls[0].reject(
         new ConvexError({
@@ -1112,24 +1136,24 @@ describe('AdminTournaments', () => {
         }),
       );
       await o.flush();
-      expect(page.querySelector('#slug-error')).toBe(shown);
+      expect(document.querySelector('#slug-error')).toBe(shown);
       expect(error('slug')).toBe(message);
     });
 
     it('keeps Available through the flight', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await pause();
       asked().at(-1)!.emit(true);
       await o.flush();
-      expect(text(page.querySelector('#slug-availability'))).toBe('Available');
+      expect(text(document.querySelector('#slug-availability'))).toBe('Available');
       await submit();
       expect(o.convex.calls).toHaveLength(1);
-      expect(text(page.querySelector('#slug-availability'))).toBe('Available');
+      expect(text(document.querySelector('#slug-availability'))).toBe('Available');
     });
 
     it('ignores an answer that turns taken in flight, in flight and after a success', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await pause();
       asked().at(-1)!.emit(true);
@@ -1137,43 +1161,15 @@ describe('AdminTournaments', () => {
       await submit();
       asked().at(-1)!.emit(false);
       await o.flush();
-      expect(page.querySelector('#slug-error')).toBeNull();
-      expect(text(page.querySelector('#slug-availability'))).toBe('Available');
+      expect(document.querySelector('#slug-error')).toBeNull();
+      expect(text(document.querySelector('#slug-availability'))).toBe('Available');
       o.convex.calls[0].resolve({ tournamentId: 'tn_new' });
       await o.flush();
-      expect(page.querySelector('#slug-error')).toBeNull();
-    });
-
-    it('shows no taken message at the moment the page clears the form after a success', async () => {
-      await open([]);
-      await fill();
-      await pause();
-      asked().at(-1)!.emit(true);
-      await o.flush();
-      await submit();
-      asked().at(-1)!.emit(false);
-      await o.flush();
-      const clear = Object.getOwnPropertyDescriptor(TournamentForm.prototype, 'clear')!.value as (
-        this: TournamentForm,
-      ) => void;
-      const seen: (string | null)[] = [];
-      const spy = vi.spyOn(TournamentForm.prototype, 'clear').mockImplementation(function (
-        this: TournamentForm,
-      ) {
-        seen.push(this.errors.slug());
-        clear.call(this);
-      });
-      try {
-        o.convex.calls[0].resolve({ tournamentId: 'tn_new' });
-        await o.flush();
-      } finally {
-        spy.mockRestore();
-      }
-      expect(seen).toEqual([null]);
+      expect(document.querySelector('#slug-error')).toBeNull();
     });
 
     it('shows the live answer again once the create fails offline at call time', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await pause();
       asked().at(-1)!.emit(true);
@@ -1181,7 +1177,7 @@ describe('AdminTournaments', () => {
       await submit();
       asked().at(-1)!.emit(false);
       await o.flush();
-      expect(page.querySelector('#slug-error')).toBeNull();
+      expect(document.querySelector('#slug-error')).toBeNull();
       o.convex.calls[0].reject(new ConvexOfflineError());
       await o.flush();
       expect(error('slug')).toBe(
@@ -1189,28 +1185,8 @@ describe('AdminTournaments', () => {
       );
     });
 
-    it('shows the live answer for the same address typed again after a success clears the form', async () => {
-      await open([]);
-      await fill();
-      await pause();
-      asked().at(-1)!.emit(true);
-      await o.flush();
-      await submit();
-      o.convex.calls[0].resolve({ tournamentId: 'tn_new' });
-      await o.flush();
-      expect(input('slug').value).toBe('');
-      await type('name', 'Winter Doubles Classic');
-      await pause();
-      expect(input('slug').value).toBe('winter-doubles-classic');
-      asked().at(-1)!.emit(false);
-      await o.flush();
-      expect(error('slug')).toBe(
-        'winter-doubles-classic is already taken. Choose another web address.',
-      );
-    });
-
     it('shows the live answer again once the create fails with the failed alert', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await pause();
       asked().at(-1)!.emit(true);
@@ -1218,7 +1194,7 @@ describe('AdminTournaments', () => {
       await submit();
       asked().at(-1)!.emit(false);
       await o.flush();
-      expect(page.querySelector('#slug-error')).toBeNull();
+      expect(document.querySelector('#slug-error')).toBeNull();
       o.convex.calls[0].reject(new Error('Server Error: secret'));
       await o.flush();
       expect(error('slug')).toBe(
@@ -1226,6 +1202,14 @@ describe('AdminTournaments', () => {
       );
     });
   });
+});
+
+describeCreatePanel('AdminTournaments: the create panel', {
+  component: AdminTournaments,
+  path: 'tournaments',
+  kind: 'tournament',
+  noun: 'tournament',
+  list: LIST_TOURNAMENTS,
 });
 
 const TOURNAMENT_ANSWERS = { [LIST_TOURNAMENTS]: TOURNAMENTS, [LIST_FOR_ADMIN]: COASTAL_LOCATIONS };
@@ -1248,5 +1232,7 @@ describeOfflineTab('AdminTournaments offline at ?copyOf=', {
   ...TOURNAMENTS_OFFLINE,
   url: `${URL}?copyOf=spring-open&utm=x`,
   retryHref: `${URL}?copyOf=spring-open`,
+  // The copy opens the form in its panel.
+  focusedOnReturn: () => document.querySelector('[role="dialog"] #name'),
   answers: { ...TOURNAMENT_ANSWERS, [GET_FOR_COPY]: null },
 });

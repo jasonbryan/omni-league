@@ -229,14 +229,4 @@ describe('LeagueForm: the division', () => {
       expect(form.errors.level()).toBeNull();
     });
   });
-
-  it('clear() puts the division back to its defaults and hides its errors', async () => {
-    const form = create();
-    form.chooseSport('soccer');
-    form.division.chooseGender('mens');
-    await form.submit(true, send());
-    form.clear();
-    expect(form.division.gender()).toBe('coed');
-    expect(form.errors.format()).toBeNull();
-  });
 });

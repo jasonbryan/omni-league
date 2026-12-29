@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -8,21 +9,15 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
   viewChildren,
 } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
-import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import {
-  lucideCheck,
-  lucideCircleAlert,
-  lucideCopy,
-  lucidePlus,
-  lucideSparkles,
-} from '@ng-icons/lucide';
+import { lucideCircleAlert, lucideCopy, lucidePlus, lucideSparkles } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { SPORT_NAMES, type Sport } from '../../../../convex/lib/sports';
 import { api, injectMutation, injectOnline, injectQuery } from '../../core/data/convex';
@@ -37,13 +32,12 @@ import { TOURNAMENT_PRICE_TEXTS } from '../prices/price-text';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { PRIMARY_BUTTON } from './button-classes';
+import type { CreatedProgram } from './create-panel';
 import { ChipRadioGroup, type ChipOption } from './chip-radio-group';
-import { CREATED_STATUS, CREATED_TITLE } from './footer-status';
 import { filledFromNameMessage } from './league-division';
 import { LeagueDivisionFields, type DivisionErrors } from './league-division-fields';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
-import { tournamentPath } from './tournament-path';
 import {
   TOURNAMENT_FORM_ALERTS,
   TournamentForm,
@@ -102,14 +96,12 @@ const FOCUS_SELECTOR: Record<
     LeagueDivisionFields,
     NgIcon,
     PriceFields,
-    RouterLink,
     StickyFooter,
     StickyFooterFocus,
     WebAddressStatus,
   ],
   providers: [
     provideIcons({
-      lucideCheck,
       lucideCircleAlert,
       lucideCopy,
       lucidePlus,
@@ -126,7 +118,6 @@ const FOCUS_SELECTOR: Record<
       aria-describedby="create-tournament-note"
       class="px-4 py-4 md:px-5 md:py-5"
       (submit)="submit($event)"
-      (input)="edited()"
     >
       @if (form.alert(); as kind) {
         @if (kind === 'offline') {
@@ -317,7 +308,7 @@ const FOCUS_SELECTOR: Record<
                 <app-checkbox
                   [controlId]="'location-' + (i + 1)"
                   [checked]="form.selected().has(location.locationId)"
-                  (checkedChange)="toggleLocation(location.locationId, $event)"
+                  (checkedChange)="form.toggleLocation(location.locationId, $event)"
                   [showInvalid]="!!form.errors.locations()"
                 />
                 <div hlmFieldContent>
@@ -433,28 +424,7 @@ const FOCUS_SELECTOR: Record<
         </fieldset>
       </div>
       <div appStickyFooter>
-        <div role="status" data-slot="created-status">
-          @if (created(); as created) {
-            <div [class]="createdClass">
-              <ng-icon name="lucideCheck" class="mt-0.5 shrink-0 text-base" aria-hidden="true" />
-              <div class="flex min-w-0 flex-wrap items-center gap-x-3">
-                <span
-                  data-slot="created-title"
-                  [class]="createdTitleClass"
-                  style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere"
-                  >{{ created.name }} created. It stays a draft until you publish it.</span
-                >
-                <a
-                  [routerLink]="openHref(created.slug)"
-                  class="inline-flex items-center font-medium underline underline-offset-4 pointer-coarse:min-h-11"
-                  >Open {{ created.name }}</a
-                >
-              </div>
-            </div>
-          }
-        </div>
         <button
-          #submitButton
           type="submit"
           data-slot="button"
           appMousePressKeepsFocus
@@ -476,15 +446,17 @@ const FOCUS_SELECTOR: Record<
 })
 export class TournamentCreateForm {
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly create = injectMutation(api.tournaments.create);
 
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly organizationName = input.required<string>();
-  readonly organizationSlug = input.required<string>();
   readonly locations = input.required<readonly { locationId: Id<'locations'>; name: string }[]>();
   /** Read once, so a later answer of the source never undoes what the user typed. */
   readonly copy = input<TournamentCopy | null>(null);
+
+  readonly created = output<CreatedProgram>();
 
   protected readonly online = injectOnline();
   private readonly webAddress = injectSlugAvailability({
@@ -500,6 +472,7 @@ export class TournamentCreateForm {
     this.webAddress,
     () => (this.pricing.error() ? { available: false } : this.pricing.value()),
   );
+  readonly saving = this.form.submitting.asReadonly();
   protected readonly alerts = TOURNAMENT_FORM_ALERTS;
   protected readonly priceTexts = TOURNAMENT_PRICE_TEXTS;
   protected readonly dateFields = DATE_FIELDS;
@@ -515,10 +488,6 @@ export class TournamentCreateForm {
 
   protected readonly buttonClass = `${PRIMARY_BUTTON} w-full`;
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
-  protected readonly createdClass = CREATED_STATUS;
-  protected readonly createdTitleClass = CREATED_TITLE;
-
-  protected readonly created = signal<{ name: string; slug: string } | null>(null);
 
   private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('name');
   private readonly slugInput = viewChild.required<ElementRef<HTMLInputElement>>('slug');
@@ -526,7 +495,6 @@ export class TournamentCreateForm {
   private readonly divisionFields = viewChild(LeagueDivisionFields);
   private readonly locationBoxes = viewChildren(Checkbox);
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
-  private readonly submitButton = viewChild.required<ElementRef<HTMLButtonElement>>('submitButton');
 
   protected readonly copiedFrom = signal<string | null>(null);
   private copyLoaded = false;
@@ -568,19 +536,6 @@ export class TournamentCreateForm {
     return described === '' ? null : described;
   }
 
-  protected openHref(slug: string): string {
-    return tournamentPath(this.organizationSlug(), slug);
-  }
-
-  protected edited(): void {
-    this.created.set(null);
-  }
-
-  protected toggleLocation(locationId: Id<'locations'>, checked: boolean): void {
-    this.edited();
-    this.form.toggleLocation(locationId, checked);
-  }
-
   protected nameTyped(event: Event): void {
     // Read from the event, so the order of this handler and the form field's does not matter.
     this.form.nameTyped((event.target as HTMLInputElement).value);
@@ -589,16 +544,13 @@ export class TournamentCreateForm {
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     if (this.form.submitting()) return;
-    this.created.set(null);
     const organizationId = this.organizationId();
     const outcome = await this.form.submit(this.online(), (values) =>
       this.create.run({ organizationId, ...values }),
     );
+    if (this.destroyRef.destroyed) return;
     if (outcome.sent) {
-      this.created.set({ name: outcome.values.name, slug: outcome.values.slug });
-      this.copiedFrom.set(null);
-      this.form.clear();
-      this.focusAfterRender(() => this.submitButton().nativeElement.focus());
+      this.created.emit({ name: outcome.values.name, slug: outcome.values.slug });
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.focusField(outcome.focus));
     } else {

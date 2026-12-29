@@ -11,8 +11,7 @@ import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { AdminArea } from './admin-area';
 import { AdminCamps } from './admin-camps';
-import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
-import { ProgramForm } from './program-form';
+import { PRIMARY_BUTTON } from './button-classes';
 import { ROW_TITLE_LINK } from './link-classes';
 import {
   adminRoutes,
@@ -26,7 +25,9 @@ import {
   forbiddenError,
   PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
+import { describeCreatePanel } from './testing/create-panel-tab';
 import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
+import { errorsAfterLeaving } from './testing/errors-after-leaving';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'camps', component: AdminCamps }]);
 const URL = `/app/organizations/${COASTAL.slug}/camps`;
@@ -84,13 +85,24 @@ describe('AdminCamps', () => {
     await o.flush();
   }
 
-  const input = (id: string) => page.querySelector<HTMLInputElement>(`#${id}`)!;
-  const form = () => page.querySelector<HTMLFormElement>('#create-camp form')!;
+  const createButton = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('main button')].find(
+      (button) => text(button) === 'Create a camp',
+    )!;
+
+  async function openForm(...args: Parameters<typeof open>) {
+    await open(...args);
+    createButton().click();
+    await o.flush();
+  }
+
+  const input = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+  const form = () => document.querySelector<HTMLFormElement>('#create-camp form')!;
   const submitButton = () => form().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const items = () => [...page.querySelectorAll<HTMLElement>('#camps-list > li')];
-  const error = (id: string) => text(page.querySelector(`#${id}-error`)) ?? null;
+  const items = () => [...document.querySelectorAll<HTMLElement>('#camps-list > li')];
+  const error = (id: string) => text(document.querySelector(`#${id}-error`)) ?? null;
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
-  const location = (n: number) => page.querySelector<HTMLButtonElement>(`#location-${n}`)!;
+  const location = (n: number) => document.querySelector<HTMLButtonElement>(`#location-${n}`)!;
 
   async function type(id: string, value: string) {
     const element = input(id);
@@ -155,9 +167,9 @@ describe('AdminCamps', () => {
 
     it('has the organization, the h1, the sentence, and the title', async () => {
       await open([]);
-      const main = page.querySelector('main')!;
+      const main = document.querySelector('main')!;
       expect(text(main.querySelector('p.text-sm.font-medium'))).toBe('Coastal Bend Rec Club');
-      expect(page.querySelectorAll('h1')).toHaveLength(1);
+      expect(document.querySelectorAll('h1')).toHaveLength(1);
       expect(text(main.querySelector('h1'))).toBe('Camps');
       expect(text(main.querySelector('h1 + p'))).toBe(
         'A camp is run in dated sessions, for an age range. Drafts are visible only to your staff.',
@@ -166,31 +178,26 @@ describe('AdminCamps', () => {
       expectBar(page, 'Camps');
     });
 
-    it('draws the list and the create panel as bare helm cards, the create panel still focusable and outline-free', async () => {
+    it('draws the list as a bare helm card, at full width', async () => {
       await open([]);
-      const main = page.querySelector('main')!;
-      expectBareCards(main, ['overflow-hidden lg:col-span-2', 'overflow-clip focus:outline-none']);
-      expect(main.querySelector('#create-camp')!.getAttribute('tabindex')).toBe('-1');
+      expectBareCards(document.querySelector('main')!, ['mt-6 overflow-hidden']);
     });
 
-    it('loading: skeleton rows and a polite status, with the create panel already there', async () => {
+    it('loading: skeleton rows and a polite status', async () => {
       await open(undefined, null);
-      const panel = page.querySelector('section[aria-labelledby="camps-heading"]')!;
+      const panel = document.querySelector('section[aria-labelledby="camps-heading"]')!;
       expect(text(panel.querySelector('[role="status"]'))).toBe('Loading the camps.');
       expect(panel.querySelector('ul')).toBeNull();
       expect(panel.querySelectorAll('[aria-hidden="true"].divide-y > div')).toHaveLength(3);
       expectSkeletonBoxes(panel, { 'rounded-md': 6 });
-      expect(text(page.querySelector('#create-camp h2'))).toBe('Create a camp');
-      expect(page.querySelector('#create-camp form')).toBeNull();
     });
 
-    it('empty: says what will appear and what to do next, and the form is below', async () => {
+    it('empty: says what will appear and what to do next', async () => {
       await open([]);
-      const panel = page.querySelector('section[aria-labelledby="camps-heading"]')!;
+      const panel = document.querySelector('section[aria-labelledby="camps-heading"]')!;
       expect(text(panel.querySelector('p.font-medium'))).toBe('No camps yet');
       expect(text(panel)).toContain('Create a camp, then add its sessions.');
       expect(panel.querySelector('ul')).toBeNull();
-      expect(page.querySelector('#create-camp form')).not.toBeNull();
     });
 
     it('populated: a row per camp with its name, ages, and Draft or Published', async () => {
@@ -207,7 +214,7 @@ describe('AdminCamps', () => {
         ]);
       expect(badges(items()[0])).toEqual([['secondary', 'Published']]);
       expect(badges(items()[1])).toEqual([['outline', 'Draft']]);
-      for (const badge of page.querySelectorAll('[data-slot="badge"]')) {
+      for (const badge of document.querySelectorAll('[data-slot="badge"]')) {
         expectBadgeSize(badge, 'default');
       }
       expect(items().map((li) => text(li.querySelector('p')))).toEqual([
@@ -246,11 +253,13 @@ describe('AdminCamps', () => {
       await open(undefined, COASTAL_LOCATIONS);
       o.subscription(LIST_CAMPS)!.fail(new Error('Server Error: secret'));
       await o.flush();
-      const alert = page.querySelector('section[aria-labelledby="camps-heading"] [role="alert"]');
+      const alert = document.querySelector(
+        'section[aria-labelledby="camps-heading"] [role="alert"]',
+      );
       expect(text(alert)).toBe(
         'The camps could not be loaded. Check your connection and try again.',
       );
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
     });
 
     it('lists a camp created elsewhere at once (the list is live)', async () => {
@@ -259,35 +268,11 @@ describe('AdminCamps', () => {
       await o.flush();
       expect(items()).toHaveLength(3);
     });
-
-    it('replaces the form with "Add a location first" and a link to Locations when there is none', async () => {
-      await open(CAMPS, []);
-      const panel = page.querySelector('#create-camp')!;
-      expect(text(panel.querySelector('p.font-medium'))).toBe('Add a location first');
-      expect(text(panel)).toContain('Every camp is held at one or more of your locations.');
-      const link = panel.querySelector<HTMLAnchorElement>('a')!;
-      expect(link.getAttribute('href')).toBe(`/app/organizations/${COASTAL.slug}/locations`);
-      expect(tokens(link.className)).toEqual(tokens(OUTLINE_BUTTON));
-      expect(page.querySelector('form')).toBeNull();
-      expect(items()).toHaveLength(3);
-    });
-
-    it('has a jump link to the form for phones, which moves focus to Name', async () => {
-      await open([]);
-      const link = page.querySelector<HTMLAnchorElement>('main a[data-slot="button"]')!;
-      expect(text(link)).toBe('Create a camp');
-      expect(link.getAttribute('href')).toBe(`${URL}#create-camp`);
-      expect(link.classList.contains('lg:hidden')).toBe(true);
-      page.querySelector<HTMLElement>('#create-camp')!.scrollIntoView = vi.fn();
-      link.click();
-      await o.flush();
-      expect(document.activeElement).toBe(input('name'));
-    });
   });
 
   describe('the form', () => {
     it('has Name, Web address, Sport, Locations, and the ages, and no division or dates', async () => {
-      await open([]);
+      await openForm([]);
       const labels = [...form().querySelectorAll('label, legend')].map((element) => text(element));
       for (const label of ['Name', 'Web address', 'Sport', 'Locations', 'Ages from', 'Ages to']) {
         expect(labels, label).toContain(label);
@@ -298,17 +283,17 @@ describe('AdminCamps', () => {
     });
 
     it('shows the only location checked, so a valid form needs no tick', async () => {
-      await open([], COASTAL_LOCATIONS.slice(0, 1));
+      await openForm([], COASTAL_LOCATIONS.slice(0, 1));
       expect(location(1).getAttribute('aria-checked')).toBe('true');
     });
 
     it('with two or more locations none is checked', async () => {
-      await open([]);
+      await openForm([]);
       expect(location(1).getAttribute('aria-checked')).toBe('false');
     });
 
     it('typing a name fills Web address from it until Web address is edited', async () => {
-      await open([]);
+      await openForm([]);
       await type('name', 'Junior Beach Volleyball Camp');
       expect(input('slug').value).toBe('junior-beach-volleyball-camp');
       await type('slug', 'junior-camp');
@@ -324,7 +309,7 @@ describe('AdminCamps', () => {
       };
 
       it('asks camps.isSlugAvailable with the organization id, and says Available', async () => {
-        await open([]);
+        await openForm([]);
         await type('name', 'Junior Beach Volleyball Camp');
         await pause();
         expect(asked().at(-1)!.args).toEqual({
@@ -333,11 +318,11 @@ describe('AdminCamps', () => {
         });
         asked().at(-1)!.emit(true);
         await o.flush();
-        expect(text(page.querySelector('#slug-availability'))).toBe('Available');
+        expect(text(document.querySelector('#slug-availability'))).toBe('Available');
       });
 
       it('says the address is taken, with the shared message, before a submit', async () => {
-        await open([]);
+        await openForm([]);
         await type('name', 'Junior Beach Volleyball Camp');
         await pause();
         asked().at(-1)!.emit(false);
@@ -349,7 +334,7 @@ describe('AdminCamps', () => {
       });
 
       it('keeps the Web address children in the order label, input, status, error, description', async () => {
-        await open([]);
+        await openForm([]);
         const order = () =>
           [...input('slug').closest('[data-slot="field"]')!.children].map(
             (child) => child.getAttribute('data-slot') ?? child.tagName.toLowerCase(),
@@ -363,41 +348,41 @@ describe('AdminCamps', () => {
           'field-error',
           'field-description',
         ]);
-        expect(page.querySelector('#slug-availability')?.getAttribute('role')).toBe('status');
+        expect(document.querySelector('#slug-availability')?.getAttribute('role')).toBe('status');
       });
 
       it('ties the Web address input to its error first, then its description', async () => {
-        await open([]);
+        await openForm([]);
         expect(input('slug').getAttribute('aria-describedby')).toBe('slug-description');
         await submit();
         expect(input('slug').getAttribute('aria-describedby')).toBe('slug-error slug-description');
       });
 
       it('names the web address status and error for the sticky footer to keep in view when the field takes focus', async () => {
-        await open([]);
+        await openForm([]);
         expect(input('slug').dataset['keepInView']).toBe('slug-availability slug-error');
       });
 
       it('says the address is unique across leagues, tournaments, camps, and training programs', async () => {
-        await open([]);
-        expect(text(page.querySelector('#slug-description'))).toBe(
+        await openForm([]);
+        expect(text(document.querySelector('#slug-description'))).toBe(
           '3 to 60 lowercase letters and digits, with single hyphens between them. Unique within Coastal Bend Rec Club, across its leagues, tournaments, camps, and training programs.',
         );
       });
 
       it('keeps the taken message, the same element with the same text, through the flight and the refusal', async () => {
-        await open([]);
+        await openForm([]);
         await fill();
         await pause();
         asked().at(-1)!.emit(false);
         await o.flush();
-        const shown = page.querySelector('#slug-error');
+        const shown = document.querySelector('#slug-error');
         const message =
           'junior-beach-volleyball-camp is already taken. Choose another web address.';
         expect(error('slug')).toBe(message);
         await submit();
         expect(o.convex.calls).toHaveLength(1);
-        expect(page.querySelector('#slug-error')).toBe(shown);
+        expect(document.querySelector('#slug-error')).toBe(shown);
         expect(error('slug')).toBe(message);
         o.convex.calls[0].reject(
           new ConvexError({
@@ -407,24 +392,24 @@ describe('AdminCamps', () => {
           }),
         );
         await o.flush();
-        expect(page.querySelector('#slug-error')).toBe(shown);
+        expect(document.querySelector('#slug-error')).toBe(shown);
         expect(error('slug')).toBe(message);
       });
 
       it('keeps Available through the flight', async () => {
-        await open([]);
+        await openForm([]);
         await fill();
         await pause();
         asked().at(-1)!.emit(true);
         await o.flush();
-        expect(text(page.querySelector('#slug-availability'))).toBe('Available');
+        expect(text(document.querySelector('#slug-availability'))).toBe('Available');
         await submit();
         expect(o.convex.calls).toHaveLength(1);
-        expect(text(page.querySelector('#slug-availability'))).toBe('Available');
+        expect(text(document.querySelector('#slug-availability'))).toBe('Available');
       });
 
       it('ignores an answer that turns taken in flight, in flight and after a success', async () => {
-        await open([]);
+        await openForm([]);
         await fill();
         await pause();
         asked().at(-1)!.emit(true);
@@ -432,43 +417,15 @@ describe('AdminCamps', () => {
         await submit();
         asked().at(-1)!.emit(false);
         await o.flush();
-        expect(page.querySelector('#slug-error')).toBeNull();
-        expect(text(page.querySelector('#slug-availability'))).toBe('Available');
+        expect(document.querySelector('#slug-error')).toBeNull();
+        expect(text(document.querySelector('#slug-availability'))).toBe('Available');
         o.convex.calls[0].resolve({ campId: 'cp_new' });
         await o.flush();
-        expect(page.querySelector('#slug-error')).toBeNull();
-      });
-
-      it('shows no taken message at the moment the page clears the form after a success', async () => {
-        await open([]);
-        await fill();
-        await pause();
-        asked().at(-1)!.emit(true);
-        await o.flush();
-        await submit();
-        asked().at(-1)!.emit(false);
-        await o.flush();
-        const clear = Object.getOwnPropertyDescriptor(ProgramForm.prototype, 'clear')!.value as (
-          this: ProgramForm,
-        ) => void;
-        const seen: (string | null)[] = [];
-        const spy = vi.spyOn(ProgramForm.prototype, 'clear').mockImplementation(function (
-          this: ProgramForm,
-        ) {
-          seen.push(this.errors.slug());
-          clear.call(this);
-        });
-        try {
-          o.convex.calls[0].resolve({ campId: 'cp_new' });
-          await o.flush();
-        } finally {
-          spy.mockRestore();
-        }
-        expect(seen).toEqual([null]);
+        expect(document.querySelector('#slug-error')).toBeNull();
       });
 
       it('shows the live answer again once the create fails offline at call time', async () => {
-        await open([]);
+        await openForm([]);
         await fill();
         await pause();
         asked().at(-1)!.emit(true);
@@ -476,7 +433,7 @@ describe('AdminCamps', () => {
         await submit();
         asked().at(-1)!.emit(false);
         await o.flush();
-        expect(page.querySelector('#slug-error')).toBeNull();
+        expect(document.querySelector('#slug-error')).toBeNull();
         o.convex.calls[0].reject(new ConvexOfflineError());
         await o.flush();
         expect(error('slug')).toBe(
@@ -484,28 +441,8 @@ describe('AdminCamps', () => {
         );
       });
 
-      it('shows the live answer for the same address typed again after a success clears the form', async () => {
-        await open([]);
-        await fill();
-        await pause();
-        asked().at(-1)!.emit(true);
-        await o.flush();
-        await submit();
-        o.convex.calls[0].resolve({ campId: 'cp_new' });
-        await o.flush();
-        expect(input('slug').value).toBe('');
-        await type('name', 'Junior Beach Volleyball Camp');
-        await pause();
-        expect(input('slug').value).toBe('junior-beach-volleyball-camp');
-        asked().at(-1)!.emit(false);
-        await o.flush();
-        expect(error('slug')).toBe(
-          'junior-beach-volleyball-camp is already taken. Choose another web address.',
-        );
-      });
-
       it('shows the live answer again once the create fails with the failed alert', async () => {
-        await open([]);
+        await openForm([]);
         await fill();
         await pause();
         asked().at(-1)!.emit(true);
@@ -513,7 +450,7 @@ describe('AdminCamps', () => {
         await submit();
         asked().at(-1)!.emit(false);
         await o.flush();
-        expect(page.querySelector('#slug-error')).toBeNull();
+        expect(document.querySelector('#slug-error')).toBeNull();
         o.convex.calls[0].reject(new Error('Server Error: secret'));
         await o.flush();
         expect(error('slug')).toBe(
@@ -524,7 +461,7 @@ describe('AdminCamps', () => {
 
     describe('checking a field when the user leaves it', () => {
       it('shows ages from 12 to 9 under the age to, with the shared message, once the user leaves it', async () => {
-        await open([]);
+        await openForm([]);
         await type('minimum-age', '12');
         await leave('minimum-age');
         await type('maximum-age', '9');
@@ -541,7 +478,7 @@ describe('AdminCamps', () => {
       });
 
       it('shows the order when the age from is the one changed last', async () => {
-        await open([]);
+        await openForm([]);
         await type('maximum-age', '9');
         await leave('maximum-age');
         await type('minimum-age', '12');
@@ -550,7 +487,7 @@ describe('AdminCamps', () => {
       });
 
       it('does not scold the age to for being empty when only the age from was left', async () => {
-        await open([]);
+        await openForm([]);
         await type('minimum-age', '12');
         await leave('minimum-age');
         expect(error('maximum-age')).toBeNull();
@@ -560,7 +497,7 @@ describe('AdminCamps', () => {
       it.each(['3', '100', '9.5', 'many'])(
         'shows %s as an age from outside 4 to 99',
         async (value) => {
-          await open([]);
+          await openForm([]);
           await type('minimum-age', value);
           await leave('minimum-age');
           expect(error('minimum-age')).toBe(CAMP_MESSAGES.ageInvalid);
@@ -568,14 +505,14 @@ describe('AdminCamps', () => {
       );
 
       it('shows 3 as an age to outside 4 to 99', async () => {
-        await open([]);
+        await openForm([]);
         await type('maximum-age', '3');
         await leave('maximum-age');
         expect(error('maximum-age')).toBe(CAMP_MESSAGES.ageInvalid);
       });
 
       it('accepts 4 and 99, and equal ages', async () => {
-        await open([]);
+        await openForm([]);
         for (const [from, to] of [
           ['4', '99'],
           ['12', '12'],
@@ -590,7 +527,7 @@ describe('AdminCamps', () => {
       });
 
       it('shows nothing while the user types a partial value, and nothing for a field never changed', async () => {
-        await open([]);
+        await openForm([]);
         await type('minimum-age', '1');
         expect(error('minimum-age')).toBeNull();
         await leave('maximum-age');
@@ -598,7 +535,7 @@ describe('AdminCamps', () => {
       });
 
       it('clears the error on the keystroke that makes the value valid', async () => {
-        await open([]);
+        await openForm([]);
         await type('minimum-age', '1');
         await leave('minimum-age');
         expect(error('minimum-age')).not.toBeNull();
@@ -608,12 +545,12 @@ describe('AdminCamps', () => {
     });
 
     it('submitted empty: every message, focus on Name, nothing sent', async () => {
-      await open([]);
+      await openForm([]);
       await submit();
       expect(o.convex.calls).toEqual([]);
       expect(error('name')).toBe(CAMP_MESSAGES.nameEmpty);
       expect(error('slug')).toBe(CAMP_MESSAGES.slugEmpty);
-      expect(page.querySelector('#sport-error')).not.toBeNull();
+      expect(document.querySelector('#sport-error')).not.toBeNull();
       expect(error('locations')).toBe(CAMP_MESSAGES.locationsEmpty);
       expect(error('minimum-age')).toBe(CAMP_MESSAGES.minimumAgeEmpty);
       expect(error('maximum-age')).toBe(CAMP_MESSAGES.maximumAgeEmpty);
@@ -621,7 +558,7 @@ describe('AdminCamps', () => {
     });
 
     it('focus goes to the first invalid field: the web address, the sport, the location, then the ages', async () => {
-      await open([]);
+      await openForm([]);
       await type('name', 'Junior Beach Volleyball Camp');
       await type('slug', '');
       await submit();
@@ -638,7 +575,7 @@ describe('AdminCamps', () => {
     });
 
     it('sends the values with the ages as numbers; while in flight the button says so', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await type('name', '  Junior Beach Volleyball Camp ');
       await submit();
@@ -656,7 +593,7 @@ describe('AdminCamps', () => {
     });
 
     it('sends the preselected only location without a tick', async () => {
-      await open([], COASTAL_LOCATIONS.slice(0, 1));
+      await openForm([], COASTAL_LOCATIONS.slice(0, 1));
       await type('name', 'Junior Beach Volleyball Camp');
       await choose('sport-beachVolleyball');
       await type('minimum-age', '9');
@@ -665,53 +602,64 @@ describe('AdminCamps', () => {
       expect(calls()).toEqual([[CREATE, VALID_ARGS]]);
     });
 
-    const createdStatus = () => form().querySelector<HTMLElement>('[data-slot="created-status"]');
+    const notice = () => document.querySelector<HTMLElement>('main [data-slot="alert"]');
 
     async function created() {
       await fill();
-      submitButton().focus();
       await submit();
       o.convex.calls[0].resolve({ campId: 'cp_new' });
       await o.flush();
     }
 
-    it('on success: "<name> created." above the button, the form cleared, focus kept on the button', async () => {
-      await open([]);
+    it('on success: the panel closes, and the list says "<name> created." with the next step', async () => {
+      await openForm([]);
       await created();
-      const status = createdStatus()!;
-      expect(text(status)).toBe('Junior Beach Volleyball Camp created.Add sessions');
-      const next = status.querySelector<HTMLAnchorElement>('a')!;
+      expect(form()).toBeNull();
+      expect(notice()!.getAttribute('role')).toBe('status');
+      expect(text(notice()!.querySelector('[data-slot="alert-title"]'))).toBe(
+        'Junior Beach Volleyball Camp created.',
+      );
+      const next = notice()!.querySelector<HTMLAnchorElement>('a')!;
       expect([text(next), next.getAttribute('href')]).toEqual([
         'Add sessions',
         `/app/organizations/${COASTAL.slug}/camps/junior-beach-volleyball-camp#add-session`,
       ]);
-      expect(status.getAttribute('role')).toBe('status');
-      expect(status.nextElementSibling).toBe(submitButton());
-      for (const id of ['name', 'slug', 'minimum-age', 'maximum-age']) {
-        expect(input(id).value, id).toBe('');
-      }
-      expect(input('sport-beachVolleyball').checked).toBe(false);
-      expect(location(1).getAttribute('aria-checked')).toBe('false');
-      expect(document.activeElement).toBe(submitButton());
-      expect(text(submitButton())).toBe('Create draft camp');
+      expect(document.activeElement).toBe(createButton());
     });
 
-    it('clears the created status on the next edit of the cleared form, and when a location is ticked', async () => {
-      await open([]);
+    it('drops the notice on the next press of the button, which opens an empty form', async () => {
+      await openForm([]);
       await created();
-      input('name').value = 'N';
-      input('name').dispatchEvent(new Event('input', { bubbles: true }));
-      await o.harness.fixture.whenStable();
-      expect(text(createdStatus())).toBe('');
-      expect(createdStatus()).not.toBeNull();
-      await created();
-      location(2).click();
-      await o.harness.fixture.whenStable();
-      expect(text(createdStatus())).toBe('');
+      createButton().click();
+      await o.flush();
+      expect(notice()).toBeNull();
+      expect(input('name').value).toBe('');
+      expect(location(1).getAttribute('aria-checked')).toBe('false');
+    });
+
+    it('a failure after the user has left the page does nothing', async () => {
+      await openForm([]);
+      await fill();
+      await submit();
+      expect(await errorsAfterLeaving(o)).toEqual([]);
+    });
+
+    it('stays open while the camp is being created', async () => {
+      await openForm([]);
+      await fill();
+      await submit();
+      const close = document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+      expect(close.getAttribute('aria-disabled')).toBe('true');
+      close.click();
+      input('name').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await o.flush();
+      expect(form()).not.toBeNull();
     });
 
     it('the server refusing the address shows the shared message with the address in bold, focus on Web address, and every value kept', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await submit();
       o.convex.calls[0].reject(
@@ -725,7 +673,7 @@ describe('AdminCamps', () => {
       expect(error('slug')).toBe(
         'junior-beach-volleyball-camp is already taken. Choose another web address.',
       );
-      expect(page.querySelector('#slug-error strong')?.textContent).toBe(
+      expect(document.querySelector('#slug-error strong')?.textContent).toBe(
         'junior-beach-volleyball-camp',
       );
       expect(document.activeElement).toBe(input('slug'));
@@ -737,7 +685,7 @@ describe('AdminCamps', () => {
     });
 
     it('the server refusing the ages shows its message under that field, focus on it, values kept, and the message clears when either age changes', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await submit();
       o.convex.calls[0].reject(
@@ -757,7 +705,7 @@ describe('AdminCamps', () => {
     });
 
     it('any other failure shows the form alert, titled and with what to do, focuses it, and keeps every value', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await submit();
       o.convex.calls[0].reject(new Error('Server Error: secret'));
@@ -769,7 +717,7 @@ describe('AdminCamps', () => {
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
         'Check your connection and try again.',
       );
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
       expect(document.activeElement).toBe(alert);
       expect(input('name').value).toBe('Junior Beach Volleyball Camp');
       expect(input('minimum-age').value).toBe('9');
@@ -778,7 +726,7 @@ describe('AdminCamps', () => {
     });
 
     it('a refusal from the adapter at call time (offline) shows the offline alert and keeps every value', async () => {
-      await open([]);
+      await openForm([]);
       await fill();
       await submit();
       o.convex.calls[0].reject(new ConvexOfflineError());
@@ -794,7 +742,7 @@ describe('AdminCamps', () => {
       afterEach(() => vi.restoreAllMocks());
 
       it('the button looks disabled but stays focusable, and a press shows the offline alert and sends nothing', async () => {
-        await open([]);
+        await openForm([]);
         await fill();
         vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
         window.dispatchEvent(new Event('offline'));
@@ -813,6 +761,14 @@ describe('AdminCamps', () => {
       });
     });
   });
+});
+
+describeCreatePanel('AdminCamps: the create panel', {
+  component: AdminCamps,
+  path: 'camps',
+  kind: 'camp',
+  noun: 'camp',
+  list: LIST_CAMPS,
 });
 
 describeOfflineTab('AdminCamps offline', {

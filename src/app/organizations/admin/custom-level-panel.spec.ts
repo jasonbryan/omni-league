@@ -42,24 +42,28 @@ describe('The custom level panel in the create form', () => {
     o.subscription(LIST_LEAGUES)!.emit([]);
     o.subscription(LIST_FOR_ADMIN)!.emit(COASTAL_LOCATIONS.slice(0, 1));
     await o.flush();
+    [...page.querySelectorAll<HTMLButtonElement>('main button')]
+      .find((button) => text(button) === 'Create a league')!
+      .click();
+    await o.flush();
   }
 
   const settle = () => o.harness.fixture.whenStable();
-  const form = () => page.querySelector<HTMLFormElement>('#create-league form')!;
-  const field = <T extends HTMLElement>(id: string) => page.querySelector<T>(`[id="${id}"]`)!;
-  const panel = () => page.querySelector('#custom-level');
+  const form = () => document.querySelector<HTMLFormElement>('#create-league form')!;
+  const field = <T extends HTMLElement>(id: string) => document.querySelector<T>(`[id="${id}"]`)!;
+  const panel = () => document.querySelector('#custom-level');
   const toggle = () =>
-    page.querySelector<HTMLButtonElement>('button[aria-controls="custom-level"]')!;
+    document.querySelector<HTMLButtonElement>('button[aria-controls="custom-level"]')!;
   const buttonNamed = (name: string) =>
     [...form().querySelectorAll('button')].find((button) => text(button)?.startsWith(name))!;
-  const error = (id: string) => text(page.querySelector(`#${id}-error`)) ?? null;
+  const error = (id: string) => text(document.querySelector(`#${id}-error`)) ?? null;
   const levelChips = () =>
-    [...page.querySelectorAll<HTMLInputElement>('fieldset#level input[type="radio"]')].map(
+    [...document.querySelectorAll<HTMLInputElement>('fieldset#level input[type="radio"]')].map(
       (radio) => ({ label: text(radio.closest('label')), checked: radio.checked }),
     );
   const checkedLevel = () => levelChips().find((chip) => chip.checked)?.label;
   const status = () =>
-    page.querySelector<HTMLElement>(
+    document.querySelector<HTMLElement>(
       'app-custom-level-panel [role="status"]:not(.sr-only), app-custom-level-panel [role="alert"][tabindex="-1"]',
     );
   const subscriptions = (name: string) =>
@@ -133,11 +137,11 @@ describe('The custom level panel in the create form', () => {
       await withBeachVolleyball();
       await press(toggle());
       expect(toggle().getAttribute('aria-expanded')).toBe('true');
-      expect(text(page.querySelector('label[for="custom-level-name"]'))).toBe('Custom level');
+      expect(text(document.querySelector('label[for="custom-level-name"]'))).toBe('Custom level');
       expect(text(field('custom-level-name-description'))).toBe(
         'As your players know it, such as Gold or Social. Saved for all your beach volleyball leagues.',
       );
-      expect(text(page.querySelector('label[for="custom-level-maps"]'))).toBe('Filters as');
+      expect(text(document.querySelector('label[for="custom-level-maps"]'))).toBe('Filters as');
       expect(standardTrigger().tagName).toBe('BUTTON');
       expect(standardTrigger().getAttribute('role')).toBe('combobox');
       expect(text(standardTrigger())).toBe('Choose a standard level');
@@ -160,7 +164,7 @@ describe('The custom level panel in the create form', () => {
     it('is found by its label, and shows the chosen level’s label with the list marking it selected', async () => {
       await withBeachVolleyball();
       await press(toggle());
-      expect(page.querySelector<HTMLElement>('label[for="custom-level-maps"]')).not.toBeNull();
+      expect(document.querySelector<HTMLElement>('label[for="custom-level-maps"]')).not.toBeNull();
       await pick('bb');
       expect(text(standardTrigger())).toBe('BB');
       expect(standardTrigger().hasAttribute('data-placeholder')).toBe(false);

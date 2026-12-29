@@ -9,8 +9,8 @@ export const GAP_ABOVE_FOOTER_PX = 16;
  * stays. WebKit ignores the scroll margin of a text field and reveals only its caret line, and no
  * margin fits every description and error, so what is under a control (its field's descriptions and
  * errors, what its group's `fieldset` names in `aria-describedby`, or what `data-keep-in-view`
- * names) is measured here rather than left to a margin. The fix scrolls the window, the scroller of
- * every page form, so a footer in a scrolling sheet or dialog would not be covered. WebKit has also
+ * names) is measured here rather than left to a margin. The fix scrolls the body of a form panel, or
+ * else the window, so a footer in another scrolling container would not be covered. WebKit has also
  * left a chip wholly above the viewport after a refused submit, when the errors render as it takes
  * focus, so a control above the top bar's clearance is scrolled back down to it.
  */
@@ -97,12 +97,18 @@ export class StickyFooterFocus {
     }
     // A chip's radio is visually hidden inside its label, which is what the user sees.
     const shownBox = (control.closest('label') ?? control).getBoundingClientRect();
-    const topBarClearance = htmlScrollPaddingTop();
+    const panel = this.form.closest<HTMLElement>('[data-slot="form-panel-body"]');
+    const scroller = panel ?? window;
+    const view = panel?.getBoundingClientRect() ?? {
+      top: htmlScrollPaddingTop(),
+      bottom: window.innerHeight,
+    };
+    const topClearance = view.top;
     // Only on focus: on a resize the user may have scrolled past a control that keeps focus.
-    const heightAboveClearance = topBarClearance - shownBox.top;
-    if (afterFocus && heightAboveClearance > 0 && shownBox.bottom <= topBarClearance) {
+    const heightAboveClearance = topClearance - shownBox.top;
+    if (afterFocus && heightAboveClearance > 0 && shownBox.bottom <= topClearance) {
       // Rounded up, so a fractional distance never leaves the control a fraction under the clearance.
-      window.scrollBy({ top: -Math.ceil(heightAboveClearance), behavior: 'instant' });
+      scroller.scrollBy({ top: -Math.ceil(heightAboveClearance), behavior: 'instant' });
       this.keepFocusClear();
       return;
     }
@@ -113,12 +119,12 @@ export class StickyFooterFocus {
     const footerBox = footer.getBoundingClientRect();
     if (lowestBottom <= footerBox.top) return;
     // Near the form's top, the form holds the footer below where it sticks; the scroll lifts it.
-    const footerTopAfterScroll = Math.min(footerBox.top, window.innerHeight - footerBox.height);
+    const footerTopAfterScroll = Math.min(footerBox.top, view.bottom - footerBox.height);
     const lift = lowestBottom - footerTopAfterScroll + GAP_ABOVE_FOOTER_PX;
     // An answer too tall to fit must not push the control the user is typing in under the top bar,
-    // which `html`'s scroll padding keeps clear.
-    const scroll = Math.min(lift, shownBox.top - topBarClearance);
-    if (scroll > 0) window.scrollBy({ top: scroll, behavior: 'instant' });
+    // which `html`'s scroll padding keeps clear, or out of the top of the panel.
+    const scroll = Math.min(lift, shownBox.top - topClearance);
+    if (scroll > 0) scroller.scrollBy({ top: scroll, behavior: 'instant' });
   }
 
   private keptInView(control: HTMLElement): HTMLElement[] {

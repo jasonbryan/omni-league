@@ -283,23 +283,6 @@ export class LeagueDivision {
     );
   }
 
-  clear(): void {
-    this.gender.set(DEFAULT_GENDER);
-    this.playersPerSide.set(null);
-    this.level.set(DEFAULT_LEVEL);
-    this.customLevelId.set(null);
-    this.levelBeforeCustom = null;
-    this.ageGroup.set(DEFAULT_AGE_GROUP);
-    this.minimumText.set('');
-    this.chosenByHand.set(new Set());
-    this.filled.set(new Set());
-    this.loaded = false;
-    this.savedByOthers.clear();
-    this.savedBaseline = undefined;
-    this.baselineValues.set(valuesOf(undefined));
-    this.clearNotes();
-  }
-
   private values(): DivisionValues {
     return {
       gender: this.gender(),

@@ -39,6 +39,10 @@ const main = (page: Page) => page.getByRole('main');
 const form = (page: Page) => page.locator('#create-tournament form');
 const submit = (page: Page) => form(page).getByRole('button', { name: /^Create draft tournament/ });
 const rows = (page: Page) => page.locator('#tournaments-list > li');
+const createButton = (page: Page) =>
+  page.getByRole('main').getByRole('button', { name: 'Create a tournament', exact: true });
+const notice = (page: Page) =>
+  page.getByRole('main').getByRole('status').filter({ hasText: 'created' });
 
 const PELICAN = LOCATIONS[0].name;
 
@@ -204,9 +208,10 @@ test.describe('Tournaments: copying one to run it again', () => {
     await page.locator('#end-date').fill('2031-06-13');
     await page.locator('#registration-deadline').fill('2031-06-05');
     await submit(page).click();
-    await expect(form(page).getByRole('status').filter({ hasText: 'created' })).toHaveText(
-      'Gulf Coast Beach Open created. It stays a draft until you publish it.Open Gulf Coast Beach Open',
-    );
+    await expect(form(page)).toHaveCount(0);
+    await expect(notice(page)).toContainText('Gulf Coast Beach Open created.');
+    await expect(notice(page)).toContainText('It stays a draft until you publish it.');
+    await expect(createButton(page)).toBeFocused();
     await expect(rows(page)).toHaveCount(2);
     const added = rows(page).filter({ hasText: 'Jun 12 – Jun 13, 2031' });
     await expect(added.locator('[data-slot="badge"]')).toHaveText('Draft');
@@ -214,7 +219,7 @@ test.describe('Tournaments: copying one to run it again', () => {
     await screenshot(page, testInfo, 'tournament-copy-created');
     await expectAccessible(page);
 
-    await form(page).getByRole('link', { name: 'Open Gulf Coast Beach Open' }).click();
+    await notice(page).getByRole('link', { name: 'Open Gulf Coast Beach Open' }).click();
     await expect(page).toHaveURL(`${tournaments}/gulf-coast-beach-open-2`);
     await expect(stateBadge(page)).toHaveText('Draft');
     await expect(main(page).getByText('Up to 12 teams')).toBeVisible();

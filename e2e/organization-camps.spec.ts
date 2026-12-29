@@ -35,6 +35,10 @@ async function memberOf(page: Page, role: Role | null, seed: TenantSeed = {}) {
 const form = (page: Page) => page.locator('#create-camp form');
 const submit = (page: Page) => form(page).getByRole('button', { name: /^Create draft camp/ });
 const rows = (page: Page) => page.locator('#camps-list > li');
+const createButton = (page: Page) =>
+  page.getByRole('main').getByRole('button', { name: 'Create a camp', exact: true });
+const notice = (page: Page) =>
+  page.getByRole('main').getByRole('status').filter({ hasText: 'created' });
 
 async function fillValid(page: Page, name: string) {
   await page.locator('#name').fill(name);
@@ -44,7 +48,7 @@ async function fillValid(page: Page, name: string) {
 }
 
 test.describe('Camps: creating a draft', () => {
-  test('an org admin creates a draft: it is listed as Draft with its ages, the status names it, and the form is cleared', async ({
+  test('an org admin creates a draft in the panel: it closes, and the camp is listed as Draft with its ages', async ({
     page,
   }, testInfo) => {
     const { tenant, base } = await memberOf(page, 'orgAdmin');
@@ -52,23 +56,24 @@ test.describe('Camps: creating a draft', () => {
     await expect(page).toHaveTitle(`Camps | ${tenant.name} | Omni League`);
     await expect(page.getByText('No camps yet')).toBeVisible();
     await expect(page.getByText('Create a camp, then add its sessions.')).toBeVisible();
-    await expect(page.getByRole('checkbox', { name: PELICAN })).toBeChecked();
     await screenshot(page, testInfo, 'camps-empty');
     await expectAccessible(page);
 
+    await createButton(page).click();
+    await expect(page.getByRole('checkbox', { name: PELICAN })).toBeChecked();
+
     await fillValid(page, 'Junior Beach Volleyball Camp');
     await screenshot(page, testInfo, 'camps-filled');
+    await expectAccessible(page);
     await submit(page).click();
 
-    const status = form(page).getByRole('status').filter({ hasText: 'created' });
-    await expect(status).toContainText('Junior Beach Volleyball Camp created.');
-    await expect(status.getByRole('link', { name: 'Add sessions' })).toHaveAttribute(
+    await expect(form(page)).toHaveCount(0);
+    await expect(notice(page)).toContainText('Junior Beach Volleyball Camp created.');
+    await expect(notice(page).getByRole('link', { name: 'Add sessions' })).toHaveAttribute(
       'href',
       `${base}/camps/junior-beach-volleyball-camp#add-session`,
     );
-    await expect(page.locator('#name')).toHaveValue('');
-    await expect(page.locator('#minimum-age')).toHaveValue('');
-    await expect(submit(page)).toBeFocused();
+    await expect(createButton(page)).toBeFocused();
 
     await expect(rows(page)).toHaveCount(1);
     const row = rows(page).first();

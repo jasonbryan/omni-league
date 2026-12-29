@@ -44,27 +44,35 @@ describe('AdminLeagues: the Division group', () => {
     o.subscription(LIST_LEAGUES)!.emit(leagues);
     o.subscription(LIST_FOR_ADMIN)!.emit(COASTAL_LOCATIONS.slice(0, 1));
     await o.flush();
+    await reopen();
   }
 
-  const input = (id: string) => page.querySelector<HTMLInputElement>(`#${id}`)!;
-  const form = () => page.querySelector<HTMLFormElement>('#create-league form')!;
+  async function reopen() {
+    [...page.querySelectorAll<HTMLButtonElement>('main button')]
+      .find((button) => text(button) === 'Create a league')!
+      .click();
+    await o.flush();
+  }
+
+  const input = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+  const form = () => document.querySelector<HTMLFormElement>('#create-league form')!;
   const submitButton = () => form().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const error = (id: string) => text(page.querySelector(`#${id}-error`)) ?? null;
+  const error = (id: string) => text(document.querySelector(`#${id}-error`)) ?? null;
   const settle = () => o.harness.fixture.whenStable();
 
   const group = (name: string) => {
     const radios = [
-      ...page.querySelectorAll<HTMLInputElement>(`fieldset#${name} input[type="radio"]`),
+      ...document.querySelectorAll<HTMLInputElement>(`fieldset#${name} input[type="radio"]`),
     ];
     return {
-      legend: text(page.querySelector(`fieldset#${name} legend`)),
+      legend: text(document.querySelector(`fieldset#${name} legend`)),
       labels: radios.map((radio) => text(radio.closest('label'))),
       checked: radios.filter((radio) => radio.checked).map((radio) => text(radio.closest('label'))),
     };
   };
   const status = () =>
-    text(page.querySelector('#create-league form fieldset [role="status"]:not(.sr-only)'));
-  const ageGroup = () => page.querySelector<HTMLButtonElement>('button#age-group')!;
+    text(document.querySelector('#create-league form fieldset [role="status"]:not(.sr-only)'));
+  const ageGroup = () => document.querySelector<HTMLButtonElement>('button#age-group')!;
   const ageGroupLabel = () => text(ageGroup());
 
   async function type(id: string, value: string) {
@@ -98,8 +106,8 @@ describe('AdminLeagues: the Division group', () => {
   describe('the choices', () => {
     it('shows no choices until a sport is chosen, and says why', async () => {
       await open();
-      expect(page.querySelector('fieldset#gender')).toBeNull();
-      expect(page.querySelector('fieldset#format')).toBeNull();
+      expect(document.querySelector('fieldset#gender')).toBeNull();
+      expect(document.querySelector('fieldset#format')).toBeNull();
       expect(text(form())).toContain('Choose a sport to see its formats and levels.');
     });
 
@@ -153,13 +161,13 @@ describe('AdminLeagues: the Division group', () => {
     it('explains Gender, Format, and Level in a hint under each', async () => {
       await open();
       await choose('sport-beachVolleyball');
-      expect(text(page.querySelector('#gender-description'))).toBe(
+      expect(text(document.querySelector('#gender-description'))).toBe(
         'Shown as Boys and Girls for youth age groups.',
       );
-      expect(text(page.querySelector('#format-description'))).toBe(
+      expect(text(document.querySelector('#format-description'))).toBe(
         'Players on each side. It sets the minimum roster size of every season of this league.',
       );
-      expect(text(page.querySelector('#level-description'))).toBe(
+      expect(text(document.querySelector('#level-description'))).toBe(
         'Standard levels for beach volleyball.',
       );
     });
@@ -180,9 +188,9 @@ describe('AdminLeagues: the Division group', () => {
       expect(ageGroup().tagName).toBe('BUTTON');
       expect(ageGroup().hasAttribute('brnSelectTrigger')).toBe(true);
       expect(ageGroup().getAttribute('role')).toBe('combobox');
-      expect(text(page.querySelector('label[for="age-group"]'))).toBe('Age group');
+      expect(text(document.querySelector('label[for="age-group"]'))).toBe('Age group');
       expect(ageGroupLabel()).toBe('Adult');
-      expect(page.querySelector('select')).toBeNull();
+      expect(document.querySelector('select')).toBeNull();
     });
 
     it('Age group lists Adult in an Adult group, then 30+ to 60+ and U6 to U19', async () => {
@@ -300,12 +308,12 @@ describe('AdminLeagues: the Division group', () => {
     it('announces the status from a live region that is in the page before it has text', async () => {
       await open();
       await choose('sport-beachVolleyball');
-      const region = page.querySelector('#create-league form fieldset [role="status"]');
+      const region = document.querySelector('#create-league form fieldset [role="status"]');
       expect(region).not.toBeNull();
       expect(text(region)).toBe('');
       await type('name', NAME);
       await leave('name');
-      expect(page.querySelector('#create-league form fieldset [role="status"]')).toBe(region);
+      expect(document.querySelector('#create-league form fieldset [role="status"]')).toBe(region);
       expect(text(region)).toContain('filled in from the name');
     });
   });
@@ -346,12 +354,12 @@ describe('AdminLeagues: the Division group', () => {
       await submit();
       expect(o.convex.calls).toEqual([]);
       expect(error('format')).toBe('Choose a format. Players filter leagues by it.');
-      expect(page.querySelector('fieldset#format')?.getAttribute('aria-describedby')).toBe(
+      expect(document.querySelector('fieldset#format')?.getAttribute('aria-describedby')).toBe(
         'format-description format-error',
       );
       expect(input('format-2').getAttribute('aria-describedby')).toBe('format-error');
       expect(input('format-2').hasAttribute('aria-invalid')).toBe(false);
-      expect(page.querySelector('#format-error')?.getAttribute('role')).toBe('alert');
+      expect(document.querySelector('#format-error')?.getAttribute('role')).toBe('alert');
       expect(document.activeElement).toBe(input('format-2'));
     });
 
@@ -375,7 +383,7 @@ describe('AdminLeagues: the Division group', () => {
       await submit();
       await choose('format-4');
       expect(error('format')).toBeNull();
-      expect(page.querySelector('fieldset#format')?.getAttribute('aria-describedby')).toBe(
+      expect(document.querySelector('fieldset#format')?.getAttribute('aria-describedby')).toBe(
         'format-description',
       );
     });
@@ -432,7 +440,8 @@ describe('AdminLeagues: the Division group', () => {
       await submit();
       o.convex.calls[0].resolve({ leagueId: 'lg_new' });
       await o.flush();
-      expect(page.querySelector('fieldset#gender')).toBeNull();
+      await reopen();
+      expect(document.querySelector('fieldset#gender')).toBeNull();
       await choose('sport-beachVolleyball');
       expect(group('gender').checked).toEqual(['Coed']);
       expect(group('format').checked).toEqual([]);
@@ -449,11 +458,11 @@ describe('AdminLeagues: the Division group', () => {
 
     it('is behind a button until it is wanted', async () => {
       await withFormat(4);
-      expect(page.querySelector('#minimum-roster-size')).toBeNull();
+      expect(document.querySelector('#minimum-roster-size')).toBeNull();
       await pressRaiseMinimum();
       expect(input('minimum-roster-size')).not.toBeNull();
       expect(document.activeElement).toBe(input('minimum-roster-size'));
-      expect(text(page.querySelector('label[for="minimum-roster-size"]'))).toBe(
+      expect(text(document.querySelector('label[for="minimum-roster-size"]'))).toBe(
         'Minimum roster size',
       );
     });
@@ -482,7 +491,8 @@ describe('AdminLeagues: the Division group', () => {
       expect(o.convex.calls[0].args).toMatchObject({ playersPerSide: 4, minimumRosterSize: 6 });
       o.convex.calls[0].resolve({ leagueId: 'lg_new' });
       await o.flush();
-      expect(page.querySelector('#minimum-roster-size')).toBeNull();
+      await reopen();
+      expect(document.querySelector('#minimum-roster-size')).toBeNull();
 
       await type('name', 'Second One');
       await choose('sport-beachVolleyball');
@@ -514,13 +524,13 @@ describe('AdminLeagues: the Division group', () => {
           locationNames: ['Redfish Flats Fields'],
         },
       ]);
-      const rows = [...page.querySelectorAll<HTMLElement>('#leagues-list > li')];
+      const rows = [...document.querySelectorAll<HTMLElement>('#leagues-list > li')];
       expect(text(rows[0].querySelector('[data-slot="league-division"]'))).toBe('Coed · 4v4 · BB');
       expect(rows[1].querySelector('[data-slot="league-division"]')).toBeNull();
     });
   });
   describe('the field markup the helm directives draw', () => {
-    const fields = () => page.querySelector('app-league-division-fields')!;
+    const fields = () => document.querySelector('app-league-division-fields')!;
 
     const shapes = (
       errors: { format?: boolean; minimum?: boolean; level?: boolean; ageGroup?: boolean },

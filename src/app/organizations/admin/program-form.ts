@@ -235,16 +235,6 @@ export class ProgramForm {
     });
   }
 
-  clear(): void {
-    this.model.set({ ...EMPTY });
-    this.slugEdited.set(false);
-    this.chosenSport.set(null);
-    this.selected.set(this.defaultSelected());
-    this.fields().reset();
-    this.locationsChanged.set(false);
-    this.slugAnswer.release();
-  }
-
   left(field: ProgramField): void {
     this.shown[field].left();
     if (field === 'slug') this.webAddress.left();
