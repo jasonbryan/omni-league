@@ -177,11 +177,15 @@ const STEP_NUMBER =
                 <p role="status" class="sr-only">Checking notifications on this device.</p>
               }
               @case ('not-available') {
-                <p class="text-sm">This browser can't show notifications from Omni League.</p>
-                <p class="text-sm text-muted-foreground">
-                  Try a current version of Chrome, Edge, Firefox, or Safari. On an iPhone or iPad,
-                  you need iOS 16.4 or later.
-                </p>
+                @if (siteHasNoPushKey()) {
+                  <p class="text-sm">Notifications aren't set up on this site yet.</p>
+                } @else {
+                  <p class="text-sm">This browser can't show notifications from Omni League.</p>
+                  <p class="text-sm text-muted-foreground">
+                    Try a current version of Chrome, Edge, Firefox, or Safari. On an iPhone or iPad,
+                    you need iOS 16.4 or later.
+                  </p>
+                }
               }
               @case ('install-first') {
                 <p class="text-sm">
@@ -431,6 +435,10 @@ export class NotificationsPage {
     });
   }
 
+  protected readonly siteHasNoPushKey = computed(
+    () => this.config.value()?.vapidPublicKey === null,
+  );
+
   protected readonly state = computed<DeviceState>(() => {
     // Read first, so a linkedSignal that is only read after the connection returns has already seen the offline spell.
     const openedOffline = this.openedOffline();
@@ -439,7 +447,7 @@ export class NotificationsPage {
       if (this.config.error()) return 'not-available';
       // No answer comes offline, and none has yet when the connection returns: show what this browser holds until the answers correct it.
       if (this.online() && !openedOffline) return 'checking';
-    } else if (config.vapidPublicKey === null) {
+    } else if (this.siteHasNoPushKey()) {
       return 'not-available';
     }
     if (this.device.needsHomeScreenInstall) return 'install-first';
