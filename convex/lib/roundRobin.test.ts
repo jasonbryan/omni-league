@@ -187,6 +187,7 @@ describe('planRoundRobin', () => {
     expect(tight.games).toHaveLength(66);
     expect(onDate(tight.games).length).toBeLessThanOrEqual(8);
     expect(tight.dayLimit).toBe(2);
+    expect(refusals(settings({ ...wanted, lastDate: '2027-04-19' }), tight.games)).toEqual([]);
     for (const team of teams(12)) {
       for (const date of onDate(tight.games)) {
         const today = tight.games.filter(

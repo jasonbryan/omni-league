@@ -260,9 +260,9 @@ function exchangeIfWithin<TeamId extends string, LocationId extends string>(
   other.time = from;
 }
 
-/** Each round lets in slightly worse exchanges, to leave a dead end, and then only better ones. */
+/** Each pass lets in slightly worse exchanges, to leave a dead end, and then only better ones. */
 const TOLERANCES = [2, 0, -1];
-const MAX_ROUNDS = 300;
+const MAX_PASSES = 300;
 /** Keeps the largest seasons quick, since the preview plans again on every change. */
 const MAX_EXCHANGES_TRIED = 300_000;
 
@@ -318,10 +318,10 @@ function shareStartTimes<TeamId extends string, LocationId extends string>(
       return Math.max(...counts) - Math.min(...counts) <= 1;
     });
 
-  const triedInRound = exchanges.length * TOLERANCES.length;
-  const rounds = Math.min(MAX_ROUNDS, Math.ceil(MAX_EXCHANGES_TRIED / triedInRound));
+  const triedInPass = exchanges.length * TOLERANCES.length;
+  const passes = Math.min(MAX_PASSES, Math.ceil(MAX_EXCHANGES_TRIED / triedInPass));
   let best = { unevenness: unevenness(), games: [...placed] };
-  for (let round = 0; round < rounds && !isEven(); round++) {
+  for (let pass = 0; pass < passes && !isEven(); pass++) {
     for (const tolerance of TOLERANCES) {
       for (const exchange of exchanges) exchangeIfWithin(tolerance, exchange);
     }
