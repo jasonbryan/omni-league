@@ -1,20 +1,20 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
   computed,
   inject,
   input,
-  signal,
+  output,
   viewChild,
   viewChildren,
 } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
-import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideCircleAlert, lucidePlus, lucideSparkles } from '@ng-icons/lucide';
+import { lucideCircleAlert, lucidePlus, lucideSparkles } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { SPORT_NAMES, type Sport } from '../../../../convex/lib/sports';
 import { api, injectMutation, injectOnline } from '../../core/data/convex';
@@ -23,12 +23,11 @@ import { organizationPath } from '../organization-path';
 import { WebAddressPreview } from './web-address-preview';
 import { WebAddressStatus } from './web-address-status';
 import { Checkbox } from '../../ui/checkbox';
-import { leaguePath } from '../league/league-path';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { PRIMARY_BUTTON } from './button-classes';
+import type { CreatedProgram } from './create-panel';
 import { ChipRadioGroup, type ChipOption } from './chip-radio-group';
-import { CREATED_STATUS, CREATED_TITLE } from './footer-status';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
 import { filledFromNameMessage } from './league-division';
@@ -59,7 +58,6 @@ export interface LeagueLocationChoice {
     HlmInputImports,
     LeagueDivisionFields,
     NgIcon,
-    RouterLink,
     StickyFooter,
     StickyFooterFocus,
     WebAddressPreview,
@@ -67,7 +65,6 @@ export interface LeagueLocationChoice {
   ],
   providers: [
     provideIcons({
-      lucideCheck,
       lucideCircleAlert,
       lucidePlus,
       lucideSparkles,
@@ -83,7 +80,6 @@ export interface LeagueLocationChoice {
       aria-describedby="create-league-note"
       class="px-4 py-4 md:px-5 md:py-5"
       (submit)="submit($event)"
-      (input)="edited()"
     >
       @if (form.alert(); as kind) {
         @if (kind === 'offline') {
@@ -263,7 +259,7 @@ export interface LeagueLocationChoice {
                 <app-checkbox
                   [controlId]="'location-' + (i + 1)"
                   [checked]="form.selected().has(location.locationId)"
-                  (checkedChange)="toggleLocation(location.locationId, $event)"
+                  (checkedChange)="form.toggleLocation(location.locationId, $event)"
                   [showInvalid]="!!form.errors.locations()"
                 />
                 <div hlmFieldContent>
@@ -287,28 +283,7 @@ export interface LeagueLocationChoice {
         </fieldset>
       </div>
       <div appStickyFooter>
-        <div role="status" data-slot="created-status">
-          @if (created(); as created) {
-            <div [class]="createdClass">
-              <ng-icon name="lucideCheck" class="mt-0.5 shrink-0 text-base" aria-hidden="true" />
-              <div class="flex min-w-0 flex-wrap items-center gap-x-3">
-                <span
-                  data-slot="created-title"
-                  [class]="createdTitleClass"
-                  style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere"
-                  >{{ created.name }} created as a draft.</span
-                >
-                <a
-                  [routerLink]="leaguePath(created.slug)"
-                  class="inline-flex items-center font-medium underline underline-offset-4 pointer-coarse:min-h-11"
-                  >Add the first season</a
-                >
-              </div>
-            </div>
-          }
-        </div>
         <button
-          #submitButton
           type="submit"
           data-slot="button"
           appMousePressKeepsFocus
@@ -330,12 +305,15 @@ export interface LeagueLocationChoice {
 })
 export class LeagueCreateForm {
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly create = injectMutation(api.leagues.create);
 
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly organizationName = input.required<string>();
   readonly organizationSlug = input.required<string>();
   readonly locations = input.required<readonly LeagueLocationChoice[]>();
+
+  readonly created = output<CreatedProgram>();
 
   protected readonly online = injectOnline();
   private readonly webAddress = injectSlugAvailability({
@@ -347,6 +325,7 @@ export class LeagueCreateForm {
     () => this.locations().map((l) => l.locationId),
     this.webAddress,
   );
+  readonly saving = this.form.submitting.asReadonly();
   protected readonly addressParent = computed(
     () => `${organizationPath(this.organizationSlug())}/leagues`,
   );
@@ -358,14 +337,6 @@ export class LeagueCreateForm {
 
   protected readonly buttonClass = `${PRIMARY_BUTTON} w-full`;
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
-  protected readonly createdClass = CREATED_STATUS;
-  protected readonly createdTitleClass = CREATED_TITLE;
-
-  protected readonly created = signal<{ name: string; slug: string } | null>(null);
-
-  protected leaguePath(leagueSlug: string): string {
-    return leaguePath(this.organizationSlug(), leagueSlug);
-  }
 
   private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('name');
   private readonly slugInput = viewChild.required<ElementRef<HTMLInputElement>>('slug');
@@ -373,7 +344,6 @@ export class LeagueCreateForm {
   private readonly divisionFields = viewChild(LeagueDivisionFields);
   private readonly locationBoxes = viewChildren(Checkbox);
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
-  private readonly submitButton = viewChild.required<ElementRef<HTMLButtonElement>>('submitButton');
 
   protected readonly filledMessage = computed(() =>
     filledFromNameMessage(this.form.division.filledFromName()),
@@ -394,15 +364,6 @@ export class LeagueCreateForm {
     return this.form.errors.slug() ? 'slug-error slug-description' : 'slug-description';
   }
 
-  protected edited(): void {
-    this.created.set(null);
-  }
-
-  protected toggleLocation(locationId: Id<'locations'>, checked: boolean): void {
-    this.edited();
-    this.form.toggleLocation(locationId, checked);
-  }
-
   protected nameTyped(event: Event): void {
     // Read from the event, so the order of this handler and the form field's does not matter.
     this.form.nameTyped((event.target as HTMLInputElement).value);
@@ -411,16 +372,13 @@ export class LeagueCreateForm {
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     if (this.form.submitting()) return;
-    this.created.set(null);
     const organizationId = this.organizationId();
     const outcome = await this.form.submit(this.online(), (values) =>
       this.create.run({ organizationId, ...values }),
     );
+    if (this.destroyRef.destroyed) return;
     if (outcome.sent) {
-      this.created.set({ name: outcome.values.name, slug: outcome.values.slug });
-      this.form.clear();
-      this.divisionFields()?.collapseMinimum();
-      this.focusAfterRender(() => this.submitButton().nativeElement.focus());
+      this.created.emit({ name: outcome.values.name, slug: outcome.values.slug });
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.focusField(outcome.focus));
     } else {

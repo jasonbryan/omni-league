@@ -250,17 +250,6 @@ export class LeagueForm {
     });
   }
 
-  clear(): void {
-    this.model.set({ name: '', slug: '' });
-    this.slugEdited.set(false);
-    this.chosenSport.set(null);
-    this.division.clear();
-    this.selected.set(this.defaultSelected());
-    this.fields().reset();
-    this.locationsChanged.set(false);
-    this.slugAnswer.release();
-  }
-
   left(field: LeagueField): void {
     this.shown[field].left();
     if (field === 'name') this.fillDivisionFromName();

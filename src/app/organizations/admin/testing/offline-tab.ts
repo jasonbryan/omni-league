@@ -61,6 +61,8 @@ export interface OfflineTab {
   readonly retryHref: string;
   readonly loading: (main: Element) => boolean;
   readonly answers: Readonly<Record<string, unknown>>;
+  /** Where focus ends when the tab replaces the view, when that is not main. */
+  readonly focusedOnReturn?: () => Element | null;
 }
 
 function answer(opened: OpenedAdmin, name: string, value: unknown): void {
@@ -174,7 +176,7 @@ export function describeOfflineTab(name: string, tab: OfflineTab): void {
       TestBed.tick();
       await opened.flush();
 
-      expect(document.activeElement).toBe(mainOf(opened));
+      expect(document.activeElement).toBe(tab.focusedOnReturn?.() ?? mainOf(opened));
     });
   });
 }

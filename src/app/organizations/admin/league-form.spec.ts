@@ -52,22 +52,6 @@ describe('LeagueForm: the location default', () => {
     form.toggleLocation(PELICAN, true);
     expect(form.chosen()).toEqual([PELICAN]);
   });
-
-  it('clear() goes back to the default: the only location checked, two or more none', () => {
-    const one = create([REDFISH]);
-    one.form.toggleLocation(REDFISH, false);
-    one.form.clear();
-    expect(one.form.chosen()).toEqual([REDFISH]);
-
-    const two = create([REDFISH, PELICAN]);
-    two.form.toggleLocation(PELICAN, true);
-    two.form.clear();
-    expect(two.form.chosen()).toEqual([]);
-
-    const none = create([]);
-    none.form.clear();
-    expect(none.form.chosen()).toEqual([]);
-  });
 });
 
 describe('LeagueForm: the locations error', () => {
@@ -88,13 +72,5 @@ describe('LeagueForm: the locations error', () => {
     expect(form.errors.locations()).toBeNull();
     form.left('locations');
     expect(form.errors.locations()).not.toBeNull();
-  });
-
-  it('shows no error again after a create puts the default back', () => {
-    const form = create([REDFISH]);
-    form.toggleLocation(REDFISH, false);
-    form.left('locations');
-    form.clear();
-    expect(form.errors.locations()).toBeNull();
   });
 });

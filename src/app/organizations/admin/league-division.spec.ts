@@ -192,24 +192,6 @@ describe('LeagueDivision', () => {
     });
   });
 
-  it('clear() goes back to the defaults', () => {
-    const division = new LeagueDivision();
-    division.fillFromName(NAME, 'beachVolleyball');
-    division.setAgeGroup('u12');
-    division.setMinimumText('5');
-    division.clear();
-    expect([
-      division.gender(),
-      division.playersPerSide(),
-      division.level(),
-      division.ageGroup(),
-      division.minimumText(),
-      division.filledFromName(),
-    ]).toEqual(['coed', null, 'rec', 'adult', '', []]);
-    division.fillFromName(NAME, 'beachVolleyball');
-    expect(division.gender()).toBe('womens');
-  });
-
   describe('the minimum roster size', () => {
     it('is undefined when blank and the number when typed', () => {
       const division = new LeagueDivision();
@@ -380,13 +362,6 @@ describe('LeagueDivision: a custom level', () => {
       expect(division.filledFromName()).toEqual([]);
     });
   });
-
-  it('clear() leaves no custom level', () => {
-    const division = new LeagueDivision();
-    division.chooseCustomLevel(GOLD);
-    division.clear();
-    expect([division.customLevelId(), division.level()]).toEqual([null, 'rec']);
-  });
 });
 
 describe('LeagueDivision: values saved by someone else', () => {
@@ -425,7 +400,6 @@ describe('LeagueDivision: values saved by someone else', () => {
 
   it('measures a new league against the defaults', () => {
     const division = new LeagueDivision();
-    division.clear();
     expect(division.edited()).toEqual(new Set());
     division.chooseGender('mens');
     expect(division.edited()).toEqual(new Set(['gender']));
@@ -614,14 +588,6 @@ describe('LeagueDivision: notes on a field another organizer changed', () => {
     division.chooseFormat(2);
     division.takeSavedByOthers({ ...SAVED, playersPerSide: 6 });
     division.load({ ...SAVED, playersPerSide: 2 });
-    expect(shown(division)).toEqual({});
-  });
-
-  it('clears every note for a new league', () => {
-    const division = loaded();
-    division.chooseFormat(2);
-    division.takeSavedByOthers({ ...SAVED, playersPerSide: 6 });
-    division.clear();
     expect(shown(division)).toEqual({});
   });
 

@@ -22,6 +22,7 @@ import {
 } from './testing/admin-harness';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../../ui/testing/form-shapes';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
+import { errorsAfterLeaving } from './testing/errors-after-leaving';
 import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'locations', component: AdminLocations }]);
@@ -252,16 +253,6 @@ describe('AdminLocations', () => {
     });
   });
 
-  async function errorsAfterLeaving(call: number) {
-    const unhandled = vi.fn();
-    process.on('unhandledRejection', unhandled);
-    o.harness.fixture.destroy();
-    o.convex.calls[call].reject(new Error('Connection lost'));
-    await new Promise((resolve) => setTimeout(resolve));
-    process.off('unhandledRejection', unhandled);
-    return unhandled.mock.calls;
-  }
-
   describe('the add form (states 7, 9, 10, 11, 12)', () => {
     it('is a labelled section and form, with Name and Address as the mockup attributes say', async () => {
       await openAdd();
@@ -467,7 +458,7 @@ describe('AdminLocations', () => {
       await type('name', 'Redfish Flats Fields');
       await type('address', '880 Redfish Flats Ln');
       await submitAdd();
-      expect(await errorsAfterLeaving(0)).toEqual([]);
+      expect(await errorsAfterLeaving(o)).toEqual([]);
     });
 
     it('on success the panel closes, and the list says "<name> added."', async () => {
@@ -808,7 +799,7 @@ describe('AdminLocations', () => {
       await startEdit();
       editSave().click();
       await flushNow();
-      expect(await errorsAfterLeaving(0)).toEqual([]);
+      expect(await errorsAfterLeaving(o)).toEqual([]);
     });
 
     it('on success the panel closes, "<name> saved." sits above the list, focus is on that row’s Edit', async () => {

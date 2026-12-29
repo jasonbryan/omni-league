@@ -1,19 +1,19 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
   inject,
   input,
-  signal,
+  output,
   viewChild,
   viewChildren,
 } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
-import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideCircleAlert, lucidePlus } from '@ng-icons/lucide';
+import { lucideCircleAlert, lucidePlus } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { SPORT_NAMES, type Sport } from '../../../../convex/lib/sports';
 import { injectOnline } from '../../core/data/convex';
@@ -27,11 +27,11 @@ import type { AlertTexts } from './alert-text';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { PRIMARY_BUTTON } from './button-classes';
+import type { CreatedProgram } from './create-panel';
 import { ProgramForm, type ProgramField, type ProgramFormAlertKind } from './program-form';
 import { PROGRAM_NOUNS } from './program-nouns';
 import { ProgramTab } from './program-tab';
 import { ChipRadioGroup, type ChipOption } from './chip-radio-group';
-import { CREATED_STATUS, CREATED_TITLE } from './footer-status';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
 import { WebAddressStatus } from './web-address-status';
@@ -60,12 +60,11 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
     HlmFieldSetImports,
     HlmInputImports,
     NgIcon,
-    RouterLink,
     StickyFooter,
     StickyFooterFocus,
     WebAddressStatus,
   ],
-  providers: [provideIcons({ lucideCheck, lucideCircleAlert, lucidePlus })],
+  providers: [provideIcons({ lucideCircleAlert, lucidePlus })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -76,7 +75,6 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
       [attr.aria-describedby]="'create-' + tab.kind + '-note'"
       class="px-4 py-4 md:px-5 md:py-5"
       (submit)="submit($event)"
-      (input)="edited()"
     >
       @if (form.alert(); as kind) {
         @if (kind === 'offline') {
@@ -219,7 +217,7 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
                 <app-checkbox
                   [controlId]="'location-' + (i + 1)"
                   [checked]="form.selected().has(location.locationId)"
-                  (checkedChange)="toggleLocation(location.locationId, $event)"
+                  (checkedChange)="form.toggleLocation(location.locationId, $event)"
                   [showInvalid]="!!form.errors.locations()"
                 />
                 <div hlmFieldContent>
@@ -317,29 +315,7 @@ const AGE_FOCUS_SELECTOR: Record<'minimumAge' | 'maximumAge', string> = {
         </div>
       </div>
       <div appStickyFooter>
-        <div role="status" data-slot="created-status">
-          @if (created(); as created) {
-            <div [class]="createdClass">
-              <ng-icon name="lucideCheck" class="mt-0.5 shrink-0 text-base" aria-hidden="true" />
-              <div class="flex min-w-0 flex-wrap items-center gap-x-3">
-                <span
-                  data-slot="created-title"
-                  [class]="createdTitleClass"
-                  style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere"
-                  >{{ created.name }} created.</span
-                >
-                <a
-                  [routerLink]="tab.programPath(created.slug)"
-                  [fragment]="tab.text.nextStep.fragment"
-                  class="inline-flex items-center font-medium underline underline-offset-4 pointer-coarse:min-h-11"
-                  >{{ tab.text.nextStep.label }}</a
-                >
-              </div>
-            </div>
-          }
-        </div>
         <button
-          #submitButton
           type="submit"
           data-slot="button"
           appMousePressKeepsFocus
@@ -365,11 +341,14 @@ export class ProgramCreateForm {
   protected readonly tab = inject(ProgramTab);
   protected readonly nouns = PROGRAM_NOUNS[this.tab.kind];
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly organizationId = input.required<Id<'organizations'>>();
   readonly organizationName = input.required<string>();
   readonly locations = input.required<readonly { locationId: Id<'locations'>; name: string }[]>();
+
+  readonly created = output<CreatedProgram>();
 
   protected readonly online = injectOnline();
   private readonly webAddress = injectSlugAvailability({
@@ -382,6 +361,7 @@ export class ProgramCreateForm {
     () => this.locations().map((l) => l.locationId),
     this.webAddress,
   );
+  readonly saving = this.form.submitting.asReadonly();
   protected readonly alerts = {
     failed: {
       title: `The ${this.nouns.one} could not be created.`,
@@ -398,10 +378,6 @@ export class ProgramCreateForm {
 
   protected readonly buttonClass = `${PRIMARY_BUTTON} w-full`;
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
-  protected readonly createdClass = CREATED_STATUS;
-  protected readonly createdTitleClass = CREATED_TITLE;
-
-  protected readonly created = signal<{ name: string; slug: string } | null>(null);
 
   private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('name');
   private readonly slugInput = viewChild.required<ElementRef<HTMLInputElement>>('slug');
@@ -409,7 +385,6 @@ export class ProgramCreateForm {
   private readonly sportGroup = viewChild<ChipRadioGroup>('sportGroup');
   private readonly locationBoxes = viewChildren(Checkbox);
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
-  private readonly submitButton = viewChild.required<ElementRef<HTMLButtonElement>>('submitButton');
 
   protected chooseSport(key: string): void {
     const sport = (Object.keys(SPORT_NAMES) as Sport[]).find((candidate) => candidate === key);
@@ -430,15 +405,6 @@ export class ProgramCreateForm {
     return described === '' ? null : described;
   }
 
-  protected edited(): void {
-    this.created.set(null);
-  }
-
-  protected toggleLocation(locationId: Id<'locations'>, checked: boolean): void {
-    this.edited();
-    this.form.toggleLocation(locationId, checked);
-  }
-
   protected nameTyped(event: Event): void {
     // Read from the event, so the order of this handler and the form field's does not matter.
     this.form.nameTyped((event.target as HTMLInputElement).value);
@@ -447,15 +413,13 @@ export class ProgramCreateForm {
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     if (this.form.submitting()) return;
-    this.created.set(null);
     const organizationId = this.organizationId();
     const outcome = await this.form.submit(this.online(), (values) =>
       this.tab.create(organizationId, values),
     );
+    if (this.destroyRef.destroyed) return;
     if (outcome.sent) {
-      this.created.set({ name: outcome.values.name, slug: outcome.values.slug });
-      this.form.clear();
-      this.focusAfterRender(() => this.submitButton().nativeElement.focus());
+      this.created.emit({ name: outcome.values.name, slug: outcome.values.slug });
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.focusField(outcome.focus));
     } else {

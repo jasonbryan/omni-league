@@ -40,6 +40,10 @@ const main = (page: Page) => page.getByRole('main');
 const form = (page: Page) => page.locator('#create-training form');
 const submit = (page: Page) =>
   form(page).getByRole('button', { name: /^Create draft training program/ });
+const createButton = (page: Page) =>
+  page.getByRole('main').getByRole('button', { name: 'Create a training program', exact: true });
+const notice = (page: Page) =>
+  page.getByRole('main').getByRole('status').filter({ hasText: 'created' });
 
 async function fillValid(page: Page, name: string) {
   await page.locator('#name').fill(name);
@@ -72,14 +76,16 @@ const scheduleSubmit = (page: Page) =>
   page.locator('#schedule form').getByRole('button', { name: /^Schedule classes/ });
 
 test.describe('Training: scheduling the classes', () => {
-  test('the success status links to the management page, and an org admin schedules 8 classes on consecutive Tuesdays', async ({
+  test('the success notice links to the management page, and an org admin schedules 8 classes on consecutive Tuesdays', async ({
     page,
   }, testInfo) => {
     const { tenant, base } = await memberOf(page, 'orgAdmin');
     await page.goto(`${base}/training`);
+    await createButton(page).click();
     await fillValid(page, 'Tuesday Serving Clinic');
     await submit(page).click();
-    const next = form(page).getByRole('link', { name: 'Schedule classes' });
+    await expect(form(page)).toHaveCount(0);
+    const next = notice(page).getByRole('link', { name: 'Schedule classes' });
     await expect(next).toHaveAttribute('href', `${base}/training/tuesday-serving-clinic#schedule`);
     await next.click();
 

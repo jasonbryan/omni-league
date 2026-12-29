@@ -1,3 +1,4 @@
+import { userEvent } from 'vitest/browser';
 import { openScreen } from '../../core/testing/browser/open-screen';
 import { DESKTOP, PHONE, setScreen, settleLayout } from '../../core/testing/browser/screen';
 import { screenNamed } from '../../testing/screens/screen-list';
@@ -28,10 +29,25 @@ describe('The organizer pages in a browser', () => {
       await setScreen(screen);
     });
 
-    it.each(['the admin leagues tab', 'the league management page'])(
+    async function leagueCreatePanel(): Promise<ParentNode> {
+      const root = await open('the admin leagues tab');
+      await userEvent.click(
+        [...root.querySelectorAll<HTMLElement>('main button')].find(
+          (button) => button.textContent.trim() === 'Create a league',
+        )!,
+      );
+      await vi.waitFor(() => expect(document.querySelector('#slug-availability')).not.toBeNull());
+      await settleLayout();
+      return document;
+    }
+
+    it.each([
+      ['the create league panel', leagueCreatePanel],
+      ['the league management page', () => open('the league management page')],
+    ])(
       'the web address status on %s sits on the label line and leaves no gap under the input',
-      async (name) => {
-        const root = await open(name);
+      async (_name, show) => {
+        const root = await show();
         const status = root.querySelector('#slug-availability')!;
         const field = status.closest('[data-slot="field"]')!;
         const label = field.querySelector('[data-slot="field-label"]');

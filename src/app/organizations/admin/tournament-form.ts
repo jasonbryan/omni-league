@@ -333,20 +333,6 @@ export class TournamentForm {
     });
   }
 
-  clear(): void {
-    this.model.set({ ...EMPTY });
-    this.slugEdited.set(false);
-    this.copiedName = null;
-    this.copiedStructure = null;
-    this.copiedBracket = null;
-    this.chosenSport.set(null);
-    this.division.clear();
-    this.selected.set(this.defaultSelected());
-    this.fields().reset();
-    this.locationsChanged.set(false);
-    this.slugAnswer.release();
-  }
-
   left(field: TournamentField): void {
     this.shown[field].left();
     if (field === 'name') this.fillDivisionFromName();
