@@ -98,12 +98,7 @@ const VALUES = {
 };
 
 const refusal = (
-  code:
-    | 'seasonGamesLimit'
-    | 'changedSince'
-    | 'scheduleChanged'
-    | 'changedBeforeDelete'
-    | 'draftsChanged',
+  code: 'seasonGamesLimit' | 'changedSince' | 'scheduleChanged' | 'changedBeforeDelete',
 ) => new ConvexError({ code, message: LEAGUE_GAME_MESSAGES[code] });
 
 describe('SeasonSchedule', () => {
@@ -893,12 +888,11 @@ describe('SeasonSchedule', () => {
       await open([DRAFT, HELD]);
       await pressBulk();
       await show([DRAFT, HELD, ...KEPT]);
-      o.convex.calls[0].reject(refusal('draftsChanged'));
+      const message = 'The draft games changed, so none were deleted. Check them and try again.';
+      o.convex.calls[0].reject(new ConvexError({ code: 'draftsChanged', message }));
       await o.flush();
 
-      expect(text(alertIn(section()))).toBe(
-        'The draft games changed, so none were deleted. Check them and try again.',
-      );
+      expect(text(alertIn(section()))).toBe(message);
       expect(document.activeElement).toBe(alertIn(section()));
       expect(rows()).toHaveLength(8);
       expect(status()).toBe('');
