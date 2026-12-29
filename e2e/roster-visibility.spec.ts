@@ -103,7 +103,7 @@ test.describe('rosters in a season', () => {
     await expect(seasonPanel(page).getByRole('link')).toHaveCount(2);
     await expect(page.getByRole('heading', { name: 'Pending invites' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Invite players' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Invite players' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Invite players' })).toHaveCount(0);
     await expect(page.locator('main').getByRole('button')).toHaveCount(0);
     await expect(page.locator('main')).not.toContainText('@');
     await expect(page.locator('main')).not.toContainText('pending');

@@ -50,8 +50,8 @@ async function offline() {
   return o;
 }
 
-/** The page's own links and buttons with a paid team price. A phone also has the link to the invite form. */
-const PAGE_STOPS = { phone: 10, desktop: 9 };
+/** The page's own links and buttons with a paid team price. */
+const PAGE_STOPS = { phone: 7, desktop: 7 };
 
 const STATES = [
   { state: 'confirmed', words: 'Confirmed', show: () => open([]), stops: 0 },
@@ -128,43 +128,38 @@ describe('TeamConfirmationStatus in a browser', () => {
     },
   );
 
-  it.each([
-    ['a phone', PHONE],
-    ['a tablet', { width: 820, height: 1180 }],
-  ])(
-    'on %s the link home, name, season, status, and Invite players read top to bottom',
-    async (_name, screen) => {
-      await setScreen(screen);
-      const { page } = await open([PLAYERS]);
-      const main = page.querySelector('main')!;
-      const home = main.querySelector('a')!;
-      expect([home.textContent.trim(), home.getAttribute('href')]).toEqual(['Home', '/app']);
-      const invite = [...main.querySelectorAll('a[data-slot="button"]')].find(
-        (link) => link.textContent.trim() === 'Invite players',
-      )!;
-      const parts = [
-        home,
-        main.querySelector('h1')!,
-        main.querySelector('h1 + p')!,
-        block(page),
-        invite,
-      ];
-      for (const [index, part] of parts.entries()) {
-        if (index === 0) continue;
-        expect(part.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-          parts[index - 1].getBoundingClientRect().bottom,
-        );
-      }
-    },
-  );
+  it('on a phone the link home, name, season, status, and Invite players read top to bottom', async () => {
+    await setScreen(PHONE);
+    const { page } = await open([PLAYERS]);
+    const main = page.querySelector('main')!;
+    const home = main.querySelector('a')!;
+    expect([home.textContent.trim(), home.getAttribute('href')]).toEqual(['Home', '/app']);
+    const invite = [...main.querySelectorAll('button')].find(
+      (button) => button.textContent.trim() === 'Invite players',
+    )!;
+    const parts = [
+      home,
+      main.querySelector('h1')!,
+      main.querySelector('h1 + p')!,
+      block(page),
+      invite,
+    ];
+    for (const [index, part] of parts.entries()) {
+      if (index === 0) continue;
+      expect(part.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        parts[index - 1].getBoundingClientRect().bottom,
+      );
+    }
+  });
 
-  it('moves focus to the invite form from the missing players', async () => {
+  it('opens the invite panel on Email from the missing players', async () => {
     await setScreen(PHONE);
     const { page } = await open([PLAYERS]);
     const link = block(page).querySelector('a')!;
     await userEvent.click(link);
+    await vi.waitFor(() => expect(document.querySelector('#invite-form input')).not.toBeNull());
     await settleLayout();
-    const field = page.querySelector<HTMLInputElement>('app-team-invite-panel input')!;
+    const field = document.querySelector<HTMLInputElement>('#invite-form input')!;
     expect(document.activeElement).toBe(field);
     expect(isUncovered(field)).toBe(true);
   });

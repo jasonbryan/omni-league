@@ -179,7 +179,7 @@ test.describe('Season management: an org admin', () => {
 
     await dig.getByRole('link', { name: 'Dig Deep' }).click();
     await expect(main(page).getByRole('heading', { level: 1, name: 'Dig Deep' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Create invite link' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Invite players' })).toBeVisible();
   });
 });
 

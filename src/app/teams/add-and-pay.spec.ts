@@ -11,6 +11,7 @@ import {
   minors,
   NEW_ENTRY,
   openLoadingPlayerPrice,
+  openMinorPanel,
   openPlayerPrice,
   OWN_ENTRY,
   PAID,
@@ -32,7 +33,10 @@ const WAIT = "Your team's payment is in progress. Pay once it's done.";
 describe('adding a minor in a season with a player price', () => {
   let o: Awaited<ReturnType<typeof openLoadingPlayerPrice>>;
 
-  const panel = () => o.page.querySelector<HTMLElement>('#add-minor')!;
+  const panel = () => document.querySelector<HTMLElement>('#add-minor-form')!;
+  const pageStatus = () => o.page.querySelector<HTMLElement>('app-admin-alert [role="status"]');
+  const addButton = () =>
+    [...o.page.querySelectorAll('button')].find((button) => text(button) === 'Add a minor');
   const nameField = () => panel().querySelector<HTMLInputElement>('#minor-name')!;
   const submitButton = () => panel().querySelector<HTMLButtonElement>('button[type="submit"]');
   const label = () => text(submitButton());
@@ -48,6 +52,11 @@ describe('adding a minor in a season with a player price', () => {
 
   const open = async (more: Partial<PlayerPayments> = {}, team?: object) => {
     o = await openPlayerPrice(answerOf([PAID], more), { team });
+    await openMinorPanel(o);
+  };
+  const openLoading = async (team?: object) => {
+    o = await openLoadingPlayerPrice('', team);
+    await openMinorPanel(o);
   };
   const type = async (name: string) => {
     nameField().value = name;
@@ -105,7 +114,7 @@ describe('adding a minor in a season with a player price', () => {
     expect(calls().slice(1)).toEqual([[START, { kind: 'player', rosterEntryId: NEW_MINOR }]]);
   });
 
-  it('back from Checkout in the browser’s own copy of the page, the form is empty and ready', async () => {
+  it('back from Checkout in the browser’s own copy of the page, the panel closes and the page says who was added', async () => {
     await open();
     await press();
     await adds();
@@ -118,9 +127,8 @@ describe('adding a minor in a season with a player price', () => {
     expect(label()).toBe('Opening checkout…');
     shown(true);
     await o.flush();
-    expect(label()).toBe('Add and pay $60.00');
-    expect(submitButton()!.hasAttribute('aria-disabled')).toBe(false);
-    expect(nameField().value).toBe('');
+    expect(panel()).toBeNull();
+    expect(text(pageStatus())).toBe('Maya Ray was added to Sand Sharks.');
   });
 
   it('a shown fee is in the amount and named under it', async () => {
@@ -140,9 +148,8 @@ describe('adding a minor in a season with a player price', () => {
     );
     expect(document.activeElement).toBe(priceAlert());
     expect(priceAlert()!.closest('app-checkout-panel')!.querySelector('button')).not.toBeNull();
-    expect(nameField().value).toBe('');
-    expect(label()).toBe('Add and pay $60.00');
-    expect(text(notice())).toBe('Maya Ray was added to Sand Sharks.');
+    expect(panel()).toBeNull();
+    expect(text(pageStatus())).toBe('Maya Ray was added to Sand Sharks.');
     expect(TestBed.inject(Router).url).toBe('/app/teams/team_sharks');
   });
 
@@ -154,7 +161,8 @@ describe('adding a minor in a season with a player price', () => {
     await o.flush();
     expect(priceAlert()).toBeNull();
     expect(text(o.page.querySelector('[data-testid="player-price"]'))).toContain(WAIT);
-    expect(text(notice())).toBe('Maya Ray was added to Sand Sharks.');
+    expect(text(pageStatus())).toBe('Maya Ray was added to Sand Sharks.');
+    expect(document.activeElement).toBe(pageStatus());
   });
 
   it('a minor who takes the last place still gets their Checkout', async () => {
@@ -204,7 +212,7 @@ describe('adding a minor in a season with a player price', () => {
   });
 
   it('while the prices load, a skeleton stands for the button and the form adds nobody', async () => {
-    o = await openLoadingPlayerPrice();
+    await openLoading();
     expect(submitButton()).toBeNull();
     expect(panel().querySelector('[data-slot="skeleton"]')).not.toBeNull();
     expect(progress()).toBe('Loading the player price.');
@@ -220,7 +228,7 @@ describe('adding a minor in a season with a player price', () => {
   });
 
   it('when the prices fail to load, says so with Try again and adds nobody', async () => {
-    o = await openLoadingPlayerPrice();
+    await openLoading();
     o.subscription(PLAYER_PAYMENTS)!.fail(new Error('Server Error'));
     await o.flush();
     expect(text(notice())).toBe("Payment details didn't load.");
@@ -230,7 +238,7 @@ describe('adding a minor in a season with a player price', () => {
   });
 
   it('offline before the prices load, the button is there and a press says why it sends nothing', async () => {
-    o = await openLoadingPlayerPrice();
+    await openLoading();
     setBrowserOnline(false);
     await o.flush();
     expect(submitButton()!.getAttribute('aria-disabled')).toBe('true');
@@ -247,8 +255,9 @@ describe('adding a minor in a season with a player price', () => {
     await press();
     await adds();
     expect(calls().map(([name]) => name)).toEqual([ADD]);
-    expect(text(notice())).toBe('Maya Ray was added to Sand Sharks.');
-    expect(document.activeElement).toBe(notice());
+    expect(panel()).toBeNull();
+    expect(text(pageStatus())).toBe('Maya Ray was added to Sand Sharks.');
+    expect(document.activeElement).toBe(addButton());
   });
 
   describe('while the organization takes no payments', () => {
@@ -343,7 +352,7 @@ describe('adding a minor in a season with a player price', () => {
     { name: 'with no player price', priced: false },
   ])('$name, the press adds and nothing is paid', async ({ priced }) => {
     if (priced) await open({ availability: 'not_configured' });
-    else o = await openLoadingPlayerPrice('', { ...PLAYER_TEAM, hasPlayerPrice: undefined });
+    else await openLoading({ ...PLAYER_TEAM, hasPlayerPrice: undefined });
     expect(label()).toBe('Add minor');
     expect(note()).toBeNull();
     await press();
@@ -355,6 +364,7 @@ describe('adding a minor in a season with a player price', () => {
 
   it('is not offered to an organizer with no entry on the team', async () => {
     o = await openPlayerPrice(answerOf([]), { team: MANAGED_TEAM });
+    expect(addButton()).toBeUndefined();
     expect(panel()).toBeNull();
   });
 });
@@ -371,7 +381,8 @@ describe('adding a minor while billed additions are paused', () => {
     '$code: a refused $playsIn says who to ask, in a focused alert, and keeps the name',
     async ({ playsIn, team, code }) => {
       const o = await openLoadingPlayerPrice('', { ...team, hasPlayerPrice: undefined });
-      const panel = () => o.page.querySelector<HTMLElement>('#add-minor')!;
+      await openMinorPanel(o);
+      const panel = () => document.querySelector<HTMLElement>('#add-minor-form')!;
       const alert = () => panel().querySelector<HTMLElement>('form [role="alert"]');
       const nameField = () => panel().querySelector<HTMLInputElement>('#minor-name')!;
       const press = async () => {
@@ -391,7 +402,9 @@ describe('adding a minor while billed additions are paused', () => {
       expect(alert()).toBeNull();
       o.convex.calls[1].resolve({ rosterEntryId: NEW_MINOR, minorName: 'Maya Ray' });
       await o.flush();
-      expect(text(panel().querySelector('[role="status"]'))).toContain('Maya Ray was added to');
+      expect(text(o.page.querySelector('app-admin-alert [role="status"]'))).toContain(
+        'Maya Ray was added to',
+      );
     },
   );
 });

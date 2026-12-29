@@ -65,8 +65,8 @@ const simulated = (payment: TeamPayment) => async () => {
   return o;
 };
 
-/** The team page's own links and buttons. A phone also has the link to the invite form. */
-const PAGE_STOPS = { phone: 10, desktop: 9 };
+/** The team page's own links and buttons. */
+const PAGE_STOPS = { phone: 7, desktop: 7 };
 
 const STATES = [
   { state: 'loading', open: () => openLoadingTeamPayment(), stops: 0 },

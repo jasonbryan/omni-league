@@ -293,7 +293,7 @@ describe('AdminStaff: Make org admin', () => {
         expect(document.activeElement).toBe(main());
       });
 
-      it('on Email in the invite form', async () => {
+      it('on Email in the invite panel, opened during the save', async () => {
         await open();
         o.subscription('leagues:listForAdmin')!.emit([
           {
@@ -307,7 +307,11 @@ describe('AdminStaff: Make org admin', () => {
         ]);
         await o.flush();
         await press('Priya');
-        const email = page.querySelector<HTMLInputElement>('#email')!;
+        [...page.querySelectorAll('button')]
+          .find((button) => text(button) === 'Invite staff')!
+          .click();
+        await o.flush();
+        const email = document.querySelector<HTMLInputElement>('#email')!;
         email.focus();
         o.convex.calls[0].reject(new Error('Server Error: secret'));
         await o.flush();

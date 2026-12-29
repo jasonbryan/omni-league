@@ -52,7 +52,9 @@ describe('TeamInviteLanding', () => {
 
   const landing = () => o.harness.routeDebugElement!.injector.get(TeamInviteLanding);
   const main = () => o.harness.routeNativeElement!.querySelector<HTMLElement>('main')!;
-  const emailField = () => main().querySelector<HTMLInputElement>('#email')!;
+  const emailField = () => document.querySelector<HTMLInputElement>('#email')!;
+  const invitePanel = () => document.querySelector('hlm-sheet-content #invite-form');
+  const fullNote = () => main().querySelector('[data-testid="team-full"]');
   const scrolledElements = () => scrolled.mock.contexts as Element[];
   const answerTeam = async (team: object | null = SHARKS) => {
     o.subscription(GET)!.emit(team);
@@ -68,11 +70,18 @@ describe('TeamInviteLanding', () => {
   };
   const expectLanded = () => {
     expect(landing().pending()).toBe(false);
-    expect(scrolledElements()).toEqual([emailField().closest('section')]);
+    expect(invitePanel()).not.toBeNull();
     expect(document.activeElement).toBe(emailField());
+  };
+  const expectLandedOnNote = () => {
+    expect(landing().pending()).toBe(false);
+    expect(fullNote()?.id).toBe('invite');
+    expect(scrolledElements()).toEqual([fullNote()]);
+    expect(document.activeElement).toBe(fullNote()?.querySelector('h2'));
   };
   const expectNothingLanded = () => {
     expect(landing().pending()).toBe(false);
+    expect(invitePanel()).toBeNull();
     expect(scrolled).not.toHaveBeenCalled();
     expect(main().contains(document.activeElement) && document.activeElement !== main()).toBe(
       false,
@@ -95,61 +104,74 @@ describe('TeamInviteLanding', () => {
   });
 
   describe('landing', () => {
-    it('waits for the team, then for the pending list, and then scrolls to the panel and focuses the email field', async () => {
+    const FULL = { ...SHARKS, maxRosterSize: 1 };
+
+    it('waits for the team, and then opens the panel with focus on the email field, without waiting for the rest of the page', async () => {
       await open(`${SHARKS_URL}#invite`);
-      expect(scrolled).not.toHaveBeenCalled();
-      await answerTeam();
       expect(landing().pending()).toBe(true);
-      expect(scrolled).not.toHaveBeenCalled();
-      await answerPending();
+      expect(invitePanel()).toBeNull();
+      o.convex.stopAnswering(TEAM_GAMES);
+      await answerTeam({ ...SHARKS, hasTeamPayment: true });
       expectLanded();
     });
 
-    it('lands once the pending list has failed, because it is the panel the page lands on', async () => {
+    it('does not open the panel again when the pending list changes after it landed', async () => {
       await open(`${SHARKS_URL}#invite`);
       await answerTeam();
+      await answerPending();
+      (document.activeElement as HTMLElement).blur();
+      o.subscription(LIST_PENDING)!.emit({
+        rows: [{ inviteId: 'ti_devon', email: 'devon@example.com', expiresAt: Date.now() + 1e9 }],
+        total: 1,
+      });
+      await o.flush();
+      expect(document.activeElement).not.toBe(emailField());
+    });
+
+    it('on a full roster, waits for the pending list and then lands on the full note, focusing its heading', async () => {
+      await open(`${SHARKS_URL}#invite`);
+      await answerTeam(FULL);
+      expect(landing().pending()).toBe(true);
+      await answerPending();
+      expectLandedOnNote();
+      expect(invitePanel()).toBeNull();
+    });
+
+    it('lands on the full note once the pending list has failed', async () => {
+      await open(`${SHARKS_URL}#invite`);
+      await answerTeam(FULL);
       o.subscription(LIST_PENDING)!.fail(new Error('connect ECONNREFUSED'));
       await o.flush();
-      expectLanded();
+      expectLandedOnNote();
     });
 
-    it('waits for the payment section above the panel, for the captain of a priced season', async () => {
+    it('waits for the payment section above the full note, and for its simulation notice', async () => {
       await open(`${SHARKS_URL}#invite`);
-      await answerTeam({ ...SHARKS, hasTeamPayment: true });
-      await answerPending();
-      expect(landing().pending()).toBe(true);
-      o.subscription('payments:teamPayment')!.fail(new Error('connect ECONNREFUSED'));
-      await o.flush();
-      expectLanded();
-    });
-
-    it('waits for the games, which sit above the panel on a phone', async () => {
-      await open(`${SHARKS_URL}#invite`);
-      o.convex.stopAnswering(TEAM_GAMES);
-      await answerTeam();
-      await answerPending();
-      expect(landing().pending()).toBe(true);
-      o.subscription(TEAM_GAMES)!.fail(new Error('connect ECONNREFUSED'));
-      await o.flush();
-      expectLanded();
-    });
-
-    it('waits for the simulation notice, which would push the panel down', async () => {
-      await open(`${SHARKS_URL}#invite`);
-      await answerTeam({ ...SHARKS, hasTeamPayment: true });
+      await answerTeam({ ...FULL, hasTeamPayment: true });
       await answerPending();
       o.subscription('payments:teamPayment')!.emit(DUE);
       await o.flush();
       expect(landing().pending()).toBe(true);
       o.subscription('payments:configured')!.emit({ configured: true, simulated: true });
       await o.flush();
-      expectLanded();
+      expectLandedOnNote();
     });
 
-    it('waits for the player price above the panel, and for the states on the roster', async () => {
+    it('waits for the games, which sit above the full note on a phone', async () => {
+      await open(`${SHARKS_URL}#invite`);
+      o.convex.stopAnswering(TEAM_GAMES);
+      await answerTeam(FULL);
+      await answerPending();
+      expect(landing().pending()).toBe(true);
+      o.subscription(TEAM_GAMES)!.fail(new Error('connect ECONNREFUSED'));
+      await o.flush();
+      expectLandedOnNote();
+    });
+
+    it('waits for the player price above the full note, and for the states on the roster', async () => {
       for (const viewerOnTeam of [true, false]) {
         await open(`${SHARKS_URL}#invite`);
-        await answerTeam({ ...SHARKS, viewerOnTeam, hasPlayerPrice: true });
+        await answerTeam({ ...FULL, viewerOnTeam, hasPlayerPrice: true });
         await answerPending();
         expect(landing().pending()).toBe(true);
         o.subscription('payments:configured')?.emit({ configured: true, simulated: false });
@@ -159,36 +181,10 @@ describe('TeamInviteLanding', () => {
           availability: 'available',
         });
         await o.flush();
-        expectLanded();
+        expectLandedOnNote();
         scrolled.mockClear();
         TestBed.resetTestingModule();
       }
-    });
-
-    it('does not move again when the pending list changes after it landed', async () => {
-      await open(`${SHARKS_URL}#invite`);
-      await answerTeam();
-      await answerPending();
-      scrolled.mockClear();
-      (document.activeElement as HTMLElement).blur();
-      o.subscription(LIST_PENDING)!.emit({
-        rows: [{ inviteId: 'ti_devon', email: 'devon@example.com', expiresAt: Date.now() + 1e9 }],
-        total: 1,
-      });
-      await o.flush();
-      expect(scrolled).not.toHaveBeenCalled();
-      expect(document.activeElement).not.toBe(emailField());
-    });
-
-    it('lands on the full note, focusing its heading, when the roster is at the maximum', async () => {
-      await open(`${SHARKS_URL}#invite`);
-      await answerTeam({ ...SHARKS, maxRosterSize: 1 });
-      await answerPending();
-      const full = main().querySelector('[data-testid="team-full"]');
-      expect(full?.id).toBe('invite');
-      expect(scrolledElements()).toEqual([full]);
-      expect(document.activeElement).toBe(full?.querySelector('h2'));
-      expect(landing().pending()).toBe(false);
     });
   });
 
@@ -256,8 +252,7 @@ describe('TeamInviteLanding', () => {
         expect(landing().pending()).toBe(false);
         await answerTeam();
         await answerPending();
-        expect(scrolled).not.toHaveBeenCalled();
-        expect(document.activeElement).not.toBe(emailField());
+        expect(invitePanel()).toBeNull();
       },
     );
 
@@ -283,6 +278,7 @@ describe('TeamInviteLanding', () => {
       expect(landing().pending()).toBe(false);
       await arrive(`${GULLS_URL}#invite`);
       expect(landing().pending()).toBe(true);
+      expect(invitePanel()).toBeNull();
       await answerTeam(GULLS);
       await answerPending();
       expectLanded();
@@ -294,7 +290,7 @@ describe('TeamInviteLanding', () => {
       await answerPending();
       await arrive(`${SHARKS_URL}#invite`);
       expect(landing().pending()).toBe(false);
-      expect(scrolled).not.toHaveBeenCalled();
+      expect(invitePanel()).toBeNull();
     });
   });
 });

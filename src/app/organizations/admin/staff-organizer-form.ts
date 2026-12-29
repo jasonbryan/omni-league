@@ -63,7 +63,6 @@ export type OrganizerFormMode = 'make' | 'change';
 export interface OrganizerSaved {
   member: OrganizerMember;
   assignedNames: string[];
-  replyOwnsFocus: boolean;
 }
 
 export interface Assignments extends ChosenIds {
@@ -74,7 +73,6 @@ export interface AssignmentsSaved {
   member: OrganizerMember;
   previous: Assignments;
   saved: Assignments;
-  replyOwnsFocus: boolean;
 }
 
 type FormAlert =
@@ -143,32 +141,31 @@ function messageOf(failure: unknown): string | null {
   ],
   providers: [provideIcons({ lucideArrowRight })],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block w-full' },
+  host: { class: 'block' },
   template: `
     <form
       appStickyFooterFocus
       novalidate
-      aria-labelledby="organizer-heading"
+      aria-labelledby="member-access-heading"
+      class="px-4 py-4 md:px-5 md:py-5"
       (submit)="save($event)"
-      (keydown.escape)="cancel()"
     >
-      <h4 id="organizer-heading" class="text-sm font-semibold">{{ heading() }}</h4>
       @if (alert(); as alert) {
         @if (alert.kind === 'offline') {
-          <app-admin-offline-alert #failureAlert [description]="offlineText()" class="mt-3" />
+          <app-admin-offline-alert #failureAlert [description]="offlineText()" class="mb-5" />
         } @else {
           <app-admin-alert
             #failureAlert
             kind="error"
             [title]="alertTitle()"
             [description]="alertText(alert)"
-            class="mt-3"
+            class="mb-5"
           />
         }
       }
       @if (ready()) {
         @if (hasChoices()) {
-          <div hlmFieldGroup [class]="clearanceClass + ' mt-3'">
+          <div hlmFieldGroup [class]="clearanceClass">
             <app-staff-assignment-picker
               idPrefix="organizer-"
               [choice]="choice"
@@ -179,7 +176,7 @@ function messageOf(failure: unknown): string | null {
             />
           </div>
         } @else {
-          <p class="mt-3 text-sm text-muted-foreground">
+          <p class="text-sm text-muted-foreground">
             Create a league first to make someone a league organizer.
           </p>
           <a
@@ -194,11 +191,10 @@ function messageOf(failure: unknown): string | null {
           kind="error"
           [title]="loadFailure()"
           description="Check your connection and try again."
-          class="mt-3"
         />
       } @else {
         <p role="status" class="sr-only">Loading the leagues.</p>
-        <div aria-hidden="true" class="mt-3">
+        <div aria-hidden="true">
           <div class="flex h-5 items-center">
             <div hlmSkeleton class="h-3.5 w-20 rounded-md"></div>
           </div>
@@ -324,11 +320,6 @@ export class StaffOrganizerForm {
       ? ASSIGNMENT_CHANGE_MESSAGES.offline(this.member().name)
       : `${this.member().name} is still an org admin. Try again when you're connected.`,
   );
-  protected readonly heading = computed(() =>
-    this.mode() === 'change'
-      ? `Change ${this.member().name}'s leagues and programs`
-      : `Make ${this.member().name} a league organizer`,
-  );
   protected readonly alertTitle = computed(() =>
     this.mode() === 'change'
       ? 'The leagues and programs could not be saved.'
@@ -399,9 +390,7 @@ export class StaffOrganizerForm {
         role: 'leagueOrganizer',
         ...this.choice.ids(),
       });
-      if (!this.destroyed) {
-        this.saved.emit({ member, assignedNames, replyOwnsFocus: this.replyOwnsFocus() });
-      }
+      if (!this.destroyed) this.saved.emit({ member, assignedNames });
     } catch (failure) {
       if (!this.destroyed) this.failed(failure);
     } finally {
@@ -433,14 +422,7 @@ export class StaffOrganizerForm {
         ...chosen,
         fromAssignments: { leagueIds: previous.leagueIds, programIds: previous.programIds },
       });
-      if (!this.destroyed) {
-        this.assignmentsSaved.emit({
-          member,
-          previous,
-          saved,
-          replyOwnsFocus: this.replyOwnsFocus(),
-        });
-      }
+      if (!this.destroyed) this.assignmentsSaved.emit({ member, previous, saved });
     } catch (failure) {
       if (!this.destroyed) this.failed(failure);
     } finally {

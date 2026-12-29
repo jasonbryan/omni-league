@@ -158,6 +158,7 @@ test('a player joins a free season: the team is confirmed, and only the org admi
     await expect(bill).toContainText('It owes $4.00 so far.');
 
     await deliverInvoice(tenant.slug, 'uncollectible', 400);
+    await playerPage.getByRole('button', { name: 'Add a minor' }).click();
     const addMinor = playerPage.getByRole('region', { name: 'Add a minor' });
     const minorName = addMinor.getByLabel('Minor’s name');
     await minorName.fill('Leo Ray');
@@ -185,8 +186,10 @@ test('a player joins a free season: the team is confirmed, and only the org admi
     await deliverInvoice(tenant.slug, 'paid', 400);
     // The player's page is not reloaded.
     await addMinor.getByRole('button', { name: 'Add minor' }).click();
-    await expect(addMinor.getByText('Leo Ray was added to Pair of Aces.')).toBeVisible();
-    await expect(refusal).toHaveCount(0);
+    await expect(addMinor).toHaveCount(0);
+    await expect(
+      playerPage.getByRole('main').getByText('Leo Ray was added to Pair of Aces.'),
+    ).toBeVisible();
     await expect(platformBill).toContainText(/Paid\s*\$4\.00/);
     await expect(pay).toHaveCount(0);
     await expect(bill).not.toContainText('so far.');

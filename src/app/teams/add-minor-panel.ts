@@ -37,9 +37,6 @@ import { joiningPausedText } from './joining-paused';
 import { MinorNameErrorText } from './minor-name-error-text';
 import { MinorNameForm, type MinorNameFormAlertKind } from './minor-name-form';
 import type { PlayerPayments } from './player-price-section';
-import { HlmCard } from '../ui/card';
-
-const PANEL = 'overflow-hidden';
 
 export const ADD_MINOR_ALERTS = {
   failed: {
@@ -62,7 +59,6 @@ type PanelState = NewEntryPayment | 'loading' | 'failed';
     AdminOfflineAlert,
     FormField,
     HlmAlertImports,
-    HlmCard,
     HlmFieldImports,
     HlmInputImports,
     HlmSkeleton,
@@ -75,143 +71,120 @@ type PanelState = NewEntryPayment | 'loading' | 'failed';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block', '(window:pageshow)': 'pageShown($event)' },
   template: `
-    <section
-      id="add-minor"
-      aria-labelledby="add-minor-heading"
-      hlmCard
-      size="bare"
-      class="${PANEL}"
-    >
-      <div
-        class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
-      >
-        <h2 id="add-minor-heading" class="font-semibold">Add a minor</h2>
+    @if (state() === 'failed') {
+      <div class="flex flex-col gap-4 px-4 py-4 md:px-5">
+        <div hlmAlert variant="destructive" role="note">
+          <ng-icon name="lucideCircleAlert" aria-hidden="true" />
+          <p hlmAlertTitle>Payment details didn't load.</p>
+        </div>
+        <div>
+          <a [href]="retryHref" data-slot="button" [class]="outlineButton">Try again</a>
+        </div>
       </div>
-      @if (state() === 'failed') {
-        <div class="flex flex-col gap-4 px-4 py-4 md:px-5">
-          <div hlmAlert variant="destructive" role="note">
-            <ng-icon name="lucideCircleAlert" aria-hidden="true" />
-            <p hlmAlertTitle>Payment details didn't load.</p>
-          </div>
-          <div>
-            <a [href]="retryHref" data-slot="button" [class]="outlineButton">Try again</a>
-          </div>
+    } @else if (addsNobody()) {
+      <div class="px-4 py-4 md:px-5">
+        <div #notice hlmAlert [attr.role]="refused() ? 'alert' : 'status'" tabindex="-1">
+          <ng-icon name="lucideCircleAlert" aria-hidden="true" />
+          <p hlmAlertTitle>
+            {{ organizationName() }} isn't taking payments right now, so minors can't be added.
+          </p>
         </div>
-      } @else if (addsNobody()) {
-        <div class="px-4 py-4 md:px-5">
-          <div #notice hlmAlert [attr.role]="refused() ? 'alert' : 'status'" tabindex="-1">
-            <ng-icon name="lucideCircleAlert" aria-hidden="true" />
-            <p hlmAlertTitle>
-              {{ organizationName() }} isn't taking payments right now, so minors can't be added.
-            </p>
-          </div>
-        </div>
-      } @else {
-        <form
-          novalidate
-          aria-labelledby="add-minor-heading"
-          aria-describedby="add-minor-note"
-          class="px-4 py-4 md:px-5 md:py-5"
-          (submit)="submit($event)"
-        >
-          @if (added(); as name) {
+      </div>
+    } @else {
+      <form
+        novalidate
+        aria-labelledby="add-minor-form-heading"
+        aria-describedby="add-minor-note"
+        class="px-4 py-4 md:px-5 md:py-5"
+        (submit)="submit($event)"
+      >
+        @if (failure(); as kind) {
+          @if (kind === 'offline') {
+            <app-admin-offline-alert
+              #failureAlert
+              [description]="alertTexts().offline.description"
+              class="mb-5"
+            />
+          } @else {
             <app-admin-alert
-              #status
-              kind="success"
-              [title]="name + ' was added to ' + teamName() + '.'"
-              class="mb-4"
+              #failureAlert
+              kind="error"
+              [title]="alertTexts()[kind].title"
+              [description]="alertTexts()[kind].description"
+              class="mb-5"
             />
           }
-          @if (failure(); as kind) {
-            @if (kind === 'offline') {
-              <app-admin-offline-alert
-                #failureAlert
-                [description]="alertTexts().offline.description"
-                class="mb-5"
-              />
-            } @else {
-              <app-admin-alert
-                #failureAlert
-                kind="error"
-                [title]="alertTexts()[kind].title"
-                [description]="alertTexts()[kind].description"
-                class="mb-5"
-              />
-            }
-          }
-          <p id="add-minor-note" class="mb-5 text-sm text-muted-foreground">
-            For a child you’re responsible for. Only their name is stored, and you manage their
-            place on the roster. Players on other teams see their first name and last initial.
-          </p>
-          <div hlmFieldGroup>
-            <div
-              hlmField
-              [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
+        }
+        <p id="add-minor-note" class="mb-5 text-sm text-muted-foreground">
+          For a child you’re responsible for. Only their name is stored, and you manage their place
+          on the roster. Players on other teams see their first name and last initial.
+        </p>
+        <div hlmFieldGroup>
+          <div
+            hlmField
+            [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
+            [attr.data-invalid]="form.error() ? 'true' : null"
+          >
+            <label hlmFieldLabel for="minor-name">Minor’s name</label>
+            <input
+              hlmInput
+              #nameInput
+              id="minor-name"
+              type="text"
+              autocomplete="off"
+              [formField]="form.fields.name"
+              (blur)="form.left()"
+              [attr.aria-describedby]="
+                form.error() ? 'minor-name-description minor-name-error' : 'minor-name-description'
+              "
+              [attr.aria-invalid]="form.error() ? 'true' : null"
               [attr.data-invalid]="form.error() ? 'true' : null"
-            >
-              <label hlmFieldLabel for="minor-name">Minor’s name</label>
-              <input
-                hlmInput
-                #nameInput
-                id="minor-name"
-                type="text"
-                autocomplete="off"
-                [formField]="form.fields.name"
-                (blur)="form.left()"
-                [attr.aria-describedby]="
-                  form.error()
-                    ? 'minor-name-description minor-name-error'
-                    : 'minor-name-description'
-                "
-                [attr.aria-invalid]="form.error() ? 'true' : null"
-                [attr.data-invalid]="form.error() ? 'true' : null"
-                [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
-              />
-              <p hlmFieldDescription id="minor-name-description">Up to 60 characters.</p>
-              @if (form.error(); as error) {
-                <div hlmFieldError id="minor-name-error">
-                  <ng-icon
-                    name="lucideCircleAlert"
-                    class="mt-0.5 shrink-0 text-base"
-                    aria-hidden="true"
-                  />
-                  <app-minor-name-error-text [error]="error" />
-                </div>
-              }
-            </div>
-          </div>
-          @if (state() === 'loading') {
-            <div
-              hlmSkeleton
-              class="mt-6 h-9 w-full rounded-lg pointer-coarse:h-11"
-              aria-hidden="true"
-            ></div>
-          } @else {
-            <button
-              type="submit"
-              appMousePressKeepsFocus
-              data-slot="button"
-              [class]="primaryButton + ' mt-6 w-full'"
-              [class.opacity-50]="!online() && !submitting()"
-              [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
-              [attr.aria-describedby]="note() === null ? null : 'add-minor-price-note'"
-            >
-              @if (submitting()) {
-                <hlm-spinner data-icon="inline-start" />{{ pendingLabel() }}
-              } @else {
-                <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />{{
-                  submitLabel()
-                }}
-              }
-            </button>
-            @if (note(); as note) {
-              <p id="add-minor-price-note" class="mt-2 text-sm text-muted-foreground">{{ note }}</p>
+              [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
+            />
+            <p hlmFieldDescription id="minor-name-description">Up to 60 characters.</p>
+            @if (form.error(); as error) {
+              <div hlmFieldError id="minor-name-error">
+                <ng-icon
+                  name="lucideCircleAlert"
+                  class="mt-0.5 shrink-0 text-base"
+                  aria-hidden="true"
+                />
+                <app-minor-name-error-text [error]="error" />
+              </div>
             }
+          </div>
+        </div>
+        @if (state() === 'loading') {
+          <div
+            hlmSkeleton
+            class="mt-6 h-9 w-full rounded-lg pointer-coarse:h-11"
+            aria-hidden="true"
+          ></div>
+        } @else {
+          <button
+            type="submit"
+            appMousePressKeepsFocus
+            data-slot="button"
+            [class]="primaryButton + ' mt-6 w-full'"
+            [class.opacity-50]="!online() && !submitting()"
+            [attr.aria-disabled]="submitting() || !online() ? 'true' : null"
+            [attr.aria-describedby]="note() === null ? null : 'add-minor-price-note'"
+          >
+            @if (submitting()) {
+              <hlm-spinner data-icon="inline-start" />{{ pendingLabel() }}
+            } @else {
+              <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />{{
+                submitLabel()
+              }}
+            }
+          </button>
+          @if (note(); as note) {
+            <p id="add-minor-price-note" class="mt-2 text-sm text-muted-foreground">{{ note }}</p>
           }
-          <p role="status" class="sr-only">{{ progress() }}</p>
-        </form>
-      }
-    </section>
+        }
+        <p role="status" class="sr-only">{{ progress() }}</p>
+      </form>
+    }
   `,
 })
 export class AddMinorPanel {
@@ -222,7 +195,6 @@ export class AddMinorPanel {
   private readonly startPayment = injectAction(api.payments.start);
 
   readonly teamId = input.required<Id<'teams'>>();
-  readonly teamName = input.required<string>();
   readonly organizationName = input.required<string>();
   readonly program = input.required<'season' | 'tournament'>();
   readonly hasPlayerPrice = input.required<boolean>();
@@ -230,8 +202,8 @@ export class AddMinorPanel {
   readonly payments = input.required<PlayerPayments | undefined>();
   readonly paymentsFailed = input.required<boolean>();
   readonly paymentsOffline = input.required<boolean>();
-  /** The minor is on the team, and their Checkout did not open. */
-  readonly notOpened = output<Id<'rosterEntries'>>();
+  /** The minor is on the team and nothing is left to do here. `notOpened` names them when their Checkout did not open. */
+  readonly added = output<{ minorName: string; notOpened: Id<'rosterEntries'> | null }>();
 
   protected readonly online = injectOnline();
   protected readonly form = new MinorNameForm();
@@ -239,7 +211,6 @@ export class AddMinorPanel {
     ...ADD_MINOR_ALERTS,
     paused: joiningPausedText(this.program()),
   }));
-  protected readonly added = signal<string | null>(null);
 
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
@@ -301,8 +272,9 @@ export class AddMinorPanel {
     return this.openingCheckout() ? 'Opening checkout.' : 'Adding the minor.';
   });
 
+  /** The minor whose Checkout is opening. */
+  private addedMinor: string | null = null;
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
-  private readonly status = viewChild<AdminAlert>('status');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
   private readonly failureHost = viewChild<string, ElementRef<HTMLElement>>('failureAlert', {
     read: ElementRef,
@@ -320,7 +292,6 @@ export class AddMinorPanel {
     event.preventDefault();
     const state = this.state();
     if (this.submitting() || state === 'loading') return;
-    this.added.set(null);
     this.refusal.set(null);
     this.pressed.set(state);
     const teamId = this.teamId();
@@ -336,11 +307,11 @@ export class AddMinorPanel {
         return;
       }
       this.pressed.set(null);
-      this.added.set(minorName);
-      this.focusAfterRender(() => this.status()?.focus());
+      if (!this.destroyRef.destroyed) this.added.emit({ minorName, notOpened: null });
       return;
     }
     this.pressed.set(null);
+    if (this.destroyRef.destroyed) return;
     if (result !== null) {
       this.refusal.set(result);
       this.focusAfterRender(() => (this.notice()?.nativeElement ?? this.failureAlert())?.focus());
@@ -353,7 +324,10 @@ export class AddMinorPanel {
 
   /** Back from Checkout can restore this page as it was left, with its button still pending. */
   protected pageShown({ persisted }: PageTransitionEvent): void {
-    if (persisted && this.openingCheckout()) this.endPress();
+    const minorName = this.addedMinor;
+    if (!persisted || !this.openingCheckout() || minorName === null) return;
+    this.endPress();
+    this.added.emit({ minorName, notOpened: null });
   }
 
   private async addUnlessRefused(minor: { teamId: Id<'teams'>; minorName: string }) {
@@ -368,6 +342,7 @@ export class AddMinorPanel {
 
   /** The team page stays in history, because the minor is on it. */
   private async openCheckout(rosterEntryId: Id<'rosterEntries'>, minorName: string): Promise<void> {
+    this.addedMinor = minorName;
     this.openingCheckout.set(true);
     try {
       const { url } = await this.startPayment.run({ kind: 'player', rosterEntryId });
@@ -375,8 +350,7 @@ export class AddMinorPanel {
     } catch {
       if (this.destroyRef.destroyed) return;
       this.endPress();
-      this.added.set(minorName);
-      this.notOpened.emit(rosterEntryId);
+      this.added.emit({ minorName, notOpened: rosterEntryId });
     }
   }
 

@@ -148,6 +148,8 @@ test('captains pay the team price, from the team page and as they register, a te
   await expect(confirmation.getByRole('listitem')).toHaveText(['Needs 1 more player']);
   await confirmation.getByRole('link', { name: 'Needs 1 more player' }).click();
   await expect(page.locator('#email')).toBeFocused();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   const seasonPage = `${tenant.path}/leagues/${LEAGUE_SLUG}/seasons/${SEASON_SLUG}`;
   const otherCaptainPage = await otherUser(browser, otherCaptain);

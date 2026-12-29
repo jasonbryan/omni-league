@@ -56,6 +56,10 @@ describe('TeamPage: a tournament team', () => {
   }
 
   const main = () => o.harness.routeNativeElement!.querySelector('main')!;
+  const headerButtons = () =>
+    [...main().querySelectorAll('button')]
+      .map((button) => text(button))
+      .filter((label) => label === 'Invite players' || label === 'Add a minor');
 
   it('names the tournament and the organization in the heading, each linking to its public page', async () => {
     await open();
@@ -120,11 +124,9 @@ describe('TeamPage: a tournament team', () => {
 
   it('offers the captain the invite panel, Add a minor, the pending invites, and the tournament’s teams, and asks for the lists', async () => {
     await open();
-    expect(main().querySelector('app-team-invite-panel')).not.toBeNull();
-    expect(main().querySelector('app-add-minor-panel')).not.toBeNull();
+    expect(headerButtons()).toEqual(['Invite players', 'Add a minor']);
     expect(main().querySelector('app-team-pending-invites')).not.toBeNull();
     expect(main().querySelector('app-season-teams-panel')).not.toBeNull();
-    expect(main().querySelector('a[href$="#invite"]')).not.toBeNull();
     expect(o.subscription(PENDING)?.args).toEqual({ teamId: 'team_crabs' });
     expect(o.subscription(LIST)?.args).toEqual({ teamId: 'team_crabs' });
   });
@@ -227,10 +229,8 @@ describe('TeamPage: a tournament team', () => {
       viewerCanManage: false,
       roster: [{ ...CRABS.roster[0], isCaptain: false }],
     });
-    expect(main().querySelector('app-add-minor-panel')).not.toBeNull();
-    expect(main().querySelector('app-team-invite-panel')).toBeNull();
+    expect(headerButtons()).toEqual(['Add a minor']);
     expect(main().querySelector('app-team-pending-invites')).toBeNull();
-    expect(main().querySelector('a[href$="#invite"]')).toBeNull();
     expect(o.subscription(PENDING)).toBeUndefined();
     expect(o.subscription(LIST)).toBeDefined();
   });
@@ -247,8 +247,7 @@ describe('TeamPage: a tournament team', () => {
     expect(text(main().querySelector('[data-testid="viewer-note"]'))).toBe(
       'You’re on Net Results. Teams in a tournament see each other’s rosters, so everyone who plays is listed.',
     );
-    expect(main().querySelector('app-add-minor-panel')).toBeNull();
-    expect(main().querySelector('app-team-invite-panel')).toBeNull();
+    expect(headerButtons()).toEqual([]);
     expect(main().querySelector('app-season-teams-panel')).not.toBeNull();
   });
 

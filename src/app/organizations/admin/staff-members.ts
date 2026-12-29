@@ -31,6 +31,7 @@ import {
 } from '../../../../convex/lib/roleChange';
 import type { Role } from '../../../../convex/lib/roles';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
+import { FormPanel } from '../../core/forms/form-panel';
 import { MainFocusRecord } from '../../core/replaced-focus';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
@@ -105,6 +106,11 @@ interface OpenForm {
   mode: OrganizerFormMode;
 }
 
+interface OpenEntry {
+  row: MemberRow;
+  mode: OrganizerFormMode;
+}
+
 type Notice =
   | { kind: 'changed'; undo: RoleUndo; assignedNames: string[] }
   | { kind: 'assignmentsSaved'; undo: AssignmentsUndo }
@@ -138,6 +144,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
   imports: [
     AdminAlert,
     AdminOfflineAlert,
+    FormPanel,
     HlmBadge,
     HlmCard,
     HlmSkeleton,
@@ -152,7 +159,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    <section aria-labelledby="members-heading" hlmCard size="bare" class="overflow-clip">
+    <section aria-labelledby="members-heading" hlmCard size="bare" class="overflow-hidden">
       <div
         class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
       >
@@ -251,10 +258,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
       } @else if (rows(); as rows) {
         <ul id="members-list" role="list" class="divide-y divide-border">
           @for (row of rows; track row.membershipId) {
-            <li
-              class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 md:px-5"
-              [class]="openId() === row.membershipId ? 'pt-3.5 pb-4' : 'py-3.5'"
-            >
+            <li class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5">
               <span
                 aria-hidden="true"
                 class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground"
@@ -307,9 +311,8 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                     data-slot="button"
                     [class]="busy() ? wrapButton + ' opacity-50' : wrapButton"
                     [attr.aria-disabled]="busy() ? 'true' : null"
-                    [attr.aria-expanded]="openId() === row.membershipId ? 'true' : 'false'"
-                    [attr.aria-controls]="formId(row.membershipId)"
-                    (click)="toggleForm(row.membershipId, 'change', $event.currentTarget)"
+                    aria-haspopup="dialog"
+                    (click)="openOrganizerForm(row, 'change', $event)"
                   >
                     <ng-icon
                       name="lucideListChecks"
@@ -326,9 +329,8 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                     data-slot="button"
                     [class]="busy() ? outlineButton + ' opacity-50' : outlineButton"
                     [attr.aria-disabled]="busy() ? 'true' : null"
-                    [attr.aria-expanded]="openId() === row.membershipId ? 'true' : 'false'"
-                    [attr.aria-controls]="formId(row.membershipId)"
-                    (click)="toggleForm(row.membershipId, 'make', $event.currentTarget)"
+                    aria-haspopup="dialog"
+                    (click)="openOrganizerForm(row, 'make', $event)"
                   >
                     <ng-icon
                       name="lucideClipboardList"
@@ -337,27 +339,6 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                     />Make league organizer<span class="sr-only"> for {{ row.name }}</span>
                   </button>
                 </div>
-              }
-              @if (openForm(); as form) {
-                @if (form.membershipId === row.membershipId) {
-                  <app-staff-organizer-form
-                    [id]="formId(row.membershipId)"
-                    [member]="row"
-                    [mode]="form.mode"
-                    [organizationSlug]="organizationSlug()"
-                    [leagues]="leagues()"
-                    [tournaments]="tournaments()"
-                    [camps]="camps()"
-                    [training]="training()"
-                    [leaguesFailed]="leaguesFailed()"
-                    [tournamentsFailed]="tournamentsFailed()"
-                    [campsFailed]="campsFailed()"
-                    [trainingFailed]="trainingFailed()"
-                    (cancelled)="closeForm()"
-                    (saved)="organizerSaved($event)"
-                    (assignmentsSaved)="assignmentsSaved($event)"
-                  />
-                }
               }
             </li>
           }
@@ -380,6 +361,34 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
         </div>
       }
     </section>
+    <app-form-panel
+      #organizerPanel
+      panelId="member-access"
+      [heading]="panelHeading()"
+      [busy]="organizerSaving()"
+      (closed)="panelClosed()"
+    >
+      <ng-template>
+        @for (open of openEntries(); track open.row.membershipId) {
+          <app-staff-organizer-form
+            [member]="open.row"
+            [mode]="open.mode"
+            [organizationSlug]="organizationSlug()"
+            [leagues]="leagues()"
+            [tournaments]="tournaments()"
+            [camps]="camps()"
+            [training]="training()"
+            [leaguesFailed]="leaguesFailed()"
+            [tournamentsFailed]="tournamentsFailed()"
+            [campsFailed]="campsFailed()"
+            [trainingFailed]="trainingFailed()"
+            (cancelled)="closePanel()"
+            (saved)="organizerSaved($event)"
+            (assignmentsSaved)="assignmentsSaved($event)"
+          />
+        }
+      </ng-template>
+    </app-form-panel>
     <!-- aria-disabled, not disabled, so Undo keeps focus while it works or while offline. -->
     <ng-template #undoAction>
       @if (undoTarget(); as target) {
@@ -443,14 +452,25 @@ export class StaffMembers {
     computation: (rows, previous) =>
       this.keepOpenForm(previous?.value ?? null, rows, previous?.source),
   });
-  protected readonly openId = computed(() => this.openForm()?.membershipId ?? null);
+  private readonly openEntry = computed<OpenEntry | null>(() => {
+    const open = this.openForm();
+    const row = this.rows()?.find((candidate) => candidate.membershipId === open?.membershipId);
+    return open && row ? { row, mode: open.mode } : null;
+  });
+  /** Keeps the last entry until the panel has gone, so the panel never slides out empty. */
+  private readonly shownEntry = linkedSignal<OpenEntry | null, OpenEntry | null>({
+    source: this.openEntry,
+    computation: (entry, previous) => entry ?? previous?.value ?? null,
+  });
+  protected readonly openEntries = computed(() => {
+    const entry = this.shownEntry();
+    return entry ? [entry] : [];
+  });
+  protected readonly panelHeading = signal('');
   protected readonly assignmentsAlertTitle = 'The leagues and programs could not be saved.';
   protected readonly undoing = computed(() => this.undoCall.pending());
-  private readonly organizerForm = viewChild(StaffOrganizerForm);
-  private readonly organizerFormHost = viewChild<StaffOrganizerForm, ElementRef<HTMLElement>>(
-    StaffOrganizerForm,
-    { read: ElementRef },
-  );
+  protected readonly organizerForm = viewChild(StaffOrganizerForm);
+  private readonly panel = viewChild<FormPanel>('organizerPanel');
   protected readonly organizerSaving = computed(() => this.organizerForm()?.saving() ?? false);
   protected readonly busy = computed(
     () => this.savingId() !== null || this.undoing() || this.organizerSaving(),
@@ -462,19 +482,21 @@ export class StaffMembers {
   });
 
   private pressed: EventTarget | null = null;
-  private openButton: HTMLElement | null = null;
-  // The computation of `openId` cannot set a signal, so it leaves the dropped form here for the effect.
-  private droppedForm: { name: string; button: HTMLElement | null } | null = null;
+  private opener: HTMLElement | null = null;
+  // The computation of `openForm` cannot set a signal, so it leaves the dropped member here for the effect.
+  private droppedName: string | null = null;
   private readonly noticeAlert = viewChild<AdminAlert | AdminOfflineAlert>('noticeAlert');
   private readonly noticeHost = viewChild<unknown, ElementRef<HTMLElement>>('noticeAlert', {
     read: ElementRef,
   });
 
   constructor() {
-    // Runs before the view drops the form, while `MainFocusRecord` can still see inside it.
     effect(() => {
-      this.openForm();
-      untracked(() => this.noticeDroppedForm());
+      const open = this.openForm();
+      untracked(() => {
+        if (open === null) this.panel()?.close();
+        this.noticeDroppedForm();
+      });
     });
   }
 
@@ -547,35 +569,36 @@ export class StaffMembers {
     return ASSIGNMENT_CHANGE_MESSAGES.failed(name);
   }
 
-  protected formId(membershipId: Id<'memberships'>): string {
-    return `organizer-form-${membershipId}`;
-  }
-
-  protected toggleForm(
-    membershipId: Id<'memberships'>,
-    mode: OrganizerFormMode,
-    button: EventTarget | null,
-  ): void {
+  protected openOrganizerForm(row: MemberRow, mode: OrganizerFormMode, press: Event): void {
     if (this.busy()) return;
-    if (this.openId() === membershipId) {
-      this.closeForm();
-      return;
+    const opener = press.currentTarget as HTMLElement;
+    this.opener = opener;
+    this.panelHeading.set(
+      mode === 'change'
+        ? `Change ${row.name}'s leagues and programs`
+        : `Make ${row.name} a league organizer`,
+    );
+    this.openForm.set({ membershipId: row.membershipId, mode });
+    this.panel()?.open(opener);
+  }
+
+  protected closePanel(onClosed?: () => void): void {
+    this.panel()?.close({ onClosed });
+  }
+
+  protected panelClosed(): void {
+    this.openForm.set(null);
+    this.shownEntry.set(null);
+    // The save, or another admin, can take the pressed button away, and then the status is what is left.
+    if (this.opener?.isConnected === false) {
+      afterNextRender(() => this.noticeAlert()?.focus(), { injector: this.injector });
     }
-    this.openButton = button instanceof HTMLElement ? button : null;
-    this.openForm.set({ membershipId, mode });
   }
 
-  protected closeForm(): void {
-    const button = this.openButton;
-    this.openForm.set(null);
-    afterNextRender(() => button?.focus(), { injector: this.injector });
-  }
-
-  protected assignmentsSaved({ member, previous, saved, replyOwnsFocus }: AssignmentsSaved): void {
-    this.openForm.set(null);
-    this.droppedForm = null;
-    this.show(
-      {
+  protected assignmentsSaved({ member, previous, saved }: AssignmentsSaved): void {
+    this.droppedName = null;
+    this.closePanel(() =>
+      this.notice.set({
         kind: 'assignmentsSaved',
         undo: {
           kind: 'assignments',
@@ -584,17 +607,17 @@ export class StaffMembers {
           previous,
           saved,
         },
-      },
-      replyOwnsFocus,
+      }),
     );
   }
 
-  protected organizerSaved({ member, assignedNames, replyOwnsFocus }: OrganizerSaved): void {
+  protected organizerSaved({ member, assignedNames }: OrganizerSaved): void {
+    // Set first, so the new role on the live row does not read as a change that dropped the form.
     this.openForm.set(null);
     // The live row can reach `rows` before this reply, and the save succeeded, so no role-changed notice follows it.
-    this.droppedForm = null;
-    this.show(
-      {
+    this.droppedName = null;
+    this.closePanel(() =>
+      this.notice.set({
         kind: 'changed',
         undo: {
           kind: 'role',
@@ -605,8 +628,7 @@ export class StaffMembers {
           programIds: [],
         },
         assignedNames,
-      },
-      replyOwnsFocus,
+      }),
     );
   }
 
@@ -618,26 +640,20 @@ export class StaffMembers {
     if (open === null) return null;
     const row = rows?.find((candidate) => candidate.membershipId === open.membershipId);
     if (row?.role === ROLE_REQUIRED_BY[open.mode] && !row.isYou) return open;
-    const button = this.openButton;
-    this.openButton = null;
     // With no rows the list shows its own error or loading state, which is the status.
     if (rows === undefined) return null;
     const name = (
       row ?? earlierRows?.find((candidate) => candidate.membershipId === open.membershipId)
     )?.name;
-    if (name !== undefined) this.droppedForm = { name, button };
+    if (name !== undefined) this.droppedName = name;
     return null;
   }
 
   private noticeDroppedForm(): void {
-    const dropped = this.droppedForm;
-    if (dropped === null) return;
-    this.droppedForm = null;
-    const formHost = this.organizerFormHost()?.nativeElement;
-    const ownsFocus =
-      (formHost !== undefined && this.focusRecord.lastIsInside(formHost)) ||
-      this.focusRecord.lastIs(dropped.button);
-    this.show({ kind: 'refused', name: dropped.name, reason: 'roleChanged' }, ownsFocus);
+    const name = this.droppedName;
+    if (name === null) return;
+    this.droppedName = null;
+    this.notice.set({ kind: 'refused', name, reason: 'roleChanged' });
   }
 
   protected failedText(name: string): string {
@@ -652,8 +668,6 @@ export class StaffMembers {
       this.show({ kind: 'offline', name: row.name });
       return;
     }
-    // The press changes this row's role itself, so the form closing with it is not another admin's change.
-    if (this.openId() === row.membershipId) this.openForm.set(null);
     this.savingId.set(row.membershipId);
     try {
       await this.promoteCall.run({
@@ -688,8 +702,6 @@ export class StaffMembers {
       this.show({ kind: 'undoOffline', undo: target });
       return;
     }
-    // The Undo changes this row itself, so the form closing with it is not another admin's change.
-    if (this.openId() === target.membershipId) this.openForm.set(null);
     try {
       if (target.kind === 'assignments') {
         await this.undoCall.run({
@@ -738,10 +750,11 @@ export class StaffMembers {
   }
 
   /** WebKit does not focus a clicked button, so `document.activeElement` cannot say what the user pressed last. */
-  private show(notice: Notice, replyOwnsFocus = this.focusRecord.lastIs(this.pressed)): void {
+  private show(notice: Notice): void {
     const host = this.noticeHost()?.nativeElement;
     const focusIsFree =
-      replyOwnsFocus || (host !== undefined && this.focusRecord.lastIsInside(host));
+      this.focusRecord.lastIs(this.pressed) ||
+      (host !== undefined && this.focusRecord.lastIsInside(host));
     this.notice.set(notice);
     if (focusIsFree)
       afterNextRender(() => this.noticeAlert()?.focus(), { injector: this.injector });

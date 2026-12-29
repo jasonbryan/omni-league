@@ -25,6 +25,8 @@ const EVERY_SIZE = [
   { screen: 'the admin training tab', button: /^Create a training program$/ },
   { screen: 'the admin locations tab', button: /^Add a location$/ },
   { screen: 'the admin locations tab', button: /^Edit / },
+  { screen: 'the admin staff tab', button: /^Invite staff$/ },
+  { screen: 'the admin staff tab', button: /^Change leagues and programs/ },
   { screen: 'the league management page', button: /^Publish/ },
   { screen: 'the season management page', button: /^Place on team/ },
   { screen: 'the season management page', button: /^Mark paid offline for Bravo/ },
@@ -46,6 +48,9 @@ const EVERY_SIZE = [
   { screen: 'the training management page', button: /^Publish/ },
   { screen: 'the training management page', button: /^Mark paid offline/ },
   { screen: 'the team page of a captain', button: /^Remove/ },
+  { screen: 'the team page of a captain', button: /^Invite players$/ },
+  { screen: 'the team page of a captain', button: /^Add a minor$/ },
+  { screen: 'the team page of a captain', button: /^Rename/ },
 ];
 
 /** `$screen` in a title would be cut short, and two dialogs would share a title. */

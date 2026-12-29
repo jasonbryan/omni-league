@@ -11,6 +11,8 @@ import {
 } from '@angular/core';
 
 const MAIN = '#main';
+// A form panel is an overlay outside `<main>`, with the same content that can be replaced under focus.
+const RECORDED = `${MAIN}, [data-slot="form-panel-body"]`;
 const PRESSABLE = 'a[href], button, input';
 
 @Injectable({ providedIn: 'root' })
@@ -30,7 +32,7 @@ export class MainFocusRecord {
     // clicks, and fires no focusin when a click lands on plain text while <main> already has focus.
     const onClick = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (!target?.closest(MAIN)) this.last = null;
+      if (!target?.closest(RECORDED)) this.last = null;
       else this.record(target.closest(PRESSABLE) ?? this.document.activeElement);
     };
     const onFocusOut = (event: FocusEvent) => {
@@ -73,7 +75,7 @@ export class MainFocusRecord {
   }
 
   private record(target: EventTarget | null): void {
-    this.last = target instanceof Element && target.closest(MAIN) ? target : null;
+    this.last = target instanceof Element && target.closest(RECORDED) ? target : null;
   }
 }
 

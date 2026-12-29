@@ -2,11 +2,13 @@ import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
   inject,
   input,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -33,7 +35,6 @@ import { HlmInputImports } from '../ui/input';
 import { HlmSpinner } from '../ui/spinner';
 import { HlmTextareaImports } from '../ui/textarea';
 import { TEAM_INVITE_FORM_ALERTS, TeamInviteForm } from './team-invite-form';
-import { HlmCard } from '../ui/card';
 
 interface CreatedInvite {
   email: string;
@@ -43,8 +44,6 @@ interface CreatedInvite {
 
 type CopyOutcome = 'copied' | 'blocked' | null;
 
-const PANEL = 'overflow-hidden';
-
 /** The token lives only in this component's signal: it is shown once, never stored, logged, or put in the address. */
 @Component({
   selector: 'app-team-invite-panel',
@@ -52,7 +51,6 @@ const PANEL = 'overflow-hidden';
     AdminAlert,
     AdminOfflineAlert,
     FormField,
-    HlmCard,
     HlmFieldImports,
     HlmInputImports,
     HlmSpinner,
@@ -74,200 +72,190 @@ const PANEL = 'overflow-hidden';
   host: { class: 'block' },
   template: `
     @if (created(); as invite) {
-      <section
-        id="invite"
-        #section
-        aria-labelledby="invite-link-heading"
-        hlmCard
-        size="bare"
-        class="${PANEL}"
-      >
-        <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
-          <h2 #linkHeading id="invite-link-heading" tabindex="-1" class="rounded-sm font-semibold">
-            Invite link ready
-          </h2>
-        </div>
-        <div class="px-4 py-4 md:px-5 md:py-5">
-          <p class="text-sm">
-            Send this link to
-            <strong class="font-semibold break-all">{{ invite.email }}</strong>
-            yourself, by email or text. It works until {{ day(invite.expiresAt) }}.
-          </p>
-          <app-admin-alert
-            kind="note"
-            title="This is the only time the link is shown."
-            description="If it’s lost, revoke the invite and create a new one."
-            class="mt-4"
-          />
-          <div hlmField class="mt-5">
-            <label hlmFieldLabel for="invite-link">Invite link</label>
-            <textarea
-              hlmTextarea
-              id="invite-link"
-              appRevealOnFocus
-              readonly
-              rows="3"
-              spellcheck="false"
-              aria-describedby="copy-status"
-              class="resize-none font-mono break-all"
-              [value]="invite.link"
-            ></textarea>
-          </div>
-          <button
-            type="button"
-            data-slot="button"
+      <div class="px-4 py-4 md:px-5 md:py-5">
+        <h3
+          #linkHeading
+          id="invite-link-heading"
+          tabindex="-1"
+          class="mb-3 rounded-sm font-semibold"
+        >
+          Invite link ready
+        </h3>
+        <p class="text-sm">
+          Send this link to
+          <strong class="font-semibold break-all">{{ invite.email }}</strong>
+          yourself, by email or text. It works until {{ day(invite.expiresAt) }}.
+        </p>
+        <app-admin-alert
+          kind="note"
+          title="This is the only time the link is shown."
+          description="If it’s lost, revoke the invite and create a new one."
+          class="mt-4"
+        />
+        <div hlmField class="mt-5">
+          <label hlmFieldLabel for="invite-link">Invite link</label>
+          <textarea
+            hlmTextarea
+            id="invite-link"
+            appRevealOnFocus
+            readonly
+            rows="3"
+            spellcheck="false"
             aria-describedby="copy-status"
-            [class]="primaryButton + ' mt-3 w-full'"
-            (click)="copy(invite.link)"
-          >
-            @if (copied() === 'copied') {
-              <ng-icon name="lucideCheck" data-icon="inline-start" aria-hidden="true" />Copied
-            } @else {
-              <ng-icon name="lucideCopy" data-icon="inline-start" aria-hidden="true" />Copy link
-            }
-          </button>
-          <p
-            id="copy-status"
-            role="status"
-            class="mt-2 flex min-h-5 items-center gap-1.5 text-sm"
-            [class.text-muted-foreground]="copied() !== 'blocked'"
-            [class.text-destructive]="copied() === 'blocked'"
-          >
-            @if (copied() === 'copied') {
-              <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />Link
-              copied.
-            } @else if (copied() === 'blocked') {
-              <ng-icon
-                name="lucideCircleAlert"
-                class="shrink-0 text-base"
-                aria-hidden="true"
-              />Couldn’t copy. Select the link and copy it.
-            }
-          </p>
-          <button
-            type="button"
-            data-slot="button"
-            [class]="outlineButton + ' mt-3 w-full'"
-            (click)="another()"
-          >
-            <ng-icon name="lucideUserPlus" data-icon="inline-start" aria-hidden="true" />Invite
-            someone else
-          </button>
+            class="resize-none font-mono break-all"
+            [value]="invite.link"
+          ></textarea>
         </div>
-      </section>
-    } @else {
-      <section
-        id="invite"
-        #section
-        aria-labelledby="invite-heading"
-        hlmCard
-        size="bare"
-        class="${PANEL}"
-      >
-        <div
-          class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
+        <button
+          type="button"
+          data-slot="button"
+          aria-describedby="copy-status"
+          [class]="primaryButton + ' mt-3 w-full'"
+          (click)="copy(invite.link)"
         >
-          <h2 id="invite-heading" class="font-semibold">Invite players</h2>
-        </div>
-        <form
-          novalidate
-          aria-labelledby="invite-heading"
-          aria-describedby="invite-note"
-          class="px-4 py-4 md:px-5 md:py-5"
-          (submit)="submit($event)"
-        >
-          @if (form.alert(); as kind) {
-            @if (kind === 'offline') {
-              <app-admin-offline-alert
-                #failureAlert
-                [description]="alerts.offline.description"
-                class="mb-5"
-              />
-            } @else {
-              <app-admin-alert
-                #failureAlert
-                kind="error"
-                [title]="alerts[kind].title"
-                [description]="alerts[kind].description"
-                class="mb-5"
-              />
-            }
+          @if (copied() === 'copied') {
+            <ng-icon name="lucideCheck" data-icon="inline-start" aria-hidden="true" />Copied
+          } @else {
+            <ng-icon name="lucideCopy" data-icon="inline-start" aria-hidden="true" />Copy link
           }
-          <p id="invite-note" class="mb-5 text-sm text-muted-foreground">
-            Omni League doesn’t email invites yet. You’ll get a link to send them yourself.
-          </p>
-          <div hlmFieldGroup>
-            <div
-              hlmField
-              [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
-              [attr.data-invalid]="form.error() ? 'true' : null"
-            >
-              <label hlmFieldLabel for="email">Email</label>
-              <input
-                hlmInput
-                #email
-                id="email"
-                type="email"
-                autocomplete="off"
-                spellcheck="false"
-                autocapitalize="none"
-                [formField]="form.fields.email"
-                (blur)="form.left()"
-                [attr.aria-describedby]="
-                  form.error() ? 'email-description email-error' : 'email-description'
-                "
-                [attr.aria-invalid]="form.error() ? 'true' : null"
-                [attr.data-invalid]="form.error() ? 'true' : null"
-                [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
-              />
-              <p hlmFieldDescription id="email-description">
-                Only an account with this email address can accept. A pending invite doesn’t count
-                toward the roster.
-              </p>
-              @if (form.error(); as error) {
-                <div hlmFieldError id="email-error">
-                  <ng-icon
-                    name="lucideCircleAlert"
-                    class="mt-0.5 shrink-0 text-base"
-                    aria-hidden="true"
-                  />
-                  <span>{{ error }}</span>
-                </div>
-              }
-            </div>
-          </div>
-          <button
-            type="submit"
-            appMousePressKeepsFocus
-            data-slot="button"
-            [class]="primaryButton + ' mt-6 w-full'"
-            [class.opacity-50]="!online() && !form.submitting()"
-            [attr.aria-disabled]="form.submitting() || !online() ? 'true' : null"
+        </button>
+        <p
+          id="copy-status"
+          role="status"
+          class="mt-2 flex min-h-5 items-center gap-1.5 text-sm"
+          [class.text-muted-foreground]="copied() !== 'blocked'"
+          [class.text-destructive]="copied() === 'blocked'"
+        >
+          @if (copied() === 'copied') {
+            <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />Link copied.
+          } @else if (copied() === 'blocked') {
+            <ng-icon
+              name="lucideCircleAlert"
+              class="shrink-0 text-base"
+              aria-hidden="true"
+            />Couldn’t copy. Select the link and copy it.
+          }
+        </p>
+        <button
+          type="button"
+          data-slot="button"
+          [class]="outlineButton + ' mt-3 w-full'"
+          (click)="another()"
+        >
+          <ng-icon name="lucideUserPlus" data-icon="inline-start" aria-hidden="true" />Invite
+          someone else
+        </button>
+        <button
+          type="button"
+          data-slot="button"
+          [class]="outlineButton + ' mt-3 w-full'"
+          (click)="done.emit()"
+        >
+          Done
+        </button>
+      </div>
+    } @else {
+      <form
+        novalidate
+        aria-labelledby="invite-form-heading"
+        aria-describedby="invite-note"
+        class="px-4 py-4 md:px-5 md:py-5"
+        (submit)="submit($event)"
+      >
+        @if (form.alert(); as kind) {
+          @if (kind === 'offline') {
+            <app-admin-offline-alert
+              #failureAlert
+              [description]="alerts.offline.description"
+              class="mb-5"
+            />
+          } @else {
+            <app-admin-alert
+              #failureAlert
+              kind="error"
+              [title]="alerts[kind].title"
+              [description]="alerts[kind].description"
+              class="mb-5"
+            />
+          }
+        }
+        <p id="invite-note" class="mb-5 text-sm text-muted-foreground">
+          Omni League doesn’t email invites yet. You’ll get a link to send them yourself.
+        </p>
+        <div hlmFieldGroup>
+          <div
+            hlmField
+            [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
+            [attr.data-invalid]="form.error() ? 'true' : null"
           >
-            @if (form.submitting()) {
-              <hlm-spinner data-icon="inline-start" />Creating invite link…
-            } @else {
-              <ng-icon name="lucideLink" data-icon="inline-start" aria-hidden="true" />Create invite
-              link
+            <label hlmFieldLabel for="email">Email</label>
+            <input
+              hlmInput
+              #email
+              id="email"
+              type="email"
+              autocomplete="off"
+              spellcheck="false"
+              autocapitalize="none"
+              [formField]="form.fields.email"
+              (blur)="form.left()"
+              [attr.aria-describedby]="
+                form.error() ? 'email-description email-error' : 'email-description'
+              "
+              [attr.aria-invalid]="form.error() ? 'true' : null"
+              [attr.data-invalid]="form.error() ? 'true' : null"
+              [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
+            />
+            <p hlmFieldDescription id="email-description">
+              Only an account with this email address can accept. A pending invite doesn’t count
+              toward the roster.
+            </p>
+            @if (form.error(); as error) {
+              <div hlmFieldError id="email-error">
+                <ng-icon
+                  name="lucideCircleAlert"
+                  class="mt-0.5 shrink-0 text-base"
+                  aria-hidden="true"
+                />
+                <span>{{ error }}</span>
+              </div>
             }
-          </button>
-          <p role="status" class="sr-only">
-            {{ form.submitting() ? 'Creating the invite link.' : '' }}
-          </p>
-        </form>
-      </section>
+          </div>
+        </div>
+        <button
+          type="submit"
+          appMousePressKeepsFocus
+          data-slot="button"
+          [class]="primaryButton + ' mt-6 w-full'"
+          [class.opacity-50]="!online() && !form.submitting()"
+          [attr.aria-disabled]="form.submitting() || !online() ? 'true' : null"
+        >
+          @if (form.submitting()) {
+            <hlm-spinner data-icon="inline-start" />Creating invite link…
+          } @else {
+            <ng-icon name="lucideLink" data-icon="inline-start" aria-hidden="true" />Create invite
+            link
+          }
+        </button>
+        <p role="status" class="sr-only">
+          {{ form.submitting() ? 'Creating the invite link.' : '' }}
+        </p>
+      </form>
     }
   `,
 })
 export class TeamInvitePanel {
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
   private readonly createInvite = injectAction(api.teamInvites.create);
 
   readonly teamId = input.required<Id<'teams'>>();
+  readonly done = output();
 
   protected readonly online = injectOnline();
   protected readonly form = new TeamInviteForm();
+  readonly saving = this.form.submitting.asReadonly();
   protected readonly alerts = TEAM_INVITE_FORM_ALERTS;
 
   protected readonly primaryButton = PRIMARY_BUTTON;
@@ -277,18 +265,9 @@ export class TeamInvitePanel {
   protected readonly created = signal<CreatedInvite | null>(null);
   protected readonly copied = signal<CopyOutcome>(null);
 
-  private readonly section = viewChild<ElementRef<HTMLElement>>('section');
   private readonly emailInput = viewChild<ElementRef<HTMLInputElement>>('email');
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
   private readonly linkHeading = viewChild<ElementRef<HTMLElement>>('linkHeading');
-
-  focusFirst(): void {
-    (this.emailInput() ?? this.linkHeading())?.nativeElement.focus({ preventScroll: true });
-  }
-
-  scrollTarget(): HTMLElement | undefined {
-    return this.section()?.nativeElement;
-  }
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
@@ -297,6 +276,7 @@ export class TeamInvitePanel {
     const outcome = await this.form.submit(this.online(), (email) =>
       this.createInvite.run({ teamId, email }),
     );
+    if (this.destroyRef.destroyed) return;
     if (outcome.sent) {
       const { token, expiresAt } = outcome.result;
       const link = teamInviteLink(this.document.location.origin, token);

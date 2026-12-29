@@ -138,7 +138,7 @@ test.describe('register a team for a tournament', () => {
       'href',
       paths.open,
     );
-    await expect(main.locator('app-team-invite-panel')).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Invite players' })).toBeVisible();
     await expect(main.locator('app-season-teams-panel')).toContainText('Teams in this tournament');
     await expectAccessible(page);
     await screenshot(page, testInfo, '340-team-registered');
