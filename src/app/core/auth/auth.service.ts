@@ -55,7 +55,7 @@ export const RECHECK_DELAYS_MS: readonly number[] = [15_000, 30_000, 60_000];
 export const RECHECK_EVERY_MS = 120_000;
 
 /** An empty value is the sign-out response's, which the session store's refetch then removes. */
-const STORED_SESSION = /(?:^|; )[^=;]*session_token=[^;]/;
+const STORED_SESSION = /(?:^|; )[^=;]*session_token=([^;]+)/;
 
 @Injectable({ providedIn: 'root' })
 export class AuthService implements ConvexAuthSource {
@@ -84,6 +84,7 @@ export class AuthService implements ConvexAuthSource {
   private readonly window = inject(DOCUMENT).defaultView;
   private pushLifecycle: Promise<PushSubscriptionLifecycle | null> | undefined;
   private cachedToken: string | null = null;
+  private tokenSession: string | null = null;
   private pendingToken: Promise<string | null> | null = null;
   private tokenGeneration = 0;
   private loadedClient: AuthClientLike | null = null;
@@ -375,6 +376,7 @@ export class AuthService implements ConvexAuthSource {
   /** One token request. Never rejects: the Convex client does not catch a rejected fetchToken. */
   private requestToken(client: AuthClientLike): Promise<string | null> {
     const generation = this.tokenGeneration;
+    const session = storedSession(client);
     const request = (async (): Promise<string | null> => {
       try {
         const { data } = await client.convex.token({ fetchOptions: { throw: false } });
@@ -391,10 +393,17 @@ export class AuthService implements ConvexAuthSource {
       if (this.pendingToken !== request) return token;
       this.pendingToken = null;
       this.cachedToken = token;
+      this.tokenSession = session;
       return token;
     });
     this.pendingToken = request;
     return request;
+  }
+
+  /** False once another tab has signed out or signed in as someone else, which this tab's Convex token does not show. */
+  async tokenSessionIsStored(): Promise<boolean> {
+    const client = await this.client;
+    return !!client && this.tokenSession !== null && storedSession(client) === this.tokenSession;
   }
 
   readonly onChange = (isAuthenticated: boolean): void => {
@@ -548,17 +557,22 @@ export class AuthService implements ConvexAuthSource {
   private forgetToken(): void {
     this.tokenGeneration += 1;
     this.cachedToken = null;
+    this.tokenSession = null;
     this.pendingToken = null;
   }
 }
 
 /** `getCookie()` throws when the stored value is `null` or holds a `null` entry; that is no stored session. */
-function hasStoredSession(client: AuthClientLike): boolean {
+function storedSession(client: AuthClientLike): string | null {
   try {
-    return STORED_SESSION.test(client.getCookie());
+    return STORED_SESSION.exec(client.getCookie())?.[1] ?? null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function hasStoredSession(client: AuthClientLike): boolean {
+  return storedSession(client) !== null;
 }
 
 function httpStatusOf(error: unknown): number | undefined {

@@ -7,7 +7,9 @@ import {
 } from '../../../convex/lib/pushSubscription';
 import { AuthService } from '../core/auth/auth.service';
 import { CONVEX_CLIENT, api, injectMutation, type ConvexClientLike } from '../core/data/convex';
+import type { Id } from '../../../convex/_generated/dataModel';
 import { PUSH_DEVICE } from './push-device';
+import { PushUsers } from './push-users';
 
 /** Offline, the running check's query pauses rather than fails, so sign-out waits for it only this long. */
 export const SIGN_OUT_CHECK_WAIT_MS = 3_000;
@@ -80,6 +82,7 @@ export class PushSubscriptionLifecycle {
   private readonly client = inject(CONVEX_CLIENT, { optional: true }) ?? null;
   private readonly auth = inject(AuthService);
   private readonly device = inject(PUSH_DEVICE);
+  private readonly users = inject(PushUsers);
   private readonly save = injectMutation(api.push.subscribe);
   private readonly remove = injectMutation(api.push.unsubscribe);
   private queue: Promise<void> = Promise.resolve();
@@ -105,6 +108,7 @@ export class PushSubscriptionLifecycle {
     return this.enqueue(async (run) => {
       const subscription = await this.browserSubscription();
       if (subscription) await this.checkEndpoint(run, subscription.endpoint, { replace: false });
+      else await this.restore(run);
     });
   }
 
@@ -115,6 +119,8 @@ export class PushSubscriptionLifecycle {
     try {
       await this.forget();
       await endSession();
+      // Another tab can have turned them back on until the stored session was gone.
+      if (await this.browserSubscription()) await this.unsubscribeBrowser();
     } finally {
       this.signingOut = false;
     }
@@ -163,8 +169,9 @@ export class PushSubscriptionLifecycle {
     // A late answer after sign-out may be about the next user, whose subscription this would remove.
     if (this.signingOutSince(run)) return;
     if (!owned) {
-      // Another user's row, or none: the next user gets nothing without turning notifications on.
+      // Another user's row, or none: the next user gets nothing without having turned notifications on here.
       await this.unsubscribeBrowser(run);
+      await this.restore(run);
       return;
     }
     const vapidPublicKey = await queryOnce(client, api.push.getConfig, {}).then(
@@ -182,7 +189,65 @@ export class PushSubscriptionLifecycle {
       await this.replace(run, endpoint, vapidPublicKey);
       return;
     }
-    await this.save.run(subscriptionArgs(current)).catch(() => undefined);
+    await this.saveOwned(current, endpoint);
+  }
+
+  private async saveOwned(subscription: PushSubscription, whileOwning: string): Promise<void> {
+    await this.save.run({ ...subscriptionArgs(subscription), whileOwning }).then(
+      (userId) => this.users.recordOnIfUnknown(userId),
+      () => undefined,
+    );
+  }
+
+  /** Turns notifications back on for a user who had them on in this browser when they last signed out. */
+  private async restore(run: number): Promise<void> {
+    const client = this.client;
+    const swPush = this.enabledSwPush();
+    if (!client || !swPush || !this.device.controlled() || !this.users.anyOn()) return;
+    if (this.device.permission() !== 'granted') return;
+    if (!this.auth.convexAuthenticated() || this.signingOutSince(run)) return;
+    let userId: Id<'users'>;
+    let serverPublicKey: string | null;
+    try {
+      [userId, { vapidPublicKey: serverPublicKey }] = await Promise.all([
+        queryOnce(client, api.push.getMyUserId, {}),
+        queryOnce(client, api.push.getConfig, {}),
+      ]);
+    } catch {
+      return;
+    }
+    if (!serverPublicKey || !(await this.mayRestore(run, userId))) return;
+    let next: PushSubscription;
+    try {
+      // No user gesture here, so Safari may refuse it; the page then shows off.
+      next = await swPush.requestSubscription({ serverPublicKey });
+    } catch {
+      return;
+    }
+    if (!isAllowedPushEndpoint(next.endpoint) || !(await this.mayRestore(run, userId))) {
+      await this.unsubscribeBrowser();
+      return;
+    }
+    try {
+      await this.save.run({ ...subscriptionArgs(next), onlyFor: userId });
+    } catch {
+      await this.unsubscribeBrowser();
+      return;
+    }
+    if (this.users.isOn(userId)) return;
+    await this.removeRow(next.endpoint);
+    await this.unsubscribeBrowser();
+  }
+
+  private async mayRestore(run: number, userId: Id<'users'>): Promise<boolean> {
+    // This tab's Convex token outlasts a sign-out made in another tab.
+    const sameSession = await this.auth.tokenSessionIsStored();
+    return (
+      sameSession &&
+      this.auth.convexAuthenticated() &&
+      !this.signingOutSince(run) &&
+      this.users.isOn(userId)
+    );
   }
 
   private async replace(
@@ -212,7 +277,7 @@ export class PushSubscriptionLifecycle {
       await this.removeRow(oldEndpoint);
       return;
     }
-    await this.save.run(subscriptionArgs(next)).catch(() => undefined);
+    await this.saveOwned(next, oldEndpoint);
     if (next.endpoint !== oldEndpoint) await this.removeRow(oldEndpoint);
   }
 

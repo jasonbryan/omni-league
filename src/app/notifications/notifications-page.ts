@@ -44,7 +44,9 @@ import { Shell } from '../shell';
 import { BACK_LINK, OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmCard } from '../ui/card';
 import { HlmSpinner } from '../ui/spinner';
+import type { Id } from '../../../convex/_generated/dataModel';
 import { PUSH_DEVICE } from './push-device';
+import { PushUsers } from './push-users';
 import { TestNotification } from './test-notification';
 import { HlmSkeleton } from '../ui/skeleton';
 
@@ -347,7 +349,7 @@ const STEP_NUMBER =
         </section>
         <p class="mt-4 max-w-xl text-sm text-muted-foreground">
           This setting is for this device only. Turn notifications on in each browser or installed
-          app where you want them. Signing out turns them off here.
+          app where you want them. Signing out turns them off here until you sign in again.
         </p>
       </div>
     </app-shell>
@@ -357,6 +359,7 @@ export class NotificationsPage {
   private readonly auth = inject(AuthService);
   private readonly swPush = inject(SwPush);
   private readonly device = inject(PUSH_DEVICE);
+  private readonly users = inject(PushUsers);
   private readonly injector = inject(Injector);
   private readonly reloadPage = inject(RELOAD_PAGE);
 
@@ -389,6 +392,9 @@ export class NotificationsPage {
     const endpoint = this.endpoint();
     return endpoint && this.auth.convexAuthenticated() ? { endpoint } : skipToken;
   });
+  private readonly userId = injectQuery(api.push.getMyUserId, () =>
+    this.auth.convexAuthenticated() ? {} : skipToken,
+  );
   private readonly save = injectMutation(api.push.subscribe);
   private readonly remove = injectMutation(api.push.unsubscribe);
 
@@ -472,11 +478,11 @@ export class NotificationsPage {
 
   /** The server's key answers some time after the connection returns, and turning on needs it. */
   protected readonly turnOnReady = computed(
-    () => this.online() && this.config.value() !== undefined,
+    () => this.online() && this.config.value() !== undefined && this.userId.value() !== undefined,
   );
   /** On a kept session the status waits for the sign-in, so Turn off waits for its answer, or for a save this page made. */
   protected readonly turnOffReady = computed(() => {
-    if (!this.online()) return false;
+    if (!this.online() || this.userId.value() === undefined) return false;
     const saved = this.savedEndpoint();
     return this.status.value() === true || (saved !== null && saved === this.endpoint());
   });
@@ -522,13 +528,14 @@ export class NotificationsPage {
       return;
     }
     const key = this.config.value()?.vapidPublicKey;
-    if (!key) return;
+    const userId = this.userId.value();
+    if (!key || !userId) return;
     // Before any await: Safari shows the prompt only from the user's own action.
     const permission = this.device.requestPermission();
     this.busy.set('turning-on');
     this.alert.set(null);
     this.changed.set(null);
-    void this.finishTurningOn(permission, key);
+    void this.finishTurningOn(permission, key, userId);
   }
 
   protected turnOff(): void {
@@ -538,16 +545,18 @@ export class NotificationsPage {
       this.showAlert({ kind: 'offline', change: 'off' });
       return;
     }
-    if (!this.turnOffReady()) return;
+    const userId = this.userId.value();
+    if (!this.turnOffReady() || !userId) return;
     this.busy.set('turning-off');
     this.alert.set(null);
     this.changed.set(null);
-    void this.finishTurningOff(endpoint);
+    void this.finishTurningOff(endpoint, userId);
   }
 
   private async finishTurningOn(
     permission: Promise<NotificationPermission>,
     serverPublicKey: string,
+    userId: Id<'users'>,
   ): Promise<void> {
     try {
       if ((await permission) !== 'granted') return;
@@ -569,7 +578,9 @@ export class NotificationsPage {
           endpoint: subscription.endpoint,
           expirationTime: subscription.expirationTime,
           keys: { p256dh: keys?.['p256dh'] ?? '', auth: keys?.['auth'] ?? '' },
+          onlyFor: userId,
         });
+        this.users.record(userId, true);
         this.savedEndpoint.set(subscription.endpoint);
         this.announceChange('on');
       } catch (error) {
@@ -585,10 +596,13 @@ export class NotificationsPage {
     }
   }
 
-  private async finishTurningOff(endpoint: string): Promise<void> {
+  private async finishTurningOff(endpoint: string, userId: Id<'users'>): Promise<void> {
+    // Before the call: a reply that never arrives must not bring them back at the next sign-in.
+    this.users.record(userId, false);
     try {
       await this.remove.run({ endpoint });
     } catch (error) {
+      this.users.record(userId, true);
       this.busy.set('idle');
       this.showAlert({
         kind: error instanceof ConvexOfflineError ? 'offline' : 'failed',

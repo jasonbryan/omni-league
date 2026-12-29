@@ -20,7 +20,10 @@ import { expectBadge } from '../ui/testing/badge';
 import { expectBareCard } from '../ui/testing/card';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 
+// Spelled out, because a renamed key would forget every user.
+const PUSH_USERS_KEY = 'omni-league.push-users';
 const VAPID_KEY = 'BPublicKeyFromGetConfig';
+const USER_ID = 'user-a';
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-1';
 
 class FakeSwPush {
@@ -187,6 +190,7 @@ describe('NotificationsPage', () => {
     convex.activeSubscriptions.filter((s) => s.name === name);
   async function emitConfig(vapidPublicKey: string | null) {
     for (const sub of subscriptionsTo('push:getConfig')) sub.emit({ vapidPublicKey });
+    for (const sub of subscriptionsTo('push:getMyUserId')) sub.emit(USER_ID);
     await settle();
   }
   async function emitStatus(value: boolean) {
@@ -217,6 +221,7 @@ describe('NotificationsPage', () => {
   }
 
   beforeEach(() => {
+    localStorage.clear();
     configure();
   });
 
@@ -231,7 +236,7 @@ describe('NotificationsPage', () => {
     const back = page.querySelector('main a')!;
     expect([text(back), back.getAttribute('href')]).toEqual(['Home', '/app']);
     expect(text(page)).toContain(
-      'This setting is for this device only. Turn notifications on in each browser or installed app where you want them. Signing out turns them off here.',
+      'This setting is for this device only. Turn notifications on in each browser or installed app where you want them. Signing out turns them off here until you sign in again.',
     );
   });
 
@@ -469,6 +474,7 @@ describe('NotificationsPage', () => {
             endpoint: ENDPOINT,
             expirationTime: null,
             keys: { p256dh: 'p256dh-key', auth: 'auth-secret' },
+            onlyFor: USER_ID,
           },
         ],
       ]);
@@ -597,6 +603,47 @@ describe('NotificationsPage', () => {
       await emitConfig(VAPID_KEY);
       await emitStatus(false);
       expect(badge()).toBe('Off');
+    });
+
+    describe('who has them on in this browser', () => {
+      const remembered = () => JSON.parse(localStorage.getItem(PUSH_USERS_KEY) ?? '[]') as unknown;
+
+      async function openOnForUser() {
+        swPush.subscription.next(fakeSubscription(ENDPOINT));
+        await open();
+        await emitConfig(VAPID_KEY);
+        await emitStatus(true);
+        localStorage.setItem(PUSH_USERS_KEY, JSON.stringify([[USER_ID, true]]));
+      }
+
+      it('Turn on remembers the user once the save succeeds', async () => {
+        await open();
+        await emitConfig(VAPID_KEY);
+        button()!.click();
+        device.respond('granted');
+        await settle();
+        expect(remembered()).toEqual([]);
+        convex.calls[0].resolve(USER_ID);
+        await settle();
+        expect(remembered()).toEqual([[USER_ID, true]]);
+      });
+
+      it('Turn off records it before the reply, so a lost reply cannot bring them back', async () => {
+        await openOnForUser();
+        button()!.click();
+        await settle();
+        expect(remembered()).toEqual([[USER_ID, false]]);
+      });
+
+      it('a failed Turn off keeps the user remembered as on', async () => {
+        await openOnForUser();
+        button()!.click();
+        await settle();
+        convex.calls[0].reject(new Error('Server Error'));
+        await settle();
+        expect(remembered()).toEqual([[USER_ID, true]]);
+        expect(badge()).toBe('On');
+      });
     });
 
     it('Turn off: push.unsubscribe first, then SwPush.unsubscribe, then Off', async () => {

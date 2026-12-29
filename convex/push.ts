@@ -21,6 +21,8 @@ import {
 import { TEST_SEND_LIMIT, TEST_SEND_WINDOW_MS } from './lib/pushTestSend';
 
 export const PUSH_SUBSCRIPTION_INVALID_CODE = 'pushSubscriptionInvalid';
+export const PUSH_USER_CHANGED_CODE = 'pushUserChanged';
+export const PUSH_DEVICE_NOT_OWNED_CODE = 'pushDeviceNotOwned';
 
 // eslint-disable-next-line @convex-dev/require-access-control -- deliberately public: the VAPID public key is what every browser subscribes with, and the returns validator allows nothing else.
 export const getConfig = query({
@@ -59,10 +61,19 @@ export const subscribe = mutation({
     endpoint: v.string(),
     expirationTime: v.optional(v.union(v.number(), v.null())),
     keys: v.object({ p256dh: v.string(), auth: v.string() }),
+    onlyFor: v.optional(v.id('users')),
+    whileOwning: v.optional(v.string()),
   },
-  returns: v.null(),
-  handler: async (ctx, subscription) => {
+  returns: v.id('users'),
+  handler: async (ctx, { onlyFor, whileOwning, ...subscription }) => {
     const user = await requireUser(ctx);
+    // The Convex client re-sends an unfinished call under the identity it holds by then, which may be the next user's.
+    if (onlyFor !== undefined && onlyFor !== user._id) {
+      throw new ConvexError({ code: PUSH_USER_CHANGED_CODE });
+    }
+    if (whileOwning !== undefined && (await rowByEndpoint(ctx, whileOwning))?.userId !== user._id) {
+      throw new ConvexError({ code: PUSH_DEVICE_NOT_OWNED_CODE });
+    }
     const problem = pushSubscriptionProblem(subscription);
     if (problem) throw new ConvexError({ code: PUSH_SUBSCRIPTION_INVALID_CODE, field: problem });
 
@@ -76,7 +87,7 @@ export const subscribe = mutation({
     const existing = await rowByEndpoint(ctx, subscription.endpoint);
     if (existing?.userId === user._id) {
       await ctx.db.patch('pushSubscriptions', existing._id, fields);
-      return null;
+      return user._id;
     }
     // A row another user saved for this browser starts over as the caller's, with no send history.
     if (existing) await ctx.db.delete('pushSubscriptions', existing._id);
@@ -88,7 +99,7 @@ export const subscribe = mutation({
       failureCount: 0,
     });
     await dropLeastRecentlySeenOverCap(ctx, user._id);
-    return null;
+    return user._id;
   },
 });
 
@@ -100,6 +111,15 @@ export const unsubscribe = mutation({
     const row = await rowByEndpoint(ctx, endpoint);
     if (row?.userId === user._id) await ctx.db.delete('pushSubscriptions', row._id);
     return null;
+  },
+});
+
+export const getMyUserId = query({
+  args: {},
+  returns: v.id('users'),
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    return user._id;
   },
 });
 
