@@ -16,6 +16,7 @@ import { ActivatedRoute } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideCalendarDays,
+  lucideCalendarPlus,
   lucideCheck,
   lucideCircleCheck,
   lucideCircleDashed,
@@ -29,7 +30,7 @@ import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { formatGameTime, planPublish } from '../../../../convex/lib/leagueGameInput';
 import { LEAGUE_RESULT_MESSAGES, setsPerGameOfSeason } from '../../../../convex/lib/leagueResults';
-import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
+import { dateAtUtcMinus12, registrationIsOpen } from '../../../../convex/lib/registration';
 import type { Sport } from '../../../../convex/lib/sports';
 import { gameTakesNoStatLines } from '../../../../convex/lib/statLineInput';
 import {
@@ -68,21 +69,32 @@ import {
 import { PUBLISH_SCHEDULE_TEXTS, PublishScheduleDialog } from './publish-schedule-dialog';
 import type { OrganizerSeason } from './season-context';
 import { SeasonGameForm } from './season-game-form';
+import { SeasonGenerateGames, type GamesMade } from './season-generate-games';
+import type { RoundRobinDraft, RoundRobinSource } from './season-generate-games-state';
 import type { GameFormSource, GameLocation, ScheduleGame } from './season-game-form-state';
 import { SeasonGameScore } from './season-game-score';
 import { SeasonSetsPerGame } from './season-sets-per-game';
 import {
   ADD_GAME_FRAGMENT,
+  GENERATE_GAMES_FRAGMENT,
   SCHEDULE_FRAGMENT,
   SeasonScheduleLanding,
 } from './season-schedule-landing';
-import { gameName, publishBlockedText, publishedText } from './season-schedule-text';
+import {
+  gameName,
+  madeText,
+  publishBlockedText,
+  publishedText,
+  removedText,
+} from './season-schedule-text';
 
 type Removed = FunctionReturnType<typeof api.leagueGames.remove>['removed'];
 
+type Undoable = { of: 'delete'; removed: Removed } | ({ of: 'generate' } & GamesMade);
+
 type Outcome =
-  | { kind: 'published' | 'deleted' | 'restored'; text: string }
-  | { kind: 'undoable'; text: string; removed: Removed };
+  | { kind: 'published' | 'deleted' | 'restored' | 'removed'; text: string }
+  | { kind: 'undoable'; text: string; undoable: Undoable };
 
 interface RefusedDelete {
   gameId: Id<'leagueGames'>;
@@ -91,7 +103,10 @@ interface RefusedDelete {
 }
 
 const DELETED = 'Game deleted.';
-const RESTORE_FAILED = 'The game could not be restored. Try again.';
+const UNDO_FAILED: Record<Undoable['of'], string> = {
+  delete: 'The game could not be restored. Try again.',
+  generate: 'The games could not be removed. Try again.',
+};
 
 const editButton = (gameId: Id<'leagueGames'>) => `button[data-edit-game-id="${gameId}"]`;
 const deleteButton = (gameId: Id<'leagueGames'>) => `button[data-delete-game-id="${gameId}"]`;
@@ -125,11 +140,13 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
     PublishScheduleDialog,
     SeasonGameForm,
     SeasonGameScore,
+    SeasonGenerateGames,
     SeasonSetsPerGame,
   ],
   providers: [
     provideIcons({
       lucideCalendarDays,
+      lucideCalendarPlus,
       lucideCheck,
       lucideCircleCheck,
       lucideCircleDashed,
@@ -157,14 +174,31 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
       >
         <h2 id="schedule-heading" tabindex="-1" class="font-semibold">Schedule</h2>
         @if (games().length > 0 && canAdd()) {
-          <!-- The fragment link is explicit: a bare #add-game would resolve against <base href="/"> to the home page. -->
-          <a
-            [href]="seasonPath() + '#' + addFragment"
-            data-slot="button"
-            [class]="outlineButton"
-            (click)="jumpToForm($event)"
-            ><ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add a game</a
-          >
+          <div class="flex flex-wrap gap-2">
+            <!-- The fragment links are explicit: a bare #add-game would resolve against <base href="/"> to the home page. -->
+            @if (canGenerate()) {
+              <a
+                data-generate-link
+                [href]="seasonPath() + '#' + generateFragment"
+                data-slot="button"
+                [class]="outlineButton"
+                (click)="openGenerate($event)"
+                ><ng-icon
+                  name="lucideCalendarPlus"
+                  data-icon="inline-start"
+                  aria-hidden="true"
+                />Generate games</a
+              >
+            }
+            <a
+              [href]="seasonPath() + '#' + addFragment"
+              data-slot="button"
+              [class]="outlineButton"
+              (click)="jumpToForm($event)"
+              ><ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add a
+              game</a
+            >
+          </div>
         }
       </div>
       @if (season().setsPerGame) {
@@ -201,15 +235,18 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
         @if (outcome(); as outcome) {
           <div class="px-4 pt-4 md:px-5">
             <div #statusBox tabindex="-1" [class]="statusClass">
-              <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
-              <span class="font-medium">{{ outcome.text }}</span>
+              <!-- One item, so a long text wraps beside its icon. -->
+              <span class="flex items-center gap-3">
+                <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
+                <span class="font-medium">{{ outcome.text }}</span>
+              </span>
               @if (outcome.kind === 'undoable') {
                 <button
                   type="button"
                   class="inline-flex items-center gap-1 rounded-md font-medium underline underline-offset-4 pointer-coarse:min-h-11"
                   [class.opacity-50]="!online() && !undoing()"
                   [attr.aria-disabled]="undoing() || !online() ? 'true' : null"
-                  (click)="undo(outcome.removed)"
+                  (click)="undo(outcome.undoable)"
                 >
                   <ng-icon name="lucideUndo2" class="text-base" aria-hidden="true" />{{
                     undoing() ? 'Undoing…' : 'Undo'
@@ -431,6 +468,17 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
         </div>
       }
     </section>
+    @if (canGenerate() && generateOpen()) {
+      <app-season-generate-games
+        class="mt-4 md:mt-6"
+        [seasonId]="season().seasonId"
+        [source]="generateSource()"
+        [initial]="generateDraft()"
+        [closable]="games().length > 0"
+        (made)="gamesMade($event)"
+        (closed)="closeGenerate()"
+      />
+    }
     @if (settled() && canAdd()) {
       <app-season-game-form
         class="mt-4 md:mt-6"
@@ -453,6 +501,7 @@ export class SeasonSchedule {
   private readonly cause = injectOfflineCause();
   private readonly removeCall = injectMutation(api.leagueGames.remove);
   private readonly undoRemoveCall = injectMutation(api.leagueGames.undoRemove);
+  private readonly undoGenerateCall = injectMutation(api.leagueGames.undoGenerate);
 
   readonly season = input.required<OrganizerSeason>();
   readonly locations = input.required<readonly GameLocation[]>();
@@ -476,11 +525,39 @@ export class SeasonSchedule {
   protected readonly today = computed(() => dateAtUtcMinus12(this.now()));
   protected readonly setsPerGame = computed(() => setsPerGameOfSeason(this.season()));
   protected readonly canAdd = computed(() => this.season().teams.length >= 2);
-  protected readonly emptyText = computed(() =>
-    this.canAdd()
-      ? "No games yet. Add the first game, then publish the schedule when it's ready."
-      : 'No games yet. You can add games once two teams have registered.',
+  /** Without the schedule the form would ignore the games already on it. */
+  protected readonly canGenerate = computed(
+    () =>
+      this.answer() !== undefined &&
+      !this.failed() &&
+      this.canAdd() &&
+      this.season().endDate >= this.today(),
   );
+  /** Opens by itself for a season with no games, and then stays until Close or the games are made. */
+  protected readonly generateOpen = linkedSignal<boolean, boolean>({
+    source: () => this.answer()?.length === 0,
+    computation: (empty, previous) => empty || (previous?.value ?? false),
+  });
+  protected readonly generateDraft = signal<RoundRobinDraft | null>(null);
+  protected readonly generateSource = computed<RoundRobinSource>(() => {
+    const { startDate, endDate, registrationDeadline, teams } = this.season();
+    return {
+      today: this.today(),
+      startDate,
+      endDate,
+      registrationDeadline,
+      registrationOpen: registrationIsOpen(this.season(), this.now()),
+      teams,
+      locations: this.locations(),
+      games: this.games(),
+    };
+  });
+  protected readonly emptyText = computed(() => {
+    if (!this.canAdd()) return 'No games yet. You can add games once two teams have registered.';
+    return this.canGenerate()
+      ? 'No games yet. Generate a round robin, or add games one at a time. Nobody sees them until you publish the schedule.'
+      : "No games yet. Add the first game, then publish the schedule when it's ready.";
+  });
   protected readonly plan = computed(() => planPublish(this.games(), this.today()));
   protected readonly hasDrafts = computed(() =>
     this.games().some(({ status }) => status === 'draft'),
@@ -498,6 +575,7 @@ export class SeasonSchedule {
 
   protected readonly scheduleFragment = SCHEDULE_FRAGMENT;
   protected readonly addFragment = ADD_GAME_FRAGMENT;
+  protected readonly generateFragment = GENERATE_GAMES_FRAGMENT;
   protected readonly columns = ['Date', 'Time', 'Teams', 'Location', 'Status'];
   protected readonly skeletonRows = [1, 2, 3];
   protected readonly outlineButton = OUTLINE_BUTTON;
@@ -540,6 +618,7 @@ export class SeasonSchedule {
     { read: ElementRef },
   );
   private readonly form = viewChild(SeasonGameForm);
+  private readonly generateForm = viewChild(SeasonGenerateGames);
   private readonly publishDialog = viewChild.required(PublishScheduleDialog);
   private readonly deleteDialog = viewChild.required(DeleteGameDialog);
   private readonly sectionJump = injectSectionJump((section) => section);
@@ -573,6 +652,31 @@ export class SeasonSchedule {
     if (!form || !isPlainClick(event)) return;
     event.preventDefault();
     form.jumpTo();
+  }
+
+  protected openGenerate(event: MouseEvent): void {
+    if (!isPlainClick(event)) return;
+    event.preventDefault();
+    const open = this.generateForm();
+    if (open) return open.jumpTo();
+    this.generateDraft.set(null);
+    this.generateOpen.set(true);
+    this.focusAfterRender(() => this.generateForm()?.jumpTo());
+  }
+
+  protected gamesMade(made: GamesMade): void {
+    this.clearOutcome();
+    this.closeForm();
+    this.report({
+      kind: 'undoable',
+      text: madeText(made.made.length),
+      undoable: { of: 'generate', ...made },
+    });
+  }
+
+  protected closeGenerate(): void {
+    this.closeForm();
+    this.focusFirstOf('a[data-generate-link]', '#schedule-heading');
   }
 
   protected edit(row: ScheduleGame): void {
@@ -620,7 +724,7 @@ export class SeasonSchedule {
         shownStatus: row.status,
       });
       this.form()?.gameDeleted(row.gameId);
-      this.report({ kind: 'undoable', text: DELETED, removed });
+      this.report({ kind: 'undoable', text: DELETED, undoable: { of: 'delete', removed } });
     } catch (failure) {
       const refusal = refusalOf(failure);
       if (refusal) return this.refuseDelete({ gameId: row.gameId, ...refusal });
@@ -637,37 +741,67 @@ export class SeasonSchedule {
     this.report({ kind: 'deleted', text: DELETED });
   }
 
-  protected async undo(removed: Removed): Promise<void> {
+  protected async undo(undoable: Undoable): Promise<void> {
     if (this.undoing()) return;
     this.undoNote.set(null);
     if (!this.online()) {
       this.undoNote.set(this.undoOfflineNote());
       return;
     }
-    const { teamAId, teamBId, date, startTime, locationId } = removed;
-    const game = { teamAId, teamBId, date, startTime, locationId };
     this.undoing.set(true);
     try {
-      await this.undoRemoveCall.run({ seasonId: this.season().seasonId, game });
-      this.report({ kind: 'restored', text: 'Game restored as a draft.' });
+      this.report(
+        undoable.of === 'delete'
+          ? await this.restoreRemoved(undoable.removed)
+          : await this.removeMade(undoable),
+      );
     } catch (failure) {
       this.undoNote.set(
         failure instanceof ConvexOfflineError
           ? this.undoOfflineNote()
-          : (refusalOf(failure)?.message ?? RESTORE_FAILED),
+          : (refusalOf(failure)?.message ?? UNDO_FAILED[undoable.of]),
       );
     } finally {
       this.undoing.set(false);
     }
   }
 
+  private async restoreRemoved(removed: Removed): Promise<Outcome> {
+    const { teamAId, teamBId, date, startTime, locationId } = removed;
+    const game = { teamAId, teamBId, date, startTime, locationId };
+    await this.undoRemoveCall.run({ seasonId: this.season().seasonId, game });
+    return { kind: 'restored', text: 'Game restored as a draft.' };
+  }
+
+  private async removeMade({ made, draft }: GamesMade): Promise<Outcome> {
+    const seasonId = this.season().seasonId;
+    // Before the call: a season it leaves with no games opens the form before the reply is read.
+    this.generateDraft.set(draft);
+    const { removedIds, keptCount } = await this.undoGenerateCall.run({ seasonId, made });
+    for (const gameId of removedIds) this.form()?.gameDeleted(gameId);
+    this.generateOpen.set(true);
+    return { kind: 'removed', text: removedText(removedIds.length, keptCount) };
+  }
+
+  /** The next opening works out its settings afresh. */
+  private closeForm(): void {
+    this.generateOpen.set(false);
+    this.generateDraft.set(null);
+  }
+
   private landOnceSettled(): void {
     if (!this.landing.pending() || !this.settled()) return;
     this.landing.settle();
-    const onForm = this.route.snapshot.fragment === ADD_GAME_FRAGMENT;
+    const fragment = this.route.snapshot.fragment;
+    if (fragment === GENERATE_GAMES_FRAGMENT && this.canGenerate()) this.generateOpen.set(true);
     this.focusAfterRender(() => {
-      const form = this.form();
-      if (onForm && form) form.jumpTo();
+      const form =
+        fragment === ADD_GAME_FRAGMENT
+          ? this.form()
+          : fragment === GENERATE_GAMES_FRAGMENT
+            ? this.generateForm()
+            : undefined;
+      if (form) form.jumpTo();
       else this.sectionJump.jump(this.section().nativeElement);
     });
   }
