@@ -1,5 +1,7 @@
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
+import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import { LEAGUE_MESSAGES, MAX_LEAGUE_NAME_LENGTH } from '../../../../convex/lib/leagueInput';
 import { ConvexOfflineError } from '../../core/data/convex';
@@ -718,6 +720,14 @@ describe('AdminLeagues', () => {
       o.convex.calls[0].resolve({ leagueId: 'lg_new' });
       await o.flush();
     }
+
+    it('takes the finished form out of the history, so Back never opens it again', async () => {
+      await open([], COASTAL_LOCATIONS, `${URL}#create-league`);
+      const replaced = vi.spyOn(TestBed.inject(Location), 'replaceState');
+      await created();
+      expect(TestBed.inject(Router).url).toBe(URL);
+      expect(replaced.mock.calls.map(([path]) => path)).toEqual([URL]);
+    });
 
     it('on success (state 8): the panel closes, and the list says "<league> created as a draft."', async () => {
       await openForm([]);

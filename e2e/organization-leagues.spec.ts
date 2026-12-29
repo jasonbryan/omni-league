@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expectAccessible } from './support/a11y';
+import { expectAccessible, expectPanelAccessible } from './support/a11y';
 import { chipLabel, chooseChip } from './support/chip';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
@@ -63,7 +63,7 @@ test.describe('Leagues: creating a draft', () => {
     await expect(page.getByRole('radio', { name: '4v4' })).toBeChecked();
     await page.getByRole('checkbox', { name: 'Pelican Shoals Sand Courts' }).click();
     await screenshot(page, testInfo, '66-leagues-filled');
-    await expectAccessible(page);
+    await expectPanelAccessible(page);
     await submit(page).click();
 
     await expect(form(page)).toHaveCount(0);

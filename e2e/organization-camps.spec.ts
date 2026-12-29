@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expectAccessible } from './support/a11y';
+import { expectAccessible, expectPanelAccessible } from './support/a11y';
 import { seedCamp, seedCampSession } from './support/camp';
 import { seedCampWaitlistEntry } from './support/camp-registrations';
 import { chipLabel, chooseChip } from './support/chip';
@@ -64,7 +64,7 @@ test.describe('Camps: creating a draft', () => {
 
     await fillValid(page, 'Junior Beach Volleyball Camp');
     await screenshot(page, testInfo, 'camps-filled');
-    await expectAccessible(page);
+    await expectPanelAccessible(page);
     await submit(page).click();
 
     await expect(form(page)).toHaveCount(0);

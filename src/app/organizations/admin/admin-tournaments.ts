@@ -272,15 +272,13 @@ export class AdminTournaments {
   protected readonly requestedCopy = computed(() =>
     this.fragment() === null ? this.copyOf() : '',
   );
-  /** The source of a copy that was created, so the next form starts empty. */
-  private readonly copyUsed = signal<string | null>(null);
   private readonly source = injectQuery(api.tournaments.getForCopy, () => {
     const organization = this.context.organization();
     const slug = this.copyOf();
     return organization && slug !== '' ? { organizationSlug: organization.slug, slug } : skipToken;
   });
   protected readonly copySource = computed(() =>
-    this.copyOf() === this.copyUsed() ? null : (this.source.value() ?? null),
+    this.copyOf() === '' ? null : (this.source.value() ?? null),
   );
   protected readonly copyFailed = computed(() => this.source.error() !== undefined);
   protected readonly copyLoading = computed(
@@ -311,8 +309,7 @@ export class AdminTournaments {
   }
 
   protected tournamentCreated(tournament: CreatedProgram): void {
-    this.createPanel()?.close(() => {
-      this.copyUsed.set(this.copyOf());
+    this.createPanel()?.created(() => {
       this.created.set(tournament);
     });
   }

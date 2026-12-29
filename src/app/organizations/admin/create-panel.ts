@@ -15,7 +15,7 @@ import {
   linkedSignal,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideMapPin, lucideMapPinOff } from '@ng-icons/lucide';
 import { HlmSkeleton } from '../../ui/skeleton';
@@ -104,6 +104,8 @@ export class CreatePanel {
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   private readonly landing = inject(CreateFormLanding);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly kind = input.required<'league' | 'tournament' | 'camp' | 'training'>();
   readonly noun = input.required<string>();
@@ -159,10 +161,19 @@ export class CreatePanel {
   }
 
   open(): void {
+    this.requested.set(false);
     this.panel().open(this.opener());
   }
 
-  close(onClosed: () => void): void {
-    this.panel().close({ onClosed });
+  /** Closes after a create, whose fragment and query go, so Back never opens the finished form. */
+  created(onClosed: () => void): void {
+    this.panel().close({
+      onClosed: () => {
+        onClosed();
+        if (/[?#]/.test(this.router.url)) {
+          void this.router.navigate([], { relativeTo: this.route, replaceUrl: true });
+        }
+      },
+    });
   }
 }

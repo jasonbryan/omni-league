@@ -28,11 +28,10 @@ import { injectAdminTabOffline } from './admin-tab-offline';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
-import { CreatePanel } from './create-panel';
+import { CreatePanel, type CreatedProgram } from './create-panel';
 import { HlmBadge } from '../../ui/badge';
 import { LeagueCreateForm } from './league-create-form';
 import { NOTICE_LINK } from './link-classes';
-import type { CreatedProgram } from './create-panel';
 import {
   PublishLeagueDialog,
   type PublishOutcome,
@@ -318,7 +317,7 @@ export class AdminLeagues {
   }
 
   protected leagueCreated(league: CreatedProgram): void {
-    this.createPanel()?.close(() => this.created.set(league));
+    this.createPanel()?.created(() => this.created.set(league));
   }
 
   protected publish(row: PublishTarget): void {

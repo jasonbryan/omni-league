@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
+import { Router } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import { TOURNAMENT_MESSAGES } from '../../../../convex/lib/tournamentInput';
 import { ConvexOfflineError } from '../../core/data/convex';
@@ -1033,10 +1034,22 @@ describe('AdminTournaments', () => {
       await submit();
       o.convex.calls.find((c) => c.name === CREATE)!.resolve({ tournamentId: 'tn_new' });
       await o.flush();
+      expect(TestBed.inject(Router).url).toBe(URL);
       createButton().click();
       await o.flush();
       expect(input('name').value).toBe('');
       expect(note()).toBeNull();
+    });
+
+    it('stays closed once closed when copyOf has no fragment and its answer comes later', async () => {
+      await open(TOURNAMENTS, COASTAL_LOCATIONS, `${URL}?copyOf=winter-doubles-classic`);
+      createButton().click();
+      await o.flush();
+      document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+      await o.flush();
+      copySubscription()!.emit(COPY);
+      await o.flush();
+      expect(form()).toBeNull();
     });
 
     it('the plain Tournaments page has no note and an empty form', async () => {

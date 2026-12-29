@@ -542,6 +542,16 @@ async function tabWalk(page: Page, options: TabWalkOptions = {}): Promise<TabWal
 }
 
 /**
+ * For a page with a modal panel open. The Tab walk starts on the page behind the modal, so the
+ * component browser tests walk the panel instead.
+ */
+export async function expectPanelAccessible(page: Page): Promise<void> {
+  const { violations } = await axeScan(page);
+  expect.soft(describeViolations(violations), 'axe violations with the panel open').toEqual([]);
+  expect.soft(await checkReflow(page)).toMatchObject({ passed: true });
+}
+
+/**
  * All three are soft assertions, so one run reports every failure. The full axe results, including
  * `incomplete` ("needs review") items for the manual checklist, are attached to the test report.
  * Focus is put back where it was before the Tab walk, and the page keeps the scroll position of the

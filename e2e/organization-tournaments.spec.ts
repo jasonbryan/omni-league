@@ -1,5 +1,10 @@
 import type { Page } from '@playwright/test';
-import { axeScan, describeViolations, expectAccessible } from './support/a11y';
+import {
+  axeScan,
+  describeViolations,
+  expectAccessible,
+  expectPanelAccessible,
+} from './support/a11y';
 import { chipLabel } from './support/chip';
 import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
@@ -197,7 +202,7 @@ test.describe('Tournaments: copying one to run it again', () => {
     }
     await expect(copyNote(page)).toContainText('Copied from Gulf Coast Beach Open.');
     await screenshot(page, testInfo, 'tournament-copy-form');
-    await expectAccessible(page);
+    await expectPanelAccessible(page);
 
     await submit(page).click();
     await expect(page.locator('#start-date-error')).toHaveText('Enter the start date.');

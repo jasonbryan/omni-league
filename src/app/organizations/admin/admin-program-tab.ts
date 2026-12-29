@@ -279,6 +279,6 @@ export class AdminProgramTab {
   }
 
   protected programCreated(program: CreatedProgram): void {
-    this.createPanel()?.close(() => this.created.set(program));
+    this.createPanel()?.created(() => this.created.set(program));
   }
 }
