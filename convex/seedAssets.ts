@@ -1,10 +1,11 @@
-/** The organization of the demo data that shows a logo; the others keep their initials, so both marks show. */
-export const DEMO_LOGO_ORGANIZATION_SLUG = 'gulf-coast-sport-social';
+import { DEMO_LOGOS } from './seedLogoData';
 
-/** A 64 by 64 PNG: a sun over the sea, in the colours of the identity mockup. */
-const DEMO_LOGO_PNG_BASE64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABHUlEQVR42u3byxHCIBRG4VuBLdmHLViVRViKRViA6zjZZJPJA7gQuP9hhqWTnE+NEcUsc9wez6mnaTVHb7HNUEYNd4GIEp+FEC0+CSFq/CmE6PG7CCrxmwjSAGrxKwQAAABAF0A1fkG4+gR+77sWwBx8NEMCnAm/AsJ6jW+FYD3Ht0Cw3uNrIwAwQnxNBAAAAGCM+FoIvAIAAAAA7gQB4Nsg6wGsCLEmyKowvwsAAIDDPBq1g1KPba3Ca0LkjAWg9GRSAr0hSo89D8s9mZKYUgjPx5uHovez2PLY5vE+GvkaYh5X0pE/RbgPkAeYx/fzmhTn8i8xAAAAQBtAEWG1X0AeQAlhd9+QdHx0hKS9g9Lx0RCK9xDLho+EktvxB175GIb3d21PAAAAAElFTkSuQmCC';
+export const DEMO_LOGO_TYPE = 'image/webp';
 
-export function demoLogoBytes(): Uint8Array {
-  return Uint8Array.from(atob(DEMO_LOGO_PNG_BASE64), (char) => char.charCodeAt(0));
+export const DEMO_LOGO_SLUGS: readonly string[] = Object.keys(DEMO_LOGOS);
+
+export function demoLogoBytes(slug: string): Uint8Array {
+  const logo = DEMO_LOGOS[slug];
+  if (!logo) throw new Error(`no demo logo for ${slug}`);
+  return Uint8Array.from(atob(logo.webpBase64), (char) => char.charCodeAt(0));
 }

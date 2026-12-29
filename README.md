@@ -100,6 +100,10 @@ npm run e2e            # e2e and accessibility tests (see "E2E tests")
 
 The icons that make Omni League installable (`public/icons/*.png`, `public/favicon.ico`) are exported from the SVG masters in `design/icons/`, which are copied from the approved mockup `design/mockups/80-app-icon.html` (#80). `npm run icons` rewrites the SVGs from the mockup and re-exports every file with the Chromium that the e2e tests install (`npx playwright install --only-shell chromium`); it adds no package. Run it after changing the mockup's SVG masters and commit the changed files. `npm run test:scripts` fails when a committed file no longer matches its SVG: each PNG records the SHA-256 of its source in a `tEXt` chunk, and where Chromium is installed the test also re-renders and compares pixels.
 
+### Demo logos
+
+The logos of the demo organizations are drawn in `design/demo-logos/`, one SVG for each organization's web address. `npm run demo-logos` exports them with Playwright's Chromium into `convex/seedLogoData.ts`, which is generated. Run it after changing an SVG and commit the result; `npm run test:scripts` fails when the two differ.
+
 ### E2E tests
 
 Playwright with `@axe-core/playwright` ([ADR 0005](docs/decisions/0005-e2e-and-accessibility-testing.md)). Install the browser once (and again after a Playwright upgrade):

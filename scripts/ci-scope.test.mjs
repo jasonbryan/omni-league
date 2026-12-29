@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { after, describe, it } from 'node:test';
+import { SOURCE_DIR } from './build-demo-logos.mjs';
 import {
   APP_TEST_INPUTS,
   TOOLING_TEST_INPUTS,
@@ -524,6 +525,10 @@ describe('files a test reads are not docs', () => {
       const file = input.endsWith('/') ? `${input}x` : input;
       assert.equal(classify([file], pr).scope, 'tooling', file);
     }
+  });
+
+  it('keeps the files build-demo-logos reads in the tooling list', () => {
+    assert.equal(classify([`${SOURCE_DIR}/any.svg`], pr).scope, 'tooling');
   });
 
   it('keeps the files build-icons reads in the tooling list', () => {

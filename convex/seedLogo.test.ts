@@ -5,7 +5,8 @@ import { internal } from './_generated/api';
 import { detectLogoType, LOGO_MAX_BYTES } from './lib/logoFile';
 import { PREVIEW_ORIGIN_PATTERN } from './lib/previewOrigin';
 import schema from './schema';
-import { DEMO_LOGO_ORGANIZATION_SLUG, demoLogoBytes } from './seedAssets';
+import { DEMO } from './seed';
+import { DEMO_LOGO_SLUGS, DEMO_LOGO_TYPE, demoLogoBytes } from './seedAssets';
 import { modules } from './test.setup';
 
 const GULF_COAST = 'gulf-coast-sport-social';
@@ -33,32 +34,46 @@ const logos = (t: T) =>
 const fileCount = (t: T) =>
   t.run(async (ctx) => (await ctx.db.system.query('_storage').collect()).length);
 
-describe('the demo logo asset', () => {
-  test('is a PNG under 2 KB, well inside the logo size limit', () => {
-    const bytes = demoLogoBytes();
-    expect(detectLogoType(bytes)).toBe('image/png');
-    expect(bytes.length).toBeLessThan(2048);
-    expect(bytes.length).toBeLessThan(LOGO_MAX_BYTES);
+const ownLogo = (t: T) =>
+  t.run(async (ctx) => {
+    const id = await ctx.storage.store(
+      new Blob([demoLogoBytes(GULF_COAST).slice()], { type: DEMO_LOGO_TYPE }),
+    );
+    const organization = await ctx.db
+      .query('organizations')
+      .withIndex('by_slug', (q) => q.eq('slug', GULF_COAST))
+      .unique();
+    await ctx.db.patch('organizations', organization!._id, { logoStorageId: id });
+    return id;
   });
 
-  test('names the organization that shows it', () => {
-    expect(DEMO_LOGO_ORGANIZATION_SLUG).toBe(GULF_COAST);
+describe('the demo logo assets', () => {
+  test('are one image for each demo organization, each different', () => {
+    const slugs = DEMO.map(({ organization }) => organization.slug);
+    expect([...DEMO_LOGO_SLUGS].sort()).toEqual([...slugs].sort());
+    const images = new Set(slugs.map((slug) => String(demoLogoBytes(slug))));
+    expect(images.size).toBe(slugs.length);
+  });
+
+  test.each(DEMO_LOGO_SLUGS)('%s is a WebP under 20 KB, inside the logo size limit', (slug) => {
+    const bytes = demoLogoBytes(slug);
+    expect(detectLogoType(bytes)).toBe(DEMO_LOGO_TYPE);
+    expect(bytes.length).toBeLessThan(20 * 1024);
+    expect(bytes.length).toBeLessThan(LOGO_MAX_BYTES);
   });
 });
 
-describe('seed:demo logo', () => {
-  test('stores the logo and sets it on gulf-coast-sport-social only, and counts it', async () => {
+describe('seed:demo logos', () => {
+  test('stores a logo of its own for every demo organization, and counts them', async () => {
     const t = setup();
     const result = await t.action(internal.seed.demo, {});
-    expect(result.logos).toBe(1);
-    const stored = await logos(t);
-    expect(stored[GULF_COAST]).not.toBeNull();
-    for (const [slug, id] of Object.entries(stored)) {
-      if (slug !== GULF_COAST) expect(id, slug).toBeNull();
-    }
-    expect(await fileCount(t)).toBe(1);
-    const needed = await t.query(internal.seed.demoLogoNeeded, {});
-    expect(needed).toBe(false);
+    expect(result.logos).toBe(DEMO.length);
+    const stored = Object.values(await logos(t));
+    expect(stored).toHaveLength(DEMO.length);
+    expect(stored).not.toContain(null);
+    expect(new Set(stored).size).toBe(DEMO.length);
+    expect(await fileCount(t)).toBe(DEMO.length);
+    expect(await t.query(internal.seed.demoLogosNeeded, {})).toEqual([]);
   });
 
   test('a second run stores no second file and changes nothing', async () => {
@@ -68,46 +83,28 @@ describe('seed:demo logo', () => {
     const second = await t.action(internal.seed.demo, {});
     expect(second.logos).toBe(0);
     expect(await logos(t)).toEqual(before);
-    expect(await fileCount(t)).toBe(1);
+    expect(await fileCount(t)).toBe(DEMO.length);
   });
 
-  test('keeps a logo the organization already has', async () => {
+  test('keeps a logo an organization already has', async () => {
     const t = setup();
-    await t.action(internal.seed.demo, {});
-    const own = await t.run(async (ctx) => {
-      const id = await ctx.storage.store(
-        new Blob([demoLogoBytes().slice()], { type: 'image/png' }),
-      );
-      const organization = await ctx.db
-        .query('organizations')
-        .withIndex('by_slug', (q) => q.eq('slug', GULF_COAST))
-        .unique();
-      await ctx.db.patch('organizations', organization!._id, { logoStorageId: id });
-      return id;
-    });
-    const again = await t.action(internal.seed.demo, {});
-    expect(again.logos).toBe(0);
+    await t.mutation(internal.seed.insertDemoData, {});
+    const own = await ownLogo(t);
+    const result = await t.action(internal.seed.demo, {});
+    expect(result.logos).toBe(DEMO.length - 1);
     expect((await logos(t))[GULF_COAST]).toBe(own);
   });
 
   test('deletes the file it stored when the organization gained a logo in the meantime', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
-    const held = await t.run(async (ctx) => {
-      const id = await ctx.storage.store(
-        new Blob([demoLogoBytes().slice()], { type: 'image/png' }),
-      );
-      const organization = await ctx.db
-        .query('organizations')
-        .withIndex('by_slug', (q) => q.eq('slug', GULF_COAST))
-        .unique();
-      await ctx.db.patch('organizations', organization!._id, { logoStorageId: id });
-      return id;
-    });
+    const held = await ownLogo(t);
     const late = await t.run(async (ctx) =>
-      ctx.storage.store(new Blob([demoLogoBytes().slice()], { type: 'image/png' })),
+      ctx.storage.store(new Blob([demoLogoBytes(GULF_COAST).slice()], { type: DEMO_LOGO_TYPE })),
     );
-    await expect(t.mutation(internal.seed.setDemoLogo, { storageId: late })).resolves.toBe(0);
+    await expect(
+      t.mutation(internal.seed.setDemoLogo, { slug: GULF_COAST, storageId: late }),
+    ).resolves.toBe(0);
     expect((await logos(t))[GULF_COAST]).toBe(held);
     expect(await t.run(async (ctx) => ctx.db.system.get('_storage', late))).toBeNull();
   });
@@ -115,6 +112,6 @@ describe('seed:demo logo', () => {
   test('is refused on a deployment that is not a preview', async () => {
     const t = setup();
     vi.stubEnv('PREVIEW_ORIGIN_PATTERN', 'something else');
-    await expect(t.query(internal.seed.demoLogoNeeded, {})).rejects.toThrow(/seed:demo refused/);
+    await expect(t.query(internal.seed.demoLogosNeeded, {})).rejects.toThrow(/seed:demo refused/);
   });
 });

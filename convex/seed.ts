@@ -108,7 +108,7 @@ import {
   replacePoolGames,
 } from './lib/tournamentPools';
 import type { BracketType, Structure } from './lib/tournamentEdit';
-import { DEMO_LOGO_ORGANIZATION_SLUG, demoLogoBytes } from './seedAssets';
+import { DEMO_LOGO_SLUGS, DEMO_LOGO_TYPE, demoLogoBytes } from './seedAssets';
 import type { SeasonStatus } from './lib/seasonStatus';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { quoteOffline, recordOfflinePayment } from './payments/offline';
@@ -2268,24 +2268,28 @@ async function tournamentProgramIdsBySlugs(
   return ids;
 }
 
-/** So a run stores the file only once. */
-export const demoLogoNeeded = internalQuery({
+/** So a run stores each file only once. */
+export const demoLogosNeeded = internalQuery({
   args: {},
-  returns: v.boolean(),
+  returns: v.array(v.string()),
   handler: async (ctx) => {
     assertPreviewDeployment();
-    const organization = await organizationBySlug(ctx, DEMO_LOGO_ORGANIZATION_SLUG);
-    return organization !== null && organization.logoStorageId === undefined;
+    const needed: string[] = [];
+    for (const slug of DEMO_LOGO_SLUGS) {
+      const organization = await organizationBySlug(ctx, slug);
+      if (organization && organization.logoStorageId === undefined) needed.push(slug);
+    }
+    return needed;
   },
 });
 
-/** The organization may have gained a logo since `demoLogoNeeded` answered. */
+/** The organization may have gained a logo since `demoLogosNeeded` answered. */
 export const setDemoLogo = internalMutation({
-  args: { storageId: v.id('_storage') },
+  args: { slug: v.string(), storageId: v.id('_storage') },
   returns: v.number(),
-  handler: async (ctx, { storageId }) => {
+  handler: async (ctx, { slug, storageId }) => {
     assertPreviewDeployment();
-    const organization = await organizationBySlug(ctx, DEMO_LOGO_ORGANIZATION_SLUG);
+    const organization = await organizationBySlug(ctx, slug);
     if (!organization || organization.logoStorageId !== undefined) {
       await ctx.storage.delete(storageId);
       return 0;
@@ -2295,12 +2299,15 @@ export const setDemoLogo = internalMutation({
   },
 });
 
-async function ensureDemoLogo(ctx: ActionCtx): Promise<number> {
-  if (!(await ctx.runQuery(internal.seed.demoLogoNeeded, {}))) return 0;
-  const storageId = await ctx.storage.store(
-    new Blob([demoLogoBytes().slice()], { type: 'image/png' }),
-  );
-  return await ctx.runMutation(internal.seed.setDemoLogo, { storageId });
+async function ensureDemoLogos(ctx: ActionCtx): Promise<number> {
+  let stored = 0;
+  for (const slug of await ctx.runQuery(internal.seed.demoLogosNeeded, {})) {
+    const storageId = await ctx.storage.store(
+      new Blob([demoLogoBytes(slug).slice()], { type: DEMO_LOGO_TYPE }),
+    );
+    stored += await ctx.runMutation(internal.seed.setDemoLogo, { slug, storageId });
+  }
+  return stored;
 }
 
 /**
@@ -3897,7 +3904,7 @@ export const demo = internalAction({
   handler: async (ctx): Promise<DemoResult> => {
     assertPreviewDeployment();
     const data = await ctx.runMutation(internal.seed.insertDemoData, {});
-    const logos = await ensureDemoLogo(ctx);
+    const logos = await ensureDemoLogos(ctx);
     const invites = await ctx.runMutation(internal.seed.insertDemoInvite, {
       tokenHash: await hashInviteToken(generateInviteToken()),
     });
