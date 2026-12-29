@@ -82,7 +82,7 @@ async function adminOf(
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,
-    role: 'orgAdmin',
+    role: 'admin',
   });
   if (teams.length > 0) {
     await convexRun('testing:seedTournamentRosters', {

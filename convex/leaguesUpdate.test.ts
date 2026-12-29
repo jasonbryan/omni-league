@@ -87,7 +87,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
       leagueIds: Id<'leagues'>[] = [],
     ) => {
       const userId = await ctx.db.insert('users', {
@@ -100,8 +100,8 @@ async function setup() {
       }
     };
     await member('admin-a', a);
-    await member('organizer-sunday', a, 'leagueOrganizer', [sunday._id]);
-    await member('organizer-other', a, 'leagueOrganizer', [otherSand._id]);
+    await member('organizer-sunday', a, 'assigned', [sunday._id]);
+    await member('organizer-other', a, 'assigned', [otherSand._id]);
     await member('admin-b', b);
     await member('stranger', null);
     const goldA = await insertCustomLevel(ctx, a, {
@@ -178,12 +178,8 @@ function refusedCallers(s: Setup) {
   return [
     ['unauthenticated', s.t, 'Sign in required'],
     ['identity with no users row', s.t.withIdentity(identity('ghost')), 'Sign in required'],
-    [
-      'league organizer of another league',
-      s.t.withIdentity(identity('organizer-other')),
-      'Not allowed',
-    ],
-    ['org admin of another organization', s.t.withIdentity(identity('admin-b')), 'Not allowed'],
+    ['manager of another league', s.t.withIdentity(identity('organizer-other')), 'Not allowed'],
+    ['admin of another organization', s.t.withIdentity(identity('admin-b')), 'Not allowed'],
     ['non-member', s.t.withIdentity(identity('stranger')), 'Not allowed'],
   ] as const;
 }
@@ -387,7 +383,7 @@ describe('leagues.update', () => {
     expect((await stored(s)).league!.name).toBe('Renamed');
   });
 
-  test('allows an org admin and the assigned league organizer', async () => {
+  test('allows an admin and the assigned manager', async () => {
     const s = await setup();
     await s.admin.mutation(api.leagues.update, { ...sundayArgs(s), name: 'By admin' });
     expect((await stored(s)).league!.name).toBe('By admin');

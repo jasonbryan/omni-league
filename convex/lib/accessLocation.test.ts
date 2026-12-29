@@ -34,7 +34,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: typeof organizationA | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -47,7 +47,7 @@ async function setup() {
       return userId;
     };
     const adminA = await member('admin-a', organizationA);
-    await member('organizer-a', organizationA, 'leagueOrganizer');
+    await member('organizer-a', organizationA, 'assigned');
     await member('admin-b', organizationB);
     await member('stranger', null);
     return { organizationA, organizationB, locationA, locationB, adminA };
@@ -56,13 +56,13 @@ async function setup() {
 }
 
 describe('requireOrgAdminOrForbidden', () => {
-  test('passes an org admin of that organization', async () => {
+  test('passes an admin of that organization', async () => {
     const { t, organizationA, adminA } = await setup();
     const result = await t
       .withIdentity(identity('admin-a'))
       .run((ctx) => requireOrgAdminOrForbidden(ctx, organizationA));
     expect(result.user._id).toBe(adminA);
-    expect(result.membership.role).toBe('orgAdmin');
+    expect(result.membership.role).toBe('admin');
   });
 
   test('throws the FORBIDDEN ConvexError for every other caller, signed in or not', async () => {
@@ -83,17 +83,17 @@ describe('requireOrgAdminOrForbidden', () => {
 });
 
 describe('requireLocationAdmin', () => {
-  test("passes the org admin of the location's organization and returns the stored location", async () => {
+  test("passes the admin of the location's organization and returns the stored location", async () => {
     const { t, organizationA, locationA } = await setup();
     const result = await t
       .withIdentity(identity('admin-a'))
       .run((ctx) => requireLocationAdmin(ctx, locationA));
     expect(result.location._id).toBe(locationA);
     expect(result.location.organizationId).toBe(organizationA);
-    expect(result.membership.role).toBe('orgAdmin');
+    expect(result.membership.role).toBe('admin');
   });
 
-  test('refuses an org admin of another organization, a league organizer, and a non-member', async () => {
+  test('refuses an admin of another organization, a manager, and a non-member', async () => {
     const { t, locationA, locationB } = await setup();
     for (const caller of ['admin-b', 'organizer-a', 'stranger']) {
       await expect(

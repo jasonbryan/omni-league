@@ -101,7 +101,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
       leagueIds: Id<'leagues'>[] = [],
     ) => {
       const userId = await ctx.db.insert('users', {
@@ -114,9 +114,9 @@ async function setup() {
       }
     };
     await member('admin-a', organizationA);
-    await member('organizer-l', organizationA, 'leagueOrganizer', [leagueL._id]);
-    await member('organizer-m', organizationA, 'leagueOrganizer', [leagueM._id]);
-    await member('organizer-d', organizationA, 'leagueOrganizer', [leagueD._id]);
+    await member('organizer-l', organizationA, 'assigned', [leagueL._id]);
+    await member('organizer-m', organizationA, 'assigned', [leagueM._id]);
+    await member('organizer-d', organizationA, 'assigned', [leagueD._id]);
     await member('admin-b', organizationB);
     await member('stranger', null);
     await connectAccounts(ctx, { a: organizationA, b: organizationB });
@@ -142,7 +142,7 @@ const statusOf = (t: Setup['t'], id: Id<'seasons'>) =>
   t.run(async (ctx) => (await ctx.db.get('seasons', id))?.status);
 
 describe('seasons.publish', () => {
-  test('an org admin publishes a draft season of a published league: its status changes and it takes the fee settings', async () => {
+  test('an admin publishes a draft season of a published league: its status changes and it takes the fee settings', async () => {
     const s = await setup();
     const before = await seasons(s.t);
     await expect(s.adminA.mutation(api.seasons.publish, { seasonId: s.seasonL })).resolves.toBe(
@@ -180,7 +180,7 @@ describe('seasons.publish', () => {
     }
   });
 
-  test('the league organizer assigned to the league publishes its season; the season of a league they are not assigned is refused', async () => {
+  test('the manager assigned to the league publishes its season; the season of a league they are not assigned is refused', async () => {
     const s = await setup();
     await expect(s.organizerL.mutation(api.seasons.publish, { seasonId: s.seasonL })).resolves.toBe(
       null,
@@ -195,7 +195,7 @@ describe('seasons.publish', () => {
     expect(await statusOf(s.t, s.seasonM)).toBe('draft');
   });
 
-  test('publishing a season of a draft league is refused and the season stays a draft, for an org admin and for its league organizer', async () => {
+  test('publishing a season of a draft league is refused and the season stays a draft, for an admin and for its manager', async () => {
     const s = await setup();
     const before = await seasons(s.t);
     for (const caller of [s.adminA, s.organizerD]) {
@@ -225,8 +225,8 @@ describe('seasons.publish', () => {
       ['unauthenticated', s.t, 'Sign in required'],
       ['identity with no users row', s.t.withIdentity(identity('ghost')), 'Sign in required'],
       ['non-member', s.t.withIdentity(identity('stranger')), 'Not allowed'],
-      ['org admin of another organization', s.adminB, 'Not allowed'],
-      ['league organizer of another league', s.organizerM, 'Not allowed'],
+      ['admin of another organization', s.adminB, 'Not allowed'],
+      ['manager of another league', s.organizerM, 'Not allowed'],
     ] as const;
     for (const [label, caller, message] of callers) {
       await expect(
@@ -318,7 +318,7 @@ describe('seasons.publish', () => {
 });
 
 describe('seasons.publish edge cases', () => {
-  test('concurrent publishes of one season, by an org admin and by its league organizer, all succeed and leave one published row', async () => {
+  test('concurrent publishes of one season, by an admin and by its manager, all succeed and leave one published row', async () => {
     const s = await setup();
     const before = await seasons(s.t);
     const results = await Promise.all([

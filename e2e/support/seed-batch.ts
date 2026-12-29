@@ -23,7 +23,7 @@ export interface SeedBatch {
   accounts?: TestUser[];
   memberships?: {
     email: string;
-    role: 'orgAdmin' | 'leagueOrganizer';
+    role: 'admin' | 'assigned';
     leagueSlugs?: string[];
   }[];
   seasons?: (SeasonSeed & { leagueSlug: string })[];

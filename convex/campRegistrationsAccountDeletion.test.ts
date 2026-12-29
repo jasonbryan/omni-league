@@ -81,7 +81,7 @@ async function setup() {
       other: await person('other'),
       newcomer: await person('newcomer'),
     };
-    await insertMembership(ctx, users.admin, organization, 'orgAdmin');
+    await insertMembership(ctx, users.admin, organization, 'admin');
     return { organization, campId, sessions, users };
   });
   return {

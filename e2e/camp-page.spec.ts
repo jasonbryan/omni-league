@@ -156,7 +156,7 @@ async function adminOfDraftCamp(page: Page, sessions: ReturnType<typeof week>[])
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,
-    role: 'orgAdmin',
+    role: 'admin',
   });
   const slug = await seedCamp(tenant, JUNIOR);
   for (const session of sessions) await seedCampSession(tenant, slug, session);
@@ -168,7 +168,7 @@ async function adminOfDraftCamp(page: Page, sessions: ReturnType<typeof week>[])
 }
 
 test.describe('Camps: the management page and Publish', () => {
-  test('an org admin sets the price of a session on a published camp, and its public page shows it', async ({
+  test('an admin sets the price of a session on a published camp, and its public page shows it', async ({
     page,
   }, testInfo) => {
     const user = newUser('Admin');
@@ -177,7 +177,7 @@ test.describe('Camps: the management page and Publish', () => {
     await convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
       email: user.email,
-      role: 'orgAdmin',
+      role: 'admin',
     });
     const publicPath = await seedPublishedCamp(tenant, {
       ...JUNIOR,
@@ -202,7 +202,7 @@ test.describe('Camps: the management page and Publish', () => {
     await expect(price('Week 2')).toHaveText('Free');
   });
 
-  test('an org admin publishes: Cancel changes nothing, Publish confirms, and the public page then answers 200', async ({
+  test('an admin publishes: Cancel changes nothing, Publish confirms, and the public page then answers 200', async ({
     page,
   }, testInfo) => {
     const { publicPath, managePath } = await adminOfDraftCamp(page, [week('Week 1', 14)]);

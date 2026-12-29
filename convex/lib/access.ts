@@ -1,6 +1,12 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { forbidden, forbiddenTournamentTeam } from './forbidden';
+import {
+  mayInOrganization,
+  mayInProgram,
+  programRole,
+  type OrganizationAction,
+} from './permissions';
 import { isCampRegistration, type RegistrationDoc, type RegistrationRef } from './registrationRef';
 import { isMinorEntry, rosteredEntriesInSeason, rosteredEntriesInTournament } from './rosterWrites';
 import { getCurrentUser } from './users';
@@ -31,35 +37,39 @@ export async function membershipOf(
     .unique();
 }
 
+/** Someone with an organization-wide role that allows the action. */
 export async function requireOrgAdmin(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
+  action: OrganizationAction = 'manageOrganization',
 ): Promise<Authorized> {
   const user = await requireUser(ctx);
   const membership = await membershipOf(ctx, user._id, organizationId);
-  if (membership?.role !== 'orgAdmin') throw new Error('Not allowed');
+  if (!membership || !mayInOrganization(membership.role, action)) throw new Error('Not allowed');
   return { user, membership };
 }
 
 export async function requireOrgAdminOrForbidden(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
+  action: OrganizationAction = 'manageOrganization',
 ): Promise<Authorized> {
   const user = await getCurrentUser(ctx);
   if (!user) throw forbidden();
   const membership = await membershipOf(ctx, user._id, organizationId);
-  if (membership?.role !== 'orgAdmin') throw forbidden();
+  if (!membership || !mayInOrganization(membership.role, action)) throw forbidden();
   return { user, membership };
 }
 
 export async function hasOrgAdminRole(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
+  action: OrganizationAction = 'manageOrganization',
 ): Promise<boolean> {
   const user = await getCurrentUser(ctx);
   if (!user) return false;
   const membership = await membershipOf(ctx, user._id, organizationId);
-  return membership?.role === 'orgAdmin';
+  return mayInOrganization(membership?.role, action);
 }
 
 export async function requireLocationAdmin(
@@ -70,12 +80,17 @@ export async function requireLocationAdmin(
   const location = await ctx.db.get('locations', locationId);
   if (!location) throw new Error('Not allowed');
   const membership = await membershipOf(ctx, user._id, location.organizationId);
-  if (membership?.role !== 'orgAdmin') throw new Error('Not allowed');
+  if (!membership || !mayInOrganization(membership.role, 'manageOrganization')) {
+    throw new Error('Not allowed');
+  }
   return { user, membership, location };
 }
 
-function mayOrganizeLeague(membership: Doc<'memberships'>, leagueId: Id<'leagues'>): boolean {
-  return membership.role === 'orgAdmin' || membership.leagueIds.includes(leagueId);
+function mayOrganizeLeague(
+  { role, leagueIds }: Doc<'memberships'>,
+  leagueId: Id<'leagues'>,
+): boolean {
+  return mayInProgram(programRole(role, leagueIds.includes(leagueId)), 'manage');
 }
 
 export async function organizesLeague(
@@ -133,7 +148,7 @@ export async function requireTournamentTeamMemberOrAdmin(
   };
 }
 
-/** An org admin of the organization, or an organizer assigned to the tournament's program. */
+/** An admin of the organization, or an organizer assigned to the tournament's program. */
 async function organizesTournamentTeam(
   ctx: Ctx,
   userId: Id<'users'>,
@@ -379,8 +394,11 @@ export async function requireStatLineEditor(
   return { user, game, team, season, league, organizes };
 }
 
-function mayOrganizeProgram(membership: Doc<'memberships'>, program: Doc<'programs'>): boolean {
-  return membership.role === 'orgAdmin' || (membership.programIds ?? []).includes(program._id);
+function mayOrganizeProgram(
+  { role, programIds = [] }: Doc<'memberships'>,
+  program: Doc<'programs'>,
+): boolean {
+  return mayInProgram(programRole(role, programIds.includes(program._id)), 'manage');
 }
 
 /** A league's program is run through `requireLeagueOrganizer`, so a program of the league type is refused here. */

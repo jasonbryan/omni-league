@@ -14,7 +14,7 @@ const SEASON_SLUG = 'summer-open';
 const PAYMENT_INTENT = 'pi_e2e_disputed';
 const NOON_UTC = Date.UTC(2099, 0, 11, 12) / 1000;
 
-test('a payer disputes a payment: the org admin sees it on the Overview, opens it on Payments with the date to answer by, and it goes once it is won', async ({
+test('a payer disputes a payment: the admin sees it on the Overview, opens it on Payments with the date to answer by, and it goes once it is won', async ({
   page,
 }) => {
   // The captain also runs the organization, so one account does both halves of the journey.
@@ -31,7 +31,7 @@ test('a payer disputes a payment: the org admin sees it on the Overview, opens i
     teamIds: [teamId],
   } = await seedBatch({
     organizationSlug: tenant.slug,
-    memberships: [{ email: admin.email, role: 'orgAdmin' }],
+    memberships: [{ email: admin.email, role: 'admin' }],
     seasons: [
       {
         leagueSlug: LEAGUE_SLUG,

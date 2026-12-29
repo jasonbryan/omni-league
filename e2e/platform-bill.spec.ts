@@ -52,7 +52,7 @@ async function deliverInvoice(
   expect(await deliverStripeEvent(PLATFORM_ROUTE, event)).toEqual({ status: 200, text: 'applied' });
 }
 
-test('a player joins a free season: the team is confirmed, and only the org admin sees the fee on the next bill, then the platform bill turn from open to paid, with joining paused and no other organization to create while it is past due', async ({
+test('a player joins a free season: the team is confirmed, and only the admin sees the fee on the next bill, then the platform bill turn from open to paid, with joining paused and no other organization to create while it is past due', async ({
   page,
   browser,
 }) => {
@@ -79,7 +79,7 @@ test('a player joins a free season: the team is confirmed, and only the org admi
       teamIds: [teamId],
     } = await seedBatch({
       organizationSlug: tenant.slug,
-      memberships: [{ email: admin.email, role: 'orgAdmin' }],
+      memberships: [{ email: admin.email, role: 'admin' }],
       seasons: [
         {
           leagueSlug: LEAGUE_SLUG,

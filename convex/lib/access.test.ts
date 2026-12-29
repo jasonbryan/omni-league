@@ -63,25 +63,25 @@ async function setup() {
     await ctx.db.insert('memberships', {
       userId: adminA,
       organizationId: organizationA,
-      role: 'orgAdmin',
+      role: 'admin',
       leagueIds: [],
     });
     await ctx.db.insert('memberships', {
       userId: organizerL1,
       organizationId: organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [l1],
     });
     await ctx.db.insert('memberships', {
       userId: organizerLb,
       organizationId: organizationB,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [lb],
     });
     await ctx.db.insert('memberships', {
       userId: adminB,
       organizationId: organizationB,
-      role: 'orgAdmin',
+      role: 'admin',
       leagueIds: [],
     });
     return { organizationA, organizationB, l1, l2, lb, adminA, organizerL1 };
@@ -90,17 +90,17 @@ async function setup() {
 }
 
 describe('requireOrgAdmin', () => {
-  test('passes an org admin of that organization, and returns the user and membership', async () => {
+  test('passes an admin of that organization, and returns the user and membership', async () => {
     const { t, organizationA, adminA } = await setup();
     const result = await t
       .withIdentity(identity('admin-a'))
       .run((ctx) => requireOrgAdmin(ctx, organizationA));
     expect(result.user._id).toBe(adminA);
-    expect(result.membership.role).toBe('orgAdmin');
+    expect(result.membership.role).toBe('admin');
     expect(result.membership.organizationId).toBe(organizationA);
   });
 
-  test('refuses a non-member, a league organizer, and an org admin of another organization', async () => {
+  test('refuses a non-member, a manager, and an admin of another organization', async () => {
     const { t, organizationA } = await setup();
     for (const caller of ['stranger', 'organizer-l1', 'organizer-lb', 'admin-b']) {
       await expect(
@@ -122,26 +122,26 @@ describe('requireOrgAdmin', () => {
 });
 
 describe('requireLeagueOrganizer', () => {
-  test('passes the league organizer of L and the org admin of its organization', async () => {
+  test('passes the manager of L and the admin of its organization', async () => {
     const { t, l1 } = await setup();
     const organizer = await t
       .withIdentity(identity('organizer-l1'))
       .run((ctx) => requireLeagueOrganizer(ctx, l1));
-    expect(organizer.membership.role).toBe('leagueOrganizer');
+    expect(organizer.membership.role).toBe('assigned');
     const admin = await t
       .withIdentity(identity('admin-a'))
       .run((ctx) => requireLeagueOrganizer(ctx, l1));
-    expect(admin.membership.role).toBe('orgAdmin');
+    expect(admin.membership.role).toBe('admin');
   });
 
-  test('refuses a league organizer of another league of the same organization', async () => {
+  test('refuses a manager of another league of the same organization', async () => {
     const { t, l2 } = await setup();
     await expect(
       t.withIdentity(identity('organizer-l1')).run((ctx) => requireLeagueOrganizer(ctx, l2)),
     ).rejects.toThrow('Not allowed');
   });
 
-  test('refuses a league organizer and an org admin of another organization', async () => {
+  test('refuses a manager and an admin of another organization', async () => {
     const { t, l1 } = await setup();
     await expect(
       t.withIdentity(identity('organizer-lb')).run((ctx) => requireLeagueOrganizer(ctx, l1)),
@@ -188,7 +188,7 @@ describe('requireLeagueOrganizer, forged assignments', () => {
         .query('memberships')
         .withIndex('by_organizationId', (q) => q.eq('organizationId', organizationA))
         .collect();
-      const organizer = membership.find((m) => m.role === 'leagueOrganizer')!;
+      const organizer = membership.find((m) => m.role === 'assigned')!;
       await ctx.db.patch('memberships', organizer._id, { leagueIds: [...organizer.leagueIds, lb] });
     });
     await expect(
@@ -196,7 +196,7 @@ describe('requireLeagueOrganizer, forged assignments', () => {
     ).rejects.toThrow('Not allowed');
   });
 
-  test('refuses a league organizer with no assigned leagues', async () => {
+  test('refuses a manager with no assigned leagues', async () => {
     const { t, l1, organizationA } = await setup();
     await t.run(async (ctx) => {
       const user = await ctx.db.insert('users', {
@@ -207,7 +207,7 @@ describe('requireLeagueOrganizer, forged assignments', () => {
       await ctx.db.insert('memberships', {
         userId: user,
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [],
       });
     });
@@ -240,14 +240,14 @@ async function programSetup() {
     await ctx.db.insert('memberships', {
       userId: organizerT,
       organizationId: base.organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [],
       programIds: [tournamentA],
     });
     await ctx.db.insert('memberships', {
       userId: organizerForged,
       organizationId: base.organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [],
       programIds: [tournamentB, leagueProgram],
     });
@@ -257,20 +257,20 @@ async function programSetup() {
 }
 
 describe('requireProgramOrganizer', () => {
-  test('passes an org admin of the program’s organization and an organizer assigned to it', async () => {
+  test('passes an admin of the program’s organization and an organizer assigned to it', async () => {
     const { t, tournamentA } = await programSetup();
     const admin = await t
       .withIdentity(identity('admin-a'))
       .run((ctx) => requireProgramOrganizer(ctx, tournamentA));
-    expect(admin.membership.role).toBe('orgAdmin');
+    expect(admin.membership.role).toBe('admin');
     expect(admin.program._id).toBe(tournamentA);
     const organizer = await t
       .withIdentity(identity('organizer-t'))
       .run((ctx) => requireProgramOrganizer(ctx, tournamentA));
-    expect(organizer.membership.role).toBe('leagueOrganizer');
+    expect(organizer.membership.role).toBe('assigned');
   });
 
-  test('refuses an organizer of the organization who is not assigned to the program, and a league organizer assigned only to leagues', async () => {
+  test('refuses an organizer of the organization who is not assigned to the program, and a manager assigned only to leagues', async () => {
     const { t, otherTournamentA, tournamentA } = await programSetup();
     await expect(
       t
@@ -284,7 +284,7 @@ describe('requireProgramOrganizer', () => {
     ).rejects.toThrow('Not allowed');
   });
 
-  test('refuses a member and an org admin of another organization, and a non-member', async () => {
+  test('refuses a member and an admin of another organization, and a non-member', async () => {
     const { t, tournamentA, tournamentB } = await programSetup();
     for (const [caller, programId] of [
       ['organizer-lb', tournamentA],
@@ -308,7 +308,7 @@ describe('requireProgramOrganizer', () => {
     ).rejects.toThrow('Not allowed');
   });
 
-  test('refuses a league’s program, even to an org admin or an assignment that names it', async () => {
+  test('refuses a league’s program, even to an admin or an assignment that names it', async () => {
     const { t, leagueProgram } = await programSetup();
     for (const caller of ['admin-a', 'organizer-forged']) {
       await expect(
@@ -357,7 +357,7 @@ describe('requireStaffOrForbidden and requireProgramOrganizerOrForbidden', () =>
     await forbiddenFor(t.run((ctx) => requireStaffOrForbidden(ctx, organizationA)));
   });
 
-  test('requireProgramOrganizerOrForbidden passes an org admin and the assigned organizer, and refuses everyone else as forbidden', async () => {
+  test('requireProgramOrganizerOrForbidden passes an admin and the assigned organizer, and refuses everyone else as forbidden', async () => {
     const { t, tournamentA, otherTournamentA } = await programSetup();
     const [program, other] = await t.run(async (ctx) => [
       (await ctx.db.get('programs', tournamentA))!,

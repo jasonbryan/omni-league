@@ -15,7 +15,7 @@ import {
 const PAYMENTS = '/app/organizations/gulf-coast-sport-social/payments';
 
 describe('feeLimitIn', () => {
-  it('reads what an org admin is told, and nothing where the server left it out', () => {
+  it('reads what an admin is told, and nothing where the server left it out', () => {
     expect(feeLimitIn(overFeeLimitRefusal({ by: 'pay_bill' }))).toEqual(
       feeLimit({ by: 'pay_bill' }),
     );
@@ -45,14 +45,14 @@ describe('feeLimitText', () => {
       links: { payBillHref: null, setUpHref: null },
     },
     { lift: undefined, ends: '', links: { payBillHref: null, setUpHref: null } },
-  ])('tells an org admin the limit and what lifts it: $lift.by', ({ lift, ends, links }) => {
+  ])('tells an admin the limit and what lifts it: $lift.by', ({ lift, ends, links }) => {
     expect(feeLimitText(feeLimit(lift), PAYMENTS)).toEqual({
       description: `${FEE_LIMIT_LINE}${ends}`,
       ...links,
     });
   });
 
-  it('sends anyone else to an org admin, with no amount and no link', () => {
+  it('sends anyone else to an admin, with no amount and no link', () => {
     expect(feeLimitText(null, null)).toEqual({
       description: ASK_AN_ADMIN_LINE,
       payBillHref: null,

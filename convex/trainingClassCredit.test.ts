@@ -492,7 +492,7 @@ describe('promotion of a waiting participant who has paid for a class', () => {
       'an organizer who is not assigned to the program',
       (w: RegistrationWorld) => w.as(w.assignedOrganizer),
     ],
-    ['an org admin of another organization', (w: RegistrationWorld) => w.as(w.foreignAdmin)],
+    ['an admin of another organization', (w: RegistrationWorld) => w.as(w.foreignAdmin)],
     ['a signed-out caller', (w: RegistrationWorld) => w.t],
   ])('is refused to %s, and credits nothing', async (_, callerOf) => {
     const { world, entry } = await waitingWithPaidClass();

@@ -58,7 +58,7 @@ const TEAM_QUOTE = offlineQuote({ name: 'Sand Sharks', priceCents: 40_000, feeCe
 const PLAYER_QUOTE = offlineQuote({ name: 'Tasha Greene', priceCents: 6_000, feeCents: 300 });
 const PAYMENTS_PATH = '/app/organizations/gulf-coast-sport-social/payments';
 const PAST_DUE = "Your organization's platform bill is past due.";
-const ASK_AN_ADMIN = 'Ask an org admin to pay it.';
+const ASK_AN_ADMIN = 'Ask an admin to pay it.';
 /** A mark needs a Stripe account first, so its reader is never told to set one up. */
 const UNCONFIRMED_BECAUSE =
   'because its Stripe account is disconnected. Contact support to settle it.';
@@ -286,7 +286,7 @@ describe('MarkOfflineDialog', () => {
       {
         refusal: { code: 'billing_unavailable' },
         target: TEAM,
-        says: "Your organization can't be billed until its Stripe account is set up. Ask an org admin to finish it on the Payments page.",
+        says: "Your organization can't be billed until its Stripe account is set up. Ask an admin to finish it on the Payments page.",
       },
     ])(
       '$refusal.code of a $target.kind: gives the reason in place of the question, with only Cancel',
@@ -313,7 +313,7 @@ describe('MarkOfflineDialog', () => {
       expect(link()).toBeNull();
     });
 
-    it('links an org admin to the Payments page when the organization cannot be billed', async () => {
+    it('links an admin to the Payments page when the organization cannot be billed', async () => {
       await open(TEAM, {
         ...refusedQuote('Sand Sharks', { code: 'billing_unavailable' }),
         viewerIsOrgAdmin: true,
@@ -327,8 +327,8 @@ describe('MarkOfflineDialog', () => {
     });
 
     it.each([
-      { reader: 'an org admin', viewerIsOrgAdmin: true },
-      { reader: 'a league organizer', viewerIsOrgAdmin: false },
+      { reader: 'an admin', viewerIsOrgAdmin: true },
+      { reader: 'a manager', viewerIsOrgAdmin: false },
     ])(
       'before a press, tells $reader who pays a past-due platform bill',
       async ({ viewerIsOrgAdmin }) => {
@@ -356,7 +356,7 @@ describe('MarkOfflineDialog', () => {
             code: 'billed_fee_cap',
             ...(lift && { feeLimit: feeLimit(lift) }),
           }),
-          viewerIsOrgAdmin: role === 'orgAdmin',
+          viewerIsOrgAdmin: role === 'admin',
         });
         const link = box()!.querySelector('a');
         const line = link ? ` ${text(link.closest('p'))}` : '';
@@ -451,8 +451,8 @@ describe('MarkOfflineDialog', () => {
     });
 
     it.each([
-      { reader: 'an org admin', viewerIsOrgAdmin: true },
-      { reader: 'a league organizer', viewerIsOrgAdmin: false },
+      { reader: 'an admin', viewerIsOrgAdmin: true },
+      { reader: 'a manager', viewerIsOrgAdmin: false },
     ])(
       'a mark refused over a past-due platform bill tells $reader who pays it, once',
       async ({ viewerIsOrgAdmin }) => {
@@ -476,7 +476,7 @@ describe('MarkOfflineDialog', () => {
     it.each(MARK_READERS)(
       'a mark refused over the billed fee cap tells $reader what lifts it, once',
       async ({ role, lift, says, linked }) => {
-        const viewerIsOrgAdmin = role === 'orgAdmin';
+        const viewerIsOrgAdmin = role === 'admin';
         const told = { title: NOT_MARKED, says, paymentsPath: linked ? PAYMENTS_PATH : null };
         await open(TEAM, { ...TEAM_QUOTE, viewerIsOrgAdmin });
         await press();

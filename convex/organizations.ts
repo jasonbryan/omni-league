@@ -34,6 +34,7 @@ import {
 } from './lib/logoFile';
 import { logoUrlField } from './lib/organizationLogo';
 import { insertOrgAdminMembership } from './lib/memberships';
+import { isOrganizationWide, mayInOrganization } from './lib/permissions';
 import { assertMayCreateOrganization } from './lib/organizationLimits';
 import {
   checkCityState,
@@ -299,14 +300,15 @@ export const getAdminContext = query({
     const organization = await findOrganizationBySlug(ctx, slug);
     // Null for any caller: the public page already shows whether the organization exists.
     if (!organization) return null;
-    await requireOrgAdminOrForbidden(ctx, organization._id);
+    const { membership } = await requireOrgAdminOrForbidden(ctx, organization._id);
+    const mayPay = mayInOrganization(membership.role, 'payPlatformBill');
     return {
       organizationId: organization._id,
       name: organization.name,
       slug: organization.slug,
       ...(organization.cityState !== undefined && { cityState: organization.cityState }),
       ...(await logoUrlField(ctx, organization)),
-      ...(await overdueBillsField(ctx, organization._id)),
+      ...(await overdueBillsField(ctx, organization._id, mayPay)),
     };
   },
 });
@@ -339,7 +341,7 @@ async function assignedLeagues(
   membership: Doc<'memberships'>,
   budget: number,
 ): Promise<{ leagues: { name: string; slug: string }[]; reads: number }> {
-  if (membership.role !== 'leagueOrganizer') return { leagues: [], reads: 0 };
+  if (isOrganizationWide(membership.role)) return { leagues: [], reads: 0 };
   const ids = [...new Set(membership.leagueIds)].slice(0, budget);
   const leagues = [];
   for (const leagueId of ids) {
@@ -370,7 +372,7 @@ async function assignedPrograms(
   trainings: NamedProgram[];
   reads: number;
 }> {
-  if (membership.role !== 'leagueOrganizer') {
+  if (isOrganizationWide(membership.role)) {
     return { tournaments: [], camps: [], trainings: [], reads: 0 };
   }
   const ids = [...new Set(membership.programIds ?? [])].slice(0, budget);
@@ -549,7 +551,7 @@ const logoCheckValidator = v.union(
 );
 
 /**
- * Throws for anyone who is not an org admin of the organization, before the file is read, so a refused caller deletes nothing.
+ * Throws for anyone who is not an admin of the organization, before the file is read, so a refused caller deletes nothing.
  * A file some organization already holds is refused without `deleteFile`: it is not this caller's to delete.
  * The file's URL serves the stored Content-Type with no `nosniff` or CSP, so only an image type is allowed: an HTML one would run script.
  */
@@ -600,7 +602,7 @@ async function logoTypeOfBytes(blob: Blob): Promise<LogoMimeType | null> {
 }
 
 /** An action because it reads the file: the Content-Type stored with an upload is only what the uploader sent, so it must match the type the first bytes show. */
-// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: checkLogoUpload authorizes the caller as an org admin of the organization before the file is read or deleted, and applyLogo again inside the transaction that writes.
+// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: checkLogoUpload authorizes the caller as an admin of the organization before the file is read or deleted, and applyLogo again inside the transaction that writes.
 export const setLogo = action({
   args: { organizationId: v.id('organizations'), storageId: v.id('_storage') },
   returns: v.null(),

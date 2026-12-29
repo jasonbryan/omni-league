@@ -82,7 +82,7 @@ async function setup() {
       authUserId: string,
       membership: {
         organizationId: Id<'organizations'>;
-        role: 'orgAdmin' | 'leagueOrganizer';
+        role: 'admin' | 'assigned';
         programIds?: Id<'programs'>[];
       } | null,
     ) => {
@@ -101,18 +101,18 @@ async function setup() {
         });
       }
     };
-    await member('admin-a', { organizationId: organizationA, role: 'orgAdmin' });
+    await member('admin-a', { organizationId: organizationA, role: 'admin' });
     await member('assigned-a', {
       organizationId: organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       programIds: [serving.programId],
     });
     await member('unassigned-a', {
       organizationId: organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       programIds: [passing.programId],
     });
-    await member('admin-b', { organizationId: organizationB, role: 'orgAdmin' });
+    await member('admin-b', { organizationId: organizationB, role: 'admin' });
     await member('stranger', null);
     const tournamentProgramId = await insertTournamentProgram(
       ctx,
@@ -156,8 +156,8 @@ const valid = (s: Setup) => ({
 function refusedCallers(s: Setup) {
   return [
     ['unauthenticated', s.t, 'Sign in required'],
-    ['org admin of another organization', s.adminB, 'Not allowed'],
-    ['league organizer not assigned to the training program', s.unassignedA, 'Not allowed'],
+    ['admin of another organization', s.adminB, 'Not allowed'],
+    ['manager not assigned to the training program', s.unassignedA, 'Not allowed'],
     ['non-member', s.stranger, 'Not allowed'],
   ] as const;
 }
@@ -242,7 +242,7 @@ describe('trainingClasses.schedule', () => {
     expect(await classesOf(s)).toHaveLength(53);
   });
 
-  test('lets a league organizer assigned to the training program schedule its classes', async () => {
+  test('lets a manager assigned to the training program schedule its classes', async () => {
     const s = await setup();
     await s.assignedA.mutation(api.trainingClasses.schedule, valid(s));
     expect(await classesOf(s)).toHaveLength(8);
@@ -580,7 +580,7 @@ describe('trainingClasses.cancel and restore', () => {
     ).toBe('1 registration is in this class, so it cannot be cancelled.');
   });
 
-  test('lets a league organizer assigned to the program cancel and restore', async () => {
+  test('lets a manager assigned to the program cancel and restore', async () => {
     const s = await setup();
     const [first] = await scheduled(s);
     await s.assignedA.mutation(api.trainingClasses.cancel, { trainingClassId: first._id });
@@ -715,7 +715,7 @@ describe('trainingClasses.updatePlaces', () => {
     expect(await placesOf(s, first._id)).toBe(14);
   });
 
-  test('lets a league organizer assigned to the program change the places', async () => {
+  test('lets a manager assigned to the program change the places', async () => {
     const s = await setup();
     const [first] = await scheduled(s);
     await s.assignedA.mutation(api.trainingClasses.updatePlaces, {
@@ -939,7 +939,7 @@ describe('trainingClasses.updateAllPlaces and restorePlaces', () => {
     expect((await classesOf(s)).map((row) => row.places)).toEqual([12, 12]);
   });
 
-  test('lets a league organizer assigned to the program change and restore the series', async () => {
+  test('lets a manager assigned to the program change and restore the series', async () => {
     const s = await setup();
     await scheduled(s, 2);
     const { previous } = await s.assignedA.mutation(api.trainingClasses.updateAllPlaces, {
@@ -983,14 +983,14 @@ describe('trainings.getForManagement', () => {
     orgSlug = 'org-a',
   ) => caller.query(api.trainings.getForManagement, { orgSlug, trainingSlug });
 
-  test('answers an org admin and an assigned league organizer with the program, its coach, role, and no pattern before scheduling', async () => {
+  test('answers an admin and an assigned manager with the program, its coach, role, and no pattern before scheduling', async () => {
     const s = await setup();
     const asAdmin = await get(s.adminA);
     expect(asAdmin).toMatchObject({
       trainingId: s.serving.trainingId,
       organizationId: s.organizationA,
       organization: { name: 'Org A', slug: 'org-a' },
-      role: 'orgAdmin',
+      role: 'admin',
       name: 'Tuesday Serving Clinic',
       slug: 'tuesday-serving-clinic',
       status: 'draft',
@@ -1000,7 +1000,7 @@ describe('trainings.getForManagement', () => {
     });
     expect(asAdmin).not.toHaveProperty('pattern');
     expect(asAdmin).not.toHaveProperty('minimumAge');
-    expect((await get(s.assignedA))?.role).toBe('leagueOrganizer');
+    expect((await get(s.assignedA))?.role).toBe('assigned');
   });
 
   test('carries the pattern once the classes are scheduled', async () => {

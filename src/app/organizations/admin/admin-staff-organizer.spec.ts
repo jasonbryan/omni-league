@@ -22,7 +22,7 @@ const LUIS = {
   membershipId: 'mem_luis',
   name: 'Luis Herrera',
   email: 'luis.herrera@example.com',
-  role: 'orgAdmin',
+  role: 'admin',
   leagueNames: [],
   isYou: false,
 };
@@ -30,7 +30,7 @@ const MAYA = {
   membershipId: 'mem_maya',
   name: 'Maya Okafor',
   email: 'maya.okafor@example.com',
-  role: 'orgAdmin',
+  role: 'admin',
   leagueNames: [],
   isYou: true,
 };
@@ -38,7 +38,7 @@ const NOOR = {
   membershipId: 'mem_noor',
   name: 'Noor Haddad',
   email: 'noor.haddad@example.com',
-  role: 'orgAdmin',
+  role: 'admin',
   leagueNames: [],
   isYou: false,
 };
@@ -46,7 +46,7 @@ const PRIYA = {
   membershipId: 'mem_priya',
   name: 'Priya Natarajan',
   email: 'priya.natarajan@example.com',
-  role: 'leagueOrganizer',
+  role: 'assigned',
   leagueNames: ['Sunday Reverse Coed 4s'],
   leagueIds: ['lg_4s'],
   isYou: false,
@@ -67,7 +67,7 @@ const EMPTY_MESSAGE = 'Choose at least one league, tournament, or camp.';
 
 const LUIS_ORGANIZER = {
   ...LUIS,
-  role: 'leagueOrganizer',
+  role: 'assigned',
   leagueNames: ['Coed 7v7 Rec'],
   leagueIds: ['lg_7v7'],
   campNames: ['Junior Camp'],
@@ -77,15 +77,15 @@ const withLuis = (luis: object) => MEMBERS.map((row) => (row === LUIS ? luis : r
 
 const SAVE_ARGS = {
   membershipId: 'mem_luis',
-  fromRole: 'orgAdmin',
-  role: 'leagueOrganizer',
+  fromRole: 'admin',
+  role: 'assigned',
   leagueIds: ['lg_7v7'],
   programIds: ['pg_junior'],
 };
 const UNDO_ARGS = {
   membershipId: 'mem_luis',
-  fromRole: 'leagueOrganizer',
-  role: 'orgAdmin',
+  fromRole: 'assigned',
+  role: 'admin',
   leagueIds: [],
   programIds: [],
 };
@@ -98,7 +98,7 @@ interface Lists {
   training?: unknown[] | 'pending';
 }
 
-describe('AdminStaff: Make league organizer', () => {
+describe('AdminStaff: Make manager', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
   let page: HTMLElement;
@@ -140,8 +140,8 @@ describe('AdminStaff: Make league organizer', () => {
     [...rowOf(name).querySelectorAll<HTMLButtonElement>('button')].find((b) =>
       text(b)?.startsWith(label),
     );
-  const organizerButton = (name: string) => buttonIn(name, 'Make league organizer');
-  const adminButton = (name: string) => buttonIn(name, 'Make org admin');
+  const organizerButton = (name: string) => buttonIn(name, 'Make manager');
+  const adminButton = (name: string) => buttonIn(name, 'Make admin');
   const form = () => document.querySelector<HTMLFormElement>('#member-access form');
   const panelHeading = () => text(document.querySelector('#member-access-heading')) ?? null;
   const sheet = () => document.querySelector('hlm-sheet-content');
@@ -231,7 +231,7 @@ describe('AdminStaff: Make league organizer', () => {
   };
 
   describe('the button', () => {
-    it('shows on another org admin’s row only, never on the caller’s or a league organizer’s', async () => {
+    it('shows on another admin’s row only, never on the caller’s or a manager’s', async () => {
       await open();
       expect(organizerButton('Luis')).toBeDefined();
       expect(organizerButton('Noor')).toBeDefined();
@@ -246,7 +246,7 @@ describe('AdminStaff: Make league organizer', () => {
       expect(button.getAttribute('type')).toBe('button');
       expect(button.getAttribute('data-slot')).toBe('button');
       expect(tokens(button.className)).toEqual(tokens(OUTLINE_BUTTON));
-      expect(text(button)).toBe('Make league organizer for Luis Herrera');
+      expect(text(button)).toBe('Make manager for Luis Herrera');
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Luis Herrera');
       expect(button.getAttribute('aria-haspopup')).toBe('dialog');
       expect(tokens(button.parentElement!.className)).toEqual(tokens('w-full ps-12 sm:w-auto'));
@@ -262,7 +262,7 @@ describe('AdminStaff: Make league organizer', () => {
       const opened = form()!;
       expect(sheet()!.contains(opened)).toBe(true);
       expect(membersSection().querySelector('form')).toBeNull();
-      expect(panelHeading()).toBe('Make Luis Herrera a league organizer');
+      expect(panelHeading()).toBe('Make Luis Herrera a manager');
       expect(opened.getAttribute('aria-labelledby')).toBe('member-access-heading');
       expect([...opened.querySelectorAll('legend')].map(text)).toEqual([
         'Leagues',
@@ -312,7 +312,7 @@ describe('AdminStaff: Make league organizer', () => {
       await pressOrganizer('Luis');
       await pressCancel();
       await pressOrganizer('Noor');
-      expect(panelHeading()).toBe('Make Noor Haddad a league organizer');
+      expect(panelHeading()).toBe('Make Noor Haddad a manager');
       expect(document.querySelectorAll('#member-access form')).toHaveLength(1);
     });
 
@@ -427,7 +427,7 @@ describe('AdminStaff: Make league organizer', () => {
       expect(o.convex.calls).toHaveLength(1);
     });
 
-    it('dims every Make org admin and Make league organizer button and Undo until the reply; a press sends nothing and opens no other form', async () => {
+    it('dims every Make admin and Make manager button and Undo until the reply; a press sends nothing and opens no other form', async () => {
       await open();
       adminButton('Priya')!.click();
       await o.flush();
@@ -448,7 +448,7 @@ describe('AdminStaff: Make league organizer', () => {
       adminButton('Priya')!.click();
       await o.flush();
       expect(o.convex.calls).toHaveLength(2);
-      expect(panelHeading()).toBe('Make Luis Herrera a league organizer');
+      expect(panelHeading()).toBe('Make Luis Herrera a manager');
       o.convex.calls[1].reject(new Error('Server Error: secret'));
       await o.flush();
       expectActive(organizerButton('Luis'));
@@ -465,13 +465,13 @@ describe('AdminStaff: Make league organizer', () => {
       const status = statusBox()!;
       expect(status.getAttribute('role')).toBe('status');
       expect(text(status.querySelector('[data-slot="alert-title"]'))).toBe(
-        'Luis Herrera is now a league organizer.',
+        'Luis Herrera is now a manager.',
       );
       expect(text(status.querySelector('[data-slot="alert-description"]'))).toBe(
-        'They run Coed 7v7 Rec and Junior Camp. Undo making Luis Herrera a league organizer',
+        'They run Coed 7v7 Rec and Junior Camp. Undo making Luis Herrera a manager',
       );
       expect(document.activeElement).toBe(status);
-      expect(badgeOf('Luis')).toBe('League organizer');
+      expect(badgeOf('Luis')).toBe('Manager');
       expect(assignmentsOf('Luis')).toBe('for Coed 7v7 Rec, Junior Camp');
       expect(adminButton('Luis')).toBeDefined();
       expect(organizerButton('Luis')).toBeUndefined();
@@ -516,12 +516,10 @@ describe('AdminStaff: Make league organizer', () => {
   });
 
   describe('Undo', () => {
-    it('sends setRole back to org admin with no ids, named for this direction, and shows "Undoing…"', async () => {
+    it('sends setRole back to admin with no ids, named for this direction, and shows "Undoing…"', async () => {
       await makeLuisOrganizer();
       const undo = undoButton()!;
-      expect(undo.querySelector('.sr-only')?.textContent).toBe(
-        ' making Luis Herrera a league organizer',
-      );
+      expect(undo.querySelector('.sr-only')?.textContent).toBe(' making Luis Herrera a manager');
       await pressUndo();
       expect(calls()[1]).toEqual([SET_ROLE, UNDO_ARGS]);
       const pending = undoButton()!;
@@ -532,7 +530,7 @@ describe('AdminStaff: Make league organizer', () => {
       expect(o.convex.calls).toHaveLength(2);
     });
 
-    it('on success the status reads org admin again and takes focus, and the row is an org admin', async () => {
+    it('on success the status reads admin again and takes focus, and the row is an admin', async () => {
       await makeLuisOrganizer();
       await pressUndo();
       o.subscription(LIST_MEMBERS)!.emit(MEMBERS);
@@ -541,11 +539,11 @@ describe('AdminStaff: Make league organizer', () => {
       const status = statusBox()!;
       expect(status.getAttribute('role')).toBe('status');
       expect(text(status)).toBe(
-        `Luis Herrera is an org admin again. They can manage everything in ${COASTAL.name}, including staff.`,
+        `Luis Herrera is an admin again. They can manage everything in ${COASTAL.name}, including staff.`,
       );
       expect(document.activeElement).toBe(status);
       expect(undoButton()).toBeUndefined();
-      expect(badgeOf('Luis')).toBe('Org admin');
+      expect(badgeOf('Luis')).toBe('Admin');
       expect(organizerButton('Luis')).toBeDefined();
     });
 
@@ -556,7 +554,7 @@ describe('AdminStaff: Make league organizer', () => {
       other.focus();
       o.convex.calls[1].resolve(null);
       await o.flush();
-      expect(text(statusBox())).toContain('Luis Herrera is an org admin again.');
+      expect(text(statusBox())).toContain('Luis Herrera is an admin again.');
       expect(document.activeElement).toBe(other);
     });
 
@@ -572,7 +570,7 @@ describe('AdminStaff: Make league organizer', () => {
         "You're offline. Nothing was sent.",
       );
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toContain(
-        "Luis Herrera is still a league organizer. Try again when you're connected.",
+        "Luis Herrera is still a manager. Try again when you're connected.",
       );
       expect(document.activeElement).toBe(alert);
       expect(alert.contains(undoButton()!)).toBe(true);
@@ -584,7 +582,7 @@ describe('AdminStaff: Make league organizer', () => {
       o.convex.calls[1].reject(new ConvexOfflineError());
       await o.flush();
       expect(text(statusBox()!.querySelector('[data-slot="alert-description"]'))).toContain(
-        'Luis Herrera is still a league organizer.',
+        'Luis Herrera is still a manager.',
       );
       expect(undoButton()).toBeDefined();
     });
@@ -650,7 +648,7 @@ describe('AdminStaff: Make league organizer', () => {
         chosenAssignmentGone('Luis Herrera'),
       );
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
-        'Luis Herrera is still an org admin. A league or program you chose no longer exists. Choose again and save.',
+        'Luis Herrera is still an admin. A league or program you chose no longer exists. Choose again and save.',
       );
       expect(document.activeElement).toBe(alert);
       expect(box('Coed 7v7 Rec').getAttribute('aria-checked')).toBe('true');
@@ -698,7 +696,7 @@ describe('AdminStaff: Make league organizer', () => {
       const alert = formAlert()!;
       expect(alert.getAttribute('role')).toBe('alert');
       expect(text(alert)).toBe(
-        "You're offline. Nothing was sent. Luis Herrera is still an org admin. Try again when you're connected.",
+        "You're offline. Nothing was sent. Luis Herrera is still an admin. Try again when you're connected.",
       );
       expect(document.activeElement).toBe(alert);
       expect(box('Coed 7v7 Rec').getAttribute('aria-checked')).toBe('true');
@@ -709,7 +707,7 @@ describe('AdminStaff: Make league organizer', () => {
       o.convex.calls[0].reject(new ConvexOfflineError());
       await o.flush();
       expect(text(formAlert())).toBe(
-        "You're offline. Nothing was sent. Luis Herrera is still an org admin. Try again when you're connected.",
+        "You're offline. Nothing was sent. Luis Herrera is still an admin. Try again when you're connected.",
       );
       expect(document.activeElement).toBe(formAlert());
     });
@@ -752,7 +750,7 @@ describe('AdminStaff: Make league organizer', () => {
     it('with no leagues and no programs, says so with a Create a league link, Cancel, and no Save', async () => {
       await open({ leagues: [], tournaments: [], camps: [] });
       await pressOrganizer('Luis');
-      expect(text(form())).toContain('Create a league first to make someone a league organizer.');
+      expect(text(form())).toContain('Create a league first to make someone a manager.');
       const link = [...form()!.querySelectorAll<HTMLAnchorElement>('a')].find(
         (a) => text(a) === 'Create a league',
       )!;
@@ -774,12 +772,12 @@ describe('AdminStaff: Make league organizer', () => {
     const statusMessage = () =>
       text(statusBox()?.querySelector('[data-slot="alert-description"]')) ?? null;
 
-    it('closes the form when the row stops being an org admin, and an alert says the role changed', async () => {
+    it('closes the form when the row stops being an admin, and an alert says the role changed', async () => {
       await open();
       await pressOrganizer('Luis');
       await emitMembers(withLuis(LUIS_ORGANIZER));
       expect(form()).toBeNull();
-      expect(badgeOf('Luis')).toBe('League organizer');
+      expect(badgeOf('Luis')).toBe('Manager');
       expect(statusBox()!.getAttribute('role')).toBe('alert');
       expect(text(statusBox()!.querySelector('[data-slot="alert-title"]'))).toBe(
         'The role could not be changed.',
@@ -787,7 +785,7 @@ describe('AdminStaff: Make league organizer', () => {
       expect(statusMessage()).toBe(LUIS_MESSAGE);
     });
 
-    it('leaves the form closed when the row returns to org admin', async () => {
+    it('leaves the form closed when the row returns to admin', async () => {
       await open();
       await pressOrganizer('Luis');
       await emitMembers(withLuis(LUIS_ORGANIZER));
@@ -817,7 +815,7 @@ describe('AdminStaff: Make league organizer', () => {
         expect(document.activeElement).toBe(statusBox());
       });
 
-      it('goes to the alert when the last press was the Make league organizer button that opened the form', async () => {
+      it('goes to the alert when the last press was the Make manager button that opened the form', async () => {
         await open();
         await pressOrganizer('Luis');
         await emitMembers(withLuis(LUIS_ORGANIZER));
@@ -830,7 +828,7 @@ describe('AdminStaff: Make league organizer', () => {
       await pressOrganizer('Luis');
       await check('Coed 7v7 Rec');
       await emitMembers(MEMBERS.map((row) => (row === NOOR ? { ...NOOR, name: 'Noor H.' } : row)));
-      expect(panelHeading()).toBe('Make Luis Herrera a league organizer');
+      expect(panelHeading()).toBe('Make Luis Herrera a manager');
       expect(box('Coed 7v7 Rec').getAttribute('aria-checked')).toBe('true');
       expect(statusBox()).toBeUndefined();
     });

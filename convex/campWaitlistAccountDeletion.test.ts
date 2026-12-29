@@ -76,7 +76,7 @@ async function setup() {
       guardian: await person('guardian'),
       other: await person('other'),
     };
-    await insertMembership(ctx, users.admin, organization, 'orgAdmin');
+    await insertMembership(ctx, users.admin, organization, 'admin');
     return { campId, sessions, users };
   });
   return { t, ...ids, asAdmin: t.withIdentity(identity('admin')) };

@@ -42,7 +42,7 @@ async function orgAdmin(page: Page, seed: TenantSeed = { locations: LOCATIONS, l
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,
-    role: 'orgAdmin',
+    role: 'admin',
   });
   return { user, tenant, base: `/app/organizations/${tenant.slug}` };
 }

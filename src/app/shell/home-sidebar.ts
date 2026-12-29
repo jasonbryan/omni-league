@@ -8,11 +8,16 @@ import {
   lucideShirt,
   lucideTrophy,
 } from '@ng-icons/lucide';
+import type { FunctionReturnType } from 'convex/server';
+import { mayInOrganization } from '../../../convex/lib/permissions';
 import { AuthService } from '../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../core/data/convex';
 import { injectOfflineWithoutAnswer } from '../offline/offline-without-answer';
 import { adminPath } from '../organizations/admin/admin-path';
+import { campPath } from '../organizations/admin/camp-path';
 import { tournamentPath } from '../organizations/admin/tournament-path';
+import { trainingPath } from '../organizations/admin/training-path';
+import { leaguePath } from '../organizations/league/league-path';
 import { teamPath } from '../teams/team-paths';
 import { SKELETON_CLASSES } from '../ui/skeleton';
 import { injectCurrentUrl } from './current-url';
@@ -26,6 +31,23 @@ import {
 import { pathWithoutQueryOrTrailingSlash } from './url-path';
 
 const HOME_PATH = '/app';
+
+type MyOrganization = FunctionReturnType<typeof api.organizations.listMine>[number];
+
+/** The admin area, or the first program assigned, because the admin area refuses anyone else. */
+function organizationPath(organization: MyOrganization): string {
+  const { slug, role } = organization;
+  if (mayInOrganization(role, 'manageOrganization')) return adminPath(slug);
+  const [league] = organization.leagues;
+  if (league) return leaguePath(slug, league.slug);
+  const [tournament] = organization.tournaments ?? [];
+  if (tournament) return tournamentPath(slug, tournament.slug);
+  const [camp] = organization.camps ?? [];
+  if (camp) return campPath(slug, camp.slug);
+  const [training] = organization.trainings ?? [];
+  if (training) return trainingPath(slug, training.slug);
+  return `/organizations/${encodeURIComponent(slug)}`;
+}
 
 /**
  * The shell renders it twice while the phone sheet is open (the desktop column and the sheet), so it carries no `id`.
@@ -165,18 +187,10 @@ export class HomeSidebar {
     }));
   });
   protected readonly organizations = computed(() =>
-    (this.mine.value() ?? []).map(({ name, slug, role, leagues, tournaments }) => {
-      const first = leagues[0];
-      const firstTournament = tournaments?.[0];
-      const path =
-        role === 'orgAdmin'
-          ? adminPath(slug)
-          : first
-            ? `/app/organizations/${encodeURIComponent(slug)}/leagues/${encodeURIComponent(first.slug)}`
-            : firstTournament
-              ? tournamentPath(slug, firstTournament.slug)
-              : `/organizations/${encodeURIComponent(slug)}`;
-      return { name, slug, path };
-    }),
+    (this.mine.value() ?? []).map((organization) => ({
+      name: organization.name,
+      slug: organization.slug,
+      path: organizationPath(organization),
+    })),
   );
 }

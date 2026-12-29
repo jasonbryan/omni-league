@@ -113,7 +113,7 @@ test.describe('public tournament page: raw server HTML', () => {
   });
 });
 
-test('an org admin sets a team price on a published tournament with no team, and its public page shows it', async ({
+test('an admin sets a team price on a published tournament with no team, and its public page shows it', async ({
   page,
 }) => {
   const admin = newUser('Admin');
@@ -122,7 +122,7 @@ test('an org admin sets a team price on a published tournament with no team, and
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: admin.email,
-    role: 'orgAdmin',
+    role: 'admin',
   });
 
   await page.goto(`/app/organizations/${tenant.slug}/tournaments/gulf-coast-beach-open`);

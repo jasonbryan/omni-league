@@ -220,7 +220,7 @@ const TOURNAMENT_ROUTES: Routes = [
 const DRAFT_TOURNAMENT = {
   tournamentId: 'tn_winter',
   organizationId: COASTAL.organizationId,
-  role: 'orgAdmin',
+  role: 'admin',
   status: 'draft',
   organization: { name: COASTAL.name, slug: COASTAL.slug },
   name: 'Winter Doubles Classic',

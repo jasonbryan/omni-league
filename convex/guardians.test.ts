@@ -120,13 +120,13 @@ async function setup() {
     await ctx.db.insert('memberships', {
       userId: people.organizer.userId,
       organizationId,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [coed._id],
     });
     await ctx.db.insert('memberships', {
       userId: people.otherOrganizer.userId,
       organizationId,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [mens._id],
     });
     const season = async (id: Id<'seasons'>) => (await ctx.db.get('seasons', id))!;

@@ -30,7 +30,7 @@ const identity = (authUserId: string) => ({
   sessionId: 's1',
 });
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -119,10 +119,10 @@ async function setup() {
       ),
       winter: await insertTournamentProgram(ctx, organizationA, 'Winter Classic', 'winter-classic'),
       tournamentB: await insertTournamentProgram(ctx, organizationB, 'B Open', 'b-open'),
-      adminA: await person('admin-a', { organizationId: organizationA, role: 'orgAdmin' }),
+      adminA: await person('admin-a', { organizationId: organizationA, role: 'admin' }),
       dana: await person('dana', null),
       eli: await person('eli', null),
-      fran: await person('fran', { organizationId: organizationA, role: 'leagueOrganizer' }),
+      fran: await person('fran', { organizationId: organizationA, role: 'assigned' }),
     };
   });
   const as = (who: { authUserId: string }) => t.withIdentity(identity(who.authUserId));
@@ -141,7 +141,7 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 const invite = (
   s: Setup,
   email: string,
-  role: Role = 'orgAdmin',
+  role: Role = 'admin',
   leagueIds: Id<'leagues'>[] = [],
   programIds?: Id<'programs'>[],
 ) =>
@@ -177,23 +177,23 @@ async function refusalCode(promise: Promise<unknown>): Promise<unknown> {
 describe('invites.getByToken', () => {
   test('a pending invite answers with the organization, role, leagues, and expiry only', async () => {
     const s = await setup();
-    const { token } = await invite(s, 'dana@example.test', 'leagueOrganizer', [s.coed, s.sand]);
+    const { token } = await invite(s, 'dana@example.test', 'assigned', [s.coed, s.sand]);
     const answer = await s.t.query(api.invites.getByToken, { token });
     expect(answer).toEqual({
       status: 'valid',
       organizationName: 'Org A',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueNames: ['Coed 7v7', 'Sand 2s'],
       expiresAt: NOW + INVITE_LIFETIME_MS,
     });
   });
 
-  test('an org admin invite lists no leagues', async () => {
+  test('an admin invite lists no leagues', async () => {
     const s = await setup();
     const { token } = await invite(s, 'dana@example.test');
     expect(await s.t.query(api.invites.getByToken, { token })).toMatchObject({
       status: 'valid',
-      role: 'orgAdmin',
+      role: 'admin',
       leagueNames: [],
     });
   });
@@ -259,14 +259,14 @@ describe('invites.getByToken', () => {
 });
 
 describe('invites.accept', () => {
-  test('a league organizer invite creates a membership for its leagues only, and marks the invite accepted', async () => {
+  test('a manager invite creates a membership for its leagues only, and marks the invite accepted', async () => {
     const s = await setup();
-    const { token, inviteId } = await invite(s, 'dana@example.test', 'leagueOrganizer', [s.coed]);
+    const { token, inviteId } = await invite(s, 'dana@example.test', 'assigned', [s.coed]);
     const result = await s.asDana.mutation(api.invites.accept, { token });
     expect(result).toEqual({
       organizationName: 'Org A',
       organizationSlug: 'org-a',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueNames: ['Coed 7v7'],
       leagues: [{ name: 'Coed 7v7', slug: 'coed-7v7' }],
     });
@@ -274,7 +274,7 @@ describe('invites.accept', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       organizationId: s.organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [s.coed],
     });
     expect((await inviteRow(s, inviteId))?.status).toBe('accepted');
@@ -299,7 +299,7 @@ describe('invites.accept', () => {
 
   test('it returns the organization slug and each league name and slug, keeping leagueNames', async () => {
     const s = await setup();
-    const { token } = await invite(s, 'dana@example.test', 'leagueOrganizer', [s.coed, s.sand]);
+    const { token } = await invite(s, 'dana@example.test', 'assigned', [s.coed, s.sand]);
     const result = await s.asDana.mutation(api.invites.accept, { token });
     expect(result.organizationSlug).toBe('org-a');
     expect(result.leagueNames).toEqual(['Coed 7v7', 'Sand 2s']);
@@ -309,13 +309,13 @@ describe('invites.accept', () => {
     ]);
   });
 
-  test('an org admin accept returns the organization slug and no leagues', async () => {
+  test('an admin accept returns the organization slug and no leagues', async () => {
     const s = await setup();
     const { token } = await invite(s, 'dana@example.test');
     expect(await s.asDana.mutation(api.invites.accept, { token })).toEqual({
       organizationName: 'Org A',
       organizationSlug: 'org-a',
-      role: 'orgAdmin',
+      role: 'admin',
       leagueNames: [],
       leagues: [],
     });
@@ -323,18 +323,18 @@ describe('invites.accept', () => {
 
   test('the slugs are not in what getByToken shows a visitor', async () => {
     const s = await setup();
-    const { token } = await invite(s, 'dana@example.test', 'leagueOrganizer', [s.coed]);
+    const { token } = await invite(s, 'dana@example.test', 'assigned', [s.coed]);
     const text = JSON.stringify(await s.t.query(api.invites.getByToken, { token }));
     expect(text).not.toMatch(/org-a|coed-7v7|slug/i);
   });
 
-  test('an org admin invite makes the caller an org admin, which requireOrgAdmin accepts', async () => {
+  test('an admin invite makes the caller an admin, which requireOrgAdmin accepts', async () => {
     const s = await setup();
     const { token } = await invite(s, 'dana@example.test');
     await s.asDana.mutation(api.invites.accept, { token });
     const rows = await membershipsOf(s, s.dana.userId);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ role: 'orgAdmin', leagueIds: [] });
+    expect(rows[0]).toMatchObject({ role: 'admin', leagueIds: [] });
     await s.asDana.run(async (ctx) => {
       await expect(requireOrgAdmin(ctx, s.organizationA)).resolves.toBeDefined();
       await expect(requireOrgAdmin(ctx, s.organizationB)).rejects.toThrow('Not allowed');
@@ -414,7 +414,7 @@ describe('invites.accept', () => {
     );
     const rows = await membershipsOf(s, s.fran.userId);
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.role).toBe('leagueOrganizer');
+    expect(rows[0]?.role).toBe('assigned');
     expect((await inviteRow(s, inviteId))?.status).toBe('pending');
   });
 
@@ -424,7 +424,7 @@ describe('invites.accept', () => {
       ctx.db.insert('memberships', {
         userId: s.dana.userId,
         organizationId: s.organizationB,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       }),
     );
@@ -435,7 +435,7 @@ describe('invites.accept', () => {
 
   test('leagues deleted since the invite are left out of the membership', async () => {
     const s = await setup();
-    const { token } = await invite(s, 'dana@example.test', 'leagueOrganizer', [s.coed, s.sand]);
+    const { token } = await invite(s, 'dana@example.test', 'assigned', [s.coed, s.sand]);
     await s.t.run((ctx) => ctx.db.delete('leagues', s.sand));
     const result = await s.asDana.mutation(api.invites.accept, { token });
     expect(result.leagueNames).toEqual(['Coed 7v7']);
@@ -466,19 +466,19 @@ describe('invites.getByToken with tournaments', () => {
     const withTournaments = await invite(
       s,
       'dana@example.test',
-      'leagueOrganizer',
+      'assigned',
       [s.coed],
       [s.gulf, s.winter],
     );
     expect(await s.t.query(api.invites.getByToken, { token: withTournaments.token })).toEqual({
       status: 'valid',
       organizationName: 'Org A',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueNames: ['Coed 7v7'],
       tournamentNames: ['Gulf Coast Beach Open', 'Winter Classic'],
       expiresAt: NOW + INVITE_LIFETIME_MS,
     });
-    const tournamentOnly = await invite(s, 'eli@example.test', 'leagueOrganizer', [], [s.gulf]);
+    const tournamentOnly = await invite(s, 'eli@example.test', 'assigned', [], [s.gulf]);
     expect(await s.t.query(api.invites.getByToken, { token: tournamentOnly.token })).toMatchObject({
       leagueNames: [],
       tournamentNames: ['Gulf Coast Beach Open'],
@@ -487,7 +487,7 @@ describe('invites.getByToken with tournaments', () => {
 
   test('the slugs are not in what it shows a visitor', async () => {
     const s = await setup();
-    const { token } = await invite(s, 'dana@example.test', 'leagueOrganizer', [], [s.gulf]);
+    const { token } = await invite(s, 'dana@example.test', 'assigned', [], [s.gulf]);
     const text = JSON.stringify(await s.t.query(api.invites.getByToken, { token }));
     expect(text).not.toMatch(/gulf-coast-beach-open|slug/i);
   });
@@ -496,12 +496,12 @@ describe('invites.getByToken with tournaments', () => {
 describe('invites.accept with tournaments', () => {
   test('a tournament-only invite creates a membership that runs that tournament only', async () => {
     const s = await setup();
-    const { token } = await invite(s, 'dana@example.test', 'leagueOrganizer', [], [s.gulf]);
+    const { token } = await invite(s, 'dana@example.test', 'assigned', [], [s.gulf]);
     const result = await s.asDana.mutation(api.invites.accept, { token });
     expect(result).toEqual({
       organizationName: 'Org A',
       organizationSlug: 'org-a',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueNames: [],
       leagues: [],
       tournamentNames: ['Gulf Coast Beach Open'],
@@ -509,7 +509,7 @@ describe('invites.accept with tournaments', () => {
     });
     const [membership] = await membershipsOf(s, s.dana.userId);
     expect(membership).toMatchObject({
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [],
       programIds: [s.gulf],
     });
@@ -523,7 +523,7 @@ describe('invites.accept with tournaments', () => {
 
   test('leagues and tournaments are granted together', async () => {
     const s = await setup();
-    const { token } = await invite(s, 'dana@example.test', 'leagueOrganizer', [s.coed], [s.gulf]);
+    const { token } = await invite(s, 'dana@example.test', 'assigned', [s.coed], [s.gulf]);
     const result = await s.asDana.mutation(api.invites.accept, { token });
     expect(result.leagues).toEqual([{ name: 'Coed 7v7', slug: 'coed-7v7' }]);
     expect(result.tournaments).toEqual([
@@ -537,7 +537,7 @@ describe('invites.accept with tournaments', () => {
 
   test('an invite with no tournaments leaves the membership and the answer as they were', async () => {
     const s = await setup();
-    const { token } = await invite(s, 'dana@example.test', 'leagueOrganizer', [s.coed]);
+    const { token } = await invite(s, 'dana@example.test', 'assigned', [s.coed]);
     const result = await s.asDana.mutation(api.invites.accept, { token });
     expect('tournaments' in result).toBe(false);
     expect('tournamentNames' in result).toBe(false);
@@ -549,7 +549,7 @@ describe('invites.accept with tournaments', () => {
     const { token } = await invite(
       s,
       'dana@example.test',
-      'leagueOrganizer',
+      'assigned',
       [s.coed],
       [s.gulf, s.winter],
     );
@@ -565,13 +565,7 @@ describe('invites.accept with tournaments', () => {
 
   test('a tournament of another organization named in the stored invite is left out of the grant', async () => {
     const s = await setup();
-    const { token, inviteId } = await invite(
-      s,
-      'dana@example.test',
-      'leagueOrganizer',
-      [],
-      [s.gulf],
-    );
+    const { token, inviteId } = await invite(s, 'dana@example.test', 'assigned', [], [s.gulf]);
     await s.t.run((ctx) =>
       ctx.db.patch('invites', inviteId, { programIds: [s.gulf, s.tournamentB] }),
     );
@@ -579,7 +573,7 @@ describe('invites.accept with tournaments', () => {
     expect((await membershipsOf(s, s.dana.userId))[0]?.programIds).toEqual([s.gulf]);
   });
 
-  test('an org admin accept grants no programs', async () => {
+  test('an admin accept grants no programs', async () => {
     const s = await setup();
     const { token } = await invite(s, 'dana@example.test');
     const result = await s.asDana.mutation(api.invites.accept, { token });
@@ -625,10 +619,10 @@ describe('invites.accept: edge cases', () => {
 
   test('the client cannot widen the grant: extra arguments (leagueIds, role, email) are rejected', async () => {
     const s = await setup();
-    const { token, inviteId } = await invite(s, 'dana@example.test', 'leagueOrganizer', [s.coed]);
+    const { token, inviteId } = await invite(s, 'dana@example.test', 'assigned', [s.coed]);
     for (const extra of [
       { leagueIds: [s.sand] },
-      { role: 'orgAdmin' },
+      { role: 'admin' },
       { email: 'eli@example.test' },
     ]) {
       await expect(s.asDana.mutation(api.invites.accept, { token, ...extra })).rejects.toThrow();
@@ -655,7 +649,7 @@ describe('invites.accept: edge cases', () => {
 
   test('a league moved to another organization since the invite is left out of the grant', async () => {
     const s = await setup();
-    const { token } = await invite(s, 'dana@example.test', 'leagueOrganizer', [s.coed, s.sand]);
+    const { token } = await invite(s, 'dana@example.test', 'assigned', [s.coed, s.sand]);
     await s.t.run((ctx) => ctx.db.patch('leagues', s.sand, { organizationId: s.organizationB }));
     const result = await s.asDana.mutation(api.invites.accept, { token });
     expect(result.leagueNames).toEqual(['Coed 7v7']);
@@ -666,13 +660,13 @@ describe('invites.accept: edge cases', () => {
     });
   });
 
-  test('a league organizer whose every invited league is gone holds no league: nothing is widened to the organization', async () => {
+  test('a manager whose every invited league is gone holds no league: nothing is widened to the organization', async () => {
     const s = await setup();
-    const { token } = await invite(s, 'dana@example.test', 'leagueOrganizer', [s.coed]);
+    const { token } = await invite(s, 'dana@example.test', 'assigned', [s.coed]);
     await s.t.run((ctx) => ctx.db.delete('leagues', s.coed));
     await s.asDana.mutation(api.invites.accept, { token });
     const rows = await membershipsOf(s, s.dana.userId);
-    expect(rows[0]).toMatchObject({ role: 'leagueOrganizer', leagueIds: [] });
+    expect(rows[0]).toMatchObject({ role: 'assigned', leagueIds: [] });
     await s.asDana.run(async (ctx) => {
       await expect(requireLeagueOrganizer(ctx, s.sand)).rejects.toThrow('Not allowed');
       await expect(requireOrgAdmin(ctx, s.organizationA)).rejects.toThrow('Not allowed');

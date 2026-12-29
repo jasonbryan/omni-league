@@ -384,7 +384,7 @@ describe('testing:addMembership', () => {
     vi.stubEnv('IS_TEST', undefined);
     const t = setup();
     await expect(
-      t.mutation(internal.testing.addMembership, { ...MEMBER, role: 'orgAdmin' }),
+      t.mutation(internal.testing.addMembership, { ...MEMBER, role: 'admin' }),
     ).rejects.toThrow(/IS_TEST/);
   });
 
@@ -400,7 +400,7 @@ describe('testing:addMembership', () => {
       await t.action(internal.testing.seedLeague, { ...TENANT, users: [USER] });
       vi.stubEnv('IS_TEST', value);
       await expect(
-        t.mutation(internal.testing.addMembership, { ...MEMBER, role: 'orgAdmin' }),
+        t.mutation(internal.testing.addMembership, { ...MEMBER, role: 'admin' }),
       ).rejects.toThrow(/IS_TEST/);
       expect(await t.run((ctx) => ctx.db.query('memberships').collect())).toEqual([]);
     },
@@ -408,7 +408,7 @@ describe('testing:addMembership', () => {
   );
 
   test(
-    'makes the seeded user a league organizer of the seeded organization, once',
+    'makes the seeded user a manager of the seeded organization, once',
     async () => {
       vi.stubEnv('IS_TEST', 'true');
       const t = setup();
@@ -416,27 +416,27 @@ describe('testing:addMembership', () => {
       await t.mutation(internal.testing.addMembership, {
         ...MEMBER,
         email: USER.email.toUpperCase(),
-        role: 'leagueOrganizer',
+        role: 'assigned',
       });
       const memberships = await t.run((ctx) => ctx.db.query('memberships').collect());
       expect(memberships).toHaveLength(1);
-      expect(memberships[0]).toMatchObject({ role: 'leagueOrganizer', leagueIds: [] });
+      expect(memberships[0]).toMatchObject({ role: 'assigned', leagueIds: [] });
       await expect(
-        t.mutation(internal.testing.addMembership, { ...MEMBER, role: 'orgAdmin' }),
+        t.mutation(internal.testing.addMembership, { ...MEMBER, role: 'admin' }),
       ).rejects.toThrow(/already/);
     },
     TIMEOUT,
   );
 
   test(
-    'makes the seeded user an org admin',
+    'makes the seeded user an admin',
     async () => {
       vi.stubEnv('IS_TEST', 'true');
       const t = setup();
       await t.action(internal.testing.seedLeague, { ...TENANT, users: [USER] });
-      await t.mutation(internal.testing.addMembership, { ...MEMBER, role: 'orgAdmin' });
+      await t.mutation(internal.testing.addMembership, { ...MEMBER, role: 'admin' });
       const memberships = await t.run((ctx) => ctx.db.query('memberships').collect());
-      expect(memberships.map((m) => m.role)).toEqual(['orgAdmin']);
+      expect(memberships.map((m) => m.role)).toEqual(['admin']);
     },
     TIMEOUT,
   );
@@ -451,14 +451,14 @@ describe('testing:addMembership', () => {
         t.mutation(internal.testing.addMembership, {
           ...MEMBER,
           organizationSlug: 'no-such-org',
-          role: 'orgAdmin',
+          role: 'admin',
         }),
       ).rejects.toThrow(/No organization/);
       await expect(
         t.mutation(internal.testing.addMembership, {
           ...MEMBER,
           email: 'nobody@example.test',
-          role: 'orgAdmin',
+          role: 'admin',
         }),
       ).rejects.toThrow(/No account/);
     },
@@ -497,16 +497,16 @@ describe('testing:seedStaff', () => {
   );
 
   test(
-    'writes league organizer memberships for distinct accounts, and the counter equals a recount',
+    'writes manager memberships for distinct accounts, and the counter equals a recount',
     async () => {
       const t = await seededTenant();
       const before = await appCounts(t);
       await t.mutation(internal.testing.seedStaff, SEED);
       const memberships = await t.run((ctx) => ctx.db.query('memberships').collect());
       expect(memberships).toHaveLength(3);
-      expect(
-        memberships.every((m) => m.role === 'leagueOrganizer' && m.leagueIds.length === 0),
-      ).toBe(true);
+      expect(memberships.every((m) => m.role === 'assigned' && m.leagueIds.length === 0)).toBe(
+        true,
+      );
       expect(new Set(memberships.map((m) => m.userId)).size).toBe(3);
       const names = await t.run(async (ctx) =>
         Promise.all(memberships.map(async (m) => (await ctx.db.get('users', m.userId))!.name)),

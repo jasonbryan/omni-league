@@ -18,7 +18,7 @@ const LIST_TEAMS = 'teams:listForTournamentOrganizer';
 const TOURNAMENT = {
   tournamentId: 'tn_winter',
   organizationId: COASTAL.organizationId,
-  role: 'leagueOrganizer',
+  role: 'assigned',
   status: 'published',
   organization: { name: COASTAL.name, slug: COASTAL.slug },
   name: 'Winter Doubles Classic',

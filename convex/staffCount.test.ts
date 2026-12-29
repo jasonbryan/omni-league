@@ -41,9 +41,9 @@ async function setup() {
     const organizerA = await person('organizer-a');
     const adminB = await person('admin-b');
     const stranger = await person('stranger');
-    await insertMembership(ctx, adminA, organizationA, 'orgAdmin');
-    await insertMembership(ctx, organizerA, organizationA, 'leagueOrganizer');
-    await insertMembership(ctx, adminB, organizationB, 'orgAdmin');
+    await insertMembership(ctx, adminA, organizationA, 'admin');
+    await insertMembership(ctx, organizerA, organizationA, 'assigned');
+    await insertMembership(ctx, adminB, organizationB, 'admin');
     return { organizationA, organizationB, adminA, organizerA, adminB, stranger };
   });
   return {
@@ -80,7 +80,7 @@ const addUser = (s: Setup, name: string) =>
   s.t.run((ctx) => ctx.db.insert('users', { authUserId: name, name, adultConfirmedAt: 1 }));
 
 describe('memberships.staffCount', () => {
-  test('returns the organization’s staff count to its org admin', async () => {
+  test('returns the organization’s staff count to its admin', async () => {
     const s = await setup();
     expect(
       await s.asAdminA.query(api.memberships.staffCount, { organizationId: s.organizationA }),
@@ -90,7 +90,7 @@ describe('memberships.staffCount', () => {
     ).toBe(1);
   });
 
-  test('refuses the unauthenticated, a league organizer, a non-member, and another organization’s admin', async () => {
+  test('refuses the unauthenticated, a manager, a non-member, and another organization’s admin', async () => {
     const s = await setup();
     const args = { organizationId: s.organizationA };
     await expect(s.t.query(api.memberships.staffCount, args)).rejects.toThrow(/Sign in required/);
@@ -112,7 +112,7 @@ describe('memberships.staffCount', () => {
           name: `Extra ${n}`,
           adultConfirmedAt: 1,
         });
-        await insertMembership(ctx, userId, s.organizationA, 'orgAdmin');
+        await insertMembership(ctx, userId, s.organizationA, 'admin');
       }
     });
     const args = { organizationId: s.organizationA };
@@ -125,7 +125,7 @@ describe('the staff counter', () => {
     const s = await setup();
     await expectCountersMatch(s);
     const newcomer = await addUser(s, 'newcomer');
-    await s.t.run((ctx) => insertMembership(ctx, newcomer, s.organizationB, 'leagueOrganizer'));
+    await s.t.run((ctx) => insertMembership(ctx, newcomer, s.organizationB, 'assigned'));
     await expectCountersMatch(s);
     await s.t.run((ctx) => deleteUserRecord(ctx, 'organizer-a'));
     await expectCountersMatch(s);

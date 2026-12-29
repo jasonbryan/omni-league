@@ -110,7 +110,7 @@ async function setup() {
       authUserId: string,
       membership: {
         organizationId: Id<'organizations'>;
-        role: 'orgAdmin' | 'leagueOrganizer';
+        role: 'admin' | 'assigned';
         programIds?: Id<'programs'>[];
       } | null,
     ) => {
@@ -129,18 +129,18 @@ async function setup() {
         });
       }
     };
-    await member('admin-a', { organizationId: organizationA, role: 'orgAdmin' });
+    await member('admin-a', { organizationId: organizationA, role: 'admin' });
     await member('assigned-a', {
       organizationId: organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       programIds: [tuesday.programId],
     });
     await member('unassigned-a', {
       organizationId: organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       programIds: [thursday.programId],
     });
-    await member('admin-b', { organizationId: organizationB, role: 'orgAdmin' });
+    await member('admin-b', { organizationId: organizationB, role: 'admin' });
     await member('stranger', null);
     const camp = await insertDraftCamp(ctx, organizationA, {
       name: 'Junior Camp',
@@ -170,8 +170,8 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 function refusedCallers(s: Setup) {
   return [
     ['unauthenticated', s.t, 'Sign in required'],
-    ['org admin of another organization', s.adminB, 'Not allowed'],
-    ['league organizer not assigned to the training program', s.unassignedA, 'Not allowed'],
+    ['admin of another organization', s.adminB, 'Not allowed'],
+    ['manager not assigned to the training program', s.unassignedA, 'Not allowed'],
     ['non-member', s.stranger, 'Not allowed'],
   ] as const;
 }
@@ -211,7 +211,7 @@ async function refusal(call: Promise<unknown>) {
 }
 
 describe('trainings.publish', () => {
-  test('an org admin publishes a training program with classes: its program and its training row read published and nothing else changes', async () => {
+  test('an admin publishes a training program with classes: its program and its training row read published and nothing else changes', async () => {
     const s = await setup();
     await schedule(s, s.tuesday);
     const before = await snapshot(s.t);
@@ -294,7 +294,7 @@ describe('trainings.publish', () => {
     expect(await snapshot(s.t)).toEqual(before);
   });
 
-  test('refuses an unauthenticated caller, an org admin of another organization, and a league organizer not assigned to the training program, and keeps the draft', async () => {
+  test('refuses an unauthenticated caller, an admin of another organization, and a manager not assigned to the training program, and keeps the draft', async () => {
     const s = await setup();
     await schedule(s, s.tuesday);
     for (const [label, caller, message] of refusedCallers(s)) {
@@ -313,14 +313,14 @@ describe('trainings.publish', () => {
     ).rejects.toThrow('Not allowed');
   });
 
-  test('a league organizer assigned to the training program publishes it', async () => {
+  test('a manager assigned to the training program publishes it', async () => {
     const s = await setup();
     await schedule(s, s.tuesday);
     await s.assignedA.mutation(api.trainings.publish, { trainingId: s.tuesday.trainingId });
     expect(await statusOf(s, s.tuesday)).toBe('published');
   });
 
-  test("refuses another organization's training program to an org admin, and one that does not exist", async () => {
+  test("refuses another organization's training program to an admin, and one that does not exist", async () => {
     const s = await setup();
     await schedule(s, s.trainingB);
     await expect(
@@ -510,7 +510,7 @@ describe('trainings.getPublicPage', () => {
     expect(await s.adminB.query(api.trainings.getPublicPage, slugs)).toEqual(anonymous);
   });
 
-  test('is null for a draft, even for its org admin, and answers once it is published', async () => {
+  test('is null for a draft, even for its admin, and answers once it is published', async () => {
     const s = await setup();
     await schedule(s, s.tuesday);
     expect(await s.t.query(api.trainings.getPublicPage, slugs)).toBeNull();

@@ -33,7 +33,7 @@ export const TRAINING = {
   trainingId: 'tr_serving',
   organizationId: COASTAL.organizationId,
   organization: { name: COASTAL.name, slug: COASTAL.slug },
-  role: 'orgAdmin',
+  role: 'admin',
   name: 'Tuesday Serving Clinic',
   slug: 'tuesday-serving-clinic',
   status: 'draft',
@@ -67,9 +67,9 @@ export const SCHEDULED_TRAINING = {
 
 export const PUBLISHED_TRAINING = { ...SCHEDULED_TRAINING, status: 'published' };
 
-export const AS_ORGANIZER = { ...TRAINING, role: 'leagueOrganizer' };
+export const AS_ORGANIZER = { ...TRAINING, role: 'assigned' };
 
-export const SCHEDULED_AS_ORGANIZER = { ...SCHEDULED_TRAINING, role: 'leagueOrganizer' };
+export const SCHEDULED_AS_ORGANIZER = { ...SCHEDULED_TRAINING, role: 'assigned' };
 
 export function trainingClass(change: Record<string, unknown> = {}) {
   return {

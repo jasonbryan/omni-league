@@ -34,7 +34,7 @@ describe('LeagueManagement: the breadcrumb', () => {
       };
     });
 
-  it('for an org admin reads the organization, Leagues, and the league, linking to the admin Overview and Leagues', async () => {
+  it('for an admin reads the organization, Leagues, and the league, linking to the admin Overview and Leagues', async () => {
     await open(COED);
     expect(items()).toEqual([
       { text: GULF.name, href: `/app/organizations/${GULF.slug}`, current: null },
@@ -75,7 +75,7 @@ describe('LeagueManagement: the breadcrumb', () => {
     expect(nav().querySelectorAll('ol > li[aria-hidden="true"]')).toHaveLength(2);
   });
 
-  it('for a league organizer who is not an org admin reads Your organizations and the league, because the admin area is closed to them', async () => {
+  it('for a manager who is not an admin reads Your organizations and the league, because the admin area is closed to them', async () => {
     await open(COED_AS_ORGANIZER);
     expect(items()).toEqual([
       { text: 'Your organizations', href: '/app', current: null },

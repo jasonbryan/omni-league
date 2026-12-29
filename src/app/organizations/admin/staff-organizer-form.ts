@@ -177,7 +177,7 @@ function messageOf(failure: unknown): string | null {
           </div>
         } @else {
           <p class="text-sm text-muted-foreground">
-            Create a league first to make someone a league organizer.
+            Create a league first to make someone a manager.
           </p>
           <a
             [routerLink]="leaguesPath()"
@@ -318,7 +318,7 @@ export class StaffOrganizerForm {
   protected readonly offlineText = computed(() =>
     this.mode() === 'change'
       ? ASSIGNMENT_CHANGE_MESSAGES.offline(this.member().name)
-      : `${this.member().name} is still an org admin. Try again when you're connected.`,
+      : `${this.member().name} is still an admin. Try again when you're connected.`,
   );
   protected readonly alertTitle = computed(() =>
     this.mode() === 'change'
@@ -386,8 +386,8 @@ export class StaffOrganizerForm {
     try {
       await this.setRole.run({
         membershipId: member.membershipId,
-        fromRole: 'orgAdmin',
-        role: 'leagueOrganizer',
+        fromRole: 'admin',
+        role: 'assigned',
         ...this.choice.ids(),
       });
       if (!this.destroyed) this.saved.emit({ member, assignedNames });
@@ -417,8 +417,8 @@ export class StaffOrganizerForm {
     try {
       await this.setRole.run({
         membershipId: member.membershipId,
-        fromRole: 'leagueOrganizer',
-        role: 'leagueOrganizer',
+        fromRole: 'assigned',
+        role: 'assigned',
         ...chosen,
         fromAssignments: { leagueIds: previous.leagueIds, programIds: previous.programIds },
       });

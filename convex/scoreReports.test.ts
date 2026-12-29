@@ -445,8 +445,8 @@ describe('scoreReports.confirm', () => {
 
   test.each([
     ['a captain', 'captain'],
-    ['an org admin of another organization', 'foreignAdmin'],
-    ['a league organizer not assigned to the tournament', 'leagueOrganizer'],
+    ['an admin of another organization', 'foreignAdmin'],
+    ['a manager not assigned to the tournament', 'leagueOrganizer'],
     ['an organizer assigned to another tournament', 'otherOrganizer'],
     ['a stranger', 'stranger'],
   ] as const)('%s is refused, and the game keeps no result', async (_label, key) => {
@@ -488,8 +488,8 @@ describe('Correct: the organizer enters the result of a reported game', () => {
 
   test.each([
     ['a captain', 'captain'],
-    ['an org admin of another organization', 'foreignAdmin'],
-    ['a league organizer not assigned to the tournament', 'leagueOrganizer'],
+    ['an admin of another organization', 'foreignAdmin'],
+    ['a manager not assigned to the tournament', 'leagueOrganizer'],
     ['an organizer assigned to another tournament', 'otherOrganizer'],
   ] as const)('%s is refused', async (_label, key) => {
     const w = await world();

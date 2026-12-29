@@ -85,8 +85,8 @@ const ROWS = {
   tenant: TENANT,
   accounts: [CAPTAIN, RIVAL, PLAYER, GUARDIAN, AGENT, LATE],
   memberships: [
-    { email: ADMIN.email, role: 'orgAdmin' as const },
-    { email: ORGANIZER.email, role: 'leagueOrganizer' as const, leagueSlugs: [OTHER_LEAGUE] },
+    { email: ADMIN.email, role: 'admin' as const },
+    { email: ORGANIZER.email, role: 'assigned' as const, leagueSlugs: [OTHER_LEAGUE] },
   ],
   seasons: [season(LEAGUE, 'summer', { maxTeams: 2 }), season(OTHER_LEAGUE, 'thursday')],
   teams: [
@@ -244,8 +244,8 @@ describe('testing:seedBatch', () => {
         .map((m) => [m.userId, m.role, m.leagueIds])
         .sort((a, b) => String(a[1]).localeCompare(String(b[1]))),
     ).toEqual([
-      [userId(ORGANIZER), 'leagueOrganizer', [leagueId(OTHER_LEAGUE)]],
-      [userId(ADMIN), 'orgAdmin', []],
+      [userId(ADMIN), 'admin', []],
+      [userId(ORGANIZER), 'assigned', [leagueId(OTHER_LEAGUE)]],
     ]);
     expect(data.seasons.map((s) => [s.slug, s.leagueId, s.maxTeams, s.status])).toEqual([
       ['summer', leagueId(LEAGUE), 2, 'published'],

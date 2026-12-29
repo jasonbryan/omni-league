@@ -64,7 +64,7 @@ const REFUSED = [
   ['a player on a team in another tournament only', 'traveller'],
   ['an admin of another organization', 'foreignAdmin'],
   ['an organizer assigned to another tournament', 'otherOrganizer'],
-  ['a league organizer not assigned to the tournament', 'leagueOrganizer'],
+  ['a manager not assigned to the tournament', 'leagueOrganizer'],
 ] as const;
 
 const refusalOf = (failure: unknown) =>

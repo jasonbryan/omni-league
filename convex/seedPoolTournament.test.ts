@@ -265,7 +265,7 @@ describe('seed:demo: the Fall Pool Play Open has a pool game for player@ to repo
       await ctx.db.insert('memberships', {
         userId: user._id,
         organizationId: organization._id,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });
@@ -407,7 +407,7 @@ describe('seed:demo: the Harvest Pools Classic has every pool game confirmed and
       await ctx.db.insert('memberships', {
         userId: user._id,
         organizationId: organization._id,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });

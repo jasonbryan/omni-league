@@ -390,15 +390,15 @@ describe('seed:demo accounts: a new deployment', () => {
       const t = setup();
       await run(t);
       expect(await membershipsOf(t, EMAILS.admin)).toEqual([
-        { organization: GULF_COAST, role: 'orgAdmin', leagues: [] },
-        { organization: PORT_ARANSAS, role: 'orgAdmin', leagues: [] },
-        { organization: ROCKPORT, role: 'orgAdmin', leagues: [] },
-        { organization: SAGUARO, role: 'orgAdmin', leagues: [] },
+        { organization: GULF_COAST, role: 'admin', leagues: [] },
+        { organization: PORT_ARANSAS, role: 'admin', leagues: [] },
+        { organization: ROCKPORT, role: 'admin', leagues: [] },
+        { organization: SAGUARO, role: 'admin', leagues: [] },
       ]);
       expect(await membershipsOf(t, EMAILS.organizer)).toEqual([
         {
           organization: GULF_COAST,
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagues: ['sunday-reverse-coed-4s'],
           tournaments: ['gulf-coast-beach-open'],
         },
@@ -426,7 +426,7 @@ describe('seed:demo accounts: a new deployment', () => {
       expect(invites[0]).toMatchObject({
         organizationId: gulfCoast?._id,
         email: INVITED,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [league?._id],
         status: 'pending',
       });
@@ -462,7 +462,7 @@ describe('seed:demo accounts: a new deployment', () => {
   );
 
   test(
-    'each account sees what its role should: org admin, assigned organizer, plain player',
+    'each account sees what its role should: admin, assigned organizer, plain player',
     async () => {
       const t = setup();
       await run(t);
@@ -489,8 +489,8 @@ describe('seed:demo accounts: a new deployment', () => {
         organizationId: gulfCoast._id,
       });
       expect(staff.map((s) => [s.email, s.role]).sort()).toEqual([
-        [EMAILS.admin, 'orgAdmin'],
-        [EMAILS.organizer, 'leagueOrganizer'],
+        [EMAILS.admin, 'admin'],
+        [EMAILS.organizer, 'assigned'],
       ]);
       expect(staff.find((s) => s.email === EMAILS.organizer)?.tournamentNames).toEqual([
         'Gulf Coast Beach Open',
@@ -515,7 +515,7 @@ describe('seed:demo accounts: a new deployment', () => {
         organizationId: gulfCoast._id,
       });
       expect(pending).toMatchObject([
-        { email: INVITED, role: 'leagueOrganizer', leagueNames: ['Coed 7v7 Rec'] },
+        { email: INVITED, role: 'assigned', leagueNames: ['Coed 7v7 Rec'] },
       ]);
 
       const organizer = await as(t, EMAILS.organizer);
@@ -533,7 +533,7 @@ describe('seed:demo accounts: a new deployment', () => {
         {
           name: 'Gulf Coast Sport & Social',
           slug: GULF_COAST,
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagues: [{ name: 'Sunday Reverse Coed 4s', slug: 'sunday-reverse-coed-4s' }],
           tournaments: [{ name: 'Gulf Coast Beach Open', slug: 'gulf-coast-beach-open' }],
         },
@@ -543,7 +543,7 @@ describe('seed:demo accounts: a new deployment', () => {
           orgSlug: GULF_COAST,
           tournamentSlug: 'gulf-coast-beach-open',
         }),
-      ).toMatchObject({ slug: 'gulf-coast-beach-open', role: 'leagueOrganizer' });
+      ).toMatchObject({ slug: 'gulf-coast-beach-open', role: 'assigned' });
       expect(
         await refused(() =>
           organizer.query(api.tournaments.getForManagement, {
@@ -557,7 +557,7 @@ describe('seed:demo accounts: a new deployment', () => {
           orgSlug: GULF_COAST,
           leagueSlug: 'sunday-reverse-coed-4s',
         }),
-      ).toMatchObject({ slug: 'sunday-reverse-coed-4s', role: 'leagueOrganizer' });
+      ).toMatchObject({ slug: 'sunday-reverse-coed-4s', role: 'assigned' });
       expect(
         await refused(() =>
           organizer.query(api.leagues.getOrganizerContext, {
@@ -2602,7 +2602,7 @@ describe('seed:demo accounts: a second run', () => {
       const t = setup();
       await run(t);
       const before = await appRows(t);
-      const gone = before.memberships.find((m) => m.role === 'orgAdmin');
+      const gone = before.memberships.find((m) => m.role === 'admin');
       if (!gone) throw new Error('no admin membership');
       await t.run((ctx) => deleteMembership(ctx, gone));
       const second = await run(t);

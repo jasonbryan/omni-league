@@ -205,7 +205,7 @@ function refusalCode(failure: unknown): AcceptRefusal | null {
                   This invite link can’t be used
                 </h1>
                 <p class="mt-3 text-balance text-muted-foreground">
-                  It may have expired, been revoked, or already been accepted. Ask the org admin who
+                  It may have expired, been revoked, or already been accepted. Ask the admin who
                   invited you for a new link.
                 </p>
                 <a routerLink="/" data-slot="button" [class]="primaryButton + ' mt-8'"
@@ -498,8 +498,8 @@ export class AcceptInvitePage {
 
   protected readonly lead = computed(() => {
     const invite = this.summary();
-    if (invite?.role === 'orgAdmin') {
-      return 'You’re invited to help manage the organization as an org admin.';
+    if (invite?.role === 'admin') {
+      return 'You’re invited to help manage the organization as an admin.';
     }
     const what = runsWhat(
       invite?.leagueNames.length ?? 0,
@@ -507,7 +507,7 @@ export class AcceptInvitePage {
       this.campNames().length,
       this.trainingNames().length,
     );
-    return `You’re invited to run ${what} as a league organizer.`;
+    return `You’re invited to run ${what} as a manager.`;
   });
   protected readonly leagueList = computed(() => LIST.format(this.summary()?.leagueNames ?? []));
   protected readonly tournamentNames = computed(() => this.summary()?.tournamentNames ?? []);
@@ -522,14 +522,14 @@ export class AcceptInvitePage {
   });
   protected readonly acceptedLine = computed(() => {
     const done = this.accepted();
-    if (done?.role === 'orgAdmin') return 'You’re an org admin.';
+    if (done?.role === 'admin') return 'You’re an admin.';
     const names = [
       ...(done?.leagueNames ?? []),
       ...(done?.tournaments ?? []).map((t) => t.name),
       ...(done?.camps ?? []).map((c) => c.name),
       ...(done?.trainings ?? []).map((t) => t.name),
     ];
-    return `You’re a league organizer for ${LIST.format(names)}.`;
+    return `You’re a manager for ${LIST.format(names)}.`;
   });
 
   /** The link holds slugs only, never the token. */
@@ -537,7 +537,7 @@ export class AcceptInvitePage {
     const done = this.accepted();
     const organization = done?.organizationSlug;
     if (done && organization) {
-      if (done.role === 'orgAdmin') {
+      if (done.role === 'admin') {
         return {
           label: `Open ${done.organizationName}`,
           link: ['/app', 'organizations', organization],
@@ -601,7 +601,7 @@ export class AcceptInvitePage {
   }
 
   protected roleName(role: Role): string {
-    return role === 'orgAdmin' ? 'Org admin' : 'League organizer';
+    return role === 'admin' ? 'Admin' : 'Manager';
   }
 
   protected refusalTitle(refusal: Exclude<Refusal, 'offline'>, organizationName: string): string {
@@ -611,7 +611,7 @@ export class AcceptInvitePage {
 
   protected refusalDescription(refusal: Refusal): string {
     return refusal === 'alreadyMember'
-      ? 'This invite can’t change your role. Ask an org admin if it should change.'
+      ? 'This invite can’t change your role. Ask an admin if it should change.'
       : REFUSALS[refusal].description;
   }
 

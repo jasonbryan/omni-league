@@ -294,7 +294,7 @@ describe('payments.openDisputes', () => {
   });
 
   describe('who can read it', () => {
-    test('refuses everyone but an org admin of the organization', async () => {
+    test('refuses everyone but an admin of the organization', async () => {
       const { world, payment } = await paidTeam();
       await dispute(world, payment);
       const { a, b, as, t, leagueOrganizer, assignedOrganizer, captain, foreignAdmin } = world;

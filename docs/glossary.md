@@ -9,19 +9,20 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 ## People and accounts
 
 - **Account:** the sign-in identity of a user. Only adults hold one.
+- **Admin:** a staff role that manages everything in one organization and invites people. [ADR 0012](decisions/0012-stripe-connect.md) calls it an org admin.
 - **Adult confirmation:** the required "I am 18 or older" box on sign-up.
 - **Captain:** the player who registers a team, invites people to it, and reports its scores.
 - **Coach:** the name of the person who leads a training program. Not an account.
 - **Free agent:** a person who registers for a season without a team, and pays its player price as they do. They are **waiting** until an organizer places them on a team, then **placed**; the organization refunds one it never places.
 - **Guardian:** an adult account holder who adds and manages a minor.
-- **League organizer:** a staff role that runs only the leagues, tournaments, camps, and training programs assigned to it.
-- **Membership:** a user's role in one organization: `orgAdmin` or `leagueOrganizer`.
+- **Manager:** a staff role that runs only the leagues, tournaments, camps, and training programs assigned to it.
+- **Membership:** a user's stored role in one organization: `admin`, or `assigned` with the leagues and programs a manager runs.
 - **Minor:** a person below adult age. They hold no account, and only a display name is stored.
-- **Org admin:** a staff role that manages everything in one organization and invites people.
-- **Organizer:** an org admin, or a league organizer for what is assigned to them.
+- **Organizer:** whoever may run a program: an admin, or a manager of it.
+- **Permission table:** `convex/lib/permissions.ts`, the one place that says what each staff role may do.
 - **Player:** a person on a team's roster.
 - **Registrant:** a person registered for a camp session or training, either the account holder or a minor under a guardian.
-- **Staff:** the org admins and league organizers of an organization.
+- **Staff:** the admins and managers of an organization.
 - **User:** a person with an account.
 - **Visitor:** anyone viewing a public page without signing in.
 
@@ -76,7 +77,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Expired invite:** an invite whose 14 days have passed. It stays pending until someone revokes it.
 - **Full:** at the maximum number of teams, roster entries, or places, or with someone on the waitlist for them.
 - **Invite:** a request to join a team (**team invite**) or an organization's staff (staff invite). A pending invite is not a roster entry.
-- **Invite link / team invite link:** the link an org admin, captain, or organizer copies and sends themselves. It is shown once.
+- **Invite link / team invite link:** the link an admin, captain, or organizer copies and sends themselves. It is shown once.
 - **Join page:** `/teams/join`, the page a team invite link opens.
 - **Late addition:** a player added to a season or tournament team after the team price is paid, when no prepaid slot is free.
 - **Maximum roster size:** the most roster entries a team may have. Blank means no limit.
@@ -143,7 +144,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Class credit:** what a person paid for single classes, taken off the price of the series that replaces them.
 - **Class price / series price:** what a training program charges for one class, and for the whole series.
 - **Connected account:** an organization's own Stripe account, linked to the platform. Players' payments go to it.
-- **Disconnected:** a connected account whose organization has ended its link to the platform in Stripe. Nobody can pay the organization online, and nothing can be billed to it, until an org admin connects another.
+- **Disconnected:** a connected account whose organization has ended its link to the platform in Stripe. Nobody can pay the organization online, and nothing can be billed to it, until an admin connects another.
 - **Dispute:** a payer asking their bank to take a payment back. The organization answers it in Stripe. An open dispute has not ended yet.
 - **Fake gateway:** the stand-in for Stripe in tests and on staging. It makes no network call.
 - **Fee assessment:** the record that the per-player floor was charged for one roster place.
@@ -156,7 +157,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Payment:** money a player, captain, or guardian pays an organization through Stripe.
 - **Per-player floor:** the minimum application fee for each roster entry, $2.00.
 - **Place reuse cutoff:** the date from which a removed player's paid place no longer passes to another player: the earlier of a season's start date and its **earliest published game date** (`placeReuseCutoffDate`). It never moves later.
-- **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An org admin pays it on Stripe.
+- **Platform bill:** the monthly invoice the platform sends an organization for its billed fees. An admin pays it on Stripe.
 - **Player payment / team payment:** the payment of a player price for one roster entry, or by a free agent before they have one, and of a team price by the captain.
 - **Player price / team price:** what a season or tournament charges each roster entry, and each team. One with both has **split pricing**.
 - **Restricted:** a connected account that could take payments and that Stripe has since stopped. Until Stripe lifts it, nobody can pay the organization online.
@@ -176,7 +177,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 ## Screens
 
 - **Account link / account row:** the signed-in user's initials and name, in the public top bar and at the foot of the app shell's sidebar.
-- **Admin area:** the pages at `/app/organizations/<slug>` where org admins manage an organization.
+- **Admin area:** the pages at `/app/organizations/<slug>` where admins manage an organization.
 - **App shell:** the layout of the signed-in pages under `/app`, with a sidebar. Public pages use the public layout.
 - **Details page / Payments page:** the admin pages for an organization's place and logo, and for its Stripe account, open disputes, next platform bill, and platform bills.
 - **Find a program:** `/programs`, the public search page.
@@ -184,7 +185,7 @@ The rules are in [the requirements](product/requirements.md#payments) and [ADR 0
 - **Home sidebar:** the app shell's sidebar on `/app` and on pages with no sidebar of their own.
 - **Landing:** opening a page at one of its sections, which scrolls to it and focuses it.
 - **Management page:** the signed-in page where organizers run one league, season, tournament, camp, or training program.
-- **Needs your attention:** the list on the admin Overview of what an org admin should act on.
+- **Needs your attention:** the list on the admin Overview of what an admin should act on.
 - **Next season:** a league's published season that starts earliest among those that have not ended.
 - **No-access view:** what a page shows a signed-in user who may not open it.
 - **Not-found view:** the page for an unknown address, with HTTP 404 on public pages.

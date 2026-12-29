@@ -33,7 +33,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organization: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer',
+      role: 'admin' | 'assigned',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -49,10 +49,10 @@ async function setup() {
         });
       }
     };
-    await member('admin-a', a, 'orgAdmin');
-    await member('organizer-a', a, 'leagueOrganizer');
-    await member('admin-b', b, 'orgAdmin');
-    await member('stranger', null, 'orgAdmin');
+    await member('admin-a', a, 'admin');
+    await member('organizer-a', a, 'assigned');
+    await member('admin-b', b, 'admin');
+    await member('stranger', null, 'admin');
     return { a, b };
   });
   return { t, ...ids, admin: t.withIdentity(identity('admin-a')) };
@@ -73,7 +73,7 @@ async function refusal(call: Promise<unknown>) {
 }
 
 describe('organizations.updateDetails', () => {
-  test('an org admin sets the City, state, trimmed and collapsed', async () => {
+  test('an admin sets the City, state, trimmed and collapsed', async () => {
     const { t, a, admin } = await setup();
     await expect(
       admin.mutation(api.organizations.updateDetails, {
@@ -114,7 +114,7 @@ describe('organizations.updateDetails', () => {
     expect(await stored(t, a)).toBe('Corpus Christi, TX');
   });
 
-  test('refuses a league organizer, an org admin of another organization, a non-member, an identity with no users row, and the unauthenticated, and changes nothing', async () => {
+  test('refuses a manager, an admin of another organization, a non-member, an identity with no users row, and the unauthenticated, and changes nothing', async () => {
     const { t, a } = await setup();
     const refused = [
       ['organizer-a', 'Not allowed'],
@@ -157,7 +157,7 @@ describe('the City, state on the pages', () => {
     ).resolves.not.toHaveProperty('cityState');
   });
 
-  test('the admin context returns it to an org admin', async () => {
+  test('the admin context returns it to an admin', async () => {
     const { a, admin } = await setup();
     await expect(
       admin.query(api.organizations.getAdminContext, { slug: 'org-a' }),

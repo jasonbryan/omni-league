@@ -533,9 +533,9 @@ describe('trainingWaitlist.promote', () => {
   describe('refuses', () => {
     test.each([
       ['an unauthenticated caller', (s: Setup) => s.signedOut],
-      ['an org admin of another organization', (s: Setup) => s.asOtherAdmin],
-      ['a league organizer assigned to another training program', (s: Setup) => s.asUnassigned],
-      ['a league organizer assigned to no program', (s: Setup) => s.asLeagueOnly],
+      ['an admin of another organization', (s: Setup) => s.asOtherAdmin],
+      ['a manager assigned to another training program', (s: Setup) => s.asUnassigned],
+      ['a manager assigned to no program', (s: Setup) => s.asLeagueOnly],
       ['a player', (s: Setup) => s.asPlayer],
       ['the waiting person', (s: Setup) => s.bob],
     ])('%s, and registers no one', async (_, caller) => {
@@ -647,7 +647,7 @@ describe('trainingWaitlist.listForTraining', () => {
     expect(text).not.toContain('participantKey');
   });
 
-  test('lists for an organizer assigned to the training program, and an org admin', async () => {
+  test('lists for an organizer assigned to the training program, and an admin', async () => {
     const s = await setup();
     await seedEntry(s, 'dropIn', s.guardian.userId, MINOR('Maya R.'));
     for (const caller of [s.asAssigned, s.admin]) {
@@ -657,9 +657,9 @@ describe('trainingWaitlist.listForTraining', () => {
 
   test.each([
     ['an unauthenticated caller', (s: Setup) => s.signedOut],
-    ['an org admin of another organization', (s: Setup) => s.asOtherAdmin],
-    ['a league organizer assigned to another training program', (s: Setup) => s.asUnassigned],
-    ['a league organizer assigned to no program', (s: Setup) => s.asLeagueOnly],
+    ['an admin of another organization', (s: Setup) => s.asOtherAdmin],
+    ['a manager assigned to another training program', (s: Setup) => s.asUnassigned],
+    ['a manager assigned to no program', (s: Setup) => s.asLeagueOnly],
     ['a player', (s: Setup) => s.asPlayer],
   ])('refuses %s and returns no name', async (_, caller) => {
     const s = await setup();

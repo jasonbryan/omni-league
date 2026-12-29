@@ -598,7 +598,7 @@ describe('a mark and a Checkout of the same free agent', () => {
 });
 
 describe('who may mark a free agent', () => {
-  test('the league’s organizers and org admins, and nobody else', async () => {
+  test('the league’s organizers and admins, and nobody else', async () => {
     const { world, freeAgentId } = await waitingWorld();
     await world.t.run(async (ctx) => {
       const organizer = (await ctx.db.query('memberships').collect()).find(

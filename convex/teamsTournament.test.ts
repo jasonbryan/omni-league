@@ -100,7 +100,7 @@ async function setup() {
         await ctx.db.insert('memberships', {
           userId,
           organizationId,
-          role: organizer ? 'leagueOrganizer' : 'orgAdmin',
+          role: organizer ? 'assigned' : 'admin',
           leagueIds: [],
           ...(organizer && { programIds: organizer.programIds }),
         });

@@ -12,7 +12,7 @@ import { AdminNoAccess } from './admin-no-access';
 import { AdminSidebar } from './admin-sidebar';
 import { PaymentsDisputesLanding } from './payments-disputes-landing';
 
-/** Only the `ready` state renders the outlet, so no child page asks for data before the caller is known to be an org admin of this organization. */
+/** Only the `ready` state renders the outlet, so no child page asks for data before the caller is known to be an admin of this organization. */
 @Component({
   selector: 'app-admin-area',
   imports: [

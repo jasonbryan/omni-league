@@ -101,7 +101,7 @@ const limitOf = (lift?: object) => ({
 });
 const NEXT_BILL = { by: 'next_bill', sentAt: NEXT_RUN };
 
-/** Who presses is an org admin where an organizer acts, and a player everywhere else. */
+/** Who presses is an admin where an organizer acts, and a player everywhere else. */
 const refusalOfWay = (way: string) => (way.startsWith('an organizer') ? limitOf(NEXT_BILL) : OVER);
 
 describe.each(PARENTS)('in a free %s of an organization with no paid bill', (parent) => {
@@ -162,7 +162,7 @@ describe.each(REGISTRATIONS)('a free %s', (kind) => {
     expect(await rows(world)).toEqual(before);
   });
 
-  test('refuses a promotion over the cap, and tells an org admin alone what lifts it', async () => {
+  test('refuses a promotion over the cap, and tells an admin alone what lifts it', async () => {
     const world = await freeWorld();
     await world.setPlaces(1);
     await world.register(world.captain, SELF_PARTICIPANT);
@@ -325,7 +325,7 @@ describe('at the cap', () => {
     const world = await paymentWorld(FREE);
     await world.t.run(async (ctx) => {
       await ctx.db.insert('memberships', {
-        ...{ organizationId: world.b, userId: world.admin.userId, role: 'orgAdmin', leagueIds: [] },
+        ...{ organizationId: world.b, userId: world.admin.userId, role: 'admin', leagueIds: [] },
       });
       await ctx.db.insert('billedFeeGroups', {
         ...{ organizationId: world.b, tournamentId: world.gulf, reason: 'offline', count: 1 },
@@ -423,7 +423,7 @@ describe('what an organizer is told', () => {
     };
   };
 
-  test('an org admin: to pay the open bill, set up Stripe, or wait for the next bill, in that order', async () => {
+  test('an admin: to pay the open bill, set up Stripe, or wait for the next bill, in that order', async () => {
     const { world, promote } = await promoting();
     await owe(world, CAP);
     expect(await promote()).toEqual(limitOf(NEXT_BILL));
@@ -433,7 +433,7 @@ describe('what an organizer is told', () => {
     expect(await promote()).toEqual(limitOf({ by: 'pay_bill' }));
   });
 
-  test('an org admin: the cap only, while nothing they can do lifts it', async () => {
+  test('an admin: the cap only, while nothing they can do lifts it', async () => {
     const { world, promote } = await promoting();
     await world.t.mutation(internal.platformBills.closeBill, {
       ...{ organizationId: world.a, period: '2030-04' },
@@ -442,14 +442,14 @@ describe('what an organizer is told', () => {
     expect(await promote()).toEqual(limitOf());
   });
 
-  test('a league organizer: the code only, also one who is an org admin elsewhere', async () => {
+  test('a manager: the code only, also one who is an admin elsewhere', async () => {
     const { world, promote } = await promoting();
     const freeAgentId = await freeAgentOf(world, world.traveller);
     await owe(world, CAP);
     await world.t.run((ctx) =>
       ctx.db.insert('memberships', {
         ...{ organizationId: world.b, userId: world.leagueOrganizer.userId },
-        ...{ role: 'orgAdmin', leagueIds: [] },
+        ...{ role: 'admin', leagueIds: [] },
       }),
     );
     expect(await promote(world.leagueOrganizer)).toEqual(OVER);

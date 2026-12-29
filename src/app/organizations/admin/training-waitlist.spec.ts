@@ -590,8 +590,8 @@ describe('TrainingManagement waitlist', () => {
   describe('promoting while billing is paused', () => {
     describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
       it.each([
-        { role: 'orgAdmin', reader: 'an org admin', paymentsPath: PAYMENTS_URL },
-        { role: 'leagueOrganizer', reader: 'a league organizer', paymentsPath: null },
+        { role: 'admin', reader: 'an admin', paymentsPath: PAYMENTS_URL },
+        { role: 'assigned', reader: 'a manager', paymentsPath: null },
       ])('says what ends it to $reader, and keeps the row', async ({ role, paymentsPath }) => {
         await open({ ...PUBLISHED_TRAINING, role, waitlistCount: 1 });
         await answer([MAYA]);

@@ -32,6 +32,7 @@ import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { seasonPriceRules } from '../../../../convex/lib/seasonPricing';
 import { sportName } from '../../../../convex/lib/sports';
 import { everyTeamPrice } from '../../../../convex/lib/teamPricing';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { api, injectMutation } from '../../core/data/convex';
 import { injectNow } from '../../core/now';
 import { MarkOfflineDialog, type MarkOfflineOutcome } from '../../payments/mark-offline-dialog';
@@ -647,7 +648,9 @@ export class SeasonManagement {
 
   protected readonly orgSlug = this.context.orgSlug;
   protected readonly payBillHref = computed(() =>
-    this.context.league()?.role === 'orgAdmin' ? adminPath(this.orgSlug(), 'payments') : null,
+    mayInOrganization(this.context.league()?.role, 'viewPayments')
+      ? adminPath(this.orgSlug(), 'payments')
+      : null,
   );
   protected readonly leagueHref = computed(() =>
     leaguePath(this.context.orgSlug(), this.context.leagueSlug()),

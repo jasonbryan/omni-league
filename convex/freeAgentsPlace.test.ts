@@ -82,13 +82,13 @@ async function setup() {
     const member = (
       userId: Id<'users'>,
       organizationId: Id<'organizations'>,
-      role: 'orgAdmin' | 'leagueOrganizer',
+      role: 'admin' | 'assigned',
       leagueIds: Id<'leagues'>[],
     ) => ctx.db.insert('memberships', { userId, organizationId, role, leagueIds });
-    await member(users.organizer, a, 'leagueOrganizer', [coed._id]);
-    await member(users.admin, a, 'orgAdmin', []);
-    await member(users.otherOrganizer, a, 'leagueOrganizer', [mens._id]);
-    await member(users.otherAdmin, b, 'orgAdmin', []);
+    await member(users.organizer, a, 'assigned', [coed._id]);
+    await member(users.admin, a, 'admin', []);
+    await member(users.otherOrganizer, a, 'assigned', [mens._id]);
+    await member(users.otherAdmin, b, 'admin', []);
     const seasonDoc = async (id: Id<'seasons'>) => (await ctx.db.get('seasons', id))!;
     const team = await insertTeamWithCaptain(ctx, await seasonDoc(summer), {
       name: 'Dig Deep',

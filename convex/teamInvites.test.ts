@@ -45,7 +45,7 @@ const SUMMER: NewSeason = {
   minimumRosterSize: 4,
 };
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -140,18 +140,18 @@ async function setup() {
       captain,
       player,
       rival,
-      adminA: await person('admin-a', { organizationId: a, role: 'orgAdmin' }),
+      adminA: await person('admin-a', { organizationId: a, role: 'admin' }),
       organizer: await person('organizer-coed', {
         organizationId: a,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [coed._id],
       }),
       otherOrganizer: await person('organizer-mens', {
         organizationId: a,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [mens._id],
       }),
-      adminB: await person('admin-b', { organizationId: b, role: 'orgAdmin' }),
+      adminB: await person('admin-b', { organizationId: b, role: 'admin' }),
       draftCaptain: await person('draft-captain'),
     };
     const summer = (await ctx.db.get('seasons', summerId))!;
@@ -340,7 +340,7 @@ describe('teamInvites.create', () => {
     expect(await allInvites(s)).toHaveLength(2);
   });
 
-  test('an organizer of the league and an org admin invite and revoke', async () => {
+  test('an organizer of the league and an admin invite and revoke', async () => {
     const s = await setup();
     for (const who of [s.organizer, s.adminA]) {
       const { inviteId } = await invite(s, 'x@example.com', who);
@@ -476,7 +476,7 @@ describe('teamInvites.listPending', () => {
 });
 
 describe('teams.getForMember: viewerCanManage', () => {
-  test('is true for the captain, an organizer of the league, and an org admin, and false for a member', async () => {
+  test('is true for the captain, an organizer of the league, and an admin, and false for a member', async () => {
     const s = await setup();
     const canManage = async (who: { authUserId: string }) =>
       (await s.as(who).query(api.teams.getForMember, { teamId: s.sharks }))?.viewerCanManage;

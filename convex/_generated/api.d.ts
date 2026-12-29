@@ -99,6 +99,7 @@ import type * as lib_paymentRefusal from "../lib/paymentRefusal.js";
 import type * as lib_paymentWrites from "../lib/paymentWrites.js";
 import type * as lib_payments from "../lib/payments.js";
 import type * as lib_paymentsPath from "../lib/paymentsPath.js";
+import type * as lib_permissions from "../lib/permissions.js";
 import type * as lib_placeReuse from "../lib/placeReuse.js";
 import type * as lib_platformBillWrites from "../lib/platformBillWrites.js";
 import type * as lib_platformBills from "../lib/platformBills.js";
@@ -346,6 +347,7 @@ declare const fullApi: ApiFromModules<{
   "lib/paymentWrites": typeof lib_paymentWrites;
   "lib/payments": typeof lib_payments;
   "lib/paymentsPath": typeof lib_paymentsPath;
+  "lib/permissions": typeof lib_permissions;
   "lib/placeReuse": typeof lib_placeReuse;
   "lib/platformBillWrites": typeof lib_platformBillWrites;
   "lib/platformBills": typeof lib_platformBills;

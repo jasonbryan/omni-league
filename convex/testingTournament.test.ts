@@ -816,7 +816,7 @@ describe('testing:seedScoreReport', () => {
       await ctx.db.insert('memberships', {
         userId,
         organizationId: organization._id,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });

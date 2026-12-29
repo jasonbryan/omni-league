@@ -6,6 +6,7 @@ import { assignablePrograms, programsOfType, programsOffered } from './lib/assig
 import { authEmailsOf } from './lib/authUsers';
 import { checkInviteAssignments } from './lib/inviteInput';
 import { updateMembershipRole } from './lib/memberships';
+import { isOrganizationWide, staffActionFor } from './lib/permissions';
 import type { RoleChangeError, RoleChangeRefusal } from './lib/roleChange';
 import { roleValidator } from './lib/roles';
 
@@ -15,7 +16,7 @@ export const staffCount = query({
   args: { organizationId: v.id('organizations') },
   returns: v.number(),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageStaff');
     const organization = await ctx.db.get('organizations', organizationId);
     return organization?.staffCount ?? 0;
   },
@@ -70,7 +71,7 @@ export const listForOrganization = query({
     }),
   ),
   handler: async (ctx, { organizationId }) => {
-    const { user: caller } = await requireOrgAdmin(ctx, organizationId);
+    const { user: caller } = await requireOrgAdmin(ctx, organizationId, 'manageStaff');
     const memberships = await ctx.db
       .query('memberships')
       .withIndex('by_organizationId', (q) => q.eq('organizationId', organizationId))
@@ -137,8 +138,12 @@ export const setRole = mutation({
     const membership = await ctx.db.get('memberships', args.membershipId);
     if (!membership) throw new Error('Not allowed');
     const { organizationId } = membership;
-    const { membership: callerMembership } = await requireOrgAdmin(ctx, organizationId);
-    // The caller stays an org admin, so no role change leaves an organization without one.
+    const { membership: callerMembership } = await requireOrgAdmin(
+      ctx,
+      organizationId,
+      staffActionFor(membership.role, args.role),
+    );
+    // The caller stays an admin, so no role change leaves an organization without one.
     if (membership._id === callerMembership._id) refuseRoleChange('ownRole');
     if (membership.role !== args.fromRole) refuseRoleChange('roleChanged');
     // With the role unchanged, only the assignments show that another admin saved since the page read them.
@@ -150,9 +155,9 @@ export const setRole = mutation({
 
     const leagueIds = [...new Set(args.leagueIds)];
     const programIds = [...new Set(args.programIds)];
-    if (args.role === 'orgAdmin') {
+    if (isOrganizationWide(args.role)) {
       if (leagueIds.length > 0 || programIds.length > 0) {
-        throw new Error('An org admin carries no leagues or programs');
+        throw new Error('An admin carries no leagues or programs');
       }
     } else {
       if (leagueIds.length + programIds.length === 0) {

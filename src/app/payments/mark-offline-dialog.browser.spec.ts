@@ -115,7 +115,7 @@ const STATES = [
       }),
   },
   {
-    state: 'over the billed fee cap, for a league organizer',
+    state: 'over the billed fee cap, for a manager',
     open: () => openMarkOffline(TEAM, refusedQuote(NAME, { code: 'billed_fee_cap' })),
   },
   { state: 'refused over the billed fee cap', open: refusedOverFeeLimit },

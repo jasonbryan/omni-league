@@ -98,7 +98,7 @@ describe('CampManagement', () => {
       expect(o.subscription(LIST_SESSIONS)!.args).toEqual(SESSIONS_ARGS);
     });
 
-    it('an org admin gets the admin sidebar, with Camps marked, and the admin counts', async () => {
+    it('an admin gets the admin sidebar, with Camps marked, and the admin counts', async () => {
       await open(CAMP, []);
       expectPageAndShellSubscriptions(o.convex, [
         [GET_CAMP, CAMP_ARGS],
@@ -135,7 +135,7 @@ describe('CampManagement', () => {
       await o.flush();
       expect(text(main().querySelector('h1'))).toBe('You can’t manage this camp');
       expect(text(main().querySelector('h1 + p'))).toBe(
-        'Only org admins and the league organizers assigned to it can open it. If you should have access, ask an org admin to assign it to you.',
+        'Only admins and the managers assigned to it can open it. If you should have access, ask an admin to assign it to you.',
       );
       const link = main().querySelector<HTMLAnchorElement>('a[data-slot="button"]')!;
       expect([text(link), link.getAttribute('href')]).toEqual(['Go to your organizations', '/app']);
@@ -176,7 +176,7 @@ describe('CampManagement', () => {
         {
           name: COASTAL.name,
           slug: COASTAL.slug,
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagues: [],
           camps: [
             { name: 'Fall Break Camp', slug: 'fall-break-camp' },
@@ -198,7 +198,7 @@ describe('CampManagement', () => {
       expect(nav.textContent).not.toContain('Your leagues');
     });
 
-    it('adds a session with the same call an org admin makes', async () => {
+    it('adds a session with the same call an admin makes', async () => {
       const add = await openAdd();
       const set = (id: string, value: string) => {
         const input = add.querySelector<HTMLInputElement>(`#${id}`)!;

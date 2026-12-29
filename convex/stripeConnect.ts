@@ -37,7 +37,7 @@ export const status = query({
   args: organizationArgs,
   returns: connectedAccountViewValidator,
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdminOrForbidden(ctx, organizationId);
+    await requireOrgAdminOrForbidden(ctx, organizationId, 'viewPayments');
     return connectedAccountView(await connectedAccountOf(ctx, organizationId));
   },
 });
@@ -52,7 +52,7 @@ export const onboardingAdmin = internalQuery({
   args: organizationArgs,
   returns: onboardingAdminValidator,
   handler: async (ctx, { organizationId }) => {
-    const { user } = await requireOrgAdminOrForbidden(ctx, organizationId);
+    const { user } = await requireOrgAdminOrForbidden(ctx, organizationId, 'connectStripe');
     const organization = await ctx.db.get('organizations', organizationId);
     const email = await authEmailOf(ctx, user.authUserId);
     if (organization === null || email === null) throw forbidden();
@@ -85,7 +85,7 @@ export const ensureRow = internalMutation({
     accountNumber: v.number(),
   }),
   handler: async (ctx, { organizationId, contactEmail }) => {
-    const { user } = await requireOrgAdminOrForbidden(ctx, organizationId);
+    const { user } = await requireOrgAdminOrForbidden(ctx, organizationId, 'connectStripe');
     const row = await connectedAccountOf(ctx, organizationId);
     if (row !== null && row.status !== 'disconnected') {
       return {
@@ -205,7 +205,7 @@ export const checkStatus = mutation({
   args: organizationArgs,
   returns: v.null(),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdminOrForbidden(ctx, organizationId);
+    await requireOrgAdminOrForbidden(ctx, organizationId, 'viewPayments');
     const row = await connectedAccountOf(ctx, organizationId);
     if (row?.stripeAccountId === undefined || row.status === 'disconnected') return null;
     const now = Date.now();

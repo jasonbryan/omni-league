@@ -208,7 +208,7 @@ describe('AdminPayments', () => {
       expect(TestBed.inject(Title).getTitle()).toMatch(/^Payments \|/);
     });
 
-    it('shows a league organizer the no-access view and asks nothing about payments', async () => {
+    it('shows a manager the no-access view and asks nothing about payments', async () => {
       o = await openLoadingPayments();
       o.subscription(GET_ADMIN_CONTEXT)!.fail(forbiddenError());
       await o.flush();
@@ -837,7 +837,7 @@ describe('AdminPayments', () => {
         failure: pastDueOfCreator(),
         shows: [
           'An organization you created has a past-due platform bill.',
-          'Ask its org admin to pay it.',
+          'Ask its admin to pay it.',
         ],
       },
     ])('refused over $refusal: says so with focus, and has no Try again', async (row) => {

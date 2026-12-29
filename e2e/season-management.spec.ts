@@ -121,7 +121,7 @@ async function seedForOrgAdmin(
   const { tenant, batch } = leagues();
   const { teamIds } = await seedBatch(
     batch,
-    { memberships: [{ email: admin.email, role: 'orgAdmin' }] },
+    { memberships: [{ email: admin.email, role: 'admin' }] },
     ...extra,
   );
   return { tenant, teamIds };
@@ -130,7 +130,7 @@ async function seedForOrgAdmin(
 const seasonPath = (tenant: Tenant, season: string, league = LEAGUE_SLUG) =>
   `/app/organizations/${tenant.slug}/leagues/${league}/seasons/${season}`;
 
-test.describe('Season management: an org admin', () => {
+test.describe('Season management: an admin', () => {
   test('opens a season from the league page and sees its teams and its waiting free agents, oldest first', async ({
     page,
   }, testInfo) => {
@@ -196,7 +196,7 @@ async function placeAsOrgAdmin(page: Page, browser: Browser) {
 }
 
 test.describe('Season management: placing a free agent', () => {
-  test('an org admin places a waiting free agent on a team below the minimum; the free agent sees the team and opens it', async ({
+  test('an admin places a waiting free agent on a team below the minimum; the free agent sees the team and opens it', async ({
     page,
     browser,
   }, testInfo) => {
@@ -276,7 +276,7 @@ test.describe('Season management: prices', () => {
   const card = (page: Page) => page.locator('section[aria-labelledby="prices-heading"]');
   const teamPrice = (page: Page) => page.getByTestId('team-price');
 
-  test('an org admin creates a season with a team price, and the next season starts from it', async ({
+  test('an admin creates a season with a team price, and the next season starts from it', async ({
     page,
   }, testInfo) => {
     const { tenant } = await asOrgAdmin(page);
@@ -318,16 +318,14 @@ test.describe('Season management: prices', () => {
     await screenshot(page, testInfo, '288-prices-card');
   });
 
-  test('a league organizer changes a price, undoes it, and sees the prices lock when a team registers', async ({
+  test('a manager changes a price, undoes it, and sees the prices lock when a team registers', async ({
     page,
   }, testInfo) => {
     const organizer = newUser('Organizer');
     await signUp(page, organizer);
     const { tenant, batch } = leagues();
     await seedBatch(batch, {
-      memberships: [
-        { email: organizer.email, role: 'leagueOrganizer', leagueSlugs: [LEAGUE_SLUG] },
-      ],
+      memberships: [{ email: organizer.email, role: 'assigned', leagueSlugs: [LEAGUE_SLUG] }],
       seasons: [
         {
           leagueSlug: LEAGUE_SLUG,

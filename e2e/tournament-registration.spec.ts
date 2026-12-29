@@ -177,7 +177,7 @@ test('a captain registers a team for a tournament with a team price and pays it 
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: admin.email,
-    role: 'orgAdmin',
+    role: 'admin',
   });
   const stripeCalls = async () =>
     (await convexRun('testing:readOrganizationStripeCalls', {
@@ -285,7 +285,7 @@ test.describe('the waitlist of a full tournament: an organizer', () => {
     await convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
       email: admin.email,
-      role: 'orgAdmin',
+      role: 'admin',
     });
     await seedTeam(tenant, FULL, 'One', await seedUser(newUser('One')));
     await seedTeam(tenant, FULL, 'Two', await seedUser(newUser('Two')));

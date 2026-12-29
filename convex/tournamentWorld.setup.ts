@@ -121,7 +121,7 @@ export async function tournamentWorld({
       name: string,
       organizationId: Id<'organizations'>,
       membership: {
-        role: 'orgAdmin' | 'leagueOrganizer';
+        role: 'admin' | 'assigned';
         leagueIds?: Id<'leagues'>[];
         programIds?: Id<'programs'>[];
       },
@@ -174,18 +174,18 @@ export async function tournamentWorld({
       guardian: await person('guardian'),
       stranger: await person('stranger'),
       traveller: await person('traveller'),
-      admin: await staff('admin-a', a, { role: 'orgAdmin' }),
-      foreignAdmin: await staff('admin-b', b, { role: 'orgAdmin' }),
+      admin: await staff('admin-a', a, { role: 'admin' }),
+      foreignAdmin: await staff('admin-b', b, { role: 'admin' }),
       assignedOrganizer: await staff('organizer-assigned', a, {
-        role: 'leagueOrganizer',
+        role: 'assigned',
         programIds: [await programOf(gulf)],
       }),
       otherOrganizer: await staff('organizer-other', a, {
-        role: 'leagueOrganizer',
+        role: 'assigned',
         programIds: [await programOf(second)],
       }),
       leagueOrganizer: await staff('organizer-league', a, {
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [league._id],
         programIds: [],
       }),

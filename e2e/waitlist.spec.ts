@@ -117,7 +117,7 @@ test.describe('Waitlist: an organizer', () => {
           captainEmail: captain.email,
         },
       ],
-      memberships: [{ email: admin.email, role: 'orgAdmin' }],
+      memberships: [{ email: admin.email, role: 'admin' }],
     });
 
     await page.goto(managementPath(tenant));

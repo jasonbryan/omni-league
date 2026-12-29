@@ -16,7 +16,7 @@ test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex bac
 const PELICAN = 'Pelican Shoals Sand Courts';
 const LOCATIONS = [{ name: PELICAN, address: '2150 Pelican Shoals Dr, Corpus Christi, TX 78418' }];
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function memberOf(page: Page, role: Role | null, seed: TenantSeed = {}) {
   const user = newUser('Admin');
@@ -48,10 +48,10 @@ async function fillValid(page: Page, name: string) {
 }
 
 test.describe('Camps: creating a draft', () => {
-  test('an org admin creates a draft in the panel: it closes, and the camp is listed as Draft with its ages', async ({
+  test('an admin creates a draft in the panel: it closes, and the camp is listed as Draft with its ages', async ({
     page,
   }, testInfo) => {
-    const { tenant, base } = await memberOf(page, 'orgAdmin');
+    const { tenant, base } = await memberOf(page, 'admin');
     await page.goto(`${base}/camps`);
     await expect(page).toHaveTitle(`Camps | ${tenant.name} | Omni League`);
     await expect(page.getByText('No camps yet')).toBeVisible();
@@ -111,7 +111,7 @@ const WEEK_2 = { name: 'Week 2', start: '2027-07-12', end: '2027-07-16', deadlin
 const WEEK_3 = { name: 'Week 3', start: '2027-07-19', end: '2027-07-23', deadline: '2027-07-15' };
 
 async function adminWithCamp(page: Page) {
-  const admin = await memberOf(page, 'orgAdmin');
+  const admin = await memberOf(page, 'admin');
   await seedCamp(admin.tenant, { ...JUNIOR, locations: [PELICAN], minimumAge: 9, maximumAge: 14 });
   return { ...admin, camp: campPage(admin.tenant) };
 }

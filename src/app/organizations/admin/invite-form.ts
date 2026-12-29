@@ -57,11 +57,11 @@ function inputErrorOf(failure: unknown): InviteInputError | null {
   return { field: field as InviteField, code: code as InviteInputError['code'], message };
 }
 
-/** Role defaults to League organizer, the least access; with no league, tournament, camp, or training program in the organization it is Org admin and League organizer is unavailable. */
+/** Role defaults to Manager, the least access; with no league, tournament, camp, or training program in the organization it is Admin and Manager is unavailable. */
 export class InviteForm {
   readonly model: WritableSignal<InviteTextModel> = signal({ email: '' });
   readonly fields: FieldTree<InviteTextModel>;
-  readonly chosenRole = signal<Role>('leagueOrganizer');
+  readonly chosenRole = signal<Role>('assigned');
   readonly submitting = signal(false);
   readonly alert = signal<InviteFormAlertKind | null>(null);
   readonly assignments: AssignmentChoice;
@@ -91,7 +91,7 @@ export class InviteForm {
       availableTournaments,
       availableCamps,
       availableTrainings,
-      () => this.role() === 'leagueOrganizer',
+      () => this.role() === 'assigned',
     );
     this.canChooseOrganizer = computed(
       () =>
@@ -100,7 +100,7 @@ export class InviteForm {
         this.assignments.offers().camps ||
         this.assignments.offers().trainings,
     );
-    this.role = computed(() => (this.canChooseOrganizer() ? this.chosenRole() : 'orgAdmin'));
+    this.role = computed(() => (this.canChooseOrganizer() ? this.chosenRole() : 'admin'));
     this.emailError = computed(() => {
       const checked = checkInviteEmail(this.model().email);
       return checked.ok ? null : checked.error.message;
@@ -123,7 +123,7 @@ export class InviteForm {
 
   clear(): void {
     this.model.set({ email: '' });
-    this.chosenRole.set('leagueOrganizer');
+    this.chosenRole.set('assigned');
     this.assignments.clear();
     this.fields().reset();
     this.alert.set(null);
@@ -150,7 +150,7 @@ export class InviteForm {
     const checked = checkInviteEmail(this.model().email);
     if (!checked.ok) return { sent: false, focus: 'email' };
     const role = this.role();
-    const assigns = role === 'leagueOrganizer';
+    const assigns = role === 'assigned';
     const { leagueIds, programIds } = this.assignments.ids();
     const { offers } = this.assignments;
     const values: InviteValues = {

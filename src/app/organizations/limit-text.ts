@@ -55,7 +55,7 @@ export function limitRefusalText(failure: unknown, opening: Opening): AlertText 
   return organization === undefined
     ? {
         title: 'An organization you created has a past-due platform bill.',
-        description: 'Ask its org admin to pay it.',
+        description: 'Ask its admin to pay it.',
       }
     : {
         title: `${organization.name} has a past-due platform bill.`,

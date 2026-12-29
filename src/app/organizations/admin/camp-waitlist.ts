@@ -310,7 +310,7 @@ export class CampWaitlist {
   /** So the skeleton takes the room the rows will. */
   readonly waitlistCount = input.required<number>();
   readonly retryHref = input.required<string>();
-  /** The Payments page; `null` for a viewer who is not an org admin. */
+  /** The Payments page; `null` for a viewer who is not an admin. */
   readonly payBillHref = input.required<string | null>();
 
   private readonly list = injectQuery(api.campWaitlist.listForSession, () => ({

@@ -25,11 +25,11 @@ const EXPIRES = NOW + 12 * 24 * 60 * 60 * 1000;
 const ORGANIZER = {
   status: 'valid',
   organizationName: 'Coastal Bend Rec Club',
-  role: 'leagueOrganizer',
+  role: 'assigned',
   leagueNames: ['Coed 7v7 Rec'],
   expiresAt: EXPIRES,
 };
-const ADMIN = { ...ORGANIZER, role: 'orgAdmin', leagueNames: [] };
+const ADMIN = { ...ORGANIZER, role: 'admin', leagueNames: [] };
 
 @Component({ template: 'elsewhere' })
 class Elsewhere {}
@@ -133,7 +133,7 @@ describe('AcceptInvitePage', () => {
       call()?.resolve({
         organizationName: 'Coastal Bend Rec Club',
         organizationSlug: 'coastal-bend',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueNames: ['Coed 7v7 Rec'],
         leagues: [{ name: 'Coed 7v7 Rec', slug: 'coed-7v7-rec' }],
       });
@@ -149,7 +149,7 @@ describe('AcceptInvitePage', () => {
       await flush();
       expect(text(page.querySelector('h1'))).toBe('This invite link can’t be used');
       expect(text(page.querySelector('main p'))).toContain(
-        'Ask the org admin who invited you for a new link.',
+        'Ask the admin who invited you for a new link.',
       );
       expect(convex.subscriptions.filter((s) => s.name === GET_BY_TOKEN)).toEqual([]);
       expect(TestBed.inject(Title).getTitle()).toBe('Invite unavailable | Omni League');
@@ -236,7 +236,7 @@ describe('AcceptInvitePage', () => {
       expect(text(page.querySelector('h1'))).toBe('Join Coastal Bend Rec Club');
       expect(text(page.querySelector('main p:nth-of-type(1)'))).toBe('Staff invite');
       expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to run a league as a league organizer.',
+        'You’re invited to run a league as a manager.',
       );
       const rows = [...page.querySelectorAll('dl > div')].map((row) => [
         text(row.querySelector('dt')),
@@ -244,7 +244,7 @@ describe('AcceptInvitePage', () => {
       ]);
       expect(rows).toEqual([
         ['Organization', 'Coastal Bend Rec Club'],
-        ['Role', 'League organizer'],
+        ['Role', 'Manager'],
         ['League', 'Coed 7v7 Rec'],
         ['Expires', 'Oct 23, 2026'],
       ]);
@@ -271,22 +271,22 @@ describe('AcceptInvitePage', () => {
       );
       expect(text(row?.querySelector('dd'))).toBe('Coed 7v7 Rec and Sand 2s');
       expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to run leagues as a league organizer.',
+        'You’re invited to run leagues as a manager.',
       );
     });
 
-    it('an org admin invite reads Org admin and has no League row', async () => {
+    it('an admin invite reads Admin and has no League row', async () => {
       const { page, emitInvite } = await open();
       await emitInvite(ADMIN);
       expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to help manage the organization as an org admin.',
+        'You’re invited to help manage the organization as an admin.',
       );
       expect([...page.querySelectorAll('dl dt')].map((dt) => text(dt))).toEqual([
         'Organization',
         'Role',
         'Expires',
       ]);
-      expect(text(page.querySelectorAll('dl dd')[1])).toBe('Org admin');
+      expect(text(page.querySelectorAll('dl dd')[1])).toBe('Admin');
     });
 
     it('shows the checking view, not the sign-in buttons, until the session answers', async () => {
@@ -338,7 +338,7 @@ describe('AcceptInvitePage', () => {
       call()?.resolve({
         organizationName: 'Coastal Bend Rec Club',
         organizationSlug: 'coastal-bend',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueNames: ['Coed 7v7 Rec'],
         leagues: [{ name: 'Coed 7v7 Rec', slug: 'coed-7v7-rec' }],
       });
@@ -347,9 +347,7 @@ describe('AcceptInvitePage', () => {
       expect(text(heading)).toBe('You’re on the staff of Coastal Bend Rec Club');
       expect(document.activeElement).toBe(heading);
       expect(heading?.getAttribute('tabindex')).toBe('-1');
-      expect(text(page.querySelector('main p'))).toBe(
-        'You’re a league organizer for Coed 7v7 Rec.',
-      );
+      expect(text(page.querySelector('main p'))).toBe('You’re a manager for Coed 7v7 Rec.');
       const link = [...page.querySelectorAll('a')].find((a) => text(a) === 'Open Coed 7v7 Rec');
       expect(link?.getAttribute('href')).toBe(
         '/app/organizations/coastal-bend/leagues/coed-7v7-rec',
@@ -358,7 +356,7 @@ describe('AcceptInvitePage', () => {
       expect(TestBed.inject(Title).getTitle()).toBe('Invite accepted | Omni League');
     });
 
-    it('an org admin acceptance says so', async () => {
+    it('an admin acceptance says so', async () => {
       const { page, emitInvite, signIn, accept, flush, call } = await open({ signedIn: true });
       await emitInvite(ADMIN);
       await signIn();
@@ -367,12 +365,12 @@ describe('AcceptInvitePage', () => {
       call()?.resolve({
         organizationName: 'Coastal Bend Rec Club',
         organizationSlug: 'coastal-bend',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueNames: [],
         leagues: [],
       });
       await flush();
-      expect(text(page.querySelector('main p'))).toBe('You’re an org admin.');
+      expect(text(page.querySelector('main p'))).toBe('You’re an admin.');
       const link = [...page.querySelectorAll('main a')].find((a) => text(a)?.startsWith('Open'));
       expect(text(link)).toBe('Open Coastal Bend Rec Club');
       expect(link?.getAttribute('href')).toBe('/app/organizations/coastal-bend');
@@ -400,7 +398,7 @@ describe('AcceptInvitePage', () => {
           {
             organizationName: 'Coastal Bend Rec Club',
             organizationSlug: 'coastal-bend',
-            role: 'leagueOrganizer',
+            role: 'assigned',
             leagueNames: ['Coed 7v7 Rec', 'Sand 2s'],
             leagues: [
               { name: 'Coed 7v7 Rec', slug: 'coed-7v7-rec' },
@@ -415,7 +413,7 @@ describe('AcceptInvitePage', () => {
         const links = await acceptWith(ORGANIZER, {
           organizationName: 'Coastal Bend Rec Club',
           organizationSlug: 'coastal-bend',
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagueNames: [],
           leagues: [],
         });
@@ -425,16 +423,16 @@ describe('AcceptInvitePage', () => {
       it('an answer without slugs (a backend one release behind): "Go to your organizations" to /app', async () => {
         const links = await acceptWith(ORGANIZER, {
           organizationName: 'Coastal Bend Rec Club',
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagueNames: ['Coed 7v7 Rec'],
         });
         expect(links).toEqual([{ label: 'Go to your organizations', href: '/app' }]);
       });
 
-      it('an org admin answer without an organization slug (or an empty one): "Go to your organizations" to /app', async () => {
+      it('an admin answer without an organization slug (or an empty one): "Go to your organizations" to /app', async () => {
         const behind = await acceptWith(ADMIN, {
           organizationName: 'Coastal Bend Rec Club',
-          role: 'orgAdmin',
+          role: 'admin',
           leagueNames: [],
         });
         expect(behind).toEqual([{ label: 'Go to your organizations', href: '/app' }]);
@@ -443,7 +441,7 @@ describe('AcceptInvitePage', () => {
         const empty = await acceptWith(ADMIN, {
           organizationName: 'Coastal Bend Rec Club',
           organizationSlug: '',
-          role: 'orgAdmin',
+          role: 'admin',
           leagueNames: [],
           leagues: [],
         });
@@ -454,7 +452,7 @@ describe('AcceptInvitePage', () => {
         const links = await acceptWith(ORGANIZER, {
           organizationName: 'Coastal Bend Rec Club',
           organizationSlug: '',
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagueNames: ['Coed 7v7 Rec'],
           leagues: [{ name: 'Coed 7v7 Rec', slug: 'coed-7v7-rec' }],
         });
@@ -465,7 +463,7 @@ describe('AcceptInvitePage', () => {
         const links = await acceptWith(ADMIN, {
           organizationName: 'Coastal Bend Rec Club',
           organizationSlug: 'coastal-bend',
-          role: 'orgAdmin',
+          role: 'admin',
           leagueNames: [],
           leagues: [],
         });
@@ -484,7 +482,7 @@ describe('AcceptInvitePage', () => {
       call()?.resolve({
         organizationName: 'Coastal Bend Rec Club',
         organizationSlug: 'coastal-bend',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueNames: ['Coed 7v7 Rec'],
         leagues: [{ name: 'Coed 7v7 Rec', slug: 'coed-7v7-rec' }],
       });
@@ -506,11 +504,11 @@ describe('AcceptInvitePage', () => {
       const { page, emitInvite } = await open();
       await emitInvite({ ...ORGANIZER, leagueNames: [], tournamentNames: [GULF.name] });
       expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to run a tournament as a league organizer.',
+        'You’re invited to run a tournament as a manager.',
       );
       expect(rowsOf(page)).toEqual([
         ['Organization', 'Coastal Bend Rec Club'],
-        ['Role', 'League organizer'],
+        ['Role', 'Manager'],
         ['Tournament', GULF.name],
         ['Expires', 'Oct 23, 2026'],
       ]);
@@ -523,7 +521,7 @@ describe('AcceptInvitePage', () => {
         tournamentNames: [GULF.name, 'Winter Doubles Classic'],
       });
       expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to run leagues and tournaments as a league organizer.',
+        'You’re invited to run leagues and tournaments as a manager.',
       );
       expect(rowsOf(page).map(([label]) => label)).toEqual([
         'Organization',
@@ -543,7 +541,7 @@ describe('AcceptInvitePage', () => {
         tournamentNames: [GULF.name, 'Winter Doubles Classic'],
       });
       expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to run tournaments as a league organizer.',
+        'You’re invited to run tournaments as a manager.',
       );
     });
 
@@ -561,7 +559,7 @@ describe('AcceptInvitePage', () => {
       const ANSWER = {
         organizationName: 'Coastal Bend Rec Club',
         organizationSlug: 'coastal-bend',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueNames: [],
         leagues: [],
       };
@@ -578,7 +576,7 @@ describe('AcceptInvitePage', () => {
           tournaments: [GULF],
         });
         expect(text(page.querySelector('main p'))).toBe(
-          'You’re a league organizer for Gulf Coast Beach Open.',
+          'You’re a manager for Gulf Coast Beach Open.',
         );
         expect(links(page)).toEqual([
           {
@@ -597,7 +595,7 @@ describe('AcceptInvitePage', () => {
           tournaments: [GULF],
         });
         expect(text(page.querySelector('main p'))).toBe(
-          'You’re a league organizer for Coed 7v7 Rec and Gulf Coast Beach Open.',
+          'You’re a manager for Coed 7v7 Rec and Gulf Coast Beach Open.',
         );
         expect(links(page)).toEqual([{ label: 'Go to your organizations', href: '/app' }]);
       });
@@ -639,11 +637,11 @@ describe('AcceptInvitePage', () => {
       const { page, emitInvite } = await open();
       await emitInvite({ ...ORGANIZER, leagueNames: [], campNames: [JUNIOR.name] });
       expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to run a camp as a league organizer.',
+        'You’re invited to run a camp as a manager.',
       );
       expect(rowsOf(page)).toEqual([
         ['Organization', 'Coastal Bend Rec Club'],
-        ['Role', 'League organizer'],
+        ['Role', 'Manager'],
         ['Camp', JUNIOR.name],
         ['Expires', 'Oct 23, 2026'],
       ]);
@@ -657,7 +655,7 @@ describe('AcceptInvitePage', () => {
         campNames: [JUNIOR.name, 'Fall Break Camp'],
       });
       expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to run leagues, tournaments, and camps as a league organizer.',
+        'You’re invited to run leagues, tournaments, and camps as a manager.',
       );
       expect(rowsOf(page).map(([label]) => label)).toEqual([
         'Organization',
@@ -684,7 +682,7 @@ describe('AcceptInvitePage', () => {
       const ANSWER = {
         organizationName: 'Coastal Bend Rec Club',
         organizationSlug: 'coastal-bend',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueNames: [],
         leagues: [],
       };
@@ -697,7 +695,7 @@ describe('AcceptInvitePage', () => {
       it('a camp alone: the line names it, and the button goes to /app', async () => {
         const page = await acceptWith({ ...ANSWER, campNames: [JUNIOR.name], camps: [JUNIOR] });
         expect(text(page.querySelector('main p'))).toBe(
-          'You’re a league organizer for Junior Beach Volleyball Camp.',
+          'You’re a manager for Junior Beach Volleyball Camp.',
         );
         expect(links(page)).toEqual([{ label: 'Go to your organizations', href: '/app' }]);
       });
@@ -711,7 +709,7 @@ describe('AcceptInvitePage', () => {
           camps: [JUNIOR],
         });
         expect(text(page.querySelector('main p'))).toBe(
-          'You’re a league organizer for Coed 7v7 Rec and Junior Beach Volleyball Camp.',
+          'You’re a manager for Coed 7v7 Rec and Junior Beach Volleyball Camp.',
         );
         expect(links(page)).toEqual([{ label: 'Go to your organizations', href: '/app' }]);
       });
@@ -730,11 +728,11 @@ describe('AcceptInvitePage', () => {
       const { page, emitInvite } = await open();
       await emitInvite({ ...ORGANIZER, leagueNames: [], trainingNames: [SERVING.name] });
       expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to run a training program as a league organizer.',
+        'You’re invited to run a training program as a manager.',
       );
       expect(rowsOf(page)).toEqual([
         ['Organization', 'Coastal Bend Rec Club'],
-        ['Role', 'League organizer'],
+        ['Role', 'Manager'],
         ['Training program', SERVING.name],
         ['Expires', 'Oct 23, 2026'],
       ]);
@@ -748,7 +746,7 @@ describe('AcceptInvitePage', () => {
         trainingNames: [SERVING.name, 'Adult Passing Clinic'],
       });
       expect(text(page.querySelector('main p:nth-of-type(2)'))).toBe(
-        'You’re invited to run leagues, camps, and training programs as a league organizer.',
+        'You’re invited to run leagues, camps, and training programs as a manager.',
       );
       expect(rowsOf(page).map(([label]) => label)).toEqual([
         'Organization',
@@ -770,7 +768,7 @@ describe('AcceptInvitePage', () => {
       ctx.call()?.resolve({
         organizationName: 'Coastal Bend Rec Club',
         organizationSlug: 'coastal-bend',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueNames: [],
         leagues: [],
         trainingNames: [SERVING.name],
@@ -778,7 +776,7 @@ describe('AcceptInvitePage', () => {
       });
       await ctx.flush();
       expect(text(ctx.page.querySelector('main p'))).toBe(
-        'You’re a league organizer for Tuesday Serving Clinic.',
+        'You’re a manager for Tuesday Serving Clinic.',
       );
       expect(
         [...ctx.page.querySelectorAll('main a')].map((a) => [text(a), a.getAttribute('href')]),
@@ -837,7 +835,7 @@ describe('AcceptInvitePage', () => {
         'You’re already on the staff of Coastal Bend Rec Club.',
       );
       expect(text(alert?.querySelector('[data-slot="alert-description"]'))).toBe(
-        'This invite can’t change your role. Ask an org admin if it should change.',
+        'This invite can’t change your role. Ask an admin if it should change.',
       );
       expect(document.activeElement).toBe(alert);
       expect(alert?.className).toContain('text-card-foreground');
@@ -981,7 +979,7 @@ describe('AcceptInvitePage', () => {
         await emitInvite(answer);
         expect(text(page.querySelector('h1'))).toBe('This invite link can’t be used');
         expect(text(page.querySelector('main p'))).toBe(
-          'It may have expired, been revoked, or already been accepted. Ask the org admin who invited you for a new link.',
+          'It may have expired, been revoked, or already been accepted. Ask the admin who invited you for a new link.',
         );
         expect(sessionStorage.getItem(INVITE_TOKEN_KEY)).toBeNull();
         expect(page.querySelector('dl')).toBeNull();

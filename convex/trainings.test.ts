@@ -57,7 +57,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -69,7 +69,7 @@ async function setup() {
       }
     };
     await member('admin-a', organizationA);
-    await member('organizer-a', organizationA, 'leagueOrganizer');
+    await member('organizer-a', organizationA, 'assigned');
     await member('admin-b', organizationB);
     await member('stranger', null);
     return {
@@ -103,8 +103,8 @@ function refusedCallers(s: Setup) {
   return [
     ['unauthenticated', s.t, 'Sign in required'],
     ['identity with no users row', s.t.withIdentity(identity('ghost')), 'Sign in required'],
-    ['league organizer of A', s.t.withIdentity(identity('organizer-a')), 'Not allowed'],
-    ['org admin of B', s.adminB, 'Not allowed'],
+    ['manager of A', s.t.withIdentity(identity('organizer-a')), 'Not allowed'],
+    ['admin of B', s.adminB, 'Not allowed'],
     ['non-member', s.t.withIdentity(identity('stranger')), 'Not allowed'],
   ] as const;
 }
@@ -409,7 +409,7 @@ describe('trainings.create', () => {
     ).toEqual([]);
   });
 
-  test('refuses every caller who is not an org admin of the organization, and writes nothing', async () => {
+  test('refuses every caller who is not an admin of the organization, and writes nothing', async () => {
     const s = await setup();
     const before = await snapshot(s.t);
     for (const [label, caller, message] of refusedCallers(s)) {
@@ -447,7 +447,7 @@ describe('trainings.isSlugAvailable', () => {
     ).toBe(true);
   });
 
-  test('refuses every caller who is not an org admin of the organization', async () => {
+  test('refuses every caller who is not an admin of the organization', async () => {
     const s = await setup();
     for (const [label, caller, message] of refusedCallers(s)) {
       await expect(
@@ -543,7 +543,7 @@ describe('trainings.listForOrganization', () => {
     expect(await list(s)).toHaveLength(ADMIN_TRAININGS_LIMIT);
   });
 
-  test('refuses every caller who is not an org admin of the organization', async () => {
+  test('refuses every caller who is not an admin of the organization', async () => {
     const s = await setup();
     await s.adminA.mutation(api.trainings.create, valid(s));
     for (const [label, caller, message] of refusedCallers(s)) {

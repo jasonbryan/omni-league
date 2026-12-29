@@ -15,7 +15,7 @@ test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex bac
 const SUNDAY = 'sunday-reverse-coed-4s';
 const ORGANIZER_CONTEXT = 'leagues:getOrganizerContext';
 
-async function openDetails(page: Page, role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin') {
+async function openDetails(page: Page, role: 'admin' | 'assigned' = 'admin') {
   const user = newUser('Admin');
   await signUp(page, user);
   const tenant = await seedTenant({
@@ -52,7 +52,7 @@ async function openDetails(page: Page, role: 'orgAdmin' | 'leagueOrganizer' = 'o
       status: 'draft',
     },
   ]);
-  if (role === 'orgAdmin') {
+  if (role === 'admin') {
     await convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
       email: user.email,
@@ -85,7 +85,7 @@ const seasonRow = (page: Page, name: string) =>
   page.locator('#seasons-list > li').filter({ has: page.getByRole('heading', { name }) });
 
 test.describe('League management: league details', () => {
-  test('an org admin changes the format to 6v6: draft Fall 2027 follows, published Summer 2027 keeps 4v4, and Undo returns both', async ({
+  test('an admin changes the format to 6v6: draft Fall 2027 follows, published Summer 2027 keeps 4v4, and Undo returns both', async ({
     page,
   }, testInfo) => {
     await openDetails(page);
@@ -128,18 +128,18 @@ test.describe('League management: league details', () => {
   test.describe('a save from out-of-date details', () => {
     test.use({ expectedConvexErrors: ['leagues:update'] });
 
-    test('an organizer whose form is out of date is refused after an org admin saves 6v6, and a second save keeps the admin’s 6v6', async ({
+    test('an organizer whose form is out of date is refused after an admin saves 6v6, and a second save keeps the admin’s 6v6', async ({
       page,
       browser,
     }, testInfo) => {
       const admin = newUser('Admin');
       const adminPage = await otherUser(browser, admin);
       try {
-        const { tenant, path } = await openDetails(page, 'leagueOrganizer');
+        const { tenant, path } = await openDetails(page, 'assigned');
         await convexRun('testing:addMembership', {
           organizationSlug: tenant.slug,
           email: admin.email,
-          role: 'orgAdmin',
+          role: 'admin',
         });
         const held = await holdQueries(page, [ORGANIZER_CONTEXT], { holdFromStart: false });
         await page.reload();

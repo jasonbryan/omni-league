@@ -581,7 +581,7 @@ describe.each(PARENTS)('payments.playerPayments of a %s team', (parent) => {
     expect(guardian!.own).toMatchObject([{ rosterEntryId: minorEntry, minorName: 'Leo Ray' }]);
   });
 
-  test('gives the captain, its organizer, and an org admin every row, with a state and nothing else', async () => {
+  test('gives the captain, its organizer, and an admin every row, with a state and nothing else', async () => {
     const { world, entryId, pay } = await playerWorld(parent);
     const minorEntry = await world.join(world.guardian, 'Leo Ray');
     const captainEntry = await world.entryOf(world.captain);
@@ -625,7 +625,7 @@ describe.each(PARENTS)('payments.playerPayments of a %s team', (parent) => {
       return { world, entryId, minorEntry };
     }
 
-    test('gives the words to the payer, its organizer, and an org admin', async () => {
+    test('gives the words to the payer, its organizer, and an admin', async () => {
       const { world, entryId } = await adjustedWorld('player');
 
       expect((await world.playerPayments(world.player))!.own).toMatchObject([

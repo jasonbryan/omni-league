@@ -20,7 +20,7 @@ test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex bac
 const PELICAN = 'Pelican Shoals Sand Courts';
 const LOCATIONS = [{ name: PELICAN, address: '2150 Pelican Shoals Dr, Corpus Christi, TX 78418' }];
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function memberOf(page: Page, role: Role | null, seed: TenantSeed = {}) {
   const user = newUser('Admin');
@@ -75,10 +75,10 @@ const scheduleSubmit = (page: Page) =>
   page.locator('#schedule form').getByRole('button', { name: /^Schedule classes/ });
 
 test.describe('Training: scheduling the classes', () => {
-  test('the success notice links to the management page, and an org admin schedules 8 classes on consecutive Tuesdays', async ({
+  test('the success notice links to the management page, and an admin schedules 8 classes on consecutive Tuesdays', async ({
     page,
   }, testInfo) => {
-    const { tenant, base } = await memberOf(page, 'orgAdmin');
+    const { tenant, base } = await memberOf(page, 'admin');
     await page.goto(`${base}/training`);
     await createButton(page).click();
     await fillValid(page, 'Tuesday Serving Clinic');
@@ -145,7 +145,7 @@ test.describe('Training: the series waitlist', () => {
 
   /** A published program whose every class holds `held` of `places`, so a series with `held` equal to `places` is full. */
   async function waitingProgram(page: Page, places: number, weeks = 3) {
-    const admin = await memberOf(page, 'orgAdmin');
+    const admin = await memberOf(page, 'admin');
     await seedTraining(admin.tenant, { ...SERVING, locations: [PELICAN], coachName: 'Dana Ruiz' });
     await seedTrainingClasses(admin.tenant, SERVING.slug, {
       weekday: 2,

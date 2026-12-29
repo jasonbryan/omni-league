@@ -70,7 +70,7 @@ const TRAINING_ROW = {
 const ORGANIZATION = {
   name: 'Coastal Bend Rec Club',
   slug: 'coastal-bend-rec-club',
-  role: 'orgAdmin',
+  role: 'admin',
   leagues: [],
 };
 
@@ -592,7 +592,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
       'invites:getByToken': {
         status: 'valid',
         organizationName: 'Coastal Bend Rec Club',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueNames: ['Coed 7v7 Rec'],
         expiresAt: EXPIRES,
       },

@@ -24,7 +24,7 @@ const LOCATIONS = [
   },
 ];
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function memberOf(page: Page, role: Role | null, seed: TenantSeed = {}) {
   const user = newUser('Admin');
@@ -77,10 +77,10 @@ const publishButton = (page: Page) => main(page).getByRole('button', { name: 'Pu
 const stateBadge = (page: Page) => main(page).locator('h1 + div [data-slot="badge"]').first();
 
 test.describe('Tournaments: the management page and Publish', () => {
-  test('an org admin publishes: Cancel changes nothing, Publish confirms, and the public page then answers 200', async ({
+  test('an admin publishes: Cancel changes nothing, Publish confirms, and the public page then answers 200', async ({
     page,
   }, testInfo) => {
-    const { tenant, publicPath, managePath } = await managedBy(page, 'orgAdmin');
+    const { tenant, publicPath, managePath } = await managedBy(page, 'admin');
     await page.goto(managePath);
     await expect(page).toHaveTitle(`Winter Doubles Classic | ${tenant.name} | Omni League`);
     await expect(
@@ -150,7 +150,7 @@ const PELICAN_AND_REDFISH = [
   { name: 'Redfish Flats Fields', address: '880 Redfish Flats Ln, Rockport, TX 78382' },
 ];
 
-async function copyable(page: Page, role: Role | null = 'orgAdmin') {
+async function copyable(page: Page, role: Role | null = 'admin') {
   const { user, tenant } = await memberOf(page, role, { locations: PELICAN_AND_REDFISH });
   await seedTournament(tenant, {
     name: 'Gulf Coast Beach Open',
@@ -232,7 +232,7 @@ test.describe('Tournaments: copying one to run it again', () => {
   });
 });
 
-test.describe('an assigned league organizer', () => {
+test.describe('an assigned manager', () => {
   test('manages and publishes the tournament, with the organizer sidebar and a breadcrumb they can follow', async ({
     page,
   }, testInfo) => {

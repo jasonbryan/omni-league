@@ -52,7 +52,7 @@ export const appRoutes: Routes = [
       import('./teams/register-tournament-team-page').then((m) => m.RegisterTournamentTeamPage),
   },
   {
-    // Outside the admin area, which is for org admins only: an organizer assigned to the tournament opens it too.
+    // Outside the admin area, which is for admins only: an organizer assigned to the tournament opens it too.
     path: 'organizations/:orgSlug/tournaments/:tournamentSlug',
     title: 'Tournament | Omni League',
     canActivate: [requireSignedIn],
@@ -76,14 +76,14 @@ export const appRoutes: Routes = [
       ),
   },
   {
-    // Outside the admin area, which is for org admins only: an organizer assigned to the training program opens it too.
+    // Outside the admin area, which is for admins only: an organizer assigned to the training program opens it too.
     path: 'organizations/:orgSlug/training/:trainingSlug',
     title: 'Training program | Omni League',
     canActivate: [requireSignedIn],
     loadComponent: () => import('./organizations/admin/training-page').then((m) => m.TrainingPage),
   },
   {
-    // Outside the admin area, which is for org admins only: an organizer assigned to the camp opens it too.
+    // Outside the admin area, which is for admins only: an organizer assigned to the camp opens it too.
     path: 'organizations/:orgSlug/camps/:campSlug',
     title: 'Camp | Omni League',
     canActivate: [requireSignedIn],

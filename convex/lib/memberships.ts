@@ -55,7 +55,7 @@ export async function insertOrgAdminMembership(
   userId: Id<'users'>,
   organizationId: Id<'organizations'>,
 ): Promise<Id<'memberships'>> {
-  return insertMembership(ctx, userId, organizationId, 'orgAdmin');
+  return insertMembership(ctx, userId, organizationId, 'admin');
 }
 
 // An empty `programIds` is left out, as `insertMembership` leaves it, so a changed membership matches an invited one.
@@ -66,11 +66,11 @@ export async function updateMembershipRole(
   leagueIds: Id<'leagues'>[],
   programIds: Id<'programs'>[],
 ): Promise<void> {
-  const organizer = role === 'leagueOrganizer';
+  const assigned = role === 'assigned';
   await ctx.db.patch('memberships', membership._id, {
     role,
-    leagueIds: organizer ? leagueIds : [],
-    programIds: organizer && programIds.length > 0 ? programIds : undefined,
+    leagueIds: assigned ? leagueIds : [],
+    programIds: assigned && programIds.length > 0 ? programIds : undefined,
   });
 }
 

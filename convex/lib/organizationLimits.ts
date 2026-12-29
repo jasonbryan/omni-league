@@ -3,6 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { membershipOf } from './access';
 import { hasOverdueBill } from './billingRestrictions';
+import { mayInOrganization } from './permissions';
 
 type Ctx = Pick<QueryCtx, 'auth' | 'db'>;
 
@@ -24,7 +25,7 @@ export type LimitRefusal =
     }
   | {
       code: 'platform_bill_past_due';
-      /** Only for a user who is an org admin there, so can pay the bill. */
+      /** Only for a user who is an admin there, so can pay the bill. */
       organization?: { name: string; slug: string };
     };
 
@@ -45,7 +46,9 @@ async function pastDueOrganizationsOf(
     .order('desc')
     .take(ORGANIZATIONS_CHECKED);
   const organizationIds = new Set([
-    ...memberships.filter(({ role }) => role === 'orgAdmin').map((row) => row.organizationId),
+    ...memberships
+      .filter(({ role }) => mayInOrganization(role, 'manageOrganization'))
+      .map((row) => row.organizationId),
     ...created.map(({ _id }) => _id),
   ]);
   const checked = await Promise.all(
@@ -62,7 +65,9 @@ async function administeredBy(
   const administered = await Promise.all(
     organizationIds.map(async (organizationId) => {
       const membership = await membershipOf(ctx, userId, organizationId);
-      return membership?.role === 'orgAdmin' ? ctx.db.get('organizations', organizationId) : null;
+      return mayInOrganization(membership?.role, 'manageOrganization')
+        ? ctx.db.get('organizations', organizationId)
+        : null;
     }),
   );
   return administered.filter((organization) => organization !== null);

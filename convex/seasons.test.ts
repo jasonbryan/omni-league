@@ -75,7 +75,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
       leagueIds: Id<'leagues'>[] = [],
     ) => {
       const userId = await ctx.db.insert('users', {
@@ -88,8 +88,8 @@ async function setup() {
       }
     };
     await member('admin-a', organizationA);
-    await member('organizer-l', organizationA, 'leagueOrganizer', [leagueL]);
-    await member('organizer-m', organizationA, 'leagueOrganizer', [leagueM]);
+    await member('organizer-l', organizationA, 'assigned', [leagueL]);
+    await member('organizer-m', organizationA, 'assigned', [leagueM]);
     await member('admin-b', organizationB);
     await member('stranger', null);
     return { organizationA, organizationB, leagueL, leagueM, leagueD, leagueB };
@@ -130,8 +130,8 @@ function refusedCallers(s: Setup) {
   return [
     ['unauthenticated', s.t, 'Sign in required'],
     ['identity with no users row', s.t.withIdentity(identity('ghost')), 'Sign in required'],
-    ['league organizer of M, not L', s.organizerM, 'Not allowed'],
-    ['org admin of B', s.adminB, 'Not allowed'],
+    ['manager of M, not L', s.organizerM, 'Not allowed'],
+    ['admin of B', s.adminB, 'Not allowed'],
     ['non-member', s.t.withIdentity(identity('stranger')), 'Not allowed'],
   ] as const;
 }
@@ -204,13 +204,13 @@ describe('seasons.create', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  test('a league organizer assigned to L creates a season of L', async () => {
+  test('a manager assigned to L creates a season of L', async () => {
     const s = await setup();
     await expect(s.organizerL.mutation(api.seasons.create, fall2026(s))).resolves.toBeDefined();
     expect(await seasons(s.t)).toHaveLength(1);
   });
 
-  test('a league organizer of L is refused for M, a league of the same organization', async () => {
+  test('a manager of L is refused for M, a league of the same organization', async () => {
     const s = await setup();
     await expect(
       s.organizerL.mutation(api.seasons.create, {
@@ -228,7 +228,7 @@ describe('seasons.create', () => {
     expect(await seasons(s.t)).toEqual([]);
   });
 
-  test('refuses an org admin of the organization for a league of another organization', async () => {
+  test('refuses an admin of the organization for a league of another organization', async () => {
     const s = await setup();
     await expect(
       s.adminA.mutation(api.seasons.create, { ...fall2026(s), leagueId: s.leagueB }),
@@ -520,7 +520,7 @@ describe('seasons.listForOrganizer', () => {
     expect(rows).toHaveLength(200);
   });
 
-  test('a league organizer sees the seasons of the league assigned to them', async () => {
+  test('a manager sees the seasons of the league assigned to them', async () => {
     const s = await setup();
     await insert(s, s.leagueL, 'in-l', '2027-03-03', 'draft');
     const rows = await s.organizerL.query(api.seasons.listForOrganizer, { leagueId: s.leagueL });

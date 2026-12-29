@@ -776,7 +776,7 @@ describe('the hourly check of unpaid bills', () => {
     expect(next.items.map(({ amountCents }) => amountCents)).toEqual([700]);
   });
 
-  test('gives an org admin the past-due bill, as an open one that is past due, with its new link', async () => {
+  test('gives an admin the past-due bill, as an open one that is past due, with its new link', async () => {
     const world = await dueWorld();
     const read = async () => {
       const [bill] = await world
@@ -1002,7 +1002,7 @@ describe('billing.platformBills', () => {
         error instanceof ConvexError ? (error.data as { code: string }).code : String(error),
     );
 
-  test('gives an org admin the bills, newest first, with the link and due date of an open one only', async () => {
+  test('gives an admin the bills, newest first, with the link and due date of an open one only', async () => {
     const world = await billWorld();
     await world.runMonth();
     const { dueAt, hostedInvoiceUrl, ...open } = await world.onlyBill();

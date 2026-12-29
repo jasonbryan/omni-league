@@ -56,7 +56,7 @@ const LEAGUES: NonNullable<TenantSeed['leagues']> = [
 const COED = 'coed-7v7-rec';
 const SAND = 'sand-2s';
 
-type Role = 'orgAdmin' | 'leagueOrganizer' | null;
+type Role = 'admin' | 'assigned' | null;
 
 async function memberOf(
   page: Page,
@@ -64,20 +64,20 @@ async function memberOf(
   assigned: string[] = [COED],
   organizationName = 'E2E Seasons',
 ) {
-  const user = newUser(role === 'orgAdmin' ? 'Admin' : 'Organizer');
+  const user = newUser(role === 'admin' ? 'Admin' : 'Organizer');
   await signUp(page, user);
   const tenant = await seedTenant({
     name: organizationName,
     locations: LOCATIONS,
     leagues: LEAGUES,
   });
-  if (role === 'orgAdmin') {
+  if (role === 'admin') {
     await convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
       email: user.email,
       role,
     });
-  } else if (role === 'leagueOrganizer') {
+  } else if (role === 'assigned') {
     await convexRun('testing:addLeagueOrganizer', {
       organizationSlug: tenant.slug,
       email: user.email,
@@ -103,11 +103,11 @@ async function fillFall2026(page: Page) {
   await page.locator('#registration-deadline').fill('2026-08-25');
 }
 
-test.describe('League management: an org admin', () => {
+test.describe('League management: an admin', () => {
   test('creates Fall 2026 as a draft: listed as Draft with 7v7, the minimum, and the deadline', async ({
     page,
   }, testInfo) => {
-    const { tenant, base } = await memberOf(page, 'orgAdmin');
+    const { tenant, base } = await memberOf(page, 'admin');
     await page.goto(`${base}/leagues/${COED}`);
     await expect(page).toHaveTitle(`Coed 7v7 Rec | ${tenant.name} | Omni League`);
     await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Coed 7v7 Rec');
@@ -146,24 +146,24 @@ test.describe('League management: an org admin', () => {
   });
 });
 
-test.describe('League management: an assigned league organizer', () => {
+test.describe('League management: an assigned manager', () => {
   test('creates a season of their league, with their sidebar; another league of the organization is no access', async ({
     page,
   }, testInfo) => {
-    const { tenant, base } = await memberOf(page, 'leagueOrganizer');
+    const { tenant, base } = await memberOf(page, 'assigned');
     await page.goto(`${base}/leagues/${COED}`);
     await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Coed 7v7 Rec');
     const nav = page.getByRole('navigation', { name: `${tenant.name} leagues` });
     if (page.viewportSize()!.width < 1024) {
       await page.getByRole('button', { name: 'Open navigation' }).click();
     }
-    await expect(nav.last().getByText('League organizer')).toBeVisible();
+    await expect(nav.last().getByText('Manager')).toBeVisible();
     await expect(nav.last().getByRole('link', { name: 'Coed 7v7 Rec' })).toHaveAttribute(
       'aria-current',
       'page',
     );
     if (page.viewportSize()!.width < 1024) await closeNavigationSheet(page);
-    await screenshot(page, testInfo, '125-league-organizer');
+    await screenshot(page, testInfo, '125-manager');
 
     await createSeason(page).click();
     await fillFall2026(page);
@@ -183,11 +183,11 @@ test.describe('League management: an assigned league organizer', () => {
 });
 
 test.describe('League management: callers who may not open it', () => {
-  test('an org admin of another organization gets no access to a published league', async ({
+  test('an admin of another organization gets no access to a published league', async ({
     page,
     browser,
   }) => {
-    const { base } = await memberOf(page, 'orgAdmin');
+    const { base } = await memberOf(page, 'admin');
     const intruder = await otherUser(browser, newUser('Intruder'));
     try {
       await intruder.goto(`${base}/leagues/${COED}`);

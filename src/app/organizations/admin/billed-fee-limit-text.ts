@@ -4,7 +4,7 @@ import { formatUsd } from '../../../../convex/lib/price';
 import type { AlertText } from './alert-text';
 import { formatDay } from './format-day';
 
-/** What the server tells an org admin beside a `billed_fee_cap` refusal; `null` for anyone else. */
+/** What the server tells an admin beside a `billed_fee_cap` refusal; `null` for anyone else. */
 export function feeLimitIn(refusal: unknown): FeeLimit | null {
   if (!(refusal instanceof ConvexError)) return null;
   return (refusal.data as { feeLimit?: FeeLimit }).feeLimit ?? null;
@@ -26,13 +26,13 @@ function liftText({ lift }: FeeLimit): string {
 /** `otherwise` is what is left to do where nothing lifts the limit yet. */
 export function overFeeLimitLine(feeLimit: FeeLimit | null, otherwise = ''): string {
   if (feeLimit === null) {
-    return "Your organization can't add more platform fees until it pays its first platform bill. Ask an org admin.";
+    return "Your organization can't add more platform fees until it pays its first platform bill. Ask an admin.";
   }
   const limit = `New organizations can owe up to ${formatUsd(feeLimit.capCents)} in platform fees until their first platform bill is paid, and this would go over that.`;
   return `${limit} ${liftText(feeLimit) || otherwise}`.trimEnd();
 }
 
-/** `paymentsHref` is the Payments page, or `null` for a viewer who is not an org admin. */
+/** `paymentsHref` is the Payments page, or `null` for a viewer who is not an admin. */
 export function feeLimitText(
   feeLimit: FeeLimit | null,
   paymentsHref: string | null,

@@ -48,7 +48,7 @@ const FORMAT_MESSAGE =
   'Use 3 to 60 lowercase letters and digits, with single hyphens between them. Some web addresses, like new, are reserved.';
 
 describe('organizations.create', () => {
-  test('creates the organization with its counters, and the caller as its org admin', async () => {
+  test('creates the organization with its counters, and the caller as its admin', async () => {
     const { t, a } = await setup();
     const result = await a.mutation(api.organizations.create, {
       name: '  Coastal Bend Rec Club  ',
@@ -79,7 +79,7 @@ describe('organizations.create', () => {
       expect(memberships[0]).toMatchObject({
         userId: user!._id,
         organizationId: organization._id,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });
@@ -284,19 +284,19 @@ describe('organizations.listMine', () => {
       await ctx.db.insert('memberships', {
         userId: user!._id,
         organizationId: organization!._id,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [],
       });
     });
 
     await expect(a.query(api.organizations.listMine, {})).resolves.toEqual([
-      { name: 'Alpha Club', slug: 'alpha-club', role: 'orgAdmin', leagues: [] },
-      { name: 'beta Club', slug: 'beta-club', role: 'orgAdmin', leagues: [] },
-      { name: 'Bob Club', slug: 'bob-club', role: 'leagueOrganizer', leagues: [] },
-      { name: 'zebra Club', slug: 'zebra-club', role: 'orgAdmin', leagues: [] },
+      { name: 'Alpha Club', slug: 'alpha-club', role: 'admin', leagues: [] },
+      { name: 'beta Club', slug: 'beta-club', role: 'admin', leagues: [] },
+      { name: 'Bob Club', slug: 'bob-club', role: 'assigned', leagues: [] },
+      { name: 'zebra Club', slug: 'zebra-club', role: 'admin', leagues: [] },
     ]);
     await expect(b.query(api.organizations.listMine, {})).resolves.toEqual([
-      { name: 'Bob Club', slug: 'bob-club', role: 'orgAdmin', leagues: [] },
+      { name: 'Bob Club', slug: 'bob-club', role: 'admin', leagues: [] },
     ]);
   });
 
@@ -348,7 +348,7 @@ describe('organizations.create, edge cases', () => {
       await ctx.db.delete('organizations', gone!._id);
     });
     await expect(a.query(api.organizations.listMine, {})).resolves.toEqual([
-      { name: 'Kept', slug: 'kept-org', role: 'orgAdmin', leagues: [] },
+      { name: 'Kept', slug: 'kept-org', role: 'admin', leagues: [] },
     ]);
   });
 });

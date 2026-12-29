@@ -17,14 +17,14 @@ interface StripeCall {
 const stripeCalls = (organizationSlug: string) =>
   convexRun('testing:readOrganizationStripeCalls', { organizationSlug }) as Promise<StripeCall[]>;
 
-test('an org admin connects Stripe and comes back ready to take payments', async ({ page }) => {
+test('an admin connects Stripe and comes back ready to take payments', async ({ page }) => {
   const user = newUser('Payments');
   await signUp(page, user);
   const tenant = await seedTenant({ name: 'E2E Payments' });
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,
-    role: 'orgAdmin',
+    role: 'admin',
   });
   const payments = `/app/organizations/${tenant.slug}/payments`;
   await page.goto(payments);

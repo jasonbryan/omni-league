@@ -65,7 +65,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
       leagueIds: Id<'leagues'>[] = [],
     ) => {
       const userId = await ctx.db.insert('users', {
@@ -78,7 +78,7 @@ async function setup() {
       }
     };
     await member('admin-a', organizationA);
-    await member('organizer-a', organizationA, 'leagueOrganizer', [leagueA]);
+    await member('organizer-a', organizationA, 'assigned', [leagueA]);
     await member('admin-b', organizationB);
     await member('stranger', null);
     return { organizationA, organizationB, leagueA, leagueOther, leagueB };
@@ -159,8 +159,8 @@ describe('leagues.isSlugAvailable', () => {
 
   test.each([
     ['unauthenticated', 'Sign in required', (s: Setup) => s.t],
-    ['a league organizer of the organization', 'Not allowed', (s: Setup) => s.organizerA],
-    ['an org admin of another organization', 'Not allowed', (s: Setup) => s.adminB],
+    ['a manager of the organization', 'Not allowed', (s: Setup) => s.organizerA],
+    ['an admin of another organization', 'Not allowed', (s: Setup) => s.adminB],
     ['a non-member', 'Not allowed', (s: Setup) => s.stranger],
   ])('refuses %s', async (_name, message, caller) => {
     const s = await setup();
@@ -202,7 +202,7 @@ describe('seasons.isSlugAvailable', () => {
     ).toBe(false);
   });
 
-  test('answers a league organizer of that league', async () => {
+  test('answers a manager of that league', async () => {
     const s = await setup();
     expect(
       await s.organizerA.query(api.seasons.isSlugAvailable, {
@@ -215,7 +215,7 @@ describe('seasons.isSlugAvailable', () => {
   test.each([
     ['unauthenticated', 'Sign in required', (s: Setup) => s.t, 'leagueA'],
     ['an organizer of another league', 'Not allowed', (s: Setup) => s.organizerA, 'leagueOther'],
-    ['an org admin of another organization', 'Not allowed', (s: Setup) => s.adminB, 'leagueA'],
+    ['an admin of another organization', 'Not allowed', (s: Setup) => s.adminB, 'leagueA'],
     ['a non-member', 'Not allowed', (s: Setup) => s.stranger, 'leagueA'],
   ] as const)('refuses %s', async (_name, message, caller, league) => {
     const s = await setup();

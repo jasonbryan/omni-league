@@ -36,6 +36,7 @@ import {
 } from '../../../../convex/lib/divisions';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { sportName } from '../../../../convex/lib/sports';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { api, injectMutation, injectQuery, skipToken } from '../../core/data/convex';
 import { isPlainClick } from '../../shell/follow-link';
 import { AdminAlert } from '../admin/admin-alert';
@@ -73,8 +74,8 @@ interface PublishedSeason {
 }
 
 /**
- * A draft league has no Publish buttons and no dialog: a note says why, and what to do depends on the role. An org admin gets a link to the Leagues page;
- * a league organizer is told to ask an org admin, with no link, because the admin area shows them the no-access view.
+ * A draft league has no Publish buttons and no dialog: a note says why, and what to do depends on the role. An admin gets a link to the Leagues page;
+ * a manager is told to ask an admin, with no link, because the admin area shows them the no-access view.
  */
 @Component({
   selector: 'app-league-management',
@@ -202,7 +203,7 @@ interface PublishedSeason {
           </div>
           @if (league.status !== 'published') {
             <div class="border-b border-border px-4 py-3 md:px-5">
-              @if (league.role === 'orgAdmin') {
+              @if (managesOrganization()) {
                 <app-admin-alert
                   kind="info"
                   title="Publish the league first"
@@ -213,7 +214,7 @@ interface PublishedSeason {
               } @else {
                 <app-admin-alert
                   kind="info"
-                  title="Ask an org admin to publish the league"
+                  title="Ask an admin to publish the league"
                   description="Seasons of a draft league can’t be published. You can create and prepare seasons until the league is published."
                 />
               }
@@ -477,7 +478,7 @@ interface PublishedSeason {
       </app-form-panel>
       @if (league.status === 'published') {
         <app-publish-season-dialog
-          [payBillHref]="league.role === 'orgAdmin' ? paymentsPath() : null"
+          [payBillHref]="payBillHref()"
           (dismissed)="publishDismissed($event)"
         />
       }
@@ -492,6 +493,9 @@ export class LeagueManagement {
   private readonly undoDetails = injectMutation(api.leagues.undoUpdate);
 
   protected readonly league = this.context.league;
+  protected readonly managesOrganization = computed(() =>
+    mayInOrganization(this.league()?.role, 'manageOrganization'),
+  );
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly createdClass = CREATED_STATUS;
@@ -551,7 +555,11 @@ export class LeagueManagement {
   });
 
   protected readonly leaguesPath = computed(() => adminPath(this.context.orgSlug(), 'leagues'));
-  protected readonly paymentsPath = computed(() => adminPath(this.context.orgSlug(), 'payments'));
+  protected readonly payBillHref = computed(() =>
+    mayInOrganization(this.league()?.role, 'viewPayments')
+      ? adminPath(this.context.orgSlug(), 'payments')
+      : null,
+  );
   protected readonly detailsHref = computed(() => `${this.leagueHref()}#details`);
   private readonly createButton = viewChild<ElementRef<HTMLButtonElement>>('createButton');
   private readonly detailsButton = viewChild<ElementRef<HTMLButtonElement>>('detailsButton');

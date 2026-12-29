@@ -53,7 +53,7 @@ async function addMember(
   t: Test,
   name: string,
   organizationId: Id<'organizations'> | null,
-  role: Role = 'orgAdmin',
+  role: Role = 'admin',
 ) {
   const authUserId = await t.run(async (ctx) => {
     const account = (await ctx.runMutation(components.betterAuth.adapter.create, {
@@ -578,7 +578,7 @@ describe('on staging, with no key', () => {
     vi.unstubAllGlobals();
   });
 
-  test('an org admin connects, comes back to the page, and the account can take payments', async () => {
+  test('an admin connects, comes back to the page, and the account can take payments', async () => {
     const { t, organizationId, admin } = await organizationWithAdmin();
 
     expect(await admin.action(api.stripeConnect.startOnboarding, { organizationId })).toEqual({
@@ -680,12 +680,12 @@ describe('account.updated', () => {
 });
 
 describe('who may use them', () => {
-  test('a league organizer, another organization’s admin, and a signed-out caller are refused', async () => {
+  test('a manager, another organization’s admin, and a signed-out caller are refused', async () => {
     const { t, organizationId } = await organizationWithAdmin();
     await insertAccount(t, organizationId);
     const before = await rows(t);
     const callers = [
-      await addMember(t, 'organizer', organizationId, 'leagueOrganizer'),
+      await addMember(t, 'organizer', organizationId, 'assigned'),
       await addMember(t, 'stranger', await addOrganization(t, 'Rockport')),
       t,
     ];

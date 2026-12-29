@@ -41,9 +41,9 @@ const NOT_ACTIVE = {
   says: 'Go to Payments',
 };
 const NOT_ACTIVE_FOR_AN_ORGANIZER = {
-  over: 'a Stripe account an org admin must set up',
+  over: 'a Stripe account an admin must set up',
   refusal: () => notActiveRefusal(null),
-  says: 'Ask an org admin.',
+  says: 'Ask an admin.',
 };
 const FEE_CAP = {
   over: 'the billed fee cap',
@@ -67,7 +67,7 @@ const PUBLISHING_PLACES = [
 ];
 const PUBLISHING_ANYTHING = [...PUBLISHING, ...PUBLISHING_PLACES];
 
-/** The buttons an org admin presses to add a billed fee. */
+/** The buttons an admin presses to add a billed fee. */
 const BILLING = [
   { screen: 'the season management page', press: [/^Place on team/, /^Place on team$/] },
   {

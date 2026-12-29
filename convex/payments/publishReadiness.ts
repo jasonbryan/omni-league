@@ -13,7 +13,7 @@ export async function assertCanPublish(
   organizationId: Id<'organizations'>,
 ): Promise<void> {
   if ((await availabilityOf(ctx, organizationId)) !== 'unavailable') return;
-  if (!(await hasOrgAdminRole(ctx, organizationId))) throw stripeNotActive(null);
+  if (!(await hasOrgAdminRole(ctx, organizationId, 'viewPayments'))) throw stripeNotActive(null);
   const organization = await ctx.db.get('organizations', organizationId);
   if (!organization) throw new Error('No organization has this id');
   throw stripeNotActive(paymentsPath(organization.slug));

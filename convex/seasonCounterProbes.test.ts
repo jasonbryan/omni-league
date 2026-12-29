@@ -62,7 +62,7 @@ async function admin(t: T, organizationId: Id<'organizations'>) {
       name: 'admin-a',
       adultConfirmedAt: 1,
     });
-    await ctx.db.insert('memberships', { userId, organizationId, role: 'orgAdmin', leagueIds: [] });
+    await ctx.db.insert('memberships', { userId, organizationId, role: 'admin', leagueIds: [] });
     await connectAccount(ctx, organizationId);
   });
   return t.withIdentity({

@@ -40,7 +40,7 @@ const SUMMER: NewSeason = {
   minimumRosterSize: 4,
 };
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -127,18 +127,18 @@ async function setup() {
       player: await person('player'),
       teammate: await person('teammate'),
       rival: await person('rival'),
-      adminA: await person('admin-a', { organizationId: a, role: 'orgAdmin' }),
+      adminA: await person('admin-a', { organizationId: a, role: 'admin' }),
       organizer: await person('organizer-coed', {
         organizationId: a,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [coed._id],
       }),
       otherOrganizer: await person('organizer-mens', {
         organizationId: a,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [mens._id],
       }),
-      adminB: await person('admin-b', { organizationId: b, role: 'orgAdmin' }),
+      adminB: await person('admin-b', { organizationId: b, role: 'admin' }),
     };
     const summer = async () => (await ctx.db.get('seasons', summerId))!;
     const sharks = await insertTeamWithCaptain(ctx, await summer(), {
@@ -207,7 +207,7 @@ describe('rosterEntries.remove', () => {
     await expectRosterCountMatches(s);
   });
 
-  test('an organizer of the league and an org admin remove a player', async () => {
+  test('an organizer of the league and an admin remove a player', async () => {
     const s = await setup();
     await remove(s, s.player, s.organizer);
     await remove(s, s.teammate, s.adminA);
@@ -223,7 +223,7 @@ describe('rosterEntries.remove', () => {
     await expectRosterCountMatches(s);
   });
 
-  test('refuses the captain’s own entry, for the captain, an organizer, and an org admin, and changes nothing', async () => {
+  test('refuses the captain’s own entry, for the captain, an organizer, and an admin, and changes nothing', async () => {
     const s = await setup();
     for (const who of [s.captain, s.organizer, s.adminA]) {
       await expect(remove(s, s.captain, who)).rejects.toMatchObject({

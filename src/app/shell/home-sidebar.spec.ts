@@ -11,9 +11,11 @@ import { HomeSidebar } from './home-sidebar';
 interface Mine {
   name: string;
   slug: string;
-  role: 'orgAdmin' | 'leagueOrganizer';
+  role: 'admin' | 'assigned';
   leagues: { name: string; slug: string }[];
   tournaments?: { name: string; slug: string }[];
+  camps?: { name: string; slug: string }[];
+  trainings?: { name: string; slug: string }[];
 }
 
 describe('HomeSidebar', () => {
@@ -108,9 +110,9 @@ describe('HomeSidebar', () => {
     ]);
   });
 
-  it('lists the one organization an org admin manages, linking to its admin area', async () => {
+  it('lists the one organization an admin manages, linking to its admin area', async () => {
     const page = await open('/app', [
-      { name: 'Gulf Coast Sport & Social', slug: 'gulf-coast', role: 'orgAdmin', leagues: [] },
+      { name: 'Gulf Coast Sport & Social', slug: 'gulf-coast', role: 'admin', leagues: [] },
     ]);
     expect(page.querySelector('ul[aria-label="Your organizations"]')).not.toBeNull();
     expect(page.querySelector('[id]')).toBeNull();
@@ -122,15 +124,15 @@ describe('HomeSidebar', () => {
     ]);
   });
 
-  it('links a league organizer to their first league, or to the public page with none', async () => {
+  it('links a manager to their first league, or to the public page with none', async () => {
     const page = await open('/app', [
       {
         name: 'Sunday Sports',
         slug: 'sunday',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagues: [{ name: 'Reverse Coed 4s', slug: 'reverse-coed-4s' }],
       },
-      { name: 'Empty Org', slug: 'empty', role: 'leagueOrganizer', leagues: [] },
+      { name: 'Empty Org', slug: 'empty', role: 'assigned', leagues: [] },
     ]);
     expect(links(page).slice(3)).toEqual([
       ['Sunday Sports', '/app/organizations/sunday/leagues/reverse-coed-4s'],
@@ -138,19 +140,19 @@ describe('HomeSidebar', () => {
     ]);
   });
 
-  it('links a league organizer with only tournaments to their first tournament, and one with leagues to their first league', async () => {
+  it('links a manager with only tournaments to their first tournament, and one with leagues to their first league', async () => {
     const page = await open('/app', [
       {
         name: 'Gulf Coast',
         slug: 'gulf-coast',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagues: [],
         tournaments: [{ name: 'Gulf Coast Beach Open', slug: 'gulf-coast-beach-open' }],
       },
       {
         name: 'Sunday Sports',
         slug: 'sunday',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagues: [{ name: 'Reverse Coed 4s', slug: 'reverse-coed-4s' }],
         tournaments: [{ name: 'Winter Classic', slug: 'winter-classic' }],
       },
@@ -161,9 +163,28 @@ describe('HomeSidebar', () => {
     ]);
   });
 
+  it('links a manager with only a camp, or only a training program, to it', async () => {
+    const manager = { role: 'assigned' } as const;
+    const camps = [
+      { name: 'Fall Break Camp', slug: 'fall-break-camp' },
+      { name: 'Junior Camp', slug: 'junior-camp' },
+    ];
+    const trainings = [{ name: 'Drop-In Clinic', slug: 'drop-in-clinic' }];
+    const page = await open('/app', [
+      { ...manager, name: 'Camp Org', slug: 'camp-org', leagues: [], camps },
+      { ...manager, name: 'Training Org', slug: 'training-org', leagues: [], trainings },
+      { ...manager, name: 'Both Org', slug: 'both-org', leagues: [], camps, trainings },
+    ]);
+    expect(links(page).slice(3)).toEqual([
+      ['Camp Org', '/app/organizations/camp-org/camps/fall-break-camp'],
+      ['Training Org', '/app/organizations/training-org/training/drop-in-clinic'],
+      ['Both Org', '/app/organizations/both-org/camps/fall-break-camp'],
+    ]);
+  });
+
   it('keeps rows 44px tall on touch screens', async () => {
     const page = await open('/app', [
-      { name: 'Gulf Coast', slug: 'gulf-coast', role: 'orgAdmin', leagues: [] },
+      { name: 'Gulf Coast', slug: 'gulf-coast', role: 'admin', leagues: [] },
     ]);
     for (const link of page.querySelectorAll('a')) {
       expect(link.className).toMatch(/(^|\s)(pointer-coarse:)?min-h-11(\s|$)/);
@@ -218,7 +239,7 @@ describe('HomeSidebar', () => {
     it('puts Your teams before Your organizations', async () => {
       const page = await open(
         '/app',
-        [{ name: 'Gulf Coast', slug: 'gulf-coast', role: 'orgAdmin', leagues: [] }],
+        [{ name: 'Gulf Coast', slug: 'gulf-coast', role: 'admin', leagues: [] }],
         TEAMS,
       );
       expect(links(page).map(([name]) => name)).toEqual([
@@ -315,7 +336,7 @@ describe('HomeSidebar', () => {
       setBrowserOnline(true);
       convex.activeSubscriptions
         .find((s) => s.name === 'organizations:listMine')
-        ?.emit([{ name: 'Gulf Coast', slug: 'gulf-coast', role: 'orgAdmin', leagues: [] }]);
+        ?.emit([{ name: 'Gulf Coast', slug: 'gulf-coast', role: 'admin', leagues: [] }]);
       convex.activeSubscriptions
         .find((s) => s.name === 'teams:listMine')
         ?.emit([{ teamId: 'k1aces', teamName: 'Pair of Aces' }]);

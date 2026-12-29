@@ -11,6 +11,7 @@ import {
   isPaymentRefusal,
   type BillingRefusal,
 } from './paymentRefusal';
+import { mayInOrganization } from './permissions';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
@@ -105,7 +106,7 @@ export async function assertFreeRegistrationBillable(
   await assertFeeBillable(ctx, program.organizationId, freeRegistrationFeeCents(program));
 }
 
-/** Tells an org admin what lifts the cap that refuses `act`. Everyone else gets the code only. */
+/** Tells an admin what lifts the cap that refuses `act`. Everyone else gets the code only. */
 export async function withFeeLimit<T>(
   ctx: Ctx,
   membership: Doc<'memberships'> | null,
@@ -114,7 +115,11 @@ export async function withFeeLimit<T>(
   try {
     return await act();
   } catch (failure) {
-    if (membership?.role !== 'orgAdmin' || !isPaymentRefusal(failure, 'billed_fee_cap')) {
+    if (
+      !membership ||
+      !mayInOrganization(membership.role, 'viewPayments') ||
+      !isPaymentRefusal(failure, 'billed_fee_cap')
+    ) {
       throw failure;
     }
     throw billingRefusedOverLimit(await feeLimitOf(ctx, membership.organizationId));
@@ -130,9 +135,11 @@ export const overdueBillsValidator = v.object({
 
 export type OverdueBills = Infer<typeof overdueBillsValidator>;
 
+/** The invoice link only for someone who may pay the bill. */
 export async function overdueBillsField(
   ctx: Ctx,
   organizationId: Id<'organizations'>,
+  mayPay: boolean,
 ): Promise<{ overdueBills?: OverdueBills }> {
   const bills = await overdueBillsOf(ctx, organizationId);
   if (bills.length === 0) return {};
@@ -141,7 +148,7 @@ export async function overdueBillsField(
     overdueBills: {
       count: bills.length,
       amountCents: bills.reduce((sum, { amountCents }) => sum + amountCents, 0),
-      ...(hostedInvoiceUrl !== undefined && { hostedInvoiceUrl }),
+      ...(mayPay && hostedInvoiceUrl !== undefined && { hostedInvoiceUrl }),
     },
   };
 }

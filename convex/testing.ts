@@ -525,14 +525,7 @@ export const addLeagueOrganizer = internalMutation({
         programIds.push(program._id);
       }
     }
-    await insertMembership(
-      ctx,
-      user._id,
-      organization._id,
-      'leagueOrganizer',
-      leagueIds,
-      programIds,
-    );
+    await insertMembership(ctx, user._id, organization._id, 'assigned', leagueIds, programIds);
     return null;
   },
 });
@@ -1644,7 +1637,7 @@ export const seedWaitingFreeAgents = internalMutation({
   },
 });
 
-/** Up to `ACCOUNTS_PER_SEED_CALL` league organizers, numbered from `from`, so a test can pass the Staff list's 200 rows with sequential calls. */
+/** Up to `ACCOUNTS_PER_SEED_CALL` managers, numbered from `from`, so a test can pass the Staff list's 200 rows with sequential calls. */
 export const seedStaff = internalMutation({
   args: {
     organizationSlug: v.string(),
@@ -1658,13 +1651,13 @@ export const seedStaff = internalMutation({
     assertSeedRange(from, count);
     const organization = await organizationBySlug(ctx, organizationSlug);
     await createAccounts(ctx, { from, count, emailPrefix, namePrefix: 'Staff' }, async (userId) => {
-      await insertMembership(ctx, userId, organization._id, 'leagueOrganizer');
+      await insertMembership(ctx, userId, organization._id, 'assigned');
     });
     return null;
   },
 });
 
-/** Many pending invites at once. They are org admin invites because Undo refuses a league organizer invite with no league. */
+/** Many pending invites at once. They are admin invites because Undo refuses a manager invite with no league. */
 export const seedPendingInvites = internalMutation({
   args: { organizationSlug: v.string(), count: v.number(), emailPrefix: v.string() },
   returns: v.null(),
@@ -1676,7 +1669,7 @@ export const seedPendingInvites = internalMutation({
       await insertPendingInvite(ctx, {
         organizationId: organization._id,
         email: `${emailPrefix}-${numbered(i)}@example.test`,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
         tokenHash: await hashInviteToken(generateInviteToken()),
         expiresAt,

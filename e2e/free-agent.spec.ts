@@ -150,7 +150,7 @@ test.describe('register as a free agent', () => {
       await convexRun('testing:addMembership', {
         organizationSlug: tenant.slug,
         email: captain.email,
-        role: 'orgAdmin',
+        role: 'admin',
       });
       const {
         teamIds: [teamId],

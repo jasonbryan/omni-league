@@ -153,7 +153,7 @@ async function adminOfDraft(page: Page, scheduled: boolean) {
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,
-    role: 'orgAdmin',
+    role: 'admin',
   });
   const program = clinic();
   const slug = await seedTraining(tenant, program);
@@ -167,7 +167,7 @@ async function adminOfDraft(page: Page, scheduled: boolean) {
 }
 
 test.describe('Training: the management page and Publish', () => {
-  test('an org admin publishes: Cancel changes nothing, Publish confirms, and the public page then answers 200', async ({
+  test('an admin publishes: Cancel changes nothing, Publish confirms, and the public page then answers 200', async ({
     page,
   }, testInfo) => {
     const { program, publicPath, managePath } = await adminOfDraft(page, true);

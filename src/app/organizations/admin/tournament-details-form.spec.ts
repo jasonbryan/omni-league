@@ -33,7 +33,7 @@ const HELD = {
 const TOURNAMENT = {
   tournamentId: 'tn_winter',
   organizationId: COASTAL.organizationId,
-  role: 'orgAdmin',
+  role: 'admin',
   status: 'draft',
   organization: { name: COASTAL.name, slug: COASTAL.slug },
   name: 'Winter Doubles Classic',
@@ -713,8 +713,8 @@ describe('TournamentDetailsForm', () => {
   });
 
   describe('who sees it', () => {
-    it('shows an assigned league organizer the Edit details button too', async () => {
-      await open({ ...TOURNAMENT, role: 'leagueOrganizer' });
+    it('shows an assigned manager the Edit details button too', async () => {
+      await open({ ...TOURNAMENT, role: 'assigned' });
       expect(section()).not.toBeNull();
     });
   });

@@ -124,7 +124,7 @@ export class PlaceFreeAgentDialog {
   readonly teams = input.required<readonly PlaceTeamOption[]>();
   readonly minimumRosterSize = input.required<number>();
   readonly maxRosterSize = input<number | undefined>(undefined);
-  /** The Payments page; `null` for a viewer who is not an org admin. */
+  /** The Payments page; `null` for a viewer who is not an admin. */
   readonly payBillHref = input.required<string | null>();
   readonly dismissed = output<PlaceFreeAgentOutcome>();
 

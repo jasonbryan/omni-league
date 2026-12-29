@@ -46,11 +46,11 @@ describe('limitRefusalText', () => {
   });
 
   it.each(['organization', 'stripeAccount'] as const)(
-    'names no organization and links nowhere for a creator who is not its org admin (%s)',
+    'names no organization and links nowhere for a creator who is not its admin (%s)',
     (opening) => {
       expect(limitRefusalText(pastDueOfCreator(), opening)).toEqual({
         title: 'An organization you created has a past-due platform bill.',
-        description: 'Ask its org admin to pay it.',
+        description: 'Ask its admin to pay it.',
       });
     },
   );

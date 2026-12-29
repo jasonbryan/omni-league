@@ -35,7 +35,7 @@ const WEEK = {
   registrationDeadline: '2027-06-28',
 };
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -127,25 +127,25 @@ async function setup() {
       organizationA,
       adminA: await person('admin-a', 'Ada Admin', {
         organizationId: organizationA,
-        role: 'orgAdmin',
+        role: 'admin',
       }),
       adminB: await person('admin-b', 'Bo Admin', {
         organizationId: organizationB,
-        role: 'orgAdmin',
+        role: 'admin',
       }),
       assigned: await person('assigned', 'Olive Organizer', {
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         programIds: [junior.programId],
       }),
       unassigned: await person('unassigned', 'Uma Organizer', {
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         programIds: [fall.programId],
       }),
       leagueOnly: await person('league-only', 'Lee Organizer', {
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
       }),
       guardian: await person('guardian', 'Gail Guardian', null),
       adult: await person('player', 'Pat Player', null),
@@ -242,7 +242,7 @@ describe('campRegistrations.listForSession', () => {
     ).resolves.toEqual([]);
   });
 
-  test('lists an organizer assigned to the camp, and an org admin', async () => {
+  test('lists an organizer assigned to the camp, and an admin', async () => {
     const s = await setup();
     await register(s, week1(s), s.guardian.userId, MINOR('Maya R.'));
     for (const caller of [s.asAssigned, s.asAdmin]) {
@@ -256,9 +256,9 @@ describe('campRegistrations.listForSession', () => {
 
   test.each([
     ['an unauthenticated caller', (s: Setup) => s.signedOut],
-    ['an org admin of another organization', (s: Setup) => s.asOtherAdmin],
-    ['a league organizer assigned to another camp', (s: Setup) => s.asUnassigned],
-    ['a league organizer assigned to no camp', (s: Setup) => s.asLeagueOnly],
+    ['an admin of another organization', (s: Setup) => s.asOtherAdmin],
+    ['a manager assigned to another camp', (s: Setup) => s.asUnassigned],
+    ['a manager assigned to no camp', (s: Setup) => s.asLeagueOnly],
     ['a player', (s: Setup) => s.asGuardian],
   ])('refuses %s and returns no name', async (_, caller) => {
     const s = await setup();

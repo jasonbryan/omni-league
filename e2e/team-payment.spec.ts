@@ -53,7 +53,7 @@ test('captains pay the team price, from the team page and as they register, a te
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: captain.email,
-    role: 'orgAdmin',
+    role: 'admin',
   });
   const [otherCaptain, anotherCaptain, ...players] = Array.from({ length: 4 }, () =>
     newUser('Player'),

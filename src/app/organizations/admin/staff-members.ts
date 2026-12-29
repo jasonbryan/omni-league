@@ -60,8 +60,8 @@ import { initials } from '../initials';
 export type MemberRow = FunctionReturnType<typeof api.memberships.listForOrganization>[number];
 
 export const ROLE_LABEL: Record<Role, string> = {
-  orgAdmin: 'Org admin',
-  leagueOrganizer: 'League organizer',
+  admin: 'Admin',
+  assigned: 'Manager',
 };
 
 export function assignedNames(row: {
@@ -124,8 +124,8 @@ type Notice =
   | { kind: 'offline'; name: string };
 
 const ROLE_REQUIRED_BY: Record<OrganizerFormMode, Role> = {
-  make: 'orgAdmin',
-  change: 'leagueOrganizer',
+  make: 'admin',
+  change: 'assigned',
 };
 
 function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null {
@@ -281,7 +281,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                   }
                 </p>
               </div>
-              @if (row.role === 'leagueOrganizer' && !row.isYou) {
+              @if (row.role === 'assigned' && !row.isYou) {
                 <div class="w-full ps-12 sm:w-auto">
                   <button
                     type="button"
@@ -301,7 +301,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                         name="lucideShieldCheck"
                         data-icon="inline-start"
                         aria-hidden="true"
-                      />Make org admin<span class="sr-only"> for {{ row.name }}</span>
+                      />Make admin<span class="sr-only"> for {{ row.name }}</span>
                     }
                   </button>
                 </div>
@@ -322,7 +322,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                   </button>
                 </div>
               }
-              @if (row.role === 'orgAdmin' && !row.isYou) {
+              @if (row.role === 'admin' && !row.isYou) {
                 <div class="w-full ps-12 sm:w-auto">
                   <button
                     type="button"
@@ -336,7 +336,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                       name="lucideClipboardList"
                       data-icon="inline-start"
                       aria-hidden="true"
-                    />Make league organizer<span class="sr-only"> for {{ row.name }}</span>
+                    />Make manager<span class="sr-only"> for {{ row.name }}</span>
                   </button>
                 </div>
               }
@@ -516,29 +516,29 @@ export class StaffMembers {
     if (undo.kind === 'assignments') {
       return ASSIGNMENT_CHANGE_MESSAGES.undoOffline(undo.name, AND.format(undo.saved.names));
     }
-    return undo.made === 'leagueOrganizer'
-      ? `${undo.name} is still a league organizer. Try again when you're connected.`
+    return undo.made === 'assigned'
+      ? `${undo.name} is still a manager. Try again when you're connected.`
       : this.offlineText(undo.name);
   }
 
   protected roleArticle(role: Role): string {
-    return role === 'orgAdmin' ? 'an org admin' : 'a league organizer';
+    return role === 'admin' ? 'an admin' : 'a manager';
   }
 
   protected earlier(made: Role): Role {
-    return made === 'orgAdmin' ? 'leagueOrganizer' : 'orgAdmin';
+    return made === 'admin' ? 'assigned' : 'admin';
   }
 
   protected roleDescription(role: Role, assignedNames: string[]): string {
-    return role === 'orgAdmin'
+    return role === 'admin'
       ? `They can manage everything in ${this.organizationName()}, including staff.`
       : `They run ${AND.format(assignedNames)}.`;
   }
 
   protected undoneDescription(made: Role): string {
-    return made === 'orgAdmin'
+    return made === 'admin'
       ? 'They run the same leagues and programs as before.'
-      : this.roleDescription('orgAdmin', []);
+      : this.roleDescription('admin', []);
   }
 
   protected savedTitle(name: string): string {
@@ -576,7 +576,7 @@ export class StaffMembers {
     this.panelHeading.set(
       mode === 'change'
         ? `Change ${row.name}'s leagues and programs`
-        : `Make ${row.name} a league organizer`,
+        : `Make ${row.name} a manager`,
     );
     this.openForm.set({ membershipId: row.membershipId, mode });
     this.panel()?.open(opener);
@@ -623,7 +623,7 @@ export class StaffMembers {
           kind: 'role',
           membershipId: member.membershipId,
           name: member.name,
-          made: 'leagueOrganizer',
+          made: 'assigned',
           leagueIds: [],
           programIds: [],
         },
@@ -672,8 +672,8 @@ export class StaffMembers {
     try {
       await this.promoteCall.run({
         membershipId: row.membershipId,
-        fromRole: 'leagueOrganizer',
-        role: 'orgAdmin',
+        fromRole: 'assigned',
+        role: 'admin',
         leagueIds: [],
         programIds: [],
       });
@@ -683,7 +683,7 @@ export class StaffMembers {
           kind: 'role',
           membershipId: row.membershipId,
           name: row.name,
-          made: 'orgAdmin',
+          made: 'admin',
           leagueIds: row.leagueIds ?? [],
           programIds: row.programIds ?? [],
         },
@@ -706,8 +706,8 @@ export class StaffMembers {
       if (target.kind === 'assignments') {
         await this.undoCall.run({
           membershipId: target.membershipId,
-          fromRole: 'leagueOrganizer',
-          role: 'leagueOrganizer',
+          fromRole: 'assigned',
+          role: 'assigned',
           leagueIds: target.previous.leagueIds,
           programIds: target.previous.programIds,
           fromAssignments: {
