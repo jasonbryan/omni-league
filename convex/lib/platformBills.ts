@@ -110,7 +110,8 @@ export const platformBillViewValidator = v.object({
 
 export type PlatformBillView = Infer<typeof platformBillViewValidator>;
 
-export function platformBillView(bill: Doc<'platformBills'>): PlatformBillView {
+/** The invoice link only for someone who may pay the bill. */
+export function platformBillView(bill: Doc<'platformBills'>, mayPay: boolean): PlatformBillView {
   const { _id: platformBillId, period, amountCents, closedOnDisconnect } = bill;
   const [status, pastDue] =
     bill.status === 'past_due' ? (['open', true] as const) : ([bill.status] as const);
@@ -122,7 +123,7 @@ export function platformBillView(bill: Doc<'platformBills'>): PlatformBillView {
     status,
     ...(pastDue && { pastDue }),
     dueAt: isOpen ? (bill.dueAt ?? null) : null,
-    hostedInvoiceUrl: isOpen ? (bill.hostedInvoiceUrl ?? null) : null,
+    hostedInvoiceUrl: isOpen && mayPay ? (bill.hostedInvoiceUrl ?? null) : null,
     ...(closedOnDisconnect && { closedOnDisconnect }),
   };
 }

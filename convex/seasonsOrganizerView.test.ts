@@ -144,13 +144,13 @@ async function setup() {
     const membership = async (
       name: string,
       organizationId: Id<'organizations'>,
-      role: 'orgAdmin' | 'leagueOrganizer',
+      role: 'admin' | 'assigned',
       leagueIds: Id<'leagues'>[] = [],
     ) => ctx.db.insert('memberships', { userId: users[name]._id, organizationId, role, leagueIds });
-    await membership('admin-a', a, 'orgAdmin');
-    await membership('organizer-coed', a, 'leagueOrganizer', [coed._id]);
-    await membership('organizer-mens', a, 'leagueOrganizer', [mens._id]);
-    await membership('admin-b', b, 'orgAdmin');
+    await membership('admin-a', a, 'admin');
+    await membership('organizer-coed', a, 'assigned', [coed._id]);
+    await membership('organizer-mens', a, 'assigned', [mens._id]);
+    await membership('admin-b', b, 'admin');
     return { users, summerId, draftSeasonId };
   });
   const as = (name: string) => t.withIdentity(identity(ids.users[name].authUserId));
@@ -227,7 +227,7 @@ afterEach(() => {
 });
 
 describe('seasons.getOrganizerView', () => {
-  test('gives an org admin the season header and its teams by name, with captain, roster, and pending invites', async () => {
+  test('gives an admin the season header and its teams by name, with captain, roster, and pending invites', async () => {
     const s = await setup();
     const { sharks, dig, block } = await populate(s);
     const needs = (count: number) => ({ kind: 'players', text: `Needs ${count} more players` });
@@ -280,7 +280,7 @@ describe('seasons.getOrganizerView', () => {
     });
   });
 
-  test('gives the league organizer assigned to the league the same view', async () => {
+  test('gives the manager assigned to the league the same view', async () => {
     const s = await setup();
     await populate(s);
     const result = await view(s, 'organizer-coed');
@@ -328,7 +328,7 @@ describe('seasons.getOrganizerView', () => {
 });
 
 describe('freeAgents.listForOrganizer', () => {
-  test('gives an org admin the waiting free agents oldest first, with name, email, and date', async () => {
+  test('gives an admin the waiting free agents oldest first, with name, email, and date', async () => {
     const s = await setup();
     await addFreeAgent(s, 'fa-second', '2030-05-03T10:00:00Z');
     await addFreeAgent(s, 'fa-first', '2030-05-02T10:00:00Z');
@@ -478,14 +478,14 @@ describe('both queries: who may call them', () => {
         }
       });
 
-      test('refuses an unauthenticated caller and an org admin of another organization with FORBIDDEN for a published season of a published league', async () => {
+      test('refuses an unauthenticated caller and an admin of another organization with FORBIDDEN for a published season of a published league', async () => {
         const s = await setup();
         for (const name of [null, 'admin-b']) {
           expect(await refusal(call(s, name))).toEqual({ code: FORBIDDEN_CODE });
         }
       });
 
-      test('answers null to an unauthenticated caller and an org admin of another organization for a draft league and a draft season', async () => {
+      test('answers null to an unauthenticated caller and an admin of another organization for a draft league and a draft season', async () => {
         const s = await setup();
         for (const name of [null, 'admin-b', 'stranger', 'cap-sharks']) {
           expect(await call(s, name, DRAFT_LEAGUE)).toBeNull();

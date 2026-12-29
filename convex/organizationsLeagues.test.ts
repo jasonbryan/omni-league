@@ -61,19 +61,19 @@ async function setup() {
     await ctx.db.insert('memberships', {
       userId: organizer,
       organizationId: a,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [leagueIds['coed'], leagueIds['beach'], leagueIds['draft']],
     });
     await ctx.db.insert('memberships', {
       userId: admin,
       organizationId: a,
-      role: 'orgAdmin',
+      role: 'admin',
       leagueIds: [],
     });
     await ctx.db.insert('memberships', {
       userId: outsider,
       organizationId: b,
-      role: 'orgAdmin',
+      role: 'admin',
       leagueIds: [],
     });
     return { organizationA: a, organizationB: b, leagueIds };
@@ -87,7 +87,7 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 async function assign(
   t: Setup['t'],
   organizationId: Id<'organizations'>,
-  role: 'orgAdmin' | 'leagueOrganizer',
+  role: 'admin' | 'assigned',
   leagueIds: Id<'leagues'>[],
 ) {
   await t.run(async (ctx) => {
@@ -99,14 +99,14 @@ async function assign(
 }
 
 describe('organizations.listMine: leagues', () => {
-  test("a league organizer's row lists their assigned leagues, drafts included, and not an unassigned one", async () => {
+  test("a manager's row lists their assigned leagues, drafts included, and not an unassigned one", async () => {
     const { as } = await setup();
     const rows = await as('organizer').query(api.organizations.listMine, {});
     expect(rows).toEqual([
       {
         name: 'Org A',
         slug: 'org-a',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagues: [
           { name: 'beach 2s', slug: 'beach-2s' },
           { name: 'Coed Soccer', slug: 'coed-soccer' },
@@ -127,16 +127,16 @@ describe('organizations.listMine: leagues', () => {
     ]);
   });
 
-  test("an org admin's row has leagues []", async () => {
+  test("an admin's row has leagues []", async () => {
     const { as } = await setup();
     await expect(as('admin').query(api.organizations.listMine, {})).resolves.toEqual([
-      { name: 'Org A', slug: 'org-a', role: 'orgAdmin', leagues: [] },
+      { name: 'Org A', slug: 'org-a', role: 'admin', leagues: [] },
     ]);
   });
 
-  test("an org admin's leagues stay [] even when the membership row carries league ids", async () => {
+  test("an admin's leagues stay [] even when the membership row carries league ids", async () => {
     const { t, as, organizationA, leagueIds } = await setup();
-    await assign(t, organizationA, 'orgAdmin', [leagueIds['coed']]);
+    await assign(t, organizationA, 'admin', [leagueIds['coed']]);
     const rows = await as('admin').query(api.organizations.listMine, {});
     expect(rows.map((row) => row.leagues)).toEqual([[]]);
   });
@@ -144,7 +144,7 @@ describe('organizations.listMine: leagues', () => {
   test('a user of another organization sees neither L nor M, and no league of organization A', async () => {
     const { as } = await setup();
     const rows = await as('outsider').query(api.organizations.listMine, {});
-    expect(rows).toEqual([{ name: 'Org B', slug: 'org-b', role: 'orgAdmin', leagues: [] }]);
+    expect(rows).toEqual([{ name: 'Org B', slug: 'org-b', role: 'admin', leagues: [] }]);
     expect(JSON.stringify(rows)).not.toMatch(/L Draft|M Other|Coed Soccer/);
   });
 
@@ -156,35 +156,35 @@ describe('organizations.listMine: leagues', () => {
 
   test("drops an assigned id that belongs to another organization's league", async () => {
     const { t, as, organizationA, leagueIds } = await setup();
-    await assign(t, organizationA, 'leagueOrganizer', [leagueIds['coed'], leagueIds['foreign']]);
+    await assign(t, organizationA, 'assigned', [leagueIds['coed'], leagueIds['foreign']]);
     const [row] = await as('organizer').query(api.organizations.listMine, {});
     expect(row?.leagues).toEqual([{ name: 'Coed Soccer', slug: 'coed-soccer' }]);
   });
 
   test("when the only assigned id is another organization's league, leagues is [] and the row stays", async () => {
     const { t, as, organizationA, leagueIds } = await setup();
-    await assign(t, organizationA, 'leagueOrganizer', [leagueIds['foreign']]);
+    await assign(t, organizationA, 'assigned', [leagueIds['foreign']]);
     await expect(as('organizer').query(api.organizations.listMine, {})).resolves.toEqual([
-      { name: 'Org A', slug: 'org-a', role: 'leagueOrganizer', leagues: [] },
+      { name: 'Org A', slug: 'org-a', role: 'assigned', leagues: [] },
     ]);
   });
 
   test('drops an assigned id whose league no longer exists', async () => {
     const { t, as, organizationA, leagueIds } = await setup();
     await t.run(async (ctx) => ctx.db.delete('leagues', leagueIds['beach']));
-    await assign(t, organizationA, 'leagueOrganizer', [leagueIds['coed'], leagueIds['beach']]);
+    await assign(t, organizationA, 'assigned', [leagueIds['coed'], leagueIds['beach']]);
     const [row] = await as('organizer').query(api.organizations.listMine, {});
     expect(row?.leagues).toEqual([{ name: 'Coed Soccer', slug: 'coed-soccer' }]);
   });
 
   test('lists each league once when the assigned ids repeat', async () => {
     const { t, as, organizationA, leagueIds } = await setup();
-    await assign(t, organizationA, 'leagueOrganizer', [leagueIds['coed'], leagueIds['coed']]);
+    await assign(t, organizationA, 'assigned', [leagueIds['coed'], leagueIds['coed']]);
     const [row] = await as('organizer').query(api.organizations.listMine, {});
     expect(row?.leagues).toEqual([{ name: 'Coed Soccer', slug: 'coed-soccer' }]);
   });
 
-  test('a league organizer of two organizations gets each organization its own leagues', async () => {
+  test('a manager of two organizations gets each organization its own leagues', async () => {
     const { t, as, organizationB, leagueIds } = await setup();
     await t.run(async (ctx) => {
       const organizer = (await ctx.db.query('users').collect()).find(
@@ -193,7 +193,7 @@ describe('organizations.listMine: leagues', () => {
       await ctx.db.insert('memberships', {
         userId: organizer._id,
         organizationId: organizationB,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [leagueIds['foreign']],
       });
     });
@@ -203,7 +203,7 @@ describe('organizations.listMine: leagues', () => {
       ['org-b', ['sand-2s']],
     ]);
   });
-  test("two league organizers of one organization each see only their own assignment, never the other's", async () => {
+  test("two managers of one organization each see only their own assignment, never the other's", async () => {
     const { t, as, organizationA, leagueIds } = await setup();
     await t.run(async (ctx) => {
       const second = await ctx.db.insert('users', {
@@ -214,7 +214,7 @@ describe('organizations.listMine: leagues', () => {
       await ctx.db.insert('memberships', {
         userId: second,
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [leagueIds['other']],
       });
     });
@@ -234,7 +234,7 @@ describe('organizations.listMine: leagues', () => {
     ) {
       await t.run(async (ctx) => {
         const membership = (await ctx.db.query('memberships').collect()).find(
-          (m) => m.organizationId === organizationId && m.role === 'leagueOrganizer',
+          (m) => m.organizationId === organizationId && m.role === 'assigned',
         )!;
         await ctx.db.patch('memberships', membership._id, {
           programIds,
@@ -280,14 +280,14 @@ describe('organizations.listMine: leagues', () => {
         {
           name: 'Org A',
           slug: 'org-a',
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagues: [],
           tournaments: [{ name: 'Gulf Coast Beach Open', slug: 'gulf-coast-beach-open' }],
         },
       ]);
     });
 
-    test('a row with no assigned tournament has no tournaments field, and an org admin’s never has one', async () => {
+    test('a row with no assigned tournament has no tournaments field, and an admin’s never has one', async () => {
       const { t, as, organizationA } = await setup();
       const gulf = await program(
         t,
@@ -299,7 +299,7 @@ describe('organizations.listMine: leagues', () => {
       expect('tournaments' in mine).toBe(false);
       await t.run(async (ctx) => {
         const admin = (await ctx.db.query('memberships').collect()).find(
-          (m) => m.organizationId === organizationA && m.role === 'orgAdmin',
+          (m) => m.organizationId === organizationA && m.role === 'admin',
         )!;
         await ctx.db.patch('memberships', admin._id, { programIds: [gulf] });
       });
@@ -366,7 +366,7 @@ describe('organizations.listMine: leagues', () => {
       }
       return ids;
     });
-    await assign(t, organizationA, 'leagueOrganizer', extra);
+    await assign(t, organizationA, 'assigned', extra);
     const [row] = await as('organizer').query(api.organizations.listMine, {});
     expect(row?.leagues).toHaveLength(LIST_MINE_LEAGUES_LIMIT);
     expect(row?.leagues.map((league) => league.slug)).not.toContain(
@@ -399,7 +399,7 @@ describe('organizations.listMine: leagues', () => {
   async function addMembership(
     t: Setup['t'],
     organizationId: Id<'organizations'>,
-    role: 'orgAdmin' | 'leagueOrganizer',
+    role: 'admin' | 'assigned',
     leagueIds: Id<'leagues'>[],
   ) {
     await t.run(async (ctx) => {
@@ -427,7 +427,7 @@ describe('organizations.listMine: leagues', () => {
       }),
     );
     const zeroLeagues = await leaguesOf(t, zero, 'Zero Field', 'Zero', LIST_MINE_LEAGUES_LIMIT + 5);
-    await addMembership(t, zero, 'leagueOrganizer', zeroLeagues);
+    await addMembership(t, zero, 'assigned', zeroLeagues);
     const rows = await as('organizer').query(api.organizations.listMine, {});
     expect(rows.map((row) => [row.name, row.leagues.length])).toEqual([
       ['Org 0', LIST_MINE_LEAGUES_LIMIT],
@@ -438,9 +438,9 @@ describe('organizations.listMine: leagues', () => {
   test('the budget one organization leaves goes to the next, and the total never exceeds the limit', async () => {
     const { t, as, organizationA, organizationB } = await setup();
     const aLeagues = await leaguesOf(t, organizationA, 'Alpha Field', 'A extra', 59);
-    await assign(t, organizationA, 'leagueOrganizer', aLeagues);
+    await assign(t, organizationA, 'assigned', aLeagues);
     const bLeagues = await leaguesOf(t, organizationB, 'B Field', 'B extra', 60);
-    await addMembership(t, organizationB, 'leagueOrganizer', bLeagues);
+    await addMembership(t, organizationB, 'assigned', bLeagues);
     const rows = await as('organizer').query(api.organizations.listMine, {});
     expect(rows.map((row) => [row.name, row.leagues.length])).toEqual([
       ['Org A', 59],
@@ -448,7 +448,7 @@ describe('organizations.listMine: leagues', () => {
     ]);
   });
 
-  test('an org admin membership spends none of the budget, even when it sorts first and holds a full budget of ids', async () => {
+  test('an admin membership spends none of the budget, even when it sorts first and holds a full budget of ids', async () => {
     const { t, as } = await setup();
     const zero = await t.run((ctx) =>
       insertTenant(ctx, {
@@ -458,20 +458,20 @@ describe('organizations.listMine: leagues', () => {
       }),
     );
     const zeroLeagues = await leaguesOf(t, zero, 'Zero Field', 'Zero', LIST_MINE_LEAGUES_LIMIT);
-    await addMembership(t, zero, 'orgAdmin', zeroLeagues);
+    await addMembership(t, zero, 'admin', zeroLeagues);
     const rows = await as('organizer').query(api.organizations.listMine, {});
     expect(rows.map((row) => [row.name, row.role, row.leagues.length])).toEqual([
-      ['Org 0', 'orgAdmin', 0],
-      ['Org A', 'leagueOrganizer', 3],
+      ['Org 0', 'admin', 0],
+      ['Org A', 'assigned', 3],
     ]);
   });
 
   test("assigned ids of another organization's leagues spend the budget but list nothing, and a repeated id is read once, leaving one read for the next organization", async () => {
     const { t, as, organizationA, organizationB } = await setup();
     const foreign = await leaguesOf(t, organizationB, 'B Field', 'Foreign', FOREIGN_LEAGUE_COUNT);
-    await assign(t, organizationA, 'leagueOrganizer', [...foreign, foreign[0]]);
+    await assign(t, organizationA, 'assigned', [...foreign, foreign[0]]);
     const bOwn = await leaguesOf(t, organizationB, 'B Field', 'Own', 3);
-    await addMembership(t, organizationB, 'leagueOrganizer', bOwn);
+    await addMembership(t, organizationB, 'assigned', bOwn);
     const rows = await as('organizer').query(api.organizations.listMine, {});
     expect(rows.map((row) => [row.name, row.leagues.map((league) => league.name)])).toEqual([
       ['Org A', []],
@@ -492,7 +492,7 @@ describe('organizations.listMine: leagues', () => {
       await ctx.db.insert('memberships', {
         userId: other,
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: many,
       });
     });

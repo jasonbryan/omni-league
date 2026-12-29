@@ -20,7 +20,7 @@ const ME = 'users:me';
 const ORGANIZER = {
   status: 'valid',
   organizationName: 'Coastal Bend Rec Club',
-  role: 'leagueOrganizer',
+  role: 'assigned',
   leagueNames: ['Coed 7v7 Rec'],
 };
 

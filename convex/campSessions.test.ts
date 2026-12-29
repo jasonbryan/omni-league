@@ -79,7 +79,7 @@ async function setup() {
       authUserId: string,
       membership: {
         organizationId: Id<'organizations'>;
-        role: 'orgAdmin' | 'leagueOrganizer';
+        role: 'admin' | 'assigned';
         programIds?: Id<'programs'>[];
       } | null,
     ) => {
@@ -98,18 +98,18 @@ async function setup() {
         });
       }
     };
-    await member('admin-a', { organizationId: organizationA, role: 'orgAdmin' });
+    await member('admin-a', { organizationId: organizationA, role: 'admin' });
     await member('assigned-a', {
       organizationId: organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       programIds: [junior.programId],
     });
     await member('unassigned-a', {
       organizationId: organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       programIds: [fall.programId],
     });
-    await member('admin-b', { organizationId: organizationB, role: 'orgAdmin' });
+    await member('admin-b', { organizationId: organizationB, role: 'admin' });
     await member('stranger', null);
     const tournamentProgramId = await insertTournamentProgram(
       ctx,
@@ -147,8 +147,8 @@ const valid = (s: Setup) => ({
 function refusedCallers(s: Setup) {
   return [
     ['unauthenticated', s.t, 'Sign in required'],
-    ['org admin of another organization', s.adminB, 'Not allowed'],
-    ['league organizer not assigned to the camp', s.unassignedA, 'Not allowed'],
+    ['admin of another organization', s.adminB, 'Not allowed'],
+    ['manager not assigned to the camp', s.unassignedA, 'Not allowed'],
     ['non-member', s.stranger, 'Not allowed'],
   ] as const;
 }
@@ -203,7 +203,7 @@ describe('campSessions.add', () => {
     expect(session).not.toHaveProperty('dailyEndTime');
   });
 
-  test('lets a league organizer assigned to the camp add a session', async () => {
+  test('lets a manager assigned to the camp add a session', async () => {
     const s = await setup();
     await s.assignedA.mutation(api.campSessions.add, valid(s));
     expect(await sessionsOf(s)).toHaveLength(1);
@@ -284,7 +284,7 @@ describe('campSessions.add', () => {
     expect(await sessionsOf(s)).toEqual([]);
   });
 
-  test('refuses another organization’s camp to an org admin, even with valid input', async () => {
+  test('refuses another organization’s camp to an admin, even with valid input', async () => {
     const s = await setup();
     await expect(
       s.adminA.mutation(api.campSessions.add, { ...valid(s), campId: s.campB.campId }),
@@ -326,7 +326,7 @@ describe('campSessions.listForCamp', () => {
     });
   });
 
-  test('answers an assigned league organizer, and an empty list for a camp with no sessions', async () => {
+  test('answers an assigned manager, and an empty list for a camp with no sessions', async () => {
     const s = await setup();
     expect(
       await s.assignedA.query(api.campSessions.listForCamp, { campId: s.junior.campId }),
@@ -370,7 +370,7 @@ describe('campSessions.remove', () => {
     expect(await sessionsOf(s)).toHaveLength(1);
   });
 
-  test('lets a league organizer assigned to the camp delete a session', async () => {
+  test('lets a manager assigned to the camp delete a session', async () => {
     const s = await setup();
     const { campSessionId } = await s.adminA.mutation(api.campSessions.add, valid(s));
     await s.assignedA.mutation(api.campSessions.remove, { campSessionId });
@@ -503,7 +503,7 @@ describe('campSessions.updatePlaces', () => {
     expect(await placesOf(s, campSessionId)).toBe(22);
   });
 
-  test('lets a league organizer assigned to the camp change the places', async () => {
+  test('lets a manager assigned to the camp change the places', async () => {
     const s = await setup();
     const campSessionId = await added(s);
     await s.assignedA.mutation(api.campSessions.updatePlaces, { campSessionId, places: 25 });
@@ -522,7 +522,7 @@ describe('campSessions.updatePlaces', () => {
     expect(await placesOf(s, campSessionId)).toBe(20);
   });
 
-  test('refuses an org admin of another organization, and a session that no longer exists', async () => {
+  test('refuses an admin of another organization, and a session that no longer exists', async () => {
     const s = await setup();
     const campSessionId = await added(s);
     await expect(
@@ -566,13 +566,13 @@ describe('campSessions.updatePlaces', () => {
 describe('camps.getForManagement', () => {
   const slugs = { orgSlug: 'org-a', campSlug: 'junior-beach-volleyball-camp' };
 
-  test('answers an org admin with the camp, its organization, and the role', async () => {
+  test('answers an admin with the camp, its organization, and the role', async () => {
     const s = await setup();
     expect(await s.adminA.query(api.camps.getForManagement, slugs)).toEqual({
       campId: s.junior.campId,
       organizationId: s.organizationA,
       organization: { name: 'Org A', slug: 'org-a' },
-      role: 'orgAdmin',
+      role: 'admin',
       name: 'Junior Beach Volleyball Camp',
       slug: 'junior-beach-volleyball-camp',
       status: 'draft',
@@ -585,15 +585,15 @@ describe('camps.getForManagement', () => {
     });
   });
 
-  test('answers a league organizer assigned to the camp, with their role', async () => {
+  test('answers a manager assigned to the camp, with their role', async () => {
     const s = await setup();
     expect(await s.assignedA.query(api.camps.getForManagement, slugs)).toMatchObject({
       campId: s.junior.campId,
-      role: 'leagueOrganizer',
+      role: 'assigned',
     });
   });
 
-  test('is forbidden to a league organizer not assigned to it, a non-member, and a signed-out caller', async () => {
+  test('is forbidden to a manager not assigned to it, a non-member, and a signed-out caller', async () => {
     const s = await setup();
     for (const caller of [s.unassignedA, s.stranger, s.adminB, s.t]) {
       const error = await caller.query(api.camps.getForManagement, slugs).then(
@@ -771,7 +771,7 @@ describe('insertCampSession', () => {
   });
 });
 
-describe('a league organizer with no camp assigned', () => {
+describe('a manager with no camp assigned', () => {
   async function organizerWithoutCamps(s: Setup) {
     await s.t.run(async (ctx) => {
       const userId = await ctx.db.insert('users', {
@@ -782,7 +782,7 @@ describe('a league organizer with no camp assigned', () => {
       await ctx.db.insert('memberships', {
         userId,
         organizationId: s.organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [],
       });
     });

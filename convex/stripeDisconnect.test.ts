@@ -388,7 +388,7 @@ describe.each(PARENTS)('while disconnected, in a free %s', (parent) => {
     expect(await draft.status()).toBe('published');
   });
 
-  test('a league organizer and an org admin get the same code, which holds nothing else', async () => {
+  test('a manager and an admin get the same code, which holds nothing else', async () => {
     const world = await paymentWorld({ ...FREE, parent });
     const waitlistEntryId = await waitingWithRoom(world, { maximum: 3 });
     await disconnect(world);

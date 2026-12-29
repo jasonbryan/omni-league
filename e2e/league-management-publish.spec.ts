@@ -39,10 +39,10 @@ const SEASONS = [
   ['fall-2027', 'Fall 2027', '2027-09-08', '2027-11-10', '2027-08-25', 'draft'],
 ] as const;
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function memberOf(page: Page, role: Role, assigned: string[] = [COED]) {
-  const user = newUser(role === 'orgAdmin' ? 'Admin' : 'Organizer');
+  const user = newUser(role === 'admin' ? 'Admin' : 'Organizer');
   await signUp(page, user);
   const tenant = await seedTenant({
     name: 'E2E Publish Season',
@@ -50,7 +50,7 @@ async function memberOf(page: Page, role: Role, assigned: string[] = [COED]) {
     leagues: LEAGUES,
   });
   const memberships =
-    role === 'orgAdmin'
+    role === 'admin'
       ? convexRun('testing:addMembership', {
           organizationSlug: tenant.slug,
           email: user.email,
@@ -100,7 +100,7 @@ test.describe('League management: publishing a season', () => {
     page,
     request,
   }, testInfo) => {
-    const { tenant, base } = await memberOf(page, 'orgAdmin');
+    const { tenant, base } = await memberOf(page, 'admin');
     await connectAccount(tenant);
     await page.goto(`${base}/leagues/${COED}`);
     await expect(rows(page)).toHaveCount(3);

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import type { ProgramType } from '../../../../convex/lib/programs';
 import type { Role } from '../../../../convex/lib/roles';
 import { HlmBreadcrumbImports } from '../../ui/breadcrumb';
@@ -31,7 +32,7 @@ interface Crumb {
 }
 
 /**
- * A league organizer who is not an org admin is sent to `/app`, because the admin area shows them the no-access view.
+ * A manager who is not an admin is sent to `/app`, because the admin area shows them the no-access view.
  * The trail stays on one line so its height is known before the program loads, which keeps the h1 where the skeleton drew it.
  */
 @Component({
@@ -75,7 +76,7 @@ export class ProgramBreadcrumb {
   protected readonly fixedLabelCrumb = FIXED_LABEL_CRUMB;
 
   protected readonly crumbs = computed<Crumb[]>(() => {
-    if (this.role() !== 'orgAdmin') {
+    if (!mayInOrganization(this.role(), 'manageOrganization')) {
       return [{ label: 'Your organizations', path: '/app', fixedLabel: true }];
     }
     const slug = this.organizationSlug();

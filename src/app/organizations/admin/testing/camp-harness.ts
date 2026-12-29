@@ -31,7 +31,7 @@ export const CAMP = {
   campId: 'cp_junior',
   organizationId: COASTAL.organizationId,
   organization: { name: COASTAL.name, slug: COASTAL.slug },
-  role: 'orgAdmin',
+  role: 'admin',
   name: 'Junior Beach Volleyball Camp',
   slug: 'junior-beach-volleyball-camp',
   status: 'draft',
@@ -50,7 +50,7 @@ export const CAMP = {
 
 export const PUBLISHED_CAMP = { ...CAMP, status: 'published' };
 
-export const AS_ORGANIZER = { ...CAMP, role: 'leagueOrganizer' };
+export const AS_ORGANIZER = { ...CAMP, role: 'assigned' };
 
 export function session(change: Record<string, unknown> = {}) {
   return {

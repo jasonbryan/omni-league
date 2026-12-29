@@ -229,7 +229,7 @@ async function withOrganization(t: T) {
       name: 'admin',
       adultConfirmedAt: 1,
     });
-    await ctx.db.insert('memberships', { userId, organizationId, role: 'orgAdmin', leagueIds: [] });
+    await ctx.db.insert('memberships', { userId, organizationId, role: 'admin', leagueIds: [] });
     return { organizationId, locationId: location._id };
   });
 }

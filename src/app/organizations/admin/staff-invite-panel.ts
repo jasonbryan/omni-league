@@ -252,7 +252,7 @@ type CopyOutcome = 'copied' | 'blocked' | null;
                   <div hlmField orientation="horizontal">
                     <hlm-radio
                       inputId="role-organizer"
-                      value="leagueOrganizer"
+                      value="assigned"
                       [disabled]="!form.canChooseOrganizer()"
                       [aria-describedby]="
                         form.canChooseOrganizer()
@@ -267,7 +267,7 @@ type CopyOutcome = 'copied' | 'blocked' | null;
                         hlmFieldLabel
                         for="role-organizer"
                         [class.opacity-50]="!form.canChooseOrganizer()"
-                        >League organizer</label
+                        >Manager</label
                       >
                       <p hlmFieldDescription id="role-organizer-description">
                         Runs only the
@@ -279,13 +279,13 @@ type CopyOutcome = 'copied' | 'blocked' | null;
                   <div hlmField orientation="horizontal">
                     <hlm-radio
                       inputId="role-admin"
-                      value="orgAdmin"
+                      value="admin"
                       aria-describedby="role-admin-description"
                     >
                       <hlm-radio-indicator />
                     </hlm-radio>
                     <div hlmFieldContent>
-                      <label hlmFieldLabel for="role-admin">Org admin</label>
+                      <label hlmFieldLabel for="role-admin">Admin</label>
                       <p hlmFieldDescription id="role-admin-description">
                         Manages everything in {{ organizationName() }}, including staff.
                       </p>
@@ -294,11 +294,11 @@ type CopyOutcome = 'copied' | 'blocked' | null;
                 </hlm-radio-group>
                 @if (!form.canChooseOrganizer()) {
                   <p hlmFieldDescription id="role-unavailable">
-                    Create a league first to invite a league organizer.
+                    Create a league first to invite a manager.
                   </p>
                 }
               </fieldset>
-              @if (form.role() === 'leagueOrganizer') {
+              @if (form.role() === 'assigned') {
                 <app-staff-assignment-picker
                   [choice]="form.assignments"
                   [leagues]="leagues() ?? []"

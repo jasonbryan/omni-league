@@ -68,6 +68,7 @@ import { RegistrantMarks } from './registrant-marks';
 import { SavedNotice, type SavedChange } from './saved-notice';
 import { SessionPriceEditor, type SessionPriceSave } from './session-price-editor';
 import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 
 const DELETE_FAILED = 'Check your connection and try again.';
 const RESTORE_FAILED = 'could not be restored. Try again.';
@@ -501,7 +502,9 @@ export class CampManagement {
     campPath(this.context.orgSlug(), this.context.campSlug()),
   );
   protected readonly payBillHref = computed(() =>
-    this.camp()?.role === 'orgAdmin' ? adminPath(this.context.orgSlug(), 'payments') : null,
+    mayInOrganization(this.camp()?.role, 'viewPayments')
+      ? adminPath(this.context.orgSlug(), 'payments')
+      : null,
   );
 
   private readonly openSessions = openRows<CampSessionRow>({

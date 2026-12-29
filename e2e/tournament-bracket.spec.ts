@@ -41,7 +41,7 @@ async function adminOf(
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,
-    role: 'orgAdmin',
+    role: 'admin',
   });
   await seedTournament(tenant, {
     name: 'Labor Day Sand Slam',

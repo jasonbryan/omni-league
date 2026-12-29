@@ -94,16 +94,16 @@ async function setup({ season = {} }: { season?: Partial<NewSeason> } = {}) {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'>,
-      role: 'orgAdmin' | 'leagueOrganizer',
+      role: 'admin' | 'assigned',
       leagueIds: Id<'leagues'>[] = [],
     ) => {
       const userId = await person(authUserId);
       await ctx.db.insert('memberships', { userId, organizationId, role, leagueIds });
     };
-    await member('admin-a', organizationA, 'orgAdmin');
-    await member('organizer-coed', organizationA, 'leagueOrganizer', [coed._id]);
-    await member('organizer-mens', organizationA, 'leagueOrganizer', [mens._id]);
-    await member('admin-b', organizationB, 'orgAdmin');
+    await member('admin-a', organizationA, 'admin');
+    await member('organizer-coed', organizationA, 'assigned', [coed._id]);
+    await member('organizer-mens', organizationA, 'assigned', [mens._id]);
+    await member('admin-b', organizationB, 'admin');
     const captainId = await person('captain');
     return { coedId: coed._id, emptyId: empty._id, draftId, publishedId, goneId, captainId };
   });
@@ -468,7 +468,7 @@ describe('who may read and set prices', () => {
 
   test.each([
     ['an organizer of another league', 'organizer-mens', 'Not allowed'],
-    ['an org admin of another organization', 'admin-b', 'Not allowed'],
+    ['an admin of another organization', 'admin-b', 'Not allowed'],
     ['the captain of a team in the season', 'captain', 'Not allowed'],
     ['a signed-out caller', null, 'Sign in required'],
   ])('%s is refused, and nothing changes', async (_, who, message) => {

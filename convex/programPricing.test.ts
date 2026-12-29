@@ -327,7 +327,7 @@ describe.each(PROGRAMS)('the prices of %s', (_, open) => {
     expect(await pairOf(p)).toEqual([8000, undefined]);
   });
 
-  test('are open to an org admin and an assigned organizer, and to nobody else', async () => {
+  test('are open to an admin and an assigned organizer, and to nobody else', async () => {
     const p = await open('published');
     await p.setPrices([8000, 0], [0, 0], 'admin');
     await p.setPrices([9000, 0], [8000, 0], 'assigned');
@@ -445,7 +445,7 @@ describe('creating and copying a tournament', () => {
     });
   });
 
-  test('gives the floor to the organization’s org admins only', async () => {
+  test('gives the floor to the organization’s admins only', async () => {
     const w = await world();
     for (const who of [w.leagueOrganizer, w.assignedOrganizer, w.foreignAdmin, w.stranger]) {
       await expect(w.pricing(who), who.name).rejects.toThrow('Not allowed');

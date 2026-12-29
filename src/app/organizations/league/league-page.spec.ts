@@ -170,7 +170,7 @@ describe('LeaguePage', () => {
     });
   });
 
-  describe('an org admin (states 2 and 3)', () => {
+  describe('an admin (states 2 and 3)', () => {
     it('asks seasons.listForOrganizer with the league id only once the context says ready', async () => {
       await open(COED);
       const key = ([name, args]: [string, unknown]) => `${name} ${JSON.stringify(args)}`;
@@ -319,8 +319,8 @@ describe('LeaguePage', () => {
     );
   });
 
-  describe('a league organizer (states 12 and 13)', () => {
-    it('gets the same page with the league organizer’s sidebar: the organization, "Your leagues", and Public page', async () => {
+  describe('a manager (states 12 and 13)', () => {
+    it('gets the same page with the manager’s sidebar: the organization, "Your leagues", and Public page', async () => {
       await open(COED_AS_ORGANIZER, []);
       expect(text(page.querySelector('main h1'))).toBe('Coed 7v7 Rec');
       const nav = page.querySelector('nav')!;
@@ -328,7 +328,7 @@ describe('LeaguePage', () => {
       const head = nav.querySelector('a')!;
       expect(head.getAttribute('href')).toBe('/app');
       expect(text(head.querySelector('.truncate'))).toBe(GULF.name);
-      expect(text(head.querySelector('span.block.text-xs'))).toBe('League organizer');
+      expect(text(head.querySelector('span.block.text-xs'))).toBe('Manager');
       const lists = [...nav.querySelectorAll('ul')];
       expect(lists.map((l) => l.getAttribute('aria-label'))).toEqual(['Your leagues', null]);
       expect(
@@ -476,7 +476,7 @@ describe('LeaguePage', () => {
       await forbidden();
       expect(text(page.querySelector('h1'))).toBe('You can’t manage this league');
       expect(text(page.querySelector('main p'))).toBe(
-        'Only org admins and the league organizers assigned to it can open it. If you should have access, ask an org admin to assign it to you.',
+        'Only admins and the managers assigned to it can open it. If you should have access, ask an admin to assign it to you.',
       );
       const link = page.querySelector<HTMLAnchorElement>('main a')!;
       expect(link.getAttribute('href')).toBe('/app');
@@ -605,7 +605,7 @@ describe('LeaguePage', () => {
     );
 
     it.each(Object.keys(FIELDS) as (keyof typeof FIELDS)[])(
-      'lands the same way for a league organizer on #%s, and never on the Seasons heading',
+      'lands the same way for a manager on #%s, and never on the Seasons heading',
       async (fragment) => {
         await open(COED_AS_ORGANIZER, SEASONS, url(fragment));
         expect(document.activeElement).toBe(field(fragment));

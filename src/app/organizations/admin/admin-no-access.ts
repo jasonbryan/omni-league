@@ -26,8 +26,8 @@ import { bindViewTitle } from '../../core/page-title';
         You can’t manage this organization
       </h1>
       <p class="mt-3 text-balance text-muted-foreground">
-        Only its org admins can open the admin area. If you should have access, ask one of them to
-        invite you as an org admin.
+        Only its admins can open the admin area. If you should have access, ask one of them to
+        invite you as an admin.
       </p>
       <a
         routerLink="/app"

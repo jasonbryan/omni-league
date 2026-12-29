@@ -58,7 +58,7 @@ async function setup() {
       authUserId: string,
       membership: {
         organizationId: Id<'organizations'>;
-        role: 'orgAdmin' | 'leagueOrganizer';
+        role: 'admin' | 'assigned';
       } | null,
     ) => {
       const now = Date.now();
@@ -87,12 +87,12 @@ async function setup() {
     return {
       organizationA,
       organizationB,
-      adminA: await person('admin-a', { organizationId: organizationA, role: 'orgAdmin' }),
+      adminA: await person('admin-a', { organizationId: organizationA, role: 'admin' }),
       organizerA: await person('organizer-a', {
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
       }),
-      adminB: await person('admin-b', { organizationId: organizationB, role: 'orgAdmin' }),
+      adminB: await person('admin-b', { organizationId: organizationB, role: 'admin' }),
       stranger: await person('stranger', null),
       dana: await person('dana', null),
     };
@@ -134,7 +134,7 @@ async function expectCountersMatch(s: Setup): Promise<void> {
 const fields = (s: Setup, email: string, expiresAt = NOW + INVITE_LIFETIME_MS) => ({
   organizationId: s.organizationA,
   email,
-  role: 'orgAdmin' as const,
+  role: 'admin' as const,
   leagueIds: [],
   tokenHash: `hash-${email}`,
   expiresAt,
@@ -147,7 +147,7 @@ const create = (s: Setup, email: string) =>
   s.asAdminA.action(api.invites.create, {
     organizationId: s.organizationA,
     email,
-    role: 'orgAdmin',
+    role: 'admin',
     leagueIds: [],
   });
 
@@ -190,7 +190,7 @@ describe('invites.pendingCount', () => {
     );
   });
 
-  test('refuses the unauthenticated, a league organizer, a non-member, and another organization’s admin', async () => {
+  test('refuses the unauthenticated, a manager, a non-member, and another organization’s admin', async () => {
     const s = await setup();
     const args = { organizationId: s.organizationA };
     await expect(s.t.query(api.invites.pendingCount, args)).rejects.toThrow(/Sign in required/);
@@ -261,7 +261,7 @@ describe('the pending-invite counter', () => {
       await s.t.mutation(internal.testing.addInvite, {
         organizationSlug: 'org-a',
         email,
-        role: 'orgAdmin',
+        role: 'admin',
         expiresAt: NOW + 1_000,
       });
     }
@@ -275,7 +275,7 @@ describe('the pending-invite counter', () => {
       await s.t.mutation(internal.testing.addInvite, {
         organizationSlug: 'org-a',
         email: `p${n}@example.com`,
-        role: 'orgAdmin',
+        role: 'admin',
         expiresAt: NOW + 1_000,
       });
     }

@@ -20,7 +20,7 @@ const LOCATIONS = [
   },
 ];
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function memberOf(page: Page, role: Role | null, seed: TenantSeed = {}) {
   const user = newUser('Admin');
@@ -49,7 +49,7 @@ test.describe('Leagues: creating a draft', () => {
     page,
     request,
   }, testInfo) => {
-    const { tenant, base } = await memberOf(page, 'orgAdmin', { locations: LOCATIONS });
+    const { tenant, base } = await memberOf(page, 'admin', { locations: LOCATIONS });
     await page.goto(`${base}/leagues`);
     await expect(page).toHaveTitle(`Leagues | ${tenant.name} | Omni League`);
     await expect(page.getByText('No leagues yet')).toBeVisible();
@@ -90,8 +90,8 @@ test.describe('Leagues: creating a draft', () => {
 });
 
 test.describe('who may open Leagues', () => {
-  test('an org admin of another organization is refused', async ({ page, browser }) => {
-    const owner = await memberOf(page, 'orgAdmin', {
+  test('an admin of another organization is refused', async ({ page, browser }) => {
+    const owner = await memberOf(page, 'admin', {
       locations: LOCATIONS,
       leagues: [
         {
@@ -104,7 +104,7 @@ test.describe('who may open Leagues', () => {
     });
     const intruder = await browser.newPage({ baseURL });
     try {
-      await memberOf(intruder, 'orgAdmin');
+      await memberOf(intruder, 'admin');
       await intruder.goto(`${owner.base}/leagues`);
       await expect(
         intruder.getByRole('heading', { level: 1, name: 'You can’t manage this organization' }),

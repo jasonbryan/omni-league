@@ -93,7 +93,7 @@ const WAITLIST = {
 const DRAFT = {
   tournamentId: 'tn_winter',
   organizationId: COASTAL.organizationId,
-  role: 'orgAdmin',
+  role: 'admin',
   status: 'draft',
   organization: { name: COASTAL.name, slug: COASTAL.slug },
   name: 'Winter Doubles Classic',
@@ -121,10 +121,10 @@ const DRAFT = {
 };
 const PUBLISHED = { ...DRAFT, status: 'published' };
 const BILL_READERS = [
-  { role: 'orgAdmin', paymentsPath: `/app/organizations/${COASTAL.slug}/payments` },
-  { role: 'leagueOrganizer', paymentsPath: null },
+  { role: 'admin', paymentsPath: `/app/organizations/${COASTAL.slug}/payments` },
+  { role: 'assigned', paymentsPath: null },
 ];
-const AS_ORGANIZER = { ...DRAFT, role: 'leagueOrganizer' };
+const AS_ORGANIZER = { ...DRAFT, role: 'assigned' };
 const POOLS_TOURNAMENT = { ...PUBLISHED, structure: 'pools', poolGamesCreated: false };
 const POOLS_ANSWER = {
   confirmedCount: 0,
@@ -213,7 +213,7 @@ describe('TournamentManagement', () => {
       }
     });
 
-    it('an org admin gets the admin sidebar, with Tournaments marked, and the admin counts', async () => {
+    it('an admin gets the admin sidebar, with Tournaments marked, and the admin counts', async () => {
       await open(DRAFT);
       expectPageAndShellSubscriptions(o.convex, [
         [GET, ARGS],
@@ -252,7 +252,7 @@ describe('TournamentManagement', () => {
       await o.flush();
       expect(text(main().querySelector('h1'))).toBe('You can’t manage this tournament');
       expect(text(main().querySelector('h1 + p'))).toBe(
-        'Only org admins and the league organizers assigned to it can open it. If you should have access, ask an org admin to assign it to you.',
+        'Only admins and the managers assigned to it can open it. If you should have access, ask an admin to assign it to you.',
       );
       const link = main().querySelector<HTMLAnchorElement>('a[data-slot="button"]')!;
       expect([text(link), link.getAttribute('href')]).toEqual(['Go to your organizations', '/app']);
@@ -307,7 +307,7 @@ describe('TournamentManagement', () => {
         {
           name: COASTAL.name,
           slug: COASTAL.slug,
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagues: [],
           tournaments: [
             { name: 'Gulf Coast Beach Open', slug: 'gulf-coast-beach-open' },
@@ -329,7 +329,7 @@ describe('TournamentManagement', () => {
       expect(nav.textContent).not.toContain('Your leagues');
     });
 
-    it('publishes with the same call an org admin makes', async () => {
+    it('publishes with the same call an admin makes', async () => {
       await pressPublish();
       dialogButton('Publish tournament').click();
       await o.flush();
@@ -837,19 +837,19 @@ describe('TournamentManagement', () => {
   });
 
   describe('who sees Copy to a new tournament', () => {
-    it('shows it to an org admin', async () => {
+    it('shows it to an admin', async () => {
       await open(DRAFT);
       expect(buttonLink('Copy to a new tournament')).not.toBeNull();
     });
 
-    it('leaves it out for a league organizer on a draft', async () => {
+    it('leaves it out for a manager on a draft', async () => {
       await open(AS_ORGANIZER);
       expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
       expect(buttonLink('Copy to a new tournament')).toBeNull();
       expect(publishButton()).not.toBeNull();
     });
 
-    it('leaves it out for a league organizer on a published tournament', async () => {
+    it('leaves it out for a manager on a published tournament', async () => {
       await open({ ...AS_ORGANIZER, status: 'published' });
       expect(buttonLink('View public page')).not.toBeNull();
       expect(buttonLink('Copy to a new tournament')).toBeNull();

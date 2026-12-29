@@ -205,7 +205,7 @@ describe('testing:addLeagueOrganizer', () => {
     30_000,
   );
 
-  test('makes the seeded user a league organizer of the named leagues only', async () => {
+  test('makes the seeded user a manager of the named leagues only', async () => {
     const t = await seeded();
     await t.mutation(internal.testing.addLeagueOrganizer, {
       ...ARGS,
@@ -213,7 +213,7 @@ describe('testing:addLeagueOrganizer', () => {
     });
     const [membership, ...rest] = await memberships(t);
     expect(rest).toEqual([]);
-    expect(membership).toMatchObject({ role: 'leagueOrganizer' });
+    expect(membership).toMatchObject({ role: 'assigned' });
     const leagues = await t.run((ctx) => ctx.db.query('leagues').collect());
     const coed = leagues.find((league) => league.slug === 'coed-7v7');
     expect(membership?.leagueIds).toEqual([coed?._id]);

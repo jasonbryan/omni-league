@@ -30,13 +30,13 @@ const LEAGUES = [
 ];
 const ASSIGNED = 'coed-7v7-rec';
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function member(page: Page, role: Role) {
-  const user = newUser(role === 'orgAdmin' ? 'Admin' : 'Organizer');
+  const user = newUser(role === 'admin' ? 'Admin' : 'Organizer');
   await signUp(page, user);
   const tenant = await seedTenant({ name: 'E2E Shell', locations: LOCATIONS, leagues: LEAGUES });
-  if (role === 'orgAdmin') {
+  if (role === 'admin') {
     await convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
       email: user.email,
@@ -74,10 +74,10 @@ async function tap(page: Page, control: Locator): Promise<void> {
 
 test.describe('the app shell', () => {
   test.describe('from 1024px', DESKTOP, () => {
-    test('an org admin on Overview has no top bar, the admin sidebar in order, and the account at its foot', async ({
+    test('an admin on Overview has no top bar, the admin sidebar in order, and the account at its foot', async ({
       page,
     }, testInfo) => {
-      const { user, tenant, base } = await member(page, 'orgAdmin');
+      const { user, tenant, base } = await member(page, 'admin');
       await page.goto(base);
       await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
 
@@ -114,10 +114,10 @@ test.describe('the app shell', () => {
       await screenshot(page, testInfo, 'app-shell-admin');
     });
 
-    test('a league organizer sees their own sidebar and none of the admin area', async ({
+    test('a manager sees their own sidebar and none of the admin area', async ({
       page,
     }, testInfo) => {
-      const { user, tenant, base } = await member(page, 'leagueOrganizer');
+      const { user, tenant, base } = await member(page, 'assigned');
       await page.goto(`${base}/leagues/${ASSIGNED}`);
       await expect(page.getByRole('heading', { level: 1, name: 'Coed 7v7 Rec' })).toBeVisible();
       await expect(page.locator('header')).toBeHidden();
@@ -126,7 +126,7 @@ test.describe('the app shell', () => {
       const head = nav.getByRole('link').first();
       await expect(head).toHaveAttribute('href', '/app');
       await expect(head).toContainText(tenant.name);
-      await expect(head).toContainText('League organizer');
+      await expect(head).toContainText('Manager');
       await expect(nav.getByRole('list', { name: 'Your leagues' }).getByRole('link')).toHaveText([
         'Coed 7v7 Rec',
       ]);
@@ -153,7 +153,7 @@ test.describe('the app shell', () => {
     test('the sheet focuses Close, holds the page behind, and gives focus back to the menu button on Escape and on Close', async ({
       page,
     }) => {
-      const { user, tenant, base } = await member(page, 'orgAdmin');
+      const { user, tenant, base } = await member(page, 'admin');
       await page.goto(base);
       await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
 

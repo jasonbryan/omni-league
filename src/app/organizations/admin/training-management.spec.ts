@@ -102,7 +102,7 @@ describe('TrainingManagement', () => {
       expect(o.subscription(LIST_CLASSES)!.args).toEqual(CLASSES_ARGS);
     });
 
-    it('an org admin gets the admin sidebar, with Training marked, and the admin counts', async () => {
+    it('an admin gets the admin sidebar, with Training marked, and the admin counts', async () => {
       await open(TRAINING, []);
       expectPageAndShellSubscriptions(o.convex, [
         [GET_TRAINING, TRAINING_ARGS],
@@ -139,7 +139,7 @@ describe('TrainingManagement', () => {
       await o.flush();
       expect(text(main().querySelector('h1'))).toBe('You can’t manage this training program');
       expect(text(main().querySelector('h1 + p'))).toBe(
-        'Only org admins and the league organizers assigned to it can open it. If you should have access, ask an org admin to assign it to you.',
+        'Only admins and the managers assigned to it can open it. If you should have access, ask an admin to assign it to you.',
       );
       const link = main().querySelector<HTMLAnchorElement>('a[data-slot="button"]')!;
       expect([text(link), link.getAttribute('href')]).toEqual(['Go to your organizations', '/app']);
@@ -180,7 +180,7 @@ describe('TrainingManagement', () => {
         {
           name: COASTAL.name,
           slug: COASTAL.slug,
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagues: [],
           trainings: [
             { name: 'Adult Passing Clinic', slug: 'adult-passing-clinic' },
@@ -202,7 +202,7 @@ describe('TrainingManagement', () => {
       expect(nav.textContent).not.toContain('Your leagues');
     });
 
-    it('schedules the classes with the same call an org admin makes', async () => {
+    it('schedules the classes with the same call an admin makes', async () => {
       const form = await openSchedule();
       const set = (id: string, value: string) => {
         const input = form.querySelector<HTMLInputElement>(`#${id}`)!;

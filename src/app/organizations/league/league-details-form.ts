@@ -19,6 +19,7 @@ import { FormField } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert, lucideSparkles } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { filledFromNameMessage } from '../admin/league-division';
 import { api, injectMutation, injectOnline } from '../../core/data/convex';
 import { AdminAlert } from '../admin/admin-alert';
@@ -160,7 +161,7 @@ export type EarlierLeague = FunctionReturnType<typeof api.leagues.update>;
             [organizationId]="league().organizationId"
             [errors]="details.errors"
             [formatDescription]="formatDescription()"
-            [canAddCustomLevel]="league().role === 'orgAdmin'"
+            [canAddCustomLevel]="canAddCustomLevel()"
             [ownCustomLevel]="ownCustomLevel()"
             (minimumLeft)="details.left('minimumRosterSize')"
           />
@@ -204,6 +205,9 @@ export class LeagueDetailsForm implements OnInit {
   >([]);
 
   protected readonly online = injectOnline();
+  protected readonly canAddCustomLevel = computed(() =>
+    mayInOrganization(this.league().role, 'manageOrganization'),
+  );
   protected readonly details = new LeagueDetails(() => this.league().sport);
   protected readonly alerts = DETAILS_ALERTS;
 

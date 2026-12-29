@@ -123,8 +123,7 @@ function inputErrorOf(failure: unknown): OrganizationInputError | null {
                 Create an organization
               </h1>
               <p class="mt-2 text-sm text-muted-foreground">
-                You&rsquo;ll be its first org admin. Next you can add its locations, leagues, and
-                staff.
+                You&rsquo;ll be its first admin. Next you can add its locations, leagues, and staff.
               </p>
             </div>
             <form

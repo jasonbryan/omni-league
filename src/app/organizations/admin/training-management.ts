@@ -64,6 +64,7 @@ import { FormPanel } from '../../core/forms/form-panel';
 import { heldRow } from './held-row';
 import { ProgramFrame } from './program-frame';
 import { TRAINING_PUBLISH_MESSAGES } from '../../../../convex/lib/trainingInput';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { openRows } from './open-rows';
 import { RowSaves } from './row-saves';
 import { PlacesEditor, type PlacesRule, type PlacesSave } from './places-editor';
@@ -656,7 +657,9 @@ export class TrainingManagement {
     trainingPath(this.context.orgSlug(), this.context.trainingSlug()),
   );
   protected readonly payBillHref = computed(() =>
-    this.training()?.role === 'orgAdmin' ? adminPath(this.context.orgSlug(), 'payments') : null,
+    mayInOrganization(this.training()?.role, 'viewPayments')
+      ? adminPath(this.context.orgSlug(), 'payments')
+      : null,
   );
 
   private readonly openClasses = openRows<TrainingClassRow>({

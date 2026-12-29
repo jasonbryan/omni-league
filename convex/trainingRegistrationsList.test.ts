@@ -141,7 +141,7 @@ describe('trainingRegistrations.listForClass', () => {
     expect(await listFor(s.admin, classOf(s, 'dropIn', 1))).toHaveLength(1);
   });
 
-  test('lists an organizer assigned to the training program, and an org admin', async () => {
+  test('lists an organizer assigned to the training program, and an admin', async () => {
     const s = await setup();
     await registerClass(s, 'dropIn', 0, s.guardian.userId, MINOR('Maya R.'));
     for (const caller of [s.asAssigned, s.admin]) {
@@ -153,9 +153,9 @@ describe('trainingRegistrations.listForClass', () => {
 
   test.each([
     ['an unauthenticated caller', (s: Setup) => s.signedOut],
-    ['an org admin of another organization', (s: Setup) => s.asOtherAdmin],
-    ['a league organizer assigned to another training program', (s: Setup) => s.asUnassigned],
-    ['a league organizer assigned to no program', (s: Setup) => s.asLeagueOnly],
+    ['an admin of another organization', (s: Setup) => s.asOtherAdmin],
+    ['a manager assigned to another training program', (s: Setup) => s.asUnassigned],
+    ['a manager assigned to no program', (s: Setup) => s.asLeagueOnly],
     ['a player', (s: Setup) => s.asPlayer],
   ])('refuses %s and returns no name', async (_, caller) => {
     const s = await setup();

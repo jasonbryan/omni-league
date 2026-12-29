@@ -63,7 +63,7 @@ function withPage(assigned: readonly Named[], page: Named | null): Named[] {
         ><span aria-hidden="true" [class]="mark">{{ initials() }}</span
         ><span class="min-w-0 flex-1"
           ><span class="block truncate text-sm font-semibold">{{ organization().name }}</span
-          ><span class="block text-xs text-muted-foreground">League organizer</span></span
+          ><span class="block text-xs text-muted-foreground">Manager</span></span
         ><ng-icon
           name="lucideChevronsUpDown"
           class="shrink-0 text-base text-muted-foreground"

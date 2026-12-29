@@ -57,13 +57,13 @@ export function pausedUntilPaidText(count: number): string {
   return `Pay ${count === 1 ? 'it' : 'them'} to publish seasons and tournaments, and to add people where joining is free.`;
 }
 
-/** An org admin gets a link to the Payments page after it. */
+/** An admin gets a link to the Payments page after it. */
 export function billPastDueLine(viewerIsOrgAdmin: boolean): string {
   const pastDue = "Your organization's platform bill is past due.";
-  return viewerIsOrgAdmin ? pastDue : `${pastDue} Ask an org admin to pay it.`;
+  return viewerIsOrgAdmin ? pastDue : `${pastDue} Ask an admin to pay it.`;
 }
 
-/** `paymentsHref` is the Payments page, or `null` for a viewer who is not an org admin. */
+/** `paymentsHref` is the Payments page, or `null` for a viewer who is not an admin. */
 export function pastDueBillText(
   paymentsHref: string | null,
 ): Pick<AlertText, 'description' | 'payBillHref'> {
@@ -75,7 +75,7 @@ export function disconnectedText(
 ): Pick<AlertText, 'description' | 'connectHref'> {
   const disconnected = "Your organization's Stripe account is disconnected.";
   return {
-    description: paymentsHref ? disconnected : `${disconnected} Ask an org admin to connect it.`,
+    description: paymentsHref ? disconnected : `${disconnected} Ask an admin to connect it.`,
     connectHref: paymentsHref,
   };
 }
@@ -100,7 +100,7 @@ export function stripeNotActiveText(
   return {
     description: paymentsPath
       ? STRIPE_NOT_ACTIVE_MESSAGE
-      : `${STRIPE_NOT_ACTIVE_MESSAGE} Ask an org admin.`,
+      : `${STRIPE_NOT_ACTIVE_MESSAGE} Ask an admin.`,
     paymentsHref: paymentsPath,
   };
 }

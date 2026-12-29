@@ -29,7 +29,7 @@ const identity = (authUserId: string) => ({
   sessionId: 's1',
 });
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -127,12 +127,12 @@ async function setup() {
         'gulf-coast-beach-open',
       ),
       coedProgram: (await ctx.db.query('leagues').first())!.programId,
-      adminA: await person('admin-a', { organizationId: organizationA, role: 'orgAdmin' }),
+      adminA: await person('admin-a', { organizationId: organizationA, role: 'admin' }),
       organizerA: await person('organizer-a', {
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
       }),
-      adminB: await person('admin-b', { organizationId: organizationB, role: 'orgAdmin' }),
+      adminB: await person('admin-b', { organizationId: organizationB, role: 'admin' }),
       dana: await person('dana', null),
     };
   });
@@ -153,7 +153,7 @@ const invite = (s: Setup, email: string, programIds: Id<'programs'>[]) =>
   s.asAdminA.action(api.invites.create, {
     organizationId: s.organizationA,
     email,
-    role: 'leagueOrganizer',
+    role: 'assigned',
     leagueIds: [],
     programIds,
   });
@@ -169,7 +169,7 @@ const membershipsOf = (s: Setup, userId: Id<'users'>) =>
   );
 
 describe('invites.create with camps', () => {
-  test('stores a camp-only league organizer invite, and a camp with a tournament together', async () => {
+  test('stores a camp-only manager invite, and a camp with a tournament together', async () => {
     const s = await setup();
     await invite(s, 'dana@example.com', [s.junior]);
     await invite(s, 'eli@example.com', [s.junior, s.gulf, s.junior]);
@@ -197,13 +197,13 @@ describe('invites.create with camps', () => {
     }
   });
 
-  test('refuses an org admin invite that carries a camp', async () => {
+  test('refuses an admin invite that carries a camp', async () => {
     const s = await setup();
     await expect(
       s.asAdminA.action(api.invites.create, {
         organizationId: s.organizationA,
         email: 'dana@example.com',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
         programIds: [s.junior],
       }),
@@ -222,12 +222,12 @@ describe('invites.create with camps', () => {
     });
   });
 
-  test('refuses every caller who is not an org admin of the organization', async () => {
+  test('refuses every caller who is not an admin of the organization', async () => {
     const s = await setup();
     const args = {
       organizationId: s.organizationA,
       email: 'dana@example.com',
-      role: 'leagueOrganizer' as const,
+      role: 'assigned' as const,
       leagueIds: [],
       programIds: [s.junior],
     };
@@ -246,7 +246,7 @@ describe('the invite and the staff lists with camps', () => {
     expect(await s.t.query(api.invites.getByToken, { token: both.token })).toEqual({
       status: 'valid',
       organizationName: 'Org A',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueNames: [],
       tournamentNames: ['Gulf Coast Beach Open'],
       campNames: ['Fall Break Camp', 'Junior Beach Volleyball Camp'],
@@ -306,21 +306,21 @@ describe('the invite and the staff lists with camps', () => {
 });
 
 describe('invites.accept with camps', () => {
-  test('a camp-only invite makes a league organizer who runs that camp only', async () => {
+  test('a camp-only invite makes a manager who runs that camp only', async () => {
     const s = await setup();
     const { token } = await invite(s, 'dana@example.test', [s.junior]);
     const result = await s.asDana.mutation(api.invites.accept, { token });
     expect(result).toEqual({
       organizationName: 'Org A',
       organizationSlug: 'org-a',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueNames: [],
       leagues: [],
       campNames: ['Junior Beach Volleyball Camp'],
       camps: [{ name: 'Junior Beach Volleyball Camp', slug: 'junior-beach-volleyball-camp' }],
     });
     expect((await membershipsOf(s, s.dana.userId))[0]).toMatchObject({
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [],
       programIds: [s.junior],
     });
@@ -386,7 +386,7 @@ describe('organizations.listMine with camps', () => {
     ]);
   });
 
-  test('a row with no assigned camp has no camps field, and an org admin’s never has one', async () => {
+  test('a row with no assigned camp has no camps field, and an admin’s never has one', async () => {
     const s = await setup();
     await assign(s, [s.gulf]);
     const [organizer] = await s.asOrganizerA.query(api.organizations.listMine, {});

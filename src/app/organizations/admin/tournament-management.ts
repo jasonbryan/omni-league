@@ -40,6 +40,7 @@ import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
 import { publicProgramNames } from '../public-program/public-program-names';
 import { publicProgramPath } from '../public-program/public-program-path';
 import { programTypeClosedNote } from '../../../../convex/lib/programTypesOpen';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { AdminAlert } from './admin-alert';
 import { adminPath } from './admin-path';
 import { BracketPanel } from './bracket-panel';
@@ -152,7 +153,7 @@ interface DetailsSave extends SavedChange {
                 </p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                @if (tournament.role === 'orgAdmin') {
+                @if (managesOrganization()) {
                   <a
                     [routerLink]="copyPath()"
                     [queryParams]="{ copyOf: tournament.slug }"
@@ -403,6 +404,9 @@ export class TournamentManagement {
 
   protected readonly state = this.context.state;
   protected readonly tournament = this.context.tournament;
+  protected readonly managesOrganization = computed(() =>
+    mayInOrganization(this.tournament()?.role, 'manageOrganization'),
+  );
   protected readonly waitlist = this.context.waitlist;
   protected readonly teams = this.context.teams;
   protected readonly bracket = this.context.bracket;
@@ -429,7 +433,7 @@ export class TournamentManagement {
     });
   protected readonly payBillHref = computed(() => {
     const tournament = this.tournament();
-    return tournament?.role === 'orgAdmin'
+    return tournament && mayInOrganization(tournament.role, 'viewPayments')
       ? adminPath(tournament.organization.slug, 'payments')
       : null;
   });

@@ -89,7 +89,7 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
  * Revoke acts at once, with no confirmation: a status above the list says so and takes focus, because the button that had it is gone. The status carries Undo, which `invites.restore` allows
  * for 10 minutes after the revoke (the server enforces it, the page hides Undo when the time is up) and which makes the link already sent work again.
  * A failure that is not offline came from the server, so retrying the same press would fail the same way, and Undo goes.
- * Every query here is org-admin only; the area's parent has already shown the no-access view to anyone else, so none is asked for them.
+ * Every query here is for admins only; the area's parent has already shown the no-access view to anyone else, so none is asked for them.
  */
 @Component({
   selector: 'app-admin-staff',
@@ -128,8 +128,8 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
           <p class="text-sm font-medium text-muted-foreground">{{ organization.name }}</p>
           <h1 class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl">Staff</h1>
           <p class="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Org admins manage everything here. League organizers run the leagues, tournaments,
-            camps, and training programs you assign them.
+            Admins manage everything here. Managers run the leagues, tournaments, camps, and
+            training programs you assign them.
           </p>
         </div>
         <button

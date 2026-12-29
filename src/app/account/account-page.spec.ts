@@ -82,7 +82,7 @@ const WAITING = {
 const ORGANIZATION = {
   name: 'Coastal Bend Rec Club',
   slug: 'coastal-bend-rec-club',
-  role: 'orgAdmin',
+  role: 'admin',
   leagues: [],
 };
 

@@ -54,7 +54,7 @@ const refusalValidator = v.object({
   teamPayment: v.optional(v.union(v.literal('open'), v.literal('processing'))),
   /** Set when the payment the mark waits for can't be confirmed, so it does not end by itself. */
   ...unconfirmedField,
-  /** Set with `billed_fee_cap` for an org admin. */
+  /** Set with `billed_fee_cap` for an admin. */
   feeLimit: v.optional(feeLimitValidator),
 });
 

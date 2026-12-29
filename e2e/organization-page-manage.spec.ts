@@ -9,7 +9,7 @@ import { newUser } from './support/users';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function tenantWithoutOpenSeason(): Promise<Tenant> {
   return seedTenant({
@@ -48,11 +48,11 @@ async function signedInAs(page: Page, role: Role | null, tenant: Tenant): Promis
 const manage = (page: Page) => page.getByRole('main').getByRole('link', { name: 'Manage' });
 
 test.describe('organization page: Manage', () => {
-  test('an org admin sees Manage after hydration, and it opens the admin Overview', async ({
+  test('an admin sees Manage after hydration, and it opens the admin Overview', async ({
     page,
   }) => {
     const tenant = await tenantWithoutOpenSeason();
-    await signedInAs(page, 'orgAdmin', tenant);
+    await signedInAs(page, 'admin', tenant);
     await page.goto(tenant.path);
     await expect(manage(page)).toBeVisible();
     await expect(manage(page)).toHaveAttribute('href', `/app/organizations/${tenant.slug}`);
@@ -63,12 +63,12 @@ test.describe('organization page: Manage', () => {
     ).toBeVisible();
   });
 
-  test('the document a signed-in org admin loads holds no Manage and has the anonymous caching headers', async ({
+  test('the document a signed-in admin loads holds no Manage and has the anonymous caching headers', async ({
     page,
     request,
   }) => {
     const tenant = await tenantWithOpenSeason();
-    await signedInAs(page, 'orgAdmin', tenant);
+    await signedInAs(page, 'admin', tenant);
     const anonymous = await fetchRawHtml(request, tenant.path);
     const response = await page.goto(tenant.path);
     await expect(manage(page)).toBeVisible();

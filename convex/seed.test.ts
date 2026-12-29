@@ -592,7 +592,7 @@ describe('seed:demo', () => {
 
   test('the demo admin administers an organization with exactly one location and a league', () => {
     const administered = seed.DEMO_ACCOUNTS.admin.memberships
-      .filter((membership) => membership.role === 'orgAdmin')
+      .filter((membership) => membership.role === 'admin')
       .map((membership) => membership.organizationSlug);
     const single = seed.DEMO.filter(
       (tenant) =>

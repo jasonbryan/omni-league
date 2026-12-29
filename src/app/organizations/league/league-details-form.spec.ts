@@ -297,7 +297,7 @@ describe('LeagueDetailsForm', () => {
   });
 
   describe('custom levels', () => {
-    it('lets an org admin add one, and asks for the organization’s levels', async () => {
+    it('lets an admin add one, and asks for the organization’s levels', async () => {
       await open();
       expect(page.querySelector('app-custom-level-panel')).not.toBeNull();
       expect(o.subscription(LIST_CUSTOM_LEVELS)!.args).toEqual({
@@ -306,7 +306,7 @@ describe('LeagueDetailsForm', () => {
       });
     });
 
-    it('asks a league organizer for none, who sees the league’s own custom level', async () => {
+    it('asks a manager for none, who sees the league’s own custom level', async () => {
       await open({
         ...SUNDAY,
         role: COED_AS_ORGANIZER.role,

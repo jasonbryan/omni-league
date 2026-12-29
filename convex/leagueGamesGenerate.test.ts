@@ -285,11 +285,8 @@ describe('who may generate and undo', () => {
   test.each([
     ['a captain', (world: ScheduleWorld) => world.captain],
     ['a player', (world: ScheduleWorld) => world.player],
-    [
-      'a league organizer not assigned to the league',
-      (world: ScheduleWorld) => world.otherOrganizer,
-    ],
-    ['an org admin of another organization', (world: ScheduleWorld) => world.foreignAdmin],
+    ['a manager not assigned to the league', (world: ScheduleWorld) => world.otherOrganizer],
+    ['an admin of another organization', (world: ScheduleWorld) => world.foreignAdmin],
     ['a signed-out visitor', () => null],
   ] as [string, (world: ScheduleWorld) => Person | null][])('refuses %s', async (_, who) => {
     const world = await generateWorld();
@@ -312,7 +309,7 @@ describe('who may generate and undo', () => {
     expect(await world.list()).toHaveLength(10);
   });
 
-  test('an org admin may, as the assigned league organizer may', async () => {
+  test('an admin may, as the assigned manager may', async () => {
     const world = await generateWorld();
     const admin = world.as(world.admin);
     const { made } = await admin.mutation(api.leagueGames.generate, {
@@ -569,11 +566,8 @@ describe('who may delete every draft and undo it', () => {
   test.each([
     ['a captain', (world: ScheduleWorld) => world.captain],
     ['a player', (world: ScheduleWorld) => world.player],
-    [
-      'a league organizer not assigned to the league',
-      (world: ScheduleWorld) => world.otherOrganizer,
-    ],
-    ['an org admin of another organization', (world: ScheduleWorld) => world.foreignAdmin],
+    ['a manager not assigned to the league', (world: ScheduleWorld) => world.otherOrganizer],
+    ['an admin of another organization', (world: ScheduleWorld) => world.foreignAdmin],
     ['a signed-out visitor', () => null],
   ] as [string, (world: ScheduleWorld) => Person | null][])('refuses %s', async (_, who) => {
     const world = await scheduleWorld();
@@ -599,8 +593,8 @@ describe('who may delete every draft and undo it', () => {
   });
 
   test.each([
-    ['an org admin', (world: ScheduleWorld) => world.admin],
-    ['the assigned league organizer', (world: ScheduleWorld) => world.leagueOrganizer],
+    ['an admin', (world: ScheduleWorld) => world.admin],
+    ['the assigned manager', (world: ScheduleWorld) => world.leagueOrganizer],
   ])('lets %s', async (_, who) => {
     const world = await scheduleWorld();
     await world.add('Shore Thing', 'Sandstorm', '2027-03-01');

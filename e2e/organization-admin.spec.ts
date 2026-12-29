@@ -18,7 +18,7 @@ const LOCATIONS = [
   },
 ];
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 type SeededLeague = NonNullable<Parameters<typeof seedTenant>[0]>['leagues'];
 
@@ -70,10 +70,10 @@ async function adminNav(page: Page, organizationName: string): Promise<Locator> 
 }
 
 test.describe('the admin area: entry and navigation', () => {
-  test('an org admin reaches Locations from /app through the sidebar and the navigation', async ({
+  test('an admin reaches Locations from /app through the sidebar and the navigation', async ({
     page,
   }) => {
-    const { tenant, base } = await memberOf(page, 'orgAdmin');
+    const { tenant, base } = await memberOf(page, 'admin');
     await expect(page).toHaveURL(`${baseURL}/app`);
     const account = await openMenu(page);
     await account
@@ -96,7 +96,7 @@ test.describe('Locations', () => {
   test('adds a location in a panel: the panel closes, and the list and the public page show it', async ({
     page,
   }, testInfo) => {
-    const { tenant, base } = await memberOf(page, 'orgAdmin');
+    const { tenant, base } = await memberOf(page, 'admin');
     await page.goto(`${base}/locations`);
     const open = main(page).getByRole('button', { name: 'Add a location' });
     await open.click();
@@ -134,7 +134,7 @@ test.describe('who may open the admin area', () => {
   }
 
   for (const [label, role] of [
-    ['a league organizer of the organization', 'leagueOrganizer'],
+    ['a manager of the organization', 'assigned'],
     ['a signed-in user with no membership', null],
   ] as const) {
     test(`${label} sees the no-access view on every admin path, and no location data is requested`, async ({
@@ -154,7 +154,7 @@ test.describe('who may open the admin area', () => {
         ).toBeVisible();
         await expect(page).toHaveTitle('You can’t manage this organization | Omni League');
         await expect(main(page)).toContainText(
-          'Only its org admins can open the admin area. If you should have access, ask one of them to invite you as an org admin.',
+          'Only its admins can open the admin area. If you should have access, ask one of them to invite you as an admin.',
         );
         const adminNavigation = page.getByRole('navigation', { name: `${tenant.name} admin` });
         await expect(adminNavigation).toHaveCount(0);

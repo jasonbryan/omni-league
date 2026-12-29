@@ -86,13 +86,13 @@ async function setup() {
     const member = (
       userId: Id<'users'>,
       organizationId: Id<'organizations'>,
-      role: 'orgAdmin' | 'leagueOrganizer',
+      role: 'admin' | 'assigned',
       leagueIds: Id<'leagues'>[],
     ) => ctx.db.insert('memberships', { userId, organizationId, role, leagueIds });
-    await member(users.organizer, a, 'leagueOrganizer', [coed._id]);
-    await member(users.admin, a, 'orgAdmin', []);
-    await member(users.otherOrganizer, a, 'leagueOrganizer', [mens._id]);
-    await member(users.otherAdmin, b, 'orgAdmin', []);
+    await member(users.organizer, a, 'assigned', [coed._id]);
+    await member(users.admin, a, 'admin', []);
+    await member(users.otherOrganizer, a, 'assigned', [mens._id]);
+    await member(users.otherAdmin, b, 'admin', []);
     const seasonDoc = async (id: Id<'seasons'>) => (await ctx.db.get('seasons', id))!;
     const teamDoc = async (id: Id<'teams'>) => (await ctx.db.get('teams', id))!;
     const sharks = await insertTeamWithCaptain(ctx, await seasonDoc(summer), {
@@ -144,8 +144,8 @@ const REFUSED = [
   ['a rostered player of a team in another season', 'fallCaptain'],
   ['a removed player of the team', 'removed'],
   ['a waiting free agent of the season', 'waiting'],
-  ['a league organizer of another league in the same organization', 'otherOrganizer'],
-  ['an org admin of another organization', 'otherAdmin'],
+  ['a manager of another league in the same organization', 'otherOrganizer'],
+  ['an admin of another organization', 'otherAdmin'],
   ['a signed-in user with no part in the season', 'stranger'],
 ] as const;
 
@@ -201,7 +201,7 @@ describe('teams.getForMember: rosters across the season', () => {
 
   test.each([
     ['an organizer of the league', 'organizer'],
-    ['an org admin of the organization', 'admin'],
+    ['an admin of the organization', 'admin'],
   ])('%s is allowed', async (_label, caller) => {
     const s = await setup();
     expect(await as(s, caller).query(api.teams.getForMember, { teamId: s.sharks })).toMatchObject({
@@ -226,7 +226,7 @@ describe('teams.listForSeasonMember', () => {
 
   test.each([
     ['an organizer of the league', 'organizer'],
-    ['an org admin of the organization', 'admin'],
+    ['an admin of the organization', 'admin'],
   ])('%s is allowed, with no team marked as theirs', async (_label, caller) => {
     const s = await setup();
     const list = await as(s, caller).query(api.teams.listForSeasonMember, { teamId: s.party });

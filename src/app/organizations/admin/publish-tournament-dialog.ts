@@ -73,7 +73,7 @@ const PRICED_TOURNAMENT = { noun: 'tournament', fields: teamPriceFields(1) };
 export class PublishTournamentDialog {
   private readonly publishTournament = injectMutation(api.tournaments.publish);
 
-  /** The Payments page; `null` for a viewer who is not an org admin. */
+  /** The Payments page; `null` for a viewer who is not an admin. */
   readonly payBillHref = input.required<string | null>();
   readonly dismissed = output<PublishTournamentOutcome>();
 

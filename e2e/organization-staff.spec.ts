@@ -24,7 +24,7 @@ const LEAGUES: NonNullable<TenantSeed['leagues']> = [
 ];
 const DAY = 24 * 60 * 60 * 1000;
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function memberOf(page: Page, role: Role | null, seed: TenantSeed = {}) {
   const user = newUser('Admin');
@@ -44,7 +44,7 @@ async function openStaff(
   page: Page,
   seed: TenantSeed = { locations: LOCATIONS, leagues: LEAGUES },
 ) {
-  const org = await memberOf(page, 'orgAdmin', seed);
+  const org = await memberOf(page, 'admin', seed);
   await page.goto(`${org.base}/staff`);
   await expect(main(page).getByRole('heading', { level: 1, name: 'Staff' })).toBeVisible();
   return org;
@@ -62,27 +62,27 @@ const inviteButton = (page: Page) => main(page).getByRole('button', { name: 'Inv
 async function invite(page: Page, email: string, leagues: string[] = []) {
   await inviteButton(page).click();
   await page.locator('#email').fill(email);
-  if (leagues.length === 0) await page.getByRole('radio', { name: 'Org admin' }).check();
+  if (leagues.length === 0) await page.getByRole('radio', { name: 'Admin' }).check();
   for (const league of leagues) await page.getByRole('checkbox', { name: league }).click();
   await createButton(page).click();
 }
 
 test.describe('Staff: inviting', () => {
-  test('a league organizer invite shows the link once; the list shows it pending with no link; a reload shows no link', async ({
+  test('a manager invite shows the link once; the list shows it pending with no link; a reload shows no link', async ({
     page,
   }, testInfo) => {
     const { tenant, base } = await openStaff(page);
     await expect(page).toHaveTitle(`Staff | ${tenant.name} | Omni League`);
     await expect(memberRows(page)).toHaveCount(1);
     await expect(memberRows(page).first()).toContainText('(you)');
-    await expect(memberRows(page).first()).toContainText('Org admin');
+    await expect(memberRows(page).first().getByText('Admin', { exact: true })).toBeVisible();
     await expect(page.getByText('No pending invites')).toBeVisible();
     await expect(form(page)).toHaveCount(0);
     await screenshot(page, testInfo, '67-staff-empty');
     await expectAccessible(page);
 
     await inviteButton(page).click();
-    await expect(page.getByRole('radio', { name: 'League organizer' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Manager' })).toBeChecked();
     await expectPanelAccessible(page);
 
     await page.locator('#email').fill('  Dana.Whitlock@Example.com ');
@@ -105,9 +105,7 @@ test.describe('Staff: inviting', () => {
 
     await expect(pendingRows(page)).toHaveCount(1);
     await expect(pendingRows(page).first().locator('h3')).toHaveText('dana.whitlock@example.com');
-    await expect(pendingRows(page).first()).toContainText(
-      'League organizer for Wednesday Coed Slow-Pitch',
-    );
+    await expect(pendingRows(page).first()).toContainText('Manager for Wednesday Coed Slow-Pitch');
     await expect(pendingRows(page).first()).toContainText('Expires ');
     await expect(memberRows(page)).toHaveCount(1);
     await page.getByRole('button', { name: 'Done' }).click();
@@ -142,7 +140,7 @@ test.describe('Staff: revoking', () => {
       await convexRun('testing:addInvite', {
         organizationSlug: tenant.slug,
         email,
-        role: 'orgAdmin',
+        role: 'admin',
         expiresAt: Date.now() + 14 * DAY,
       });
     }

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { LeagueSidebar } from '../league/league-sidebar';
 import { Shell, ShellSidebar } from '../../shell';
@@ -17,7 +18,7 @@ import { campPath } from './camp-path';
     <app-shell [sidebarPending]="context.state() === 'loading'">
       @if (context.camp(); as camp) {
         <ng-template appShellSidebar>
-          @if (camp.role === 'orgAdmin') {
+          @if (managesOrganization()) {
             <app-admin-sidebar
               [organization]="{
                 organizationId: camp.organizationId,
@@ -40,6 +41,9 @@ import { campPath } from './camp-path';
 })
 export class CampPage {
   protected readonly context = inject(CampContext);
+  protected readonly managesOrganization = computed(() =>
+    mayInOrganization(this.context.camp()?.role, 'manageOrganization'),
+  );
 
   protected readonly path = computed(() =>
     campPath(this.context.orgSlug(), this.context.campSlug()),

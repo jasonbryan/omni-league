@@ -102,7 +102,7 @@ const stored = ({ t }: RegistrationWorld) =>
     trainingRegistrations: await ctx.db.query('trainingRegistrations').collect(),
   }));
 
-/** Lets one league organizer of the organization run the camp and the training program, and nothing else. */
+/** Lets one manager of the organization run the camp and the training program, and nothing else. */
 async function organizerOfPrograms(world: RegistrationWorld): Promise<Person> {
   await world.t.run(async (ctx) => {
     const camp = (await ctx.db.get('camps', world.campId))!;
@@ -426,7 +426,7 @@ describe.each(REGISTRATIONS)('a mark and a Checkout of the same %s registration'
 });
 
 describe.each(REGISTRATIONS)('who may mark a %s registration', (kind) => {
-  test('org admins and the organizers of its program, and nobody else', async () => {
+  test('admins and the organizers of its program, and nobody else', async () => {
     const world = await registrationWorld({ kind });
     const registration = await world.register();
     const organizer = await organizerOfPrograms(world);

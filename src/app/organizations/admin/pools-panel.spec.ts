@@ -28,7 +28,7 @@ const ARGS = { orgSlug: COASTAL.slug, tournamentSlug: 'winter-doubles-classic' }
 const BASE_TOURNAMENT = {
   tournamentId: 'tn_winter',
   organizationId: COASTAL.organizationId,
-  role: 'orgAdmin',
+  role: 'admin',
   status: 'published',
   organization: { name: COASTAL.name, slug: COASTAL.slug },
   name: 'Winter Doubles Classic',

@@ -194,7 +194,7 @@ describe('trainings.listPublic', () => {
       await ctx.db.insert('memberships', {
         userId,
         organizationId: s.organizationA,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });

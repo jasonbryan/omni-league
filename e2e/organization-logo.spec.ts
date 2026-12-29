@@ -43,7 +43,7 @@ async function openDetails(page: Page): Promise<{ tenant: Tenant; base: string }
   await convexRun('testing:addMembership', {
     organizationSlug: tenant.slug,
     email: user.email,
-    role: 'orgAdmin',
+    role: 'admin',
   });
   const base = `/app/organizations/${tenant.slug}`;
   await page.goto(`${base}/details`);

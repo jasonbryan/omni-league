@@ -50,7 +50,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -62,7 +62,7 @@ async function setup() {
       }
     };
     await member('admin-a', organizationA);
-    await member('organizer-a', organizationA, 'leagueOrganizer');
+    await member('organizer-a', organizationA, 'assigned');
     await member('admin-b', organizationB);
     await member('stranger', null);
     return {
@@ -103,8 +103,8 @@ function refusedCallers(s: Setup) {
   return [
     ['unauthenticated', s.t, 'Sign in required'],
     ['identity with no users row', s.t.withIdentity(identity('ghost')), 'Sign in required'],
-    ['league organizer of A', s.t.withIdentity(identity('organizer-a')), 'Not allowed'],
-    ['org admin of B', s.adminB, 'Not allowed'],
+    ['manager of A', s.t.withIdentity(identity('organizer-a')), 'Not allowed'],
+    ['admin of B', s.adminB, 'Not allowed'],
     ['non-member', s.t.withIdentity(identity('stranger')), 'Not allowed'],
   ] as const;
 }
@@ -140,7 +140,7 @@ describe('locations.listForAdmin', () => {
       await ctx.db.insert('memberships', {
         userId,
         organizationId: empty,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });
@@ -153,7 +153,7 @@ describe('locations.listForAdmin', () => {
     expect(own.map((row) => row.name)).toEqual(['B Field']);
   });
 
-  test('refuses every caller who is not an org admin of the organization', async () => {
+  test('refuses every caller who is not an admin of the organization', async () => {
     const s = await setup();
     for (const [label, caller, message] of refusedCallers(s)) {
       await expect(
@@ -303,7 +303,7 @@ describe('locations.create', () => {
     expect(data).toMatchObject({ field: 'name' });
   });
 
-  test('refuses every caller who is not an org admin of the organization, and writes nothing', async () => {
+  test('refuses every caller who is not an admin of the organization, and writes nothing', async () => {
     const s = await setup();
     const before = await snapshot(s.t);
     for (const [label, caller, message] of refusedCallers(s)) {
@@ -407,7 +407,7 @@ describe('locations.update', () => {
     expect(await snapshot(s.t)).toEqual(before);
   });
 
-  test('refuses every caller who is not an org admin of the location’s organization', async () => {
+  test('refuses every caller who is not an admin of the location’s organization', async () => {
     const s = await setup();
     const before = await snapshot(s.t);
     for (const [label, caller, message] of refusedCallers(s)) {
@@ -423,7 +423,7 @@ describe('locations.update', () => {
     expect(await snapshot(s.t)).toEqual(before);
   });
 
-  test('refuses an org admin of A who names a location of organization B', async () => {
+  test('refuses an admin of A who names a location of organization B', async () => {
     const s = await setup();
     const before = await snapshot(s.t);
     await expect(
@@ -529,7 +529,7 @@ describe('locations edge cases', () => {
     expect(after.sportLocations).toEqual(before.sportLocations);
   });
 
-  test('a rejected update by another organization admin leaves the stored name', async () => {
+  test('a rejected update by an admin of another organization leaves the stored name', async () => {
     const s = await setup();
     await expect(
       s.adminB.mutation(api.locations.update, {

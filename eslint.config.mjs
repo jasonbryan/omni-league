@@ -65,6 +65,28 @@ const TITLE_PATH = {
 };
 const TITLE_WRITERS = ['src/app/core/page-title.ts', 'src/app/core/page-meta.ts'];
 
+// Rights come from the permission table, so a new role changes one file. The first two selectors read
+// TypeScript, the last two an Angular template.
+const ROLE_LITERAL = '/^(?:owner|admin|manager|assigned|coach)$/';
+const ROLE_MESSAGE =
+  'Ask convex/lib/permissions.ts what the role may do instead of comparing it with a literal.';
+const ROLE_COMPARISONS = [
+  `BinaryExpression[operator=/^[!=]==?$/] > Literal[value=${ROLE_LITERAL}]`,
+  `SwitchCase > Literal[value=${ROLE_LITERAL}]`,
+  `Binary[operation=/^[!=]==?$/] > LiteralPrimitive[value=${ROLE_LITERAL}]`,
+  `SwitchBlockCase > ASTWithSource > LiteralPrimitive[value=${ROLE_LITERAL}]`,
+].map((selector) => ({ selector, message: ROLE_MESSAGE }));
+// They set or name a role, or say what a stored one carries.
+const ROLE_FILES = [
+  'convex/lib/permissions.ts',
+  'convex/lib/memberships.ts',
+  'src/app/invites/accept-invite-page.ts',
+  'src/app/organizations/admin/invite-form.ts',
+  'src/app/organizations/admin/staff-invite-panel.ts',
+  'src/app/organizations/admin/staff-members.ts',
+  'src/app/organizations/admin/staff-organizer-form.ts',
+];
+
 export default defineConfig([
   globalIgnores([
     'convex/_generated/',
@@ -267,6 +289,14 @@ export default defineConfig([
     },
   },
 
+  // An inline template is linted as a file under its component's path. The server-entry block below
+  // replaces these options for its files, so it repeats them.
+  {
+    files: ['convex/**/*.ts', 'src/app/**/*.{ts,html}'],
+    ignores: ['**/*.{test,spec}.ts', ...ROLE_FILES.flatMap((file) => [file, `${file}/**`])],
+    rules: { 'no-restricted-syntax': ['error', ...ROLE_COMPARISONS] },
+  },
+
   // Server-entry files (src/server*.ts) and the app file they import
   // (src/app/core/url-serializer.ts) are bundled into the Netlify edge function: Web APIs only,
   // and no environment reads, because the production edge function can read the production deploy
@@ -355,6 +385,7 @@ export default defineConfig([
       // module cannot be checked.
       'no-restricted-syntax': [
         'error',
+        ...ROLE_COMPARISONS,
         {
           selector: `ImportExpression[source.type='Literal'][source.value=${BUILTIN_SOURCE}]`,
           message: 'Server-entry files are Web-API-only: no Node built-in imports.',

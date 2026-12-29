@@ -32,7 +32,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organization: typeof a | null,
-      role: 'orgAdmin' | 'leagueOrganizer',
+      role: 'admin' | 'assigned',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -48,10 +48,10 @@ async function setup() {
         });
       }
     };
-    await member('admin-a', a, 'orgAdmin');
-    await member('organizer-a', a, 'leagueOrganizer');
-    await member('admin-b', b, 'orgAdmin');
-    await member('stranger', null, 'orgAdmin');
+    await member('admin-a', a, 'admin');
+    await member('organizer-a', a, 'assigned');
+    await member('admin-b', b, 'admin');
+    await member('stranger', null, 'admin');
     return a;
   });
   return { t, organizationId };
@@ -65,7 +65,7 @@ async function failure(call: Promise<unknown>): Promise<unknown> {
 }
 
 describe('organizations.getAdminContext', () => {
-  test('gives an org admin the organization id, name, and slug', async () => {
+  test('gives an admin the organization id, name, and slug', async () => {
     const { t, organizationId } = await setup();
     await expect(
       t.withIdentity(identity('admin-a')).query(api.organizations.getAdminContext, {
@@ -74,7 +74,7 @@ describe('organizations.getAdminContext', () => {
     ).resolves.toEqual({ organizationId, name: 'Org A', slug: 'org-a' });
   });
 
-  test('throws FORBIDDEN for a league organizer, an org admin of another organization, a non-member, an identity with no users row, and the unauthenticated', async () => {
+  test('throws FORBIDDEN for a manager, an admin of another organization, a non-member, an identity with no users row, and the unauthenticated', async () => {
     const { t } = await setup();
     const callers = ['organizer-a', 'admin-b', 'stranger', 'ghost', null];
     for (const caller of callers) {
@@ -98,7 +98,7 @@ describe('organizations.getAdminContext', () => {
     }
   });
 
-  test('gives an org admin of B only B, and FORBIDDEN for A', async () => {
+  test('gives an admin of B only B, and FORBIDDEN for A', async () => {
     const { t } = await setup();
     const admin = t.withIdentity(identity('admin-b'));
     await expect(

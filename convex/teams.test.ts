@@ -112,7 +112,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
       leagueIds: Id<'leagues'>[] = [],
     ) => {
       const userId = await ctx.db.insert('users', {
@@ -132,8 +132,8 @@ async function setup() {
       player: await member('player', null),
       rival: await member('rival', null),
       admin: await member('admin-a', a),
-      organizer: await member('organizer-coed', a, 'leagueOrganizer', [coed._id]),
-      otherOrganizer: await member('organizer-mens', a, 'leagueOrganizer', [mens._id]),
+      organizer: await member('organizer-coed', a, 'assigned', [coed._id]),
+      otherOrganizer: await member('organizer-mens', a, 'assigned', [mens._id]),
       foreignAdmin: await member('admin-b', b),
       stranger: await member('stranger', null),
     };
@@ -517,7 +517,7 @@ describe('teams.getForMember', () => {
 
   test.each([
     ['a rostered player of the team', 'player', false],
-    ['an org admin of the organization', 'admin-a', false],
+    ['an admin of the organization', 'admin-a', false],
     ['an organizer of the league', 'organizer-coed', false],
     ['a rostered player of another team in the season', 'rival', false],
   ])('%s is allowed', async (_label, caller, isCaptain) => {
@@ -529,8 +529,8 @@ describe('teams.getForMember', () => {
   });
 
   test.each([
-    ['a league organizer of another league in the organization', 'organizer-mens'],
-    ['an org admin of another organization', 'admin-b'],
+    ['a manager of another league in the organization', 'organizer-mens'],
+    ['an admin of another organization', 'admin-b'],
     ['a signed-in user with no part in it', 'stranger'],
   ])('%s is refused with FORBIDDEN', async (_label, caller) => {
     const { s, teamId } = await withTeam();

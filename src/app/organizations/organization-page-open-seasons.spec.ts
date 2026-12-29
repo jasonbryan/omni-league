@@ -761,14 +761,14 @@ describe('the Registration open section', () => {
       expect(host(harness).querySelector('[data-hero-actions]')).not.toBeNull();
     });
 
-    it('keeps Manage for an org admin beside the placeholder', async () => {
+    it('keeps Manage for an admin beside the placeholder', async () => {
       const harness = await loading();
       await signInAsAdmin(harness);
       expect(heroManage(harness)).toHaveLength(1);
       expect(heroPlaceholder(harness)).not.toBeNull();
     });
 
-    it('keeps Manage for an org admin when no placeholder shows', async () => {
+    it('keeps Manage for an admin when no placeholder shows', async () => {
       const harness = await loadingSoftballAfterAllSports();
       await signInAsAdmin(harness);
       expect(heroManage(harness)).toHaveLength(1);

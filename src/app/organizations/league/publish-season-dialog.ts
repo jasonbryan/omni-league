@@ -71,7 +71,7 @@ function alertText(failure: PublishFailure, name: string): ConfirmAlertView {
 export class PublishSeasonDialog {
   private readonly publishSeason = injectMutation(api.seasons.publish);
 
-  /** The Payments page; `null` for a viewer who is not an org admin. */
+  /** The Payments page; `null` for a viewer who is not an admin. */
   readonly payBillHref = input.required<string | null>();
   readonly dismissed = output<PublishSeasonOutcome>();
 

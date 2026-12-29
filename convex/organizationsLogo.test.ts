@@ -74,7 +74,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organization: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer',
+      role: 'admin' | 'assigned',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -90,10 +90,10 @@ async function setup() {
         });
       }
     };
-    await member('admin-a', a, 'orgAdmin');
-    await member('organizer-a', a, 'leagueOrganizer');
-    await member('admin-b', b, 'orgAdmin');
-    await member('stranger', null, 'orgAdmin');
+    await member('admin-a', a, 'admin');
+    await member('organizer-a', a, 'assigned');
+    await member('admin-b', b, 'admin');
+    await member('stranger', null, 'admin');
     return { a, b };
   });
   return { t, ...ids, admin: t.withIdentity(identity('admin-a')) };
@@ -152,7 +152,7 @@ async function rejected(call: Promise<unknown>): Promise<void> {
 }
 
 describe('organizations.setLogo', () => {
-  test('an org admin sets a 100 KB PNG, a JPEG, and a WebP, each stored as the type its bytes show', async () => {
+  test('an admin sets a 100 KB PNG, a JPEG, and a WebP, each stored as the type its bytes show', async () => {
     const { t, a, admin } = await setup();
     for (const [body, type] of [
       [png(), 'image/png'],
@@ -276,7 +276,7 @@ describe('organizations.setLogo', () => {
     expect(await logoOf(t, a)).toBeNull();
   });
 
-  test('an org admin of A cannot use the file that is the logo of B', async () => {
+  test('an admin of A cannot use the file that is the logo of B', async () => {
     const { t, a, b, admin } = await setup();
     const theirs = await upload(t, png());
     await setLogoOn(t, b, theirs);
@@ -336,7 +336,7 @@ describe('organizations.setLogo', () => {
 });
 
 describe('organizations.generateLogoUploadUrl', () => {
-  test('gives an org admin an upload URL', async () => {
+  test('gives an admin an upload URL', async () => {
     const { a, admin } = await setup();
     const url = await admin.mutation(api.organizations.generateLogoUploadUrl, {
       organizationId: a,
@@ -389,7 +389,7 @@ describe('organizations.removeLogo', () => {
 });
 
 describe('the callers of the logo functions', () => {
-  test('a league organizer, an org admin of another organization, a non-member, and an anonymous caller are refused, and nothing changes', async () => {
+  test('a manager, an admin of another organization, a non-member, and an anonymous caller are refused, and nothing changes', async () => {
     const { t, a } = await setup();
     const current = await upload(t, png());
     await setLogoOn(t, a, current);

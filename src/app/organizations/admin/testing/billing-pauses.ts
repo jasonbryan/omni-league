@@ -9,24 +9,24 @@ export const pastDueRefusal = () =>
 export const disconnectedRefusal = () =>
   new ConvexError({ code: 'stripe_disconnected', message: 'secret' });
 
-/** The server gives the Payments page to an org admin only. */
+/** The server gives the Payments page to an admin only. */
 export const notActiveRefusal = (paymentsPath: string | null) => stripeNotActive(paymentsPath);
 
 interface PauseAlert {
   title: string;
-  /** The Payments page an org admin is linked to; `null` for a league organizer. */
+  /** The Payments page an admin is linked to; `null` for a manager. */
   paymentsPath: string | null;
 }
 
 const alertThatSays =
   ({
     what,
-    orgAdmin,
+    admin,
     organizer,
     link = 'Payments page',
-  }: Record<'what' | 'orgAdmin' | 'organizer', string> & { link?: string }) =>
+  }: Record<'what' | 'admin' | 'organizer', string> & { link?: string }) =>
   (alert: HTMLElement | null, { title, paymentsPath }: PauseAlert): void => {
-    expect(text(alert)).toBe(`${title} ${what} ${paymentsPath ? orgAdmin : organizer}`);
+    expect(text(alert)).toBe(`${title} ${what} ${paymentsPath ? admin : organizer}`);
     expect(
       [...alert!.querySelectorAll('a')].map((link) => [text(link), link.getAttribute('href')]),
     ).toEqual(paymentsPath ? [[link, paymentsPath]] : []);
@@ -35,8 +35,8 @@ const alertThatSays =
 
 export const expectPastDueAlert = alertThatSays({
   what: "Your organization's platform bill is past due.",
-  orgAdmin: 'Pay it on the Payments page to continue.',
-  organizer: 'Ask an org admin to pay it.',
+  admin: 'Pay it on the Payments page to continue.',
+  organizer: 'Ask an admin to pay it.',
 });
 
 /** What stops every new billed fee, and publishing. */
@@ -51,8 +51,8 @@ export const BILLING_PAUSES = [
     refusal: disconnectedRefusal,
     expectAlert: alertThatSays({
       what: "Your organization's Stripe account is disconnected.",
-      orgAdmin: 'Connect it on the Payments page to continue.',
-      organizer: 'Ask an org admin to connect it.',
+      admin: 'Connect it on the Payments page to continue.',
+      organizer: 'Ask an admin to connect it.',
     }),
   },
 ];
@@ -60,7 +60,7 @@ export const BILLING_PAUSES = [
 /** What a publish says until the organization's Stripe account can take payments. */
 export const expectNotActiveAlert = alertThatSays({
   what: "Your organization's Stripe account must be able to take payments before you publish.",
-  orgAdmin: 'Go to Payments',
-  organizer: 'Ask an org admin.',
+  admin: 'Go to Payments',
+  organizer: 'Ask an admin.',
   link: 'Go to Payments',
 });

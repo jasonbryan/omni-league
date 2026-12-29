@@ -32,19 +32,19 @@ async function seedInvite(
   tenant: Tenant,
   options: {
     email: string;
-    role?: 'orgAdmin' | 'leagueOrganizer';
+    role?: 'admin' | 'assigned';
     leagueNames?: string[];
     tournamentNames?: string[];
     expiresAt?: number;
   },
 ): Promise<string> {
   const token = newToken();
-  const role = options.role ?? 'leagueOrganizer';
+  const role = options.role ?? 'assigned';
   await convexRun('testing:addInvite', {
     organizationSlug: tenant.slug,
     email: options.email,
     role,
-    leagueNames: role === 'orgAdmin' ? [] : (options.leagueNames ?? ['Coed 7v7 Rec']),
+    leagueNames: role === 'admin' ? [] : (options.leagueNames ?? ['Coed 7v7 Rec']),
     ...(options.tournamentNames && { tournamentNames: options.tournamentNames }),
     expiresAt: options.expiresAt ?? Date.now() + 12 * DAY,
     token,
@@ -102,7 +102,7 @@ async function openLink(page: Page, token: string) {
 }
 
 test.describe('Accept invite: a visitor with no account', () => {
-  test('signs up with the invited email, accepts, and holds the league organizer role for its league only; the token reaches no URL', async ({
+  test('signs up with the invited email, accepts, and holds the manager role for its league only; the token reaches no URL', async ({
     page,
   }, testInfo) => {
     const tenant = await seedOrganization();
@@ -116,7 +116,7 @@ test.describe('Accept invite: a visitor with no account', () => {
 
     await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(`Join ${tenant.name}`);
     await expect(page).toHaveTitle('Staff invite | Omni League');
-    await expect(main(page).locator('dl')).toContainText('League organizer');
+    await expect(main(page).locator('dl')).toContainText('Manager');
     await expect(main(page).locator('dl')).toContainText('Coed 7v7 Rec');
     await expect(main(page).locator('dl')).not.toContainText(user.email);
     await screenshot(page, testInfo, '70-signed-out');
@@ -149,7 +149,7 @@ test.describe('Accept invite: a visitor with no account', () => {
     const heading = main(page).getByRole('heading', { level: 1 });
     await expect(heading).toHaveText(`You’re on the staff of ${tenant.name}`);
     await expect(heading).toBeFocused();
-    await expect(main(page)).toContainText('You’re a league organizer for Coed 7v7 Rec.');
+    await expect(main(page)).toContainText('You’re a manager for Coed 7v7 Rec.');
     expect(await storedToken(page)).toBeNull();
     await expect(page).toHaveTitle('Invite accepted | Omni League');
     await screenshot(page, testInfo, '70-accepted');

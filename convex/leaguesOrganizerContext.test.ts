@@ -76,7 +76,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
       leagueIds: Id<'leagues'>[] = [],
     ) => {
       const userId = await ctx.db.insert('users', {
@@ -89,9 +89,9 @@ async function setup() {
       }
     };
     await member('admin-a', a);
-    await member('organizer-l', a, 'leagueOrganizer', [l]);
-    await member('organizer-d', a, 'leagueOrganizer', [d]);
-    await member('organizer-m', a, 'leagueOrganizer', [m]);
+    await member('organizer-l', a, 'assigned', [l]);
+    await member('organizer-d', a, 'assigned', [d]);
+    await member('organizer-m', a, 'assigned', [m]);
     await member('admin-b', b);
     await member('stranger', null);
     return { l, m, d };
@@ -119,13 +119,13 @@ function outsiders(s: Setup) {
   return [
     ['unauthenticated', s.t],
     ['identity with no users row', s.as('ghost')],
-    ['org admin of another organization', s.as('admin-b')],
+    ['admin of another organization', s.as('admin-b')],
     ['non-member', s.as('stranger')],
   ] as const;
 }
 
 describe('leagues.getOrganizerContext', () => {
-  test('gives an org admin the league, its locations, and its organization', async () => {
+  test('gives an admin the league, its locations, and its organization', async () => {
     const s = await setup();
     const context = await s.as('admin-a').query(api.leagues.getOrganizerContext, L);
     expect(context).toEqual({
@@ -139,7 +139,7 @@ describe('leagues.getOrganizerContext', () => {
         locationId: expect.any(String) as string,
         name,
       })),
-      role: 'orgAdmin',
+      role: 'admin',
       organization: { name: 'Org A', slug: 'org-a' },
       organizationId: expect.any(String) as string,
       division: {
@@ -162,13 +162,13 @@ describe('leagues.getOrganizerContext', () => {
     expect(league?.value?.division?.optional).toBe(false);
   });
 
-  test('gives the league organizer assigned to the league the same, with their role', async () => {
+  test('gives the manager assigned to the league the same, with their role', async () => {
     const s = await setup();
     const context = await s.as('organizer-l').query(api.leagues.getOrganizerContext, L);
-    expect(context).toMatchObject({ slug: 'coed-7v7', role: 'leagueOrganizer' });
+    expect(context).toMatchObject({ slug: 'coed-7v7', role: 'assigned' });
   });
 
-  test('gives the org admin role to an org admin whose membership also lists the league', async () => {
+  test('gives the admin role to an admin whose membership also lists the league', async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
       const organization = (await ctx.db
@@ -183,12 +183,12 @@ describe('leagues.getOrganizerContext', () => {
       await ctx.db.insert('memberships', {
         userId,
         organizationId: organization._id,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [s.ids.l],
       });
     });
     const context = await s.as('admin-and-organizer').query(api.leagues.getOrganizerContext, L);
-    expect(context).toMatchObject({ slug: 'coed-7v7', role: 'orgAdmin' });
+    expect(context).toMatchObject({ slug: 'coed-7v7', role: 'admin' });
   });
 
   test('gives the division with its label, and the league’s own custom level', async () => {
@@ -247,7 +247,7 @@ describe('leagues.getOrganizerContext', () => {
     expect(await caller.query(api.leagues.getOrganizerContext, D)).toBeNull();
   });
 
-  test('throws FORBIDDEN for a league organizer of another league of the same organization', async () => {
+  test('throws FORBIDDEN for a manager of another league of the same organization', async () => {
     const s = await setup();
     await forbidden(s.as('organizer-m').query(api.leagues.getOrganizerContext, L));
     await forbidden(s.as('organizer-m').query(api.leagues.getOrganizerContext, D));

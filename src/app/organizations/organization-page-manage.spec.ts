@@ -107,7 +107,7 @@ describe('OrganizationPage Manage', () => {
     expect(actionRow(harness)).not.toBeNull();
   });
 
-  it('shows Manage to an org admin, linking to the admin area of the organization', async () => {
+  it('shows Manage to an admin, linking to the admin area of the organization', async () => {
     const harness = await open();
     await emit(harness, queryResults(GULF_COAST));
     await signIn(harness);

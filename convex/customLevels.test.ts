@@ -31,7 +31,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -43,7 +43,7 @@ async function setup() {
       }
     };
     await member('admin-a', organizationA);
-    await member('organizer-a', organizationA, 'leagueOrganizer');
+    await member('organizer-a', organizationA, 'assigned');
     await member('admin-b', organizationB);
     await member('stranger', null);
     return { organizationA, organizationB };
@@ -73,8 +73,8 @@ function refusedCallers(s: Setup) {
   return [
     ['unauthenticated', s.t, 'Sign in required'],
     ['identity with no users row', s.t.withIdentity(identity('ghost')), 'Sign in required'],
-    ['league organizer of A', s.t.withIdentity(identity('organizer-a')), 'Not allowed'],
-    ['org admin of B', s.adminB, 'Not allowed'],
+    ['manager of A', s.t.withIdentity(identity('organizer-a')), 'Not allowed'],
+    ['admin of B', s.adminB, 'Not allowed'],
     ['non-member', s.t.withIdentity(identity('stranger')), 'Not allowed'],
   ] as const;
 }
@@ -209,7 +209,7 @@ describe('customLevels.create', () => {
     expect(await rows(s)).toHaveLength(1);
   });
 
-  test('refuses every caller who is not an org admin of the organization and changes nothing', async () => {
+  test('refuses every caller who is not an admin of the organization and changes nothing', async () => {
     const s = await setup();
     for (const [label, caller, message] of refusedCallers(s)) {
       await expect(caller.mutation(api.customLevels.create, gold(s)), label).rejects.toThrow(
@@ -300,7 +300,7 @@ describe('customLevels.remove', () => {
     );
   });
 
-  test('refuses every caller who is not an org admin of the level’s organization and keeps it', async () => {
+  test('refuses every caller who is not an admin of the level’s organization and keeps it', async () => {
     const s = await setup();
     const id = await withGold(s);
     for (const [label, caller, message] of refusedCallers(s)) {
@@ -359,7 +359,7 @@ describe('customLevels.listForSport', () => {
     ).toEqual([]);
   });
 
-  test('refuses every caller who is not an org admin of the organization', async () => {
+  test('refuses every caller who is not an admin of the organization', async () => {
     const s = await setup();
     for (const [label, caller, message] of refusedCallers(s)) {
       await expect(

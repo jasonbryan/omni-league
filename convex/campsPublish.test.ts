@@ -93,7 +93,7 @@ async function setup() {
       authUserId: string,
       membership: {
         organizationId: Id<'organizations'>;
-        role: 'orgAdmin' | 'leagueOrganizer';
+        role: 'admin' | 'assigned';
         programIds?: Id<'programs'>[];
       } | null,
     ) => {
@@ -112,18 +112,18 @@ async function setup() {
         });
       }
     };
-    await member('admin-a', { organizationId: organizationA, role: 'orgAdmin' });
+    await member('admin-a', { organizationId: organizationA, role: 'admin' });
     await member('assigned-a', {
       organizationId: organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       programIds: [junior.programId],
     });
     await member('unassigned-a', {
       organizationId: organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       programIds: [fall.programId],
     });
-    await member('admin-b', { organizationId: organizationB, role: 'orgAdmin' });
+    await member('admin-b', { organizationId: organizationB, role: 'admin' });
     await member('stranger', null);
     await insertTournamentProgram(ctx, organizationA, 'Gulf Coast Beach Open', 'gulf-coast-open');
     return { organizationA, organizationB, bField, junior, fall, campB };
@@ -145,8 +145,8 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 function refusedCallers(s: Setup) {
   return [
     ['unauthenticated', s.t, 'Sign in required'],
-    ['org admin of another organization', s.adminB, 'Not allowed'],
-    ['league organizer not assigned to the camp', s.unassignedA, 'Not allowed'],
+    ['admin of another organization', s.adminB, 'Not allowed'],
+    ['manager not assigned to the camp', s.unassignedA, 'Not allowed'],
     ['non-member', s.stranger, 'Not allowed'],
   ] as const;
 }
@@ -186,7 +186,7 @@ async function refusal(call: Promise<unknown>) {
 }
 
 describe('camps.publish', () => {
-  test('an org admin publishes a camp with a session: its program and its camp row read published and nothing else changes', async () => {
+  test('an admin publishes a camp with a session: its program and its camp row read published and nothing else changes', async () => {
     const s = await setup();
     await addSession(s, s.junior);
     const before = await snapshot(s.t);
@@ -231,7 +231,7 @@ describe('camps.publish', () => {
     expect(await snapshot(s.t)).toEqual(before);
   });
 
-  test('refuses an unauthenticated caller, an org admin of another organization, and a league organizer not assigned to the camp, and keeps the draft', async () => {
+  test('refuses an unauthenticated caller, an admin of another organization, and a manager not assigned to the camp, and keeps the draft', async () => {
     const s = await setup();
     await addSession(s, s.junior);
     for (const [label, caller, message] of refusedCallers(s)) {
@@ -250,14 +250,14 @@ describe('camps.publish', () => {
     ).rejects.toThrow('Not allowed');
   });
 
-  test('a league organizer assigned to the camp publishes it', async () => {
+  test('a manager assigned to the camp publishes it', async () => {
     const s = await setup();
     await addSession(s, s.junior);
     await s.assignedA.mutation(api.camps.publish, { campId: s.junior.campId });
     expect(await statusOf(s, s.junior)).toBe('published');
   });
 
-  test('refuses another organization’s camp to an org admin, and a camp that does not exist', async () => {
+  test('refuses another organization’s camp to an admin, and a camp that does not exist', async () => {
     const s = await setup();
     await addSession(s, s.campB);
     await expect(s.adminA.mutation(api.camps.publish, { campId: s.campB.campId })).rejects.toThrow(
@@ -397,7 +397,7 @@ describe('camps.getPublicPage', () => {
     }
   });
 
-  test('is null for a draft, even for its org admin, and answers once it is published', async () => {
+  test('is null for a draft, even for its admin, and answers once it is published', async () => {
     const s = await setup();
     await addSession(s, s.junior);
     expect(await s.t.query(api.camps.getPublicPage, slugs)).toBeNull();

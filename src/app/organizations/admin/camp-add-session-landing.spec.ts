@@ -133,7 +133,7 @@ describe('CampAddSessionLanding', () => {
       expect(panel()).toBeNull();
     });
 
-    it('lands for an assigned league organizer too', async () => {
+    it('lands for an assigned manager too', async () => {
       await open(`${CAMP_URL}#add-session`);
       await answer(AS_ORGANIZER);
       expectLanded();

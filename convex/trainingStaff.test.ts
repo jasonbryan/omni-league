@@ -29,7 +29,7 @@ const identity = (authUserId: string) => ({
   sessionId: 's1',
 });
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -131,12 +131,12 @@ async function setup() {
         'gulf-coast-beach-open',
       ),
       coedProgram: (await ctx.db.query('leagues').first())!.programId,
-      adminA: await person('admin-a', { organizationId: organizationA, role: 'orgAdmin' }),
+      adminA: await person('admin-a', { organizationId: organizationA, role: 'admin' }),
       organizerA: await person('organizer-a', {
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
       }),
-      adminB: await person('admin-b', { organizationId: organizationB, role: 'orgAdmin' }),
+      adminB: await person('admin-b', { organizationId: organizationB, role: 'admin' }),
       dana: await person('dana', null),
     };
   });
@@ -157,7 +157,7 @@ const invite = (s: Setup, email: string, programIds: Id<'programs'>[]) =>
   s.asAdminA.action(api.invites.create, {
     organizationId: s.organizationA,
     email,
-    role: 'leagueOrganizer',
+    role: 'assigned',
     leagueIds: [],
     programIds,
   });
@@ -173,7 +173,7 @@ const membershipsOf = (s: Setup, userId: Id<'users'>) =>
   );
 
 describe('invites.create with trainings', () => {
-  test('stores a training-only league organizer invite, and a training with a tournament together', async () => {
+  test('stores a training-only manager invite, and a training with a tournament together', async () => {
     const s = await setup();
     await invite(s, 'dana@example.com', [s.tuesday]);
     await invite(s, 'eli@example.com', [s.tuesday, s.gulf, s.tuesday]);
@@ -201,13 +201,13 @@ describe('invites.create with trainings', () => {
     }
   });
 
-  test('refuses an org admin invite that carries a training', async () => {
+  test('refuses an admin invite that carries a training', async () => {
     const s = await setup();
     await expect(
       s.asAdminA.action(api.invites.create, {
         organizationId: s.organizationA,
         email: 'dana@example.com',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
         programIds: [s.tuesday],
       }),
@@ -226,12 +226,12 @@ describe('invites.create with trainings', () => {
     });
   });
 
-  test('refuses every caller who is not an org admin of the organization', async () => {
+  test('refuses every caller who is not an admin of the organization', async () => {
     const s = await setup();
     const args = {
       organizationId: s.organizationA,
       email: 'dana@example.com',
-      role: 'leagueOrganizer' as const,
+      role: 'assigned' as const,
       leagueIds: [],
       programIds: [s.tuesday],
     };
@@ -250,7 +250,7 @@ describe('the invite and the staff lists with trainings', () => {
     expect(await s.t.query(api.invites.getByToken, { token: both.token })).toEqual({
       status: 'valid',
       organizationName: 'Org A',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueNames: [],
       tournamentNames: ['Gulf Coast Beach Open'],
       trainingNames: ['Thursday Passing Clinic', 'Tuesday Serving Clinic'],
@@ -312,21 +312,21 @@ describe('the invite and the staff lists with trainings', () => {
 });
 
 describe('invites.accept with trainings', () => {
-  test('a training-only invite makes a league organizer who runs that training only', async () => {
+  test('a training-only invite makes a manager who runs that training only', async () => {
     const s = await setup();
     const { token } = await invite(s, 'dana@example.test', [s.tuesday]);
     const result = await s.asDana.mutation(api.invites.accept, { token });
     expect(result).toEqual({
       organizationName: 'Org A',
       organizationSlug: 'org-a',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueNames: [],
       leagues: [],
       trainingNames: ['Tuesday Serving Clinic'],
       trainings: [{ name: 'Tuesday Serving Clinic', slug: 'tuesday-serving-clinic' }],
     });
     expect((await membershipsOf(s, s.dana.userId))[0]).toMatchObject({
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [],
       programIds: [s.tuesday],
     });
@@ -394,7 +394,7 @@ describe('organizations.listMine with trainings', () => {
     ]);
   });
 
-  test('a row with no assigned training has no trainings field, and an org admin’s never has one', async () => {
+  test('a row with no assigned training has no trainings field, and an admin’s never has one', async () => {
     const s = await setup();
     await assign(s, [s.gulf]);
     const [organizer] = await s.asOrganizerA.query(api.organizations.listMine, {});

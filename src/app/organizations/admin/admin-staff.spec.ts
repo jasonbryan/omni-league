@@ -52,7 +52,7 @@ const MEMBERS = [
     membershipId: 'mem_1',
     name: 'Luis Herrera',
     email: 'luis.herrera@example.com',
-    role: 'orgAdmin',
+    role: 'admin',
     leagueNames: [],
     isYou: false,
   },
@@ -60,7 +60,7 @@ const MEMBERS = [
     membershipId: 'mem_2',
     name: 'Maya Okafor',
     email: 'maya.okafor@example.com',
-    role: 'orgAdmin',
+    role: 'admin',
     leagueNames: [],
     isYou: true,
   },
@@ -68,7 +68,7 @@ const MEMBERS = [
     membershipId: 'mem_3',
     name: 'Priya Natarajan',
     email: 'priya.natarajan@example.com',
-    role: 'leagueOrganizer',
+    role: 'assigned',
     leagueNames: ['Sunday Reverse Coed 4s', 'Thursday Night Coed 2s'],
     isYou: false,
   },
@@ -78,14 +78,14 @@ const PENDING = [
   {
     inviteId: 'inv_dana',
     email: 'dana.whitlock@example.com',
-    role: 'leagueOrganizer',
+    role: 'assigned',
     leagueNames: ['Wednesday Coed Slow-Pitch'],
     expiresAt: NOW + 12 * DAY,
   },
   {
     inviteId: 'inv_castillo',
     email: 'r.castillo@example.com',
-    role: 'leagueOrganizer',
+    role: 'assigned',
     leagueNames: ['Coed 7v7 Rec'],
     expiresAt: NOW - 9 * DAY,
   },
@@ -357,13 +357,13 @@ describe('AdminStaff', () => {
       expect(document.querySelectorAll('h1')).toHaveLength(1);
       expect(text(main.querySelector('h1'))).toBe('Staff');
       expect(text(main.querySelector('h1 + p'))).toBe(
-        'Org admins manage everything here. League organizers run the leagues, tournaments, camps, and training programs you assign them.',
+        'Admins manage everything here. Managers run the leagues, tournaments, camps, and training programs you assign them.',
       );
       expect(TestBed.inject(Title).getTitle()).toBe('Staff | Coastal Bend Rec Club | Omni League');
       expectBar(page, 'Staff');
     });
 
-    it('lists each member with name, "(you)", email, and role, a league organizer with their leagues', async () => {
+    it('lists each member with name, "(you)", email, and role, a manager with their leagues', async () => {
       await openFull();
       expect(members().map((li) => text(li.querySelector('h3')))).toEqual([
         'Luis Herrera',
@@ -376,9 +376,9 @@ describe('AdminStaff', () => {
         'priya.natarajan@example.com',
       ]);
       const badge = (li: HTMLElement) => text(li.querySelector('[data-slot="badge"]'));
-      expect(members().map(badge)).toEqual(['Org admin', 'Org admin', 'League organizer']);
+      expect(members().map(badge)).toEqual(['Admin', 'Admin', 'Manager']);
       expect(text(members()[2].querySelectorAll('p')[1])).toBe(
-        'League organizer for Sunday Reverse Coed 4s, Thursday Night Coed 2s',
+        'Manager for Sunday Reverse Coed 4s, Thursday Night Coed 2s',
       );
       expectBadge(members()[0].querySelector('[data-slot="badge"]'), 'secondary', 'default');
       expect(text(members()[0].querySelector('[aria-hidden="true"]'))).toBe('LH');
@@ -391,9 +391,7 @@ describe('AdminStaff', () => {
         'r.castillo@example.com',
       ]);
       const first = pending()[0];
-      expect(text(first.querySelectorAll('p')[0])).toBe(
-        'League organizer for Wednesday Coed Slow-Pitch',
-      );
+      expect(text(first.querySelectorAll('p')[0])).toBe('Manager for Wednesday Coed Slow-Pitch');
       expect(text(first.querySelectorAll('p')[1])).toBe('Expires Oct 23, 2026');
       const revoke = first.querySelector<HTMLButtonElement>('button')!;
       expect(text(revoke)).toBe('Revoke the invite to dana.whitlock@example.com');
@@ -405,13 +403,13 @@ describe('AdminStaff', () => {
       expect(first.querySelector('a')).toBeNull();
     });
 
-    it('an org admin invite reads "Org admin"', async () => {
+    it('an admin invite reads "Admin"', async () => {
       await open({
         members: MEMBERS,
-        pending: [{ ...PENDING[0], role: 'orgAdmin', leagueNames: [] }],
+        pending: [{ ...PENDING[0], role: 'admin', leagueNames: [] }],
         leagues: LEAGUES,
       });
-      expect(text(pending()[0].querySelectorAll('p')[0])).toBe('Org admin');
+      expect(text(pending()[0].querySelectorAll('p')[0])).toBe('Admin');
     });
 
     it('tracks each member row by its membership, so members with no email keep their own rows', async () => {
@@ -853,18 +851,18 @@ describe('AdminStaff', () => {
       );
     });
 
-    it('Role: a fieldset with League organizer chosen first, each radio with its description', async () => {
+    it('Role: a fieldset with Manager chosen first, each radio with its description', async () => {
       await openFullForm();
       const role = document.querySelector('fieldset#role')!;
       expect(text(role.querySelector('legend'))).toBe('Role');
       expect(input('role-organizer').checked).toBe(true);
       expect(input('role-admin').checked).toBe(false);
       expect(input('role-organizer').getAttribute('name')).toBe('role');
-      expect(text(document.querySelector('label[for="role-organizer"]'))).toBe('League organizer');
+      expect(text(document.querySelector('label[for="role-organizer"]'))).toBe('Manager');
       expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the leagues you choose.',
       );
-      expect(text(document.querySelector('label[for="role-admin"]'))).toBe('Org admin');
+      expect(text(document.querySelector('label[for="role-admin"]'))).toBe('Admin');
       expect(text(document.querySelector('#role-admin-description'))).toBe(
         'Manages everything in Coastal Bend Rec Club, including staff.',
       );
@@ -893,7 +891,7 @@ describe('AdminStaff', () => {
       ]);
     });
 
-    it('Role: the unavailable League organizer is disabled in its radio, and Org admin is not', async () => {
+    it('Role: the unavailable Manager is disabled in its radio, and Admin is not', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [] });
       expect(document.querySelector('#role-organizer-radio')!.getAttribute('data-disabled')).toBe(
         'true',
@@ -914,7 +912,7 @@ describe('AdminStaff', () => {
       expect(league(1).getAttribute('aria-checked')).toBe('false');
     });
 
-    it('choosing Org admin removes the Leagues group, and League organizer brings it back with the earlier choices (state 3)', async () => {
+    it('choosing Admin removes the Leagues group, and Manager brings it back with the earlier choices (state 3)', async () => {
       await openFullForm();
       await toggleLeague(2);
       await toggleLeague(4);
@@ -929,7 +927,7 @@ describe('AdminStaff', () => {
       expect(league(4).getAttribute('aria-checked')).toBe('true');
     });
 
-    it('no leagues: League organizer is unavailable with the message under the Role group, and Org admin is chosen', async () => {
+    it('no leagues: Manager is unavailable with the message under the Role group, and Admin is chosen', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [] });
       const role = document.querySelector('fieldset#role')!;
       expect(input('role-organizer').disabled).toBe(true);
@@ -937,14 +935,14 @@ describe('AdminStaff', () => {
       expect(input('role-admin').checked).toBe(true);
       expect(input('role-admin').disabled).toBe(false);
       const message = role.querySelector('#role-unavailable')!;
-      expect(text(message)).toBe('Create a league first to invite a league organizer.');
+      expect(text(message)).toBe('Create a league first to invite a manager.');
       expect(input('role-organizer').getAttribute('aria-describedby')).toBe(
         'role-organizer-description role-unavailable',
       );
       expect(document.querySelector('fieldset#leagues')).toBeNull();
     });
 
-    it('no leagues: an org admin can still be invited, with no leagues', async () => {
+    it('no leagues: an admin can still be invited, with no leagues', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [] });
       await type('email', 'boss@example.com');
       await submit();
@@ -954,7 +952,7 @@ describe('AdminStaff', () => {
           {
             organizationId: COASTAL.organizationId,
             email: 'boss@example.com',
-            role: 'orgAdmin',
+            role: 'admin',
             leagueIds: [],
           },
         ],
@@ -1054,7 +1052,7 @@ describe('AdminStaff', () => {
       expect(formShapes(form())).toEqual(shapes({ email: true }));
     });
 
-    it('dims the League organizer label while no league exists, and shows why', async () => {
+    it('dims the Manager label while no league exists, and shows why', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [] });
       expect(formShapes(form()).slice(5)).toEqual([
         shapeOf('field-set', { id: 'role' }),
@@ -1105,7 +1103,7 @@ describe('AdminStaff', () => {
       expect(calls()).toEqual([]);
     });
 
-    it('a league organizer with no league shows "Choose at least one league." and focuses the first league when Email is valid', async () => {
+    it('a manager with no league shows "Choose at least one league." and focuses the first league when Email is valid', async () => {
       await openFullForm();
       await type('email', 'dana@example.com');
       await submit();
@@ -1123,7 +1121,7 @@ describe('AdminStaff', () => {
       expect(document.activeElement).toBe(input('email'));
     });
 
-    it('Org admin needs no league', async () => {
+    it('Admin needs no league', async () => {
       await openFullForm();
       await chooseRole('role-admin');
       await type('email', 'dana@example.com');
@@ -1255,7 +1253,7 @@ describe('AdminStaff', () => {
       expect(text(document.querySelector('#leagues-description'))).toBe('Choose one or more.');
     });
 
-    it('draws the Tournaments group alone, with the League organizer role available, when there is no league', async () => {
+    it('draws the Tournaments group alone, with the Manager role available, when there is no league', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: TOURNAMENTS });
       expect(document.querySelector('fieldset#leagues')).toBeNull();
       expect(document.querySelector('fieldset#tournaments')).not.toBeNull();
@@ -1278,7 +1276,7 @@ describe('AdminStaff', () => {
     it('with neither a league nor a tournament, says to create one first', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: [] });
       expect(text(document.querySelector('#role-unavailable'))).toBe(
-        'Create a league first to invite a league organizer.',
+        'Create a league first to invite a manager.',
       );
     });
 
@@ -1325,7 +1323,7 @@ describe('AdminStaff', () => {
           {
             organizationId: COASTAL.organizationId,
             email: 'jordan@example.com',
-            role: 'leagueOrganizer',
+            role: 'assigned',
             leagueIds: ['lg_4s'],
             programIds: ['pg_gulf', 'pg_winter'],
           },
@@ -1350,7 +1348,7 @@ describe('AdminStaff', () => {
       expect('programIds' in (calls()[0][1] as object)).toBe(false);
     });
 
-    it('an org admin invite sends no tournaments, whatever was checked before', async () => {
+    it('an admin invite sends no tournaments, whatever was checked before', async () => {
       await openWithTournaments();
       tournament(1).click();
       await chooseRole('role-admin');
@@ -1359,7 +1357,7 @@ describe('AdminStaff', () => {
       expect(calls()[0][1]).toEqual({
         organizationId: COASTAL.organizationId,
         email: 'boss@example.com',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });
@@ -1428,7 +1426,7 @@ describe('AdminStaff', () => {
             membershipId: 'mem_4',
             name: 'Tomas Rivera',
             email: 'tomas@example.com',
-            role: 'leagueOrganizer',
+            role: 'assigned',
             leagueNames: [],
             tournamentNames: ['Gulf Coast Beach Open'],
             isYou: false,
@@ -1444,15 +1442,11 @@ describe('AdminStaff', () => {
         ],
         leagues: LEAGUES,
       });
-      expect(text(members()[3].querySelectorAll('p')[1])).toBe(
-        'League organizer for Gulf Coast Beach Open',
-      );
+      expect(text(members()[3].querySelectorAll('p')[1])).toBe('Manager for Gulf Coast Beach Open');
       expect(text(pending()[0].querySelectorAll('p')[0])).toBe(
-        'League organizer for Wednesday Coed Slow-Pitch, Winter Doubles Classic',
+        'Manager for Wednesday Coed Slow-Pitch, Winter Doubles Classic',
       );
-      expect(text(pending()[1].querySelectorAll('p')[0])).toBe(
-        'League organizer for Gulf Coast Beach Open',
-      );
+      expect(text(pending()[1].querySelectorAll('p')[0])).toBe('Manager for Gulf Coast Beach Open');
     });
   });
 
@@ -1490,7 +1484,7 @@ describe('AdminStaff', () => {
       );
     });
 
-    it('draws the Camps group alone, with the League organizer role available, when there is no league', async () => {
+    it('draws the Camps group alone, with the Manager role available, when there is no league', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [], camps: CAMPS });
       expect(document.querySelector('fieldset#leagues')).toBeNull();
       expect(input('role-organizer').disabled).toBe(false);
@@ -1534,7 +1528,7 @@ describe('AdminStaff', () => {
           {
             organizationId: COASTAL.organizationId,
             email: 'jordan@example.com',
-            role: 'leagueOrganizer',
+            role: 'assigned',
             leagueIds: [],
             programIds: ['pg_gulf', 'pg_fall', 'pg_junior'],
           },
@@ -1559,7 +1553,7 @@ describe('AdminStaff', () => {
       expect('programIds' in (calls()[0][1] as object)).toBe(false);
     });
 
-    it('an org admin invite sends no camps, whatever was checked before', async () => {
+    it('an admin invite sends no camps, whatever was checked before', async () => {
       await openWithCamps();
       camp(1).click();
       await chooseRole('role-admin');
@@ -1568,7 +1562,7 @@ describe('AdminStaff', () => {
       expect(calls()[0][1]).toEqual({
         organizationId: COASTAL.organizationId,
         email: 'boss@example.com',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });
@@ -1613,7 +1607,7 @@ describe('AdminStaff', () => {
             membershipId: 'mem_4',
             name: 'Tomas Rivera',
             email: 'tomas@example.com',
-            role: 'leagueOrganizer',
+            role: 'assigned',
             leagueNames: [],
             tournamentNames: ['Gulf Coast Beach Open'],
             campNames: ['Fall Break Camp'],
@@ -1631,14 +1625,12 @@ describe('AdminStaff', () => {
         leagues: LEAGUES,
       });
       expect(text(members()[3].querySelectorAll('p')[1])).toBe(
-        'League organizer for Gulf Coast Beach Open, Fall Break Camp',
+        'Manager for Gulf Coast Beach Open, Fall Break Camp',
       );
       expect(text(pending()[0].querySelectorAll('p')[0])).toBe(
-        'League organizer for Wednesday Coed Slow-Pitch, Junior Beach Volleyball Camp',
+        'Manager for Wednesday Coed Slow-Pitch, Junior Beach Volleyball Camp',
       );
-      expect(text(pending()[1].querySelectorAll('p')[0])).toBe(
-        'League organizer for Fall Break Camp',
-      );
+      expect(text(pending()[1].querySelectorAll('p')[0])).toBe('Manager for Fall Break Camp');
     });
   });
 
@@ -1685,7 +1677,7 @@ describe('AdminStaff', () => {
       );
     });
 
-    it('draws the group alone, with the League organizer role available, when there is no league', async () => {
+    it('draws the group alone, with the Manager role available, when there is no league', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [], training: TRAINING });
       expect(document.querySelector('fieldset#leagues')).toBeNull();
       expect(input('role-organizer').disabled).toBe(false);
@@ -1728,7 +1720,7 @@ describe('AdminStaff', () => {
           {
             organizationId: COASTAL.organizationId,
             email: 'jordan@example.com',
-            role: 'leagueOrganizer',
+            role: 'assigned',
             leagueIds: [],
             programIds: ['pg_gulf', 'pg_fall', 'pg_passing', 'pg_serving'],
           },
@@ -1754,7 +1746,7 @@ describe('AdminStaff', () => {
       expect(calls()).toEqual([]);
     });
 
-    it('an org admin invite sends no training programs, whatever was checked before', async () => {
+    it('an admin invite sends no training programs, whatever was checked before', async () => {
       await openWithTraining();
       training(1).click();
       await chooseRole('role-admin');
@@ -1763,7 +1755,7 @@ describe('AdminStaff', () => {
       expect(calls()[0][1]).toEqual({
         organizationId: COASTAL.organizationId,
         email: 'boss@example.com',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });
@@ -1791,7 +1783,7 @@ describe('AdminStaff', () => {
             membershipId: 'mem_4',
             name: 'Tomas Rivera',
             email: 'tomas@example.com',
-            role: 'leagueOrganizer',
+            role: 'assigned',
             leagueNames: [],
             campNames: ['Fall Break Camp'],
             trainingNames: ['Tuesday Serving Clinic'],
@@ -1808,10 +1800,10 @@ describe('AdminStaff', () => {
         leagues: LEAGUES,
       });
       expect(text(members()[3].querySelectorAll('p')[1])).toBe(
-        'League organizer for Fall Break Camp, Tuesday Serving Clinic',
+        'Manager for Fall Break Camp, Tuesday Serving Clinic',
       );
       expect(text(pending()[0].querySelectorAll('p')[0])).toBe(
-        'League organizer for Wednesday Coed Slow-Pitch, Adult Passing Clinic',
+        'Manager for Wednesday Coed Slow-Pitch, Adult Passing Clinic',
       );
     });
   });
@@ -1829,7 +1821,7 @@ describe('AdminStaff', () => {
           {
             organizationId: COASTAL.organizationId,
             email: 'jordan.mills@example.com',
-            role: 'leagueOrganizer',
+            role: 'assigned',
             leagueIds: ['lg_4s', 'lg_slow'],
           },
         ],
@@ -1846,7 +1838,7 @@ describe('AdminStaff', () => {
       expect(o.convex.calls).toHaveLength(1);
     });
 
-    it('an org admin invite sends no leagues, whatever was checked before', async () => {
+    it('an admin invite sends no leagues, whatever was checked before', async () => {
       await openFullForm();
       await toggleLeague(1);
       await chooseRole('role-admin');
@@ -1855,7 +1847,7 @@ describe('AdminStaff', () => {
       expect(calls()[0][1]).toEqual({
         organizationId: COASTAL.organizationId,
         email: 'boss@example.com',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });
@@ -1896,7 +1888,7 @@ describe('AdminStaff', () => {
         {
           inviteId: 'inv_new',
           email: 'jordan.mills@example.com',
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagueNames: ['Wednesday Coed Slow-Pitch'],
           expiresAt: NOW + 14 * DAY,
         },

@@ -68,17 +68,17 @@ describe('billingPauseText', () => {
     {
       refusal: pastDueRefusal(),
       what: "Your organization's platform bill is past due.",
-      ask: 'Ask an org admin to pay it.',
+      ask: 'Ask an admin to pay it.',
       link: 'payBillHref',
     },
     {
       refusal: disconnectedRefusal(),
       what: "Your organization's Stripe account is disconnected.",
-      ask: 'Ask an org admin to connect it.',
+      ask: 'Ask an admin to connect it.',
       link: 'connectHref',
     },
   ])(
-    '$refusal.data.code: links an org admin to the Payments page, and sends anyone else to an org admin',
+    '$refusal.data.code: links an admin to the Payments page, and sends anyone else to an admin',
     ({ refusal, what, ask, link }) => {
       expect(billingPauseText(refusal, '/payments')).toEqual({
         description: what,

@@ -37,8 +37,8 @@ describe('ProgramBreadcrumb', () => {
 
   for (const [programType, label, section] of SECTIONS) {
     describe(`for a ${programType}`, () => {
-      it('reads the organization, the section, and the program for an org admin', () => {
-        const items = listItems(draw(programType, 'orgAdmin')).map((li) => {
+      it('reads the organization, the section, and the program for an admin', () => {
+        const items = listItems(draw(programType, 'admin')).map((li) => {
           const link = li.querySelector('a')!;
           return {
             text: text(li),
@@ -57,8 +57,8 @@ describe('ProgramBreadcrumb', () => {
         ]);
       });
 
-      it('reads Your organizations and the program for an organizer who is not an org admin', () => {
-        const host = draw(programType, 'leagueOrganizer');
+      it('reads Your organizations and the program for an organizer who is not an admin', () => {
+        const host = draw(programType, 'assigned');
         const items = listItems(host).map((li) => {
           const link = li.querySelector('a')!;
           return [text(li), link.getAttribute('href'), link.getAttribute('aria-current')];
@@ -73,7 +73,7 @@ describe('ProgramBreadcrumb', () => {
   }
 
   it('renders helm breadcrumb slots, ending with the current page as a link', () => {
-    expect(slotsOf(draw('camp', 'orgAdmin').querySelector('nav'))).toEqual([
+    expect(slotsOf(draw('camp', 'admin').querySelector('nav'))).toEqual([
       'breadcrumb',
       'breadcrumb-list',
       'breadcrumb-item',
@@ -88,12 +88,12 @@ describe('ProgramBreadcrumb', () => {
   });
 
   it('labels the navigation Breadcrumb and hides the chevrons from a screen reader', () => {
-    const host = draw('tournament', 'orgAdmin');
+    const host = draw('tournament', 'admin');
     expect(host.querySelector('nav')!.getAttribute('aria-label')).toBe('Breadcrumb');
     expect(host.querySelectorAll('nav ol > li[aria-hidden="true"]')).toHaveLength(2);
   });
 
-  for (const role of ['orgAdmin', 'leagueOrganizer'] as const) {
+  for (const role of ['admin', 'assigned'] as const) {
     it(`keeps the trail on one line, shortens the name first, and gives each link a 44px touch target for ${role}`, () => {
       const host = draw('training', role);
       const list = host.querySelector('ol')!;
@@ -110,7 +110,7 @@ describe('ProgramBreadcrumb', () => {
   }
 
   it('lets the organization name shorten and never shortens the Leagues label', () => {
-    const [organization, section] = listItems(draw('league', 'orgAdmin'));
+    const [organization, section] = listItems(draw('league', 'admin'));
     expect(organization.className).toContain('min-w-');
     expect(organization.className.split(' ')).not.toContain('shrink-0');
     expect(organization.querySelector('a > span')!.className).toContain('truncate');
@@ -118,7 +118,7 @@ describe('ProgramBreadcrumb', () => {
   });
 
   it('never shortens Your organizations', () => {
-    const [yourOrganizations] = listItems(draw('league', 'leagueOrganizer'));
+    const [yourOrganizations] = listItems(draw('league', 'assigned'));
     expect(yourOrganizations.className.split(' ')).toContain('shrink-0');
   });
 });

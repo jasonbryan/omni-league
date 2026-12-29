@@ -502,9 +502,9 @@ describe('trainingWaitlist.promote with class entries', () => {
   describe('refuses', () => {
     test.each([
       ['an unauthenticated caller', (s: Setup) => s.signedOut],
-      ['an org admin of another organization', (s: Setup) => s.asOtherAdmin],
-      ['a league organizer assigned to another training program', (s: Setup) => s.asUnassigned],
-      ['a league organizer assigned to no program', (s: Setup) => s.asLeagueOnly],
+      ['an admin of another organization', (s: Setup) => s.asOtherAdmin],
+      ['a manager assigned to another training program', (s: Setup) => s.asUnassigned],
+      ['a manager assigned to no program', (s: Setup) => s.asLeagueOnly],
       ['a player', (s: Setup) => s.asPlayer],
       ['the waiting person', (s: Setup) => s.bob],
     ])('%s, and registers no one', async (_, caller) => {
@@ -519,7 +519,7 @@ describe('trainingWaitlist.promote with class entries', () => {
     });
   });
 
-  test('lets an org admin and an organizer assigned to the program promote a class entry', async () => {
+  test('lets an admin and an organizer assigned to the program promote a class entry', async () => {
     const s = await setup();
     const first = await seedEntry(s, OPEN, s.users['alice'], 0);
     await expect(promote(s.admin, first)).resolves.toMatchObject({});

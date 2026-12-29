@@ -39,7 +39,7 @@ async function setup() {
     await ctx.db.insert('memberships', {
       userId,
       organizationId,
-      role: 'orgAdmin',
+      role: 'admin',
       leagueIds: [],
     });
     return insertDraftTraining(ctx, organizationId, {

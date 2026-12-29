@@ -46,7 +46,7 @@ describe('LeagueSidebar', () => {
     a.getAttribute('aria-current'),
   ];
 
-  it('asks organizations.listMine with no argument, once, and only for a league organizer', async () => {
+  it('asks organizations.listMine with no argument, once, and only for a manager', async () => {
     o = await openAdmin(LEAGUE_ROUTES, LEAGUE_URL);
     o.acceptToken();
     expect(o.convex.activeSubscriptions.map((s) => s.name)).not.toContain(LIST_MINE);
@@ -56,7 +56,7 @@ describe('LeagueSidebar', () => {
     expect(asked.map((s) => s.args)).toEqual([{}]);
   });
 
-  it('does not ask for an org admin, whose sidebar is the admin sidebar', async () => {
+  it('does not ask for an admin, whose sidebar is the admin sidebar', async () => {
     await open(COED);
     expect(o.convex.activeSubscriptions.map((s) => s.name)).not.toContain(LIST_MINE);
   });
@@ -100,7 +100,7 @@ describe('LeagueSidebar', () => {
     expect(page.querySelector('nav')!.textContent).not.toContain('Tuesday Slowpitch');
   });
 
-  it('starts with the organization link to /app: the mark, the name, and "League organizer"', async () => {
+  it('starts with the organization link to /app: the mark, the name, and "Manager"', async () => {
     await open(COED_AS_ORGANIZER);
     await answer(MINE_AS_ORGANIZER);
     const nav = page.querySelector('nav')!;
@@ -108,7 +108,7 @@ describe('LeagueSidebar', () => {
     const head = nav.querySelector('a')!;
     expect(head.getAttribute('href')).toBe('/app');
     expect(text(head.querySelector('.truncate'))).toBe(GULF.name);
-    expect(text(head.querySelector('span.block.text-xs'))).toBe('League organizer');
+    expect(text(head.querySelector('span.block.text-xs'))).toBe('Manager');
     expect(text(head.querySelector('[aria-hidden="true"]'))).toBe('GC');
   });
 
@@ -237,7 +237,7 @@ describe('LeagueSidebar', () => {
         {
           name: 'Lakeside Softball',
           slug: 'lakeside-softball',
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagues: [],
           tournaments: [{ name: 'Lakeside Classic', slug: 'lakeside-classic' }],
         },
@@ -335,7 +335,7 @@ describe('LeagueSidebar', () => {
           {
             name: 'Lakeside Softball',
             slug: 'lakeside-softball',
-            role: 'leagueOrganizer',
+            role: 'assigned',
             leagues: [],
             trainings: [{ name: 'Lakeside Clinic', slug: 'lakeside-clinic' }],
           },
@@ -352,7 +352,7 @@ describe('LeagueSidebar', () => {
         {
           name: 'Lakeside Softball',
           slug: 'lakeside-softball',
-          role: 'leagueOrganizer',
+          role: 'assigned',
           leagues: [],
           camps: [{ name: 'Lakeside Camp', slug: 'lakeside-camp' }],
         },

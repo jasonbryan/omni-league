@@ -17,7 +17,7 @@ const GET = 'tournaments:getForManagement';
 const WINTER = {
   tournamentId: 'tn_winter',
   organizationId: COASTAL.organizationId,
-  role: 'orgAdmin',
+  role: 'admin',
   status: 'draft',
   organization: { name: COASTAL.name, slug: COASTAL.slug },
   name: 'Winter Doubles Classic',
@@ -102,9 +102,9 @@ describe('TournamentEditLanding', () => {
       expect(panel()).toBeNull();
     });
 
-    it('lands for an assigned league organizer too', async () => {
+    it('lands for an assigned manager too', async () => {
       await open(`${WINTER_URL}#edit-details`);
-      await answer({ ...WINTER, role: 'leagueOrganizer' });
+      await answer({ ...WINTER, role: 'assigned' });
       expectLanded();
     });
   });

@@ -50,7 +50,7 @@ function cityStateRefusal(failure: unknown): string | null {
 
 /**
  * The status takes focus, because it sits above the field and Save is sticky at the bottom on phones.
- * Only the admin area renders this page, and only once the caller is known to be an org admin of this organization.
+ * Only the admin area renders this page, and only once the caller is known to be an admin of this organization.
  */
 @Component({
   selector: 'app-admin-details',

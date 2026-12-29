@@ -52,7 +52,7 @@ export interface OwnCustomLevel {
   standardLevel: StandardLevel;
 }
 
-// Only an org admin may list or add custom levels, so a league organizer's form passes `canAddCustomLevel` false and the league's own level in `ownCustomLevel`.
+// Only an admin may list or add custom levels, so a manager's form passes `canAddCustomLevel` false and the league's own level in `ownCustomLevel`.
 @Component({
   selector: 'app-league-division-fields',
   imports: [

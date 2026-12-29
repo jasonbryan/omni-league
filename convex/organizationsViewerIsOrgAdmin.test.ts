@@ -31,7 +31,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organization: typeof a | null,
-      role: 'orgAdmin' | 'leagueOrganizer',
+      role: 'admin' | 'assigned',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -47,16 +47,16 @@ async function setup() {
         });
       }
     };
-    await member('admin-a', a, 'orgAdmin');
-    await member('organizer-a', a, 'leagueOrganizer');
-    await member('admin-b', b, 'orgAdmin');
-    await member('stranger', null, 'orgAdmin');
+    await member('admin-a', a, 'admin');
+    await member('organizer-a', a, 'assigned');
+    await member('admin-b', b, 'admin');
+    await member('stranger', null, 'admin');
   });
   return t;
 }
 
 describe('organizations.viewerIsOrgAdmin', () => {
-  test('is true for an org admin of the organization', async () => {
+  test('is true for an admin of the organization', async () => {
     const t = await setup();
     await expect(
       t
@@ -65,7 +65,7 @@ describe('organizations.viewerIsOrgAdmin', () => {
     ).resolves.toBe(true);
   });
 
-  test('is false for a league organizer of it, an org admin of another organization, a non-member, an identity with no users row, and the unauthenticated', async () => {
+  test('is false for a manager of it, an admin of another organization, a non-member, an identity with no users row, and the unauthenticated', async () => {
     const t = await setup();
     for (const caller of ['organizer-a', 'admin-b', 'stranger', 'ghost', null]) {
       const run = caller ? t.withIdentity(identity(caller)) : t;

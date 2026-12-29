@@ -54,7 +54,7 @@ describe('inviteInput', () => {
     expect(checkInviteEmail(long)).toMatchObject({ ok: false });
   });
 
-  test('refuses a league organizer with nothing chosen, naming what the organization offers', () => {
+  test('refuses a manager with nothing chosen, naming what the organization offers', () => {
     const message = (tournaments: boolean, camps: boolean, trainings = false) =>
       checkInviteAssignments(0, 0, { tournaments, camps, trainings })?.message;
     expect(message(false, false)).toBe('Choose at least one league.');
@@ -75,7 +75,7 @@ describe('inviteInput', () => {
     });
   });
 
-  test('accepts a league organizer with a league, a tournament, or both', () => {
+  test('accepts a manager with a league, a tournament, or both', () => {
     expect(checkInviteAssignments(1, 0, NOTHING_OFFERED)).toBeNull();
     const offers = { tournaments: false, camps: false, trainings: false };
     expect(checkInviteAssignments(0, 1, { ...offers, tournaments: true })).toBeNull();

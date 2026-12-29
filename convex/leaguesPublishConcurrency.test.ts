@@ -56,8 +56,8 @@ async function setup() {
     const twice = await draft('Draft Twice', [x, x]);
     const three = await draft('Draft Three', [y]);
     for (const [authUserId, role, leagueIds] of [
-      ['admin', 'orgAdmin', []],
-      ['organizer', 'leagueOrganizer', [one]],
+      ['admin', 'admin', []],
+      ['organizer', 'assigned', [one]],
     ] as const) {
       const userId = await ctx.db.insert('users', {
         authUserId,

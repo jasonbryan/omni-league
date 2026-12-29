@@ -731,7 +731,7 @@ describe('billing.nextBill', () => {
   const nextBill = (world: PaymentWorld, who: Person, organizationId = world.a) =>
     world.as(who).query(api.billing.nextBill, { organizationId });
 
-  test('gives an org admin each season’s fees by reason, by season, with the total', async () => {
+  test('gives an admin each season’s fees by reason, by season, with the total', async () => {
     const { world, payment } = await shortWorld();
     await deliver(world, checkoutEvent(payment, 'completed'));
     const { teamId } = await addFreeSeason(

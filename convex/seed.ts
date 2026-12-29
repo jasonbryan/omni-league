@@ -1407,16 +1407,16 @@ export const DEMO_ACCOUNTS: Readonly<
     email: `admin@${DEMO_ACCOUNT_DOMAIN}`,
     name: 'Demo Admin',
     memberships: [
-      { organizationSlug: 'gulf-coast-sport-social', role: 'orgAdmin', leagueSlugs: [] },
+      { organizationSlug: 'gulf-coast-sport-social', role: 'admin', leagueSlugs: [] },
       {
         organizationSlug: 'port-aransas-beach-volleyball-club',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueSlugs: [],
       },
       // The organization where the custom division level "D" (Rec) shows.
-      { organizationSlug: 'saguaro-valley-softball', role: 'orgAdmin', leagueSlugs: [] },
+      { organizationSlug: 'saguaro-valley-softball', role: 'admin', leagueSlugs: [] },
       // The organization with exactly one location, which the create-league form preselects.
-      { organizationSlug: 'rockport-sand-volleyball', role: 'orgAdmin', leagueSlugs: [] },
+      { organizationSlug: 'rockport-sand-volleyball', role: 'admin', leagueSlugs: [] },
     ],
   },
   organizer: {
@@ -1425,7 +1425,7 @@ export const DEMO_ACCOUNTS: Readonly<
     memberships: [
       {
         organizationSlug: 'gulf-coast-sport-social',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueSlugs: ['sunday-reverse-coed-4s'],
         tournamentSlugs: ['gulf-coast-beach-open'],
       },
@@ -2179,7 +2179,7 @@ const DEMO_TRAINING_CLASS_WAITLIST = {
 const DEMO_INVITE = {
   organizationSlug: 'gulf-coast-sport-social',
   email: `invited@${DEMO_ACCOUNT_DOMAIN}`,
-  role: 'leagueOrganizer',
+  role: 'assigned',
   leagueSlugs: ['coed-7v7-rec'],
 } as const;
 

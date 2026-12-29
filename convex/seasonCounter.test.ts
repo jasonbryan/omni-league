@@ -152,7 +152,7 @@ describe('leagues.publishedSeasonCount: seasons.publish', () => {
       await ctx.db.insert('memberships', {
         userId,
         organizationId: league.organizationId,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });

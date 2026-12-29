@@ -44,7 +44,7 @@ async function seedSeason(adminEmail: string, { fullRosters = false } = {}) {
   const emails = people.map(({ email }) => email);
   await seedBatch({
     tenant: args,
-    memberships: [{ email: adminEmail, role: 'orgAdmin' }],
+    memberships: [{ email: adminEmail, role: 'admin' }],
     accounts: people,
     seasons: [
       {

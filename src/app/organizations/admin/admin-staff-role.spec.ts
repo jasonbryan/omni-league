@@ -18,7 +18,7 @@ const LUIS = {
   membershipId: 'mem_luis',
   name: 'Luis Herrera',
   email: 'luis.herrera@example.com',
-  role: 'orgAdmin',
+  role: 'admin',
   leagueNames: [],
   isYou: false,
 };
@@ -26,7 +26,7 @@ const MAYA = {
   membershipId: 'mem_maya',
   name: 'Maya Okafor',
   email: 'maya.okafor@example.com',
-  role: 'orgAdmin',
+  role: 'admin',
   leagueNames: [],
   isYou: true,
 };
@@ -34,7 +34,7 @@ const PRIYA = {
   membershipId: 'mem_priya',
   name: 'Priya Natarajan',
   email: 'priya.natarajan@example.com',
-  role: 'leagueOrganizer',
+  role: 'assigned',
   leagueNames: ['Sunday Reverse Coed 4s'],
   leagueIds: ['lg_4s'],
   tournamentNames: ['Gulf Coast Beach Open'],
@@ -46,7 +46,7 @@ const DANA = {
   membershipId: 'mem_dana',
   name: 'Dana Whitlock',
   email: 'dana.whitlock@example.com',
-  role: 'leagueOrganizer',
+  role: 'assigned',
   leagueNames: ['Coed 7v7 Rec'],
   leagueIds: ['lg_7v7'],
   isYou: false,
@@ -56,7 +56,7 @@ const PRIYA_ADMIN = {
   membershipId: PRIYA.membershipId,
   name: PRIYA.name,
   email: PRIYA.email,
-  role: 'orgAdmin',
+  role: 'admin',
   leagueNames: [],
   isYou: false,
 };
@@ -64,20 +64,20 @@ const promoted = () => MEMBERS.map((row) => (row === PRIYA ? PRIYA_ADMIN : row))
 
 const PROMOTE_ARGS = {
   membershipId: 'mem_priya',
-  fromRole: 'leagueOrganizer',
-  role: 'orgAdmin',
+  fromRole: 'assigned',
+  role: 'admin',
   leagueIds: [],
   programIds: [],
 };
 const UNDO_ARGS = {
   membershipId: 'mem_priya',
-  fromRole: 'orgAdmin',
-  role: 'leagueOrganizer',
+  fromRole: 'admin',
+  role: 'assigned',
   leagueIds: ['lg_4s'],
   programIds: ['pg_gulf', 'pg_junior'],
 };
 
-describe('AdminStaff: Make org admin', () => {
+describe('AdminStaff: Make admin', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
   let page: HTMLElement;
@@ -114,7 +114,7 @@ describe('AdminStaff: Make org admin', () => {
     )!;
   const makeButton = (name: string) =>
     [...rowOf(name).querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => !text(b)?.startsWith('Make league organizer'),
+      (b) => !text(b)?.startsWith('Make manager'),
     );
   const statusBox = () => membersSection().querySelector<HTMLElement>('[data-slot="alert"]');
   const undoButton = () =>
@@ -163,7 +163,7 @@ describe('AdminStaff: Make org admin', () => {
   };
 
   describe('the button', () => {
-    it('shows on each league organizer’s row only, never on an org admin’s or the caller’s', async () => {
+    it('shows on each manager’s row only, never on an admin’s or the caller’s', async () => {
       await open();
       expect(makeButton('Priya')).toBeDefined();
       expect(makeButton('Dana')).toBeDefined();
@@ -182,7 +182,7 @@ describe('AdminStaff: Make org admin', () => {
       expect(button.getAttribute('type')).toBe('button');
       expect(button.getAttribute('data-slot')).toBe('button');
       expect(tokens(button.className)).toEqual(tokens(OUTLINE_BUTTON));
-      expect(text(button)).toBe('Make org admin for Priya Natarajan');
+      expect(text(button)).toBe('Make admin for Priya Natarajan');
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Priya Natarajan');
       expect(tokens(button.parentElement!.className)).toEqual(tokens('w-full ps-12 sm:w-auto'));
       expect(rowOf('Priya').classList.contains('flex-wrap')).toBe(true);
@@ -200,7 +200,7 @@ describe('AdminStaff: Make org admin', () => {
   });
 
   describe('pressing it', () => {
-    it('acts at once with no confirmation: one setRole call from league organizer to org admin with no ids', async () => {
+    it('acts at once with no confirmation: one setRole call from manager to admin with no ids', async () => {
       const confirm = vi.spyOn(window, 'confirm');
       await open();
       await press('Priya');
@@ -210,7 +210,7 @@ describe('AdminStaff: Make org admin', () => {
       expect(page.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull();
     });
 
-    it('shows "Saving…" with a spinner, aria-disabled, and dims the other Make org admin buttons until the reply', async () => {
+    it('shows "Saving…" with a spinner, aria-disabled, and dims the other Make admin buttons until the reply', async () => {
       await open();
       await press('Priya');
       const pressed = makeButton('Priya')!;
@@ -231,20 +231,20 @@ describe('AdminStaff: Make org admin', () => {
   });
 
   describe('success', () => {
-    it('the status says so with Undo and takes focus, and the row shows the Org admin badge with no assignments', async () => {
+    it('the status says so with Undo and takes focus, and the row shows the Admin badge with no assignments', async () => {
       await promotePriya();
       const box = statusBox()!;
       expect(box.getAttribute('role')).toBe('status');
       expect(text(box.querySelector('[data-slot="alert-title"]'))).toBe(
-        'Priya Natarajan is now an org admin.',
+        'Priya Natarajan is now an admin.',
       );
       expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(
-        `They can manage everything in ${COASTAL.name}, including staff. Undo making Priya Natarajan an org admin`,
+        `They can manage everything in ${COASTAL.name}, including staff. Undo making Priya Natarajan an admin`,
       );
       expect(document.activeElement).toBe(box);
       const list = membersSection().querySelector('ul')!;
       expect(box.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(badgeOf('Priya')).toBe('Org admin');
+      expect(badgeOf('Priya')).toBe('Admin');
       expect(assignmentsOf('Priya')).toBeNull();
       expect(makeButton('Priya')).toBeUndefined();
     });
@@ -255,9 +255,7 @@ describe('AdminStaff: Make org admin', () => {
       expect(statusBox()!.contains(undo)).toBe(true);
       expect(undo.getAttribute('type')).toBe('button');
       expect(tokens(undo.className)).toEqual(expect.arrayContaining(tokens(OUTLINE_BUTTON)));
-      expect(undo.querySelector('.sr-only')?.textContent).toBe(
-        ' making Priya Natarajan an org admin',
-      );
+      expect(undo.querySelector('.sr-only')?.textContent).toBe(' making Priya Natarajan an admin');
     });
 
     it('the status stays until the next status replaces it', async () => {
@@ -267,7 +265,7 @@ describe('AdminStaff: Make org admin', () => {
       o.convex.calls[1].resolve(null);
       await o.flush();
       expect(membersSection().querySelectorAll('[data-slot="alert"]')).toHaveLength(1);
-      expect(text(statusBox())).toContain('Dana Whitlock is now an org admin.');
+      expect(text(statusBox())).toContain('Dana Whitlock is now an admin.');
     });
 
     describe('a user who moved on before the reply keeps focus', () => {
@@ -322,7 +320,7 @@ describe('AdminStaff: Make org admin', () => {
   });
 
   describe('Undo', () => {
-    it('sends setRole back to league organizer with the row’s previous ids, and shows "Undoing…"', async () => {
+    it('sends setRole back to manager with the row’s previous ids, and shows "Undoing…"', async () => {
       await promotePriya();
       await pressUndo();
       expect(calls()[1]).toEqual([SET_ROLE, UNDO_ARGS]);
@@ -336,7 +334,7 @@ describe('AdminStaff: Make org admin', () => {
       expect(o.convex.calls).toHaveLength(2);
     });
 
-    it('dims every Make org admin button until its reply, and a press sends nothing', async () => {
+    it('dims every Make admin button until its reply, and a press sends nothing', async () => {
       await promotePriya();
       await pressUndo();
       expectDimmed(makeButton('Dana'));
@@ -349,7 +347,7 @@ describe('AdminStaff: Make org admin', () => {
       expectActive(makeButton('Priya'));
     });
 
-    it('on success the status reads league organizer again and takes focus, and the row is back with its assignments and the button', async () => {
+    it('on success the status reads manager again and takes focus, and the row is back with its assignments and the button', async () => {
       await promotePriya();
       await pressUndo();
       o.subscription(LIST_MEMBERS)!.emit(MEMBERS);
@@ -358,11 +356,11 @@ describe('AdminStaff: Make org admin', () => {
       const box = statusBox()!;
       expect(box.getAttribute('role')).toBe('status');
       expect(text(box)).toBe(
-        'Priya Natarajan is a league organizer again. They run the same leagues and programs as before.',
+        'Priya Natarajan is a manager again. They run the same leagues and programs as before.',
       );
       expect(document.activeElement).toBe(box);
       expect(undoButton()).toBeUndefined();
-      expect(badgeOf('Priya')).toBe('League organizer');
+      expect(badgeOf('Priya')).toBe('Manager');
       expect(assignmentsOf('Priya')).toBe(
         'for Sunday Reverse Coed 4s, Gulf Coast Beach Open, Junior Camp',
       );
@@ -378,8 +376,8 @@ describe('AdminStaff: Make org admin', () => {
       await pressUndo();
       expect(o.convex.calls[1].args).toEqual({
         membershipId: 'mem_dana',
-        fromRole: 'orgAdmin',
-        role: 'leagueOrganizer',
+        fromRole: 'admin',
+        role: 'assigned',
         leagueIds: [],
         programIds: [],
       });
@@ -393,7 +391,7 @@ describe('AdminStaff: Make org admin', () => {
       o.subscription(LIST_MEMBERS)!.emit(MEMBERS);
       o.convex.calls[1].resolve(null);
       await o.flush();
-      expect(text(statusBox())).toContain('Priya Natarajan is a league organizer again.');
+      expect(text(statusBox())).toContain('Priya Natarajan is a manager again.');
       expect(document.activeElement).toBe(dana);
     });
 
@@ -441,8 +439,8 @@ describe('AdminStaff: Make org admin', () => {
         expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(message);
         expect(document.activeElement).toBe(box);
         expect(page.textContent).not.toContain('secret');
-        expect(badgeOf('Priya')).toBe('League organizer');
-        expect(text(makeButton('Priya'))).toBe('Make org admin for Priya Natarajan');
+        expect(badgeOf('Priya')).toBe('Manager');
+        expect(text(makeButton('Priya'))).toBe('Make admin for Priya Natarajan');
         expect(undoButton()).toBeUndefined();
       });
     }
@@ -467,7 +465,7 @@ describe('AdminStaff: Make org admin', () => {
       ],
     ];
     for (const [name, failure, message] of undoCases) {
-      it(`an Undo refused with ${name} shows its message in an alert that takes focus, ends Undo, and the row stays an org admin`, async () => {
+      it(`an Undo refused with ${name} shows its message in an alert that takes focus, ends Undo, and the row stays an admin`, async () => {
         await promotePriya();
         await pressUndo();
         o.convex.calls[1].reject(failure);
@@ -477,7 +475,7 @@ describe('AdminStaff: Make org admin', () => {
         expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(message);
         expect(document.activeElement).toBe(box);
         expect(undoButton()).toBeUndefined();
-        expect(badgeOf('Priya')).toBe('Org admin');
+        expect(badgeOf('Priya')).toBe('Admin');
       });
     }
 
@@ -493,7 +491,7 @@ describe('AdminStaff: Make org admin', () => {
   });
 
   describe('offline', () => {
-    it('dims every Make org admin button, which stays focusable', async () => {
+    it('dims every Make admin button, which stays focusable', async () => {
       await open();
       await goOffline();
       for (const name of ['Priya', 'Dana']) expectDimmed(makeButton(name));
@@ -511,7 +509,7 @@ describe('AdminStaff: Make org admin', () => {
         "You're offline. Nothing was sent. Priya Natarajan's role is unchanged. Try again when you're connected.",
       );
       expect(document.activeElement).toBe(box);
-      expect(badgeOf('Priya')).toBe('League organizer');
+      expect(badgeOf('Priya')).toBe('Manager');
     });
 
     it('a refusal from the adapter at call time shows the offline alert', async () => {

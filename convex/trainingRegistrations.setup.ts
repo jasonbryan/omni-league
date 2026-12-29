@@ -153,7 +153,7 @@ export async function setup() {
     for (const name of ['alice', 'bob', 'carol', 'admin']) {
       users[name] = await ctx.db.insert('users', { authUserId: name, name, adultConfirmedAt: 1 });
     }
-    await insertMembership(ctx, users['admin'], organization, 'orgAdmin');
+    await insertMembership(ctx, users['admin'], organization, 'admin');
     return { organization, otherOrganization, trainings, users };
   });
   return {
@@ -188,7 +188,7 @@ export async function registeredCounts(s: Setup, key: string): Promise<number[]>
   });
 }
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 export async function setupWithPeople() {
   const s = await setup();
@@ -240,21 +240,21 @@ export async function setupWithPeople() {
     return {
       otherAdmin: await person('admin-b', 'Bo Admin', {
         organizationId: s.otherOrganization,
-        role: 'orgAdmin',
+        role: 'admin',
       }),
       assigned: await person('assigned', 'Olive Organizer', {
         organizationId: s.organization,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         programIds: [dropIn],
       }),
       unassigned: await person('unassigned', 'Uma Organizer', {
         organizationId: s.organization,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         programIds: [open],
       }),
       leagueOnly: await person('league-only', 'Lee Organizer', {
         organizationId: s.organization,
-        role: 'leagueOrganizer',
+        role: 'assigned',
       }),
       guardian: await person('guardian', 'Gail Guardian', null),
       adult: await person('player', 'Pat Player', null),

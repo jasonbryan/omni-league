@@ -30,7 +30,7 @@ const identity = (authUserId: string) => ({
   sessionId: 's1',
 });
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -127,13 +127,13 @@ async function setup() {
       winter: await insertTournamentProgram(ctx, organizationA, 'Winter Classic', 'winter-classic'),
       tournamentB: await insertTournamentProgram(ctx, organizationB, 'B Open', 'b-open'),
       coedProgram: (await ctx.db.get('leagues', coed))!.programId,
-      adminA: await person('admin-a', { organizationId: organizationA, role: 'orgAdmin' }),
+      adminA: await person('admin-a', { organizationId: organizationA, role: 'admin' }),
       organizerA: await person('organizer-a', {
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [coed],
       }),
-      adminB: await person('admin-b', { organizationId: organizationB, role: 'orgAdmin' }),
+      adminB: await person('admin-b', { organizationId: organizationB, role: 'admin' }),
       stranger: await person('stranger', null),
     };
   });
@@ -193,7 +193,7 @@ async function staffOf(s: Setup, slug: string, names: string[]) {
         ctx,
         organizationId,
         name,
-        index === 0 ? 'orgAdmin' : 'leagueOrganizer',
+        index === 0 ? 'admin' : 'assigned',
       );
     }
     return { organizationId, accounts };
@@ -208,7 +208,7 @@ async function staffOf(s: Setup, slug: string, names: string[]) {
 const invite = (
   s: Setup,
   email: string,
-  role: Role = 'orgAdmin',
+  role: Role = 'admin',
   leagueIds: Id<'leagues'>[] = [],
   programIds?: Id<'programs'>[],
 ) =>
@@ -235,9 +235,9 @@ function base64urlBytes(text: string): Uint8Array {
 }
 
 describe('invites.create', () => {
-  test('stores a pending league organizer invite and returns a 256-bit token once', async () => {
+  test('stores a pending manager invite and returns a 256-bit token once', async () => {
     const s = await setup();
-    const result = await invite(s, '  Dana@Example.COM ', 'leagueOrganizer', [s.coed]);
+    const result = await invite(s, '  Dana@Example.COM ', 'assigned', [s.coed]);
     expect(result.expiresAt).toBe(NOW + INVITE_LIFETIME_MS);
     expect(INVITE_LIFETIME_MS).toBe(14 * 24 * 60 * 60 * 1000);
     expect(base64urlBytes(result.token)).toHaveLength(32);
@@ -249,7 +249,7 @@ describe('invites.create', () => {
       _id: result.inviteId,
       organizationId: s.organizationA,
       email: 'dana@example.com',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [s.coed],
       status: 'pending',
       expiresAt: NOW + INVITE_LIFETIME_MS,
@@ -269,21 +269,21 @@ describe('invites.create', () => {
     expect(a.tokenHash).not.toBe(b.tokenHash);
   });
 
-  test('accepts an org admin invite with no leagues', async () => {
+  test('accepts an admin invite with no leagues', async () => {
     const s = await setup();
-    await invite(s, 'boss@example.com', 'orgAdmin');
-    expect((await allInvites(s))[0]).toMatchObject({ role: 'orgAdmin', leagueIds: [] });
+    await invite(s, 'boss@example.com', 'admin');
+    expect((await allInvites(s))[0]).toMatchObject({ role: 'admin', leagueIds: [] });
   });
 
-  test('refuses an org admin invite that carries leagues', async () => {
+  test('refuses an admin invite that carries leagues', async () => {
     const s = await setup();
-    await expect(invite(s, 'boss@example.com', 'orgAdmin', [s.coed])).rejects.toThrow();
+    await expect(invite(s, 'boss@example.com', 'admin', [s.coed])).rejects.toThrow();
     expect(await allInvites(s)).toEqual([]);
   });
 
-  test('refuses a league organizer invite with no league', async () => {
+  test('refuses a manager invite with no league', async () => {
     const s = await setup();
-    await expect(invite(s, 'x@example.com', 'leagueOrganizer', [])).rejects.toMatchObject({
+    await expect(invite(s, 'x@example.com', 'assigned', [])).rejects.toMatchObject({
       data: { field: 'leagues', code: 'leaguesEmpty', message: INVITE_MESSAGES.leaguesEmpty },
     });
     expect(await allInvites(s)).toEqual([]);
@@ -291,20 +291,18 @@ describe('invites.create', () => {
 
   test('refuses a league of another organization and one that does not exist', async () => {
     const s = await setup();
-    await expect(invite(s, 'x@example.com', 'leagueOrganizer', [s.other])).rejects.toThrow(
-      /Not allowed/,
-    );
-    await expect(invite(s, 'x@example.com', 'leagueOrganizer', [s.coed, s.other])).rejects.toThrow(
+    await expect(invite(s, 'x@example.com', 'assigned', [s.other])).rejects.toThrow(/Not allowed/);
+    await expect(invite(s, 'x@example.com', 'assigned', [s.coed, s.other])).rejects.toThrow(
       /Not allowed/,
     );
     expect(await allInvites(s)).toEqual([]);
   });
 
   describe('with programs', () => {
-    test('stores a tournament-only league organizer invite, and a league invite keeps no programIds', async () => {
+    test('stores a tournament-only manager invite, and a league invite keeps no programIds', async () => {
       const s = await setup();
-      await invite(s, 'dana@example.com', 'leagueOrganizer', [], [s.gulf]);
-      await invite(s, 'eli@example.com', 'leagueOrganizer', [s.coed]);
+      await invite(s, 'dana@example.com', 'assigned', [], [s.gulf]);
+      await invite(s, 'eli@example.com', 'assigned', [s.coed]);
       const [tournamentOnly, leagueOnly] = await allInvites(s);
       expect(tournamentOnly).toMatchObject({ leagueIds: [], programIds: [s.gulf] });
       expect(leagueOnly.leagueIds).toEqual([s.coed]);
@@ -313,7 +311,7 @@ describe('invites.create', () => {
 
     test('stores leagues and tournaments together, each once', async () => {
       const s = await setup();
-      await invite(s, 'dana@example.com', 'leagueOrganizer', [s.coed], [s.gulf, s.winter, s.gulf]);
+      await invite(s, 'dana@example.com', 'assigned', [s.coed], [s.gulf, s.winter, s.gulf]);
       expect((await allInvites(s))[0]).toMatchObject({
         leagueIds: [s.coed],
         programIds: [s.gulf, s.winter],
@@ -328,7 +326,7 @@ describe('invites.create', () => {
         return id;
       });
       for (const programIds of [[s.tournamentB], [gone], [s.gulf, s.tournamentB]]) {
-        await expect(invite(s, 'x@example.com', 'leagueOrganizer', [], programIds)).rejects.toThrow(
+        await expect(invite(s, 'x@example.com', 'assigned', [], programIds)).rejects.toThrow(
           /Not allowed/,
         );
       }
@@ -337,24 +335,24 @@ describe('invites.create', () => {
 
     test('refuses a program of type league, even one of the organization’s own leagues', async () => {
       const s = await setup();
+      await expect(invite(s, 'x@example.com', 'assigned', [], [s.coedProgram])).rejects.toThrow(
+        /Not allowed/,
+      );
       await expect(
-        invite(s, 'x@example.com', 'leagueOrganizer', [], [s.coedProgram]),
-      ).rejects.toThrow(/Not allowed/);
-      await expect(
-        invite(s, 'x@example.com', 'leagueOrganizer', [s.coed], [s.gulf, s.coedProgram]),
+        invite(s, 'x@example.com', 'assigned', [s.coed], [s.gulf, s.coedProgram]),
       ).rejects.toThrow(/Not allowed/);
       expect(await allInvites(s)).toEqual([]);
     });
 
-    test('refuses an org admin invite that carries programs', async () => {
+    test('refuses an admin invite that carries programs', async () => {
       const s = await setup();
-      await expect(invite(s, 'x@example.com', 'orgAdmin', [], [s.gulf])).rejects.toThrow();
+      await expect(invite(s, 'x@example.com', 'admin', [], [s.gulf])).rejects.toThrow();
       expect(await allInvites(s)).toEqual([]);
     });
 
-    test('refuses a league organizer invite with neither a league nor a tournament', async () => {
+    test('refuses a manager invite with neither a league nor a tournament', async () => {
       const s = await setup();
-      await expect(invite(s, 'x@example.com', 'leagueOrganizer', [], [])).rejects.toMatchObject({
+      await expect(invite(s, 'x@example.com', 'assigned', [], [])).rejects.toMatchObject({
         data: {
           field: 'leagues',
           code: 'leaguesEmpty',
@@ -363,7 +361,7 @@ describe('invites.create', () => {
       });
     });
 
-    test('only an org admin may assign: the unauthenticated, an organizer assigned to the tournament, a non-member, and another organization’s admin are refused', async () => {
+    test('only an admin may assign: the unauthenticated, an organizer assigned to the tournament, a non-member, and another organization’s admin are refused', async () => {
       const s = await setup();
       await s.t.run(async (ctx) => {
         const membership = (await ctx.db
@@ -375,7 +373,7 @@ describe('invites.create', () => {
       const args = {
         organizationId: s.organizationA,
         email: 'dana@example.com',
-        role: 'leagueOrganizer' as const,
+        role: 'assigned' as const,
         leagueIds: [],
         programIds: [s.gulf],
       };
@@ -402,7 +400,7 @@ describe('invites.create', () => {
 
   test('refuses an address that belongs to a current member, whatever its case', async () => {
     const s = await setup();
-    await expect(invite(s, 'Organizer-A@Example.test', 'orgAdmin')).rejects.toMatchObject({
+    await expect(invite(s, 'Organizer-A@Example.test', 'admin')).rejects.toMatchObject({
       data: {
         field: 'email',
         code: 'alreadyMember',
@@ -443,7 +441,7 @@ describe('invites.create', () => {
     await s.asAdminB.action(api.invites.create, {
       organizationId: s.organizationB,
       email: 'dana@example.com',
-      role: 'orgAdmin',
+      role: 'admin',
       leagueIds: [],
     });
     expect(await allInvites(s)).toHaveLength(2);
@@ -462,12 +460,12 @@ describe('invites.create', () => {
     });
   });
 
-  test('refuses the unauthenticated, a league organizer, a non-member, and another organization’s admin', async () => {
+  test('refuses the unauthenticated, a manager, a non-member, and another organization’s admin', async () => {
     const s = await setup();
     const args = {
       organizationId: s.organizationA,
       email: 'dana@example.com',
-      role: 'orgAdmin' as const,
+      role: 'admin' as const,
       leagueIds: [],
     };
     await expect(s.t.action(api.invites.create, args)).rejects.toThrow(/Sign in required/);
@@ -527,7 +525,7 @@ describe('invites.revoke', () => {
     expect((await allInvites(s))[0].status).toBe('pending');
   });
 
-  test('refuses the unauthenticated, a league organizer, and a non-member', async () => {
+  test('refuses the unauthenticated, a manager, and a non-member', async () => {
     const s = await setup();
     const { inviteId } = await invite(s, 'dana@example.com');
     await expect(s.t.mutation(api.invites.revoke, { inviteId })).rejects.toThrow(
@@ -546,7 +544,7 @@ describe('invites.revoke', () => {
 async function revokedInvite(
   s: Setup,
   email: string,
-  role: Role = 'orgAdmin',
+  role: Role = 'admin',
   leagueIds: Id<'leagues'>[] = [],
   programIds?: Id<'programs'>[],
 ) {
@@ -573,12 +571,9 @@ async function storedRevokedAt(s: Setup, inviteId: Id<'invites'>): Promise<numbe
 describe('invites.restore', () => {
   test('sets the invite back to pending with the same hash and expiry; the original link works again', async () => {
     const s = await setup();
-    const { inviteId, token, expiresAt } = await revokedInvite(
-      s,
-      'dana@example.com',
-      'leagueOrganizer',
-      [s.coed],
-    );
+    const { inviteId, token, expiresAt } = await revokedInvite(s, 'dana@example.com', 'assigned', [
+      s.coed,
+    ]);
     const before = (await allInvites(s))[0];
     expect(await s.t.query(api.invites.getByToken, { token })).toEqual({ status: 'invalid' });
 
@@ -592,7 +587,7 @@ describe('invites.restore', () => {
       tokenHash: before.tokenHash,
       expiresAt,
       email: 'dana@example.com',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [s.coed],
     });
     expect(after.tokenHash).toBe(await hashInviteToken(token));
@@ -669,7 +664,7 @@ describe('invites.restore', () => {
       ctx.db.insert('memberships', {
         userId: s.stranger.userId,
         organizationId: s.organizationA,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       }),
     );
@@ -684,12 +679,9 @@ describe('invites.restore', () => {
     expect(await allInvites(s)).toEqual(before);
   });
 
-  test('refuses a league organizer invite when one of its leagues no longer exists', async () => {
+  test('refuses a manager invite when one of its leagues no longer exists', async () => {
     const s = await setup();
-    const { inviteId } = await revokedInvite(s, 'dana@example.com', 'leagueOrganizer', [
-      s.coed,
-      s.sand,
-    ]);
+    const { inviteId } = await revokedInvite(s, 'dana@example.com', 'assigned', [s.coed, s.sand]);
     await s.t.run((ctx) => ctx.db.delete('leagues', s.sand));
     const before = await allInvites(s);
     await expect(restore(s, inviteId)).rejects.toMatchObject({
@@ -698,9 +690,9 @@ describe('invites.restore', () => {
     expect(await allInvites(s)).toEqual(before);
   });
 
-  test('refuses a league organizer invite when a league is no longer in the organization', async () => {
+  test('refuses a manager invite when a league is no longer in the organization', async () => {
     const s = await setup();
-    const { inviteId } = await revokedInvite(s, 'dana@example.com', 'leagueOrganizer', [s.coed]);
+    const { inviteId } = await revokedInvite(s, 'dana@example.com', 'assigned', [s.coed]);
     await s.t.run((ctx) => ctx.db.patch('leagues', s.coed, { organizationId: s.organizationB }));
     await expect(restore(s, inviteId)).rejects.toMatchObject({ data: { code: 'leaguesGone' } });
     expect((await allInvites(s))[0].status).toBe('revoked');
@@ -711,7 +703,7 @@ describe('invites.restore', () => {
     const { inviteId } = await revokedInvite(
       s,
       'dana@example.com',
-      'leagueOrganizer',
+      'assigned',
       [s.coed],
       [s.gulf, s.winter],
     );
@@ -725,13 +717,7 @@ describe('invites.restore', () => {
 
   test('refuses an invite whose tournament moved to another organization', async () => {
     const s = await setup();
-    const { inviteId } = await revokedInvite(
-      s,
-      'dana@example.com',
-      'leagueOrganizer',
-      [],
-      [s.gulf],
-    );
+    const { inviteId } = await revokedInvite(s, 'dana@example.com', 'assigned', [], [s.gulf]);
     await s.t.run((ctx) => ctx.db.patch('programs', s.gulf, { organizationId: s.organizationB }));
     await expect(restore(s, inviteId)).rejects.toMatchObject({ data: { code: 'leaguesGone' } });
     expect((await allInvites(s))[0].status).toBe('revoked');
@@ -739,13 +725,7 @@ describe('invites.restore', () => {
 
   test('a restored invite keeps its tournaments', async () => {
     const s = await setup();
-    const { inviteId } = await revokedInvite(
-      s,
-      'dana@example.com',
-      'leagueOrganizer',
-      [],
-      [s.gulf],
-    );
+    const { inviteId } = await revokedInvite(s, 'dana@example.com', 'assigned', [], [s.gulf]);
     await restore(s, inviteId);
     expect((await allInvites(s))[0]).toMatchObject({ status: 'pending', programIds: [s.gulf] });
   });
@@ -785,7 +765,7 @@ describe('invites.restore', () => {
     expect((await allInvites(s))[0].status).toBe('pending');
   });
 
-  test('takes the organization from the stored invite; refuses the unauthenticated, a league organizer, a non-member, another organization’s admin, and an unknown invite', async () => {
+  test('takes the organization from the stored invite; refuses the unauthenticated, a manager, a non-member, another organization’s admin, and an unknown invite', async () => {
     const s = await setup();
     const { inviteId } = await revokedInvite(s, 'dana@example.com');
     const args = { inviteId };
@@ -808,7 +788,7 @@ describe('invites.restore: edge cases', () => {
       ctx.db.insert('invites', {
         organizationId: s.organizationA,
         email: 'dana@example.com',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
         tokenHash: 'stale',
         expiresAt: NOW - 1,
@@ -898,18 +878,15 @@ describe('invites.restore: edge cases', () => {
     await restore(s, inviteId);
     await expect(s.asStranger.mutation(api.invites.accept, { token })).resolves.toMatchObject({
       organizationName: 'Org A',
-      role: 'orgAdmin',
+      role: 'admin',
     });
     expect((await allInvites(s))[0].status).toBe('accepted');
     await expect(restore(s, inviteId)).rejects.toMatchObject({ data: { code: 'notRevoked' } });
   });
 
-  test('a restored league organizer invite keeps all its leagues', async () => {
+  test('a restored manager invite keeps all its leagues', async () => {
     const s = await setup();
-    const { inviteId } = await revokedInvite(s, 'dana@example.com', 'leagueOrganizer', [
-      s.coed,
-      s.sand,
-    ]);
+    const { inviteId } = await revokedInvite(s, 'dana@example.com', 'assigned', [s.coed, s.sand]);
     await restore(s, inviteId);
     expect((await allInvites(s))[0].leagueIds).toEqual([s.coed, s.sand]);
   });
@@ -918,14 +895,14 @@ describe('invites.restore: edge cases', () => {
 describe('invites.listPending', () => {
   test('lists pending invites with league names and expiry, and no token or hash', async () => {
     const s = await setup();
-    const first = await invite(s, 'dana@example.com', 'leagueOrganizer', [s.sand, s.coed]);
-    const second = await invite(s, 'boss@example.com', 'orgAdmin');
+    const first = await invite(s, 'dana@example.com', 'assigned', [s.sand, s.coed]);
+    const second = await invite(s, 'boss@example.com', 'admin');
     const revoked = await invite(s, 'gone@example.com');
     await s.asAdminA.mutation(api.invites.revoke, { inviteId: revoked.inviteId });
     await s.asAdminB.action(api.invites.create, {
       organizationId: s.organizationB,
       email: 'b-only@example.com',
-      role: 'orgAdmin',
+      role: 'admin',
       leagueIds: [],
     });
 
@@ -936,14 +913,14 @@ describe('invites.listPending', () => {
       {
         inviteId: first.inviteId,
         email: 'dana@example.com',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueNames: ['Sand 2s', 'Coed 7v7'],
         expiresAt: first.expiresAt,
       },
       {
         inviteId: second.inviteId,
         email: 'boss@example.com',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueNames: [],
         expiresAt: second.expiresAt,
       },
@@ -955,15 +932,9 @@ describe('invites.listPending', () => {
 
   test('lists the tournaments of an invite by name, only for an invite that has some', async () => {
     const s = await setup();
-    const both = await invite(
-      s,
-      'dana@example.com',
-      'leagueOrganizer',
-      [s.coed],
-      [s.gulf, s.winter],
-    );
-    const only = await invite(s, 'eli@example.com', 'leagueOrganizer', [], [s.winter]);
-    const none = await invite(s, 'fran@example.com', 'leagueOrganizer', [s.coed]);
+    const both = await invite(s, 'dana@example.com', 'assigned', [s.coed], [s.gulf, s.winter]);
+    const only = await invite(s, 'eli@example.com', 'assigned', [], [s.winter]);
+    const none = await invite(s, 'fran@example.com', 'assigned', [s.coed]);
     const rows = await s.asAdminA.query(api.invites.listPending, {
       organizationId: s.organizationA,
     });
@@ -981,7 +952,7 @@ describe('invites.listPending', () => {
 
   test('leaves out a tournament that is gone, of another organization, or of type league', async () => {
     const s = await setup();
-    const created = await invite(s, 'dana@example.com', 'leagueOrganizer', [], [s.gulf, s.winter]);
+    const created = await invite(s, 'dana@example.com', 'assigned', [], [s.gulf, s.winter]);
     await s.t.run(async (ctx) => {
       await ctx.db.delete('programs', s.winter);
       const row = (await ctx.db.get('invites', created.inviteId))!;
@@ -1006,7 +977,7 @@ describe('invites.listPending', () => {
     expect(rows[0].expiresAt).toBeLessThan(Date.now());
   });
 
-  test('refuses the unauthenticated, a league organizer, a non-member, and another organization’s admin', async () => {
+  test('refuses the unauthenticated, a manager, a non-member, and another organization’s admin', async () => {
     const s = await setup();
     await invite(s, 'dana@example.com');
     const args = { organizationId: s.organizationA };
@@ -1040,7 +1011,7 @@ describe('memberships.listForOrganization', () => {
         membershipId: await membershipOf(s.adminA.userId),
         name: 'admin-a',
         email: 'admin-a@example.test',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueNames: [],
         isYou: true,
       },
@@ -1048,7 +1019,7 @@ describe('memberships.listForOrganization', () => {
         membershipId: await membershipOf(s.organizerA.userId),
         name: 'organizer-a',
         email: 'organizer-a@example.test',
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueNames: ['Coed 7v7'],
         leagueIds: [s.coed],
         isYou: false,
@@ -1121,7 +1092,7 @@ describe('memberships.listForOrganization', () => {
       (_, index) => `member-${String(index + 1).padStart(3, '0')}`,
     );
     await s.t.run(async (ctx) => {
-      for (const name of extra) await addStaff(ctx, s.organizationA, name, 'leagueOrganizer');
+      for (const name of extra) await addStaff(ctx, s.organizationA, name, 'assigned');
     });
     const rows = await s.asAdminA.query(api.memberships.listForOrganization, {
       organizationId: s.organizationA,
@@ -1162,7 +1133,7 @@ describe('memberships.listForOrganization', () => {
     expect(rows.map((row) => row.name)).toEqual(['admin-b']);
   });
 
-  test('refuses the unauthenticated, a league organizer, a non-member, and another organization’s admin', async () => {
+  test('refuses the unauthenticated, a manager, a non-member, and another organization’s admin', async () => {
     const s = await setup();
     const args = { organizationId: s.organizationA };
     await expect(s.t.query(api.memberships.listForOrganization, args)).rejects.toThrow(

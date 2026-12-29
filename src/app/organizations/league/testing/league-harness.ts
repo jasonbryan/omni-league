@@ -13,7 +13,7 @@ export const COED = {
   status: 'published',
   locationNames: ['Bayside Athletic Complex'],
   locations: [{ locationId: 'loc_bayside', name: 'Bayside Athletic Complex' }],
-  role: 'orgAdmin',
+  role: 'admin',
   organization: GULF,
   organizationId: 'org_gulf',
   division: {
@@ -25,7 +25,7 @@ export const COED = {
   },
 };
 
-export const COED_AS_ORGANIZER = { ...COED, role: 'leagueOrganizer' };
+export const COED_AS_ORGANIZER = { ...COED, role: 'assigned' };
 
 export const SEASONS = [
   {
@@ -66,7 +66,7 @@ export const MINE_AS_ORGANIZER = [
   {
     name: GULF.name,
     slug: GULF.slug,
-    role: 'leagueOrganizer',
+    role: 'assigned',
     leagues: [
       { name: 'Coed 7v7 Rec', slug: COED.slug },
       { name: 'Friday Night Coed 6s', slug: 'friday-night-coed-6s' },
@@ -76,7 +76,7 @@ export const MINE_AS_ORGANIZER = [
   {
     name: 'Lakeside Softball',
     slug: 'lakeside-softball',
-    role: 'leagueOrganizer',
+    role: 'assigned',
     leagues: [{ name: 'Tuesday Slowpitch', slug: 'tuesday-slowpitch' }],
   },
 ];

@@ -35,8 +35,8 @@ const NOUNS: Record<ProgramType, string> = {
         You can’t manage this {{ noun() }}
       </h1>
       <p class="mt-3 text-balance text-muted-foreground">
-        Only org admins and the league organizers assigned to it can open it. If you should have
-        access, ask an org admin to assign it to you.
+        Only admins and the managers assigned to it can open it. If you should have access, ask an
+        admin to assign it to you.
       </p>
       <a routerLink="/app" data-slot="button" [class]="primaryButton + ' mt-8'">
         <ng-icon name="lucideArrowLeft" data-icon="inline-start" aria-hidden="true" />

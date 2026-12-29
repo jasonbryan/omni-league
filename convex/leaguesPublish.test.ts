@@ -74,7 +74,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
       leagueIds: Id<'leagues'>[] = [],
     ) => {
       const userId = await ctx.db.insert('users', {
@@ -87,7 +87,7 @@ async function setup() {
       }
     };
     await member('admin-a', organizationA);
-    await member('organizer-a', organizationA, 'leagueOrganizer', [draftSoccer]);
+    await member('organizer-a', organizationA, 'assigned', [draftSoccer]);
     await member('admin-b', organizationB);
     await member('stranger', null);
     return { organizationA, organizationB, x, y, draftSoccer, draftSoftball, otherDraft, draftB };
@@ -114,7 +114,7 @@ const statusOf = (t: Setup['t'], id: Id<'leagues'>) =>
   t.run(async (ctx) => (await ctx.db.get('leagues', id))?.status);
 
 describe('leagues.publish', () => {
-  test('an org admin publishes a draft: it is published and counted once', async () => {
+  test('an admin publishes a draft: it is published and counted once', async () => {
     const s = await setup();
     await expect(s.adminA.mutation(api.leagues.publish, { leagueId: s.draftSoccer })).resolves.toBe(
       null,
@@ -199,7 +199,7 @@ describe('leagues.publish', () => {
     expect(after.rows.map((row) => row.name)).not.toContain('Draft Soccer');
   });
 
-  test('a league organizer assigned to the league publishes it; another league in the organization is refused', async () => {
+  test('a manager assigned to the league publishes it; another league in the organization is refused', async () => {
     const s = await setup();
     await expect(
       s.organizerA.mutation(api.leagues.publish, { leagueId: s.draftSoccer }),
@@ -213,14 +213,14 @@ describe('leagues.publish', () => {
     expect(await statusOf(s.t, s.draftSoftball)).toBe('draft');
   });
 
-  test('refuses an unauthenticated caller, an identity with no users row, a non-member, and an org admin of another organization', async () => {
+  test('refuses an unauthenticated caller, an identity with no users row, a non-member, and an admin of another organization', async () => {
     const s = await setup();
     const before = await snapshot(s.t);
     const callers = [
       ['unauthenticated', s.t, 'Sign in required'],
       ['identity with no users row', s.t.withIdentity(identity('ghost')), 'Sign in required'],
       ['non-member', s.t.withIdentity(identity('stranger')), 'Not allowed'],
-      ['org admin of B', s.adminB, 'Not allowed'],
+      ['admin of B', s.adminB, 'Not allowed'],
     ] as const;
     for (const [label, caller, message] of callers) {
       await expect(
@@ -242,7 +242,7 @@ describe('leagues.publish', () => {
     expect(await snapshot(s.t)).toEqual(before);
   });
 
-  test("an org admin of one organization cannot publish another organization's league", async () => {
+  test("an admin of one organization cannot publish another organization's league", async () => {
     const s = await setup();
     await expect(s.adminA.mutation(api.leagues.publish, { leagueId: s.draftB })).rejects.toThrow(
       'Not allowed',
@@ -268,7 +268,7 @@ describe('leagues.publishedCount', () => {
     ).resolves.toBe(500);
   });
 
-  test('is refused to every caller who is not an org admin of the organization', async () => {
+  test('is refused to every caller who is not an admin of the organization', async () => {
     const s = await setup();
     const args = { organizationId: s.organizationA };
     await expect(s.t.query(api.leagues.publishedCount, args)).rejects.toThrow('Sign in required');

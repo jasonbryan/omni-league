@@ -24,7 +24,7 @@ const TOURNAMENT_URL = `/app/organizations/${COASTAL.slug}/tournaments/winter-do
 const TOURNAMENT = {
   tournamentId: 'tn_winter',
   organizationId: COASTAL.organizationId,
-  role: 'orgAdmin',
+  role: 'admin',
   status: 'published',
   organization: { name: COASTAL.name, slug: COASTAL.slug },
   name: 'Winter Doubles Classic',

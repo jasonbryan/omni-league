@@ -105,7 +105,7 @@ async function setup({
       name: string,
       membership?: {
         organizationId: Id<'organizations'>;
-        role: 'orgAdmin' | 'leagueOrganizer';
+        role: 'admin' | 'assigned';
         leagueIds?: Id<'leagues'>[];
       },
     ) => {
@@ -146,18 +146,18 @@ async function setup({
       newcomer: await person('newcomer'),
       freeAgent: await person('free-agent'),
       rival: await person('rival'),
-      adminA: await person('admin-a', { organizationId: a, role: 'orgAdmin' }),
+      adminA: await person('admin-a', { organizationId: a, role: 'admin' }),
       organizerCoed: await person('organizer-coed', {
         organizationId: a,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [coed._id],
       }),
       organizerMens: await person('organizer-mens', {
         organizationId: a,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [mens._id],
       }),
-      adminB: await person('admin-b', { organizationId: b, role: 'orgAdmin' }),
+      adminB: await person('admin-b', { organizationId: b, role: 'admin' }),
       stranger: await person('stranger'),
     };
     const season = (await ctx.db.get('seasons', seasonId))!;

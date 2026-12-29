@@ -97,7 +97,7 @@ describe('LeagueManagement: publishing a season', () => {
       }
     });
 
-    it('is the same for the league organizer assigned to the league', async () => {
+    it('is the same for the manager assigned to the league', async () => {
       await open(COED_AS_ORGANIZER);
       expect(publishButton(0)).not.toBeNull();
       expect(publishButton(1)).toBeNull();
@@ -353,10 +353,10 @@ describe('LeagueManagement: publishing a season', () => {
       it.each([
         {
           context: COED,
-          reader: 'an org admin',
+          reader: 'an admin',
           paymentsPath: `/app/organizations/${COED.organization.slug}/payments`,
         },
-        { context: COED_AS_ORGANIZER, reader: 'a league organizer', paymentsPath: null },
+        { context: COED_AS_ORGANIZER, reader: 'a manager', paymentsPath: null },
       ])('says what ends it to $reader', async ({ context, paymentsPath }) => {
         await open(context);
         await pressPublish(0);
@@ -375,10 +375,10 @@ describe('LeagueManagement: publishing a season', () => {
     it.each([
       {
         context: COED,
-        reader: 'an org admin where to get it ready',
+        reader: 'an admin where to get it ready',
         paymentsPath: `/app/organizations/${COED.organization.slug}/payments`,
       },
-      { context: COED_AS_ORGANIZER, reader: 'a league organizer whom to ask', paymentsPath: null },
+      { context: COED_AS_ORGANIZER, reader: 'a manager whom to ask', paymentsPath: null },
     ])(
       'while the Stripe account takes no payments, tells $reader',
       async ({ context, paymentsPath }) => {
@@ -487,7 +487,7 @@ describe('LeagueManagement: publishing a season', () => {
     const DRAFT_LEAGUE = { ...COED, status: 'draft' };
     const DRAFT_LIST = [SPRING_DRAFT];
 
-    it('an org admin sees "Publish the league first" with the link to the Leagues page, and no Publish buttons', async () => {
+    it('an admin sees "Publish the league first" with the link to the Leagues page, and no Publish buttons', async () => {
       await open(DRAFT_LEAGUE, DRAFT_LIST);
       const note = page.querySelector<HTMLElement>(
         'section[aria-labelledby="seasons-heading"] [data-slot="alert"]',
@@ -522,14 +522,14 @@ describe('LeagueManagement: publishing a season', () => {
       );
     });
 
-    it('a league organizer sees "Ask an org admin to publish the league" with no link, and no Publish buttons', async () => {
+    it('a manager sees "Ask an admin to publish the league" with no link, and no Publish buttons', async () => {
       await open({ ...COED_AS_ORGANIZER, status: 'draft' }, DRAFT_LIST);
       const note = page.querySelector<HTMLElement>(
         'section[aria-labelledby="seasons-heading"] [data-slot="alert"]',
       )!;
       expect(note.hasAttribute('role')).toBe(false);
       expect(text(note.querySelector('[data-slot="alert-title"]'))).toBe(
-        'Ask an org admin to publish the league',
+        'Ask an admin to publish the league',
       );
       expect(text(note.querySelector('[data-slot="alert-description"]'))).toBe(
         'Seasons of a draft league can’t be published. You can create and prepare seasons until the league is published.',
@@ -637,7 +637,7 @@ describe('LeagueManagement: publishing a season', () => {
       expect(document.activeElement).toBe(notice());
     });
 
-    it('opens the dialog for the league organizer, and confirming publishes', async () => {
+    it('opens the dialog for the manager, and confirming publishes', async () => {
       await open(COED_AS_ORGANIZER);
       await createSeason();
       noticeButton().click();

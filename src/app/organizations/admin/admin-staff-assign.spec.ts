@@ -22,7 +22,7 @@ const DANA = {
   membershipId: 'mem_dana',
   name: 'Dana Whitlock',
   email: 'dana.whitlock@example.com',
-  role: 'leagueOrganizer',
+  role: 'assigned',
   leagueNames: ['Coed 7v7 Rec'],
   leagueIds: ['lg_7v7'],
   isYou: false,
@@ -31,7 +31,7 @@ const LUIS = {
   membershipId: 'mem_luis',
   name: 'Luis Herrera',
   email: 'luis.herrera@example.com',
-  role: 'orgAdmin',
+  role: 'admin',
   leagueNames: [],
   isYou: false,
 };
@@ -39,7 +39,7 @@ const MAYA = {
   membershipId: 'mem_maya',
   name: 'Maya Okafor',
   email: 'maya.okafor@example.com',
-  role: 'orgAdmin',
+  role: 'admin',
   leagueNames: [],
   isYou: true,
 };
@@ -47,7 +47,7 @@ const PRIYA = {
   membershipId: 'mem_priya',
   name: 'Priya Natarajan',
   email: 'priya.natarajan@example.com',
-  role: 'leagueOrganizer',
+  role: 'assigned',
   leagueNames: ['Sunday Reverse Coed 4s'],
   leagueIds: ['lg_4s'],
   tournamentNames: ['Gulf Coast Beach Open'],
@@ -79,7 +79,7 @@ const PRIYA_ADMIN = {
   membershipId: PRIYA.membershipId,
   name: PRIYA.name,
   email: PRIYA.email,
-  role: 'orgAdmin',
+  role: 'admin',
   leagueNames: [],
   isYou: false,
 };
@@ -87,16 +87,16 @@ const withPriya = (priya: object) => MEMBERS.map((row) => (row === PRIYA ? priya
 
 const SAVE_ARGS = {
   membershipId: 'mem_priya',
-  fromRole: 'leagueOrganizer',
-  role: 'leagueOrganizer',
+  fromRole: 'assigned',
+  role: 'assigned',
   leagueIds: ['lg_7v7', 'lg_4s'],
   programIds: [],
   fromAssignments: { leagueIds: ['lg_4s'], programIds: ['pg_gulf'] },
 };
 const UNDO_ARGS = {
   membershipId: 'mem_priya',
-  fromRole: 'leagueOrganizer',
-  role: 'leagueOrganizer',
+  fromRole: 'assigned',
+  role: 'assigned',
   leagueIds: ['lg_4s'],
   programIds: ['pg_gulf'],
   fromAssignments: { leagueIds: ['lg_7v7', 'lg_4s'], programIds: [] },
@@ -159,8 +159,8 @@ describe('AdminStaff: Change leagues and programs', () => {
       text(b)?.startsWith(label),
     );
   const changeButton = (name: string) => buttonIn(name, 'Change leagues and programs');
-  const adminButton = (name: string) => buttonIn(name, 'Make org admin');
-  const organizerButton = (name: string) => buttonIn(name, 'Make league organizer');
+  const adminButton = (name: string) => buttonIn(name, 'Make admin');
+  const organizerButton = (name: string) => buttonIn(name, 'Make manager');
   const form = () => document.querySelector<HTMLFormElement>('#member-access form');
   const panelHeading = () => text(document.querySelector('#member-access-heading')) ?? null;
   const sheet = () => document.querySelector('hlm-sheet-content');
@@ -258,7 +258,7 @@ describe('AdminStaff: Change leagues and programs', () => {
   };
 
   describe('the button', () => {
-    it('shows on each league organizer’s row only, after Make org admin, never on an org admin’s or the caller’s', async () => {
+    it('shows on each manager’s row only, after Make admin, never on an admin’s or the caller’s', async () => {
       await open();
       expect(changeButton('Priya')).toBeDefined();
       expect(changeButton('Dana')).toBeDefined();
@@ -342,7 +342,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       await pressCancel();
       organizerButton('Luis')!.click();
       await o.flush();
-      expect(panelHeading()).toBe('Make Luis Herrera a league organizer');
+      expect(panelHeading()).toBe('Make Luis Herrera a manager');
       await pressCancel();
       await pressChange('Dana');
       expect(panelHeading()).toBe("Change Dana Whitlock's leagues and programs");
@@ -745,7 +745,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       expect(document.activeElement).toBe(formAlert());
     });
 
-    it('closes the form when another admin makes the member an org admin, and the status says the role changed', async () => {
+    it('closes the form when another admin makes the member an admin, and the status says the role changed', async () => {
       await open();
       await pressChange('Priya');
       box('Coed 7v7 Rec').focus();

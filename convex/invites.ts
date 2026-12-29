@@ -27,6 +27,7 @@ import { findUsableInvite } from './lib/inviteLookup';
 import { insertPendingInvite, setInviteStatus } from './lib/inviteWrites';
 import { generateInviteToken, hashInviteToken, timingSafeEqual } from './lib/inviteToken';
 import { insertMembership } from './lib/memberships';
+import { isOrganizationWide, staffActionFor } from './lib/permissions';
 import { roleValidator, type Role } from './lib/roles';
 
 export const PENDING_INVITES_LIMIT = 200;
@@ -38,7 +39,7 @@ function refuse(error: InviteInputError): never {
 
 // An action: Convex seeds the randomness of queries and mutations, which does not suit a bearer
 // secret.
-// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: it turns away a caller with no identity, then insertPending authorizes the caller as an org admin of the organization inside the transaction that writes the invite.
+// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: it turns away a caller with no identity, then insertPending authorizes the caller as an admin of the organization inside the transaction that writes the invite.
 export const create = action({
   args: {
     organizationId: v.id('organizations'),
@@ -56,7 +57,7 @@ export const create = action({
     ctx,
     args,
   ): Promise<{ inviteId: Id<'invites'>; token: string; expiresAt: number }> => {
-    // Before any token is made; `insertPending` does the real check, as an org admin.
+    // Before any token is made; `insertPending` does the real check, as an admin.
     if (!(await ctx.auth.getUserIdentity())) throw new Error('Sign in required');
     const token = generateInviteToken();
     const tokenHash = await hashInviteToken(token);
@@ -85,9 +86,9 @@ async function checkInviteAllowed(
 
   const leagueIds = [...new Set(args.leagueIds)];
   const requestedProgramIds = [...new Set(args.programIds)];
-  if (args.role === 'orgAdmin') {
+  if (isOrganizationWide(args.role)) {
     if (leagueIds.length > 0 || requestedProgramIds.length > 0) {
-      throw new Error('An org admin invite carries no leagues or programs');
+      throw new Error('An admin invite carries no leagues or programs');
     }
   } else {
     // A caller that sends `programIds` offers the organization's programs, so its message names them.
@@ -159,7 +160,7 @@ export const insertPending = internalMutation({
   },
   returns: v.object({ inviteId: v.id('invites'), expiresAt: v.number() }),
   handler: async (ctx, args) => {
-    await requireOrgAdmin(ctx, args.organizationId);
+    await requireOrgAdmin(ctx, args.organizationId, staffActionFor(args.role));
     const { email, leagueIds, programIds } = await checkInviteAllowed(ctx, args, () => {
       throw new Error('Not allowed');
     });
@@ -186,7 +187,7 @@ export const revoke = mutation({
     await requireUser(ctx);
     const invite = await ctx.db.get('invites', inviteId);
     if (!invite) throw new Error('Not allowed');
-    await requireOrgAdmin(ctx, invite.organizationId);
+    await requireOrgAdmin(ctx, invite.organizationId, staffActionFor(invite.role));
     if (invite.status !== 'pending') {
       throw new ConvexError({
         code: 'notPending',
@@ -205,7 +206,7 @@ export const restore = mutation({
     await requireUser(ctx);
     const invite = await ctx.db.get('invites', inviteId);
     if (!invite) throw new Error('Not allowed');
-    await requireOrgAdmin(ctx, invite.organizationId);
+    await requireOrgAdmin(ctx, invite.organizationId, staffActionFor(invite.role));
     if (invite.status !== 'revoked') {
       throw new ConvexError({
         code: 'notRevoked',
@@ -241,7 +242,7 @@ export const pendingCount = query({
   args: { organizationId: v.id('organizations') },
   returns: v.number(),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageStaff');
     const organization = await ctx.db.get('organizations', organizationId);
     return organization?.pendingInviteCount ?? 0;
   },
@@ -262,7 +263,7 @@ export const listPending = query({
     }),
   ),
   handler: async (ctx, { organizationId }) => {
-    await requireOrgAdmin(ctx, organizationId);
+    await requireOrgAdmin(ctx, organizationId, 'manageStaff');
     const invites: Doc<'invites'>[] = await ctx.db
       .query('invites')
       .withIndex('by_organizationId_and_status', (q) =>
@@ -427,14 +428,14 @@ export const accept = mutation({
       camps,
       trainings,
     } = await summarise(ctx, invite);
-    const isOrgAdmin = invite.role === 'orgAdmin';
+    const organizationWide = isOrganizationWide(invite.role);
     await insertMembership(
       ctx,
       user._id,
       invite.organizationId,
       invite.role,
-      isOrgAdmin ? [] : leagueIds,
-      isOrgAdmin ? [] : programIds,
+      organizationWide ? [] : leagueIds,
+      organizationWide ? [] : programIds,
     );
     await setInviteStatus(ctx, invite._id, { status: 'accepted' });
     return {

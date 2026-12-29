@@ -136,16 +136,11 @@ async function setup() {
       });
       users[name] = { authUserId: account._id, userId };
     }
-    const memberships: [
-      Person,
-      Id<'organizations'>,
-      'orgAdmin' | 'leagueOrganizer',
-      Id<'leagues'>[],
-    ][] = [
-      ['admin-a', a, 'orgAdmin', []],
-      ['organizer-coed', a, 'leagueOrganizer', [coed._id]],
-      ['organizer-mens', a, 'leagueOrganizer', [mens._id]],
-      ['admin-b', b, 'orgAdmin', []],
+    const memberships: [Person, Id<'organizations'>, 'admin' | 'assigned', Id<'leagues'>[]][] = [
+      ['admin-a', a, 'admin', []],
+      ['organizer-coed', a, 'assigned', [coed._id]],
+      ['organizer-mens', a, 'assigned', [mens._id]],
+      ['admin-b', b, 'admin', []],
     ];
     for (const [name, organizationId, role, leagueIds] of memberships) {
       await ctx.db.insert('memberships', {
@@ -544,7 +539,7 @@ describe('waitlist.promote', () => {
     expect(await snapshot(s)).toEqual(before);
   });
 
-  test('an org admin of the organization may promote', async () => {
+  test('an admin of the organization may promote', async () => {
     const { s, entryId } = await raisedWithEntry();
     await expect(promote(s, entryId, 'admin-a')).resolves.toMatchObject({ teamCount: 3 });
   });

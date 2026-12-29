@@ -85,7 +85,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -97,7 +97,7 @@ async function setup() {
       }
     };
     await member('admin-a', organizationA);
-    await member('organizer-a', organizationA, 'leagueOrganizer');
+    await member('organizer-a', organizationA, 'assigned');
     await member('admin-b', organizationB);
     await member('stranger', null);
     return {
@@ -138,8 +138,8 @@ function refusedCallers(s: Setup) {
   return [
     ['unauthenticated', s.t, 'Sign in required'],
     ['identity with no users row', s.t.withIdentity(identity('ghost')), 'Sign in required'],
-    ['league organizer of A', s.t.withIdentity(identity('organizer-a')), 'Not allowed'],
-    ['org admin of B', s.adminB, 'Not allowed'],
+    ['manager of A', s.t.withIdentity(identity('organizer-a')), 'Not allowed'],
+    ['admin of B', s.adminB, 'Not allowed'],
     ['non-member', s.t.withIdentity(identity('stranger')), 'Not allowed'],
   ] as const;
 }
@@ -535,7 +535,7 @@ describe('tournaments.create', () => {
     ).toMatchObject({ field: 'slug', code: 'slugTaken' });
   });
 
-  test('refuses every caller who is not an org admin of the organization, and writes nothing', async () => {
+  test('refuses every caller who is not an admin of the organization, and writes nothing', async () => {
     const s = await setup();
     const before = await snapshot(s.t);
     for (const [label, caller, message] of refusedCallers(s)) {
@@ -575,7 +575,7 @@ describe('tournaments.isSlugAvailable', () => {
     ).toBe(true);
   });
 
-  test('refuses every caller who is not an org admin of the organization', async () => {
+  test('refuses every caller who is not an admin of the organization', async () => {
     const s = await setup();
     for (const [label, caller, message] of refusedCallers(s)) {
       await expect(
@@ -698,7 +698,7 @@ describe('tournaments.listForOrganization', () => {
     expect(rows).toHaveLength(ADMIN_TOURNAMENTS_LIMIT);
   });
 
-  test('refuses every caller who is not an org admin of the organization', async () => {
+  test('refuses every caller who is not an admin of the organization', async () => {
     const s = await setup();
     await s.adminA.mutation(api.tournaments.create, valid(s));
     for (const [label, caller, message] of refusedCallers(s)) {
@@ -756,7 +756,7 @@ async function forbiddenBy(call: Promise<unknown>) {
 }
 
 describe('tournaments.publish', () => {
-  test('an org admin publishes a draft: its program and tournament read published and nothing else changes', async () => {
+  test('an admin publishes a draft: its program and tournament read published and nothing else changes', async () => {
     const s = await setup();
     const tournamentId = await draftIn(s);
     const before = await snapshot(s.t);
@@ -790,7 +790,7 @@ describe('tournaments.publish', () => {
     expect(await snapshot(s.t)).toEqual(before);
   });
 
-  test('refuses every caller who is not an org admin of the organization, and keeps the draft', async () => {
+  test('refuses every caller who is not an admin of the organization, and keeps the draft', async () => {
     const s = await setup();
     const tournamentId = await draftIn(s);
     for (const [label, caller, message] of refusedCallers(s)) {
@@ -856,13 +856,13 @@ describe('tournaments.publish', () => {
 describe('tournaments.getForManagement', () => {
   const slugs = { orgSlug: 'org-a', tournamentSlug: 'winter-doubles-classic' };
 
-  test('gives an org admin the draft’s details and its id for Publish', async () => {
+  test('gives an admin the draft’s details and its id for Publish', async () => {
     const s = await setup();
     const tournamentId = await draftIn(s, { locationIds: [s.bravo, s.alpha] });
     expect(await s.adminA.query(api.tournaments.getForManagement, slugs)).toEqual({
       tournamentId,
       organizationId: s.organizationA,
-      role: 'orgAdmin',
+      role: 'admin',
       name: 'Winter Doubles Classic',
       slug: 'winter-doubles-classic',
       status: 'draft',
@@ -915,7 +915,7 @@ describe('tournaments.getForManagement', () => {
     expect(page).toMatchObject({
       tournamentId,
       organizationId: s.organizationA,
-      role: 'leagueOrganizer',
+      role: 'assigned',
       name: 'Winter Doubles Classic',
       status: 'draft',
     });
@@ -986,7 +986,7 @@ describe('tournaments.getForManagement', () => {
     }
   });
 
-  test('does not give another organization’s tournament to an org admin of A', async () => {
+  test('does not give another organization’s tournament to an admin of A', async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
       const programId = await ctx.db.insert('programs', {
@@ -1029,7 +1029,7 @@ describe('tournaments.getForManagement', () => {
     ).toBe('b-open');
   });
 
-  test('refuses a league organizer, a member of another organization, a non-member, and a signed-out caller as forbidden', async () => {
+  test('refuses a manager, a member of another organization, a non-member, and a signed-out caller as forbidden', async () => {
     const s = await setup();
     await draftIn(s);
     for (const caller of [
@@ -1055,7 +1055,7 @@ describe('tournaments.getForManagement', () => {
 describe('tournaments.getForCopy', () => {
   const args = { organizationSlug: 'org-a', slug: 'winter-doubles-classic' };
 
-  test('gives an org admin what a copy starts from, with the next free web address and no dates', async () => {
+  test('gives an admin what a copy starts from, with the next free web address and no dates', async () => {
     const s = await setup();
     await draftIn(s, { locationIds: [s.bravo, s.alpha] });
     expect(await s.adminA.query(api.tournaments.getForCopy, args)).toEqual({
@@ -1178,7 +1178,7 @@ describe('tournaments.getForCopy', () => {
     }
   });
 
-  test('refuses a signed-out caller, a league organizer, a non-member, and an org admin of another organization', async () => {
+  test('refuses a signed-out caller, a manager, a non-member, and an admin of another organization', async () => {
     const s = await setup();
     await draftIn(s);
     for (const [label, caller, message] of refusedCallers(s)) {
@@ -1246,7 +1246,7 @@ describe('tournaments.getForCopy', () => {
     expect(slugsOf(await listPublic(s, { sport: 'beachVolleyball' }))).not.toContain(fields.slug);
   });
 
-  test('refuses a league organizer assigned to the source tournament, as it refuses an unassigned one', async () => {
+  test('refuses a manager assigned to the source tournament, as it refuses an unassigned one', async () => {
     const s = await setup();
     const tournamentId = await draftIn(s);
     await assign(s, 'organizer-a', tournamentId);
@@ -1345,7 +1345,7 @@ describe('tournaments.getPublicPage', () => {
     }
   });
 
-  test('is null for a draft, even for its org admin, and answers once it is published', async () => {
+  test('is null for a draft, even for its admin, and answers once it is published', async () => {
     const s = await setup();
     const tournamentId = await draftIn(s);
     expect(await s.t.query(api.tournaments.getPublicPage, slugs)).toBeNull();
@@ -1879,7 +1879,7 @@ describe('tournaments.updateDetails and undoUpdateDetails', () => {
     return tournamentId;
   }
 
-  test('an org admin changes the dates, deadline, maximum, and sets per game, and nothing else changes', async () => {
+  test('an admin changes the dates, deadline, maximum, and sets per game, and nothing else changes', async () => {
     vi.useFakeTimers({ now: TODAY });
     const s = await setup();
     const tournamentId = await draftIn(s);

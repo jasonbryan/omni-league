@@ -170,7 +170,7 @@ describe('seed:demo: Double Trouble Doubles has first-round results, so a team i
       await ctx.db.insert('memberships', {
         userId: user._id,
         organizationId: organization._id,
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
       });
     });

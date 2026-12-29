@@ -1,4 +1,4 @@
-// Seeds its own organization and league organizer through the local Convex backend, so the test is
+// Seeds its own organization and manager through the local Convex backend, so the test is
 // skipped with E2E_BASE_URL set.
 import type { Page } from '@playwright/test';
 import { expectAccessible } from './support/a11y';
@@ -23,16 +23,14 @@ const main = (page: Page) => page.getByRole('main');
 const members = (page: Page) => page.locator('section[aria-labelledby="members-heading"]');
 
 test.describe('Staff: changing a role', () => {
-  test('an org admin makes a league organizer an org admin, then undoes it', async ({
-    page,
-  }, testInfo) => {
+  test('an admin makes a manager an admin, then undoes it', async ({ page }, testInfo) => {
     const admin = newUser('Admin');
     await signUp(page, admin);
     const tenant = await seedTenant({ name: 'E2E Role', locations: LOCATIONS, leagues: LEAGUES });
     await convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
       email: admin.email,
-      role: 'orgAdmin',
+      role: 'admin',
     });
     const organizer = await seedUser(newUser('Organizer'));
     await convexRun('testing:addLeagueOrganizer', {
@@ -44,7 +42,7 @@ test.describe('Staff: changing a role', () => {
     await page.goto(`/app/organizations/${tenant.slug}/staff`);
     await expect(main(page).getByRole('heading', { level: 1, name: 'Staff' })).toBeVisible();
     const row = members(page).locator('#members-list > li').filter({ hasText: organizer.name });
-    await expect(row).toContainText('League organizer for Coed 7v7 Rec');
+    await expect(row).toContainText('Manager for Coed 7v7 Rec');
     await expect(
       members(page)
         .locator('#members-list > li')
@@ -52,25 +50,25 @@ test.describe('Staff: changing a role', () => {
         .getByRole('button'),
     ).toHaveCount(0);
 
-    await page.getByRole('button', { name: `Make org admin for ${organizer.name}` }).click();
+    await page.getByRole('button', { name: `Make admin for ${organizer.name}` }).click();
     const promoted = members(page).getByRole('status');
-    await expect(promoted).toContainText(`${organizer.name} is now an org admin.`);
+    await expect(promoted).toContainText(`${organizer.name} is now an admin.`);
     await expect(promoted).toContainText(
       `They can manage everything in ${tenant.name}, including staff.`,
     );
     await expect(promoted).toBeFocused();
-    await expect(row).toContainText('Org admin');
+    await expect(row).toContainText('Admin');
     await expect(row).not.toContainText('Coed 7v7 Rec');
     await screenshot(page, testInfo, 'staff-role-promoted');
     await expectAccessible(page);
 
-    await page.getByRole('button', { name: `Undo making ${organizer.name} an org admin` }).click();
+    await page.getByRole('button', { name: `Undo making ${organizer.name} an admin` }).click();
     const undone = members(page).getByRole('status');
-    await expect(undone).toContainText(`${organizer.name} is a league organizer again.`);
+    await expect(undone).toContainText(`${organizer.name} is a manager again.`);
     await expect(undone).toBeFocused();
-    await expect(row).toContainText('League organizer for Coed 7v7 Rec');
+    await expect(row).toContainText('Manager for Coed 7v7 Rec');
     await expect(
-      page.getByRole('button', { name: `Make org admin for ${organizer.name}` }),
+      page.getByRole('button', { name: `Make admin for ${organizer.name}` }),
     ).toBeVisible();
     await screenshot(page, testInfo, 'staff-role-undone');
     await expectAccessible(page);

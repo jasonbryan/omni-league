@@ -47,7 +47,7 @@ async function setup() {
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
     ) => {
       const userId = await ctx.db.insert('users', {
         authUserId,
@@ -59,7 +59,7 @@ async function setup() {
       }
     };
     await member('admin-a', organizationA);
-    await member('organizer-a', organizationA, 'leagueOrganizer');
+    await member('organizer-a', organizationA, 'assigned');
     await member('admin-b', organizationB);
     await member('stranger', null);
     const locationA = (await ctx.db
@@ -125,14 +125,14 @@ const draftIdOf = (s: Setup, organizationId: Id<'organizations'>) =>
   });
 
 describe('leagues.draftCount', () => {
-  test('returns the organization’s draft count to its org admin', async () => {
+  test('returns the organization’s draft count to its admin', async () => {
     const s = await setup();
     expect(
       await s.asAdminA.query(api.leagues.draftCount, { organizationId: s.organizationA }),
     ).toBe(1);
   });
 
-  test('refuses the unauthenticated, a league organizer, a non-member, and another organization’s admin', async () => {
+  test('refuses the unauthenticated, a manager, a non-member, and another organization’s admin', async () => {
     const s = await setup();
     const args = { organizationId: s.organizationA };
     await expect(s.t.query(api.leagues.draftCount, args)).rejects.toThrow(/Sign in required/);

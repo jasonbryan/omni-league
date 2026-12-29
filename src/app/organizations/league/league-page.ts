@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { NotFoundView } from '../../not-found/not-found-view';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { ServerErrorView } from '../../server-error/server-error-view';
@@ -34,7 +35,7 @@ import { ProgramNoAccess } from '../admin/program-no-access';
         @case ('ready') {
           @if (context.league(); as league) {
             <ng-template appShellSidebar>
-              @if (league.role === 'orgAdmin') {
+              @if (managesOrganization()) {
                 <app-admin-sidebar
                   [organization]="{
                     organizationId: league.organizationId,
@@ -75,6 +76,9 @@ import { ProgramNoAccess } from '../admin/program-no-access';
 })
 export class LeaguePage {
   protected readonly context = inject(LeagueContext);
+  protected readonly managesOrganization = computed(() =>
+    mayInOrganization(this.context.league()?.role, 'manageOrganization'),
+  );
 
   constructor() {
     // Providers are created on first use; the landing must listen from the arrival, not from when the league loads.

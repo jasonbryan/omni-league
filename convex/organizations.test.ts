@@ -1405,7 +1405,7 @@ describe('organizations.getAttention', () => {
       const member = async (
         authUserId: string,
         organizationId: Id<'organizations'> | null,
-        role: 'orgAdmin' | 'leagueOrganizer',
+        role: 'admin' | 'assigned',
       ) => {
         const userId = await ctx.db.insert('users', {
           authUserId,
@@ -1416,10 +1416,10 @@ describe('organizations.getAttention', () => {
           await ctx.db.insert('memberships', { userId, organizationId, role, leagueIds: [] });
         }
       };
-      await member('admin-a', a, 'orgAdmin');
-      await member('organizer-a', a, 'leagueOrganizer');
-      await member('admin-b', b, 'orgAdmin');
-      await member('stranger', null, 'orgAdmin');
+      await member('admin-a', a, 'admin');
+      await member('organizer-a', a, 'assigned');
+      await member('admin-b', b, 'admin');
+      await member('stranger', null, 'admin');
       return { a, b };
     });
     return { t, ...ids };
@@ -1495,7 +1495,7 @@ describe('organizations.getAttention', () => {
         await insertPendingInvite(ctx, {
           organizationId,
           email: invite.email,
-          role: 'orgAdmin',
+          role: 'admin',
           leagueIds: [],
           tokenHash: `hash-${invite.email}`,
           expiresAt: invite.expiresAt,
@@ -1578,7 +1578,7 @@ describe('organizations.getAttention', () => {
       await ctx.db.insert('invites', {
         organizationId: s.a,
         email: 'gone@example.test',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
         tokenHash: 'hash-gone',
         expiresAt: 500,
@@ -1692,7 +1692,7 @@ describe('organizations.getAttention', () => {
     });
   });
 
-  test('refuses a league organizer, an org admin of another organization, a non-member, and an unauthenticated caller', async () => {
+  test('refuses a manager, an admin of another organization, a non-member, and an unauthenticated caller', async () => {
     const { t, a } = await setupAttention();
     for (const caller of ['organizer-a', 'admin-b', 'stranger', 'ghost', null]) {
       const run = caller ? t.withIdentity(identity(caller)) : t;

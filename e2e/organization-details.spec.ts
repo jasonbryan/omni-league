@@ -10,7 +10,7 @@ import { newUser } from './support/users';
 
 test.skip(remoteBaseUrl !== undefined, 'E2E_BASE_URL is set: no local Convex backend to seed');
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 const main = (page: Page) => page.getByRole('main');
 const field = (page: Page) => page.locator('#cityState');
@@ -43,7 +43,7 @@ test.describe('the Details page', () => {
   test('saves City, state with a status and Undo, and Undo restores the earlier value', async ({
     page,
   }, testInfo) => {
-    const { tenant } = await openDetails(page, 'orgAdmin', 'Corpus Christi, TX');
+    const { tenant } = await openDetails(page, 'admin', 'Corpus Christi, TX');
     await expect(main(page).getByRole('heading', { level: 1, name: 'Details' })).toBeVisible();
     await expect(page).toHaveTitle(`Details | ${tenant.name} | Omni League`);
     await expect(page.locator('#name')).toHaveValue(tenant.name);

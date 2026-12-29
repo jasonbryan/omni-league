@@ -55,7 +55,7 @@ const join = (
   { t }: TournamentWorld,
   who: Person,
   organizationId: Id<'organizations'>,
-  role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+  role: 'admin' | 'assigned' = 'admin',
 ) => t.run((ctx) => insertMembership(ctx, who.userId, organizationId, role));
 
 const leave = ({ t }: TournamentWorld, who: Person, organizationId: Id<'organizations'>) =>
@@ -196,7 +196,7 @@ describe.each(WAYS)('$way', ({ code, limit, add, prepare }) => {
   });
 
   test.each(['past_due', 'uncollectible'] as const)(
-    'refused to an org admin of an organization with a bill that is %s, which it names',
+    'refused to an admin of an organization with a bill that is %s, which it names',
     async (status) => {
       const world = await tournamentWorld();
       const press = await prepare(world, world.admin);
@@ -257,7 +257,7 @@ describe.each(WAYS)('$way', ({ code, limit, add, prepare }) => {
     expect(await refused(world, press)).toMatchObject({ organization: { name: 'alpha Club' } });
   });
 
-  test('a past-due bill holds back only the org admins and the creator', async () => {
+  test('a past-due bill holds back only the admins and the creator', async () => {
     const world = await tournamentWorld();
     await addPlatformBill(world);
     for (const who of [world.leagueOrganizer, world.foreignAdmin]) {
@@ -270,7 +270,7 @@ describe.each(WAYS)('$way', ({ code, limit, add, prepare }) => {
 
   test.each([
     { now: 'has left', role: null },
-    { now: 'is a league organizer there', role: 'leagueOrganizer' as const },
+    { now: 'is a manager there', role: 'assigned' as const },
   ])('refused to its creator, who $now, with no name', async ({ role }) => {
     const world = await tournamentWorld();
     const by = world.stranger;
@@ -383,7 +383,7 @@ test('two presses at once on two organizations open one account below the limit'
   expect(await callsTo(world, 'accounts.create')).toHaveLength(1);
 });
 
-test('nobody but an org admin learns why Connect Stripe would be refused', async () => {
+test('nobody but an admin learns why Connect Stripe would be refused', async () => {
   const world = await tournamentWorld();
   const organizationId = await addOrganization(world, { by: world.stranger, createdAt: NOW });
   await addPlatformBill(world, { organizationId });
@@ -402,7 +402,7 @@ test('a user in more organizations than one check reads creates one, unless one 
     for (let at = 0; at < 250; at++) {
       const organization = { name: `Club ${at}`, slug: `many-${at}` };
       const organizationId = await insertOrganization(ctx, organization);
-      await insertMembership(ctx, by.userId, organizationId, 'orgAdmin');
+      await insertMembership(ctx, by.userId, organizationId, 'admin');
     }
   });
   await create(world, by, { name: 'Last Club', slug: 'last-club' });

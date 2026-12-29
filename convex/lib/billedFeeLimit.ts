@@ -1,7 +1,7 @@
 // Imports only `convex/values`, so the app can import it.
 import { type Infer, v } from 'convex/values';
 
-/** For an org admin only, beside a `billed_fee_cap` refusal: the most the organization may owe, and what lifts the limit. */
+/** For an admin only, beside a `billed_fee_cap` refusal: the most the organization may owe, and what lifts the limit. */
 export const feeLimitValidator = v.object({
   capCents: v.number(),
   /** Absent where nothing the organization can do now lifts it. */

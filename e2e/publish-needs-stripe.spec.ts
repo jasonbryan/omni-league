@@ -10,7 +10,7 @@ test.use({ expectedConvexErrors: ['seasons:publish'] });
 
 const FIELDS = 'Redfish Flats Fields';
 
-test('an org admin refused a publish connects Stripe from the refusal, comes back, and publishes', async ({
+test('an admin refused a publish connects Stripe from the refusal, comes back, and publishes', async ({
   page,
 }) => {
   const user = newUser('Admin');
@@ -24,7 +24,7 @@ test('an org admin refused a publish connects Stripe from the refusal, comes bac
     convexRun('testing:addMembership', {
       organizationSlug: tenant.slug,
       email: user.email,
-      role: 'orgAdmin',
+      role: 'admin',
     }),
     seedSeasons(tenant, 'coed-7v7-rec', [
       {

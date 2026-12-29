@@ -83,7 +83,7 @@ async function setup({
     const member = async (
       authUserId: string,
       organizationId: Id<'organizations'> | null,
-      role: 'orgAdmin' | 'leagueOrganizer' = 'orgAdmin',
+      role: 'admin' | 'assigned' = 'admin',
       leagueIds: Id<'leagues'>[] = [],
     ) => {
       const userId = await ctx.db.insert('users', {
@@ -102,8 +102,8 @@ async function setup({
       await insertTeamWithCaptain(ctx, season, { name: `Team ${index + 1}`, captainUserId });
     }
     await member('admin-a', a);
-    await member('organizer-coed', a, 'leagueOrganizer', [coed._id]);
-    await member('organizer-mens', a, 'leagueOrganizer', [mens._id]);
+    await member('organizer-coed', a, 'assigned', [coed._id]);
+    await member('organizer-mens', a, 'assigned', [mens._id]);
     await member('admin-b', b);
     await member('stranger', null);
     await member('newcomer', null);
@@ -292,7 +292,7 @@ describe('seasons.setMaxTeams', () => {
     expect((await season(s))?.maxTeams).toBe(12);
   });
 
-  test('an org admin of the organization may set it', async () => {
+  test('an admin of the organization may set it', async () => {
     const s = await setup();
     await setMax(s, 5, 'admin-a');
     expect((await season(s))?.maxTeams).toBe(5);
@@ -300,7 +300,7 @@ describe('seasons.setMaxTeams', () => {
 
   test.each([
     ['an organizer of another league', 'organizer-mens', 'Not allowed'],
-    ['an org admin of another organization', 'admin-b', 'Not allowed'],
+    ['an admin of another organization', 'admin-b', 'Not allowed'],
     ['a captain in the season', 'captain-1', 'Not allowed'],
     ['a non-member', 'stranger', 'Not allowed'],
   ])('refuses %s and changes nothing', async (_label, authUserId, message) => {

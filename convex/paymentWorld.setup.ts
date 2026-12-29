@@ -596,7 +596,7 @@ export function disconnect(
 
 type AdminWorld = Pick<TournamentWorld, 't' | 'a' | 'as' | 'admin'>;
 
-/** An org admin connects another Stripe account, which can take payments. Answers its id. */
+/** An admin connects another Stripe account, which can take payments. Answers its id. */
 export async function connectAgain({ t, as, a, admin }: AdminWorld): Promise<string> {
   await as(admin).action(api.stripeConnect.startOnboarding, { organizationId: a });
   return t.run(async (ctx) => {

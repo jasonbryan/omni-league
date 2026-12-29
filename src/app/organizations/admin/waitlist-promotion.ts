@@ -58,7 +58,7 @@ export function injectWaitlistPromotion<EntryId extends string>(options: {
   resultAlert: () => AdminAlert | AdminOfflineAlert | undefined;
   /** Takes focus when there is no result alert to take it. */
   headingSelector: string;
-  /** The Payments page; `null` for a viewer who is not an org admin. */
+  /** The Payments page; `null` for a viewer who is not an admin. */
   payBillHref: () => string | null;
 }): WaitlistPromotion<EntryId> {
   const injector = inject(Injector);

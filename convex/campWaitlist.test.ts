@@ -40,7 +40,7 @@ const WEEK = {
 const SELF: Participant = { kind: 'self' };
 const MINOR = (minorName: string): Participant => ({ kind: 'minor', minorName });
 
-type Role = 'orgAdmin' | 'leagueOrganizer';
+type Role = 'admin' | 'assigned';
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -167,20 +167,20 @@ async function setup() {
       organizationA,
       adminA: await person('admin-a', 'Ada Admin', {
         organizationId: organizationA,
-        role: 'orgAdmin',
+        role: 'admin',
       }),
       adminB: await person('admin-b', 'Bo Admin', {
         organizationId: organizationB,
-        role: 'orgAdmin',
+        role: 'admin',
       }),
       assigned: await person('assigned', 'Olive Organizer', {
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         programIds: [junior.programId],
       }),
       unassigned: await person('unassigned', 'Uma Organizer', {
         organizationId: organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         programIds: [fall.programId],
       }),
       guardian: await person('guardian', 'Gail Guardian', null),
@@ -575,7 +575,7 @@ describe('campWaitlist.promote', () => {
   }
 
   test.each([
-    ['an org admin', (s: Setup) => s.asAdmin],
+    ['an admin', (s: Setup) => s.asAdmin],
     ['an organizer assigned to the camp', (s: Setup) => s.asAssigned],
   ])('lets %s promote the first entry', async (_, caller) => {
     const s = await setup();
@@ -588,10 +588,10 @@ describe('campWaitlist.promote', () => {
 
   test.each([
     ['an unauthenticated caller', (s: Setup) => s.signedOut],
-    ['an org admin of another organization', (s: Setup) => s.asOtherAdmin],
+    ['an admin of another organization', (s: Setup) => s.asOtherAdmin],
     ['a player', (s: Setup) => s.asPat],
     ['the person waiting', (s: Setup) => s.asGuardian],
-    ['a league organizer not assigned to the camp', (s: Setup) => s.asUnassigned],
+    ['a manager not assigned to the camp', (s: Setup) => s.asUnassigned],
   ])('refuses %s and writes nothing', async (_, caller) => {
     const s = await setup();
     const { sessionId, first } = await waiting(s);
@@ -733,8 +733,8 @@ describe('campWaitlist.listForSession', () => {
 
   test.each([
     ['an unauthenticated caller', (s: Setup) => s.signedOut],
-    ['an org admin of another organization', (s: Setup) => s.asOtherAdmin],
-    ['a league organizer assigned to another camp', (s: Setup) => s.asUnassigned],
+    ['an admin of another organization', (s: Setup) => s.asOtherAdmin],
+    ['a manager assigned to another camp', (s: Setup) => s.asUnassigned],
     ['a player', (s: Setup) => s.asPat],
     ['the guardian of a waiting child', (s: Setup) => s.asGuardian],
   ])('refuses %s and returns no name', async (_, caller) => {

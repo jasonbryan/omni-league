@@ -297,7 +297,7 @@ describe('SeasonPage', () => {
     });
   });
 
-  describe('an org admin with teams and free agents', () => {
+  describe('an admin with teams and free agents', () => {
     beforeEach(async () => {
       await open(COED, VIEW, FREE_AGENTS);
     });
@@ -654,7 +654,7 @@ describe('SeasonPage', () => {
     expect(teamRows()).toHaveLength(3);
   });
 
-  it('a league organizer gets their sidebar, with the league marked but not as the page', async () => {
+  it('a manager gets their sidebar, with the league marked but not as the page', async () => {
     await open(COED_AS_ORGANIZER, VIEW, FREE_AGENTS);
     const current = page.ownerDocument.querySelector('nav[aria-label$=" leagues"] a[aria-current]');
     expect(text(current)).toBe('Coed 7v7 Rec');
@@ -1124,8 +1124,8 @@ describe('SeasonPage', () => {
 
     describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
       it.each([
-        { role: 'orgAdmin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
-        { role: 'leagueOrganizer', paymentsPath: null },
+        { role: 'admin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
+        { role: 'assigned', paymentsPath: null },
       ])(
         'says what ends it to the $role, and keeps the chosen team',
         async ({ role, paymentsPath }) => {
@@ -1726,8 +1726,8 @@ describe('SeasonPage', () => {
 
     describe.each(BILLING_PAUSES)('while $pause', ({ refusal, expectAlert }) => {
       it.each([
-        { role: 'orgAdmin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
-        { role: 'leagueOrganizer', paymentsPath: null },
+        { role: 'admin', paymentsPath: `/app/organizations/${GULF.slug}/payments` },
+        { role: 'assigned', paymentsPath: null },
       ])('promote refused says what ends it to the $role', async ({ role, paymentsPath }) => {
         await open({ ...COED, role }, ROOM_VIEW, FREE_AGENTS, WAITLIST);
         promoteButton('Late Lobsters')!.click();

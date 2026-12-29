@@ -222,7 +222,7 @@ export class WaitlistPanel {
   readonly waitlist = input.required<WaitlistView | null>();
   readonly teamCount = input.required<number>();
   readonly maxTeams = input<number | undefined>(undefined);
-  /** The Payments page; `null` for a viewer who is not an org admin. */
+  /** The Payments page; `null` for a viewer who is not an admin. */
   readonly payBillHref = input.required<string | null>();
   /** A tournament with a bracket takes no more teams, so a waiting team cannot be promoted. */
   readonly promotionClosed = input(false);

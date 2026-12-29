@@ -40,7 +40,7 @@ async function setup() {
 const INVITE = {
   organizationSlug: 'org-a',
   email: 'Late@Example.com',
-  role: 'leagueOrganizer' as const,
+  role: 'assigned' as const,
   leagueNames: ['Coed 7v7'],
   expiresAt: 1_000,
 };
@@ -64,7 +64,7 @@ describe('testing:addInvite', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       email: 'late@example.com',
-      role: 'leagueOrganizer',
+      role: 'assigned',
       status: 'pending',
       expiresAt: 1_000,
     });
@@ -229,7 +229,7 @@ describe('testing:seedPendingInvites', () => {
       'many-003@example.test',
     ]);
     expect(rows.map((row) => row.status)).toEqual(['pending', 'pending', 'pending']);
-    expect(rows.every((row) => row.role === 'orgAdmin' && row.leagueIds.length === 0)).toBe(true);
+    expect(rows.every((row) => row.role === 'admin' && row.leagueIds.length === 0)).toBe(true);
     expect(new Set(rows.map((row) => row.tokenHash)).size).toBe(3);
     expect(rows.every((row) => row.expiresAt > Date.now())).toBe(true);
     const row = await organization(t);

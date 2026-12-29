@@ -168,7 +168,7 @@ describe.each(['camp', 'series', 'class'] as const)(
         'an organizer who is not assigned to the program',
         (w: RegistrationWorld) => w.as(w.assignedOrganizer),
       ],
-      ['an org admin of another organization', (w: RegistrationWorld) => w.as(w.foreignAdmin)],
+      ['an admin of another organization', (w: RegistrationWorld) => w.as(w.foreignAdmin)],
       ['the registrant', (w: RegistrationWorld) => w.as(w.guardian)],
       ['a signed-out caller', (w: RegistrationWorld) => w.t],
     ])('is refused to %s', async (_, callerOf) => {

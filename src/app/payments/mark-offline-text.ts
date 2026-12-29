@@ -82,7 +82,7 @@ export function offlineRefusalText(
       }
       return `${teamPayment === 'open' ? "The team's checkout" : `A checkout for ${name}`} is open. Try again once it closes, within an hour.`;
     case 'billing_unavailable': {
-      const next = viewerIsOrgAdmin ? '' : ' Ask an org admin to finish it on the Payments page.';
+      const next = viewerIsOrgAdmin ? '' : ' Ask an admin to finish it on the Payments page.';
       return `Your organization can't be billed until its Stripe account is set up.${next}`;
     }
     case 'platform_bill_past_due':

@@ -1,4 +1,4 @@
-// Only org admins of the organization get what this file answers.
+// Only admins of the organization get what this file answers.
 import { type Infer, v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';

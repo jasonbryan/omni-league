@@ -146,18 +146,18 @@ async function setup(account?: ConnectedAccountStatus) {
     });
     const user = (authUserId: string) =>
       ctx.db.insert('users', { authUserId, name: authUserId, adultConfirmedAt: 1 });
-    const orgAdmin = { role: 'orgAdmin' as const, leagueIds: [] };
+    const orgAdmin = { role: 'admin' as const, leagueIds: [] };
     await ctx.db.insert('memberships', {
       ...{ userId: await user('admin-a'), organizationId: a },
       ...orgAdmin,
     });
     const organizer = await user('organizer');
     await ctx.db.insert('memberships', {
-      ...{ userId: organizer, organizationId: a, role: 'leagueOrganizer' },
+      ...{ userId: organizer, organizationId: a, role: 'assigned' },
       leagueIds: [drafts.leagueId],
       programIds: (await ctx.db.query('programs').collect()).map(({ _id }) => _id),
     });
-    // An org admin elsewhere is still only an organizer here.
+    // An admin elsewhere is still only an organizer here.
     await ctx.db.insert('memberships', { userId: organizer, organizationId: b, ...orgAdmin });
     await ctx.db.insert('memberships', {
       ...{ userId: await user('admin-b'), organizationId: b },
@@ -255,7 +255,7 @@ describe.each(PUBLISHES)('publishing a $type', (each) => {
     await expectRefused(s, each);
   });
 
-  test('gives the Payments page to an org admin of the organization only', async () => {
+  test('gives the Payments page to an admin of the organization only', async () => {
     const s = await setup();
     expect(await refusal(each.publish(s, s.admin))).toEqual(REFUSED_ADMIN);
     expect(await refusal(each.publish(s, s.organizer))).toEqual(REFUSED_ORGANIZER);

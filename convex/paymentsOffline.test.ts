@@ -783,7 +783,7 @@ describe.each(PARENTS)('a mark in a %s is refused, and writes nothing', (parent)
 });
 
 describe.each(PARENTS)('who may mark in a %s', (parent) => {
-  test('org admins and its own organizers, and nobody else, for a team or an entry', async () => {
+  test('admins and its own organizers, and nobody else, for a team or an entry', async () => {
     const world = await worldIn(parent, SPLIT);
     const rosterEntryId = await world.join(world.player);
     const otherLeague = await world.t.run(async (ctx) => {

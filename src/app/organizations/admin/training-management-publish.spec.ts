@@ -94,10 +94,10 @@ describe('TrainingManagement publishing', () => {
     });
   });
 
-  describe('an assigned league organizer', () => {
+  describe('an assigned manager', () => {
     beforeEach(() => open(SCHEDULED_AS_ORGANIZER));
 
-    it('publishes with the same call an org admin makes', async () => {
+    it('publishes with the same call an admin makes', async () => {
       await pressPublish();
       dialogButton('Publish training program').click();
       await o.flush();
@@ -297,8 +297,8 @@ describe('TrainingManagement publishing', () => {
     });
 
     it.each([
-      { reader: 'an org admin', paymentsPath: `/app/organizations/${COASTAL.slug}/payments` },
-      { reader: 'a league organizer', paymentsPath: null },
+      { reader: 'an admin', paymentsPath: `/app/organizations/${COASTAL.slug}/payments` },
+      { reader: 'a manager', paymentsPath: null },
     ])(
       'a refusal because the Stripe account takes no payments tells $reader what to do',
       async ({ paymentsPath }) => {

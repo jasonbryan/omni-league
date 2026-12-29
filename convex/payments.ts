@@ -126,7 +126,7 @@ export const openDisputes = query({
   args: { organizationId: v.id('organizations') },
   returns: openDisputesValidator,
   handler: async (ctx, { organizationId }): Promise<OpenDisputes> => {
-    await requireOrgAdminOrForbidden(ctx, organizationId);
+    await requireOrgAdminOrForbidden(ctx, organizationId, 'viewPayments');
     return listOpenDisputes(ctx, organizationId);
   },
 });
@@ -583,7 +583,7 @@ export const offlineQuote = query({
   handler: async (ctx, args): Promise<OfflineQuote> => {
     const { target } = await requireOfflineTarget(ctx, args);
     const organizationId = organizationOf(target);
-    const viewerIsOrgAdmin = await hasOrgAdminRole(ctx, organizationId);
+    const viewerIsOrgAdmin = await hasOrgAdminRole(ctx, organizationId, 'viewPayments');
     const quote = await quoteOffline(ctx, target);
     if (!viewerIsOrgAdmin || quote.refusal?.code !== 'billed_fee_cap') {
       return { ...quote, viewerIsOrgAdmin };

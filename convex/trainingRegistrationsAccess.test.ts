@@ -112,7 +112,7 @@ describe('who may change a class or read a registration', () => {
         name: 'zed',
         adultConfirmedAt: 1,
       });
-      await insertMembership(ctx, id, s.otherOrganization, 'orgAdmin');
+      await insertMembership(ctx, id, s.otherOrganization, 'admin');
     });
     const otherAdmin = s.t.withIdentity(identity('zed'));
     const classId = s.trainings['open'].classIds[0];

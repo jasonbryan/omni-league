@@ -81,10 +81,10 @@ async function setup() {
       gulf: await insertTournamentProgram(ctx, organizationA, 'Gulf Coast Beach Open', 'gulf'),
       junior: await insertCampProgram(ctx, organizationA, 'Junior Camp', 'junior'),
       tournamentB: await insertTournamentProgram(ctx, organizationB, 'B Open', 'b-open'),
-      adminA: await person('admin-a', organizationA, 'orgAdmin'),
-      adminA2: await person('admin-a2', organizationA, 'orgAdmin'),
-      organizerA: await person('organizer-a', organizationA, 'leagueOrganizer', [coed.leagueId]),
-      adminB: await person('admin-b', organizationB, 'orgAdmin'),
+      adminA: await person('admin-a', organizationA, 'admin'),
+      adminA2: await person('admin-a2', organizationA, 'admin'),
+      organizerA: await person('organizer-a', organizationA, 'assigned', [coed.leagueId]),
+      adminB: await person('admin-b', organizationB, 'admin'),
     };
   });
   const as = (who: { authUserId: string }) => t.withIdentity(identity(who.authUserId));
@@ -114,8 +114,8 @@ const staffCountOf = (s: Setup, organizationId: Id<'organizations'>) =>
 
 const promote = (membershipId: Id<'memberships'>) => ({
   membershipId,
-  fromRole: 'leagueOrganizer' as const,
-  role: 'orgAdmin' as const,
+  fromRole: 'assigned' as const,
+  role: 'admin' as const,
   leagueIds: [],
   programIds: [],
 });
@@ -126,21 +126,21 @@ const demote = (
   programIds: Id<'programs'>[] = [],
 ) => ({
   membershipId,
-  fromRole: 'orgAdmin' as const,
-  role: 'leagueOrganizer' as const,
+  fromRole: 'admin' as const,
+  role: 'assigned' as const,
   leagueIds,
   programIds,
 });
 
 describe('memberships.setRole', () => {
-  test('makes a league organizer an org admin with no leagues or programs, and keeps the staff count', async () => {
+  test('makes a manager an admin with no leagues or programs, and keeps the staff count', async () => {
     const s = await setup();
     const before = await staffCountOf(s, s.organizationA);
     expect(
       await s.asAdminA.mutation(api.memberships.setRole, promote(s.organizerA.membershipId)),
     ).toBeNull();
     const row = await membership(s, s.organizerA.membershipId);
-    expect(row).toMatchObject({ role: 'orgAdmin', leagueIds: [] });
+    expect(row).toMatchObject({ role: 'admin', leagueIds: [] });
     expect(row).not.toHaveProperty('programIds');
     expect(await staffCountOf(s, s.organizationA)).toBe(before);
     await expect(
@@ -150,7 +150,7 @@ describe('memberships.setRole', () => {
     ).resolves.toHaveLength(3);
   });
 
-  test('makes an org admin a league organizer of exactly the league and tournament given', async () => {
+  test('makes an admin a manager of exactly the league and tournament given', async () => {
     const s = await setup();
     const before = await staffCountOf(s, s.organizationA);
     await s.asAdminA.mutation(
@@ -158,7 +158,7 @@ describe('memberships.setRole', () => {
       demote(s.adminA2.membershipId, [s.coed, s.coed], [s.gulf]),
     );
     expect(await membership(s, s.adminA2.membershipId)).toMatchObject({
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [s.coed],
       programIds: [s.gulf],
     });
@@ -174,13 +174,13 @@ describe('memberships.setRole', () => {
     ).rejects.toThrow(/Not allowed/);
   });
 
-  test('a league organizer made one of leagues only stores no programIds', async () => {
+  test('a manager made one of leagues only stores no programIds', async () => {
     const s = await setup();
     await s.asAdminA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [s.coed]));
     expect(await membership(s, s.adminA2.membershipId)).not.toHaveProperty('programIds');
   });
 
-  test('refuses the signed-out, a league organizer, another organization’s admin, and an unknown id, and writes nothing', async () => {
+  test('refuses the signed-out, a manager, another organization’s admin, and an unknown id, and writes nothing', async () => {
     const s = await setup();
     const gone = await s.t.run(async (ctx) => {
       const userId = await ctx.db.insert('users', {
@@ -191,7 +191,7 @@ describe('memberships.setRole', () => {
       const id = await ctx.db.insert('memberships', {
         userId,
         organizationId: s.organizationA,
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [s.coed],
       });
       await ctx.db.delete('memberships', id);
@@ -222,8 +222,8 @@ describe('memberships.setRole', () => {
     await expect(
       s.asAdminA.mutation(api.memberships.setRole, {
         membershipId: own,
-        fromRole: 'orgAdmin',
-        role: 'orgAdmin',
+        fromRole: 'admin',
+        role: 'admin',
         leagueIds: [],
         programIds: [],
       }),
@@ -243,17 +243,17 @@ describe('memberships.setRole', () => {
     expect(await stored(s)).toEqual(before);
   });
 
-  test('an org admin made a league organizer can no longer change the role of the admin who did it', async () => {
+  test('an admin made a manager can no longer change the role of the admin who did it', async () => {
     const s = await setup();
     await s.asAdminA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [s.coed]));
     await expect(
       s.asAdminA2.mutation(api.memberships.setRole, demote(s.adminA.membershipId, [s.coed])),
     ).rejects.toThrow(/Not allowed/);
-    expect(await membership(s, s.adminA.membershipId)).toMatchObject({ role: 'orgAdmin' });
+    expect(await membership(s, s.adminA.membershipId)).toMatchObject({ role: 'admin' });
   });
 
   describe('assignments', () => {
-    test('refuses a league organizer with no assignment with the invite’s message for the organization’s program types', async () => {
+    test('refuses a manager with no assignment with the invite’s message for the organization’s program types', async () => {
       const s = await setup();
       const before = await stored(s);
       await expect(
@@ -321,7 +321,7 @@ describe('memberships.setRole', () => {
       }
     });
 
-    test('throws for an org admin given a league or a program, and writes nothing', async () => {
+    test('throws for an admin given a league or a program, and writes nothing', async () => {
       const s = await setup();
       const before = await stored(s);
       for (const extra of [{ leagueIds: [s.coed] }, { programIds: [s.gulf] }]) {
@@ -330,38 +330,38 @@ describe('memberships.setRole', () => {
             ...promote(s.organizerA.membershipId),
             ...extra,
           }),
-        ).rejects.toThrow(/An org admin carries no leagues or programs/);
+        ).rejects.toThrow(/An admin carries no leagues or programs/);
       }
       expect(await stored(s)).toEqual(before);
     });
   });
 
   describe('the same role', () => {
-    test('replaces a league organizer’s assignments and keeps the staff count', async () => {
+    test('replaces a manager’s assignments and keeps the staff count', async () => {
       const s = await setup();
       const before = await staffCountOf(s, s.organizationA);
       await s.asAdminA.mutation(api.memberships.setRole, {
         membershipId: s.organizerA.membershipId,
-        fromRole: 'leagueOrganizer',
-        role: 'leagueOrganizer',
+        fromRole: 'assigned',
+        role: 'assigned',
         leagueIds: [s.sunday],
         programIds: [],
       });
       expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
-        role: 'leagueOrganizer',
+        role: 'assigned',
         leagueIds: [s.sunday],
       });
       expect(await staffCountOf(s, s.organizationA)).toBe(before);
     });
 
-    test('leaves another org admin unchanged', async () => {
+    test('leaves another admin unchanged', async () => {
       const s = await setup();
       const before = await stored(s);
       expect(
         await s.asAdminA.mutation(api.memberships.setRole, {
           membershipId: s.adminA2.membershipId,
-          fromRole: 'orgAdmin',
-          role: 'orgAdmin',
+          fromRole: 'admin',
+          role: 'admin',
           leagueIds: [],
           programIds: [],
         }),
@@ -372,7 +372,7 @@ describe('memberships.setRole', () => {
 });
 
 describe('memberships.listForOrganization ids', () => {
-  test('returns a league organizer’s league and program ids, leaving out a deleted or foreign one as its name is', async () => {
+  test('returns a manager’s league and program ids, leaving out a deleted or foreign one as its name is', async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
       await ctx.db.patch('memberships', s.organizerA.membershipId, {
@@ -400,10 +400,10 @@ describe('memberships.listForOrganization ids', () => {
 });
 
 describe('memberships.setRole: tenancy and stale pages', () => {
-  test('an org admin of one organization who is a league organizer of another cannot change a role there', async () => {
+  test('an admin of one organization who is a manager of another cannot change a role there', async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
-      await insertMembership(ctx, s.adminA.userId, s.organizationB, 'leagueOrganizer', [s.leagueB]);
+      await insertMembership(ctx, s.adminA.userId, s.organizationB, 'assigned', [s.leagueB]);
     });
     const before = await stored(s);
     await expect(
@@ -412,7 +412,7 @@ describe('memberships.setRole: tenancy and stale pages', () => {
     expect(await stored(s)).toEqual(before);
   });
 
-  test('an Undo with the listed ids puts back the league organizer’s leagues and programs exactly', async () => {
+  test('an Undo with the listed ids puts back the manager’s leagues and programs exactly', async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
       await ctx.db.patch('memberships', s.organizerA.membershipId, {
@@ -443,7 +443,7 @@ describe('memberships.setRole: tenancy and stale pages', () => {
       s.asAdminA.mutation(api.memberships.setRole, demote(s.organizerA.membershipId, [s.coed])),
     ).rejects.toMatchObject({ data: { code: 'roleChanged' } });
     expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [s.sunday],
     });
   });
@@ -455,7 +455,7 @@ describe('memberships.setRole: tenancy and stale pages', () => {
       demote(s.adminA2.membershipId, [], [s.gulf, s.gulf]),
     );
     expect(await membership(s, s.adminA2.membershipId)).toMatchObject({
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [],
       programIds: [s.gulf],
     });
@@ -470,8 +470,8 @@ describe('memberships.setRole: stale assignments', () => {
     fromAssignments: { leagueIds: Id<'leagues'>[]; programIds: Id<'programs'>[] },
   ) => ({
     membershipId,
-    fromRole: 'leagueOrganizer' as const,
-    role: 'leagueOrganizer' as const,
+    fromRole: 'assigned' as const,
+    role: 'assigned' as const,
     leagueIds,
     programIds,
     fromAssignments,
@@ -498,7 +498,7 @@ describe('memberships.setRole: stale assignments', () => {
       ),
     ).toBeNull();
     expect(await membership(s, s.organizerA.membershipId)).toMatchObject({
-      role: 'leagueOrganizer',
+      role: 'assigned',
       leagueIds: [s.sunday],
       programIds: [s.junior],
     });
@@ -628,7 +628,7 @@ describe('memberships.setRole: stale assignments', () => {
     ).rejects.toMatchObject({ data: { code: 'leaguesEmpty' } });
   });
 
-  test('the league organizer then runs the new league and tournament only', async () => {
+  test('the manager then runs the new league and tournament only', async () => {
     const s = await organizerOfCoedAndGulf();
     await s.asAdminA.mutation(
       api.memberships.setRole,
@@ -645,7 +645,7 @@ describe('memberships.setRole: stale assignments', () => {
     });
   });
 
-  test('refuses the signed-out, and a league organizer on their own or another league organizer’s membership, and writes nothing', async () => {
+  test('refuses the signed-out, and a manager on their own or another manager’s membership, and writes nothing', async () => {
     const s = await setup();
     const other = await s.t.run(async (ctx) => {
       const userId = await ctx.db.insert('users', {
@@ -653,7 +653,7 @@ describe('memberships.setRole: stale assignments', () => {
         name: 'organizer-a2',
         adultConfirmedAt: 1,
       });
-      return insertMembership(ctx, userId, s.organizationA, 'leagueOrganizer', [s.sunday]);
+      return insertMembership(ctx, userId, s.organizationA, 'assigned', [s.sunday]);
     });
     const before = await stored(s);
     const own = change(s.organizerA.membershipId, [s.coed, s.sunday], [s.gulf], {
@@ -673,10 +673,10 @@ describe('memberships.setRole: stale assignments', () => {
     expect(await stored(s)).toEqual(before);
   });
 
-  test('an org admin of another organization cannot change a league organizer, even one who is also staff there', async () => {
+  test('an admin of another organization cannot change a manager, even one who is also staff there', async () => {
     const s = await setup();
     const organizerB = await s.t.run((ctx) =>
-      insertMembership(ctx, s.organizerA.userId, s.organizationB, 'leagueOrganizer', [s.leagueB]),
+      insertMembership(ctx, s.organizerA.userId, s.organizationB, 'assigned', [s.leagueB]),
     );
     const before = await stored(s);
     await expect(
@@ -715,15 +715,15 @@ describe('memberships.setRole: stale assignments', () => {
   });
 });
 
-describe('memberships.setRole: two org admins change the same league organizer', () => {
+describe('memberships.setRole: two admins change the same manager', () => {
   const change = (
     membershipId: Id<'memberships'>,
     leagueIds: Id<'leagues'>[],
     fromLeagueIds: Id<'leagues'>[],
   ) => ({
     membershipId,
-    fromRole: 'leagueOrganizer' as const,
-    role: 'leagueOrganizer' as const,
+    fromRole: 'assigned' as const,
+    role: 'assigned' as const,
     leagueIds,
     programIds: [],
     fromAssignments: { leagueIds: fromLeagueIds, programIds: [] },
@@ -769,13 +769,13 @@ describe('memberships.setRole: two org admins change the same league organizer',
     });
   });
 
-  test('an org admin changing their own membership is refused ownRole before the assignments are compared', async () => {
+  test('an admin changing their own membership is refused ownRole before the assignments are compared', async () => {
     const s = await setup();
     const before = await stored(s);
     await expect(
       s.asAdminA.mutation(api.memberships.setRole, {
         ...change(s.adminA.membershipId, [s.coed], [s.sunday]),
-        fromRole: 'orgAdmin',
+        fromRole: 'admin',
       }),
     ).rejects.toMatchObject({ data: { code: 'ownRole' } });
     expect(await stored(s)).toEqual(before);

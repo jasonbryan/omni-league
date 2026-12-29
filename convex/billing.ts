@@ -16,6 +16,7 @@ import {
   platformBillViewValidator,
   type PlatformBillView,
 } from './lib/platformBills';
+import { mayInOrganization } from './lib/permissions';
 import { clearBillRestriction } from './lib/platformBillWrites';
 
 /** The fees waiting for the organization's next platform bill, by reason and by what they are for: a season, a tournament, a camp, or a training program. */
@@ -23,7 +24,7 @@ export const nextBill = query({
   args: { organizationId: v.id('organizations') },
   returns: nextBillValidator,
   handler: async (ctx, { organizationId }): Promise<NextBill> => {
-    await requireOrgAdminOrForbidden(ctx, organizationId);
+    await requireOrgAdminOrForbidden(ctx, organizationId, 'viewPayments');
     const pending = await ctx.db
       .query('billedFeeGroups')
       .withIndex('by_organizationId_and_status', (q) =>
@@ -52,13 +53,14 @@ export const platformBills = query({
   args: { organizationId: v.id('organizations') },
   returns: v.array(platformBillViewValidator),
   handler: async (ctx, { organizationId }): Promise<PlatformBillView[]> => {
-    await requireOrgAdminOrForbidden(ctx, organizationId);
+    const { membership } = await requireOrgAdminOrForbidden(ctx, organizationId, 'viewPayments');
+    const mayPay = mayInOrganization(membership.role, 'payPlatformBill');
     const bills = await ctx.db
       .query('platformBills')
       .withIndex('by_organizationId_and_period', (q) => q.eq('organizationId', organizationId))
       .order('desc')
       .take(PLATFORM_BILL_LIMIT);
-    return bills.map(platformBillView);
+    return bills.map((bill) => platformBillView(bill, mayPay));
   },
 });
 

@@ -211,7 +211,7 @@ describe('teamInvites.getByToken', () => {
       await ctx.db.insert('invites', {
         organizationId: s.organizationId,
         email: 'newcomer@example.test',
-        role: 'orgAdmin',
+        role: 'admin',
         leagueIds: [],
         tokenHash: await hashInviteToken(token),
         expiresAt: NOW + INVITE_LIFETIME_MS,

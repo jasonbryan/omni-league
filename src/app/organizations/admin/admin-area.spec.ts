@@ -202,7 +202,7 @@ describe('AdminArea', () => {
     });
   });
 
-  describe('an org admin (states 1 and 3)', () => {
+  describe('an admin (states 1 and 3)', () => {
     async function ready(url = OVERVIEW) {
       const opened = await openAdmin(ROUTES, url);
       opened.acceptToken();
@@ -260,7 +260,7 @@ describe('AdminArea', () => {
       const { page, convex } = await forbidden();
       expect(text(page.querySelector('h1'))).toBe('You can’t manage this organization');
       expect(text(page.querySelector('main p'))).toBe(
-        'Only its org admins can open the admin area. If you should have access, ask one of them to invite you as an org admin.',
+        'Only its admins can open the admin area. If you should have access, ask one of them to invite you as an admin.',
       );
       const link = page.querySelector<HTMLAnchorElement>('main a');
       expect(link?.getAttribute('href')).toBe('/app');

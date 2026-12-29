@@ -391,7 +391,7 @@ export class TrainingWaitlist {
   readonly trainingId = input.required<Id<'trainings'>>();
   readonly trainingName = input.required<string>();
   readonly retryHref = input.required<string>();
-  /** The Payments page; `null` for a viewer who is not an org admin. */
+  /** The Payments page; `null` for a viewer who is not an admin. */
   readonly payBillHref = input.required<string | null>();
   /** The entries that wait, known before the list answers, so its skeleton takes the room of the rows. */
   readonly waitlistCount = input.required<number>();
