@@ -35,8 +35,22 @@ const EVERY_SIZE = [
   { screen: 'the season management page', button: /^Mark paid offline for Lena Ortiz/ },
   { screen: 'the season management page', button: /^Publish schedule/ },
   { screen: 'the season management page', button: /^Delete Alpha v Bravo, Sun, Jun 6/ },
+  { screen: 'the season management page', button: /^Add a game$/ },
+  { screen: 'the season management page', button: /^Generate games$/ },
+  { screen: 'the season management page', button: /^Edit Alpha v Bravo, Sun, Jun 6/ },
+  { screen: 'the season management page', button: /^Edit maximum teams$/ },
+  {
+    screen: 'the season management page',
+    button: /^Edit prices$/,
+    unlocked: 'seasons:getOrganizerView',
+  },
   { screen: 'the team page of an organizer', button: /^Mark paid offline/ },
   { screen: 'the tournament management page', button: /^Publish/ },
+  {
+    screen: 'the tournament management page',
+    button: /^Edit prices$/,
+    unlocked: 'tournaments:getForManagement',
+  },
   { screen: 'the tournament management page', button: /^Mark paid offline/ },
   { screen: 'the tournament management page', button: /^Edit details$/ },
   { screen: 'the management page of a tournament with a bracket', button: /^Recreate bracket$/ },
@@ -51,6 +65,11 @@ const EVERY_SIZE = [
   { screen: 'the camp management page', button: /^Add a session$/ },
   { screen: 'the camp management page', button: /^Edit / },
   { screen: 'the training management page', button: /^Publish/ },
+  {
+    screen: 'the training management page',
+    button: /^Edit prices$/,
+    unlocked: 'trainings:getForManagement',
+  },
   { screen: 'the training management page', button: /^Mark paid offline/ },
   { screen: 'the training management page', button: /^Edit / },
   { screen: 'the training management page', button: /^Change places for every class$/ },
@@ -61,8 +80,15 @@ const EVERY_SIZE = [
   { screen: 'the team page of a captain', button: /^Rename/ },
 ];
 
+interface Overlay {
+  screen: string;
+  button: RegExp;
+  /** A query of the screen's whose prices are locked, answered with them open. */
+  unlocked?: string;
+}
+
 /** `$screen` in a title would be cut short, and two dialogs would share a title. */
-const titled = (overlays: { screen: string; button: RegExp }[]) =>
+const titled = (overlays: Overlay[]) =>
   overlays.map((overlay) => [`opens ${overlay.button} on ${overlay.screen}`, overlay] as const);
 
 const nameOf = (button: HTMLElement) =>
@@ -70,9 +96,17 @@ const nameOf = (button: HTMLElement) =>
 
 const dialog = () => document.querySelector<HTMLElement>(DIALOG);
 
-async function open(screen: string, name: RegExp): Promise<HTMLElement> {
-  const root = await openScreen(screenNamed(screen));
-  const button = [...root.querySelectorAll<HTMLElement>('button')].find(
+async function open({ screen, button: name, unlocked }: Overlay): Promise<HTMLElement> {
+  const named = screenNamed(screen);
+  const answers = unlocked
+    ? {
+        ...named.answers,
+        [unlocked]: { ...(named.answers[unlocked] as object), pricesLocked: false },
+      }
+    : named.answers;
+  const root = await openScreen({ ...named, answers });
+  // A panel also opens from a link that stays a link for a new tab.
+  const button = [...root.querySelectorAll<HTMLElement>('button, a[data-slot="button"]')].find(
     (candidate) => candidate.checkVisibility() && name.test(nameOf(candidate)),
   );
   expect(button, `a button named ${name}`).toBeDefined();
@@ -108,10 +142,10 @@ async function expectEscapeReturnsFocusTo(button: HTMLElement) {
 describe('overlays', () => {
   it.each(titled([...PHONE_ONLY, ...EVERY_SIZE]))(
     '%s on a phone: in view, axe, 44px targets, and focus',
-    async (_title, { screen, button: name }) => {
+    async (_title, overlay) => {
       await setScreen(PHONE);
       await useTouch();
-      const button = await open(screen, name);
+      const button = await open(overlay);
       expectInView(dialog()!);
       await expectNoAxeViolations(dialog()!);
       expectTouchTargets(dialog()!);
@@ -122,9 +156,9 @@ describe('overlays', () => {
 
   it.each(titled([...DESKTOP_ONLY, ...EVERY_SIZE]))(
     '%s on a desktop: in view, axe, and focus',
-    async (_title, { screen, button: name }) => {
+    async (_title, overlay) => {
       await setScreen(DESKTOP);
-      const button = await open(screen, name);
+      const button = await open(overlay);
       expectInView(dialog()!);
       await expectNoAxeViolations(dialog()!);
       await expectFocusStaysInside();
@@ -135,7 +169,7 @@ describe('overlays', () => {
   it('opens a select list in view with 44px options on a phone', async () => {
     await setScreen(PHONE);
     await useTouch();
-    await open('the league management page', /^Edit details$/);
+    await open({ screen: 'the league management page', button: /^Edit details$/ });
     const trigger = document.querySelector<HTMLElement>('#details-age-group')!;
     await userEvent.click(trigger);
     await vi.waitFor(() => expect(document.querySelector('[role="option"]')).not.toBeNull());

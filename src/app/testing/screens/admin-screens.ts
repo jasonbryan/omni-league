@@ -496,7 +496,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the season management page',
     `${LEAGUE_URL}/seasons/summer-2027`,
-    { phone: 40, desktop: 40 },
+    { phone: 34, desktop: 34 },
     {
       ...LEAGUE_ANSWERS,
       'payments:offlineQuote': {

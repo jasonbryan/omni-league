@@ -27,10 +27,13 @@ describe.each(PRICED_PROGRAMS)('the Prices card of a $type in a browser', (progr
 
   afterEach(() => vi.restoreAllMocks());
 
+  const panel = () => document.querySelector<HTMLElement>('#prices-form');
+  /** The panel's controls while it is open, and the card's otherwise. */
+  const front = () => panel() ?? card;
   const button = (label: string) =>
-    [...card.querySelectorAll('button')].find((each) => text(each)?.startsWith(label))!;
-  const part = (id: string) => card.querySelector<HTMLInputElement>(`#edit-${id}`)!;
-  const alert = () => card.querySelector<HTMLElement>('[data-slot="alert"]')!;
+    [...front().querySelectorAll('button')].find((each) => text(each)?.startsWith(label))!;
+  const part = (id: string) => front().querySelector<HTMLInputElement>(`#edit-${id}`)!;
+  const alert = () => front().querySelector<HTMLElement>('[data-slot="alert"]')!;
 
   async function press(label: string) {
     await userEvent.click(button(label));
@@ -49,7 +52,10 @@ describe.each(PRICED_PROGRAMS)('the Prices card of a $type in a browser', (progr
     await edit(value);
     await press('Save');
     if (failure) o.convex.calls[0].reject(failure);
-    else o.convex.calls[0].resolve(null);
+    else {
+      o.convex.calls[0].resolve(null);
+      await vi.waitFor(() => expect(panel()).toBeNull());
+    }
     await o.flush();
   }
 
@@ -108,7 +114,7 @@ describe.each(PRICED_PROGRAMS)('the Prices card of a $type in a browser', (progr
       await setScreen(screen);
       await show();
       await settleLayout();
-      await expectNoAxeViolations(card);
+      await expectNoAxeViolations(front());
     });
   });
 
@@ -128,12 +134,14 @@ describe.each(PRICED_PROGRAMS)('the Prices card of a $type in a browser', (progr
       part(id).blur();
       await vi.waitFor(() => expect(part(`${id}-error`)).not.toBeNull());
       // Leaves only the top of the field on screen, under the footer.
-      scrollBy(0, part(id).getBoundingClientRect().top - (innerHeight - 20));
+      panel()!
+        .querySelector('[data-slot="form-panel-body"]')!
+        .scrollBy(0, part(id).getBoundingClientRect().top - (innerHeight - 20));
       part(id).focus();
       await settleLayout();
       expect(isUncovered(button('Save'))).toBe(true);
       expect(isUncovered(part(id))).toBe(true);
-      const footerTop = card
+      const footerTop = front()
         .querySelector('[data-slot="form-footer"]')!
         .getBoundingClientRect().top;
       for (const under of [`${id}-description`, `${id}-error`]) {

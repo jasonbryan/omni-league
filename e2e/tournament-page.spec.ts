@@ -129,8 +129,9 @@ test('an org admin sets a team price on a published tournament with no team, and
   const card = page.locator('section[aria-labelledby="prices-heading"]');
   await expect(card).toContainText('Free tournament');
   await card.getByRole('button', { name: 'Edit prices' }).click();
-  await card.getByLabel('Team price (USD)').fill('80');
-  await card.getByRole('button', { name: 'Save' }).click();
+  const panel = page.locator('#prices-form');
+  await panel.getByLabel('Team price (USD)').fill('80');
+  await panel.getByRole('button', { name: 'Save' }).click();
   await expect(card.getByRole('status')).toContainText('Prices saved.');
   await expect(page.getByTestId('team-price')).toHaveText('$80.00');
 

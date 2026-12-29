@@ -147,6 +147,26 @@ describe('FormPanel in a browser', () => {
       await vi.waitFor(() => expect(document.activeElement?.id).toBe('notice'));
     });
 
+    it('keeps focus when a late reply focuses something on the page behind it', async () => {
+      await openHost();
+      document.querySelector<HTMLElement>('#age')!.focus();
+      document.querySelector<HTMLElement>('#notice')!.focus();
+      expect(document.activeElement?.id).toBe('age');
+      await userEvent.keyboard('{Escape}');
+      await gone();
+      document.querySelector<HTMLElement>('#notice')!.focus();
+      expect(document.activeElement?.id).toBe('notice');
+    });
+
+    it('takes focus itself when a late reply comes after its focused control has gone', async () => {
+      await openHost();
+      const age = document.querySelector<HTMLElement>('#age')!;
+      age.focus();
+      age.remove();
+      document.querySelector<HTMLElement>('#notice')!.focus();
+      expect(document.activeElement?.id).toBe('host');
+    });
+
     it('leaves Escape to an open select, and closes on the next one', async () => {
       await openHost();
       await userEvent.click(document.querySelector('#age')!);

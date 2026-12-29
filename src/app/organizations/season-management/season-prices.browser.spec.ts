@@ -29,12 +29,15 @@ describe('SeasonPrices in a browser', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  const panel = () => document.querySelector<HTMLElement>('#prices-form');
+  /** The panel's controls while it is open, and the card's otherwise. */
+  const front = () => panel() ?? card;
   const button = (label: string) =>
-    [...card.querySelectorAll('button')].find((each) => text(each)?.startsWith(label))!;
-  const field = (id: string) => card.querySelector<HTMLInputElement>(`#edit-${id}`)!;
-  const part = (id: string) => card.querySelector<HTMLElement>(`#edit-${id}`)!;
-  const footer = () => card.querySelector<HTMLElement>('[data-slot="form-footer"]')!;
-  const alert = () => card.querySelector<HTMLElement>('[data-slot="alert"]')!;
+    [...front().querySelectorAll('button')].find((each) => text(each)?.startsWith(label))!;
+  const field = (id: string) => front().querySelector<HTMLInputElement>(`#edit-${id}`)!;
+  const part = (id: string) => front().querySelector<HTMLElement>(`#edit-${id}`)!;
+  const footer = () => front().querySelector<HTMLElement>('[data-slot="form-footer"]')!;
+  const alert = () => front().querySelector<HTMLElement>('[data-slot="alert"]')!;
 
   async function press(label: string) {
     await userEvent.click(button(label));
@@ -55,7 +58,10 @@ describe('SeasonPrices in a browser', () => {
 
   async function answerSave(failure?: Error) {
     if (failure) o.convex.calls[0].reject(failure);
-    else o.convex.calls[0].resolve(null);
+    else {
+      o.convex.calls[0].resolve(null);
+      await vi.waitFor(() => expect(panel()).toBeNull());
+    }
     await o.flush();
     await settleLayout();
   }
@@ -119,7 +125,7 @@ describe('SeasonPrices in a browser', () => {
       await setScreen(screen);
       await show();
       await settleLayout();
-      await expectNoAxeViolations(o.page);
+      await expectNoAxeViolations(panel() ?? o.page);
     });
 
     it('has no accessibility violation: loading, and the prices keep their height when they arrive', async () => {
@@ -150,7 +156,9 @@ describe('SeasonPrices in a browser', () => {
       field(id).blur();
       await vi.waitFor(() => expect(part(`${id}-error`)).not.toBeNull());
       // Leaves only the top of the field on screen, under the footer.
-      scrollBy(0, field(id).getBoundingClientRect().top - (innerHeight - 20));
+      panel()!
+        .querySelector('[data-slot="form-panel-body"]')!
+        .scrollBy(0, field(id).getBoundingClientRect().top - (innerHeight - 20));
       field(id).focus();
       await settleLayout();
       expect(getComputedStyle(footer()).position).toBe('sticky');

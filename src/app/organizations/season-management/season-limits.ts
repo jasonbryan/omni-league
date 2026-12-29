@@ -1,14 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   Injector,
   afterNextRender,
   computed,
   inject,
   input,
   signal,
-  viewChildren,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -20,6 +18,7 @@ import {
   type LargestRoster,
 } from '../../../../convex/lib/seasonInput';
 import { api, injectMutation } from '../../core/data/convex';
+import { FormPanel } from '../../core/forms/form-panel';
 import { AdminAlert } from '../admin/admin-alert';
 import type { AlertText } from '../admin/alert-text';
 import { OUTLINE_BUTTON } from '../admin/button-classes';
@@ -48,7 +47,7 @@ interface LimitRow {
 
 @Component({
   selector: 'app-season-limits',
-  imports: [AdminAlert, HlmCard, LimitEditForm, NgIcon],
+  imports: [AdminAlert, FormPanel, HlmCard, LimitEditForm, NgIcon],
   providers: [provideIcons({ lucidePencil, lucideUsers, lucideUsersRound })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -69,45 +68,51 @@ interface LimitRow {
       }
       <ul role="list" class="divide-y divide-border">
         @for (row of rows(); track row.field) {
-          @if (editing() === row.field && editSpec(); as spec) {
-            <li class="px-4 py-4 md:px-5">
-              <app-limit-edit-form
-                [spec]="spec"
-                (cancelled)="closeEdit(row.field)"
-                (saved)="savedLimit(row.field, $event)"
-              />
-            </li>
-          } @else {
-            <li class="flex items-start gap-3 px-4 py-3.5 md:px-5">
-              <span
-                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
-                ><ng-icon [name]="row.icon" class="text-lg" aria-hidden="true"
-              /></span>
-              <div class="min-w-0 flex-1">
-                <h3 class="font-medium">{{ row.label }}</h3>
-                <p class="mt-0.5 text-sm text-muted-foreground" [attr.data-testid]="row.testId">
-                  {{ row.summary }}
-                </p>
-              </div>
-              <button
-                #editButton
-                type="button"
-                data-slot="button"
-                [attr.data-limit]="row.field"
-                [class]="outlineButton"
-                (click)="openEdit(row.field)"
+          <li class="flex items-start gap-3 px-4 py-3.5 md:px-5">
+            <span
+              class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+              ><ng-icon [name]="row.icon" class="text-lg" aria-hidden="true"
+            /></span>
+            <div class="min-w-0 flex-1">
+              <h3 class="font-medium">{{ row.label }}</h3>
+              <p class="mt-0.5 text-sm text-muted-foreground" [attr.data-testid]="row.testId">
+                {{ row.summary }}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-slot="button"
+              aria-haspopup="dialog"
+              [class]="outlineButton"
+              (click)="openEdit(row.field, $event)"
+            >
+              <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit<span
+                class="sr-only"
               >
-                <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit<span
-                  class="sr-only"
-                >
-                  {{ row.label.toLowerCase() }}</span
-                >
-              </button>
-            </li>
-          }
+                {{ row.label.toLowerCase() }}</span
+              >
+            </button>
+          </li>
         }
       </ul>
     </section>
+    <app-form-panel
+      #editPanel
+      panelId="limit-form"
+      [heading]="panelHeading()"
+      [busy]="form()?.saving() ?? false"
+      (closed)="editing.set(null)"
+    >
+      <ng-template>
+        @if (editSpec(); as spec) {
+          <app-limit-edit-form
+            [spec]="spec"
+            (cancelled)="editPanel.close()"
+            (saved)="savedLimit(spec.field, $event)"
+          />
+        }
+      </ng-template>
+    </app-form-panel>
   `,
 })
 export class SeasonLimits {
@@ -176,36 +181,34 @@ export class SeasonLimits {
     }
   });
 
-  private readonly editButtons = viewChildren<ElementRef<HTMLButtonElement>>('editButton');
+  protected readonly panelHeading = computed(
+    () => `Edit ${this.editSpec()?.label.toLowerCase() ?? 'limit'}`,
+  );
+  protected readonly form = viewChild(LimitEditForm);
+  private readonly editPanel = viewChild.required<FormPanel>('editPanel');
   private readonly savedNotice = viewChild<AdminAlert>('savedNotice');
 
-  protected openEdit(field: Limit): void {
+  protected openEdit(field: Limit, { currentTarget }: Event): void {
     this.savedText.set(null);
     this.editing.set(field);
+    this.editPanel().open(currentTarget as HTMLElement);
   }
 
-  protected closeEdit(field: Limit): void {
-    this.editing.set(null);
-    afterNextRender(
-      () =>
-        this.editButtons()
-          .find((button) => button.nativeElement.dataset['limit'] === field)
-          ?.nativeElement.focus(),
-      { injector: this.injector },
-    );
-  }
-
-  /** The form is gone, so focus moves to the status. */
+  /** The notice takes focus, so the panel does not return it to Edit. */
   protected savedLimit(field: Limit, value: number | null): void {
-    this.editing.set(null);
-    this.savedText.set(
+    const saved =
       field === 'maxTeams'
         ? maxTeamsSavedText(value, {
             teamCount: this.teamCount(),
             waitlistCount: this.waitlistCount(),
           })
-        : maxRosterSizeSavedText(value),
-    );
-    afterNextRender(() => this.savedNotice()?.focus(), { injector: this.injector });
+        : maxRosterSizeSavedText(value);
+    this.editPanel().close({
+      returnFocus: false,
+      onClosed: () => {
+        this.savedText.set(saved);
+        afterNextRender(() => this.savedNotice()?.focus(), { injector: this.injector });
+      },
+    });
   }
 }

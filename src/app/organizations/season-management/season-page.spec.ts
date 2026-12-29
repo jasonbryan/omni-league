@@ -1273,12 +1273,12 @@ describe('SeasonPage', () => {
   describe('maximum teams', () => {
     const SET_MAX = 'seasons:setMaxTeams';
     const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
-    const summary = () => text(page.querySelector('[data-testid="max-teams-summary"]'));
+    const summary = () => text(document.querySelector('[data-testid="max-teams-summary"]'));
     const editButton = () =>
-      [...page.querySelectorAll<HTMLButtonElement>('button')].find(
+      [...document.querySelectorAll<HTMLButtonElement>('button')].find(
         (button) => text(button) === 'Edit maximum teams',
       );
-    const field = () => page.querySelector<HTMLInputElement>('#edit-maximum-teams');
+    const field = () => document.querySelector<HTMLInputElement>('#edit-maximum-teams');
 
     async function edit(value: string) {
       editButton()!.click();
@@ -1289,7 +1289,7 @@ describe('SeasonPage', () => {
     }
 
     async function save() {
-      [...page.querySelectorAll<HTMLButtonElement>('button[type="submit"]')]
+      [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')]
         .find((button) => text(button) === 'Save changes')!
         .click();
       await o.flush();
@@ -1297,15 +1297,15 @@ describe('SeasonPage', () => {
 
     it('shows the limit, how many registered, that the season is full, and the tile against the limit', async () => {
       await open(COED, { ...VIEW, maxTeams: 3 }, FREE_AGENTS);
-      expect(text(page.querySelector('#limits-heading'))).toBe('Limits');
+      expect(text(document.querySelector('#limits-heading'))).toBe('Limits');
       expect(summary()).toBe('3 teams · 3 registered, so the season is full');
-      expect(text(page.querySelector('[data-testid="team-count"]'))).toBe('3 of 3');
+      expect(text(document.querySelector('[data-testid="team-count"]'))).toBe('3 of 3');
     });
 
     it('says there is no limit, and the tile shows the count alone', async () => {
       await open(COED, VIEW, FREE_AGENTS);
       expect(summary()).toBe('No limit · 3 registered');
-      expect(text(page.querySelector('[data-testid="team-count"]'))).toBe('3');
+      expect(text(document.querySelector('[data-testid="team-count"]'))).toBe('3');
     });
 
     it('Edit opens the form on the field with the limit, and Cancel returns focus to Edit', async () => {
@@ -1314,12 +1314,30 @@ describe('SeasonPage', () => {
       await o.flush();
       expect(field()?.value).toBe('4');
       expect(document.activeElement).toBe(field());
-      expect(text(page.querySelector('#edit-maximum-teams-description'))).toBe(
+      expect(text(document.querySelector('#edit-maximum-teams-description'))).toBe(
         '2 to 200, or blank for no limit. At least the 3 teams already registered.',
       );
-      [...page.querySelectorAll<HTMLButtonElement>('button')]
+      [...document.querySelectorAll<HTMLButtonElement>('button')]
         .find((button) => text(button) === 'Cancel')!
         .click();
+      await o.flush();
+      expect(field()).toBeNull();
+      expect(document.activeElement).toBe(editButton());
+    });
+
+    it('the panel stays open with what was typed while the save runs and after it fails', async () => {
+      await open(COED, VIEW, FREE_AGENTS);
+      await edit('8');
+      await save();
+      const close = () =>
+        document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+      close();
+      await o.flush();
+      expect(field()?.value).toBe('8');
+      o.convex.calls[0].reject(new Error('network'));
+      await o.flush();
+      expect(field()?.value).toBe('8');
+      close();
       await o.flush();
       expect(field()).toBeNull();
       expect(document.activeElement).toBe(editButton());
@@ -1329,7 +1347,7 @@ describe('SeasonPage', () => {
       await open(COED, VIEW, FREE_AGENTS);
       await edit('7.5');
       await save();
-      expect(text(page.querySelector('#edit-maximum-teams-error'))).toBe(
+      expect(text(document.querySelector('#edit-maximum-teams-error'))).toBe(
         'Enter a whole number from 2 to 200, or leave it blank.',
       );
       expect(field()?.getAttribute('aria-invalid')).toBe('true');
@@ -1342,13 +1360,13 @@ describe('SeasonPage', () => {
       await edit('6');
       await save();
       expect(calls()).toEqual([[SET_MAX, { seasonId: 'se_summer27', maxTeams: 6 }]]);
-      const pending = page.querySelector('app-limit-edit-form button[type="submit"]');
+      const pending = document.querySelector('app-limit-edit-form button[type="submit"]');
       expect(text(pending)).toBe('Saving…');
       expect(pending?.getAttribute('aria-disabled')).toBe('true');
       expectPendingSpinner(pending);
       o.convex.calls[0].resolve(null);
       await o.flush();
-      const status = page.querySelector<HTMLElement>(
+      const status = document.querySelector<HTMLElement>(
         'section[aria-labelledby="limits-heading"] [role="status"]',
       );
       expect(text(status)).toBe('Maximum teams saved. The season takes up to 6 teams.');
@@ -1364,7 +1382,7 @@ describe('SeasonPage', () => {
       o.convex.calls[0].resolve(null);
       await o.flush();
       expect(
-        text(page.querySelector('section[aria-labelledby="limits-heading"] [role="status"]')),
+        text(document.querySelector('section[aria-labelledby="limits-heading"] [role="status"]')),
       ).toBe('Maximum teams removed. There’s no limit now.');
     });
 
@@ -1380,7 +1398,7 @@ describe('SeasonPage', () => {
         }),
       );
       await o.flush();
-      expect(text(page.querySelector('#edit-maximum-teams-error'))).toBe(
+      expect(text(document.querySelector('#edit-maximum-teams-error'))).toBe(
         '3 teams are already registered. Enter 3 or more, or leave it blank.',
       );
       expect(document.activeElement).toBe(field());
@@ -1392,7 +1410,7 @@ describe('SeasonPage', () => {
       await save();
       o.convex.calls[0].reject(new Error('network'));
       await o.flush();
-      const alert = page.querySelector<HTMLElement>('form [data-slot="alert"]');
+      const alert = document.querySelector<HTMLElement>('form [data-slot="alert"]');
       expect(text(alert)).toBe(
         'The limit could not be saved. Check your connection and try again.',
       );
@@ -1401,7 +1419,7 @@ describe('SeasonPage', () => {
 
     describe('the field markup the helm directives draw', () => {
       const expected = (invalid: boolean) => [
-        shapeOf('field-group', {}, 'mt-3'),
+        shapeOf('field-group'),
         fieldShape(invalid),
         shapeOf('field-label', { for: 'edit-maximum-teams' }),
         inputShape(
@@ -1420,7 +1438,7 @@ describe('SeasonPage', () => {
         shapeOf('field-description', { id: 'edit-maximum-teams-description' }),
         ...(invalid ? [shapeOf('field-error', { id: 'edit-maximum-teams-error' })] : []),
       ];
-      const limitForm = () => page.querySelector('app-limit-edit-form')!;
+      const limitForm = () => document.querySelector('app-limit-edit-form')!;
 
       it('draws the same elements, class sets, and attributes when valid', async () => {
         await open(COED, VIEW, FREE_AGENTS);
@@ -1457,14 +1475,14 @@ describe('SeasonPage', () => {
         window.dispatchEvent(new Event('offline'));
         TestBed.tick();
         await o.harness.fixture.whenStable();
-        const button = page.querySelector<HTMLButtonElement>(
+        const button = document.querySelector<HTMLButtonElement>(
           'app-limit-edit-form button[type="submit"]',
         )!;
         expect(button.getAttribute('aria-disabled')).toBe('true');
         expect(button.classList.contains('opacity-50')).toBe(true);
         expect(button.hasAttribute('disabled')).toBe(false);
         await save();
-        const alert = page.querySelector<HTMLElement>('app-limit-edit-form [role="alert"]')!;
+        const alert = document.querySelector<HTMLElement>('app-limit-edit-form [role="alert"]')!;
         expect(text(alert)).toBe(
           "You're offline. Nothing was sent. Your limit is still here. Try again when you’re connected.",
         );
@@ -1478,12 +1496,12 @@ describe('SeasonPage', () => {
   describe('maximum roster size', () => {
     const SET_MAX = 'seasons:setMaxRosterSize';
     const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
-    const summary = () => text(page.querySelector('[data-testid="max-roster-size-summary"]'));
+    const summary = () => text(document.querySelector('[data-testid="max-roster-size-summary"]'));
     const editButton = () =>
-      [...page.querySelectorAll<HTMLButtonElement>('button')].find(
+      [...document.querySelectorAll<HTMLButtonElement>('button')].find(
         (button) => text(button) === 'Edit maximum roster size',
       );
-    const field = () => page.querySelector<HTMLInputElement>('#edit-maximum-roster-size');
+    const field = () => document.querySelector<HTMLInputElement>('#edit-maximum-roster-size');
     const LARGEST = { name: 'Block Party', rosterCount: 6 };
 
     async function edit(value: string) {
@@ -1495,7 +1513,7 @@ describe('SeasonPage', () => {
     }
 
     async function save() {
-      [...page.querySelectorAll<HTMLButtonElement>('button[type="submit"]')]
+      [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')]
         .find((button) => text(button) === 'Save changes')!
         .click();
       await o.flush();
@@ -1515,15 +1533,14 @@ describe('SeasonPage', () => {
       await open(COED, { ...VIEW, maxRosterSize: 6, largestRoster: LARGEST }, FREE_AGENTS);
       editButton()!.click();
       await o.flush();
-      expect(text(page.querySelector('#edit-maximum-roster-size-heading'))).toBe(
-        'Edit maximum roster size',
-      );
+      expect(text(document.querySelector('#limit-form-heading'))).toBe('Edit maximum roster size');
+      expect(editButton()).toBeDefined();
       expect(field()?.value).toBe('6');
       expect(document.activeElement).toBe(field());
-      expect(text(page.querySelector('#edit-maximum-roster-size-description'))).toBe(
+      expect(text(document.querySelector('#edit-maximum-roster-size-description'))).toBe(
         'From the minimum roster size (4) to 99, or blank for no limit. At least the largest roster (Block Party, 6 players).',
       );
-      [...page.querySelectorAll<HTMLButtonElement>('button')]
+      [...document.querySelectorAll<HTMLButtonElement>('button')]
         .find((button) => text(button) === 'Cancel')!
         .click();
       await o.flush();
@@ -1540,7 +1557,7 @@ describe('SeasonPage', () => {
       await open(COED, { ...VIEW, largestRoster: LARGEST }, FREE_AGENTS);
       await edit(value);
       await save();
-      expect(text(page.querySelector('#edit-maximum-roster-size-error'))).toBe(message);
+      expect(text(document.querySelector('#edit-maximum-roster-size-error'))).toBe(message);
       expect(document.activeElement).toBe(field());
       expect(calls()).toEqual([]);
     });
@@ -1553,7 +1570,7 @@ describe('SeasonPage', () => {
       o.convex.calls[0].resolve(null);
       await o.flush();
       const status = () =>
-        page.querySelector<HTMLElement>(
+        document.querySelector<HTMLElement>(
           'section[aria-labelledby="limits-heading"] [role="status"]',
         );
       expect(text(status())).toBe('Maximum roster size saved. Teams can have up to 8 players.');
@@ -1578,7 +1595,7 @@ describe('SeasonPage', () => {
         }),
       );
       await o.flush();
-      expect(text(page.querySelector('#edit-maximum-roster-size-error'))).toBe(
+      expect(text(document.querySelector('#edit-maximum-roster-size-error'))).toBe(
         'Block Party already has 7 players. Enter 7 or more, or leave it blank.',
       );
     });
@@ -1651,6 +1668,22 @@ describe('SeasonPage', () => {
         'Late Lobsters is a team now. Captain 0 is its captain and can invite players. The season has 4 of 5 teams.',
       );
       expect(document.activeElement).toBe(status);
+    });
+
+    it('promote answered while a panel is open: says so and leaves focus in the panel', async () => {
+      await open(COED, ROOM_VIEW, FREE_AGENTS, WAITLIST);
+      promoteButton('Late Lobsters')!.click();
+      await o.flush();
+      [...page.querySelectorAll<HTMLButtonElement>('button')]
+        .find((button) => text(button) === 'Edit maximum teams')!
+        .click();
+      await o.flush();
+      const limit = document.querySelector('#limit-form input');
+      expect(document.activeElement).toBe(limit);
+      o.convex.calls[0].resolve({ teamId: 'tm_late', teamCount: 4, maxTeams: 5 });
+      await o.flush();
+      expect(text(page.querySelector('#waitlist'))).toContain('Late Lobsters is a team now.');
+      expect(document.activeElement).toBe(limit);
     });
 
     it('promote refused for no room: the destructive alert, focused', async () => {
@@ -1726,22 +1759,22 @@ describe('SeasonPage', () => {
 
     it('saving a raised maximum while teams wait says to promote into the new places', async () => {
       await open(COED, FULL_VIEW, FREE_AGENTS, WAITLIST);
-      [...page.querySelectorAll<HTMLButtonElement>('button')]
+      [...document.querySelectorAll<HTMLButtonElement>('button')]
         .find((button) => text(button) === 'Edit maximum teams')!
         .click();
       await o.flush();
-      const field = page.querySelector<HTMLInputElement>('#edit-maximum-teams')!;
+      const field = document.querySelector<HTMLInputElement>('#edit-maximum-teams')!;
       field.value = '5';
       field.dispatchEvent(new Event('input'));
       await o.flush();
-      [...page.querySelectorAll<HTMLButtonElement>('button')]
+      [...document.querySelectorAll<HTMLButtonElement>('button')]
         .find((button) => text(button) === 'Save changes')!
         .click();
       await o.flush();
       o.convex.calls[0].resolve(null);
       await o.flush();
       expect(
-        text(page.querySelector('section[aria-labelledby="limits-heading"] [role="status"]')),
+        text(document.querySelector('section[aria-labelledby="limits-heading"] [role="status"]')),
       ).toBe(
         'Maximum teams saved. The season takes up to 5 teams. Teams on the waitlist keep their place: promote them to fill the 2 places.',
       );

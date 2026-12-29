@@ -345,7 +345,7 @@ test.describe('Season management: prices', () => {
     await expect(field).toHaveValue('400');
     await screenshot(page, testInfo, '288-edit-prices');
     await field.fill('450');
-    await card(page).getByRole('button', { name: 'Save changes' }).click();
+    await page.locator('#prices-form').getByRole('button', { name: 'Save changes' }).click();
     const status = card(page).getByRole('status');
     await expect(status).toContainText('Prices saved.');
     await expect(status).toBeFocused();

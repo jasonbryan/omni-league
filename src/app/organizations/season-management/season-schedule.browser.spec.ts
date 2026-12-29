@@ -2,7 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { ConvexError } from 'convex/values';
 import { userEvent } from 'vitest/browser';
 import { LEAGUE_GAME_MESSAGES } from '../../../../convex/lib/leagueGameInput';
-import { expectNoAxeViolations, expectReflow } from '../../core/testing/browser/accessible';
+import {
+  expectNoAxeViolations,
+  expectReflow,
+  isUncovered,
+} from '../../core/testing/browser/accessible';
 import { openScreen } from '../../core/testing/browser/open-screen';
 import { DESKTOP, PHONE, setScreen, settleLayout } from '../../core/testing/browser/screen';
 import { CONVEX_CLIENT } from '../../core/data/convex';
@@ -19,6 +23,14 @@ const cellBoxes = (root: HTMLElement) => {
   const row = root.querySelector('[data-slot="game"]')!;
   return CELLS.map((cell) => row.querySelector(cell)!.getBoundingClientRect());
 };
+
+const panel = () => document.querySelector<HTMLElement>('#game-form');
+
+async function openPanelBy(opener: Element) {
+  await userEvent.click(opener);
+  await vi.waitFor(() => expect(panel()).not.toBeNull());
+  await settleLayout();
+}
 
 describe('the Schedule section in a browser', () => {
   it('stacks each game on a phone, under its date', async () => {
@@ -52,9 +64,8 @@ describe('the Schedule section in a browser', () => {
   it('keeps Save game and Cancel in view beside each other on a phone', async () => {
     await setScreen(PHONE);
     const root = await open();
-    await userEvent.click(root.querySelector('[data-edit-game-id]')!);
-    await settleLayout();
-    const footer = root.querySelector('#add-game [data-slot="form-footer"]')!;
+    await openPanelBy(root.querySelector('[data-edit-game-id]')!);
+    const footer = panel()!.querySelector('[data-slot="form-footer"]')!;
     const [save, cancel] = [...footer.querySelectorAll('button')].map((button) =>
       button.getBoundingClientRect(),
     );
@@ -62,6 +73,38 @@ describe('the Schedule section in a browser', () => {
     expect(cancel.left).toBeGreaterThanOrEqual(save.right);
     expect(cancel.right).toBeLessThanOrEqual(innerWidth);
     expect(cancel.bottom).toBeLessThanOrEqual(innerHeight);
+  });
+
+  it('shows the message and Undo on a phone after a late game’s edit is saved', async () => {
+    await setScreen(PHONE);
+    const root = await open();
+    const convex = TestBed.inject(CONVEX_CLIENT) as unknown as FakeConvexClient;
+    const answers = screenNamed('the season management page').answers;
+    const listed = answers['leagueGames:listForOrganizer'] as object[];
+    convex.answerEvery(
+      'leagueGames:listForOrganizer',
+      Array.from({ length: 12 }, (_, index) => ({
+        ...listed[listed.length - 2],
+        gameId: `game_late_${index}`,
+        date: `2027-07-${String(index + 1).padStart(2, '0')}`,
+      })),
+    );
+    await vi.waitFor(() => expect(root.querySelectorAll('[data-slot="game"]')).toHaveLength(12));
+    const edit = root.querySelector<HTMLElement>('[data-edit-game-id="game_late_11"]')!;
+    edit.scrollIntoView({ block: 'center' });
+    await settleLayout();
+    await openPanelBy(edit);
+    await userEvent.click(panel()!.querySelector('button[type="submit"]')!);
+    convex.calls[0].resolve({ earlier: {}, written: { status: 'draft' } });
+    await vi.waitFor(() => expect(panel()).toBeNull());
+    const status = root.querySelector('[data-slot="schedule-status"]')!;
+    await vi.waitFor(() => expect(status.textContent).toContain('Game changed.'));
+    await settleLayout();
+    const box = status.querySelector<HTMLElement>('[tabindex="-1"]')!;
+    expect(document.activeElement).toBe(box);
+    expect(isUncovered(box)).toBe(true);
+    expect(isUncovered(box.querySelector('button')!)).toBe(true);
+    await expectNoAxeViolations(root);
   });
 
   it.each([
@@ -116,12 +159,14 @@ describe('the Schedule section in a browser', () => {
   ])('has no accessibility violation with every field in error on %s', async (_, screen) => {
     await setScreen(screen);
     const root = await open();
-    const form = root.querySelector<HTMLElement>('#add-game')!;
+    await openPanelBy(root.querySelector('a[data-add-link]')!);
+    const form = panel()!;
     await userEvent.click(form.querySelector('button[type="submit"]')!);
     await vi.waitFor(() =>
       expect(form.querySelectorAll('[data-slot="field-error"]').length).toBeGreaterThan(1),
     );
     await settleLayout();
-    await expectNoAxeViolations(root);
+    await expectNoAxeViolations(form);
+    await expectReflow();
   });
 });
