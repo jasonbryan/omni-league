@@ -33,7 +33,7 @@ class SheetHost {
 }
 
 describe('appConfig with no Convex URL', () => {
-  it('registers the Convex provider, creates no client, and renders the placeholder silently', async () => {
+  it('registers the Convex provider, creates no client, and renders the front page silently', async () => {
     const factory = vi.fn();
     const consoleSpies = (['error', 'warn', 'info', 'log'] as const).map((m) =>
       vi.spyOn(console, m).mockImplementation(() => undefined),
@@ -48,8 +48,8 @@ describe('appConfig with no Convex URL', () => {
 
     expect(TestBed.inject(CONVEX_CLIENT)).toBeNull();
     expect(factory).not.toHaveBeenCalled();
-    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent).toBe(
-      'Omni League',
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent.trim()).toBe(
+      'Find your next game',
     );
     for (const spy of consoleSpies) {
       expect(spy.mock.calls.filter((args) => !isTestOnlyHydrationWarning(args))).toEqual([]);

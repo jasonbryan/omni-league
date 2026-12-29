@@ -44,7 +44,7 @@ export const PUBLIC_SCREENS: NamedScreen[] = [
     url: '/',
     today: OPEN_DAY,
     answers: {},
-    stops: { phone: 0, desktop: 0 },
+    stops: { phone: 5, desktop: 5 },
   },
   {
     name: 'the sign-in page',

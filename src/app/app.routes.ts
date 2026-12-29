@@ -7,7 +7,7 @@ export const routes: Routes = [
     path: '',
     // The not-found view sets its own title, so a navigation home sets this one back.
     title: 'Omni League',
-    loadComponent: () => import('./placeholder/placeholder').then((m) => m.Placeholder),
+    loadComponent: () => import('./front-page/front-page').then((m) => m.FrontPage),
   },
   {
     // Redirects in the browser for an in-app link or the service worker's shell, and in the server render, where the engine sends it as a 301 (`app.routes.server.ts`).

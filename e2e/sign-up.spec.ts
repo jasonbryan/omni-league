@@ -79,7 +79,9 @@ test.describe('sign-up', () => {
 
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(`${baseURL}/`);
-    await expect(page.getByRole('heading', { level: 1, name: 'Omni League' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Find your next game' }),
+    ).toBeVisible();
     if (!remoteBaseUrl)
       await expect.poll(async () => (await accountByEmail(user.email))?.sessions).toBe(0);
 

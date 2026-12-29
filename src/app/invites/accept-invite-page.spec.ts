@@ -813,7 +813,7 @@ describe('AcceptInvitePage', () => {
       expect(buttons).toEqual(['Sign in with a different account']);
       const switchButton = page.querySelector('button');
       expect(switchButton?.className).toContain('bg-primary');
-      expect(switchButton?.className).not.toContain('bg-background');
+      expect(switchButton?.className).not.toContain('bg-card');
       expect(sessionStorage.getItem(INVITE_TOKEN_KEY)).toBe(TOKEN);
     });
 
@@ -847,7 +847,7 @@ describe('AcceptInvitePage', () => {
         (a) => text(a) === 'Go to your organizations',
       );
       expect(link?.getAttribute('href')).toBe('/app');
-      expect(link?.className).toContain('bg-background');
+      expect(link?.className).toContain('bg-card');
       expect(link?.className).not.toContain('bg-primary');
       expect(sessionStorage.getItem(INVITE_TOKEN_KEY)).toBeNull();
     });

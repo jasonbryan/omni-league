@@ -65,7 +65,7 @@ import type {
   PublicSeasonView,
 } from './public-season-view';
 
-const SEE_SEASON_BUTTON = `${BUTTON_BASE} border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 mt-5 h-11 w-full gap-2 px-5 has-data-[icon=inline-end]:pe-4`;
+const SEE_SEASON_BUTTON = `${BUTTON_BASE} border-border! bg-card hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 mt-5 h-11 w-full gap-2 px-5 has-data-[icon=inline-end]:pe-4`;
 const FACT = 'relative min-h-16 py-3 ps-14';
 const PHASE_BADGES: Record<RegistrationCard['kind'], HlmBadgeVariant> = {
   open: 'secondary',

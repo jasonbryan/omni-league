@@ -40,7 +40,7 @@ import { LeaguePage } from './organizations/league/league-page';
 import { AdminLocations } from './organizations/admin/admin-locations';
 import { AdminOverview } from './organizations/admin/admin-overview';
 import { CreateOrganizationPage } from './organizations/create-organization-page';
-import { Placeholder } from './placeholder/placeholder';
+import { FrontPage } from './front-page/front-page';
 import { SignInPage } from './sign-in/sign-in-page';
 import { SignUpPage } from './sign-up/sign-up-page';
 
@@ -218,7 +218,7 @@ describe('Route tables', () => {
     ]);
     const [home] = routes;
     expect(home.component).toBeUndefined();
-    expect(await home.loadComponent?.()).toBe(Placeholder);
+    expect(await home.loadComponent?.()).toBe(FrontPage);
     expect(home.title).toBe('Omni League');
   });
 

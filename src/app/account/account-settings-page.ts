@@ -21,12 +21,12 @@ import { HlmSkeleton } from '../ui/skeleton';
   template: `
     <app-shell>
       <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
-        <h1 class="text-2xl font-semibold tracking-tight">Account settings</h1>
+        <h1 class="text-2xl font-semibold tracking-tight md:text-3xl">Account settings</h1>
         <section
           hlmCard
           size="bare"
           aria-labelledby="account-details-heading"
-          class="mt-4 max-w-xl overflow-hidden md:mt-6"
+          class="mt-6 max-w-xl overflow-hidden"
         >
           <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
             <h2 id="account-details-heading" class="font-semibold">Your details</h2>
