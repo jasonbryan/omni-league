@@ -79,11 +79,22 @@ async function choose(page: Page, label: string, name: string): Promise<void> {
   await expect(form(page).getByLabel(label)).toHaveText(name);
 }
 
+const runningAnimations = () =>
+  document
+    .getAnimations()
+    .filter(
+      ({ effect, playState }) =>
+        playState === 'running' && effect?.getComputedTiming().endTime !== Infinity,
+    ).length;
+
 async function expectAccessibleAtBothWidths(page: Page): Promise<void> {
+  // A button that appears with the games fades in, and axe would read its colours part of the way.
+  await expect.poll(() => page.evaluate(runningAnimations)).toBe(0);
   await expectAccessible(page);
   const phone = page.viewportSize()!;
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => page.evaluate(runningAnimations)).toBe(0);
   expect(describeViolations((await axeScan(page)).violations), 'axe at 1280px').toEqual([]);
   await page.setViewportSize(phone);
 }
