@@ -491,8 +491,8 @@ describe('deleting every draft of a season', () => {
     expect((await allOf(world)).games).toHaveLength(299);
   });
 
-  test('deletes and restores as many games as a season holds', async () => {
-    const world = await scheduleWorld();
+  test('deletes and restores as many games as a season holds, within one transaction’s limits', async () => {
+    const world = await scheduleWorld({ transactionLimits: true });
     const teams = Object.values(world.teams);
     await world.t.run(async (ctx) => {
       for (let index = 0; index < 300; index++) {
