@@ -102,9 +102,9 @@ describe('the Schedule section in a browser', () => {
     await setScreen(screen);
     await userEvent.click(bulk);
     const convex = TestBed.inject(CONVEX_CLIENT) as unknown as FakeConvexClient;
-    convex.calls[0].resolve({ removed: [] });
+    convex.calls[0].resolve({ removed: [{}, {}] });
     const status = root.querySelector('[data-slot="schedule-status"]')!;
-    await vi.waitFor(() => expect(status.textContent).toContain('Undo'));
+    await vi.waitFor(() => expect(status.textContent).toContain('2 draft games deleted.'));
     await settleLayout();
     await expectNoAxeViolations(root);
     await expectReflow();
