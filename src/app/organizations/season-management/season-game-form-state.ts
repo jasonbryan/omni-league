@@ -90,8 +90,6 @@ export class SeasonGameFormState {
   readonly submitting = signal(false);
   readonly alert = signal<GameAlertKind | null>(null);
 
-  /** What the Add game form held when Edit was pressed. */
-  private held: LeagueGameEntry = EMPTY;
   private readonly clientErrors = computed(() => {
     const { games, locations, ...source } = this.source();
     const editing = this.editing();
@@ -153,9 +151,7 @@ export class SeasonGameFormState {
   }
 
   edit(game: ScheduleGame): void {
-    if (this.editing() === null) this.held = { ...this.model(), ...NO_TEAMS };
     this.editing.set(game);
-    this.alert.set(null);
     const entry = gameEntryOf(game);
     const { teams, locations } = this.source();
     const known = (teamId: string) => teams.some((team) => team.teamId === teamId);
@@ -167,13 +163,6 @@ export class SeasonGameFormState {
         ? entry.locationId
         : '',
     });
-  }
-
-  stopEditing(): void {
-    if (this.editing() === null) return;
-    this.editing.set(null);
-    this.alert.set(null);
-    this.load(this.held);
   }
 
   /** The next game of the week differs only by its teams. */

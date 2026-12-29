@@ -68,17 +68,16 @@ function fieldRefusalOf(failure: unknown, field: LimitSpec['field']): string | n
   template: `
     <form
       novalidate
-      [attr.aria-labelledby]="ids().heading"
+      aria-labelledby="limit-form-heading"
+      class="px-4 py-4 md:px-5 md:py-5"
       (submit)="save($event)"
-      (keydown.escape)="cancel()"
     >
-      <h3 [id]="ids().heading" class="text-sm font-semibold">Edit {{ lowerLabel() }}</h3>
       @if (alert(); as kind) {
         @if (kind === 'offline') {
           <app-admin-offline-alert
             #failureAlert
             [description]="alerts.offline.description"
-            class="mt-3"
+            class="mb-5"
           />
         } @else {
           <app-admin-alert
@@ -86,11 +85,11 @@ function fieldRefusalOf(failure: unknown, field: LimitSpec['field']): string | n
             kind="error"
             [title]="alerts.failed.title"
             [description]="alerts.failed.description"
-            class="mt-3"
+            class="mb-5"
           />
         }
       }
-      <div hlmFieldGroup class="mt-3">
+      <div hlmFieldGroup>
         <div
           hlmField
           [attr.data-matches-spartan-invalid]="error() ? 'true' : null"
@@ -167,12 +166,10 @@ export class LimitEditForm implements OnInit {
 
   protected readonly online = injectOnline();
   protected readonly alerts = LIMIT_ALERTS;
-  protected readonly lowerLabel = computed(() => this.spec().label.toLowerCase());
   protected readonly ids = computed(() => {
     const base = `edit-${this.spec().id}`;
     return {
       input: base,
-      heading: `${base}-heading`,
       description: `${base}-description`,
       error: `${base}-error`,
     };

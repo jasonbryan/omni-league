@@ -132,7 +132,22 @@ describe('SeasonSchedule', () => {
 
   const section = () => o.page.querySelector<HTMLElement>('section#schedule')!;
   const table = () => section().querySelector<HTMLElement>('table')!;
-  const form = () => o.page.querySelector<HTMLElement>('section#add-game');
+  const form = () => document.querySelector<HTMLElement>('#game-form');
+  const generator = () => document.querySelector<HTMLElement>('#generate-form');
+  const addLink = () => section().querySelector<HTMLAnchorElement>('a[data-add-link]')!;
+  const openAdd = async () => {
+    addLink().focus();
+    addLink().click();
+    await o.flush();
+  };
+  const closePanel = async () => {
+    document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    await o.flush();
+  };
+  async function openAdding(games: unknown = [], view: unknown = SEASON) {
+    await open(games, view);
+    await openAdd();
+  }
   const calls = () => o.convex.calls.map(({ name, args }) => [name, args]);
   const buttonIn = (root: ParentNode, label: string | RegExp) =>
     [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
@@ -194,21 +209,27 @@ describe('SeasonSchedule', () => {
   const publishButton = () => buttonIn(section(), /^Publish schedule/);
 
   describe('the list', () => {
-    it('invites the first game, with the form and no Publish schedule, when the season has teams and no games', async () => {
+    it('invites the first game with both buttons, opening no form, and no Publish schedule, when the season has no games', async () => {
       await open([]);
       expect(text(section().querySelector('[data-slot="schedule-empty"]'))).toBe(
         'No games yet. Generate a round robin, or add games one at a time. Nobody sees them until you publish the schedule.',
       );
-      expect(form()).not.toBeNull();
+      const links = [...section().querySelectorAll<HTMLAnchorElement>('a[data-slot="button"]')];
+      expect(links.map((link) => [text(link), link.getAttribute('href')])).toEqual([
+        ['Generate games', `${SEASON_PATH}#generate-games`],
+        ['Add a game', `${SEASON_PATH}#add-game`],
+      ]);
+      expect(form()).toBeNull();
+      expect(generator()).toBeNull();
       expect(publishButton()).toBeUndefined();
     });
 
-    it('says games wait for two teams, with no form, when fewer have registered', async () => {
+    it('says games wait for two teams, with no button, when fewer have registered', async () => {
       await open([], { ...SEASON, teams: TEAMS.slice(0, 1), teamCount: 1 });
       expect(text(section().querySelector('[data-slot="schedule-empty"]'))).toBe(
         'No games yet. You can add games once two teams have registered.',
       );
-      expect(form()).toBeNull();
+      expect(section().querySelector('a[data-slot="button"]')).toBeNull();
     });
 
     it('groups the games by date, each with its time, teams, location, and badges', async () => {
@@ -280,7 +301,7 @@ describe('SeasonSchedule', () => {
       expect(text(section().querySelector('.sr-only[role="status"]'))).toBe(
         'Loading the schedule.',
       );
-      expect(form()).toBeNull();
+      expect(section().querySelector('a[data-add-link]')).toBeNull();
     });
 
     it('says the schedule could not be loaded, with Try again, and keeps the rest of the page', async () => {
@@ -313,7 +334,9 @@ describe('SeasonSchedule', () => {
 
   describe('adding a game', () => {
     it('preselects the only location, saves a draft, and keeps everything but the teams', async () => {
-      await open([]);
+      await openAdding();
+      expect(text(form()!.querySelector('h2'))).toBe('Add a game');
+      expect(document.activeElement).toBe(field('team-a'));
       expect(entered().location).toBe('Bayside Athletic Complex');
       await fill();
       await press(form()!, 'Add game');
@@ -330,6 +353,31 @@ describe('SeasonSchedule', () => {
       });
       expect(document.activeElement).toBe(field('team-a'));
       expect(form()!.querySelector('[data-slot="field-error"]')).toBeNull();
+
+      await closePanel();
+      expect(form()).toBeNull();
+      expect(document.activeElement).toBe(addLink());
+    });
+
+    it('leaves a modified click on Add a game to the browser, so the link opens in a new tab', async () => {
+      await open([DRAFT]);
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+      addLink().dispatchEvent(click);
+      await o.flush();
+      expect(click.defaultPrevented).toBe(false);
+      expect(form()).toBeNull();
+    });
+
+    it('keeps the panel open while a game is being added', async () => {
+      await openAdding();
+      await fill();
+      await press(form()!, 'Add game');
+      await closePanel();
+      field('team-a').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await o.flush();
+      expect(form()).not.toBeNull();
     });
 
     it('leaves the location to choose when the league has several', async () => {
@@ -342,6 +390,7 @@ describe('SeasonSchedule', () => {
       o.subscription('freeAgents:listForOrganizer')!.emit({ rows: [], hasMore: false });
       await o.flush();
       await show([]);
+      await openAdd();
       expect(entered().location).toBe('Choose a location');
       await leave('location');
       expect(fieldError('location')).toBe('Choose a location.');
@@ -350,15 +399,15 @@ describe('SeasonSchedule', () => {
     });
 
     it('lists the season’s teams in both team selects', async () => {
-      await open([]);
+      await openAdding();
       await openSelect(field('team-a'), o.flush);
       expect(selectOptions().map(text)).toEqual(TEAMS.map(({ name }) => name));
     });
 
     it('checks an empty field when focus moves on in the form, and not when it leaves the form', async () => {
-      await open([]);
+      await openAdding();
       field('team-a').focus();
-      o.page.querySelector<HTMLElement>('#schedule-heading')!.focus();
+      document.querySelector<HTMLElement>('button[aria-label="Close"]')!.focus();
       await o.flush();
       expect(fieldError('team-a')).toBeNull();
 
@@ -373,7 +422,7 @@ describe('SeasonSchedule', () => {
     });
 
     it('refuses the same team twice and a date outside the season, until each is put right', async () => {
-      await open([]);
+      await openAdding();
       await choose('team-a', 't_shore');
       await choose('team-b', 't_shore');
       await leave('team-b');
@@ -392,7 +441,7 @@ describe('SeasonSchedule', () => {
     });
 
     it('names the team that already plays then, on leaving the time that clashes', async () => {
-      await open([DRAFT]);
+      await openAdding([DRAFT]);
       await choose('team-a', 't_tide');
       await choose('team-b', 't_sandstorm');
       await type('date', '2027-02-20');
@@ -403,7 +452,7 @@ describe('SeasonSchedule', () => {
     });
 
     it('checks every field on Add game and focuses the first one to fix, sending nothing', async () => {
-      await open([]);
+      await openAdding();
       await press(form()!, 'Add game');
       expect(document.activeElement).toBe(field('team-a'));
       expect(form()!.querySelectorAll('[data-slot="field-error"]')).toHaveLength(4);
@@ -411,7 +460,7 @@ describe('SeasonSchedule', () => {
     });
 
     it('shows the server’s refusal under its field, with the input kept', async () => {
-      await open([]);
+      await openAdding();
       await fill();
       const before = entered();
       await press(form()!, 'Add game');
@@ -424,7 +473,7 @@ describe('SeasonSchedule', () => {
     });
 
     it('says the season is full, with the input kept', async () => {
-      await open([]);
+      await openAdding();
       await fill();
       const before = entered();
       await press(form()!, 'Add game');
@@ -438,7 +487,7 @@ describe('SeasonSchedule', () => {
     });
 
     it('sends nothing offline, says so, and keeps the input', async () => {
-      await open([]);
+      await openAdding();
       await fill();
       const before = entered();
       setBrowserOnline(false);
@@ -451,7 +500,7 @@ describe('SeasonSchedule', () => {
     });
 
     it('keeps its action in a sticky footer that never hides the focused field', async () => {
-      await open([]);
+      await openAdding();
       expectStickyFooterWithFocusFix(o.harness.routeDebugElement!, form()!.querySelector('form')!);
     });
   });
@@ -459,8 +508,6 @@ describe('SeasonSchedule', () => {
   describe('editing a game', () => {
     const saveEdit = async (row: object, stored: string) => {
       await open([row]);
-      await type('date', '2027-04-10');
-      await type('time', '19:30');
       await press(section(), 'Edit');
       await type('date', '2027-03-05');
       await press(form()!, 'Save game');
@@ -472,12 +519,12 @@ describe('SeasonSchedule', () => {
       return result;
     };
 
-    it('fills the form with the game and focuses the first team select, and Cancel puts all of it back', async () => {
+    it('opens a panel named for the game, filled with it, with focus on the first team, and Cancel closes it', async () => {
       await open([DRAFT, HELD]);
-      await type('date', '2027-04-10');
-      await type('time', '19:30');
       await press(section(), /^Edit Shore Thing v Sunburnt/);
-      expect(text(form()!.querySelector('h2'))).toBe('Edit game');
+      expect(text(form()!.querySelector('h2'))).toBe(
+        'Edit Shore Thing v Sunburnt, Sat, Mar 6, 2027, 6:00 PM',
+      );
       expect(entered()).toEqual({
         teamA: 'Shore Thing',
         teamB: 'Sunburnt',
@@ -485,62 +532,70 @@ describe('SeasonSchedule', () => {
         time: '18:00',
         location: 'Bayside Athletic Complex',
       });
-      expect(scrolled.mock.contexts).toContain(form());
       expect(document.activeElement).toBe(field('team-a'));
       expect(buttonIn(form()!, 'Save game')).toBeDefined();
 
       await press(form()!, 'Cancel');
-      expect(text(form()!.querySelector('h2'))).toBe('Add a game');
-      expect(buttonIn(form()!, 'Add game')).toBeDefined();
-      expect(buttonIn(form()!, 'Cancel')).toBeUndefined();
-      expect(entered()).toMatchObject({
-        teamA: 'Choose a team',
-        date: '2027-04-10',
-        time: '19:30',
-      });
+      expect(form()).toBeNull();
       expect(document.activeElement).toBe(buttonIn(section(), /^Edit Shore Thing v Sunburnt/));
       expect(calls()).toEqual([]);
+
+      await openAdd();
+      expect(entered()).toMatchObject({ teamA: 'Choose a team', date: '', time: '' });
+      expect(buttonIn(form()!, 'Cancel')).toBeUndefined();
     });
 
-    it('saves a draft at once, returns to Add game with focus on its button, and undoes the save', async () => {
+    it('closes the panel on a save, says so on the schedule with focus, and undoes the save', async () => {
       const result = await saveEdit(DRAFT, 'draft');
-      expect(formStatus()).toBe('Game changed. Undo');
-      expect(document.activeElement).toBe(buttonIn(form()!, 'Add game'));
-      expect(entered()).toMatchObject({ date: '2027-04-10', time: '19:30' });
+      expect(form()).toBeNull();
+      expect(status()).toBe('Game changed. Undo');
+      expect(spaced(document.activeElement)).toBe('Game changed. Undo');
 
-      await press(form()!, 'Undo');
+      await press(section(), 'Undo');
       expect(calls()[1]).toEqual([UNDO_UPDATE, { gameId: 'g_draft', ...result }]);
       o.convex.calls[1].resolve(null);
       await o.flush();
-      expect(formStatus()).toBe('Earlier details restored.');
+      expect(status()).toBe('Earlier details restored.');
       expect(text(document.activeElement)).toBe('Earlier details restored.');
+    });
+
+    it('keeps the panel open with what was typed when the save fails', async () => {
+      await open([DRAFT]);
+      await press(section(), 'Edit');
+      await type('time', '19:30');
+      await press(form()!, 'Save game');
+      o.convex.calls[0].reject(new Error('Server Error'));
+      await o.flush();
+      expect(text(alertIn(form()!))).toContain('The game could not be saved.');
+      expect(field('time').value).toBe('19:30');
+      expect(status()).toBe('');
     });
 
     it('says players see the new details of a published game', async () => {
       await saveEdit({ ...DRAFT, status: 'published' }, 'published');
-      expect(formStatus()).toBe('Game changed. Players see the new details. Undo');
+      expect(status()).toBe('Game changed. Players see the new details. Undo');
     });
 
     it('offers Undo back to a date that has passed', async () => {
       vi.setSystemTime(Date.parse('2027-02-21T18:00:00Z'));
       const result = await saveEdit({ ...DRAFT, status: 'published' }, 'published');
-      await press(form()!, 'Undo');
+      await press(section(), 'Undo');
       expect(calls()[1]).toEqual([UNDO_UPDATE, { gameId: 'g_draft', ...result }]);
     });
 
     it('says why an Undo after another organizer’s edit is refused', async () => {
       await saveEdit(DRAFT, 'draft');
-      await press(form()!, 'Undo');
+      await press(section(), 'Undo');
       o.convex.calls[1].reject(refusal('changedSince'));
       await o.flush();
-      expect(formStatus()).toContain('The game changed since this save, so it cannot be undone.');
+      expect(status()).toContain('The game changed since this save, so it cannot be undone.');
     });
 
     it('sends neither a save nor an Undo offline', async () => {
       await saveEdit(DRAFT, 'draft');
       setBrowserOnline(false);
-      await press(form()!, 'Undo');
-      expect(formStatus()).toContain("You're offline. Nothing was undone.");
+      await press(section(), 'Undo');
+      expect(status()).toContain("You're offline. Nothing was undone.");
       await press(section(), 'Edit');
       await press(form()!, 'Save game');
       expect(text(alertIn(form()!))).toContain("You're offline. Nothing was sent.");
@@ -548,16 +603,22 @@ describe('SeasonSchedule', () => {
       expect(calls()).toHaveLength(1);
     });
 
-    it('leaves focus and the form alone when an Undo answers after another game’s Edit', async () => {
+    it('opens no form while an Undo runs', async () => {
       await saveEdit(DRAFT, 'draft');
-      await show([DRAFT, HELD]);
-      await press(form()!, 'Undo');
-      await press(section(), /^Edit Shore Thing v Sunburnt/);
+      await press(section(), 'Undo');
+      expect(addLink().getAttribute('aria-disabled')).toBe('true');
+      await press(section(), 'Edit');
+      expect(form()).toBeNull();
+      await openAdd();
+      expect(form()).toBeNull();
+      section().querySelector<HTMLAnchorElement>('a[data-generate-link]')!.click();
+      await o.flush();
+      expect(generator()).toBeNull();
+
       o.convex.calls[1].resolve(null);
       await o.flush();
-      expect(text(form()!.querySelector('h2'))).toBe('Edit game');
-      expect(document.activeElement).toBe(field('team-a'));
-      expect(formStatus()).toBe('');
+      await press(section(), 'Edit');
+      expect(form()).not.toBeNull();
     });
 
     it.each(['draft', 'published'])(
@@ -568,18 +629,9 @@ describe('SeasonSchedule', () => {
         if (stored === 'published') await press(dialog()!, 'Delete game');
         o.convex.calls[1].resolve({ removed: { ...VALUES, status: stored } });
         await show([]);
-        expect(formStatus()).toBe('');
+        expect(status()).toBe(stored === 'draft' ? 'Game deleted. Undo' : 'Game deleted.');
       },
     );
-
-    it('keeps the Undo of a save when another game is deleted', async () => {
-      await saveEdit(DRAFT, 'draft');
-      await show([DRAFT, HELD]);
-      await press(section(), /^Delete Shore Thing v Sunburnt/);
-      o.convex.calls[1].resolve({ removed: { ...VALUES, status: 'draft' } });
-      await show([DRAFT]);
-      expect(formStatus()).toBe('Game changed. Undo');
-    });
 
     it.each(['gameHasReports', 'gameHasResult'] as const)(
       'says under the first team why a game with %s keeps its teams',
@@ -595,14 +647,28 @@ describe('SeasonSchedule', () => {
       },
     );
 
-    it('says the game has gone when another organizer deleted it first', async () => {
+    it('keeps the form when another organizer deletes the game, says it has gone, and Cancel leaves focus on the heading', async () => {
       await open([DRAFT]);
       await press(section(), 'Edit');
       await show([]);
+      expect(text(form()!.querySelector('h2'))).toContain('Edit Shore Thing v Sandstorm');
+      expect(entered().teamA).toBe('Shore Thing');
       await press(form()!, 'Save game');
       o.convex.calls[0].reject(new Error('Not allowed'));
       await o.flush();
       expect(text(alertIn(form()!))).toContain('It is no longer on the schedule.');
+
+      await press(form()!, 'Cancel');
+      expect(form()).toBeNull();
+      expect(document.activeElement).toBe(section().querySelector('#schedule-heading'));
+    });
+
+    it('leaves focus on the heading when the Close button leaves a game deleted meanwhile', async () => {
+      await open([DRAFT]);
+      await press(section(), 'Edit');
+      await show([]);
+      await closePanel();
+      expect(document.activeElement).toBe(section().querySelector('#schedule-heading'));
     });
   });
 
@@ -767,15 +833,6 @@ describe('SeasonSchedule', () => {
       await show([{ ...DRAFT, status: 'published' }]);
       await press(table(), 'Delete');
       expect(buttonIn(dialog()!, 'Delete game')).toBeDefined();
-    });
-
-    it('returns the form to Add game when the game being edited is deleted', async () => {
-      await open([DRAFT]);
-      await press(section(), 'Edit');
-      await press(table(), 'Delete');
-      o.convex.calls[0].resolve({ removed: { ...VALUES, status: 'draft' } });
-      await show([]);
-      expect(text(form()!.querySelector('h2'))).toBe('Add a game');
     });
 
     it('deletes and undoes nothing offline, and says so', async () => {
@@ -950,28 +1007,20 @@ describe('SeasonSchedule', () => {
       expect(calls()).toHaveLength(1);
     });
 
-    it('returns the form to Add game when the game being edited is deleted', async () => {
-      await open([DRAFT, HELD]);
-      await press(section().querySelector('[data-slot="game"]')!, 'Edit');
-      expect(text(form()!.querySelector('h2'))).toBe('Edit game');
-      await pressBulk();
-      o.convex.calls[0].resolve({ removed: removedOf([DRAFT, HELD]) });
-      await o.flush();
-
-      expect(text(form()!.querySelector('h2'))).toBe('Add a game');
-    });
-
-    const generator = () => o.page.querySelector<HTMLElement>('section#generate-games');
     const chosenIn = (group: string) => [
       ...generator()!.querySelectorAll(`#generate-${group} [aria-checked="true"]`),
     ];
-    const summary = () => text(generator()!.querySelector('[data-slot="generate-summary"] p'));
     const startTimes = () =>
       [...generator()!.querySelectorAll<HTMLInputElement>('input[type="time"]')].map(
         ({ value }) => value,
       );
 
-    it('opens Generate games with their days, times, and locations when no game is left, and makes a full round robin', async () => {
+    const openGenerate = async () => {
+      section().querySelector<HTMLAnchorElement>('a[data-generate-link]')!.click();
+      await o.flush();
+    };
+
+    it('opens no form when no game is left, and Generate games then starts from their days, times, and locations', async () => {
       const north = { locationId: 'loc_north', locationName: 'North Beach Sand Courts' };
       const made = [
         game('g_1', 't_shore', 't_sandstorm', { date: '2027-03-02', ...north }),
@@ -987,14 +1036,14 @@ describe('SeasonSchedule', () => {
           ],
         },
       });
-      expect(generator()).toBeNull();
-
       await deleteDrafts(made, []);
+      expect(generator()).toBeNull();
+      expect(spaced(document.activeElement)).toBe('2 draft games deleted. Undo');
+      await openGenerate();
 
       expect(chosenIn('weekdays').map(text)).toEqual(['Tuesday', 'Thursday']);
       expect(startTimes()).toEqual(['18:00', '19:30']);
       expect(chosenIn('locations').map(({ id }) => id)).toEqual(['generate-location-loc_north']);
-      expect(spaced(document.activeElement)).toBe('2 draft games deleted. Undo');
       await press(generator()!, 'Make 10 draft games');
       const [name, args] = calls()[1];
       expect(name).toBe(GENERATE);
@@ -1006,27 +1055,6 @@ describe('SeasonSchedule', () => {
           teamIds: TEAMS.map(({ teamId }) => teamId),
         },
       });
-    });
-
-    it('keeps the settings of an open Generate games form, with a new preview', async () => {
-      await open([]);
-      const time = generator()!.querySelector<HTMLInputElement>('#generate-time-0')!;
-      time.value = '20:15';
-      time.dispatchEvent(new Event('input'));
-      await show([DRAFT, HELD]);
-      const before = summary();
-
-      await deleteDrafts([DRAFT, HELD], []);
-
-      expect(startTimes()).toEqual(['20:15']);
-      expect(summary()).not.toBe(before);
-      expect(summary()).toContain('10 games');
-    });
-
-    it('leaves Generate games closed while published games stay', async () => {
-      await open([DRAFT, HELD, ...KEPT]);
-      await deleteDrafts([DRAFT, HELD]);
-      expect(generator()).toBeNull();
     });
   });
 
@@ -1143,14 +1171,18 @@ describe('SeasonSchedule', () => {
       expect(document.activeElement).toBe(section());
     });
 
-    it('scrolls to the form and focuses its first field once the schedule answers, and not again', async () => {
+    it('opens the Add a game panel once the schedule answers, and not again', async () => {
       await openAt('add-game');
+      expect(form()).toBeNull();
       await show([DRAFT]);
-      expect(scrolled.mock.contexts).toContain(form());
+      expect(scrolled.mock.contexts).toContain(section());
       expect(document.activeElement).toBe(field('team-a'));
+      await closePanel();
+      expect(document.activeElement).toBe(addLink());
       scrolled.mockClear();
       await show([DRAFT, HELD]);
       expect(scrolled).not.toHaveBeenCalled();
+      expect(form()).toBeNull();
     });
 
     it('lands #add-game on the section when the season has too few teams for the form', async () => {

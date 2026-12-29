@@ -17,6 +17,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePencil, lucideUndo2 } from '@ng-icons/lucide';
 import { centsOf, isFree, samePrices } from '../../../../convex/lib/priceFields';
 import { ConvexOfflineError, injectOnline } from '../../core/data/convex';
+import { FormPanel } from '../../core/forms/form-panel';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { OUTLINE_BUTTON } from '../admin/button-classes';
@@ -46,6 +47,7 @@ type Notice =
   imports: [
     AdminAlert,
     AdminOfflineAlert,
+    FormPanel,
     HlmBadge,
     HlmCard,
     HlmSpinner,
@@ -67,13 +69,14 @@ type Notice =
             <span hlmBadge variant="secondary">{{ pricing().texts.free }}</span>
           }
         </div>
-        @if (editable() && !editing()) {
+        @if (editable()) {
           <button
             #editButton
             type="button"
             data-slot="button"
+            aria-haspopup="dialog"
             [class]="outlineButton"
-            (click)="openEdit()"
+            (click)="openEdit($event)"
           >
             <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit<span
               class="sr-only"
@@ -133,34 +136,41 @@ type Notice =
           }
         </div>
       }
-      @if (editing()) {
+      <dl class="divide-y divide-border">
+        @for (row of rows(); track row.label) {
+          <div class="flex items-baseline justify-between gap-3 px-4 py-3.5 md:px-5">
+            <dt class="font-medium">{{ row.label }}</dt>
+            <dd class="tabular-nums text-muted-foreground" [attr.data-testid]="row.testId">
+              {{ row.amount }}
+            </dd>
+          </div>
+        }
+      </dl>
+      @if (note(); as note) {
+        <p
+          data-testid="prices-note"
+          class="border-t border-border px-4 py-3 text-sm text-muted-foreground md:px-5"
+        >
+          {{ note }}
+        </p>
+      }
+    </section>
+    <app-form-panel
+      #editPanel
+      panelId="prices-form"
+      heading="Edit prices"
+      [busy]="form()?.saving() ?? false"
+      (closed)="panelClosed()"
+    >
+      <ng-template>
         <app-price-edit-form
           [pricing]="pricing()"
           [save]="save()"
-          (cancelled)="closeEdit()"
+          (cancelled)="editPanel.close()"
           (saved)="savedPrices($event)"
         />
-      } @else {
-        <dl class="divide-y divide-border">
-          @for (row of rows(); track row.label) {
-            <div class="flex items-baseline justify-between gap-3 px-4 py-3.5 md:px-5">
-              <dt class="font-medium">{{ row.label }}</dt>
-              <dd class="tabular-nums text-muted-foreground" [attr.data-testid]="row.testId">
-                {{ row.amount }}
-              </dd>
-            </div>
-          }
-        </dl>
-        @if (note(); as note) {
-          <p
-            data-testid="prices-note"
-            class="border-t border-border px-4 py-3 text-sm text-muted-foreground md:px-5"
-          >
-            {{ note }}
-          </p>
-        }
-      }
-    </section>
+      </ng-template>
+    </app-form-panel>
     <ng-template #undoAction>
       @if (undoable(); as change) {
         <div class="mt-2">
@@ -199,7 +209,6 @@ export class PricesCard {
   protected readonly panel = computed(() => `${this.margin()} ${PANEL}`.trim());
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly online = injectOnline();
-  protected readonly editing = signal(false);
   protected readonly undoing = signal(false);
   protected readonly notice = signal<Notice | null>(null);
 
@@ -232,6 +241,9 @@ export class PricesCard {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
   private readonly noticeAlert = viewChild<AdminAlert | AdminOfflineAlert>('noticeAlert');
+  protected readonly form = viewChild(PriceEditForm);
+  private readonly editPanel = viewChild.required<FormPanel>('editPanel');
+  private opener: HTMLElement | null = null;
 
   constructor() {
     effect(() => {
@@ -243,21 +255,25 @@ export class PricesCard {
     return pricesText(written, this.pricing().rules);
   }
 
-  protected openEdit(): void {
+  protected openEdit({ currentTarget }: Event): void {
     if (this.undoing()) return;
     this.notice.set(null);
-    this.editing.set(true);
+    this.opener = currentTarget as HTMLElement;
+    this.editPanel().open(this.opener);
   }
 
-  /** The prices can have locked while the form was open, and then it has no Edit. */
-  protected closeEdit(): void {
-    this.editing.set(false);
+  /** The prices can have locked while the form was open, and then Edit has gone. */
+  protected panelClosed(): void {
+    if (this.opener?.isConnected !== false) return;
     this.focusAfterRender(() => (this.editButton() ?? this.heading()).nativeElement.focus());
   }
 
+  /** The notice takes focus, so the panel does not return it to Edit. */
   protected savedPrices(change: PriceChange): void {
-    this.editing.set(false);
-    this.show({ kind: 'saved', ...change });
+    this.editPanel().close({
+      returnFocus: false,
+      onClosed: () => this.show({ kind: 'saved', ...change }),
+    });
   }
 
   protected async undo({ previous, written }: PriceChange): Promise<void> {

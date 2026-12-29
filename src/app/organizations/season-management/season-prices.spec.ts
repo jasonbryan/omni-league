@@ -37,11 +37,14 @@ describe('SeasonPrices', () => {
   const prices = () =>
     [...card.querySelectorAll('dl > div')].map((row) => [...row.children].map(text));
   const note = () => text(card.querySelector('[data-testid="prices-note"]')) ?? null;
+  const panel = () => document.querySelector<HTMLElement>('#prices-form');
+  /** The panel's controls while it is open, and the card's otherwise. */
+  const front = () => panel() ?? card;
   const button = (label: string) =>
-    [...card.querySelectorAll('button')].find((each) => text(each)?.startsWith(label));
-  const field = (id: string) => card.querySelector<HTMLInputElement>(`#edit-${id}`)!;
-  const error = (id: string) => text(card.querySelector(`#edit-${id}-error`)) ?? null;
-  const alert = () => card.querySelector<HTMLElement>('[data-slot="alert"]');
+    [...front().querySelectorAll('button')].find((each) => text(each)?.startsWith(label));
+  const field = (id: string) => front().querySelector<HTMLInputElement>(`#edit-${id}`)!;
+  const error = (id: string) => text(front().querySelector(`#edit-${id}-error`)) ?? null;
+  const alert = () => front().querySelector<HTMLElement>('[data-slot="alert"]');
   const calls = () => o.convex.calls.map((call) => [call.name, call.args]);
 
   async function press(label: string) {
@@ -136,18 +139,25 @@ describe('SeasonPrices', () => {
       expect([field('team-price').value, field('player-price').value]).toEqual(['400', '']);
       expect(document.activeElement).toBe(field('team-price'));
       expect(field('team-price').inputMode).toBe('decimal');
-      expect(text(card.querySelector('label[for="edit-team-price"]'))).toBe('Team price (USD)');
-      expect(text(card.querySelector('label[for="edit-player-price"]'))).toBe('Player price (USD)');
-      expect(text(card.querySelector('#edit-team-price-description'))).toBe(
+      expect(text(front().querySelector('h2'))).toBe('Edit prices');
+      expect(prices()[0]).toEqual(['Team price', '$400.00']);
+      expect(text(front().querySelector('label[for="edit-team-price"]'))).toBe('Team price (USD)');
+      expect(text(front().querySelector('label[for="edit-player-price"]'))).toBe(
+        'Player price (USD)',
+      );
+      expect(text(front().querySelector('#edit-team-price-description'))).toBe(
         'Blank for none, or at least $8.50.',
       );
-      expect(text(card.querySelector('#edit-player-price-description'))).toBe(
+      expect(text(front().querySelector('#edit-player-price-description'))).toBe(
         'Blank for none, or at least $2.50.',
       );
-      expect(text(card.querySelector('#edit-prices-hint'))).toBe(
+      expect(text(front().querySelector('#edit-prices-hint'))).toBe(
         'Free seasons: your organization is billed $2.00 per rostered player.',
       );
-      expectStickyFooterWithFocusFix(o.harness.fixture.debugElement, card.querySelector('form')!);
+      expectStickyFooterWithFocusFix(
+        o.harness.fixture.debugElement,
+        front().querySelector('form')!,
+      );
     });
 
     it('checks against the floor the season has, not a fixed one', async () => {
@@ -188,9 +198,10 @@ describe('SeasonPrices', () => {
       expect(document.activeElement).toBe(button('Edit'));
       await press('Edit');
       field('team-price').dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
       );
       await o.flush();
+      expect(panel()).toBeNull();
       expect(document.activeElement).toBe(button('Edit'));
       expect(calls()).toEqual([]);
     });
@@ -212,6 +223,9 @@ describe('SeasonPrices', () => {
       expectPendingSpinner(button('Saving'));
       await press('Saving');
       expect(calls()).toHaveLength(1);
+      document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+      await o.flush();
+      expect(panel()).not.toBeNull();
     });
 
     it('a price someone else saves meanwhile replaces the one not typed in, and Save keeps it', async () => {
@@ -299,11 +313,14 @@ describe('SeasonPrices', () => {
       },
     );
 
-    it('a season that locks while the form is open: Cancel leaves the locked card, focused on its heading', async () => {
+    it('a season that locks while the form is open: the form keeps its refusal, and Cancel focuses the card heading', async () => {
       await open();
       await press('Edit');
       await show({ ...PRICED, pricesLocked: true });
       expect(field('team-price').value).toBe('400');
+      await press('Save');
+      await answer(0, locked());
+      expect(text(alert())).toBe(`The prices could not be saved. ${PRICES_LOCKED_MESSAGE}`);
       await press('Cancel');
       expect(note()).toBe('Prices are locked because a team or player has registered.');
       expect(document.activeElement).toBe(card.querySelector('#prices-heading'));

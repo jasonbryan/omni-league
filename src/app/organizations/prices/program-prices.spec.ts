@@ -23,11 +23,14 @@ const showPage = (opened: Opened) => {
 };
 const rows = () => [...card.querySelectorAll('dl > div')].map((row) => [...row.children].map(text));
 const note = () => text(card.querySelector('[data-testid="prices-note"]')) ?? null;
+const panel = () => document.querySelector<HTMLElement>('#prices-form');
+/** The panel's controls while it is open, and the card's otherwise. */
+const front = () => panel() ?? card;
 const button = (label: string) =>
-  [...card.querySelectorAll('button')].find((each) => text(each)?.startsWith(label));
-const field = (id: string) => card.querySelector<HTMLInputElement>(`#edit-${id}`);
-const error = (id: string) => text(card.querySelector(`#edit-${id}-error`)) ?? null;
-const alert = () => card.querySelector<HTMLElement>('[data-slot="alert"]');
+  [...front().querySelectorAll('button')].find((each) => text(each)?.startsWith(label));
+const field = (id: string) => front().querySelector<HTMLInputElement>(`#edit-${id}`);
+const error = (id: string) => text(front().querySelector(`#edit-${id}-error`)) ?? null;
+const alert = () => front().querySelector<HTMLElement>('[data-slot="alert"]');
 const calls = () => o.convex.calls.map((call) => [call.name, call.args]);
 
 async function press(label: string) {
@@ -104,11 +107,16 @@ describe.each(PRICED_PROGRAMS)('the Prices card of a $type', (program) => {
     await open();
     await press('Edit');
     expect(document.activeElement).toBe(field(first.id));
-    expect(text(card.querySelector(`label[for="edit-${first.id}"]`))).toBe(`${first.label} (USD)`);
+    expect(panel()!.querySelector('form')).not.toBeNull();
+    expect(card.querySelector('form')).toBeNull();
+    expect(rows()[0]).toEqual([first.label, '$80.00']);
+    expect(text(front().querySelector(`label[for="edit-${first.id}"]`))).toBe(
+      `${first.label} (USD)`,
+    );
     expect(
-      [first, second].map(({ id }) => text(card.querySelector(`#edit-${id}-description`))),
+      [first, second].map(({ id }) => text(front().querySelector(`#edit-${id}-description`))),
     ).toEqual(program.minimums.map((minimum) => `Blank for none, or at least ${minimum}.`));
-    expect(text(card.querySelector('#edit-prices-hint'))).toBe(program.freeHint);
+    expect(text(front().querySelector('#edit-prices-hint'))).toBe(program.freeHint);
   });
 
   it('a price under its minimum shows under its field, focused, and sends nothing', async () => {

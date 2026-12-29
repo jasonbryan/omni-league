@@ -34,7 +34,7 @@ const LOCATIONS = [
 ];
 
 /** The season page of a season with eight teams, two locations, and no games. */
-async function openForm(): Promise<HTMLElement> {
+async function openForm(): Promise<void> {
   const screen = screenNamed('the season management page');
   const root = await openScreen(screen);
   const convex = TestBed.inject(CONVEX_CLIENT) as unknown as FakeConvexClient;
@@ -52,19 +52,18 @@ async function openForm(): Promise<HTMLElement> {
     teamCount: TEAM_NAMES.length,
   });
   convex.answerEvery('leagueGames:listForOrganizer', []);
-  await vi.waitFor(() => expect(root.querySelector('#generate-games')).not.toBeNull());
+  await vi.waitFor(() => expect(root.querySelector('a[data-generate-link]')).not.toBeNull());
+  await userEvent.click(root.querySelector('a[data-generate-link]')!);
+  await vi.waitFor(() => expect(document.querySelector('#generate-form')).not.toBeNull());
   await settleLayout();
-  return root;
 }
 
-const formIn = (root: HTMLElement) => root.querySelector<HTMLElement>('#generate-games')!;
-const inputIn = (root: HTMLElement, id: string) =>
-  formIn(root).querySelector<HTMLInputElement>(`#generate-${id}`)!;
-const submitIn = (root: HTMLElement) =>
-  formIn(root).querySelector<HTMLButtonElement>('button[type="submit"]')!;
+const panel = () => document.querySelector<HTMLElement>('#generate-form')!;
+const inputIn = (id: string) => panel().querySelector<HTMLInputElement>(`#generate-${id}`)!;
+const submitIn = () => panel().querySelector<HTMLButtonElement>('button[type="submit"]')!;
 
-const pressed = async (root: HTMLElement, label: string) => {
-  const button = [...formIn(root).querySelectorAll('button')].find(
+const pressed = async (label: string) => {
+  const button = [...panel().querySelectorAll('button')].find(
     (each) => each.textContent.trim() === label,
   )!;
   await userEvent.click(button);
@@ -77,24 +76,24 @@ describe('the Generate games form in a browser', () => {
     ['a desktop', DESKTOP],
   ])('has no accessibility violation with every field in error on %s', async (_, screen) => {
     await setScreen(screen);
-    const root = await openForm();
-    const form = formIn(root);
+    await openForm();
+    const form = panel();
     await userEvent.click(form.querySelector('summary')!);
-    await userEvent.fill(inputIn(root, 'games-at-once'), '40');
-    await userEvent.fill(inputIn(root, 'first-date'), '2020-01-01');
-    await userEvent.fill(inputIn(root, 'last-date'), '2030-01-01');
+    await userEvent.fill(inputIn('games-at-once'), '40');
+    await userEvent.fill(inputIn('first-date'), '2020-01-01');
+    await userEvent.fill(inputIn('last-date'), '2030-01-01');
     for (const box of form.querySelectorAll<HTMLElement>(
       '#generate-weekdays [aria-checked="true"], #generate-locations [aria-checked="true"], #generate-teams [aria-checked="true"]',
     )) {
       await userEvent.click(box);
     }
-    await userEvent.click(submitIn(root));
+    await userEvent.click(submitIn());
     await vi.waitFor(() =>
       expect(form.querySelectorAll('[data-slot="field-error"], [hlmfielderror]')).toHaveLength(7),
     );
     await settleLayout();
 
-    await expectNoAxeViolations(root);
+    await expectNoAxeViolations(panel());
     await expectReflow();
   });
 
@@ -103,42 +102,42 @@ describe('the Generate games form in a browser', () => {
     ['a desktop', DESKTOP],
   ])('has no accessibility violation with all 28 games shown on %s', async (_, screen) => {
     await setScreen(screen);
-    const root = await openForm();
-    await userEvent.fill(inputIn(root, 'time-0'), '18:00');
-    await pressed(root, 'Add a time');
-    await userEvent.fill(inputIn(root, 'games-at-once'), '2');
-    await pressed(root, 'Show all 28 games');
-    expect(formIn(root).querySelectorAll('[data-slot="generate-games-list"] li')).toHaveLength(28);
+    await openForm();
+    await userEvent.fill(inputIn('time-0'), '18:00');
+    await pressed('Add a time');
+    await userEvent.fill(inputIn('games-at-once'), '2');
+    await pressed('Show all 28 games');
+    expect(panel().querySelectorAll('[data-slot="generate-games-list"] li')).toHaveLength(28);
 
-    await expectNoAxeViolations(root);
+    await expectNoAxeViolations(panel());
     await expectReflow();
   });
 
   it('gives every control a touch target on a phone', async () => {
     await useTouch();
     await setScreen(PHONE);
-    const root = await openForm();
-    formIn(root).querySelector('summary')!.click();
-    await userEvent.fill(inputIn(root, 'time-0'), '18:00');
-    await pressed(root, 'Add a time');
-    await pressed(root, 'Show all 28 games');
+    await openForm();
+    panel().querySelector('summary')!.click();
+    await userEvent.fill(inputIn('time-0'), '18:00');
+    await pressed('Add a time');
+    await pressed('Show all 28 games');
 
-    expectTouchTargets(formIn(root));
+    expectTouchTargets(panel());
   });
 
   it('keeps the submit button in view down the whole preview on a phone', async () => {
     await setScreen(PHONE);
-    const root = await openForm();
-    await userEvent.fill(inputIn(root, 'time-0'), '18:00');
-    await pressed(root, 'Add a time');
-    await userEvent.fill(inputIn(root, 'games-at-once'), '2');
-    await pressed(root, 'Show all 28 games');
+    await openForm();
+    await userEvent.fill(inputIn('time-0'), '18:00');
+    await pressed('Add a time');
+    await userEvent.fill(inputIn('games-at-once'), '2');
+    await pressed('Show all 28 games');
 
-    const days = formIn(root).querySelectorAll('[data-slot="generate-day"]');
-    for (const target of [inputIn(root, 'time-0'), days[0], days[3]]) {
+    const days = panel().querySelectorAll('[data-slot="generate-day"]');
+    for (const target of [inputIn('time-0'), days[0], days[3]]) {
       target.scrollIntoView({ block: 'center' });
       await settleLayout();
-      const box = submitIn(root).getBoundingClientRect();
+      const box = submitIn().getBoundingClientRect();
       expect(box.top).toBeGreaterThanOrEqual(0);
       expect(box.bottom).toBeLessThanOrEqual(innerHeight);
     }

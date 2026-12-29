@@ -153,7 +153,7 @@ test.describe('Waitlist: an organizer', () => {
     const limits = page.locator('section[aria-labelledby="limits-heading"]');
     await limits.getByRole('button', { name: 'Edit maximum teams' }).click();
     await page.locator('#edit-maximum-teams').fill('3');
-    await limits.getByRole('button', { name: 'Save changes' }).click();
+    await page.locator('#limit-form').getByRole('button', { name: 'Save changes' }).click();
     await expect(limits.getByRole('status')).toHaveText(
       'Maximum teams saved. The season takes up to 3 teams. Teams on the waitlist keep their place: promote them to fill the place.',
     );

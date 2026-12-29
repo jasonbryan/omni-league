@@ -67,19 +67,17 @@ type FormAlert = { kind: 'offline' } | { kind: 'failed'; description: string };
     <form
       appStickyFooterFocus
       novalidate
-      aria-labelledby="edit-prices-heading"
+      aria-labelledby="prices-form-heading"
       aria-describedby="edit-prices-hint"
-      class="px-4 py-4 md:px-5"
+      class="px-4 py-4 md:px-5 md:py-5"
       (submit)="submit($event)"
-      (keydown.escape)="cancel()"
     >
-      <h3 id="edit-prices-heading" class="text-sm font-semibold">Edit prices</h3>
       @if (alert(); as alert) {
         @if (alert.kind === 'offline') {
           <app-admin-offline-alert
             #failureAlert
             description="Your prices are still here. Try again when you're connected."
-            class="mt-3"
+            class="mb-5"
           />
         } @else {
           <app-admin-alert
@@ -87,11 +85,11 @@ type FormAlert = { kind: 'offline' } | { kind: 'failed'; description: string };
             kind="error"
             title="The prices could not be saved."
             [description]="alert.description"
-            class="mt-3"
+            class="mb-5"
           />
         }
       }
-      <div hlmFieldGroup [class]="clearanceClass + ' mt-3 max-w-md'">
+      <div hlmFieldGroup [class]="clearanceClass">
         <app-price-fields
           [idPrefix]="idPrefix"
           [rules]="pricing().rules"
@@ -168,6 +166,7 @@ export class PriceEditForm implements OnInit {
     ),
   );
   protected readonly submitting = signal(false);
+  readonly saving = this.submitting.asReadonly();
   protected readonly alert = signal<FormAlert | null>(null);
   /** The prices each field was last filled from, which the typed ones replace. */
   private seen: Prices = {};

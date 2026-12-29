@@ -90,12 +90,30 @@ describe('SeasonGenerateGames', () => {
   ) {
     o = await openSeason(view, { games, ...options });
   }
+  async function openForm(
+    games: unknown = [],
+    view: unknown = SEASON,
+    options: { league?: object } = {},
+  ) {
+    await open(games, view, options);
+    await openPanel();
+  }
   async function show(games: unknown) {
     o.subscription(LIST_GAMES)!.emit(games);
     await o.flush();
   }
 
-  const form = () => o.page.querySelector<HTMLElement>('section#generate-games')!;
+  const form = () => document.querySelector<HTMLElement>('#generate-form')!;
+  const link = () => section().querySelector<HTMLAnchorElement>('a[data-generate-link]')!;
+  const openPanel = async () => {
+    link().focus();
+    link().click();
+    await o.flush();
+  };
+  const closePanel = async () => {
+    document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    await o.flush();
+  };
   const section = () => o.page.querySelector<HTMLElement>('section#schedule')!;
   const spaced = (element: Element | null) =>
     element?.innerHTML
@@ -174,11 +192,15 @@ describe('SeasonGenerateGames', () => {
   const alert = () => spaced(form().querySelector('[data-slot="alert"]'));
 
   describe('opening', () => {
-    it('is open for a season with no games, with its starting values and a time to enter', async () => {
+    it('opens by itself for no season, and from the empty state with its starting values', async () => {
       await open();
+      expect(form()).toBeNull();
       expect(text(section().querySelector('[data-slot="schedule-empty"]'))).toBe(
         'No games yet. Generate a round robin, or add games one at a time. Nobody sees them until you publish the schedule.',
       );
+      await openPanel();
+      expect(text(form().querySelector('h2'))).toBe('Generate games');
+      expect(document.activeElement).toBe(form().querySelector('#generate-weekdays button'));
       expect(days()).toEqual(['Monday']);
       expect(input('games-at-once').value).toBe('1');
       expect(chosenMeetings()).toBe('1');
@@ -190,40 +212,50 @@ describe('SeasonGenerateGames', () => {
       expect(form().querySelector('details')!.open).toBe(false);
       expect(form().querySelector('#generate-locations')).toBeNull();
       expect(button(form(), 'Close')).toBeUndefined();
-      expect(button(section(), 'Generate games')).toBeUndefined();
       expectStickyFooterWithFocusFix(o.harness.routeDebugElement!, form().querySelector('form')!);
     });
 
-    it('opens from the link beside Add a game, with what the games use, and Close closes it', async () => {
+    it('opens from the link beside Add a game, with what the games use, and closing returns focus to it', async () => {
       await open([
         game('g1', 'Alpha', 'Bravo', { date: '2027-03-03', startTime: '19:00' }),
         game('g2', 'Cedar', 'Delta', { date: '2027-03-03', startTime: '19:00' }),
       ]);
       expect(form()).toBeNull();
-      const link = button(section(), 'Generate games')!;
-      expect(link.getAttribute('href')).toMatch(/seasons\/summer-2027#generate-games$/);
+      expect(link().getAttribute('href')).toMatch(/seasons\/summer-2027#generate-games$/);
 
-      await press(section(), 'Generate games');
+      await openPanel();
 
       expect(days()).toEqual(['Wednesday']);
       expect(times()).toEqual(['19:00']);
       expect(input('games-at-once').value).toBe('2');
       expect(document.activeElement).toBe(form().querySelector('#generate-weekdays button'));
-      await press(form(), 'Close');
+      await closePanel();
       expect(form()).toBeNull();
-      expect(document.activeElement).toBe(button(section(), 'Generate games'));
+      expect(document.activeElement).toBe(link());
     });
 
-    it('stays open with what was entered when a game arrives from elsewhere', async () => {
-      await open();
+    it('stays open with what was entered when a game arrives from elsewhere, and leaves focus on the header link', async () => {
+      await openForm();
       await chooseTime('20:00');
       await show([game('g1', 'Alpha', 'Bravo')]);
       expect(times()).toEqual(['20:00']);
-      expect(button(form(), 'Close')).toBeDefined();
+      await closePanel();
+      expect(document.activeElement).toBe(link());
     });
 
-    it('lands on the form from its fragment, opening it', async () => {
-      await open([game('g1', 'Alpha', 'Bravo')], SEASON, { fragment: 'generate-games' });
+    it('stays open while the games are being made', async () => {
+      await openForm();
+      await eightTeamSettings();
+      await submit();
+      await closePanel();
+      expect(form()).not.toBeNull();
+    });
+
+    it.each([
+      ['with games', [game('g1', 'Alpha', 'Bravo')]],
+      ['with none', []],
+    ])('opens its panel from its fragment, %s', async (_label, games) => {
+      await open(games, SEASON, { fragment: 'generate-games' });
       expect(document.activeElement).toBe(form().querySelector('#generate-weekdays button'));
     });
 
@@ -255,19 +287,19 @@ describe('SeasonGenerateGames', () => {
 
     it('is not shown while the page loads', async () => {
       const loading = await openLoadingSeason();
-      expect(loading.page.querySelector('section#generate-games')).toBeNull();
+      expect(loading.page.querySelector('a[data-generate-link]')).toBeNull();
     });
 
     it('starts today in a season that has started', async () => {
       vi.setSystemTime(Date.parse('2027-03-10T18:00:00Z'));
-      await open();
+      await openForm();
       expect(input('first-date').value).toBe('2027-03-10');
     });
   });
 
   describe('the preview', () => {
     it('shows the games before anything is saved, the first day first and all on request', async () => {
-      await open();
+      await openForm();
       await eightTeamSettings();
 
       expect(summary()).toEqual([EIGHT_TEAMS_SUMMARY]);
@@ -293,7 +325,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('names the teams with no game that day in the full list', async () => {
-      await open([], seasonWith(NAMES.slice(0, 5)));
+      await openForm([], seasonWith(NAMES.slice(0, 5)));
       await chooseTime();
       await press(form(), 'Add a time');
       expect(form().textContent).not.toContain('Bye:');
@@ -305,8 +337,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('leaves out the games per team once there are games, and says when teams must play twice', async () => {
-      await open([game('g1', 'Alpha', 'Bravo')], seasonWith(NAMES.slice(0, 4)));
-      await press(section(), 'Generate games');
+      await openForm([game('g1', 'Alpha', 'Bravo')], seasonWith(NAMES.slice(0, 4)));
       await press(form(), 'Add a time');
       await type('last-date', '2027-03-15');
       expect(summary()[0]).toBe('5 games on 3 game days, Mar 1, 2027 to Mar 15, 2027.');
@@ -317,7 +348,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('says how many games fit, with a button that is disabled and says why', async () => {
-      await open();
+      await openForm();
       await chooseTime();
       expect(summary()).toEqual([
         '14 of 28 games fit on 14 game days. Add a game day or a start time, raise games at the same time, or choose a later last game date.',
@@ -330,7 +361,7 @@ describe('SeasonGenerateGames', () => {
 
     it('says the season has no room for so many games', async () => {
       const many = Array.from({ length: 27 }, (_, index) => `Team ${index + 10}`);
-      await open([], seasonWith(many));
+      await openForm([], seasonWith(many));
       await chooseTime();
       expect(summary()).toEqual([
         'That makes 351 games, and this season has room for 300. Choose fewer teams, or fewer times for each pair to play.',
@@ -339,14 +370,13 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('says every pair has its games, with a button that is disabled', async () => {
-      await open([game('g1', 'Alpha', 'Bravo')], seasonWith(['Alpha', 'Bravo']));
-      await press(section(), 'Generate games');
+      await openForm([game('g1', 'Alpha', 'Bravo')], seasonWith(['Alpha', 'Bravo']));
       expect(summary()).toEqual(['Every pair of these teams already has its games.']);
       expect(submitButton().getAttribute('aria-disabled')).toBe('true');
     });
 
     it('says which team’s games stay drafts, and that registration is still open', async () => {
-      await open(
+      await openForm(
         [],
         seasonWith(['Alpha', 'Sunburnt'], {
           registrationDeadline: '2027-02-20',
@@ -365,7 +395,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('keeps the teams left out, and includes a team that joins while it is open', async () => {
-      await open([], seasonWith(NAMES.slice(0, 4)));
+      await openForm([], seasonWith(NAMES.slice(0, 4)));
       await chooseTime();
       form().querySelector<HTMLButtonElement>('#generate-team-t_alpha')!.click();
       await o.flush();
@@ -378,7 +408,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('offers the locations when the league has more than one', async () => {
-      await open([], SEASON, { league: TWO_LOCATIONS });
+      await openForm([], SEASON, { league: TWO_LOCATIONS });
       await eightTeamSettings();
       expect(checked('locations').map(([, on]) => on)).toEqual(['true', 'true']);
       expect(summary()[0]).toContain('28 games on 7 game days');
@@ -387,7 +417,7 @@ describe('SeasonGenerateGames', () => {
 
   describe('fields', () => {
     it('shows a bad value under its field once left, and the preview asks for it', async () => {
-      await open();
+      await openForm();
       await chooseTime();
       await type('games-at-once', '40');
       expect(fieldError('games-at-once')).toBeNull();
@@ -398,7 +428,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('refuses a time already in the list', async () => {
-      await open();
+      await openForm();
       await chooseTime();
       await press(form(), 'Add a time');
       await type('time-1', '18:00');
@@ -411,7 +441,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('focuses the first invalid field on submit, opening the disclosure when it is inside', async () => {
-      await open();
+      await openForm();
       await submit();
       expect(fieldError('time-0')).toBe('Enter the start time.');
       expect(document.activeElement).toBe(input('time-0'));
@@ -429,7 +459,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('focuses the time that is wrong, which keeps the look and size of an input', async () => {
-      await open();
+      await openForm();
       await chooseTime();
       await press(form(), 'Add a time');
       await type('time-1', '');
@@ -439,7 +469,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('asks for a game day and for two teams', async () => {
-      await open([], seasonWith(['Alpha', 'Bravo']));
+      await openForm([], seasonWith(['Alpha', 'Bravo']));
       await chooseTime();
       await press(form(), 'Monday');
       await submit();
@@ -466,7 +496,7 @@ describe('SeasonGenerateGames', () => {
 
   describe('making and undoing', () => {
     it('sends the games shown, closes, and says what was made with Undo', async () => {
-      await open();
+      await openForm();
       await eightTeamSettings();
 
       await submit();
@@ -499,15 +529,15 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('sends one request for a double press', async () => {
-      await open();
+      await openForm();
       await eightTeamSettings();
       await submit();
       await submit();
       expect(o.convex.calls).toHaveLength(1);
     });
 
-    it('removes the games on Undo, and opens the form with the settings it had', async () => {
-      await open();
+    it('removes the games on Undo, opening no form, and Generate games then has the settings it had', async () => {
+      await openForm();
       await eightTeamSettings();
       const expected = await make();
 
@@ -524,13 +554,34 @@ describe('SeasonGenerateGames', () => {
       await o.flush();
 
       expect(status()).toBe('28 draft games removed.');
+      expect(form()).toBeNull();
+      await openPanel();
       expect(times()).toEqual(['18:00', '19:00']);
       expect(input('games-at-once').value).toBe('2');
       expect(summary()).toEqual([EIGHT_TEAMS_SUMMARY]);
+      await closePanel();
+      await openPanel();
+      expect(times()).toEqual(['18:00', '19:00']);
+    });
+
+    it('starts afresh after closing once the season has games again', async () => {
+      await openForm();
+      await eightTeamSettings();
+      await make();
+      await press(section(), 'Undo');
+      await show([game('g1', 'Alpha', 'Bravo', { date: '2027-03-03', startTime: '20:30' })]);
+      o.convex.calls[1].resolve({ removedIds: [], keptCount: 0 });
+      await o.flush();
+
+      await openPanel();
+      expect(times()).toEqual(['18:00', '19:00']);
+      await closePanel();
+      await openPanel();
+      expect(times()).toEqual(['20:30']);
     });
 
     it('says how many games changed since and stay', async () => {
-      await open();
+      await openForm();
       await eightTeamSettings();
       const expected = await make();
       await press(section(), 'Undo');
@@ -543,7 +594,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('keeps the settings, with a new preview, when the schedule changed', async () => {
-      await open();
+      await openForm();
       await eightTeamSettings();
       await submit();
       await show([game('g1', 'Alpha', 'Bravo')]);
@@ -559,7 +610,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('shows a refusal about a field under it', async () => {
-      await open();
+      await openForm();
       await eightTeamSettings();
       await submit();
       o.convex.calls[0].reject(
@@ -575,7 +626,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('says the games could not be made, and keeps the settings', async () => {
-      await open();
+      await openForm();
       await eightTeamSettings();
       await submit();
       o.convex.calls[0].reject(new Error('Server Error'));
@@ -585,7 +636,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('previews offline, and sends nothing for Make or Undo', async () => {
-      await open();
+      await openForm();
       setBrowserOnline(false);
       await eightTeamSettings();
       expect(summary()).toEqual([EIGHT_TEAMS_SUMMARY]);
@@ -595,6 +646,7 @@ describe('SeasonGenerateGames', () => {
       expect(times()).toEqual(['18:00', '19:00']);
 
       setBrowserOnline(true);
+      await o.flush();
       await make();
       setBrowserOnline(false);
       await press(section(), 'Undo');
@@ -603,7 +655,7 @@ describe('SeasonGenerateGames', () => {
     });
 
     it('says the games could not be removed when Undo fails', async () => {
-      await open();
+      await openForm();
       await eightTeamSettings();
       await make();
       await press(section(), 'Undo');
