@@ -134,6 +134,8 @@ import type * as lib_roles from "../lib/roles.js";
 import type * as lib_rosterEntry from "../lib/rosterEntry.js";
 import type * as lib_rosterNames from "../lib/rosterNames.js";
 import type * as lib_rosterWrites from "../lib/rosterWrites.js";
+import type * as lib_roundRobin from "../lib/roundRobin.js";
+import type * as lib_roundRobinInput from "../lib/roundRobinInput.js";
 import type * as lib_scoreReports from "../lib/scoreReports.js";
 import type * as lib_searchQuery from "../lib/searchQuery.js";
 import type * as lib_searchRows from "../lib/searchRows.js";
@@ -378,6 +380,8 @@ declare const fullApi: ApiFromModules<{
   "lib/rosterEntry": typeof lib_rosterEntry;
   "lib/rosterNames": typeof lib_rosterNames;
   "lib/rosterWrites": typeof lib_rosterWrites;
+  "lib/roundRobin": typeof lib_roundRobin;
+  "lib/roundRobinInput": typeof lib_roundRobinInput;
   "lib/scoreReports": typeof lib_scoreReports;
   "lib/searchQuery": typeof lib_searchQuery;
   "lib/searchRows": typeof lib_searchRows;

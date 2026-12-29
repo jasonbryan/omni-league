@@ -51,6 +51,15 @@ import {
 } from './lib/leagueResults';
 import { publicSeasonScheduleValidator, type PublicSeasonSchedule } from './lib/publicPage';
 import { dateAtUtcMinus12 } from './lib/registration';
+import { planRoundRobin, type PlannedGame } from './lib/roundRobin';
+import {
+  MAX_MEETINGS,
+  MAX_START_TIMES,
+  checkRoundRobinSettings,
+  firstRoundRobinError,
+  roundRobinSettingsValidator,
+  type RoundRobinSettings,
+} from './lib/roundRobinInput';
 import { findSeasonBySlugs, seasonSlugsValidator } from './lib/seasonLookup';
 import { scoreValidator, sportValidator } from './lib/sports';
 import { confirmationFields, teamConfirmation } from './lib/teamConfirmation';
@@ -68,7 +77,8 @@ function refuse(
     | 'changedSince'
     | 'changedBeforeDelete'
     | 'seasonNotPublished'
-    | 'scheduleChanged',
+    | 'scheduleChanged'
+    | 'scheduleMoved',
 ): never {
   throw new ConvexError({ code, message: LEAGUE_GAME_MESSAGES[code] });
 }
@@ -110,7 +120,7 @@ async function gamesOfTeamOn(
   return [...asTeamA, ...asTeamB];
 }
 
-/** Every write checks here, an undo too, so none can name a team or a location from elsewhere. */
+/** Every write of a game a caller sends checks here, an undo too, so none can name a team or a location from elsewhere. */
 async function requireValidGame(
   ctx: ReadCtx,
   { season, league }: { season: Doc<'seasons'>; league: Doc<'leagues'> },
@@ -141,11 +151,15 @@ async function requireValidGame(
   if (refusal) throw new ConvexError({ ...refusal });
 }
 
-async function requireRoomForGame(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<void> {
-  const games = await ctx.db
+function gamesOfSeason(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<Doc<'leagueGames'>[]> {
+  return ctx.db
     .query('leagueGames')
     .withIndex('by_seasonId_and_date_and_startTime', (q) => q.eq('seasonId', seasonId))
     .take(SEASON_GAMES_LIMIT);
+}
+
+async function requireRoomForGame(ctx: ReadCtx, seasonId: Id<'seasons'>): Promise<void> {
+  const games = await gamesOfSeason(ctx, seasonId);
   if (games.length >= SEASON_GAMES_LIMIT) refuse('seasonGamesLimit');
 }
 
@@ -218,6 +232,103 @@ export const undoRemove = mutation({
     await requireValidGame(ctx, access, game, { restoring: true });
     await requireRoomForGame(ctx, seasonId);
     return { gameId: await insertDraftGame(ctx, access.season, game) };
+  },
+});
+
+const distinct = (values: readonly unknown[]) => new Set(values).size === values.length;
+
+/** A rule the form shows is refused with its words; anything no form sends is not allowed. */
+async function requireRoundRobinSettings(
+  ctx: ReadCtx,
+  { season, league }: { season: Doc<'seasons'>; league: Doc<'leagues'> },
+  settings: RoundRobinSettings<Id<'teams'>, Id<'locations'>>,
+): Promise<void> {
+  const { meetings, startTimes, locationIds, teamIds } = settings;
+  const sendable =
+    Number.isInteger(meetings) &&
+    meetings >= 1 &&
+    meetings <= MAX_MEETINGS &&
+    startTimes.length <= MAX_START_TIMES &&
+    distinct(locationIds) &&
+    distinct(teamIds) &&
+    locationIds.every((locationId) => league.locationIds.includes(locationId));
+  if (!sendable) throw new Error('Not allowed');
+  for (const teamId of teamIds) {
+    const team = await ctx.db.get('teams', teamId);
+    if (team?.seasonId !== season._id) throw new Error('Not allowed');
+  }
+  const refusal = firstRoundRobinError(
+    checkRoundRobinSettings(settings, {
+      today: dateAtUtcMinus12(Date.now()),
+      seasonEndDate: season.endDate,
+    }),
+  );
+  if (refusal) throw new ConvexError({ code: 'invalidSettings', ...refusal });
+}
+
+const sameGames = (planned: readonly PlannedGame[], shown: readonly LeagueGameValues[]) =>
+  planned.length === shown.length &&
+  planned.every(
+    (game, index) =>
+      game.teamAId === shown[index].teamAId &&
+      game.teamBId === shown[index].teamBId &&
+      game.date === shown[index].date &&
+      game.startTime === shown[index].startTime &&
+      game.locationId === shown[index].locationId,
+  );
+
+const generatedGameValidator = v.object({
+  gameId: v.id('leagueGames'),
+  ...leagueGameValuesFields,
+});
+
+export const generate = mutation({
+  args: {
+    seasonId: v.id('seasons'),
+    settings: roundRobinSettingsValidator,
+    /** The games the page showed, so none is made that the organizer has not seen. */
+    expected: v.array(leagueGameValuesValidator),
+  },
+  returns: v.object({ made: v.array(generatedGameValidator) }),
+  handler: async (ctx, { seasonId, settings, expected }) => {
+    const access = await requireSeasonGameOrganizer(ctx, seasonId);
+    await requireRoundRobinSettings(ctx, access, settings);
+    const games = await gamesOfSeason(ctx, seasonId);
+    const plan = planRoundRobin(settings, {
+      today: dateAtUtcMinus12(Date.now()),
+      games,
+      room: SEASON_GAMES_LIMIT - games.length,
+    });
+    if (plan.kind !== 'games' || !sameGames(plan.games, expected)) refuse('scheduleMoved');
+    const made = [];
+    for (const game of plan.games) {
+      made.push({ gameId: await insertDraftGame(ctx, access.season, game), ...game });
+    }
+    return { made };
+  },
+});
+
+/** Keeps a game edited or published since, and passes over one already deleted. */
+export const undoGenerate = mutation({
+  args: { seasonId: v.id('seasons'), made: v.array(generatedGameValidator) },
+  returns: v.object({ removedIds: v.array(v.id('leagueGames')), keptCount: v.number() }),
+  handler: async (ctx, { seasonId, made }) => {
+    await requireSeasonGameOrganizer(ctx, seasonId);
+    if (made.length > SEASON_GAMES_LIMIT) throw new Error('Not allowed');
+    const removedIds: Id<'leagueGames'>[] = [];
+    let keptCount = 0;
+    for (const { gameId, ...values } of made) {
+      const game = await ctx.db.get('leagueGames', gameId);
+      if (!game) continue;
+      if (game.seasonId !== seasonId) throw new Error('Not allowed');
+      if (game.status !== 'draft' || !holds(game, values)) {
+        keptCount++;
+        continue;
+      }
+      await deleteGame(ctx, game);
+      removedIds.push(gameId);
+    }
+    return { removedIds, keptCount };
   },
 });
 

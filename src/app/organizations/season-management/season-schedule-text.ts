@@ -10,6 +10,17 @@ const LIST = new Intl.ListFormat('en-US', { type: 'conjunction' });
 
 const gamesText = (count: number) => `${count} ${count === 1 ? 'game' : 'games'}`;
 
+export function madeText(count: number): string {
+  const check = count === 1 ? 'Check it' : 'Check them';
+  return `${count} draft ${count === 1 ? 'game' : 'games'} made. ${check}, then publish the schedule.`;
+}
+
+export function removedText(removed: number, kept: number): string {
+  const gone = `${removed === 0 ? 'No' : removed} draft ${removed === 1 ? 'game' : 'games'} removed.`;
+  if (kept === 0) return gone;
+  return `${gone} ${gamesText(kept)} changed since, so ${kept === 1 ? 'it stays' : 'they stay'}.`;
+}
+
 export interface QuestionText {
   heading: string;
   body: string;

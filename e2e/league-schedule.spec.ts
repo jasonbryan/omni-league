@@ -19,8 +19,8 @@ const FIRST_DATE = dateFromToday(3);
 const HELD_DATE = dateFromToday(10);
 const COURTS = 'North Beach Sand Courts';
 
-/** Sunburnt is one player short, so it is not confirmed. */
-async function seedSeason(adminEmail: string) {
+/** Unless its roster is full, Sunburnt is one player short, so it is not confirmed. */
+async function seedSeason(adminEmail: string, { fullRosters = false } = {}) {
   const { tenant, args } = newTenant({
     name: 'E2E Schedule',
     locations: [{ name: COURTS, address: '1 Beach Road, Corpus Christi, TX 78412' }],
@@ -34,7 +34,7 @@ async function seedSeason(adminEmail: string) {
     ],
   });
   const slugs = { leagueSlug: LEAGUE_SLUG, seasonSlug: SEASON_SLUG };
-  const people = Array.from({ length: 5 }, () => newUser('Player'));
+  const people = Array.from({ length: 6 }, () => newUser('Player'));
   const emails = people.map(({ email }) => email);
   await seedBatch({
     tenant: args,
@@ -53,7 +53,12 @@ async function seedSeason(adminEmail: string) {
     teams: [
       { ...slugs, name: 'Shore Thing', captainEmail: emails[0], playerEmails: [emails[1]] },
       { ...slugs, name: 'Sandstorm', captainEmail: emails[2], playerEmails: [emails[3]] },
-      { ...slugs, name: 'Sunburnt', captainEmail: emails[4] },
+      {
+        ...slugs,
+        name: 'Sunburnt',
+        captainEmail: emails[4],
+        ...(fullRosters && { playerEmails: [emails[5]] }),
+      },
     ],
   });
   const season = `leagues/${LEAGUE_SLUG}/seasons/${SEASON_SLUG}`;
@@ -63,6 +68,7 @@ async function seedSeason(adminEmail: string) {
 const schedule = (page: Page) => page.locator('section#schedule');
 const games = (page: Page) => schedule(page).locator('[data-slot="game"]');
 const form = (page: Page) => page.locator('section#add-game');
+const generator = (page: Page) => page.locator('section#generate-games');
 const formStatus = (page: Page) => form(page).locator('[data-slot="game-status"]');
 
 async function choose(page: Page, label: string, name: string): Promise<void> {
@@ -73,11 +79,22 @@ async function choose(page: Page, label: string, name: string): Promise<void> {
   await expect(form(page).getByLabel(label)).toHaveText(name);
 }
 
+const runningAnimations = () =>
+  document
+    .getAnimations()
+    .filter(
+      ({ effect, playState }) =>
+        playState === 'running' && effect?.getComputedTiming().endTime !== Infinity,
+    ).length;
+
 async function expectAccessibleAtBothWidths(page: Page): Promise<void> {
+  // A button that appears with the games fades in, and axe would read its colours part of the way.
+  await expect.poll(() => page.evaluate(runningAnimations)).toBe(0);
   await expectAccessible(page);
   const phone = page.viewportSize()!;
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => page.evaluate(runningAnimations)).toBe(0);
   expect(describeViolations((await axeScan(page)).violations), 'axe at 1280px').toEqual([]);
   await page.setViewportSize(phone);
 }
@@ -93,7 +110,7 @@ test('an organizer builds a schedule, corrects a game, and publishes it, and a v
 
   await page.goto(`${managed}#add-game`);
   await expect(schedule(page)).toContainText(
-    "No games yet. Add the first game, then publish the schedule when it's ready.",
+    'No games yet. Generate a round robin, or add games one at a time. Nobody sees them until you publish the schedule.',
   );
   await expect(schedule(page).getByRole('button', { name: /^Publish schedule/ })).toHaveCount(0);
   await expect(form(page).getByLabel('Team A')).toBeFocused();
@@ -189,5 +206,58 @@ test('an organizer builds a schedule, corrects a game, and publishes it, and a v
       'Game deleted.',
     );
     await expect(games(page)).toHaveCount(1);
+  });
+});
+
+test('an organizer generates a round robin, undoes it, makes it again, and publishes it for a visitor', async ({
+  page,
+  consoleGuard,
+}, testInfo) => {
+  const admin = newUser('Admin');
+  await signUp(page, admin);
+  const { managed, shown } = await seedSeason(admin.email, { fullRosters: true });
+  const scheduleStatus = schedule(page).locator('[data-slot="schedule-status"]');
+  const make = () => generator(page).getByRole('button', { name: 'Make 3 draft games' });
+
+  await test.step('enter a start time and see the games before they are made', async () => {
+    await page.goto(`${managed}#generate-games`);
+    await expect(generator(page).locator('#generate-weekdays button').first()).toBeFocused();
+    await generator(page).getByLabel('Start time 1').fill('18:00');
+    await expect(generator(page).locator('[data-slot="generate-summary"]')).toContainText(
+      '3 games on 3 game days',
+    );
+    await generator(page).getByRole('button', { name: 'Show all 3 games' }).click();
+    await expect(generator(page).getByRole('listitem')).toHaveCount(3);
+    await expect(games(page)).toHaveCount(0);
+    await expectAccessibleAtBothWidths(page);
+    expect(await checkReflow(page)).toMatchObject({ passed: true });
+    await screenshot(page, testInfo, 'schedule-generate');
+  });
+
+  await test.step('make the games, undo, and make them again', async () => {
+    await make().click();
+    await expect(scheduleStatus).toContainText(
+      '3 draft games made. Check them, then publish the schedule.',
+    );
+    await expect(games(page)).toHaveCount(3);
+    await expect(generator(page)).toHaveCount(0);
+    await expectAccessibleAtBothWidths(page);
+    await screenshot(page, testInfo, 'schedule-generated');
+
+    await scheduleStatus.getByRole('button', { name: 'Undo' }).click();
+    await expect(scheduleStatus).toHaveText('3 draft games removed.');
+    await expect(games(page)).toHaveCount(0);
+    await expect(generator(page).getByLabel('Start time 1')).toHaveValue('18:00');
+    await make().click();
+    await expect(games(page)).toHaveCount(3);
+  });
+
+  await test.step('publish them, and a visitor sees them', async () => {
+    await schedule(page).getByRole('button', { name: 'Publish schedule (3)' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Publish' }).click();
+    await expect(scheduleStatus).toHaveText('3 games published.');
+
+    await gotoHydrated(page, consoleGuard, `${shown}#schedule`);
+    await expect(schedule(page).getByRole('listitem')).toHaveCount(3);
   });
 });

@@ -6,6 +6,7 @@ import {
   CHIP_CHOICE_WRAPPER_CLASSES,
   RADIO_CHIP_CLASSES,
   chipLinkClasses,
+  chipToggleClasses,
 } from './chip-classes';
 import { RADIO_CLASSES } from '../radio-group/radio-classes';
 
@@ -16,6 +17,19 @@ const COARSE_POINTER_HEIGHT = 'pointer-coarse:h-11';
 const COARSE_POINTER_WIDTH = 'pointer-coarse:min-w-11';
 const COARSE_POINTER_CENTRED = 'pointer-coarse:justify-center';
 const FORCED_COLORS_FILL = ['forced-color-adjust-none', 'bg-[Highlight]', 'text-[HighlightText]'];
+
+describe('chipToggleClasses', () => {
+  it('keeps the --input edge of a form control until checked, then fills as a current chip does', () => {
+    expect(names(chipToggleClasses(false))).toEqual(
+      expect.arrayContaining(['border-input', 'cursor-pointer', COARSE_POINTER_HEIGHT]),
+    );
+    expect(names(chipToggleClasses(false))).not.toContain('border-border');
+    expect(names(chipToggleClasses(true))).toEqual(
+      expect.arrayContaining(['bg-primary', 'text-primary-foreground', 'cursor-pointer']),
+    );
+    expect(names(chipToggleClasses(true))).not.toContain('border-input');
+  });
+});
 
 describe('chipLinkClasses', () => {
   for (const current of [false, true]) {

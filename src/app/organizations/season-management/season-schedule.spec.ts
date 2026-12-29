@@ -193,7 +193,7 @@ describe('SeasonSchedule', () => {
     it('invites the first game, with the form and no Publish schedule, when the season has teams and no games', async () => {
       await open([]);
       expect(text(section().querySelector('[data-slot="schedule-empty"]'))).toBe(
-        "No games yet. Add the first game, then publish the schedule when it's ready.",
+        'No games yet. Generate a round robin, or add games one at a time. Nobody sees them until you publish the schedule.',
       );
       expect(form()).not.toBeNull();
       expect(publishButton()).toBeUndefined();

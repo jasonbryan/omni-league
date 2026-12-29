@@ -112,7 +112,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Advance per pool:** how many teams go from each pool to the bracket.
 - **Bracket:** a tournament's elimination games, in rounds.
 - **Bracket type:** single elimination or double elimination.
-- **Bye:** a first-round place with no opponent. The team goes straight to the next round.
+- **Bye:** a first-round place with no opponent, from which the team goes straight to the next round. In a season, a game day on which a team has no game.
 - **Double elimination:** a bracket in which a team goes out after its second loss.
 - **Earliest published game date:** the earliest date a published game of a season has had, stored as `seasons.earliestPublishedGameDate`. It never moves later.
 - **Forfeit:** a game one team does not play. The other team wins with the sport's forfeit score. The team is stored as `forfeitTeamId`, in `leagueGames` for a season's game.
@@ -121,6 +121,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Losers' bracket / winners' bracket:** in double elimination, the games between teams that have lost once, and between teams that have not lost.
 - **Pool:** a group of a tournament's confirmed teams that each play every other once, before the bracket.
 - **Result:** the score that settles a game of a season or a tournament, entered or confirmed by an organizer.
+- **Round robin:** a season's games in which every pair of teams plays the same number of times. An organizer can generate the missing ones as drafts.
 - **Schedule:** the games of a season, each a draft that organizers see or published for everyone. Publishing it holds back a draft whose team is not confirmed or whose date has passed.
 - **Score report:** a captain's report of a score. It changes nothing until an organizer confirms or corrects it. A season's are in the table `leagueScoreReports`, and one is accepted from the game's date and only while both teams are confirmed.
 - **Seed:** a confirmed team's place in the bracket order, 1 being the top seed. Not the demo seed.
