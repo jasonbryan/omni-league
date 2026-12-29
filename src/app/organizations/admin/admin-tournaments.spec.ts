@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
@@ -1031,10 +1032,12 @@ describe('AdminTournaments', () => {
       await openCopy(COPY);
       await type('start-date', '2028-01-15');
       await type('registration-deadline', '2028-01-08');
+      const replaced = vi.spyOn(TestBed.inject(Location), 'replaceState');
       await submit();
       o.convex.calls.find((c) => c.name === CREATE)!.resolve({ tournamentId: 'tn_new' });
       await o.flush();
       expect(TestBed.inject(Router).url).toBe(URL);
+      expect(replaced.mock.calls.map(([path]) => path)).toEqual([URL]);
       createButton().click();
       await o.flush();
       expect(input('name').value).toBe('');
