@@ -220,6 +220,7 @@ import type * as search from "../search.js";
 import type * as seasons from "../seasons.js";
 import type * as seed from "../seed.js";
 import type * as seedAssets from "../seedAssets.js";
+import type * as seedLogoData from "../seedLogoData.js";
 import type * as signInThrottle from "../signInThrottle.js";
 import type * as statLines from "../statLines.js";
 import type * as stripe_adjustmentEvents from "../stripe/adjustmentEvents.js";
@@ -466,6 +467,7 @@ declare const fullApi: ApiFromModules<{
   seasons: typeof seasons;
   seed: typeof seed;
   seedAssets: typeof seedAssets;
+  seedLogoData: typeof seedLogoData;
   signInThrottle: typeof signInThrottle;
   statLines: typeof statLines;
   "stripe/adjustmentEvents": typeof stripe_adjustmentEvents;
