@@ -968,10 +968,9 @@ describe('SeasonSchedule', () => {
     });
 
     const generator = () => o.page.querySelector<HTMLElement>('section#generate-games');
-    const chosen = (group: string) =>
-      [...generator()!.querySelectorAll(`#generate-${group} [aria-checked="true"]`)].map(
-        (box) => text(box) || box.id,
-      );
+    const chosenIn = (group: string) => [
+      ...generator()!.querySelectorAll(`#generate-${group} [aria-checked="true"]`),
+    ];
     const summary = () => text(generator()!.querySelector('[data-slot="generate-summary"] p'));
     const startTimes = () =>
       [...generator()!.querySelectorAll<HTMLInputElement>('input[type="time"]')].map(
@@ -998,22 +997,21 @@ describe('SeasonSchedule', () => {
 
       await deleteDrafts(made, []);
 
-      expect(chosen('weekdays')).toEqual(['Tuesday', 'Thursday']);
+      expect(chosenIn('weekdays').map(text)).toEqual(['Tuesday', 'Thursday']);
       expect(startTimes()).toEqual(['18:00', '19:30']);
-      expect(chosen('locations')).toEqual(['generate-location-loc_north']);
+      expect(chosenIn('locations').map(({ id }) => id)).toEqual(['generate-location-loc_north']);
       expect(spaced(document.activeElement)).toBe('2 draft games deleted. Undo');
       await press(generator()!, 'Make 10 draft games');
-      expect(calls()[1]).toEqual([
-        GENERATE,
-        expect.objectContaining({
-          settings: expect.objectContaining({
-            weekdays: [2, 4],
-            startTimes: ['18:00', '19:30'],
-            locationIds: ['loc_north'],
-            teamIds: TEAMS.map(({ teamId }) => teamId),
-          }),
-        }),
-      ]);
+      const [name, args] = calls()[1];
+      expect(name).toBe(GENERATE);
+      expect(args).toMatchObject({
+        settings: {
+          weekdays: [2, 4],
+          startTimes: ['18:00', '19:30'],
+          locationIds: ['loc_north'],
+          teamIds: TEAMS.map(({ teamId }) => teamId),
+        },
+      });
     });
 
     it('keeps the settings of an open Generate games form, with a new preview', async () => {
