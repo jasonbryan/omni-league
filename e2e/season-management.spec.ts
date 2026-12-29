@@ -281,6 +281,11 @@ test.describe('Season management: prices', () => {
   }, testInfo) => {
     const { tenant } = await asOrgAdmin(page);
     await page.goto(`/app/organizations/${tenant.slug}/leagues/${LEAGUE_SLUG}`);
+    const createSeason = page
+      .getByRole('main')
+      .getByRole('button', { name: 'Create a season' })
+      .first();
+    await createSeason.click();
     const field = page.locator('#team-price');
     await expect(page.locator('#team-price-description')).toHaveText(
       'Blank for none, or at least $8.50.',
@@ -302,6 +307,8 @@ test.describe('Season management: prices', () => {
     await expect(page.locator('[data-slot="created-title"]')).toHaveText(
       'Winter Priced created as a draft.',
     );
+    await expect(page.locator('#create-season')).toHaveCount(0);
+    await createSeason.click();
     await expect(field).toHaveValue('400');
     await expect(page.locator('#player-price')).toHaveValue('');
 

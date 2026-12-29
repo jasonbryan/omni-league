@@ -5,6 +5,7 @@ import { ConvexOfflineError } from '../../core/data/convex';
 import { PRIMARY_BUTTON } from './button-classes';
 import { TournamentPage } from './tournament-page';
 import { COASTAL, Elsewhere, openAdmin, text } from './testing/admin-harness';
+import { buttonNamed, press } from './testing/press';
 import type { Routes } from '@angular/router';
 
 const ROUTES: Routes = [
@@ -66,6 +67,19 @@ describe('TournamentDetailsForm', () => {
     await o.flush();
     o.subscription('waitlist:listForTournament')?.emit({ rows: [], waitlistCount: 0 });
     await o.flush();
+    await openPanel();
+  }
+
+  const editButton = () => buttonNamed(o.page, 'Edit details')!;
+  async function openPanel() {
+    await press(o, 'Edit details');
+    page = document.body;
+  }
+
+  async function resolveSave(call: number, result: unknown = SAVED) {
+    o.convex.calls[call].resolve(result);
+    await o.flush();
+    await o.flush();
   }
 
   const section = () => page.querySelector<HTMLElement>('#edit-details')!;
@@ -76,10 +90,11 @@ describe('TournamentDetailsForm', () => {
   const structure = (key: string) => page.querySelector<HTMLInputElement>(`#structure-${key}`);
   const bracketType = (key: string) => page.querySelector<HTMLInputElement>(`#bracket-type-${key}`);
   const grandFinal = (key: string) => page.querySelector<HTMLInputElement>(`#grand-final-${key}`);
-  const status = () => form().querySelector<HTMLElement>('[data-slot="save-status"]')!;
+  const status = () => page.querySelector<HTMLElement>('[data-slot="save-status"]')!;
+  const statusBox = () => status().querySelector<HTMLElement>('[tabindex="-1"]');
   const alertBox = () => form().querySelector<HTMLElement>('[data-slot="alert"]');
   const undoButton = () =>
-    [...form().querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+    [...status().querySelectorAll<HTMLButtonElement>('button')].find((b) =>
       text(b)?.startsWith('Undo'),
     );
   const error = (id: string) => text(page.querySelector(`#details-${id}-error`));
@@ -123,8 +138,7 @@ describe('TournamentDetailsForm', () => {
     await type('maximum-teams', '6');
     await chooseSets('3');
     await submit();
-    o.convex.calls[0].resolve(SAVED);
-    await o.flush();
+    await resolveSave(0);
   }
 
   describe('the section', () => {
@@ -430,11 +444,10 @@ describe('TournamentDetailsForm', () => {
       ]);
       expect(text(save())).toBe('Saving…');
       expect(save().getAttribute('aria-disabled')).toBe('true');
-      o.convex.calls[0].resolve(SAVED);
-      await o.flush();
+      await resolveSave(0);
+      expect(section()).toBeNull();
       expect(text(status())).toBe('Details saved.Undo');
-      expect(text(save())).toBe('Save changes');
-      expect(input('maximum-teams').value).toBe('6');
+      expect(document.activeElement).toBe(editButton());
     });
 
     it('leaves a blank end date out, so the tournament is one day', async () => {
@@ -452,16 +465,14 @@ describe('TournamentDetailsForm', () => {
         structure: 'pools',
         expected: { structure: 'bracket' },
       });
-      o.convex.calls[0].resolve({
-        earlier: HELD,
-        written: { ...HELD, structure: 'pools' },
-      });
-      await o.flush();
+      o.subscription(GET)!.emit({ ...TOURNAMENT, structure: 'pools' });
+      await resolveSave(0, { earlier: HELD, written: { ...HELD, structure: 'pools' } });
       expect(text(status())).toBe('Details saved.Undo');
+      await openPanel();
       expect(structure('pools')!.checked).toBe(true);
     });
 
-    it('sends the bracket type and grand final chosen, and the form holds them after the save', async () => {
+    it('sends the bracket type and grand final chosen, and the panel opens with them after the save', async () => {
       await open();
       await chooseBracketType('double');
       await chooseGrandFinal('single');
@@ -471,12 +482,13 @@ describe('TournamentDetailsForm', () => {
         grandFinal: 'single',
         expected: { bracketType: 'single', grandFinal: 'ifNecessary' },
       });
-      o.convex.calls[0].resolve({
+      o.subscription(GET)!.emit({ ...TOURNAMENT, bracketType: 'double', grandFinal: 'single' });
+      await resolveSave(0, {
         earlier: HELD,
         written: { ...HELD, bracketType: 'double', grandFinal: 'single' },
       });
-      await o.flush();
       expect(text(status())).toBe('Details saved.Undo');
+      await openPanel();
       expect(bracketType('double')!.checked).toBe(true);
       expect(grandFinal('single')!.checked).toBe(true);
     });
@@ -522,9 +534,9 @@ describe('TournamentDetailsForm', () => {
       expect(o.convex.calls[0].args).not.toHaveProperty('setsPerGame');
     });
 
-    it('goes away when the user edits the form again', async () => {
+    it('goes when the panel opens again', async () => {
       await saved();
-      await type('maximum-teams', '7');
+      await openPanel();
       expect(status().textContent?.trim()).toBe('');
     });
 
@@ -562,7 +574,7 @@ describe('TournamentDetailsForm', () => {
   });
 
   describe('Undo', () => {
-    it('sends what the save returned, and puts the earlier values back', async () => {
+    it('sends what the save returned, and says the earlier values are back', async () => {
       await saved();
       undoButton()!.click();
       await o.flush();
@@ -571,11 +583,17 @@ describe('TournamentDetailsForm', () => {
       expect(text(undoButton())).toBe('Undoing…');
       o.convex.calls[1].resolve(null);
       await o.flush();
-      expect(input('maximum-teams').value).toBe('4');
-      expect(sets('1')!.checked).toBe(true);
       expect(text(status())).toBe('Earlier details restored.');
       expect(undoButton()).toBeUndefined();
-      expect(document.activeElement).toBe(status().firstElementChild);
+      expect(document.activeElement).toBe(statusBox());
+    });
+
+    it('does not open the form while the Undo is pending', async () => {
+      await saved();
+      undoButton()!.click();
+      await o.flush();
+      await openPanel();
+      expect(section()).toBeNull();
     });
 
     it('shows the server’s reason when it refuses, and keeps Undo', async () => {
@@ -594,7 +612,6 @@ describe('TournamentDetailsForm', () => {
         '6 teams are registered, more than the earlier maximum of 4, so it cannot be undone.',
       );
       expect(text(undoButton())).toBe('Undo');
-      expect(input('maximum-teams').value).toBe('6');
     });
 
     it('says nothing was undone when the server fails or the connection drops', async () => {
@@ -689,13 +706,14 @@ describe('TournamentDetailsForm', () => {
       page = o.page;
       o.acceptToken();
       await o.flush();
-      expect(page.querySelector('#edit-details')).toBeNull();
+      expect(editButton()).toBeUndefined();
+      expect(document.querySelector('#edit-details')).toBeNull();
       expect(page.querySelector('[data-slot="skeleton"]')).not.toBeNull();
     });
   });
 
   describe('who sees it', () => {
-    it('shows an assigned league organizer the form too', async () => {
+    it('shows an assigned league organizer the Edit details button too', async () => {
       await open({ ...TOURNAMENT, role: 'leagueOrganizer' });
       expect(section()).not.toBeNull();
     });

@@ -1,0 +1,144 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideCheck, lucideUndo2 } from '@ng-icons/lucide';
+import {
+  ConvexOfflineError,
+  injectOfflineCause,
+  injectOnline,
+  offlineTitle,
+} from '../../core/data/convex';
+import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
+
+export interface SavedChange {
+  saved: string;
+  undo?: {
+    restored: string;
+    run: () => Promise<unknown>;
+    /** `final` when another press could not help, so Undo goes. */
+    failureOf: (failure: unknown) => { message: string; final?: boolean };
+  };
+}
+
+/** What a page says about a save whose form has closed. */
+@Component({
+  selector: 'app-saved-notice',
+  imports: [MousePressKeepsFocus, NgIcon],
+  providers: [provideIcons({ lucideCheck, lucideUndo2 })],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block' },
+  template: `
+    <div role="status" data-slot="save-status">
+      @if (change(); as change) {
+        <div [class]="spacing()">
+          <div
+            #box
+            tabindex="-1"
+            class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground"
+          >
+            <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
+            <span class="font-medium">{{ restored() ? change.undo?.restored : change.saved }}</span>
+            @if (change.undo && !restored() && !closed() && offered()) {
+              <button
+                type="button"
+                appMousePressKeepsFocus
+                class="inline-flex items-center gap-1 rounded-md font-medium underline underline-offset-4 pointer-coarse:min-h-11"
+                [class.opacity-50]="!online() && !undoing()"
+                [attr.aria-disabled]="undoing() || !online() ? 'true' : null"
+                (click)="undo(change)"
+              >
+                <ng-icon name="lucideUndo2" class="text-base" aria-hidden="true" />{{
+                  undoing() ? 'Undoing…' : 'Undo'
+                }}
+              </button>
+            }
+            @if (note(); as note) {
+              <span class="basis-full">{{ note }}</span>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  `,
+})
+export class SavedNotice {
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly cause = injectOfflineCause();
+
+  readonly change = input.required<SavedChange | null>();
+  /** `false` once the page holds neither what was saved nor what it replaced. */
+  readonly offered = input(true);
+  readonly spacing = input('');
+  readonly undone = output();
+
+  protected readonly online = injectOnline();
+  readonly undoing = signal(false);
+  protected readonly restored = linkedSignal({ source: () => this.change(), computation: no });
+  protected readonly closed = linkedSignal({ source: () => this.change(), computation: no });
+  protected readonly note = linkedSignal<SavedChange | null, string | null>({
+    source: () => this.change(),
+    computation: () => null,
+  });
+
+  private readonly box = viewChild<ElementRef<HTMLElement>>('box');
+
+  focus(): void {
+    this.box()?.nativeElement.focus();
+  }
+
+  protected async undo(change: SavedChange): Promise<void> {
+    const { undo } = change;
+    if (!undo || this.undoing()) return;
+    this.note.set(null);
+    if (!this.online()) {
+      this.note.set(this.offlineNote());
+      return;
+    }
+    this.undoing.set(true);
+    try {
+      await undo.run();
+      if (this.change() !== change) return;
+      this.restored.set(true);
+      if (!this.destroyRef.destroyed) this.undone.emit();
+      this.focusButtonGone();
+    } catch (failure) {
+      if (this.change() !== change) return;
+      if (failure instanceof ConvexOfflineError) {
+        this.note.set(this.offlineNote());
+        return;
+      }
+      const { message, final } = undo.failureOf(failure);
+      this.note.set(message);
+      if (!final) return;
+      this.closed.set(true);
+      this.focusButtonGone();
+    } finally {
+      this.undoing.set(false);
+    }
+  }
+
+  private focusButtonGone(): void {
+    afterNextRender(() => this.focus(), { injector: this.injector });
+  }
+
+  private offlineNote(): string {
+    return `${offlineTitle(this.cause(), 'undone')} Try again when you're connected.`;
+  }
+}
+
+function no(): boolean {
+  return false;
+}

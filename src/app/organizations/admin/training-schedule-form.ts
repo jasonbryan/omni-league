@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -275,7 +276,6 @@ const FOCUS_SELECTOR: Record<Exclude<TrainingPatternField, 'weekday'>, string> =
       </div>
       <div appStickyFooter>
         <button
-          #submitButton
           type="submit"
           data-slot="button"
           appMousePressKeepsFocus
@@ -300,6 +300,7 @@ const FOCUS_SELECTOR: Record<Exclude<TrainingPatternField, 'weekday'>, string> =
 })
 export class TrainingScheduleForm {
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly schedule = injectMutation(api.trainingClasses.schedule);
 
@@ -308,6 +309,7 @@ export class TrainingScheduleForm {
 
   protected readonly online = injectOnline();
   protected readonly form = new TrainingScheduleFormState();
+  readonly saving = this.form.submitting.asReadonly();
   protected readonly alerts = TRAINING_SCHEDULE_ALERTS;
   protected readonly times = TIMES;
   protected readonly counts: readonly Entry[] = [
@@ -355,6 +357,7 @@ export class TrainingScheduleForm {
     const outcome = await this.form.submit(this.online(), (values) =>
       this.schedule.run({ trainingId, ...values }),
     );
+    if (this.destroyRef.destroyed) return;
     if (outcome.sent) {
       this.scheduled.emit(outcome.values.weeks);
     } else if ('focus' in outcome) {

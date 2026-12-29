@@ -38,6 +38,7 @@ import {
   SESSIONS_ARGS,
   session,
 } from './testing/camp-harness';
+import { buttonNamed } from './testing/press';
 
 const tokens = (value: string) => value.split(' ').sort();
 
@@ -62,6 +63,14 @@ describe('CampManagement', () => {
   const items = () => [...page.querySelectorAll<HTMLElement>('#sessions-list > li')];
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
   const status = () => page.querySelector<HTMLElement>('[data-slot="session-status"]')!;
+  const addButton = () => buttonNamed(page, 'Add a session')!;
+  const addPanel = () => document.querySelector('#add-session');
+  const addForm = () => document.querySelector<HTMLFormElement>('#add-session form');
+  async function openAdd() {
+    addButton().click();
+    await o.flush();
+    return addForm()!;
+  }
   const deleteButton = (name: string) =>
     [
       ...items()
@@ -155,7 +164,7 @@ describe('CampManagement', () => {
       expect(links.map(text)).toEqual(['Your organizations', 'Junior Beach Volleyball Camp']);
       expect(links.map((a) => a.getAttribute('href'))).toEqual(['/app', CAMP_URL]);
       expect(links.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page']);
-      expect(page.querySelector('#add-session')).not.toBeNull();
+      expect(addButton()).toBeDefined();
     });
 
     it('gets the organizer sidebar, listing their camps as links with this one marked, and none of the admin counts', async () => {
@@ -190,7 +199,7 @@ describe('CampManagement', () => {
     });
 
     it('adds a session with the same call an org admin makes', async () => {
-      const add = page.querySelector<HTMLFormElement>('#add-session form')!;
+      const add = await openAdd();
       const set = (id: string, value: string) => {
         const input = add.querySelector<HTMLInputElement>(`#${id}`)!;
         input.value = value;
@@ -268,24 +277,21 @@ describe('CampManagement', () => {
       ]);
     });
 
-    it('draws the details, the sessions, and the add form as bare helm cards', () => {
-      expectBareCards(main(), [
-        'mt-6 overflow-hidden',
-        'mt-4 overflow-hidden md:mt-6',
-        'mt-4 overflow-clip focus:outline-none md:mt-6',
-      ]);
+    it('draws the details and the sessions as bare helm cards, with no form on the page', () => {
+      expectBareCards(main(), ['mt-6 overflow-hidden', 'mt-4 overflow-hidden md:mt-6']);
+      expect(main().querySelector('form')).toBeNull();
     });
   });
 
   describe('the sessions', () => {
-    it('loading: a skeleton and a polite status inside the card, with the details there and the form not yet', async () => {
+    it('loading: a skeleton and a polite status inside the card, with the details there and no form', async () => {
       await open(CAMP);
       expect(text(sessionsCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
         'Loading the sessions.',
       );
       expect(sessionsCard().querySelector('#sessions-list')).toBeNull();
       expect(page.querySelector('#details')).not.toBeNull();
-      expect(page.querySelector('#add-session')).toBeNull();
+      expect(addPanel()).toBeNull();
     });
 
     it('shows each session’s price, and Free for one with none', async () => {
@@ -297,16 +303,19 @@ describe('CampManagement', () => {
       ).toEqual(['$150.00', 'Free']);
     });
 
-    it('shows the form once the sessions answer', async () => {
-      await open(CAMP);
-      o.subscription(LIST_SESSIONS)!.emit(SESSIONS);
-      await o.flush();
-      expect(page.querySelector('#add-session form')).not.toBeNull();
+    it('offers Add a session as the section header’s primary button, which opens the form in the panel', async () => {
+      await open(CAMP, SESSIONS);
+      expect(tokens(addButton().className)).toEqual(tokens(PRIMARY_BUTTON));
+      expect(addButton().getAttribute('aria-haspopup')).toBe('dialog');
+      expect(addForm()).toBeNull();
+      await openAdd();
+      expect(text(addPanel()!.querySelector('h2'))).toBe('Add a session');
+      expect(document.activeElement).toBe(document.querySelector('#add-session #name'));
     });
 
-    it('keeps the form out of the page for another camp until that camp’s sessions answer', async () => {
+    it('closes the form when the page moves to another camp', async () => {
       await open(CAMP, []);
-      expect(page.querySelector('#add-session')).not.toBeNull();
+      await openAdd();
       await o.harness.navigateByUrl(`${CAMPS_BASE}/fall-break-camp`);
       await o.flush();
       o.subscription(GET_CAMP)!.emit({
@@ -317,10 +326,7 @@ describe('CampManagement', () => {
       });
       await o.flush();
       expect(text(main().querySelector('h1'))).toBe('Fall Break Camp');
-      expect(page.querySelector('#add-session')).toBeNull();
-      o.subscription(LIST_SESSIONS)!.emit([]);
-      await o.flush();
-      expect(page.querySelector('#add-session form')).not.toBeNull();
+      expect(addPanel()).toBeNull();
     });
 
     describe('loading placeholders', () => {
@@ -367,19 +373,16 @@ describe('CampManagement', () => {
       });
     });
 
-    it('empty: says what will appear and has the link to the form that fills it, which moves focus to Name', async () => {
+    it('empty: says what will appear and has a button that opens the form, with focus on Name', async () => {
       await open(CAMP, []);
       expect(text(sessionsCard())).toContain('No sessions yet');
-      const add = [...sessionsCard().querySelectorAll<HTMLAnchorElement>('a')].find(
-        (a) => text(a) === 'Add a session',
-      )!;
-      expect(add).toBeDefined();
-      expect(add.getAttribute('href')).toBe(`${CAMP_URL}#add-session`);
+      const add = [...sessionsCard().querySelectorAll('button')].filter(
+        (button) => text(button) === 'Add a session',
+      )[1];
       expect(add.getAttribute('data-slot')).toBe('button');
-      page.querySelector<HTMLElement>('#add-session')!.scrollIntoView = vi.fn();
       add.click();
       await o.flush();
-      expect(document.activeElement).toBe(page.querySelector('#add-session #name'));
+      expect(document.activeElement).toBe(document.querySelector('#add-session #name'));
     });
 
     it('a failed list shows the destructive alert, never the error message, and the rest of the page stays', async () => {
@@ -391,7 +394,7 @@ describe('CampManagement', () => {
         'The sessions could not be loaded.',
       );
       expect(page.textContent).not.toContain('secret');
-      expect(page.querySelector('#add-session form')).not.toBeNull();
+      expect(addButton()).toBeDefined();
     });
 
     it('populated: a row per session in the order given, with its dates, times, places, and deadline', async () => {
@@ -644,7 +647,7 @@ describe('CampManagement', () => {
       expect(sessionsCard().querySelector('#sessions-list')).toBeNull();
       expect(text(main().querySelector('h1'))).toBe('Junior Beach Volleyball Camp');
       expect(page.querySelector('#details')).not.toBeNull();
-      expect(page.querySelector('#add-session form')).not.toBeNull();
+      expect(addButton()).toBeDefined();
       const publish = [...main().querySelectorAll('button')].find((b) =>
         text(b)?.startsWith('Publish'),
       );
@@ -665,7 +668,7 @@ describe('CampManagement', () => {
       await open(AS_ORGANIZER);
       await goOffline();
       expect(text(line())).toBe(LINE);
-      expect(page.querySelector('#add-session form')).not.toBeNull();
+      expect(addButton()).toBeDefined();
     });
 
     it('takes no focus when it appears, and leaves focus where it was', async () => {
@@ -682,7 +685,7 @@ describe('CampManagement', () => {
     it('keeps the form and what was typed in it when the connection returns and the sessions answer', async () => {
       await open(CAMP);
       await goOffline();
-      const form = page.querySelector<HTMLFormElement>('#add-session form')!;
+      const form = await openAdd();
       const name = form.querySelector<HTMLInputElement>('#name')!;
       name.value = 'Week 4';
       name.dispatchEvent(new Event('input'));
@@ -691,12 +694,12 @@ describe('CampManagement', () => {
       expect(text(sessionsCard().querySelector('[role="status"]:not([data-slot])'))).toBe(
         'Loading the sessions.',
       );
-      expect(page.querySelector('#add-session form')).toBe(form);
+      expect(addForm()).toBe(form);
       o.subscription(LIST_SESSIONS)!.emit(SESSIONS);
       await o.flush();
       expect(items()).toHaveLength(SESSIONS.length);
-      expect(page.querySelector('#add-session form')).toBe(form);
-      expect(page.querySelector<HTMLInputElement>('#add-session #name')!.value).toBe('Week 4');
+      expect(addForm()).toBe(form);
+      expect(document.querySelector<HTMLInputElement>('#add-session #name')!.value).toBe('Week 4');
     });
 
     it('keeps the rows of sessions that answered online', async () => {

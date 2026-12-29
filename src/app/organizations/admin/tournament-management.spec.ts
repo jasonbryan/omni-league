@@ -26,6 +26,7 @@ import {
   text,
   PUBLISHABLE_TYPES,
 } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 import {
   expectFeeLimitAlert,
   FEE_LIMIT_READERS,
@@ -164,7 +165,9 @@ describe('TournamentManagement', () => {
 
   const main = () => page.querySelector('main')!;
   const publishButton = () =>
-    main().querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+    [...main().querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')].find(
+      (button) => text(button)?.startsWith('Publish'),
+    ) ?? null;
   const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
   const dialogButton = (label: string) =>
     [...dialog()!.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
@@ -387,7 +390,6 @@ describe('TournamentManagement', () => {
         'overflow-hidden',
         'overflow-hidden',
         'overflow-hidden',
-        'mt-4 overflow-clip md:mt-6',
       ]);
     });
 
@@ -514,13 +516,7 @@ describe('TournamentManagement', () => {
     it('is an h2 section between the teams and the bracket', async () => {
       await open(FULL, URL, WAITLIST);
       const headings = [...main().querySelectorAll('section > div > h2, section > h2')].map(text);
-      expect(headings.slice(0, 5)).toEqual([
-        'Details',
-        'Teams',
-        'Waitlist',
-        'Seeds and bracket',
-        'Edit details',
-      ]);
+      expect(headings.slice(0, 4)).toEqual(['Details', 'Teams', 'Waitlist', 'Seeds and bracket']);
     });
 
     it('once the bracket is created: no Promote buttons, and a note that says why', async () => {
@@ -689,7 +685,7 @@ describe('TournamentManagement', () => {
       expect(text(section().querySelector('[role="status"]'))).toBe('Loading the teams.');
       expect(section().querySelectorAll('[data-slot="teams-skeleton-row"]')).toHaveLength(4);
       expect(page.querySelector('#waitlist')).not.toBeNull();
-      expect(page.querySelector('#edit-details')).not.toBeNull();
+      expect(buttonNamed(page, 'Edit details')).toBeDefined();
     });
 
     it('is not asked for a refused caller', async () => {
@@ -1303,7 +1299,7 @@ describe('TournamentManagement', () => {
         expect(page.querySelector('app-not-saved-view')).toBeNull();
         expect(text(main().querySelector('h1'))).toBe('Winter Doubles Classic');
         expect(page.querySelector('#waitlist')).not.toBeNull();
-        expect(page.querySelector('#edit-details')).not.toBeNull();
+        expect(buttonNamed(page, 'Edit details')).toBeDefined();
         expect(page.querySelector('#pools')).toBeNull();
         expect(page.querySelector('#pool-bracket')).toBeNull();
       });

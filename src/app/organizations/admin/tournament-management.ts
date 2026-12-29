@@ -7,6 +7,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -20,9 +21,11 @@ import {
   lucideCopy,
   lucideGlobe,
   lucideMapPin,
+  lucidePencil,
   lucideUsers,
 } from '@ng-icons/lucide';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
+import { editableOf, sameEditable } from '../../../../convex/lib/tournamentEdit';
 import { everyTeamPrice, teamPriceRules } from '../../../../convex/lib/teamPricing';
 import { api, injectMutation } from '../../core/data/convex';
 import { NotFoundView } from '../../not-found/not-found-view';
@@ -40,6 +43,7 @@ import { programTypeClosedNote } from '../../../../convex/lib/programTypesOpen';
 import { AdminAlert } from './admin-alert';
 import { adminPath } from './admin-path';
 import { BracketPanel } from './bracket-panel';
+import { FormPanel } from '../../core/forms/form-panel';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { PoolBracketPanel } from './pool-bracket-panel';
 import { PoolsPanel } from './pools-panel';
@@ -47,17 +51,24 @@ import {
   PublishTournamentDialog,
   type PublishTournamentOutcome,
 } from './publish-tournament-dialog';
-import { TournamentDetailsForm } from './tournament-details-form';
+import { TournamentDetailsForm, type EarlierDetails } from './tournament-details-form';
 import { TournamentEditLanding } from './tournament-edit-landing';
 import { TournamentTeams } from './tournament-teams';
 import { TournamentContext } from './tournament-context';
 import { tournamentPath } from './tournament-path';
+import { inputErrorOf } from './tournament-form';
+import { SavedNotice, type SavedChange } from './saved-notice';
 import { WaitlistPanel } from './waitlist-panel';
 import { PageTitle } from '../../core/page-title';
 import { ProgramBreadcrumb } from './program-breadcrumb';
 import { ProgramNoAccess } from './program-no-access';
 
 const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its page online.';
+const UNDO_FAILED = 'The earlier details could not be restored. Try again.';
+
+interface DetailsSave extends SavedChange {
+  earlier: EarlierDetails;
+}
 
 @Component({
   selector: 'app-tournament-management',
@@ -66,6 +77,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
     ProgramNoAccess,
     AdminAlert,
     BracketPanel,
+    FormPanel,
     HlmBadge,
     HlmCard,
     HlmSkeleton,
@@ -76,6 +88,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
     PricesCard,
     PublishTournamentDialog,
     RouterLink,
+    SavedNotice,
     ServerErrorView,
     TournamentDetailsForm,
     TournamentTeams,
@@ -90,6 +103,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
       lucideCopy,
       lucideGlobe,
       lucideMapPin,
+      lucidePencil,
       lucideUsers,
     }),
   ],
@@ -201,9 +215,28 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
               size="bare"
               class="mt-6 overflow-hidden"
             >
-              <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
+              <div
+                class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
+              >
                 <h2 id="details-heading" class="font-semibold">Details</h2>
+                <button
+                  #editButton
+                  type="button"
+                  data-slot="button"
+                  aria-haspopup="dialog"
+                  [class]="outlineButton"
+                  (click)="startEdit(editButton)"
+                >
+                  <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit
+                  details
+                </button>
               </div>
+              <app-saved-notice
+                #savedNotice
+                [change]="notice()"
+                [offered]="undoOffered()"
+                spacing="px-4 pt-4 md:px-5"
+              />
               <dl class="grid py-1.5 sm:grid-cols-2">
                 <div class="px-4 py-2.5 md:px-5">
                   <dt class="flex items-center gap-2 text-sm text-muted-foreground">
@@ -298,24 +331,21 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                 [retryHref]="retryHref()"
               />
             }
-            <section
-              #editSection
-              id="edit-details"
-              aria-labelledby="edit-details-heading"
-              hlmCard
-              size="bare"
-              class="mt-4 overflow-clip md:mt-6"
-            >
-              <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-6">
-                <h2 id="edit-details-heading" class="font-semibold">Edit details</h2>
-              </div>
-              <app-tournament-details-form class="max-w-2xl" [tournament]="tournament" />
-            </section>
           </div>
           <app-publish-tournament-dialog
             [payBillHref]="payBillHref()"
             (dismissed)="publishDismissed($event)"
           />
+          <app-form-panel
+            #editPanel
+            panelId="edit-details"
+            heading="Edit details"
+            [busy]="detailsForm()?.saving() ?? false"
+          >
+            <ng-template>
+              <app-tournament-details-form [tournament]="tournament" (saved)="saved($event)" />
+            </ng-template>
+          </app-form-panel>
         }
       }
       @case ('loading') {
@@ -361,6 +391,7 @@ export class TournamentManagement {
   private readonly pageTitle = inject(PageTitle);
   private readonly landing = inject(TournamentEditLanding);
   private readonly setPrices = injectMutation(api.tournaments.setPrices);
+  private readonly undoDetails = injectMutation(api.tournaments.undoUpdateDetails);
 
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly publishClosed = this.context.publishClosed;
@@ -430,7 +461,10 @@ export class TournamentManagement {
     tournamentPath(this.context.orgSlug(), this.context.tournamentSlug()),
   );
 
-  private readonly editSection = viewChild<ElementRef<HTMLElement>>('editSection');
+  private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
+  private readonly editPanel = viewChild<FormPanel>('editPanel');
+  private readonly savedNotice = viewChild<SavedNotice>('savedNotice');
+  protected readonly detailsForm = viewChild(TournamentDetailsForm);
   private readonly publishButton = viewChild<ElementRef<HTMLButtonElement>>('publishButton');
   private readonly publishDialog = viewChild(PublishTournamentDialog);
   private readonly publishedNotice = viewChild<AdminAlert>('publishedNotice');
@@ -440,6 +474,20 @@ export class TournamentManagement {
   private readonly poolBracketPanel = viewChild(PoolBracketPanel);
 
   protected readonly published = signal(false);
+  private readonly tournamentId = computed(() => this.tournament()?.tournamentId);
+  protected readonly notice = linkedSignal<string | undefined, DetailsSave | null>({
+    source: this.tournamentId,
+    computation: () => null,
+  });
+  // Someone else's save leaves the tournament holding neither set of values, and Undo would revert it.
+  protected readonly undoOffered = computed(() => {
+    const notice = this.notice();
+    const tournament = this.tournament();
+    if (!notice || !tournament) return false;
+    const held = editableOf(tournament);
+    const { written, earlier } = notice.earlier;
+    return sameEditable(held, written) || sameEditable(held, earlier);
+  });
   protected readonly publishOpen = computed(() => this.publishDialog()?.isOpen() ?? false);
   protected readonly panelDialogOpen = computed(
     () =>
@@ -450,7 +498,7 @@ export class TournamentManagement {
   );
 
   constructor() {
-    effect(() => this.landOnceTheFormRenders());
+    effect(() => this.landOnceAnswered());
     // The no-access and not-found views set their own title.
     effect(() => {
       const tournament = this.tournament();
@@ -460,7 +508,7 @@ export class TournamentManagement {
     });
   }
 
-  private landOnceTheFormRenders(): void {
+  private landOnceAnswered(): void {
     if (!this.landing.pending()) return;
     const state = this.state();
     if (state === 'loading') return;
@@ -468,12 +516,35 @@ export class TournamentManagement {
     if (state !== 'ready') return;
     afterNextRender(
       () => {
-        const section = this.editSection()?.nativeElement;
-        section?.scrollIntoView();
-        section?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+        const opener = this.editButton()?.nativeElement;
+        if (opener) this.startEdit(opener);
       },
       { injector: this.injector },
     );
+  }
+
+  /** Waits for a running Undo, which would otherwise put back values under the open form. */
+  protected startEdit(opener: HTMLElement): void {
+    if (this.savedNotice()?.undoing()) return;
+    this.notice.set(null);
+    this.editPanel()?.open(opener);
+  }
+
+  protected saved(earlier: EarlierDetails): void {
+    const { tournamentId } = this.tournament()!;
+    this.editPanel()?.close({
+      onClosed: () =>
+        this.notice.set({
+          earlier,
+          saved: 'Details saved.',
+          undo: {
+            restored: 'Earlier details restored.',
+            run: () => this.undoDetails.run({ tournamentId, ...earlier }),
+            failureOf: (failure) => ({ message: inputErrorOf(failure)?.message ?? UNDO_FAILED }),
+          },
+        }),
+      whenOpenerGone: () => this.savedNotice()?.focus(),
+    });
   }
 
   protected publish(): void {

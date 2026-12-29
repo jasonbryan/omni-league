@@ -5,6 +5,7 @@ import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { TournamentPage } from './tournament-page';
 import { setBrowserOnline } from './testing/offline-view';
 import { COASTAL, Elsewhere, openAdmin, text } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 
 const ROUTES: Routes = [
   { path: 'app/organizations/:orgSlug/tournaments/:tournamentSlug', component: TournamentPage },
@@ -209,7 +210,7 @@ describe('PoolsPanel', () => {
       expect(text(panel().querySelector('[role="status"]'))).toBe('Loading the pools.');
       expect(panel().querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
       expect(splitButton()).toBeNull();
-      expect(page.querySelector('#edit-details')).not.toBeNull();
+      expect(buttonNamed(page, 'Edit details')).toBeDefined();
     });
 
     it('a failed query shows an alert with a Try again link, and no pools', async () => {
@@ -249,7 +250,7 @@ describe('PoolsPanel', () => {
       await goOffline();
       expect(text(page.querySelector('h1'))).toBe('Winter Doubles Classic');
       expect(page.querySelector('#waitlist')).not.toBeNull();
-      expect(page.querySelector('#edit-details')).not.toBeNull();
+      expect(buttonNamed(page, 'Edit details')).toBeDefined();
     });
 
     it('shows the skeleton while online is still true', async () => {
@@ -261,7 +262,7 @@ describe('PoolsPanel', () => {
     it('shows the pools when the connection returns and the answer arrives, without moving focus', async () => {
       await open(CLOSED);
       await goOffline();
-      const edit = page.querySelector<HTMLElement>('#edit-details input')!;
+      const edit = buttonNamed(page, 'Edit details')!;
       edit.focus();
       setBrowserOnline(true);
       o.subscription(POOLS)!.emit(unsplit(12));

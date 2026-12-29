@@ -13,18 +13,6 @@ import {
 describe('TrainingScheduleLanding', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
-  let scrolled: ReturnType<typeof vi.fn<() => void>>;
-  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
-
-  beforeEach(() => {
-    // jsdom has no scrollIntoView.
-    scrolled = vi.fn<() => void>();
-    Element.prototype.scrollIntoView = scrolled;
-  });
-  afterEach(() => {
-    if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
-    else delete (Element.prototype as Partial<Element>).scrollIntoView;
-  });
 
   async function open(url: string) {
     o = await openAdmin(TRAINING_ROUTES, url);
@@ -34,7 +22,8 @@ describe('TrainingScheduleLanding', () => {
 
   const landing = () => o.harness.routeDebugElement!.injector.get(TrainingScheduleLanding);
   const main = () => o.harness.routeNativeElement!.querySelector<HTMLElement>('main')!;
-  const firstChip = () => main().querySelector<HTMLInputElement>('#schedule #weekday input');
+  const panel = () => document.querySelector('#schedule');
+  const firstChip = () => document.querySelector<HTMLInputElement>('#schedule #weekday input');
   const answer = async (training: object | null = TRAINING, classes: unknown[] = []) => {
     o.subscription(GET_TRAINING)!.emit(training);
     await o.flush();
@@ -58,16 +47,16 @@ describe('TrainingScheduleLanding', () => {
   });
 
   describe('landing', () => {
-    it('waits for the training program and its classes, then scrolls to the form and focuses the first weekday', async () => {
+    it('waits for the training program and its classes, then opens the form and focuses the first weekday', async () => {
       await open(`${TRAINING_URL}#schedule`);
       o.subscription(GET_TRAINING)!.emit(TRAINING);
       await o.flush();
-      expect(scrolled).not.toHaveBeenCalled();
+      expect(panel()).toBeNull();
       expect(landing().pending()).toBe(true);
       o.subscription(LIST_CLASSES)!.emit([]);
       await o.flush();
       expect(landing().pending()).toBe(false);
-      expect(scrolled.mock.contexts as Element[]).toEqual([main().querySelector('#schedule')]);
+      expect(panel()).not.toBeNull();
       expect(document.activeElement).toBe(firstChip());
     });
 
@@ -75,8 +64,7 @@ describe('TrainingScheduleLanding', () => {
       await open(`${TRAINING_URL}#schedule`);
       await answer(TRAINING, CLASSES);
       expect(landing().pending()).toBe(false);
-      expect(scrolled).not.toHaveBeenCalled();
-      expect(main().querySelector('#schedule')).toBeNull();
+      expect(panel()).toBeNull();
     });
 
     describe('while the Classes section shows the offline line', () => {
@@ -93,14 +81,14 @@ describe('TrainingScheduleLanding', () => {
       it('waits, then lands on the form once the classes answer with none after the connection returns', async () => {
         await openAtScheduleOffline();
         expect(landing().pending()).toBe(true);
-        expect(scrolled).not.toHaveBeenCalled();
+        expect(panel()).toBeNull();
         setBrowserOnline(true);
         await o.flush();
         expect(landing().pending()).toBe(true);
         o.subscription(LIST_CLASSES)!.emit([]);
         await o.flush();
         expect(landing().pending()).toBe(false);
-        expect(scrolled.mock.contexts as Element[]).toEqual([main().querySelector('#schedule')]);
+        expect(panel()).not.toBeNull();
         expect(document.activeElement).toBe(firstChip());
       });
 
@@ -111,8 +99,7 @@ describe('TrainingScheduleLanding', () => {
         o.subscription(LIST_CLASSES)!.emit(CLASSES);
         await o.flush();
         expect(landing().pending()).toBe(false);
-        expect(scrolled).not.toHaveBeenCalled();
-        expect(main().querySelector('#schedule')).toBeNull();
+        expect(panel()).toBeNull();
       });
 
       it('does not land after the user has scrolled since', async () => {
@@ -123,8 +110,7 @@ describe('TrainingScheduleLanding', () => {
         await o.flush();
         o.subscription(LIST_CLASSES)!.emit([]);
         await o.flush();
-        expect(scrolled).not.toHaveBeenCalled();
-        expect(document.activeElement).not.toBe(firstChip());
+        expect(panel()).toBeNull();
       });
     });
 
@@ -139,13 +125,13 @@ describe('TrainingScheduleLanding', () => {
         await o.flush();
       }
       expect(landing().pending()).toBe(false);
-      expect(scrolled).not.toHaveBeenCalled();
+      expect(panel()).toBeNull();
     });
 
     it('does not land for a page opened without the fragment', async () => {
       await open(TRAINING_URL);
       await answer();
-      expect(scrolled).not.toHaveBeenCalled();
+      expect(panel()).toBeNull();
     });
   });
 });

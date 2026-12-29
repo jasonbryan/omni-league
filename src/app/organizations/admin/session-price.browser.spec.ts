@@ -13,6 +13,7 @@ import {
   useTouch,
 } from '../../core/testing/browser/screen';
 import { openAdmin, text } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 import {
   CAMP,
   CAMP_ROUTES,
@@ -33,7 +34,9 @@ const WITHOUT_SETTINGS = { ...CAMP, priceLimits: undefined };
 
 let o: Awaited<ReturnType<typeof openAdmin>>;
 
-async function open(row: unknown = PRICED, camp: unknown = CAMP) {
+const EDIT_WEEK = 'Edit Week 1';
+
+async function open(row: unknown = PRICED, camp: unknown = CAMP, opener = EDIT_WEEK) {
   o = await openAdmin(CAMP_ROUTES, CAMP_URL);
   o.acceptToken();
   await o.flush();
@@ -41,11 +44,23 @@ async function open(row: unknown = PRICED, camp: unknown = CAMP) {
   await o.flush();
   o.subscription(LIST_SESSIONS)!.emit([row]);
   await o.flush();
+  buttonNamed(o.page, opener)!.click();
+  await o.flush();
 }
+
+/** The panel while it is open, and the page's notice once the save has closed it. */
+const panelOrNotice = (selector: string) => () =>
+  document.querySelector<HTMLElement>(selector) ??
+  [...o.page.querySelectorAll<HTMLElement>('app-saved-notice')].find(
+    (notice) => text(notice) !== '',
+  )!;
 
 /** One place on the camp page where a session gets its price. */
 interface PricePart {
   name: string;
+  /** The button that opens the panel. */
+  opener: string;
+  panel: string;
   root: () => HTMLElement;
   price: string;
   savingText: string;
@@ -65,15 +80,19 @@ const ADD_FORM_VALUES = {
 const PARTS: PricePart[] = [
   {
     name: 'the price editor of a session',
-    root: () => o.page.querySelector<HTMLElement>('app-session-price-editor')!,
+    opener: EDIT_WEEK,
+    panel: '#edit-session',
+    root: panelOrNotice('app-session-price-editor'),
     price: 'price-cs_week1',
     savingText: 'Saving…',
-    savedText: 'Price saved.',
+    savedText: 'Price saved for Week 1.',
     rest: {},
   },
   {
     name: 'the Add a session form',
-    root: () => o.page.querySelector<HTMLElement>('#add-session')!,
+    opener: 'Add a session',
+    panel: '#add-session',
+    root: panelOrNotice('#add-session'),
     price: 'price',
     savingText: 'Adding session…',
     savedText: 'Session added.',
@@ -88,8 +107,10 @@ describe.each(PARTS)('$name in a browser', (part) => {
   const input = () => byId(part.price);
   const submitButton = () => part.root().querySelector<HTMLButtonElement>('[type="submit"]')!;
 
+  const openPart = (row?: unknown, camp?: unknown) => open(row, camp, part.opener);
+
   async function type(value: string) {
-    await open();
+    await openPart();
     for (const [id, value] of Object.entries(part.rest)) await userEvent.fill(byId(id), value);
     await userEvent.fill(input(), value);
     await o.flush();
@@ -105,7 +126,7 @@ describe.each(PARTS)('$name in a browser', (part) => {
     [
       'empty',
       async () => {
-        await open(session());
+        await openPart(session());
         expect(input().value).toBe('');
       },
     ],
@@ -131,6 +152,7 @@ describe.each(PARTS)('$name in a browser', (part) => {
         await submit('150');
         o.convex.calls[0].resolve(null);
         await o.flush();
+        await vi.waitFor(() => expect(document.querySelector(part.panel)).toBeNull());
         expect(part.root().textContent).toContain(part.savedText);
       },
     ],
@@ -157,7 +179,7 @@ describe.each(PARTS)('$name in a browser', (part) => {
     [
       'unavailable',
       async () => {
-        await open(PRICED, WITHOUT_SETTINGS);
+        await openPart(PRICED, WITHOUT_SETTINGS);
         expect(input().disabled).toBe(true);
       },
     ],
@@ -181,7 +203,7 @@ describe.each(PARTS)('$name in a browser', (part) => {
   it('is easy to tap on a touch screen', async () => {
     await useTouch();
     await setScreen(PHONE);
-    await open();
+    await openPart();
     await settleLayout();
     expectTouchTargets(part.root());
   });
@@ -200,14 +222,18 @@ describe('the price editor of a locked session in a browser', () => {
 describe('the Price field of the Add a session form on a phone', () => {
   it('stays above the sticky footer with its description and error when it takes focus', async () => {
     await setScreen({ width: PHONE.width, height: 420 });
-    await open();
-    const form = o.page.querySelector<HTMLElement>('#add-session')!;
+    await open(PRICED, CAMP, 'Add a session');
+    const form = document.querySelector<HTMLElement>('#add-session')!;
+    const body = form.querySelector('[data-slot="form-panel-body"]')!;
     const field = form.querySelector<HTMLInputElement>('#price')!;
     await userEvent.fill(field, '1');
     field.blur();
     await vi.waitFor(() => expect(form.querySelector('#price-error')).not.toBeNull());
     // Leaves only the top of the field on screen, under the footer.
-    scrollBy(0, field.getBoundingClientRect().top - (innerHeight - 20));
+    body.scrollBy(
+      0,
+      field.getBoundingClientRect().top - (body.getBoundingClientRect().bottom - 20),
+    );
     field.focus();
     await settleLayout();
     expect(isUncovered(field)).toBe(true);
@@ -217,5 +243,39 @@ describe('the Price field of the Add a session form on a phone', () => {
         footerTop,
       );
     }
+  });
+});
+
+describe('a save of a late row on a phone', () => {
+  it('says so, with Undo, on the screen', async () => {
+    await setScreen(PHONE);
+    o = await openAdmin(CAMP_ROUTES, CAMP_URL);
+    o.acceptToken();
+    await o.flush();
+    o.subscription(GET_CAMP)!.emit(CAMP);
+    await o.flush();
+    const weeks = Array.from({ length: 10 }, (_, index) =>
+      session({
+        campSessionId: `cs_week${index + 1}`,
+        name: `Week ${index + 1}`,
+        registeredCount: 0,
+      }),
+    );
+    o.subscription(LIST_SESSIONS)!.emit(weeks);
+    await o.flush();
+    await userEvent.click(buttonNamed(o.page, 'Edit Week 8')!);
+    await userEvent.fill(document.querySelector('[id="places-cs_week8"]')!, '25');
+    await userEvent.keyboard('{Enter}');
+    o.convex.calls[0].resolve({ previousPlaces: 20 });
+    await vi.waitFor(() => expect(document.querySelector('#edit-session')).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(buttonNamed(o.page, 'Edit Week 8')));
+    await settleLayout();
+    const notice = [...o.page.querySelectorAll('[data-slot="save-status"]')].find(
+      (status) => text(status) !== '',
+    )!;
+    expect(text(notice)).toBe('Places saved for Week 8.Undo');
+    const { top, bottom } = notice.querySelector('button')!.getBoundingClientRect();
+    expect(top).toBeGreaterThan(0);
+    expect(bottom).toBeLessThanOrEqual(PHONE.height);
   });
 });

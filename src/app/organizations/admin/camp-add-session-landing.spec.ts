@@ -17,19 +17,8 @@ const OTHER = { ...CAMP, campId: 'cp_fall', name: 'Fall Break Camp', slug: 'fall
 describe('CampAddSessionLanding', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
-  let scrolled: ReturnType<typeof vi.fn<() => void>>;
-  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
 
-  beforeEach(() => {
-    // jsdom has no scrollIntoView.
-    scrolled = vi.fn<() => void>();
-    Element.prototype.scrollIntoView = scrolled;
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-    if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
-    else delete (Element.prototype as Partial<Element>).scrollIntoView;
-  });
+  afterEach(() => vi.restoreAllMocks());
 
   async function open(url: string) {
     o = await openAdmin(CAMP_ROUTES, url);
@@ -39,7 +28,8 @@ describe('CampAddSessionLanding', () => {
 
   const landing = () => o.harness.routeDebugElement!.injector.get(CampAddSessionLanding);
   const main = () => o.harness.routeNativeElement!.querySelector<HTMLElement>('main')!;
-  const name = () => main().querySelector<HTMLInputElement>('#add-session #name');
+  const panel = () => document.querySelector('#add-session');
+  const name = () => document.querySelector<HTMLInputElement>('#add-session #name');
   const answer = async (camp: object | null = CAMP) => {
     o.subscription(GET_CAMP)!.emit(camp);
     await o.flush();
@@ -48,21 +38,26 @@ describe('CampAddSessionLanding', () => {
   };
   const expectLanded = () => {
     expect(landing().pending()).toBe(false);
-    expect(scrolled.mock.contexts as Element[]).toEqual([main().querySelector('#add-session')]);
+    expect(panel()).not.toBeNull();
     expect(document.activeElement).toBe(name());
   };
   const expectNotLandedYet = () => {
     expect(landing().pending()).toBe(true);
-    expect(scrolled).not.toHaveBeenCalled();
-    expect(main().querySelector('#add-session')).toBeNull();
+    expect(panel()).toBeNull();
   };
   const expectNothingLanded = () => {
     expect(landing().pending()).toBe(false);
-    expect(scrolled).not.toHaveBeenCalled();
+    expect(panel()).toBeNull();
     expect(main().contains(document.activeElement) && document.activeElement !== main()).toBe(
       false,
     );
   };
+
+  async function closePanel() {
+    document.querySelector<HTMLElement>('[aria-label="Close"]')!.click();
+    await o.flush();
+    expect(panel()).toBeNull();
+  }
 
   describe('arming', () => {
     it('arms for a camp page opened with #add-session', async () => {
@@ -80,7 +75,7 @@ describe('CampAddSessionLanding', () => {
   });
 
   describe('landing', () => {
-    it('waits for the camp and then its sessions, then scrolls to the form and focuses Name', async () => {
+    it('waits for the camp and then its sessions, then opens the form and focuses Name', async () => {
       await open(`${CAMP_URL}#add-session`);
       o.subscription(GET_CAMP)!.emit(CAMP);
       await o.flush();
@@ -90,7 +85,7 @@ describe('CampAddSessionLanding', () => {
       expectLanded();
     });
 
-    it('lands on the form when the sessions fail, and not again when they answer later', async () => {
+    it('opens the form when the sessions fail, and not again when they answer later', async () => {
       await open(`${CAMP_URL}#add-session`);
       o.subscription(GET_CAMP)!.emit(CAMP);
       await o.flush();
@@ -98,22 +93,18 @@ describe('CampAddSessionLanding', () => {
       await o.flush();
       expect(main().querySelector('#sessions [data-slot="alert"]')).not.toBeNull();
       expectLanded();
-      scrolled.mockClear();
-      (document.activeElement as HTMLElement).blur();
+      await closePanel();
       o.subscription(LIST_SESSIONS)!.emit([]);
       await o.flush();
-      expect(scrolled).not.toHaveBeenCalled();
-      expect(document.activeElement).not.toBe(name());
+      expect(panel()).toBeNull();
     });
 
-    it('does not move again when the camp changes after it landed', async () => {
+    it('does not open again when the camp changes after it was closed', async () => {
       await open(`${CAMP_URL}#add-session`);
       await answer();
-      scrolled.mockClear();
-      (document.activeElement as HTMLElement).blur();
+      await closePanel();
       await answer({ ...CAMP, minimumAge: 10 });
-      expect(scrolled).not.toHaveBeenCalled();
-      expect(document.activeElement).not.toBe(name());
+      expect(panel()).toBeNull();
     });
 
     it('waits through the not-saved view, then lands on the form once the connection and the camp return', async () => {
@@ -134,14 +125,12 @@ describe('CampAddSessionLanding', () => {
       await o.flush();
       expect(main().querySelector('#sessions [data-slot="offline-line"]')).not.toBeNull();
       expectLanded();
-      scrolled.mockClear();
-      (document.activeElement as HTMLElement).blur();
+      await closePanel();
       setBrowserOnline(true);
       await o.flush();
       o.subscription(LIST_SESSIONS)!.emit([]);
       await o.flush();
-      expect(scrolled).not.toHaveBeenCalled();
-      expect(document.activeElement).not.toBe(name());
+      expect(panel()).toBeNull();
     });
 
     it('lands for an assigned league organizer too', async () => {
@@ -179,8 +168,7 @@ describe('CampAddSessionLanding', () => {
       document.body.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
       expect(landing().pending()).toBe(false);
       await answer();
-      expect(scrolled).not.toHaveBeenCalled();
-      expect(document.activeElement).not.toBe(name());
+      expect(panel()).toBeNull();
     });
 
     it('does not land after a scroll between the camp answering and its sessions answering', async () => {
@@ -191,8 +179,7 @@ describe('CampAddSessionLanding', () => {
       expect(landing().pending()).toBe(false);
       o.subscription(LIST_SESSIONS)!.emit([]);
       await o.flush();
-      expect(scrolled).not.toHaveBeenCalled();
-      expect(document.activeElement).not.toBe(name());
+      expect(panel()).toBeNull();
     });
 
     it('keeps the landing when <main> takes focus', async () => {
@@ -227,7 +214,7 @@ describe('CampAddSessionLanding', () => {
       await o.harness.navigateByUrl(`${CAMP_URL}#add-session`);
       await o.flush();
       expect(landing().pending()).toBe(false);
-      expect(scrolled).not.toHaveBeenCalled();
+      expect(panel()).toBeNull();
     });
   });
 });

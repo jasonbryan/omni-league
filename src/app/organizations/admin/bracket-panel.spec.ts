@@ -6,6 +6,7 @@ import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { TournamentPage } from './tournament-page';
 import { setBrowserOnline } from './testing/offline-view';
 import { COASTAL, Elsewhere, openAdmin, text } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 
 const ROUTES: Routes = [
   { path: 'app/organizations/:orgSlug/tournaments/:tournamentSlug', component: TournamentPage },
@@ -199,7 +200,7 @@ describe('BracketPanel', () => {
       expect(text(panel().querySelector('[role="status"]'))).toBe('Loading the seeds.');
       expect(panel().querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
       expect(createButton()).toBeNull();
-      expect(page.querySelector('#edit-details')).not.toBeNull();
+      expect(buttonNamed(page, 'Edit details')).toBeDefined();
     });
 
     it('a failed query shows an alert with a Try again link, and no seeds', async () => {
@@ -240,13 +241,13 @@ describe('BracketPanel', () => {
       await goOffline();
       expect(text(page.querySelector('h1'))).toBe('Winter Doubles Classic');
       expect(page.querySelector('#waitlist')).not.toBeNull();
-      expect(page.querySelector('#edit-details')).not.toBeNull();
+      expect(buttonNamed(page, 'Edit details')).toBeDefined();
       expect(page.querySelector('app-not-saved-view')).toBeNull();
     });
 
     it('takes no focus when it appears', async () => {
       await open(OPEN);
-      const edit = page.querySelector<HTMLElement>('#edit-details input')!;
+      const edit = buttonNamed(page, 'Edit details')!;
       edit.focus();
       await goOffline();
       expect(document.activeElement).toBe(edit);
@@ -261,7 +262,7 @@ describe('BracketPanel', () => {
     it('shows the seeds when the connection returns and the answer arrives, without moving focus', async () => {
       await open(OPEN);
       await goOffline();
-      const edit = page.querySelector<HTMLElement>('#edit-details input')!;
+      const edit = buttonNamed(page, 'Edit details')!;
       edit.focus();
       setBrowserOnline(true);
       o.subscription(SETUP)!.emit(setupOf(THREE));

@@ -28,6 +28,8 @@ const EVERY_SIZE = [
   { screen: 'the admin staff tab', button: /^Invite staff$/ },
   { screen: 'the admin staff tab', button: /^Change leagues and programs/ },
   { screen: 'the league management page', button: /^Publish/ },
+  { screen: 'the league management page', button: /^Create a season$/ },
+  { screen: 'the league management page', button: /^Edit details$/ },
   { screen: 'the season management page', button: /^Place on team/ },
   { screen: 'the season management page', button: /^Mark paid offline for Bravo/ },
   { screen: 'the season management page', button: /^Mark paid offline for Lena Ortiz/ },
@@ -36,6 +38,7 @@ const EVERY_SIZE = [
   { screen: 'the team page of an organizer', button: /^Mark paid offline/ },
   { screen: 'the tournament management page', button: /^Publish/ },
   { screen: 'the tournament management page', button: /^Mark paid offline/ },
+  { screen: 'the tournament management page', button: /^Edit details$/ },
   { screen: 'the management page of a tournament with a bracket', button: /^Recreate bracket$/ },
   { screen: 'the management page of a tournament with pools', button: /^Recreate pool games$/ },
   {
@@ -45,8 +48,13 @@ const EVERY_SIZE = [
   { screen: 'the admin details tab', button: /^Remove logo$/ },
   { screen: 'the camp management page', button: /^Publish/ },
   { screen: 'the camp management page', button: /^Mark paid offline/ },
+  { screen: 'the camp management page', button: /^Add a session$/ },
+  { screen: 'the camp management page', button: /^Edit / },
   { screen: 'the training management page', button: /^Publish/ },
   { screen: 'the training management page', button: /^Mark paid offline/ },
+  { screen: 'the training management page', button: /^Edit / },
+  { screen: 'the training management page', button: /^Change places for every class$/ },
+  { screen: 'the management page of a training program with no classes', button: /^Schedule/ },
   { screen: 'the team page of a captain', button: /^Remove/ },
   { screen: 'the team page of a captain', button: /^Invite players$/ },
   { screen: 'the team page of a captain', button: /^Add a minor$/ },
@@ -127,8 +135,8 @@ describe('overlays', () => {
   it('opens a select list in view with 44px options on a phone', async () => {
     await setScreen(PHONE);
     await useTouch();
-    const root = await openScreen(screenNamed('the league management page'));
-    const trigger = root.querySelector<HTMLElement>('#details-age-group')!;
+    await open('the league management page', /^Edit details$/);
+    const trigger = document.querySelector<HTMLElement>('#details-age-group')!;
     await userEvent.click(trigger);
     await vi.waitFor(() => expect(document.querySelector('[role="option"]')).not.toBeNull());
     await settleLayout();

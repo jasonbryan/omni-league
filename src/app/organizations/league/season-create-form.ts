@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -9,13 +10,12 @@ import {
   inject,
   input,
   output,
-  signal,
   untracked,
   viewChild,
 } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideCircleAlert, lucideGlobe, lucidePlus } from '@ng-icons/lucide';
+import { lucideCircleAlert, lucidePlus } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { formatLabel } from '../../../../convex/lib/divisions';
 import { api, injectMutation, injectOnline, injectQuery } from '../../core/data/convex';
@@ -25,8 +25,7 @@ import { WebAddressPreview } from '../admin/web-address-preview';
 import { WebAddressStatus } from '../admin/web-address-status';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
-import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
-import { CREATED_STATUS, CREATED_TITLE } from '../admin/footer-status';
+import { PRIMARY_BUTTON } from '../admin/button-classes';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from '../admin/sticky-footer';
 import { StickyFooterFocus } from '../admin/sticky-footer-focus';
 import type { OrganizerLeague } from './league-context';
@@ -43,11 +42,6 @@ export interface CreatedSeason {
   name: string;
   slug: string;
   registrationDeadline: string;
-}
-
-export interface SeasonShown {
-  event: MouseEvent;
-  slug: string;
 }
 
 const DATE_FIELDS = [
@@ -84,6 +78,15 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
   playerPrice: '#player-price',
 };
 
+export function minimumRosterText({
+  playersPerSide,
+  minimumRosterSize,
+}: OrganizerLeague['division']): string {
+  return minimumRosterSize !== undefined && minimumRosterSize > playersPerSide
+    ? `${minimumRosterSize} players, raised for this league`
+    : `${playersPerSide} players, set by the ${formatLabel(playersPerSide)} format`;
+}
+
 @Component({
   selector: 'app-season-create-form',
   imports: [
@@ -102,7 +105,7 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
     WebAddressPreview,
     WebAddressStatus,
   ],
-  providers: [provideIcons({ lucideCheck, lucideCircleAlert, lucideGlobe, lucidePlus })],
+  providers: [provideIcons({ lucideCircleAlert, lucidePlus })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -113,7 +116,6 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
       aria-describedby="create-season-note"
       class="px-4 py-4 md:px-5 md:py-5"
       (submit)="submit($event)"
-      (input)="edited()"
     >
       @if (form.alert(); as kind) {
         @if (kind === 'offline') {
@@ -292,6 +294,7 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
               >edit the league details</a
             >. Seasons already published keep theirs.
           </p>
+          <ng-content />
         </section>
         <fieldset hlmFieldSet id="limits" aria-describedby="limits-description">
           <legend hlmFieldLegend variant="label">Limits</legend>
@@ -374,6 +377,7 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
         <fieldset hlmFieldSet id="prices" aria-describedby="prices-hint">
           <legend hlmFieldLegend variant="label">Prices</legend>
           <app-price-fields
+            [inPanel]="true"
             [rules]="form.prices.rules()"
             [fields]="form.prices.fields()"
             [errors]="form.errors"
@@ -385,47 +389,7 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
         </fieldset>
       </div>
       <div appStickyFooter>
-        <div role="status" data-slot="created-status">
-          @if (created(); as season) {
-            <div [class]="createdClass">
-              <ng-icon name="lucideCheck" class="mt-0.5 shrink-0 text-base" aria-hidden="true" />
-              <div class="flex min-w-0 flex-wrap items-center gap-x-3">
-                <span
-                  data-slot="created-title"
-                  [class]="createdTitleClass"
-                  style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere"
-                  >{{ season.name }} created as a draft.</span
-                >
-                @if (publishable()) {
-                  <button
-                    type="button"
-                    data-slot="button"
-                    data-created-action
-                    aria-haspopup="dialog"
-                    [class]="publishClass"
-                    (click)="publishRequested.emit(season)"
-                  >
-                    <ng-icon
-                      name="lucideGlobe"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />Publish season<span class="sr-only"> {{ season.name }}</span>
-                  </button>
-                } @else {
-                  <a
-                    data-created-action
-                    [href]="seasonHref(season.slug)"
-                    class="inline-flex items-center font-medium underline underline-offset-4 pointer-coarse:min-h-11"
-                    (click)="seasonShown.emit({ event: $event, slug: season.slug })"
-                    >Show it in Seasons</a
-                  >
-                }
-              </div>
-            </div>
-          }
-        </div>
         <button
-          #submitButton
           type="submit"
           appMousePressKeepsFocus
           data-slot="button"
@@ -447,6 +411,7 @@ const FOCUS_SELECTOR: Record<SeasonField, string> = {
 })
 export class SeasonCreateForm {
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly create = injectMutation(api.seasons.create);
 
@@ -457,11 +422,7 @@ export class SeasonCreateForm {
   readonly division = input.required<OrganizerLeague['division']>();
   readonly detailsHref = input.required<string>();
   readonly detailsOpened = output<MouseEvent>();
-  readonly leaguePublished = input.required<boolean>();
-  readonly leagueHref = input.required<string>();
-  readonly publishedSeasonIds = input<ReadonlySet<string>>(new Set());
-  readonly publishRequested = output<CreatedSeason>();
-  readonly seasonShown = output<SeasonShown>();
+  readonly created = output<CreatedSeason>();
 
   protected readonly online = injectOnline();
   private readonly minimumRosterSize = computed(() => {
@@ -490,33 +451,15 @@ export class SeasonCreateForm {
   protected readonly dateFields = DATE_FIELDS;
 
   protected readonly fromLeague = computed(() => {
-    const { label, playersPerSide, minimumRosterSize } = this.division();
-    const raised = minimumRosterSize !== undefined && minimumRosterSize > playersPerSide;
-    return {
-      division: label,
-      minimum: raised
-        ? `${minimumRosterSize} players, raised for this league`
-        : `${playersPerSide} players, set by the ${formatLabel(playersPerSide)} format`,
-    };
+    const division = this.division();
+    return { division: division.label, minimum: minimumRosterText(division) };
   });
 
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
   protected readonly buttonClass = `${PRIMARY_BUTTON} w-full sm:w-auto`;
-  protected readonly createdClass = CREATED_STATUS;
-  protected readonly createdTitleClass = CREATED_TITLE;
-  protected readonly publishClass = OUTLINE_BUTTON;
-
-  protected readonly created = signal<CreatedSeason | null>(null);
-
-  protected readonly publishable = computed(() => {
-    const season = this.created();
-    return (
-      season !== null && this.leaguePublished() && !this.publishedSeasonIds().has(season.seasonId)
-    );
-  });
+  readonly saving = this.form.submitting.asReadonly();
 
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
-  private readonly submitButton = viewChild.required<ElementRef<HTMLButtonElement>>('submitButton');
 
   constructor() {
     effect(() => {
@@ -539,23 +482,6 @@ export class SeasonCreateForm {
     return this.form.errors.slug() ? 'slug-error slug-description' : 'slug-description';
   }
 
-  protected seasonHref(slug: string): string {
-    return `${this.leagueHref()}#season-${slug}`;
-  }
-
-  clearCreated(): void {
-    this.created.set(null);
-  }
-
-  focusNextStep(): void {
-    const action = this.host.nativeElement.querySelector<HTMLElement>('[data-created-action]');
-    (action ?? this.submitButton().nativeElement).focus();
-  }
-
-  protected edited(): void {
-    this.created.set(null);
-  }
-
   protected nameTyped(event: Event): void {
     // Read from the event, so the order of this handler and the form field's does not matter.
     this.form.nameTyped((event.target as HTMLInputElement).value);
@@ -564,17 +490,17 @@ export class SeasonCreateForm {
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     if (this.form.submitting()) return;
-    this.created.set(null);
     const leagueId = this.leagueId();
     let seasonId: Id<'seasons'> | undefined;
     const outcome = await this.form.submit(this.online(), async (values) => {
       ({ seasonId } = await this.create.run({ leagueId, ...values }));
     });
+    if (this.destroyRef.destroyed) return;
     if (outcome.sent && seasonId !== undefined) {
       const { name, slug, registrationDeadline } = outcome.values;
-      this.created.set({ seasonId, name, slug, registrationDeadline });
+      // Or the closing panel would show the new season's address as taken.
       this.form.clear();
-      this.focusAfterRender(() => this.submitButton().nativeElement.focus());
+      this.created.emit({ seasonId, name, slug, registrationDeadline });
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.focusField(outcome.focus));
     } else {

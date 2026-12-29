@@ -91,6 +91,8 @@ const JUNIOR = { name: 'Junior Beach Volleyball Camp', slug: 'junior-beach-volle
 const campPage = (tenant: { slug: string }, slug = JUNIOR.slug) =>
   `/app/organizations/${tenant.slug}/camps/${slug}`;
 const sessionRows = (page: Page) => page.locator('#sessions-list > li');
+const openButton = (page: Page) =>
+  page.getByRole('main').getByRole('button', { name: 'Add a session' }).first();
 const addForm = (page: Page) => page.locator('#add-session form');
 const addButton = (page: Page) => addForm(page).getByRole('button', { name: /^Add session/ });
 
@@ -115,24 +117,26 @@ async function adminWithCamp(page: Page) {
 }
 
 test.describe('Camp sessions: adding', () => {
-  test('a session added shows in date order with its places, and the form keeps the times and places', async ({
+  test('a session added shows in date order with its places, and the next form keeps the times and places', async ({
     page,
   }, testInfo) => {
     const { camp, base } = await adminWithCamp(page);
     await page.goto(camp);
-    await page.locator('#add-session #daily-start-time').fill('09:00');
-    await page.locator('#add-session #daily-end-time').fill('12:00');
-    await page.locator('#add-session #places').fill('20');
-
-    for (const week of [WEEK_3, WEEK_1, WEEK_2]) {
+    for (const [added, week] of [WEEK_3, WEEK_1, WEEK_2].entries()) {
+      await openButton(page).click();
+      if (added === 0) {
+        await page.locator('#add-session #daily-start-time').fill('09:00');
+        await page.locator('#add-session #daily-end-time').fill('12:00');
+        await page.locator('#add-session #places').fill('20');
+      } else {
+        await expect(page.locator('#add-session #name')).toHaveValue('');
+        await expect(page.locator('#add-session #places')).toHaveValue('20');
+      }
       await fillSession(page, week);
       await addButton(page).click();
-      await expect(
-        addForm(page).getByRole('status').filter({ hasText: 'Session added.' }),
-      ).toBeVisible();
-      await expect(page.locator('#add-session #name')).toHaveValue('');
-      await expect(page.locator('#add-session #places')).toHaveValue('20');
-      await expect(addButton(page)).toBeFocused();
+      await expect(page.locator('#add-session')).toHaveCount(0);
+      await expect(page.getByRole('main').getByText('Session added.')).toBeVisible();
+      await expect(openButton(page)).toBeFocused();
     }
 
     await expect(sessionRows(page).locator('h3')).toHaveText(['Week 1', 'Week 2', 'Week 3']);

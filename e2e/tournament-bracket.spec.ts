@@ -1,5 +1,10 @@
 import type { Browser, Locator, Page } from '@playwright/test';
-import { axeScan, describeViolations, expectAccessible } from './support/a11y';
+import {
+  axeScan,
+  describeViolations,
+  expectAccessible,
+  expectPanelAccessible,
+} from './support/a11y';
 import { convexRun } from './support/convex';
 import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
@@ -403,6 +408,8 @@ const SECOND_TEAM_WINS: SeededResult = { score: { kind: 'sets', sets: [{ a: 15, 
 
 test.describe('Tournaments: double elimination', () => {
   const detailsForm = (page: Page) => page.locator('#edit-details form');
+  const editDetails = (page: Page) =>
+    page.getByRole('main').getByRole('button', { name: 'Edit details' }).click();
   const choice = (page: Page, id: string) =>
     detailsForm(page).locator('label', { has: page.locator(`#${id}`) });
   const section = (page: Page, heading: string) =>
@@ -411,11 +418,13 @@ test.describe('Tournaments: double elimination', () => {
       .filter({ has: page.getByRole('heading', { name: heading, exact: true }) });
 
   async function chooseAndSave(page: Page, ids: readonly string[]) {
+    await editDetails(page);
     for (const id of ids) await choice(page, id).click();
     await detailsForm(page)
       .getByRole('button', { name: /^Save changes/ })
       .click();
-    await expect(detailsForm(page)).toContainText('Details saved.');
+    await expect(detailsForm(page)).toHaveCount(0);
+    await expect(page.locator('[data-slot="save-status"]')).toContainText('Details saved.');
   }
 
   test('a grand final won by the losers’ bracket team adds a deciding game, whose winner wins the tournament, and the grand final setting is then fixed', async ({
@@ -447,11 +456,14 @@ test.describe('Tournaments: double elimination', () => {
     const deciding = section(page, 'Grand final, deciding game').locator('[data-game]');
     await expect(deciding.locator('[data-slot="game-label"]')).toHaveText('Game 1: Alpha v Echo');
     await expect(panel(page).locator('[data-slot="winner"]')).toHaveCount(0);
+    await editDetails(page);
     await expect(detailsForm(page).locator('[data-slot="grand-final"]')).toContainText(
       BRACKET_MESSAGES.grandFinalLocked,
     );
     await screenshot(page, testInfo, 'double-bracket-deciding-game');
-    await expectAccessible(page);
+    await expectPanelAccessible(page);
+    await page.keyboard.press('Escape');
+    await expect(detailsForm(page)).toHaveCount(0);
 
     await enterSet(deciding, '21', '15');
     await expect(savedStatus(deciding, 'Result saved')).toContainText('Alpha wins the tournament.');

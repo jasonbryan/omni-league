@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
 import { CAMP_SESSION_PRICE_FIELDS } from '../../../../convex/lib/campSessionPricing';
 import { centsFromText, priceFieldText } from '../../../../convex/lib/price';
 import { centsOf, checkPrices, isFree, priceRules } from '../../../../convex/lib/priceFields';
@@ -11,6 +18,7 @@ import {
 } from '../prices/price-text';
 import type { SavePrices } from '../prices/program-pricing';
 import { RowEditor, type RowEditorWords, type RowRefusalOf, type RowSave } from './row-editor';
+import type { SavedChange } from './saved-notice';
 
 export type SessionPriceSave = (
   target: string,
@@ -45,6 +53,8 @@ const pricesIn = (text: string) => ({ priceCents: centsFromText(text) });
       [check]="check"
       [save]="saveText"
       [refusalOf]="refusalOf"
+      (saved)="saved.emit($event)"
+      (undone)="undone.emit()"
     />
   `,
 })
@@ -56,6 +66,14 @@ export class SessionPriceEditor {
   /** Undefined while the payment settings are not ready. */
   readonly floorCents = input.required<number | undefined>();
   readonly save = input.required<SessionPriceSave>();
+
+  readonly saved = output<SavedChange>();
+  readonly undone = output();
+
+  private readonly editor = viewChild(RowEditor);
+  readonly saving = computed(() => this.editor()?.saving() ?? false);
+  readonly undoing = computed(() => this.editor()?.undoing() ?? false);
+  readonly unsaved = computed(() => this.editor()?.unsaved() ?? false);
 
   protected readonly words = WORDS;
   private readonly rules = computed(() => priceRules(CAMP_SESSION_PRICE_FIELDS, this.floorCents()));
@@ -78,11 +96,12 @@ export class SessionPriceEditor {
 
   protected readonly saveText: RowSave = async (text, seen) => {
     const [written, previous] = [pricesIn(text), pricesIn(seen)];
-    await this.save()(this.target(), { prices: written, expected: previous });
+    const [save, target, subject] = [this.save(), this.target(), this.subject()];
+    await save(target, { prices: written, expected: previous });
     return {
-      saved: 'Price saved.',
-      restored: 'Price restored.',
-      undo: () => this.save()(this.target(), { prices: previous, expected: written }),
+      saved: `Price saved for ${subject}.`,
+      restored: `Price restored for ${subject}.`,
+      undo: () => save(target, { prices: previous, expected: written }),
     };
   };
 

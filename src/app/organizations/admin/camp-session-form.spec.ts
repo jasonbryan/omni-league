@@ -6,6 +6,7 @@ import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { PRICES_UNAVAILABLE } from '../prices/price-text';
 import { PRIMARY_BUTTON } from './button-classes';
 import { openAdmin, text } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 import {
   ADD_SESSION,
   CAMP,
@@ -42,13 +43,21 @@ describe('CampSessionForm', () => {
     await o.flush();
     o.subscription(LIST_SESSIONS)!.emit([]);
     await o.flush();
+    await openPanel();
   }
 
-  const input = (id: string) => page.querySelector<HTMLInputElement>(`#add-session #${id}`)!;
-  const form = () => page.querySelector<HTMLFormElement>('#add-session form')!;
+  const addButton = () => buttonNamed(page, 'Add a session')!;
+  async function openPanel() {
+    addButton().click();
+    await o.flush();
+  }
+  const panel = () => document.querySelector('#add-session');
+  const notice = () => text(page.querySelector('app-saved-notice [data-slot="save-status"]'));
+
+  const input = (id: string) => document.querySelector<HTMLInputElement>(`#add-session #${id}`)!;
+  const form = () => document.querySelector<HTMLFormElement>('#add-session form')!;
   const submitButton = () => form().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const error = (id: string) => text(page.querySelector(`#add-session #${id}-error`)) ?? null;
-  const addedStatus = () => form().querySelector<HTMLElement>('[data-slot="added-status"]')!;
+  const error = (id: string) => text(document.querySelector(`#add-session #${id}-error`)) ?? null;
 
   async function type(id: string, value: string) {
     const element = input(id);
@@ -106,11 +115,11 @@ describe('CampSessionForm', () => {
     });
 
     it('says the times are optional and what the places and deadline mean', () => {
-      expect(text(page.querySelector('#daily-start-time-description'))).toBe(
+      expect(text(document.querySelector('#daily-start-time-description'))).toBe(
         'Optional. Shown as entered, with no time zone.',
       );
-      expect(text(page.querySelector('#places-description'))).toBe('From 1 to 500.');
-      expect(text(page.querySelector('#registration-deadline-description'))).toBe(
+      expect(text(document.querySelector('#places-description'))).toBe('From 1 to 500.');
+      expect(text(document.querySelector('#registration-deadline-description'))).toBe(
         'On or before the start date.',
       );
     });
@@ -248,7 +257,7 @@ describe('CampSessionForm', () => {
   });
 
   describe('the price', () => {
-    const hint = () => text(page.querySelector('#add-session #prices-hint'));
+    const hint = () => text(document.querySelector('#add-session #prices-hint'));
     const alertDescription = () => text(form().querySelector('[data-slot="alert-description"]'));
 
     async function refuse(data: { field?: string; code: string; message: string }) {
@@ -260,7 +269,7 @@ describe('CampSessionForm', () => {
     }
 
     it('says the lowest price and what a free session costs the organization', () => {
-      expect(text(page.querySelector('#add-session #price-description'))).toBe(
+      expect(text(document.querySelector('#add-session #price-description'))).toBe(
         'Blank for none, or at least $2.50.',
       );
       expect(hint()).toBe('Free sessions: your organization is billed $2.00 per registrant.');
@@ -274,6 +283,7 @@ describe('CampSessionForm', () => {
       expect(o.convex.calls[0].args).toEqual({ ...VALID_ARGS, priceCents: 15000 });
       o.convex.calls[0].resolve({ campSessionId: 'cs_new' });
       await o.flush();
+      await openPanel();
       await fill();
       await type('price', '');
       await submit();
@@ -299,6 +309,7 @@ describe('CampSessionForm', () => {
       await submit();
       o.convex.calls[0].resolve({ campSessionId: 'cs_new' });
       await o.flush();
+      await openPanel();
       expect(input('price').value).toBe('150');
       expect(input('name').value).toBe('');
     });
@@ -337,17 +348,16 @@ describe('CampSessionForm', () => {
       await o.flush();
     }
 
-    it('says "Session added." above the button, with focus kept on the button', async () => {
+    it('closes the panel, says "Session added.", and returns focus to Add a session', async () => {
       await added();
-      expect(text(addedStatus())).toBe('Session added.');
-      expect(addedStatus().getAttribute('role')).toBe('status');
-      expect(addedStatus().nextElementSibling).toBe(submitButton());
-      expect(document.activeElement).toBe(submitButton());
-      expect(text(submitButton())).toBe('Add session');
+      expect(panel()).toBeNull();
+      expect(notice()).toBe('Session added.');
+      expect(document.activeElement).toBe(addButton());
     });
 
-    it('clears the name and the dates, and keeps the times and places the next session probably shares', async () => {
+    it('opens next with the name and dates empty, and the times and places the next session probably shares', async () => {
       await added();
+      await openPanel();
       for (const id of ['name', 'start-date', 'end-date', 'registration-deadline']) {
         expect(input(id).value, id).toBe('');
       }
@@ -358,10 +368,10 @@ describe('CampSessionForm', () => {
       expect(error('registration-deadline')).toBeNull();
     });
 
-    it('clears the status on the next edit', async () => {
+    it('says nothing once the form is opened again', async () => {
       await added();
-      await type('name', 'W');
-      expect(text(addedStatus())).toBe('');
+      await openPanel();
+      expect(notice()).toBe('');
     });
   });
 
@@ -379,6 +389,7 @@ describe('CampSessionForm', () => {
       await o.flush();
       expect(error('end-date')).toBe(CAMP_SESSION_MESSAGES.endBeforeStart);
       expect(document.activeElement).toBe(input('end-date'));
+      expect(panel()).not.toBeNull();
       expect(input('name').value).toBe('Week 1');
       expect(input('places').value).toBe('20');
       expect(input('registration-deadline').value).toBe('2027-07-01');
@@ -415,7 +426,7 @@ describe('CampSessionForm', () => {
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
         'Check your connection and try again.',
       );
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
       expect(document.activeElement).toBe(alert);
       for (const [id, value] of [
         ['name', 'Week 1'],

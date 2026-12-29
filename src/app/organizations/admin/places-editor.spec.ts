@@ -4,6 +4,7 @@ import { CAMP_SESSION_MESSAGES } from '../../../../convex/lib/campSessionInput';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { OUTLINE_BUTTON } from './button-classes';
 import { openAdmin, text } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 import {
   CAMP,
   CAMP_ROUTES,
@@ -32,39 +33,54 @@ describe('PlacesEditor in a camp session row', () => {
     await o.flush();
     o.subscription(LIST_SESSIONS)!.emit(sessions);
     await o.flush();
+    await edit();
   }
 
-  const editor = (name = 'Week 1') =>
-    [...page.querySelectorAll<HTMLElement>('#sessions-list > li')]
-      .find((li) => text(li.querySelector('h3')) === name)!
-      .querySelector<HTMLElement>('app-places-editor')!;
-  const input = (name?: string) => editor(name).querySelector<HTMLInputElement>('input')!;
-  const saveButton = (name?: string) =>
-    editor(name).querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const status = (name?: string) =>
-    editor(name).querySelector<HTMLElement>('[data-slot="places-status"]')!;
-  const error = (name?: string) => text(editor(name).querySelector('[data-slot="field-error"]'));
-  const undoButton = (name?: string) =>
-    [...status(name).querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => text(b) === 'Undo',
-    )!;
+  const editButton = (name = 'Week 1') => buttonNamed(page, `Edit ${name}`)!;
+  async function edit(name = 'Week 1') {
+    editButton(name).click();
+    await o.flush();
+  }
+  async function closePanel() {
+    document.querySelector<HTMLElement>('[aria-label="Close"]')!.click();
+    await o.flush();
+  }
 
-  async function type(value: string, name?: string) {
-    const element = input(name);
+  const panel = () => document.querySelector<HTMLElement>('#edit-session');
+  const editor = () => panel()!.querySelector<HTMLElement>('app-places-editor')!;
+  const input = () => editor().querySelector<HTMLInputElement>('input')!;
+  const saveButton = () => editor().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const status = () => editor().querySelector<HTMLElement>('[data-slot="places-status"]')!;
+  const error = () => text(editor().querySelector('[data-slot="field-error"]'));
+  const notices = () => [
+    ...page.querySelectorAll<HTMLElement>('#sessions-list > li [data-slot="save-status"]'),
+  ];
+  const notice = () => notices()[0];
+  const undoButton = () => notice().querySelector<HTMLButtonElement>('button')!;
+
+  async function type(value: string) {
+    const element = input();
     element.value = value;
     element.dispatchEvent(new Event('input', { bubbles: true }));
     await o.harness.fixture.whenStable();
   }
 
-  async function leave(name?: string) {
-    input(name).dispatchEvent(new Event('blur'));
+  async function typePrice(value: string) {
+    const element = panel()!.querySelector<HTMLInputElement>('app-session-price-editor input')!;
+    element.value = value;
+    element.dispatchEvent(new Event('input', { bubbles: true }));
     await o.harness.fixture.whenStable();
   }
 
-  async function save(value: string, name?: string) {
-    await type(value, name);
-    saveButton(name).focus();
-    saveButton(name).click();
+  async function leave() {
+    input().dispatchEvent(new Event('blur'));
+    await o.harness.fixture.whenStable();
+  }
+
+  async function save(value: string) {
+    await type(value);
+    saveButton().focus();
+    saveButton().click();
     await o.flush();
   }
 
@@ -90,12 +106,22 @@ describe('PlacesEditor in a camp session row', () => {
       expect(text(editor().querySelector('[data-slot="field-description"]'))).toBe(
         'From 20 to 500.',
       );
-      expect(text(editor('Week 2').querySelector('[data-slot="field-description"]'))).toBe(
-        'From 1 to 500.',
-      );
       expect(input().getAttribute('aria-describedby')).toBe(
         editor().querySelector('[data-slot="field-description"]')!.id,
       );
+      await closePanel();
+      await edit('Week 2');
+      expect(text(panel()!.querySelector('h2'))).toBe('Edit Week 2');
+      expect(text(editor().querySelector('[data-slot="field-description"]'))).toBe(
+        'From 1 to 500.',
+      );
+    });
+
+    it('is in the side panel the row’s Edit opens, and the row shows its places as text', async () => {
+      await open();
+      expect(text(panel()!.querySelector('h2'))).toBe('Edit Week 1');
+      expect(page.querySelector('#sessions-list input')).toBeNull();
+      expect(text(page.querySelector('[data-slot="session-places"]'))).toBe('20 places');
     });
 
     it('has a Save places button for the session, as an outline button', async () => {
@@ -188,22 +214,27 @@ describe('PlacesEditor in a camp session row', () => {
       expect(o.convex.calls[0].args).toEqual({ campSessionId: 'cs_week1', places: 22 });
     });
 
-    it('says "Places saved." with Undo, and leaves focus on the Save button, which is still there', async () => {
+    it('closes the panel, says "Places saved for Week 1." with Undo, and returns focus to Edit', async () => {
       await open();
       await saved();
-      expect(text(status())).toBe('Places saved.Undo');
-      expect(text(saveButton())).toBe('Save places for Week 1');
-      expect(document.activeElement).toBe(saveButton());
+      expect(panel()).toBeNull();
+      expect(text(notice())).toBe('Places saved for Week 1.Undo');
+      expect(document.activeElement).toBe(editButton());
+      expect(text(page.querySelector('[data-slot="session-places"]'))).toBe('22 places');
+      await edit();
       expect(input().value).toBe('22');
+      expect(text(notice())).toBe('');
     });
 
     it('keeps the status in a region that is in the page before it has anything to say', async () => {
       await open();
+      expect(notice().getAttribute('role')).toBe('status');
       expect(status().getAttribute('role')).toBe('status');
+      expect(text(notice())).toBe('');
       expect(text(status())).toBe('');
     });
 
-    it('keeps places typed while the save was on its way', async () => {
+    it('keeps places typed while the save was on its way, with the panel still open', async () => {
       await open();
       await save('22');
       await type('25');
@@ -212,39 +243,41 @@ describe('PlacesEditor in a camp session row', () => {
       o.convex.calls[0].resolve({ previousPlaces: 20 });
       await o.flush();
       expect(input().value).toBe('25');
-    });
-
-    it('clears the status when the user edits the field again', async () => {
-      await open();
-      await saved();
+      expect(text(status())).toBe('Places saved for Week 1.Undo');
+      expect(text(notice())).toBe('');
       await type('23');
       expect(text(status())).toBe('');
     });
 
-    it('is one row’s status: another row says nothing', async () => {
-      await open([FULL, session({ campSessionId: 'cs_week2', name: 'Week 2' })]);
+    it('keeps the panel open while the price holds typing, with the status in the panel', async () => {
+      await open();
+      await typePrice('150');
       await save('22');
       o.convex.calls[0].resolve({ previousPlaces: 20 });
       await o.flush();
-      expect(text(status())).toBe('Places saved.Undo');
-      expect(text(status('Week 2'))).toBe('');
+      expect(text(status())).toBe('Places saved for Week 1.Undo');
+      expect(text(saveButton())).toBe('Save places for Week 1');
+      expect(document.activeElement).toBe(saveButton());
+      expect(
+        panel()!.querySelector<HTMLInputElement>('app-session-price-editor input')!.value,
+      ).toBe('150');
     });
   });
 
   describe('Undo', () => {
-    it('sends the places the server said it replaced, and says "Places restored." with focus on the status', async () => {
+    it('sends the places the server said it replaced, and says "Places restored for Week 1." with focus on the status', async () => {
       await open();
       await saved();
       undoButton().click();
       await o.flush();
       expect(o.convex.calls[1].args).toEqual({ campSessionId: 'cs_week1', places: 20 });
-      expect(text(status().querySelector('button'))).toBe('Undoing…');
+      expect(text(undoButton())).toBe('Undoing…');
       o.convex.calls[1].resolve({ previousPlaces: 22 });
       o.subscription(LIST_SESSIONS)!.emit([session({ registeredCount: 20, places: 20 })]);
       await o.flush();
-      expect(text(status())).toBe('Places restored.');
-      expect(status().querySelector('[tabindex="-1"]')).toBe(document.activeElement);
-      expect(input().value).toBe('20');
+      expect(text(notice())).toBe('Places restored for Week 1.');
+      expect(notice().querySelector('[tabindex="-1"]')).toBe(document.activeElement);
+      expect(text(page.querySelector('[data-slot="session-places"]'))).toBe('20 places');
     });
 
     it('a refusal because the added places are taken shows the server’s message under the status and keeps Undo', async () => {
@@ -260,10 +293,10 @@ describe('PlacesEditor in a camp session row', () => {
         }),
       );
       await o.flush();
-      expect(text(status())).toBe(
-        `Places saved.Undo ${CAMP_SESSION_MESSAGES.placesBelowRegistered(21)}`,
+      expect(text(notice())).toBe(
+        `Places saved for Week 1.Undo ${CAMP_SESSION_MESSAGES.placesBelowRegistered(21)}`,
       );
-      expect(undoButton()).toBeDefined();
+      expect(undoButton()).not.toBeNull();
     });
 
     it('any other failure says the places could not be restored, never the error message', async () => {
@@ -273,8 +306,10 @@ describe('PlacesEditor in a camp session row', () => {
       await o.flush();
       o.convex.calls[1].reject(new Error('Server Error: secret'));
       await o.flush();
-      expect(text(status())).toBe('Places saved.Undo Places could not be restored. Try again.');
-      expect(page.textContent).not.toContain('secret');
+      expect(text(notice())).toBe(
+        'Places saved for Week 1.Undo Places could not be restored. Try again.',
+      );
+      expect(document.body.textContent).not.toContain('secret');
     });
 
     it('offline: a refusal from the adapter says nothing was undone', async () => {
@@ -284,9 +319,142 @@ describe('PlacesEditor in a camp session row', () => {
       await o.flush();
       o.convex.calls[1].reject(new ConvexOfflineError());
       await o.flush();
-      expect(text(status())).toBe(
-        "Places saved.Undo You're offline. Nothing was undone. Try again when you're connected.",
+      expect(text(notice())).toBe(
+        "Places saved for Week 1.Undo You're offline. Nothing was undone. Try again when you're connected.",
       );
+    });
+
+    it('works from the panel while the panel is held open', async () => {
+      await open();
+      await typePrice('150');
+      await saved();
+      status().querySelector<HTMLButtonElement>('button')!.click();
+      await o.flush();
+      o.convex.calls[1].resolve({ previousPlaces: 22 });
+      o.subscription(LIST_SESSIONS)!.emit([session({ registeredCount: 20, places: 20 })]);
+      await o.flush();
+      expect(text(status())).toBe('Places restored for Week 1.');
+      expect(status().querySelector('[tabindex="-1"]')).toBe(document.activeElement);
+      expect(input().value).toBe('20');
+    });
+  });
+
+  describe('what the row says', () => {
+    const OTHER = session({ campSessionId: 'cs_week2', name: 'Week 2', registeredCount: 0 });
+
+    it('says it in the row that was edited, and not in another', async () => {
+      await open([FULL, OTHER]);
+      await save('22');
+      o.convex.calls[0].resolve({ previousPlaces: 20 });
+      await o.flush();
+      const said = [...page.querySelectorAll('#sessions-list > li')].map((row) =>
+        [...row.querySelectorAll('[data-slot="save-status"]')].map((status) => text(status)),
+      );
+      expect(said).toEqual([
+        ['Places saved for Week 1.Undo', ''],
+        ['', ''],
+      ]);
+    });
+
+    async function savePriceToo() {
+      await typePrice('150');
+      panel()!
+        .querySelector<HTMLButtonElement>('app-session-price-editor button[type="submit"]')!
+        .click();
+      await o.flush();
+      o.convex.calls.at(-1)!.resolve(null);
+      await o.flush();
+    }
+
+    it('says both when places and then the price were saved, each with its Undo', async () => {
+      await open([session({ registeredCount: 0 })]);
+      await typePrice('150');
+      await save('22');
+      o.convex.calls[0].resolve({ previousPlaces: 20 });
+      await o.flush();
+      await savePriceToo();
+      expect(panel()).toBeNull();
+      expect(notices().map((status) => text(status))).toEqual([
+        'Places saved for Week 1.Undo',
+        'Price saved for Week 1.Undo',
+      ]);
+    });
+
+    it('leaves out a save that was undone in the panel', async () => {
+      await open([session({ registeredCount: 0 })]);
+      await typePrice('150');
+      await save('22');
+      o.convex.calls[0].resolve({ previousPlaces: 20 });
+      await o.flush();
+      status().querySelector<HTMLButtonElement>('button')!.click();
+      await o.flush();
+      o.convex.calls[1].resolve({ previousPlaces: 22 });
+      await o.flush();
+      await savePriceToo();
+      expect(notices().map((status) => text(status))).toEqual(['', 'Price saved for Week 1.Undo']);
+    });
+
+    async function placesSavedThenUndoPressed() {
+      await open([session({ registeredCount: 0 })]);
+      await typePrice('150');
+      await save('22');
+      o.convex.calls[0].resolve({ previousPlaces: 20 });
+      await o.flush();
+      status().querySelector<HTMLButtonElement>('button')!.click();
+      await o.flush();
+    }
+
+    it('keeps the panel open while an Undo in it runs, so its refusal is told there', async () => {
+      await placesSavedThenUndoPressed();
+      await savePriceToo();
+      await closePanel();
+      expect(panel()).not.toBeNull();
+      o.convex.calls[1].reject(new Error('Server Error'));
+      await o.flush();
+      expect(text(status())).toContain('Places could not be restored. Try again.');
+      await closePanel();
+      expect(panel()).toBeNull();
+    });
+
+    it('says a save whose panel was closed by hand with a price still typed', async () => {
+      await open([session({ registeredCount: 0 })]);
+      await typePrice('150');
+      await save('22');
+      o.convex.calls[0].resolve({ previousPlaces: 20 });
+      await o.flush();
+      expect(notices().map((status) => text(status))).toEqual(['', '']);
+      await closePanel();
+      expect(notices().map((status) => text(status))).toEqual(['Places saved for Week 1.Undo', '']);
+    });
+
+    it('waits for a running Undo before a form opens, so its refusal is told', async () => {
+      await open([FULL, OTHER]);
+      await save('22');
+      o.convex.calls[0].resolve({ previousPlaces: 20 });
+      await o.flush();
+      undoButton().click();
+      await o.flush();
+      await edit('Week 2');
+      expect(panel()).toBeNull();
+      o.convex.calls[1].reject(new Error('Server Error'));
+      await o.flush();
+      expect(text(notice())).toContain('Places could not be restored. Try again.');
+    });
+
+    it('closes after a places save when the price locked while it held typing', async () => {
+      await open([session({ registeredCount: 0 })]);
+      await typePrice('150');
+      o.subscription(LIST_SESSIONS)!.emit([
+        session({
+          registeredCount: 1,
+          priceLocked: true,
+        }),
+      ]);
+      await o.flush();
+      await save('22');
+      o.convex.calls[0].resolve({ previousPlaces: 20 });
+      await o.flush();
+      expect(panel()).toBeNull();
     });
   });
 
@@ -307,6 +475,7 @@ describe('PlacesEditor in a camp session row', () => {
       expect(document.activeElement).toBe(input());
       expect(editor().querySelector('[data-slot="alert"]')).toBeNull();
       expect(text(saveButton())).toBe('Save places for Week 1');
+      expect(panel()).not.toBeNull();
     });
 
     it('clears when the user changes the text', async () => {
@@ -334,7 +503,7 @@ describe('PlacesEditor in a camp session row', () => {
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
         'Your change is still here. Check your connection and try again.',
       );
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
       expect(input().value).toBe('22');
       expect(document.activeElement).toBe(alert);
     });

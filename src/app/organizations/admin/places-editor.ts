@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
 import { ConvexError } from 'convex/values';
 import { limitFromText } from '../../../../convex/lib/seasonInput';
 import {
@@ -8,6 +15,7 @@ import {
   type RowSave,
   type RowSaved,
 } from './row-editor';
+import type { SavedChange } from './saved-notice';
 
 export type PlacesRule = (
   places: number | undefined,
@@ -49,6 +57,8 @@ const placesRefusalOf: RowRefusalOf = (failure) => {
       [check]="check"
       [save]="saveText"
       [refusalOf]="refusalOf"
+      (saved)="saved.emit($event)"
+      (undone)="undone.emit()"
     />
   `,
 })
@@ -60,6 +70,14 @@ export class PlacesEditor {
   readonly maximum = input.required<number>();
   readonly rule = input.required<PlacesRule>();
   readonly save = input.required<PlacesSave>();
+
+  readonly saved = output<SavedChange>();
+  readonly undone = output();
+
+  private readonly editor = viewChild(RowEditor);
+  readonly saving = computed(() => this.editor()?.saving() ?? false);
+  readonly undoing = computed(() => this.editor()?.undoing() ?? false);
+  readonly unsaved = computed(() => this.editor()?.unsaved() ?? false);
 
   protected readonly words = WORDS;
   protected readonly refusalOf = placesRefusalOf;

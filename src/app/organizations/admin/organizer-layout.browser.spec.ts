@@ -3,6 +3,7 @@ import { openScreen } from '../../core/testing/browser/open-screen';
 import { DESKTOP, PHONE, setScreen, settleLayout } from '../../core/testing/browser/screen';
 import { screenNamed } from '../../testing/screens/screen-list';
 import { openAdmin } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 import {
   CAMP,
   CAMP_ROUTES,
@@ -41,9 +42,17 @@ describe('The organizer pages in a browser', () => {
       return document;
     }
 
+    async function seasonCreatePanel(): Promise<ParentNode> {
+      const root = await open('the league management page');
+      await userEvent.click(buttonNamed(root, 'Create a season')!);
+      await vi.waitFor(() => expect(document.querySelector('#slug-availability')).not.toBeNull());
+      await settleLayout();
+      return document;
+    }
+
     it.each([
       ['the create league panel', leagueCreatePanel],
-      ['the league management page', () => open('the league management page')],
+      ['the create season panel', seasonCreatePanel],
     ])(
       'the web address status on %s sits on the label line and leaves no gap under the input',
       async (_name, show) => {
@@ -101,24 +110,24 @@ describe('The organizer pages in a browser', () => {
     expect(Math.abs(loaded - loading)).toBeLessThanOrEqual(4);
   });
 
-  it('the league details sit under the seasons, beside the create season form, on a desktop', async () => {
+  it('the league seasons and details take the full width, one under the other, on a desktop', async () => {
     await setScreen(DESKTOP);
     const root = await open('the league management page');
-    const [seasons, create, details] = [...root.querySelectorAll('main [data-slot="card"]')].map(
-      box,
-    );
-    expect(create.top).toBeCloseTo(seasons.top, 0);
-    expect(create.left).toBeGreaterThanOrEqual(seasons.right);
+    const cards = [...root.querySelectorAll('main [data-slot="card"]')];
+    const [seasons, details] = cards.map(box);
+    expect(seasons.width).toBeCloseTo(box(cards[0].parentElement).width, 0);
     expect(details.left).toBe(seasons.left);
     expect(details.width).toBe(seasons.width);
     expect(details.top - seasons.bottom).toBeLessThan(40);
   });
 
-  it('the places editor of a class is on one line on a desktop', async () => {
+  it('the places editor of a class is on one line in its panel on a desktop', async () => {
     await setScreen(DESKTOP);
     const root = await open('the training management page');
-    const input = box(root.querySelector('app-row-editor input'));
-    const editor = root.querySelector('app-row-editor')!;
+    buttonNamed(root, 'Change places for every class')!.click();
+    await settleLayout();
+    const input = box(document.querySelector('app-row-editor input'));
+    const editor = document.querySelector('app-row-editor')!;
     for (const part of ['label', 'button[type="submit"]', '[data-slot="field-description"]']) {
       const { top, bottom } = box(editor.querySelector(part));
       expect(top, part).toBeLessThan(input.bottom);

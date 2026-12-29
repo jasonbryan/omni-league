@@ -6,6 +6,7 @@ import { overlayPanes, removePopoverApi, stubPopoverApi } from '../../ui/testing
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
 import { routerLinkState } from '../../ui/testing/router-link-state';
 import { openAdmin, text } from '../admin/testing/admin-harness';
+import { press } from '../admin/testing/press';
 import {
   COED,
   COED_AS_ORGANIZER,
@@ -61,7 +62,9 @@ describe('LeagueManagement: publishing a season', () => {
       text(b)?.startsWith(label),
     )!;
   const notice = () =>
-    page.querySelector<HTMLElement>('section[aria-labelledby="seasons-heading"] [role="status"]');
+    page.querySelector<HTMLElement>(
+      'section[aria-labelledby="seasons-heading"] [data-slot="alert"][role="status"]',
+    );
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
 
   async function pressPublish(n: number) {
@@ -565,55 +568,58 @@ describe('LeagueManagement: publishing a season', () => {
       slug: 'fall-2028',
       registrationDeadline: '2028-08-25',
     };
-    const footerButton = () =>
+    const noticeButton = () =>
       page.querySelector<HTMLButtonElement>('[data-slot="created-status"] button')!;
 
     async function createSeason() {
+      await press(o, 'Create a season');
       for (const [id, value] of [
         ['name', 'Fall 2028'],
         ['start-date', '2028-09-01'],
         ['end-date', '2028-11-15'],
         ['registration-deadline', '2028-08-25'],
       ]) {
-        const input = page.querySelector<HTMLInputElement>(`#${id}`)!;
+        const input = document.querySelector<HTMLInputElement>(`#${id}`)!;
         input.value = value;
         input.dispatchEvent(new Event('input'));
         await o.harness.fixture.whenStable();
       }
-      const create = page.querySelector<HTMLButtonElement>('#create-season button[type="submit"]')!;
-      create.focus();
+      const create = document.querySelector<HTMLButtonElement>(
+        '#create-season button[type="submit"]',
+      )!;
       create.click();
       await o.flush();
       o.convex.calls[0].resolve({ seasonId: 'se_new' });
       o.subscription(LIST_FOR_ORGANIZER)!.emit([...LIST, NEW_SEASON]);
       await o.flush();
+      await o.flush();
       o.convex.calls.length = 0;
     }
 
-    it('Cancel and Escape return focus to the footer button, not to the row’s Publish button', async () => {
+    it('Cancel and Escape return focus to the status’s button, not to the row’s Publish button', async () => {
       await open();
       await createSeason();
-      footerButton().click();
+      noticeButton().click();
       await o.flush();
       expect(text(dialog()!.querySelector('h2'))).toBe('Publish Fall 2028?');
       dialogButton('Cancel').click();
       await o.flush();
-      expect(document.activeElement).toBe(footerButton());
-      footerButton().click();
+      expect(document.activeElement).toBe(noticeButton());
+      noticeButton().click();
       await o.flush();
       document.activeElement!.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
       );
       await o.flush();
       expect(dialog()).toBeNull();
-      expect(document.activeElement).toBe(footerButton());
+      expect(document.activeElement).toBe(noticeButton());
       expect(calls()).toEqual([]);
     });
 
-    it('confirming publishes the new season, clears the footer status, and focuses the published notice', async () => {
+    it('confirming publishes the new season, clears the created status, and focuses the published notice', async () => {
       await open();
       await createSeason();
-      footerButton().click();
+      noticeButton().click();
       await o.flush();
       dialogButton('Publish season').click();
       await o.flush();
@@ -634,7 +640,7 @@ describe('LeagueManagement: publishing a season', () => {
     it('opens the dialog for the league organizer, and confirming publishes', async () => {
       await open(COED_AS_ORGANIZER);
       await createSeason();
-      footerButton().click();
+      noticeButton().click();
       await o.flush();
       dialogButton('Publish season').click();
       await o.flush();

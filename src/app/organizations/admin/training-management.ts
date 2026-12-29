@@ -7,8 +7,10 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -20,6 +22,7 @@ import {
   lucideChevronDown,
   lucideChevronUp,
   lucideClock,
+  lucidePencil,
   lucideRepeat,
   lucideUndo2,
   lucideUserRound,
@@ -47,7 +50,6 @@ import {
   offlineTitle,
   ConvexOfflineError,
 } from '../../core/data/convex';
-import { isPlainClick } from '../../shell/follow-link';
 import { OfflineLine } from '../../offline/offline-line';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
@@ -57,18 +59,21 @@ import { PricesCard } from '../prices/prices-card';
 import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
 import { AdminAlert } from './admin-alert';
 import { adminPath } from './admin-path';
-import { OUTLINE_BUTTON } from './button-classes';
+import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
+import { FormPanel } from '../../core/forms/form-panel';
+import { heldRow } from './held-row';
 import { ProgramFrame } from './program-frame';
 import { TRAINING_PUBLISH_MESSAGES } from '../../../../convex/lib/trainingInput';
 import { openRows } from './open-rows';
+import { RowSaves } from './row-saves';
 import { PlacesEditor, type PlacesRule, type PlacesSave } from './places-editor';
 import { RegistrantMarks } from './registrant-marks';
-import { injectSectionJump } from './section-jump';
+import { SavedNotice, type SavedChange } from './saved-notice';
 import { TrainingContext, type TrainingClassRow } from './training-context';
 import { trainingPath } from './training-path';
 import { TrainingRegistrants } from './training-registrants';
 import { TrainingWaitlist } from './training-waitlist';
-import { SCHEDULE_FRAGMENT, TrainingScheduleLanding } from './training-schedule-landing';
+import { TrainingScheduleLanding } from './training-schedule-landing';
 import { TrainingScheduleForm } from './training-schedule-form';
 
 const CANCEL_FAILED = 'Check your connection and try again.';
@@ -83,6 +88,7 @@ type Outcome =
   selector: 'app-training-management',
   imports: [
     AdminAlert,
+    FormPanel,
     HlmBadge,
     HlmCard,
     HlmSkeleton,
@@ -92,6 +98,7 @@ type Outcome =
     PricesCard,
     ProgramFrame,
     RegistrantMarks,
+    SavedNotice,
     TrainingRegistrants,
     TrainingScheduleForm,
     TrainingWaitlist,
@@ -106,6 +113,7 @@ type Outcome =
       lucideChevronDown,
       lucideChevronUp,
       lucideClock,
+      lucidePencil,
       lucideRepeat,
       lucideUndo2,
       lucideUserRound,
@@ -175,9 +183,40 @@ type Outcome =
             size="bare"
             class="mt-4 overflow-hidden md:mt-6"
           >
-            <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
+            <div
+              class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
+            >
               <h2 id="classes-heading" class="font-semibold">Classes</h2>
+              @if (scheduling() === 'form') {
+                <button
+                  #scheduleButton
+                  type="button"
+                  data-slot="button"
+                  aria-haspopup="dialog"
+                  [class]="primaryButton"
+                  (click)="startSchedule(scheduleButton)"
+                >
+                  <ng-icon
+                    name="lucideCalendarPlus"
+                    data-icon="inline-start"
+                    aria-hidden="true"
+                  />Schedule classes
+                </button>
+              } @else if (firstUpcomingPlaces() !== null) {
+                <button
+                  #allButton
+                  type="button"
+                  data-slot="button"
+                  aria-haspopup="dialog"
+                  [class]="outlineButton"
+                  (click)="startAllPlaces(allButton)"
+                >
+                  <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Change
+                  places for every class
+                </button>
+              }
             </div>
+            <app-saved-notice #savedNotice [change]="notice()" spacing="px-4 pt-4 md:px-5" />
             <div role="status" data-slot="class-status">
               @if (outcome(); as outcome) {
                 <div #statusBox tabindex="-1" [class]="statusClass">
@@ -240,24 +279,6 @@ type Outcome =
               }
               @case ('ready') {
                 @if (rows().length > 0) {
-                  @if (firstUpcomingPlaces(); as firstUpcomingPlaces) {
-                    <div data-slot="all-places" class="border-b border-border px-4 py-4 md:px-5">
-                      <h3 class="text-sm font-semibold">Change places for every class</h3>
-                      <p class="mt-1 text-sm text-muted-foreground">
-                        Every class from today on gets these places.
-                      </p>
-                      <app-places-editor
-                        class="mt-3"
-                        [target]="training.trainingId"
-                        subject="every upcoming class"
-                        [places]="firstUpcomingPlaces"
-                        [registered]="0"
-                        [maximum]="maxPlaces"
-                        [rule]="seriesRule"
-                        [save]="saveAllPlaces"
-                      />
-                    </div>
-                  }
                   <ul id="classes-list" role="list" class="divide-y divide-border">
                     @for (row of rows(); track row.trainingClassId) {
                       <li
@@ -291,6 +312,10 @@ type Outcome =
                               aria-hidden="true"
                             /><span>{{ timesOf(row) }}</span>
                           </p>
+                          <app-saved-notice
+                            [change]="rowSaves.of(row.trainingClassId, 'places')"
+                            spacing="mt-2"
+                          />
                           @if (row.status === 'cancelled') {
                             <p
                               data-slot="class-registered"
@@ -323,6 +348,22 @@ type Outcome =
                               /><span data-slot="class-registered"
                                 >{{ row.registeredCount }} of {{ row.places }} registered</span
                               ><span class="sr-only"> in {{ dateOf(row) }}</span>
+                            </button>
+                          }
+                          @if (row.status === 'scheduled') {
+                            <button
+                              #editButton
+                              type="button"
+                              data-slot="button"
+                              aria-haspopup="dialog"
+                              [class]="outlineButton"
+                              (click)="startEdit(row, editButton)"
+                            >
+                              <ng-icon
+                                name="lucidePencil"
+                                data-icon="inline-start"
+                                aria-hidden="true"
+                              />Edit<span class="sr-only"> {{ dateOf(row) }}</span>
                             </button>
                           }
                           @if (row.status === 'cancelled') {
@@ -374,16 +415,6 @@ type Outcome =
                           }
                         </div>
                         @if (row.status === 'scheduled') {
-                          <app-places-editor
-                            class="basis-full"
-                            [target]="row.trainingClassId"
-                            [subject]="dateOf(row)"
-                            [places]="row.places"
-                            [registered]="row.registeredCount"
-                            [maximum]="maxPlaces"
-                            [rule]="classRule"
-                            [save]="saveClassPlaces"
-                          />
                           @if (isOpen(row)) {
                             <div [id]="registrantsId(row)" class="basis-full min-w-0">
                               <app-training-registrants
@@ -413,19 +444,20 @@ type Outcome =
                       Enter a weekly pattern, and every class is created for you.
                     </p>
                     <div class="mt-5">
-                      <!-- The fragment link is explicit: a bare #schedule would resolve against <base href="/"> to the home page. -->
-                      <a
-                        [href]="schedulePath()"
+                      <button
+                        #emptyScheduleButton
+                        type="button"
                         data-slot="button"
+                        aria-haspopup="dialog"
                         [class]="outlineButton"
-                        (click)="jumpToForm($event)"
+                        (click)="startSchedule(emptyScheduleButton)"
                       >
                         <ng-icon
                           name="lucideCalendarPlus"
                           data-icon="inline-start"
                           aria-hidden="true"
                         />Schedule classes
-                      </a>
+                      </button>
                     </div>
                   </div>
                 }
@@ -452,46 +484,81 @@ type Outcome =
               [waitlistCount]="training.waitlistCount ?? 0"
             />
           }
-          @if (scheduling() === 'form' || scheduling() === 'loading') {
-            <section
-              #scheduleSection
-              id="schedule"
-              tabindex="-1"
-              aria-labelledby="schedule-heading"
-              hlmCard
-              size="bare"
-              class="mt-4 overflow-clip focus:outline-none md:mt-6"
-            >
-              <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
-                <h2 id="schedule-heading" class="font-semibold">Schedule classes</h2>
-              </div>
-              @if (scheduling() === 'form') {
-                <app-training-schedule-form
-                  class="max-w-2xl"
-                  [trainingId]="training.trainingId"
-                  (scheduled)="scheduled($event)"
-                />
-              } @else {
-                <p role="status" class="sr-only">Loading the schedule.</p>
-                <div aria-hidden="true" class="flex flex-col gap-5 px-4 py-4 md:px-5 md:py-5">
-                  @for (field of skeletonFields; track field) {
-                    <div class="flex flex-col gap-2">
-                      <div hlmSkeleton class="rounded-md h-3.5 w-24"></div>
-                      <div
-                        hlmSkeleton
-                        data-slot="skeleton-input"
-                        class="h-9 w-full rounded-lg pointer-coarse:h-11"
-                      ></div>
-                    </div>
-                  }
-                </div>
-              }
-            </section>
-          }
         }
       </ng-template>
     </app-program-frame>
     <app-registrant-marks #marks program="training" [organizationSlug]="context.orgSlug()" />
+    @if (training(); as training) {
+      <app-form-panel
+        #schedulePanel
+        panelId="schedule"
+        heading="Schedule classes"
+        [busy]="scheduleForm()?.saving() ?? false"
+      >
+        <ng-template>
+          <app-training-schedule-form
+            [trainingId]="training.trainingId"
+            (scheduled)="scheduled($event)"
+          />
+        </ng-template>
+      </app-form-panel>
+      <app-form-panel
+        #allPanel
+        panelId="edit-all-classes"
+        heading="Change places for every class"
+        [busy]="(allEditor()?.saving() || allEditor()?.undoing()) ?? false"
+        (closed)="allClosed()"
+      >
+        <ng-template>
+          <div data-slot="all-places" class="px-4 py-4 md:px-5 md:py-5">
+            <p class="text-sm text-muted-foreground">
+              Every class from today on gets these places.
+            </p>
+            <app-places-editor
+              #allEditor
+              class="mt-3"
+              [target]="training.trainingId"
+              subject="every upcoming class"
+              [places]="seriesPlaces()"
+              [registered]="0"
+              [maximum]="maxPlaces"
+              [rule]="seriesRule"
+              [save]="saveAllPlaces"
+              (saved)="allSaved($event)"
+              (undone)="allChange = null"
+            />
+          </div>
+        </ng-template>
+      </app-form-panel>
+      <app-form-panel
+        #editPanel
+        panelId="edit-class"
+        [heading]="editing() ? 'Edit ' + dateOf(editing()!) : 'Edit class'"
+        [busy]="(rowEditor()?.saving() || rowEditor()?.undoing()) ?? false"
+        (closed)="editClosed()"
+      >
+        <ng-template>
+          @if (editing(); as row) {
+            @for (target of [row.trainingClassId]; track target) {
+              <div class="px-4 py-4 md:px-5 md:py-5">
+                <app-places-editor
+                  #rowEditor
+                  [target]="target"
+                  [subject]="dateOf(row)"
+                  [places]="row.places"
+                  [registered]="row.registeredCount"
+                  [maximum]="maxPlaces"
+                  [rule]="classRule"
+                  [save]="saveClassPlaces"
+                  (saved)="rowSaved($event)"
+                  (undone)="rowSaves.drop('places')"
+                />
+              </div>
+            }
+          }
+        </ng-template>
+      </app-form-panel>
+    }
   `,
 })
 export class TrainingManagement {
@@ -509,11 +576,11 @@ export class TrainingManagement {
 
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly noClassesHint = TRAINING_PUBLISH_MESSAGES.noClasses;
   protected readonly statusClass =
     'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground';
   protected readonly placeholders = [1, 2];
-  protected readonly skeletonFields = [1, 2, 3];
   protected readonly maxPlaces = MAX_TRAINING_CLASS_PLACES;
   protected readonly classRule: PlacesRule = checkTrainingClassPlaces;
   /** The server names the class that is too full, so the field checks the range alone. */
@@ -531,6 +598,10 @@ export class TrainingManagement {
     return (
       this.rows().find((row) => row.status === 'scheduled' && row.date >= today)?.places ?? null
     );
+  });
+  protected readonly seriesPlaces = linkedSignal<number | null, number>({
+    source: () => this.firstUpcomingPlaces(),
+    computation: (places, previous) => places ?? previous?.value ?? 0,
   });
   protected readonly ages = computed(() => {
     const training = this.training();
@@ -581,10 +652,6 @@ export class TrainingManagement {
     if (view.status === 'loading') return 'loading';
     return view.classes.length === 0 ? 'form' : 'no';
   });
-  protected readonly schedulePath = computed(
-    () =>
-      `${trainingPath(this.context.orgSlug(), this.context.trainingSlug())}#${SCHEDULE_FRAGMENT}`,
-  );
   protected readonly retryHref = computed(() =>
     trainingPath(this.context.orgSlug(), this.context.trainingSlug()),
   );
@@ -616,21 +683,88 @@ export class TrainingManagement {
   private readonly registrantMarks = viewChild(RegistrantMarks);
   private readonly statusBox = viewChild<ElementRef<HTMLElement>>('statusBox');
   private readonly failureAlert = viewChild<AdminAlert>('failureAlert');
-  private readonly scheduleSection = viewChild<ElementRef<HTMLElement>>('scheduleSection');
-  private readonly sectionJump = injectSectionJump((section) =>
-    section.querySelector<HTMLElement>('#weekday brn-radio input'),
-  );
+  private readonly scheduleButton = viewChild<ElementRef<HTMLButtonElement>>('scheduleButton');
+  private readonly schedulePanel = viewChild<FormPanel>('schedulePanel');
+  private readonly allPanel = viewChild<FormPanel>('allPanel');
+  private readonly editPanel = viewChild<FormPanel>('editPanel');
+  private readonly savedNotice = viewChild<SavedNotice>('savedNotice');
+  private readonly savedNotices = viewChildren(SavedNotice);
+  protected readonly rowSaves = new RowSaves<'places'>();
+  /** What the open panel for every class saved, for the page to say once the panel has closed. */
+  protected allChange: SavedChange | null = null;
+  protected readonly scheduleForm = viewChild(TrainingScheduleForm);
+  protected readonly allEditor = viewChild<PlacesEditor>('allEditor');
+  protected readonly rowEditor = viewChild<PlacesEditor>('rowEditor');
+
+  private readonly trainingId = computed(() => this.training()?.trainingId);
+  protected readonly notice = linkedSignal<string | undefined, SavedChange | null>({
+    source: this.trainingId,
+    computation: () => null,
+  });
+  private readonly editingId = signal<string | null>(null);
+  protected readonly editing = heldRow(this.rows, (row) => row.trainingClassId, this.editingId);
 
   constructor() {
-    effect(() => this.landOnceTheFormRenders());
+    effect(() => this.landOnceAnswered());
+  }
+
+  /** Waits for a running Undo, whose failure would otherwise be told to no one. */
+  private clearNotices(): boolean {
+    if (this.savedNotices().some((notice) => notice.undoing())) return false;
+    this.notice.set(null);
+    this.rowSaves.clear();
+    return true;
+  }
+
+  protected startSchedule(opener: HTMLElement): void {
+    if (!this.clearNotices()) return;
+    this.schedulePanel()?.open(opener);
+  }
+
+  protected startAllPlaces(opener: HTMLElement): void {
+    if (!this.clearNotices()) return;
+    this.allPanel()?.open(opener);
+  }
+
+  protected startEdit(row: TrainingClassRow, opener: HTMLElement): void {
+    if (!this.clearNotices()) return;
+    this.editingId.set(row.trainingClassId);
+    this.editPanel()?.open(opener);
+  }
+
+  protected allSaved(change: SavedChange): void {
+    this.allChange = change;
+    if (this.allEditor()?.unsaved() || this.allEditor()?.undoing()) return;
+    this.allPanel()?.close({ whenOpenerGone: () => this.savedNotice()?.focus() });
+  }
+
+  protected allClosed(): void {
+    this.notice.set(this.allChange);
+    this.allChange = null;
+  }
+
+  protected rowSaved(change: SavedChange): void {
+    this.rowSaves.add('places', change);
+    if (this.rowEditor()?.unsaved() || this.rowEditor()?.undoing()) return;
+    this.editPanel()?.close({
+      whenOpenerGone: () =>
+        this.savedNotices()
+          .find((notice) => notice.change() !== null)
+          ?.focus(),
+    });
+  }
+
+  protected editClosed(): void {
+    this.rowSaves.show(this.editingId()!);
   }
 
   protected readonly saveClassPlaces: PlacesSave = async (target, places) => {
     const trainingClassId = target as Id<'trainingClasses'>;
+    const date = this.dateOf(this.editing()!);
     const { previousPlaces } = await this.placesCall.run({ trainingClassId, places });
     return {
-      saved: 'Places saved.',
-      restored: 'Places restored.',
+      saved: `Places saved for ${date}.`,
+      restored: `Places restored for ${date}.`,
       undo: () => this.placesCall.run({ trainingClassId, places: previousPlaces }),
     };
   };
@@ -666,36 +800,29 @@ export class TrainingManagement {
     return trainingClassTimes(row.startTime, row.endTime);
   }
 
-  protected jumpToForm(event: MouseEvent): void {
-    if (!isPlainClick(event)) return;
-    const section = this.scheduleSection()?.nativeElement;
-    if (!section) return;
-    event.preventDefault();
-    this.sectionJump.jump(section);
-  }
-
   protected scheduled(count: number): void {
     this.failure.set(null);
     this.undoNote.set(null);
-    this.outcome.set({ kind: 'scheduled', count });
-    // The Schedule classes button that had focus goes with the form.
-    this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
+    this.notice.set(null);
+    this.schedulePanel()?.close({
+      onClosed: () => this.outcome.set({ kind: 'scheduled', count }),
+      // The Schedule classes button goes once there are classes.
+      whenOpenerGone: () => this.statusBox()?.nativeElement.focus(),
+    });
   }
 
-  private landOnceTheFormRenders(): void {
+  private landOnceAnswered(): void {
     if (!this.landing.pending()) return;
     const state = this.state();
     if (state === 'loading') return;
-    // The form is a skeleton until the classes answer, and gone if there are some.
-    if (state === 'ready' && (this.scheduling() === 'loading' || this.scheduling() === 'offline')) {
-      return;
-    }
+    const scheduling = this.scheduling();
+    if (state === 'ready' && (scheduling === 'loading' || scheduling === 'offline')) return;
     this.landing.settle();
-    if (state !== 'ready') return;
+    if (state !== 'ready' || scheduling !== 'form') return;
     afterNextRender(
       () => {
-        const section = this.scheduleSection()?.nativeElement;
-        if (section) this.sectionJump.jump(section);
+        const opener = this.scheduleButton()?.nativeElement;
+        if (opener) this.startSchedule(opener);
       },
       { injector: this.injector },
     );
@@ -705,6 +832,7 @@ export class TrainingManagement {
     if (this.working() !== null) return;
     this.failure.set(null);
     this.outcome.set(null);
+    this.clearNotices();
     this.undoNote.set(null);
     this.working.set(row.trainingClassId);
     try {

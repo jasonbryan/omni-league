@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   OnInit,
@@ -9,27 +10,20 @@ import {
   effect,
   inject,
   input,
-  signal,
+  output,
   untracked,
   viewChild,
 } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideCircleAlert, lucideUndo2 } from '@ng-icons/lucide';
+import { lucideCircleAlert } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import { setsPerGameIsChosen } from '../../../../convex/lib/sports';
-import { editableOf, sameEditable } from '../../../../convex/lib/tournamentEdit';
+import { editableOf } from '../../../../convex/lib/tournamentEdit';
 import { BRACKET_MESSAGES } from '../../../../convex/lib/bracket';
 import { POOL_MESSAGES } from '../../../../convex/lib/pools';
 import { MAX_MAXIMUM_TEAMS, MIN_MAXIMUM_TEAMS } from '../../../../convex/lib/tournamentInput';
-import {
-  api,
-  ConvexOfflineError,
-  injectMutation,
-  injectOfflineCause,
-  injectOnline,
-  offlineTitle,
-} from '../../core/data/convex';
+import { api, injectMutation, injectOnline } from '../../core/data/convex';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { HlmFieldImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
@@ -38,19 +32,13 @@ import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { PRIMARY_BUTTON } from './button-classes';
 import { ChipRadioGroup, type ChipOption } from './chip-radio-group';
-import { FOOTER_STATUS } from './footer-status';
 import { SETS_OPTIONS, storedSetsText } from './sets-per-game-options';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
 import { DETAILS_ALERTS, TournamentDetails, type DetailsField } from './tournament-details-state';
 import type { ManagedTournament } from './tournament-context';
-import { inputErrorOf } from './tournament-form';
 
-type Earlier = FunctionReturnType<typeof api.tournaments.updateDetails>;
-
-type Status = { kind: 'saved'; earlier: Earlier } | { kind: 'restored' };
-
-const UNDO_FAILED = 'The earlier details could not be restored. Try again.';
+export type EarlierDetails = FunctionReturnType<typeof api.tournaments.updateDetails>;
 
 const STRUCTURE_OPTIONS: readonly ChipOption[] = [
   { key: 'bracket', label: 'Bracket only' },
@@ -112,7 +100,7 @@ const FIELD_IDS: Record<DetailsField, string> = {
     StickyFooter,
     StickyFooterFocus,
   ],
-  providers: [provideIcons({ lucideCheck, lucideCircleAlert, lucideUndo2 })],
+  providers: [provideIcons({ lucideCircleAlert })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -289,35 +277,6 @@ const FIELD_IDS: Record<DetailsField, string> = {
         }
       </div>
       <div appStickyFooter>
-        <div role="status" data-slot="save-status">
-          @if (shownStatus(); as status) {
-            <div #statusBox tabindex="-1" [class]="statusClass">
-              <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
-              @if (status.kind === 'saved') {
-                <span class="font-medium">Details saved.</span>
-                @if (undoOffered()) {
-                  <button
-                    type="button"
-                    appMousePressKeepsFocus
-                    class="inline-flex items-center gap-1 rounded-md font-medium underline underline-offset-4 pointer-coarse:min-h-11"
-                    [class.opacity-50]="!online() && !undoing()"
-                    [attr.aria-disabled]="undoing() || !online() ? 'true' : null"
-                    (click)="undo(status.earlier)"
-                  >
-                    <ng-icon name="lucideUndo2" class="text-base" aria-hidden="true" />{{
-                      undoing() ? 'Undoing…' : 'Undo'
-                    }}
-                  </button>
-                }
-                @if (undoNote(); as note) {
-                  <span class="basis-full">{{ note }}</span>
-                }
-              } @else {
-                <span class="font-medium">Earlier details restored.</span>
-              }
-            </div>
-          }
-        </div>
         <button
           type="submit"
           appMousePressKeepsFocus
@@ -341,10 +300,9 @@ const FIELD_IDS: Record<DetailsField, string> = {
 })
 export class TournamentDetailsForm implements OnInit {
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly updateCall = injectMutation(api.tournaments.updateDetails);
-  private readonly undoCall = injectMutation(api.tournaments.undoUpdateDetails);
-  private readonly cause = injectOfflineCause();
 
   readonly tournament = input.required<ManagedTournament>();
 
@@ -362,11 +320,9 @@ export class TournamentDetailsForm implements OnInit {
 
   protected readonly buttonClass = `${PRIMARY_BUTTON} w-full sm:w-auto`;
   protected readonly clearanceClass = STICKY_FOOTER_CLEARANCE;
-  protected readonly statusClass = `${FOOTER_STATUS} flex flex-wrap items-center gap-x-3 gap-y-1`;
 
-  protected readonly status = signal<Status | null>(null);
-  protected readonly undoing = signal(false);
-  protected readonly undoNote = signal<string | null>(null);
+  readonly saved = output<EarlierDetails>();
+  readonly saving = this.details.submitting.asReadonly();
 
   protected readonly hasSetsPerGame = computed(() => setsPerGameIsChosen(this.tournament().sport));
   protected readonly gamesCreated = computed(
@@ -393,16 +349,6 @@ export class TournamentDetailsForm implements OnInit {
       : POOL_MESSAGES.setsPerGameLocked,
   );
   protected readonly storedSets = computed(() => storedSetsText(this.tournament().setsPerGame));
-  protected readonly shownStatus = computed(() =>
-    this.details.editedSinceLoad() ? null : this.status(),
-  );
-  // Someone else's save leaves the tournament holding neither set of values, and Undo would revert it.
-  protected readonly undoOffered = computed(() => {
-    const status = this.status();
-    if (status?.kind !== 'saved') return false;
-    const held = editableOf(this.tournament());
-    return sameEditable(held, status.earlier.written) || sameEditable(held, status.earlier.earlier);
-  });
   protected readonly maximumDescription = computed(() => {
     const teams = this.tournament().teamCount;
     const range = `The most teams the bracket takes, from ${MIN_MAXIMUM_TEAMS} to ${MAX_MAXIMUM_TEAMS}.`;
@@ -411,7 +357,6 @@ export class TournamentDetailsForm implements OnInit {
   });
 
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
-  private readonly statusBox = viewChild<ElementRef<HTMLElement>>('statusBox');
 
   private loadedTournamentId = '';
 
@@ -453,9 +398,7 @@ export class TournamentDetailsForm implements OnInit {
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.details.submitting() || this.undoing()) return;
-    this.status.set(null);
-    this.undoNote.set(null);
+    if (this.details.submitting()) return;
     const tournamentId = this.tournament().tournamentId;
     const outcome = await this.details.submit(
       this.online(),
@@ -467,43 +410,14 @@ export class TournamentDetailsForm implements OnInit {
       },
       (values, expected) => this.updateCall.run({ tournamentId, ...values, expected }),
     );
+    if (this.destroyRef.destroyed) return;
     if (outcome.sent) {
-      this.details.load(outcome.result.written);
-      this.status.set({ kind: 'saved', earlier: outcome.result });
+      this.saved.emit(outcome.result);
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.focusField(outcome.focus));
     } else {
       this.focusAfterRender(() => this.failureAlert()?.focus());
     }
-  }
-
-  protected async undo(earlier: Earlier): Promise<void> {
-    if (this.undoing()) return;
-    this.undoNote.set(null);
-    if (!this.online()) {
-      this.undoNote.set(this.undoOfflineNote());
-      return;
-    }
-    this.undoing.set(true);
-    try {
-      await this.undoCall.run({ tournamentId: this.tournament().tournamentId, ...earlier });
-      this.details.load(earlier.earlier);
-      this.status.set({ kind: 'restored' });
-      // The Undo button that had focus is gone.
-      this.focusAfterRender(() => this.statusBox()?.nativeElement.focus());
-    } catch (failure) {
-      this.undoNote.set(
-        failure instanceof ConvexOfflineError
-          ? this.undoOfflineNote()
-          : (inputErrorOf(failure)?.message ?? UNDO_FAILED),
-      );
-    } finally {
-      this.undoing.set(false);
-    }
-  }
-
-  private undoOfflineNote(): string {
-    return `${offlineTitle(this.cause(), 'undone')} Try again when you're connected.`;
   }
 
   private loadTournament(tournament: ManagedTournament): void {
@@ -514,7 +428,6 @@ export class TournamentDetailsForm implements OnInit {
   private follow(tournament: ManagedTournament): void {
     if (tournament.tournamentId !== this.loadedTournamentId) {
       this.loadTournament(tournament);
-      this.status.set(null);
       return;
     }
     this.details.follow(editableOf(tournament));

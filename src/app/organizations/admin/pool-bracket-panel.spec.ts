@@ -7,6 +7,7 @@ import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { TournamentPage } from './tournament-page';
 import { setBrowserOnline } from './testing/offline-view';
 import { COASTAL, Elsewhere, openAdmin, text } from './testing/admin-harness';
+import { buttonNamed } from './testing/press';
 
 const ROUTES: Routes = [
   { path: 'app/organizations/:orgSlug/tournaments/:tournamentSlug', component: TournamentPage },
@@ -212,7 +213,7 @@ describe('PoolBracketPanel', () => {
       await goOffline();
       expect(text(page.querySelector('h1'))).toBe('Winter Doubles Classic');
       expect(page.querySelector('#waitlist')).not.toBeNull();
-      expect(page.querySelector('#edit-details')).not.toBeNull();
+      expect(buttonNamed(page, 'Edit details')).toBeDefined();
     });
 
     it('shows the skeleton while online is still true', async () => {
@@ -224,7 +225,7 @@ describe('PoolBracketPanel', () => {
     it('shows the bracket panel when the connection returns and the answer arrives, without moving focus', async () => {
       await open();
       await goOffline();
-      const edit = page.querySelector<HTMLElement>('#edit-details input')!;
+      const edit = buttonNamed(page, 'Edit details')!;
       edit.focus();
       setBrowserOnline(true);
       o.subscription(POOL_BRACKET)!.emit(setupOf({ gamesWithoutResult: 3, ranked: [] }));

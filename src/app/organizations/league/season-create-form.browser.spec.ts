@@ -8,6 +8,7 @@ import {
 } from '../../core/testing/browser/accessible';
 import { DESKTOP, PHONE, setScreen, settleLayout } from '../../core/testing/browser/screen';
 import { openAdmin } from '../admin/testing/admin-harness';
+import { buttonNamed } from '../admin/testing/press';
 import { setBrowserOnline } from '../admin/testing/offline-view';
 import {
   COED,
@@ -31,9 +32,12 @@ describe('SeasonCreateForm in a browser', () => {
     o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
     await o.flush();
     o.subscription(LIST_FOR_ORGANIZER)!.emit([]);
+    await o.flush();
+    buttonNamed(o.page, 'Create a season')!.click();
+    await o.flush();
     if (pricing) o.subscription(GET_PRICING)!.emit(pricing);
     await o.flush();
-    form = o.page.querySelector<HTMLFormElement>('#create-season form')!;
+    form = document.querySelector<HTMLFormElement>('#create-season form')!;
   }
 
   const field = (id: string) => form.querySelector<HTMLInputElement>(`#${id}`)!;
@@ -48,7 +52,11 @@ describe('SeasonCreateForm in a browser', () => {
   /** Leaves only the top of the control on screen, under the footer. */
   function peekFromBelow(control: HTMLElement) {
     (document.activeElement as HTMLElement | null)?.blur();
-    scrollBy(0, control.getBoundingClientRect().top - (innerHeight - PEEK_PX));
+    const body = document.querySelector('[data-slot="form-panel-body"]')!;
+    body.scrollBy(
+      0,
+      control.getBoundingClientRect().top - (body.getBoundingClientRect().bottom - PEEK_PX),
+    );
   }
 
   async function expectErrorAboveFooter(id: string) {
@@ -137,7 +145,10 @@ describe('SeasonCreateForm in a browser', () => {
           await submit();
           o.convex.calls[0].resolve({ seasonId: 'se_new' });
           await o.flush();
-          expect(footer().textContent).toContain('created as a draft');
+          await vi.waitFor(() => expect(document.querySelector('#create-season')).toBeNull());
+          expect(o.page.querySelector('[data-slot="created-status"]')!.textContent).toContain(
+            'created as a draft',
+          );
         },
       ],
       [
@@ -172,7 +183,9 @@ describe('SeasonCreateForm in a browser', () => {
         await setScreen(screen);
         await show();
         await settleLayout();
-        await expectNoAxeViolations(o.page);
+        await expectNoAxeViolations(
+          document.querySelector<HTMLElement>('#create-season') ?? o.page,
+        );
       });
 
       it('stay where they are when their answer arrives', async () => {
@@ -190,6 +203,32 @@ describe('SeasonCreateForm in a browser', () => {
       await open();
       await expectReflow();
     });
+  });
+
+  it.each([
+    ['a phone', PHONE],
+    ['a desktop', DESKTOP],
+  ])('says on the screen that the league details were saved over it, on %s', async (_, screen) => {
+    await setScreen(screen);
+    await open();
+    await userEvent.click(form.querySelector('[aria-labelledby="from-league-heading"] a')!);
+    const details = '#edit-league-details';
+    await vi.waitFor(() => expect(document.querySelector(details)).not.toBeNull());
+    document.querySelector<HTMLButtonElement>(`${details} button[type="submit"]`)!.click();
+    await o.flush();
+    o.convex.calls[0].resolve({
+      league: COED.division,
+      draftSeasons: [],
+      written: { name: COED.name, ...COED.division },
+    });
+    await vi.waitFor(() => expect(document.querySelector(details)).toBeNull());
+    const undo = () => form.querySelector<HTMLButtonElement>('[data-slot="save-status"] button');
+    await vi.waitFor(() => expect(undo()).not.toBeNull());
+    await settleLayout();
+    const body = document.querySelector('[data-slot="form-panel-body"]')!.getBoundingClientRect();
+    const { top, bottom } = undo()!.getBoundingClientRect();
+    expect(top).toBeGreaterThanOrEqual(body.top);
+    expect(bottom).toBeLessThanOrEqual(body.bottom);
   });
 
   it('keeps the footer in the page flow on a desktop', async () => {

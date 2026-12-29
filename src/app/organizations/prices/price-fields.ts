@@ -9,6 +9,7 @@ import { priceDescription, priceFieldId, PRICES_UNAVAILABLE, type PriceTexts } f
 
 // The hint takes two lines in a narrow form, so the fields stay where they are when it arrives.
 const ROOM_FOR_HINT = 'min-h-10.5 sm:max-lg:min-h-5.25';
+const ROOM_FOR_HINT_IN_PANEL = 'min-h-10.5 sm:min-h-5.25';
 
 /** The hint and the price fields, for the caller's own group, which names the hint in its `aria-describedby`. */
 @Component({
@@ -64,6 +65,8 @@ export class PriceFields<F extends string = string> {
   /** Undefined until the server has answered. */
   readonly floorCents = input.required<number | undefined>();
   readonly unavailable = input(false);
+  /** The form is in a side panel, which is as wide on a large screen as on a small one. */
+  readonly inPanel = input(false);
   readonly left = output<F>();
 
   protected readonly hint = computed(() => {
@@ -71,7 +74,10 @@ export class PriceFields<F extends string = string> {
     const floorCents = this.floorCents();
     return floorCents === undefined ? '' : this.texts().freeHint(floorCents);
   });
-  protected readonly hintClass = computed(() => (this.hint() === '' ? ROOM_FOR_HINT : ''));
+  protected readonly hintClass = computed(() => {
+    if (this.hint() !== '') return '';
+    return this.inPanel() ? ROOM_FOR_HINT_IN_PANEL : ROOM_FOR_HINT;
+  });
 
   protected readonly rows = computed(() =>
     this.rules().flatMap(({ field, label, minimumCents }) => {

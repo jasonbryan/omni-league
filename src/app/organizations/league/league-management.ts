@@ -7,14 +7,17 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideCalendarClock,
   lucideCalendarDays,
+  lucideCheck,
   lucideCircleCheck,
   lucideCircleDashed,
   lucideGlobe,
@@ -24,27 +27,44 @@ import {
   lucideUsers,
 } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import {
+  ageGroupLabel,
+  customLevelLabel,
+  formatLabel,
+  genderLabel,
+  levelLabel,
+} from '../../../../convex/lib/divisions';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { sportName } from '../../../../convex/lib/sports';
-import { api, injectQuery, skipToken } from '../../core/data/convex';
+import { api, injectMutation, injectQuery, skipToken } from '../../core/data/convex';
 import { isPlainClick } from '../../shell/follow-link';
 import { AdminAlert } from '../admin/admin-alert';
 import { adminPath } from '../admin/admin-path';
-import { OUTLINE_BUTTON } from '../admin/button-classes';
+import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
+import { CREATED_STATUS, CREATED_TITLE } from '../admin/footer-status';
+import { FormPanel } from '../../core/forms/form-panel';
+import { inputErrorOf } from '../admin/league-form';
+import { SavedNotice, type SavedChange } from '../admin/saved-notice';
 import { HlmBadge } from '../../ui/badge';
 import { ROW_TITLE_LINK } from '../admin/link-classes';
 import { publicSeasonPath } from '../public-league/public-league-path';
-import { LeagueContext } from './league-context';
-import { LeagueDetailsForm } from './league-details-form';
+import { LeagueContext, type OrganizerLeague } from './league-context';
+import { LeagueDetailsForm, type EarlierLeague } from './league-details-form';
 import { LeagueLanding, type LandingTarget } from './league-landing';
 import { seasonManagementPath } from '../season-management/season-management-path';
 import { leaguePath } from './league-path';
 import { seasonDates } from './season-dates';
 import { PublishSeasonDialog, type PublishSeasonOutcome } from './publish-season-dialog';
-import { SeasonCreateForm, type CreatedSeason, type SeasonShown } from './season-create-form';
+import { minimumRosterText, SeasonCreateForm, type CreatedSeason } from './season-create-form';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { ProgramBreadcrumb } from '../admin/program-breadcrumb';
+
+const UNDO_FAILED = 'The earlier details could not be restored. Try again.';
+
+interface DetailsSave extends SavedChange {
+  earlier: EarlierLeague;
+}
 
 interface PublishedSeason {
   seasonId: Id<'seasons'>;
@@ -61,6 +81,7 @@ interface PublishedSeason {
   imports: [
     ProgramBreadcrumb,
     AdminAlert,
+    FormPanel,
     HlmBadge,
     HlmCard,
     HlmSkeleton,
@@ -68,12 +89,14 @@ interface PublishedSeason {
     NgIcon,
     PublishSeasonDialog,
     RouterLink,
+    SavedNotice,
     SeasonCreateForm,
   ],
   providers: [
     provideIcons({
       lucideCalendarClock,
       lucideCalendarDays,
+      lucideCheck,
       lucideCircleCheck,
       lucideCircleDashed,
       lucideGlobe,
@@ -142,33 +165,36 @@ interface PublishedSeason {
           }
         </div>
         <div class="flex flex-wrap gap-2">
-          <!-- The fragment links are explicit: a bare #create-season would resolve against <base href="/"> to the home page. -->
-          <a
-            [href]="createPath()"
+          <button
+            #createButton
+            type="button"
             data-slot="button"
-            [class]="jumpClass"
-            (click)="jumpTo($event, createSection)"
-            ><ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create a
-            season</a
+            aria-haspopup="dialog"
+            [class]="primaryButton"
+            (click)="startCreate(createButton)"
           >
-          <a
-            [href]="detailsPath()"
+            <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create a season
+          </button>
+          <button
+            #detailsButton
+            type="button"
             data-slot="button"
+            aria-haspopup="dialog"
             [class]="outlineButton"
-            (click)="jumpTo($event, detailsSection)"
-            ><ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit
-            details</a
+            (click)="startEdit(detailsButton)"
           >
+            <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit details
+          </button>
         </div>
       </div>
-      <!-- The season form is taller than the cards beside it, and the last row takes what is left of its height. -->
-      <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
-        <section
-          aria-labelledby="seasons-heading"
-          hlmCard
-          size="bare"
-          class="overflow-hidden lg:col-span-2"
-        >
+      <app-saved-notice
+        #detailsNotice
+        [change]="createPanelTells() ? null : detailsSave()"
+        [offered]="undoOffered()"
+        spacing="mt-6"
+      />
+      <div class="mt-6 flex flex-col gap-4 md:gap-6">
+        <section aria-labelledby="seasons-heading" hlmCard size="bare" class="overflow-hidden">
           <div
             class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
           >
@@ -193,6 +219,51 @@ interface PublishedSeason {
               }
             </div>
           }
+          <div role="status" data-slot="created-status">
+            @if (created(); as season) {
+              <div class="px-4 pt-3 md:px-5">
+                <div #createdNotice tabindex="-1" [class]="createdClass">
+                  <ng-icon
+                    name="lucideCheck"
+                    class="mt-0.5 shrink-0 text-base"
+                    aria-hidden="true"
+                  />
+                  <div class="flex min-w-0 flex-wrap items-center gap-x-3">
+                    <span
+                      data-slot="created-title"
+                      [class]="createdTitleClass"
+                      style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere"
+                      >{{ season.name }} created as a draft.</span
+                    >
+                    @if (publishable()) {
+                      <button
+                        type="button"
+                        data-slot="button"
+                        data-created-action
+                        aria-haspopup="dialog"
+                        [class]="outlineButton"
+                        (click)="publishCreated(season, league.name)"
+                      >
+                        <ng-icon
+                          name="lucideGlobe"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />Publish season<span class="sr-only"> {{ season.name }}</span>
+                      </button>
+                    } @else {
+                      <a
+                        data-created-action
+                        [href]="seasonRowHref(season.slug)"
+                        class="inline-flex items-center font-medium underline underline-offset-4 pointer-coarse:min-h-11"
+                        (click)="showSeason($event, season.slug)"
+                        >Show it in Seasons</a
+                      >
+                    }
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
           @if (published(); as published) {
             <div class="border-b border-border px-4 py-3 md:px-5">
               <app-admin-alert
@@ -306,14 +377,17 @@ interface PublishedSeason {
                   teams, and schedule. Seasons you create appear here as drafts until you publish
                   them.
                 </p>
-                <a
-                  [href]="createPath()"
+                <button
+                  #emptyCreateButton
+                  type="button"
                   data-slot="button"
+                  aria-haspopup="dialog"
                   [class]="outlineButton + ' mt-4'"
-                  (click)="jumpTo($event, createSection)"
-                  ><ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create a
-                  season</a
+                  (click)="startCreate(emptyCreateButton)"
                 >
+                  <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create a
+                  season
+                </button>
               </div>
             }
           } @else {
@@ -339,47 +413,66 @@ interface PublishedSeason {
           }
         </section>
         <section
-          #createSection
-          id="create-season"
-          aria-labelledby="create-season-heading"
+          id="details"
+          aria-labelledby="details-heading"
           hlmCard
           size="bare"
-          class="overflow-clip lg:col-start-3 lg:row-span-2 lg:row-start-1"
+          class="overflow-hidden"
         >
-          <div
-            class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
-          >
-            <h2 id="create-season-heading" class="font-semibold">Create a season</h2>
+          <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-5">
+            <h2 id="details-heading" class="font-semibold">League details</h2>
           </div>
+          <dl class="grid py-1.5 sm:grid-cols-2">
+            @for (detail of details(); track detail.term) {
+              <div class="px-4 py-2.5 md:px-5">
+                <dt class="text-sm text-muted-foreground">{{ detail.term }}</dt>
+                <dd class="mt-1 font-medium wrap-anywhere">{{ detail.value }}</dd>
+              </div>
+            }
+          </dl>
+        </section>
+      </div>
+      <app-form-panel
+        #createPanel
+        panelId="create-season"
+        heading="Create a season"
+        [busy]="createForm()?.saving() || undoingDetails()"
+        (closed)="createClosed()"
+      >
+        <ng-template>
           <app-season-create-form
             [leagueId]="league.leagueId"
             [leagueName]="league.name"
             [organizationSlug]="context.orgSlug()"
             [leagueSlug]="context.leagueSlug()"
             [division]="league.division"
-            [detailsHref]="detailsPath()"
-            (detailsOpened)="jumpTo($event, detailsSection)"
-            [leaguePublished]="league.status === 'published'"
-            [leagueHref]="leagueHref()"
-            [publishedSeasonIds]="publishedSeasonIds()"
-            (publishRequested)="publishCreated($event, league.name)"
-            (seasonShown)="showSeason($event)"
+            [detailsHref]="detailsHref()"
+            (detailsOpened)="openDetailsOverCreate($event)"
+            (created)="seasonCreated($event)"
+          >
+            <app-saved-notice
+              [change]="createPanelTells() ? detailsSave() : null"
+              [offered]="undoOffered()"
+              spacing="mt-3"
+              (undone)="undoneInCreatePanel = true"
+            />
+          </app-season-create-form>
+        </ng-template>
+      </app-form-panel>
+      <app-form-panel
+        #detailsPanel
+        panelId="edit-league-details"
+        heading="Edit details"
+        [busy]="detailsForm()?.saving() ?? false"
+      >
+        <ng-template>
+          <app-league-details-form
+            [league]="league"
+            [seasons]="rows() ?? []"
+            (saved)="detailsSaved($event)"
           />
-        </section>
-        <section
-          #detailsSection
-          id="details"
-          aria-labelledby="details-heading"
-          hlmCard
-          size="bare"
-          class="overflow-clip lg:col-span-2"
-        >
-          <div class="flex min-h-13 items-center border-b border-border px-4 py-3 md:px-6">
-            <h2 id="details-heading" class="font-semibold">League details</h2>
-          </div>
-          <app-league-details-form [league]="league" [seasons]="rows() ?? []" />
-        </section>
-      </div>
+        </ng-template>
+      </app-form-panel>
       @if (league.status === 'published') {
         <app-publish-season-dialog
           [payBillHref]="league.role === 'orgAdmin' ? paymentsPath() : null"
@@ -394,10 +487,13 @@ export class LeagueManagement {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly landing = inject(LeagueLanding);
+  private readonly undoDetails = injectMutation(api.leagues.undoUpdate);
 
   protected readonly league = this.context.league;
-  protected readonly jumpClass = `${OUTLINE_BUTTON} lg:hidden`;
+  protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly createdClass = CREATED_STATUS;
+  protected readonly createdTitleClass = CREATED_TITLE;
   protected readonly placeholders = [1, 2, 3];
   protected readonly seasonLink = ROW_TITLE_LINK;
   protected readonly dates = seasonDates;
@@ -420,7 +516,24 @@ export class LeagueManagement {
   protected seasonHref(slug: string): string {
     return seasonManagementPath(this.context.orgSlug(), this.context.leagueSlug(), slug);
   }
-  protected readonly createPath = computed(() => `${this.leagueHref()}#create-season`);
+  protected readonly details = computed(() => {
+    const league = this.context.league();
+    if (!league) return [];
+    const { gender, playersPerSide, level, customLevel, ageGroup } = league.division;
+    return [
+      { term: 'Name', value: league.name },
+      { term: 'Gender', value: genderLabel(gender, ageGroup) },
+      { term: 'Format', value: formatLabel(playersPerSide) },
+      {
+        term: 'Level',
+        value: customLevel
+          ? customLevelLabel(customLevel.name, level, league.sport)
+          : levelLabel(level),
+      },
+      { term: 'Age group', value: ageGroupLabel(ageGroup) },
+      { term: 'Minimum roster size', value: minimumRosterText(league.division) },
+    ];
+  });
   protected readonly publishedSeasonIds = computed<ReadonlySet<string>>(
     () =>
       new Set(
@@ -437,15 +550,52 @@ export class LeagueManagement {
 
   protected readonly leaguesPath = computed(() => adminPath(this.context.orgSlug(), 'leagues'));
   protected readonly paymentsPath = computed(() => adminPath(this.context.orgSlug(), 'payments'));
-  protected readonly detailsPath = computed(() => `${this.leagueHref()}#details`);
-  private readonly createSectionRef = viewChild<ElementRef<HTMLElement>>('createSection');
-  private readonly detailsSectionRef = viewChild<ElementRef<HTMLElement>>('detailsSection');
+  protected readonly detailsHref = computed(() => `${this.leagueHref()}#details`);
+  private readonly createButton = viewChild<ElementRef<HTMLButtonElement>>('createButton');
+  private readonly detailsButton = viewChild<ElementRef<HTMLButtonElement>>('detailsButton');
+  private readonly createPanel = viewChild<FormPanel>('createPanel');
+  private readonly detailsPanel = viewChild<FormPanel>('detailsPanel');
+  private readonly createdNotice = viewChild<ElementRef<HTMLElement>>('createdNotice');
+  private readonly detailsNotice = viewChild<SavedNotice>('detailsNotice');
+  private readonly savedNotices = viewChildren(SavedNotice);
   private readonly publishDialog = viewChild(PublishSeasonDialog);
-  private readonly createForm = viewChild(SeasonCreateForm);
-  private publishOpener: 'row' | 'footer' = 'row';
+  protected readonly createForm = viewChild(SeasonCreateForm);
+  protected readonly detailsForm = viewChild(LeagueDetailsForm);
+  private publishOpener: 'row' | 'notice' = 'row';
   private readonly publishedNotice = viewChild<AdminAlert>('publishedNotice');
 
+  private readonly leagueId = computed(() => this.league()?.leagueId);
   protected readonly published = signal<PublishedSeason | null>(null);
+  protected readonly created = linkedSignal<string | undefined, CreatedSeason | null>({
+    source: this.leagueId,
+    computation: () => null,
+  });
+  protected readonly publishable = computed(() => {
+    const season = this.created();
+    return (
+      season !== null &&
+      this.league()?.status === 'published' &&
+      !this.publishedSeasonIds().has(season.seasonId)
+    );
+  });
+  protected readonly detailsSave = linkedSignal<string | undefined, DetailsSave | null>({
+    source: this.leagueId,
+    computation: () => null,
+  });
+  /** The details were edited over the create panel, which covers the page's own notice. */
+  protected readonly createPanelTells = signal(false);
+  protected undoneInCreatePanel = false;
+  protected readonly undoingDetails = computed(() =>
+    this.savedNotices().some((notice) => notice.undoing()),
+  );
+  // Someone else's save leaves the league holding neither set of values, and Undo would revert it.
+  protected readonly undoOffered = computed(() => {
+    const save = this.detailsSave();
+    const league = this.league();
+    if (!save || !league) return false;
+    const { league: earlier, written } = save.earlier;
+    return leagueHolds(league, written) || leagueHolds(league, earlier);
+  });
   private publishing: PublishedSeason | null = null;
   protected readonly publishOpen = computed(() => this.publishDialog()?.isOpen() ?? false);
 
@@ -463,11 +613,74 @@ export class LeagueManagement {
 
   private land(target: LandingTarget): void {
     if (target.kind === 'season') this.focusSeasonRowOrHeading(target.slug);
-    else {
-      const section =
-        target.kind === 'create-season' ? this.createSectionRef() : this.detailsSectionRef();
-      this.scrollToFieldOf(section?.nativeElement ?? null);
+    else if (target.kind === 'create-season') {
+      const opener = this.createButton()?.nativeElement;
+      if (opener) this.startCreate(opener);
+    } else {
+      const opener = this.detailsButton()?.nativeElement;
+      if (opener) this.startEdit(opener);
     }
+  }
+
+  protected startCreate(opener: HTMLElement): void {
+    if (!this.clearNotices()) return;
+    this.createPanel()?.open(opener);
+  }
+
+  /** Waits for a running Undo, which would otherwise put back values under the open form. */
+  protected startEdit(opener: HTMLElement): void {
+    if (!this.clearNotices()) return;
+    this.detailsPanel()?.open(opener);
+  }
+
+  /** The create panel stays open underneath, so what was typed there is not lost. */
+  protected openDetailsOverCreate(event: MouseEvent): void {
+    if (!isPlainClick(event)) return;
+    event.preventDefault();
+    if (!this.clearNotices()) return;
+    this.createPanelTells.set(true);
+    this.detailsPanel()?.open(event.currentTarget as HTMLElement);
+  }
+
+  private clearNotices(): boolean {
+    if (this.undoingDetails()) return false;
+    this.created.set(null);
+    this.published.set(null);
+    this.detailsSave.set(null);
+    this.createPanelTells.set(false);
+    this.undoneInCreatePanel = false;
+    return true;
+  }
+
+  /** The page takes over the notice that went with the panel, unless its Undo has run. */
+  protected createClosed(): void {
+    if (this.undoneInCreatePanel) this.detailsSave.set(null);
+    this.undoneInCreatePanel = false;
+    this.createPanelTells.set(false);
+  }
+
+  protected seasonCreated(season: CreatedSeason): void {
+    this.createPanel()?.close({
+      onClosed: () => this.created.set(season),
+      whenOpenerGone: () => this.createdNotice()?.nativeElement.focus(),
+    });
+  }
+
+  protected detailsSaved(earlier: EarlierLeague): void {
+    const { leagueId } = this.league()!;
+    this.detailsPanel()?.close({
+      onClosed: () =>
+        this.detailsSave.set({
+          earlier,
+          saved: 'League details saved.',
+          undo: {
+            restored: 'Earlier details restored.',
+            run: () => this.undoDetails.run({ leagueId, ...earlier }),
+            failureOf: (failure) => ({ message: inputErrorOf(failure)?.message ?? UNDO_FAILED }),
+          },
+        }),
+      whenOpenerGone: () => this.detailsNotice()?.focus(),
+    });
   }
 
   protected publish(
@@ -486,7 +699,7 @@ export class LeagueManagement {
   }
 
   protected publishCreated(season: CreatedSeason, leagueName: string): void {
-    this.publishOpener = 'footer';
+    this.publishOpener = 'notice';
     this.published.set(null);
     this.publishing = { seasonId: season.seasonId, name: season.name, slug: season.slug };
     this.publishDialog()?.open({
@@ -499,15 +712,18 @@ export class LeagueManagement {
 
   /** A published season moves focus to the status, because the button that had it is gone; a dialog that was cancelled puts focus back on the button that opened it. */
   protected publishDismissed(outcome: PublishSeasonOutcome): void {
-    const fromFooter = this.publishOpener === 'footer';
+    const fromNotice = this.publishOpener === 'notice';
     if (outcome.published) {
       this.published.set(this.publishing);
-      if (fromFooter) this.createForm()?.clearCreated();
+      if (fromNotice) this.created.set(null);
       afterNextRender(() => this.publishedNotice()?.focus(), { injector: this.injector });
       return;
     }
-    if (fromFooter) {
-      afterNextRender(() => this.createForm()?.focusNextStep(), { injector: this.injector });
+    if (fromNotice) {
+      afterNextRender(
+        () => this.host.nativeElement.querySelector<HTMLElement>('[data-created-action]')?.focus(),
+        { injector: this.injector },
+      );
       return;
     }
     afterNextRender(
@@ -519,7 +735,11 @@ export class LeagueManagement {
     );
   }
 
-  protected showSeason({ event, slug }: SeasonShown): void {
+  protected seasonRowHref(slug: string): string {
+    return `${this.leagueHref()}#season-${slug}`;
+  }
+
+  protected showSeason(event: MouseEvent, slug: string): void {
     if (!isPlainClick(event)) return;
     event.preventDefault();
     this.landing.settle();
@@ -537,15 +757,19 @@ export class LeagueManagement {
     target?.scrollIntoView();
     target?.focus({ preventScroll: true });
   }
+}
 
-  protected jumpTo(event: MouseEvent, section: HTMLElement): void {
-    if (!isPlainClick(event)) return;
-    event.preventDefault();
-    this.scrollToFieldOf(section);
-  }
-
-  private scrollToFieldOf(section: HTMLElement | null): void {
-    section?.scrollIntoView();
-    section?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
-  }
+function leagueHolds(
+  { name, division }: OrganizerLeague,
+  values: EarlierLeague['league'],
+): boolean {
+  return (
+    values.name === name &&
+    values.gender === division.gender &&
+    values.playersPerSide === division.playersPerSide &&
+    values.level === division.level &&
+    values.customLevelId === division.customLevel?.customLevelId &&
+    values.ageGroup === division.ageGroup &&
+    values.minimumRosterSize === division.minimumRosterSize
+  );
 }

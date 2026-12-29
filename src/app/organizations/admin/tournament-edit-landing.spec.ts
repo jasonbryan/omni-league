@@ -39,18 +39,6 @@ const SPRING = { ...WINTER, tournamentId: 'tn_spring', name: 'Spring Open', slug
 describe('TournamentEditLanding', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
-  let scrolled: ReturnType<typeof vi.fn<() => void>>;
-  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
-
-  beforeEach(() => {
-    // jsdom has no scrollIntoView.
-    scrolled = vi.fn<() => void>();
-    Element.prototype.scrollIntoView = scrolled;
-  });
-  afterEach(() => {
-    if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
-    else delete (Element.prototype as Partial<Element>).scrollIntoView;
-  });
 
   async function open(url: string) {
     o = await openAdmin(ROUTES, url);
@@ -60,7 +48,8 @@ describe('TournamentEditLanding', () => {
 
   const landing = () => o.harness.routeDebugElement!.injector.get(TournamentEditLanding);
   const main = () => o.harness.routeNativeElement!.querySelector<HTMLElement>('main')!;
-  const startDate = () => main().querySelector<HTMLInputElement>('#details-start-date');
+  const panel = () => document.querySelector('#edit-details');
+  const startDate = () => document.querySelector<HTMLInputElement>('#details-start-date');
   const answer = async (tournament: object | null = WINTER) => {
     o.subscription(GET)!.emit(tournament);
     await o.flush();
@@ -69,12 +58,12 @@ describe('TournamentEditLanding', () => {
   };
   const expectLanded = () => {
     expect(landing().pending()).toBe(false);
-    expect(scrolled.mock.contexts as Element[]).toEqual([main().querySelector('#edit-details')]);
+    expect(panel()).not.toBeNull();
     expect(document.activeElement).toBe(startDate());
   };
   const expectNothingLanded = () => {
     expect(landing().pending()).toBe(false);
-    expect(scrolled).not.toHaveBeenCalled();
+    expect(panel()).toBeNull();
     expect(main().contains(document.activeElement) && document.activeElement !== main()).toBe(
       false,
     );
@@ -96,21 +85,21 @@ describe('TournamentEditLanding', () => {
   });
 
   describe('landing', () => {
-    it('waits for the tournament, then scrolls to the form and focuses its first field', async () => {
+    it('waits for the tournament, then opens the form and focuses its first field', async () => {
       await open(`${WINTER_URL}#edit-details`);
-      expect(scrolled).not.toHaveBeenCalled();
+      expect(panel()).toBeNull();
       await answer();
       expectLanded();
     });
 
-    it('does not move again when the tournament changes after it landed', async () => {
+    it('does not open again when the tournament changes after it was closed', async () => {
       await open(`${WINTER_URL}#edit-details`);
       await answer();
-      scrolled.mockClear();
-      (document.activeElement as HTMLElement).blur();
+      panel()!.parentElement!.querySelector<HTMLElement>('[aria-label="Close"]')!.click();
+      await o.flush();
+      expect(panel()).toBeNull();
       await answer({ ...WINTER, maximumTeams: 6 });
-      expect(scrolled).not.toHaveBeenCalled();
-      expect(document.activeElement).not.toBe(startDate());
+      expect(panel()).toBeNull();
     });
 
     it('lands for an assigned league organizer too', async () => {
@@ -166,8 +155,7 @@ describe('TournamentEditLanding', () => {
         choices[name]();
         expect(landing().pending()).toBe(false);
         await answer();
-        expect(scrolled).not.toHaveBeenCalled();
-        expect(document.activeElement).not.toBe(startDate());
+        expect(panel()).toBeNull();
       },
     );
 
@@ -198,7 +186,7 @@ describe('TournamentEditLanding', () => {
       await o.harness.navigateByUrl(`${WINTER_URL}#edit-details`);
       await o.flush();
       expect(landing().pending()).toBe(false);
-      expect(scrolled).not.toHaveBeenCalled();
+      expect(panel()).toBeNull();
     });
   });
 });
