@@ -48,7 +48,7 @@ const ROLE_BADGES: Readonly<Record<string, { label: string; crown: boolean } | u
                 }
               </p>
               @if (card.badge; as badge) {
-                <div hlmCardAction>
+                <div hlmCardAction class="flex min-h-7 items-center pointer-coarse:min-h-11">
                   <span hlmBadge variant="secondary">
                     @if (badge.crown) {
                       <ng-icon name="lucideCrown" data-icon="inline-start" aria-hidden="true" />
@@ -58,7 +58,7 @@ const ROLE_BADGES: Readonly<Record<string, { label: string; crown: boolean } | u
                 </div>
               }
             </div>
-            <div hlmCardContent>
+            <div hlmCardContent class="mt-auto">
               <dl class="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <dt class="text-muted-foreground">

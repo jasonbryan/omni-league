@@ -87,7 +87,9 @@ test.describe('auth session store', () => {
 
     seen.length = 0;
     await page.reload();
-    await expect(page.getByRole('heading', { level: 1, name: 'Omni League' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Find your next game' }),
+    ).toBeVisible();
     await settle(page);
     await page.goto('/app');
     await expect(page).toHaveURL(`${baseURL}/sign-in?returnTo=%2Fapp`);

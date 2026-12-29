@@ -5,9 +5,9 @@ import { hydrated } from './support/hydrated';
 import { fetchRawHtml } from './support/raw-html';
 import { topBarFind } from './support/top-bar-find';
 
-const HEADING = /<h1\b[^>]*>\s*Omni League\s*<\/h1>/;
+const HEADING = /<h1\b[^>]*>\s*Find your next game\s*<\/h1>/;
 
-test.describe('smoke: placeholder home', () => {
+test.describe('smoke: front page', () => {
   test('raw server HTML of / is 200 and has the app shell around the h1', async ({ request }) => {
     const { status, headers, html } = await fetchRawHtml(request, '/');
     expect(status).toBe(200);
@@ -47,7 +47,9 @@ test.describe('smoke: placeholder home', () => {
         thirdPartyRequests.push(request.url());
     });
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1, name: 'Omni League' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Find your next game' }),
+    ).toBeVisible();
     // On the local development build, scan the hydrated page, not the server HTML alone.
     if (!remoteBaseUrl) await hydrated(consoleGuard);
 
@@ -105,6 +107,11 @@ test.describe('smoke: placeholder home', () => {
         'header a[href="/"]',
         topBarFind(page),
         'header a[href^="/sign-in"]',
+        'main a[href="/programs"]',
+        'main a[href="/programs?sport=beach-volleyball"]',
+        'main a[href="/programs?sport=soccer"]',
+        'main a[href="/programs?sport=softball"]',
+        'main a[href="/app/organizations/new"]',
         'footer a[href="/"]',
         'footer a[href="/programs"]',
         'footer a[href="/app"]',
@@ -115,8 +122,7 @@ test.describe('smoke: placeholder home', () => {
 
     // The sticky header cancels the html scroll-padding-top, which otherwise makes the browser
     // scroll focused header elements "into view". The phone sheet returns focus to the menu button
-    // the same way. The page is made tall here, in this page load, as the home page does not
-    // scroll.
+    // the same way. The page is made tall here, so that it scrolls on every screen.
     await page.evaluate(() => {
       const spacer = document.createElement('div');
       spacer.style.height = '3000px';

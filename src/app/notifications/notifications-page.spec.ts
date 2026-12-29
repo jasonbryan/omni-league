@@ -19,7 +19,6 @@ import { PushSubscriptionLifecycle } from './push-subscription-lifecycle';
 import { expectBadge } from '../ui/testing/badge';
 import { expectBareCard } from '../ui/testing/card';
 import { expectPendingSpinner } from '../ui/testing/spinner';
-import { slotsOf } from '../ui/testing/helm-slots';
 
 const VAPID_KEY = 'BPublicKeyFromGetConfig';
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-1';
@@ -225,26 +224,12 @@ describe('NotificationsPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('has one h1, the breadcrumb back to Home, and the device-only note', async () => {
+  it('has one h1, the link back to Home, and the device-only note', async () => {
     await open();
     expect(page.querySelectorAll('h1')).toHaveLength(1);
     expect(text(page.querySelector('h1'))).toBe('Notifications');
-    const crumbs = [...page.querySelectorAll('nav[aria-label="Breadcrumb"] a')];
-    expect(
-      crumbs.map((a) => [text(a), a.getAttribute('href'), a.getAttribute('aria-current')]),
-    ).toEqual([
-      ['Home', '/app', null],
-      ['Notifications', '/app/notifications', 'page'],
-    ]);
-    expect(slotsOf(page.querySelector('nav[aria-label="Breadcrumb"]'))).toEqual([
-      'breadcrumb',
-      'breadcrumb-list',
-      'breadcrumb-item',
-      'breadcrumb-link',
-      'breadcrumb-separator',
-      'breadcrumb-item',
-      'breadcrumb-page',
-    ]);
+    const back = page.querySelector('main a')!;
+    expect([text(back), back.getAttribute('href')]).toEqual(['Home', '/app']);
     expect(text(page)).toContain(
       'This setting is for this device only. Turn notifications on in each browser or installed app where you want them. Signing out turns them off here.',
     );
@@ -474,7 +459,7 @@ describe('NotificationsPage', () => {
       convex.calls[0].resolve(null);
       await settle();
       expect(badge()).toBe('On');
-      expectDeviceBadge('default');
+      expectDeviceBadge('secondary');
       // The pressed button is gone; focus moves to the one that replaced it, and the result is announced.
       expect(document.activeElement).toBe(button());
       expect(text(button())).toBe('Turn off');

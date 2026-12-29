@@ -631,7 +631,7 @@ describe('AccountPage', () => {
       await show([SAND_SHARKS]);
       expectBareCard(
         main().querySelector('section[aria-labelledby="app-notifications-heading"]'),
-        'max-w-xl px-4 py-4 md:px-5 md:py-5',
+        'px-4 py-4 md:px-5 md:py-5',
       );
     });
   });

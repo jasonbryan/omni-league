@@ -51,7 +51,12 @@ import { ServerErrorView } from '../server-error/server-error-view';
 import { Shell } from '../shell';
 import { isPlainClick } from '../shell/follow-link';
 import { initialsOf } from '../shell/initials';
-import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
+import {
+  BACK_LINK,
+  DESTRUCTIVE_BUTTON,
+  OUTLINE_BUTTON,
+  PRIMARY_BUTTON,
+} from '../ui/button/button-classes';
 import { AddMinorPanel } from './add-minor-panel';
 import { PlayerPriceBadge, type PlayerPriceState } from './player-price-badge';
 import { PlayerPriceSection } from './player-price-section';
@@ -70,7 +75,7 @@ import { TeamPaymentSection } from './team-payment-section';
 import { teamPath } from './team-paths';
 import { TeamPendingInvites } from './team-pending-invites';
 import { HlmCard } from '../ui/card';
-import { INLINE_LINK } from './team-links';
+import { CONTEXT_LINK } from './team-links';
 import { HlmSkeleton } from '../ui/skeleton';
 import type { FragmentLanding } from '../core/fragment-landing';
 import { PageTitle } from '../core/page-title';
@@ -89,9 +94,6 @@ interface RosterNotice {
 }
 
 const PANEL = 'overflow-hidden';
-const BACK_LINK =
-  'inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground pointer-coarse:min-h-11';
-
 /** Routed to from registration with `{ registered: true }` in the navigation state, which a reload or a shared link never carries. */
 export interface TeamPageNavigationState {
   registered?: boolean;
@@ -194,8 +196,7 @@ export interface TeamPageNavigationState {
                 <div hlmSkeleton class="rounded-md h-4 w-28"></div>
               </div>
               <div aria-hidden="true" class="mt-3">
-                <div hlmSkeleton class="rounded-md h-5 w-12"></div>
-                <div hlmSkeleton class="rounded-md mt-2 h-8 w-56 max-w-full"></div>
+                <div hlmSkeleton class="rounded-md h-8 w-56 max-w-full"></div>
                 <div hlmSkeleton class="rounded-md mt-3 h-4 w-72 max-w-full"></div>
                 <div hlmSkeleton class="rounded-md mt-4 h-5 w-56 max-w-full"></div>
               </div>
@@ -223,27 +224,25 @@ export interface TeamPageNavigationState {
             @if (team(); as team) {
               <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
                 <a routerLink="/app" [class]="backLink"
-                  ><ng-icon name="lucideArrowLeft" class="text-base" aria-hidden="true" />Your
-                  account</a
+                  ><ng-icon name="lucideArrowLeft" class="text-base" aria-hidden="true" />Home</a
                 >
-                <div class="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                <div class="mt-3 flex flex-col items-start gap-3">
                   <div class="min-w-0">
-                    <p class="text-sm font-medium text-muted-foreground">Team</p>
-                    <h1 class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl">
+                    <h1 class="text-2xl font-semibold tracking-tight text-balance md:text-3xl">
                       {{ team.name }}
                     </h1>
                     <p class="mt-2 text-sm text-muted-foreground">
                       @if (team.tournament; as tournament) {
-                        <a [routerLink]="tournamentHref()" [class]="inlineLink">{{
+                        <a [routerLink]="tournamentHref()" [class]="contextLink">{{
                           tournament.name
                         }}</a>
                       } @else {
-                        <a [routerLink]="seasonHref()" [class]="inlineLink">{{ seasonName() }}</a>
+                        <a [routerLink]="seasonHref()" [class]="contextLink">{{ seasonName() }}</a>
                         &middot;
-                        <a [routerLink]="leagueHref()" [class]="inlineLink">{{ leagueName() }}</a>
+                        <a [routerLink]="leagueHref()" [class]="contextLink">{{ leagueName() }}</a>
                       }
                       &middot;
-                      <a [routerLink]="organizationHref()" [class]="inlineLink">{{
+                      <a [routerLink]="organizationHref()" [class]="contextLink">{{
                         team.organization.name
                       }}</a>
                     </p>
@@ -275,6 +274,14 @@ export interface TeamPageNavigationState {
                         /><span>{{ note.text }}</span>
                       </p>
                     }
+                    @if (team.confirmation; as confirmation) {
+                      <app-team-confirmation-status
+                        class="mt-4"
+                        [confirmation]="confirmation"
+                        [inviteHref]="path() + '#invite'"
+                        (invite)="jumpToPanel($event)"
+                      />
+                    }
                   </div>
                   @if (team.viewerCanManage) {
                     <!-- The fragment link is explicit: a bare #invite would resolve against <base href="/"> to the home page. -->
@@ -291,14 +298,6 @@ export interface TeamPageNavigationState {
                     >
                   }
                 </div>
-                @if (team.confirmation; as confirmation) {
-                  <app-team-confirmation-status
-                    class="mt-4"
-                    [confirmation]="confirmation"
-                    [inviteHref]="path() + '#invite'"
-                    (invite)="jumpToPanel($event)"
-                  />
-                }
                 @if (registered()) {
                   <app-admin-alert
                     #registeredStatus
@@ -624,7 +623,7 @@ export class TeamPage {
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly jumpClass = `${OUTLINE_BUTTON} lg:hidden`;
   protected readonly backLink = BACK_LINK;
-  protected readonly inlineLink = INLINE_LINK;
+  protected readonly contextLink = CONTEXT_LINK;
   protected readonly initials = initialsOf;
 
   protected readonly teamId = toSignal(

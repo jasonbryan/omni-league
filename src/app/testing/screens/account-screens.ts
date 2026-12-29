@@ -281,7 +281,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
       'push:getConfig': { vapidPublicKey: 'key' },
       'push:getMyDeviceStatus': null,
     },
-    stops: { phone: 2, desktop: 2 },
+    stops: { phone: 1, desktop: 1 },
   },
   {
     name: 'the not-found page of a signed-in user',

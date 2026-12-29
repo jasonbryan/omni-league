@@ -16,7 +16,7 @@ import { HlmCard } from '../ui/card';
       hlmCard
       size="bare"
       aria-labelledby="app-notifications-heading"
-      class="max-w-xl px-4 py-4 md:px-5 md:py-5"
+      class="px-4 py-4 md:px-5 md:py-5"
     >
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex min-w-0 items-start gap-3">

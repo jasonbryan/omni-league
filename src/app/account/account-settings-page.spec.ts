@@ -248,7 +248,7 @@ describe('AccountSettingsPage', () => {
     const page = await open();
     expectBareCard(
       page.querySelector('section[aria-labelledby="account-details-heading"]'),
-      'mt-4 max-w-xl overflow-hidden md:mt-6',
+      'mt-6 max-w-xl overflow-hidden',
     );
   });
 

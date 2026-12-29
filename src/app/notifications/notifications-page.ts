@@ -17,12 +17,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { SwPush } from '@angular/service-worker';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
+  lucideArrowLeft,
   lucideBell,
   lucideBellOff,
   lucideShare,
   lucideSmartphone,
   lucideSquarePlus,
 } from '@ng-icons/lucide';
+import { RouterLink } from '@angular/router';
 import { EMPTY } from 'rxjs';
 import { isAllowedPushEndpoint } from '../../../convex/lib/pushSubscription';
 import { AuthService } from '../core/auth/auth.service';
@@ -39,8 +41,7 @@ import { AdminAlert } from '../organizations/admin/admin-alert';
 import { AdminOfflineAlert } from '../organizations/admin/admin-offline-alert';
 import { HlmBadge } from '../ui/badge';
 import { Shell } from '../shell';
-import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
-import { HlmBreadcrumbImports } from '../ui/breadcrumb';
+import { BACK_LINK, OUTLINE_BUTTON, PRIMARY_BUTTON } from '../ui/button/button-classes';
 import { HlmCard } from '../ui/card';
 import { HlmSpinner } from '../ui/spinner';
 import { PUSH_DEVICE } from './push-device';
@@ -58,9 +59,6 @@ interface RegistrationRead {
 }
 type Alert = { kind: 'offline' | 'failed'; change: Change } | null;
 
-const CRUMB_LINK =
-  'inline-flex items-center font-medium underline underline-offset-4 pointer-coarse:min-h-11';
-const CURRENT_CRUMB_LINK = 'inline-flex items-center pointer-coarse:min-h-11';
 const STEP_NUMBER =
   'flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground';
 
@@ -70,16 +68,17 @@ const STEP_NUMBER =
     AdminAlert,
     AdminOfflineAlert,
     HlmBadge,
-    HlmBreadcrumbImports,
     HlmCard,
     HlmSkeleton,
     HlmSpinner,
     NgIcon,
+    RouterLink,
     Shell,
     TestNotification,
   ],
   providers: [
     provideIcons({
+      lucideArrowLeft,
       lucideBell,
       lucideBellOff,
       lucideShare,
@@ -91,20 +90,10 @@ const STEP_NUMBER =
   template: `
     <app-shell>
       <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
-        <nav hlmBreadcrumb aria-label="Breadcrumb">
-          <ol hlmBreadcrumbList class="flex-wrap gap-1.5">
-            <li hlmBreadcrumbItem>
-              <a hlmBreadcrumbLink link="/app" [class]="crumbLink">Home</a>
-            </li>
-            <li hlmBreadcrumbSeparator></li>
-            <li hlmBreadcrumbItem>
-              <a hlmBreadcrumbPage link="/app/notifications" [class]="currentCrumbLink"
-                >Notifications</a
-              >
-            </li>
-          </ol>
-        </nav>
-        <h1 class="mt-2 text-2xl font-semibold tracking-tight md:text-3xl">Notifications</h1>
+        <a routerLink="/app" [class]="backLink"
+          ><ng-icon name="lucideArrowLeft" class="text-base" aria-hidden="true" />Home</a
+        >
+        <h1 class="mt-3 text-2xl font-semibold tracking-tight md:text-3xl">Notifications</h1>
         <p class="mt-1 max-w-xl text-sm text-muted-foreground">
           Game reminders, schedule changes, and score updates, on the phones and computers you
           choose.
@@ -124,7 +113,7 @@ const STEP_NUMBER =
                 <span hlmSkeleton aria-hidden="true" class="h-5 w-14 rounded-4xl"></span>
               }
               @case ('on') {
-                <span hlmBadge variant="default"
+                <span hlmBadge variant="secondary"
                   ><ng-icon name="lucideBell" data-icon="inline-start" aria-hidden="true" />On</span
                 >
               }
@@ -497,8 +486,7 @@ export class NotificationsPage {
     this.busy() !== 'idle' || !this.turnOnReady() || this.needsReload() ? 'true' : null,
   );
 
-  protected readonly crumbLink = CRUMB_LINK;
-  protected readonly currentCrumbLink = CURRENT_CRUMB_LINK;
+  protected readonly backLink = BACK_LINK;
   protected readonly stepNumber = STEP_NUMBER;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
