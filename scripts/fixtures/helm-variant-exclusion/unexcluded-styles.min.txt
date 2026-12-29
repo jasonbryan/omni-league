@@ -16,18 +16,11 @@
 @layer utilities{.aria-invalid\:border-destructive[aria-invalid=true]{border-color:var(--destructive)}}
 @layer utilities{.aria-invalid\:ring-destructive\/20[aria-invalid=true]{--tw-ring-color: var(--destructive)}}
 @layer utilities{@supports (color: color-mix(in lab,red,red)){.aria-invalid\:ring-destructive\/20[aria-invalid=true]{--tw-ring-color: color-mix(in oklab, var(--destructive) 20%, transparent)}}}
-@layer utilities{.data-\[side\=right\]\:inset-y-0[data-side=right]{inset-block:0px}}
-@layer utilities{.data-\[side\=right\]\:right-0[data-side=right]{right:0}}
-@layer utilities{.data-\[side\=right\]\:h-full[data-side=right]{height:100%}}
-@layer utilities{.data-\[side\=right\]\:w-3\/4[data-side=right]{width:75%}}
-@layer utilities{.data-\[side\=right\]\:border-l[data-side=right]{border-left-style:var(--tw-border-style);border-left-width:1px}}
 @layer utilities{.data-\[side\=top\]\:inset-x-0[data-side=top]{inset-inline:0px}}
 @layer utilities{.data-\[side\=top\]\:top-0[data-side=top]{top:0}}
 @layer utilities{.data-\[side\=top\]\:h-auto[data-side=top]{height:auto}}
 @layer utilities{.data-\[side\=top\]\:border-b[data-side=top]{border-bottom-style:var(--tw-border-style);border-bottom-width:1px}}
-@layer utilities{.data-\[side\=right\]\:data-open\:slide-in-from-right[data-side=right]:where([data-state=open]),.data-\[side\=right\]\:data-open\:slide-in-from-right[data-side=right]:where([data-open]:not([data-open=false])){--tw-enter-translate-x: 100%}}
 @layer utilities{.data-\[side\=top\]\:data-open\:slide-in-from-top[data-side=top]:where([data-state=open]),.data-\[side\=top\]\:data-open\:slide-in-from-top[data-side=top]:where([data-open]:not([data-open=false])){--tw-enter-translate-y: -100%}}
-@layer utilities{.data-\[side\=right\]\:data-closed\:slide-out-to-right[data-side=right]:where([data-state=closed]),.data-\[side\=right\]\:data-closed\:slide-out-to-right[data-side=right]:where([data-closed]:not([data-closed=false])){--tw-exit-translate-x: 100%}}
 @layer utilities{.data-\[side\=top\]\:data-closed\:slide-out-to-top[data-side=top]:where([data-state=closed]),.data-\[side\=top\]\:data-closed\:slide-out-to-top[data-side=top]:where([data-closed]:not([data-closed=false])){--tw-exit-translate-y: -100%}}
 @layer utilities{.\[\&_ng-icon\:not\(\[class\*\=\'text-\'\]\)\]\:text-\[length\:--spacing\(3\)\] ng-icon:not([class*=text-]){font-size:calc(var(--spacing) * 3)}}
 @layer utilities{.\[\&_ng-icon\:not\(\[class\*\=\'text-\'\]\)\]\:text-\[length\:--spacing\(3\.5\)\] ng-icon:not([class*=text-]){font-size:calc(var(--spacing) * 3.5)}}
