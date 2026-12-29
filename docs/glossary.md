@@ -122,7 +122,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Pool:** a group of a tournament's confirmed teams that each play every other once, before the bracket.
 - **Result:** the score that settles a game of a season or a tournament, entered or confirmed by an organizer.
 - **Round robin:** a season's games in which every pair of teams plays the same number of times. An organizer can generate the missing ones as drafts.
-- **Schedule:** the games of a season, each a draft that organizers see or published for everyone. Publishing it holds back a draft whose team is not confirmed or whose date has passed.
+- **Schedule:** the games of a season, each a draft that organizers see or published for everyone. Publishing it holds back a draft whose team is not confirmed or whose date has passed. An organizer can delete all of a season's drafts at once.
 - **Score report:** a captain's report of a score. It changes nothing until an organizer confirms or corrects it. A season's are in the table `leagueScoreReports`, and one is accepted from the game's date and only while both teams are confirmed.
 - **Seed:** a confirmed team's place in the bracket order, 1 being the top seed. Not the demo seed.
 - **Sets per game:** how many sets a beach volleyball game has, 1 or 3, set for a tournament (`tournaments.setsPerGame`) or for a season (`seasons.setsPerGame`, in the Schedule section of the season management page, until its first score report or result). The shared rules are in `convex/lib/sports.ts`.

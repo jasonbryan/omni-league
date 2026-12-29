@@ -54,7 +54,7 @@ import { HlmTableImports } from '../../ui/table';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
-import type { ConfirmAlertView } from '../admin/confirm-dialog';
+import { confirmAlertView, type ConfirmAlertView } from '../admin/confirm-dialog';
 import { FOOTER_STATUS } from '../admin/footer-status';
 import { injectSectionJump } from '../admin/section-jump';
 import { GameStatLines } from '../league/game-stat-lines';
@@ -70,7 +70,11 @@ import { PUBLISH_SCHEDULE_TEXTS, PublishScheduleDialog } from './publish-schedul
 import type { OrganizerSeason } from './season-context';
 import { SeasonGameForm } from './season-game-form';
 import { SeasonGenerateGames, type GamesMade } from './season-generate-games';
-import type { RoundRobinDraft, RoundRobinSource } from './season-generate-games-state';
+import {
+  startingDraft,
+  type RoundRobinDraft,
+  type RoundRobinSource,
+} from './season-generate-games-state';
 import type { GameFormSource, GameLocation, ScheduleGame } from './season-game-form-state';
 import { SeasonGameScore } from './season-game-score';
 import { SeasonSetsPerGame } from './season-sets-per-game';
@@ -81,6 +85,9 @@ import {
   SeasonScheduleLanding,
 } from './season-schedule-landing';
 import {
+  DELETE_DRAFTS_TEXTS,
+  draftsDeletedText,
+  draftsRestoredText,
   gameName,
   madeText,
   publishBlockedText,
@@ -90,7 +97,12 @@ import {
 
 type Removed = FunctionReturnType<typeof api.leagueGames.remove>['removed'];
 
-type Undoable = { of: 'delete'; removed: Removed } | ({ of: 'generate' } & GamesMade);
+type RemovedDrafts = FunctionReturnType<typeof api.leagueGames.removeDrafts>['removed'];
+
+type Undoable =
+  | { of: 'delete'; removed: Removed }
+  | { of: 'drafts'; removed: RemovedDrafts }
+  | ({ of: 'generate' } & GamesMade);
 
 type Outcome =
   | { kind: 'published' | 'deleted' | 'restored' | 'removed'; text: string }
@@ -105,8 +117,18 @@ interface RefusedDelete {
 const DELETED = 'Game deleted.';
 const UNDO_FAILED: Record<Undoable['of'], string> = {
   delete: 'The game could not be restored. Try again.',
+  drafts: 'The draft games could not be restored. Try again.',
   generate: 'The games could not be removed. Try again.',
 };
+
+function deleteDraftsFailureView(failure: unknown): ConfirmAlertView {
+  if (failure instanceof ConvexOfflineError) {
+    return confirmAlertView('offline', DELETE_DRAFTS_TEXTS);
+  }
+  const refusal = refusalOf(failure);
+  if (refusal) return { kind: 'failed', title: refusal.message, description: '' };
+  return confirmAlertView('failed', DELETE_DRAFTS_TEXTS);
+}
 
 const editButton = (gameId: Id<'leagueGames'>) => `button[data-edit-game-id="${gameId}"]`;
 const deleteButton = (gameId: Id<'leagueGames'>) => `button[data-delete-game-id="${gameId}"]`;
@@ -208,7 +230,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
           [locked]="season().setsPerGameLocked === true"
         />
       }
-      @if (hasDrafts()) {
+      @if (drafts().length > 0) {
         <div
           class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-3 md:px-5"
         >
@@ -228,6 +250,22 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
           </button>
           @if (blocked(); as reason) {
             <p id="publish-schedule-blocked" class="text-sm text-muted-foreground">{{ reason }}</p>
+          }
+          @if (drafts().length > 1) {
+            <button
+              type="button"
+              data-slot="button"
+              [class]="outlineButton"
+              [class.opacity-50]="!online()"
+              [attr.aria-disabled]="!online() || deleting() !== null ? 'true' : null"
+              (click)="removeDrafts()"
+            >
+              <ng-icon name="lucideTrash2" data-icon="inline-start" aria-hidden="true" />{{
+                deleting() === 'drafts'
+                  ? 'Deleting…'
+                  : 'Delete draft games (' + drafts().length + ')'
+              }}
+            </button>
           }
         </div>
       }
@@ -501,6 +539,8 @@ export class SeasonSchedule {
   private readonly cause = injectOfflineCause();
   private readonly removeCall = injectMutation(api.leagueGames.remove);
   private readonly undoRemoveCall = injectMutation(api.leagueGames.undoRemove);
+  private readonly removeDraftsCall = injectMutation(api.leagueGames.removeDrafts);
+  private readonly undoRemoveDraftsCall = injectMutation(api.leagueGames.undoRemoveDrafts);
   private readonly undoGenerateCall = injectMutation(api.leagueGames.undoGenerate);
 
   readonly season = input.required<OrganizerSeason>();
@@ -559,8 +599,8 @@ export class SeasonSchedule {
       : "No games yet. Add the first game, then publish the schedule when it's ready.";
   });
   protected readonly plan = computed(() => planPublish(this.games(), this.today()));
-  protected readonly hasDrafts = computed(() =>
-    this.games().some(({ status }) => status === 'draft'),
+  protected readonly drafts = computed(() =>
+    this.games().filter(({ status }) => status === 'draft'),
   );
   protected readonly blocked = computed(() =>
     publishBlockedText(this.season().status === 'published', this.plan()),
@@ -589,7 +629,7 @@ export class SeasonSchedule {
   protected readonly time = formatGameTime;
   protected readonly name = gameName;
 
-  protected readonly deleting = signal<Id<'leagueGames'> | null>(null);
+  protected readonly deleting = signal<Id<'leagueGames'> | 'drafts' | null>(null);
   protected readonly undoing = signal(false);
   protected readonly undoNote = signal<string | null>(null);
   protected readonly outcome = signal<Outcome | null>(null);
@@ -741,6 +781,35 @@ export class SeasonSchedule {
     this.report({ kind: 'deleted', text: DELETED });
   }
 
+  protected async removeDrafts(): Promise<void> {
+    if (this.deleting() !== null) return;
+    this.clearOutcome();
+    if (!this.online()) return this.fail(confirmAlertView('offline', DELETE_DRAFTS_TEXTS));
+    const drafts = this.drafts();
+    // Before the call: a season it leaves with no games opens the form before the reply is read.
+    if (drafts.length === this.games().length) {
+      this.generateDraft.set(startingDraft(this.generateSource()));
+    }
+    this.deleting.set('drafts');
+    try {
+      const { removed } = await this.removeDraftsCall.run({
+        seasonId: this.season().seasonId,
+        expected: drafts.length,
+      });
+      for (const { gameId } of drafts) this.form()?.gameDeleted(gameId);
+      this.report({
+        kind: 'undoable',
+        text: draftsDeletedText(removed.length),
+        undoable: { of: 'drafts', removed },
+      });
+    } catch (failure) {
+      this.generateDraft.set(null);
+      this.fail(deleteDraftsFailureView(failure));
+    } finally {
+      this.deleting.set(null);
+    }
+  }
+
   protected async undo(undoable: Undoable): Promise<void> {
     if (this.undoing()) return;
     this.undoNote.set(null);
@@ -750,11 +819,7 @@ export class SeasonSchedule {
     }
     this.undoing.set(true);
     try {
-      this.report(
-        undoable.of === 'delete'
-          ? await this.restoreRemoved(undoable.removed)
-          : await this.removeMade(undoable),
-      );
+      this.report(await this.undone(undoable));
     } catch (failure) {
       this.undoNote.set(
         failure instanceof ConvexOfflineError
@@ -764,6 +829,22 @@ export class SeasonSchedule {
     } finally {
       this.undoing.set(false);
     }
+  }
+
+  private undone(undoable: Undoable): Promise<Outcome> {
+    switch (undoable.of) {
+      case 'delete':
+        return this.restoreRemoved(undoable.removed);
+      case 'drafts':
+        return this.restoreDrafts(undoable.removed);
+      case 'generate':
+        return this.removeMade(undoable);
+    }
+  }
+
+  private async restoreDrafts(games: RemovedDrafts): Promise<Outcome> {
+    await this.undoRemoveDraftsCall.run({ seasonId: this.season().seasonId, games });
+    return { kind: 'restored', text: draftsRestoredText(games.length) };
   }
 
   private async restoreRemoved(removed: Removed): Promise<Outcome> {

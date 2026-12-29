@@ -24,8 +24,11 @@ export type TeamName = (typeof NAMES)[number];
 export const on = (date: string) => vi.setSystemTime(Date.parse(`${date}T12:00:00Z`));
 
 /** A season of five teams, Sunburnt the only one not confirmed, and `player` a teammate of Shore Thing's captain. With `fees`, the organization owes the fee of every entry of the seasons, so each is active. */
-export async function scheduleWorld({ fees = false }: { fees?: boolean } = {}) {
-  const world = await tournamentWorld();
+export async function scheduleWorld({
+  fees = false,
+  transactionLimits = false,
+}: { fees?: boolean; transactionLimits?: boolean } = {}) {
+  const world = await tournamentWorld({ transactionLimits });
   const { t, as, captain, player, admin } = world;
   const made = await t.run(async (ctx) => {
     const league = (await ctx.db
