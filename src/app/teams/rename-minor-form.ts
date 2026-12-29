@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -34,7 +35,6 @@ export const RENAME_MINOR_ALERTS = {
 } as const;
 
 export interface RenameMinorOutcome {
-  rosterEntryId: Id<'rosterEntries'>;
   /** Null when the form was cancelled. */
   renamed: string | null;
 }
@@ -56,14 +56,18 @@ export interface RenameMinorOutcome {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    <form novalidate aria-labelledby="rename-heading" (submit)="submit($event)">
-      <h3 id="rename-heading" class="text-sm font-semibold">Rename {{ currentName() }}</h3>
+    <form
+      novalidate
+      aria-labelledby="rename-minor-heading"
+      class="px-4 py-4 md:px-5 md:py-5"
+      (submit)="submit($event)"
+    >
       @if (form.alert(); as kind) {
         @if (kind === 'offline') {
           <app-admin-offline-alert
             #failureAlert
             [description]="alerts.offline.description"
-            class="mt-3"
+            class="mb-5"
           />
         } @else {
           <app-admin-alert
@@ -71,11 +75,11 @@ export interface RenameMinorOutcome {
             kind="error"
             [title]="alerts.failed.title"
             [description]="alerts.failed.description"
-            class="mt-3"
+            class="mb-5"
           />
         }
       }
-      <div hlmFieldGroup class="mt-3">
+      <div hlmFieldGroup>
         <div
           hlmField
           [attr.data-matches-spartan-invalid]="form.error() ? 'true' : null"
@@ -141,6 +145,7 @@ export interface RenameMinorOutcome {
 })
 export class RenameMinorForm implements OnInit {
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly renameMinor = injectMutation(api.rosterEntries.renameMinor);
 
   readonly rosterEntryId = input.required<Id<'rosterEntries'>>();
@@ -149,6 +154,7 @@ export class RenameMinorForm implements OnInit {
 
   protected readonly online = injectOnline();
   protected readonly form = new MinorNameForm();
+  readonly saving = this.form.submitting.asReadonly();
   protected readonly alerts = RENAME_MINOR_ALERTS;
 
   protected readonly primaryButton = PRIMARY_BUTTON;
@@ -172,8 +178,9 @@ export class RenameMinorForm implements OnInit {
     const outcome = await this.form.submit(this.online(), (minorName) =>
       this.renameMinor.run({ rosterEntryId, minorName }),
     );
+    if (this.destroyRef.destroyed) return;
     if (outcome.sent) {
-      this.done.emit({ rosterEntryId, renamed: outcome.result.minorName });
+      this.done.emit({ renamed: outcome.result.minorName });
     } else if ('focus' in outcome) {
       afterNextRender(() => this.nameInput()?.nativeElement.focus(), { injector: this.injector });
     } else {
@@ -183,6 +190,6 @@ export class RenameMinorForm implements OnInit {
 
   protected cancel(): void {
     if (this.form.submitting()) return;
-    this.done.emit({ rosterEntryId: this.rosterEntryId(), renamed: null });
+    this.done.emit({ renamed: null });
   }
 }

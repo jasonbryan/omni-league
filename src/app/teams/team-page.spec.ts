@@ -383,8 +383,9 @@ describe('TeamPage', () => {
       expect(main().textContent).toContain(
         'You’re the captain. You invite players and manage the roster.',
       );
-      expect(main().querySelector('#invite')).not.toBeNull();
-      expect(main().querySelector('app-add-minor-panel')).not.toBeNull();
+      expect([...main().querySelectorAll('button')].map((button) => text(button))).toEqual(
+        expect.arrayContaining(['Invite players', 'Add a minor']),
+      );
     });
 
     it('names the tournament for a tournament team', async () => {
@@ -480,30 +481,10 @@ describe('TeamPage', () => {
     });
 
     describe('opened at #invite', () => {
-      const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
-      let scrolled: ReturnType<typeof vi.fn<() => void>>;
-
-      beforeEach(() => {
-        // jsdom has no scrollIntoView.
-        scrolled = vi.fn<() => void>();
-        Element.prototype.scrollIntoView = scrolled;
-      });
-      afterEach(() => {
-        if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
-        else delete (Element.prototype as Partial<Element>).scrollIntoView;
-      });
-
-      it('waits while the Pending invites line shows, then lands on the invite form once the invites answer', async () => {
+      it('opens the invite panel once the team has answered, while the Pending invites line shows', async () => {
         await offlineWithTeam(SHARKS, `${URL}#invite`);
         expect(line(pendingSection())).not.toBeNull();
-        expect(scrolled).not.toHaveBeenCalled();
-        expect(main().contains(document.activeElement)).toBe(false);
-
-        setBrowserOnline(true);
-        o.subscription(PENDING_QUERY)!.emit({ rows: [], total: 0 });
-        await o.flush();
-        const email = main().querySelector<HTMLInputElement>('#email')!;
-        expect(scrolled.mock.contexts).toEqual([email.closest('section')]);
+        const email = document.querySelector<HTMLInputElement>('#email')!;
         expect(document.activeElement).toBe(email);
       });
     });

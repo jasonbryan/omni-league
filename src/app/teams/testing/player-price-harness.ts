@@ -173,3 +173,11 @@ export async function openPlayerPrice(
   await o.answer(payments, configured);
   return o;
 }
+
+/** Presses the page's Add a minor button, which opens the panel over the page. */
+export async function openMinorPanel(o: Awaited<ReturnType<typeof openLoadingPlayerPrice>>) {
+  [...o.page.querySelectorAll('button')]
+    .find((button) => button.textContent.trim() === 'Add a minor')!
+    .click();
+  await o.flush();
+}

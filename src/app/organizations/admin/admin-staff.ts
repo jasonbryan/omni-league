@@ -36,24 +36,20 @@ import {
 import { injectNowAtDeadlines } from '../../core/now-at-deadlines';
 import { MainFocusRecord } from '../../core/replaced-focus';
 import { compareNames } from '../compare-names';
-import { isPlainClick } from '../../shell/follow-link';
+import { FormPanel } from '../../core/forms/form-panel';
 import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { AdminContext, bindAdminTitle } from './admin-context';
 import { injectAdminTabOffline } from './admin-tab-offline';
 import { NotSavedView } from '../../offline/not-saved-view';
-import { adminPath } from './admin-path';
-import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON } from './button-classes';
+import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { formatDay } from './format-day';
 import { CAP_NOTE } from './note-classes';
-import { injectSectionJump } from './section-jump';
 import { StaffInvitePanel } from './staff-invite-panel';
 import { assignedNames, ROLE_LABEL, StaffMembers } from './staff-members';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
-
-const EMAIL_THEN_LINK_THEN_ALERT = ['#email', '#invite-link-heading', '[data-slot="alert"]'];
 
 type RestoreRefusal =
   'windowPassed' | 'expired' | 'alreadyInvited' | 'alreadyMember' | 'leaguesGone' | 'notRevoked';
@@ -101,6 +97,7 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
     NotSavedView,
     AdminAlert,
     AdminOfflineAlert,
+    FormPanel,
     HlmCard,
     HlmSkeleton,
     HlmSpinner,
@@ -135,217 +132,24 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
             camps, and training programs you assign them.
           </p>
         </div>
-        <!-- The fragment link is explicit: a bare #invite would resolve against <base href="/"> to the home page. -->
-        <a
-          [href]="invitePath()"
+        <button
+          #inviteButton
+          type="button"
           data-slot="button"
-          [class]="jumpClass"
-          (click)="jumpToPanel($event)"
-          ><ng-icon name="lucideUserPlus" data-icon="inline-start" aria-hidden="true" />Invite
-          staff</a
+          aria-haspopup="dialog"
+          [class]="primaryButton"
+          (click)="startInvite(inviteButton)"
         >
+          <ng-icon name="lucideUserPlus" data-icon="inline-start" aria-hidden="true" />Invite staff
+        </button>
       </div>
-      <div class="mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-3">
-        <div class="flex flex-col gap-4 md:gap-6 lg:col-span-2">
-          <app-staff-members
-            [organizationName]="organization.name"
-            [rows]="memberRows()"
-            [failed]="membersFailed()"
-            [capNote]="membersCapNote()"
-            [organizationSlug]="organization.slug"
-            [leagues]="leagueChoices()"
-            [leaguesFailed]="leaguesFailed()"
-            [tournaments]="tournamentChoices()"
-            [tournamentsFailed]="tournamentsFailed()"
-            [camps]="campChoices()"
-            [campsFailed]="campsFailed()"
-            [training]="trainingChoices()"
-            [trainingFailed]="trainingFailed()"
-          />
-          <section aria-labelledby="pending-heading" hlmCard size="bare" class="overflow-hidden">
-            <div
-              class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
-            >
-              <h2 id="pending-heading" class="font-semibold">Pending invites</h2>
-            </div>
-            @if (notice(); as notice) {
-              <div class="border-b border-border px-4 py-3 md:px-5">
-                @switch (notice.kind) {
-                  @case ('revoked') {
-                    <app-admin-alert
-                      #noticeAlert
-                      kind="success"
-                      [title]="'Invite to ' + notice.email + ' revoked.'"
-                      description="Its link no longer works. You can invite this address again."
-                    >
-                      <ng-container [ngTemplateOutlet]="undoAction" />
-                    </app-admin-alert>
-                  }
-                  @case ('restored') {
-                    <app-admin-alert
-                      #noticeAlert
-                      kind="success"
-                      [title]="'Invite to ' + notice.email + ' restored.'"
-                      description="Its link works again."
-                    />
-                  }
-                  @case ('refused') {
-                    <app-admin-alert
-                      #noticeAlert
-                      kind="error"
-                      [title]="'Invite to ' + notice.email + ' could not be restored.'"
-                      [description]="refusalText(notice.reason, notice.email)"
-                    />
-                  }
-                  @case ('restoreFailed') {
-                    <app-admin-alert
-                      #noticeAlert
-                      kind="error"
-                      title="The invite could not be restored."
-                      description="The invite stays revoked. Reload the page, then invite this address again."
-                    />
-                  }
-                  @case ('restoreOffline') {
-                    <app-admin-offline-alert
-                      #noticeAlert
-                      description="The invite is still revoked. Try again when you're connected."
-                    >
-                      <ng-container [ngTemplateOutlet]="undoAction" />
-                    </app-admin-offline-alert>
-                  }
-                  @case ('offline') {
-                    <app-admin-offline-alert
-                      #noticeAlert
-                      description="The invite is unchanged. Try again when you're connected."
-                    />
-                  }
-                  @case ('revokeRefused') {
-                    <app-admin-alert
-                      #noticeAlert
-                      kind="error"
-                      [title]="'Invite to ' + notice.email + ' could not be revoked.'"
-                      [description]="revokeNotPending"
-                    />
-                  }
-                  @default {
-                    <app-admin-alert
-                      #noticeAlert
-                      kind="error"
-                      title="The invite could not be revoked."
-                      description="The invite is unchanged. Reload the page and try again."
-                    />
-                  }
-                }
-              </div>
-            }
-            @if (pendingFailed()) {
-              <div class="px-4 py-4 md:px-5">
-                <app-admin-alert
-                  kind="error"
-                  title="The pending invites could not be loaded."
-                  description="Check your connection and try again."
-                />
-              </div>
-            } @else if (pendingRows(); as rows) {
-              @if (rows.length > 0) {
-                <ul id="pending-list" role="list" class="divide-y divide-border">
-                  @for (row of rows; track row.inviteId) {
-                    <li class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5">
-                      <span
-                        class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
-                        ><ng-icon name="lucideMail" class="text-lg" aria-hidden="true"
-                      /></span>
-                      <div class="min-w-0 flex-1">
-                        <h3 class="font-medium break-words">{{ row.email }}</h3>
-                        <p class="mt-0.5 text-sm text-muted-foreground">
-                          {{ roleLabel(row.role) }}
-                          @if (assigned(row); as names) {
-                            for {{ names }}
-                          }
-                        </p>
-                        @if (row.expired) {
-                          <p
-                            class="mt-1 flex items-center gap-1.5 text-sm font-medium text-destructive"
-                          >
-                            <ng-icon
-                              name="lucideClockAlert"
-                              class="shrink-0 text-base"
-                              aria-hidden="true"
-                            />Expired {{ day(row.expiresAt) }}
-                          </p>
-                          <p class="mt-0.5 text-sm text-muted-foreground">
-                            Revoke it to invite this address again.
-                          </p>
-                        } @else {
-                          <p class="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-                            <ng-icon
-                              name="lucideClock"
-                              class="shrink-0 text-base"
-                              aria-hidden="true"
-                            />Expires {{ day(row.expiresAt) }}
-                          </p>
-                        }
-                      </div>
-                      <div class="w-full ps-12 sm:w-auto sm:ps-0">
-                        <button
-                          type="button"
-                          data-slot="button"
-                          [class]="
-                            revokeDimmed() && revokingId() !== row.inviteId
-                              ? destructiveButton + ' opacity-50'
-                              : destructiveButton
-                          "
-                          [attr.aria-disabled]="revokeDimmed() ? 'true' : null"
-                          (click)="revoke(row.inviteId, row.email, $event.currentTarget)"
-                        >
-                          @if (revokingId() === row.inviteId) {
-                            <hlm-spinner data-icon="inline-start" />Revoking…
-                          } @else {
-                            <ng-icon
-                              name="lucideBan"
-                              data-icon="inline-start"
-                              aria-hidden="true"
-                            />Revoke<span class="sr-only"> the invite to {{ row.email }}</span>
-                          }
-                        </button>
-                      </div>
-                    </li>
-                  }
-                </ul>
-                @if (pendingCapNote(); as note) {
-                  <p [class]="capNote">{{ note }}</p>
-                }
-              } @else {
-                <div class="flex flex-col items-center px-6 py-10 text-center">
-                  <span
-                    class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-                    ><ng-icon name="lucideMail" class="text-xl" aria-hidden="true"
-                  /></span>
-                  <p class="mt-4 font-medium">No pending invites</p>
-                  <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
-                    Invites you create wait here until they’re accepted or revoked.
-                  </p>
-                </div>
-              }
-            } @else {
-              <p role="status" class="sr-only">Loading the pending invites.</p>
-              <div aria-hidden="true" class="divide-y divide-border">
-                @for (placeholder of placeholders; track placeholder) {
-                  <div class="flex gap-3 px-4 py-3.5 md:px-5">
-                    <div hlmSkeleton class="size-9 shrink-0 rounded-lg"></div>
-                    <div class="flex-1">
-                      <div hlmSkeleton class="h-4 w-48 max-w-full rounded-md"></div>
-                      <div hlmSkeleton class="mt-2 h-3.5 w-64 max-w-full rounded-md"></div>
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-          </section>
-        </div>
-        <app-staff-invite-panel
-          [organizationId]="organization.organizationId"
+      <div class="mt-6 flex flex-col gap-4 md:gap-6">
+        <app-staff-members
           [organizationName]="organization.name"
+          [rows]="memberRows()"
+          [failed]="membersFailed()"
+          [capNote]="membersCapNote()"
+          [organizationSlug]="organization.slug"
           [leagues]="leagueChoices()"
           [leaguesFailed]="leaguesFailed()"
           [tournaments]="tournamentChoices()"
@@ -355,7 +159,209 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
           [training]="trainingChoices()"
           [trainingFailed]="trainingFailed()"
         />
+        <section aria-labelledby="pending-heading" hlmCard size="bare" class="overflow-hidden">
+          <div
+            class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
+          >
+            <h2 id="pending-heading" class="font-semibold">Pending invites</h2>
+          </div>
+          @if (notice(); as notice) {
+            <div class="border-b border-border px-4 py-3 md:px-5">
+              @switch (notice.kind) {
+                @case ('revoked') {
+                  <app-admin-alert
+                    #noticeAlert
+                    kind="success"
+                    [title]="'Invite to ' + notice.email + ' revoked.'"
+                    description="Its link no longer works. You can invite this address again."
+                  >
+                    <ng-container [ngTemplateOutlet]="undoAction" />
+                  </app-admin-alert>
+                }
+                @case ('restored') {
+                  <app-admin-alert
+                    #noticeAlert
+                    kind="success"
+                    [title]="'Invite to ' + notice.email + ' restored.'"
+                    description="Its link works again."
+                  />
+                }
+                @case ('refused') {
+                  <app-admin-alert
+                    #noticeAlert
+                    kind="error"
+                    [title]="'Invite to ' + notice.email + ' could not be restored.'"
+                    [description]="refusalText(notice.reason, notice.email)"
+                  />
+                }
+                @case ('restoreFailed') {
+                  <app-admin-alert
+                    #noticeAlert
+                    kind="error"
+                    title="The invite could not be restored."
+                    description="The invite stays revoked. Reload the page, then invite this address again."
+                  />
+                }
+                @case ('restoreOffline') {
+                  <app-admin-offline-alert
+                    #noticeAlert
+                    description="The invite is still revoked. Try again when you're connected."
+                  >
+                    <ng-container [ngTemplateOutlet]="undoAction" />
+                  </app-admin-offline-alert>
+                }
+                @case ('offline') {
+                  <app-admin-offline-alert
+                    #noticeAlert
+                    description="The invite is unchanged. Try again when you're connected."
+                  />
+                }
+                @case ('revokeRefused') {
+                  <app-admin-alert
+                    #noticeAlert
+                    kind="error"
+                    [title]="'Invite to ' + notice.email + ' could not be revoked.'"
+                    [description]="revokeNotPending"
+                  />
+                }
+                @default {
+                  <app-admin-alert
+                    #noticeAlert
+                    kind="error"
+                    title="The invite could not be revoked."
+                    description="The invite is unchanged. Reload the page and try again."
+                  />
+                }
+              }
+            </div>
+          }
+          @if (pendingFailed()) {
+            <div class="px-4 py-4 md:px-5">
+              <app-admin-alert
+                kind="error"
+                title="The pending invites could not be loaded."
+                description="Check your connection and try again."
+              />
+            </div>
+          } @else if (pendingRows(); as rows) {
+            @if (rows.length > 0) {
+              <ul id="pending-list" role="list" class="divide-y divide-border">
+                @for (row of rows; track row.inviteId) {
+                  <li class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5">
+                    <span
+                      class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+                      ><ng-icon name="lucideMail" class="text-lg" aria-hidden="true"
+                    /></span>
+                    <div class="min-w-0 flex-1">
+                      <h3 class="font-medium break-words">{{ row.email }}</h3>
+                      <p class="mt-0.5 text-sm text-muted-foreground">
+                        {{ roleLabel(row.role) }}
+                        @if (assigned(row); as names) {
+                          for {{ names }}
+                        }
+                      </p>
+                      @if (row.expired) {
+                        <p
+                          class="mt-1 flex items-center gap-1.5 text-sm font-medium text-destructive"
+                        >
+                          <ng-icon
+                            name="lucideClockAlert"
+                            class="shrink-0 text-base"
+                            aria-hidden="true"
+                          />Expired {{ day(row.expiresAt) }}
+                        </p>
+                        <p class="mt-0.5 text-sm text-muted-foreground">
+                          Revoke it to invite this address again.
+                        </p>
+                      } @else {
+                        <p class="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+                          <ng-icon
+                            name="lucideClock"
+                            class="shrink-0 text-base"
+                            aria-hidden="true"
+                          />Expires {{ day(row.expiresAt) }}
+                        </p>
+                      }
+                    </div>
+                    <div class="w-full ps-12 sm:w-auto sm:ps-0">
+                      <button
+                        type="button"
+                        data-slot="button"
+                        [class]="
+                          revokeDimmed() && revokingId() !== row.inviteId
+                            ? destructiveButton + ' opacity-50'
+                            : destructiveButton
+                        "
+                        [attr.aria-disabled]="revokeDimmed() ? 'true' : null"
+                        (click)="revoke(row.inviteId, row.email, $event.currentTarget)"
+                      >
+                        @if (revokingId() === row.inviteId) {
+                          <hlm-spinner data-icon="inline-start" />Revoking…
+                        } @else {
+                          <ng-icon
+                            name="lucideBan"
+                            data-icon="inline-start"
+                            aria-hidden="true"
+                          />Revoke<span class="sr-only"> the invite to {{ row.email }}</span>
+                        }
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ul>
+              @if (pendingCapNote(); as note) {
+                <p [class]="capNote">{{ note }}</p>
+              }
+            } @else {
+              <div class="flex flex-col items-center px-6 py-10 text-center">
+                <span
+                  class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+                  ><ng-icon name="lucideMail" class="text-xl" aria-hidden="true"
+                /></span>
+                <p class="mt-4 font-medium">No pending invites</p>
+                <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
+                  Invites you create wait here until they’re accepted or revoked.
+                </p>
+              </div>
+            }
+          } @else {
+            <p role="status" class="sr-only">Loading the pending invites.</p>
+            <div aria-hidden="true" class="divide-y divide-border">
+              @for (placeholder of placeholders; track placeholder) {
+                <div class="flex gap-3 px-4 py-3.5 md:px-5">
+                  <div hlmSkeleton class="size-9 shrink-0 rounded-lg"></div>
+                  <div class="flex-1">
+                    <div hlmSkeleton class="h-4 w-48 max-w-full rounded-md"></div>
+                    <div hlmSkeleton class="mt-2 h-3.5 w-64 max-w-full rounded-md"></div>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </section>
       </div>
+      <app-form-panel
+        #invitePanel
+        panelId="invite"
+        heading="Invite staff"
+        [busy]="inviteForm()?.saving() ?? false"
+      >
+        <ng-template>
+          <app-staff-invite-panel
+            [organizationId]="organization.organizationId"
+            [organizationName]="organization.name"
+            [leagues]="leagueChoices()"
+            [leaguesFailed]="leaguesFailed()"
+            [tournaments]="tournamentChoices()"
+            [tournamentsFailed]="tournamentsFailed()"
+            [camps]="campChoices()"
+            [campsFailed]="campsFailed()"
+            [training]="trainingChoices()"
+            [trainingFailed]="trainingFailed()"
+            (done)="invitePanel.close()"
+          />
+        </ng-template>
+      </app-form-panel>
     }
     <!-- Undo, inside the status that offers it. aria-disabled, not disabled, so it keeps focus while it works or while offline. -->
     <ng-template #undoAction>
@@ -394,7 +400,7 @@ export class AdminStaff {
 
   protected readonly organization = this.context.organization;
   protected readonly online = injectOnline();
-  protected readonly jumpClass = `${OUTLINE_BUTTON} lg:hidden`;
+  protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly destructiveButton = DESTRUCTIVE_BUTTON;
   protected readonly undoClass = `${OUTLINE_BUTTON} pointer-coarse:min-h-11 pointer-coarse:px-4`;
   protected readonly restoring = computed(() => this.restoreCall.pending());
@@ -509,10 +515,6 @@ export class AdminStaff {
       .sort((x, y) => compareNames(x.name, y.name)),
   );
 
-  protected readonly invitePath = computed(
-    () => `${adminPath(this.context.slug(), 'staff')}#invite`,
-  );
-
   protected readonly notice = signal<Notice | null>(null);
 
   private readonly undoWindowOpen = signal(false);
@@ -525,14 +527,8 @@ export class AdminStaff {
     return offered && notice && 'inviteId' in notice ? notice : null;
   });
 
-  private readonly panel = viewChild(StaffInvitePanel);
-  private readonly sectionJump = injectSectionJump((section) => {
-    for (const selector of EMAIL_THEN_LINK_THEN_ALERT) {
-      const target = section.querySelector<HTMLElement>(selector);
-      if (target) return target;
-    }
-    return null;
-  });
+  private readonly invitePanel = viewChild<FormPanel>('invitePanel');
+  protected readonly inviteForm = viewChild(StaffInvitePanel);
   private readonly noticeAlert = viewChild<AdminAlert | AdminOfflineAlert>('noticeAlert');
   private readonly noticeHost = viewChild<unknown, ElementRef<HTMLElement>>('noticeAlert', {
     read: ElementRef,
@@ -562,12 +558,8 @@ export class AdminStaff {
     return ROLE_LABEL[role];
   }
 
-  protected jumpToPanel(event: MouseEvent): void {
-    if (!isPlainClick(event)) return;
-    const section = this.panel()?.scrollTarget();
-    if (!section) return;
-    event.preventDefault();
-    this.sectionJump.jump(section);
+  protected startInvite(opener: HTMLElement): void {
+    this.invitePanel()?.open(opener);
   }
 
   protected async revoke(

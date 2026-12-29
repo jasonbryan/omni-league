@@ -107,7 +107,7 @@ const rosterRow = (page: Page, name: string) =>
   roster(page)
     .getByRole('listitem')
     .filter({ has: page.getByRole('heading', { level: 3, name, exact: true }) });
-const addPanel = (page: Page) => page.locator('#add-minor');
+const addMinorButton = (page: Page) => main(page).getByRole('button', { name: 'Add a minor' });
 
 async function openTeam(page: Page, teamId: string, name: string): Promise<void> {
   await page.goto(`/app/teams/${teamId}`);
@@ -191,7 +191,7 @@ test.describe('who sees a minor', () => {
     await expect(main(page)).not.toContainText('Rivera');
     await expect(main(page)).not.toContainText('Guardian:');
     await expect(roster(page).locator('[data-slot="badge"]')).toHaveText(['Captain']);
-    await expect(addPanel(page)).toHaveCount(0);
+    await expect(addMinorButton(page)).toHaveCount(0);
     await expectAccessible(page);
     await screenshot(page, testInfo, '139-opponent');
 

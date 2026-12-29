@@ -413,7 +413,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
         total: 1,
       },
     },
-    stops: { phone: 20, desktop: 19 },
+    stops: { phone: 17, desktop: 17 },
   },
   {
     name: 'the team page of an organizer',
@@ -465,7 +465,7 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
       },
       'teamInvites:listPending': { rows: [], total: 0 },
     },
-    stops: { phone: 15, desktop: 14 },
+    stops: { phone: 13, desktop: 13 },
   },
   {
     name: 'the register a team page',

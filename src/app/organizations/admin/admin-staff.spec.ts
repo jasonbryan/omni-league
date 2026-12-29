@@ -22,6 +22,7 @@ import {
   shapeOf,
   type FormShape,
 } from '../../ui/testing/form-shapes';
+import { STICKY_FOOTER_CLEARANCE } from './sticky-footer';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { expectBadge } from '../../ui/testing/badge';
 import { expectBar } from '../../shell/testing/bar-title';
@@ -249,15 +250,39 @@ describe('AdminStaff', () => {
     await o.flush();
   }
 
-  const input = (id: string) => page.querySelector<HTMLInputElement>(`#${id}`)!;
-  const form = () => page.querySelector<HTMLFormElement>('#invite form')!;
+  const panel = () => document.querySelector<HTMLElement>('#invite')!;
+  const inviteButton = () =>
+    [...page.querySelectorAll('button')].find((button) => text(button) === 'Invite staff')!;
+  const closeButton = () =>
+    panel()
+      .closest('hlm-sheet-content')!
+      .querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+
+  async function pressInvite() {
+    inviteButton().click();
+    await o.flush();
+  }
+
+  async function openForm(lists?: Parameters<typeof open>[0]) {
+    await open(lists);
+    await pressInvite();
+  }
+
+  async function openFullForm() {
+    await openFull();
+    await pressInvite();
+  }
+
+  const input = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+  const form = () => document.querySelector<HTMLFormElement>('#invite form')!;
   const submitButton = () => form().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const members = () => [...page.querySelectorAll<HTMLElement>('#members-list > li')];
-  const pending = () => [...page.querySelectorAll<HTMLElement>('#pending-list > li')];
-  const error = (id: string) => text(page.querySelector(`#${id}-error`)) ?? null;
+  const members = () => [...document.querySelectorAll<HTMLElement>('#members-list > li')];
+  const pending = () => [...document.querySelectorAll<HTMLElement>('#pending-list > li')];
+  const error = (id: string) => text(document.querySelector(`#${id}-error`)) ?? null;
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
-  const league = (n: number) => page.querySelector<HTMLButtonElement>(`#league-${n}`)!;
-  const pendingSection = () => page.querySelector('section[aria-labelledby="pending-heading"]')!;
+  const league = (n: number) => document.querySelector<HTMLButtonElement>(`#league-${n}`)!;
+  const pendingSection = () =>
+    document.querySelector('section[aria-labelledby="pending-heading"]')!;
 
   async function type(id: string, value: string) {
     const element = input(id);
@@ -295,17 +320,17 @@ describe('AdminStaff', () => {
     await o.flush();
   }
 
-  const heading = () => page.querySelector<HTMLElement>('#invite-link-heading');
-  const linkBox = () => page.querySelector<HTMLTextAreaElement>('#invite-link')!;
+  const heading = () => document.querySelector<HTMLElement>('#invite-link-heading');
+  const linkBox = () => document.querySelector<HTMLTextAreaElement>('#invite-link')!;
   const copyButton = () =>
-    [...page.querySelectorAll<HTMLButtonElement>('#invite button')].find((b) =>
+    [...document.querySelectorAll<HTMLButtonElement>('#invite button')].find((b) =>
       /Cop(y link|ied)/.test(b.textContent ?? ''),
     )!;
-  const copyStatus = () => page.querySelector<HTMLElement>('#copy-status')!;
+  const copyStatus = () => document.querySelector<HTMLElement>('#copy-status')!;
   const expectedLink = () => `${window.location.origin}/invites/accept#${TOKEN}`;
 
   it('carries the directive that keeps a mouse press from losing the click', async () => {
-    await openFull();
+    await openFullForm();
     expect(submitButton().hasAttribute('appMousePressKeepsFocus')).toBe(true);
   });
 
@@ -327,9 +352,9 @@ describe('AdminStaff', () => {
 
     it('has the organization, the h1, the sentence, and the title', async () => {
       await openFull();
-      const main = page.querySelector('main')!;
+      const main = document.querySelector('main')!;
       expect(text(main.querySelector('p.text-sm.font-medium'))).toBe('Coastal Bend Rec Club');
-      expect(page.querySelectorAll('h1')).toHaveLength(1);
+      expect(document.querySelectorAll('h1')).toHaveLength(1);
       expect(text(main.querySelector('h1'))).toBe('Staff');
       expect(text(main.querySelector('h1 + p'))).toBe(
         'Org admins manage everything here. League organizers run the leagues, tournaments, camps, and training programs you assign them.',
@@ -492,7 +517,7 @@ describe('AdminStaff', () => {
 
     it('loading: every placeholder is drawn through the skeleton, each with its own radius', async () => {
       await open();
-      expectSkeletonBoxes(page.querySelector('main')!, {
+      expectSkeletonBoxes(document.querySelector('main')!, {
         'rounded-full': 3,
         'rounded-lg': 3,
         'rounded-md': 12,
@@ -501,15 +526,14 @@ describe('AdminStaff', () => {
 
     it('loading: placeholders and polite statuses', async () => {
       await open();
-      const membersSection = page.querySelector('section[aria-labelledby="members-heading"]')!;
+      const membersSection = document.querySelector('section[aria-labelledby="members-heading"]')!;
       expect(text(membersSection.querySelector('[role="status"]'))).toBe('Loading the staff.');
       expect(text(pendingSection().querySelector('[role="status"]'))).toBe(
         'Loading the pending invites.',
       );
       expect(membersSection.querySelector('ul')).toBeNull();
       expect(pendingSection().querySelector('ul')).toBeNull();
-      expect(text(page.querySelector('#invite [role="status"]'))).toBe('Loading the leagues.');
-      expect(page.querySelector('#invite form')).toBeNull();
+      expect(document.querySelector('form')).toBeNull();
     });
 
     it('a failed list shows the destructive alert, never the error message', async () => {
@@ -517,12 +541,12 @@ describe('AdminStaff', () => {
       o.subscription(LIST_MEMBERS)!.fail(new Error('Server Error: secret'));
       o.subscription(LIST_PENDING)!.fail(new Error('Server Error: secret'));
       await o.flush();
-      const alerts = [...page.querySelectorAll('[role="alert"]')].map((a) => text(a));
+      const alerts = [...document.querySelectorAll('[role="alert"]')].map((a) => text(a));
       expect(alerts).toEqual([
         'The staff could not be loaded. Check your connection and try again.',
         'The pending invites could not be loaded. Check your connection and try again.',
       ]);
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
     });
 
     it('lists an invite created elsewhere at once (the list is live)', async () => {
@@ -541,7 +565,8 @@ describe('AdminStaff', () => {
       `Showing the ${shown} added first, of ${total} members.`;
     const INVITES_NOTE = (shown: number, total: number) =>
       `Showing the first ${shown} of ${total} pending invites.`;
-    const membersSection = () => page.querySelector('section[aria-labelledby="members-heading"]')!;
+    const membersSection = () =>
+      document.querySelector('section[aria-labelledby="members-heading"]')!;
     const manyMembers = (n: number) =>
       Array.from({ length: n }, (_, i) => ({
         ...MEMBERS[0],
@@ -598,7 +623,7 @@ describe('AdminStaff', () => {
       await openWith({ staff: 3, pending: 2 }, { members: MEMBERS, pending: PENDING });
       expect(noteOf(membersSection())).toBeUndefined();
       expect(noteOf(pendingSection())).toBeUndefined();
-      expect(page.textContent).not.toContain('Showing');
+      expect(document.body.textContent).not.toContain('Showing');
     });
 
     it('shows no note when a count is below its 200 rows', async () => {
@@ -606,28 +631,28 @@ describe('AdminStaff', () => {
         { staff: 199, pending: 199 },
         { members: manyMembers(200), pending: manyPending(200) },
       );
-      expect(page.textContent).not.toContain('Showing');
+      expect(document.body.textContent).not.toContain('Showing');
     });
 
     it('shows the empty state and no note for no invites with a count of 0', async () => {
       await openWith({ pending: 0 }, { pending: [] });
       expect(text(pendingSection())).toContain('No pending invites');
-      expect(page.textContent).not.toContain('Showing');
+      expect(document.body.textContent).not.toContain('Showing');
     });
 
     it('shows the empty state and no note, never "first 0", for no invites with a count of 1', async () => {
       await openWith({ pending: 1 }, { pending: [] });
       expect(text(pendingSection())).toContain('No pending invites');
-      expect(page.textContent).not.toContain('Showing');
-      expect(page.textContent).not.toContain('first 0');
+      expect(document.body.textContent).not.toContain('Showing');
+      expect(document.body.textContent).not.toContain('first 0');
     });
 
     it('shows each list with no note and no error text while its count is loading', async () => {
       await openWith({}, { members: manyMembers(200), pending: manyPending(200) });
       expect(members()).toHaveLength(200);
       expect(pending()).toHaveLength(200);
-      expect(page.textContent).not.toContain('Showing');
-      expect(page.querySelectorAll('[role="alert"]')).toHaveLength(0);
+      expect(document.body.textContent).not.toContain('Showing');
+      expect(document.querySelectorAll('[role="alert"]')).toHaveLength(0);
     });
 
     it('shows each list with no note and no error text when its count failed', async () => {
@@ -637,20 +662,20 @@ describe('AdminStaff', () => {
       await o.flush();
       expect(members()).toHaveLength(200);
       expect(pending()).toHaveLength(200);
-      expect(page.textContent).not.toContain('Showing');
-      expect(page.querySelectorAll('[role="alert"]')).toHaveLength(0);
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('Showing');
+      expect(document.querySelectorAll('[role="alert"]')).toHaveLength(0);
+      expect(document.body.textContent).not.toContain('secret');
     });
 
     it('leaves the lists loading and the failed-list alert as they were', async () => {
       await openWith({ staff: 214, pending: 201 });
       expect(text(membersSection())).toContain('Loading the staff.');
       expect(text(pendingSection())).toContain('Loading the pending invites.');
-      expect(page.textContent).not.toContain('Showing');
+      expect(document.body.textContent).not.toContain('Showing');
       o.subscription(LIST_MEMBERS)!.fail(new Error('Server Error: secret'));
       o.subscription(LIST_PENDING)!.fail(new Error('Server Error: secret'));
       await o.flush();
-      expect(page.textContent).not.toContain('Showing');
+      expect(document.body.textContent).not.toContain('Showing');
     });
 
     it('follows the count as it changes', async () => {
@@ -675,58 +700,82 @@ describe('AdminStaff', () => {
     });
   });
 
-  describe('the "Invite staff" jump link (phones)', () => {
-    it('is hidden from 1024px, targets the form, and moves focus and scroll to Email', async () => {
+  describe('the invite panel', () => {
+    it('keeps the lists full width, with no form until Invite staff opens one', async () => {
       await openFull();
-      const link = page.querySelector<HTMLAnchorElement>('main a[data-slot="button"]')!;
-      expect(text(link)).toBe('Invite staff');
-      expect(link.getAttribute('href')).toBe(`${URL}#invite`);
-      expect(link.classList.contains('lg:hidden')).toBe(true);
-      expect(tokens(link.className.replace(' lg:hidden', ''))).toEqual(tokens(OUTLINE_BUTTON));
-      const section = page.querySelector<HTMLElement>('#invite')!;
-      const scrolled = vi.fn();
-      section.scrollIntoView = scrolled;
-      link.click();
-      await o.flush();
-      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('form')).toBeNull();
+      expect(page.querySelector('main [class*="lg:col-span-2"]')).toBeNull();
+      expect(inviteButton().getAttribute('aria-haspopup')).toBe('dialog');
+      expect(tokens(inviteButton().className)).toEqual(tokens(PRIMARY_BUTTON));
+      await pressInvite();
+      expect(text(panel().querySelector('h2'))).toBe('Invite staff');
       expect(document.activeElement).toBe(input('email'));
+      expect(page.querySelector('form')).toBeNull();
     });
 
-    describe('pressed while the leagues are still loading', () => {
-      const jump = () => page.querySelector<HTMLAnchorElement>('main a[data-slot="button"]')!;
+    it('closes on Close and returns focus to Invite staff', async () => {
+      await openFullForm();
+      closeButton().click();
+      await o.flush();
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(inviteButton());
+    });
+
+    it('keeps the link to copy until Done, which closes the panel and returns focus', async () => {
+      await openFullForm();
+      await createInvite();
+      expect(linkBox().value).toBe(expectedLink());
+      [...panel().querySelectorAll('button')].find((button) => text(button) === 'Done')!.click();
+      await o.flush();
+      expect(panel()).toBeNull();
+      expect(document.body.textContent).not.toContain(TOKEN);
+      expect(document.activeElement).toBe(inviteButton());
+    });
+
+    it('stays open while the link is being created', async () => {
+      await openFullForm();
+      await fill();
+      await submit();
+      closeButton().click();
+      await o.flush();
+      expect(input('email').value).toBe('Jordan.Mills@Example.com');
+    });
+
+    describe('opened while the leagues are still loading', () => {
+      const section = () =>
+        panel().querySelector<HTMLElement>('app-staff-invite-panel > div[tabindex="-1"]')!;
 
       // jsdom has no scrollIntoView, which the jump calls on the target once it renders.
       const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
       beforeEach(() => {
         Element.prototype.scrollIntoView = vi.fn();
+        // jsdom has no layout, and the dialog drops the tabindex of an element with no box.
+        vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([
+          {},
+        ] as unknown as DOMRectList);
       });
       afterEach(() => {
         if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
         else delete (Element.prototype as Partial<Element>).scrollIntoView;
       });
 
-      it('focuses Email as soon as the form appears, and scrolls only once', async () => {
-        await open({ members: MEMBERS, pending: PENDING });
-        expect(page.querySelector('#invite form')).toBeNull();
-        const scrolled = vi.fn();
-        page.querySelector<HTMLElement>('#invite')!.scrollIntoView = scrolled;
-        jump().click();
-        await o.flush();
-        expect(scrolled).toHaveBeenCalledTimes(1);
-        expect(page.querySelector('#email')).toBeNull();
+      async function openLoading() {
+        await openForm({ members: MEMBERS, pending: PENDING });
+        expect(document.querySelector('#invite form')).toBeNull();
+        expect(text(panel().querySelector('[role="status"]'))).toBe('Loading the leagues.');
+        expect(document.activeElement).toBe(section());
+      }
 
+      async function leaguesArrive() {
         o.subscription(LIST_LEAGUES)!.emit(LEAGUES);
         await o.flush();
+        expect(input('email')).not.toBeNull();
+      }
+
+      it('focuses Email as soon as the form appears, and keeps it when the leagues change', async () => {
+        await openLoading();
+        await leaguesArrive();
         expect(document.activeElement).toBe(input('email'));
-        expect(scrolled).toHaveBeenCalledTimes(1);
-      });
-
-      it('keeps focus on Email when the leagues change afterwards', async () => {
-        await open({ members: MEMBERS, pending: PENDING });
-        page.querySelector<HTMLElement>('#invite')!.scrollIntoView = vi.fn();
-        jump().click();
-        o.subscription(LIST_LEAGUES)!.emit(LEAGUES);
-        await o.flush();
         await type('email', 'jordan@example.com');
         o.subscription(LIST_LEAGUES)!.emit([...LEAGUES]);
         await o.flush();
@@ -735,206 +784,88 @@ describe('AdminStaff', () => {
       });
 
       it('the leagues fail: the alert takes focus, and the form that replaces it gives focus to the section', async () => {
-        await open({ members: MEMBERS, pending: PENDING });
-        page.querySelector<HTMLElement>('#invite')!.scrollIntoView = vi.fn();
-        jump().click();
-        await o.flush();
+        await openLoading();
         o.subscription(LIST_LEAGUES)!.fail(new Error('Server Error: secret'));
         await o.flush();
-        const alert = page.querySelector<HTMLElement>('#invite [role="alert"]')!;
+        const alert = document.querySelector<HTMLElement>('#invite [role="alert"]')!;
         expect(text(alert)).toBe(
           'The leagues could not be loaded. Check your connection and try again.',
         );
-        expect(page.querySelector('#email')).toBeNull();
         expect(document.activeElement).toBe(alert);
-
-        o.subscription(LIST_LEAGUES)!.emit(LEAGUES);
-        await o.flush();
-        expect(input('email')).not.toBeNull();
-        expect(document.activeElement).toBe(page.querySelector('#invite'));
-        expect(document.activeElement).not.toBe(input('email'));
+        await leaguesArrive();
+        expect(document.activeElement).toBe(section());
       });
 
-      it('the leagues fail with no press: nothing takes focus, and the form that arrives later moves nothing', async () => {
-        await open({ members: MEMBERS, pending: PENDING });
-        const before = document.activeElement;
-        o.subscription(LIST_LEAGUES)!.fail(new Error('Server Error: secret'));
-        await o.flush();
-        expect(page.querySelector('#invite [role="alert"]')).not.toBeNull();
-        expect(document.activeElement).toBe(before);
-
-        o.subscription(LIST_LEAGUES)!.emit(LEAGUES);
-        await o.flush();
-        expect(input('email')).not.toBeNull();
-        expect(document.activeElement).toBe(before);
+      it('a later choice keeps focus where the user put it', async () => {
+        await openLoading();
+        closeButton().focus();
+        await leaguesArrive();
+        expect(document.activeElement).toBe(closeButton());
       });
 
-      it('holds focus on the section, which takes it with tabindex -1, while the leagues load', async () => {
-        await open({ members: MEMBERS, pending: PENDING });
-        const section = page.querySelector<HTMLElement>('#invite')!;
-        section.scrollIntoView = vi.fn();
-        expect(section.getAttribute('tabindex')).toBe('-1');
-        expect(section.classList.contains('focus:outline-none')).toBe(true);
-        jump().click();
-        await o.flush();
-        expect(document.activeElement).toBe(section);
-      });
-
-      describe('a WebKit tap leaves <main> focused; a later choice or scroll cancels the jump', () => {
-        const section = () => page.querySelector<HTMLElement>('#invite')!;
-        async function tapJumpLeavingMainFocused() {
-          await open({ members: MEMBERS, pending: PENDING });
-          main().focus();
-          jump().click();
-          await o.flush();
-          expect(document.activeElement).toBe(section());
-        }
-
-        async function leaguesArrive() {
-          o.subscription(LIST_LEAGUES)!.emit(LEAGUES);
-          await o.flush();
-          expect(input('email')).not.toBeNull();
-          expect(document.activeElement).not.toBe(input('email'));
-        }
-
-        it('a click on a main button that takes no focus', async () => {
-          await tapJumpLeavingMainFocused();
-          const button = page.querySelector<HTMLElement>('main #pending-list button')!;
-          button.click();
-          await leaguesArrive();
-          expect(document.activeElement).not.toBe(button);
-          expect(document.activeElement).toBe(section());
-        });
-
-        it('<main> focused again, as a tap on page text does', async () => {
-          await tapJumpLeavingMainFocused();
-          main().focus();
-          await leaguesArrive();
-          expect(document.activeElement).toBe(main());
-        });
-
-        it('a wheel event', async () => {
-          await tapJumpLeavingMainFocused();
-          page.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
-          await leaguesArrive();
-          expect(document.activeElement).toBe(section());
-        });
-
-        it('a touchmove event', async () => {
-          await tapJumpLeavingMainFocused();
-          page.dispatchEvent(new Event('touchmove', { bubbles: true }));
-          await leaguesArrive();
-          expect(document.activeElement).toBe(section());
-        });
-
-        it('a PageDown keydown', async () => {
-          await tapJumpLeavingMainFocused();
-          section().dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }));
-          await leaguesArrive();
-          expect(document.activeElement).toBe(section());
-        });
-
-        it('a click on the panel heading keeps the jump', async () => {
-          await tapJumpLeavingMainFocused();
-          page.querySelector<HTMLElement>('#invite-heading')!.click();
-          o.subscription(LIST_LEAGUES)!.emit(LEAGUES);
-          await o.flush();
-          expect(document.activeElement).toBe(input('email'));
-        });
-      });
-
-      it('drops the press when focus moved elsewhere before the form appeared', async () => {
-        await open({ members: MEMBERS, pending: PENDING });
-        const scrolled = vi.fn();
-        page.querySelector<HTMLElement>('#invite')!.scrollIntoView = scrolled;
-        jump().click();
-        await o.flush();
-        const elsewhere = page.querySelector<HTMLElement>('main button')!;
-        expect(elsewhere.closest('#invite')).toBeNull();
-        elsewhere.focus();
-        expect(document.activeElement).toBe(elsewhere);
-
-        o.subscription(LIST_LEAGUES)!.emit(LEAGUES);
-        await o.flush();
-        expect(input('email')).not.toBeNull();
-        expect(document.activeElement).toBe(elsewhere);
-      });
-
-      it('a form that appears without a press takes no focus', async () => {
-        await open({ members: MEMBERS, pending: PENDING });
-        o.subscription(LIST_LEAGUES)!.emit(LEAGUES);
-        await o.flush();
-        expect(document.activeElement).not.toBe(input('email'));
+      it('a scroll keeps the form from taking focus', async () => {
+        await openLoading();
+        panel().dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+        await leaguesArrive();
+        expect(document.activeElement).toBe(section());
       });
     });
   });
 
   describe('cards', () => {
-    it('draws the members, pending, and invite panels as bare helm cards, the members card clipping for its sticky footer, the invite panel still focusable and outline-free', async () => {
+    it('draws the members and pending panels as bare helm cards', async () => {
       await openFull();
-      const main = page.querySelector('main')!;
-      expectBareCards(main, [
-        'overflow-clip',
-        'overflow-hidden',
-        'overflow-hidden focus:outline-none',
-      ]);
-      expect(main.querySelector('#invite')!.getAttribute('tabindex')).toBe('-1');
-    });
-
-    it('draws the invite link panel as a bare helm card', async () => {
-      await openFull();
-      await createInvite();
-      expectBareCards(page.querySelector('#invite')!.parentElement!, ['overflow-hidden']);
+      expectBareCards(page.querySelector('main')!, ['overflow-hidden', 'overflow-hidden']);
     });
   });
 
   describe('the form (states 1, 3, and 4)', () => {
     it('is a labelled section and form with the mockup attributes', async () => {
-      await openFull();
-      const section = page.querySelector('#invite')!;
+      await openFullForm();
+      const section = document.querySelector('#invite')!;
       expect(section.tagName).toBe('SECTION');
       expect(section.getAttribute('aria-labelledby')).toBe('invite-heading');
       expect(text(section.querySelector('#invite-heading'))).toBe('Invite staff');
       expect(form().getAttribute('aria-labelledby')).toBe('invite-heading');
       expect(form().getAttribute('aria-describedby')).toBe('invite-note');
       expect(form().hasAttribute('novalidate')).toBe(true);
-      expect(text(page.querySelector('#invite-note'))).toBe(
+      expect(text(document.querySelector('#invite-note'))).toBe(
         'Omni League doesn’t email invites yet. You’ll get a link to send them yourself.',
       );
       expect(text(submitButton())).toBe('Create invite link');
-      expect(
-        tokens(submitButton().className).filter((c) => c !== 'mt-6' && c !== 'w-full'),
-      ).toEqual(tokens(PRIMARY_BUTTON));
+      expect(tokens(submitButton().className).filter((c) => c !== 'w-full')).toEqual(
+        tokens(PRIMARY_BUTTON),
+      );
     });
 
     it('Email: type=email, autocomplete off, no spellcheck or capitalization, with its description', async () => {
-      await openFull();
+      await openFullForm();
       const email = input('email');
-      expect(text(page.querySelector('label[for="email"]'))).toBe('Email');
+      expect(text(document.querySelector('label[for="email"]'))).toBe('Email');
       expect(email.type).toBe('email');
       expect(email.getAttribute('autocomplete')).toBe('off');
       expect(email.getAttribute('spellcheck')).toBe('false');
       expect(email.getAttribute('autocapitalize')).toBe('none');
       expect(email.required).toBe(true);
       expect(email.getAttribute('aria-describedby')).toBe('email-description');
-      expect(text(page.querySelector('#email-description'))).toBe(
+      expect(text(document.querySelector('#email-description'))).toBe(
         'Only an account with this email address can accept the invite.',
       );
     });
 
     it('Role: a fieldset with League organizer chosen first, each radio with its description', async () => {
-      await openFull();
-      const role = page.querySelector('fieldset#role')!;
+      await openFullForm();
+      const role = document.querySelector('fieldset#role')!;
       expect(text(role.querySelector('legend'))).toBe('Role');
       expect(input('role-organizer').checked).toBe(true);
       expect(input('role-admin').checked).toBe(false);
       expect(input('role-organizer').getAttribute('name')).toBe('role');
-      expect(text(page.querySelector('label[for="role-organizer"]'))).toBe('League organizer');
-      expect(text(page.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('label[for="role-organizer"]'))).toBe('League organizer');
+      expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the leagues you choose.',
       );
-      expect(text(page.querySelector('label[for="role-admin"]'))).toBe('Org admin');
-      expect(text(page.querySelector('#role-admin-description'))).toBe(
+      expect(text(document.querySelector('label[for="role-admin"]'))).toBe('Org admin');
+      expect(text(document.querySelector('#role-admin-description'))).toBe(
         'Manages everything in Coastal Bend Rec Club, including staff.',
       );
       expect(input('role-organizer').getAttribute('aria-describedby')).toBe(
@@ -943,8 +874,8 @@ describe('AdminStaff', () => {
     });
 
     it('Role: one radiogroup named by its legend, with a brn-radio per option holding one native radio', async () => {
-      await openFull();
-      const role = page.querySelector('fieldset#role')!;
+      await openFullForm();
+      const role = document.querySelector('fieldset#role')!;
       const groups = role.querySelectorAll('[role="radiogroup"]');
       expect(groups).toHaveLength(1);
       const legend = role.querySelector('legend')!;
@@ -963,16 +894,18 @@ describe('AdminStaff', () => {
     });
 
     it('Role: the unavailable League organizer is disabled in its radio, and Org admin is not', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: [] });
-      expect(page.querySelector('#role-organizer-radio')!.getAttribute('data-disabled')).toBe(
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: [] });
+      expect(document.querySelector('#role-organizer-radio')!.getAttribute('data-disabled')).toBe(
         'true',
       );
-      expect(page.querySelector('#role-admin-radio')!.getAttribute('data-disabled')).toBe('false');
+      expect(document.querySelector('#role-admin-radio')!.getAttribute('data-disabled')).toBe(
+        'false',
+      );
     });
 
     it('Leagues: a fieldset listing every league, drafts included, in list order', async () => {
-      await openFull();
-      const group = page.querySelector('fieldset#leagues')!;
+      await openFullForm();
+      const group = document.querySelector('fieldset#leagues')!;
       expect(text(group.querySelector('legend'))).toBe('Leagues');
       expect(text(group.querySelector('#leagues-description'))).toBe('Choose one or more.');
       const labels = [...group.querySelectorAll('label')].map((l) => text(l));
@@ -982,14 +915,14 @@ describe('AdminStaff', () => {
     });
 
     it('choosing Org admin removes the Leagues group, and League organizer brings it back with the earlier choices (state 3)', async () => {
-      await openFull();
+      await openFullForm();
       await toggleLeague(2);
       await toggleLeague(4);
       await chooseRole('role-admin');
-      expect(page.querySelector('fieldset#leagues')).toBeNull();
+      expect(document.querySelector('fieldset#leagues')).toBeNull();
       expect(input('role-admin').checked).toBe(true);
       await chooseRole('role-organizer');
-      expect(page.querySelector('fieldset#leagues')).not.toBeNull();
+      expect(document.querySelector('fieldset#leagues')).not.toBeNull();
       expect(league(1).getAttribute('aria-checked')).toBe('false');
       expect(league(2).getAttribute('aria-checked')).toBe('true');
       expect(league(3).getAttribute('aria-checked')).toBe('false');
@@ -997,8 +930,8 @@ describe('AdminStaff', () => {
     });
 
     it('no leagues: League organizer is unavailable with the message under the Role group, and Org admin is chosen', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: [] });
-      const role = page.querySelector('fieldset#role')!;
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: [] });
+      const role = document.querySelector('fieldset#role')!;
       expect(input('role-organizer').disabled).toBe(true);
       expect(input('role-organizer').checked).toBe(false);
       expect(input('role-admin').checked).toBe(true);
@@ -1008,11 +941,11 @@ describe('AdminStaff', () => {
       expect(input('role-organizer').getAttribute('aria-describedby')).toBe(
         'role-organizer-description role-unavailable',
       );
-      expect(page.querySelector('fieldset#leagues')).toBeNull();
+      expect(document.querySelector('fieldset#leagues')).toBeNull();
     });
 
     it('no leagues: an org admin can still be invited, with no leagues', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: [] });
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: [] });
       await type('email', 'boss@example.com');
       await submit();
       expect(calls()).toEqual([
@@ -1029,13 +962,13 @@ describe('AdminStaff', () => {
     });
 
     it('a failed league list shows the destructive alert in place of the form', async () => {
-      await open({ members: MEMBERS, pending: PENDING });
+      await openForm({ members: MEMBERS, pending: PENDING });
       o.subscription(LIST_LEAGUES)!.fail(new Error('Server Error: secret'));
       await o.flush();
-      expect(text(page.querySelector('#invite [role="alert"]'))).toBe(
+      expect(text(document.querySelector('#invite [role="alert"]'))).toBe(
         'The leagues could not be loaded. Check your connection and try again.',
       );
-      expect(page.querySelector('#invite form')).toBeNull();
+      expect(document.querySelector('#invite form')).toBeNull();
     });
   });
 
@@ -1056,7 +989,7 @@ describe('AdminStaff', () => {
     ];
 
     const shapes = (errors: { email?: boolean; leagues?: boolean }, leagueCount = 4) => [
-      shapeOf('field-group'),
+      shapeOf('field-group', {}, STICKY_FOOTER_CLEARANCE),
       fieldShape(!!errors.email),
       shapeOf('field-label', { for: 'email' }),
       inputShape(
@@ -1096,18 +1029,18 @@ describe('AdminStaff', () => {
     ];
 
     it('draws the same elements, class sets, and attributes when valid', async () => {
-      await openFull();
+      await openFullForm();
       expect(formShapes(form())).toEqual(shapes({}));
     });
 
     it('marks Email and Leagues invalid and ties each error to its field after an empty submit', async () => {
-      await openFull();
+      await openFullForm();
       await submit();
       expect(formShapes(form())).toEqual(shapes({ email: true, leagues: true }));
     });
 
     it('marks only Email when the server says the account is already staff', async () => {
-      await openFull();
+      await openFullForm();
       await fill();
       await submit();
       o.convex.calls[0].reject(
@@ -1122,7 +1055,7 @@ describe('AdminStaff', () => {
     });
 
     it('dims the League organizer label while no league exists, and shows why', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: [] });
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: [] });
       expect(formShapes(form()).slice(5)).toEqual([
         shapeOf('field-set', { id: 'role' }),
         shapeOf('field-legend', { id: 'role-legend', 'data-variant': 'label' }),
@@ -1133,9 +1066,9 @@ describe('AdminStaff', () => {
     });
 
     it('draws the invite link with a vertical field, the helm label, and the textarea', async () => {
-      await openFull();
+      await openFullForm();
       await createInvite();
-      const link = page.querySelector('#invite')!;
+      const link = document.querySelector('#invite')!;
       expect(formShapes(link)).toEqual([
         shapeOf('field', { 'data-orientation': 'vertical' }, 'mt-5'),
         shapeOf('field-label', { for: 'invite-link' }),
@@ -1151,18 +1084,18 @@ describe('AdminStaff', () => {
 
   describe('validation (state 5)', () => {
     it('an empty email shows "Enter their email address." on Email, focuses it, and sends nothing', async () => {
-      await openFull();
+      await openFullForm();
       await submit();
       expect(error('email')).toBe('Enter their email address.');
       expect(document.activeElement).toBe(input('email'));
       expect(input('email').getAttribute('aria-invalid')).toBe('true');
       expect(input('email').getAttribute('aria-describedby')).toBe('email-description email-error');
-      expect(page.querySelector('#email-error')!.getAttribute('role')).toBe('alert');
+      expect(document.querySelector('#email-error')!.getAttribute('role')).toBe('alert');
       expect(calls()).toEqual([]);
     });
 
     it('a malformed email shows the format message', async () => {
-      await openFull();
+      await openFullForm();
       for (const bad of ['dana', 'dana@', '@example.com', 'a b@example.com']) {
         await type('email', bad);
         await submit();
@@ -1173,7 +1106,7 @@ describe('AdminStaff', () => {
     });
 
     it('a league organizer with no league shows "Choose at least one league." and focuses the first league when Email is valid', async () => {
-      await openFull();
+      await openFullForm();
       await type('email', 'dana@example.com');
       await submit();
       expect(error('leagues')).toBe('Choose at least one league.');
@@ -1183,7 +1116,7 @@ describe('AdminStaff', () => {
     });
 
     it('with Email also invalid, focus goes to Email and both errors show', async () => {
-      await openFull();
+      await openFullForm();
       await submit();
       expect(error('email')).toBe('Enter their email address.');
       expect(error('leagues')).toBe('Choose at least one league.');
@@ -1191,7 +1124,7 @@ describe('AdminStaff', () => {
     });
 
     it('Org admin needs no league', async () => {
-      await openFull();
+      await openFullForm();
       await chooseRole('role-admin');
       await type('email', 'dana@example.com');
       await submit();
@@ -1200,7 +1133,7 @@ describe('AdminStaff', () => {
     });
 
     it('an error clears once its field is valid', async () => {
-      await openFull();
+      await openFullForm();
       await submit();
       await type('email', 'fine@example.com');
       expect(error('email')).toBeNull();
@@ -1223,7 +1156,7 @@ describe('AdminStaff', () => {
     }
 
     it('shows the error with aria-invalid and aria-describedby once a changed Email is left', async () => {
-      await openFull();
+      await openFullForm();
       await type('email', 'dana');
       await leave('email');
       expect(error('email')).toBe('Enter an email address like name@example.com.');
@@ -1232,14 +1165,14 @@ describe('AdminStaff', () => {
     });
 
     it('shows nothing while the user types an invalid partial value', async () => {
-      await openFull();
+      await openFullForm();
       await type('email', 'dana');
       expect(error('email')).toBeNull();
       expect(input('email').hasAttribute('aria-invalid')).toBe(false);
     });
 
     it('shows nothing when focus passes through a field that was never changed; a submit still shows it', async () => {
-      await openFull();
+      await openFullForm();
       await leave('email');
       await leaveLeagues(1, null);
       expect(error('email')).toBeNull();
@@ -1250,7 +1183,7 @@ describe('AdminStaff', () => {
     });
 
     it('clears the error on the keystroke that makes the value valid', async () => {
-      await openFull();
+      await openFullForm();
       await type('email', 'dana');
       await leave('email');
       await type('email', 'dana@example.com');
@@ -1259,7 +1192,7 @@ describe('AdminStaff', () => {
     });
 
     it('checks the leagues when focus leaves the group after a change, not while it moves within', async () => {
-      await openFull();
+      await openFullForm();
       await toggleLeague(1);
       await toggleLeague(1);
       await leaveLeagues(1, league(2));
@@ -1271,10 +1204,10 @@ describe('AdminStaff', () => {
     });
 
     it('"Invite someone else" returns a form that shows nothing as focus passes through', async () => {
-      await openFull();
+      await openFullForm();
       await createInvite();
-      const another = [...page.querySelectorAll<HTMLButtonElement>('#invite button')].find((b) =>
-        b.textContent?.includes('Invite someone else'),
+      const another = [...document.querySelectorAll<HTMLButtonElement>('#invite button')].find(
+        (b) => b.textContent?.includes('Invite someone else'),
       );
       another!.click();
       await o.flush();
@@ -1286,18 +1219,19 @@ describe('AdminStaff', () => {
   });
 
   describe('tournaments', () => {
-    const tournament = (n: number) => page.querySelector<HTMLButtonElement>(`#tournament-${n}`)!;
+    const tournament = (n: number) =>
+      document.querySelector<HTMLButtonElement>(`#tournament-${n}`)!;
     const openWithTournaments = (tournaments: unknown[] = TOURNAMENTS) =>
-      open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, tournaments });
+      openForm({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, tournaments });
     const labels = (group: Element) => [...group.querySelectorAll('label')].map((l) => text(l));
 
     it('names tournaments in the role description and the picker, the leagues first', async () => {
       await openWithTournaments();
-      expect(text(page.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the leagues and tournaments you choose.',
       );
-      const leagues = page.querySelector('fieldset#leagues')!;
-      const tournaments = page.querySelector('fieldset#tournaments')!;
+      const leagues = document.querySelector('fieldset#leagues')!;
+      const tournaments = document.querySelector('fieldset#tournaments')!;
       expect(text(leagues.querySelector('legend'))).toBe('Leagues');
       expect(text(tournaments.querySelector('legend'))).toBe('Tournaments');
       expect(labels(tournaments)).toEqual(TOURNAMENTS.map((t) => t.name));
@@ -1314,64 +1248,74 @@ describe('AdminStaff', () => {
 
     it('draws no Tournaments group, and keeps the league wording, when the organization has none', async () => {
       await openWithTournaments([]);
-      expect(page.querySelector('fieldset#tournaments')).toBeNull();
-      expect(text(page.querySelector('#role-organizer-description'))).toBe(
+      expect(document.querySelector('fieldset#tournaments')).toBeNull();
+      expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the leagues you choose.',
       );
-      expect(text(page.querySelector('#leagues-description'))).toBe('Choose one or more.');
+      expect(text(document.querySelector('#leagues-description'))).toBe('Choose one or more.');
     });
 
     it('draws the Tournaments group alone, with the League organizer role available, when there is no league', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: TOURNAMENTS });
-      expect(page.querySelector('fieldset#leagues')).toBeNull();
-      expect(page.querySelector('fieldset#tournaments')).not.toBeNull();
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: TOURNAMENTS });
+      expect(document.querySelector('fieldset#leagues')).toBeNull();
+      expect(document.querySelector('fieldset#tournaments')).not.toBeNull();
       expect(input('role-organizer').disabled).toBe(false);
       expect(input('role-organizer').checked).toBe(true);
-      expect(page.querySelector('#role-unavailable')).toBeNull();
-      expect(text(page.querySelector('#role-organizer-description'))).toBe(
+      expect(document.querySelector('#role-unavailable')).toBeNull();
+      expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the tournaments you choose.',
       );
-      expect(text(page.querySelector('#leagues-description'))).toBe('Choose one or more.');
+      expect(text(document.querySelector('#leagues-description'))).toBe('Choose one or more.');
     });
 
     it('lists the tournaments in name order, whatever order the server sends', async () => {
       await openWithTournaments([TOURNAMENTS[1], TOURNAMENTS[0]]);
-      expect(labels(page.querySelector('fieldset#tournaments')!)).toEqual(
+      expect(labels(document.querySelector('fieldset#tournaments')!)).toEqual(
         TOURNAMENTS.map((t) => t.name),
       );
     });
 
     it('with neither a league nor a tournament, says to create one first', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: [] });
-      expect(text(page.querySelector('#role-unavailable'))).toBe(
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: [] });
+      expect(text(document.querySelector('#role-unavailable'))).toBe(
         'Create a league first to invite a league organizer.',
       );
     });
 
     it('waits for the tournaments before it draws the form, so nothing moves when they arrive', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, tournaments: 'pending' });
-      expect(page.querySelector('#invite form')).toBeNull();
-      expect(text(page.querySelector('#invite [role="status"]'))).toBe('Loading the leagues.');
+      await openForm({
+        members: MEMBERS,
+        pending: PENDING,
+        leagues: LEAGUES,
+        tournaments: 'pending',
+      });
+      expect(document.querySelector('#invite form')).toBeNull();
+      expect(text(document.querySelector('#invite [role="status"]'))).toBe('Loading the leagues.');
       o.subscription(LIST_TOURNAMENTS)!.emit(TOURNAMENTS);
       await o.flush();
-      expect(page.querySelector('#invite form')).not.toBeNull();
+      expect(document.querySelector('#invite form')).not.toBeNull();
     });
 
     it('a failed tournament list shows its own alert in place of the form', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, tournaments: 'pending' });
+      await openForm({
+        members: MEMBERS,
+        pending: PENDING,
+        leagues: LEAGUES,
+        tournaments: 'pending',
+      });
       o.subscription(LIST_TOURNAMENTS)!.fail(new Error('Server Error: secret'));
       await o.flush();
-      expect(text(page.querySelector('#invite [role="alert"]'))).toBe(
+      expect(text(document.querySelector('#invite [role="alert"]'))).toBe(
         'The tournaments could not be loaded. Check your connection and try again.',
       );
-      expect(page.querySelector('#email')).toBeNull();
+      expect(document.querySelector('#email')).toBeNull();
     });
 
     it('sends the chosen tournaments as programIds with the chosen leagues, in list order', async () => {
       await openWithTournaments();
       await type('email', 'jordan@example.com');
       await toggleLeague(2);
-      page.querySelector<HTMLButtonElement>('#tournament-2')!.click();
+      document.querySelector<HTMLButtonElement>('#tournament-2')!.click();
       tournament(1).click();
       await o.harness.fixture.whenStable();
       await submit();
@@ -1425,9 +1369,9 @@ describe('AdminStaff', () => {
       await type('email', 'dana@example.com');
       await submit();
       expect(error('leagues')).toBe('Choose at least one league or tournament.');
-      expect(page.querySelector('fieldset#tournaments #leagues-error')).not.toBeNull();
+      expect(document.querySelector('fieldset#tournaments #leagues-error')).not.toBeNull();
       for (const group of ['leagues', 'tournaments']) {
-        const fieldset = page.querySelector(`fieldset#${group}`)!;
+        const fieldset = document.querySelector(`fieldset#${group}`)!;
         expect(fieldset.getAttribute('aria-describedby')).toContain('leagues-error');
         expect(fieldset.getAttribute('data-invalid')).toBe('true');
       }
@@ -1436,7 +1380,7 @@ describe('AdminStaff', () => {
     });
 
     it('with nothing chosen and only tournaments to choose from, focuses the first tournament', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: TOURNAMENTS });
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: TOURNAMENTS });
       await type('email', 'dana@example.com');
       await submit();
       expect(error('leagues')).toBe('Choose at least one league or tournament.');
@@ -1469,7 +1413,7 @@ describe('AdminStaff', () => {
       await submit();
       o.convex.calls[0].resolve({ inviteId: 'inv_new', token: TOKEN, expiresAt: NOW + 14 * DAY });
       await o.flush();
-      [...page.querySelectorAll<HTMLButtonElement>('#invite button')]
+      [...document.querySelectorAll<HTMLButtonElement>('#invite button')]
         .find((b) => b.textContent?.includes('Invite someone else'))!
         .click();
       await o.flush();
@@ -1477,7 +1421,7 @@ describe('AdminStaff', () => {
     });
 
     it('names a member’s and a pending invite’s tournaments after their leagues', async () => {
-      await open({
+      await openForm({
         members: [
           ...MEMBERS,
           {
@@ -1513,24 +1457,24 @@ describe('AdminStaff', () => {
   });
 
   describe('camps', () => {
-    const camp = (n: number) => page.querySelector<HTMLButtonElement>(`#camp-${n}`)!;
+    const camp = (n: number) => document.querySelector<HTMLButtonElement>(`#camp-${n}`)!;
     const openWithCamps = (camps: unknown[] = CAMPS, tournaments: unknown[] = []) =>
-      open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, tournaments, camps });
+      openForm({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, tournaments, camps });
     const labels = (group: Element) => [...group.querySelectorAll('label')].map((l) => text(l));
 
     it('lists the camps under their own heading in name order, after the leagues and the tournaments', async () => {
       await openWithCamps(CAMPS, TOURNAMENTS);
-      const camps = page.querySelector('fieldset#camps')!;
+      const camps = document.querySelector('fieldset#camps')!;
       expect(text(camps.querySelector('legend'))).toBe('Camps');
       expect(labels(camps)).toEqual(['Fall Break Camp', 'Junior Beach Volleyball Camp']);
       expect(
-        page.querySelector('fieldset#tournaments')!.compareDocumentPosition(camps) &
+        document.querySelector('fieldset#tournaments')!.compareDocumentPosition(camps) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(text(page.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the leagues, tournaments, and camps you choose.',
       );
-      expect(text(page.querySelector('#leagues-description'))).toBe(
+      expect(text(document.querySelector('#leagues-description'))).toBe(
         'Choose one or more leagues, tournaments, or camps.',
       );
       expect(camps.querySelector('#leagues-description')).toBeNull();
@@ -1540,40 +1484,40 @@ describe('AdminStaff', () => {
 
     it('draws no Camps group, and keeps the earlier wording, when the organization has none', async () => {
       await openWithCamps([], TOURNAMENTS);
-      expect(page.querySelector('fieldset#camps')).toBeNull();
-      expect(text(page.querySelector('#role-organizer-description'))).toBe(
+      expect(document.querySelector('fieldset#camps')).toBeNull();
+      expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the leagues and tournaments you choose.',
       );
     });
 
     it('draws the Camps group alone, with the League organizer role available, when there is no league', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: [], camps: CAMPS });
-      expect(page.querySelector('fieldset#leagues')).toBeNull();
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: [], camps: CAMPS });
+      expect(document.querySelector('fieldset#leagues')).toBeNull();
       expect(input('role-organizer').disabled).toBe(false);
       expect(input('role-organizer').checked).toBe(true);
-      expect(page.querySelector('#role-unavailable')).toBeNull();
-      expect(text(page.querySelector('#role-organizer-description'))).toBe(
+      expect(document.querySelector('#role-unavailable')).toBeNull();
+      expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the camps you choose.',
       );
     });
 
     it('waits for the camps before it draws the form, so nothing moves when they arrive', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, camps: 'pending' });
-      expect(page.querySelector('#invite form')).toBeNull();
-      expect(text(page.querySelector('#invite [role="status"]'))).toBe('Loading the leagues.');
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, camps: 'pending' });
+      expect(document.querySelector('#invite form')).toBeNull();
+      expect(text(document.querySelector('#invite [role="status"]'))).toBe('Loading the leagues.');
       o.subscription(LIST_CAMPS)!.emit(CAMPS);
       await o.flush();
-      expect(page.querySelector('#invite form')).not.toBeNull();
+      expect(document.querySelector('#invite form')).not.toBeNull();
     });
 
     it('a failed camp list shows its own alert in place of the form', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, camps: 'pending' });
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, camps: 'pending' });
       o.subscription(LIST_CAMPS)!.fail(new Error('Server Error: secret'));
       await o.flush();
-      expect(text(page.querySelector('#invite [role="alert"]'))).toBe(
+      expect(text(document.querySelector('#invite [role="alert"]'))).toBe(
         'The camps could not be loaded. Check your connection and try again.',
       );
-      expect(page.querySelector('#email')).toBeNull();
+      expect(document.querySelector('#email')).toBeNull();
     });
 
     it('sends the chosen tournaments and camps together as programIds, tournaments first, each in list order', async () => {
@@ -1581,7 +1525,7 @@ describe('AdminStaff', () => {
       await type('email', 'jordan@example.com');
       camp(2).click();
       camp(1).click();
-      page.querySelector<HTMLButtonElement>('#tournament-1')!.click();
+      document.querySelector<HTMLButtonElement>('#tournament-1')!.click();
       await o.harness.fixture.whenStable();
       await submit();
       expect(calls()).toEqual([
@@ -1634,7 +1578,7 @@ describe('AdminStaff', () => {
       await type('email', 'dana@example.com');
       await submit();
       expect(error('leagues')).toBe('Choose at least one league or camp.');
-      expect(page.querySelector('fieldset#camps #leagues-error')).not.toBeNull();
+      expect(document.querySelector('fieldset#camps #leagues-error')).not.toBeNull();
       expect(document.activeElement).toBe(league(1));
       expect(calls()).toEqual([]);
     });
@@ -1654,7 +1598,7 @@ describe('AdminStaff', () => {
       await submit();
       o.convex.calls[0].resolve({ inviteId: 'inv_new', token: TOKEN, expiresAt: NOW + 14 * DAY });
       await o.flush();
-      [...page.querySelectorAll<HTMLButtonElement>('#invite button')]
+      [...document.querySelectorAll<HTMLButtonElement>('#invite button')]
         .find((b) => b.textContent?.includes('Invite someone else'))!
         .click();
       await o.flush();
@@ -1662,7 +1606,7 @@ describe('AdminStaff', () => {
     });
 
     it('names a member’s and a pending invite’s camps after their leagues and tournaments', async () => {
-      await open({
+      await openForm({
         members: [
           ...MEMBERS,
           {
@@ -1699,28 +1643,34 @@ describe('AdminStaff', () => {
   });
 
   describe('training programs', () => {
-    const training = (n: number) => page.querySelector<HTMLButtonElement>(`#training-${n}`)!;
-    const camp = (n: number) => page.querySelector<HTMLButtonElement>(`#camp-${n}`)!;
+    const training = (n: number) => document.querySelector<HTMLButtonElement>(`#training-${n}`)!;
+    const camp = (n: number) => document.querySelector<HTMLButtonElement>(`#camp-${n}`)!;
     const openWithTraining = (
       programs: unknown[] = TRAINING,
       extra: { tournaments?: unknown[]; camps?: unknown[] } = {},
     ) =>
-      open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, ...extra, training: programs });
+      openForm({
+        members: MEMBERS,
+        pending: PENDING,
+        leagues: LEAGUES,
+        ...extra,
+        training: programs,
+      });
     const labels = (group: Element) => [...group.querySelectorAll('label')].map((l) => text(l));
 
     it('lists the training programs under their own heading in name order, after the leagues, tournaments, and camps', async () => {
       await openWithTraining(TRAINING, { tournaments: TOURNAMENTS, camps: CAMPS });
-      const group = page.querySelector('fieldset#training')!;
+      const group = document.querySelector('fieldset#training')!;
       expect(text(group.querySelector('legend'))).toBe('Training programs');
       expect(labels(group)).toEqual(['Adult Passing Clinic', 'Tuesday Serving Clinic']);
       expect(
-        page.querySelector('fieldset#camps')!.compareDocumentPosition(group) &
+        document.querySelector('fieldset#camps')!.compareDocumentPosition(group) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(text(page.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the leagues, tournaments, camps, and training programs you choose.',
       );
-      expect(text(page.querySelector('#leagues-description'))).toBe(
+      expect(text(document.querySelector('#leagues-description'))).toBe(
         'Choose one or more leagues, tournaments, camps, or training programs.',
       );
       expect(training(1).getAttribute('role')).toBe('checkbox');
@@ -1729,38 +1679,38 @@ describe('AdminStaff', () => {
 
     it('draws no Training programs group, and keeps the earlier wording, when the organization has none', async () => {
       await openWithTraining([], { tournaments: TOURNAMENTS });
-      expect(page.querySelector('fieldset#training')).toBeNull();
-      expect(text(page.querySelector('#role-organizer-description'))).toBe(
+      expect(document.querySelector('fieldset#training')).toBeNull();
+      expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the leagues and tournaments you choose.',
       );
     });
 
     it('draws the group alone, with the League organizer role available, when there is no league', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: [], training: TRAINING });
-      expect(page.querySelector('fieldset#leagues')).toBeNull();
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: [], training: TRAINING });
+      expect(document.querySelector('fieldset#leagues')).toBeNull();
       expect(input('role-organizer').disabled).toBe(false);
       expect(input('role-organizer').checked).toBe(true);
-      expect(text(page.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-organizer-description'))).toBe(
         'Runs only the training programs you choose.',
       );
     });
 
     it('waits for the training programs before it draws the form, so nothing moves when they arrive', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, training: 'pending' });
-      expect(page.querySelector('#invite form')).toBeNull();
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, training: 'pending' });
+      expect(document.querySelector('#invite form')).toBeNull();
       o.subscription(LIST_TRAINING)!.emit(TRAINING);
       await o.flush();
-      expect(page.querySelector('#invite form')).not.toBeNull();
+      expect(document.querySelector('#invite form')).not.toBeNull();
     });
 
     it('a failed list shows its own alert in place of the form', async () => {
-      await open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, training: 'pending' });
+      await openForm({ members: MEMBERS, pending: PENDING, leagues: LEAGUES, training: 'pending' });
       o.subscription(LIST_TRAINING)!.fail(new Error('Server Error: secret'));
       await o.flush();
-      expect(text(page.querySelector('#invite [role="alert"]'))).toBe(
+      expect(text(document.querySelector('#invite [role="alert"]'))).toBe(
         'The training programs could not be loaded. Check your connection and try again.',
       );
-      expect(page.querySelector('#email')).toBeNull();
+      expect(document.querySelector('#email')).toBeNull();
     });
 
     it('sends the chosen programs together as programIds, tournaments, then camps, then training, each in list order', async () => {
@@ -1769,7 +1719,7 @@ describe('AdminStaff', () => {
       training(2).click();
       training(1).click();
       camp(1).click();
-      page.querySelector<HTMLButtonElement>('#tournament-1')!.click();
+      document.querySelector<HTMLButtonElement>('#tournament-1')!.click();
       await o.harness.fixture.whenStable();
       await submit();
       expect(calls()).toEqual([
@@ -1800,7 +1750,7 @@ describe('AdminStaff', () => {
       await type('email', 'dana@example.com');
       await submit();
       expect(error('leagues')).toBe('Choose at least one league or training program.');
-      expect(page.querySelector('fieldset#training #leagues-error')).not.toBeNull();
+      expect(document.querySelector('fieldset#training #leagues-error')).not.toBeNull();
       expect(calls()).toEqual([]);
     });
 
@@ -1826,7 +1776,7 @@ describe('AdminStaff', () => {
       await submit();
       o.convex.calls[0].resolve({ inviteId: 'inv_new', token: TOKEN, expiresAt: NOW + 14 * DAY });
       await o.flush();
-      [...page.querySelectorAll<HTMLButtonElement>('#invite button')]
+      [...document.querySelectorAll<HTMLButtonElement>('#invite button')]
         .find((b) => b.textContent?.includes('Invite someone else'))!
         .click();
       await o.flush();
@@ -1834,7 +1784,7 @@ describe('AdminStaff', () => {
     });
 
     it('names a member’s and a pending invite’s training programs after their other programs', async () => {
-      await open({
+      await openForm({
         members: [
           ...MEMBERS,
           {
@@ -1868,7 +1818,7 @@ describe('AdminStaff', () => {
 
   describe('creating the invite (states 7 and 8)', () => {
     it('sends the organization id, the normalised email, the role, and the chosen league ids in list order; while in flight the button says so', async () => {
-      await openFull();
+      await openFullForm();
       await type('email', '  Jordan.Mills@Example.com ');
       await toggleLeague(4);
       await toggleLeague(2);
@@ -1889,7 +1839,7 @@ describe('AdminStaff', () => {
       expect(submitButton().getAttribute('aria-disabled')).toBe('true');
       expect(submitButton().disabled).toBe(false);
       expectPendingSpinner(submitButton());
-      expect(text(page.querySelector('#invite form p[role="status"].sr-only'))).toBe(
+      expect(text(document.querySelector('#invite form p[role="status"].sr-only'))).toBe(
         'Creating the invite link.',
       );
       await submit();
@@ -1897,7 +1847,7 @@ describe('AdminStaff', () => {
     });
 
     it('an org admin invite sends no leagues, whatever was checked before', async () => {
-      await openFull();
+      await openFullForm();
       await toggleLeague(1);
       await chooseRole('role-admin');
       await type('email', 'boss@example.com');
@@ -1911,11 +1861,10 @@ describe('AdminStaff', () => {
     });
 
     it('on success the form panel becomes the link panel: heading "Invite link ready" with focus, the sentence, the note, and the whole link in a read-only text area', async () => {
-      await openFull();
+      await openFullForm();
       await createInvite();
-      expect(page.querySelector('#invite form')).toBeNull();
-      const section = page.querySelector('#invite')!;
-      expect(section.getAttribute('aria-labelledby')).toBe('invite-link-heading');
+      expect(document.querySelector('#invite form')).toBeNull();
+      const section = document.querySelector('#invite')!;
       expect(text(heading())).toBe('Invite link ready');
       expect(heading()!.getAttribute('tabindex')).toBe('-1');
       expect(document.activeElement).toBe(heading());
@@ -1928,7 +1877,7 @@ describe('AdminStaff', () => {
       expect(text(note)).toBe(
         'This is the only time the link is shown. If it’s lost, revoke the invite and create a new one.',
       );
-      expect(text(page.querySelector('label[for="invite-link"]'))).toBe('Invite link');
+      expect(text(document.querySelector('label[for="invite-link"]'))).toBe('Invite link');
       expect(linkBox().readOnly).toBe(true);
       expect(linkBox().value).toBe(expectedLink());
       expect(linkBox().getAttribute('aria-describedby')).toBe('copy-status');
@@ -1940,7 +1889,7 @@ describe('AdminStaff', () => {
     });
 
     it('the invite is listed as pending without a link, once the live list has it', async () => {
-      await openFull();
+      await openFullForm();
       await createInvite();
       o.subscription(LIST_PENDING)!.emit([
         ...PENDING,
@@ -1961,23 +1910,23 @@ describe('AdminStaff', () => {
     });
 
     it('the token reaches no attribute and no text: it is only the text area’s value', async () => {
-      await openFull();
+      await openFullForm();
       await createInvite();
-      expect(page.querySelector('main')!.innerHTML).not.toContain(TOKEN);
-      expect(page.querySelector('main')!.textContent).not.toContain(TOKEN);
+      expect(document.querySelector('main')!.innerHTML).not.toContain(TOKEN);
+      expect(document.querySelector('main')!.textContent).not.toContain(TOKEN);
       expect(linkBox().value).toContain(TOKEN);
     });
 
     it('"Invite someone else" returns the empty form with focus on Email, and the link is gone from the page', async () => {
-      await openFull();
+      await openFullForm();
       await createInvite();
-      const again = [...page.querySelectorAll<HTMLButtonElement>('#invite button')].find((b) =>
+      const again = [...document.querySelectorAll<HTMLButtonElement>('#invite button')].find((b) =>
         text(b)?.includes('Invite someone else'),
       )!;
       again.click();
       await o.flush();
-      expect(page.querySelector('#invite-link')).toBeNull();
-      expect(page.textContent).not.toContain(TOKEN);
+      expect(document.querySelector('#invite-link')).toBeNull();
+      expect(document.body.textContent).not.toContain(TOKEN);
       expect(input('email').value).toBe('');
       expect(input('role-organizer').checked).toBe(true);
       expect(league(4).getAttribute('aria-checked')).toBe('false');
@@ -1985,13 +1934,13 @@ describe('AdminStaff', () => {
     });
 
     it('a page opened afterwards shows no link or token anywhere', async () => {
-      await openFull();
+      await openFullForm();
       await createInvite();
       TestBed.resetTestingModule();
-      await openFull();
-      expect(page.querySelector('textarea')).toBeNull();
-      expect(page.textContent).not.toContain(TOKEN);
-      expect(page.textContent).not.toContain('/invites/accept');
+      await openFullForm();
+      expect(document.querySelector('textarea')).toBeNull();
+      expect(document.body.textContent).not.toContain(TOKEN);
+      expect(document.body.textContent).not.toContain('/invites/accept');
     });
   });
 
@@ -2007,7 +1956,7 @@ describe('AdminStaff', () => {
     it('writes the whole link to the clipboard, the button says "Copied", and the status says "Link copied."', async () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       stubClipboard(writeText);
-      await openFull();
+      await openFullForm();
       await createInvite();
       copyButton().focus();
       copyButton().click();
@@ -2023,7 +1972,7 @@ describe('AdminStaff', () => {
 
     it('a rejected write shows "Couldn\'t copy. Select the link and copy it.", keeps the button text, and keeps the link visible', async () => {
       stubClipboard(vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError')));
-      await openFull();
+      await openFullForm();
       await createInvite();
       copyButton().click();
       await o.flush();
@@ -2035,7 +1984,7 @@ describe('AdminStaff', () => {
 
     it('a missing clipboard shows the same message', async () => {
       stubClipboard(undefined);
-      await openFull();
+      await openFullForm();
       await createInvite();
       copyButton().click();
       await o.flush();
@@ -2050,7 +1999,7 @@ describe('AdminStaff', () => {
         .mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
         .mockResolvedValue(undefined);
       stubClipboard(writeText);
-      await openFull();
+      await openFullForm();
       await createInvite();
       copyButton().click();
       await o.flush();
@@ -2063,7 +2012,7 @@ describe('AdminStaff', () => {
 
   describe('refusals and failures (states 6 and 7)', () => {
     it('already a member: the message under Email, focus on Email, the values kept', async () => {
-      await openFull();
+      await openFullForm();
       await fill();
       await submit();
       o.convex.calls[0].reject(
@@ -2084,7 +2033,7 @@ describe('AdminStaff', () => {
     });
 
     it('already invited: the message names revoking first', async () => {
-      await openFull();
+      await openFullForm();
       await fill();
       await submit();
       o.convex.calls[0].reject(
@@ -2098,11 +2047,11 @@ describe('AdminStaff', () => {
       expect(error('email')).toBe(
         'jordan.mills@example.com already has a pending invite. To send a new link, revoke that invite first.',
       );
-      expect(page.querySelector('textarea')).toBeNull();
+      expect(document.querySelector('textarea')).toBeNull();
     });
 
     it('any other failure shows the form alert and focuses it, keeping the values', async () => {
-      await openFull();
+      await openFullForm();
       await fill();
       await submit();
       o.convex.calls[0].reject(new Error('Server Error: secret'));
@@ -2111,14 +2060,14 @@ describe('AdminStaff', () => {
       expect(text(alert)).toBe(
         'The invite could not be created. Check your connection and try again.',
       );
-      expect(page.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
       expect(document.activeElement).toBe(alert);
       expect(input('email').value).toBe('Jordan.Mills@Example.com');
       expect(text(submitButton())).toBe('Create invite link');
     });
 
     it('titles the failure alert with its heading above its description', async () => {
-      await openFull();
+      await openFullForm();
       await fill();
       await submit();
       o.convex.calls[0].reject(new Error('Server Error: secret'));
@@ -2141,7 +2090,7 @@ describe('AdminStaff', () => {
       }
 
       it('the button looks disabled but stays focusable, and a press shows the offline alert and sends nothing', async () => {
-        await openFull();
+        await openFullForm();
         await fill();
         await goOffline();
         expect(submitButton().getAttribute('aria-disabled')).toBe('true');
@@ -2158,7 +2107,7 @@ describe('AdminStaff', () => {
       });
 
       it('a refusal from the adapter at call time shows the offline alert', async () => {
-        await openFull();
+        await openFullForm();
         await fill();
         await submit();
         o.convex.calls[0].reject(new ConvexOfflineError());
@@ -2186,7 +2135,7 @@ describe('AdminStaff', () => {
       expect(calls()).toEqual([[REVOKE, { inviteId: 'inv_dana' }]]);
       expect(o.convex.calls[0].kind).toBe('mutation');
       expect(confirm).not.toHaveBeenCalled();
-      expect(page.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull();
+      expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull();
     });
 
     it('on success a status above the list says the invite is revoked, and focus moves to it', async () => {
@@ -2227,6 +2176,7 @@ describe('AdminStaff', () => {
       o.convex.calls[0].resolve(null);
       o.subscription(LIST_PENDING)!.emit([PENDING[1]]);
       await o.flush();
+      await pressInvite();
       await type('email', 'dana.whitlock@example.com');
       await toggleLeague(4);
       await submit();
@@ -2255,8 +2205,8 @@ describe('AdminStaff', () => {
       expect(text(box)).toBe(
         'The invite could not be revoked. The invite is unchanged. Reload the page and try again.',
       );
-      expect(page.textContent).not.toContain('secret');
-      expect(page.textContent).not.toContain('Check your connection and try again.');
+      expect(document.body.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('Check your connection and try again.');
       expect(document.activeElement).toBe(box);
       expect(pending()).toHaveLength(2);
     });
@@ -2322,11 +2272,12 @@ describe('AdminStaff', () => {
       ],
     ];
 
-    describe('a user who moves on to Email while the revoke is in flight keeps focus there', () => {
+    describe('a user who opens the invite panel while the revoke is in flight keeps focus there', () => {
       for (const [name, reply] of revokeReplies) {
         it(name, async () => {
           await openFull();
           await press(0);
+          await pressInvite();
           const email = input('email');
           email.focus();
           reply();
@@ -2338,7 +2289,7 @@ describe('AdminStaff', () => {
     });
 
     describe('focus after the reply to a Revoke follows what the user pressed or focused last', () => {
-      const description = () => page.querySelector<HTMLElement>('h1 + p')!;
+      const description = () => document.querySelector<HTMLElement>('h1 + p')!;
       const pressWithoutFocus = async () => {
         main().focus();
         await press(0);
@@ -2355,22 +2306,15 @@ describe('AdminStaff', () => {
             expect(document.activeElement).toBe(statusBox());
           });
 
-          const moves: [string, () => void][] = [
-            ['plain text in the page', () => description().click()],
-            ['a Role radio', () => input('role-admin').click()],
-            ['a league check box', () => league(1).click()],
-          ];
-          for (const [move, click] of moves) {
-            it(`leaves focus on <main> after a click on ${move} without focus`, async () => {
-              await openFull();
-              await pressWithoutFocus();
-              click();
-              reply();
-              await o.flush();
-              expect(statusBox()).not.toBeNull();
-              expect(document.activeElement).toBe(main());
-            });
-          }
+          it('leaves focus on <main> after a click on plain text in the page without focus', async () => {
+            await openFull();
+            await pressWithoutFocus();
+            description().click();
+            reply();
+            await o.flush();
+            expect(statusBox()).not.toBeNull();
+            expect(document.activeElement).toBe(main());
+          });
 
           it('leaves focus on <body> after the pressed Revoke lost focus to it', async () => {
             await openFull();
@@ -2602,8 +2546,8 @@ describe('AdminStaff', () => {
       expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(
         'The invite stays revoked. Reload the page, then invite this address again.',
       );
-      expect(page.textContent).not.toContain('secret');
-      expect(page.textContent).not.toContain('Check your connection');
+      expect(document.body.textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('Check your connection');
       expect(document.activeElement).toBe(box);
       expect(undoButton()).toBeUndefined();
       expect(o.convex.calls).toHaveLength(2);
@@ -2686,6 +2630,7 @@ describe('AdminStaff', () => {
 
       it('leaves focus where it is when Undo did not have it', async () => {
         await revokeDana();
+        await pressInvite();
         const email = input('email');
         email.focus();
         await windowPasses();
@@ -2826,12 +2771,13 @@ describe('AdminStaff', () => {
         expect(document.activeElement).toBe(statusBox());
       });
 
-      describe('a user who moves on to Email while an Undo is in flight keeps focus there', () => {
+      describe('a user who opens the invite panel while an Undo is in flight keeps focus there', () => {
         for (const [name, reply] of undoReplies) {
           for (const windowPassed of [false, true]) {
             it(`${name}, with the window ${windowPassed ? 'passed' : 'open'}`, async () => {
               await revokeDana();
               await pressUndo();
+              await pressInvite();
               const email = input('email');
               email.focus();
               if (windowPassed) await windowPasses();
@@ -2878,7 +2824,7 @@ describe('AdminStaff', () => {
           await revokeDana();
           main().focus();
           await pressUndo();
-          page.querySelector<HTMLElement>('h1 + p')!.click();
+          document.querySelector<HTMLElement>('h1 + p')!.click();
           reply();
           await o.flush();
           expect(statusBox()).not.toBeNull();

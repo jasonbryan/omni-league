@@ -42,6 +42,22 @@ describe('TeamConfirmationStatus on the team page', () => {
     ]);
   });
 
+  it('opens the invite panel from the missing players, and Close returns focus to them', async () => {
+    const o = await open(withConfirmation(false, [NEEDS_TWO]));
+    const link = block(o)!.querySelector('a')!;
+    link.click();
+    await o.flush();
+    const panel = document.querySelector('#invite-form')!;
+    expect(panel.querySelector('#email')).not.toBeNull();
+    panel
+      .closest('hlm-sheet-content')!
+      .querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
+      .click();
+    await o.flush();
+    expect(document.querySelector('#invite-form')).toBeNull();
+    expect(document.activeElement).toBe(link);
+  });
+
   it('shows the words of a reason this version does not know', async () => {
     const o = await open(withConfirmation(false, [reason('later_kind', 'Waiver missing')]));
     expect(reasons(o)).toEqual(['Waiver missing']);

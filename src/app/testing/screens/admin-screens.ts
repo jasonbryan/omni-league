@@ -454,7 +454,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin staff tab',
     `${BASE}/staff`,
-    { phone: 12, desktop: 11 },
+    { phone: 4, desktop: 4 },
     {
       ...ADMIN,
       'invites:pendingCount': 1,

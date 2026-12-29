@@ -110,16 +110,29 @@ describe('TeamPage: invites', () => {
   }
 
   const main = () => o.harness.routeNativeElement!.querySelector('main')!;
-  const email = () => main().querySelector<HTMLInputElement>('#email')!;
+  const panel = () => document.querySelector<HTMLElement>('#invite-form');
+  const inviteButton = () =>
+    [...main().querySelectorAll('button')].find((b) => text(b) === 'Invite players');
+  const email = () => document.querySelector<HTMLInputElement>('#email')!;
   const submitButton = () =>
-    main().querySelector<HTMLButtonElement>('#invite button[type="submit"]')!;
+    document.querySelector<HTMLButtonElement>('#invite-form button[type="submit"]')!;
+  const panelButton = (label: string) =>
+    [...panel()!.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      text(b)?.includes(label),
+    )!;
+
+  async function openForm(team?: object, pending?: object | null) {
+    await open(team, pending);
+    inviteButton()!.click();
+    await o.flush();
+  }
   const pendingRows = () => [...main().querySelectorAll<HTMLElement>('#pending-list > li')];
   const pendingSection = () => main().querySelector('section[aria-labelledby="pending-heading"]');
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
-  const linkBox = () => main().querySelector<HTMLTextAreaElement>('#invite-link')!;
-  const copyStatus = () => main().querySelector<HTMLElement>('#copy-status')!;
+  const linkBox = () => document.querySelector<HTMLTextAreaElement>('#invite-link')!;
+  const copyStatus = () => document.querySelector<HTMLElement>('#copy-status')!;
   const copyButton = () =>
-    [...main().querySelectorAll<HTMLButtonElement>('#invite button')].find((b) =>
+    [...document.querySelectorAll<HTMLButtonElement>('#invite-form button')].find((b) =>
       /Cop(y link|ied)/.test(b.textContent ?? ''),
     )!;
 
@@ -188,9 +201,9 @@ describe('TeamPage: invites', () => {
         'Revoke the invite to kai.nakamura@example.com',
       ],
     ]);
-    expect(text(main().querySelector('#invite-heading'))).toBe('Invite players');
-    const jump = [...main().querySelectorAll('a')].find((a) => text(a) === 'Invite players');
-    expect(jump?.getAttribute('href')).toBe('/app/teams/team_sharks#invite');
+    expect(inviteButton()?.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(panel()).toBeNull();
+    expect(main().querySelector('form')).toBeNull();
   });
 
   it('one pending invite reads in the singular, and none shows the empty state', async () => {
@@ -212,18 +225,18 @@ describe('TeamPage: invites', () => {
       'You’re an organizer of Sunday Reverse Coed 4s, so you can manage this team’s roster.',
     );
     expect(main().textContent).not.toContain('You’re the captain.');
-    expect(email()).not.toBeNull();
+    expect(inviteButton()).toBeDefined();
     expect(pendingRows()).toHaveLength(2);
   });
 
   it('a member who cannot manage the team gets no form, no pending list, and no addresses, and asks for none', async () => {
     await open({ ...SHARKS, viewerIsCaptain: false, viewerCanManage: false }, null);
     expect(o.subscription(LIST_PENDING)).toBeUndefined();
-    expect(main().querySelector('#invite')).toBeNull();
+    expect(panel()).toBeNull();
     expect(pendingSection()).toBeNull();
     expect(main().querySelector('[data-testid="pending-count"]')).toBeNull();
     expect(main().textContent).not.toContain('@');
-    expect([...main().querySelectorAll('a')].some((a) => text(a) === 'Invite players')).toBe(false);
+    expect(inviteButton()).toBeUndefined();
   });
 
   it('a pending list that fails says so and keeps the form', async () => {
@@ -231,94 +244,79 @@ describe('TeamPage: invites', () => {
     o.subscription(LIST_PENDING)!.fail(new Error('Server Error'));
     await o.flush();
     expect(pendingSection()?.textContent).toContain('The pending invites could not be loaded.');
-    expect(email()).not.toBeNull();
+    expect(inviteButton()).toBeDefined();
   });
 
-  describe('the invite jump and the #invite landing', () => {
-    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
-    let scrolled: ReturnType<typeof vi.fn<() => void>>;
-
-    beforeEach(() => {
-      // jsdom has no scrollIntoView.
-      scrolled = vi.fn<() => void>();
-      Element.prototype.scrollIntoView = scrolled;
-    });
-    afterEach(() => {
-      if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
-      else delete (Element.prototype as Partial<Element>).scrollIntoView;
-    });
-
-    const jump = () =>
-      [...main().querySelectorAll<HTMLAnchorElement>('a')].find(
-        (a) => text(a) === 'Invite players',
-      )!;
-
-    it('the Invite players link scrolls to the invite form and focuses the email field, as the landing does', async () => {
-      await open();
-      jump().click();
-      expect(scrolled.mock.contexts).toEqual([email().closest('section')]);
+  describe('the invite panel and the #invite landing', () => {
+    it('opens from Invite players with focus on Email, and Close returns focus to the button', async () => {
+      await openForm();
+      expect(text(panel()!.querySelector('h2'))).toBe('Invite players');
       expect(document.activeElement).toBe(email());
-    });
-
-    it('opened at #invite, lands on the form once the pending list has answered', async () => {
-      await open(SHARKS, null, `${URL}#invite`);
-      expect(scrolled).not.toHaveBeenCalled();
-      o.subscription(LIST_PENDING)!.emit(PENDING);
+      panel()!
+        .closest('hlm-sheet-content')!
+        .querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
+        .click();
       await o.flush();
-      expect(scrolled.mock.contexts).toEqual([email().closest('section')]);
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(inviteButton());
+    });
+
+    it('closed after the last place went, moves focus to the full note', async () => {
+      await openForm();
+      o.subscription(GET)!.emit({ ...SHARKS, maxRosterSize: SHARKS.rosterCount });
+      await o.flush();
+      expect(document.querySelectorAll('[id="invite"]')).toHaveLength(1);
+      document.querySelector<HTMLElement>('[aria-label="Close"]')!.click();
+      await o.flush();
+      expect(document.activeElement).toBe(document.querySelector('#team-full-heading'));
+    });
+
+    it('opened at #invite, opens the panel once the team has answered', async () => {
+      await open(SHARKS, null, `${URL}#invite`);
+      expect(panel()).not.toBeNull();
       expect(document.activeElement).toBe(email());
     });
 
-    it('a pending list that changes after the landing neither scrolls nor moves focus', async () => {
+    it('a pending list that changes after the landing neither reopens the panel nor moves focus', async () => {
       await open(SHARKS, PENDING, `${URL}#invite`);
-      scrolled.mockClear();
-      (document.activeElement as HTMLElement).blur();
+      panelButton('Create invite link').focus();
       o.subscription(LIST_PENDING)!.emit({ rows: PENDING.rows.slice(0, 1), total: 1 });
       await o.flush();
-      expect(scrolled).not.toHaveBeenCalled();
-      expect(document.activeElement).not.toBe(email());
+      expect(document.activeElement).toBe(panelButton('Create invite link'));
     });
 
-    it('a member who cannot manage the team opened at #invite gets no scroll and no focus change', async () => {
+    it('a member who cannot manage the team opened at #invite gets no panel and no focus change', async () => {
       await open(
         { ...SHARKS, viewerIsCaptain: false, viewerCanManage: false },
         null,
         `${URL}#invite`,
       );
-      expect(scrolled).not.toHaveBeenCalled();
-      expect(document.activeElement).not.toBe(email());
+      expect(panel()).toBeNull();
       expect(main().contains(document.activeElement)).toBe(false);
     });
   });
 
   describe('cards', () => {
-    it('draws the pending list and the invite form as bare helm cards', async () => {
+    it('draws the pending list as a bare helm card', async () => {
       await open();
       expectBareCard(pendingSection(), 'overflow-hidden');
-      expectBareCard(main().querySelector('#invite'), 'overflow-hidden');
-    });
-
-    it('draws the invite link as a bare helm card', async () => {
-      await open();
-      await createInvite();
-      expectBareCard(main().querySelector('#invite'), 'overflow-hidden');
     });
   });
 
   describe('creating an invite', () => {
     it('an empty or malformed address shows the field error and focuses Email, and sends nothing', async () => {
-      await open();
+      await openForm();
       await submit();
-      expect(text(main().querySelector('#email-error'))).toBe(INVITE_MESSAGES.emailEmpty);
+      expect(text(document.querySelector('#email-error'))).toBe(INVITE_MESSAGES.emailEmpty);
       expect(document.activeElement).toBe(email());
       await type('x@');
       await submit();
-      expect(text(main().querySelector('#email-error'))).toBe(INVITE_MESSAGES.emailInvalid);
+      expect(text(document.querySelector('#email-error'))).toBe(INVITE_MESSAGES.emailInvalid);
       expect(calls()).toEqual([]);
     });
 
     it('sends the trimmed, lowercased address, then shows the link once with its heading focused', async () => {
-      await open();
+      await openForm();
       await type('  Devon.Park@Example.com ');
       await submit();
       expect(calls()).toEqual([
@@ -331,14 +329,14 @@ describe('TeamPage: invites', () => {
       o.convex.calls[0].resolve({ inviteId: 'ti_new', token: TOKEN, expiresAt: NOW + 14 * DAY });
       await o.flush();
       expect(linkBox().value).toBe(`${window.location.origin}/teams/join#${TOKEN}`);
-      expect(document.activeElement).toBe(main().querySelector('#invite-link-heading'));
-      expect(main().querySelector('#invite')?.textContent).toContain(
+      expect(document.activeElement).toBe(document.querySelector('#invite-link-heading'));
+      expect(panel()?.textContent).toContain(
         'Send this link to devon.park@example.com yourself, by email or text. It works until Oct 25, 2026.',
       );
     });
 
     it('a refusal from the server shows under Email and keeps the address', async () => {
-      await open();
+      await openForm();
       await type('kai.nakamura@example.com');
       await submit();
       const message = TEAM_INVITE_MESSAGES.alreadyInvited('kai.nakamura@example.com');
@@ -346,13 +344,13 @@ describe('TeamPage: invites', () => {
         new ConvexError({ field: 'email', code: 'alreadyInvited', message }),
       );
       await o.flush();
-      expect(text(main().querySelector('#email-error'))).toBe(message);
+      expect(text(document.querySelector('#email-error'))).toBe(message);
       expect(email().value).toBe('kai.nakamura@example.com');
       expect(document.activeElement).toBe(email());
     });
 
     it('offline, the press shows the offline alert, sends nothing, and keeps the address', async () => {
-      await open();
+      await openForm();
       await type('x@example.com');
       vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
       window.dispatchEvent(new Event('offline'));
@@ -361,7 +359,7 @@ describe('TeamPage: invites', () => {
       expect(submitButton().getAttribute('aria-disabled')).toBe('true');
       await submit();
       expect(calls()).toEqual([]);
-      const box = main().querySelector<HTMLElement>('#invite [data-slot="alert"]')!;
+      const box = document.querySelector<HTMLElement>('#invite-form [data-slot="alert"]')!;
       expect(text(box)).toBe(
         "You're offline. Nothing was sent. The address is still here. Try again when you're connected.",
       );
@@ -370,38 +368,61 @@ describe('TeamPage: invites', () => {
     });
 
     it('any other failure shows the failure alert', async () => {
-      await open();
+      await openForm();
       await type('x@example.com');
       await submit();
       o.convex.calls[0].reject(new Error('Server Error: secret'));
       await o.flush();
-      expect(text(main().querySelector('#invite [data-slot="alert"]'))).toBe(
+      expect(text(document.querySelector('#invite-form [data-slot="alert"]'))).toBe(
         'The invite could not be created. Check your connection and try again.',
       );
-      expect(main().textContent).not.toContain('secret');
+      expect(document.body.textContent).not.toContain('secret');
     });
 
     it('Invite someone else clears the link and the address, and focuses Email', async () => {
-      await open();
+      await openForm();
       await createInvite();
-      const again = [...main().querySelectorAll<HTMLButtonElement>('#invite button')].find((b) =>
-        text(b)?.includes('Invite someone else'),
+      const again = [...document.querySelectorAll<HTMLButtonElement>('#invite-form button')].find(
+        (b) => text(b)?.includes('Invite someone else'),
       )!;
       again.click();
       await o.flush();
-      expect(main().querySelector('#invite-link')).toBeNull();
-      expect(main().textContent).not.toContain(TOKEN);
+      expect(document.querySelector('#invite-link')).toBeNull();
+      expect(document.body.textContent).not.toContain(TOKEN);
       expect(email().value).toBe('');
       expect(document.activeElement).toBe(email());
     });
 
+    it('keeps the link to copy until Done, which closes the panel and returns focus', async () => {
+      await openForm();
+      await createInvite();
+      expect(linkBox().value).toContain(TOKEN);
+      panelButton('Done').click();
+      await o.flush();
+      expect(panel()).toBeNull();
+      expect(document.body.textContent).not.toContain(TOKEN);
+      expect(document.activeElement).toBe(inviteButton());
+    });
+
+    it('stays open while the link is being created', async () => {
+      await openForm();
+      await type('x@example.com');
+      await submit();
+      panel()!
+        .closest('hlm-sheet-content')!
+        .querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
+        .click();
+      await o.flush();
+      expect(email().value).toBe('x@example.com');
+    });
+
     it('a ConvexOfflineError at call time shows the offline alert', async () => {
-      await open();
+      await openForm();
       await type('x@example.com');
       await submit();
       o.convex.calls[0].reject(new ConvexOfflineError());
       await o.flush();
-      expect(text(main().querySelector('#invite [data-slot="alert"]'))).toContain(
+      expect(text(document.querySelector('#invite-form [data-slot="alert"]'))).toContain(
         'The address is still here.',
       );
     });
@@ -419,7 +440,7 @@ describe('TeamPage: invites', () => {
     it('writes the link, says "Copied", and keeps focus on the button', async () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       stubClipboard(writeText);
-      await open();
+      await openForm();
       await createInvite();
       copyButton().focus();
       copyButton().click();
@@ -434,7 +455,7 @@ describe('TeamPage: invites', () => {
 
     it('a blocked clipboard shows the copy-blocked message, and the link stays selectable', async () => {
       stubClipboard(vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError')));
-      await open();
+      await openForm();
       await createInvite();
       copyButton().click();
       await o.flush();
@@ -449,7 +470,7 @@ describe('TeamPage: invites', () => {
 
     it('a missing clipboard shows the same message', async () => {
       stubClipboard(undefined);
-      await open();
+      await openForm();
       await createInvite();
       copyButton().click();
       await o.flush();
@@ -477,18 +498,18 @@ describe('TeamPage: invites', () => {
     ];
 
     it('draws the same elements, class sets, and attributes when valid', async () => {
-      await open();
-      expect(formShapes(main().querySelector('#invite')!)).toEqual(shapes(false));
+      await openForm();
+      expect(formShapes(panel()!)).toEqual(shapes(false));
     });
 
     it('marks Email invalid and ties its error to it after an empty submit', async () => {
-      await open();
+      await openForm();
       await submit();
-      expect(formShapes(main().querySelector('#invite')!)).toEqual(shapes(true));
+      expect(formShapes(panel()!)).toEqual(shapes(true));
     });
 
     it('marks Email invalid when the server refuses the address', async () => {
-      await open();
+      await openForm();
       await type('kai.nakamura@example.com');
       await submit();
       o.convex.calls[0].reject(
@@ -499,13 +520,13 @@ describe('TeamPage: invites', () => {
         }),
       );
       await o.flush();
-      expect(formShapes(main().querySelector('#invite')!)).toEqual(shapes(true));
+      expect(formShapes(panel()!)).toEqual(shapes(true));
     });
 
     it('draws the invite link with a vertical field, the label, and the read-only textarea', async () => {
-      await open();
+      await openForm();
       await createInvite();
-      expect(formShapes(main().querySelector('#invite')!)).toEqual([
+      expect(formShapes(panel()!)).toEqual([
         shapeOf('field', { 'data-orientation': 'vertical' }, 'mt-5'),
         {
           ...shapeOf('field-label', { for: 'invite-link' }),
@@ -572,10 +593,11 @@ describe('TeamPage: invites', () => {
 
       it('keeps focus where it was and shows no status or alert', async () => {
         await open(SHARKS, ahead(NOW + HOUR));
-        email().focus();
+        const revoke = pendingRows()[1].querySelector('button')!;
+        revoke.focus();
         await hoursPass(1);
         expect(firstRow()).toContain('Expired');
-        expect(document.activeElement).toBe(email());
+        expect(document.activeElement).toBe(revoke);
         expect(
           pendingSection()!.querySelector('[data-slot="alert"], [role="status"], [role="alert"]'),
         ).toBeNull();

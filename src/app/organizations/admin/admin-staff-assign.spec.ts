@@ -161,8 +161,10 @@ describe('AdminStaff: Change leagues and programs', () => {
   const changeButton = (name: string) => buttonIn(name, 'Change leagues and programs');
   const adminButton = (name: string) => buttonIn(name, 'Make org admin');
   const organizerButton = (name: string) => buttonIn(name, 'Make league organizer');
-  const form = () => membersSection().querySelector<HTMLFormElement>('form');
-  const formIn = (name: string) => rowOf(name).querySelector<HTMLFormElement>('form');
+  const form = () => document.querySelector<HTMLFormElement>('#member-access form');
+  const panelHeading = () => text(document.querySelector('#member-access-heading')) ?? null;
+  const sheet = () => document.querySelector('hlm-sheet-content');
+  const closeButton = () => sheet()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!;
   const buttonOfForm = (label: string) =>
     [...form()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => text(b) === label);
   const saveButton = () => form()!.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -171,7 +173,7 @@ describe('AdminStaff: Change leagues and programs', () => {
     const tag = [...form()!.querySelectorAll<HTMLLabelElement>('label')].find(
       (l) => text(l) === label,
     )!;
-    return page.querySelector<HTMLButtonElement>(`#${tag.htmlFor}`)!;
+    return document.querySelector<HTMLButtonElement>(`#${tag.htmlFor}`)!;
   };
   const checked = (label: string) => box(label).getAttribute('aria-checked') === 'true';
   const boxes = () => [...form()!.querySelectorAll<HTMLButtonElement>('button[role="checkbox"]')];
@@ -273,7 +275,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       expect(changeButton('Priya')).toBeUndefined();
     });
 
-    it('is a helm outline button named for the member, collapsed, controlling the form’s id, under the text on phones, whose label wraps at 320px', async () => {
+    it('is a helm outline button named for the member that opens a dialog, under the text on phones, whose label wraps at 320px', async () => {
       await open();
       const button = changeButton('Priya')!;
       expect(button.getAttribute('type')).toBe('button');
@@ -283,8 +285,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       );
       expect(text(button)).toBe('Change leagues and programs for Priya Natarajan');
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Priya Natarajan');
-      expect(button.getAttribute('aria-expanded')).toBe('false');
-      expect(button.getAttribute('aria-controls')).toMatch(/\S/);
+      expect(button.getAttribute('aria-haspopup')).toBe('dialog');
       expect(tokens(button.parentElement!.className)).toEqual(
         tokens('w-full ps-12 sm:w-auto sm:ps-0'),
       );
@@ -292,21 +293,16 @@ describe('AdminStaff: Change leagues and programs', () => {
   });
 
   describe('the form', () => {
-    it('opens under the row with every group and the current leagues and programs checked', async () => {
+    it('opens in the panel with every group and the current leagues and programs checked', async () => {
       await open();
+      expect(sheet()).toBeNull();
+      expect(form()).toBeNull();
       await pressChange('Priya');
-      const button = changeButton('Priya')!;
-      expect(button.getAttribute('aria-expanded')).toBe('true');
-      const opened = formIn('Priya')!;
-      expect(opened).not.toBeNull();
-      const host = document.getElementById(button.getAttribute('aria-controls')!)!;
-      expect(host.contains(opened)).toBe(true);
-      expect(host.classList.contains('w-full')).toBe(true);
-      expect(
-        button.compareDocumentPosition(opened) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      const heading = document.getElementById(opened.getAttribute('aria-labelledby')!);
-      expect(text(heading)).toBe("Change Priya Natarajan's leagues and programs");
+      const opened = form()!;
+      expect(sheet()!.contains(opened)).toBe(true);
+      expect(membersSection().querySelector('form')).toBeNull();
+      expect(panelHeading()).toBe("Change Priya Natarajan's leagues and programs");
+      expect(opened.getAttribute('aria-labelledby')).toBe('member-access-heading');
       expect([...opened.querySelectorAll('legend')].map(text)).toEqual([
         'Leagues',
         'Tournaments',
@@ -340,21 +336,17 @@ describe('AdminStaff: Change leagues and programs', () => {
       expect(checked('Coed 7v7 Rec')).toBe(false);
     });
 
-    it('opening another row’s form, in either mode, closes the first', async () => {
+    it('each row’s button opens the panel for that member and mode', async () => {
       await open();
       await pressChange('Priya');
+      await pressCancel();
       organizerButton('Luis')!.click();
       await o.flush();
-      expect(formIn('Priya')).toBeNull();
-      expect(formIn('Luis')).not.toBeNull();
-      expect(changeButton('Priya')!.getAttribute('aria-expanded')).toBe('false');
+      expect(panelHeading()).toBe('Make Luis Herrera a league organizer');
+      await pressCancel();
       await pressChange('Dana');
-      expect(formIn('Luis')).toBeNull();
-      expect(formIn('Dana')).not.toBeNull();
-      await pressChange('Priya');
-      expect(formIn('Dana')).toBeNull();
-      expect(formIn('Priya')).not.toBeNull();
-      expect(membersSection().querySelectorAll('form')).toHaveLength(1);
+      expect(panelHeading()).toBe("Change Dana Whitlock's leagues and programs");
+      expect(document.querySelectorAll('#member-access form')).toHaveLength(1);
     });
 
     const closers: [string, () => Promise<void>][] = [
@@ -368,25 +360,32 @@ describe('AdminStaff: Change leagues and programs', () => {
           await o.flush();
         },
       ],
-      ['its button pressed again', () => pressChange('Priya')],
+      [
+        'the Close button',
+        async () => {
+          closeButton().click();
+          await o.flush();
+        },
+      ],
     ];
     for (const [name, close] of closers) {
-      it(`closes on ${name} and its button takes focus`, async () => {
+      it(`closes on ${name} and the row’s button takes focus`, async () => {
         await open();
         await pressChange('Priya');
         box('Coed 7v7 Rec').focus();
         await close();
         expect(form()).toBeNull();
-        const button = changeButton('Priya')!;
-        expect(button.getAttribute('aria-expanded')).toBe('false');
-        expect(document.activeElement).toBe(button);
+        expect(sheet()).toBeNull();
+        expect(document.activeElement).toBe(changeButton('Priya'));
       });
     }
 
-    it('while Save is in flight, neither Cancel nor Escape closes it', async () => {
+    it('while Save is in flight, neither Cancel, Close, nor Escape closes it', async () => {
       await changeAndSave();
       expect(cancelButton()!.getAttribute('aria-disabled')).toBe('true');
+      expect(closeButton().getAttribute('aria-disabled')).toBe('true');
       await pressCancel();
+      closeButton().click();
       form()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await o.flush();
       expect(form()).not.toBeNull();
@@ -468,7 +467,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       adminButton('Priya')!.click();
       await pressUndo();
       expect(o.convex.calls).toHaveLength(2);
-      expect(formIn('Priya')).not.toBeNull();
+      expect(panelHeading()).toBe("Change Priya Natarajan's leagues and programs");
       o.convex.calls[1].reject(new Error('Server Error: secret'));
       await o.flush();
       expectActive(changeButton('Priya'));
@@ -513,7 +512,7 @@ describe('AdminStaff: Change leagues and programs', () => {
   });
 
   describe('success', () => {
-    it('closes the form; the status names the leagues and programs with Undo and takes focus; the row lists them', async () => {
+    it('closes the panel; the status names the leagues and programs with Undo; the row lists them, and its button takes focus', async () => {
       await changePriya();
       expect(form()).toBeNull();
       const status = statusBox()!;
@@ -522,19 +521,9 @@ describe('AdminStaff: Change leagues and programs', () => {
       expect(statusMessage()).toBe(
         "They run Coed 7v7 Rec and Sunday Reverse Coed 4s. Undo changing Priya Natarajan's leagues and programs",
       );
-      expect(document.activeElement).toBe(status);
       expect(assignmentsOf('Priya')).toBe('for Coed 7v7 Rec, Sunday Reverse Coed 4s');
-      expect(changeButton('Priya')!.getAttribute('aria-expanded')).toBe('false');
-    });
-
-    it('a user who focused another control outside the form before the reply keeps focus', async () => {
-      await changeAndSave();
-      const email = page.querySelector<HTMLInputElement>('#email')!;
-      email.focus();
-      o.convex.calls[0].resolve(null);
-      await o.flush();
-      expect(statusTitle()).toBe(SAVED_TITLE);
-      expect(document.activeElement).toBe(email);
+      expect(sheet()).toBeNull();
+      expect(document.activeElement).toBe(changeButton('Priya'));
     });
   });
 
@@ -573,12 +562,12 @@ describe('AdminStaff: Change leagues and programs', () => {
     it('an Undo reply after the user focused another control leaves focus there', async () => {
       await changePriya();
       await pressUndo();
-      const email = page.querySelector<HTMLInputElement>('#email')!;
-      email.focus();
+      const other = organizerButton('Luis')!;
+      other.focus();
       o.convex.calls[1].resolve(null);
       await o.flush();
       expect(statusTitle()).toBe('Priya Natarajan runs the same leagues and programs as before.');
-      expect(document.activeElement).toBe(email);
+      expect(document.activeElement).toBe(other);
     });
 
     const refusals: [string, Error, string][] = [
@@ -693,7 +682,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       await emitMembers(
         withPriya({ ...PRIYA, campNames: ['Junior Camp'], programIds: ['pg_gulf', 'pg_junior'] }),
       );
-      expect(formIn('Priya')).not.toBeNull();
+      expect(panelHeading()).toBe("Change Priya Natarajan's leagues and programs");
       expect(checked('Coed 7v7 Rec')).toBe(true);
       expect(checked('Junior Camp')).toBe(false);
       expect(statusBox()).toBeUndefined();
@@ -765,48 +754,6 @@ describe('AdminStaff: Change leagues and programs', () => {
       expect(statusBox()!.getAttribute('role')).toBe('alert');
       expect(statusMessage()).toBe(ROLE_CHANGE_MESSAGES.roleChanged('Priya Natarajan'));
       expect(document.activeElement).toBe(statusBox());
-    });
-
-    it('Make org admin on the same row closes the form as it is sent, and no role-changed notice follows', async () => {
-      await open();
-      await pressChange('Priya');
-      await check('Coed 7v7 Rec');
-      adminButton('Priya')!.click();
-      await o.flush();
-      expect(form()).toBeNull();
-      expect(calls()).toEqual([
-        [
-          SET_ROLE,
-          {
-            membershipId: 'mem_priya',
-            fromRole: 'leagueOrganizer',
-            role: 'orgAdmin',
-            leagueIds: [],
-            programIds: [],
-          },
-        ],
-      ]);
-      expect(statusBox()).toBeUndefined();
-      await emitMembers(withPriya(PRIYA_ADMIN));
-      expect(statusBox()).toBeUndefined();
-      o.convex.calls[0].resolve(null);
-      await o.flush();
-      expect(statusBox()!.getAttribute('role')).toBe('status');
-      expect(statusTitle()).toBe('Priya Natarajan is now an org admin.');
-      expect(undoButton()).toBeDefined();
-      expect(page.textContent).not.toContain('changed by someone else');
-    });
-
-    it('Make org admin pressed offline on the same row sends nothing and leaves the form open', async () => {
-      await open();
-      await pressChange('Priya');
-      await check('Coed 7v7 Rec');
-      await goOffline();
-      adminButton('Priya')!.click();
-      await o.flush();
-      expect(o.convex.calls).toEqual([]);
-      expect(formIn('Priya')).not.toBeNull();
-      expect(checked('Coed 7v7 Rec')).toBe(true);
     });
   });
 

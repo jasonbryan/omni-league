@@ -142,8 +142,10 @@ describe('AdminStaff: Make league organizer', () => {
     );
   const organizerButton = (name: string) => buttonIn(name, 'Make league organizer');
   const adminButton = (name: string) => buttonIn(name, 'Make org admin');
-  const form = () => membersSection().querySelector<HTMLFormElement>('form');
-  const formIn = (name: string) => rowOf(name).querySelector<HTMLFormElement>('form');
+  const form = () => document.querySelector<HTMLFormElement>('#member-access form');
+  const panelHeading = () => text(document.querySelector('#member-access-heading')) ?? null;
+  const sheet = () => document.querySelector('hlm-sheet-content');
+  const closeButton = () => sheet()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!;
   const buttonOfForm = (label: string) =>
     [...form()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => text(b) === label);
   const saveButton = () => form()!.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -152,7 +154,7 @@ describe('AdminStaff: Make league organizer', () => {
     const tag = [...form()!.querySelectorAll<HTMLLabelElement>('label')].find(
       (l) => text(l) === label,
     )!;
-    return page.querySelector<HTMLButtonElement>(`#${tag.htmlFor}`)!;
+    return document.querySelector<HTMLButtonElement>(`#${tag.htmlFor}`)!;
   };
   const boxes = () => [...form()!.querySelectorAll<HTMLButtonElement>('button[role="checkbox"]')];
   const groupsError = () => text(form()?.querySelector('[data-slot="field-error"]')) ?? null;
@@ -238,7 +240,7 @@ describe('AdminStaff: Make league organizer', () => {
       expect(rowOf('Maya').querySelector('button')).toBeNull();
     });
 
-    it('is a helm outline button named for the member, collapsed, controlling the form’s id', async () => {
+    it('is a helm outline button named for the member that opens a dialog', async () => {
       await open();
       const button = organizerButton('Luis')!;
       expect(button.getAttribute('type')).toBe('button');
@@ -246,28 +248,22 @@ describe('AdminStaff: Make league organizer', () => {
       expect(tokens(button.className)).toEqual(tokens(OUTLINE_BUTTON));
       expect(text(button)).toBe('Make league organizer for Luis Herrera');
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Luis Herrera');
-      expect(button.getAttribute('aria-expanded')).toBe('false');
-      expect(button.getAttribute('aria-controls')).toMatch(/\S/);
+      expect(button.getAttribute('aria-haspopup')).toBe('dialog');
       expect(tokens(button.parentElement!.className)).toEqual(tokens('w-full ps-12 sm:w-auto'));
     });
   });
 
   describe('the form', () => {
-    it('opens under the row at full width with every group and nothing chosen, labelled for the member', async () => {
+    it('opens in the panel, headed for the member, with every group and nothing chosen', async () => {
       await open();
+      expect(sheet()).toBeNull();
+      expect(form()).toBeNull();
       await pressOrganizer('Luis');
-      const button = organizerButton('Luis')!;
-      expect(button.getAttribute('aria-expanded')).toBe('true');
-      const opened = formIn('Luis')!;
-      expect(opened).not.toBeNull();
-      const host = document.getElementById(button.getAttribute('aria-controls')!)!;
-      expect(host.contains(opened)).toBe(true);
-      expect(host.classList.contains('w-full')).toBe(true);
-      expect(
-        button.compareDocumentPosition(opened) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      const heading = document.getElementById(opened.getAttribute('aria-labelledby')!);
-      expect(text(heading)).toBe('Make Luis Herrera a league organizer');
+      const opened = form()!;
+      expect(sheet()!.contains(opened)).toBe(true);
+      expect(membersSection().querySelector('form')).toBeNull();
+      expect(panelHeading()).toBe('Make Luis Herrera a league organizer');
+      expect(opened.getAttribute('aria-labelledby')).toBe('member-access-heading');
       expect([...opened.querySelectorAll('legend')].map(text)).toEqual([
         'Leagues',
         'Tournaments',
@@ -283,7 +279,7 @@ describe('AdminStaff: Make league organizer', () => {
       expect(opened.hasAttribute('novalidate')).toBe(true);
     });
 
-    it('keeps Save and Cancel in the sticky footer of a sticky-footer form, in a card that clips rather than hides', async () => {
+    it('keeps Save and Cancel in the sticky footer of the form, inside the panel’s scrolling body', async () => {
       await open();
       await pressOrganizer('Luis');
       const footer = form()!.querySelector('[data-slot="form-footer"]')!;
@@ -291,8 +287,7 @@ describe('AdminStaff: Make league organizer', () => {
       expect(footer.contains(cancelButton()!)).toBe(true);
       expect(text(saveButton())).toBe('Save');
       expect(cancelButton()!.getAttribute('type')).toBe('button');
-      expect(membersSection().classList.contains('overflow-clip')).toBe(true);
-      expect(membersSection().classList.contains('overflow-hidden')).toBe(false);
+      expect(form()!.closest('[data-slot="form-panel-body"]')).not.toBeNull();
     });
 
     it('checks the only league or program in the organization, and Save sends it with no other press', async () => {
@@ -312,15 +307,13 @@ describe('AdminStaff: Make league organizer', () => {
       expect(box('Gulf Coast Beach Open').getAttribute('aria-checked')).toBe('true');
     });
 
-    it('opening another row’s form closes the first, whose button is then collapsed', async () => {
+    it('each row’s button opens the panel for that member', async () => {
       await open();
       await pressOrganizer('Luis');
+      await pressCancel();
       await pressOrganizer('Noor');
-      expect(formIn('Luis')).toBeNull();
-      expect(formIn('Noor')).not.toBeNull();
-      expect(organizerButton('Luis')!.getAttribute('aria-expanded')).toBe('false');
-      expect(organizerButton('Noor')!.getAttribute('aria-expanded')).toBe('true');
-      expect(membersSection().querySelectorAll('form')).toHaveLength(1);
+      expect(panelHeading()).toBe('Make Noor Haddad a league organizer');
+      expect(document.querySelectorAll('#member-access form')).toHaveLength(1);
     });
 
     const closers: [string, () => Promise<void>][] = [
@@ -334,18 +327,23 @@ describe('AdminStaff: Make league organizer', () => {
           await o.flush();
         },
       ],
-      ['its button pressed again', () => pressOrganizer('Luis')],
+      [
+        'the Close button',
+        async () => {
+          closeButton().click();
+          await o.flush();
+        },
+      ],
     ];
     for (const [name, close] of closers) {
-      it(`closes on ${name} and its button takes focus`, async () => {
+      it(`closes on ${name} and the row’s button takes focus`, async () => {
         await open();
         await pressOrganizer('Luis');
         box('Coed 7v7 Rec').focus();
         await close();
         expect(form()).toBeNull();
-        const button = organizerButton('Luis')!;
-        expect(button.getAttribute('aria-expanded')).toBe('false');
-        expect(document.activeElement).toBe(button);
+        expect(sheet()).toBeNull();
+        expect(document.activeElement).toBe(organizerButton('Luis'));
       });
     }
 
@@ -359,12 +357,14 @@ describe('AdminStaff: Make league organizer', () => {
       expect(groupsError()).toBeNull();
     });
 
-    it('while Save is in flight, Cancel is aria-disabled and neither Cancel nor Escape closes it', async () => {
+    it('while Save is in flight, Cancel and Close are aria-disabled and neither they nor Escape close it', async () => {
       await chooseAndSave();
       const cancel = cancelButton()!;
       expect(cancel.getAttribute('aria-disabled')).toBe('true');
       expect(cancel.hasAttribute('disabled')).toBe(false);
+      expect(closeButton().getAttribute('aria-disabled')).toBe('true');
       await pressCancel();
+      closeButton().click();
       form()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await o.flush();
       expect(form()).not.toBeNull();
@@ -427,7 +427,7 @@ describe('AdminStaff: Make league organizer', () => {
       expect(o.convex.calls).toHaveLength(1);
     });
 
-    it('dims every Make org admin and Make league organizer button and Undo until the reply; a press sends nothing and opens or closes no form', async () => {
+    it('dims every Make org admin and Make league organizer button and Undo until the reply; a press sends nothing and opens no other form', async () => {
       await open();
       adminButton('Priya')!.click();
       await o.flush();
@@ -448,8 +448,7 @@ describe('AdminStaff: Make league organizer', () => {
       adminButton('Priya')!.click();
       await o.flush();
       expect(o.convex.calls).toHaveLength(2);
-      expect(formIn('Luis')).not.toBeNull();
-      expect(formIn('Noor')).toBeNull();
+      expect(panelHeading()).toBe('Make Luis Herrera a league organizer');
       o.convex.calls[1].reject(new Error('Server Error: secret'));
       await o.flush();
       expectActive(organizerButton('Luis'));
@@ -478,42 +477,41 @@ describe('AdminStaff: Make league organizer', () => {
       expect(organizerButton('Luis')).toBeUndefined();
     });
 
+    it('the panel keeps its form until it has gone', async () => {
+      const seenEmpty = vi.fn();
+      const watcher = new MutationObserver(() => {
+        const panel = document.querySelector('#member-access');
+        if (panel && !panel.querySelector('form')) seenEmpty();
+      });
+      await open();
+      await pressOrganizer('Luis');
+      watcher.observe(document.body, { childList: true, subtree: true });
+      await check('Coed 7v7 Rec');
+      await save();
+      o.convex.calls[0].resolve(null);
+      await o.flush();
+      watcher.disconnect();
+      expect(form()).toBeNull();
+      expect(seenEmpty).not.toHaveBeenCalled();
+    });
+
     it('a check box focused during the save does not count: the form has gone, so the status takes focus', async () => {
       await chooseAndSave();
       box('Coed 7v7 Rec').focus();
+      o.subscription(LIST_MEMBERS)!.emit(withLuis(LUIS_ORGANIZER));
       o.convex.calls[0].resolve(null);
       await o.flush();
+      expect(sheet()).toBeNull();
       expect(document.activeElement).toBe(statusBox());
     });
 
     it('Cancel pressed during the save does not count either', async () => {
       await chooseAndSave();
       await pressCancel();
+      o.subscription(LIST_MEMBERS)!.emit(withLuis(LUIS_ORGANIZER));
       o.convex.calls[0].resolve(null);
       await o.flush();
       expect(document.activeElement).toBe(statusBox());
-    });
-
-    describe('a user who moved on outside the form before the reply keeps focus', () => {
-      it('on Email in the invite form, after a success', async () => {
-        await chooseAndSave();
-        const email = page.querySelector<HTMLInputElement>('#email')!;
-        email.focus();
-        o.convex.calls[0].resolve(null);
-        await o.flush();
-        expect(text(statusBox())).toContain('Luis Herrera is now a league organizer.');
-        expect(document.activeElement).toBe(email);
-      });
-
-      it('on a control outside the card, after a failure', async () => {
-        await chooseAndSave();
-        const jump = page.querySelector<HTMLAnchorElement>('main a[data-slot="button"]')!;
-        jump.focus();
-        o.convex.calls[0].reject(new Error('Server Error: secret'));
-        await o.flush();
-        expect(formAlert()).not.toBeNull();
-        expect(document.activeElement).toBe(jump);
-      });
     });
   });
 
@@ -554,12 +552,12 @@ describe('AdminStaff: Make league organizer', () => {
     it('an Undo reply after the user focused another control leaves focus there', async () => {
       await makeLuisOrganizer();
       await pressUndo();
-      const email = page.querySelector<HTMLInputElement>('#email')!;
-      email.focus();
+      const other = organizerButton('Noor')!;
+      other.focus();
       o.convex.calls[1].resolve(null);
       await o.flush();
       expect(text(statusBox())).toContain('Luis Herrera is an org admin again.');
-      expect(document.activeElement).toBe(email);
+      expect(document.activeElement).toBe(other);
     });
 
     it('offline, Undo is dimmed and focusable; a press calls nothing and keeps Undo in the offline alert', async () => {
@@ -795,7 +793,7 @@ describe('AdminStaff: Make league organizer', () => {
       await emitMembers(withLuis(LUIS_ORGANIZER));
       await emitMembers(MEMBERS);
       expect(form()).toBeNull();
-      expect(organizerButton('Luis')!.getAttribute('aria-expanded')).toBe('false');
+      expect(sheet()).toBeNull();
     });
 
     it('closes a form with a save in flight, shows the same alert, and throws nothing when the refused reply arrives', async () => {
@@ -808,23 +806,6 @@ describe('AdminStaff: Make league organizer', () => {
       await o.flush();
       expect(statusMessage()).toBe(LUIS_MESSAGE);
       expect(reported).not.toHaveBeenCalled();
-    });
-
-    it("keeps the Undo status when the user's own Undo changes the row under the open form", async () => {
-      await open({ members: withLuis(LUIS_ORGANIZER) });
-      adminButton('Luis')!.click();
-      await o.flush();
-      await emitMembers(MEMBERS);
-      o.convex.calls[0].resolve(null);
-      await o.flush();
-      await pressOrganizer('Luis');
-      await pressUndo();
-      o.subscription(LIST_MEMBERS)!.emit(withLuis(LUIS_ORGANIZER));
-      o.convex.calls[1].resolve(null);
-      await o.flush();
-      expect(form()).toBeNull();
-      expect(statusBox()!.getAttribute('role')).toBe('status');
-      expect(text(statusBox())).toContain('Luis Herrera is a league organizer again.');
     });
 
     describe('focus', () => {
@@ -842,16 +823,6 @@ describe('AdminStaff: Make league organizer', () => {
         await emitMembers(withLuis(LUIS_ORGANIZER));
         expect(document.activeElement).toBe(statusBox());
       });
-
-      it('stays on a control the user moved to outside the form', async () => {
-        await open();
-        await pressOrganizer('Luis');
-        const email = page.querySelector<HTMLInputElement>('#email')!;
-        email.focus();
-        await emitMembers(withLuis(LUIS_ORGANIZER));
-        expect(statusMessage()).toBe(LUIS_MESSAGE);
-        expect(document.activeElement).toBe(email);
-      });
     });
 
     it('keeps the form open with its entries when another row changes', async () => {
@@ -859,8 +830,7 @@ describe('AdminStaff: Make league organizer', () => {
       await pressOrganizer('Luis');
       await check('Coed 7v7 Rec');
       await emitMembers(MEMBERS.map((row) => (row === NOOR ? { ...NOOR, name: 'Noor H.' } : row)));
-      expect(formIn('Luis')).not.toBeNull();
-      expect(organizerButton('Luis')!.getAttribute('aria-expanded')).toBe('true');
+      expect(panelHeading()).toBe('Make Luis Herrera a league organizer');
       expect(box('Coed 7v7 Rec').getAttribute('aria-checked')).toBe('true');
       expect(statusBox()).toBeUndefined();
     });
@@ -890,38 +860,7 @@ describe('AdminStaff: Make league organizer', () => {
       await o.flush();
       await emitMembers(MEMBERS);
       expect(form()).toBeNull();
-      expect(organizerButton('Luis')!.getAttribute('aria-expanded')).toBe('false');
-    });
-  });
-
-  describe('both forms on one page', () => {
-    it('with both forms showing their error, no id repeats and each label, description, and error belongs to its own form', async () => {
-      await open();
-      const email = page.querySelector<HTMLInputElement>('#email')!;
-      email.value = 'jordan.mills@example.com';
-      email.dispatchEvent(new Event('input'));
-      page.querySelector<HTMLButtonElement>('#invite form button[type="submit"]')!.click();
-      await o.flush();
-      await pressOrganizer('Luis');
-      await save();
-      const invite = page.querySelector<HTMLFormElement>('#invite form')!;
-      const organizer = form()!;
-      expect(text(invite.querySelector('[data-slot="field-error"]'))).toBe(EMPTY_MESSAGE);
-      expect(groupsError()).toBe(EMPTY_MESSAGE);
-
-      const ids = [...page.querySelectorAll('[id]')].map((element) => element.id);
-      expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
-
-      for (const own of [invite, organizer]) {
-        for (const label of own.querySelectorAll<HTMLLabelElement>('label[for]')) {
-          expect(own.contains(document.getElementById(label.htmlFor))).toBe(true);
-        }
-        for (const fieldset of own.querySelectorAll('fieldset[aria-describedby]')) {
-          for (const id of fieldset.getAttribute('aria-describedby')!.split(' ')) {
-            expect(own.contains(document.getElementById(id))).toBe(true);
-          }
-        }
-      }
+      expect(sheet()).toBeNull();
     });
   });
 });

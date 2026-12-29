@@ -4,7 +4,6 @@ import { openAdmin, text } from '../organizations/admin/testing/admin-harness';
 import { TeamPage } from './team-page';
 import { expectPendingSpinner } from '../ui/testing/spinner';
 import { expectBadge } from '../ui/testing/badge';
-import { expectBareCard } from '../ui/testing/card';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../ui/testing/form-shapes';
 
 const GET = 'teams:getForMember';
@@ -65,8 +64,19 @@ describe('TeamPage: minors', () => {
       text(b)?.startsWith(label),
     );
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
-  const addPanel = () => main().querySelector<HTMLElement>('#add-minor');
-  const field = (id: string) => main().querySelector<HTMLInputElement>(`#${id}`)!;
+  const addPanel = () => document.querySelector<HTMLElement>('#add-minor-form');
+  const renamePanel = () => document.querySelector<HTMLElement>('#rename-minor')!;
+  const field = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+  const addButton = () => button(main(), 'Add a minor');
+  const rosterStatus = () =>
+    main().querySelector<HTMLElement>('section[aria-labelledby="roster-heading"] [role="status"]');
+  const pageStatus = () => main().querySelector<HTMLElement>('app-admin-alert [role="status"]');
+
+  async function openAdd(team: object = SHARKS) {
+    await open(team);
+    addButton()!.click();
+    await o.flush();
+  }
 
   async function type(id: string, value: string) {
     field(id).value = value;
@@ -111,7 +121,7 @@ describe('TeamPage: minors', () => {
     expect(text(rows()[3])).toBe('TB Theo B.');
     expect(main().textContent).not.toContain('Guardian');
     expect(main().querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
-    expect(addPanel()).toBeNull();
+    expect(addButton()).toBeUndefined();
   });
 
   it('a guardian whose only entry is a minor’s gets the guardian note', async () => {
@@ -132,9 +142,11 @@ describe('TeamPage: minors', () => {
       await o.flush();
     }
 
-    it('opens a form in place of the row, with the name filled in and focus on the field', async () => {
+    it('opens a panel named for the minor, with the name filled in and focus on the field', async () => {
       await openRename();
-      expect(text(rows()[3].querySelector('h3'))).toBe('Rename Theo Bell');
+      expect(text(renamePanel().querySelector('h2'))).toBe('Rename Theo Bell');
+      expect(rows()[3].querySelector('form')).toBeNull();
+      expect(text(rows()[3].querySelector('h3'))).toBe('Theo Bell');
       expect(field('rename-name').value).toBe('Theo Bell');
       expect(document.activeElement).toBe(field('rename-name'));
     });
@@ -142,38 +154,35 @@ describe('TeamPage: minors', () => {
     it('an empty name shows the error under the field, with focus, and sends nothing', async () => {
       await openRename();
       await type('rename-name', '  ');
-      button(rows()[3], 'Save name')!.click();
+      button(renamePanel(), 'Save name')!.click();
       await o.flush();
-      expect(text(main().querySelector('#rename-name-error'))).toBe('Enter the minor’s name.');
+      expect(text(document.querySelector('#rename-name-error'))).toBe('Enter the minor’s name.');
       expect(document.activeElement).toBe(field('rename-name'));
       expect(calls()).toEqual([]);
     });
 
-    it('saves: a status above the roster, with focus on it', async () => {
+    it('saves: the panel closes, the roster says so, and focus is back on Rename', async () => {
       await openRename();
       await type('rename-name', ' Theodore  Bell ');
-      button(rows()[3], 'Save name')!.click();
+      button(renamePanel(), 'Save name')!.click();
       await o.flush();
       expect(calls()).toEqual([
         [RENAME_MINOR, { rosterEntryId: 're_4', minorName: 'Theodore Bell' }],
       ]);
-      const pending = button(rows()[3], 'Saving')!;
+      const pending = button(renamePanel(), 'Saving')!;
       expect(text(pending)).toBe('Saving…');
       expect(pending.getAttribute('aria-disabled')).toBe('true');
       expectPendingSpinner(pending);
       o.convex.calls[0].resolve({ minorName: 'Theodore Bell' });
       await o.flush();
-      const status = main().querySelector<HTMLElement>(
-        'section[aria-labelledby="roster-heading"] [role="status"]',
-      );
-      expect(text(status)).toBe('Renamed to Theodore Bell.');
-      expect(document.activeElement).toBe(status);
+      expect(text(rosterStatus())).toBe('Renamed to Theodore Bell.');
+      expect(document.activeElement).toBe(button(rows()[3], 'Rename'));
       expect(field('rename-name')).toBeNull();
     });
 
     describe('the field markup the helm directives draw', () => {
       const shapes = (invalid: boolean) => [
-        shapeOf('field-group', {}, 'mt-3'),
+        shapeOf('field-group'),
         fieldShape(invalid),
         shapeOf('field-label', { for: 'rename-name' }),
         inputShape(
@@ -194,21 +203,21 @@ describe('TeamPage: minors', () => {
 
       it('draws the same elements, class sets, and attributes when valid', async () => {
         await openRename();
-        expect(formShapes(rows()[3])).toEqual(shapes(false));
+        expect(formShapes(renamePanel())).toEqual(shapes(false));
       });
 
       it('marks the field invalid and ties its error to it after an empty submit', async () => {
         await openRename();
         await type('rename-name', '  ');
-        button(rows()[3], 'Save name')!.click();
+        button(renamePanel(), 'Save name')!.click();
         await o.flush();
-        expect(formShapes(rows()[3])).toEqual(shapes(true));
+        expect(formShapes(renamePanel())).toEqual(shapes(true));
       });
 
       it('marks the field invalid when the server refuses the name', async () => {
         await openRename();
         await type('rename-name', 'Elena Ruiz');
-        button(rows()[3], 'Save name')!.click();
+        button(renamePanel(), 'Save name')!.click();
         await o.flush();
         o.convex.calls[0].reject(
           new ConvexError({
@@ -220,18 +229,18 @@ describe('TeamPage: minors', () => {
           }),
         );
         await o.flush();
-        expect(formShapes(rows()[3])).toEqual(shapes(true));
+        expect(formShapes(renamePanel())).toEqual(shapes(true));
       });
     });
 
     it('offline at call time: the offline alert, and the name stays', async () => {
       await openRename();
       await type('rename-name', 'Theodore Bell');
-      button(rows()[3], 'Save name')!.click();
+      button(renamePanel(), 'Save name')!.click();
       await o.flush();
       o.convex.calls[0].reject(new ConvexOfflineError());
       await o.flush();
-      expect(text(rows()[3].querySelector('[role="alert"]'))).toContain(
+      expect(text(renamePanel().querySelector('[role="alert"]'))).toContain(
         'The name is still here. Try again when you’re connected.',
       );
       expect(field('rename-name').value).toBe('Theodore Bell');
@@ -239,7 +248,7 @@ describe('TeamPage: minors', () => {
 
     it('Cancel closes the form and returns focus to Rename', async () => {
       await openRename();
-      button(rows()[3], 'Cancel')!.click();
+      button(renamePanel(), 'Cancel')!.click();
       await o.flush();
       expect(document.activeElement).toBe(button(rows()[3], 'Rename'));
       expect(calls()).toEqual([]);
@@ -249,13 +258,20 @@ describe('TeamPage: minors', () => {
   describe('Add a minor', () => {
     const submit = () => button(addPanel()!, 'Add minor')!;
 
-    it('draws the panel as a bare helm card', async () => {
+    it('is not on the page until Add a minor is pressed, and the roster stays behind it', async () => {
       await open();
-      expectBareCard(addPanel(), 'overflow-hidden');
+      expect(addPanel()).toBeNull();
+      expect(main().querySelector('form')).toBeNull();
+      expect(addButton()!.getAttribute('aria-haspopup')).toBe('dialog');
+      addButton()!.click();
+      await o.flush();
+      expect(field('minor-name')).not.toBeNull();
+      expect(main().querySelector('form')).toBeNull();
+      expect(rows()).toHaveLength(4);
     });
 
     it('is shown to anyone on the team, with its note and field', async () => {
-      await open();
+      await openAdd();
       expect(text(addPanel()!.querySelector('h2'))).toBe('Add a minor');
       expect(text(addPanel()!.querySelector('#add-minor-note'))).toBe(
         'For a child you’re responsible for. Only their name is stored, and you manage their place on the roster. Players on other teams see their first name and last initial.',
@@ -264,10 +280,10 @@ describe('TeamPage: minors', () => {
     });
 
     it('submitted empty: the error under the field, with focus, and nothing sent', async () => {
-      await open();
+      await openAdd();
       submit().click();
       await o.flush();
-      expect(text(main().querySelector('#minor-name-error'))).toBe('Enter the minor’s name.');
+      expect(text(document.querySelector('#minor-name-error'))).toBe('Enter the minor’s name.');
       expect(field('minor-name').getAttribute('aria-describedby')).toBe(
         'minor-name-description minor-name-error',
       );
@@ -275,8 +291,8 @@ describe('TeamPage: minors', () => {
       expect(calls()).toEqual([]);
     });
 
-    it('adds: a status in the panel with focus, and an empty field', async () => {
-      await open();
+    it('adds: the panel closes, the page says so, and focus is back on Add a minor', async () => {
+      await openAdd();
       await type('minor-name', 'Nora  Bell');
       submit().click();
       await o.flush();
@@ -287,14 +303,49 @@ describe('TeamPage: minors', () => {
       expectPendingSpinner(pending);
       o.convex.calls[0].resolve({ rosterEntryId: 're_5', minorName: 'Nora Bell' });
       await o.flush();
-      const status = addPanel()!.querySelector<HTMLElement>('[data-slot="alert"]');
-      expect(text(status)).toBe('Nora Bell was added to Sand Sharks.');
-      expect(document.activeElement).toBe(status);
-      expect(field('minor-name').value).toBe('');
+      expect(addPanel()).toBeNull();
+      expect(text(pageStatus())).toBe('Nora Bell was added to Sand Sharks.');
+      expect(document.activeElement).toBe(addButton());
+    });
+
+    it('a minor who takes the last place: the button goes, and the notice takes focus', async () => {
+      await openAdd({ ...SHARKS, maxRosterSize: 5 });
+      await type('minor-name', 'Nora Bell');
+      submit().click();
+      await o.flush();
+      o.subscription(GET)!.emit({ ...SHARKS, maxRosterSize: 5, rosterCount: 5 });
+      o.convex.calls[0].resolve({ rosterEntryId: 're_5', minorName: 'Nora Bell' });
+      await o.flush();
+      expect(document.querySelector('hlm-sheet-content')).toBeNull();
+      expect(addButton()).toBeUndefined();
+      expect(document.activeElement).toBe(pageStatus());
+    });
+
+    it('closed by hand after someone else took the last place, moves focus to the full note', async () => {
+      await openAdd({ ...SHARKS, maxRosterSize: 5 });
+      o.subscription(GET)!.emit({ ...SHARKS, maxRosterSize: 5, rosterCount: 5 });
+      await o.flush();
+      document.querySelector<HTMLElement>('[aria-label="Close"]')!.click();
+      await o.flush();
+      expect(addButton()).toBeUndefined();
+      expect(document.activeElement).toBe(document.querySelector('#team-full-heading'));
+    });
+
+    it('stays open while the minor is being added', async () => {
+      await openAdd();
+      await type('minor-name', 'Nora Bell');
+      submit().click();
+      await o.flush();
+      addPanel()!
+        .closest('hlm-sheet-content')!
+        .querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
+        .click();
+      await o.flush();
+      expect(field('minor-name').value).toBe('Nora Bell');
     });
 
     it('the same minor already in the season: the stored name in bold and the team, with focus on the field', async () => {
-      await open();
+      await openAdd();
       await type('minor-name', 'theo  bell');
       submit().click();
       await o.flush();
@@ -308,14 +359,14 @@ describe('TeamPage: minors', () => {
         }),
       );
       await o.flush();
-      const error = main().querySelector('#minor-name-error');
+      const error = document.querySelector('#minor-name-error');
       expect(text(error)).toBe('Theo Bell is already on Sand Sharks in this season.');
       expect(text(error?.querySelector('strong'))).toBe('Theo Bell');
       expect(document.activeElement).toBe(field('minor-name'));
     });
 
     it('offline at call time: the offline alert, and the name stays', async () => {
-      await open();
+      await openAdd();
       await type('minor-name', 'Nora Bell');
       submit().click();
       await o.flush();
@@ -349,19 +400,19 @@ describe('TeamPage: minors', () => {
       ];
 
       it('draws the same elements, class sets, and attributes when valid', async () => {
-        await open();
+        await openAdd();
         expect(formShapes(addPanel()!)).toEqual(shapes(false));
       });
 
       it('marks the field invalid and ties its error to it after an empty submit', async () => {
-        await open();
+        await openAdd();
         submit().click();
         await o.flush();
         expect(formShapes(addPanel()!)).toEqual(shapes(true));
       });
 
       it('marks the field invalid when the server refuses the name', async () => {
-        await open();
+        await openAdd();
         await type('minor-name', 'theo  bell');
         submit().click();
         await o.flush();

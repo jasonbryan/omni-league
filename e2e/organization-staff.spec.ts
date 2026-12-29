@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expectAccessible } from './support/a11y';
+import { expectAccessible, expectPanelAccessible } from './support/a11y';
 import { convexRun } from './support/convex';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
@@ -57,8 +57,10 @@ const createButton = (page: Page) =>
 const pendingRows = (page: Page) => page.locator('#pending-list > li');
 const memberRows = (page: Page) => page.locator('#members-list > li');
 const linkField = (page: Page) => page.locator('#invite-link');
+const inviteButton = (page: Page) => main(page).getByRole('button', { name: 'Invite staff' });
 
 async function invite(page: Page, email: string, leagues: string[] = []) {
+  await inviteButton(page).click();
   await page.locator('#email').fill(email);
   if (leagues.length === 0) await page.getByRole('radio', { name: 'Org admin' }).check();
   for (const league of leagues) await page.getByRole('checkbox', { name: league }).click();
@@ -75,9 +77,13 @@ test.describe('Staff: inviting', () => {
     await expect(memberRows(page).first()).toContainText('(you)');
     await expect(memberRows(page).first()).toContainText('Org admin');
     await expect(page.getByText('No pending invites')).toBeVisible();
-    await expect(page.getByRole('radio', { name: 'League organizer' })).toBeChecked();
+    await expect(form(page)).toHaveCount(0);
     await screenshot(page, testInfo, '67-staff-empty');
     await expectAccessible(page);
+
+    await inviteButton(page).click();
+    await expect(page.getByRole('radio', { name: 'League organizer' })).toBeChecked();
+    await expectPanelAccessible(page);
 
     await page.locator('#email').fill('  Dana.Whitlock@Example.com ');
     await page.getByRole('checkbox', { name: 'Wednesday Coed Slow-Pitch' }).click();
@@ -95,7 +101,7 @@ test.describe('Staff: inviting', () => {
     const origin = new URL(page.url()).origin;
     expect(link).toMatch(new RegExp(`^${origin}/invites/accept#[A-Za-z0-9_-]{43}$`));
     await screenshot(page, testInfo, '67-staff-link');
-    await expectAccessible(page);
+    await expectPanelAccessible(page);
 
     await expect(pendingRows(page)).toHaveCount(1);
     await expect(pendingRows(page).first().locator('h3')).toHaveText('dana.whitlock@example.com');
@@ -104,6 +110,9 @@ test.describe('Staff: inviting', () => {
     );
     await expect(pendingRows(page).first()).toContainText('Expires ');
     await expect(memberRows(page)).toHaveCount(1);
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(linkField(page)).toHaveCount(0);
+    await expect(inviteButton(page)).toBeFocused();
     await expect(pendingRows(page).first().locator('textarea, a')).toHaveCount(0);
     const token = link.split('#')[1];
     expect(await pendingRows(page).first().innerHTML()).not.toContain(token);

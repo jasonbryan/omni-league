@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expectAccessible } from './support/a11y';
+import { expectAccessible, expectPanelAccessible } from './support/a11y';
 import { remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { signUp } from './support/session';
@@ -58,6 +58,7 @@ async function seedTeam(
 
 const email = (page: Page) => page.locator('#email');
 const createButton = (page: Page) => page.getByRole('button', { name: 'Create invite link' });
+const inviteButton = (page: Page) => page.getByRole('button', { name: 'Invite players' });
 const pendingList = (page: Page) => page.locator('#pending-list');
 const rosterRows = (page: Page) => page.locator('section[aria-labelledby="roster-heading"] li');
 const revokeButton = (page: Page, address: string) =>
@@ -87,6 +88,8 @@ test.describe('team invites', () => {
     await expectAccessible(page);
     await screenshot(page, testInfo, '131-team-captain-empty');
 
+    await expect(email(page)).toHaveCount(0);
+    await inviteButton(page).click();
     await createButton(page).click();
     await expect(page.locator('#email-error')).toHaveText('Enter their email address.');
     await expect(email(page)).toBeFocused();
@@ -107,10 +110,13 @@ test.describe('team invites', () => {
     await expect(page.getByTestId('roster-count')).toHaveText('1 of 4 players');
     await expect(page.getByTestId('pending-count')).toHaveText('1 pending invite');
     await expect(rosterRows(page)).toHaveCount(1);
-    await expectAccessible(page);
+    await expectPanelAccessible(page);
     await screenshot(page, testInfo, '131-invite-link');
 
     const token = (await link.inputValue()).split('#')[1];
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(link).toHaveCount(0);
+    await expect(inviteButton(page)).toBeFocused();
     await page.reload();
     await expect(pendingList(page)).toContainText('x@example.com');
     await expect(page.locator('#invite-link')).toHaveCount(0);

@@ -79,14 +79,14 @@ const answered =
     openPlayerPrice(answerOf(own, more), options);
 const managed = { team: MANAGED_TEAM };
 
-/** A player's page has no invite form; a manager's has it, and on a phone the link to it. */
+/** A player's page has no invite button; a manager's has one beside Add a minor. */
 const PLAYER_STOPS = { phone: 5, desktop: 5 };
-/** The Add a minor form: the name and the button. */
-const ADD_MINOR_STOPS = 2;
-const MANAGER_STOPS = { phone: 8, desktop: 7 };
+/** The header's Add a minor button. */
+const ADD_MINOR_STOPS = 1;
+const MANAGER_STOPS = { phone: 6, desktop: 6 };
 
 const STATES = [
-  { state: 'loading', open: () => openLoadingPlayerPrice(), stops: 0, addMinor: 1 },
+  { state: 'loading', open: () => openLoadingPlayerPrice(), stops: 0 },
   { state: 'due', open: answered([DUE]), stops: 1 },
   { state: 'due with a shown fee', open: answered([FEE_SHOWN]), stops: 1 },
   { state: 'due for a player and a minor', open: answered([FEE_SHOWN, minors(DUE)]), stops: 2 },
@@ -115,16 +115,11 @@ const STATES = [
     stops: 1,
   },
   { state: 'team payment in progress', open: answered([TEAM_PAYING]), stops: 0 },
-  {
-    state: 'unavailable',
-    open: answered([DUE], { availability: 'unavailable' }),
-    stops: 0,
-    addMinor: 0,
-  },
+  { state: 'unavailable', open: answered([DUE], { availability: 'unavailable' }), stops: 0 },
   { state: 'not configured', open: answered([DUE], { availability: 'not_configured' }), stops: 0 },
   { state: 'simulated', open: answered([minors(DUE)], {}, { simulated: true }), stops: 1 },
   { state: 'refused', open: refused, stops: 1 },
-  { state: 'load error', open: loadFailed, stops: 1, addMinor: 1 },
+  { state: 'load error', open: loadFailed, stops: 1 },
   { state: 'offline', open: offline, stops: 1 },
   { state: 'roster states', open: answered([], { rows: ROWS }, managed), manager: true, stops: 0 },
   {
@@ -160,9 +155,9 @@ const STATES = [
 describe('PlayerPriceSection in a browser', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  describe.each(STATES)('$state', ({ open, stops, manager, addMinor = ADD_MINOR_STOPS }) => {
+  describe.each(STATES)('$state', ({ open, stops, manager }) => {
     const pageStops = manager ? MANAGER_STOPS : PLAYER_STOPS;
-    const ownStops = manager ? stops : stops + addMinor;
+    const ownStops = manager ? stops : stops + ADD_MINOR_STOPS;
 
     it('passes axe, the Tab order, 44px targets, and reflow on a phone', async () => {
       await setScreen(PHONE);

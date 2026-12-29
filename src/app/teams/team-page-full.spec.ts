@@ -46,6 +46,10 @@ describe('TeamPage: maximum roster size', () => {
 
   const main = () => o.harness.routeNativeElement!.querySelector('main')!;
   const full = () => main().querySelector<HTMLElement>('[data-testid="team-full"]');
+  const headerButtons = () =>
+    [...main().querySelectorAll('button')]
+      .map((button) => text(button))
+      .filter((label) => label === 'Invite players' || label === 'Add a minor');
 
   it('a full team shows "4 of 4 players", the full note, and one panel in place of the invite form and Add a minor', async () => {
     await open(SHARKS);
@@ -53,8 +57,7 @@ describe('TeamPage: maximum roster size', () => {
     expect(text(main().querySelector('[data-testid="roster-note"]'))).toBe(
       'The team is full: 4 players is this season’s maximum.',
     );
-    expect(main().querySelector('#email')).toBeNull();
-    expect(main().querySelector('#minor-name')).toBeNull();
+    expect(headerButtons()).toEqual([]);
     expect(full()?.id).toBe('invite');
     expect(text(full()?.querySelector('h2'))).toBe('Invite players');
     expect([...full()!.querySelectorAll('p')].map((p) => text(p))).toEqual([
@@ -120,29 +123,18 @@ describe('TeamPage: maximum roster size', () => {
       );
     });
 
-    it('the Invite players link scrolls to the full note and focuses its heading', async () => {
-      await open(SHARKS);
-      const jump = [...main().querySelectorAll<HTMLAnchorElement>('a')].find(
-        (a) => text(a) === 'Invite players',
-      )!;
-      jump.click();
-      expect(scrolled.mock.contexts).toEqual([full()]);
-      expect(document.activeElement).toBe(full()?.querySelector('h2'));
-    });
-
     it('a teammate who cannot manage the team and opens #invite gets no scroll', async () => {
       await open({ ...SHARKS, viewerIsCaptain: false, viewerCanManage: false }, `${URL}#invite`);
       expect(scrolled).not.toHaveBeenCalled();
     });
   });
 
-  it('below the maximum the forms stay, and the note says how many the team can have', async () => {
+  it('below the maximum both buttons show, and the note says how many the team can have', async () => {
     await open({ ...SHARKS, maxRosterSize: 6, rosterCount: 3, roster: ROSTER.slice(0, 3) });
     expect(text(main().querySelector('[data-testid="roster-note"]'))).toBe(
       '1 more needed to reach the minimum of 4 players. Up to 6 players.',
     );
     expect(full()).toBeNull();
-    expect(main().querySelector('#email')).not.toBeNull();
-    expect(main().querySelector('#minor-name')).not.toBeNull();
+    expect(headerButtons()).toEqual(['Invite players', 'Add a minor']);
   });
 });
