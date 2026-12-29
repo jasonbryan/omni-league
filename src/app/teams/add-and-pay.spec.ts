@@ -162,6 +162,7 @@ describe('adding a minor in a season with a player price', () => {
     expect(priceAlert()).toBeNull();
     expect(text(o.page.querySelector('[data-testid="player-price"]'))).toContain(WAIT);
     expect(text(pageStatus())).toBe('Maya Ray was added to Sand Sharks.');
+    expect(document.activeElement).toBe(pageStatus());
   });
 
   it('a minor who takes the last place still gets their Checkout', async () => {

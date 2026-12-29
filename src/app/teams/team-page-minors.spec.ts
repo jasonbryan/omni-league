@@ -161,6 +161,17 @@ describe('TeamPage: minors', () => {
       expect(calls()).toEqual([]);
     });
 
+    it('cancelled after the captain removed the minor, moves focus to the Roster heading', async () => {
+      await openRename();
+      const roster = SHARKS.roster.filter(({ minor }) => minor === null);
+      o.subscription(GET)!.emit({ ...SHARKS, roster, rosterCount: roster.length });
+      await o.flush();
+      button(renamePanel(), 'Cancel')!.click();
+      await o.flush();
+      expect(renamePanel()).toBeNull();
+      expect(document.activeElement).toBe(document.querySelector('#roster-heading'));
+    });
+
     it('saves: the panel closes, the roster says so, and focus is back on Rename', async () => {
       await openRename();
       await type('rename-name', ' Theodore  Bell ');

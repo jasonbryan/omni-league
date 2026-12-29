@@ -375,7 +375,9 @@ export interface TeamPageNavigationState {
                       <div
                         class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
                       >
-                        <h2 id="roster-heading" tabindex="-1" class="font-semibold">Roster</h2>
+                        <h2 #rosterHeading id="roster-heading" tabindex="-1" class="font-semibold">
+                          Roster
+                        </h2>
                         <p class="text-sm text-muted-foreground tabular-nums">
                           <span data-testid="roster-count">{{ count().count }}</span>
                           @if (pendingCount(); as pending) {
@@ -633,6 +635,7 @@ export interface TeamPageNavigationState {
                 panelId="rename-minor"
                 [heading]="'Rename ' + (renaming()?.name ?? '')"
                 [busy]="renameForm()?.saving() ?? false"
+                (closed)="renameClosed()"
               >
                 <ng-template>
                   @if (renaming(); as player) {
@@ -887,7 +890,9 @@ export class TeamPage {
   private readonly inviteButton = viewChild<ElementRef<HTMLElement>>('inviteButton');
   private readonly minorStatus = viewChild<AdminAlert>('minorStatus');
   private minorOpener: HTMLElement | null = null;
+  private renameOpener: HTMLElement | null = null;
   private inviteOpener: HTMLElement | null = null;
+  private readonly rosterHeading = viewChild<ElementRef<HTMLElement>>('rosterHeading');
   private notOpenedOnClose: Id<'rosterEntries'> | null = null;
   private readonly fullSection = viewChild<ElementRef<HTMLElement>>('fullSection');
   private readonly fullHeading = viewChild<ElementRef<HTMLElement>>('fullHeading');
@@ -1039,22 +1044,42 @@ export class TeamPage {
     if (this.notOpenedOnClose !== null) {
       this.notOpenedEntry.set(this.notOpenedOnClose);
       this.notOpenedOnClose = null;
+      // The price shows no alert when the team has started to pay for everyone.
+      this.focusAfterRender(() => {
+        if (document.activeElement === document.body) this.minorStatus()?.focus();
+      });
     } else if (this.minorOpener?.isConnected === false) {
       this.focusWhatIsLeft();
     }
   }
 
-  /** The last place can go while a panel is open, and the button that opened it goes too. */
+  /** The button that opened a panel can go while it is open, as when the team fills. */
   private focusWhatIsLeft(): void {
-    afterNextRender(() => (this.minorStatus() ?? this.fullHeading()?.nativeElement)?.focus(), {
-      injector: this.injector,
-    });
+    this.focusAfterRender(() =>
+      (
+        this.minorStatus() ??
+        this.fullHeading()?.nativeElement ??
+        this.inviteButton()?.nativeElement ??
+        this.rosterHeading()?.nativeElement
+      )?.focus(),
+    );
+  }
+
+  private focusAfterRender(focus: () => void): void {
+    afterNextRender(focus, { injector: this.injector });
   }
 
   protected openRename(player: TeamPlayer, opener: EventTarget | null): void {
     this.rosterNotice.set(null);
     this.renaming.set(player);
+    this.renameOpener = opener as HTMLElement;
     this.renamePanel()?.open(opener as HTMLElement);
+  }
+
+  /** The minor can be removed by the captain while the panel is open. */
+  protected renameClosed(): void {
+    if (this.renameOpener?.isConnected !== false) return;
+    this.focusAfterRender(() => this.rosterHeading()?.nativeElement.focus());
   }
 
   protected renameDone({ renamed }: RenameMinorOutcome): void {
@@ -1155,8 +1180,7 @@ export class TeamPage {
   private showInvite(opener: HTMLElement | undefined): boolean {
     const panel = this.invitePanel();
     if (panel && opener && this.fullPanel()?.id !== 'invite') {
-      this.inviteOpener = opener;
-      panel.open(opener);
+      this.startInvite(opener);
       return true;
     }
     const note = this.fullSection()?.nativeElement;
