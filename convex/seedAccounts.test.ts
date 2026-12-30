@@ -63,6 +63,7 @@ async function trainingWithSlug(
 /** The eight demo accounts, the three fictional captains, the captain of the paid team, the six fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, the partner of Pair of Aces, and the second player of Sunburnt. */
 const USERS = 29;
 const INVITED = `invited@${DOMAIN}`;
+const INVITED_COACH = `invited-coach@${DOMAIN}`;
 const PASSWORD = 'throwaway demo passphrase 2026';
 const OTHER_PASSWORD = 'a different throwaway phrase 2026';
 const GULF_COAST = 'gulf-coast-sport-social';
@@ -353,7 +354,7 @@ describe('seed:demo accounts: a new deployment', () => {
         ...DATA,
         logos: 7,
         memberships: 11,
-        invites: 1,
+        invites: 2,
         teams: 50,
         teamInvites: 4,
         freeAgents: 8,
@@ -405,7 +406,7 @@ describe('seed:demo accounts: a new deployment', () => {
   );
 
   test(
-    'gives each account its memberships and the one pending invite',
+    'gives each account its memberships and the two pending invites',
     async () => {
       const t = setup();
       await run(t);
@@ -438,7 +439,7 @@ describe('seed:demo accounts: a new deployment', () => {
         },
       ]);
       expect(await membershipsOf(t, EMAILS.coach)).toEqual([
-        { organization: GULF_COAST, role: 'assigned', leagues: [], programs: ['fall-break-camp'] },
+        { organization: GULF_COAST, role: 'assigned', leagues: [] },
       ]);
       expect(await membershipsOf(t, EMAILS.player)).toEqual([]);
       expect(await membershipsOf(t, EMAILS.captain)).toEqual([]);
@@ -448,7 +449,7 @@ describe('seed:demo accounts: a new deployment', () => {
         const recount = memberships.filter((m) => m.organizationId === organization._id).length;
         expect(organization.staffCount, organization.slug).toBe(recount);
       }
-      expect(invites).toHaveLength(1);
+      expect(invites).toHaveLength(2);
       for (const organization of organizations) {
         const recount = invites.filter(
           (invite) => invite.organizationId === organization._id && invite.status === 'pending',
@@ -456,7 +457,7 @@ describe('seed:demo accounts: a new deployment', () => {
         expect(organization.pendingInviteCount, organization.slug).toBe(recount);
       }
       const gulfCoast = organizations.find((o) => o.slug === GULF_COAST);
-      expect(gulfCoast?.pendingInviteCount).toBe(1);
+      expect(gulfCoast?.pendingInviteCount).toBe(2);
       const league = leagues.find(
         (l) => l.slug === 'coed-7v7-rec' && l.organizationId === gulfCoast?._id,
       );
@@ -499,7 +500,7 @@ describe('seed:demo accounts: a new deployment', () => {
   );
 
   test(
-    'coach@ reads the camp and the training program it coaches, and manages the Fall Break Camp it coaches too',
+    'coach@ reads what it coaches, a draft camp included, and manages nothing',
     async () => {
       const t = setup();
       await run(t);
@@ -509,7 +510,7 @@ describe('seed:demo accounts: a new deployment', () => {
       const training = (trainingSlug: string) =>
         coach.query(api.trainings.getForManagement, { orgSlug: GULF_COAST, trainingSlug });
       expect((await camp('junior-beach-volleyball-camp'))?.role).toBe('coach');
-      expect((await camp('fall-break-camp'))?.role).toBe('manager');
+      expect(await camp('fall-break-camp')).toMatchObject({ role: 'coach', status: 'draft' });
       const clinic = (await training('thursday-drop-in-clinic'))!;
       expect(clinic.role).toBe('coach');
       expect(await refused(() => camp('adult-beach-skills-camp'))).toBe(true);
@@ -521,14 +522,42 @@ describe('seed:demo accounts: a new deployment', () => {
       const { organizationId } = clinic;
       const admin = await as(t, EMAILS.admin);
       const staff = await admin.query(api.memberships.listForOrganization, { organizationId });
-      expect(staff.find(({ email }) => email === EMAILS.coach)).toMatchObject({
-        campNames: ['Fall Break Camp'],
+      const coachRow = staff.find(({ email }) => email === EMAILS.coach);
+      expect(coachRow).not.toHaveProperty('campNames');
+      expect(coachRow).toMatchObject({
         coaches: [
           { name: 'Fall Break Camp' },
           { name: 'Junior Beach Volleyball Camp' },
           { name: 'Thursday Drop-in Clinic' },
         ],
       });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    'Junior Beach Volleyball Camp shows a coach with a name only, one invited, and one with access, once',
+    async () => {
+      const t = setup();
+      await run(t);
+      expect((await run(t)).invites).toBe(0);
+      const admin = await as(t, EMAILS.admin);
+      const slugs = { orgSlug: GULF_COAST, campSlug: 'junior-beach-volleyball-camp' };
+      const { programId } = (await admin.query(api.camps.getForManagement, slugs))!;
+      const coaches = await admin.query(api.programCoaches.listForManagement, { programId });
+      const programCoachId = expect.any(String) as string;
+      expect(coaches).toEqual([
+        { programCoachId, name: 'Dana Ruiz' },
+        {
+          ...{ programCoachId, name: 'Priya Nair' },
+          invite: {
+            email: INVITED_COACH,
+            expiresAt: expect.any(Number) as number,
+            keeps: 'nothing',
+          },
+        },
+        { programCoachId, name: 'Demo Coach', access: { email: EMAILS.coach, keeps: 'other' } },
+      ]);
     },
     TIMEOUT,
   );
@@ -595,6 +624,11 @@ describe('seed:demo accounts: a new deployment', () => {
       });
       expect(pending).toMatchObject([
         { email: INVITED, role: 'assigned', leagueNames: ['Coed 7v7 Rec'] },
+        {
+          email: INVITED_COACH,
+          leagueNames: [],
+          coaches: [{ type: 'camp', name: 'Junior Beach Volleyball Camp' }],
+        },
       ]);
 
       const organizer = await as(t, EMAILS.organizer);
@@ -2840,7 +2874,7 @@ describe('seed:demo accounts: the password', () => {
         ...DATA,
         logos: 7,
         memberships: 0,
-        invites: 1,
+        invites: 2,
         teams: 0,
         teamInvites: 0,
         freeAgents: 0,
@@ -2918,7 +2952,7 @@ describe('seed:demo accounts: the password', () => {
       expect(result).toMatchObject({
         ...DATA,
         memberships: 0,
-        invites: 1,
+        invites: 2,
         teams: 0,
         teamInvites: 0,
         freeAgents: 0,
@@ -2957,6 +2991,10 @@ describe('seed:demo accounts: the production guard', () => {
     ['seed:demo', (t) => t.action(internal.seed.demo, {})],
     ['insertDemoData', (t) => t.mutation(internal.seed.insertDemoData, {})],
     ['insertDemoInvite', (t) => t.mutation(internal.seed.insertDemoInvite, { tokenHash: 'x' })],
+    [
+      'insertDemoCoachInvite',
+      (t) => t.mutation(internal.seed.insertDemoCoachInvite, { tokenHash: 'x' }),
+    ],
     [
       'grantDemoMemberships',
       (t) =>
@@ -3026,7 +3064,7 @@ describe('seed:demo accounts: two runs at once', () => {
       const rows = await appRows(t);
       expect(rows.users).toHaveLength(USERS);
       expect(rows.memberships).toHaveLength(11);
-      expect(rows.invites).toHaveLength(1);
+      expect(rows.invites).toHaveLength(2);
       expect(await membershipsOf(t, EMAILS.admin)).toHaveLength(4);
       expect(await membershipsOf(t, EMAILS.organizer)).toHaveLength(1);
     },
@@ -3154,14 +3192,13 @@ describe('seed:demo accounts: the seeded invite', () => {
     async () => {
       const t = setup();
       await run(t);
-      const stored = (await appRows(t)).invites[0];
-      if (!stored) throw new Error('no seeded invite');
+      const { invites: seeded } = await appRows(t);
       await signUp(t, INVITED, OTHER_PASSWORD);
       const invited = await as(t, INVITED);
       const memberships = (await appRows(t)).memberships.length;
 
       const guesses = [
-        stored.tokenHash,
+        ...seeded.map(({ tokenHash }) => tokenHash),
         '',
         'x'.repeat(43),
         INVITED,
@@ -3179,7 +3216,7 @@ describe('seed:demo accounts: the seeded invite', () => {
         expect(failure, `token ${token.slice(0, 12)}`).not.toBeNull();
       }
       const after = await appRows(t);
-      expect(after.invites).toEqual([stored]);
+      expect(after.invites).toEqual(seeded);
       expect(after.memberships).toHaveLength(memberships);
       expect(await membershipsOf(t, INVITED)).toEqual([]);
     },
@@ -3213,7 +3250,7 @@ describe('seed:demo accounts: three runs at once', () => {
       const rows = await appRows(t);
       expect(rows.users).toHaveLength(USERS);
       expect(rows.memberships).toHaveLength(11);
-      expect(rows.invites).toHaveLength(1);
+      expect(rows.invites).toHaveLength(2);
     },
     TIMEOUT,
   );

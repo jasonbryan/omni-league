@@ -1,5 +1,6 @@
 import { computed, linkedSignal, signal, type Signal } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
+import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import {
   checkCoachName,
@@ -8,7 +9,7 @@ import {
   type CoachInputError,
 } from '../../../../convex/lib/coachInput';
 import { checkInviteEmail } from '../../../../convex/lib/inviteInput';
-import { ConvexOfflineError } from '../../core/data/convex';
+import { ConvexOfflineError, type api } from '../../core/data/convex';
 import { ShownUntilValid } from '../../core/forms/shown-errors';
 import type { AlertText, AlertTexts } from './alert-text';
 
@@ -22,17 +23,28 @@ export interface CoachValues {
   email: string;
 }
 
+/** What the address got. The token of a new invite is answered this once. */
+export type CoachGrant = FunctionReturnType<typeof api.programCoaches.giveAccess>;
+export type CoachInvitation = Exclude<CoachGrant, { kind: 'linked' }>;
+
+export interface CoachSaved {
+  values: CoachValues;
+  /** `undefined` when no address was sent. */
+  grant: CoachGrant | undefined;
+}
+
 type CoachFormAlertKind = 'offline' | 'failed';
 
 const TRY_AGAIN = 'Check your connection and try again.';
-const NAME_ALERTS = {
-  failed: { title: 'The name could not be saved.', description: TRY_AGAIN },
-  offline: { description: "The name is still here. Try again when you're connected." },
-} as const satisfies AlertTexts<CoachFormAlertKind>;
-
 export const COACH_FORM_ALERTS = {
-  add: NAME_ALERTS,
-  rename: NAME_ALERTS,
+  add: {
+    failed: { title: 'The coach could not be added.', description: TRY_AGAIN },
+    offline: { description: "What you entered is still here. Try again when you're connected." },
+  },
+  rename: {
+    failed: { title: 'The name could not be saved.', description: TRY_AGAIN },
+    offline: { description: "The name is still here. Try again when you're connected." },
+  },
   access: {
     failed: { title: 'The access could not be given.', description: TRY_AGAIN },
     offline: { description: "The address is still here. Try again when you're connected." },
@@ -43,7 +55,7 @@ export type CoachFormAlert =
   ({ kind: 'failed' } & AlertText) | { kind: 'offline'; description: string };
 
 export type CoachSubmitOutcome =
-  { sent: true; values: CoachValues } | { sent: false; focus: CoachField | 'alert' };
+  { sent: true; saved: CoachSaved } | { sent: false; focus: CoachField | 'alert' };
 
 /** What the server said: the message for one field, or for the whole form. */
 export function coachRefusalOf(
@@ -85,7 +97,7 @@ export class CoachFormState {
 
   async submit(
     online: boolean,
-    send: (values: CoachValues) => Promise<unknown>,
+    send: (values: CoachValues) => Promise<CoachGrant | undefined>,
   ): Promise<CoachSubmitOutcome> {
     this.alert.set(null);
     for (const { shown } of [this.name, this.email]) shown.submitted();
@@ -97,14 +109,14 @@ export class CoachFormState {
     const values = { name: name.trim(), email: email.trim() };
     this.submitting.set(true);
     try {
-      await send(values);
+      const grant = await send(values);
       this.saved.set(true);
+      return { sent: true, saved: { values, grant } };
     } catch (failure) {
       return this.failed(failure);
     } finally {
       this.submitting.set(false);
     }
-    return { sent: true, values };
   }
 
   private nameMessage(): string | null {

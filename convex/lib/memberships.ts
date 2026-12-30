@@ -1,5 +1,6 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { authUserIdByEmail } from './authUsers';
 import type { Role } from './roles';
 import { BACKFILL_SCAN_LIMIT } from './tenantWrites';
 
@@ -24,6 +25,29 @@ export async function recountMemberships(
     .withIndex('by_organizationId', (q) => q.eq('organizationId', organizationId))
     .take(BACKFILL_SCAN_LIMIT);
   return rows.length;
+}
+
+/** The membership of the account with this address, which must be normalised first. */
+export async function membershipByEmail(
+  ctx: Pick<QueryCtx, 'db' | 'runQuery'>,
+  organizationId: Id<'organizations'>,
+  email: string,
+): Promise<Doc<'memberships'> | null> {
+  const authUserId = await authUserIdByEmail(ctx, email);
+  if (authUserId === null) return null;
+  const user = await ctx.db
+    .query('users')
+    .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
+    .unique();
+  return (
+    user &&
+    ctx.db
+      .query('memberships')
+      .withIndex('by_userId_and_organizationId', (q) =>
+        q.eq('userId', user._id).eq('organizationId', organizationId),
+      )
+      .unique()
+  );
 }
 
 async function changeStaffCount(

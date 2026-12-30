@@ -1,10 +1,12 @@
 import { ConvexError, v } from 'convex/values';
-import type { Doc, Id } from './_generated/dataModel';
-import { internalMutation, mutation, query, type QueryCtx } from './_generated/server';
+import type { Id } from './_generated/dataModel';
+import { internalMutation, mutation, query } from './_generated/server';
 import { membershipOf, requireOrgAdmin, requireUser } from './lib/access';
 import {
+  assignableLeagues,
   assignablePrograms,
   assignableSeasons,
+  liveAssignmentIds,
   programsOfType,
   programsOffered,
   seasonIdsBeside,
@@ -12,13 +14,17 @@ import {
 import { authEmailsOf } from './lib/authUsers';
 import { checkInviteAssignments } from './lib/inviteInput';
 import { updateMembershipRole } from './lib/memberships';
-import { coachedProgramsOf } from './lib/programCoaches';
+import {
+  campsAndTrainings,
+  COACHED_PROGRAMS_LIMIT,
+  coachedProgramsOf,
+  coachedProgramValidator,
+} from './lib/programCoaches';
 import { isOrganizationWide, staffActionFor } from './lib/permissions';
 import type { RoleChangeError, RoleChangeRefusal } from './lib/roleChange';
 import { roleValidator } from './lib/roles';
 
 export const MEMBERS_LIMIT = 200;
-const COACHED_PROGRAMS_LIMIT = 100;
 
 export const staffCount = query({
   args: { organizationId: v.id('organizations') },
@@ -30,52 +36,8 @@ export const staffCount = query({
   },
 });
 
-/** A foreign id is dropped like a deleted one, so neither its name nor its existence leaks. */
-async function liveLeagues(
-  ctx: Pick<QueryCtx, 'db'>,
-  organizationId: Id<'organizations'>,
-  leagueIds: readonly Id<'leagues'>[],
-): Promise<{ leagueId: Id<'leagues'>; name: string }[]> {
-  const leagues = [];
-  for (const leagueId of new Set(leagueIds)) {
-    const league = await ctx.db.get('leagues', leagueId);
-    if (league?.organizationId === organizationId) leagues.push({ leagueId, name: league.name });
-  }
-  return leagues;
-}
-
-async function liveAssignmentIds(
-  ctx: Pick<QueryCtx, 'db'>,
-  organizationId: Id<'organizations'>,
-  assignments: {
-    leagueIds: readonly Id<'leagues'>[];
-    seasonIds?: readonly Id<'seasons'>[];
-    programIds?: readonly Id<'programs'>[];
-  },
-): Promise<Set<string>> {
-  const leagues = await liveLeagues(ctx, organizationId, assignments.leagueIds);
-  const seasons = await assignableSeasons(ctx, organizationId, assignments.seasonIds);
-  const programs = await assignablePrograms(ctx, organizationId, assignments.programIds);
-  return new Set<string>([
-    ...leagues.map(({ leagueId }) => leagueId),
-    ...seasons.map(({ season }) => season._id),
-    ...programs.map(({ _id }) => _id),
-  ]);
-}
-
 function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return a.size === b.size && [...a].every((id) => b.has(id));
-}
-
-async function coachedCampsAndTrainings(
-  ctx: Pick<QueryCtx, 'db'>,
-  { userId, organizationId }: Doc<'memberships'>,
-): Promise<{ type: 'camp' | 'training'; name: string; slug: string }[]> {
-  const programs = await coachedProgramsOf(ctx, userId, organizationId, COACHED_PROGRAMS_LIMIT);
-  programs.sort((x, y) => (x.sortName < y.sortName ? -1 : x.sortName > y.sortName ? 1 : 0));
-  return programs.flatMap(({ type, name, slug }) =>
-    type === 'camp' || type === 'training' ? [{ type, name, slug }] : [],
-  );
 }
 
 export const listForOrganization = query({
@@ -103,15 +65,7 @@ export const listForOrganization = query({
       campNames: v.optional(v.array(v.string())),
       trainingNames: v.optional(v.array(v.string())),
       /** The camps and training programs they coach. An owner or admin can be a coach too. */
-      coaches: v.optional(
-        v.array(
-          v.object({
-            type: v.union(v.literal('camp'), v.literal('training')),
-            name: v.string(),
-            slug: v.string(),
-          }),
-        ),
-      ),
+      coaches: v.optional(v.array(coachedProgramValidator)),
       isYou: v.boolean(),
     }),
   ),
@@ -132,7 +86,7 @@ export const listForOrganization = query({
     for (const [index, membership] of memberships.entries()) {
       const user = users[index];
       if (!user) continue;
-      const leagues = await liveLeagues(ctx, organizationId, membership.leagueIds);
+      const leagues = await assignableLeagues(ctx, organizationId, membership.leagueIds);
       const leagueNames = leagues.map(({ name }) => name);
       const leagueIds = leagues.map(({ leagueId }) => leagueId);
       const seasons = await assignableSeasons(ctx, organizationId, membership.seasonIds);
@@ -141,7 +95,9 @@ export const listForOrganization = query({
       const tournamentNames = programsOfType(programs, 'tournament').map(({ name }) => name);
       const campNames = programsOfType(programs, 'camp').map(({ name }) => name);
       const trainingNames = programsOfType(programs, 'training').map(({ name }) => name);
-      const coaches = await coachedCampsAndTrainings(ctx, membership);
+      const coaches = campsAndTrainings(
+        await coachedProgramsOf(ctx, membership.userId, organizationId, COACHED_PROGRAMS_LIMIT),
+      );
       rows.push({
         membershipId: membership._id,
         name: user.name,

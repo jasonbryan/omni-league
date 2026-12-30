@@ -1074,6 +1074,7 @@ describe('seed:demo', () => {
       'grantDemoMemberships',
       'insertDemoCampRegistration',
       'insertDemoCampWaitlist',
+      'insertDemoCoachInvite',
       'insertDemoData',
       'insertDemoFeeLimit',
       'insertDemoFreeAgents',

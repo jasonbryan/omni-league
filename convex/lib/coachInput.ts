@@ -19,7 +19,7 @@ export interface CoachInputError {
 
 export interface CoachEmailError {
   field: 'email';
-  code: 'emailInvalid' | 'notOnStaff' | 'alreadyCoaches';
+  code: 'emailInvalid' | 'alreadyCoaches' | 'alreadyInvited' | 'inviteExpired';
   message: string;
 }
 
@@ -32,12 +32,17 @@ export const COACH_MESSAGES = {
   coachLimit: `There are already ${MAX_PROGRAM_COACHES} coaches, the most allowed. Remove one first.`,
 } as const;
 
+export const ONLY_AN_OWNER_REVOKES = 'Only an owner can revoke an owner’s or admin’s invite.';
+
 export const COACH_EMAIL_MESSAGES = {
-  notOnStaff: 'Nobody on your staff has this address.',
   alreadyCoaches: (email: string) => `${email} is already a coach here. Enter another address.`,
+  alreadyInvited: (email: string) =>
+    `${email} is already invited to coach here. Enter another address.`,
+  inviteExpired: (email: string) =>
+    `${email} has an invite that expired. It has to be revoked on the Staff page first. ${ONLY_AN_OWNER_REVOKES}`,
 } as const;
 
-/** What `ConvexError` answers for a coach that someone else has removed, or given access, since the page read the list. */
+/** What `ConvexError` answers for a coach that someone else has removed, or given access or an invite, since the page read the list. */
 export const COACH_GONE = {
   code: 'coachGone',
   message: 'This coach is no longer on the list.',
@@ -45,6 +50,10 @@ export const COACH_GONE = {
 export const COACH_HAS_ACCESS = {
   code: 'coachHasAccess',
   message: 'This coach already has access.',
+};
+export const COACH_INVITED = {
+  code: 'coachInvited',
+  message: `This coach is already invited. If the link is lost, revoke the invite on the Staff page, then give access again. ${ONLY_AN_OWNER_REVOKES}`,
 };
 
 export const LAST_COACH_MESSAGE = 'A training program needs at least one coach. Add another first.';

@@ -74,8 +74,22 @@ const ADMIN = {
 
 const COACHES = {
   'programCoaches:listForManagement': [
-    { programCoachId: 'pc_dana', name: 'Dana Ruiz', access: { email: 'dana.ruiz@example.com' } },
+    {
+      programCoachId: 'pc_dana',
+      name: 'Dana Ruiz',
+      access: { email: 'dana.ruiz@example.com', keeps: 'nothing' },
+    },
     { programCoachId: 'pc_marcus', name: 'Marcus Webb' },
+    {
+      programCoachId: 'pc_priya',
+      name: 'Priya Nair',
+      invite: { email: 'priya.nair@example.com', expiresAt: NOW + 12 * DAY, keeps: 'other' },
+    },
+    {
+      programCoachId: 'pc_theo',
+      name: 'Theo Blanchard',
+      invite: { email: 'theo.blanchard@example.com', expiresAt: NOW - DAY, keeps: 'nothing' },
+    },
   ],
 };
 
@@ -422,6 +436,17 @@ const STAFF = {
       leagueNames: ['Coed 7v7 Rec'],
       expiresAt: NOW + 12 * DAY,
     },
+    {
+      inviteId: 'inv_priya',
+      email: 'priya.nair@example.com',
+      role: 'assigned',
+      leagueNames: [],
+      coaches: [
+        { type: 'camp', name: CAMP_ROW.name, slug: CAMP_ROW.slug },
+        { type: 'training', name: TRAINING_ROW.name, slug: TRAINING_ROW.slug },
+      ],
+      expiresAt: NOW + 12 * DAY,
+    },
   ],
   'memberships:listForOrganization': [
     {
@@ -539,11 +564,11 @@ export const ADMIN_SCREENS: NamedScreen[] = [
       'trainings:isSlugAvailable': true,
     },
   ),
-  admin('the admin staff tab', `${BASE}/staff`, { phone: 8, desktop: 8 }, STAFF),
+  admin('the admin staff tab', `${BASE}/staff`, { phone: 11, desktop: 11 }, STAFF),
   admin(
     'the admin staff tab as an admin sees it',
     `${BASE}/staff`,
-    { phone: 4, desktop: 4 },
+    { phone: 7, desktop: 7 },
     { ...STAFF, ...AS_ADMIN },
   ),
   admin('the league management page', LEAGUE_URL, { phone: 8, desktop: 8 }, LEAGUE_ANSWERS),
@@ -694,7 +719,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the camp management page',
     CAMP_URL,
-    { phone: 22, desktop: 22 },
+    { phone: 27, desktop: 27 },
     {
       ...ADMIN,
       ...COACHES,
@@ -710,7 +735,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the training management page',
     TRAINING_URL,
-    { phone: 19, desktop: 19 },
+    { phone: 24, desktop: 24 },
     {
       ...ADMIN,
       ...COACHES,
@@ -731,7 +756,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the management page of a training program with no classes',
     TRAINING_URL,
-    { phone: 13, desktop: 13 },
+    { phone: 18, desktop: 18 },
     {
       ...ADMIN,
       ...COACHES,

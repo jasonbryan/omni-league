@@ -14,7 +14,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideClipboardList,
@@ -40,14 +39,11 @@ import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
-import { COACHES_FRAGMENT } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { OUTLINE_BUTTON } from './button-classes';
-import { campPath } from './camp-path';
 import { CAP_NOTE } from './note-classes';
-import type { PlacesProgramType } from './program-nouns';
-import { trainingPath } from './training-path';
+import { StaffCoaching } from './staff-coaching';
 import type {
   InviteCampChoice,
   InviteLeagueChoice,
@@ -70,6 +66,11 @@ export type MemberRow = FunctionReturnType<typeof api.memberships.listForOrganiz
 
 export function assignedNames(row: AssignedNames): string {
   return assignedNameList(row).join(', ');
+}
+
+/** On the staff, or invited to it, for what they coach alone, or with everything they managed gone. */
+export function managesNothing(row: AssignedNames & { role: Role }): boolean {
+  return !isOrganizationWide(row.role) && assignedNames(row) === '';
 }
 
 const REFUSALS: readonly string[] = [
@@ -172,7 +173,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
     HlmSpinner,
     NgIcon,
     NgTemplateOutlet,
-    RouterLink,
+    StaffCoaching,
     StaffOrganizerForm,
   ],
   providers: [
@@ -303,28 +304,20 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                   {{ row.email }}
                 </p>
                 <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                  @if (!onlyCoaches(row)) {
+                  @if (!managesNothing(row)) {
                     <span hlmBadge variant="secondary">{{ roleLabel(row.role) }}</span>
                   }
                   @if (assigned(row); as names) {
                     <span class="text-muted-foreground">&ngsp;for {{ names }}</span>
+                  } @else if (managesNothing(row) && !row.coaches) {
+                    <span class="text-muted-foreground">Nothing assigned</span>
                   }
                 </p>
                 @if (row.coaches; as coached) {
-                  <p
-                    data-slot="member-coaches"
-                    class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm"
-                  >
-                    <span hlmBadge variant="outline">Coach</span>
-                    <span class="text-muted-foreground">&ngsp;·&ngsp;</span>
-                    @for (program of coached; track program.type + program.slug) {
-                      <a
-                        [routerLink]="coachedPath(program)"
-                        [fragment]="coachesFragment"
-                        class="inline-flex items-center rounded-md font-medium underline underline-offset-4 wrap-anywhere pointer-coarse:min-h-11"
-                        >{{ program.name }}</a>{{ $last ? '' : ',' }}
-                    }
-                  </p>
+                  <app-staff-coaching
+                    [programs]="coached"
+                    [organizationSlug]="organizationSlug()"
+                  />
                 }
               </div>
               @if (actionsOf(row); as actions) {
@@ -494,7 +487,7 @@ export class StaffMembers {
   protected readonly makeWide = MAKE_WIDE;
   protected readonly initialsOf = initials;
   protected readonly assigned = assignedNames;
-  protected readonly coachesFragment = COACHES_FRAGMENT;
+  protected readonly managesNothing = managesNothing;
 
   protected readonly notice = signal<Notice | null>(null);
   protected readonly saving = signal<Saving | null>(null);
@@ -565,16 +558,6 @@ export class StaffMembers {
   protected isSaving(row: MemberRow, role: WideRole): boolean {
     const saving = this.saving();
     return saving?.membershipId === row.membershipId && saving.role === role;
-  }
-
-  /** Someone on the staff for what they coach alone, who is a manager of nothing. */
-  protected onlyCoaches(row: MemberRow): boolean {
-    return !isOrganizationWide(row.role) && row.coaches !== undefined && assignedNames(row) === '';
-  }
-
-  protected coachedPath({ type, slug }: { type: PlacesProgramType; slug: string }): string {
-    const path = type === 'camp' ? campPath : trainingPath;
-    return path(this.organizationSlug(), slug);
   }
 
   protected roleLabel(role: Role): string {

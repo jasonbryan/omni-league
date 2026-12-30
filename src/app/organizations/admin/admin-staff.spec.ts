@@ -357,7 +357,7 @@ describe('AdminStaff', () => {
       expect(document.querySelectorAll('h1')).toHaveLength(1);
       expect(text(main.querySelector('h1'))).toBe('Staff');
       expect(text(main.querySelector('h1 + p'))).toBe(
-        'Owners manage everything here. Admins manage all but Stripe, platform bills, owners, and admins. Managers run the leagues, seasons, tournaments, camps, and training programs you assign them.',
+        'Owners manage everything here. Admins manage all but Stripe, platform bills, owners, and admins. Managers run the leagues, seasons, tournaments, camps, and training programs you assign them. Coaches see the camps and training programs they coach, and are added on each program’s page.',
       );
       expect(TestBed.inject(Title).getTitle()).toBe('Staff | Coastal Bend Rec Club | Omni League');
       expectBar(page, 'Staff');
@@ -401,6 +401,40 @@ describe('AdminStaff', () => {
       expect(tokens(revoke.className)).toEqual(tokens(DESTRUCTIVE_BUTTON));
       expect(revoke.getAttribute('type')).toBe('button');
       expect(first.querySelector('a')).toBeNull();
+    });
+
+    it('an invite only to coach names each program, linked to its coaches, and no Manager', async () => {
+      const coaches = [
+        { type: 'camp', name: 'Junior Camp', slug: 'junior-camp' },
+        { type: 'training', name: 'Serving Clinic', slug: 'serving-clinic' },
+      ];
+      await open({ members: MEMBERS, pending: [{ ...PENDING[0], leagueNames: [], coaches }] });
+      const [row] = pending();
+      expect([...row.querySelectorAll('p')].map(text)).toEqual([
+        'Coach · Junior Camp, Serving Clinic',
+        'Expires Oct 23, 2026',
+      ]);
+      expect([...row.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
+        '/app/organizations/coastal-bend-rec-club/camps/junior-camp#coaches',
+        '/app/organizations/coastal-bend-rec-club/training/serving-clinic#coaches',
+      ]);
+      expect(row.querySelector('button')).not.toBeNull();
+    });
+
+    it('an invite to manage and to coach shows both', async () => {
+      const coaches = [{ type: 'camp', name: 'Junior Camp', slug: 'junior-camp' }];
+      await open({ members: MEMBERS, pending: [{ ...PENDING[0], coaches }] });
+      expect([...pending()[0].querySelectorAll('p')].slice(0, 2).map(text)).toEqual([
+        'Manager for Wednesday Coed Slow-Pitch',
+        'Coach · Junior Camp',
+      ]);
+    });
+
+    it('a member with nothing assigned says so, with no Manager badge', async () => {
+      await open({ members: [{ ...MEMBERS[2], leagueNames: [] }] });
+      const [row] = members();
+      expect(row.querySelector('[data-slot="badge"]')).toBeNull();
+      expect(text(row.querySelectorAll('p')[1])).toBe('Nothing assigned');
     });
 
     it('an admin invite reads "Admin"', async () => {

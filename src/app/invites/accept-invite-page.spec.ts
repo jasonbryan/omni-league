@@ -758,12 +758,17 @@ describe('AcceptInvitePage', () => {
           href: a.getAttribute('href'),
         }));
 
-      it('a camp alone: the line names it, and the button goes to /app', async () => {
+      it('a camp alone: the line names it, and the button opens it', async () => {
         const page = await acceptWith({ ...ANSWER, campNames: [JUNIOR.name], camps: [JUNIOR] });
         expect(text(page.querySelector('main p'))).toBe(
           'You’re a manager for Junior Beach Volleyball Camp.',
         );
-        expect(links(page)).toEqual([{ label: 'Go to your organizations', href: '/app' }]);
+        expect(links(page)).toEqual([
+          {
+            label: 'Open Junior Beach Volleyball Camp',
+            href: '/app/organizations/coastal-bend/camps/junior-beach-volleyball-camp',
+          },
+        ]);
       });
 
       it('one league and a camp: the line names both, and the button goes to /app', async () => {
@@ -825,7 +830,7 @@ describe('AcceptInvitePage', () => {
       expect(rowsOf(page)[4][1]).toBe('Tuesday Serving Clinic and Adult Passing Clinic');
     });
 
-    it('after accepting, the line names the program and the button goes to /app', async () => {
+    it('after accepting, the line names the program and the button opens it', async () => {
       const ctx = await open({ signedIn: true });
       await ctx.emitInvite({ ...ORGANIZER, leagueNames: [], trainingNames: [SERVING.name] });
       await ctx.signIn();
@@ -846,7 +851,138 @@ describe('AcceptInvitePage', () => {
       );
       expect(
         [...ctx.page.querySelectorAll('main a')].map((a) => [text(a), a.getAttribute('href')]),
-      ).toEqual([['Go to your organizations', '/app']]);
+      ).toEqual([
+        [
+          'Open Tuesday Serving Clinic',
+          '/app/organizations/coastal-bend/training/tuesday-serving-clinic',
+        ],
+      ]);
+    });
+  });
+
+  describe('coaches', () => {
+    const JUNIOR = {
+      type: 'camp',
+      name: 'Junior Beach Volleyball Camp',
+      slug: 'junior-beach-volleyball-camp',
+    };
+    const SERVING = {
+      type: 'training',
+      name: 'Tuesday Serving Clinic',
+      slug: 'tuesday-serving-clinic',
+    };
+    const named = ({ type, name }: { type: string; name: string }) => ({ type, name });
+    const COACH = { ...ORGANIZER, leagueNames: [], coaches: [named(JUNIOR)] };
+    const lead = (page: HTMLElement) => text(page.querySelector('main p:nth-of-type(2)'));
+    const row = (page: HTMLElement, label: string) =>
+      text(
+        [...page.querySelectorAll('dl > div')]
+          .find((one) => text(one.querySelector('dt')) === label)
+          ?.querySelector('dd'),
+      );
+
+    it('an invite to coach alone says what they coach, with the role of a coach', async () => {
+      const { page, emitInvite } = await open();
+      await emitInvite(COACH);
+      expect(lead(page)).toBe('You’re invited to coach Junior Beach Volleyball Camp.');
+      expect(row(page, 'Role')).toBe('Coach');
+      expect(row(page, 'Coaching')).toBe('Junior Beach Volleyball Camp');
+    });
+
+    it('names every program they are invited to coach', async () => {
+      const { page, emitInvite } = await open();
+      await emitInvite({ ...COACH, coaches: [named(JUNIOR), named(SERVING)] });
+      expect(lead(page)).toBe(
+        'You’re invited to coach Junior Beach Volleyball Camp and Tuesday Serving Clinic.',
+      );
+    });
+
+    it.each([
+      [
+        { ...COACH, campNames: [JUNIOR.name] },
+        'You’re invited to run a camp as a manager. You’re also invited to coach Junior Beach Volleyball Camp.',
+        'Manager and coach',
+      ],
+      [
+        { ...COACH, role: 'admin' },
+        'You’re invited to help manage the organization as an admin. You’re also invited to coach Junior Beach Volleyball Camp.',
+        'Admin and coach',
+      ],
+    ])('an invite for a role and as a coach says both: $1', async (...given) => {
+      const [invite, sentence, role] = given;
+      const { page, emitInvite } = await open();
+      await emitInvite(invite);
+      expect(lead(page)).toBe(sentence);
+      expect(row(page, 'Role')).toBe(role);
+    });
+
+    describe('after accepting', () => {
+      async function acceptWith(result: object) {
+        const ctx = await open({ signedIn: true });
+        await ctx.emitInvite(COACH);
+        await ctx.signIn();
+        ctx.accept()?.click();
+        await ctx.flush();
+        ctx.call()?.resolve({
+          organizationName: 'Coastal Bend Rec Club',
+          organizationSlug: 'coastal-bend',
+          role: 'assigned',
+          leagueNames: [],
+          leagues: [],
+          ...result,
+        });
+        await ctx.flush();
+        return {
+          line: text(ctx.page.querySelector('main p')),
+          links: [...ctx.page.querySelectorAll('main a')].map((a) => [
+            text(a),
+            a.getAttribute('href'),
+          ]),
+        };
+      }
+      const OPENS_JUNIOR = [
+        [
+          'Open Junior Beach Volleyball Camp',
+          '/app/organizations/coastal-bend/camps/junior-beach-volleyball-camp',
+        ],
+      ];
+
+      it('one program: the line names it, and the button opens it', async () => {
+        expect(await acceptWith({ coaches: [JUNIOR] })).toEqual({
+          line: 'You’re a coach for Junior Beach Volleyball Camp.',
+          links: OPENS_JUNIOR,
+        });
+      });
+
+      it('a training program opens on its own page', async () => {
+        expect((await acceptWith({ coaches: [SERVING] })).links).toEqual([
+          [
+            'Open Tuesday Serving Clinic',
+            '/app/organizations/coastal-bend/training/tuesday-serving-clinic',
+          ],
+        ]);
+      });
+
+      it('a camp that they both manage and coach is one program', async () => {
+        const { name, slug } = JUNIOR;
+        const both = { campNames: [name], camps: [{ name, slug }], coaches: [JUNIOR] };
+        expect(await acceptWith(both)).toEqual({
+          line: 'You’re a manager for Junior Beach Volleyball Camp. You’re also a coach for Junior Beach Volleyball Camp.',
+          links: OPENS_JUNIOR,
+        });
+      });
+
+      it('several programs: the button goes to /app', async () => {
+        expect((await acceptWith({ coaches: [JUNIOR, SERVING] })).links).toEqual([
+          ['Go to your organizations', '/app'],
+        ]);
+      });
+
+      it('an admin who also coaches opens the organization', async () => {
+        const { line, links } = await acceptWith({ role: 'admin', coaches: [JUNIOR] });
+        expect(line).toBe('You’re an admin. You’re also a coach for Junior Beach Volleyball Camp.');
+        expect(links).toEqual([['Open Coastal Bend Rec Club', '/app/organizations/coastal-bend']]);
+      });
     });
   });
 

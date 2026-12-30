@@ -35,7 +35,8 @@ Owner answers, 2026-10-09 (chat), with the roles as changed on 2026-12-29 (chat)
     - A season's manager runs that season only: its details, prices, publishing, teams, free agents, waitlist, games, results, and stat lines. They see minors' full names and the emails of captains and free agents in that season only. They can't open or change the league, add a season to it, or publish the season while the league is a draft.
   - **Coaches** see the camps and training programs they coach, and change nothing (owner decision, 2026-12-29, on [#1226](https://github.com/jasonbryan/omni-league/issues/1226): "See the schedule and who signed up").
     - They see the program, drafts included, with its sessions or classes, and who is registered and waiting: the name, a minor's guardian's name, and when they registered. They see no prices, payments, or email addresses.
-    - An owner or admin gives a coach access by the email address of someone already on the staff, and ends it by removing the coach. A coach with no account is only a name on the public page.
+    - An owner or admin gives a coach access by email address, on the page of the camp or training program. Someone on the staff has it at once. Someone with a pending staff invite gets the program added to that invite. Anyone else is invited to the staff, with a link that the owner or admin sends. A coach with no address is only a name on the public page.
+    - Removing a coach ends that access or invite. Someone who manages and coaches nothing else then leaves the staff, or their invite is revoked. A training program keeps at least one coach, so its last coach can lose the access and keep the name.
     - A coach may also manage the same camp or training program, or only coach it while someone else manages it (owner, 2026-12-29, chat). Someone who does both has a manager's rights, and each role is given and removed on its own.
 - **An organization keeps an owner.** Nobody changes their own role. When the last owner's account is deleted, its oldest admin becomes the owner. With no admin either, the project owner appoints one ([hosting](../process/hosting.md#an-organization-without-an-owner)).
 - **Organizer** means whoever may run a program or a season: an owner, an admin, or a manager of it.
@@ -48,7 +49,7 @@ Owner answers, 2026-10-09 (chat), with the roles as changed on 2026-12-29 (chat)
 Owner answers, 2026-10-09 (chat), as corrected the same day: "I would like a correction, invites dont require accounts but to actually sign up you need an account."
 
 - **Invites need no account.** A captain or organizer can invite anyone by email, whether or not that person has an account.
-- **Joining needs an account.** To accept an invite, join a team, or register, the person signs up for an account (or signs in). Adult rostered players therefore always have accounts.
+- **Joining needs an account.** To accept an invite, a coach's included, join a team, or register, the person signs up for an account (or signs in). Adult rostered players therefore always have accounts.
 - **A pending invite is not a roster entry.** The invited person is on the roster only after accepting.
 - **Minors** are always roster entries, or camp and training registrants, under a guardian, with no account.
 - **Guardian** (owner, chat, 2026-10-10: "As proposed", answering [#139](https://github.com/jasonbryan/omni-league/issues/139#issuecomment-6098208263)): an adult account holder who adds and manages a minor's roster entry, or registers a minor for a camp or training (see Program types), and may also play.

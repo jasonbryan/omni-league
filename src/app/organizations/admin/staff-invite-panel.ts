@@ -1,4 +1,3 @@
-import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -16,14 +15,7 @@ import {
 import { FormField } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import {
-  lucideArrowRight,
-  lucideCheck,
-  lucideCircleAlert,
-  lucideCopy,
-  lucideLink,
-  lucideUserPlus,
-} from '@ng-icons/lucide';
+import { lucideArrowRight, lucideCircleAlert, lucideLink, lucideUserPlus } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, injectAction, injectOnline } from '../../core/data/convex';
 import { keepFocusWhenAlertGoes } from '../../core/replaced-focus';
@@ -41,14 +33,12 @@ import {
   type InviteTournamentChoice,
   type InviteTrainingChoice,
 } from './staff-assignment-picker';
-import { formatDay } from './format-day';
+import { InviteLink } from './invite-link';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
-import { RevealOnFocus } from '../../core/forms/reveal-on-focus';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import { HlmInputImports } from '../../ui/input';
 import { HlmRadioGroupImports } from '../../ui/radio-group';
 import { HlmSpinner } from '../../ui/spinner';
-import { HlmTextareaImports } from '../../ui/textarea';
 import { injectSectionJump } from './section-jump';
 import { StickyFooter, STICKY_FOOTER_CLEARANCE } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
@@ -56,12 +46,9 @@ import { StickyFooterFocus } from './sticky-footer-focus';
 interface CreatedInvite {
   email: string;
   expiresAt: number;
-  link: string;
+  token: string;
 }
 
-type CopyOutcome = 'copied' | 'blocked' | null;
-
-/** The token lives only in this component's signal: it is shown once, never stored, logged, or put in the address. */
 @Component({
   selector: 'app-staff-invite-panel',
   imports: [
@@ -73,10 +60,9 @@ type CopyOutcome = 'copied' | 'blocked' | null;
     HlmInputImports,
     HlmRadioGroupImports,
     HlmSpinner,
-    HlmTextareaImports,
+    InviteLink,
     MousePressKeepsFocus,
     NgIcon,
-    RevealOnFocus,
     RouterLink,
     StaffAssignmentPicker,
     StickyFooter,
@@ -85,9 +71,7 @@ type CopyOutcome = 'copied' | 'blocked' | null;
   providers: [
     provideIcons({
       lucideArrowRight,
-      lucideCheck,
       lucideCircleAlert,
-      lucideCopy,
       lucideLink,
       lucideUserPlus,
     }),
@@ -96,64 +80,13 @@ type CopyOutcome = 'copied' | 'blocked' | null;
   host: { class: 'block' },
   template: `
     @if (created(); as invite) {
-      <div class="px-4 py-4 md:px-5 md:py-5">
-        <h3
-          #linkHeading
-          id="invite-link-heading"
-          tabindex="-1"
-          class="mb-3 rounded-sm font-semibold"
-        >
-          Invite link ready
-        </h3>
-        <p class="text-sm">
-          Send this link to
-          <strong class="font-semibold break-all">{{ invite.email }}</strong>
-          yourself, by email or text. It works until {{ day(invite.expiresAt) }}.
-        </p>
-        <app-admin-alert
-          kind="note"
-          title="This is the only time the link is shown."
-          description="If it’s lost, revoke the invite and create a new one."
-          class="mt-4"
-        />
-        <div hlmField class="mt-5">
-          <label hlmFieldLabel for="invite-link">Invite link</label>
-          <textarea
-            hlmTextarea
-            id="invite-link"
-            appRevealOnFocus
-            readonly
-            rows="3"
-            spellcheck="false"
-            aria-describedby="copy-status"
-            class="resize-none font-mono break-all"
-            [value]="invite.link"
-          ></textarea>
-        </div>
-        <button
-          type="button"
-          data-slot="button"
-          aria-describedby="copy-status"
-          [class]="primaryButton + ' mt-3 w-full'"
-          (click)="copy(invite.link)"
-        >
-          @if (copied() === 'copied') {
-            <ng-icon name="lucideCheck" data-icon="inline-start" aria-hidden="true" />Copied
-          } @else {
-            <ng-icon name="lucideCopy" data-icon="inline-start" aria-hidden="true" />Copy link
-          }
-        </button>
-        <p
-          id="copy-status"
-          role="status"
-          class="mt-2 flex min-h-5 items-center gap-1.5 text-sm text-muted-foreground"
-        >
-          @if (copied() === 'copied') {
-            <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />Link copied.
-          } @else if (copied() === 'blocked') {
-            Couldn’t copy. Select the link and copy it.
-          }
-        </p>
+      <app-invite-link
+        [email]="invite.email"
+        [expiresAt]="invite.expiresAt"
+        [token]="invite.token"
+        whenLost="If it’s lost, revoke the invite and create a new one."
+        (done)="done.emit()"
+      >
         <button
           type="button"
           data-slot="button"
@@ -163,15 +96,7 @@ type CopyOutcome = 'copied' | 'blocked' | null;
           <ng-icon name="lucideUserPlus" data-icon="inline-start" aria-hidden="true" />Invite
           someone else
         </button>
-        <button
-          type="button"
-          data-slot="button"
-          [class]="outlineButton + ' mt-3 w-full'"
-          (click)="done.emit()"
-        >
-          Done
-        </button>
-      </div>
+      </app-invite-link>
     } @else {
       <div
         #section
@@ -388,7 +313,6 @@ type CopyOutcome = 'copied' | 'blocked' | null;
 export class StaffInvitePanel {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly document = inject(DOCUMENT);
   private readonly createInvite = injectAction(api.invites.create);
 
   readonly organizationId = input.required<Id<'organizations'>>();
@@ -420,7 +344,6 @@ export class StaffInvitePanel {
 
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly outlineButton = OUTLINE_BUTTON;
-  protected readonly day = formatDay;
 
   protected readonly ready = computed(
     () =>
@@ -454,7 +377,6 @@ export class StaffInvitePanel {
   );
 
   protected readonly created = signal<CreatedInvite | null>(null);
-  protected readonly copied = signal<CopyOutcome>(null);
 
   private readonly sectionJump = injectSectionJump(
     (section) =>
@@ -465,7 +387,6 @@ export class StaffInvitePanel {
   private readonly emailInput = viewChild<ElementRef<HTMLInputElement>>('email');
   private readonly picker = viewChild(StaffAssignmentPicker);
   private readonly failureAlert = viewChild<AdminAlert | AdminOfflineAlert>('failureAlert');
-  private readonly linkHeading = viewChild<ElementRef<HTMLElement>>('linkHeading');
   private readonly leaguesAlertHost = viewChild<unknown, ElementRef<HTMLElement>>('leaguesAlert', {
     read: ElementRef,
   });
@@ -493,9 +414,7 @@ export class StaffInvitePanel {
     if (outcome.sent) {
       const { email } = outcome.values;
       const { token, expiresAt } = outcome.result;
-      this.copied.set(null);
-      this.created.set({ email, expiresAt, link: this.linkFor(token) });
-      this.focusAfterRender(() => this.linkHeading()?.nativeElement.focus());
+      this.created.set({ email, expiresAt, token });
     } else if ('focus' in outcome) {
       this.focusAfterRender(() => this.focusField(outcome.focus));
     } else {
@@ -503,25 +422,8 @@ export class StaffInvitePanel {
     }
   }
 
-  /** `<origin>/invites/accept#<token>`: the token stays in the fragment. */
-  private linkFor(token: string): string {
-    return `${this.document.location.origin}/invites/accept#${token}`;
-  }
-
-  protected async copy(link: string): Promise<void> {
-    try {
-      const clipboard = this.document.defaultView?.navigator.clipboard;
-      if (!clipboard) throw new Error('No clipboard');
-      await clipboard.writeText(link);
-      this.copied.set('copied');
-    } catch {
-      this.copied.set('blocked');
-    }
-  }
-
   protected another(): void {
     this.created.set(null);
-    this.copied.set(null);
     this.form.clear();
     this.focusAfterRender(() => this.emailInput()?.nativeElement.focus());
   }

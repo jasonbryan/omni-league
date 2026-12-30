@@ -157,7 +157,7 @@ const rows = (s: Setup) => s.t.run((ctx) => ctx.db.query('programCoaches').colle
 async function addAll(s: Setup, programId: Id<'programs'>, all: readonly string[]) {
   const ids = [];
   for (const name of all) {
-    const { programCoachId } = await s.admin.mutation(api.programCoaches.add, { programId, name });
+    const { programCoachId } = await s.admin.action(api.programCoaches.add, { programId, name });
     ids.push(programCoachId);
   }
   return ids;
@@ -201,8 +201,8 @@ const publishBoth = (s: Setup) =>
 describe('the coaches of a program', () => {
   test('an owner or admin adds two to a camp, which its management list and published pages show in that order', async () => {
     const s = await setup();
-    await s.owner.mutation(api.programCoaches.add, { programId: s.camp, name: ' Dana Ruiz ' });
-    await s.admin.mutation(api.programCoaches.add, { programId: s.camp, name: 'Marcus Webb' });
+    await s.owner.action(api.programCoaches.add, { programId: s.camp, name: ' Dana Ruiz ' });
+    await s.admin.action(api.programCoaches.add, { programId: s.camp, name: 'Marcus Webb' });
     await publishBoth(s);
     const both = ['Dana Ruiz', 'Marcus Webb'];
     expect(await names(s, s.camp)).toEqual(both);
@@ -260,14 +260,16 @@ describe('who may change them', () => {
     for (const [caller, message] of refused) {
       const name = 'Marcus Webb';
       for (const run of [
-        caller.mutation(api.programCoaches.add, { programId: s.camp, name }),
-        caller.mutation(api.programCoaches.rename, { ...coach, name }),
-        caller.mutation(api.programCoaches.remove, coach),
-        caller.mutation(api.programCoaches.add, { programId: s.camp, name, email: STAFF_EMAIL }),
-        caller.mutation(api.programCoaches.giveAccess, { ...coach, email: STAFF_EMAIL }),
-        caller.mutation(api.programCoaches.undoRemove, { programId: s.camp, name, position: 0 }),
+        () => caller.action(api.programCoaches.add, { programId: s.camp, name }),
+        () => caller.mutation(api.programCoaches.rename, { ...coach, name }),
+        () => caller.mutation(api.programCoaches.remove, coach),
+        () =>
+          caller.action(api.programCoaches.add, { programId: s.camp, name, email: STAFF_EMAIL }),
+        () => caller.action(api.programCoaches.giveAccess, { ...coach, email: STAFF_EMAIL }),
+        () =>
+          caller.mutation(api.programCoaches.undoRemove, { programId: s.camp, name, position: 0 }),
       ]) {
-        await expect(run).rejects.toThrow(message);
+        await expect(run()).rejects.toThrow(message);
       }
     }
     expect(await rows(s)).toEqual(before);
@@ -278,7 +280,7 @@ describe('who may change them', () => {
     const before = await rows(s);
     for (const programId of [s.league, s.tournament]) {
       const coach = { programId, name: 'Dana Ruiz' };
-      await expect(s.admin.mutation(api.programCoaches.add, coach)).rejects.toThrow('Not allowed');
+      await expect(s.admin.action(api.programCoaches.add, coach)).rejects.toThrow('Not allowed');
       await expect(
         s.admin.mutation(api.programCoaches.undoRemove, { ...coach, position: 0 }),
       ).rejects.toThrow('Not allowed');
@@ -292,7 +294,7 @@ describe('the name', () => {
   test('is refused by add when it is empty, too long, or on the program already, and for an 11th coach', async () => {
     const s = await setup();
     const add = (name: string) =>
-      refusal(s.admin.mutation(api.programCoaches.add, { programId: s.camp, name }));
+      refusal(s.admin.action(api.programCoaches.add, { programId: s.camp, name }));
     await addAll(s, s.camp, TEN.slice(1));
     expect(await add(' ')).toMatchObject({ field: 'name', code: 'coachEmpty' });
     expect(await add('x'.repeat(101))).toMatchObject({ field: 'name', code: 'coachTooLong' });
@@ -332,13 +334,14 @@ describe('a coach someone else removed', () => {
     const [programCoachId] = await addAll(s, s.camp, ['Dana Ruiz']);
     const coach = { programId: s.camp, programCoachId };
     const attempts = (caller: Setup['admin']) => [
-      caller.mutation(api.programCoaches.rename, { ...coach, name: 'Dana R.' }),
-      caller.mutation(api.programCoaches.remove, coach),
-      caller.mutation(api.programCoaches.giveAccess, { ...coach, email: STAFF_EMAIL }),
+      () => caller.mutation(api.programCoaches.rename, { ...coach, name: 'Dana R.' }),
+      () => caller.mutation(api.programCoaches.remove, coach),
+      () => caller.action(api.programCoaches.giveAccess, { ...coach, email: STAFF_EMAIL }),
     ];
     await s.owner.mutation(api.programCoaches.remove, coach);
-    for (const attempt of attempts(s.admin)) expect(await refusal(attempt)).toEqual(COACH_GONE);
-    for (const attempt of attempts(s.adminB)) await expect(attempt).rejects.toThrow('Not allowed');
+    for (const attempt of attempts(s.admin)) expect(await refusal(attempt())).toEqual(COACH_GONE);
+    for (const attempt of attempts(s.adminB))
+      await expect(attempt()).rejects.toThrow('Not allowed');
   });
 
   test('answers as a coach of another program does, which stays', async () => {

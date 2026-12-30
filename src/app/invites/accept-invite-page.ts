@@ -44,6 +44,7 @@ import { ACCEPT_INVITE_PATH } from './capture-invite-token';
 import { InviteAlert } from './invite-alert';
 import { InviteOfflineAlert } from './invite-offline-alert';
 import type { AlertTexts } from '../organizations/admin/alert-text';
+import type { PlacesProgramType } from '../organizations/admin/program-nouns';
 import { seasonLabel } from '../organizations/season-label';
 import { ROLE_LABEL, ROLE_WITH_ARTICLE } from '../organizations/staff-roles';
 import { HlmCard } from '../ui/card';
@@ -60,6 +61,7 @@ interface InviteSummary {
   tournamentNames?: string[] | undefined;
   campNames?: string[] | undefined;
   trainingNames?: string[] | undefined;
+  coaches?: { type: PlacesProgramType; name: string }[] | undefined;
   expiresAt?: number;
 }
 
@@ -71,6 +73,7 @@ interface AcceptedInvite extends InviteSummary {
   tournaments?: { name: string; slug: string }[] | undefined;
   camps?: { name: string; slug: string }[] | undefined;
   trainings?: { name: string; slug: string }[] | undefined;
+  coaches?: { type: PlacesProgramType; name: string; slug: string }[] | undefined;
 }
 
 type View = 'checking' | 'loadFailed' | 'invalid' | 'signedOut' | 'ready' | 'accepted';
@@ -93,6 +96,9 @@ const REFUSALS = {
 
 const LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
 
+const namesOf = (programs: readonly { name: string }[] = []) =>
+  LIST.format(programs.map(({ name }) => name));
+
 interface RunCounts {
   leagues: number;
   seasons: number;
@@ -112,6 +118,32 @@ function runsWhat({ leagues, seasons, tournaments, camps, trainings }: RunCounts
   const [only] = kinds;
   if (kinds.length === 1 && only) return only.count > 1 ? only.many : only.one;
   return LIST.format(kinds.map(({ many }) => many)) || 'a league';
+}
+
+interface Place {
+  name: string;
+  link: string[];
+}
+
+/** Every page the invite opened, once each: a person can both manage and coach a camp. */
+function placesOf(invite: AcceptedInvite, organization: string[]): Place[] {
+  const { leagues, seasons, tournaments, camps, trainings, coaches } = invite;
+  const place = (section: string) => (one: { name: string; slug: string }) => ({
+    name: one.name,
+    link: [...organization, section, one.slug],
+  });
+  const places = [
+    ...(leagues ?? []).map(place('leagues')),
+    ...(seasons ?? []).map(({ name, slug, leagueSlug }) => ({
+      name,
+      link: [...organization, 'leagues', leagueSlug, 'seasons', slug],
+    })),
+    ...(tournaments ?? []).map(place('tournaments')),
+    ...(camps ?? []).map(place('camps')),
+    ...(trainings ?? []).map(place('training')),
+    ...(coaches ?? []).map((one) => place(one.type === 'camp' ? 'camps' : 'training')(one)),
+  ];
+  return [...new Map(places.map((one) => [one.link.join('/'), one])).values()];
 }
 
 function refusalCode(failure: unknown): AcceptRefusal | null {
@@ -279,7 +311,7 @@ function refusalCode(failure: unknown): AcceptRefusal | null {
                     </div>
                     <div class="flex flex-wrap justify-between gap-x-4 gap-y-0.5 px-3 py-2.5">
                       <dt class="text-muted-foreground">Role</dt>
-                      <dd class="font-medium sm:text-end">{{ roleName(invite.role) }}</dd>
+                      <dd class="font-medium sm:text-end">{{ roleName() }}</dd>
                     </div>
                     @if (invite.leagueNames.length > 0) {
                       <div class="flex flex-wrap justify-between gap-x-4 gap-y-0.5 px-3 py-2.5">
@@ -321,6 +353,12 @@ function refusalCode(failure: unknown): AcceptRefusal | null {
                           }}
                         </dt>
                         <dd class="font-medium sm:text-end">{{ trainingList() }}</dd>
+                      </div>
+                    }
+                    @if (coachedList(); as coached) {
+                      <div class="flex flex-wrap justify-between gap-x-4 gap-y-0.5 px-3 py-2.5">
+                        <dt class="text-muted-foreground">Coaching</dt>
+                        <dd class="font-medium sm:text-end">{{ coached }}</dd>
                       </div>
                     }
                     @if (expires(); as expires) {
@@ -518,7 +556,33 @@ export class AcceptInvitePage {
 
   protected readonly view = computed<View>(() => (this.stalled() ? 'loadFailed' : this.phase()));
 
+  protected readonly coachedList = computed(() => namesOf(this.summary()?.coaches));
   protected readonly lead = computed(() => {
+    const coached = this.coachedList();
+    if (!coached) return this.manageLead();
+    return this.managesNothing()
+      ? `You’re invited to coach ${coached}.`
+      : `${this.manageLead()} You’re also invited to coach ${coached}.`;
+  });
+  private readonly managesNothing = computed(() => {
+    const invite = this.summary();
+    const assigned = [
+      ...(invite?.leagueNames ?? []),
+      ...this.seasonNames(),
+      ...this.tournamentNames(),
+      ...this.campNames(),
+      ...this.trainingNames(),
+    ];
+    return invite !== null && !isOrganizationWide(invite.role) && assigned.length === 0;
+  });
+  protected readonly roleName = computed(() => {
+    const invite = this.summary();
+    if (!invite) return '';
+    const role = ROLE_LABEL[invite.role];
+    if (!this.coachedList()) return role;
+    return this.managesNothing() ? 'Coach' : `${role} and coach`;
+  });
+  private readonly manageLead = computed(() => {
     const invite = this.summary();
     if (invite && isOrganizationWide(invite.role)) {
       return `You’re invited to help manage the organization as ${ROLE_WITH_ARTICLE[invite.role]}.`;
@@ -547,7 +611,12 @@ export class AcceptInvitePage {
   });
   protected readonly acceptedLine = computed(() => {
     const done = this.accepted();
-    if (done && isOrganizationWide(done.role)) return `You’re ${ROLE_WITH_ARTICLE[done.role]}.`;
+    const coached = namesOf(done?.coaches);
+    const coaches = coached && `coach for ${coached}.`;
+    if (done && isOrganizationWide(done.role)) {
+      const role = `You’re ${ROLE_WITH_ARTICLE[done.role]}.`;
+      return coaches ? `${role} You’re also a ${coaches}` : role;
+    }
     const names = [
       ...(done?.leagueNames ?? []),
       ...(done?.seasons ?? []).map(seasonLabel),
@@ -555,7 +624,9 @@ export class AcceptInvitePage {
       ...(done?.camps ?? []).map((c) => c.name),
       ...(done?.trainings ?? []).map((t) => t.name),
     ];
-    return `You’re a manager for ${LIST.format(names)}.`;
+    if (coaches && names.length === 0) return `You’re a ${coaches}`;
+    const manages = `You’re a manager for ${LIST.format(names)}.`;
+    return coaches ? `${manages} You’re also a ${coaches}` : manages;
   });
 
   /** The link holds slugs only, never the token. */
@@ -569,43 +640,8 @@ export class AcceptInvitePage {
           link: ['/app', 'organizations', organization],
         };
       }
-      const leagues = done.leagues ?? [];
-      const seasons = done.seasons ?? [];
-      const tournaments = done.tournaments ?? [];
-      const camps = done.camps ?? [];
-      const trainings = done.trainings ?? [];
-      const isOnlyOne =
-        leagues.length + seasons.length + tournaments.length + camps.length + trainings.length ===
-        1;
-      const [league] = leagues;
-      const [season] = seasons;
-      const [tournament] = tournaments;
-      if (league && isOnlyOne) {
-        return {
-          label: `Open ${league.name}`,
-          link: ['/app', 'organizations', organization, 'leagues', league.slug],
-        };
-      }
-      if (season && isOnlyOne) {
-        return {
-          label: `Open ${season.name}`,
-          link: [
-            '/app',
-            'organizations',
-            organization,
-            'leagues',
-            season.leagueSlug,
-            'seasons',
-            season.slug,
-          ],
-        };
-      }
-      if (tournament && isOnlyOne) {
-        return {
-          label: `Open ${tournament.name}`,
-          link: ['/app', 'organizations', organization, 'tournaments', tournament.slug],
-        };
-      }
+      const [only, ...others] = placesOf(done, ['/app', 'organizations', organization]);
+      if (only && others.length === 0) return { label: `Open ${only.name}`, link: only.link };
     }
     return { label: 'Go to your organizations', link: ['/app'] };
   });
@@ -631,10 +667,6 @@ export class AcceptInvitePage {
       this.store.captured();
       if (view === 'invalid' || this.refusal() === 'alreadyMember') this.store.clear();
     });
-  }
-
-  protected roleName(role: Role): string {
-    return ROLE_LABEL[role];
   }
 
   protected refusalTitle(refusal: Exclude<Refusal, 'offline'>, organizationName: string): string {
