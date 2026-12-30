@@ -151,11 +151,35 @@ export async function unlinkUserCoaches(
   ctx: Pick<MutationCtx, 'db'>,
   userId: Id<'users'>,
 ): Promise<void> {
-  for (;;) {
-    const batch = await ctx.db
+  await unlinkAll(ctx, () =>
+    ctx.db
       .query('programCoaches')
       .withIndex('by_userId_and_organizationId_and_programId', (q) => q.eq('userId', userId))
-      .take(COACH_ROWS_BATCH);
+      .take(COACH_ROWS_BATCH),
+  );
+}
+
+/** For someone who leaves one organization's staff: the name stays on its programs. */
+export async function unlinkStaffCoaches(
+  ctx: Pick<MutationCtx, 'db'>,
+  { userId, organizationId }: Pick<Doc<'memberships'>, 'userId' | 'organizationId'>,
+): Promise<void> {
+  await unlinkAll(ctx, () =>
+    ctx.db
+      .query('programCoaches')
+      .withIndex('by_userId_and_organizationId_and_programId', (q) =>
+        q.eq('userId', userId).eq('organizationId', organizationId),
+      )
+      .take(COACH_ROWS_BATCH),
+  );
+}
+
+async function unlinkAll(
+  ctx: Pick<MutationCtx, 'db'>,
+  nextLinked: () => Promise<Doc<'programCoaches'>[]>,
+): Promise<void> {
+  for (;;) {
+    const batch = await nextLinked();
     for (const { _id } of batch) await linkCoach(ctx, _id);
     if (batch.length < COACH_ROWS_BATCH) return;
   }

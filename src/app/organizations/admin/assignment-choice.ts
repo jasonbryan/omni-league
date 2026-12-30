@@ -2,6 +2,7 @@ import { computed, linkedSignal, signal, type Signal, type WritableSignal } from
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { checkInviteAssignments, type ProgramOffers } from '../../../../convex/lib/inviteInput';
 import { changedSince, focusLeftGroup, ShownUntilValid } from '../../core/forms/shown-errors';
+import type { AssignmentLists } from './staff-assignment-picker';
 
 export interface ChosenIds {
   leagueIds: Id<'leagues'>[];
@@ -44,8 +45,6 @@ export class AssignmentChoice {
     availableCamps: () => readonly Id<'programs'>[],
     availableTrainings: () => readonly Id<'programs'>[],
     private readonly active: () => boolean,
-    /** For a coach, who stays on the staff with nothing to manage. */
-    private readonly mayBeEmpty: () => boolean = () => false,
   ) {
     this.offers = computed(() => ({
       tournaments: availableTournaments().length > 0,
@@ -63,7 +62,7 @@ export class AssignmentChoice {
       availableTrainings().filter((id) => this.selectedTrainings().has(id)),
     );
     this.clientError = computed(() =>
-      this.active() && !this.mayBeEmpty()
+      this.active()
         ? (checkInviteAssignments(
             this.chosen().length +
               this.chosenTournaments().length +
@@ -104,6 +103,18 @@ export class AssignmentChoice {
 
   toggleTraining(id: Id<'programs'>, checked: boolean): void {
     this.selectedTrainings.update((current) => withToggled(current, id, checked));
+  }
+
+  /** Checks what someone already runs. */
+  check({ leagueIds, programIds }: ChosenIds, { tournaments, camps }: AssignmentLists): void {
+    const isIn = (list: readonly { programId: Id<'programs'> }[], id: Id<'programs'>) =>
+      list.some(({ programId }) => programId === id);
+    for (const id of leagueIds) this.toggleLeague(id, true);
+    for (const id of programIds) {
+      if (isIn(tournaments, id)) this.toggleTournament(id, true);
+      else if (isIn(camps, id)) this.toggleCamp(id, true);
+      else this.toggleTraining(id, true);
+    }
   }
 
   leftGroup(event: FocusEvent): void {

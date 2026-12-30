@@ -71,22 +71,6 @@ describe('The organizer pages in a browser', () => {
         expect(gapUnderInput).toBeLessThan(16);
       },
     );
-
-    it('the staff actions sit on their own line, in line with the name', async () => {
-      const root = await open('the admin staff tab');
-      const member = [...root.querySelectorAll('li')].find((item) =>
-        item.textContent.includes('Priya Natarajan'),
-      )!;
-      const name = [...member.querySelectorAll('p, span, h3')].find(
-        (element) => element.textContent.trim() === 'Priya Natarajan',
-      );
-      const email = [...member.querySelectorAll('p, span')].find(
-        (element) => element.textContent.trim() === 'priya.natarajan@example.com',
-      );
-      const button = member.querySelector('button');
-      expect(box(button).top).toBeGreaterThanOrEqual(box(email).bottom);
-      expect(box(button).left).toBeCloseTo(box(name).left, 0);
-    });
   });
 
   it.each([

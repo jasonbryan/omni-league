@@ -623,6 +623,32 @@ describe('LeagueDetailsForm', () => {
       expect(undoButton()).toBeUndefined();
     });
 
+    it('says why it was refused when the change that withdraws it came first', async () => {
+      await saved();
+      undoButton()!.click();
+      await o.flush();
+      o.subscription(GET_ORGANIZER_CONTEXT)!.emit({ ...SUNDAY, name: 'Renamed by someone else' });
+      await o.flush();
+      const message = LEAGUE_MESSAGES.changedSince;
+      o.convex.calls[1].reject(new ConvexError({ field: 'name', code: 'changedSince', message }));
+      await o.flush();
+      expect(text(status())).toContain(message);
+      expect(undoButton()).toBeUndefined();
+    });
+
+    it('still says why it was refused when the change that withdraws it comes after', async () => {
+      await saved();
+      undoButton()!.click();
+      await o.flush();
+      const message = LEAGUE_MESSAGES.changedSince;
+      o.convex.calls[1].reject(new ConvexError({ field: 'name', code: 'changedSince', message }));
+      await o.flush();
+      o.subscription(GET_ORGANIZER_CONTEXT)!.emit({ ...SUNDAY, name: 'Renamed by someone else' });
+      await o.flush();
+      expect(text(status())).toBe(`League details saved.${message}`);
+      expect(undoButton()).toBeUndefined();
+    });
+
     it('goes when the panel opens again', async () => {
       await saved();
       await openPanel();

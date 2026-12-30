@@ -75,7 +75,7 @@ test.describe('Staff: inviting', () => {
     await expect(page).toHaveTitle(`Staff | ${tenant.name} | Omni League`);
     await expect(memberRows(page)).toHaveCount(1);
     await expect(memberRows(page).first()).toContainText('(you)');
-    await expect(memberRows(page).first().getByText('Owner', { exact: true })).toBeVisible();
+    await expect(memberRows(page).first()).toContainText(/Owner$/);
     await expect(page.getByText('No pending invites')).toBeVisible();
     await expect(form(page)).toHaveCount(0);
     await screenshot(page, testInfo, '67-staff-empty');
@@ -104,8 +104,8 @@ test.describe('Staff: inviting', () => {
     await expectPanelAccessible(page);
 
     await expect(pendingRows(page)).toHaveCount(1);
-    await expect(pendingRows(page).first().locator('h3')).toHaveText('dana.whitlock@example.com');
-    await expect(pendingRows(page).first()).toContainText('Manager for Wednesday Coed Slow-Pitch');
+    await expect(pendingRows(page).first()).toContainText('dana.whitlock@example.com');
+    await expect(pendingRows(page).first()).toContainText('Manager of Wednesday Coed Slow-Pitch');
     await expect(pendingRows(page).first()).toContainText('Expires ');
     await expect(memberRows(page)).toHaveCount(1);
     await page.getByRole('button', { name: 'Done' }).click();
@@ -127,7 +127,7 @@ test.describe('Staff: inviting', () => {
 });
 
 test.describe('Staff: revoking', () => {
-  test('acts at once with no confirmation; the status is above the list with focus; the address can be invited again', async ({
+  test('the panel of an invite revokes it at once; the status is above the list with focus; the address can be invited again', async ({
     page,
   }, testInfo) => {
     let dialogs = 0;
@@ -146,16 +146,16 @@ test.describe('Staff: revoking', () => {
     }
     await expect(pendingRows(page)).toHaveCount(2);
 
-    await page.getByRole('button', { name: 'Revoke the invite to dana@example.com' }).click();
-    const status = page
-      .getByRole('status')
-      .filter({ hasText: 'Invite to dana@example.com revoked.' });
-    await expect(status).toContainText(
-      'Its link no longer works. You can invite this address again.',
-    );
-    await expect(status).toBeFocused();
+    await pendingRows(page).getByRole('button', { name: 'dana@example.com' }).click();
+    await expect(page).toHaveURL(/\?invite=/);
+    await expectPanelAccessible(page);
+    await page.getByRole('button', { name: 'Revoke invite' }).click();
+    const status = page.getByRole('status').filter({ hasText: 'Invite to dana@example.com' });
+    await expect(status).toContainText('revoked. Its link no longer works.');
+    await expect(status.locator('[tabindex="-1"]')).toBeFocused();
+    await expect(page).toHaveURL(/\/staff$/);
     await expect(pendingRows(page)).toHaveCount(1);
-    await expect(pendingRows(page).first().locator('h3')).toHaveText('erin@example.com');
+    await expect(pendingRows(page).first()).toContainText('erin@example.com');
     expect(dialogs).toBe(0);
     await screenshot(page, testInfo, '67-staff-revoked');
     await expectAccessible(page);

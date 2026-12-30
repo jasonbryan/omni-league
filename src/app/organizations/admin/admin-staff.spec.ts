@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { ConvexError } from 'convex/values';
-import { INVITE_MESSAGES, INVITE_RESTORE_WINDOW_MS } from '../../../../convex/lib/inviteInput';
+import { INVITE_MESSAGES } from '../../../../convex/lib/inviteInput';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { AdminArea } from './admin-area';
 import { AdminStaff } from './admin-staff';
-import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
+import { PRIMARY_BUTTON } from './button-classes';
 import {
   adminRoutes,
   COASTAL,
@@ -24,9 +24,18 @@ import {
 } from '../../ui/testing/form-shapes';
 import { STICKY_FOOTER_CLEARANCE } from './sticky-footer';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
-import { expectBadge } from '../../ui/testing/badge';
 import { expectBar } from '../../shell/testing/bar-title';
 import { expectBareCards } from '../../ui/testing/card';
+import {
+  CAMPS,
+  DAY,
+  LEAGUES,
+  MEMBERS,
+  NOW,
+  PENDING,
+  TOURNAMENTS,
+  TRAINING,
+} from './testing/staff-fixtures';
 import { describeOfflineTab, loadingStatus } from './testing/offline-tab';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'staff', component: AdminStaff }]);
@@ -40,153 +49,7 @@ const LIST_TRAINING = 'trainings:listForOrganization';
 const STAFF_COUNT = 'memberships:staffCount';
 const PENDING_COUNT = 'invites:pendingCount';
 const CREATE = 'invites:create';
-const REVOKE = 'invites:revoke';
-const RESTORE = 'invites:restore';
 const tokens = (value: string) => value.split(' ').sort();
-
-const NOW = Date.UTC(2026, 9, 11, 12, 0, 0);
-const DAY = 24 * 60 * 60 * 1000;
-
-const MEMBERS = [
-  {
-    membershipId: 'mem_1',
-    name: 'Luis Herrera',
-    email: 'luis.herrera@example.com',
-    role: 'admin',
-    leagueNames: [],
-    isYou: false,
-  },
-  {
-    membershipId: 'mem_2',
-    name: 'Maya Okafor',
-    email: 'maya.okafor@example.com',
-    role: 'admin',
-    leagueNames: [],
-    isYou: true,
-  },
-  {
-    membershipId: 'mem_3',
-    name: 'Priya Natarajan',
-    email: 'priya.natarajan@example.com',
-    role: 'assigned',
-    leagueNames: ['Sunday Reverse Coed 4s', 'Thursday Night Coed 2s'],
-    isYou: false,
-  },
-];
-
-const PENDING = [
-  {
-    inviteId: 'inv_dana',
-    email: 'dana.whitlock@example.com',
-    role: 'assigned',
-    leagueNames: ['Wednesday Coed Slow-Pitch'],
-    expiresAt: NOW + 12 * DAY,
-  },
-  {
-    inviteId: 'inv_castillo',
-    email: 'r.castillo@example.com',
-    role: 'assigned',
-    leagueNames: ['Coed 7v7 Rec'],
-    expiresAt: NOW - 9 * DAY,
-  },
-];
-
-const LEAGUES = [
-  {
-    leagueId: 'lg_7v7',
-    name: 'Coed 7v7 Rec',
-    slug: 'coed-7v7-rec',
-    sportName: 'Soccer',
-    status: 'published',
-    locationNames: ['A'],
-  },
-  {
-    leagueId: 'lg_4s',
-    name: 'Sunday Reverse Coed 4s',
-    slug: 'sunday-reverse-coed-4s',
-    sportName: 'Beach volleyball',
-    status: 'draft',
-    locationNames: ['B'],
-  },
-  {
-    leagueId: 'lg_2s',
-    name: 'Thursday Night Coed 2s',
-    slug: 'thursday-night-coed-2s',
-    sportName: 'Beach volleyball',
-    status: 'draft',
-    locationNames: ['B'],
-  },
-  {
-    leagueId: 'lg_slow',
-    name: 'Wednesday Coed Slow-Pitch',
-    slug: 'wednesday-coed-slow-pitch',
-    sportName: 'Softball',
-    status: 'draft',
-    locationNames: ['C'],
-  },
-];
-
-const TOURNAMENTS = [
-  {
-    tournamentId: 'tn_gulf',
-    programId: 'pg_gulf',
-    name: 'Gulf Coast Beach Open',
-    slug: 'gulf-coast-beach-open',
-    startDate: '2027-01-16',
-    endDate: '2027-01-17',
-    status: 'published',
-  },
-  {
-    tournamentId: 'tn_winter',
-    programId: 'pg_winter',
-    name: 'Winter Doubles Classic',
-    slug: 'winter-doubles-classic',
-    startDate: '2027-02-06',
-    endDate: '2027-02-06',
-    status: 'draft',
-  },
-];
-
-const CAMPS = [
-  {
-    campId: 'cp_junior',
-    programId: 'pg_junior',
-    name: 'Junior Beach Volleyball Camp',
-    slug: 'junior-beach-volleyball-camp',
-    minimumAge: 9,
-    maximumAge: 14,
-    status: 'draft',
-  },
-  {
-    campId: 'cp_fall',
-    programId: 'pg_fall',
-    name: 'Fall Break Camp',
-    slug: 'fall-break-camp',
-    minimumAge: 10,
-    maximumAge: 16,
-    status: 'draft',
-  },
-];
-
-const TRAINING = [
-  {
-    trainingId: 'tr_serving',
-    programId: 'pg_serving',
-    name: 'Tuesday Serving Clinic',
-    slug: 'tuesday-serving-clinic',
-    coachNames: ['Dana Ruiz'],
-    status: 'draft',
-  },
-  {
-    trainingId: 'tr_passing',
-    programId: 'pg_passing',
-    name: 'Adult Passing Clinic',
-    slug: 'adult-passing-clinic',
-    coachNames: ['Lee Park'],
-    minimumAge: 16,
-    status: 'draft',
-  },
-];
 
 const TOKEN = 'vT3kq9Xo-PwGYsFI6eyKfmW2cGdPZEabYr7_hN1uLcA';
 
@@ -240,7 +103,6 @@ describe('AdminStaff', () => {
     if (lists.training !== 'pending') o.subscription(LIST_TRAINING)!.emit(lists.training ?? []);
     await o.flush();
   }
-  const main = () => document.querySelector<HTMLElement>('main#main')!;
   async function openFull() {
     await open({ members: MEMBERS, pending: PENDING, leagues: LEAGUES });
     for (const sub of o.convex.activeSubscriptions) {
@@ -278,6 +140,10 @@ describe('AdminStaff', () => {
   const submitButton = () => form().querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const members = () => [...document.querySelectorAll<HTMLElement>('#members-list > li')];
   const pending = () => [...document.querySelectorAll<HTMLElement>('#pending-list > li')];
+  const slots = (li: Element) =>
+    ['row-title', 'row-detail', 'row-summary'].map((slot) =>
+      text(li.querySelector(`[data-slot="${slot}"]`)),
+    );
   const error = (id: string) => text(document.querySelector(`#${id}-error`)) ?? null;
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
   const league = (n: number) => document.querySelector<HTMLButtonElement>(`#league-${n}`)!;
@@ -291,7 +157,7 @@ describe('AdminStaff', () => {
     await o.harness.fixture.whenStable();
   }
 
-  async function chooseRole(id: 'role-organizer' | 'role-admin') {
+  async function chooseRole(id: 'role-assigned' | 'role-admin') {
     const radio = input(id);
     radio.checked = true;
     radio.dispatchEvent(new Event('change', { bubbles: true }));
@@ -357,93 +223,42 @@ describe('AdminStaff', () => {
       expect(document.querySelectorAll('h1')).toHaveLength(1);
       expect(text(main.querySelector('h1'))).toBe('Staff');
       expect(text(main.querySelector('h1 + p'))).toBe(
-        'Owners manage everything here. Admins manage all but Stripe, platform bills, owners, and admins. Managers run the leagues, tournaments, camps, and training programs you assign them. Coaches see the camps and training programs they coach, and are added on each program’s page.',
+        'Open a person to change what they can do, or to remove them.',
       );
       expect(TestBed.inject(Title).getTitle()).toBe('Staff | Coastal Bend Rec Club | Omni League');
       expectBar(page, 'Staff');
     });
 
-    it('lists each member with name, "(you)", email, and role, a manager with their leagues', async () => {
+    it('draws each person as one button with a name, an email, and one line about what they can do', async () => {
       await openFull();
-      expect(members().map((li) => text(li.querySelector('h3')))).toEqual([
-        'Luis Herrera',
-        'Maya Okafor (you)',
-        'Priya Natarajan',
+      expect(members().map((li) => slots(li))).toEqual([
+        ['Luis Herrera', 'luis.herrera@example.com', 'Admin'],
+        ['Maya Okafor (you)', 'maya.okafor@example.com', 'Owner'],
+        ['Priya Natarajan', 'priya.natarajan@example.com', 'Manager of 2 programs'],
       ]);
-      expect(members().map((li) => text(li.querySelector('p')))).toEqual([
-        'luis.herrera@example.com',
-        'maya.okafor@example.com',
-        'priya.natarajan@example.com',
-      ]);
-      const badge = (li: HTMLElement) => text(li.querySelector('[data-slot="badge"]'));
-      expect(members().map(badge)).toEqual(['Admin', 'Admin', 'Manager']);
-      expect(text(members()[2].querySelectorAll('p')[1])).toBe(
-        'Manager for Sunday Reverse Coed 4s, Thursday Night Coed 2s',
-      );
-      expectBadge(members()[0].querySelector('[data-slot="badge"]'), 'secondary', 'default');
+      for (const li of members()) {
+        expect(li.querySelectorAll('button, a')).toHaveLength(1);
+        expect(li.querySelector('button')!.getAttribute('type')).toBe('button');
+        expect(li.querySelector('button')!.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(li.querySelector('[data-slot="badge"]')).toBeNull();
+        expect(text(li)).not.toMatch(/Make|Change|Remove/);
+      }
       expect(text(members()[0].querySelector('[aria-hidden="true"]'))).toBe('LH');
     });
 
-    it('lists each pending invite with email, role and leagues, and its expiry, and a Revoke button', async () => {
+    it('draws each pending invite as one button with its email, its expiry, and what it gives', async () => {
       await openFull();
-      expect(pending().map((li) => text(li.querySelector('h3')))).toEqual([
-        'dana.whitlock@example.com',
-        'r.castillo@example.com',
+      expect(pending().map((li) => slots(li))).toEqual([
+        ['dana.whitlock@example.com', 'Expires Oct 23', 'Manager of Wednesday Coed Slow-Pitch'],
+        ['r.castillo@example.com', 'Expired Oct 2', 'Manager of Coed 7v7 Rec'],
       ]);
-      const first = pending()[0];
-      expect(text(first.querySelectorAll('p')[0])).toBe('Manager for Wednesday Coed Slow-Pitch');
-      expect(text(first.querySelectorAll('p')[1])).toBe('Expires Oct 23, 2026');
-      const revoke = first.querySelector<HTMLButtonElement>('button')!;
-      expect(text(revoke)).toBe('Revoke the invite to dana.whitlock@example.com');
-      expect(revoke.querySelector('.sr-only')?.textContent).toBe(
-        ' the invite to dana.whitlock@example.com',
-      );
-      expect(tokens(revoke.className)).toEqual(tokens(DESTRUCTIVE_BUTTON));
-      expect(revoke.getAttribute('type')).toBe('button');
-      expect(first.querySelector('a')).toBeNull();
-    });
-
-    it('an invite only to coach names each program, linked to its coaches, and no Manager', async () => {
-      const coaches = [
-        { type: 'camp', name: 'Junior Camp', slug: 'junior-camp' },
-        { type: 'training', name: 'Serving Clinic', slug: 'serving-clinic' },
-      ];
-      await open({ members: MEMBERS, pending: [{ ...PENDING[0], leagueNames: [], coaches }] });
-      const [row] = pending();
-      expect([...row.querySelectorAll('p')].map(text)).toEqual([
-        'Coach · Junior Camp, Serving Clinic',
-        'Expires Oct 23, 2026',
-      ]);
-      expect([...row.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
-        '/app/organizations/coastal-bend-rec-club/camps/junior-camp#coaches',
-        '/app/organizations/coastal-bend-rec-club/training/serving-clinic#coaches',
-      ]);
-      expect(row.querySelector('button')).not.toBeNull();
-    });
-
-    it('an invite to manage and to coach shows both', async () => {
-      const coaches = [{ type: 'camp', name: 'Junior Camp', slug: 'junior-camp' }];
-      await open({ members: MEMBERS, pending: [{ ...PENDING[0], coaches }] });
-      expect([...pending()[0].querySelectorAll('p')].slice(0, 2).map(text)).toEqual([
-        'Manager for Wednesday Coed Slow-Pitch',
-        'Coach · Junior Camp',
-      ]);
-    });
-
-    it('a member with nothing assigned says so, with no Manager badge', async () => {
-      await open({ members: [{ ...MEMBERS[2], leagueNames: [] }] });
-      const [row] = members();
-      expect(row.querySelector('[data-slot="badge"]')).toBeNull();
-      expect(text(row.querySelectorAll('p')[1])).toBe('Nothing assigned');
-    });
-
-    it('an admin invite reads "Admin"', async () => {
-      await open({
-        members: MEMBERS,
-        pending: [{ ...PENDING[0], role: 'admin', leagueNames: [] }],
-        leagues: LEAGUES,
-      });
-      expect(text(pending()[0].querySelectorAll('p')[0])).toBe('Admin');
+      for (const li of pending()) {
+        expect(li.querySelectorAll('button, a')).toHaveLength(1);
+        expect(text(li)).not.toContain('Revoke');
+      }
+      const isRed = (li: Element) =>
+        li.querySelector('[data-slot="row-detail"]')!.classList.contains('text-destructive');
+      expect(pending().map(isRed)).toEqual([false, true]);
     });
 
     it('tracks each member row by its membership, so members with no email keep their own rows', async () => {
@@ -451,7 +266,7 @@ describe('AdminStaff', () => {
       const second = { ...MEMBERS[1], membershipId: 'mem_gone_2', name: 'Second Gone', email: '' };
       await open({ members: [first, second] });
       const [firstRow, secondRow] = members();
-      expect(members().map((li) => text(li.querySelector('h3')))).toEqual([
+      expect(members().map((li) => text(li.querySelector('[data-slot="row-title"]')))).toEqual([
         'First Gone',
         'Second Gone (you)',
       ]);
@@ -461,27 +276,13 @@ describe('AdminStaff', () => {
       expect(members()[1]).toBe(firstRow);
     });
 
-    it('an invite whose expiry has passed stays listed as "Expired <date>", in words and an icon, with the hint and Revoke', async () => {
-      await openFull();
-      const expired = pending()[1];
-      const line = expired.querySelectorAll('p')[1];
-      expect(text(line)).toBe('Expired Oct 2, 2026');
-      expect(line.classList.contains('text-destructive')).toBe(true);
-      expect(line.querySelector('ng-icon')).not.toBeNull();
-      expect(text(expired.querySelectorAll('p')[2])).toBe(
-        'Revoke it to invite this address again.',
-      );
-      expect(expired.querySelector('button')).not.toBeNull();
-      expect(text(pending()[0])).not.toContain('Expired');
-    });
-
     it('treats the moment of expiry as expired', async () => {
       await open({
         members: MEMBERS,
         pending: [{ ...PENDING[0], expiresAt: NOW }],
         leagues: LEAGUES,
       });
-      expect(text(pending()[0])).toContain('Expired Oct 11, 2026');
+      expect(text(pending()[0])).toContain('Expired Oct 11');
     });
 
     describe('while the page stays open', () => {
@@ -498,19 +299,18 @@ describe('AdminStaff', () => {
         await o.flush();
       }
 
-      it('an invite that expires turns from "Expires <date>" to "Expired <date>" with the hint', async () => {
+      it('an invite that expires turns from "Expires <date>" to "Expired <date>"', async () => {
         await open({
           members: MEMBERS,
           pending: [{ ...PENDING[0], expiresAt: NOW + 5 * MINUTE }],
           leagues: LEAGUES,
         });
-        expect(text(pending()[0])).toContain('Expires Oct 11, 2026');
+        expect(text(pending()[0])).toContain('Expires Oct 11');
         await minutesPass(4);
-        expect(text(pending()[0])).toContain('Expires Oct 11, 2026');
+        expect(text(pending()[0])).toContain('Expires Oct 11');
         await minutesPass(1);
-        expect(text(pending()[0])).toContain('Expired Oct 11, 2026');
+        expect(text(pending()[0])).toContain('Expired Oct 11');
         expect(text(pending()[0])).not.toContain('Expires');
-        expect(text(pending()[0])).toContain('Revoke it to invite this address again.');
       });
 
       it('each invite turns at its own expiry', async () => {
@@ -550,17 +350,18 @@ describe('AdminStaff', () => {
     it('loading: every placeholder is drawn through the skeleton, each with its own radius', async () => {
       await open();
       expectSkeletonBoxes(document.querySelector('main')!, {
-        'rounded-full': 3,
-        'rounded-lg': 3,
-        'rounded-md': 12,
+        'rounded-full': 6,
+        'rounded-md': 18,
       });
     });
 
     it('loading: placeholders and polite statuses', async () => {
       await open();
       const membersSection = document.querySelector('section[aria-labelledby="members-heading"]')!;
-      expect(text(membersSection.querySelector('[role="status"]'))).toBe('Loading the staff.');
-      expect(text(pendingSection().querySelector('[role="status"]'))).toBe(
+      expect(text(membersSection.querySelector('[role="status"].sr-only'))).toBe(
+        'Loading the staff.',
+      );
+      expect(text(pendingSection().querySelector('[role="status"].sr-only'))).toBe(
         'Loading the pending invites.',
       );
       expect(membersSection.querySelector('ul')).toBeNull();
@@ -889,24 +690,24 @@ describe('AdminStaff', () => {
       await openFullForm();
       const role = document.querySelector('fieldset#role')!;
       expect(text(role.querySelector('legend'))).toBe('Role');
-      expect(input('role-organizer').checked).toBe(true);
+      expect(input('role-assigned').checked).toBe(true);
       expect(input('role-admin').checked).toBe(false);
-      expect(input('role-organizer').getAttribute('name')).toBe('role');
-      expect(text(document.querySelector('label[for="role-organizer"]'))).toBe('Manager');
-      expect(text(document.querySelector('#role-organizer-description'))).toBe(
+      expect(input('role-assigned').getAttribute('name')).toBe('role');
+      expect(text(document.querySelector('label[for="role-assigned"]'))).toBe('Manager');
+      expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the leagues you choose.',
       );
       expect(text(document.querySelector('label[for="role-admin"]'))).toBe('Admin');
       expect(text(document.querySelector('#role-admin-description'))).toBe(
-        'Manages everything in Coastal Bend Rec Club but Stripe, platform bills, owners, and admins.',
+        'Manages everything but Stripe, platform bills, owners, and admins.',
       );
       expect(text(document.querySelector('label[for="role-owner"]'))).toBe('Owner');
       expect(input('role-owner').checked).toBe(false);
       expect(text(document.querySelector('#role-owner-description'))).toBe(
-        'Manages everything in Coastal Bend Rec Club, including Stripe, platform bills, owners, and admins.',
+        'Manages everything, including Stripe and platform bills.',
       );
-      expect(input('role-organizer').getAttribute('aria-describedby')).toBe(
-        'role-organizer-description',
+      expect(input('role-assigned').getAttribute('aria-describedby')).toBe(
+        'role-assigned-description',
       );
     });
 
@@ -921,23 +722,23 @@ describe('AdminStaff', () => {
       expect(groups[0].hasAttribute('aria-invalid')).toBe(false);
       const radios = [...groups[0].querySelectorAll('brn-radio')];
       expect(radios.map((radio) => radio.id)).toEqual([
-        'role-organizer-radio',
-        'role-admin-radio',
         'role-owner-radio',
+        'role-admin-radio',
+        'role-assigned-radio',
       ]);
       expect(radios.map((radio) => radio.querySelectorAll('input[type="radio"]').length)).toEqual([
         1, 1, 1,
       ]);
       expect(radios.map((radio) => radio.querySelector('input')!.id)).toEqual([
-        'role-organizer',
-        'role-admin',
         'role-owner',
+        'role-admin',
+        'role-assigned',
       ]);
     });
 
     it('Role: the unavailable Manager is disabled in its radio, and Admin is not', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [] });
-      expect(document.querySelector('#role-organizer-radio')!.getAttribute('data-disabled')).toBe(
+      expect(document.querySelector('#role-assigned-radio')!.getAttribute('data-disabled')).toBe(
         'true',
       );
       expect(document.querySelector('#role-admin-radio')!.getAttribute('data-disabled')).toBe(
@@ -949,7 +750,7 @@ describe('AdminStaff', () => {
       await openFullForm();
       const group = document.querySelector('fieldset#leagues')!;
       expect(text(group.querySelector('legend'))).toBe('Leagues');
-      expect(text(group.querySelector('#leagues-description'))).toBe('Choose one or more.');
+      expect(group.querySelector('[data-slot="field-description"]')).toBeNull();
       const labels = [...group.querySelectorAll('label')].map((l) => text(l));
       expect(labels).toEqual(LEAGUES.map((l) => l.name));
       expect(league(1).getAttribute('role')).toBe('checkbox');
@@ -963,7 +764,7 @@ describe('AdminStaff', () => {
       await chooseRole('role-admin');
       expect(document.querySelector('fieldset#leagues')).toBeNull();
       expect(input('role-admin').checked).toBe(true);
-      await chooseRole('role-organizer');
+      await chooseRole('role-assigned');
       expect(document.querySelector('fieldset#leagues')).not.toBeNull();
       expect(league(1).getAttribute('aria-checked')).toBe('false');
       expect(league(2).getAttribute('aria-checked')).toBe('true');
@@ -974,14 +775,14 @@ describe('AdminStaff', () => {
     it('no leagues: Manager is unavailable with the message under the Role group, and Admin is chosen', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [] });
       const role = document.querySelector('fieldset#role')!;
-      expect(input('role-organizer').disabled).toBe(true);
-      expect(input('role-organizer').checked).toBe(false);
+      expect(input('role-assigned').disabled).toBe(true);
+      expect(input('role-assigned').checked).toBe(false);
       expect(input('role-admin').checked).toBe(true);
       expect(input('role-admin').disabled).toBe(false);
       const message = role.querySelector('#role-unavailable')!;
       expect(text(message)).toBe('Create a league or program first to invite a manager.');
-      expect(input('role-organizer').getAttribute('aria-describedby')).toBe(
-        'role-organizer-description role-unavailable',
+      expect(input('role-assigned').getAttribute('aria-describedby')).toBe(
+        'role-assigned-description role-unavailable',
       );
       expect(document.querySelector('fieldset#leagues')).toBeNull();
     });
@@ -1024,7 +825,7 @@ describe('AdminStaff', () => {
     });
 
     const radio = (id: string, labelClasses = ''): FormShape[] => [
-      horizontal(),
+      { ...horizontal(), classes: [...horizontal().classes, 'py-0!'].sort() },
       shapeOf('field-content'),
       shapeOf('field-label', { for: id }, labelClasses),
       shapeOf('field-description', { id: `${id}-description` }),
@@ -1047,22 +848,19 @@ describe('AdminStaff', () => {
       ...(errors.email ? [shapeOf('field-error', { id: 'email-error' })] : []),
       shapeOf('field-set', { id: 'role' }),
       shapeOf('field-legend', { id: 'role-legend', 'data-variant': 'label' }),
-      ...radio('role-organizer'),
-      ...radio('role-admin'),
       ...radio('role-owner'),
+      ...radio('role-admin'),
+      ...radio('role-assigned'),
+      shapeOf('field-description'),
       shapeOf('field-set', {
         id: 'leagues',
-        'aria-describedby': errors.leagues
-          ? 'leagues-description leagues-error'
-          : 'leagues-description',
-        ...(errors.leagues ? { 'data-invalid': 'true' } : {}),
+        ...(errors.leagues ? { 'aria-describedby': 'leagues-error', 'data-invalid': 'true' } : {}),
       }),
       shapeOf(
         'field-legend',
         { 'data-variant': 'label' },
         errors.leagues ? 'text-destructive' : '',
       ),
-      shapeOf('field-description', { id: 'leagues-description' }, '-mt-1.5'),
       ...Array.from({ length: leagueCount }, (_, i) => [
         horizontal(!!errors.leagues),
         shapeOf('field-content'),
@@ -1102,10 +900,11 @@ describe('AdminStaff', () => {
       expect(formShapes(form()).slice(5)).toEqual([
         shapeOf('field-set', { id: 'role' }),
         shapeOf('field-legend', { id: 'role-legend', 'data-variant': 'label' }),
-        ...radio('role-organizer', 'opacity-50'),
-        ...radio('role-admin'),
         ...radio('role-owner'),
+        ...radio('role-admin'),
+        ...radio('role-assigned', 'opacity-50'),
         shapeOf('field-description', { id: 'role-unavailable' }),
+        shapeOf('field-description'),
       ]);
     });
 
@@ -1282,7 +1081,7 @@ describe('AdminStaff', () => {
 
     it('names tournaments in the role description and the picker, the leagues first', async () => {
       await openWithTournaments();
-      expect(text(document.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the leagues and tournaments you choose.',
       );
       const leagues = document.querySelector('fieldset#leagues')!;
@@ -1293,10 +1092,6 @@ describe('AdminStaff', () => {
       expect(
         leagues.compareDocumentPosition(tournaments) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(text(leagues.querySelector('#leagues-description'))).toBe(
-        'Choose one or more leagues or tournaments.',
-      );
-      expect(tournaments.querySelector('#leagues-description')).toBeNull();
       expect(tournament(1).getAttribute('role')).toBe('checkbox');
       expect(tournament(1).getAttribute('aria-checked')).toBe('false');
     });
@@ -1304,23 +1099,21 @@ describe('AdminStaff', () => {
     it('draws no Tournaments group, and keeps the league wording, when the organization has none', async () => {
       await openWithTournaments([]);
       expect(document.querySelector('fieldset#tournaments')).toBeNull();
-      expect(text(document.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the leagues you choose.',
       );
-      expect(text(document.querySelector('#leagues-description'))).toBe('Choose one or more.');
     });
 
     it('draws the Tournaments group alone, with the Manager role available, when there is no league', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: TOURNAMENTS });
       expect(document.querySelector('fieldset#leagues')).toBeNull();
       expect(document.querySelector('fieldset#tournaments')).not.toBeNull();
-      expect(input('role-organizer').disabled).toBe(false);
-      expect(input('role-organizer').checked).toBe(true);
+      expect(input('role-assigned').disabled).toBe(false);
+      expect(input('role-assigned').checked).toBe(true);
       expect(document.querySelector('#role-unavailable')).toBeNull();
-      expect(text(document.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the tournaments you choose.',
       );
-      expect(text(document.querySelector('#leagues-description'))).toBe('Choose one or more.');
     });
 
     it('lists the tournaments in name order, whatever order the server sends', async () => {
@@ -1474,41 +1267,6 @@ describe('AdminStaff', () => {
       await o.flush();
       expect(tournament(1).getAttribute('aria-checked')).toBe('false');
     });
-
-    it('names a member’s and a pending invite’s tournaments after their leagues', async () => {
-      await openForm({
-        members: [
-          ...MEMBERS,
-          {
-            membershipId: 'mem_4',
-            name: 'Tomas Rivera',
-            email: 'tomas@example.com',
-            role: 'assigned',
-            leagueNames: [],
-            tournamentNames: ['Gulf Coast Beach Open'],
-            isYou: false,
-          },
-        ],
-        pending: [
-          {
-            ...PENDING[0],
-            leagueNames: ['Wednesday Coed Slow-Pitch'],
-            tournamentNames: ['Winter Doubles Classic'],
-          },
-          {
-            ...PENDING[1],
-            leagueNames: [],
-            tournamentNames: ['Gulf Coast Beach Open'],
-          },
-        ],
-        leagues: LEAGUES,
-      });
-      expect(text(members()[3].querySelectorAll('p')[1])).toBe('Manager for Gulf Coast Beach Open');
-      expect(text(pending()[0].querySelectorAll('p')[0])).toBe(
-        'Manager for Wednesday Coed Slow-Pitch, Winter Doubles Classic',
-      );
-      expect(text(pending()[1].querySelectorAll('p')[0])).toBe('Manager for Gulf Coast Beach Open');
-    });
   });
 
   describe('camps', () => {
@@ -1526,13 +1284,9 @@ describe('AdminStaff', () => {
         document.querySelector('fieldset#tournaments')!.compareDocumentPosition(camps) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(text(document.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the leagues, tournaments, and camps you choose.',
       );
-      expect(text(document.querySelector('#leagues-description'))).toBe(
-        'Choose one or more leagues, tournaments, or camps.',
-      );
-      expect(camps.querySelector('#leagues-description')).toBeNull();
       expect(camp(1).getAttribute('role')).toBe('checkbox');
       expect(camp(1).getAttribute('aria-checked')).toBe('false');
     });
@@ -1540,7 +1294,7 @@ describe('AdminStaff', () => {
     it('draws no Camps group, and keeps the earlier wording, when the organization has none', async () => {
       await openWithCamps([], TOURNAMENTS);
       expect(document.querySelector('fieldset#camps')).toBeNull();
-      expect(text(document.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the leagues and tournaments you choose.',
       );
     });
@@ -1548,10 +1302,10 @@ describe('AdminStaff', () => {
     it('draws the Camps group alone, with the Manager role available, when there is no league', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [], camps: CAMPS });
       expect(document.querySelector('fieldset#leagues')).toBeNull();
-      expect(input('role-organizer').disabled).toBe(false);
-      expect(input('role-organizer').checked).toBe(true);
+      expect(input('role-assigned').disabled).toBe(false);
+      expect(input('role-assigned').checked).toBe(true);
       expect(document.querySelector('#role-unavailable')).toBeNull();
-      expect(text(document.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the camps you choose.',
       );
     });
@@ -1659,40 +1413,6 @@ describe('AdminStaff', () => {
       await o.flush();
       expect(camp(1).getAttribute('aria-checked')).toBe('false');
     });
-
-    it('names a member’s and a pending invite’s camps after their leagues and tournaments', async () => {
-      await openForm({
-        members: [
-          ...MEMBERS,
-          {
-            membershipId: 'mem_4',
-            name: 'Tomas Rivera',
-            email: 'tomas@example.com',
-            role: 'assigned',
-            leagueNames: [],
-            tournamentNames: ['Gulf Coast Beach Open'],
-            campNames: ['Fall Break Camp'],
-            isYou: false,
-          },
-        ],
-        pending: [
-          {
-            ...PENDING[0],
-            leagueNames: ['Wednesday Coed Slow-Pitch'],
-            campNames: ['Junior Beach Volleyball Camp'],
-          },
-          { ...PENDING[1], leagueNames: [], campNames: ['Fall Break Camp'] },
-        ],
-        leagues: LEAGUES,
-      });
-      expect(text(members()[3].querySelectorAll('p')[1])).toBe(
-        'Manager for Gulf Coast Beach Open, Fall Break Camp',
-      );
-      expect(text(pending()[0].querySelectorAll('p')[0])).toBe(
-        'Manager for Wednesday Coed Slow-Pitch, Junior Beach Volleyball Camp',
-      );
-      expect(text(pending()[1].querySelectorAll('p')[0])).toBe('Manager for Fall Break Camp');
-    });
   });
 
   describe('training programs', () => {
@@ -1720,11 +1440,8 @@ describe('AdminStaff', () => {
         document.querySelector('fieldset#camps')!.compareDocumentPosition(group) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(text(document.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the leagues, tournaments, camps, and training programs you choose.',
-      );
-      expect(text(document.querySelector('#leagues-description'))).toBe(
-        'Choose one or more leagues, tournaments, camps, or training programs.',
       );
       expect(training(1).getAttribute('role')).toBe('checkbox');
       expect(training(1).getAttribute('aria-checked')).toBe('false');
@@ -1733,7 +1450,7 @@ describe('AdminStaff', () => {
     it('draws no Training programs group, and keeps the earlier wording, when the organization has none', async () => {
       await openWithTraining([], { tournaments: TOURNAMENTS });
       expect(document.querySelector('fieldset#training')).toBeNull();
-      expect(text(document.querySelector('#role-organizer-description'))).toBe(
+      expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the leagues and tournaments you choose.',
       );
     });
@@ -1741,9 +1458,9 @@ describe('AdminStaff', () => {
     it('draws the group alone, with the Manager role available, when there is no league', async () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [], training: TRAINING });
       expect(document.querySelector('fieldset#leagues')).toBeNull();
-      expect(input('role-organizer').disabled).toBe(false);
-      expect(input('role-organizer').checked).toBe(true);
-      expect(text(document.querySelector('#role-organizer-description'))).toBe(
+      expect(input('role-assigned').disabled).toBe(false);
+      expect(input('role-assigned').checked).toBe(true);
+      expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the training programs you choose.',
       );
     });
@@ -1835,38 +1552,6 @@ describe('AdminStaff', () => {
       await o.flush();
       expect(training(1).getAttribute('aria-checked')).toBe('false');
     });
-
-    it('names a member’s and a pending invite’s training programs after their other programs', async () => {
-      await openForm({
-        members: [
-          ...MEMBERS,
-          {
-            membershipId: 'mem_4',
-            name: 'Tomas Rivera',
-            email: 'tomas@example.com',
-            role: 'assigned',
-            leagueNames: [],
-            campNames: ['Fall Break Camp'],
-            trainingNames: ['Tuesday Serving Clinic'],
-            isYou: false,
-          },
-        ],
-        pending: [
-          {
-            ...PENDING[0],
-            leagueNames: ['Wednesday Coed Slow-Pitch'],
-            trainingNames: ['Adult Passing Clinic'],
-          },
-        ],
-        leagues: LEAGUES,
-      });
-      expect(text(members()[3].querySelectorAll('p')[1])).toBe(
-        'Manager for Fall Break Camp, Tuesday Serving Clinic',
-      );
-      expect(text(pending()[0].querySelectorAll('p')[0])).toBe(
-        'Manager for Wednesday Coed Slow-Pitch, Adult Passing Clinic',
-      );
-    });
   });
 
   describe('creating the invite (states 7 and 8)', () => {
@@ -1956,7 +1641,9 @@ describe('AdminStaff', () => {
       ]);
       await o.flush();
       expect(pending()).toHaveLength(3);
-      expect(text(pending()[2].querySelector('h3'))).toBe('jordan.mills@example.com');
+      expect(text(pending()[2].querySelector('[data-slot="row-title"]'))).toBe(
+        'jordan.mills@example.com',
+      );
       expect(pendingSection().querySelector('textarea, a[href*="invites"]')).toBeNull();
       expect(pendingSection().textContent).not.toContain(TOKEN);
       expect(members()).toHaveLength(3);
@@ -1981,7 +1668,7 @@ describe('AdminStaff', () => {
       expect(document.querySelector('#invite-link')).toBeNull();
       expect(document.body.textContent).not.toContain(TOKEN);
       expect(input('email').value).toBe('');
-      expect(input('role-organizer').checked).toBe(true);
+      expect(input('role-assigned').checked).toBe(true);
       expect(league(4).getAttribute('aria-checked')).toBe('false');
       expect(document.activeElement).toBe(input('email'));
     });
@@ -2169,766 +1856,6 @@ describe('AdminStaff', () => {
           "You're offline. Nothing was sent. Your details are still here. Try again when you're connected.",
         );
       });
-    });
-  });
-
-  describe('Revoke (state 11)', () => {
-    const revokeButton = (n: number) => pending()[n].querySelector<HTMLButtonElement>('button')!;
-    const statusBox = () => pendingSection().querySelector<HTMLElement>('[data-slot="alert"]');
-
-    async function press(n: number) {
-      revokeButton(n).click();
-      await o.flush();
-    }
-
-    it('acts at once with no confirmation: one call with the invite id', async () => {
-      const confirm = vi.spyOn(window, 'confirm');
-      await openFull();
-      await press(0);
-      expect(calls()).toEqual([[REVOKE, { inviteId: 'inv_dana' }]]);
-      expect(o.convex.calls[0].kind).toBe('mutation');
-      expect(confirm).not.toHaveBeenCalled();
-      expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull();
-    });
-
-    it('on success a status above the list says the invite is revoked, and focus moves to it', async () => {
-      await openFull();
-      await press(0);
-      o.convex.calls[0].resolve(null);
-      o.subscription(LIST_PENDING)!.emit([PENDING[1]]);
-      await o.flush();
-      const box = statusBox()!;
-      expect(box.getAttribute('role')).toBe('status');
-      expect(text(box.querySelector('[data-slot="alert-title"]'))).toBe(
-        'Invite to dana.whitlock@example.com revoked.',
-      );
-      expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(
-        'Its link no longer works. You can invite this address again. Undo revoking the invite to dana.whitlock@example.com',
-      );
-      expect(document.activeElement).toBe(box);
-      const list = pendingSection().querySelector('ul')!;
-      expect(box.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(pending().map((li) => text(li.querySelector('h3')))).toEqual([
-        'r.castillo@example.com',
-      ]);
-    });
-
-    it('the status is above the empty state after the last invite is revoked', async () => {
-      await open({ members: MEMBERS, pending: [PENDING[0]], leagues: LEAGUES });
-      await press(0);
-      o.convex.calls[0].resolve(null);
-      o.subscription(LIST_PENDING)!.emit([]);
-      await o.flush();
-      expect(text(statusBox())).toContain('Invite to dana.whitlock@example.com revoked.');
-      expect(text(pendingSection())).toContain('No pending invites');
-    });
-
-    it('the address can be invited again after it was revoked', async () => {
-      await openFull();
-      await press(0);
-      o.convex.calls[0].resolve(null);
-      o.subscription(LIST_PENDING)!.emit([PENDING[1]]);
-      await o.flush();
-      await pressInvite();
-      await type('email', 'dana.whitlock@example.com');
-      await toggleLeague(4);
-      await submit();
-      expect(o.convex.calls[1].name).toBe(CREATE);
-    });
-
-    it('a second revoke replaces the first status', async () => {
-      await openFull();
-      await press(0);
-      o.convex.calls[0].resolve(null);
-      await o.flush();
-      await press(1);
-      o.convex.calls[1].resolve(null);
-      await o.flush();
-      expect(pendingSection().querySelectorAll('[data-slot="alert"]')).toHaveLength(1);
-      expect(text(statusBox())).toContain('Invite to r.castillo@example.com revoked.');
-    });
-
-    it('a server error on revoke says so above the list without blaming the connection, focuses it, and keeps the invite', async () => {
-      await openFull();
-      await press(0);
-      o.convex.calls[0].reject(new Error('Server Error: secret'));
-      await o.flush();
-      const box = statusBox()!;
-      expect(box.getAttribute('role')).toBe('alert');
-      expect(text(box)).toBe(
-        'The invite could not be revoked. The invite is unchanged. Reload the page and try again.',
-      );
-      expect(document.body.textContent).not.toContain('secret');
-      expect(document.body.textContent).not.toContain('Check your connection and try again.');
-      expect(document.activeElement).toBe(box);
-      expect(pending()).toHaveLength(2);
-    });
-
-    it('a refusal on revoke shows the server’s reason', async () => {
-      await openFull();
-      await press(0);
-      o.convex.calls[0].reject(
-        new ConvexError({ code: 'notPending', message: INVITE_MESSAGES.revokeNotPending }),
-      );
-      await o.flush();
-      const box = statusBox()!;
-      expect(box.getAttribute('role')).toBe('alert');
-      expect(text(box.querySelector('[data-slot="alert-title"]'))).toBe(
-        'Invite to dana.whitlock@example.com could not be revoked.',
-      );
-      expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(
-        INVITE_MESSAGES.revokeNotPending,
-      );
-      expect(document.activeElement).toBe(box);
-    });
-
-    it('while a revoke is in flight its button reads "Revoking…" and every Revoke is aria-disabled', async () => {
-      await openFull();
-      await press(0);
-      expect(text(revokeButton(0))).toBe('Revoking…');
-      expect(revokeButton(0).getAttribute('aria-disabled')).toBe('true');
-      expect(revokeButton(0).hasAttribute('disabled')).toBe(false);
-      expectPendingSpinner(revokeButton(0));
-      expect(revokeButton(0).classList.contains('opacity-50')).toBe(false);
-      expect(text(revokeButton(1))).toBe('Revoke the invite to r.castillo@example.com');
-      expect(revokeButton(1).getAttribute('aria-disabled')).toBe('true');
-      expect(revokeButton(1).classList.contains('opacity-50')).toBe(true);
-      await press(1);
-      expect(o.convex.calls).toHaveLength(1);
-      o.convex.calls[0].resolve(null);
-      o.subscription(LIST_PENDING)!.emit([PENDING[1]]);
-      await o.flush();
-      expect(revokeButton(0).getAttribute('aria-disabled')).toBeNull();
-      expect(revokeButton(0).classList.contains('opacity-50')).toBe(false);
-    });
-
-    it('a failed revoke moves focus from the pressed Revoke, which is still on the page, to the status', async () => {
-      await openFull();
-      revokeButton(0).focus();
-      await press(0);
-      expect(document.activeElement).toBe(revokeButton(0));
-      o.convex.calls[0].reject(new Error('Server Error: secret'));
-      await o.flush();
-      expect(document.activeElement).toBe(statusBox());
-    });
-
-    const revokeReplies: [string, () => void][] = [
-      ['success', () => o.convex.calls[0].resolve(null)],
-      ['offline', () => o.convex.calls[0].reject(new ConvexOfflineError())],
-      ['a server error', () => o.convex.calls[0].reject(new Error('Server Error: secret'))],
-      [
-        'a refusal',
-        () =>
-          o.convex.calls[0].reject(
-            new ConvexError({ code: 'notPending', message: INVITE_MESSAGES.revokeNotPending }),
-          ),
-      ],
-    ];
-
-    describe('a user who opens the invite panel while the revoke is in flight keeps focus there', () => {
-      for (const [name, reply] of revokeReplies) {
-        it(name, async () => {
-          await openFull();
-          await press(0);
-          await pressInvite();
-          const email = input('email');
-          email.focus();
-          reply();
-          await o.flush();
-          expect(statusBox()).not.toBeNull();
-          expect(document.activeElement).toBe(email);
-        });
-      }
-    });
-
-    describe('focus after the reply to a Revoke follows what the user pressed or focused last', () => {
-      const description = () => document.querySelector<HTMLElement>('h1 + p')!;
-      const pressWithoutFocus = async () => {
-        main().focus();
-        await press(0);
-        expect(document.activeElement).toBe(main());
-      };
-
-      for (const [name, reply] of revokeReplies) {
-        describe(name, () => {
-          it('takes focus when Revoke was clicked without taking it and nothing else was pressed', async () => {
-            await openFull();
-            await pressWithoutFocus();
-            reply();
-            await o.flush();
-            expect(document.activeElement).toBe(statusBox());
-          });
-
-          it('leaves focus on <main> after a click on plain text in the page without focus', async () => {
-            await openFull();
-            await pressWithoutFocus();
-            description().click();
-            reply();
-            await o.flush();
-            expect(statusBox()).not.toBeNull();
-            expect(document.activeElement).toBe(main());
-          });
-
-          it('leaves focus on <body> after the pressed Revoke lost focus to it', async () => {
-            await openFull();
-            revokeButton(0).focus();
-            await press(0);
-            revokeButton(0).blur();
-            await o.flush();
-            expect(document.activeElement).toBe(document.body);
-            reply();
-            await o.flush();
-            expect(statusBox()).not.toBeNull();
-            expect(document.activeElement).toBe(document.body);
-          });
-
-          it('leaves focus on <body> after a click on plain text outside the page, as in WebKit', async () => {
-            await openFull();
-            await pressWithoutFocus();
-            const outside = document.createElement('p');
-            document.body.append(outside);
-            try {
-              outside.click();
-              main().blur();
-              await o.flush();
-              expect(document.activeElement).toBe(document.body);
-              reply();
-              await o.flush();
-              expect(statusBox()).not.toBeNull();
-              expect(document.activeElement).toBe(document.body);
-            } finally {
-              outside.remove();
-            }
-          });
-        });
-      }
-    });
-
-    it('a press while offline shows the offline alert and sends nothing', async () => {
-      await openFull();
-      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
-      window.dispatchEvent(new Event('offline'));
-      TestBed.tick();
-      await o.harness.fixture.whenStable();
-      expect(revokeButton(0).getAttribute('aria-disabled')).toBe('true');
-      expect(revokeButton(0).hasAttribute('disabled')).toBe(false);
-      await press(0);
-      expect(o.convex.calls).toEqual([]);
-      expect(text(statusBox())).toBe(
-        "You're offline. Nothing was sent. The invite is unchanged. Try again when you're connected.",
-      );
-      expect(pending()).toHaveLength(2);
-    });
-
-    it('a second press while one is in flight sends nothing more', async () => {
-      await openFull();
-      await press(0);
-      await press(0);
-      expect(o.convex.calls).toHaveLength(1);
-    });
-  });
-
-  describe('Undo a revoke', () => {
-    const DANA = 'dana.whitlock@example.com';
-    const statusBox = () => pendingSection().querySelector<HTMLElement>('[data-slot="alert"]');
-    const undoButton = () =>
-      [...pendingSection().querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-        text(b)?.startsWith('Undo'),
-      );
-    const revokeButton = (n: number) => pending()[n].querySelector<HTMLButtonElement>('button')!;
-
-    async function revokeDana(rest: unknown[] = [PENDING[1]]) {
-      await openFull();
-      revokeButton(0).click();
-      await o.flush();
-      o.convex.calls[0].resolve(null);
-      o.subscription(LIST_PENDING)!.emit(rest);
-      await o.flush();
-    }
-
-    async function pressUndo() {
-      undoButton()!.click();
-      await o.flush();
-    }
-
-    const undoReplies: [string, () => void][] = [
-      ['success', () => o.convex.calls[1].resolve(null)],
-      ['offline', () => o.convex.calls[1].reject(new ConvexOfflineError())],
-      ['a server error', () => o.convex.calls[1].reject(new Error('Server Error: secret'))],
-      [
-        'a refusal',
-        () =>
-          o.convex.calls[1].reject(
-            new ConvexError({ code: 'notRevoked', message: INVITE_MESSAGES.restoreNotRevoked }),
-          ),
-      ],
-    ];
-
-    async function goOffline() {
-      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
-      window.dispatchEvent(new Event('offline'));
-      TestBed.tick();
-      await o.harness.fixture.whenStable();
-    }
-
-    it('the revoked status carries an Undo button, a helm outline button named for the invite', async () => {
-      await revokeDana();
-      const undo = undoButton()!;
-      expect(statusBox()!.contains(undo)).toBe(true);
-      expect(undo.getAttribute('type')).toBe('button');
-      expect(text(undo)).toBe(`Undo revoking the invite to ${DANA}`);
-      expect(undo.querySelector('.sr-only')?.textContent).toBe(` revoking the invite to ${DANA}`);
-      expect(tokens(undo.className)).toEqual(expect.arrayContaining(tokens(OUTLINE_BUTTON)));
-      expect(text(statusBox()!.querySelector('[data-slot="alert-description"]'))).toContain(
-        'Its link no longer works. You can invite this address again.',
-      );
-    });
-
-    it('a failed revoke offers no Undo', async () => {
-      await openFull();
-      revokeButton(0).click();
-      await o.flush();
-      o.convex.calls[0].reject(new Error('Server Error: secret'));
-      await o.flush();
-      expect(undoButton()).toBeUndefined();
-    });
-
-    it('Undo sends one mutation with the invite id and shows its pending state at once', async () => {
-      await revokeDana();
-      await pressUndo();
-      expect(calls()[1]).toEqual([RESTORE, { inviteId: 'inv_dana' }]);
-      expect(o.convex.calls[1].kind).toBe('mutation');
-      const pendingUndo = undoButton()!;
-      expect(text(pendingUndo)).toBe('Undoing…');
-      expect(pendingUndo.getAttribute('aria-disabled')).toBe('true');
-      expect(pendingUndo.hasAttribute('disabled')).toBe(false);
-      expectPendingSpinner(pendingUndo);
-      await pressUndo();
-      expect(o.convex.calls).toHaveLength(2);
-    });
-
-    it('on success the status reads restored, the row returns, and the status takes focus', async () => {
-      await revokeDana();
-      await pressUndo();
-      o.convex.calls[1].resolve(null);
-      o.subscription(LIST_PENDING)!.emit(PENDING);
-      await o.flush();
-      const box = statusBox()!;
-      expect(box.getAttribute('role')).toBe('status');
-      expect(text(box.querySelector('[data-slot="alert-title"]'))).toBe(
-        `Invite to ${DANA} restored.`,
-      );
-      expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(
-        'Its link works again.',
-      );
-      expect(text(box)).toBe(`Invite to ${DANA} restored. Its link works again.`);
-      expect(document.activeElement).toBe(box);
-      expect(undoButton()).toBeUndefined();
-      expect(pending().map((li) => text(li.querySelector('h3')))).toEqual([
-        DANA,
-        'r.castillo@example.com',
-      ]);
-    });
-
-    describe('a refusal from the server says why, keeps the invite revoked, and offers no more Undo', () => {
-      const refusals: [string, unknown, string][] = [
-        [
-          'the 10 minutes have passed',
-          { code: 'windowPassed', message: INVITE_MESSAGES.restoreWindowPassed },
-          'You can undo a revoke for 10 minutes. That time has passed. Invite this address again.',
-        ],
-        [
-          'the invite had expired',
-          { code: 'expired', message: INVITE_MESSAGES.restoreExpired },
-          'This invite had expired, so its link cannot work again. Invite this address again.',
-        ],
-        [
-          'another pending invite to the address exists',
-          {
-            field: 'email',
-            code: 'alreadyInvited',
-            message: INVITE_MESSAGES.alreadyInvited(DANA),
-          },
-          `${DANA} already has a newer pending invite, so the old link stays revoked.`,
-        ],
-        [
-          'the address is now a member',
-          { field: 'email', code: 'alreadyMember', message: INVITE_MESSAGES.alreadyMember(DANA) },
-          `${DANA} is already on your staff.`,
-        ],
-        [
-          'the invite is no longer revoked',
-          { code: 'notRevoked', message: INVITE_MESSAGES.restoreNotRevoked },
-          INVITE_MESSAGES.restoreNotRevoked,
-        ],
-        [
-          'a league is gone',
-          { code: 'leaguesGone', message: INVITE_MESSAGES.restoreLeaguesGone },
-          'A league or program on this invite no longer exists. Invite this address again with the leagues and programs you want.',
-        ],
-      ];
-      for (const [name, data, description] of refusals) {
-        it(name, async () => {
-          await revokeDana();
-          await pressUndo();
-          o.convex.calls[1].reject(new ConvexError(data as never));
-          await o.flush();
-          const box = statusBox()!;
-          expect(box.getAttribute('role')).toBe('alert');
-          expect(text(box.querySelector('[data-slot="alert-title"]'))).toBe(
-            `Invite to ${DANA} could not be restored.`,
-          );
-          expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(description);
-          expect(document.activeElement).toBe(box);
-          expect(undoButton()).toBeUndefined();
-          expect(pending()).toHaveLength(1);
-        });
-      }
-    });
-
-    it('a server error that gives no reason ends the offer: the alert does not blame the connection, focuses itself, and drops Undo', async () => {
-      await revokeDana();
-      await pressUndo();
-      o.convex.calls[1].reject(new Error('Server Error: secret'));
-      await o.flush();
-      const box = statusBox()!;
-      expect(box.getAttribute('role')).toBe('alert');
-      expect(text(box.querySelector('[data-slot="alert-title"]'))).toBe(
-        'The invite could not be restored.',
-      );
-      expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(
-        'The invite stays revoked. Reload the page, then invite this address again.',
-      );
-      expect(document.body.textContent).not.toContain('secret');
-      expect(document.body.textContent).not.toContain('Check your connection');
-      expect(document.activeElement).toBe(box);
-      expect(undoButton()).toBeUndefined();
-      expect(o.convex.calls).toHaveLength(2);
-    });
-
-    it('offline, Undo is aria-disabled and a press sends nothing and shows the offline alert', async () => {
-      await revokeDana();
-      await goOffline();
-      expect(undoButton()!.getAttribute('aria-disabled')).toBe('true');
-      expect(undoButton()!.hasAttribute('disabled')).toBe(false);
-      await pressUndo();
-      expect(o.convex.calls).toHaveLength(1);
-      const box = statusBox()!;
-      expect(box.getAttribute('role')).toBe('alert');
-      expect(text(box.querySelector('[data-slot="alert-title"]'))).toBe(
-        "You're offline. Nothing was sent.",
-      );
-      expect(text(box.querySelector('[data-slot="alert-description"]'))).toContain(
-        'The invite is still revoked.',
-      );
-      expect(document.activeElement).toBe(box);
-      expect(undoButton()).toBeDefined();
-    });
-
-    it('a refusal from the adapter at call time shows the offline alert', async () => {
-      await revokeDana();
-      await pressUndo();
-      o.convex.calls[1].reject(new ConvexOfflineError());
-      await o.flush();
-      expect(text(statusBox()!.querySelector('[data-slot="alert-title"]'))).toBe(
-        "You're offline. Nothing was sent.",
-      );
-    });
-
-    describe('the 10-minute window', () => {
-      const MINUTE = 60 * 1000;
-
-      beforeEach(() => {
-        timeoutsFaked = true;
-        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-        vi.setSystemTime(NOW);
-      });
-
-      async function minutesPass(minutes: number) {
-        await vi.advanceTimersByTimeAsync(minutes * MINUTE);
-        await o.flush();
-      }
-      const windowPasses = () => minutesPass(INVITE_RESTORE_WINDOW_MS / MINUTE);
-
-      it('starts when the revoke succeeds, not before', async () => {
-        await openFull();
-        revokeButton(0).click();
-        await o.flush();
-        const before = vi.getTimerCount();
-        o.convex.calls[0].resolve(null);
-        await o.flush();
-        expect(vi.getTimerCount()).toBe(before + 1);
-      });
-
-      it('takes Undo away when it passes, and the revoked status stays', async () => {
-        await revokeDana();
-        expect(undoButton()).toBeDefined();
-        await windowPasses();
-        expect(undoButton()).toBeUndefined();
-        expect(text(statusBox()!.querySelector('[data-slot="alert-title"]'))).toBe(
-          `Invite to ${DANA} revoked.`,
-        );
-        expect(text(statusBox())).toBe(
-          `Invite to ${DANA} revoked. Its link no longer works. You can invite this address again.`,
-        );
-      });
-
-      it('moves focus to the status when Undo had it', async () => {
-        await revokeDana();
-        undoButton()!.focus();
-        expect(document.activeElement).toBe(undoButton());
-        await windowPasses();
-        expect(document.activeElement).toBe(statusBox());
-      });
-
-      it('leaves focus where it is when Undo did not have it', async () => {
-        await revokeDana();
-        await pressInvite();
-        const email = input('email');
-        email.focus();
-        await windowPasses();
-        expect(document.activeElement).toBe(email);
-      });
-
-      it('takes Undo away from the offline alert too', async () => {
-        await revokeDana();
-        await goOffline();
-        await pressUndo();
-        expect(undoButton()).toBeDefined();
-        await windowPasses();
-        expect(undoButton()).toBeUndefined();
-        const box = statusBox()!;
-        expect(box.getAttribute('role')).toBe('alert');
-        expect(text(box.querySelector('[data-slot="alert-title"]'))).toBe(
-          `Invite to ${DANA} could not be restored.`,
-        );
-        expect(text(box.querySelector('[data-slot="alert-description"]'))).toBe(
-          INVITE_MESSAGES.restoreWindowPassed,
-        );
-        expect(text(box)).not.toContain('connected');
-      });
-
-      it('moves focus to the replacing alert when the offline alert had it', async () => {
-        await revokeDana();
-        await goOffline();
-        await pressUndo();
-        expect(document.activeElement).toBe(statusBox());
-        await windowPasses();
-        expect(document.activeElement).toBe(statusBox());
-      });
-
-      it('leaves the offline alert alone while an Undo is in flight', async () => {
-        await revokeDana();
-        await goOffline();
-        await pressUndo();
-        vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
-        window.dispatchEvent(new Event('online'));
-        TestBed.tick();
-        await o.flush();
-        await pressUndo();
-        expect(text(undoButton())).toBe('Undoing…');
-        await windowPasses();
-        expect(text(undoButton())).toBe('Undoing…');
-      });
-
-      it('restarts with the next revoke: the first window ends nothing, and the second ends at its own time', async () => {
-        await revokeDana(PENDING);
-        await minutesPass(4);
-        revokeButton(1).click();
-        await o.flush();
-        o.convex.calls[1].resolve(null);
-        await o.flush();
-        expect(text(statusBox()!.querySelector('[data-slot="alert-title"]'))).toBe(
-          'Invite to r.castillo@example.com revoked.',
-        );
-        await minutesPass(6);
-        expect(undoButton()).toBeDefined();
-        await minutesPass(3);
-        expect(undoButton()).toBeDefined();
-        await minutesPass(1);
-        expect(undoButton()).toBeUndefined();
-      });
-
-      it('leaves focus on Undoing… when the window passes while an Undo is in flight', async () => {
-        await revokeDana();
-        await pressUndo();
-        undoButton()!.focus();
-        const working = undoButton();
-        await windowPasses();
-        expect(undoButton()).toBe(working);
-        expect(document.activeElement).toBe(working);
-      });
-
-      describe('an Undo in flight when the window passes', () => {
-        async function undoInFlightPastTheWindow() {
-          await revokeDana();
-          await pressUndo();
-          await windowPasses();
-        }
-        const description = () =>
-          text(statusBox()!.querySelector('[data-slot="alert-description"]'));
-
-        it('and then fails as offline ends on the window-passed refusal, with no Undo and no wait to offer', async () => {
-          await undoInFlightPastTheWindow();
-          o.convex.calls[1].reject(new ConvexOfflineError());
-          await o.flush();
-          const box = statusBox()!;
-          expect(text(box.querySelector('[data-slot="alert-title"]'))).toBe(
-            `Invite to ${DANA} could not be restored.`,
-          );
-          expect(description()).toBe(INVITE_MESSAGES.restoreWindowPassed);
-          expect(text(box)).not.toContain('connected');
-          expect(undoButton()).toBeUndefined();
-          expect(document.activeElement).toBe(box);
-        });
-
-        it('and then succeeds says restored, and focuses the status', async () => {
-          await undoInFlightPastTheWindow();
-          o.convex.calls[1].resolve(null);
-          o.subscription(LIST_PENDING)!.emit(PENDING);
-          await o.flush();
-          expect(text(statusBox())).toBe(`Invite to ${DANA} restored. Its link works again.`);
-          expect(document.activeElement).toBe(statusBox());
-        });
-
-        it('and then fails with a server error says so without Undo, and focuses the status', async () => {
-          await undoInFlightPastTheWindow();
-          o.convex.calls[1].reject(new Error('Server Error: secret'));
-          await o.flush();
-          expect(description()).toBe(
-            'The invite stays revoked. Reload the page, then invite this address again.',
-          );
-          expect(undoButton()).toBeUndefined();
-          expect(document.activeElement).toBe(statusBox());
-        });
-
-        it('and then is refused says the reason, without Undo, and focuses the status', async () => {
-          await undoInFlightPastTheWindow();
-          o.convex.calls[1].reject(
-            new ConvexError({ code: 'notRevoked', message: INVITE_MESSAGES.restoreNotRevoked }),
-          );
-          await o.flush();
-          expect(description()).toBe(INVITE_MESSAGES.restoreNotRevoked);
-          expect(undoButton()).toBeUndefined();
-          expect(document.activeElement).toBe(statusBox());
-        });
-      });
-
-      it('a failed Undo moves focus from Undoing…, which is in the status, to the replacing alert', async () => {
-        await revokeDana();
-        undoButton()!.focus();
-        await pressUndo();
-        expect(document.activeElement).toBe(undoButton());
-        o.convex.calls[1].reject(new Error('Server Error: secret'));
-        await o.flush();
-        expect(document.activeElement).toBe(statusBox());
-      });
-
-      describe('a user who opens the invite panel while an Undo is in flight keeps focus there', () => {
-        for (const [name, reply] of undoReplies) {
-          for (const windowPassed of [false, true]) {
-            it(`${name}, with the window ${windowPassed ? 'passed' : 'open'}`, async () => {
-              await revokeDana();
-              await pressUndo();
-              await pressInvite();
-              const email = input('email');
-              email.focus();
-              if (windowPassed) await windowPasses();
-              reply();
-              await o.flush();
-              expect(statusBox()).not.toBeNull();
-              expect(document.activeElement).toBe(email);
-            });
-          }
-        }
-      });
-
-      it('keeps the button while an Undo is in flight, and the answer replaces the status', async () => {
-        await revokeDana();
-        await pressUndo();
-        await windowPasses();
-        expect(text(undoButton())).toBe('Undoing…');
-        o.convex.calls[1].reject(
-          new ConvexError({ code: 'windowPassed', message: INVITE_MESSAGES.restoreWindowPassed }),
-        );
-        await o.flush();
-        expect(text(statusBox()!.querySelector('[data-slot="alert-description"]'))).toBe(
-          INVITE_MESSAGES.restoreWindowPassed,
-        );
-        expect(undoButton()).toBeUndefined();
-      });
-
-      it('stops with the page', async () => {
-        const started = vi.spyOn(window, 'setTimeout');
-        await revokeDana();
-        const call = started.mock.calls.findIndex(
-          ([, delay]) => delay === INVITE_RESTORE_WINDOW_MS,
-        );
-        expect(call).toBeGreaterThanOrEqual(0);
-        const cleared = vi.spyOn(window, 'clearTimeout');
-        await o.harness.navigateByUrl('/app');
-        expect(cleared).toHaveBeenCalledWith(started.mock.results[call].value);
-      });
-    });
-
-    describe('focus after the reply to an Undo follows what the user pressed or focused last', () => {
-      for (const [name, reply] of undoReplies) {
-        it(`stays on <main> after a click on plain text, with ${name}`, async () => {
-          await revokeDana();
-          main().focus();
-          await pressUndo();
-          document.querySelector<HTMLElement>('h1 + p')!.click();
-          reply();
-          await o.flush();
-          expect(statusBox()).not.toBeNull();
-          expect(document.activeElement).toBe(main());
-        });
-      }
-    });
-
-    describe('Revoke while an Undo is in flight', () => {
-      it('shows every Revoke as aria-disabled with the helm dimming, and a press sends nothing', async () => {
-        await revokeDana(PENDING);
-        await pressUndo();
-        for (const n of [0, 1]) {
-          expect(revokeButton(n).getAttribute('aria-disabled')).toBe('true');
-          expect(revokeButton(n).hasAttribute('disabled')).toBe(false);
-          expect(revokeButton(n).classList.contains('opacity-50')).toBe(true);
-        }
-        revokeButton(1).click();
-        await o.flush();
-        expect(o.convex.calls).toHaveLength(2);
-        o.convex.calls[1].resolve(null);
-        await o.flush();
-        expect(revokeButton(0).getAttribute('aria-disabled')).toBeNull();
-        expect(revokeButton(0).classList.contains('opacity-50')).toBe(false);
-      });
-    });
-
-    it('the status leaves with the next press, and Undo with it', async () => {
-      await revokeDana();
-      revokeButton(0).click();
-      await o.flush();
-      expect(undoButton()).toBeUndefined();
-      expect(statusBox()).toBeNull();
-      o.convex.calls[1].resolve(null);
-      await o.flush();
-      expect(text(statusBox())).toContain('Invite to r.castillo@example.com revoked.');
-      expect(undoButton()).toBeDefined();
-    });
-
-    it('leaving the page drops the status and its Undo', async () => {
-      await revokeDana();
-      await o.harness.navigateByUrl('/app');
-      await o.harness.navigateByUrl(URL);
-      page = o.harness.routeNativeElement!;
-      o.subscription(GET_ADMIN_CONTEXT)?.emit(COASTAL);
-      await o.flush();
-      o.subscription(LIST_PENDING)?.emit([PENDING[1]]);
-      await o.flush();
-      expect(pending()).toHaveLength(1);
-      expect(statusBox()).toBeNull();
-      expect(undoButton()).toBeUndefined();
     });
   });
 });
