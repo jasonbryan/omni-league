@@ -20,7 +20,7 @@ const COUNT_LINK =
 
 /**
  * The header counts read the organization's published and draft league counters and its staff counter, which hold past the 200 rows the lists stop at.
- * The setup list hides once any league is published (by the counter), and is not drawn while the counter loads, so an established organization never sees it flash.
+ * The setup list hides once any league is published (by the counter), stays hidden when all of them are archived, and is not drawn while the counter loads, so an established organization never sees it flash.
  */
 @Component({
   selector: 'app-admin-overview',
@@ -225,6 +225,7 @@ export class AdminOverview {
 
   /** A failed counter shows it, because it cannot say a league is published. */
   protected readonly showSetup = computed(() => {
+    if (this.organization()?.publishedLeaguesArchived) return false;
     if (this.published.error()) return true;
     const count = this.published.value();
     return count !== undefined && count < 1;

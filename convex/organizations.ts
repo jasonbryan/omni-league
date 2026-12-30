@@ -284,6 +284,22 @@ export const listPublicLeagueFacets = query({
   },
 });
 
+const ARCHIVED_LEAGUES_READ_LIMIT = 200;
+
+async function publishedLeaguesArchived(
+  ctx: QueryCtx,
+  organization: Doc<'organizations'>,
+): Promise<boolean> {
+  if (organization.hasPublishedLeague) return false;
+  const archived = await ctx.db
+    .query('programs')
+    .withIndex('by_organizationId_and_type_and_status_and_sortName', (q) =>
+      q.eq('organizationId', organization._id).eq('type', 'league').eq('status', 'archived'),
+    )
+    .take(ARCHIVED_LEAGUES_READ_LIMIT);
+  return archived.some(({ archivedFrom }) => archivedFrom === 'published');
+}
+
 export const getAdminContext = query({
   args: { slug: v.string() },
   returns: v.union(
@@ -297,6 +313,8 @@ export const getAdminContext = query({
       cityState: v.optional(v.string()),
       logoUrl: v.optional(v.string()),
       overdueBills: v.optional(overdueBillsValidator),
+      /** Set when every league it has published is archived, so it is past being set up. */
+      publishedLeaguesArchived: v.optional(v.literal(true)),
     }),
   ),
   handler: async (ctx, { slug }) => {
@@ -317,6 +335,9 @@ export const getAdminContext = query({
       ...(organization.cityState !== undefined && { cityState: organization.cityState }),
       ...(await logoUrlField(ctx, organization)),
       ...(await overdueBillsField(ctx, organization._id, mayPay)),
+      ...((await publishedLeaguesArchived(ctx, organization)) && {
+        publishedLeaguesArchived: true as const,
+      }),
     };
   },
 });

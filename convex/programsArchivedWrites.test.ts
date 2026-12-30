@@ -19,6 +19,7 @@ import {
 } from './lib/rosterWrites';
 import { insertTrainingWaitlistEntry } from './lib/trainingWaitlistWrites';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
+import { insertTrainingSeriesRegistration } from './lib/trainingRegistrationWrites';
 import { feesOf } from './lib/priceWrites';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import { deleteAccount, refusal, stubPaymentEnv } from './paymentWorld.setup';
@@ -152,6 +153,12 @@ async function fullWorld() {
         userId: guardian.userId,
         participant: SAM,
       }),
+      trainingRegistration: await insertTrainingSeriesRegistration(
+        ctx,
+        training,
+        await ctx.db.query('trainingClasses').collect(),
+        { userId: guardian.userId, participant: SAM },
+      ),
       coaches: Object.fromEntries(
         await Promise.all(
           COACHED.map(async (type) => [
@@ -548,6 +555,14 @@ const KEPT: Record<string, { type: ProgramType; write: Write }[]> = {
           campRegistrationId: w.campRegistration,
         }),
     },
+    {
+      type: 'training',
+      write: (w) =>
+        w.as(w.guardian).action(api.payments.start, {
+          kind: 'registration',
+          trainingRegistrationId: w.trainingRegistration,
+        }),
+    },
   ],
   'payments.markOffline': [
     {
@@ -562,6 +577,13 @@ const KEPT: Record<string, { type: ProgramType; write: Write }[]> = {
       type: 'camp',
       write: (w) =>
         w.org.mutation(api.payments.markOffline, { campRegistrationId: w.campRegistration }),
+    },
+    {
+      type: 'training',
+      write: (w) =>
+        w.org.mutation(api.payments.markOffline, {
+          trainingRegistrationId: w.trainingRegistration,
+        }),
     },
   ],
   'programCoaches.endAccess': COACHED.map((type) => ({

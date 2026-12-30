@@ -6,11 +6,12 @@ import {
   inject,
   input,
   linkedSignal,
-  viewChild,
+  viewChildren,
   type Signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import type { ShownProgramStatus } from '../../../../convex/lib/programStatus';
 import { sportName, sportSegment } from '../../../../convex/lib/sports';
 import { injectNow } from '../../core/now';
 import { OUTLINE_BUTTON } from '../../ui/button/button-classes';
@@ -148,17 +149,31 @@ export class ProgramFilterBarSkeleton {
     </div>
     @if (view().matching.length === 0) {
       <div class="flex flex-col items-center gap-4 px-6 py-10 text-center">
-        <p class="font-medium">No {{ noun().many }} match these filters.</p>
-        <a
-          [routerLink]="[]"
-          [queryParams]="cleared"
-          queryParamsHandling="merge"
-          preserveFragment
-          data-slot="button"
-          [class]="outlineButton"
-          (click)="focusAll($event)"
-          >Clear filters</a
-        >
+        @if (view().isSet) {
+          <p class="font-medium">No {{ noun().many }} match these filters.</p>
+          <a
+            [routerLink]="[]"
+            [queryParams]="cleared"
+            queryParamsHandling="merge"
+            preserveFragment
+            data-slot="button"
+            [class]="outlineButton"
+            (click)="focusChip($event, undefined)"
+            >Clear filters</a
+          >
+        } @else {
+          <p class="font-medium">No current {{ noun().many }}.</p>
+          <a
+            [routerLink]="[]"
+            [queryParams]="onlyArchived"
+            queryParamsHandling="merge"
+            preserveFragment
+            data-slot="button"
+            [class]="outlineButton"
+            (click)="focusChip($event, 'archived')"
+            >Show archived {{ noun().many }}</a
+          >
+        }
       </div>
     }
     <p role="status" class="sr-only">{{ announcement() }}</p>
@@ -170,7 +185,7 @@ export class ProgramFilterBar {
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly chipLinks = viewChild<ElementRef<HTMLAnchorElement>>('chipLink');
+  private readonly chipLinks = viewChildren<ElementRef<HTMLAnchorElement>>('chipLink');
 
   protected readonly barClass = BAR;
   protected readonly chipRow = CHIP_ROW;
@@ -179,6 +194,7 @@ export class ProgramFilterBar {
   protected readonly otherChip = OTHER_CHIP;
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly cleared = NO_PROGRAM_FILTERS;
+  protected readonly onlyArchived = { status: 'archived' };
 
   protected readonly chips = computed(() => {
     const { status, counts } = this.view();
@@ -256,10 +272,12 @@ export class ProgramFilterBar {
     });
   }
 
-  /** Clear filters leaves with the empty list, so focus goes to the All chip, which stays. */
-  protected focusAll(event: MouseEvent): void {
+  /** The link in an empty list leaves with it, so focus goes to the chip it chose, which stays. */
+  protected focusChip(event: MouseEvent, status: ShownProgramStatus | undefined): void {
     const plain =
       event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
-    if (plain) this.chipLinks()?.nativeElement.focus();
+    if (!plain) return;
+    const index = this.chips().findIndex((chip) => chip.status === status);
+    this.chipLinks()[index]?.nativeElement.focus();
   }
 }

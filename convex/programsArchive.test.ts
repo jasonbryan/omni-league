@@ -17,20 +17,33 @@ import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
 import type { Participant } from './lib/individualRegistration';
 import { hashInviteToken } from './lib/inviteToken';
+import { saveGameResult } from './lib/leagueGameWrites';
+import { outcomeOfScore } from './lib/leagueResults';
 import type { ProgramType } from './lib/programs';
 import {
+  addRosterEntry,
   insertFreeAgent,
   insertTeamInvite,
   insertTeamWithCaptain,
   insertTournamentTeamWithCaptain,
 } from './lib/rosterWrites';
-import { insertDraftTournament, insertSeason } from './lib/tenantWrites';
+import type { Score } from './lib/sports';
+import { saveStatLines } from './lib/statLineWrites';
+import { archiveProgram, insertDraftTournament, insertSeason } from './lib/tenantWrites';
 import {
   insertTrainingClassRegistration,
   insertTrainingSeriesRegistration,
 } from './lib/trainingRegistrationWrites';
 import { insertTrainingWaitlistEntry } from './lib/trainingWaitlistWrites';
-import { refusal, stubPaymentEnv } from './paymentWorld.setup';
+import {
+  checkoutEvent,
+  deliver,
+  homePayment,
+  refundEvent,
+  refusal,
+  stubPaymentEnv,
+} from './paymentWorld.setup';
+import { CHECKOUT_SUBJECTS, checkoutWorld, type CheckoutSubject } from './registrationWorld.setup';
 import { NEW_TOURNAMENT, OPEN_NOW } from './tournamentWorld.setup';
 
 const NAMES: Record<ProgramType, string> = {
@@ -40,7 +53,17 @@ const NAMES: Record<ProgramType, string> = {
   training: 'Serving Clinic',
 };
 
+const PROGRAM_OF_SUBJECT: Record<CheckoutSubject, ProgramType> = {
+  season: 'league',
+  'free agent': 'league',
+  tournament: 'tournament',
+  camp: 'camp',
+  series: 'training',
+  class: 'training',
+};
+
 const SELF: Participant = { kind: 'self' };
+const SCORE: Score = { kind: 'sets', sets: [{ a: 21, b: 17 }] };
 
 beforeEach(() => {
   vi.useFakeTimers({ now: OPEN_NOW });
@@ -454,6 +477,21 @@ describe('the counts of an organization', () => {
   });
 });
 
+test('an organization is known to have had a public league once they are all archived, but not for an archived draft', async () => {
+  const w = await archiveWorld();
+  const { league } = w.programs.published;
+  const context = () => w.as(w.admin).query(api.organizations.getAdminContext, { slug: 'org-a' });
+  expect(await context()).not.toHaveProperty('publishedLeaguesArchived');
+  await w.archive(league);
+  expect(await context()).toMatchObject({ publishedLeaguesArchived: true });
+  await w.restore(league);
+  expect(await context()).not.toHaveProperty('publishedLeaguesArchived');
+
+  await w.archive(league);
+  await w.t.run((ctx) => ctx.db.patch('programs', league, { archivedFrom: 'draft' }));
+  expect(await context()).not.toHaveProperty('publishedLeaguesArchived');
+});
+
 describe('an archived league', () => {
   test('takes no season team invite until it is restored', async () => {
     const w = await archiveWorld();
@@ -560,6 +598,144 @@ describe('what the people of an archived program keep', () => {
       archived: true,
     });
   });
+
+  test('a team still reads its games, results, and stat lines, and its captain can enter none', async () => {
+    const w = await archiveWorld();
+    const { teamId, gameId } = await w.t.run(async (ctx) => {
+      const season = await seasonOf(ctx, w);
+      const team = async (name: string, captainUserId: Id<'users'>) => {
+        const id = await insertTeamWithCaptain(ctx, season, { name, captainUserId });
+        return (await ctx.db.get('teams', id))!;
+      };
+      const sharks = await team('Sand Sharks', w.captain.userId);
+      const rivals = await team('Net Results', w.rival.userId);
+      const entry = await addRosterEntry(ctx, sharks, {
+        userId: w.player.userId,
+        source: 'invite',
+        addedByUserId: w.captain.userId,
+      });
+      for (const { _id } of [sharks, rivals]) await ctx.db.patch('teams', _id, { confirmedAt: 1 });
+      const { locationIds } = (await ctx.db.get('leagues', w.leagueId))!;
+      const [played] = await Promise.all(
+        ['2030-06-04', '2030-06-11'].map((date) =>
+          ctx.db.insert('leagueGames', {
+            ...{ organizationId: w.a, leagueId: w.leagueId, seasonId: w.season },
+            ...{ teamAId: sharks._id, teamBId: rivals._id, date, startTime: '18:00' },
+            ...{ locationId: locationIds[0], status: 'published', createdAt: 1 },
+          }),
+        ),
+      );
+      const game = (await ctx.db.get('leagueGames', played))!;
+      const outcome = outcomeOfScore([sharks._id, rivals._id], SCORE);
+      await saveGameResult(ctx, game, outcome, w.admin.userId);
+      await saveStatLines(ctx, (await ctx.db.get('leagueGames', played))!, {
+        teamId: sharks._id,
+        enteredByUserId: w.captain.userId,
+        lines: [{ rosterEntryId: entry, values: { aces: 3 } }],
+      });
+      return { teamId: sharks._id, gameId: played };
+    });
+    const seenBy = async (who: Parameters<ArchiveWorld['as']>[0]) => ({
+      games: await w.as(who).query(api.leagueGames.forTeam, { teamId }),
+      stats: await w.as(who).query(api.statLines.forGame, { gameId }),
+    });
+    const playerBefore = await seenBy(w.player);
+    expect(playerBefore.games.games).toHaveLength(2);
+    expect(playerBefore.games.games[1]).toMatchObject({ gameId, result: { score: SCORE } });
+    expect(playerBefore.stats.teams[0].lines).toMatchObject([
+      { name: 'Name player', values: { aces: 3 } },
+    ]);
+    const captainBefore = await seenBy(w.captain);
+    expect(captainBefore.games).toHaveProperty('captain');
+    expect(captainBefore.games.games[0].captain?.canReport).toBe(true);
+    expect(captainBefore.stats.teams[0]).toHaveProperty('editor');
+
+    on(AFTER_THE_LAST_DAY);
+    await w.archive(w.programs.published.league);
+    expect(await seenBy(w.player)).toEqual(playerBefore);
+    // A captain is left with what a player sees.
+    expect(await seenBy(w.captain)).toEqual(playerBefore);
+    const { teams } = await w.as(w.admin).query(api.statLines.forGame, { gameId });
+    expect(teams.every((team) => team.editor === undefined)).toBe(true);
+
+    await w.restore(w.programs.published.league);
+    expect(await seenBy(w.captain)).toEqual(captainBefore);
+  });
+
+  test('a tournament captain is asked for no score until it is restored', async () => {
+    const w = await archiveWorld();
+    const teamId = await w.t.run(async (ctx) => {
+      const tournament = (await ctx.db.get('tournaments', w.gulf))!;
+      const [own, rival] = await Promise.all(
+        [w.captain, w.rival].map(({ name, userId }) =>
+          insertTournamentTeamWithCaptain(ctx, tournament, { name, captainUserId: userId }),
+        ),
+      );
+      await ctx.db.insert('tournamentGames', {
+        ...{ tournamentId: w.gulf, stage: 'bracket', round: 1, slot: 1, teamIds: [own, rival] },
+      });
+      return own;
+    });
+    const asked = async () => ({
+      onHome: (await w.as(w.captain).query(api.scoreReports.forTeam, { teamId }))!.games.length,
+      onTeamPage: (await w.as(w.captain).query(api.teams.getForMember, { teamId }))!.tournament!
+        .reportableGameCount,
+    });
+    expect(await asked()).toEqual({ onHome: 1, onTeamPage: 1 });
+    on(AFTER_THE_LAST_DAY);
+    await w.archive(w.programs.published.tournament);
+    expect(await asked()).toEqual({ onHome: 0, onTeamPage: 0 });
+    await w.restore(w.programs.published.tournament);
+    expect(await asked()).toEqual({ onHome: 1, onTeamPage: 1 });
+  });
+
+  test.each(CHECKOUT_SUBJECTS)(
+    'a paid and a refund webhook still apply to a %s payment, and both still show',
+    async (subject) => {
+      const { world, payment } = await checkoutWorld(subject);
+      const type = PROGRAM_OF_SUBJECT[subject];
+      const programId = await world.t.run(async (ctx) => {
+        const program = (await ctx.db.query('programs').collect()).find(
+          ({ name }) => name === NAMES[type],
+        )!;
+        await archiveProgram(ctx, program);
+        return program._id;
+      });
+      const stored = async () => (await world.payments()).find(({ _id }) => _id === payment._id)!;
+      const read = async () => {
+        if ('classIds' in world) {
+          // Home lists only registrations to come, which an archived program has none of.
+          const organizer = world.as(world.admin);
+          const [row] =
+            subject === 'camp'
+              ? await organizer.query(api.campRegistrations.listForSession, {
+                  sessionId: world.sessionId,
+                })
+              : await organizer.query(api.trainingRegistrations.listForClass, {
+                  trainingClassId: world.classIds[0],
+                });
+          return row.payment;
+        }
+        if (subject === 'free agent') return homePayment(world, world.player);
+        return world.teamPayment();
+      };
+      const APPLIED = { status: 200, text: 'applied' };
+
+      expect(await deliver(world, checkoutEvent(payment, 'completed'))).toEqual(APPLIED);
+      expect((await stored()).status).toBe('paid');
+      expect(await read()).toMatchObject({ state: 'paid' });
+
+      const refund = refundEvent(await stored(), { amount_refunded: 500 });
+      expect(await deliver(world, refund)).toEqual(APPLIED);
+      expect(await stored()).toMatchObject({ status: 'paid', refundedAmount: 500 });
+      expect(await read()).toMatchObject({
+        state: 'paid',
+        adjustments: ['Partly refunded ($5.00)'],
+      });
+      const program = await world.t.run((ctx) => ctx.db.get('programs', programId));
+      expect(program?.status).toBe('archived');
+    },
+  );
 });
 
 test('200 archived programs never push a current one out of the list', async () => {

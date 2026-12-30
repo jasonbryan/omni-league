@@ -90,12 +90,6 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
   return code !== null && RESTORE_REFUSALS.includes(code) ? (code as RestoreRefusal) : null;
 }
 
-/**
- * Revoke acts at once, with no confirmation: a status above the list says so and takes focus, because the button that had it is gone. The status carries Undo, which `invites.restore` allows
- * for 10 minutes after the revoke (the server enforces it, the page hides Undo when the time is up) and which makes the link already sent work again.
- * A failure that is not offline came from the server, so retrying the same press would fail the same way, and Undo goes.
- * Every query here is for owners and admins only; the area's parent has already shown the no-access view to anyone else, so none is asked for them.
- */
 function programChoices(
   rows: readonly { programId: Id<'programs'>; name: string; status: LeagueStatus }[] | undefined,
 ): InviteProgramChoice[] | undefined {
@@ -107,6 +101,12 @@ function programChoices(
 const current = <T extends { archived?: boolean }>(choices: readonly T[] | undefined) =>
   choices?.filter(({ archived }) => !archived);
 
+/**
+ * Revoke acts at once, with no confirmation: a status above the list says so and takes focus, because the button that had it is gone. The status carries Undo, which `invites.restore` allows
+ * for 10 minutes after the revoke (the server enforces it, the page hides Undo when the time is up) and which makes the link already sent work again.
+ * A failure that is not offline came from the server, so retrying the same press would fail the same way, and Undo goes.
+ * Every query here is for owners and admins only; the area's parent has already shown the no-access view to anyone else, so none is asked for them.
+ */
 @Component({
   selector: 'app-admin-staff',
   imports: [

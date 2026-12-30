@@ -338,6 +338,20 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
     expect(o.announced()).toBe(`Showing 4 ${tab.many}: All.`);
   });
 
+  it('says there is no current program when all are archived, and links to them with focus on Archived', async () => {
+    const o = await open(tab, '', [{ ...PROGRAMS[3], status: 'archived' }]);
+    expect(o.names()).toEqual([]);
+    expect(o.main().textContent).toContain(`No current ${tab.many}.`);
+    expect(o.main().textContent).not.toContain('match these filters');
+    const links = [...o.main().querySelectorAll('a')];
+    expect(links.map((a) => text(a))).not.toContain('Clear filters');
+    await o.press(links.find((a) => text(a) === `Show archived ${tab.many}`)!);
+    expect(o.url()).toBe(urlOf(tab, 'status=archived'));
+    expect(o.names()).toEqual(['Delta']);
+    expect(document.activeElement).toBe(o.chip('Archived'));
+    expect(o.announced()).toBe(`Showing 1 ${tab.one}: Archived.`);
+  });
+
   it('keeps today’s empty state, with no filter bar, for an organization with no program', async () => {
     const o = await open(tab, 'status=draft', []);
     expect(o.main().textContent).toContain(tab.emptyTitle);
