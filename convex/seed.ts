@@ -827,6 +827,19 @@ export const DEMO_TOURNAMENTS: readonly DemoTournament[] = [
     bracketType: 'double',
     status: 'published',
   },
+  {
+    organizationSlug: 'gulf-coast-sport-social',
+    name: 'Bayside Sevens Cup',
+    slug: 'bayside-sevens-cup',
+    sport: 'soccer',
+    locations: ['Bayside Athletic Complex'],
+    division: division('coed', 7, 'rec'),
+    startDaysFromRun: -30,
+    endDaysFromRun: -29,
+    deadlineDaysFromRun: -37,
+    maximumTeams: 8,
+    status: 'published',
+  },
 ];
 
 interface DemoCamp {
@@ -920,6 +933,17 @@ export const DEMO_CAMPS: readonly DemoCamp[] = [
     maximumAge: 16,
     sessions: [],
   },
+  {
+    organizationSlug: 'gulf-coast-sport-social',
+    name: 'Softball Fundamentals Camp',
+    slug: 'softball-fundamentals-camp',
+    sport: 'softball',
+    locations: ['Flour Bluff Softball Park'],
+    minimumAge: 8,
+    maximumAge: 12,
+    sessions: [{ name: 'Week 1', startDaysFromRun: -28, ...WEEK_OF_MORNINGS }],
+    published: true,
+  },
 ];
 
 async function locationIdsNamed(
@@ -1002,6 +1026,44 @@ const DEMO_TRAININGS: readonly DemoTraining[] = [
       weeks: 4,
       placesPerClass: 1,
       allowSingleRegistration: true,
+    },
+  },
+  {
+    organizationSlug: 'gulf-coast-sport-social',
+    name: 'Saturday Hitting Clinic',
+    slug: 'saturday-hitting-clinic',
+    sport: 'softball',
+    locations: ['Flour Bluff Softball Park'],
+    coachNames: ['Marcus Webb'],
+    published: false,
+    classes: {
+      weekday: WEEKDAY_NAMES.indexOf('Saturday'),
+      firstDaysFromRun: 28,
+      deadlineDaysFromRun: 21,
+      startTime: '09:00',
+      endTime: '10:00',
+      weeks: 4,
+      placesPerClass: 10,
+      allowSingleRegistration: false,
+    },
+  },
+  {
+    organizationSlug: 'gulf-coast-sport-social',
+    name: 'Monday Footwork Clinic',
+    slug: 'monday-footwork-clinic',
+    sport: 'soccer',
+    locations: ['Bayside Athletic Complex'],
+    coachNames: ['Priya Nair'],
+    published: true,
+    classes: {
+      weekday: WEEKDAY_NAMES.indexOf('Monday'),
+      firstDaysFromRun: -70,
+      deadlineDaysFromRun: -71,
+      startTime: '18:00',
+      endTime: '19:00',
+      weeks: 4,
+      placesPerClass: 14,
+      allowSingleRegistration: false,
     },
   },
 ];

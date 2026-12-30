@@ -45,6 +45,8 @@ const CAMPS = [
     minimumAge: 10,
     maximumAge: 16,
     status: 'published',
+    sport: 'beachVolleyball',
+    locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
     sessionCount: 3,
   },
   {
@@ -55,6 +57,8 @@ const CAMPS = [
     minimumAge: 9,
     maximumAge: 14,
     status: 'draft',
+    sport: 'beachVolleyball',
+    locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
     sessionCount: 1,
   },
   {
@@ -65,6 +69,8 @@ const CAMPS = [
     minimumAge: 12,
     maximumAge: 12,
     status: 'draft',
+    sport: 'beachVolleyball',
+    locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
     sessionCount: 0,
   },
 ];

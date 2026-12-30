@@ -45,6 +45,8 @@ const TRAINING = [
     coachNames: ['Lee Park'],
     minimumAge: 16,
     status: 'published',
+    sport: 'beachVolleyball',
+    locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
   },
   {
     trainingId: 'tr_serving',
@@ -53,6 +55,8 @@ const TRAINING = [
     slug: 'tuesday-serving-clinic',
     coachNames: ['Dana Ruiz'],
     status: 'draft',
+    sport: 'beachVolleyball',
+    locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
   },
   {
     trainingId: 'tr_juniors',
@@ -63,6 +67,8 @@ const TRAINING = [
     minimumAge: 9,
     maximumAge: 14,
     status: 'draft',
+    sport: 'beachVolleyball',
+    locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
   },
   {
     trainingId: 'tr_under',
@@ -72,6 +78,8 @@ const TRAINING = [
     coachNames: ['Jo Kim'],
     maximumAge: 12,
     status: 'draft',
+    sport: 'beachVolleyball',
+    locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
   },
 ];
 

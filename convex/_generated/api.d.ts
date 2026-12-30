@@ -28,6 +28,7 @@ import type * as leagueStandings from "../leagueStandings.js";
 import type * as leagues from "../leagues.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_adminAttention from "../lib/adminAttention.js";
+import type * as lib_adminProgramList from "../lib/adminProgramList.js";
 import type * as lib_assignedPrograms from "../lib/assignedPrograms.js";
 import type * as lib_authEmail from "../lib/authEmail.js";
 import type * as lib_authEmailTemplates from "../lib/authEmailTemplates.js";
@@ -281,6 +282,7 @@ declare const fullApi: ApiFromModules<{
   leagues: typeof leagues;
   "lib/access": typeof lib_access;
   "lib/adminAttention": typeof lib_adminAttention;
+  "lib/adminProgramList": typeof lib_adminProgramList;
   "lib/assignedPrograms": typeof lib_assignedPrograms;
   "lib/authEmail": typeof lib_authEmail;
   "lib/authEmailTemplates": typeof lib_authEmailTemplates;

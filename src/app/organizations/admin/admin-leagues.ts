@@ -11,14 +11,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import {
-  lucideCircleCheck,
-  lucideCircleDashed,
-  lucideGlobe,
-  lucideMapPin,
-  lucidePlus,
-  lucideTrophy,
-} from '@ng-icons/lucide';
+import { lucideGlobe, lucideMapPin, lucidePlus, lucideTrophy } from '@ng-icons/lucide';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { leaguePath } from '../league/league-path';
 import { publicLeaguePath } from '../public-league/public-league-path';
@@ -32,6 +25,8 @@ import { CreatePanel, type CreatedProgram } from './create-panel';
 import { HlmBadge } from '../../ui/badge';
 import { LeagueCreateForm } from './league-create-form';
 import { NOTICE_LINK } from './link-classes';
+import { ProgramFilterBar, injectProgramFilters } from './program-filter-bar';
+import { ProgramStatusBadge } from './program-status-badge';
 import {
   PublishLeagueDialog,
   type PublishOutcome,
@@ -51,13 +46,13 @@ import { HlmSkeleton } from '../../ui/skeleton';
     HlmSkeleton,
     LeagueCreateForm,
     NgIcon,
+    ProgramFilterBar,
+    ProgramStatusBadge,
     PublishLeagueDialog,
     RouterLink,
   ],
   providers: [
     provideIcons({
-      lucideCircleCheck,
-      lucideCircleDashed,
       lucideGlobe,
       lucideMapPin,
       lucidePlus,
@@ -131,78 +126,65 @@ import { HlmSkeleton } from '../../ui/skeleton';
               description="Check your connection and try again."
             />
           </div>
-        } @else if (rows(); as rows) {
-          @if (rows.length > 0) {
-            <ul id="leagues-list" role="list" class="divide-y divide-border">
-              @for (row of rows; track row.leagueId) {
-                <li class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5">
-                  <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                      <!-- inline-block: a name that wraps keeps the link's box over both lines, so
-                             the focused link is not "covered" by the heading at its centre (2.4.11). -->
-                      <h3 class="me-1 font-medium">
-                        <a
-                          [routerLink]="leaguePath(row.slug)"
-                          class="inline-block underline underline-offset-4 hover:text-primary pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-                          >{{ row.name }}</a
-                        >
-                      </h3>
-                      @if (row.status === 'published') {
-                        <span hlmBadge variant="secondary"
-                          ><ng-icon
-                            name="lucideCircleCheck"
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />Published</span
-                        >
-                      } @else {
-                        <span hlmBadge variant="outline"
-                          ><ng-icon
-                            name="lucideCircleDashed"
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />Draft</span
-                        >
+        } @else if (filtered(); as filtered) {
+          @if (filtered.total > 0) {
+            <app-program-filter-bar [view]="filtered" [noun]="nouns" />
+            @if (filtered.matching.length > 0) {
+              <ul id="leagues-list" role="list" class="divide-y divide-border">
+                @for (row of filtered.matching; track row.leagueId) {
+                  <li class="flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                        <!-- inline-block: a name that wraps keeps the link's box over both lines, so
+                               the focused link is not "covered" by the heading at its centre (2.4.11). -->
+                        <h3 class="me-1 font-medium">
+                          <a
+                            [routerLink]="leaguePath(row.slug)"
+                            class="inline-block underline underline-offset-4 hover:text-primary pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                            >{{ row.name }}</a
+                          >
+                        </h3>
+                        <app-program-status-badge [status]="row.shownStatus" />
+                        <span hlmBadge variant="muted">{{ row.sportName }}</span>
+                      </div>
+                      @if (row.divisionLabel) {
+                        <p data-slot="league-division" class="mt-1 text-sm font-medium">
+                          {{ row.divisionLabel }}
+                        </p>
                       }
-                      <span hlmBadge variant="muted">{{ row.sportName }}</span>
-                    </div>
-                    @if (row.divisionLabel) {
-                      <p data-slot="league-division" class="mt-1 text-sm font-medium">
-                        {{ row.divisionLabel }}
+                      <p class="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground">
+                        <ng-icon
+                          name="lucideMapPin"
+                          class="mt-0.5 shrink-0 text-base"
+                          aria-hidden="true"
+                        /><span
+                          ><span class="sr-only">{{
+                            row.locationNames.length === 1 ? 'Location: ' : 'Locations: '
+                          }}</span
+                          >{{ row.locationNames.join(', ') }}</span
+                        >
                       </p>
-                    }
-                    <p class="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground">
-                      <ng-icon
-                        name="lucideMapPin"
-                        class="mt-0.5 shrink-0 text-base"
-                        aria-hidden="true"
-                      /><span
-                        ><span class="sr-only">{{
-                          row.locationNames.length === 1 ? 'Location: ' : 'Locations: '
-                        }}</span
-                        >{{ row.locationNames.join(', ') }}</span
+                    </div>
+                    @if (row.status !== 'published') {
+                      <button
+                        type="button"
+                        data-slot="button"
+                        aria-haspopup="dialog"
+                        [attr.data-league-id]="row.leagueId"
+                        [class]="outlineButton"
+                        (click)="publish(row)"
                       >
-                    </p>
-                  </div>
-                  @if (row.status !== 'published') {
-                    <button
-                      type="button"
-                      data-slot="button"
-                      aria-haspopup="dialog"
-                      [attr.data-league-id]="row.leagueId"
-                      [class]="outlineButton"
-                      (click)="publish(row)"
-                    >
-                      <ng-icon
-                        name="lucideGlobe"
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                      />Publish<span class="sr-only"> {{ row.name }}</span>
-                    </button>
-                  }
-                </li>
-              }
-            </ul>
+                        <ng-icon
+                          name="lucideGlobe"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />Publish<span class="sr-only"> {{ row.name }}</span>
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            }
           } @else {
             <div class="flex flex-col items-center px-6 py-10 text-center">
               <span
@@ -277,7 +259,15 @@ export class AdminLeagues {
     return organization ? { organizationId: organization.organizationId } : skipToken;
   });
 
-  protected readonly rows = computed(() => this.list.value());
+  protected readonly nouns = { one: 'league', many: 'leagues' };
+  private readonly programs = injectProgramFilters(() =>
+    this.list.value()?.map((league) => ({
+      ...league,
+      publication: league.status,
+      runs: league.seasonDates,
+    })),
+  );
+  protected readonly filtered = this.programs.view;
   protected readonly failed = computed(() => this.list.error() !== undefined);
   protected readonly locations = computed(() => this.locationList.value());
   protected readonly locationsFailed = computed(() => this.locationList.error() !== undefined);
@@ -304,6 +294,7 @@ export class AdminLeagues {
   protected readonly offline = injectAdminTabOffline({
     section: 'leagues',
     queries: () => [this.list, this.locationList],
+    queryString: () => this.programs.queryString(),
   });
 
   constructor() {

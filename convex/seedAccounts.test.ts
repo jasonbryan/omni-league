@@ -330,11 +330,11 @@ const DATA = {
   customLevels: 1,
   leagues: 46,
   seasons: 10,
-  tournaments: 7,
-  camps: 4,
-  campSessions: 6,
-  trainings: 2,
-  trainingClasses: 12,
+  tournaments: 8,
+  camps: 5,
+  campSessions: 7,
+  trainings: 4,
+  trainingClasses: 20,
   connectedAccounts: 3,
   platformBills: 2,
 };
@@ -594,10 +594,13 @@ describe('seed:demo accounts: a new deployment', () => {
         ['Beach Defense Camp', 'published', 18, 99],
         ['Fall Break Camp', 'draft', 10, 16],
         ['Junior Beach Volleyball Camp', 'published', 9, 14],
+        ['Softball Fundamentals Camp', 'published', 8, 12],
       ]);
       expect(
         await admin.query(api.trainings.listForOrganization, { organizationId: gulfCoast._id }),
       ).toMatchObject([
+        { name: 'Monday Footwork Clinic', coachNames: ['Priya Nair'], status: 'published' },
+        { name: 'Saturday Hitting Clinic', coachNames: ['Marcus Webb'], status: 'draft' },
         {
           name: 'Thursday Drop-in Clinic',
           coachNames: ['Marcus Webb', 'Priya Nair', 'Demo Coach'],

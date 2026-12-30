@@ -56,7 +56,7 @@ const dialog = (page: Page) => page.getByRole('alertdialog');
 const publishButton = (page: Page, league: string) =>
   page.getByRole('button', { name: `Publish ${league}` });
 const result = (page: Page) =>
-  main(page).locator('section[aria-labelledby="leagues-heading"] [role="status"]');
+  main(page).locator('section[aria-labelledby="leagues-heading"] app-admin-alert [role="status"]');
 
 test.describe('Leagues: publishing a draft', () => {
   test('confirming publishes it: Published in the list, the result announced and focused, and the league on the public page, live and in the raw HTML', async ({

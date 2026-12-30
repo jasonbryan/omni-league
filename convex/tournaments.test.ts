@@ -620,6 +620,8 @@ describe('tournaments.listForOrganization', () => {
           startDate: '2027-04-10',
           endDate: '2027-04-10',
           status: 'draft',
+          sport: 'beachVolleyball',
+          locations: [{ locationId: s.bravo, name: 'bravo Beach' }],
         },
       ],
       [
@@ -631,6 +633,8 @@ describe('tournaments.listForOrganization', () => {
           startDate: '2027-01-16',
           endDate: '2027-01-17',
           status: 'draft',
+          sport: 'beachVolleyball',
+          locations: [{ locationId: s.bravo, name: 'bravo Beach' }],
         },
       ],
     ]);

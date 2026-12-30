@@ -13,6 +13,7 @@ import {
   openAdmin,
   text,
 } from './testing/admin-harness';
+import { stubSelectBrowserApis } from '../../ui/testing/select-browser-apis';
 
 const ROUTES = adminRoutes(AdminArea, [{ path: 'leagues', component: AdminLeagues }]);
 const URL = `/app/organizations/${COASTAL.slug}/leagues`;
@@ -24,29 +25,40 @@ const DRAFT = {
   name: 'Sunday Reverse Coed 4s',
   slug: 'sunday-reverse-coed-4s',
   sportName: 'Beach volleyball',
+  sport: 'beachVolleyball',
   status: 'draft',
   locationNames: ['Pelican Shoals Sand Courts'],
+  locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
+  seasonDates: [],
 };
 const OTHER_DRAFT = {
   leagueId: 'lg_slow',
   name: 'Wednesday Coed Slow-Pitch',
   slug: 'wednesday-coed-slow-pitch',
   sportName: 'Softball',
+  sport: 'softball',
   status: 'draft',
   locationNames: ['Tern Point Softball Complex'],
+  locations: [{ locationId: 'loc_tern', name: 'Tern Point Softball Complex' }],
+  seasonDates: [],
 };
 const PUBLISHED = {
   leagueId: 'lg_7v7',
   name: 'Coed 7v7 Rec',
   slug: 'coed-7v7-rec',
   sportName: 'Soccer',
+  sport: 'soccer',
   status: 'published',
   locationNames: ['Redfish Flats Fields'],
+  locations: [{ locationId: 'loc_redfish', name: 'Redfish Flats Fields' }],
+  seasonDates: [],
 };
 const LEAGUES = [PUBLISHED, DRAFT, OTHER_DRAFT];
 const tokens = (value: string) => value.split(' ').sort();
 
 describe('AdminLeagues: publishing', () => {
+  stubSelectBrowserApis();
+
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
   let page: HTMLElement;
@@ -71,7 +83,9 @@ describe('AdminLeagues: publishing', () => {
       text(b)?.startsWith(label),
     )!;
   const notice = () =>
-    page.querySelector<HTMLElement>('section[aria-labelledby="leagues-heading"] [role="status"]');
+    page.querySelector<HTMLElement>(
+      'section[aria-labelledby="leagues-heading"] app-admin-alert [role="status"]',
+    );
   const calls = () => o.convex.calls.map((c) => [c.name, c.args]);
 
   async function pressPublish(n: number) {

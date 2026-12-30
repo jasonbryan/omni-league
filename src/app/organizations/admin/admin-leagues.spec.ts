@@ -23,6 +23,7 @@ import {
   text,
   expectPageAndShellSubscriptions,
 } from './testing/admin-harness';
+import { stubSelectBrowserApis } from '../../ui/testing/select-browser-apis';
 import { expectStickyFooterWithFocusFix } from './testing/sticky-footer-check';
 import { ERROR_CLASSES } from '../../ui/testing/field-class-literals';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../../ui/testing/form-shapes';
@@ -44,28 +45,42 @@ const LEAGUES = [
     name: 'Coed 7v7 Rec',
     slug: 'coed-7v7-rec',
     sportName: 'Soccer',
+    sport: 'soccer',
     status: 'published',
     locationNames: ['Redfish Flats Fields'],
+    locations: [{ locationId: 'loc_redfish', name: 'Redfish Flats Fields' }],
+    seasonDates: [],
   },
   {
     leagueId: 'lg_4s',
     name: 'Sunday Reverse Coed 4s',
     slug: 'sunday-reverse-coed-4s',
     sportName: 'Beach volleyball',
+    sport: 'beachVolleyball',
     status: 'draft',
     locationNames: ['Pelican Shoals Sand Courts'],
+    locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
+    seasonDates: [],
   },
   {
     leagueId: 'lg_slow',
     name: 'Wednesday Coed Slow-Pitch',
     slug: 'wednesday-coed-slow-pitch',
     sportName: 'Softball',
+    sport: 'softball',
     status: 'draft',
     locationNames: ['Tern Point Softball Complex', 'Redfish Flats Fields'],
+    locations: [
+      { locationId: 'loc_tern', name: 'Tern Point Softball Complex' },
+      { locationId: 'loc_redfish', name: 'Redfish Flats Fields' },
+    ],
+    seasonDates: [],
   },
 ];
 
 describe('AdminLeagues', () => {
+  stubSelectBrowserApis();
+
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
   let page: HTMLElement;

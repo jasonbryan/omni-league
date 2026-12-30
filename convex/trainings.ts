@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import type { Doc } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import { env, mutation, query, type QueryCtx } from './_generated/server';
 import { assertProgramTypeOpen } from './lib/programTypesOpen';
 import {
@@ -8,6 +8,7 @@ import {
   requireStaffOrForbidden,
   requireTrainingOrganizer,
 } from './lib/access';
+import { programLocationReader, programLocationsValidator } from './lib/adminProgramList';
 import { pageOf, pageRows, PUBLIC_LIST_MAX_ROWS, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
 import {
   getTrainingPublicPageReturns,
@@ -128,6 +129,19 @@ export const create = mutation({
   },
 });
 
+async function firstScheduledClassDate(
+  ctx: Pick<QueryCtx, 'db'>,
+  trainingId: Id<'trainings'>,
+): Promise<string | undefined> {
+  const classes = ctx.db
+    .query('trainingClasses')
+    .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', trainingId));
+  for await (const trainingClass of classes) {
+    if (trainingClass.status === 'scheduled') return trainingClass.date;
+  }
+  return undefined;
+}
+
 export const listForOrganization = query({
   args: { organizationId: v.id('organizations') },
   returns: v.array(
@@ -140,6 +154,11 @@ export const listForOrganization = query({
       minimumAge: v.optional(v.number()),
       maximumAge: v.optional(v.number()),
       status: programStatusValidator,
+      sport: sportValidator,
+      locations: programLocationsValidator,
+      /** The first and last scheduled class, absent while none is scheduled. */
+      startDate: v.optional(v.string()),
+      endDate: v.optional(v.string()),
     }),
   ),
   handler: async (ctx, { organizationId }) => {
@@ -149,10 +168,13 @@ export const listForOrganization = query({
       .withIndex('by_organizationId', (q) => q.eq('organizationId', organizationId))
       .order('desc')
       .take(ADMIN_TRAININGS_LIMIT);
+    const locationsOf = programLocationReader(ctx, organizationId);
     const rows = [];
     for (const training of trainings) {
       const program = await ctx.db.get('programs', training.programId);
       if (program?.organizationId !== organizationId) continue;
+      const startDate = await firstScheduledClassDate(ctx, training._id);
+      const endDate = training.lastClassDate;
       rows.push({
         trainingId: training._id,
         programId: program._id,
@@ -162,6 +184,10 @@ export const listForOrganization = query({
         ...(training.minimumAge !== undefined && { minimumAge: training.minimumAge }),
         ...(training.maximumAge !== undefined && { maximumAge: training.maximumAge }),
         status: program.status,
+        sport: program.sport,
+        locations: await locationsOf(program.locationIds),
+        ...(startDate !== undefined && { startDate }),
+        ...(endDate !== undefined && { endDate }),
       });
     }
     return rows;

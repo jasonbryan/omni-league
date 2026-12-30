@@ -2,13 +2,13 @@ import type { Signal } from '@angular/core';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import type { api, QueryRef } from '../../core/data/convex';
 import type { PlacesProgramType } from './program-nouns';
+import type { ProgramFacts } from './program-filters';
 import type { ProgramCreateValues, ProgramFormRules } from './program-form';
 
-export interface ProgramRow {
+export interface ProgramRow extends ProgramFacts {
   id: string;
   name: string;
   slug: string;
-  status: 'draft' | 'published';
   ages: string;
   detail: { icon: 'lucideCalendarDays' | 'lucideUserRound'; slot: string; text: string };
 }
