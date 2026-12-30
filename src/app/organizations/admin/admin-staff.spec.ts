@@ -357,7 +357,7 @@ describe('AdminStaff', () => {
       expect(document.querySelectorAll('h1')).toHaveLength(1);
       expect(text(main.querySelector('h1'))).toBe('Staff');
       expect(text(main.querySelector('h1 + p'))).toBe(
-        'Owners manage everything here. Admins manage all but Stripe, platform bills, owners, and admins. Managers run the leagues, tournaments, camps, and training programs you assign them.',
+        'Owners manage everything here. Admins manage all but Stripe, platform bills, owners, and admins. Managers run the leagues, seasons, tournaments, camps, and training programs you assign them.',
       );
       expect(TestBed.inject(Title).getTitle()).toBe('Staff | Coastal Bend Rec Club | Omni League');
       expectBar(page, 'Staff');
@@ -1352,6 +1352,26 @@ describe('AdminStaff', () => {
       expect(calls()[0][1]).toMatchObject({ leagueIds: [], programIds: ['pg_gulf'] });
     });
 
+    it('a season alone is a valid choice, and sends no league', async () => {
+      await openWithTournaments();
+      await type('email', 'jordan@example.com');
+      document.querySelector<HTMLButtonElement>('#invite button[aria-expanded]')!.click();
+      await o.flush();
+      o.subscription('seasons:listForOrganizer')!.emit([
+        { seasonId: 'se_fall', name: 'Fall 2027' },
+      ]);
+      await o.flush();
+      document.querySelector<HTMLButtonElement>('#league-1-season-1')!.click();
+      await o.flush();
+      await submit();
+      expect(calls()[0][1]).toMatchObject({
+        role: 'assigned',
+        leagueIds: [],
+        seasonIds: ['se_fall'],
+        programIds: [],
+      });
+    });
+
     it('sends programIds only when the organization has tournaments', async () => {
       await openWithTournaments([]);
       await type('email', 'jordan@example.com');
@@ -1430,7 +1450,7 @@ describe('AdminStaff', () => {
       expect(tournament(1).getAttribute('aria-checked')).toBe('false');
     });
 
-    it('names a member’s and a pending invite’s tournaments after their leagues', async () => {
+    it('names a member’s and a pending invite’s tournaments after their leagues and seasons', async () => {
       await openForm({
         members: [
           ...MEMBERS,
@@ -1450,7 +1470,12 @@ describe('AdminStaff', () => {
             leagueNames: ['Wednesday Coed Slow-Pitch'],
             tournamentNames: ['Winter Doubles Classic'],
           },
-          { ...PENDING[1], leagueNames: [], tournamentNames: ['Gulf Coast Beach Open'] },
+          {
+            ...PENDING[1],
+            leagueNames: [],
+            seasons: [{ name: 'Fall 2027', leagueName: 'Coed 7v7 Rec' }],
+            tournamentNames: ['Gulf Coast Beach Open'],
+          },
         ],
         leagues: LEAGUES,
       });
@@ -1458,7 +1483,9 @@ describe('AdminStaff', () => {
       expect(text(pending()[0].querySelectorAll('p')[0])).toBe(
         'Manager for Wednesday Coed Slow-Pitch, Winter Doubles Classic',
       );
-      expect(text(pending()[1].querySelectorAll('p')[0])).toBe('Manager for Gulf Coast Beach Open');
+      expect(text(pending()[1].querySelectorAll('p')[0])).toBe(
+        'Manager for Fall 2027 · Coed 7v7 Rec, Gulf Coast Beach Open',
+      );
     });
   });
 

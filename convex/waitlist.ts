@@ -2,9 +2,9 @@ import { v } from 'convex/values';
 import { mutation, query, type QueryCtx } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
 import {
-  requireLeagueOrganizer,
   requireProgramOrganizer,
   requireProgramOrganizerOrForbidden,
+  requireSeasonOrganizer,
   requireSeasonOrganizerOrForbidden,
   requireStaffOrForbidden,
   requireUser,
@@ -107,9 +107,8 @@ export const promote = mutation({
     // Signed in first, so an unknown entry and another organization's look alike.
     await requireUser(ctx);
     const entry = await ctx.db.get('waitlistEntries', waitlistEntryId);
-    const season = entry?.seasonId && (await ctx.db.get('seasons', entry.seasonId));
-    if (!entry || !season) throw new Error('Not allowed');
-    const { user, membership } = await requireLeagueOrganizer(ctx, season.leagueId);
+    if (!entry?.seasonId) throw new Error('Not allowed');
+    const { user, membership } = await requireSeasonOrganizer(ctx, entry.seasonId);
     const { teamId, teamCount, maxTeams } = await withFeeLimit(ctx, membership, () =>
       promoteWaitlistEntry(ctx, entry._id, user._id),
     );

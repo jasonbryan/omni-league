@@ -10,14 +10,10 @@ import {
   expectNotSavedView,
   setBrowserOnline,
 } from '../admin/testing/offline-view';
-import {
-  COED,
-  COED_AS_ORGANIZER,
-  GET_ORGANIZER_CONTEXT,
-  GULF,
-} from '../league/testing/league-harness';
+import { COED, COED_AS_ORGANIZER, GULF } from '../league/testing/league-harness';
 import { OUTLINE_BUTTON } from '../admin/button-classes';
 import { SeasonPage } from './season-page';
+import { seasonLeague } from './testing/season-harness';
 import { fieldShape, formShapes, inputShape, shapeOf } from '../../ui/testing/form-shapes';
 import { expectPendingSpinner } from '../../ui/testing/spinner';
 import { expectBadge } from '../../ui/testing/badge';
@@ -92,6 +88,7 @@ const VIEW = {
   teamCount: 3,
   pricesLocked: true,
   pricesAvailable: true,
+  league: seasonLeague(),
 };
 
 const freeAgent = (i: number) => ({
@@ -127,16 +124,15 @@ describe('SeasonPage', () => {
   let page: HTMLElement;
 
   async function open(
-    league: unknown,
-    view: unknown,
+    league: object,
+    view: object | null,
     freeAgents?: unknown,
     waitlist: unknown = NO_WAITLIST,
   ) {
     o = await openAdmin(ROUTES, URL);
     page = o.page;
     o.acceptToken();
-    o.subscription(GET_ORGANIZER_CONTEXT)!.emit(league);
-    o.subscription(GET_VIEW)!.emit(view);
+    o.subscription(GET_VIEW)!.emit(view && { ...view, league: seasonLeague(league) });
     await o.flush();
     o.subscription(LIST_WAITLIST)?.emit(waitlist);
     if (freeAgents !== undefined) o.subscription(LIST_FREE_AGENTS)!.emit(freeAgents);
@@ -173,16 +169,12 @@ describe('SeasonPage', () => {
       ]);
     });
 
-    it('asks the league and the season with the slugs, and the free agents only once both answer', async () => {
+    it('asks the season with the slugs, and the free agents only once it answers', async () => {
       o = await openAdmin(ROUTES, URL);
       o.acceptToken();
-      expect(asked(GET_ORGANIZER_CONTEXT).map((s) => s.args)).toEqual([
-        { orgSlug: GULF.slug, leagueSlug: COED.slug },
-      ]);
       expect(asked(GET_VIEW).map((s) => s.args)).toEqual([SLUGS]);
       expect(asked(LIST_FREE_AGENTS)).toEqual([]);
       expect(asked(LIST_WAITLIST)).toEqual([]);
-      o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
       o.subscription(GET_VIEW)!.emit(VIEW);
       await o.flush();
       expect(asked(LIST_FREE_AGENTS).map((s) => s.args)).toEqual([SLUGS]);
@@ -209,18 +201,15 @@ describe('SeasonPage', () => {
     });
 
     it.each([
-      ['the league and the season have not answered', []],
-      ['the season has not answered', [GET_ORGANIZER_CONTEXT]],
-      ['the league has not answered', [GET_VIEW]],
-      ['the free agents and the waitlist have not answered', [GET_ORGANIZER_CONTEXT, GET_VIEW]],
-      ['the waitlist has not answered', [GET_ORGANIZER_CONTEXT, GET_VIEW, LIST_FREE_AGENTS]],
-      ['the free agents have not answered', [GET_ORGANIZER_CONTEXT, GET_VIEW, LIST_WAITLIST]],
+      ['the season has not answered', []],
+      ['the free agents and the waitlist have not answered', [GET_VIEW]],
+      ['the waitlist has not answered', [GET_VIEW, LIST_FREE_AGENTS]],
+      ['the free agents have not answered', [GET_VIEW, LIST_WAITLIST]],
     ])('shows the view while %s', async (_name, answered) => {
       o = await openAdmin(ROUTES, URL);
       page = o.page;
       o.acceptToken();
       const answers: Record<string, unknown> = {
-        [GET_ORGANIZER_CONTEXT]: COED,
         [GET_VIEW]: VIEW,
         [LIST_FREE_AGENTS]: FREE_AGENTS,
         [LIST_WAITLIST]: NO_WAITLIST,
@@ -252,7 +241,6 @@ describe('SeasonPage', () => {
     it('is replaced by the season when the connection returns, with its own sidebar and title', async () => {
       await openOffline();
       setBrowserOnline(true);
-      o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
       o.subscription(GET_VIEW)!.emit(VIEW);
       await o.flush();
       o.subscription(LIST_WAITLIST)!.emit(NO_WAITLIST);
@@ -268,7 +256,6 @@ describe('SeasonPage', () => {
       await openOffline();
       page.querySelector<HTMLElement>('main h1')!.focus();
       setBrowserOnline(true);
-      o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
       o.subscription(GET_VIEW)!.emit(VIEW);
       await o.flush();
       o.subscription(LIST_WAITLIST)!.emit(NO_WAITLIST);
@@ -286,11 +273,11 @@ describe('SeasonPage', () => {
       expect(page.querySelector('nav')?.getAttribute('aria-label')).toBe(`${GULF.name} admin`);
     });
 
-    it('keeps the no-access view when the league was refused and the device then goes offline', async () => {
+    it('keeps the no-access view when the season was refused and the device then goes offline', async () => {
       o = await openAdmin(ROUTES, URL);
       page = o.page;
       o.acceptToken();
-      o.subscription(GET_ORGANIZER_CONTEXT)!.fail(forbiddenError());
+      o.subscription(GET_VIEW)!.fail(forbiddenError());
       await o.flush();
       setBrowserOnline(false);
       await o.flush();
@@ -619,19 +606,15 @@ describe('SeasonPage', () => {
       );
     });
 
-    it('a draft season shows no teams and links to the league to publish it', async () => {
+    it('a draft season says when teams can register', async () => {
       await open(
         COED,
         { ...VIEW, status: 'draft', teams: [], teamCount: 0 },
         { rows: [], hasMore: false },
       );
       expect(text(page.querySelector('main'))).toContain('Draft');
-      const teams = page.querySelector('section[aria-labelledby="teams-heading"]')!;
-      expect(text(teams)).toContain('Teams can register once the season is published.');
-      const link = teams.querySelector('a')!;
-      expect(text(link)).toBe('Publish it from Coed 7v7 Rec');
-      expect(link.getAttribute('href')).toBe(
-        `/app/organizations/${GULF.slug}/leagues/${COED.slug}`,
+      expect(text(page.querySelector('section[aria-labelledby="teams-heading"]'))).toContain(
+        'Teams can register once the season is published.',
       );
     });
 
@@ -670,18 +653,8 @@ describe('SeasonPage', () => {
       o.acceptToken();
       o.subscription(GET_VIEW)!.fail(forbiddenError());
       await o.flush();
-      expect(text(page.querySelector('h1'))).toBe('You can’t manage this league');
+      expect(text(page.querySelector('h1'))).toBe('You can’t manage this season');
       expect(asked(LIST_FREE_AGENTS)).toEqual([]);
-    });
-
-    it('FORBIDDEN from the league shows the no-access view', async () => {
-      o = await openAdmin(ROUTES, URL);
-      page = o.page;
-      o.acceptToken();
-      o.subscription(GET_ORGANIZER_CONTEXT)!.fail(forbiddenError());
-      o.subscription(GET_VIEW)!.emit(null);
-      await o.flush();
-      expect(text(page.querySelector('h1'))).toBe('You can’t manage this league');
     });
 
     it('a null season shows the not-found view and requests no free agents', async () => {
@@ -689,11 +662,6 @@ describe('SeasonPage', () => {
       expect(text(page.querySelector('h1'))).toBe('Page not found');
       expect(asked(LIST_FREE_AGENTS)).toEqual([]);
       expect(page.querySelector('#teams-list')).toBeNull();
-    });
-
-    it('a null league shows the not-found view', async () => {
-      await open(null, VIEW);
-      expect(text(page.querySelector('h1'))).toBe('Page not found');
     });
 
     it('any other failure shows the server-error view', async () => {
@@ -778,7 +746,7 @@ describe('SeasonPage', () => {
 
       afterEach(() => vi.restoreAllMocks());
 
-      async function openDialog(view: unknown = VIEW) {
+      async function openDialog(view: object = VIEW) {
         await open(COED, view, { rows: ROWS, hasMore: false });
         markButton()!.focus();
         markButton()!.click();
@@ -1802,7 +1770,6 @@ describe('SeasonPage', () => {
       o = await openAdmin(ROUTES, URL);
       page = o.page;
       o.acceptToken();
-      o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
       o.subscription(GET_VIEW)!.emit(VIEW);
       await o.flush();
       o.subscription(LIST_FREE_AGENTS)!.emit(FREE_AGENTS);
@@ -1821,7 +1788,6 @@ describe('SeasonPage', () => {
       o = await openAdmin(ROUTES, URL);
       expectBar(o.page, 'Season');
       o.acceptToken();
-      o.subscription(GET_ORGANIZER_CONTEXT)!.emit(COED);
       o.subscription(GET_VIEW)!.emit(VIEW);
       await o.flush();
       expectBar(o.page, 'Season');

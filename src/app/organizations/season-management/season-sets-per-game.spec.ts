@@ -26,10 +26,10 @@ describe('a season’s sets per game in the Schedule section', () => {
     window.dispatchEvent(new Event('online'));
   });
 
-  const open = async (view: unknown = season(1)) => {
+  const open = async (view: object = season(1)) => {
     o = await openSeason(view);
   };
-  const show = async (view: unknown) => {
+  const show = async (view: object) => {
     o.subscription(GET_VIEW)!.emit(view);
     await o.flush();
   };
@@ -64,7 +64,7 @@ describe('a season’s sets per game in the Schedule section', () => {
     SET_SETS,
     { seasonId: SEASON_ID, setsPerGame, expected },
   ];
-  const resolve = async (previous: 1 | 3, view: unknown) => {
+  const resolve = async (previous: 1 | 3, view: object) => {
     o.convex.calls.at(-1)!.resolve({ previous });
     await show(view);
   };

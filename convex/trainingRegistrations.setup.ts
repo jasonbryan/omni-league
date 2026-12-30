@@ -226,14 +226,9 @@ export async function setupWithPeople() {
         adultConfirmedAt: 1,
       });
       if (membership) {
-        await insertMembership(
-          ctx,
-          userId,
-          membership.organizationId,
-          membership.role,
-          [],
-          membership.programIds,
-        );
+        await insertMembership(ctx, userId, membership.organizationId, membership.role, {
+          programIds: membership.programIds,
+        });
       }
       return { authUserId: account._id, userId };
     };

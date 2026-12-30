@@ -28,6 +28,7 @@ import {
 } from './lib/leagueInput';
 import { leagueStatusValidator } from './lib/leagueStatus';
 import { logoUrlField } from './lib/organizationLogo';
+import { organizerLocations } from './lib/organizerLeague';
 import { leaguePageSeasons, leagueLocations } from './lib/publicLeague';
 import { getLeaguePublicPageReturns, type PublicLeaguePage } from './lib/publicPage';
 import { roleValidator } from './lib/roles';
@@ -407,13 +408,7 @@ export const getOrganizerContext = query({
     const { organization, league } = found;
     const access = await requireLeagueOrganizerOrForbidden(ctx, league);
     if (!access) return null;
-    const locations = [];
-    for (const id of league.locationIds) {
-      const location = await ctx.db.get('locations', id);
-      if (location?.organizationId === organization._id) {
-        locations.push({ locationId: location._id, name: location.name });
-      }
-    }
+    const locations = await organizerLocations(ctx, league);
     const division = await organizerDivision(ctx, league);
     return {
       leagueId: league._id,

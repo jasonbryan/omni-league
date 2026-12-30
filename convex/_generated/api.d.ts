@@ -91,6 +91,7 @@ import type * as lib_openDisputes from "../lib/openDisputes.js";
 import type * as lib_organizationInput from "../lib/organizationInput.js";
 import type * as lib_organizationLimits from "../lib/organizationLimits.js";
 import type * as lib_organizationLogo from "../lib/organizationLogo.js";
+import type * as lib_organizerLeague from "../lib/organizerLeague.js";
 import type * as lib_organizerTeam from "../lib/organizerTeam.js";
 import type * as lib_parent from "../lib/parent.js";
 import type * as lib_password from "../lib/password.js";
@@ -339,6 +340,7 @@ declare const fullApi: ApiFromModules<{
   "lib/organizationInput": typeof lib_organizationInput;
   "lib/organizationLimits": typeof lib_organizationLimits;
   "lib/organizationLogo": typeof lib_organizationLogo;
+  "lib/organizerLeague": typeof lib_organizerLeague;
   "lib/organizerTeam": typeof lib_organizerTeam;
   "lib/parent": typeof lib_parent;
   "lib/password": typeof lib_password;

@@ -2,7 +2,7 @@ import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
 import {
-  requireLeagueOrganizer,
+  requireSeasonOrganizer,
   requireSeasonOrganizerOrForbidden,
   requireUser,
 } from './lib/access';
@@ -61,9 +61,8 @@ export const place = mutation({
     // Signed in first, so an unknown free agent and another organization's look alike.
     await requireUser(ctx);
     const freeAgent = await ctx.db.get('freeAgents', freeAgentId);
-    const season = freeAgent && (await ctx.db.get('seasons', freeAgent.seasonId));
-    if (!freeAgent || !season) throw new Error('Not allowed');
-    const { user, membership } = await requireLeagueOrganizer(ctx, season.leagueId);
+    if (!freeAgent) throw new Error('Not allowed');
+    const { user, membership, season } = await requireSeasonOrganizer(ctx, freeAgent.seasonId);
     const team = await ctx.db.get('teams', teamId);
     if (team?.seasonId !== season._id) throw new Error('The team is not in this season');
     await withFeeLimit(ctx, membership, () => placeFreeAgent(ctx, freeAgent, team, user._id));

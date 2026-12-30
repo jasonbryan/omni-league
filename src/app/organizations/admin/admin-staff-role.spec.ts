@@ -74,6 +74,7 @@ const UNDO_ARGS = {
   fromRole: 'admin',
   role: 'assigned',
   leagueIds: ['lg_4s'],
+  seasonIds: [],
   programIds: ['pg_gulf', 'pg_junior'],
 };
 
@@ -381,6 +382,7 @@ describe('AdminStaff: Make admin', () => {
         fromRole: 'admin',
         role: 'assigned',
         leagueIds: [],
+        seasonIds: [],
         programIds: [],
       });
     });

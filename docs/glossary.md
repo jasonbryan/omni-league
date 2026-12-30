@@ -15,10 +15,10 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Coach:** the name of the person who leads a training program. Not an account.
 - **Free agent:** a person who registers for a season without a team, and pays its player price as they do. They are **waiting** until an organizer places them on a team, then **placed**; the organization refunds one it never places.
 - **Guardian:** an adult account holder who adds and manages a minor.
-- **Manager:** a staff role that runs only the leagues, tournaments, camps, and training programs assigned to it. [ADR 0011](decisions/0011-transactional-email.md) and [ADR 0012](decisions/0012-stripe-connect.md) call it a league organizer.
-- **Membership:** a user's stored role in one organization: `owner`, `admin`, or `assigned` with the leagues and programs a manager runs.
+- **Manager:** a staff role that runs only the leagues, single seasons, tournaments, camps, and training programs assigned to it. [ADR 0011](decisions/0011-transactional-email.md) and [ADR 0012](decisions/0012-stripe-connect.md) call it a league organizer.
+- **Membership:** a user's stored role in one organization: `owner`, `admin`, or `assigned` with the leagues, seasons, and programs a manager runs.
 - **Minor:** a person below adult age. They hold no account, and only a display name is stored.
-- **Organizer:** whoever may run a program: an owner, an admin, or a manager of it.
+- **Organizer:** whoever may run a program or a season: an owner, an admin, or a manager of it. A manager of a league is an organizer of all its seasons.
 - **Owner:** the staff role that manages everything in one organization. Only an owner connects its Stripe account, pays its platform bills, and chooses its owners and admins.
 - **Permission table:** `convex/lib/permissions.ts`, the one place that says what each staff role may do.
 - **Player:** a person on a team's roster.

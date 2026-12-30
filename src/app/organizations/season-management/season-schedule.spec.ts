@@ -8,13 +8,14 @@ import { chooseOption, openSelect, selectOptions } from '../../ui/testing/select
 import { text } from '../admin/testing/admin-harness';
 import { setBrowserOnline } from '../admin/testing/offline-view';
 import { expectStickyFooterWithFocusFix } from '../admin/testing/sticky-footer-check';
-import { COED, GET_ORGANIZER_CONTEXT, GULF } from '../league/testing/league-harness';
+import { COED, GULF } from '../league/testing/league-harness';
 import {
   EMPTY_SEASON,
   GET_VIEW,
   LIST_GAMES,
   openLoadingSeason,
   openSeason,
+  seasonLeague,
 } from './testing/season-harness';
 
 const CREATE = 'leagueGames:create';
@@ -123,7 +124,7 @@ describe('SeasonSchedule', () => {
     else delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
-  async function open(games: unknown = [], view: unknown = SEASON) {
+  async function open(games: unknown = [], view: object = SEASON) {
     o = await openSeason(view, { games });
   }
   async function show(games: unknown) {
@@ -145,7 +146,7 @@ describe('SeasonSchedule', () => {
     document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
     await o.flush();
   };
-  async function openAdding(games: unknown = [], view: unknown = SEASON) {
+  async function openAdding(games: unknown = [], view: object = SEASON) {
     await open(games, view);
     await openAdd();
   }
@@ -384,8 +385,7 @@ describe('SeasonSchedule', () => {
     it('leaves the location to choose when the league has several', async () => {
       o = await openLoadingSeason();
       const locations = [...COED.locations, { locationId: 'loc_pier', name: 'Pier Fields' }];
-      o.subscription(GET_ORGANIZER_CONTEXT)!.emit({ ...COED, locations });
-      o.subscription(GET_VIEW)!.emit(SEASON);
+      o.subscription(GET_VIEW)!.emit({ ...SEASON, league: seasonLeague({ ...COED, locations }) });
       await o.flush();
       o.subscription('waitlist:listForOrganizer')!.emit({ rows: [], waitlistCount: 0 });
       o.subscription('freeAgents:listForOrganizer')!.emit({ rows: [], hasMore: false });
@@ -1182,7 +1182,7 @@ describe('SeasonSchedule', () => {
   });
 
   describe('landing', () => {
-    const openAt = async (fragment: string, view: unknown = SEASON) => {
+    const openAt = async (fragment: string, view: object = SEASON) => {
       o = await openSeason(view, { games: 'unanswered', fragment });
       expect(scrolled).not.toHaveBeenCalled();
     };

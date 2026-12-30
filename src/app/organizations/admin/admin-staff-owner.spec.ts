@@ -154,6 +154,7 @@ describe('AdminStaff: owners', () => {
         fromRole: to,
         role: from,
         leagueIds: leagues,
+        seasonIds: [],
         programIds: [],
       });
       undone.resolve(null);

@@ -38,11 +38,13 @@ async function openForm(): Promise<void> {
   const screen = screenNamed('the season management page');
   const root = await openScreen(screen);
   const convex = TestBed.inject(CONVEX_CLIENT) as unknown as FakeConvexClient;
-  const season = screen.answers['seasons:getOrganizerView'] as { teams: object[] };
-  const league = screen.answers['leagues:getOrganizerContext'] as object;
-  convex.answerEvery('leagues:getOrganizerContext', { ...league, locations: LOCATIONS });
+  const season = screen.answers['seasons:getOrganizerView'] as {
+    teams: object[];
+    league: object;
+  };
   convex.answerEvery('seasons:getOrganizerView', {
     ...season,
+    league: { ...season.league, locations: LOCATIONS },
     teams: TEAM_NAMES.map((name, index) => ({
       ...season.teams[0],
       teamId: `tm_${index}`,

@@ -2,10 +2,10 @@ import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import {
+  mayOrganizeLeague,
   requireLeagueOrganizer,
-  requireSeasonGameOrganizer,
+  requireSeasonOrganizer,
   requireSeasonOrganizerOrForbidden,
-  requireUser,
 } from './lib/access';
 import { assertBillingNotPaused } from './lib/billingRestrictions';
 import {
@@ -27,6 +27,7 @@ import {
   setSeasonPrices,
 } from './lib/seasonPriceWrites';
 import { pageOf, pageRows, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
+import { organizerLocations } from './lib/organizerLeague';
 import { leagueLocationNames, leagueLocations } from './lib/publicLeague';
 import { leagueUpcomingSeasons } from './lib/publicSeason';
 import {
@@ -45,6 +46,8 @@ import {
   findSeasonBySlugs,
   seasonSlugsValidator,
 } from './lib/seasonLookup';
+import { leagueStatusValidator } from './lib/leagueStatus';
+import { roleValidator } from './lib/roles';
 import { seasonStatusValidator } from './lib/seasonStatus';
 import { isChoosableSlug } from './lib/slugs';
 import { formatLabel } from './lib/divisions';
@@ -190,11 +193,7 @@ export const setPrices = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { seasonId, expected, ...prices }) => {
-    // Signed in first, so an unknown season and another organization's season look alike.
-    await requireUser(ctx);
-    const season = await ctx.db.get('seasons', seasonId);
-    if (!season) throw new Error('Not allowed');
-    await requireLeagueOrganizer(ctx, season.leagueId);
+    const { season } = await requireSeasonOrganizer(ctx, seasonId);
     await setSeasonPrices(ctx, season, prices, expected);
     return null;
   },
@@ -204,11 +203,7 @@ export const setMaxTeams = mutation({
   args: { seasonId: v.id('seasons'), maxTeams: v.union(v.number(), v.null()) },
   returns: v.null(),
   handler: async (ctx, { seasonId, maxTeams }) => {
-    // Signed in first, so an unknown season and another organization's season look alike.
-    await requireUser(ctx);
-    const season = await ctx.db.get('seasons', seasonId);
-    if (!season) throw new Error('Not allowed');
-    await requireLeagueOrganizer(ctx, season.leagueId);
+    await requireSeasonOrganizer(ctx, seasonId);
     const refusal = checkMaxTeams(maxTeams ?? undefined);
     if (refusal) refuse(refusal);
     await setSeasonMaxTeams(ctx, seasonId, maxTeams);
@@ -220,11 +215,7 @@ export const setMaxRosterSize = mutation({
   args: { seasonId: v.id('seasons'), maxRosterSize: v.union(v.number(), v.null()) },
   returns: v.null(),
   handler: async (ctx, { seasonId, maxRosterSize }) => {
-    // Signed in first, so an unknown season and another organization's season look alike.
-    await requireUser(ctx);
-    const season = await ctx.db.get('seasons', seasonId);
-    if (!season) throw new Error('Not allowed');
-    await requireLeagueOrganizer(ctx, season.leagueId);
+    const { season } = await requireSeasonOrganizer(ctx, seasonId);
     await setSeasonMaxRosterSize(ctx, season, maxRosterSize);
     return null;
   },
@@ -243,7 +234,7 @@ export const setSetsPerGame = mutation({
   },
   returns: v.object({ previous: setsPerGameValidator }),
   handler: async (ctx, { seasonId, setsPerGame, expected }) => {
-    const { season, league } = await requireSeasonGameOrganizer(ctx, seasonId);
+    const { season, league } = await requireSeasonOrganizer(ctx, seasonId);
     if (!setsPerGameIsChosen(league.sport)) refuseSetsPerGame('setsPerGameNotChosen');
     if (await setsPerGameLockedFor(ctx, season)) refuseSetsPerGame('setsPerGameLocked');
     const previous = setsPerGameOfSeason(season);
@@ -257,11 +248,7 @@ export const publish = mutation({
   args: { seasonId: v.id('seasons') },
   returns: v.null(),
   handler: async (ctx, { seasonId }) => {
-    // Signed in first, so an unknown season and another organization's season look alike.
-    await requireUser(ctx);
-    const season = await ctx.db.get('seasons', seasonId);
-    if (!season) throw new Error('Not allowed');
-    const { league } = await requireLeagueOrganizer(ctx, season.leagueId);
+    const { league, season } = await requireSeasonOrganizer(ctx, seasonId);
     if (season.status === 'published') return null;
     if (league.status !== 'published') throw new Error('Publish the league first');
     await assertBillingNotPaused(ctx, season.organizationId);
@@ -349,6 +336,18 @@ export const getOrganizerView = query({
       pricesLocked: v.boolean(),
       pricesAvailable: v.boolean(),
       priceLimits: v.optional(priceLimitsValidator),
+      /** What the page shows of the league, so a manager of the season alone needs no access to it. */
+      league: v.object({
+        name: v.string(),
+        slug: v.string(),
+        sport: sportValidator,
+        status: leagueStatusValidator,
+        locations: v.array(v.object({ locationId: v.id('locations'), name: v.string() })),
+        organization: v.object({ name: v.string(), slug: v.string() }),
+        organizationId: v.id('organizations'),
+        role: roleValidator,
+        viewerCanManage: v.boolean(),
+      }),
       /** Both set for a sport whose sets per game an organizer chooses. */
       setsPerGame: v.optional(setsPerGameValidator),
       setsPerGameLocked: v.optional(v.boolean()),
@@ -357,8 +356,9 @@ export const getOrganizerView = query({
   handler: async (ctx, slugs) => {
     const found = await findSeasonBySlugs(ctx, slugs);
     if (!found) return null;
-    const { league, season } = found;
-    if (!(await requireSeasonOrganizerOrForbidden(ctx, league, season))) return null;
+    const { organization, league, season } = found;
+    const access = await requireSeasonOrganizerOrForbidden(ctx, league, season);
+    if (!access) return null;
     const largest = await largestRoster(ctx, season._id);
     const priceLimits = currentPriceLimits(season);
     const teams = await ctx.db
@@ -396,6 +396,17 @@ export const getOrganizerView = query({
       pricesLocked: await pricesLocked(ctx, season),
       pricesAvailable: priceLimits !== null,
       ...(priceLimits && { priceLimits }),
+      league: {
+        name: league.name,
+        slug: league.slug,
+        sport: league.sport,
+        status: league.status,
+        locations: await organizerLocations(ctx, league),
+        organization: { name: organization.name, slug: organization.slug },
+        organizationId: organization._id,
+        role: access.membership.role,
+        viewerCanManage: mayOrganizeLeague(access.membership, league._id),
+      },
       ...(setsPerGameIsChosen(league.sport) && {
         setsPerGame: setsPerGameOfSeason(season),
         setsPerGameLocked: await setsPerGameLockedFor(ctx, season),

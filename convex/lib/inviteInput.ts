@@ -103,10 +103,9 @@ function emptyMessage({ tournaments, camps, trainings }: ProgramOffers): string 
 }
 
 export function checkInviteAssignments(
-  leagueCount: number,
-  programCount: number,
+  chosenCount: number,
   offers: ProgramOffers,
 ): InviteInputError | null {
-  if (leagueCount + programCount > 0) return null;
+  if (chosenCount > 0) return null;
   return { field: 'leagues', code: 'leaguesEmpty', message: emptyMessage(offers) };
 }

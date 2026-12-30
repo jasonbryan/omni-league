@@ -12,7 +12,7 @@ import {
 } from './_generated/server';
 import { attentionValidator, getAttention as readAttention } from './lib/adminAttention';
 import { overdueBillsField, overdueBillsValidator } from './lib/billingRestrictions';
-import { assignablePrograms, programsOfType } from './lib/assignedPrograms';
+import { assignablePrograms, assignableSeasons, programsOfType } from './lib/assignedPrograms';
 import {
   hasOrgAdminRole,
   requireOrgAdmin,
@@ -364,6 +364,37 @@ async function assignedLeagues(
   return { leagues: leagues.map(({ name, slug }) => ({ name, slug })), reads: ids.length };
 }
 
+interface NamedSeason {
+  name: string;
+  slug: string;
+  leagueName: string;
+  leagueSlug: string;
+}
+
+/** Each season's league is read too. */
+const READS_PER_SEASON = 2;
+
+/** Newest first. */
+async function assignedSeasons(
+  ctx: QueryCtx,
+  membership: Doc<'memberships'>,
+  budget: number,
+): Promise<{ seasons: NamedSeason[]; reads: number }> {
+  if (isOrganizationWide(membership.role)) return { seasons: [], reads: 0 };
+  const ids = (membership.seasonIds ?? []).slice(0, Math.floor(budget / READS_PER_SEASON));
+  const assigned = await assignableSeasons(ctx, membership.organizationId, ids);
+  assigned.sort((x, y) => y.season.startDate.localeCompare(x.season.startDate));
+  return {
+    seasons: assigned.map(({ season, league }) => ({
+      name: season.name,
+      slug: season.slug,
+      leagueName: league.name,
+      leagueSlug: league.slug,
+    })),
+    reads: ids.length * READS_PER_SEASON,
+  };
+}
+
 interface NamedProgram {
   name: string;
   slug: string;
@@ -404,6 +435,16 @@ export const listMine = query({
       slug: v.string(),
       role: roleValidator,
       leagues: v.array(v.object({ name: v.string(), slug: v.string() })),
+      seasons: v.optional(
+        v.array(
+          v.object({
+            name: v.string(),
+            slug: v.string(),
+            leagueName: v.string(),
+            leagueSlug: v.string(),
+          }),
+        ),
+      ),
       tournaments: v.optional(v.array(v.object({ name: v.string(), slug: v.string() }))),
       camps: v.optional(v.array(v.object({ name: v.string(), slug: v.string() }))),
       trainings: v.optional(v.array(v.object({ name: v.string(), slug: v.string() }))),
@@ -432,6 +473,8 @@ export const listMine = query({
     for (const { membership, organization } of organizations) {
       const { leagues, reads } = await assignedLeagues(ctx, membership, budget);
       budget -= reads;
+      const { seasons, reads: seasonReads } = await assignedSeasons(ctx, membership, budget);
+      budget -= seasonReads;
       const {
         tournaments,
         camps,
@@ -444,6 +487,7 @@ export const listMine = query({
         slug: organization.slug,
         role: membership.role,
         leagues,
+        ...(seasons.length > 0 && { seasons }),
         ...(tournaments.length > 0 && { tournaments }),
         ...(camps.length > 0 && { camps }),
         ...(trainings.length > 0 && { trainings }),

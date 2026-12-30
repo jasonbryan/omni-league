@@ -86,20 +86,29 @@ export async function requireLocationAdmin(
   return { user, membership, location };
 }
 
-function mayOrganizeLeague(
+export function mayOrganizeLeague(
   { role, leagueIds }: Doc<'memberships'>,
   leagueId: Id<'leagues'>,
 ): boolean {
   return mayInProgram(programRole(role, leagueIds.includes(leagueId)), 'manage');
 }
 
-export async function organizesLeague(
+/** A manager of the league runs each of its seasons; a manager of one season runs that season alone. */
+export function mayOrganizeSeason(
+  { role, leagueIds, seasonIds = [] }: Doc<'memberships'>,
+  season: Doc<'seasons'>,
+): boolean {
+  const isAssigned = leagueIds.includes(season.leagueId) || seasonIds.includes(season._id);
+  return mayInProgram(programRole(role, isAssigned), 'manage');
+}
+
+async function organizesSeason(
   ctx: Ctx,
   userId: Id<'users'>,
-  league: Doc<'leagues'>,
+  season: Doc<'seasons'>,
 ): Promise<boolean> {
-  const membership = await membershipOf(ctx, userId, league.organizationId);
-  return membership !== null && mayOrganizeLeague(membership, league._id);
+  const membership = await membershipOf(ctx, userId, season.organizationId);
+  return membership !== null && mayOrganizeSeason(membership, season);
 }
 
 export interface TeamReader {
@@ -111,16 +120,16 @@ export interface TeamReader {
   organizes: boolean;
 }
 
-/** Teams in a season see each other's rosters (requirements, Payments, rule 6), as do the league's organizers. A guardian of a minor is on the minor's team. */
+/** Teams in a season see each other's rosters (requirements, Payments, rule 6), as do the season's organizers. A guardian of a minor is on the minor's team. */
 export async function requireSeasonMemberOrOrganizer(
   ctx: Ctx,
   team: Doc<'teams'>,
-  league: Doc<'leagues'>,
 ): Promise<TeamReader> {
   const user = await getCurrentUser(ctx);
-  if (!user || team.seasonId === undefined) throw forbidden();
-  const entries = await rosteredEntriesInSeason(ctx, team.seasonId, user._id);
-  const organizes = await organizesLeague(ctx, user._id, league);
+  const season = team.seasonId && (await ctx.db.get('seasons', team.seasonId));
+  if (!user || !season) throw forbidden();
+  const entries = await rosteredEntriesInSeason(ctx, season._id, user._id);
+  const organizes = await organizesSeason(ctx, user._id, season);
   if (entries.length === 0 && !organizes) throw forbidden();
   return {
     user,
@@ -169,23 +178,14 @@ export async function canManageTournamentTeam(
   return team.captainUserId === userId || (await organizesTournamentTeam(ctx, userId, team));
 }
 
-export async function canManageTeam(
-  ctx: Ctx,
-  userId: Id<'users'>,
-  team: Doc<'teams'>,
-  league: Doc<'leagues'>,
-): Promise<boolean> {
-  return team.captainUserId === userId || (await organizesLeague(ctx, userId, league));
-}
-
 export async function organizesTeam(
   ctx: Ctx,
   userId: Id<'users'>,
   team: Doc<'teams'>,
 ): Promise<boolean> {
   if (team.tournamentId !== undefined) return organizesTournamentTeam(ctx, userId, team);
-  const league = team.leagueId ? await ctx.db.get('leagues', team.leagueId) : null;
-  return league !== null && (await organizesLeague(ctx, userId, league));
+  const season = team.seasonId ? await ctx.db.get('seasons', team.seasonId) : null;
+  return season !== null && (await organizesSeason(ctx, userId, season));
 }
 
 export async function canManageTeamOf(
@@ -218,7 +218,7 @@ export async function requireEntryOrganizerOrForbidden(
   return { ...(await requireTeamOrganizerOrForbidden(ctx, entry.teamId)), entry };
 }
 
-/** For the organizers of the league the person waits in. An unknown free agent and another league's look alike. */
+/** For the organizers of the season the person waits in. An unknown free agent and another season's look alike. */
 export async function requireFreeAgentOrganizerOrForbidden(
   ctx: Ctx,
   freeAgentId: Id<'freeAgents'>,
@@ -226,8 +226,7 @@ export async function requireFreeAgentOrganizerOrForbidden(
   const user = await requireUser(ctx);
   const freeAgent = await ctx.db.get('freeAgents', freeAgentId);
   const season = freeAgent && (await ctx.db.get('seasons', freeAgent.seasonId));
-  const league = season && (await ctx.db.get('leagues', season.leagueId));
-  if (!league || !(await organizesLeague(ctx, user._id, league))) throw forbidden();
+  if (!season || !(await organizesSeason(ctx, user._id, season))) throw forbidden();
   return { user, freeAgent, season };
 }
 
@@ -294,14 +293,15 @@ export async function requireTeamManager(ctx: Ctx, team: Doc<'teams'>): Promise<
 
 async function organizerOrForbidden(
   ctx: Ctx,
-  league: Doc<'leagues'>,
+  organizationId: Id<'organizations'>,
   isDraft: boolean,
+  mayOrganize: (membership: Doc<'memberships'>) => boolean,
 ): Promise<Authorized | null> {
   const user = await getCurrentUser(ctx);
-  const membership = user ? await membershipOf(ctx, user._id, league.organizationId) : null;
+  const membership = user ? await membershipOf(ctx, user._id, organizationId) : null;
   // A draft answers null to anyone outside the staff, so nobody learns that its slug exists.
   if (isDraft && !membership) return null;
-  if (!user || !membership || !mayOrganizeLeague(membership, league._id)) throw forbidden();
+  if (!user || !membership || !mayOrganize(membership)) throw forbidden();
   return { user, membership };
 }
 
@@ -309,7 +309,12 @@ export async function requireLeagueOrganizerOrForbidden(
   ctx: Ctx,
   league: Doc<'leagues'>,
 ): Promise<Authorized | null> {
-  return organizerOrForbidden(ctx, league, league.status !== 'published');
+  return organizerOrForbidden(
+    ctx,
+    league.organizationId,
+    league.status !== 'published',
+    (membership) => mayOrganizeLeague(membership, league._id),
+  );
 }
 
 /** As `requireLeagueOrganizerOrForbidden`, with a draft season of a published league kept from outsiders too. */
@@ -320,8 +325,9 @@ export async function requireSeasonOrganizerOrForbidden(
 ): Promise<Authorized | null> {
   return organizerOrForbidden(
     ctx,
-    league,
+    season.organizationId,
     league.status !== 'published' || season.status !== 'published',
+    (membership) => mayOrganizeSeason(membership, season),
   );
 }
 
@@ -337,40 +343,42 @@ export async function requireLeagueOrganizer(
   return { user, membership, league };
 }
 
-export interface SeasonGameAccess extends Authorized {
+export interface SeasonAccess extends Authorized {
   league: Doc<'leagues'>;
   season: Doc<'seasons'>;
 }
 
 /** Signed in first, so a season that does not exist and another organization's look alike. Throws on a draft season too, unlike `requireSeasonOrganizerOrForbidden`. */
-export async function requireSeasonGameOrganizer(
+export async function requireSeasonOrganizer(
   ctx: Ctx,
   seasonId: Id<'seasons'>,
-): Promise<SeasonGameAccess> {
-  await requireUser(ctx);
+): Promise<SeasonAccess> {
+  const user = await requireUser(ctx);
   const season = await ctx.db.get('seasons', seasonId);
   if (!season) throw new Error('Not allowed');
-  const access = await requireLeagueOrganizer(ctx, season.leagueId);
-  if (access.league.organizationId !== season.organizationId) throw new Error('Not allowed');
-  return { ...access, season };
+  const league = await ctx.db.get('leagues', season.leagueId);
+  if (league?.organizationId !== season.organizationId) throw new Error('Not allowed');
+  const membership = await membershipOf(ctx, user._id, season.organizationId);
+  if (!membership || !mayOrganizeSeason(membership, season)) throw new Error('Not allowed');
+  return { user, membership, league, season };
 }
 
 /** Signed in first, so a game that does not exist and another organization's look alike. */
 export async function requireLeagueGameOrganizer(
   ctx: Ctx,
   gameId: Id<'leagueGames'>,
-): Promise<SeasonGameAccess & { game: Doc<'leagueGames'> }> {
+): Promise<SeasonAccess & { game: Doc<'leagueGames'> }> {
   await requireUser(ctx);
   const game = await ctx.db.get('leagueGames', gameId);
   if (!game) throw new Error('Not allowed');
-  const access = await requireSeasonGameOrganizer(ctx, game.seasonId);
+  const access = await requireSeasonOrganizer(ctx, game.seasonId);
   if (game.leagueId !== access.league._id || game.organizationId !== access.season.organizationId) {
     throw new Error('Not allowed');
   }
   return { ...access, game };
 }
 
-/** The game team's captain, or the league's organizers. Signed in first, so a game that does not exist, a team that is not in it, and another organization's look alike. */
+/** The game team's captain, or the season's organizers. Signed in first, so a game that does not exist, a team that is not in it, and another organization's look alike. */
 export async function requireStatLineEditor(
   ctx: Ctx,
   { gameId, teamId }: { gameId: Id<'leagueGames'>; teamId: Id<'teams'> },
@@ -389,7 +397,7 @@ export async function requireStatLineEditor(
   const season = await ctx.db.get('seasons', game.seasonId);
   const league = await ctx.db.get('leagues', game.leagueId);
   if (!team || !season || !league) throw new Error('Not allowed');
-  const organizes = await organizesLeague(ctx, user._id, league);
+  const organizes = await organizesSeason(ctx, user._id, season);
   if (!organizes && team.captainUserId !== user._id) throw new Error('Not allowed');
   return { user, game, team, season, league, organizes };
 }

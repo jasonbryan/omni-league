@@ -10,7 +10,14 @@ import {
   type QueryCtx,
 } from './_generated/server';
 import { requireOrgAdmin, requireUser } from './lib/access';
-import { assignablePrograms, programsOfType, programsOffered } from './lib/assignedPrograms';
+import {
+  assignablePrograms,
+  assignableSeasons,
+  programsOfType,
+  programsOffered,
+  seasonIdsBeside,
+  type AssignedSeason,
+} from './lib/assignedPrograms';
 import { authEmailOf, authUserIdByEmail } from './lib/authUsers';
 import {
   checkInviteEmail,
@@ -26,7 +33,7 @@ import {
 import { findUsableInvite } from './lib/inviteLookup';
 import { insertPendingInvite, setInviteStatus } from './lib/inviteWrites';
 import { generateInviteToken, hashInviteToken, timingSafeEqual } from './lib/inviteToken';
-import { insertMembership } from './lib/memberships';
+import { insertMembership, type Assignments } from './lib/memberships';
 import { isOrganizationWide, staffActionFor } from './lib/permissions';
 import { roleValidator, type Role } from './lib/roles';
 
@@ -46,6 +53,7 @@ export const create = action({
     email: v.string(),
     role: roleValidator,
     leagueIds: v.array(v.id('leagues')),
+    seasonIds: v.optional(v.array(v.id('seasons'))),
     programIds: v.optional(v.array(v.id('programs'))),
   },
   returns: v.object({
@@ -76,38 +84,41 @@ async function checkInviteAllowed(
     email: string;
     role: Role;
     leagueIds: Id<'leagues'>[];
+    seasonIds?: Id<'seasons'>[] | undefined;
     programIds?: Id<'programs'>[] | undefined;
   },
   invalidAssignment: () => never,
-): Promise<{ email: string; leagueIds: Id<'leagues'>[]; programIds: Id<'programs'>[] }> {
+): Promise<{ email: string } & Assignments> {
   const checked = checkInviteEmail(args.email);
   if (!checked.ok) refuse(checked.error);
   const { email } = checked;
 
   const leagueIds = [...new Set(args.leagueIds)];
-  const requestedProgramIds = [...new Set(args.programIds)];
+  const requestedSeasonIds = [...new Set(args.seasonIds)];
+  const programIds = [...new Set(args.programIds)];
+  const chosenCount = leagueIds.length + requestedSeasonIds.length + programIds.length;
+  let seasonIds: Id<'seasons'>[] = [];
   if (isOrganizationWide(args.role)) {
-    if (leagueIds.length > 0 || requestedProgramIds.length > 0) {
-      throw new Error('An owner or admin invite carries no leagues or programs');
+    if (chosenCount > 0) {
+      throw new Error('An owner or admin invite carries no leagues, seasons, or programs');
     }
   } else {
     // A caller that sends `programIds` offers the organization's programs, so its message names them.
     const offers =
-      args.programIds !== undefined && leagueIds.length + requestedProgramIds.length === 0
+      args.programIds !== undefined && chosenCount === 0
         ? await programsOffered(ctx, args.organizationId)
         : NOTHING_OFFERED;
-    const assignmentsError = checkInviteAssignments(
-      leagueIds.length,
-      requestedProgramIds.length,
-      offers,
-    );
+    const assignmentsError = checkInviteAssignments(chosenCount, offers);
     if (assignmentsError) refuse(assignmentsError);
     for (const id of leagueIds) {
       const league = await ctx.db.get('leagues', id);
       if (league?.organizationId !== args.organizationId) invalidAssignment();
     }
-    const programs = await assignablePrograms(ctx, args.organizationId, requestedProgramIds);
-    if (programs.length !== requestedProgramIds.length) invalidAssignment();
+    const seasons = await assignableSeasons(ctx, args.organizationId, requestedSeasonIds);
+    if (seasons.length !== requestedSeasonIds.length) invalidAssignment();
+    seasonIds = seasonIdsBeside(leagueIds, seasons);
+    const programs = await assignablePrograms(ctx, args.organizationId, programIds);
+    if (programs.length !== programIds.length) invalidAssignment();
   }
 
   const authUserId = await authUserIdByEmail(ctx, email);
@@ -146,7 +157,7 @@ async function checkInviteAllowed(
       message: INVITE_MESSAGES.alreadyInvited(email),
     });
   }
-  return { email, leagueIds, programIds: requestedProgramIds };
+  return { email, leagueIds, seasonIds, programIds };
 }
 
 export const insertPending = internalMutation({
@@ -155,13 +166,14 @@ export const insertPending = internalMutation({
     email: v.string(),
     role: roleValidator,
     leagueIds: v.array(v.id('leagues')),
+    seasonIds: v.optional(v.array(v.id('seasons'))),
     programIds: v.optional(v.array(v.id('programs'))),
     tokenHash: v.string(),
   },
   returns: v.object({ inviteId: v.id('invites'), expiresAt: v.number() }),
   handler: async (ctx, args) => {
     await requireOrgAdmin(ctx, args.organizationId, staffActionFor(args.role));
-    const { email, leagueIds, programIds } = await checkInviteAllowed(ctx, args, () => {
+    const { email, leagueIds, seasonIds, programIds } = await checkInviteAllowed(ctx, args, () => {
       throw new Error('Not allowed');
     });
 
@@ -171,6 +183,7 @@ export const insertPending = internalMutation({
       email,
       role: args.role,
       leagueIds,
+      ...(seasonIds.length > 0 && { seasonIds }),
       ...(programIds.length > 0 && { programIds }),
       tokenHash: args.tokenHash,
       expiresAt,
@@ -248,6 +261,13 @@ export const pendingCount = query({
   },
 });
 
+const namedSeasonValidator = v.object({ name: v.string(), leagueName: v.string() });
+
+const seasonNames = ({ season, league }: AssignedSeason) => ({
+  name: season.name,
+  leagueName: league.name,
+});
+
 export const listPending = query({
   args: { organizationId: v.id('organizations') },
   returns: v.array(
@@ -256,6 +276,7 @@ export const listPending = query({
       email: v.string(),
       role: roleValidator,
       leagueNames: v.array(v.string()),
+      seasons: v.optional(v.array(namedSeasonValidator)),
       tournamentNames: v.optional(v.array(v.string())),
       campNames: v.optional(v.array(v.string())),
       trainingNames: v.optional(v.array(v.string())),
@@ -285,6 +306,7 @@ export const listPending = query({
         const name = await nameOf(id);
         if (name !== null) leagueNames.push(name);
       }
+      const seasons = await assignableSeasons(ctx, organizationId, invite.seasonIds);
       const programs = await assignablePrograms(ctx, organizationId, invite.programIds);
       const tournamentNames = programsOfType(programs, 'tournament').map(({ name }) => name);
       const campNames = programsOfType(programs, 'camp').map(({ name }) => name);
@@ -294,6 +316,7 @@ export const listPending = query({
         email: invite.email,
         role: invite.role,
         leagueNames,
+        ...(seasons.length > 0 && { seasons: seasons.map(seasonNames) }),
         ...(tournamentNames.length > 0 && { tournamentNames }),
         ...(campNames.length > 0 && { campNames }),
         ...(trainingNames.length > 0 && { trainingNames }),
@@ -309,6 +332,7 @@ const inviteSummaryFields = {
   organizationName: v.string(),
   role: roleValidator,
   leagueNames: v.array(v.string()),
+  seasons: v.optional(v.array(namedSeasonValidator)),
   tournamentNames: v.optional(v.array(v.string())),
   campNames: v.optional(v.array(v.string())),
   trainingNames: v.optional(v.array(v.string())),
@@ -330,6 +354,7 @@ async function summarise(
   leagueIds: Id<'leagues'>[];
   leagueNames: string[];
   leagues: { name: string; slug: string }[];
+  seasons: AssignedSeason[];
   programIds: Id<'programs'>[];
   tournaments: { name: string; slug: string }[];
   camps: { name: string; slug: string }[];
@@ -347,6 +372,7 @@ async function summarise(
       leagues.push({ name: league.name, slug: league.slug });
     }
   }
+  const seasons = await assignableSeasons(ctx, invite.organizationId, invite.seasonIds);
   const programs = await assignablePrograms(ctx, invite.organizationId, invite.programIds);
   return {
     organizationName: organization?.name ?? '',
@@ -354,12 +380,20 @@ async function summarise(
     leagueIds,
     leagueNames,
     leagues,
+    seasons,
     programIds: programs.map((program) => program._id),
     tournaments: programsOfType(programs, 'tournament').map(({ name, slug }) => ({ name, slug })),
     camps: programsOfType(programs, 'camp').map(({ name, slug }) => ({ name, slug })),
     trainings: programsOfType(programs, 'training').map(({ name, slug }) => ({ name, slug })),
   };
 }
+
+/** Everything a manager was invited to run has gone since. */
+const nothingLeftToRun = (
+  { role }: Doc<'invites'>,
+  { leagueIds, seasons, programIds }: Awaited<ReturnType<typeof summarise>>,
+): boolean =>
+  !isOrganizationWide(role) && leagueIds.length + seasons.length + programIds.length === 0;
 
 // All unusable tokens answer alike, so the answer says nothing about which.
 // eslint-disable-next-line @convex-dev/require-access-control -- deliberately public (convex.md, Functions): the visitor has no account yet, the argument is a 256-bit bearer token that is hashed and looked up, and the answer holds no address, id, or hash.
@@ -372,15 +406,15 @@ export const getByToken = query({
   handler: async (ctx, { token }) => {
     const invite = await findUsableInvite(ctx, token, Date.now());
     if (!invite) return { status: 'invalid' as const };
-    const { organizationName, leagueNames, tournaments, camps, trainings } = await summarise(
-      ctx,
-      invite,
-    );
+    const summary = await summarise(ctx, invite);
+    if (nothingLeftToRun(invite, summary)) return { status: 'invalid' as const };
+    const { organizationName, leagueNames, seasons, tournaments, camps, trainings } = summary;
     return {
       status: 'valid' as const,
       organizationName,
       role: invite.role,
       leagueNames,
+      ...(seasons.length > 0 && { seasons: seasons.map(seasonNames) }),
       ...(tournaments.length > 0 && { tournamentNames: tournaments.map(({ name }) => name) }),
       ...(camps.length > 0 && { campNames: camps.map(({ name }) => name) }),
       ...(trainings.length > 0 && { trainingNames: trainings.map(({ name }) => name) }),
@@ -395,6 +429,11 @@ export const accept = mutation({
     ...inviteSummaryFields,
     organizationSlug: v.string(),
     leagues: v.array(v.object({ name: v.string(), slug: v.string() })),
+    seasons: v.optional(
+      v.array(
+        v.object({ ...namedSeasonValidator.fields, slug: v.string(), leagueSlug: v.string() }),
+      ),
+    ),
     tournaments: v.optional(v.array(v.object({ name: v.string(), slug: v.string() }))),
     camps: v.optional(v.array(v.object({ name: v.string(), slug: v.string() }))),
     trainings: v.optional(v.array(v.object({ name: v.string(), slug: v.string() }))),
@@ -417,25 +456,28 @@ export const accept = mutation({
       .unique();
     if (existing) refuseAccept('alreadyMember');
 
+    const summary = await summarise(ctx, invite);
+    if (nothingLeftToRun(invite, summary)) refuseAccept('invalid');
     const {
       organizationName,
       organizationSlug,
       leagueIds,
       leagueNames,
       leagues,
+      seasons,
       programIds,
       tournaments,
       camps,
       trainings,
-    } = await summarise(ctx, invite);
-    const organizationWide = isOrganizationWide(invite.role);
+    } = summary;
     await insertMembership(
       ctx,
       user._id,
       invite.organizationId,
       invite.role,
-      organizationWide ? [] : leagueIds,
-      organizationWide ? [] : programIds,
+      isOrganizationWide(invite.role)
+        ? {}
+        : { leagueIds, seasonIds: seasons.map(({ season }) => season._id), programIds },
     );
     await setInviteStatus(ctx, invite._id, { status: 'accepted' });
     return {
@@ -444,6 +486,13 @@ export const accept = mutation({
       role: invite.role,
       leagueNames,
       leagues,
+      ...(seasons.length > 0 && {
+        seasons: seasons.map(({ season, league }) => ({
+          ...seasonNames({ season, league }),
+          slug: season.slug,
+          leagueSlug: league.slug,
+        })),
+      }),
       ...(tournaments.length > 0 && {
         tournamentNames: tournaments.map(({ name }) => name),
         tournaments,

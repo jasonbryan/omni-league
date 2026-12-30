@@ -7,8 +7,11 @@ import { PageTitle } from '../../core/page-title';
 import { HlmCard } from '../../ui/card';
 import { PRIMARY_BUTTON } from './button-classes';
 
-const NOUNS: Record<ProgramType, string> = {
+type NoAccessTo = ProgramType | 'season';
+
+const NOUNS: Record<NoAccessTo, string> = {
   league: 'league',
+  season: 'season',
   tournament: 'tournament',
   camp: 'camp',
   training: 'training program',
@@ -46,7 +49,7 @@ const NOUNS: Record<ProgramType, string> = {
   `,
 })
 export class ProgramNoAccess {
-  readonly programType = input.required<ProgramType>();
+  readonly programType = input.required<NoAccessTo>();
 
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly noun = computed(() => NOUNS[this.programType()]);

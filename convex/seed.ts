@@ -1382,6 +1382,7 @@ const accountKeyValidator = v.union(
   v.literal('owner'),
   v.literal('admin'),
   v.literal('organizer'),
+  v.literal('season'),
   v.literal('player'),
   v.literal('captain'),
   v.literal('guardian'),
@@ -1406,6 +1407,7 @@ interface DemoMembership {
   organizationSlug: string;
   role: Role;
   leagueSlugs: readonly string[];
+  seasons?: readonly { leagueSlug: string; seasonSlug: string }[];
   tournamentSlugs?: readonly string[];
 }
 
@@ -1439,12 +1441,32 @@ export const DEMO_ACCOUNTS: Readonly<
       },
     ],
   },
+  season: {
+    email: `season@${DEMO_ACCOUNT_DOMAIN}`,
+    name: 'Demo Season Manager',
+    memberships: [
+      {
+        organizationSlug: 'gulf-coast-sport-social',
+        role: 'assigned',
+        leagueSlugs: [],
+        seasons: [{ leagueSlug: 'sunday-reverse-coed-4s', seasonSlug: 'current-season' }],
+      },
+    ],
+  },
   player: { email: `player@${DEMO_ACCOUNT_DOMAIN}`, name: 'Demo Player', memberships: [] },
   captain: { email: `captain@${DEMO_ACCOUNT_DOMAIN}`, name: 'Demo Captain', memberships: [] },
   guardian: { email: `guardian@${DEMO_ACCOUNT_DOMAIN}`, name: 'Demo Guardian', memberships: [] },
 };
 
-const ACCOUNT_KEYS = ['owner', 'admin', 'organizer', 'player', 'captain', 'guardian'] as const;
+const ACCOUNT_KEYS = [
+  'owner',
+  'admin',
+  'organizer',
+  'season',
+  'player',
+  'captain',
+  'guardian',
+] as const;
 
 export const DEMO_TEAM_SEASON = {
   orgSlug: 'gulf-coast-sport-social',
@@ -2224,6 +2246,7 @@ const demoResultValidator = v.object({
     owner: accountCodeValidator,
     admin: accountCodeValidator,
     organizer: accountCodeValidator,
+    season: accountCodeValidator,
     player: accountCodeValidator,
     captain: accountCodeValidator,
     guardian: accountCodeValidator,
@@ -2254,6 +2277,20 @@ async function leagueIdsBySlugs(
       .unique();
     if (!league) return null;
     ids.push(league._id);
+  }
+  return ids;
+}
+
+async function seasonIdsBySlugs(
+  ctx: Pick<MutationCtx, 'db'>,
+  orgSlug: string,
+  seasons: readonly { leagueSlug: string; seasonSlug: string }[],
+): Promise<Id<'seasons'>[] | null> {
+  const ids: Id<'seasons'>[] = [];
+  for (const slugs of seasons) {
+    const found = await findSeasonBySlugs(ctx, { orgSlug, ...slugs });
+    if (!found) return null;
+    ids.push(found.season._id);
   }
   return ids;
 }
@@ -2383,20 +2420,22 @@ export const grantDemoMemberships = internalMutation({
         .unique();
       if (existing) continue;
       const leagueIds = await leagueIdsBySlugs(ctx, organization._id, membership.leagueSlugs);
+      const seasonIds = await seasonIdsBySlugs(
+        ctx,
+        membership.organizationSlug,
+        membership.seasons ?? [],
+      );
       const programIds = await tournamentProgramIdsBySlugs(
         ctx,
         organization._id,
         membership.tournamentSlugs ?? [],
       );
-      if (!leagueIds || !programIds) continue;
-      await insertMembership(
-        ctx,
-        user._id,
-        organization._id,
-        membership.role,
+      if (!leagueIds || !seasonIds || !programIds) continue;
+      await insertMembership(ctx, user._id, organization._id, membership.role, {
         leagueIds,
+        seasonIds,
         programIds,
-      );
+      });
       inserted++;
     }
     return inserted;
@@ -3923,6 +3962,7 @@ export const demo = internalAction({
       owner: 'skipped:unset',
       admin: 'skipped:unset',
       organizer: 'skipped:unset',
+      season: 'skipped:unset',
       player: 'skipped:unset',
       captain: 'skipped:unset',
       guardian: 'skipped:unset',

@@ -3,8 +3,17 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { checkInviteAssignments, type ProgramOffers } from '../../../../convex/lib/inviteInput';
 import { changedSince, focusLeftGroup, ShownUntilValid } from '../../core/forms/shown-errors';
 
+export interface ChosenSeason {
+  seasonId: Id<'seasons'>;
+  name: string;
+  leagueId: Id<'leagues'>;
+  leagueName: string;
+}
+
 export interface ChosenIds {
   leagueIds: Id<'leagues'>[];
+  /** Of leagues that are not in `leagueIds`, whose managers run every season. */
+  seasonIds: Id<'seasons'>[];
   programIds: Id<'programs'>[];
 }
 
@@ -17,11 +26,13 @@ function withToggled<T>(current: ReadonlySet<T>, id: T, checked: boolean): Set<T
 
 export class AssignmentChoice {
   readonly selected = signal<ReadonlySet<Id<'leagues'>>>(new Set());
+  readonly selectedSeasons = signal<readonly ChosenSeason[]>([]);
   readonly selectedTournaments = signal<ReadonlySet<Id<'programs'>>>(new Set());
   readonly selectedCamps = signal<ReadonlySet<Id<'programs'>>>(new Set());
   readonly selectedTrainings = signal<ReadonlySet<Id<'programs'>>>(new Set());
 
   readonly chosen: Signal<Id<'leagues'>[]>;
+  readonly chosenSeasons: Signal<ChosenSeason[]>;
   readonly chosenTournaments: Signal<Id<'programs'>[]>;
   readonly chosenCamps: Signal<Id<'programs'>[]>;
   readonly chosenTrainings: Signal<Id<'programs'>[]>;
@@ -32,6 +43,7 @@ export class AssignmentChoice {
   private readonly shown: ShownUntilValid;
   private readonly changed = changedSince(() => [
     this.selected(),
+    this.selectedSeasons(),
     this.selectedTournaments(),
     this.selectedCamps(),
     this.selectedTrainings(),
@@ -51,6 +63,10 @@ export class AssignmentChoice {
       trainings: availableTrainings().length > 0,
     }));
     this.chosen = computed(() => available().filter((id) => this.selected().has(id)));
+    this.chosenSeasons = computed(() => {
+      const leagueIds = available();
+      return this.selectedSeasons().filter(({ leagueId }) => leagueIds.includes(leagueId));
+    });
     this.chosenTournaments = computed(() =>
       availableTournaments().filter((id) => this.selectedTournaments().has(id)),
     );
@@ -63,8 +79,9 @@ export class AssignmentChoice {
     this.clientError = computed(() =>
       this.active()
         ? (checkInviteAssignments(
-            this.chosen().length,
-            this.chosenTournaments().length +
+            this.chosen().length +
+              this.chosenSeasons().length +
+              this.chosenTournaments().length +
               this.chosenCamps().length +
               this.chosenTrainings().length,
             this.offers(),
@@ -79,6 +96,7 @@ export class AssignmentChoice {
       source: () => [
         this.active(),
         this.chosen(),
+        this.chosenSeasons(),
         this.chosenTournaments(),
         this.chosenCamps(),
         this.chosenTrainings(),
@@ -90,6 +108,16 @@ export class AssignmentChoice {
 
   toggleLeague(id: Id<'leagues'>, checked: boolean): void {
     this.selected.update((current) => withToggled(current, id, checked));
+    if (checked) {
+      this.selectedSeasons.update((current) => current.filter(({ leagueId }) => leagueId !== id));
+    }
+  }
+
+  toggleSeason(season: ChosenSeason, checked: boolean): void {
+    this.selectedSeasons.update((current) => {
+      const others = current.filter(({ seasonId }) => seasonId !== season.seasonId);
+      return checked ? [...others, season] : others;
+    });
   }
 
   toggleTournament(id: Id<'programs'>, checked: boolean): void {
@@ -120,12 +148,14 @@ export class AssignmentChoice {
   ids(): ChosenIds {
     return {
       leagueIds: this.chosen(),
+      seasonIds: this.chosenSeasons().map(({ seasonId }) => seasonId),
       programIds: [...this.chosenTournaments(), ...this.chosenCamps(), ...this.chosenTrainings()],
     };
   }
 
   clear(): void {
     this.selected.set(new Set());
+    this.selectedSeasons.set([]);
     this.selectedTournaments.set(new Set());
     this.selectedCamps.set(new Set());
     this.selectedTrainings.set(new Set());

@@ -3,7 +3,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
 import {
   requireLeagueGameOrganizer,
-  requireSeasonGameOrganizer,
+  requireSeasonOrganizer,
   requireSeasonMemberOrOrganizer,
 } from './lib/access';
 import { BRACKET_MESSAGES } from './lib/bracket';
@@ -181,7 +181,7 @@ export const create = mutation({
   args: { seasonId: v.id('seasons'), ...leagueGameValuesFields },
   returns: v.object({ gameId: v.id('leagueGames') }),
   handler: async (ctx, { seasonId, ...values }) => {
-    const access = await requireSeasonGameOrganizer(ctx, seasonId);
+    const access = await requireSeasonOrganizer(ctx, seasonId);
     await requireValidGame(ctx, access, values);
     await requireRoomForGames(ctx, seasonId);
     return { gameId: await insertDraftGame(ctx, access.season, values) };
@@ -242,7 +242,7 @@ export const undoRemove = mutation({
   args: { seasonId: v.id('seasons'), game: leagueGameValuesValidator },
   returns: v.object({ gameId: v.id('leagueGames') }),
   handler: async (ctx, { seasonId, game }) => {
-    const access = await requireSeasonGameOrganizer(ctx, seasonId);
+    const access = await requireSeasonOrganizer(ctx, seasonId);
     await requireValidGame(ctx, access, game, { restoring: true });
     await requireRoomForGames(ctx, seasonId);
     return { gameId: await insertDraftGame(ctx, access.season, game) };
@@ -257,7 +257,7 @@ export const removeDrafts = mutation({
   },
   returns: v.object({ removed: v.array(leagueGameValuesValidator) }),
   handler: async (ctx, { seasonId, expected }) => {
-    await requireSeasonGameOrganizer(ctx, seasonId);
+    await requireSeasonOrganizer(ctx, seasonId);
     const drafts = await draftsOfSeason(ctx, seasonId);
     if (drafts.length !== expected) refuse('draftsChanged');
     for (const game of drafts) await deleteGame(ctx, game);
@@ -269,7 +269,7 @@ export const undoRemoveDrafts = mutation({
   args: { seasonId: v.id('seasons'), games: v.array(leagueGameValuesValidator) },
   returns: v.null(),
   handler: async (ctx, { seasonId, games }) => {
-    const access = await requireSeasonGameOrganizer(ctx, seasonId);
+    const access = await requireSeasonOrganizer(ctx, seasonId);
     if (games.length > SEASON_GAMES_LIMIT) throw new Error('Not allowed');
     // Counted once: a count before each insert would read more documents than one transaction may.
     await requireRoomForGames(ctx, seasonId, games.length);
@@ -337,7 +337,7 @@ export const generate = mutation({
   },
   returns: v.object({ made: v.array(generatedGameValidator) }),
   handler: async (ctx, { seasonId, settings, expected }) => {
-    const access = await requireSeasonGameOrganizer(ctx, seasonId);
+    const access = await requireSeasonOrganizer(ctx, seasonId);
     await requireRoundRobinSettings(ctx, access, settings);
     const games = await gamesOfSeason(ctx, seasonId);
     const plan = planRoundRobin(settings, {
@@ -359,7 +359,7 @@ export const undoGenerate = mutation({
   args: { seasonId: v.id('seasons'), made: v.array(generatedGameValidator) },
   returns: v.object({ removedIds: v.array(v.id('leagueGames')), keptCount: v.number() }),
   handler: async (ctx, { seasonId, made }) => {
-    await requireSeasonGameOrganizer(ctx, seasonId);
+    await requireSeasonOrganizer(ctx, seasonId);
     if (made.length > SEASON_GAMES_LIMIT) throw new Error('Not allowed');
     const removedIds: Id<'leagueGames'>[] = [];
     let keptCount = 0;
@@ -468,7 +468,7 @@ export const publishSchedule = mutation({
     heldPastCount: v.number(),
   }),
   handler: async (ctx, { seasonId, expected }) => {
-    const { season } = await requireSeasonGameOrganizer(ctx, seasonId);
+    const { season } = await requireSeasonOrganizer(ctx, seasonId);
     if (season.status !== 'published') refuse('seasonNotPublished');
     const drafts = await draftsOfSeason(ctx, seasonId);
     const team = lookup(ctx, 'teams');
@@ -532,7 +532,7 @@ export const listForOrganizer = query({
     }),
   ),
   handler: async (ctx, { seasonId }) => {
-    await requireSeasonGameOrganizer(ctx, seasonId);
+    await requireSeasonOrganizer(ctx, seasonId);
     const reports = await reportsByGame(ctx, seasonId);
     const games = await ctx.db
       .query('leagueGames')
@@ -625,7 +625,7 @@ export const forTeam = query({
     const league = own?.leagueId && (await ctx.db.get('leagues', own.leagueId));
     const season = own?.seasonId && (await ctx.db.get('seasons', own.seasonId));
     if (!own || !league || !season) throw forbidden();
-    const { user } = await requireSeasonMemberOrOrganizer(ctx, own, league);
+    const { user } = await requireSeasonMemberOrOrganizer(ctx, own);
     const isCaptain = own.captainUserId === user._id;
     const team = lookup(ctx, 'teams');
     const location = lookup(ctx, 'locations');

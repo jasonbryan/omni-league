@@ -7,7 +7,7 @@ import type { Id } from './_generated/dataModel';
 import { INVITE_LIFETIME_MS, INVITE_MESSAGES, INVITE_RESTORE_WINDOW_MS } from './lib/inviteInput';
 import { hashInviteToken } from './lib/inviteToken';
 import { insertMembership } from './lib/memberships';
-import { insertTenant, defaultDivision } from './lib/tenantWrites';
+import { insertSeason, insertTenant, defaultDivision } from './lib/tenantWrites';
 import schema from './schema';
 import { insertTournamentProgram, modules } from './test.setup';
 
@@ -112,12 +112,29 @@ async function setup() {
     const coed = await leagueIn(organizationA, 'Coed 7v7');
     const sand = await leagueIn(organizationA, 'Sand 2s');
     const other = await leagueIn(organizationB, 'Other Sand');
+    const seasonOf = async (leagueId: Id<'leagues'>, name: string, slug: string) =>
+      insertSeason(
+        ctx,
+        (await ctx.db.get('leagues', leagueId))!,
+        {
+          name,
+          slug,
+          startDate: '2030-06-01',
+          endDate: '2030-08-30',
+          registrationDeadline: '2030-05-20',
+          playersPerSide: 4,
+          minimumRosterSize: 4,
+        },
+        'published',
+      );
     return {
       organizationA,
       organizationB,
       coed,
       sand,
       other,
+      coedFall: await seasonOf(coed, 'Fall 2030', 'fall-2030'),
+      otherFall: await seasonOf(other, 'Fall 2030', 'fall-2030'),
       gulf: await insertTournamentProgram(
         ctx,
         organizationA,
@@ -1148,5 +1165,72 @@ describe('memberships.listForOrganization', () => {
     await expect(s.asOwnerB.query(api.memberships.listForOrganization, args)).rejects.toThrow(
       /Not allowed/,
     );
+  });
+});
+
+describe('an invite for single seasons', () => {
+  const inviteTo = (
+    s: Setup,
+    seasonIds: Id<'seasons'>[],
+    leagueIds: Id<'leagues'>[] = [],
+    email = 'new@example.test',
+  ) =>
+    s.asOwnerA.action(api.invites.create, {
+      organizationId: s.organizationA,
+      email,
+      role: 'assigned',
+      leagueIds,
+      seasonIds,
+      programIds: [],
+    });
+  const storedInvites = (s: Setup) => s.t.run((ctx) => ctx.db.query('invites').collect());
+
+  test('is made for one season alone, listed with its league, revoked, and restored', async () => {
+    const s = await setup();
+    const { inviteId } = await inviteTo(s, [s.coedFall, s.coedFall]);
+    expect(await storedInvites(s)).toMatchObject([{ leagueIds: [], seasonIds: [s.coedFall] }]);
+    const listed = () =>
+      s.asOwnerA.query(api.invites.listPending, { organizationId: s.organizationA });
+    const row = { leagueNames: [], seasons: [{ name: 'Fall 2030', leagueName: 'Coed 7v7' }] };
+    expect(await listed()).toMatchObject([row]);
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId });
+    expect(await listed()).toEqual([]);
+    await restore(s, inviteId);
+    expect(await listed()).toMatchObject([row]);
+  });
+
+  test('stores only the league when the season’s own league is chosen too', async () => {
+    const s = await setup();
+    await inviteTo(s, [s.coedFall], [s.coed]);
+    await inviteTo(s, [s.coedFall], [s.sand], 'second@example.test');
+    const [covered, beside] = await storedInvites(s);
+    expect(covered.leagueIds).toEqual([s.coed]);
+    expect(covered).not.toHaveProperty('seasonIds');
+    expect(beside).toMatchObject({ leagueIds: [s.sand], seasonIds: [s.coedFall] });
+  });
+
+  test('refuses another organization’s season, a season for an admin, and nothing chosen', async () => {
+    const s = await setup();
+    await expect(inviteTo(s, [s.otherFall])).rejects.toThrow(/Not allowed/);
+    await expect(inviteTo(s, [s.coedFall, s.otherFall])).rejects.toThrow(/Not allowed/);
+    await expect(inviteTo(s, [])).rejects.toMatchObject({ data: { code: 'leaguesEmpty' } });
+    await expect(
+      s.asOwnerA.action(api.invites.create, {
+        organizationId: s.organizationA,
+        email: 'new@example.test',
+        role: 'admin',
+        leagueIds: [],
+        seasonIds: [s.coedFall],
+      }),
+    ).rejects.toThrow(/carries no leagues, seasons, or programs/);
+    expect(await storedInvites(s)).toEqual([]);
+  });
+
+  test('is not restored once its season is gone', async () => {
+    const s = await setup();
+    const { inviteId } = await inviteTo(s, [s.coedFall]);
+    await s.asOwnerA.mutation(api.invites.revoke, { inviteId });
+    await s.t.run((ctx) => ctx.db.delete('seasons', s.coedFall));
+    await expect(restore(s, inviteId)).rejects.toMatchObject({ data: { code: 'leaguesGone' } });
   });
 });

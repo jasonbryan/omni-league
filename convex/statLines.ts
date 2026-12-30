@@ -134,7 +134,7 @@ export const forGame = query({
     const teamA = game && (await ctx.db.get('teams', game.teamAId));
     const teamB = game && (await ctx.db.get('teams', game.teamBId));
     if (!game || !league || !season || !teamA || !teamB) throw forbidden();
-    const reader = await requireSeasonMemberOrOrganizer(ctx, teamA, league);
+    const reader = await requireSeasonMemberOrOrganizer(ctx, teamA);
     if (game.status !== 'published') throw forbidden();
     const { organizes, user } = reader;
     const fields = statFieldsOf(league.sport);

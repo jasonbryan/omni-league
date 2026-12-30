@@ -2,7 +2,13 @@ import { ConvexError, v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, mutation, query, type QueryCtx } from './_generated/server';
 import { membershipOf, requireOrgAdmin, requireUser } from './lib/access';
-import { assignablePrograms, programsOfType, programsOffered } from './lib/assignedPrograms';
+import {
+  assignablePrograms,
+  assignableSeasons,
+  programsOfType,
+  programsOffered,
+  seasonIdsBeside,
+} from './lib/assignedPrograms';
 import { authEmailsOf } from './lib/authUsers';
 import { checkInviteAssignments } from './lib/inviteInput';
 import { updateMembershipRole } from './lib/memberships';
@@ -39,12 +45,18 @@ async function liveLeagues(
 async function liveAssignmentIds(
   ctx: Pick<QueryCtx, 'db'>,
   organizationId: Id<'organizations'>,
-  assignments: { leagueIds: readonly Id<'leagues'>[]; programIds?: readonly Id<'programs'>[] },
+  assignments: {
+    leagueIds: readonly Id<'leagues'>[];
+    seasonIds?: readonly Id<'seasons'>[];
+    programIds?: readonly Id<'programs'>[];
+  },
 ): Promise<Set<string>> {
   const leagues = await liveLeagues(ctx, organizationId, assignments.leagueIds);
+  const seasons = await assignableSeasons(ctx, organizationId, assignments.seasonIds);
   const programs = await assignablePrograms(ctx, organizationId, assignments.programIds);
   return new Set<string>([
     ...leagues.map(({ leagueId }) => leagueId),
+    ...seasons.map(({ season }) => season._id),
     ...programs.map(({ _id }) => _id),
   ]);
 }
@@ -63,6 +75,16 @@ export const listForOrganization = query({
       role: roleValidator,
       leagueNames: v.array(v.string()),
       leagueIds: v.optional(v.array(v.id('leagues'))),
+      seasons: v.optional(
+        v.array(
+          v.object({
+            seasonId: v.id('seasons'),
+            name: v.string(),
+            leagueId: v.id('leagues'),
+            leagueName: v.string(),
+          }),
+        ),
+      ),
       programIds: v.optional(v.array(v.id('programs'))),
       tournamentNames: v.optional(v.array(v.string())),
       campNames: v.optional(v.array(v.string())),
@@ -90,6 +112,7 @@ export const listForOrganization = query({
       const leagues = await liveLeagues(ctx, organizationId, membership.leagueIds);
       const leagueNames = leagues.map(({ name }) => name);
       const leagueIds = leagues.map(({ leagueId }) => leagueId);
+      const seasons = await assignableSeasons(ctx, organizationId, membership.seasonIds);
       const programs = await assignablePrograms(ctx, organizationId, membership.programIds);
       const programIds = programs.map(({ _id }) => _id);
       const tournamentNames = programsOfType(programs, 'tournament').map(({ name }) => name);
@@ -102,6 +125,14 @@ export const listForOrganization = query({
         role: membership.role,
         leagueNames,
         ...(leagueIds.length > 0 && { leagueIds }),
+        ...(seasons.length > 0 && {
+          seasons: seasons.map(({ season, league }) => ({
+            seasonId: season._id,
+            name: season.name,
+            leagueId: league._id,
+            leagueName: league.name,
+          })),
+        }),
         ...(programIds.length > 0 && { programIds }),
         ...(tournamentNames.length > 0 && { tournamentNames }),
         ...(campNames.length > 0 && { campNames }),
@@ -123,10 +154,12 @@ export const setRole = mutation({
     fromRole: roleValidator,
     role: roleValidator,
     leagueIds: v.array(v.id('leagues')),
+    seasonIds: v.optional(v.array(v.id('seasons'))),
     programIds: v.array(v.id('programs')),
     fromAssignments: v.optional(
       v.object({
         leagueIds: v.array(v.id('leagues')),
+        seasonIds: v.optional(v.array(v.id('seasons'))),
         programIds: v.array(v.id('programs')),
       }),
     ),
@@ -154,15 +187,18 @@ export const setRole = mutation({
     }
 
     const leagueIds = [...new Set(args.leagueIds)];
+    const requestedSeasonIds = [...new Set(args.seasonIds)];
     const programIds = [...new Set(args.programIds)];
+    const chosenCount = leagueIds.length + requestedSeasonIds.length + programIds.length;
+    let seasonIds: Id<'seasons'>[] = [];
     if (isOrganizationWide(args.role)) {
-      if (leagueIds.length > 0 || programIds.length > 0) {
-        throw new Error('An owner or admin carries no leagues or programs');
+      if (chosenCount > 0) {
+        throw new Error('An owner or admin carries no leagues, seasons, or programs');
       }
     } else {
-      if (leagueIds.length + programIds.length === 0) {
+      if (chosenCount === 0) {
         const offers = await programsOffered(ctx, organizationId);
-        const empty = checkInviteAssignments(0, 0, offers);
+        const empty = checkInviteAssignments(0, offers);
         // Spread: `ConvexError` data must be a plain object value, which an interface is not.
         if (empty) throw new ConvexError({ ...empty });
       }
@@ -170,11 +206,14 @@ export const setRole = mutation({
         const league = await ctx.db.get('leagues', id);
         if (league?.organizationId !== organizationId) refuseRoleChange('assignmentGone');
       }
+      const seasons = await assignableSeasons(ctx, organizationId, requestedSeasonIds);
+      if (seasons.length !== requestedSeasonIds.length) refuseRoleChange('assignmentGone');
+      seasonIds = seasonIdsBeside(leagueIds, seasons);
       const programs = await assignablePrograms(ctx, organizationId, programIds);
       if (programs.length !== programIds.length) refuseRoleChange('assignmentGone');
     }
 
-    await updateMembershipRole(ctx, membership, args.role, leagueIds, programIds);
+    await updateMembershipRole(ctx, membership, args.role, { leagueIds, seasonIds, programIds });
     return null;
   },
 });
@@ -186,7 +225,7 @@ export const appointOwner = internalMutation({
   handler: async (ctx, { organizationId, userId }) => {
     const membership = await membershipOf(ctx, userId, organizationId);
     if (!membership) throw new Error('Only a member of the organization can become its owner');
-    await updateMembershipRole(ctx, membership, 'owner', [], []);
+    await updateMembershipRole(ctx, membership, 'owner');
     return null;
   },
 });

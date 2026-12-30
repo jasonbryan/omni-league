@@ -13,6 +13,7 @@ interface Mine {
   slug: string;
   role: 'admin' | 'assigned';
   leagues: { name: string; slug: string }[];
+  seasons?: { name: string; slug: string; leagueName: string; leagueSlug: string }[];
   tournaments?: { name: string; slug: string }[];
   camps?: { name: string; slug: string }[];
   trainings?: { name: string; slug: string }[];
@@ -160,6 +161,30 @@ describe('HomeSidebar', () => {
     expect(links(page).slice(3)).toEqual([
       ['Gulf Coast', '/app/organizations/gulf-coast/tournaments/gulf-coast-beach-open'],
       ['Sunday Sports', '/app/organizations/sunday/leagues/reverse-coed-4s'],
+    ]);
+  });
+
+  it('links a manager of single seasons to the first one, unless they run a league too', async () => {
+    const manager = {
+      role: 'assigned' as const,
+      seasons: [
+        { name: 'Fall', slug: 'fall', leagueName: 'Coed 4s', leagueSlug: 'coed-4s' },
+        { name: 'Spring', slug: 'spring', leagueName: 'Mens 2s', leagueSlug: 'mens-2s' },
+      ],
+      tournaments: [{ name: 'Winter Classic', slug: 'winter-classic' }],
+    };
+    const page = await open('/app', [
+      { ...manager, name: 'Season Org', slug: 'season-org', leagues: [] },
+      {
+        ...manager,
+        name: 'League Org',
+        slug: 'league-org',
+        leagues: [{ name: 'Womens 6s', slug: 'womens-6s' }],
+      },
+    ]);
+    expect(links(page).slice(3)).toEqual([
+      ['Season Org', '/app/organizations/season-org/leagues/coed-4s/seasons/fall'],
+      ['League Org', '/app/organizations/league-org/leagues/womens-6s'],
     ]);
   });
 

@@ -52,6 +52,7 @@ import type {
 import {
   assignedNameList,
   StaffOrganizerForm,
+  type AssignedNames,
   type Assignments,
   type AssignmentsSaved,
   type OrganizerFormMode,
@@ -62,12 +63,7 @@ import { ROLE_LABEL, ROLE_WITH_ARTICLE } from '../staff-roles';
 
 export type MemberRow = FunctionReturnType<typeof api.memberships.listForOrganization>[number];
 
-export function assignedNames(row: {
-  leagueNames: string[];
-  tournamentNames?: string[] | undefined;
-  campNames?: string[] | undefined;
-  trainingNames?: string[] | undefined;
-}): string {
+export function assignedNames(row: AssignedNames): string {
   return assignedNameList(row).join(', ');
 }
 
@@ -88,6 +84,7 @@ interface RoleUndo {
   earlier: Role;
   made: Role;
   leagueIds: Id<'leagues'>[];
+  seasonIds: Id<'seasons'>[];
   programIds: Id<'programs'>[];
 }
 
@@ -667,6 +664,7 @@ export class StaffMembers {
           earlier: member.role,
           made: 'assigned',
           leagueIds: [],
+          seasonIds: [],
           programIds: [],
         },
         assignedNames,
@@ -732,6 +730,7 @@ export class StaffMembers {
           earlier: row.role,
           made: role,
           leagueIds: row.leagueIds ?? [],
+          seasonIds: (row.seasons ?? []).map(({ seasonId }) => seasonId),
           programIds: row.programIds ?? [],
         },
         assignedNames: [],
@@ -756,9 +755,11 @@ export class StaffMembers {
           fromRole: 'assigned',
           role: 'assigned',
           leagueIds: target.previous.leagueIds,
+          seasonIds: target.previous.seasonIds,
           programIds: target.previous.programIds,
           fromAssignments: {
             leagueIds: target.saved.leagueIds,
+            seasonIds: target.saved.seasonIds,
             programIds: target.saved.programIds,
           },
         });
@@ -769,6 +770,7 @@ export class StaffMembers {
           fromRole: target.made,
           role: target.earlier,
           leagueIds: target.leagueIds,
+          seasonIds: target.seasonIds,
           programIds: target.programIds,
         });
         this.show({ kind: 'undone', name: target.name, earlier: target.earlier });

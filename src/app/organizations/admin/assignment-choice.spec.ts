@@ -142,6 +142,7 @@ describe('AssignmentChoice', () => {
       choice.toggleTournament(program('t1'), true);
       expect(choice.ids()).toEqual({
         leagueIds: [league(1), league(3)],
+        seasonIds: [],
         programIds: [program('t1'), program('t2'), program('c1')],
       });
     });
@@ -158,7 +159,7 @@ describe('AssignmentChoice', () => {
     it('always returns programIds as an array', () => {
       const { choice } = setup();
       choice.toggleLeague(league(1), true);
-      expect(choice.ids()).toEqual({ leagueIds: [league(1)], programIds: [] });
+      expect(choice.ids()).toEqual({ leagueIds: [league(1)], seasonIds: [], programIds: [] });
     });
 
     it('drops an id that is no longer listed', () => {
@@ -186,9 +187,56 @@ describe('AssignmentChoice', () => {
     choice.toggleLeague(league(2), false);
     choice.setServerError('Refused.');
     choice.clear();
-    expect(choice.ids()).toEqual({ leagueIds: [], programIds: [] });
+    expect(choice.ids()).toEqual({ leagueIds: [], seasonIds: [], programIds: [] });
     expect(choice.error()).toBeNull();
     leave(choice);
     expect(choice.error()).toBeNull();
+  });
+
+  describe('single seasons', () => {
+    const season = (n: number, of = 1) => ({
+      seasonId: `se_${n}` as Id<'seasons'>,
+      name: `Season ${n}`,
+      leagueId: league(of),
+      leagueName: `League ${of}`,
+    });
+
+    it('count as a choice, and are sent beside other leagues', () => {
+      const { choice } = setup();
+      choice.toggleSeason(season(1), true);
+      expect(choice.submitted()).toBe(false);
+      choice.toggleSeason(season(2, 2), true);
+      choice.toggleLeague(league(3), true);
+      choice.toggleSeason(season(1), false);
+      expect(choice.ids()).toEqual({
+        leagueIds: [league(3)],
+        seasonIds: ['se_2'],
+        programIds: [],
+      });
+    });
+
+    it('go when their league is checked, and do not come back when it is unchecked', () => {
+      const { choice } = setup();
+      choice.toggleSeason(season(1), true);
+      choice.toggleSeason(season(2, 2), true);
+      choice.toggleLeague(league(1), true);
+      choice.toggleLeague(league(1), false);
+      expect(choice.ids()).toEqual({ leagueIds: [], seasonIds: ['se_2'], programIds: [] });
+    });
+
+    it('show the error once none is left', () => {
+      const { choice } = setup();
+      choice.toggleSeason(season(1), true);
+      choice.toggleSeason(season(1), false);
+      leave(choice);
+      expect(choice.error()).toBe('Choose at least one league.');
+    });
+
+    it('go with clear()', () => {
+      const { choice } = setup();
+      choice.toggleSeason(season(1), true);
+      choice.clear();
+      expect(choice.ids().seasonIds).toEqual([]);
+    });
   });
 });

@@ -525,7 +525,7 @@ export const addLeagueOrganizer = internalMutation({
         programIds.push(program._id);
       }
     }
-    await insertMembership(ctx, user._id, organization._id, 'assigned', leagueIds, programIds);
+    await insertMembership(ctx, user._id, organization._id, 'assigned', { leagueIds, programIds });
     return null;
   },
 });
@@ -1825,7 +1825,7 @@ export const seedBatchRows = internalMutation({
       for (const leagueSlug of leagueSlugs) {
         leagueIds.push((await leagueBySlug(ctx, organization, leagueSlug))._id);
       }
-      await insertMembership(ctx, user._id, organization._id, role, leagueIds);
+      await insertMembership(ctx, user._id, organization._id, role, { leagueIds });
     }
     for (const { leagueSlug, status, ...season } of rows.seasons ?? []) {
       const league = await leagueBySlug(ctx, organization, leagueSlug);
