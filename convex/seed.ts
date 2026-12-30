@@ -1432,8 +1432,8 @@ interface DemoMembership {
 
 /**
  * One per role, all with the password in `DEMO_ACCOUNT_PASSWORD`. An address is the account's
- * identity, so an entry is never renamed or removed. A plain value, not a Convex function, so it
- * adds nothing to the API.
+ * identity, so it is never renamed: a second run on kept data would make a second account. A plain
+ * value, not a Convex function, so it adds nothing to the API.
  */
 export const DEMO_ACCOUNTS: Readonly<
   Record<AccountKey, { email: string; name: string; memberships: readonly DemoMembership[] }>
