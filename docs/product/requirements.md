@@ -30,16 +30,15 @@ Owner answers, 2026-10-09 (chat), with the roles as changed on 2026-12-29 (chat)
 - An organization has four staff roles:
   - **Owners** manage everything in the organization. Only they connect Stripe, pay the platform bill, and add or change owners and admins (owner decision, 2026-12-29, on [#1228](https://github.com/jasonbryan/omni-league/issues/1228): "Payments setup, bills, owners and admins").
   - **Admins** manage everything else, and invite and change managers. They see a platform bill's amount and due date, and are told to ask an owner to pay it.
-  - **Managers** run the specific leagues, single seasons, tournaments, camps, and training programs they are assigned to.
-    - A league's manager runs all its seasons, and those added later.
-    - A season's manager runs that season only: its details, prices, publishing, teams, free agents, waitlist, games, results, and stat lines. They see minors' full names and the emails of captains and free agents in that season only. They can't open or change the league, add a season to it, or publish the season while the league is a draft.
+  - **Managers** run the specific leagues, tournaments, camps, and training programs they are assigned to.
+    - A league's manager runs all its seasons, and those added later. Nobody is given a single season (owner, 2026-12-30, chat: "you shouldn't be able to manage specific seasons only the entire, league, tournament, camp" and "and training").
   - **Coaches** see the camps and training programs they coach, and change nothing (owner decision, 2026-12-29, on [#1226](https://github.com/jasonbryan/omni-league/issues/1226): "See the schedule and who signed up").
     - They see the program, drafts included, with its sessions or classes, and who is registered and waiting: the name, a minor's guardian's name, and when they registered. They see no prices, payments, or email addresses.
     - An owner or admin gives a coach access by email address, on the page of the camp or training program. Someone on the staff has it at once. Someone with a pending staff invite gets the program added to that invite. Anyone else is invited to the staff, with a link that the owner or admin sends. A coach with no address is only a name on the public page.
     - Removing a coach ends that access or invite. Someone who manages and coaches nothing else then leaves the staff, or their invite is revoked. A training program keeps at least one coach, so its last coach can lose the access and keep the name.
     - A coach may also manage the same camp or training program, or only coach it while someone else manages it (owner, 2026-12-29, chat). Someone who does both has a manager's rights, and each role is given and removed on its own.
 - **An organization keeps an owner.** Nobody changes their own role. When the last owner's account is deleted, its oldest admin becomes the owner. With no admin either, the project owner appoints one ([hosting](../process/hosting.md#an-organization-without-an-owner)).
-- **Organizer** means whoever may run a program or a season: an owner, an admin, or a manager of it.
+- **Organizer** means whoever may run a program: an owner, an admin, or a manager of it.
 - One person can belong to several organizations, with a role in each.
 - **Any signed-in user may create an organization** and becomes its first owner (owner answer, 2026-10-09, chat: "Any signed-in user"), within the limits in [Payments, Platform bill limits](#platform-bill-limits).
 - **The organization is the access boundary for staff.** Staff see and change only their own organization's data. A manager is further limited to what is assigned to them, and a coach to what they coach.

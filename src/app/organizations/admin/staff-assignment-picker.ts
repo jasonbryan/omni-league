@@ -5,7 +5,6 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { Checkbox } from '../../ui/checkbox';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import type { AssignmentChoice } from './assignment-choice';
-import { LeagueSeasonsPicker } from './league-seasons-picker';
 
 export interface InviteLeagueChoice {
   leagueId: Id<'leagues'>;
@@ -45,15 +44,12 @@ interface PickerGroup {
     name: string;
     checked: boolean;
     toggle: (checked: boolean) => void;
-    /** Set for a league that is not checked, whose seasons can be chosen one by one. */
-    seasonsOf?: InviteLeagueChoice;
   }[];
 }
 
 function phrasesOf(lists: AssignmentLists): string[] {
   return [
     lists.leagues.length > 0 ? 'leagues' : null,
-    lists.leagues.length > 0 ? 'seasons' : null,
     lists.tournaments.length > 0 ? 'tournaments' : null,
     lists.camps.length > 0 ? 'camps' : null,
     lists.training.length > 0 ? 'training programs' : null,
@@ -83,7 +79,7 @@ export function assignmentLoadFailure(failed: {
 
 @Component({
   selector: 'app-staff-assignment-picker',
-  imports: [Checkbox, HlmFieldImports, HlmFieldSetImports, LeagueSeasonsPicker, NgIcon],
+  imports: [Checkbox, HlmFieldImports, HlmFieldSetImports, NgIcon],
   providers: [provideIcons({ lucideCircleAlert })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents', '(focusout)': 'choice().leftGroup($event)' },
@@ -124,15 +120,6 @@ export function assignmentLoadFailure(failed: {
                 <label hlmFieldLabel [attr.for]="item.controlId">{{ item.name }}</label>
               </div>
             </div>
-            @if (item.seasonsOf; as league) {
-              <app-league-seasons-picker
-                class="ps-7"
-                [choice]="choice()"
-                [leagueId]="league.leagueId"
-                [leagueName]="league.name"
-                [idPrefix]="item.controlId + '-'"
-              />
-            }
           }
         </div>
         @if (last && choice().error(); as error) {
@@ -185,7 +172,6 @@ export class StaffAssignmentPicker {
           name,
           checked: selected.has(leagueId),
           toggle: (checked) => choice.toggleLeague(leagueId, checked),
-          ...(!selected.has(leagueId) && { seasonsOf: { leagueId, name } }),
         })),
       });
     }

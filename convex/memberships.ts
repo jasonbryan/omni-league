@@ -1,15 +1,12 @@
 import { ConvexError, v } from 'convex/values';
-import type { Id } from './_generated/dataModel';
 import { internalMutation, mutation, query } from './_generated/server';
 import { membershipOf, requireOrgAdmin, requireUser } from './lib/access';
 import {
   assignableLeagues,
   assignablePrograms,
-  assignableSeasons,
   liveAssignmentIds,
   programsOfType,
   programsOffered,
-  seasonIdsBeside,
 } from './lib/assignedPrograms';
 import { authEmailsOf } from './lib/authUsers';
 import { checkInviteAssignments } from './lib/inviteInput';
@@ -50,16 +47,6 @@ export const listForOrganization = query({
       role: roleValidator,
       leagueNames: v.array(v.string()),
       leagueIds: v.optional(v.array(v.id('leagues'))),
-      seasons: v.optional(
-        v.array(
-          v.object({
-            seasonId: v.id('seasons'),
-            name: v.string(),
-            leagueId: v.id('leagues'),
-            leagueName: v.string(),
-          }),
-        ),
-      ),
       programIds: v.optional(v.array(v.id('programs'))),
       tournamentNames: v.optional(v.array(v.string())),
       campNames: v.optional(v.array(v.string())),
@@ -89,7 +76,6 @@ export const listForOrganization = query({
       const leagues = await assignableLeagues(ctx, organizationId, membership.leagueIds);
       const leagueNames = leagues.map(({ name }) => name);
       const leagueIds = leagues.map(({ leagueId }) => leagueId);
-      const seasons = await assignableSeasons(ctx, organizationId, membership.seasonIds);
       const programs = await assignablePrograms(ctx, organizationId, membership.programIds);
       const programIds = programs.map(({ _id }) => _id);
       const tournamentNames = programsOfType(programs, 'tournament').map(({ name }) => name);
@@ -105,14 +91,6 @@ export const listForOrganization = query({
         role: membership.role,
         leagueNames,
         ...(leagueIds.length > 0 && { leagueIds }),
-        ...(seasons.length > 0 && {
-          seasons: seasons.map(({ season, league }) => ({
-            seasonId: season._id,
-            name: season.name,
-            leagueId: league._id,
-            leagueName: league.name,
-          })),
-        }),
         ...(programIds.length > 0 && { programIds }),
         ...(tournamentNames.length > 0 && { tournamentNames }),
         ...(campNames.length > 0 && { campNames }),
@@ -135,12 +113,10 @@ export const setRole = mutation({
     fromRole: roleValidator,
     role: roleValidator,
     leagueIds: v.array(v.id('leagues')),
-    seasonIds: v.optional(v.array(v.id('seasons'))),
     programIds: v.array(v.id('programs')),
     fromAssignments: v.optional(
       v.object({
         leagueIds: v.array(v.id('leagues')),
-        seasonIds: v.optional(v.array(v.id('seasons'))),
         programIds: v.array(v.id('programs')),
       }),
     ),
@@ -168,13 +144,11 @@ export const setRole = mutation({
     }
 
     const leagueIds = [...new Set(args.leagueIds)];
-    const requestedSeasonIds = [...new Set(args.seasonIds)];
     const programIds = [...new Set(args.programIds)];
-    const chosenCount = leagueIds.length + requestedSeasonIds.length + programIds.length;
-    let seasonIds: Id<'seasons'>[] = [];
+    const chosenCount = leagueIds.length + programIds.length;
     if (isOrganizationWide(args.role)) {
       if (chosenCount > 0) {
-        throw new Error('An owner or admin carries no leagues, seasons, or programs');
+        throw new Error('An owner or admin carries no leagues or programs');
       }
     } else {
       // A coach stays on the staff with nothing to manage.
@@ -190,14 +164,11 @@ export const setRole = mutation({
         const league = await ctx.db.get('leagues', id);
         if (league?.organizationId !== organizationId) refuseRoleChange('assignmentGone');
       }
-      const seasons = await assignableSeasons(ctx, organizationId, requestedSeasonIds);
-      if (seasons.length !== requestedSeasonIds.length) refuseRoleChange('assignmentGone');
-      seasonIds = seasonIdsBeside(leagueIds, seasons);
       const programs = await assignablePrograms(ctx, organizationId, programIds);
       if (programs.length !== programIds.length) refuseRoleChange('assignmentGone');
     }
 
-    await updateMembershipRole(ctx, membership, args.role, { leagueIds, seasonIds, programIds });
+    await updateMembershipRole(ctx, membership, args.role, { leagueIds, programIds });
     return null;
   },
 });

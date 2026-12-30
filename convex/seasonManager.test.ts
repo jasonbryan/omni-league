@@ -5,8 +5,9 @@ import { api } from './_generated/api';
 import type { Doc, Id, TableNames } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { FORBIDDEN_CODE } from './lib/forbidden';
-import { insertMembership } from './lib/memberships';
+import { insertMembership, type Assignments } from './lib/memberships';
 import { feesOf } from './lib/priceWrites';
+import { insertCoach } from './lib/programCoaches';
 import { planRoundRobin } from './lib/roundRobin';
 import {
   addMinorEntry,
@@ -16,10 +17,11 @@ import {
   insertTeamWithCaptain,
   registerTeamOrJoinWaitlist,
 } from './lib/rosterWrites';
-import { insertSeason } from './lib/tenantWrites';
+import { defaultDivision, insertLeague, insertSeason } from './lib/tenantWrites';
 import { connectAccounts, stubPaymentEnv } from './paymentWorld.setup';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import schema from './schema';
+import { insertCampProgram, insertTrainingProgram } from './test.setup';
 import { tournamentWorld } from './tournamentWorld.setup';
 
 /** A week into the seasons, so a game already played can have a result. */
@@ -35,7 +37,6 @@ const DATES = {
   playersPerSide: 4,
   minimumRosterSize: 4,
 };
-const LEAGUE_SLUGS = { orgSlug: 'org-a', leagueSlug: 'coed-4s' };
 
 beforeEach(() => {
   stubPaymentEnv();
@@ -133,9 +134,9 @@ async function insertRun(ctx: MutationCtx, league: Doc<'leagues'>, key: string) 
   for (const id of [teamId, otherTeamId]) await ctx.db.patch('teams', id, { confirmedAt: 1 });
   return {
     seasonId: season._id,
-    slugs: { ...LEAGUE_SLUGS, seasonSlug: season.slug },
+    slugs: { orgSlug: 'org-a', leagueSlug: league.slug, seasonSlug: season.slug },
     draftId: draft._id,
-    draftSlugs: { ...LEAGUE_SLUGS, seasonSlug: draft.slug },
+    draftSlugs: { orgSlug: 'org-a', leagueSlug: league.slug, seasonSlug: draft.slug },
     teamId,
     otherTeamId,
     captainEntryId: (await ctx.db
@@ -157,24 +158,47 @@ async function insertRun(ctx: MutationCtx, league: Doc<'leagues'>, key: string) 
 
 type Run = Awaited<ReturnType<typeof insertRun>>;
 
-/** A league with the seasons of `a`, which the manager runs, and those of `b`, which someone else runs. */
+/** The manager's league with the seasons of `runA`, `runB`, and, added after they became its manager, `laterRun`. Beside it, the season of another league of the organization, and the people who run or coach something else there. */
 async function seasonWorld() {
   const world = await tournamentWorld();
-  const { t } = world;
+  const { t, as, a: organizationId } = world;
   const made = await t.run(async (ctx) => {
     await connectAccounts(ctx, world);
     const league = (await ctx.db
       .query('leagues')
       .withIndex('by_organizationId_and_slug', (q) =>
-        q.eq('organizationId', world.a).eq('slug', 'coed-4s'),
+        q.eq('organizationId', organizationId).eq('slug', 'coed-4s'),
       )
       .unique())!;
-    const a = await insertRun(ctx, league, 'A');
-    const b = await insertRun(ctx, league, 'B');
-    await insertMembership(ctx, world.player.userId, world.a, 'assigned', {
-      seasonIds: [a.seasonId, a.draftId],
+    const { leagueId: otherLeagueId } = await insertLeague(ctx, organizationId, {
+      name: 'Other 4s',
+      sport: 'beachVolleyball',
+      locations: ['Alpha Beach'],
+      division: defaultDivision('beachVolleyball'),
     });
-    return { league, runA: a, runB: b };
+    const otherLeague = (await ctx.db.get('leagues', otherLeagueId))!;
+    const runA = await insertRun(ctx, league, 'A');
+    const runB = await insertRun(ctx, league, 'B');
+    const staff = async (name: string, assignments: Partial<Assignments> = {}) => {
+      const userId = await newUser(ctx, name);
+      await insertMembership(ctx, userId, organizationId, 'assigned', assignments);
+      return { name, authUserId: `auth-${name}`, userId };
+    };
+    const manager = await staff('manager', { leagueIds: [league._id] });
+    const laterRun = await insertRun(ctx, league, 'Later');
+    const campId = await insertCampProgram(ctx, organizationId, 'Junior Camp', 'junior-camp');
+    const trainingId = await insertTrainingProgram(ctx, organizationId, 'Clinic', 'clinic');
+    const coach = await staff('coach');
+    await insertCoach(ctx, (await ctx.db.get('programs', campId))!, 'Sam', {
+      userId: coach.userId,
+    });
+    return {
+      ...{ league, runA, runB, laterRun, otherRun: await insertRun(ctx, otherLeague, 'Other') },
+      ...{ manager, coach },
+      otherLeagueManager: await staff('other', { leagueIds: [otherLeagueId] }),
+      campManager: await staff('camp', { programIds: [campId] }),
+      trainingManager: await staff('clinic', { programIds: [trainingId] }),
+    };
   });
   /** Every row of every table, so a write anywhere shows. */
   const everyRow = () =>
@@ -185,7 +209,17 @@ async function seasonWorld() {
       }
       return rows;
     });
-  return { ...world, ...made, manager: world.as(world.player), everyRow };
+  return {
+    ...{ ...world, ...made, everyRow },
+    manager: as(made.manager),
+    others: {
+      'a manager of another league': as(made.otherLeagueManager),
+      'a manager of a tournament': as(world.assignedOrganizer),
+      'a manager of a camp': as(made.campManager),
+      'a manager of a training program': as(made.trainingManager),
+      'a coach': as(made.coach),
+    },
+  };
 }
 
 type World = Awaited<ReturnType<typeof seasonWorld>>;
@@ -226,7 +260,7 @@ const generateArgs = ({ seasonId, teamId, otherTeamId, values }: Run) => {
   return { seasonId, settings, expected: plan.games };
 };
 
-/** What a manager of one season may do there. */
+/** What a league's manager may do in each of its seasons. */
 const SEASON_WORK: Record<string, (caller: Caller, run: Run) => Promise<unknown>> = {
   'seasons.getOrganizerView': (c, r) => c.query(api.seasons.getOrganizerView, r.slugs),
   'seasons.setPrices': (c, r) =>
@@ -361,86 +395,48 @@ const AFTER_ADMIN: Record<
   },
 };
 
-/** What stays with a manager of the whole league, an admin, or an owner. */
-const LEAGUE_WORK: Record<string, (caller: Caller, world: World) => Promise<unknown>> = {
-  'leagues.getOrganizerContext': (c) => c.query(api.leagues.getOrganizerContext, LEAGUE_SLUGS),
-  'leagues.update': (c, { league }) =>
-    c.mutation(api.leagues.update, {
-      leagueId: league._id,
-      name: 'Renamed',
-      gender: 'coed',
-      playersPerSide: 4,
-      level: 'open',
-      ageGroup: 'adult',
-    }),
-  'leagues.undoUpdate': (c, { league }) => {
-    const values = {
-      name: league.name,
-      gender: league.gender,
-      playersPerSide: league.playersPerSide,
-      level: league.level,
-      ageGroup: league.ageGroup,
-    };
-    return c.mutation(api.leagues.undoUpdate, {
-      leagueId: league._id,
-      league: values,
-      draftSeasons: [],
-      written: values,
-    });
-  },
-  'leagues.publish': (c, { league }) => c.mutation(api.leagues.publish, { leagueId: league._id }),
-  'seasons.create': (c, { league }) =>
-    c.mutation(api.seasons.create, {
-      leagueId: league._id,
-      name: 'New season',
-      slug: 'new-season',
-      startDate: DATES.startDate,
-      endDate: DATES.endDate,
-      registrationDeadline: DATES.registrationDeadline,
-    }),
-  'seasons.isSlugAvailable': (c, { league }) =>
-    c.query(api.seasons.isSlugAvailable, { leagueId: league._id, slug: 'new-season' }),
-  'seasons.getPricing': (c, { league }) =>
-    c.query(api.seasons.getPricing, { leagueId: league._id }),
-  'seasons.listForOrganizer': (c, { league }) =>
-    c.query(api.seasons.listForOrganizer, { leagueId: league._id }),
-};
+/** Each of the others in turn, with nothing written. */
+async function expectOthersRefused(
+  { others, everyRow }: World,
+  call: (caller: Caller) => Promise<unknown>,
+) {
+  const before = await everyRow();
+  for (const [who, caller] of Object.entries(others)) {
+    expect(await isRefused(call(caller)), who).toBe(true);
+  }
+  expect(await everyRow()).toEqual(before);
+}
 
-describe('a manager of one season', () => {
+describe('each season of a league', () => {
   test.each(Object.entries(SEASON_WORK))(
-    'may call %s for that season, and not for another season of the league',
+    '%s passes for the league’s manager, also in a season added later, and refuses other managers and a coach',
     async (_, call) => {
-      const { manager, runA, runB, everyRow } = await seasonWorld();
-      const before = await everyRow();
-      expect(await isRefused(call(manager, runB))).toBe(true);
-      expect(await everyRow()).toEqual(before);
-      await call(manager, runA);
+      const world = await seasonWorld();
+      const { manager, runA, runB, laterRun } = world;
+      await expectOthersRefused(world, (caller) => call(caller, runA));
+      for (const run of [runA, runB, laterRun]) await call(manager, run);
     },
   );
 
   test.each(Object.entries(AFTER_ADMIN))(
-    'may call %s for that season, and not for another season of the league',
+    '%s passes for the league’s manager, also in a season added later, and refuses other managers and a coach',
     async (_, { prepare, call }) => {
-      const { manager, admin, as, runA, runB, everyRow } = await seasonWorld();
-      const preparedB = await prepare(as(admin), runB);
-      const preparedA = await prepare(as(admin), runA);
-      const before = await everyRow();
-      expect(await isRefused(call(manager, runB, preparedB))).toBe(true);
-      expect(await everyRow()).toEqual(before);
-      await call(manager, runA, preparedA);
-      expect(await everyRow()).not.toEqual(before);
+      const world = await seasonWorld();
+      const { manager, admin, as, runA, runB, laterRun, everyRow } = world;
+      const seasons = [runA, runB, laterRun];
+      const prepared: number[] = [];
+      for (const run of seasons) prepared.push(await prepare(as(admin), run));
+      await expectOthersRefused(world, (caller) => call(caller, runA, prepared[0]));
+      for (const [index, run] of seasons.entries()) {
+        const before = await everyRow();
+        await call(manager, run, prepared[index]);
+        expect(await everyRow()).not.toEqual(before);
+      }
     },
   );
-
-  test.each(Object.entries(LEAGUE_WORK))('may not call %s', async (_, call) => {
-    const world = await seasonWorld();
-    const before = await world.everyRow();
-    expect(await isRefused(call(world.manager, world))).toBe(true);
-    expect(await world.everyRow()).toEqual(before);
-  });
 });
 
-/** Each names a row of season B beside an id of season A. */
+/** Each names a row of `b` beside an id of `a`. */
 const MIXED: Record<string, (caller: Caller, a: Run, b: Run) => Promise<unknown>> = {
   'a new game of season A with a team of B': (c, a, b) =>
     c.mutation(api.leagueGames.create, {
@@ -492,58 +488,36 @@ const MIXED: Record<string, (caller: Caller, a: Run, b: Run) => Promise<unknown>
 };
 
 describe('a row of another season beside an id of the manager’s season', () => {
-  test.each(Object.entries(MIXED))('refuses %s, and writes nothing', async (_, call) => {
-    const { manager, runA, runB, everyRow } = await seasonWorld();
-    const before = await everyRow();
-    await expect(call(manager, runA, runB)).rejects.toThrow();
-    expect(await everyRow()).toEqual(before);
-  });
+  test.each(Object.entries(MIXED))(
+    'refuses %s, in the same league and in another, and writes nothing',
+    async (_, call) => {
+      const { manager, runA, runB, otherRun, everyRow } = await seasonWorld();
+      const before = await everyRow();
+      await expect(call(manager, runA, runB)).rejects.toThrow();
+      await expect(call(manager, runA, otherRun)).rejects.toThrow();
+      expect(await everyRow()).toEqual(before);
+    },
+  );
 });
 
-describe('the season page', () => {
-  const view = (caller: Pick<Caller, 'query'>, slugs: Run['slugs']) =>
-    caller.query(api.seasons.getOrganizerView, slugs);
-
-  test('says of the league what the page needs, and whether the caller runs it', async () => {
-    const { manager, as, leagueOrganizer, runA } = await seasonWorld();
-    const seen = (await view(manager, runA.slugs))!.league;
-    expect(seen).toMatchObject({
-      name: 'Coed 4s',
-      slug: 'coed-4s',
-      status: 'published',
-      role: 'assigned',
-      organization: { name: 'Org A', slug: 'org-a' },
-      viewerCanManage: false,
-    });
-    expect((await view(as(leagueOrganizer), runA.slugs))!.league).toEqual({
-      ...seen,
-      viewerCanManage: true,
-    });
-  });
-
-  test('a season added to the league later opens for the league’s manager, and not for theirs', async () => {
-    const { t, as, manager, leagueOrganizer, league } = await seasonWorld();
-    await t.run((ctx) =>
-      insertSeason(ctx, league, { ...DATES, name: 'Later', slug: 'later' }, 'published'),
+describe('the season page of a draft season', () => {
+  test('answers forbidden with none of its fields to a manager of another league, and null to an outsider', async () => {
+    const { others, as, stranger, t, runB } = await seasonWorld();
+    const view = (caller: Pick<Caller, 'query'>) =>
+      caller.query(api.seasons.getOrganizerView, runB.draftSlugs);
+    const failure: unknown = await view(others['a manager of another league']).catch(
+      (error: unknown) => error,
     );
-    const slugs = { ...LEAGUE_SLUGS, seasonSlug: 'later' };
-    expect(await isRefused(view(manager, slugs))).toBe(true);
-    expect(await view(as(leagueOrganizer), slugs)).toMatchObject({ slug: 'later' });
-  });
-
-  test('another draft season answers forbidden with none of its fields, and null to an outsider', async () => {
-    const { manager, as, stranger, t, runB } = await seasonWorld();
-    const failure: unknown = await view(manager, runB.draftSlugs).catch((error: unknown) => error);
     expect((failure as ConvexError<Record<string, string>>).data).toEqual({ code: FORBIDDEN_CODE });
     expect(String(failure)).not.toContain('Draft B');
-    expect(await view(as(stranger), runB.draftSlugs)).toBeNull();
-    expect(await view(t, runB.draftSlugs)).toBeNull();
+    expect(await view(as(stranger))).toBeNull();
+    expect(await view(t)).toBeNull();
   });
 });
 
-describe('a season kept on a membership of another organization', () => {
-  test('gives nothing', async () => {
-    const { t, as, foreignAdmin, b, runA, everyRow } = await seasonWorld();
+describe('a league kept on a membership of another organization', () => {
+  test('gives none of its seasons', async () => {
+    const { t, as, foreignAdmin, b, league, runA, everyRow } = await seasonWorld();
     await t.run(async (ctx) => {
       const membership = (await ctx.db
         .query('memberships')
@@ -553,7 +527,7 @@ describe('a season kept on a membership of another organization', () => {
         .unique())!;
       await ctx.db.patch('memberships', membership._id, {
         role: 'assigned',
-        seasonIds: [runA.seasonId],
+        leagueIds: [league._id],
       });
     });
     const before = await everyRow();
@@ -568,7 +542,7 @@ describe('publishing a season', () => {
   const statusOf = ({ t }: World, seasonId: Id<'seasons'>) =>
     t.run(async (ctx) => (await ctx.db.get('seasons', seasonId))!.status);
 
-  test('its manager publishes a draft season of a published league', async () => {
+  test('the league’s manager publishes a draft season of a published league', async () => {
     const world = await seasonWorld();
     await world.manager.mutation(api.seasons.publish, { seasonId: world.runA.draftId });
     expect(await statusOf(world, world.runA.draftId)).toBe('published');

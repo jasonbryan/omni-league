@@ -45,7 +45,6 @@ import { InviteAlert } from './invite-alert';
 import { InviteOfflineAlert } from './invite-offline-alert';
 import type { AlertTexts } from '../organizations/admin/alert-text';
 import type { PlacesProgramType } from '../organizations/admin/program-nouns';
-import { seasonLabel } from '../organizations/season-label';
 import { ROLE_LABEL, ROLE_WITH_ARTICLE } from '../organizations/staff-roles';
 import { HlmCard } from '../ui/card';
 import { HlmSpinner } from '../ui/spinner';
@@ -57,7 +56,6 @@ interface InviteSummary {
   organizationName: string;
   role: Role;
   leagueNames: string[];
-  seasons?: { name: string; leagueName: string }[] | undefined;
   tournamentNames?: string[] | undefined;
   campNames?: string[] | undefined;
   trainingNames?: string[] | undefined;
@@ -69,7 +67,6 @@ interface InviteSummary {
 interface AcceptedInvite extends InviteSummary {
   organizationSlug?: string;
   leagues?: { name: string; slug: string }[];
-  seasons?: { name: string; leagueName: string; slug: string; leagueSlug: string }[] | undefined;
   tournaments?: { name: string; slug: string }[] | undefined;
   camps?: { name: string; slug: string }[] | undefined;
   trainings?: { name: string; slug: string }[] | undefined;
@@ -101,16 +98,14 @@ const namesOf = (programs: readonly { name: string }[] = []) =>
 
 interface RunCounts {
   leagues: number;
-  seasons: number;
   tournaments: number;
   camps: number;
   trainings: number;
 }
 
-function runsWhat({ leagues, seasons, tournaments, camps, trainings }: RunCounts): string {
+function runsWhat({ leagues, tournaments, camps, trainings }: RunCounts): string {
   const kinds = [
     { count: leagues, one: 'a league', many: 'leagues' },
-    { count: seasons, one: 'a season', many: 'seasons' },
     { count: tournaments, one: 'a tournament', many: 'tournaments' },
     { count: camps, one: 'a camp', many: 'camps' },
     { count: trainings, one: 'a training program', many: 'training programs' },
@@ -127,17 +122,13 @@ interface Place {
 
 /** Every page the invite opened, once each: a person can both manage and coach a camp. */
 function placesOf(invite: AcceptedInvite, organization: string[]): Place[] {
-  const { leagues, seasons, tournaments, camps, trainings, coaches } = invite;
+  const { leagues, tournaments, camps, trainings, coaches } = invite;
   const place = (section: string) => (one: { name: string; slug: string }) => ({
     name: one.name,
     link: [...organization, section, one.slug],
   });
   const places = [
     ...(leagues ?? []).map(place('leagues')),
-    ...(seasons ?? []).map(({ name, slug, leagueSlug }) => ({
-      name,
-      link: [...organization, 'leagues', leagueSlug, 'seasons', slug],
-    })),
     ...(tournaments ?? []).map(place('tournaments')),
     ...(camps ?? []).map(place('camps')),
     ...(trainings ?? []).map(place('training')),
@@ -319,14 +310,6 @@ function refusalCode(failure: unknown): AcceptRefusal | null {
                           {{ invite.leagueNames.length === 1 ? 'League' : 'Leagues' }}
                         </dt>
                         <dd class="font-medium sm:text-end">{{ leagueList() }}</dd>
-                      </div>
-                    }
-                    @if (seasonNames().length > 0) {
-                      <div class="flex flex-wrap justify-between gap-x-4 gap-y-0.5 px-3 py-2.5">
-                        <dt class="text-muted-foreground">
-                          {{ seasonNames().length === 1 ? 'Season' : 'Seasons' }}
-                        </dt>
-                        <dd class="font-medium sm:text-end">{{ seasonList() }}</dd>
                       </div>
                     }
                     @if (tournamentNames().length > 0) {
@@ -568,7 +551,6 @@ export class AcceptInvitePage {
     const invite = this.summary();
     const assigned = [
       ...(invite?.leagueNames ?? []),
-      ...this.seasonNames(),
       ...this.tournamentNames(),
       ...this.campNames(),
       ...this.trainingNames(),
@@ -589,7 +571,6 @@ export class AcceptInvitePage {
     }
     const what = runsWhat({
       leagues: invite?.leagueNames.length ?? 0,
-      seasons: this.seasonNames().length,
       tournaments: this.tournamentNames().length,
       camps: this.campNames().length,
       trainings: this.trainingNames().length,
@@ -597,8 +578,6 @@ export class AcceptInvitePage {
     return `You’re invited to run ${what} as a manager.`;
   });
   protected readonly leagueList = computed(() => LIST.format(this.summary()?.leagueNames ?? []));
-  protected readonly seasonNames = computed(() => (this.summary()?.seasons ?? []).map(seasonLabel));
-  protected readonly seasonList = computed(() => LIST.format(this.seasonNames()));
   protected readonly tournamentNames = computed(() => this.summary()?.tournamentNames ?? []);
   protected readonly tournamentList = computed(() => LIST.format(this.tournamentNames()));
   protected readonly campNames = computed(() => this.summary()?.campNames ?? []);
@@ -619,7 +598,6 @@ export class AcceptInvitePage {
     }
     const names = [
       ...(done?.leagueNames ?? []),
-      ...(done?.seasons ?? []).map(seasonLabel),
       ...(done?.tournaments ?? []).map((t) => t.name),
       ...(done?.camps ?? []).map((c) => c.name),
       ...(done?.trainings ?? []).map((t) => t.name),

@@ -2,7 +2,6 @@ import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import {
-  mayOrganizeLeague,
   requireLeagueOrganizer,
   requireSeasonOrganizer,
   requireSeasonOrganizerOrForbidden,
@@ -336,7 +335,7 @@ export const getOrganizerView = query({
       pricesLocked: v.boolean(),
       pricesAvailable: v.boolean(),
       priceLimits: v.optional(priceLimitsValidator),
-      /** What the page shows of the league, so a manager of the season alone needs no access to it. */
+      /** What the page shows of the league, so it needs no second query. */
       league: v.object({
         name: v.string(),
         slug: v.string(),
@@ -346,7 +345,6 @@ export const getOrganizerView = query({
         organization: v.object({ name: v.string(), slug: v.string() }),
         organizationId: v.id('organizations'),
         role: roleValidator,
-        viewerCanManage: v.boolean(),
       }),
       /** Both set for a sport whose sets per game an organizer chooses. */
       setsPerGame: v.optional(setsPerGameValidator),
@@ -405,7 +403,6 @@ export const getOrganizerView = query({
         organization: { name: organization.name, slug: organization.slug },
         organizationId: organization._id,
         role: access.membership.role,
-        viewerCanManage: mayOrganizeLeague(access.membership, league._id),
       },
       ...(setsPerGameIsChosen(league.sport) && {
         setsPerGame: setsPerGameOfSeason(season),

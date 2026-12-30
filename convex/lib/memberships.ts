@@ -10,11 +10,10 @@ const USER_MEMBERSHIPS_BATCH = 100;
 
 export interface Assignments {
   leagueIds: Id<'leagues'>[];
-  seasonIds: Id<'seasons'>[];
   programIds: Id<'programs'>[];
 }
 
-const NOTHING_ASSIGNED: Assignments = { leagueIds: [], seasonIds: [], programIds: [] };
+const NOTHING_ASSIGNED: Assignments = { leagueIds: [], programIds: [] };
 
 export async function recountMemberships(
   ctx: Pick<QueryCtx, 'db'>,
@@ -68,14 +67,13 @@ export async function insertMembership(
   userId: Id<'users'>,
   organizationId: Id<'organizations'>,
   role: Role,
-  { leagueIds = [], seasonIds = [], programIds = [] }: Partial<Assignments> = {},
+  { leagueIds = [], programIds = [] }: Partial<Assignments> = {},
 ): Promise<Id<'memberships'>> {
   const membershipId = await ctx.db.insert('memberships', {
     userId,
     organizationId,
     role,
     leagueIds,
-    ...(seasonIds.length > 0 && { seasonIds }),
     ...(programIds.length > 0 && { programIds }),
   });
   await changeStaffCount(ctx, organizationId, 1);
@@ -91,18 +89,17 @@ export async function insertOwnerMembership(
   return insertMembership(ctx, userId, organizationId, 'owner');
 }
 
-// An empty `seasonIds` or `programIds` is left out, as `insertMembership` leaves it, so a changed membership matches an invited one.
+// An empty `programIds` is left out, as `insertMembership` leaves it, so a changed membership matches an invited one.
 export async function updateMembershipRole(
   ctx: Pick<MutationCtx, 'db'>,
   membership: Doc<'memberships'>,
   role: Role,
-  { leagueIds, seasonIds, programIds }: Assignments = NOTHING_ASSIGNED,
+  { leagueIds, programIds }: Assignments = NOTHING_ASSIGNED,
 ): Promise<void> {
   const assigned = role === 'assigned';
   await ctx.db.patch('memberships', membership._id, {
     role,
     leagueIds: assigned ? leagueIds : [],
-    seasonIds: assigned && seasonIds.length > 0 ? seasonIds : undefined,
     programIds: assigned && programIds.length > 0 ? programIds : undefined,
   });
 }

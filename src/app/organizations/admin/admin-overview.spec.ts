@@ -240,7 +240,7 @@ describe('AdminOverview', () => {
         'Publishing puts it on your public page.',
       );
       expect(text(steps(page)[3].querySelector('p'))).toBe(
-        'Add another admin, or a manager for the leagues and seasons you choose.',
+        'Add another admin, or a manager for the leagues and programs you choose.',
       );
       const links = steps(page).map((li) => {
         const a = li.querySelector('a');

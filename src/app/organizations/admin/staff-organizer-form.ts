@@ -35,7 +35,7 @@ import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { adminPath } from './admin-path';
-import { AssignmentChoice, type ChosenIds, type ChosenSeason } from './assignment-choice';
+import { AssignmentChoice, type ChosenIds } from './assignment-choice';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import {
   assignmentLoadFailure,
@@ -47,7 +47,6 @@ import {
 } from './staff-assignment-picker';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
-import { seasonLabel } from '../season-label';
 import { ROLE_WITH_ARTICLE } from '../staff-roles';
 
 export interface OrganizerMember {
@@ -55,7 +54,6 @@ export interface OrganizerMember {
   name: string;
   role: Role;
   leagueIds?: Id<'leagues'>[] | undefined;
-  seasons?: ChosenSeason[] | undefined;
   programIds?: Id<'programs'>[] | undefined;
   leagueNames?: string[] | undefined;
   tournamentNames?: string[] | undefined;
@@ -93,7 +91,6 @@ const REFUSALS: readonly string[] = [
 
 export interface AssignedNames {
   leagueNames?: string[] | undefined;
-  seasons?: { name: string; leagueName: string }[] | undefined;
   tournamentNames?: string[] | undefined;
   campNames?: string[] | undefined;
   trainingNames?: string[] | undefined;
@@ -102,7 +99,6 @@ export interface AssignedNames {
 export function assignedNameList(member: AssignedNames): string[] {
   return [
     ...(member.leagueNames ?? []),
-    ...(member.seasons ?? []).map(seasonLabel),
     ...(member.tournamentNames ?? []),
     ...(member.campNames ?? []),
     ...(member.trainingNames ?? []),
@@ -112,15 +108,14 @@ export function assignedNameList(member: AssignedNames): string[] {
 function assignmentsOf(member: OrganizerMember): Assignments {
   return {
     leagueIds: member.leagueIds ?? [],
-    seasonIds: (member.seasons ?? []).map(({ seasonId }) => seasonId),
     programIds: member.programIds ?? [],
     names: assignedNameList(member),
   };
 }
 
 function sameIds(a: ChosenIds, b: ChosenIds): boolean {
-  const left = new Set<string>([...a.leagueIds, ...a.seasonIds, ...a.programIds]);
-  const right = new Set<string>([...b.leagueIds, ...b.seasonIds, ...b.programIds]);
+  const left = new Set<string>([...a.leagueIds, ...a.programIds]);
+  const right = new Set<string>([...b.leagueIds, ...b.programIds]);
   return left.size === right.size && [...left].every((id) => right.has(id));
 }
 
@@ -263,7 +258,6 @@ export class StaffOrganizerForm {
   private destroyed = false;
   private preselected = false;
   private startingAtOpen: Assignments | null = null;
-  private seasonsAtOpen: readonly ChosenSeason[] | null = null;
   // After an assignmentsChanged refusal the live row is what the server compares against.
   private startingFollowsRow = false;
 
@@ -339,11 +333,11 @@ export class StaffOrganizerForm {
   );
   protected readonly alertTitle = computed(() =>
     this.mode() === 'change'
-      ? 'The leagues, seasons, and programs could not be saved.'
+      ? 'The leagues and programs could not be saved.'
       : 'The role could not be changed.',
   );
   protected readonly savingText = computed(() =>
-    this.mode() === 'change' ? 'Saving the leagues, seasons, and programs.' : 'Saving the role.',
+    this.mode() === 'change' ? 'Saving the leagues and programs.' : 'Saving the role.',
   );
 
   private readonly picker = viewChild(StaffAssignmentPicker);
@@ -354,7 +348,6 @@ export class StaffOrganizerForm {
     // Once, when the lists first answer, so a later answer never undoes the user's own choice.
     effect(() => {
       this.startingAtOpen ??= untracked(() => assignmentsOf(this.member()));
-      this.seasonsAtOpen ??= untracked(() => this.member().seasons ?? []);
       if (!this.ready() || this.preselected) return;
       this.preselected = true;
       if (untracked(this.mode) === 'change') untracked(() => this.checkStarting());
@@ -440,7 +433,6 @@ export class StaffOrganizerForm {
         ...chosen,
         fromAssignments: {
           leagueIds: previous.leagueIds,
-          seasonIds: previous.seasonIds,
           programIds: previous.programIds,
         },
       });
@@ -468,16 +460,11 @@ export class StaffOrganizerForm {
       ),
     );
     const live = assignmentsOf(this.member());
-    const keptSeasons = (this.member().seasons ?? []).filter(
-      ({ seasonId, leagueId }) =>
-        !listedLeagues.has(leagueId) && previous.seasonIds.includes(seasonId),
-    );
     return {
       leagueIds: [
         ...chosen.leagueIds,
         ...previous.leagueIds.filter((id) => !listedLeagues.has(id) && live.leagueIds.includes(id)),
       ],
-      seasonIds: [...chosen.seasonIds, ...keptSeasons.map(({ seasonId }) => seasonId)],
       programIds: [
         ...chosen.programIds,
         ...previous.programIds.filter(
@@ -522,14 +509,9 @@ export class StaffOrganizerForm {
       ...(this.training() ?? []),
     ];
     return [
-      ...(this.leagues() ?? [])
-        .filter((league) => leagueIds.includes(league.leagueId))
-        .map(({ name }) => name),
-      ...this.choice.chosenSeasons().map(seasonLabel),
-      ...programs
-        .filter((program) => programIds.includes(program.programId))
-        .map(({ name }) => name),
-    ];
+      ...(this.leagues() ?? []).filter((league) => leagueIds.includes(league.leagueId)),
+      ...programs.filter((program) => programIds.includes(program.programId)),
+    ].map(({ name }) => name);
   }
 
   private checkStarting(): void {
@@ -540,7 +522,6 @@ export class StaffOrganizerForm {
     const camps = ofList(this.camps());
     const training = ofList(this.training());
     for (const id of leagueIds) this.choice.toggleLeague(id, true);
-    for (const season of this.seasonsAtOpen ?? []) this.choice.toggleSeason(season, true);
     for (const id of programIds) {
       if (tournaments.has(id)) this.choice.toggleTournament(id, true);
       else if (camps.has(id)) this.choice.toggleCamp(id, true);

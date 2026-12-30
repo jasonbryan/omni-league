@@ -15,7 +15,6 @@ import {
   LIST_GAMES,
   openLoadingSeason,
   openSeason,
-  seasonLeague,
 } from './testing/season-harness';
 
 const CREATE = 'leagueGames:create';
@@ -385,7 +384,7 @@ describe('SeasonSchedule', () => {
     it('leaves the location to choose when the league has several', async () => {
       o = await openLoadingSeason();
       const locations = [...COED.locations, { locationId: 'loc_pier', name: 'Pier Fields' }];
-      o.subscription(GET_VIEW)!.emit({ ...SEASON, league: seasonLeague({ ...COED, locations }) });
+      o.subscription(GET_VIEW)!.emit({ ...SEASON, league: { ...COED, locations } });
       await o.flush();
       o.subscription('waitlist:listForOrganizer')!.emit({ rows: [], waitlistCount: 0 });
       o.subscription('freeAgents:listForOrganizer')!.emit({ rows: [], hasMore: false });

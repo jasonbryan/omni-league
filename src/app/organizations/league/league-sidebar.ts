@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
-  lucideCalendarDays,
   lucideChevronsUpDown,
   lucideDumbbell,
   lucideGlobe,
@@ -26,8 +25,6 @@ import { initials } from '../initials';
 import { campPath } from '../admin/camp-path';
 import { tournamentPath } from '../admin/tournament-path';
 import { trainingPath } from '../admin/training-path';
-import { seasonLabel } from '../season-label';
-import { seasonManagementPath } from '../season-management/season-management-path';
 import { leaguePath } from './league-path';
 
 interface Named {
@@ -35,12 +32,7 @@ interface Named {
   slug: string;
 }
 
-interface NamedSeason extends Named {
-  leagueName: string;
-  leagueSlug: string;
-}
-
-export type SidebarKind = 'league' | 'season' | 'tournament' | 'camp' | 'training';
+export type SidebarKind = 'league' | 'tournament' | 'camp' | 'training';
 
 const TOPICS = new Intl.ListFormat('en-US', { type: 'conjunction' });
 
@@ -56,7 +48,6 @@ function withPage(assigned: readonly Named[], page: Named | null): Named[] {
   imports: [NgIcon, RouterLink],
   providers: [
     provideIcons({
-      lucideCalendarDays,
       lucideChevronsUpDown,
       lucideDumbbell,
       lucideGlobe,
@@ -93,27 +84,6 @@ function withPage(assigned: readonly Named[], page: Named | null): Named[] {
                     [class]="item.isCurrent ? currentIcon : icon"
                     aria-hidden="true"
                   /><span class="min-w-0 flex-1">{{ item.name }}</span></a
-                >
-              </li>
-            }
-          </ul>
-        </div>
-      }
-      @if (seasons().length > 0) {
-        <div>
-          <p [class]="groupLabel">Your seasons</p>
-          <ul role="list" aria-label="Your seasons" class="mt-1 flex flex-col gap-0.5">
-            @for (item of seasons(); track item.path) {
-              <li>
-                <a
-                  [routerLink]="item.path"
-                  [attr.aria-current]="item.isCurrent ? current() : null"
-                  [class]="item.isCurrent ? currentRow : row"
-                  ><ng-icon
-                    name="lucideCalendarDays"
-                    [class]="item.isCurrent ? currentIcon : icon"
-                    aria-hidden="true"
-                  /><span class="min-w-0 flex-1">{{ item.label }}</span></a
                 >
               </li>
             }
@@ -199,7 +169,7 @@ function withPage(assigned: readonly Named[], page: Named | null): Named[] {
 export class LeagueSidebar {
   readonly organization = input.required<Named>();
   /** `organizations.listMine` stops at `LIST_MINE_LEAGUES_LIMIT` reads and may not have answered yet, so the current page's row is added here. */
-  readonly here = input.required<Named | NamedSeason>();
+  readonly here = input.required<Named>();
   readonly hereKind = input.required<SidebarKind>();
   /** `true` on a page inside the league, such as a season's, where the league's row is not the page itself. */
   readonly current = input<'page' | 'true'>('page');
@@ -238,20 +208,6 @@ export class LeagueSidebar {
         isCurrent: kind === 'league' && item.slug === here.slug,
       }),
     );
-  });
-  /** In the order `organizations.listMine` gives, newest first. */
-  protected readonly seasons = computed(() => {
-    const here = this.here();
-    const page = 'leagueSlug' in here ? here : null;
-    const isPage = (season: NamedSeason) =>
-      season.slug === page?.slug && season.leagueSlug === page.leagueSlug;
-    const assigned = this.mineHere()?.seasons ?? [];
-    const shown = page === null || assigned.some(isPage) ? assigned : [page, ...assigned];
-    return shown.map((season) => ({
-      label: seasonLabel(season),
-      path: seasonManagementPath(this.organization().slug, season.leagueSlug, season.slug),
-      isCurrent: isPage(season),
-    }));
   });
   protected readonly tournaments = computed(() => {
     const here = this.here();
@@ -293,7 +249,6 @@ export class LeagueSidebar {
   protected readonly navTopic = computed(() => {
     const topics = [
       this.leagues().length > 0 ? 'leagues' : null,
-      this.seasons().length > 0 ? 'seasons' : null,
       this.tournaments().length > 0 ? 'tournaments' : null,
       this.camps().length > 0 ? 'camps' : null,
       this.trainings().length > 0 ? 'training programs' : null,

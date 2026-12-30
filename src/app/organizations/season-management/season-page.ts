@@ -43,17 +43,6 @@ import { ProgramNoAccess } from '../admin/program-no-access';
                     slug: league.organization.slug,
                   }"
                 />
-              } @else if (!league.viewerCanManage) {
-                <app-league-sidebar
-                  [organization]="league.organization"
-                  [here]="{
-                    name: context.season()!.name,
-                    slug: context.seasonSlug(),
-                    leagueName: league.name,
-                    leagueSlug: league.slug,
-                  }"
-                  hereKind="season"
-                />
               } @else {
                 <app-league-sidebar
                   [organization]="league.organization"
@@ -74,7 +63,7 @@ import { ProgramNoAccess } from '../admin/program-no-access';
           }
         }
         @case ('forbidden') {
-          <app-program-no-access programType="season" />
+          <app-program-no-access programType="league" />
         }
         @case ('not-found') {
           <app-not-found-view />

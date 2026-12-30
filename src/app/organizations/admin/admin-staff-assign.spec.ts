@@ -66,7 +66,7 @@ const TOURNAMENTS = [
 const CAMPS = [
   { campId: 'cp_junior', programId: 'pg_junior', name: 'Junior Camp', slug: 'junior-camp' },
 ];
-const EMPTY_MESSAGE = 'Choose at least one league, season, tournament, or camp.';
+const EMPTY_MESSAGE = 'Choose at least one league, tournament, or camp.';
 
 const PRIYA_CHANGED = {
   ...PRIYA,
@@ -90,25 +90,23 @@ const SAVE_ARGS = {
   fromRole: 'assigned',
   role: 'assigned',
   leagueIds: ['lg_7v7', 'lg_4s'],
-  seasonIds: [],
   programIds: [],
-  fromAssignments: { leagueIds: ['lg_4s'], seasonIds: [], programIds: ['pg_gulf'] },
+  fromAssignments: { leagueIds: ['lg_4s'], programIds: ['pg_gulf'] },
 };
 const UNDO_ARGS = {
   membershipId: 'mem_priya',
   fromRole: 'assigned',
   role: 'assigned',
   leagueIds: ['lg_4s'],
-  seasonIds: [],
   programIds: ['pg_gulf'],
-  fromAssignments: { leagueIds: ['lg_7v7', 'lg_4s'], seasonIds: [], programIds: [] },
+  fromAssignments: { leagueIds: ['lg_7v7', 'lg_4s'], programIds: [] },
 };
 
-const SAVED_TITLE = "Priya Natarajan's leagues, seasons, and programs are saved.";
-const FORM_ALERT_TITLE = 'The leagues, seasons, and programs could not be saved.';
+const SAVED_TITLE = "Priya Natarajan's leagues and programs are saved.";
+const FORM_ALERT_TITLE = 'The leagues and programs could not be saved.';
 const CHANGED_MESSAGE = ROLE_CHANGE_MESSAGES.assignmentsChanged('Priya Natarajan');
 const FAILED_MESSAGE =
-  "Priya Natarajan's leagues, seasons, and programs are unchanged. Reload the page and try again.";
+  "Priya Natarajan's leagues and programs are unchanged. Reload the page and try again.";
 
 interface Lists {
   members?: unknown[];
@@ -118,7 +116,7 @@ interface Lists {
   training?: unknown[] | 'pending';
 }
 
-describe('AdminStaff: Change leagues, seasons, and programs', () => {
+describe('AdminStaff: Change leagues and programs', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
   let page: HTMLElement;
@@ -160,7 +158,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
     [...rowOf(name).querySelectorAll<HTMLButtonElement>('button')].find((b) =>
       text(b)?.startsWith(label),
     );
-  const changeButton = (name: string) => buttonIn(name, 'Change leagues, seasons, and programs');
+  const changeButton = (name: string) => buttonIn(name, 'Change leagues and programs');
   const adminButton = (name: string) => buttonIn(name, 'Make admin');
   const organizerButton = (name: string) => buttonIn(name, 'Make manager');
   const form = () => document.querySelector<HTMLFormElement>('#member-access form');
@@ -297,7 +295,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       await check('Junior Camp');
       await save();
       expect(groupsError()).toBeNull();
-      const nothing = { leagueIds: [], seasonIds: [], programIds: [] };
+      const nothing = { leagueIds: [], programIds: [] };
       const junior = { ...nothing, programIds: ['pg_junior'] };
       const args = { membershipId: 'mem_sam', fromRole: 'assigned', role: 'assigned' };
       expect(calls()).toEqual([[SET_ROLE, { ...args, ...nothing, fromAssignments: junior }]]);
@@ -334,7 +332,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       expect(buttons.map((button) => text(button))).toEqual([
         'Make admin for Priya Natarajan',
         'Make owner for Priya Natarajan',
-        'Change leagues, seasons, and programs for Priya Natarajan',
+        'Change leagues and programs for Priya Natarajan',
       ]);
     });
 
@@ -351,7 +349,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       expect(tokens(button.className)).toEqual(
         tokens(`${OUTLINE_BUTTON} h-auto! min-h-9 max-w-full whitespace-normal! py-1.5 text-start`),
       );
-      expect(text(button)).toBe('Change leagues, seasons, and programs for Priya Natarajan');
+      expect(text(button)).toBe('Change leagues and programs for Priya Natarajan');
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Priya Natarajan');
       expect(button.getAttribute('aria-haspopup')).toBe('dialog');
       expect(tokens(button.parentElement!.className)).toEqual(
@@ -361,7 +359,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
   });
 
   describe('the form', () => {
-    it('opens in the panel with every group and the current leagues, seasons, and programs checked', async () => {
+    it('opens in the panel with every group and the current leagues and programs checked', async () => {
       await open();
       expect(sheet()).toBeNull();
       expect(form()).toBeNull();
@@ -369,7 +367,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       const opened = form()!;
       expect(sheet()!.contains(opened)).toBe(true);
       expect(membersSection().querySelector('form')).toBeNull();
-      expect(panelHeading()).toBe("Change Priya Natarajan's leagues, seasons, and programs");
+      expect(panelHeading()).toBe("Change Priya Natarajan's leagues and programs");
       expect(opened.getAttribute('aria-labelledby')).toBe('member-access-heading');
       expect([...opened.querySelectorAll('legend')].map(text)).toEqual([
         'Leagues',
@@ -385,6 +383,18 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       const footer = opened.querySelector('[data-slot="form-footer"]')!;
       expect(footer.contains(saveButton())).toBe(true);
       expect(footer.contains(cancelButton()!)).toBe(true);
+    });
+
+    it('offers each league as one check box, with no season to choose', async () => {
+      await open();
+      await pressChange('Priya');
+      const [leagues] = form()!.querySelectorAll('fieldset');
+      expect([...leagues.querySelectorAll('label')].map(text)).toEqual(
+        LEAGUES.map(({ name }) => name),
+      );
+      expect(leagues.querySelectorAll('[role="checkbox"]')).toHaveLength(LEAGUES.length);
+      expect(form()!.querySelector('[aria-expanded]')).toBeNull();
+      expect(text(form())).not.toMatch(/season/i);
     });
 
     it('checks the current assignments once the lists answer after the form opened', async () => {
@@ -413,7 +423,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       expect(panelHeading()).toBe('Make Luis Herrera a manager');
       await pressCancel();
       await pressChange('Dana');
-      expect(panelHeading()).toBe("Change Dana Whitlock's leagues, seasons, and programs");
+      expect(panelHeading()).toBe("Change Dana Whitlock's leagues and programs");
       expect(document.querySelectorAll('#member-access form')).toHaveLength(1);
     });
 
@@ -506,7 +516,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       expectPendingSpinner(pending);
       expect(
         [...form()!.querySelectorAll('[role="status"]')].map((s) => s.textContent?.trim()),
-      ).toContain('Saving the leagues, seasons, and programs.');
+      ).toContain('Saving the leagues and programs.');
       await save();
       expect(o.convex.calls).toHaveLength(1);
     });
@@ -535,7 +545,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       adminButton('Priya')!.click();
       await pressUndo();
       expect(o.convex.calls).toHaveLength(2);
-      expect(panelHeading()).toBe("Change Priya Natarajan's leagues, seasons, and programs");
+      expect(panelHeading()).toBe("Change Priya Natarajan's leagues and programs");
       o.convex.calls[1].reject(new Error('Server Error: secret'));
       await o.flush();
       expectActive(changeButton('Priya'));
@@ -574,7 +584,6 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
             leagueIds: ['lg_4s', 'lg_far'],
             fromAssignments: {
               leagueIds: ['lg_4s', 'lg_far'],
-              seasonIds: [],
               programIds: ['pg_gulf'],
             },
           },
@@ -584,14 +593,14 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
   });
 
   describe('success', () => {
-    it('closes the panel; the status names the leagues, seasons, and programs with Undo; the row lists them, and its button takes focus', async () => {
+    it('closes the panel; the status names the leagues and programs with Undo; the row lists them, and its button takes focus', async () => {
       await changePriya();
       expect(form()).toBeNull();
       const status = statusBox()!;
       expect(status.getAttribute('role')).toBe('status');
       expect(statusTitle()).toBe(SAVED_TITLE);
       expect(statusMessage()).toBe(
-        "They run Coed 7v7 Rec and Sunday Reverse Coed 4s. Undo changing Priya Natarajan's leagues, seasons, and programs",
+        "They run Coed 7v7 Rec and Sunday Reverse Coed 4s. Undo changing Priya Natarajan's leagues and programs",
       );
       expect(assignmentsOf('Priya')).toBe('for Coed 7v7 Rec, Sunday Reverse Coed 4s');
       expect(sheet()).toBeNull();
@@ -603,7 +612,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
     it('sends the previous ids with fromAssignments set to the saved ones, named for the change, and shows "Undoing…"', async () => {
       await changePriya();
       expect(undoButton()!.querySelector('.sr-only')?.textContent).toBe(
-        " changing Priya Natarajan's leagues, seasons, and programs",
+        " changing Priya Natarajan's leagues and programs",
       );
       await pressUndo();
       expect(calls()[1]).toEqual([SET_ROLE, UNDO_ARGS]);
@@ -624,7 +633,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       const status = statusBox()!;
       expect(status.getAttribute('role')).toBe('status');
       expect(text(status)).toBe(
-        'Priya Natarajan runs the same leagues, seasons, and programs as before. They run Sunday Reverse Coed 4s and Gulf Coast Beach Open.',
+        'Priya Natarajan runs the same leagues and programs as before. They run Sunday Reverse Coed 4s and Gulf Coast Beach Open.',
       );
       expect(document.activeElement).toBe(status);
       expect(undoButton()).toBeUndefined();
@@ -638,9 +647,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       other.focus();
       o.convex.calls[1].resolve(null);
       await o.flush();
-      expect(statusTitle()).toBe(
-        'Priya Natarajan runs the same leagues, seasons, and programs as before.',
-      );
+      expect(statusTitle()).toBe('Priya Natarajan runs the same leagues and programs as before.');
       expect(document.activeElement).toBe(other);
     });
 
@@ -649,7 +656,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       [
         'assignmentGone',
         new ConvexError({ code: 'assignmentGone' }),
-        'Priya Natarajan still runs Coed 7v7 Rec and Sunday Reverse Coed 4s. A league, season, or program they ran before no longer exists.',
+        'Priya Natarajan still runs Coed 7v7 Rec and Sunday Reverse Coed 4s. A league or program they ran before no longer exists.',
       ],
       [
         'roleChanged',
@@ -734,7 +741,6 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
           ...SAVE_ARGS,
           fromAssignments: {
             leagueIds: ['lg_4s'],
-            seasonIds: [],
             programIds: ['pg_gulf', 'pg_junior'],
           },
         },
@@ -751,7 +757,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
         SET_ROLE,
         {
           ...SAVE_ARGS,
-          fromAssignments: { leagueIds: [], seasonIds: [], programIds: ['pg_gulf'] },
+          fromAssignments: { leagueIds: [], programIds: ['pg_gulf'] },
         },
       ]);
     });
@@ -763,7 +769,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       await emitMembers(
         withPriya({ ...PRIYA, campNames: ['Junior Camp'], programIds: ['pg_gulf', 'pg_junior'] }),
       );
-      expect(panelHeading()).toBe("Change Priya Natarajan's leagues, seasons, and programs");
+      expect(panelHeading()).toBe("Change Priya Natarajan's leagues and programs");
       expect(checked('Coed 7v7 Rec')).toBe(true);
       expect(checked('Junior Camp')).toBe(false);
       expect(statusBox()).toBeUndefined();
@@ -773,7 +779,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       [
         'assignmentGone',
         new ConvexError({ code: 'assignmentGone' }),
-        "Priya Natarajan's leagues, seasons, and programs are unchanged. A league, season, or program you chose no longer exists. Choose again and save.",
+        "Priya Natarajan's leagues and programs are unchanged. A league or program you chose no longer exists. Choose again and save.",
       ],
       [
         'roleChanged',
@@ -810,7 +816,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       const alert = formAlert()!;
       expect(alert.getAttribute('role')).toBe('alert');
       expect(text(alert)).toBe(
-        "You're offline. Nothing was sent. Priya Natarajan's leagues, seasons, and programs are unchanged. Try again when you're connected.",
+        "You're offline. Nothing was sent. Priya Natarajan's leagues and programs are unchanged. Try again when you're connected.",
       );
       expect(document.activeElement).toBe(alert);
       expect(checked('Coed 7v7 Rec')).toBe(true);
@@ -821,7 +827,7 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
       o.convex.calls[0].reject(new ConvexOfflineError());
       await o.flush();
       expect(text(formAlert())).toBe(
-        "You're offline. Nothing was sent. Priya Natarajan's leagues, seasons, and programs are unchanged. Try again when you're connected.",
+        "You're offline. Nothing was sent. Priya Natarajan's leagues and programs are unchanged. Try again when you're connected.",
       );
       expect(document.activeElement).toBe(formAlert());
     });
@@ -867,82 +873,6 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
         'The tournaments could not be loaded. Check your connection and try again.',
       );
       expectCancelOnly();
-    });
-  });
-
-  describe('single seasons of a league', () => {
-    const season = (seasonId: string, name: string, leagueId: string, leagueName: string) => ({
-      seasonId,
-      name,
-      leagueId,
-      leagueName,
-    });
-    const FALL = season('se_fall', 'Fall 2027', 'lg_7v7', 'Coed 7v7 Rec');
-    const FAR = season('se_far', 'Spring 2027', 'lg_far', 'Far League');
-    const RUNS_SEASONS = {
-      ...PRIYA,
-      leagueNames: [],
-      leagueIds: undefined,
-      tournamentNames: undefined,
-      programIds: undefined,
-      seasons: [FALL, FAR],
-    };
-    const ARGS = {
-      membershipId: 'mem_priya',
-      fromRole: 'assigned',
-      role: 'assigned',
-      leagueIds: [],
-      programIds: [],
-    };
-
-    async function openFall() {
-      await open({ members: withPriya(RUNS_SEASONS) });
-      await pressChange('Priya');
-      form()!.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click();
-      await o.flush();
-      o.subscription('seasons:listForOrganizer')!.emit([
-        { seasonId: 'se_fall', name: 'Fall 2027' },
-        { seasonId: 'se_summer', name: 'Summer 2027' },
-      ]);
-      await o.flush();
-    }
-
-    it('are named with their league in the member’s row and checked in the form', async () => {
-      await openFall();
-      expect(assignmentsOf('Priya')).toBe('for Fall 2027 · Coed 7v7 Rec, Spring 2027 · Far League');
-      expect(checked('Fall 2027')).toBe(true);
-      expect(checked('Summer 2027')).toBe(false);
-    });
-
-    it('are sent with the ones the page read, keep one of an unlisted league, and Undo puts them back', async () => {
-      await openFall();
-      await check('Fall 2027');
-      await check('Summer 2027');
-      await save();
-      const before = ['se_fall', 'se_far'];
-      const after = ['se_summer', 'se_far'];
-      const from = (seasonIds: string[]) => ({ leagueIds: [], seasonIds, programIds: [] });
-      expect(calls()).toEqual([
-        [SET_ROLE, { ...ARGS, seasonIds: after, fromAssignments: from(before) }],
-      ]);
-      o.convex.calls[0].resolve(null);
-      await o.flush();
-      expect(statusMessage()).toContain('They run Summer 2027 · Coed 7v7 Rec.');
-      await pressUndo();
-      expect(calls()[1]).toEqual([
-        SET_ROLE,
-        { ...ARGS, seasonIds: before, fromAssignments: from(after) },
-      ]);
-    });
-
-    it('give way to the whole league when it is checked', async () => {
-      await openFall();
-      await check('Coed 7v7 Rec');
-      await save();
-      expect(o.convex.calls[0].args).toMatchObject({
-        leagueIds: ['lg_7v7'],
-        seasonIds: ['se_far'],
-      });
     });
   });
 });

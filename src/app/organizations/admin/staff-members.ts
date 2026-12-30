@@ -90,7 +90,6 @@ interface RoleUndo {
   earlier: Role;
   made: Role;
   leagueIds: Id<'leagues'>[];
-  seasonIds: Id<'seasons'>[];
   programIds: Id<'programs'>[];
 }
 
@@ -221,7 +220,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
               <app-admin-alert
                 #noticeAlert
                 kind="success"
-                [title]="notice.name + ' runs the same leagues, seasons, and programs as before.'"
+                [title]="notice.name + ' runs the same leagues and programs as before.'"
                 [description]="runsText(notice.names)"
               />
             }
@@ -358,9 +357,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                         name="lucideListChecks"
                         data-icon="inline-start"
                         aria-hidden="true"
-                      />Change leagues, seasons, and programs<span class="sr-only">
-                        for {{ row.name }}</span
-                      >
+                      />Change leagues and programs<span class="sr-only"> for {{ row.name }}</span>
                     </button>
                   } @else {
                     <button
@@ -511,8 +508,7 @@ export class StaffMembers {
     return entry ? [entry] : [];
   });
   protected readonly panelHeading = signal('');
-  protected readonly assignmentsAlertTitle =
-    'The leagues, seasons, and programs could not be saved.';
+  protected readonly assignmentsAlertTitle = 'The leagues and programs could not be saved.';
   protected readonly undoing = computed(() => this.undoCall.pending());
   protected readonly organizerForm = viewChild(StaffOrganizerForm);
   private readonly panel = viewChild<FormPanel>('organizerPanel');
@@ -603,12 +599,12 @@ export class StaffMembers {
   protected undoneDescription({ earlier, managesNothing }: UndoneNotice): string {
     if (managesNothing) return 'They see the same camps and training programs as before.';
     return earlier === 'assigned'
-      ? 'They run the same leagues, seasons, and programs as before.'
+      ? 'They run the same leagues and programs as before.'
       : this.roleDescription(earlier, []);
   }
 
   protected savedTitle(name: string): string {
-    return `${name}'s leagues, seasons, and programs are saved.`;
+    return `${name}'s leagues and programs are saved.`;
   }
 
   protected runsText(names: string[]): string {
@@ -619,7 +615,7 @@ export class StaffMembers {
 
   protected undoName(target: UndoTarget): string {
     return target.kind === 'assignments'
-      ? `changing ${target.name}'s leagues, seasons, and programs`
+      ? `changing ${target.name}'s leagues and programs`
       : `making ${target.name} ${this.roleArticle(target.made)}`;
   }
 
@@ -643,7 +639,7 @@ export class StaffMembers {
     this.opener = opener;
     this.panelHeading.set(
       mode === 'change'
-        ? `Change ${row.name}'s leagues, seasons, and programs`
+        ? `Change ${row.name}'s leagues and programs`
         : `Make ${row.name} a manager`,
     );
     this.openForm.set({ membershipId: row.membershipId, mode, role: row.role });
@@ -694,7 +690,6 @@ export class StaffMembers {
           earlier: member.role,
           made: 'assigned',
           leagueIds: [],
-          seasonIds: [],
           programIds: [],
         },
         assignedNames,
@@ -760,7 +755,6 @@ export class StaffMembers {
           earlier: row.role,
           made: role,
           leagueIds: row.leagueIds ?? [],
-          seasonIds: (row.seasons ?? []).map(({ seasonId }) => seasonId),
           programIds: row.programIds ?? [],
         },
         assignedNames: [],
@@ -785,11 +779,9 @@ export class StaffMembers {
           fromRole: 'assigned',
           role: 'assigned',
           leagueIds: target.previous.leagueIds,
-          seasonIds: target.previous.seasonIds,
           programIds: target.previous.programIds,
           fromAssignments: {
             leagueIds: target.saved.leagueIds,
-            seasonIds: target.saved.seasonIds,
             programIds: target.saved.programIds,
           },
         });
@@ -800,11 +792,10 @@ export class StaffMembers {
           fromRole: target.made,
           role: target.earlier,
           leagueIds: target.leagueIds,
-          seasonIds: target.seasonIds,
           programIds: target.programIds,
         });
-        const { name, earlier, leagueIds, seasonIds, programIds } = target;
-        const assignments = [...leagueIds, ...seasonIds, ...programIds];
+        const { name, earlier, leagueIds, programIds } = target;
+        const assignments = [...leagueIds, ...programIds];
         const managesNothing = earlier === 'assigned' && assignments.length === 0;
         this.show({ kind: 'undone', name, earlier, managesNothing });
       }

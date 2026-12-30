@@ -1400,7 +1400,6 @@ const accountKeyValidator = v.union(
   v.literal('owner'),
   v.literal('admin'),
   v.literal('organizer'),
-  v.literal('season'),
   v.literal('coach'),
   v.literal('player'),
   v.literal('captain'),
@@ -1426,7 +1425,6 @@ interface DemoMembership {
   organizationSlug: string;
   role: Role;
   leagueSlugs: readonly string[];
-  seasons?: readonly { leagueSlug: string; seasonSlug: string }[];
   tournamentSlugs?: readonly string[];
   /** Camps and training programs the account coaches, whether or not it manages them. */
   coaches?: readonly { type: 'camp' | 'training'; slug: string }[];
@@ -1462,18 +1460,6 @@ export const DEMO_ACCOUNTS: Readonly<
       },
     ],
   },
-  season: {
-    email: `season@${DEMO_ACCOUNT_DOMAIN}`,
-    name: 'Demo Season Manager',
-    memberships: [
-      {
-        organizationSlug: 'gulf-coast-sport-social',
-        role: 'assigned',
-        leagueSlugs: [],
-        seasons: [{ leagueSlug: 'sunday-reverse-coed-4s', seasonSlug: 'current-season' }],
-      },
-    ],
-  },
   coach: {
     email: `coach@${DEMO_ACCOUNT_DOMAIN}`,
     name: 'Demo Coach',
@@ -1499,7 +1485,6 @@ const ACCOUNT_KEYS = [
   'owner',
   'admin',
   'organizer',
-  'season',
   'coach',
   'player',
   'captain',
@@ -2292,7 +2277,6 @@ const demoResultValidator = v.object({
     owner: accountCodeValidator,
     admin: accountCodeValidator,
     organizer: accountCodeValidator,
-    season: accountCodeValidator,
     coach: accountCodeValidator,
     player: accountCodeValidator,
     captain: accountCodeValidator,
@@ -2324,20 +2308,6 @@ async function leagueIdsBySlugs(
       .unique();
     if (!league) return null;
     ids.push(league._id);
-  }
-  return ids;
-}
-
-async function seasonIdsBySlugs(
-  ctx: Pick<MutationCtx, 'db'>,
-  orgSlug: string,
-  seasons: readonly { leagueSlug: string; seasonSlug: string }[],
-): Promise<Id<'seasons'>[] | null> {
-  const ids: Id<'seasons'>[] = [];
-  for (const slugs of seasons) {
-    const found = await findSeasonBySlugs(ctx, { orgSlug, ...slugs });
-    if (!found) return null;
-    ids.push(found.season._id);
   }
   return ids;
 }
@@ -2494,21 +2464,15 @@ export const grantDemoMemberships = internalMutation({
         .unique();
       if (existing) continue;
       const leagueIds = await leagueIdsBySlugs(ctx, organization._id, membership.leagueSlugs);
-      const seasonIds = await seasonIdsBySlugs(
-        ctx,
-        membership.organizationSlug,
-        membership.seasons ?? [],
-      );
       const managed = await programsBySlugs(
         ctx,
         organization._id,
         (membership.tournamentSlugs ?? []).map((slug) => ({ type: 'tournament', slug }) as const),
       );
       const coached = await programsBySlugs(ctx, organization._id, membership.coaches ?? []);
-      if (!leagueIds || !seasonIds || !managed || !coached) continue;
+      if (!leagueIds || !managed || !coached) continue;
       await insertMembership(ctx, user._id, organization._id, membership.role, {
         leagueIds,
-        seasonIds,
         programIds: managed.map(({ _id }) => _id),
       });
       for (const program of coached) {
@@ -4045,7 +4009,6 @@ export const demo = internalAction({
       owner: 'skipped:unset',
       admin: 'skipped:unset',
       organizer: 'skipped:unset',
-      season: 'skipped:unset',
       coach: 'skipped:unset',
       player: 'skipped:unset',
       captain: 'skipped:unset',

@@ -613,7 +613,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
         priceLimits: PRICE_LIMITS,
         setsPerGame: 1,
         setsPerGameLocked: false,
-        league: { ...COED, viewerCanManage: true },
+        league: COED,
       },
       'freeAgents:listForOrganizer': {
         rows: [

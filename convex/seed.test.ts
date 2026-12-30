@@ -1030,7 +1030,6 @@ describe('seed:demo', () => {
       'owner',
       'admin',
       'organizer',
-      'season',
       'coach',
       'player',
       'captain',

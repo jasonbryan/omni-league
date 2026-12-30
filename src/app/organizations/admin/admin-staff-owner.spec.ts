@@ -99,11 +99,7 @@ describe('AdminStaff: owners', () => {
     expect(badgeOf('Ana')).toBe('Owner');
     expect(buttonsOf('Ana')).toEqual(['Make admin', 'Make manager']);
     expect(buttonsOf('Luis')).toEqual(['Make owner', 'Make manager']);
-    expect(buttonsOf('Priya')).toEqual([
-      'Make admin',
-      'Make owner',
-      'Change leagues, seasons, and programs',
-    ]);
+    expect(buttonsOf('Priya')).toEqual(['Make admin', 'Make owner', 'Change leagues and programs']);
     expect(buttonsOf('Maya')).toEqual([]);
     expect(text(o.page)).not.toContain(ASK_AN_OWNER);
   });
@@ -112,7 +108,7 @@ describe('AdminStaff: owners', () => {
     await open({ role: 'admin' });
     expect(buttonsOf('Ana')).toEqual([]);
     expect(buttonsOf('Luis')).toEqual([]);
-    expect(buttonsOf('Priya')).toEqual(['Change leagues, seasons, and programs']);
+    expect(buttonsOf('Priya')).toEqual(['Change leagues and programs']);
     expect(text(o.page)).toContain(ASK_AN_OWNER);
   });
 
@@ -158,7 +154,6 @@ describe('AdminStaff: owners', () => {
         fromRole: to,
         role: from,
         leagueIds: leagues,
-        seasonIds: [],
         programIds: [],
       });
       undone.resolve(null);
@@ -171,11 +166,7 @@ describe('AdminStaff: owners', () => {
   it('shows Saving… on the pressed button only', async () => {
     await open({});
     await press(rowOf('Priya'), 'Make owner');
-    expect(buttonsOf('Priya')).toEqual([
-      'Make admin',
-      'Saving…',
-      'Change leagues, seasons, and programs',
-    ]);
+    expect(buttonsOf('Priya')).toEqual(['Make admin', 'Saving…', 'Change leagues and programs']);
   });
 
   it('an owner made a manager from the form is named by the role they still hold when it is refused', async () => {
