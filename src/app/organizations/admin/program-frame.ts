@@ -23,6 +23,7 @@ import {
   lucideMapPin,
   lucideUsers,
 } from '@ng-icons/lucide';
+import { mayInProgram } from '../../../../convex/lib/permissions';
 import { programTypeClosedNote } from '../../../../convex/lib/programTypesOpen';
 import { PageTitle } from '../../core/page-title';
 import { NotFoundView } from '../../not-found/not-found-view';
@@ -42,7 +43,8 @@ import { PublishProgramDialog } from './publish-program-dialog';
 import type { ManagedTraining } from './training-context';
 import type { PaymentsViewer } from './payments-viewer';
 
-const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its page online.';
+const STAFF_ONLY = 'Only your staff can see it.';
+const DRAFT_DESCRIPTION = `${STAFF_ONLY} Publish it to put its page online.`;
 
 /**
  * The management page of a program type with places: its heading, publishing, details, and the views it shows when it cannot be
@@ -126,7 +128,7 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                     ><ng-icon name="lucideGlobe" data-icon="inline-start" aria-hidden="true" />View
                     public page</a
                   >
-                } @else if (!publishClosed()) {
+                } @else if (mayManage() && !publishClosed()) {
                   <button
                     #publishButton
                     type="button"
@@ -284,9 +286,11 @@ export class ProgramFrame {
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly detailRows = [1, 2];
   protected readonly noun = computed(() => PROGRAM_NOUNS[this.programType()].one);
-  protected readonly draftDescription = computed(() =>
-    this.publishClosed() ? programTypeClosedNote(this.programType()) : DRAFT_DESCRIPTION,
-  );
+  protected readonly mayManage = computed(() => mayInProgram(this.program()?.role, 'manage'));
+  protected readonly draftDescription = computed(() => {
+    if (!this.mayManage()) return STAFF_ONLY;
+    return this.publishClosed() ? programTypeClosedNote(this.programType()) : DRAFT_DESCRIPTION;
+  });
   protected readonly publicPath = computed(() => {
     const program = this.program();
     return program

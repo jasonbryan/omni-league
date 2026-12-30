@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { deleteUserCampRegistrations } from './campRegistrationWrites';
 import { deleteUserCampWaitlistEntries } from './campWaitlistWrites';
 import { deleteUserMemberships } from './memberships';
+import { unlinkUserCoaches } from './programCoaches';
 import { MAX_SUBSCRIPTIONS_PER_USER } from './pushSubscription';
 import { TEST_SEND_LIMIT } from './pushTestSend';
 import { deleteUserRosterRows } from './rosterWrites';
@@ -48,6 +49,7 @@ export async function deleteUserRecord(
     .take(TEST_SEND_LIMIT * 2);
   for (const row of testSends) await ctx.db.delete('pushTestSends', row._id);
   await deleteUserMemberships(ctx, user._id);
+  await unlinkUserCoaches(ctx, user._id);
   await deleteUserCampRegistrations(ctx, user._id);
   await deleteUserRosterRows(ctx, user._id);
   await deleteUserCampWaitlistEntries(ctx, user._id);

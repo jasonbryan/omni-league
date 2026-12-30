@@ -51,7 +51,7 @@ import {
   storeInvoiceId,
 } from './lib/platformBillWrites';
 import { pricedPlayers } from './lib/playerCharge';
-import { insertCoach } from './lib/programCoaches';
+import { coachRowOf, insertCoach } from './lib/programCoaches';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { addCalendarDays, dateAtUtcMinus12 } from './lib/registration';
 import type { RegistrationDoc } from './lib/registrationRef';
@@ -1400,6 +1400,7 @@ const accountKeyValidator = v.union(
   v.literal('admin'),
   v.literal('organizer'),
   v.literal('season'),
+  v.literal('coach'),
   v.literal('player'),
   v.literal('captain'),
   v.literal('guardian'),
@@ -1426,6 +1427,9 @@ interface DemoMembership {
   leagueSlugs: readonly string[];
   seasons?: readonly { leagueSlug: string; seasonSlug: string }[];
   tournamentSlugs?: readonly string[];
+  campSlugs?: readonly string[];
+  /** Camps and training programs the account coaches, whether or not it manages them. */
+  coaches?: readonly { type: 'camp' | 'training'; slug: string }[];
 }
 
 /**
@@ -1470,6 +1474,23 @@ export const DEMO_ACCOUNTS: Readonly<
       },
     ],
   },
+  coach: {
+    email: `coach@${DEMO_ACCOUNT_DOMAIN}`,
+    name: 'Demo Coach',
+    memberships: [
+      {
+        organizationSlug: 'gulf-coast-sport-social',
+        role: 'assigned',
+        leagueSlugs: [],
+        campSlugs: ['fall-break-camp'],
+        coaches: [
+          { type: 'camp', slug: 'junior-beach-volleyball-camp' },
+          { type: 'camp', slug: 'fall-break-camp' },
+          { type: 'training', slug: 'thursday-drop-in-clinic' },
+        ],
+      },
+    ],
+  },
   player: { email: `player@${DEMO_ACCOUNT_DOMAIN}`, name: 'Demo Player', memberships: [] },
   captain: { email: `captain@${DEMO_ACCOUNT_DOMAIN}`, name: 'Demo Captain', memberships: [] },
   guardian: { email: `guardian@${DEMO_ACCOUNT_DOMAIN}`, name: 'Demo Guardian', memberships: [] },
@@ -1480,6 +1501,7 @@ const ACCOUNT_KEYS = [
   'admin',
   'organizer',
   'season',
+  'coach',
   'player',
   'captain',
   'guardian',
@@ -2264,6 +2286,7 @@ const demoResultValidator = v.object({
     admin: accountCodeValidator,
     organizer: accountCodeValidator,
     season: accountCodeValidator,
+    coach: accountCodeValidator,
     player: accountCodeValidator,
     captain: accountCodeValidator,
     guardian: accountCodeValidator,
@@ -2312,23 +2335,23 @@ async function seasonIdsBySlugs(
   return ids;
 }
 
-async function tournamentProgramIdsBySlugs(
+async function programsBySlugs(
   ctx: Pick<MutationCtx, 'db'>,
   organizationId: Id<'organizations'>,
-  slugs: readonly string[],
-): Promise<Id<'programs'>[] | null> {
-  const ids: Id<'programs'>[] = [];
-  for (const slug of slugs) {
+  programs: readonly { type: Doc<'programs'>['type']; slug: string }[],
+): Promise<Doc<'programs'>[] | null> {
+  const found: Doc<'programs'>[] = [];
+  for (const { type, slug } of programs) {
     const program = await ctx.db
       .query('programs')
       .withIndex('by_organizationId_and_slug', (q) =>
         q.eq('organizationId', organizationId).eq('slug', slug),
       )
       .unique();
-    if (program?.type !== 'tournament') return null;
-    ids.push(program._id);
+    if (program?.type !== type) return null;
+    found.push(program);
   }
-  return ids;
+  return found;
 }
 
 /** So a run stores each file only once. */
@@ -2442,17 +2465,23 @@ export const grantDemoMemberships = internalMutation({
         membership.organizationSlug,
         membership.seasons ?? [],
       );
-      const programIds = await tournamentProgramIdsBySlugs(
-        ctx,
-        organization._id,
-        membership.tournamentSlugs ?? [],
-      );
-      if (!leagueIds || !seasonIds || !programIds) continue;
+      const managed = await programsBySlugs(ctx, organization._id, [
+        ...(membership.tournamentSlugs ?? []).map(
+          (slug) => ({ type: 'tournament', slug }) as const,
+        ),
+        ...(membership.campSlugs ?? []).map((slug) => ({ type: 'camp', slug }) as const),
+      ]);
+      const coached = await programsBySlugs(ctx, organization._id, membership.coaches ?? []);
+      if (!leagueIds || !seasonIds || !managed || !coached) continue;
       await insertMembership(ctx, user._id, organization._id, membership.role, {
         leagueIds,
         seasonIds,
-        programIds,
+        programIds: managed.map(({ _id }) => _id),
       });
+      for (const program of coached) {
+        if (await coachRowOf(ctx, user._id, program)) continue;
+        await insertCoach(ctx, program, DEMO_ACCOUNTS[account].name, user._id);
+      }
       inserted++;
     }
     return inserted;
@@ -3980,6 +4009,7 @@ export const demo = internalAction({
       admin: 'skipped:unset',
       organizer: 'skipped:unset',
       season: 'skipped:unset',
+      coach: 'skipped:unset',
       player: 'skipped:unset',
       captain: 'skipped:unset',
       guardian: 'skipped:unset',

@@ -17,6 +17,12 @@ export interface CoachInputError {
   message: string;
 }
 
+export interface CoachEmailError {
+  field: 'email';
+  code: 'emailInvalid' | 'notOnStaff' | 'alreadyCoaches';
+  message: string;
+}
+
 export const COACH_MESSAGES = {
   coachEmpty: 'Enter the coach’s name.',
   coachTooLong: (length: number) =>
@@ -25,6 +31,21 @@ export const COACH_MESSAGES = {
   coachRepeated: (name: string) => `${name} is already on the list. Enter another name.`,
   coachLimit: `There are already ${MAX_PROGRAM_COACHES} coaches, the most allowed. Remove one first.`,
 } as const;
+
+export const COACH_EMAIL_MESSAGES = {
+  notOnStaff: 'Nobody on your staff has this address.',
+  alreadyCoaches: (email: string) => `${email} is already a coach here. Enter another address.`,
+} as const;
+
+/** What `ConvexError` answers for a coach that someone else has removed, or given access, since the page read the list. */
+export const COACH_GONE = {
+  code: 'coachGone',
+  message: 'This coach is no longer on the list.',
+};
+export const COACH_HAS_ACCESS = {
+  code: 'coachHasAccess',
+  message: 'This coach already has access.',
+};
 
 export const LAST_COACH_MESSAGE = 'A training program needs at least one coach. Add another first.';
 

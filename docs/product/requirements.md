@@ -25,19 +25,23 @@ Leagues belong to an organization.
 
 ## Organizations and staff
 
-Owner answers, 2026-10-09 (chat), with the roles as changed on 2026-12-29 (chat): "Id like to change the permission and roles a bit. there should be Owner, admin, coach for camps (allow more than one for camps and training), then something for individual or multiple camp and tournament, season, training specific management". [#1226](https://github.com/jasonbryan/omni-league/issues/1226) plans the coach role.
+Owner answers, 2026-10-09 (chat), with the roles as changed on 2026-12-29 (chat): "Id like to change the permission and roles a bit. there should be Owner, admin, coach for camps (allow more than one for camps and training), then something for individual or multiple camp and tournament, season, training specific management".
 
-- An organization has three staff roles today:
+- An organization has four staff roles:
   - **Owners** manage everything in the organization. Only they connect Stripe, pay the platform bill, and add or change owners and admins (owner decision, 2026-12-29, on [#1228](https://github.com/jasonbryan/omni-league/issues/1228): "Payments setup, bills, owners and admins").
   - **Admins** manage everything else, and invite and change managers. They see a platform bill's amount and due date, and are told to ask an owner to pay it.
   - **Managers** run the specific leagues, single seasons, tournaments, camps, and training programs they are assigned to.
     - A league's manager runs all its seasons, and those added later.
     - A season's manager runs that season only: its details, prices, publishing, teams, free agents, waitlist, games, results, and stat lines. They see minors' full names and the emails of captains and free agents in that season only. They can't open or change the league, add a season to it, or publish the season while the league is a draft.
+  - **Coaches** see the camps and training programs they coach, and change nothing (owner decision, 2026-12-29, on [#1226](https://github.com/jasonbryan/omni-league/issues/1226): "See the schedule and who signed up").
+    - They see the program, drafts included, with its sessions or classes, and who is registered and waiting: the name, a minor's guardian's name, and when they registered. They see no prices, payments, or email addresses.
+    - An owner or admin gives a coach access by the email address of someone already on the staff, and ends it by removing the coach. A coach with no account is only a name on the public page.
+    - A coach may also manage the same camp or training program, or only coach it while someone else manages it (owner, 2026-12-29, chat). Someone who does both has a manager's rights, and each role is given and removed on its own.
 - **An organization keeps an owner.** Nobody changes their own role. When the last owner's account is deleted, its oldest admin becomes the owner. With no admin either, the project owner appoints one ([hosting](../process/hosting.md#an-organization-without-an-owner)).
 - **Organizer** means whoever may run a program or a season: an owner, an admin, or a manager of it.
 - One person can belong to several organizations, with a role in each.
 - **Any signed-in user may create an organization** and becomes its first owner (owner answer, 2026-10-09, chat: "Any signed-in user"), within the limits in [Payments, Platform bill limits](#platform-bill-limits).
-- **The organization is the access boundary for staff.** Staff see and change only their own organization's data. A manager is further limited to what is assigned to them.
+- **The organization is the access boundary for staff.** Staff see and change only their own organization's data. A manager is further limited to what is assigned to them, and a coach to what they coach.
 
 ## Accounts, players, and guardians
 
@@ -256,7 +260,7 @@ An organization offers **programs** of four **program types**: league, tournamen
 
 Every type shares:
 
-- the organization, its staff, and its access boundary. A manager can be assigned any program, with the same rights as for a league, including publish (#338);
+- the organization, its staff, and its access boundary. A manager can be assigned any program, with the same rights as for a league, including publish (#338). A coach sees the camps and training programs they coach;
 - locations, draft then publish, and a public page that leads with what's open now;
 - registration: an account, a deadline, a capacity, and a waitlist when full (#341, #358, #365, #368);
 - payments through Stripe Connect, with the application fee. Prices and checkout for each type follow the league checkout slices;

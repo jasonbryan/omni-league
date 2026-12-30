@@ -1,4 +1,4 @@
-import type { ObjectType } from 'convex/values';
+import { v, type Infer, type ObjectType } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import {
@@ -8,13 +8,20 @@ import {
 } from '../payments/registration';
 import { authEmailsOf } from './authUsers';
 import type { Participant } from './individualRegistration';
+import type { ProgramAction } from './permissions';
 
 export const REMOVED_ACCOUNT_NAME = 'Removed account';
 
+/** The email is there only for a caller with `viewGuardianContact`. */
+export const guardianValidator = v.object({ name: v.string(), email: v.optional(v.string()) });
+
 export interface NamedParticipant {
   name: string;
-  guardian?: { name: string; email: string };
+  guardian?: Infer<typeof guardianValidator>;
 }
+
+/** What the caller may do in the program, as `requireProgramReader` answers it. What they may not see is neither read nor returned. */
+export type May = (action: ProgramAction) => boolean;
 
 export type RegistrantPayment = ObjectType<typeof registrantPaymentField>;
 
@@ -35,6 +42,7 @@ export function byName(
 export async function namedParticipants(
   ctx: Pick<QueryCtx, 'db' | 'runQuery'>,
   rows: readonly { userId: Id<'users'>; participant: Participant }[],
+  may: May,
 ): Promise<NamedParticipant[]> {
   const userIds = [...new Set(rows.map(({ userId }) => userId))];
   const users = new Map<Id<'users'>, Doc<'users'>>();
@@ -46,14 +54,17 @@ export async function namedParticipants(
       participant.kind === 'minor' && users.has(userId) ? [users.get(userId)!.authUserId] : [],
     ),
   );
-  const emails = await authEmailsOf(ctx, [...guardianIds]);
+  const emails = may('viewGuardianContact') ? await authEmailsOf(ctx, [...guardianIds]) : null;
   return rows.map(({ userId, participant }): NamedParticipant => {
     const user = users.get(userId);
     if (participant.kind === 'self') return { name: user?.name ?? REMOVED_ACCOUNT_NAME };
     return {
       name: participant.minorName,
       ...(user && {
-        guardian: { name: user.name, email: emails.get(user.authUserId) ?? '' },
+        guardian: {
+          name: user.name,
+          ...(emails && { email: emails.get(user.authUserId) ?? '' }),
+        },
       }),
     };
   });
@@ -63,16 +74,19 @@ export async function campRegistrantsOf(
   ctx: Pick<QueryCtx, 'db' | 'runQuery'>,
   camp: Doc<'camps'>,
   session: Doc<'campSessions'>,
+  may: May,
 ): Promise<CampRegistrant[]> {
   const registrations = await ctx.db
     .query('campRegistrations')
     .withIndex('by_sessionId_and_userId_and_participantKey', (q) => q.eq('sessionId', session._id))
     .take(session.places);
-  const named = await namedParticipants(ctx, registrations);
+  const named = await namedParticipants(ctx, registrations, may);
   const price = campPlacePrice(camp, session);
-  const payments = await Promise.all(
-    registrations.map((registration) => registrantPayment(ctx, registration, price)),
-  );
+  const payments = may('viewPaymentState')
+    ? await Promise.all(
+        registrations.map((registration) => registrantPayment(ctx, registration, price)),
+      )
+    : [];
   return registrations
     .map((registration, index): CampRegistrant => ({
       registrationId: registration._id,

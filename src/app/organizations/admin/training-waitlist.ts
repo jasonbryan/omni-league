@@ -20,7 +20,7 @@ import { SupportContact } from '../../verify-email/support-contact';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { ICON_ONLY_BELOW_SM_OUTLINE_BUTTON } from './button-classes';
-import { guardianLine } from './guardian-line';
+import { guardianLine, type Guardian } from './guardian-line';
 import { injectWaitlistPromotion } from './waitlist-promotion';
 import { formatDay } from './format-day';
 import { PayBillLine } from './pay-bill-line';
@@ -148,13 +148,15 @@ interface WaitingRow {
           </div>
         } @else if (rows(); as rows) {
           @if (rows.length > 0) {
-            <p
-              id="promote-hint"
-              data-slot="promote-hint"
-              class="py-3 text-sm text-muted-foreground"
-            >
-              {{ promoteHint }}
-            </p>
+            @if (mayPromote()) {
+              <p
+                id="promote-hint"
+                data-slot="promote-hint"
+                class="py-3 text-sm text-muted-foreground"
+              >
+                {{ promoteHint }}
+              </p>
+            }
             <ng-template #detailLine let-row>
               <span
                 data-slot="waiting-detail"
@@ -197,14 +199,17 @@ interface WaitingRow {
                       Joined
                     </th>
                     <th hlmTh scope="col" class="text-start max-sm:hidden">Name</th>
-                    <th hlmTh scope="col" [class]="pinnedCell + ' ' + shrunk" class="text-end">
-                      <span class="sr-only">Promote</span>
-                    </th>
+                    @if (mayPromote()) {
+                      <th hlmTh scope="col" [class]="pinnedCell + ' ' + shrunk" class="text-end">
+                        <span class="sr-only">Promote</span>
+                      </th>
+                    }
                   </tr>
                 </thead>
                 <tbody hlmTBody>
                   @for (row of rows; track row.trainingWaitlistEntryId; let index = $index) {
-                    @let detailBelow = row.classDate !== undefined || row.guardian !== undefined;
+                    @let hasDetail = row.classDate !== undefined || row.guardian !== undefined;
+                    @let detailBelow = mayPromote() && hasDetail;
                     <tr hlmTr data-slot="waiting" [class]="detailBelow ? rowAboveDetail : ''">
                       <td hlmTd class="tabular-nums" [class]="detailBelow ? cellAboveDetail : ''">
                         {{ index + 1 }}
@@ -219,7 +224,7 @@ interface WaitingRow {
                           {{ row.name }}
                           @if (aboveDetail) {
                             <span class="sr-only">{{ detailText(row) }}</span>
-                          } @else if (detailBelow) {
+                          } @else if (hasDetail) {
                             <ng-container
                               *ngTemplateOutlet="detailLine; context: { $implicit: row }"
                             />
@@ -258,39 +263,41 @@ interface WaitingRow {
                           context: { $implicit: 'max-sm:hidden', aboveDetail: detailBelow }
                         "
                       />
-                      <td
-                        hlmTd
-                        [class]="pinnedCell"
-                        class="text-end"
-                        [attr.rowspan]="detailBelow ? 2 : null"
-                      >
-                        <button
-                          type="button"
-                          data-slot="button"
-                          [class]="promoteButtonClasses"
-                          [class.opacity-50]="
-                            !row.canPromote || (!online() && promoting() === null)
-                          "
-                          [attr.aria-disabled]="
-                            !row.canPromote || promoting() !== null || !online() ? 'true' : null
-                          "
-                          aria-describedby="promote-hint"
-                          (click)="promote(row)"
+                      @if (mayPromote()) {
+                        <td
+                          hlmTd
+                          [class]="pinnedCell"
+                          class="text-end"
+                          [attr.rowspan]="detailBelow ? 2 : null"
                         >
-                          @if (promoting() === row.trainingWaitlistEntryId) {
-                            <hlm-spinner data-icon="inline-start" /><span class="max-sm:sr-only"
-                              >Promoting…</span
-                            ><span class="sr-only"> {{ row.name }}</span>
-                          } @else {
-                            <ng-icon
-                              name="lucideCircleArrowUp"
-                              data-icon="inline-start"
-                              aria-hidden="true"
-                            /><span class="max-sm:sr-only">Promote</span
-                            ><span class="sr-only"> {{ row.name }}</span>
-                          }
-                        </button>
-                      </td>
+                          <button
+                            type="button"
+                            data-slot="button"
+                            [class]="promoteButtonClasses"
+                            [class.opacity-50]="
+                              !row.canPromote || (!online() && promoting() === null)
+                            "
+                            [attr.aria-disabled]="
+                              !row.canPromote || promoting() !== null || !online() ? 'true' : null
+                            "
+                            aria-describedby="promote-hint"
+                            (click)="promote(row)"
+                          >
+                            @if (promoting() === row.trainingWaitlistEntryId) {
+                              <hlm-spinner data-icon="inline-start" /><span class="max-sm:sr-only"
+                                >Promoting…</span
+                              ><span class="sr-only"> {{ row.name }}</span>
+                            } @else {
+                              <ng-icon
+                                name="lucideCircleArrowUp"
+                                data-icon="inline-start"
+                                aria-hidden="true"
+                              /><span class="max-sm:sr-only">Promote</span
+                              ><span class="sr-only"> {{ row.name }}</span>
+                            }
+                          </button>
+                        </td>
+                      }
                     </tr>
                     @if (detailBelow) {
                       <tr hlmTr data-slot="detail-row" aria-hidden="true">
@@ -319,7 +326,11 @@ interface WaitingRow {
               <div hlmSkeleton class="h-lh w-56 max-w-full rounded-md"></div>
             </div>
           } @else {
-            <p aria-hidden="true" class="py-3 text-sm text-muted-foreground">{{ promoteHint }}</p>
+            @if (mayPromote()) {
+              <p aria-hidden="true" class="py-3 text-sm text-muted-foreground">
+                {{ promoteHint }}
+              </p>
+            }
             <div aria-hidden="true">
               <table hlmTable>
                 <thead hlmTHead>
@@ -340,12 +351,14 @@ interface WaitingRow {
                       Joined
                     </th>
                     <th hlmTh scope="col" class="text-start max-sm:hidden">Name</th>
-                    <th
-                      hlmTh
-                      scope="col"
-                      [class]="pinnedSkeletonCell + ' ' + shrunk"
-                      class="text-end"
-                    ></th>
+                    @if (mayPromote()) {
+                      <th
+                        hlmTh
+                        scope="col"
+                        [class]="pinnedSkeletonCell + ' ' + shrunk"
+                        class="text-end"
+                      ></th>
+                    }
                   </tr>
                 </thead>
                 <tbody hlmTBody>
@@ -370,12 +383,14 @@ interface WaitingRow {
                           context: { $implicit: 'max-sm:hidden' }
                         "
                       />
-                      <td hlmTd [class]="pinnedSkeletonCell" class="text-end">
-                        <div
-                          hlmSkeleton
-                          class="ms-auto h-9 w-11 rounded-lg pointer-coarse:h-11 sm:w-24"
-                        ></div>
-                      </td>
+                      @if (mayPromote()) {
+                        <td hlmTd [class]="pinnedSkeletonCell" class="text-end">
+                          <div
+                            hlmSkeleton
+                            class="ms-auto h-9 w-11 rounded-lg pointer-coarse:h-11 sm:w-24"
+                          ></div>
+                        </td>
+                      }
                     </tr>
                   }
                 </tbody>
@@ -393,6 +408,8 @@ export class TrainingWaitlist {
   readonly trainingName = input.required<string>();
   readonly retryHref = input.required<string>();
   readonly paymentsViewer = input.required<PaymentsViewer>();
+  /** `false` for a coach, who sees who is waiting and gives no place. */
+  readonly mayPromote = input.required<boolean>();
   /** The entries that wait, known before the list answers, so its skeleton takes the room of the rows. */
   readonly waitlistCount = input.required<number>();
 
@@ -435,10 +452,7 @@ export class TrainingWaitlist {
   protected readonly result = this.promotion.result;
   protected readonly guardianLine = guardianLine;
 
-  protected detailText(row: {
-    classDate?: string;
-    guardian?: { name: string; email: string };
-  }): string {
+  protected detailText(row: { classDate?: string; guardian?: Guardian }): string {
     return [
       row.classDate === undefined ? null : `For ${shortDay(row.classDate)}`,
       row.guardian === undefined ? null : `Guardian: ${guardianLine(row.guardian)}`,

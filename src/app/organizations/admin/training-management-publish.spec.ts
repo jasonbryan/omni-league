@@ -1,6 +1,7 @@
 import { By } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { ConvexError } from 'convex/values';
+import { programRole } from '../../../../convex/lib/permissions';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { COASTAL, openAdmin, text } from './testing/admin-harness';
@@ -299,7 +300,7 @@ describe('TrainingManagement publishing', () => {
     it.each(billReaders(`/app/organizations/${COASTAL.slug}/payments`))(
       'a refusal because the Stripe account takes no payments tells $reader what to do',
       async ({ role, paymentsPath, asksOwner }) => {
-        o.subscription(GET_TRAINING)!.emit({ ...TRAINING, role });
+        o.subscription(GET_TRAINING)!.emit({ ...TRAINING, role: programRole(role, true) });
         await o.flush();
         await pressPublish();
         dialogButton('Publish training program').click();

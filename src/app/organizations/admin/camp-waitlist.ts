@@ -80,7 +80,7 @@ const REFUSAL_CODES: readonly CampWaitlistCode[] = ['noFreePlace', 'notWaiting',
       >
     } @else if (rows(); as rows) {
       @if (rows.length > 0) {
-        @if (!hasFreePlace()) {
+        @if (mayPromote() && !hasFreePlace()) {
           <p data-slot="waitlist-note" class="mb-2 text-sm text-muted-foreground">
             {{ noFreePlace }}
           </p>
@@ -115,7 +115,7 @@ const REFUSAL_CODES: readonly CampWaitlistCode[] = ['noFreePlace', 'notWaiting',
                   Joined
                 </th>
                 <th hlmTh scope="col" class="text-start max-sm:hidden">Name</th>
-                @if (hasFreePlace()) {
+                @if (offersPlace()) {
                   <th hlmTh scope="col" [class]="pinnedCell + ' ' + shrunk" class="text-end">
                     <span class="sr-only">Promote</span>
                   </th>
@@ -129,7 +129,7 @@ const REFUSAL_CODES: readonly CampWaitlistCode[] = ['noFreePlace', 'notWaiting',
                 let first = $first;
                 let index = $index
               ) {
-                @let detailBelow = hasFreePlace() && row.guardian !== undefined;
+                @let detailBelow = offersPlace() && row.guardian !== undefined;
                 <tr hlmTr [class]="detailBelow ? rowAboveDetail : ''">
                   <td hlmTd class="tabular-nums" [class]="detailBelow ? cellAboveDetail : ''">
                     {{ index + 1 }}
@@ -172,7 +172,7 @@ const REFUSAL_CODES: readonly CampWaitlistCode[] = ['noFreePlace', 'notWaiting',
                       context: { $implicit: 'max-sm:hidden', aboveDetail: detailBelow }
                     "
                   />
-                  @if (hasFreePlace()) {
+                  @if (offersPlace()) {
                     <td
                       hlmTd
                       [class]="pinnedCell"
@@ -230,7 +230,7 @@ const REFUSAL_CODES: readonly CampWaitlistCode[] = ['noFreePlace', 'notWaiting',
           <div hlmSkeleton class="h-lh w-40 max-w-full rounded-md"></div>
         </div>
       } @else {
-        @if (!hasFreePlace()) {
+        @if (mayPromote() && !hasFreePlace()) {
           <p aria-hidden="true" class="mb-2 text-sm text-muted-foreground">{{ noFreePlace }}</p>
         }
         <div aria-hidden="true">
@@ -256,7 +256,7 @@ const REFUSAL_CODES: readonly CampWaitlistCode[] = ['noFreePlace', 'notWaiting',
                   Joined
                 </th>
                 <th hlmTh scope="col" class="text-start max-sm:hidden">Name</th>
-                @if (hasFreePlace()) {
+                @if (offersPlace()) {
                   <th
                     hlmTh
                     scope="col"
@@ -284,7 +284,7 @@ const REFUSAL_CODES: readonly CampWaitlistCode[] = ['noFreePlace', 'notWaiting',
                   <ng-container
                     *ngTemplateOutlet="skeletonNameCell; context: { $implicit: 'max-sm:hidden' }"
                   />
-                  @if (hasFreePlace()) {
+                  @if (offersPlace()) {
                     <td hlmTd [class]="pinnedSkeletonCell" class="text-end">
                       @if (first) {
                         <div
@@ -308,6 +308,8 @@ export class CampWaitlist {
   readonly sessionId = input.required<Id<'campSessions'>>();
   readonly sessionName = input.required<string>();
   readonly freePlaces = input.required<number>();
+  /** `false` for a coach, who sees who is waiting and gives no place. */
+  readonly mayPromote = input.required<boolean>();
   /** So the skeleton takes the room the rows will. */
   readonly waitlistCount = input.required<number>();
   readonly retryHref = input.required<string>();
@@ -335,6 +337,7 @@ export class CampWaitlist {
   protected readonly rows = this.list.value;
   protected readonly failed = computed(() => this.list.error() !== undefined);
   protected readonly hasFreePlace = computed(() => this.freePlaces() > 0);
+  protected readonly offersPlace = computed(() => this.mayPromote() && this.hasFreePlace());
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.list]);
 
   private readonly resultAlert = viewChild<AdminAlert | AdminOfflineAlert>('resultAlert');

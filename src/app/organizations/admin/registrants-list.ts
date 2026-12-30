@@ -8,7 +8,7 @@ import { HlmTableImports } from '../../ui/table';
 import { AdminAlert } from './admin-alert';
 import type { AlertText } from './alert-text';
 import { OUTLINE_BUTTON } from './button-classes';
-import { guardianLine } from './guardian-line';
+import { guardianLine, type Guardian } from './guardian-line';
 import { formatDay } from './format-day';
 import { RegistrantPayment, type RegistrantPaymentData } from './registrant-payment';
 
@@ -20,7 +20,7 @@ export interface RegistrantRow {
   registrationId: string;
   name: string;
   kind?: RegistrantKind;
-  guardian?: { name: string; email: string };
+  guardian?: Guardian;
   registeredAt: number;
   payment?: RegistrantPaymentData;
 }

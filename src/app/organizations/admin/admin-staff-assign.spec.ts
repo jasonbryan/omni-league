@@ -259,6 +259,70 @@ describe('AdminStaff: Change leagues, seasons, and programs', () => {
     expect(button!.classList.contains('opacity-50')).toBe(false);
   };
 
+  describe('a coach', () => {
+    const base = '/app/organizations/coastal-bend-rec-club';
+    const JUNIOR = { type: 'camp', name: 'Junior Camp', slug: 'junior-camp' };
+    const CLINIC = { type: 'training', name: 'Serving Clinic', slug: 'serving-clinic' };
+    const SAM = {
+      ...{ membershipId: 'mem_sam', name: 'Sam Ortiz', email: 'sam@example.com' },
+      ...{ role: 'assigned', leagueNames: [], isYou: false, coaches: [JUNIOR, CLINIC] },
+    };
+    const MANAGES_JUNIOR = { ...SAM, campNames: ['Junior Camp'], programIds: ['pg_junior'] };
+    const coached = (name: string) => rowOf(name).querySelector('[data-slot="member-coaches"]');
+    const badges = (name: string) =>
+      [...rowOf(name).querySelectorAll('[data-slot="badge"]')].map(text);
+
+    it('shows what they coach, linked to its Coaches section, and no manager’s badge', async () => {
+      await open({ members: [SAM] });
+      expect(text(coached('Sam'))).toBe('Coach · Junior Camp, Serving Clinic');
+      const links = [...coached('Sam')!.querySelectorAll('a')];
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        `${base}/camps/junior-camp#coaches`,
+        `${base}/training/serving-clinic#coaches`,
+      ]);
+      expect(badges('Sam')).toEqual(['Coach']);
+    });
+
+    it('who manages the same camp shows both, and so does an admin who coaches', async () => {
+      await open({ members: [MANAGES_JUNIOR, { ...LUIS, coaches: [JUNIOR] }] });
+      expect(badges('Sam')).toEqual(['Manager', 'Coach']);
+      expect(assignmentsOf('Sam')).toBe('for Junior Camp');
+      expect(text(coached('Sam'))).toBe('Coach · Junior Camp, Serving Clinic');
+      expect(badges('Luis')).toEqual(['Admin', 'Coach']);
+    });
+
+    it('can be left with nothing to manage, and Undo gives the camp back', async () => {
+      await open({ members: [MANAGES_JUNIOR] });
+      await pressChange('Sam');
+      await check('Junior Camp');
+      await save();
+      expect(groupsError()).toBeNull();
+      const nothing = { leagueIds: [], seasonIds: [], programIds: [] };
+      const junior = { ...nothing, programIds: ['pg_junior'] };
+      const args = { membershipId: 'mem_sam', fromRole: 'assigned', role: 'assigned' };
+      expect(calls()).toEqual([[SET_ROLE, { ...args, ...nothing, fromAssignments: junior }]]);
+      await emitMembers([SAM]);
+      o.convex.calls[0].resolve(null);
+      await o.flush();
+      expect(statusMessage()).toContain('They manage nothing now, and still see what they coach.');
+      await pressUndo();
+      expect(calls()[1]).toEqual([SET_ROLE, { ...args, ...junior, fromAssignments: nothing }]);
+    });
+
+    it('who was made an admin is a coach again after Undo, not a manager', async () => {
+      await open({ members: [SAM] });
+      adminButton('Sam')!.click();
+      await o.flush();
+      o.convex.calls[0].resolve(null);
+      await emitMembers([{ ...SAM, role: 'admin' }]);
+      await pressUndo();
+      o.convex.calls[1].resolve(null);
+      await o.flush();
+      expect(statusTitle()).toBe('Sam Ortiz is a coach again.');
+      expect(statusMessage()).toBe('They see the same camps and training programs as before.');
+    });
+  });
+
   describe('the button', () => {
     it('shows on each manager’s row only, after the roles it can give, never on an admin’s or the caller’s', async () => {
       await open();

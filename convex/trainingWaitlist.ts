@@ -1,9 +1,9 @@
 import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
-import { requireTrainingOrganizer, requireUser } from './lib/access';
+import { requireTrainingOrganizer, requireTrainingReader, requireUser } from './lib/access';
 import { withFeeLimit } from './lib/billingRestrictions';
-import { namedParticipants } from './lib/campRegistrants';
+import { guardianValidator, namedParticipants } from './lib/campRegistrants';
 import { participantValidator } from './lib/individualRegistration';
 import { dateAtUtcMinus12 } from './lib/registration';
 import { findOrganizationBySlug } from './lib/seasonLookup';
@@ -141,7 +141,7 @@ export const promote = mutation({
     await requireUser(ctx);
     const entry = await ctx.db.get('trainingWaitlistEntries', trainingWaitlistEntryId);
     if (!entry) throw new Error('Not allowed');
-    const { training, membership } = await requireTrainingOrganizer(ctx, entry.trainingId);
+    const { training, membership, may } = await requireTrainingOrganizer(ctx, entry.trainingId);
     if (entry.status !== 'waiting') {
       refuseTrainingRegistration({
         code: 'notWaiting',
@@ -197,7 +197,7 @@ export const promote = mutation({
       };
     }
     const replaced = await replacedBySeries(ctx, training._id, entry.userId, entry.participant);
-    const [{ name }] = await namedParticipants(ctx, [entry]);
+    const [{ name }] = await namedParticipants(ctx, [entry], may);
     await refuseOpenClassPayments(ctx, replaced, {
       open: TRAINING_WAITLIST_MESSAGES.classPaymentOpen(name),
       unconfirmed: TRAINING_WAITLIST_MESSAGES.classPaymentUnconfirmed(name),
@@ -217,7 +217,7 @@ export const listForTraining = query({
     v.object({
       trainingWaitlistEntryId: v.id('trainingWaitlistEntries'),
       name: v.string(),
-      guardian: v.optional(v.object({ name: v.string(), email: v.string() })),
+      guardian: v.optional(guardianValidator),
       requestedAt: v.number(),
       canPromote: v.boolean(),
       /** Whether the places the entry needs are free, whatever its turn. */
@@ -230,10 +230,10 @@ export const listForTraining = query({
     }),
   ),
   handler: async (ctx, { trainingId }) => {
-    await requireTrainingOrganizer(ctx, trainingId);
+    const { may } = await requireTrainingReader(ctx, trainingId);
     const classes = await classesToAttend(ctx, trainingId, dateAtUtcMinus12(Date.now()));
     const waiting = await waitingQueueOf(ctx, trainingId, classes);
-    const named = await namedParticipants(ctx, waiting);
+    const named = await namedParticipants(ctx, waiting, may);
     const rows = await queueRowsOf(ctx, classes, waiting);
     return waiting.map((entry, index) => {
       const trainingClass = classes.find((row) => row._id === entry.classId);

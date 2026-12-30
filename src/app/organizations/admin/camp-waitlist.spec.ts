@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ConvexError } from 'convex/values';
 import { CAMP_WAITLIST_MESSAGES } from '../../../../convex/lib/campWaitlist';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
+import { programRole } from '../../../../convex/lib/permissions';
 import { NO_ONE_WAITING } from './camp-waitlist';
 import { openAdmin, text } from './testing/admin-harness';
 import { setBrowserOnline } from './testing/offline-view';
@@ -599,7 +600,7 @@ describe('CampManagement waitlist', () => {
       it.each(billReaders(PAYMENTS_URL))(
         'says what ends it to $reader, and keeps the row',
         async ({ role, paymentsPath, asksOwner }) => {
-          await openWith(withPlace, { ...CAMP, role });
+          await openWith(withPlace, { ...CAMP, role: programRole(role, true) });
           promoteButtons()[0].click();
           await o.flush();
           promoteCalls()[0].reject(refusal());
@@ -617,7 +618,7 @@ describe('CampManagement waitlist', () => {
     it.each(FEE_LIMIT_READERS)(
       'over the billed fee cap, tells $reader what lifts it, and keeps the row',
       async ({ role, lift, says, linked }) => {
-        await openWith(withPlace, { ...CAMP, role });
+        await openWith(withPlace, { ...CAMP, role: programRole(role, true) });
         promoteButtons()[0].click();
         await o.flush();
         promoteCalls()[0].reject(overFeeLimitRefusal(lift));

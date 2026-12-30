@@ -18,15 +18,19 @@ export const ROLE_CHANGE_MESSAGES = {
 export const chosenAssignmentGone = (name: string, currentRole: string): string =>
   `${name} is still ${currentRole}. A league, season, or program you chose no longer exists. Choose again and save.`;
 
+/** `names` is empty for a coach who manages nothing. */
+const stillRuns = (name: string, names: string): string =>
+  names === '' ? `${name} still manages nothing.` : `${name} still runs ${names}.`;
+
 export const ASSIGNMENT_CHANGE_MESSAGES = {
   chosenGone: (name: string) =>
     `${name}'s leagues, seasons, and programs are unchanged. A league, season, or program you chose no longer exists. Choose again and save.`,
   ranGone: (name: string, names: string) =>
-    `${name} still runs ${names}. A league, season, or program they ran before no longer exists.`,
+    `${stillRuns(name, names)} A league, season, or program they ran before no longer exists.`,
   offline: (name: string) =>
     `${name}'s leagues, seasons, and programs are unchanged. Try again when you're connected.`,
   undoOffline: (name: string, names: string) =>
-    `${name} still runs ${names}. Try again when you're connected.`,
+    `${stillRuns(name, names)} Try again when you're connected.`,
   failed: (name: string) =>
     `${name}'s leagues, seasons, and programs are unchanged. Reload the page and try again.`,
 } as const;

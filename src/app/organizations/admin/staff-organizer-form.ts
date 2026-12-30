@@ -61,6 +61,7 @@ export interface OrganizerMember {
   tournamentNames?: string[] | undefined;
   campNames?: string[] | undefined;
   trainingNames?: string[] | undefined;
+  coaches?: unknown[] | undefined;
 }
 
 export type OrganizerFormMode = 'make' | 'change';
@@ -296,6 +297,7 @@ export class StaffOrganizerForm {
     () => (this.camps() ?? []).map((camp) => camp.programId),
     () => (this.training() ?? []).map((training) => training.programId),
     () => true,
+    () => this.mode() === 'change' && (this.member().coaches?.length ?? 0) > 0,
   );
 
   protected readonly ready = computed(

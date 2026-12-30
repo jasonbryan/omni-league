@@ -45,7 +45,6 @@ const NOT_ACTIVE_FOR_A_MANAGER = {
   over: 'a Stripe account an owner must set up',
   refusal: () => notActiveRefusal(null),
   says: 'Ask an owner.',
-  role: 'assigned',
 };
 const PAST_DUE_FOR_AN_ADMIN = {
   over: 'a past-due bill an owner must pay',
@@ -95,10 +94,10 @@ const REFUSED = [
   ...PUBLISHING_ANYTHING.map((action) => ({ ...action, ...NOT_ACTIVE })),
   ...PUBLISHING.map((action) => ({ ...action, ...PAST_DUE_FOR_AN_ADMIN })),
 ];
-const REFUSED_WITHOUT_LINK = PUBLISHING_ANYTHING.map((action) => ({
-  ...action,
-  ...NOT_ACTIVE_FOR_A_MANAGER,
-}));
+const REFUSED_WITHOUT_LINK = [
+  ...PUBLISHING.map((action) => ({ ...action, role: 'assigned' })),
+  ...PUBLISHING_PLACES.map((action) => ({ ...action, role: 'manager' })),
+].map((action) => ({ ...action, ...NOT_ACTIVE_FOR_A_MANAGER }));
 type Refused = (typeof REFUSED)[number] & { role?: string };
 
 const nameOf = (element: HTMLElement) => (element.textContent ?? '').replace(/\s+/g, ' ').trim();

@@ -180,6 +180,45 @@ describe('AccountPage', () => {
 
   afterEach(() => vi.useRealTimers());
 
+  describe('You coach', () => {
+    const STAFFED = {
+      ...{ name: 'Gulf Coast Sport & Social', slug: 'gulf-coast', role: 'assigned', leagues: [] },
+      camps: [
+        { name: 'Fall Break Camp', slug: 'fall-break-camp' },
+        { name: 'Junior Beach Volleyball Camp', slug: 'junior-camp', coached: true },
+      ],
+      trainings: [{ name: 'Thursday Drop-in Clinic', slug: 'thursday-clinic', coached: true }],
+    };
+    const section = () => main().querySelector('section[aria-labelledby="coaching-heading"]');
+
+    it.each([
+      ['with no team', []],
+      ['beside their teams', [PAIR_OF_ACES]],
+    ])(
+      'lists what the reader coaches %s, linked, without what they only manage',
+      async (...given) => {
+        await show(given[1], [STAFFED]);
+        expect(heading(2, 'You coach')).toBeDefined();
+        const links = [...section()!.querySelectorAll('a')];
+        expect(links.map((link) => [text(link), link.getAttribute('href')])).toEqual([
+          [
+            'Junior Beach Volleyball CampCamp · Gulf Coast Sport & Social',
+            '/app/organizations/gulf-coast/camps/junior-camp',
+          ],
+          [
+            'Thursday Drop-in ClinicTraining · Gulf Coast Sport & Social',
+            '/app/organizations/gulf-coast/training/thursday-clinic',
+          ],
+        ]);
+      },
+    );
+
+    it('is absent for someone who coaches nothing', async () => {
+      await show([PAIR_OF_ACES], [{ ...STAFFED, camps: [STAFFED.camps[0]], trainings: [] }]);
+      expect(section()).toBeNull();
+    });
+  });
+
   describe('data', () => {
     it('asks users.me, teams.listMine, freeAgents.listMine and organizations.listMine only once Convex has accepted the token', async () => {
       await open();

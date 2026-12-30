@@ -216,6 +216,23 @@ export const ACCOUNT_SCREENS: NamedScreen[] = [
     stops: { phone: 3, desktop: 3 },
   },
   {
+    name: 'the home of a coach',
+    url: '/app',
+    today: TODAY,
+    signedIn: true,
+    answers: {
+      ...NOTHING_YET,
+      'organizations:listMine': [
+        {
+          ...ORGANIZATION,
+          camps: [{ name: 'Junior Beach Volleyball Camp', slug: 'junior-camp', coached: true }],
+          trainings: [{ name: 'Thursday Drop-in Clinic', slug: 'thursday-clinic', coached: true }],
+        },
+      ],
+    },
+    stops: { phone: 4, desktop: 4 },
+  },
+  {
     name: 'the home with a team, a free agent, a camp, and a training series',
     url: '/app',
     today: TODAY,

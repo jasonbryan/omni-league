@@ -19,6 +19,7 @@ import { AdminAlert } from '../organizations/admin/admin-alert';
 import { injectCheckoutReturn } from '../payments/checkout-return';
 import { Shell } from '../shell';
 import { greeting } from './greeting';
+import { coachedPrograms, HomeCoaching } from './home-coaching';
 import { HomeShape, type HomeShapeKind } from './home-shape';
 import { owesRefund } from './home-free-agent-payment';
 import { HomeFreeAgents } from './home-free-agents';
@@ -38,6 +39,7 @@ const HOME_PATH = '/app';
   selector: 'app-account-page',
   imports: [
     AdminAlert,
+    HomeCoaching,
     HomeFreeAgents,
     HomeNewUser,
     HomeNextStep,
@@ -75,12 +77,18 @@ const HOME_PATH = '/app';
               <app-home-notifications />
             }
             @case ('new') {
+              @if (coached().length > 0) {
+                <app-home-coaching [programs]="coached()" />
+              }
               <app-home-new-user [canRunLeague]="canRunLeague()" />
               <app-home-notifications />
             }
             @default {
               @if (step(); as step) {
                 <app-home-next-step [step]="step" />
+              }
+              @if (coached().length > 0) {
+                <app-home-coaching [programs]="coached()" />
               }
               @if (teams().length > 0) {
                 <app-home-team-cards [teams]="teams()" />
@@ -167,6 +175,7 @@ export class AccountPage {
   protected readonly programs = computed(() =>
     homeProgramCards(this.camps.value() ?? [], this.trainings.value() ?? [], this.now()),
   );
+  protected readonly coached = computed(() => coachedPrograms(this.organizations.value() ?? []));
   protected readonly freeAgentsShowPayment = computed(() =>
     this.freeAgents().some(({ payment }) => payment !== undefined),
   );

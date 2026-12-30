@@ -4,7 +4,12 @@ import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
-import { COACH_MESSAGES, LAST_COACH_MESSAGE, MAX_PROGRAM_COACHES } from './lib/coachInput';
+import {
+  COACH_GONE,
+  COACH_MESSAGES,
+  LAST_COACH_MESSAGE,
+  MAX_PROGRAM_COACHES,
+} from './lib/coachInput';
 import {
   defaultDivision,
   insertCampSession,
@@ -36,6 +41,8 @@ const identity = (authUserId: string) => ({
   name: authUserId,
   sessionId: 's1',
 });
+
+const STAFF_EMAIL = 'manager@example.test';
 
 type Role = 'owner' | 'admin' | 'assigned';
 
@@ -242,6 +249,7 @@ describe('who may change them', () => {
   test('a signed-out caller, a manager of the program or another one, and another organization’s admin are refused, and nothing is written', async () => {
     const s = await setup();
     const [programCoachId] = await addAll(s, s.camp, ['Dana Ruiz']);
+    const coach = { programId: s.camp, programCoachId };
     const before = await rows(s);
     const refused = [
       [s.t, 'Sign in required'],
@@ -253,8 +261,10 @@ describe('who may change them', () => {
       const name = 'Marcus Webb';
       for (const run of [
         caller.mutation(api.programCoaches.add, { programId: s.camp, name }),
-        caller.mutation(api.programCoaches.rename, { programCoachId, name }),
-        caller.mutation(api.programCoaches.remove, { programCoachId }),
+        caller.mutation(api.programCoaches.rename, { ...coach, name }),
+        caller.mutation(api.programCoaches.remove, coach),
+        caller.mutation(api.programCoaches.add, { programId: s.camp, name, email: STAFF_EMAIL }),
+        caller.mutation(api.programCoaches.giveAccess, { ...coach, email: STAFF_EMAIL }),
         caller.mutation(api.programCoaches.undoRemove, { programId: s.camp, name, position: 0 }),
       ]) {
         await expect(run).rejects.toThrow(message);
@@ -302,7 +312,11 @@ describe('the name', () => {
     const s = await setup();
     const [first] = await addAll(s, s.camp, ['Dana Ruiz', 'Marcus Webb']);
     const rename = (name: string) =>
-      s.admin.mutation(api.programCoaches.rename, { programCoachId: first, name });
+      s.admin.mutation(api.programCoaches.rename, {
+        programId: s.camp,
+        programCoachId: first,
+        name,
+      });
     await rename('DANA RUIZ');
     expect(await names(s, s.camp)).toEqual(['DANA RUIZ', 'Marcus Webb']);
     expect(await refusal(rename('marcus webb'))).toEqual(repeated('marcus webb'));
@@ -312,23 +326,52 @@ describe('the name', () => {
   });
 });
 
+describe('a coach someone else removed', () => {
+  test('is said to be gone by rename, remove, and giveAccess, and to an admin of another organization nothing is said', async () => {
+    const s = await setup();
+    const [programCoachId] = await addAll(s, s.camp, ['Dana Ruiz']);
+    const coach = { programId: s.camp, programCoachId };
+    const attempts = (caller: Setup['admin']) => [
+      caller.mutation(api.programCoaches.rename, { ...coach, name: 'Dana R.' }),
+      caller.mutation(api.programCoaches.remove, coach),
+      caller.mutation(api.programCoaches.giveAccess, { ...coach, email: STAFF_EMAIL }),
+    ];
+    await s.owner.mutation(api.programCoaches.remove, coach);
+    for (const attempt of attempts(s.admin)) expect(await refusal(attempt)).toEqual(COACH_GONE);
+    for (const attempt of attempts(s.adminB)) await expect(attempt).rejects.toThrow('Not allowed');
+  });
+
+  test('answers as a coach of another program does, which stays', async () => {
+    const s = await setup();
+    const [{ programCoachId }] = await list(s, s.training);
+    const elsewhere = { programId: s.camp, programCoachId };
+    expect(await refusal(s.admin.mutation(api.programCoaches.remove, elsewhere))).toEqual(
+      COACH_GONE,
+    );
+    expect(await names(s, s.training)).toEqual(['Dana Ruiz']);
+  });
+});
+
 describe('removing a coach', () => {
-  const remove = (s: Setup, programCoachId: Id<'programCoaches'>) =>
-    s.admin.mutation(api.programCoaches.remove, { programCoachId });
-  const undo = (s: Setup, programId: Id<'programs'>, removed: { name: string; position: number }) =>
-    s.admin.mutation(api.programCoaches.undoRemove, { programId, ...removed });
+  const remove = (s: Setup, programId: Id<'programs'>, programCoachId: Id<'programCoaches'>) =>
+    s.admin.mutation(api.programCoaches.remove, { programId, programCoachId });
+  const undo = (
+    s: Setup,
+    programId: Id<'programs'>,
+    { name, position }: { name: string; position: number },
+  ) => s.admin.mutation(api.programCoaches.undoRemove, { programId, name, position });
 
   test('a training program keeps its last one, and a camp does not', async () => {
     const s = await setup();
     const [only] = await list(s, s.training);
-    expect(await refusal(remove(s, only.programCoachId))).toEqual(LAST);
+    expect(await refusal(remove(s, s.training, only.programCoachId))).toEqual(LAST);
     expect(LAST_COACH_MESSAGE).toBe(
       'A training program needs at least one coach. Add another first.',
     );
     expect(await names(s, s.training)).toEqual(['Dana Ruiz']);
 
     const [camper] = await addAll(s, s.camp, ['Dana Ruiz']);
-    await remove(s, camper);
+    await remove(s, s.camp, camper);
     expect(await names(s, s.camp)).toEqual([]);
   });
 
@@ -336,7 +379,10 @@ describe('removing a coach', () => {
     const s = await setup();
     const [added] = await addAll(s, s.training, ['Marcus Webb']);
     const [first] = await list(s, s.training);
-    const results = await Promise.allSettled([remove(s, first.programCoachId), remove(s, added)]);
+    const results = await Promise.allSettled([
+      remove(s, s.training, first.programCoachId),
+      remove(s, s.training, added),
+    ]);
     expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(await names(s, s.training)).toHaveLength(1);
   });
@@ -345,7 +391,7 @@ describe('removing a coach', () => {
     const s = await setup();
     const three = ['Dana Ruiz', 'Marcus Webb', 'Lee Park'];
     const ids = await addAll(s, s.camp, three);
-    const removed = await remove(s, ids[place]);
+    const removed = await remove(s, s.camp, ids[place]);
     expect(removed.name).toBe(three[place]);
     expect(await names(s, s.camp)).not.toContain(three[place]);
     await undo(s, s.camp, removed);
@@ -355,7 +401,7 @@ describe('removing a coach', () => {
   test('undo comes ahead of a coach added since, and the next one goes last', async () => {
     const s = await setup();
     const ids = await addAll(s, s.camp, ['Dana Ruiz', 'Marcus Webb']);
-    const removed = await remove(s, ids[1]);
+    const removed = await remove(s, s.camp, ids[1]);
     await addAll(s, s.camp, ['Lee Park']);
     await undo(s, s.camp, removed);
     await addAll(s, s.camp, ['Sam Ortiz']);
@@ -365,7 +411,7 @@ describe('removing a coach', () => {
   test('undo refuses a name taken since, an 11th coach, and a place that cannot be', async () => {
     const s = await setup();
     const ids = await addAll(s, s.camp, TEN);
-    const removed = await remove(s, ids[0]);
+    const removed = await remove(s, s.camp, ids[0]);
     await addAll(s, s.camp, ['coach 1']);
     expect(await refusal(undo(s, s.camp, removed))).toEqual(repeated('Coach 1'));
     expect(await refusal(undo(s, s.camp, { ...removed, name: 'Dana Ruiz' }))).toEqual(LIMIT);

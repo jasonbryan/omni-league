@@ -1,5 +1,5 @@
 import type { Routes } from '@angular/router';
-import { AddCoachLanding } from './add-coach-landing';
+import { AddCoachLanding, CoachesLanding } from './add-coach-landing';
 import { forbiddenError, openAdmin } from './testing/admin-harness';
 import {
   AS_ORGANIZER,
@@ -139,5 +139,57 @@ describe('AddCoachLanding', () => {
     await answerCamp({ ...CAMP, campId: 'cp_fall', programId: 'pg_fall', slug: 'fall-break-camp' });
     await answerCoaches();
     expectLanded();
+  });
+});
+
+describe('CoachesLanding', () => {
+  type Opened = Awaited<ReturnType<typeof openAdmin>>;
+  let o: Opened;
+  const scrolled = vi.fn<(this: Element) => void>();
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+
+  beforeEach(() => {
+    scrolled.mockReset();
+    // jsdom has no scrollIntoView.
+    Element.prototype.scrollIntoView = scrolled;
+  });
+  afterEach(() => {
+    if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+    else delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  async function open() {
+    o = await openAdmin(CAMP_ROUTES, `${CAMP_URL}#coaches`);
+    o.acceptToken();
+    await o.flush();
+    o.subscription(GET_CAMP)!.emit(CAMP);
+    await o.flush();
+  }
+
+  async function answer(name: string) {
+    o.subscription(name)!.emit([]);
+    await o.flush();
+  }
+
+  const heading = () => o.page.querySelector('#coaches-heading');
+  const landing = () => o.harness.routeDebugElement!.injector.get(CoachesLanding);
+
+  it('waits for the coaches and the sessions above them, then lands on the heading with no form', async () => {
+    await open();
+    await answer(LIST_COACHES);
+    expect(landing().pending()).toBe(true);
+    expect(scrolled).not.toHaveBeenCalled();
+    await answer(LIST_SESSIONS);
+    expect(landing().pending()).toBe(false);
+    expect(scrolled.mock.contexts).toEqual([heading()]);
+    expect(document.activeElement).toBe(heading());
+    expect(document.querySelector('#add-coach')).toBeNull();
+  });
+
+  it('settles on the no-access view', async () => {
+    await open();
+    o.subscription(GET_CAMP)!.fail(forbiddenError());
+    await o.flush();
+    expect(landing().pending()).toBe(false);
   });
 });

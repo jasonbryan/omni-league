@@ -1,9 +1,10 @@
 import { ConvexError, v } from 'convex/values';
-import { env, mutation, query } from './_generated/server';
+import type { Doc } from './_generated/dataModel';
+import { env, mutation, query, type QueryCtx } from './_generated/server';
 import { assertProgramTypeOpen } from './lib/programTypesOpen';
 import {
   requireOrgAdmin,
-  requireProgramOrganizerOrForbidden,
+  requireProgramReaderOrForbidden,
   requireStaffOrForbidden,
   requireTrainingOrganizer,
 } from './lib/access';
@@ -26,7 +27,7 @@ import { currentFloorCents } from './lib/priceWrites';
 import { coachNamesOf } from './lib/programCoaches';
 import { publicTrainingPrices } from './lib/publicPrices';
 import { dateAtUtcMinus12 } from './lib/registration';
-import { roleValidator } from './lib/roles';
+import { programRoleValidator } from './lib/roles';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { findTrainingBySlugs, trainingDetails } from './lib/trainingLookup';
 import { trainingPatternValidator } from './lib/trainingPattern';
@@ -167,6 +168,18 @@ export const listForOrganization = query({
   },
 });
 
+async function managedPrices(ctx: Pick<QueryCtx, 'db'>, training: Doc<'trainings'>) {
+  const { seriesPriceCents, classPriceCents } = training;
+  const floorCents = currentFloorCents(training);
+  return {
+    ...(seriesPriceCents !== undefined && { seriesPriceCents }),
+    ...(classPriceCents !== undefined && { classPriceCents }),
+    pricesLocked: await trainingPricesLocked(ctx, training),
+    pricesAvailable: floorCents !== null,
+    ...(floorCents !== null && { priceLimits: { floorCents } }),
+  };
+}
+
 export const getForManagement = query({
   args: { orgSlug: v.string(), trainingSlug: v.string() },
   returns: v.union(
@@ -176,7 +189,8 @@ export const getForManagement = query({
       programId: v.id('programs'),
       organizationId: v.id('organizations'),
       organization: v.object({ name: v.string(), slug: v.string() }),
-      role: roleValidator,
+      /** The caller's in this training program. */
+      role: programRoleValidator,
       name: v.string(),
       slug: v.string(),
       status: programStatusValidator,
@@ -186,10 +200,11 @@ export const getForManagement = query({
       pattern: v.optional(trainingPatternValidator),
       locations: v.array(v.object({ name: v.string(), address: v.string() })),
       waitlistCount: v.optional(v.number()),
+      /** What follows is set only for a caller who may see payments. */
       seriesPriceCents: v.optional(v.number()),
       classPriceCents: v.optional(v.number()),
-      pricesLocked: v.boolean(),
-      pricesAvailable: v.boolean(),
+      pricesLocked: v.optional(v.boolean()),
+      pricesAvailable: v.optional(v.boolean()),
       priceLimits: v.optional(v.object({ floorCents: v.number() })),
     }),
   ),
@@ -203,23 +218,17 @@ export const getForManagement = query({
       await requireStaffOrForbidden(ctx, organization._id);
       return null;
     }
-    const { membership } = await requireProgramOrganizerOrForbidden(ctx, found.program);
+    const { role, may } = await requireProgramReaderOrForbidden(ctx, found.program);
     const classes = await classesToAttend(ctx, found.training._id, dateAtUtcMinus12(Date.now()));
     const waiting = await waitingQueueOf(ctx, found.training._id, classes);
-    const { seriesPriceCents, classPriceCents } = found.training;
-    const floorCents = currentFloorCents(found.training);
     return {
       trainingId: found.training._id,
       programId: found.program._id,
       organizationId: organization._id,
-      role: membership.role,
+      role,
       ...(await trainingDetails(ctx, organization, found)),
       ...(waiting.length > 0 && { waitlistCount: waiting.length }),
-      ...(seriesPriceCents !== undefined && { seriesPriceCents }),
-      ...(classPriceCents !== undefined && { classPriceCents }),
-      pricesLocked: await trainingPricesLocked(ctx, found.training),
-      pricesAvailable: floorCents !== null,
-      ...(floorCents !== null && { priceLimits: { floorCents } }),
+      ...(may('viewPaymentState') && (await managedPrices(ctx, found.training))),
     };
   },
 });

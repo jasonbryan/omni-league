@@ -72,7 +72,7 @@ function withPage(assigned: readonly Named[], page: Named | null): Named[] {
         ><span aria-hidden="true" [class]="mark">{{ initials() }}</span
         ><span class="min-w-0 flex-1"
           ><span class="block truncate text-sm font-semibold">{{ organization().name }}</span
-          ><span class="block text-xs text-muted-foreground">Manager</span></span
+          ><span class="block text-xs text-muted-foreground">{{ yourRole() }}</span></span
         ><ng-icon
           name="lucideChevronsUpDown"
           class="shrink-0 text-base text-muted-foreground"
@@ -203,6 +203,9 @@ export class LeagueSidebar {
   readonly hereKind = input.required<SidebarKind>();
   /** `true` on a page inside the league, such as a season's, where the league's row is not the page itself. */
   readonly current = input<'page' | 'true'>('page');
+
+  /** On the page being shown. */
+  readonly yourRole = input<'Manager' | 'Coach'>('Manager');
 
   private readonly auth = inject(AuthService);
 

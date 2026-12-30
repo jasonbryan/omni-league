@@ -35,6 +35,7 @@ import {
 import { logoUrlField } from './lib/organizationLogo';
 import { insertOwnerMembership } from './lib/memberships';
 import { isOrganizationWide, mayInOrganization } from './lib/permissions';
+import { coachedProgramsOf } from './lib/programCoaches';
 import { assertMayCreateOrganization } from './lib/organizationLimits';
 import {
   checkCityState,
@@ -400,29 +401,58 @@ interface NamedProgram {
   slug: string;
 }
 
-async function assignedPrograms(
+interface CoachableProgram extends NamedProgram {
+  coached?: true;
+}
+
+const coachableProgramValidator = v.object({
+  name: v.string(),
+  slug: v.string(),
+  /** The caller is one of its coaches, whether or not they manage it too. */
+  coached: v.optional(v.literal(true)),
+});
+
+/** A coached program and the row that names its coach are both read. */
+const READS_PER_COACHED_PROGRAM = 2;
+
+/** The programs that a manager runs, and those that a coach sees. */
+async function staffedPrograms(
   ctx: QueryCtx,
   membership: Doc<'memberships'>,
   budget: number,
 ): Promise<{
   tournaments: NamedProgram[];
-  camps: NamedProgram[];
-  trainings: NamedProgram[];
+  camps: CoachableProgram[];
+  trainings: CoachableProgram[];
   reads: number;
 }> {
   if (isOrganizationWide(membership.role)) {
     return { tournaments: [], camps: [], trainings: [], reads: 0 };
   }
   const ids = [...new Set(membership.programIds ?? [])].slice(0, budget);
-  const programs = await assignablePrograms(ctx, membership.organizationId, ids);
+  const assigned = await assignablePrograms(ctx, membership.organizationId, ids);
+  const coached = await coachedProgramsOf(
+    ctx,
+    membership.userId,
+    membership.organizationId,
+    Math.floor((budget - ids.length) / READS_PER_COACHED_PROGRAM),
+  );
+  const coachedIds = new Set(coached.map(({ _id }) => _id));
+  const programs = [...assigned.filter(({ _id }) => !coachedIds.has(_id)), ...coached];
   programs.sort((x, y) => (x.sortName < y.sortName ? -1 : x.sortName > y.sortName ? 1 : 0));
   const named = (type: Doc<'programs'>['type']): NamedProgram[] =>
     programsOfType(programs, type).map(({ name, slug }) => ({ name, slug }));
+  const coachable = (type: Doc<'programs'>['type']): CoachableProgram[] =>
+    programsOfType(programs, type).map(({ _id, name, slug }) => ({
+      name,
+      slug,
+      ...(coachedIds.has(_id) && { coached: true }),
+    }));
   return {
     tournaments: named('tournament'),
-    camps: named('camp'),
-    trainings: named('training'),
-    reads: ids.length,
+    camps: coachable('camp'),
+    trainings: coachable('training'),
+    reads: ids.length + coached.length * READS_PER_COACHED_PROGRAM,
   };
 }
 
@@ -446,8 +476,8 @@ export const listMine = query({
         ),
       ),
       tournaments: v.optional(v.array(v.object({ name: v.string(), slug: v.string() }))),
-      camps: v.optional(v.array(v.object({ name: v.string(), slug: v.string() }))),
-      trainings: v.optional(v.array(v.object({ name: v.string(), slug: v.string() }))),
+      camps: v.optional(v.array(coachableProgramValidator)),
+      trainings: v.optional(v.array(coachableProgramValidator)),
     }),
   ),
   handler: async (ctx) => {
@@ -480,7 +510,7 @@ export const listMine = query({
         camps,
         trainings,
         reads: programReads,
-      } = await assignedPrograms(ctx, membership, budget);
+      } = await staffedPrograms(ctx, membership, budget);
       budget -= programReads;
       rows.push({
         name: organization.name,

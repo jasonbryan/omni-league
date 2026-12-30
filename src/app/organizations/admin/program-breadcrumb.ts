@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { mayInOrganization } from '../../../../convex/lib/permissions';
+import { mayInOrganization, type ProgramRole } from '../../../../convex/lib/permissions';
 import type { ProgramType } from '../../../../convex/lib/programs';
 import type { Role } from '../../../../convex/lib/roles';
 import { HlmBreadcrumbImports } from '../../ui/breadcrumb';
@@ -65,7 +65,7 @@ interface Crumb {
 })
 export class ProgramBreadcrumb {
   readonly programType = input.required<ProgramType>();
-  readonly role = input.required<Role>();
+  readonly role = input.required<Role | ProgramRole>();
   readonly organizationName = input.required<string>();
   readonly organizationSlug = input.required<string>();
   readonly name = input.required<string>();

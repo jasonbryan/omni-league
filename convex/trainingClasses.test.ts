@@ -1000,7 +1000,7 @@ describe('trainings.getForManagement', () => {
     });
     expect(asAdmin).not.toHaveProperty('pattern');
     expect(asAdmin).not.toHaveProperty('minimumAge');
-    expect((await get(s.assignedA))?.role).toBe('assigned');
+    expect((await get(s.assignedA))?.role).toBe('manager');
   });
 
   test('carries the pattern once the classes are scheduled', async () => {

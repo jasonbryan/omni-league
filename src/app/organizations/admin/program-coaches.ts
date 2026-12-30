@@ -14,8 +14,13 @@ import {
   viewChildren,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucidePencil, lucidePlus, lucideTrash2, lucideUserRound } from '@ng-icons/lucide';
-import { ConvexError } from 'convex/values';
+import {
+  lucideKeyRound,
+  lucidePencil,
+  lucidePlus,
+  lucideTrash2,
+  lucideUserRound,
+} from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { mayInOrganization } from '../../../../convex/lib/permissions';
@@ -33,25 +38,22 @@ import { OfflineLine } from '../../offline/offline-line';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
-import { AddCoachLanding } from './add-coach-landing';
+import { AddCoachLanding, CoachesLanding } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON } from './button-classes';
 import { CoachForm } from './coach-form';
+import { coachRefusalOf, type CoachValues } from './coach-form-state';
 import { heldRow } from './held-row';
 import { PROGRAM_NOUNS, type PlacesProgramType } from './program-nouns';
+import { RemoveCoachDialog, type RemoveCoachOutcome } from './remove-coach-dialog';
 import { SavedNotice, type SavedChange } from './saved-notice';
 
+type Removed = FunctionReturnType<typeof api.programCoaches.remove>;
 type CoachRow = FunctionReturnType<typeof api.programCoaches.listForManagement>[number];
 
 const TRY_AGAIN = 'Check your connection and try again.';
 
-function refusalMessageOf(failure: unknown): string | null {
-  if (!(failure instanceof ConvexError)) return null;
-  const { message } = failure.data as { message?: unknown };
-  return typeof message === 'string' ? message : null;
-}
-
-/** The coaches of a camp or training program, by name. Only an owner or admin gets the buttons. */
+/** The coaches of a camp or training program, by name. Only an owner or admin sees who has access, and gets the buttons. */
 @Component({
   selector: 'app-program-coaches',
   imports: [
@@ -62,9 +64,12 @@ function refusalMessageOf(failure: unknown): string | null {
     HlmSkeleton,
     NgIcon,
     OfflineLine,
+    RemoveCoachDialog,
     SavedNotice,
   ],
-  providers: [provideIcons({ lucidePencil, lucidePlus, lucideTrash2, lucideUserRound })],
+  providers: [
+    provideIcons({ lucideKeyRound, lucidePencil, lucidePlus, lucideTrash2, lucideUserRound }),
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -78,7 +83,14 @@ function refusalMessageOf(failure: unknown): string | null {
       <div
         class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
       >
-        <h2 id="coaches-heading" class="font-semibold">Coaches</h2>
+        <h2
+          #heading
+          id="coaches-heading"
+          tabindex="-1"
+          class="scroll-mt-4 font-semibold focus:outline-none"
+        >
+          Coaches
+        </h2>
         @if (mayEdit()) {
           <button
             #addButton
@@ -138,13 +150,31 @@ function refusalMessageOf(failure: unknown): string | null {
             >
               <div class="min-w-0">
                 <p data-slot="coach-name" class="font-medium wrap-anywhere">{{ row.name }}</p>
-                <app-saved-notice
-                  [change]="renamedId() === row.programCoachId ? renamed : null"
-                  spacing="mt-2"
-                />
+                @if (row.access; as access) {
+                  <p data-slot="coach-access" class="text-sm text-muted-foreground wrap-anywhere">
+                    Has access as {{ access.email }}
+                  </p>
+                }
+                <app-saved-notice [change]="rowNotice(row)" spacing="mt-2" />
               </div>
               @if (mayEdit()) {
                 <div class="flex flex-wrap items-center gap-2">
+                  @if (!row.access) {
+                    <button
+                      #accessButton
+                      type="button"
+                      data-slot="button"
+                      aria-haspopup="dialog"
+                      [class]="outlineButton"
+                      (click)="startAccess(row, accessButton)"
+                    >
+                      <ng-icon
+                        name="lucideKeyRound"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />Give access<span class="sr-only"> to {{ row.name }}</span>
+                    </button>
+                  }
                   <button
                     #renameButton
                     type="button"
@@ -160,12 +190,14 @@ function refusalMessageOf(failure: unknown): string | null {
                     />Rename<span class="sr-only"> {{ row.name }}</span>
                   </button>
                   <button
+                    #removeButton
                     type="button"
                     data-slot="button"
+                    [attr.aria-haspopup]="row.access ? 'dialog' : null"
                     [class]="outlineButton"
                     [class.opacity-50]="!online() && removingId() !== row.programCoachId"
                     [attr.aria-disabled]="removingId() !== null || !online() ? 'true' : null"
-                    (click)="remove(row)"
+                    (click)="startRemove(row, removeButton)"
                   >
                     @if (removingId() === row.programCoachId) {
                       Removing…
@@ -222,6 +254,8 @@ function refusalMessageOf(failure: unknown): string | null {
       >
         <ng-template>
           <app-coach-form
+            mode="add"
+            [noun]="noun()"
             headingId="add-coach-heading"
             [others]="names()"
             [save]="addCoach"
@@ -239,6 +273,8 @@ function refusalMessageOf(failure: unknown): string | null {
         <ng-template>
           @if (renaming(); as row) {
             <app-coach-form
+              mode="rename"
+              [noun]="noun()"
               headingId="rename-coach-heading"
               [current]="row.name"
               [others]="otherNames()"
@@ -249,14 +285,41 @@ function refusalMessageOf(failure: unknown): string | null {
           }
         </ng-template>
       </app-form-panel>
+      <app-form-panel
+        #accessPanel
+        panelId="coach-access"
+        [heading]="'Give access to ' + (givingAccess()?.name ?? '')"
+        [busy]="coachForm()?.saving() ?? false"
+      >
+        <ng-template>
+          @if (givingAccess(); as row) {
+            <app-coach-form
+              mode="access"
+              [noun]="noun()"
+              headingId="coach-access-heading"
+              [save]="giveAccess"
+              (saved)="accessGiven(row)"
+              (cancelled)="accessPanel.close()"
+            />
+          }
+        </ng-template>
+      </app-form-panel>
+      <app-remove-coach-dialog
+        #removeDialog
+        [programId]="programId()"
+        [noun]="noun()"
+        (dismissed)="removalEnded($event)"
+      />
     }
   `,
 })
 export class ProgramCoaches {
   private readonly injector = inject(Injector);
-  private readonly landing = inject(AddCoachLanding);
+  private readonly addLanding = inject(AddCoachLanding);
+  private readonly sectionLanding = inject(CoachesLanding);
   private readonly cause = injectOfflineCause();
   private readonly addCall = injectMutation(api.programCoaches.add);
+  private readonly accessCall = injectMutation(api.programCoaches.giveAccess);
   private readonly renameCall = injectMutation(api.programCoaches.rename);
   private readonly removeCall = injectMutation(api.programCoaches.remove);
   private readonly undoCall = injectMutation(api.programCoaches.undoRemove);
@@ -264,12 +327,13 @@ export class ProgramCoaches {
   readonly programId = input.required<Id<'programs'>>();
   readonly programType = input.required<PlacesProgramType>();
   readonly role = input.required<string>();
+  /** `false` while a section above still has to take its room, so the landing would scroll past. */
+  readonly aboveSettled = input.required<boolean>();
 
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly placeholders = [1, 2];
   protected readonly tryAgain = TRY_AGAIN;
-  protected readonly renamed: SavedChange = { saved: 'Name saved.' };
   protected readonly noun = computed(() => PROGRAM_NOUNS[this.programType()].one);
   protected readonly mayEdit = computed(() => mayInOrganization(this.role(), 'manageStaff'));
 
@@ -288,7 +352,7 @@ export class ProgramCoaches {
     source: this.programId,
     computation: () => null,
   });
-  protected readonly renamedId = signal<string | null>(null);
+  private readonly changedRow = signal<{ id: string; change: SavedChange } | null>(null);
   protected readonly removingId = signal<string | null>(null);
 
   private readonly renamingId = signal<string | null>(null);
@@ -299,9 +363,16 @@ export class ProgramCoaches {
       .map(({ name }) => name),
   );
 
+  private readonly accessId = signal<string | null>(null);
+  protected readonly givingAccess = heldRow(this.rows, (row) => row.programCoachId, this.accessId);
+
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('addButton');
   private readonly addPanel = viewChild<FormPanel>('addPanel');
   private readonly renamePanel = viewChild<FormPanel>('renamePanel');
+  private readonly accessPanel = viewChild<FormPanel>('accessPanel');
+  private readonly removeDialog = viewChild(RemoveCoachDialog);
+  private removeOpener: HTMLElement | null = null;
   protected readonly coachForm = viewChild(CoachForm);
   private readonly listNotice = viewChild.required<SavedNotice>('listNotice');
   private readonly notices = viewChildren(SavedNotice);
@@ -311,17 +382,29 @@ export class ProgramCoaches {
     effect(() => this.landOnceAnswered());
   }
 
-  protected readonly addCoach = (name: string) =>
-    this.addCall.run({ programId: this.programId(), name });
+  protected readonly addCoach = ({ name, email }: CoachValues) =>
+    this.addCall.run({ programId: this.programId(), name, ...(email !== '' && { email }) });
 
-  protected readonly renameCoach = (name: string) =>
-    this.renameCall.run({ programCoachId: this.renaming()!.programCoachId, name });
+  protected readonly renameCoach = ({ name }: CoachValues) =>
+    this.renameCall.run({ ...this.refOf(this.renaming()!), name });
+
+  protected readonly giveAccess = ({ email }: CoachValues) =>
+    this.accessCall.run({ ...this.refOf(this.givingAccess()!), email });
+
+  private refOf({ programCoachId }: CoachRow) {
+    return { programId: this.programId(), programCoachId };
+  }
+
+  protected rowNotice({ programCoachId }: CoachRow): SavedChange | null {
+    const changed = this.changedRow();
+    return changed?.id === programCoachId ? changed.change : null;
+  }
 
   /** Waits for a running Undo, whose failure would otherwise be told to no one. */
   private clearMessages(): boolean {
     if (this.notices().some((notice) => notice.undoing())) return false;
     this.notice.set(null);
-    this.renamedId.set(null);
+    this.changedRow.set(null);
     this.failure.set(null);
     return true;
   }
@@ -336,23 +419,63 @@ export class ProgramCoaches {
     this.renamePanel()?.open(opener);
   }
 
-  protected added(name: string): void {
+  protected startAccess(row: CoachRow, opener: HTMLElement): void {
+    if (!this.clearMessages()) return;
+    this.accessId.set(row.programCoachId);
+    this.accessPanel()?.open(opener);
+  }
+
+  protected added({ name }: CoachValues): void {
     this.addPanel()?.close({
       onClosed: () => this.notice.set({ saved: `${name} added.` }),
       whenOpenerGone: () => this.listNotice().focus(),
     });
   }
 
-  protected nameSaved({ programCoachId }: CoachRow): void {
-    this.renamePanel()?.close({ onClosed: () => this.renamedId.set(programCoachId) });
+  protected nameSaved({ programCoachId: id }: CoachRow): void {
+    this.renamePanel()?.close({
+      onClosed: () => this.changedRow.set({ id, change: { saved: 'Name saved.' } }),
+    });
   }
 
-  protected async remove({ programCoachId, name }: CoachRow): Promise<void> {
+  protected accessGiven({ programCoachId: id, name }: CoachRow): void {
+    const change = { saved: `${name} can see this ${this.noun()} now.` };
+    this.accessPanel()?.close({
+      onClosed: () => this.changedRow.set({ id, change }),
+      // The Give access button goes once the coach has it.
+      whenOpenerGone: () =>
+        this.notices()
+          .find((notice) => notice.change() === change)
+          ?.focus(),
+    });
+  }
+
+  /** Removing a coach with access asks first, because Undo brings back a name alone. */
+  protected startRemove(row: CoachRow, opener: HTMLElement): void {
+    if (!row.access) {
+      void this.remove(row);
+      return;
+    }
+    if (this.removingId() !== null || !this.clearMessages()) return;
+    this.removeOpener = opener;
+    this.removeDialog()?.open(row);
+  }
+
+  protected removalEnded({ removed }: RemoveCoachOutcome): void {
+    if (removed) this.notice.set({ saved: `${removed} removed.` });
+    this.focusAfterRender(() => {
+      if (removed) this.listNotice().focus();
+      else if (this.removeOpener?.isConnected) this.removeOpener.focus();
+      else this.addButton()?.nativeElement.focus();
+    });
+  }
+
+  private async remove({ programCoachId, name }: CoachRow): Promise<void> {
     if (this.removingId() !== null || !this.clearMessages()) return;
     const programId = this.programId();
     this.removingId.set(programCoachId);
     try {
-      const removed = await this.removeCall.run({ programCoachId });
+      const removed = await this.removeCall.run({ programId, programCoachId });
       this.notice.set(this.removal(programId, removed));
       // The Remove button that had focus goes with its row.
       this.focusAfterRender(() => this.listNotice().focus());
@@ -366,16 +489,17 @@ export class ProgramCoaches {
 
   private removal(
     programId: Id<'programs'>,
-    removed: { name: string; position: number },
+    { name, position, endedAccess }: Removed,
   ): SavedChange {
-    const { name } = removed;
+    // Someone else gave the coach access after the page read the list.
+    if (endedAccess) return { saved: `${name} removed.` };
     return {
       saved: `${name} removed.`,
       undo: {
         restored: `${name} restored.`,
-        run: () => this.undoCall.run({ programId, ...removed }),
+        run: () => this.undoCall.run({ programId, name, position }),
         failureOf: (failure) => ({
-          message: `${name} could not be restored. ${refusalMessageOf(failure) ?? 'Try again.'}`,
+          message: `${name} could not be restored. ${coachRefusalOf(failure)?.message ?? 'Try again.'}`,
         }),
       },
     };
@@ -390,20 +514,29 @@ export class ProgramCoaches {
     }
     return {
       title: `${name} could not be removed.`,
-      description: refusalMessageOf(failure) ?? TRY_AGAIN,
+      description: coachRefusalOf(failure)?.message ?? TRY_AGAIN,
     };
   }
 
   private landOnceAnswered(): void {
-    if (!this.landing.pending()) return;
     const isLoading =
       this.coaches.value() === undefined && !this.coaches.error() && !this.offline();
     if (isLoading) return;
-    this.landing.settle();
-    this.focusAfterRender(() => {
-      const opener = this.addButton()?.nativeElement;
-      if (opener) this.startAdd(opener);
-    });
+    if (this.addLanding.pending()) {
+      this.addLanding.settle();
+      this.focusAfterRender(() => {
+        const opener = this.addButton()?.nativeElement;
+        if (opener) this.startAdd(opener);
+      });
+    }
+    if (this.sectionLanding.pending() && this.aboveSettled()) {
+      this.sectionLanding.settle();
+      this.focusAfterRender(() => {
+        const heading = this.heading().nativeElement;
+        heading.scrollIntoView();
+        heading.focus({ preventScroll: true });
+      });
+    }
   }
 
   private focusAfterRender(focus: () => void): void {
