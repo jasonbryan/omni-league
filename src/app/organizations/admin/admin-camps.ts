@@ -6,6 +6,7 @@ import { AdminContext } from './admin-context';
 import { AdminProgramTab } from './admin-program-tab';
 import { ADD_SESSION_FRAGMENT } from './camp-add-session-landing';
 import { campPath } from './camp-path';
+import { runsOf } from './program-filters';
 import type { ProgramCreateValues } from './program-form';
 import { ProgramTab, type ProgramRow } from './program-tab';
 
@@ -51,7 +52,10 @@ export class CampTab extends ProgramTab {
       id: camp.campId,
       name: camp.name,
       slug: camp.slug,
-      status: camp.status,
+      publication: camp.status,
+      runs: runsOf(camp),
+      sport: camp.sport,
+      locations: camp.locations,
       ages: campAgesLabel(camp.minimumAge, camp.maximumAge),
       detail: {
         icon: 'lucideCalendarDays',

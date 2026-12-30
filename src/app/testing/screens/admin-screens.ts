@@ -19,16 +19,32 @@ const BASE = `/app/organizations/${COASTAL.slug}`;
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse(`${TODAY}T18:00:00Z`);
 
-const LEAGUES = ['Coed 7v7 Rec', 'Sunday Reverse Coed 4s'].map((name, i) => ({
+const [PELICAN, REDFISH] = COASTAL_LOCATIONS.map(({ locationId, name }) => ({ locationId, name }));
+
+const LEAGUES = [
+  { name: 'Coed 7v7 Rec', sport: 'soccer', sportName: 'Soccer', location: REDFISH },
+  {
+    name: 'Sunday Reverse Coed 4s',
+    sport: 'beachVolleyball',
+    sportName: 'Beach volleyball',
+    location: PELICAN,
+  },
+].map(({ name, sport, sportName, location }, i) => ({
   leagueId: `lg_${i}`,
   name,
   slug: name.toLowerCase().replaceAll(' ', '-'),
-  sportName: 'Soccer',
+  sport,
+  sportName,
   status: i === 0 ? 'published' : 'draft',
-  locationNames: ['Redfish Flats Fields'],
+  locations: [location],
+  locationNames: [location.name],
+  seasonDates: [],
 }));
 
+const PROGRAM_PLACE = { sport: 'beachVolleyball', locations: [PELICAN] };
+
 const TOURNAMENT_ROW = {
+  ...PROGRAM_PLACE,
   tournamentId: 'tn_winter',
   name: 'Winter Doubles Classic',
   slug: 'winter-doubles-classic',
@@ -38,6 +54,7 @@ const TOURNAMENT_ROW = {
 };
 
 const CAMP_ROW = {
+  ...PROGRAM_PLACE,
   campId: 'cp_junior',
   programId: 'pg_junior',
   name: 'Junior Beach Volleyball Camp',
@@ -49,6 +66,7 @@ const CAMP_ROW = {
 };
 
 const TRAINING_ROW = {
+  ...PROGRAM_PLACE,
   trainingId: 'tr_serving',
   programId: 'pg_serving',
   name: 'Tuesday Serving Clinic',
@@ -526,7 +544,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin leagues tab',
     `${BASE}/leagues`,
-    { phone: 4, desktop: 4 },
+    { phone: 11, desktop: 11 },
     {
       ...ADMIN,
       'leagues:listForAdmin': LEAGUES,
@@ -537,7 +555,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin tournaments tab',
     `${BASE}/tournaments`,
-    { phone: 2, desktop: 2 },
+    { phone: 7, desktop: 7 },
     {
       ...ADMIN,
       'tournaments:listForOrganization': [TOURNAMENT_ROW],
@@ -548,7 +566,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin camps tab',
     `${BASE}/camps`,
-    { phone: 2, desktop: 2 },
+    { phone: 7, desktop: 7 },
     {
       ...ADMIN,
       'camps:listForOrganization': [CAMP_ROW],
@@ -558,7 +576,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin training tab',
     `${BASE}/training`,
-    { phone: 2, desktop: 2 },
+    { phone: 7, desktop: 7 },
     {
       ...ADMIN,
       'trainings:listForOrganization': [TRAINING_ROW],

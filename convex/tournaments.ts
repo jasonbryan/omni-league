@@ -10,6 +10,7 @@ import {
   requireTournamentOrganizer,
   requireStaffOrForbidden,
 } from './lib/access';
+import { programLocationReader, programLocationsValidator } from './lib/adminProgramList';
 import { assertBillingNotPaused } from './lib/billingRestrictions';
 import { getCurrentUser } from './lib/users';
 import {
@@ -297,6 +298,8 @@ export const listForOrganization = query({
       startDate: v.string(),
       endDate: v.string(),
       status: programStatusValidator,
+      sport: sportValidator,
+      locations: programLocationsValidator,
     }),
   ),
   handler: async (ctx, { organizationId }) => {
@@ -306,6 +309,7 @@ export const listForOrganization = query({
       .withIndex('by_organizationId_and_startDate', (q) => q.eq('organizationId', organizationId))
       .order('desc')
       .take(ADMIN_TOURNAMENTS_LIMIT);
+    const locationsOf = programLocationReader(ctx, organizationId);
     const rows = [];
     for (const tournament of tournaments) {
       const program = await ctx.db.get('programs', tournament.programId);
@@ -318,6 +322,8 @@ export const listForOrganization = query({
         startDate: tournament.startDate,
         endDate: tournament.endDate,
         status: program.status,
+        sport: program.sport,
+        locations: await locationsOf(program.locationIds),
       });
     }
     return rows;

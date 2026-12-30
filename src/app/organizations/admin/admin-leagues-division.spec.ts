@@ -511,8 +511,11 @@ describe('AdminLeagues: the Division group', () => {
           name: 'Sunday Reverse Coed 4s',
           slug: 'sunday-reverse-coed-4s',
           sportName: 'Beach volleyball',
+          sport: 'beachVolleyball',
           status: 'draft',
           locationNames: ['Pelican Shoals Sand Courts'],
+          locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
+          seasonDates: [],
           divisionLabel: 'Coed · 4v4 · BB',
         },
         {
@@ -520,8 +523,11 @@ describe('AdminLeagues: the Division group', () => {
           name: 'Old League',
           slug: 'old-league',
           sportName: 'Soccer',
+          sport: 'soccer',
           status: 'published',
           locationNames: ['Redfish Flats Fields'],
+          locations: [{ locationId: 'loc_redfish', name: 'Redfish Flats Fields' }],
+          seasonDates: [],
         },
       ]);
       const rows = [...document.querySelectorAll<HTMLElement>('#leagues-list > li')];

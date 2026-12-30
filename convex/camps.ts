@@ -7,6 +7,7 @@ import {
   requireProgramReaderOrForbidden,
   requireStaffOrForbidden,
 } from './lib/access';
+import { programLocationReader, programLocationsValidator } from './lib/adminProgramList';
 import {
   CAMP_MESSAGES,
   CAMP_PUBLISH_MESSAGES,
@@ -127,6 +128,11 @@ export const listForOrganization = query({
       maximumAge: v.number(),
       status: programStatusValidator,
       sessionCount: v.number(),
+      sport: sportValidator,
+      locations: programLocationsValidator,
+      /** The first session's start and the last session's end, absent while there is no session. */
+      startDate: v.optional(v.string()),
+      endDate: v.optional(v.string()),
     }),
   ),
   handler: async (ctx, { organizationId }) => {
@@ -136,10 +142,16 @@ export const listForOrganization = query({
       .withIndex('by_organizationId', (q) => q.eq('organizationId', organizationId))
       .order('desc')
       .take(ADMIN_CAMPS_LIMIT);
+    const locationsOf = programLocationReader(ctx, organizationId);
     const rows = [];
     for (const camp of camps) {
       const program = await ctx.db.get('programs', camp.programId);
       if (program?.organizationId !== organizationId) continue;
+      const firstSession = await ctx.db
+        .query('campSessions')
+        .withIndex('by_campId_and_startDate', (q) => q.eq('campId', camp._id))
+        .first();
+      const endDate = camp.lastSessionEndDate;
       rows.push({
         campId: camp._id,
         programId: program._id,
@@ -149,6 +161,10 @@ export const listForOrganization = query({
         maximumAge: camp.maximumAge,
         status: program.status,
         sessionCount: camp.sessionCount,
+        sport: program.sport,
+        locations: await locationsOf(program.locationIds),
+        ...(firstSession && { startDate: firstSession.startDate }),
+        ...(endDate !== undefined && { endDate }),
       });
     }
     return rows;

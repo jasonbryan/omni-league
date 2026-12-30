@@ -246,7 +246,10 @@ test.describe('saved copies (production build with seed:demo data)', () => {
       await expect(h1).toBeVisible();
       await expectLogoLoaded(mark);
       const leagueList = page.locator('#leagues');
-      for (const league of leagues) {
+      const publishedLeagues = leagues.filter(
+        (league) => (league.status ?? 'published') === 'published',
+      );
+      for (const league of publishedLeagues) {
         await expect(
           leagueList.getByRole('heading', { level: 3, name: league.name }),
         ).toBeVisible();

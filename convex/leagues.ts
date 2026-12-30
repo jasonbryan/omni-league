@@ -6,6 +6,7 @@ import {
   requireLeagueOrganizerOrForbidden,
   requireOrgAdmin,
 } from './lib/access';
+import { programLocationReader, programLocationsValidator } from './lib/adminProgramList';
 import {
   ageGroupValidator,
   genderValidator,
@@ -52,6 +53,8 @@ import {
 } from './lib/tenantWrites';
 
 export const ADMIN_LEAGUES_LIMIT = 200;
+// Older seasons than these have ended, and the query's reads stay bounded.
+const ADMIN_LEAGUE_SEASONS_LIMIT = 40;
 
 function refuse(error: LeagueInputError): never {
   // Spread: `ConvexError` data must be a plain object value, which an interface is not.
@@ -66,8 +69,12 @@ export const listForAdmin = query({
       name: v.string(),
       slug: v.string(),
       sportName: v.string(),
+      sport: sportValidator,
       status: leagueStatusValidator,
       locationNames: v.array(v.string()),
+      locations: programLocationsValidator,
+      /** The published seasons, the latest start first; a draft season is never here. */
+      seasonDates: v.array(v.object({ startDate: v.string(), endDate: v.string() })),
       divisionLabel: v.optional(v.string()),
     }),
   ),
@@ -77,29 +84,28 @@ export const listForAdmin = query({
       .query('leagues')
       .withIndex('by_organizationId_and_sortName', (q) => q.eq('organizationId', organizationId))
       .take(ADMIN_LEAGUES_LIMIT);
-    const locationNames = new Map<Id<'locations'>, string | null>();
-    const nameOf = async (id: Id<'locations'>): Promise<string | null> => {
-      if (!locationNames.has(id)) {
-        const location = await ctx.db.get('locations', id);
-        locationNames.set(id, location?.organizationId === organizationId ? location.name : null);
-      }
-      return locationNames.get(id) ?? null;
-    };
+    const locationsOf = programLocationReader(ctx, organizationId);
     const rows = [];
     for (const league of leagues) {
-      const names: string[] = [];
-      for (const id of league.locationIds) {
-        const name = await nameOf(id);
-        if (name !== null) names.push(name);
-      }
+      const locations = await locationsOf(league.locationIds);
+      const seasons = await ctx.db
+        .query('seasons')
+        .withIndex('by_leagueId_and_status_and_startDate', (q) =>
+          q.eq('leagueId', league._id).eq('status', 'published'),
+        )
+        .order('desc')
+        .take(ADMIN_LEAGUE_SEASONS_LIMIT);
       const label = await leagueDivisionLabel(ctx, league);
       rows.push({
         leagueId: league._id,
         name: league.name,
         slug: league.slug,
         sportName: sportName(league.sport),
+        sport: league.sport,
         status: league.status,
-        locationNames: names,
+        locationNames: locations.map((location) => location.name),
+        locations,
+        seasonDates: seasons.map(({ startDate, endDate }) => ({ startDate, endDate })),
         divisionLabel: label,
       });
     }

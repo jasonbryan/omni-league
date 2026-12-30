@@ -497,6 +497,8 @@ describe('trainings.listForOrganization', () => {
       coachNames: ['Lee Park'],
       maximumAge: 12,
       status: 'draft',
+      sport: 'beachVolleyball',
+      locations: [{ locationId: s.bravo, name: 'bravo Beach' }],
     });
     expect(rows[1]).toEqual({
       trainingId: first.trainingId,
@@ -505,6 +507,8 @@ describe('trainings.listForOrganization', () => {
       slug: 'tuesday-serving-clinic',
       coachNames: ['Dana Ruiz'],
       status: 'draft',
+      sport: 'beachVolleyball',
+      locations: [{ locationId: s.bravo, name: 'bravo Beach' }],
     });
   });
 

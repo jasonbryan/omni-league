@@ -10,8 +10,6 @@ import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideCalendarDays,
-  lucideCircleCheck,
-  lucideCircleDashed,
   lucidePlus,
   lucideDumbbell,
   lucideTent,
@@ -24,7 +22,6 @@ import {
   programTypeClosedTitle,
 } from '../../../../convex/lib/programTypesOpen';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
-import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { ADD_COACH_FRAGMENT } from './add-coach-landing';
@@ -37,7 +34,13 @@ import { adminPath } from './admin-path';
 import { PRIMARY_BUTTON } from './button-classes';
 import { CreatePanel, type CreatedProgram } from './create-panel';
 import { ProgramCreateForm } from './program-create-form';
+import {
+  ProgramFilterBar,
+  ProgramFilterBarSkeleton,
+  injectProgramFilters,
+} from './program-filter-bar';
 import { PROGRAM_NOUNS } from './program-nouns';
+import { ProgramStatusBadge } from './program-status-badge';
 import { ProgramTab } from './program-tab';
 import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
 
@@ -48,7 +51,9 @@ import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
     AdminAlert,
     CreatePanel,
     ProgramCreateForm,
-    HlmBadge,
+    ProgramFilterBar,
+    ProgramFilterBarSkeleton,
+    ProgramStatusBadge,
     HlmCard,
     HlmSkeleton,
     NgIcon,
@@ -57,8 +62,6 @@ import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
   providers: [
     provideIcons({
       lucideCalendarDays,
-      lucideCircleCheck,
-      lucideCircleDashed,
       lucidePlus,
       lucideDumbbell,
       lucideTent,
@@ -136,7 +139,7 @@ import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
               description="Check your connection and try again."
             />
           </div>
-        } @else if (rows(); as rows) {
+        } @else if (filtered(); as filtered) {
           @if (closed()) {
             <div class="px-4 pt-4 md:px-5">
               <app-admin-alert
@@ -146,51 +149,38 @@ import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
               />
             </div>
           }
-          @if (rows.length > 0) {
-            <ul [id]="tab.section + '-list'" role="list" class="divide-y divide-border">
-              @for (row of rows; track row.id) {
-                <li class="px-4 py-3.5 md:px-5">
-                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                    <h3 class="me-1 font-medium">
-                      <a [routerLink]="tab.programPath(row.slug)" [class]="rowLink">{{
-                        row.name
-                      }}</a>
-                    </h3>
-                    @if (row.status === 'published') {
-                      <span hlmBadge variant="secondary"
-                        ><ng-icon
-                          name="lucideCircleCheck"
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />Published</span
-                      >
-                    } @else {
-                      <span hlmBadge variant="outline"
-                        ><ng-icon
-                          name="lucideCircleDashed"
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />Draft</span
-                      >
-                    }
-                  </div>
-                  <p class="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground">
-                    <ng-icon
-                      name="lucideUsers"
-                      class="mt-0.5 shrink-0 text-base"
-                      aria-hidden="true"
-                    /><span data-slot="ages">{{ row.ages }}</span>
-                  </p>
-                  <p class="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground">
-                    <ng-icon
-                      [name]="row.detail.icon"
-                      class="mt-0.5 shrink-0 text-base"
-                      aria-hidden="true"
-                    /><span [attr.data-slot]="row.detail.slot">{{ row.detail.text }}</span>
-                  </p>
-                </li>
-              }
-            </ul>
+          @if (filtered.total > 0) {
+            <app-program-filter-bar [view]="filtered" [noun]="nouns" />
+            @if (filtered.matching.length > 0) {
+              <ul [id]="tab.section + '-list'" role="list" class="divide-y divide-border">
+                @for (row of filtered.matching; track row.id) {
+                  <li class="px-4 py-3.5 md:px-5">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                      <h3 class="me-1 font-medium">
+                        <a [routerLink]="tab.programPath(row.slug)" [class]="rowLink">{{
+                          row.name
+                        }}</a>
+                      </h3>
+                      <app-program-status-badge [status]="row.shownStatus" />
+                    </div>
+                    <p class="mt-1.5 flex items-start gap-1.5 text-sm text-muted-foreground">
+                      <ng-icon
+                        name="lucideUsers"
+                        class="mt-0.5 shrink-0 text-base"
+                        aria-hidden="true"
+                      /><span data-slot="ages">{{ row.ages }}</span>
+                    </p>
+                    <p class="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground">
+                      <ng-icon
+                        [name]="row.detail.icon"
+                        class="mt-0.5 shrink-0 text-base"
+                        aria-hidden="true"
+                      /><span [attr.data-slot]="row.detail.slot">{{ row.detail.text }}</span>
+                    </p>
+                  </li>
+                }
+              </ul>
+            }
           } @else {
             <div class="flex flex-col items-center px-6 py-10 text-center">
               <span
@@ -205,6 +195,7 @@ import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
           }
         } @else {
           <p role="status" class="sr-only">Loading the {{ nouns.many }}.</p>
+          <app-program-filter-bar-skeleton />
           <div aria-hidden="true" class="divide-y divide-border">
             @for (placeholder of placeholders; track placeholder) {
               <div class="flex gap-3 px-4 py-3.5 md:px-5">
@@ -263,6 +254,8 @@ export class AdminProgramTab {
   protected readonly rows = computed(() =>
     this.publishable.waiting() ? undefined : this.tab.rows(),
   );
+  private readonly programs = injectProgramFilters(() => this.rows());
+  protected readonly filtered = this.programs.view;
   protected readonly failed = computed(() => this.tab.list.error() !== undefined);
   protected readonly locations = computed(() => this.locationList.value());
   protected readonly locationsFailed = computed(() => this.locationList.error() !== undefined);
@@ -275,6 +268,7 @@ export class AdminProgramTab {
   protected readonly offline = injectAdminTabOffline({
     section: this.tab.section,
     queries: () => [this.tab.list, this.locationList],
+    queryString: () => this.programs.queryString(),
   });
 
   constructor() {

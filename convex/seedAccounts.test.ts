@@ -328,13 +328,13 @@ const DATA = {
   organizations: 7,
   locations: 25,
   customLevels: 1,
-  leagues: 46,
+  leagues: 47,
   seasons: 10,
-  tournaments: 7,
-  camps: 4,
-  campSessions: 6,
-  trainings: 2,
-  trainingClasses: 12,
+  tournaments: 8,
+  camps: 5,
+  campSessions: 7,
+  trainings: 4,
+  trainingClasses: 20,
   connectedAccounts: 3,
   platformBills: 2,
 };
@@ -559,7 +559,7 @@ describe('seed:demo accounts: a new deployment', () => {
       const portAransas = organizations.find((o) => o.slug === PORT_ARANSAS);
       if (!gulfCoast || !portAransas) throw new Error('demo organizations missing');
       const gulfCoastLeagues = leagues.filter((l) => l.organizationId === gulfCoast._id);
-      expect(gulfCoastLeagues).toHaveLength(5);
+      expect(gulfCoastLeagues).toHaveLength(6);
 
       const admin = await as(t, EMAILS.admin);
       expect((await admin.query(api.organizations.listMine, {})).map((o) => o.slug)).toEqual([
@@ -572,7 +572,7 @@ describe('seed:demo accounts: a new deployment', () => {
         (await admin.query(api.leagues.listForAdmin, { organizationId: gulfCoast._id })).map(
           (l) => l.slug,
         ),
-      ).toHaveLength(5);
+      ).toHaveLength(6);
       const staff = await admin.query(api.memberships.listForOrganization, {
         organizationId: gulfCoast._id,
       });
@@ -594,10 +594,13 @@ describe('seed:demo accounts: a new deployment', () => {
         ['Beach Defense Camp', 'published', 18, 99],
         ['Fall Break Camp', 'draft', 10, 16],
         ['Junior Beach Volleyball Camp', 'published', 9, 14],
+        ['Softball Fundamentals Camp', 'published', 8, 12],
       ]);
       expect(
         await admin.query(api.trainings.listForOrganization, { organizationId: gulfCoast._id }),
       ).toMatchObject([
+        { name: 'Monday Footwork Clinic', coachNames: ['Priya Nair'], status: 'published' },
+        { name: 'Saturday Hitting Clinic', coachNames: ['Marcus Webb'], status: 'draft' },
         {
           name: 'Thursday Drop-in Clinic',
           coachNames: ['Marcus Webb', 'Priya Nair', 'Demo Coach'],
