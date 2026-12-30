@@ -1,13 +1,13 @@
 import { v, type Infer } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { requireCampSessionOrganizer, requireUser } from './lib/access';
+import { requireCampSessionReader, requireUser } from './lib/access';
 import { CAMP_SESSIONS_LIMIT, findCampBySlugs, publishedCampOfSession } from './lib/campLookup';
 import { CAMP_NOT_FOUND_CODE, CAMP_REGISTRATION_MESSAGES } from './lib/campRegistration';
 import { minorRegistrationsOf, registrationsInSessionOf } from './lib/campRegistrationReads';
 import { today } from './lib/campPublicList';
 import { campMineRowValidator, campRowsOf } from './lib/campRegistrationsMine';
 import { checkedRegistrant, refuseRegistration } from './lib/campRegistrationRules';
-import { campRegistrantsOf } from './lib/campRegistrants';
+import { campRegistrantsOf, guardianValidator } from './lib/campRegistrants';
 import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { campSessionPlacesLeft } from './lib/campWaitlist';
 import { SELF_KEY, participantValidator } from './lib/individualRegistration';
@@ -253,13 +253,13 @@ export const listForSession = query({
     v.object({
       registrationId: v.id('campRegistrations'),
       name: v.string(),
-      guardian: v.optional(v.object({ name: v.string(), email: v.string() })),
+      guardian: v.optional(guardianValidator),
       registeredAt: v.number(),
       ...registrantPaymentField,
     }),
   ),
   handler: async (ctx, { sessionId }) => {
-    const { camp, campSession } = await requireCampSessionOrganizer(ctx, sessionId);
-    return campRegistrantsOf(ctx, camp, campSession);
+    const { camp, campSession, may } = await requireCampSessionReader(ctx, sessionId);
+    return campRegistrantsOf(ctx, camp, campSession, may);
   },
 });

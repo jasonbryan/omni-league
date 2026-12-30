@@ -8,11 +8,11 @@ import { text } from './testing/admin-harness';
 
 const tokens = (value: string) => value.split(/\s+/).filter(Boolean).sort();
 
-const NOUNS: readonly (readonly [ProgramType, string])[] = [
-  ['league', 'league'],
-  ['tournament', 'tournament'],
-  ['camp', 'camp'],
-  ['training', 'training program'],
+const NOUNS: readonly (readonly [ProgramType, string, string])[] = [
+  ['league', 'league', 'managers'],
+  ['tournament', 'tournament', 'managers'],
+  ['camp', 'camp', 'managers and coaches'],
+  ['training', 'training program', 'managers and coaches'],
 ];
 
 function draw(programType: ProgramType): HTMLElement {
@@ -25,12 +25,12 @@ function draw(programType: ProgramType): HTMLElement {
 describe('ProgramNoAccess', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
 
-  for (const [programType, noun] of NOUNS) {
+  for (const [programType, noun, assigned] of NOUNS) {
     it(`tells a caller who cannot manage the ${programType} so, and sends them to their organizations`, () => {
       const host = draw(programType);
       expect(text(host.querySelector('h1'))).toBe(`You can’t manage this ${noun}`);
       expect(text(host.querySelector('h1 + p'))).toBe(
-        'Only owners, admins, and the managers assigned to it can open it. If you should have access, ask an owner or admin to assign it to you.',
+        `Only owners, admins, and the ${assigned} assigned to it can open it. If you should have access, ask an owner or admin to assign it to you.`,
       );
       const link = host.querySelector<HTMLAnchorElement>('a[data-slot="button"]')!;
       expect([text(link), link.getAttribute('href')]).toEqual(['Go to your organizations', '/app']);

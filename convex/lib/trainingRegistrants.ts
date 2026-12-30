@@ -4,6 +4,7 @@ import { registrantPayment, trainingPlacePrice } from '../payments/registration'
 import {
   byName,
   namedParticipants,
+  type May,
   type NamedParticipant,
   type RegistrantPayment,
 } from './campRegistrants';
@@ -23,6 +24,7 @@ export async function trainingClassRegistrantsOf(
   ctx: Pick<QueryCtx, 'db' | 'runQuery'>,
   training: Doc<'trainings'>,
   trainingClass: Doc<'trainingClasses'>,
+  may: May,
 ): Promise<TrainingRegistrant[]> {
   if (trainingClass.status === 'cancelled') return [];
   const { trainingId } = trainingClass;
@@ -39,14 +41,18 @@ export async function trainingClassRegistrantsOf(
     )
     .take(REGISTRATIONS_OF_ONE_KIND_LIMIT);
   const rows = [...series, ...singles];
-  const named = await namedParticipants(ctx, rows);
+  const named = await namedParticipants(ctx, rows, may);
   const prices = {
     series: trainingPlacePrice(training, 'series'),
     class: trainingPlacePrice(training, 'class'),
   };
-  const payments = await Promise.all(
-    rows.map((registration) => registrantPayment(ctx, registration, prices[kindOf(registration)])),
-  );
+  const payments = may('viewPaymentState')
+    ? await Promise.all(
+        rows.map((registration) =>
+          registrantPayment(ctx, registration, prices[kindOf(registration)]),
+        ),
+      )
+    : [];
   return rows
     .map((registration, index): TrainingRegistrant => ({
       registrationId: registration._id,

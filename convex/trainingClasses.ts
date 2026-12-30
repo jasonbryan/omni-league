@@ -1,7 +1,11 @@
 import { ConvexError, v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
-import { requireTrainingClassOrganizer, requireTrainingOrganizer } from './lib/access';
+import {
+  requireTrainingClassOrganizer,
+  requireTrainingOrganizer,
+  requireTrainingReader,
+} from './lib/access';
 import { dateAtUtcMinus12 } from './lib/registration';
 import { heldPlacesIn } from './lib/trainingRegistrationReads';
 import { waitingClassEntriesOf } from './lib/trainingWaitlistReads';
@@ -93,7 +97,7 @@ export const listForTraining = query({
     }),
   ),
   handler: async (ctx, { trainingId }) => {
-    await requireTrainingOrganizer(ctx, trainingId);
+    await requireTrainingReader(ctx, trainingId);
     const classes = await ctx.db
       .query('trainingClasses')
       .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', trainingId))

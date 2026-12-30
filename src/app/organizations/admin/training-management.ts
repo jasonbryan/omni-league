@@ -29,6 +29,7 @@ import {
 } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { mayInProgram } from '../../../../convex/lib/permissions';
 import { dateAtUtcMinus12 } from '../../../../convex/lib/registration';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
 import { priceRules } from '../../../../convex/lib/priceFields';
@@ -56,7 +57,7 @@ import { HlmSkeleton } from '../../ui/skeleton';
 import { TRAINING_PRICE_TEXTS } from '../prices/price-text';
 import { PricesCard } from '../prices/prices-card';
 import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
-import { AddCoachLanding } from './add-coach-landing';
+import { AddCoachLanding, CoachesLanding } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { FormPanel } from '../../core/forms/form-panel';
@@ -179,7 +180,7 @@ type Outcome =
               class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
             >
               <h2 id="classes-heading" class="font-semibold">Classes</h2>
-              @if (scheduling() === 'form') {
+              @if (mayManage() && scheduling() === 'form') {
                 <button
                   #scheduleButton
                   type="button"
@@ -194,7 +195,7 @@ type Outcome =
                     aria-hidden="true"
                   />Schedule classes
                 </button>
-              } @else if (firstUpcomingPlaces() !== null) {
+              } @else if (mayManage() && firstUpcomingPlaces() !== null) {
                 <button
                   #allButton
                   type="button"
@@ -342,68 +343,74 @@ type Outcome =
                               ><span class="sr-only"> in {{ dateOf(row) }}</span>
                             </button>
                           }
-                          @if (row.status === 'scheduled') {
-                            <button
-                              #editButton
-                              type="button"
-                              data-slot="button"
-                              aria-haspopup="dialog"
-                              [class]="outlineButton"
-                              (click)="startEdit(row, editButton)"
-                            >
-                              <ng-icon
-                                name="lucidePencil"
-                                data-icon="inline-start"
-                                aria-hidden="true"
-                              />Edit<span class="sr-only"> {{ dateOf(row) }}</span>
-                            </button>
-                          }
-                          @if (row.status === 'cancelled') {
-                            <button
-                              type="button"
-                              data-slot="button"
-                              [class]="outlineButton"
-                              [class.opacity-50]="!online() && working() !== row.trainingClassId"
-                              [attr.aria-disabled]="working() !== null || !online() ? 'true' : null"
-                              (click)="restore(row)"
-                            >
-                              @if (working() === row.trainingClassId) {
-                                Restoring…
-                              } @else {
+                          @if (mayManage()) {
+                            @if (row.status === 'scheduled') {
+                              <button
+                                #editButton
+                                type="button"
+                                data-slot="button"
+                                aria-haspopup="dialog"
+                                [class]="outlineButton"
+                                (click)="startEdit(row, editButton)"
+                              >
                                 <ng-icon
-                                  name="lucideUndo2"
+                                  name="lucidePencil"
                                   data-icon="inline-start"
                                   aria-hidden="true"
-                                />Restore<span class="sr-only"> {{ dateOf(row) }}</span>
-                              }
-                            </button>
-                          } @else if (row.registeredCount > 0 || row.waitlistCount) {
-                            <span
-                              data-slot="class-required"
-                              class="text-sm text-muted-foreground"
-                              >{{
-                                row.registeredCount > 0 ? 'Has registrations' : 'Has a waitlist'
-                              }}</span
-                            >
-                          } @else {
-                            <button
-                              type="button"
-                              data-slot="button"
-                              [class]="outlineButton"
-                              [class.opacity-50]="!online() && working() !== row.trainingClassId"
-                              [attr.aria-disabled]="working() !== null || !online() ? 'true' : null"
-                              (click)="cancel(row)"
-                            >
-                              @if (working() === row.trainingClassId) {
-                                Cancelling…
-                              } @else {
-                                <ng-icon
-                                  name="lucideBan"
-                                  data-icon="inline-start"
-                                  aria-hidden="true"
-                                />Cancel<span class="sr-only"> {{ dateOf(row) }}</span>
-                              }
-                            </button>
+                                />Edit<span class="sr-only"> {{ dateOf(row) }}</span>
+                              </button>
+                            }
+                            @if (row.status === 'cancelled') {
+                              <button
+                                type="button"
+                                data-slot="button"
+                                [class]="outlineButton"
+                                [class.opacity-50]="!online() && working() !== row.trainingClassId"
+                                [attr.aria-disabled]="
+                                  working() !== null || !online() ? 'true' : null
+                                "
+                                (click)="restore(row)"
+                              >
+                                @if (working() === row.trainingClassId) {
+                                  Restoring…
+                                } @else {
+                                  <ng-icon
+                                    name="lucideUndo2"
+                                    data-icon="inline-start"
+                                    aria-hidden="true"
+                                  />Restore<span class="sr-only"> {{ dateOf(row) }}</span>
+                                }
+                              </button>
+                            } @else if (row.registeredCount > 0 || row.waitlistCount) {
+                              <span
+                                data-slot="class-required"
+                                class="text-sm text-muted-foreground"
+                                >{{
+                                  row.registeredCount > 0 ? 'Has registrations' : 'Has a waitlist'
+                                }}</span
+                              >
+                            } @else {
+                              <button
+                                type="button"
+                                data-slot="button"
+                                [class]="outlineButton"
+                                [class.opacity-50]="!online() && working() !== row.trainingClassId"
+                                [attr.aria-disabled]="
+                                  working() !== null || !online() ? 'true' : null
+                                "
+                                (click)="cancel(row)"
+                              >
+                                @if (working() === row.trainingClassId) {
+                                  Cancelling…
+                                } @else {
+                                  <ng-icon
+                                    name="lucideBan"
+                                    data-icon="inline-start"
+                                    aria-hidden="true"
+                                  />Cancel<span class="sr-only"> {{ dateOf(row) }}</span>
+                                }
+                              </button>
+                            }
                           }
                         </div>
                         @if (row.status === 'scheduled') {
@@ -432,25 +439,31 @@ type Outcome =
                       ><ng-icon name="lucideCalendarDays" class="text-xl" aria-hidden="true"
                     /></span>
                     <p class="mt-4 font-medium">No classes yet</p>
-                    <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
-                      Enter a weekly pattern, and every class is created for you.
-                    </p>
-                    <div class="mt-5">
-                      <button
-                        #emptyScheduleButton
-                        type="button"
-                        data-slot="button"
-                        aria-haspopup="dialog"
-                        [class]="outlineButton"
-                        (click)="startSchedule(emptyScheduleButton)"
-                      >
-                        <ng-icon
-                          name="lucideCalendarPlus"
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />Schedule classes
-                      </button>
-                    </div>
+                    @if (mayManage()) {
+                      <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
+                        Enter a weekly pattern, and every class is created for you.
+                      </p>
+                      <div class="mt-5">
+                        <button
+                          #emptyScheduleButton
+                          type="button"
+                          data-slot="button"
+                          aria-haspopup="dialog"
+                          [class]="outlineButton"
+                          (click)="startSchedule(emptyScheduleButton)"
+                        >
+                          <ng-icon
+                            name="lucideCalendarPlus"
+                            data-icon="inline-start"
+                            aria-hidden="true"
+                          />Schedule classes
+                        </button>
+                      </div>
+                    } @else {
+                      <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
+                        An admin or manager can schedule them.
+                      </p>
+                    }
                   </div>
                 }
               }
@@ -474,6 +487,7 @@ type Outcome =
               [retryHref]="retryHref()"
               [paymentsViewer]="paymentsViewer()"
               [waitlistCount]="training.waitlistCount ?? 0"
+              [mayPromote]="mayManage()"
             />
           }
           <app-program-coaches
@@ -481,12 +495,13 @@ type Outcome =
             programType="training"
             [programId]="training.programId"
             [role]="training.role"
+            [aboveSettled]="classes().status !== 'loading'"
           />
         }
       </ng-template>
     </app-program-frame>
     <app-registrant-marks #marks program="training" [organizationSlug]="context.orgSlug()" />
-    @if (training(); as training) {
+    @if (mayManage() && training(); as training) {
       <app-form-panel
         #schedulePanel
         panelId="schedule"
@@ -564,6 +579,7 @@ export class TrainingManagement {
   private readonly injector = inject(Injector);
   private readonly landing = inject(TrainingScheduleLanding);
   private readonly addCoachLanding = inject(AddCoachLanding);
+  private readonly coachesLanding = inject(CoachesLanding);
   private readonly cancelCall = injectMutation(api.trainingClasses.cancel);
   private readonly restoreCall = injectMutation(api.trainingClasses.restore);
   private readonly placesCall = injectMutation(api.trainingClasses.updatePlaces);
@@ -587,6 +603,7 @@ export class TrainingManagement {
 
   protected readonly state = this.context.state;
   protected readonly training = this.context.training;
+  protected readonly mayManage = computed(() => mayInProgram(this.training()?.role, 'manage'));
   protected readonly classes = this.context.classes;
   protected readonly rows = computed(() => {
     const view = this.classes();
@@ -619,14 +636,14 @@ export class TrainingManagement {
   });
   protected readonly pricing = computed<ProgramPricing | null>(() => {
     const training = this.training();
-    if (!training) return null;
+    if (!training || !this.mayManage()) return null;
     const floorCents = training.priceLimits?.floorCents;
     return {
       rules: priceRules(offeredTrainingPrices(training), floorCents),
       prices: everyTrainingPrice(training),
       floorCents,
-      locked: training.pricesLocked,
-      available: training.pricesAvailable,
+      locked: training.pricesLocked ?? false,
+      available: training.pricesAvailable ?? false,
       texts: TRAINING_PRICE_TEXTS,
     };
   });
@@ -811,10 +828,12 @@ export class TrainingManagement {
     });
   }
 
-  /** The coaches section settles its own landing, and renders only once the program is ready. */
+  /** The coaches section settles its own landings, and renders only once the program is ready. */
   private settleWithoutCoaches(): void {
     const state = this.state();
-    if (state !== 'loading' && state !== 'ready') this.addCoachLanding.settle();
+    if (state === 'loading' || state === 'ready') return;
+    this.addCoachLanding.settle();
+    this.coachesLanding.settle();
   }
 
   private landOnceAnswered(): void {

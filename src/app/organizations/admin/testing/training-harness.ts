@@ -69,9 +69,18 @@ export const SCHEDULED_TRAINING = {
 
 export const PUBLISHED_TRAINING = { ...SCHEDULED_TRAINING, status: 'published' };
 
-export const AS_ORGANIZER = { ...TRAINING, role: 'assigned' };
+export const AS_ORGANIZER = { ...TRAINING, role: 'manager' };
 
-export const SCHEDULED_AS_ORGANIZER = { ...SCHEDULED_TRAINING, role: 'assigned' };
+export const SCHEDULED_AS_ORGANIZER = { ...SCHEDULED_TRAINING, role: 'manager' };
+
+/** As the query answers a coach, without the prices. */
+export const SCHEDULED_AS_COACH = {
+  ...SCHEDULED_TRAINING,
+  role: 'coach',
+  pricesLocked: undefined,
+  pricesAvailable: undefined,
+  priceLimits: undefined,
+};
 
 export function trainingClass(change: Record<string, unknown> = {}) {
   return {

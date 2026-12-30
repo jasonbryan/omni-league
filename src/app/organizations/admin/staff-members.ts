@@ -14,6 +14,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideClipboardList,
@@ -39,10 +40,14 @@ import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
+import { COACHES_FRAGMENT } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { OUTLINE_BUTTON } from './button-classes';
+import { campPath } from './camp-path';
 import { CAP_NOTE } from './note-classes';
+import type { PlacesProgramType } from './program-nouns';
+import { trainingPath } from './training-path';
 import type {
   InviteCampChoice,
   InviteLeagueChoice,
@@ -134,13 +139,15 @@ type Notice =
   | { kind: 'changed'; undo: RoleUndo; assignedNames: string[] }
   | { kind: 'assignmentsSaved'; undo: AssignmentsUndo }
   | { kind: 'undoOffline'; undo: UndoTarget }
-  | { kind: 'undone'; name: string; earlier: Role }
+  | { kind: 'undone'; name: string; earlier: Role; managesNothing: boolean }
   | { kind: 'assignmentsUndone'; name: string; names: string[] }
   | { kind: 'refused'; name: string; role: Role; reason: RoleChangeRefusal }
   | { kind: 'assignmentsRefused'; name: string; reason: RoleChangeRefusal; names: string[] }
   | { kind: 'failed'; name: string }
   | { kind: 'assignmentsFailed'; name: string }
   | { kind: 'offline'; name: string };
+
+type UndoneNotice = Extract<Notice, { kind: 'undone' }>;
 
 function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null {
   if (!(failure instanceof ConvexError)) return null;
@@ -165,6 +172,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
     HlmSpinner,
     NgIcon,
     NgTemplateOutlet,
+    RouterLink,
     StaffOrganizerForm,
   ],
   providers: [
@@ -236,8 +244,8 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
               <app-admin-alert
                 #noticeAlert
                 kind="success"
-                [title]="notice.name + ' is ' + roleArticle(notice.earlier) + ' again.'"
-                [description]="undoneDescription(notice.earlier)"
+                [title]="undoneTitle(notice)"
+                [description]="undoneDescription(notice)"
               />
             }
             @case ('refused') {
@@ -295,11 +303,29 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                   {{ row.email }}
                 </p>
                 <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                  <span hlmBadge variant="secondary">{{ roleLabel(row.role) }}</span>
+                  @if (!onlyCoaches(row)) {
+                    <span hlmBadge variant="secondary">{{ roleLabel(row.role) }}</span>
+                  }
                   @if (assigned(row); as names) {
                     <span class="text-muted-foreground">&ngsp;for {{ names }}</span>
                   }
                 </p>
+                @if (row.coaches; as coached) {
+                  <p
+                    data-slot="member-coaches"
+                    class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm"
+                  >
+                    <span hlmBadge variant="outline">Coach</span>
+                    <span class="text-muted-foreground">&ngsp;·&ngsp;</span>
+                    @for (program of coached; track program.type + program.slug) {
+                      <a
+                        [routerLink]="coachedPath(program)"
+                        [fragment]="coachesFragment"
+                        class="inline-flex items-center rounded-md font-medium underline underline-offset-4 wrap-anywhere pointer-coarse:min-h-11"
+                        >{{ program.name }}</a>{{ $last ? '' : ',' }}
+                    }
+                  </p>
+                }
               </div>
               @if (actionsOf(row); as actions) {
                 <div class="flex w-full flex-wrap gap-3 ps-12">
@@ -468,6 +494,7 @@ export class StaffMembers {
   protected readonly makeWide = MAKE_WIDE;
   protected readonly initialsOf = initials;
   protected readonly assigned = assignedNames;
+  protected readonly coachesFragment = COACHES_FRAGMENT;
 
   protected readonly notice = signal<Notice | null>(null);
   protected readonly saving = signal<Saving | null>(null);
@@ -540,6 +567,16 @@ export class StaffMembers {
     return saving?.membershipId === row.membershipId && saving.role === role;
   }
 
+  /** Someone on the staff for what they coach alone, who is a manager of nothing. */
+  protected onlyCoaches(row: MemberRow): boolean {
+    return !isOrganizationWide(row.role) && row.coaches !== undefined && assignedNames(row) === '';
+  }
+
+  protected coachedPath({ type, slug }: { type: PlacesProgramType; slug: string }): string {
+    const path = type === 'camp' ? campPath : trainingPath;
+    return path(this.organizationSlug(), slug);
+  }
+
   protected roleLabel(role: Role): string {
     return ROLE_LABEL[role];
   }
@@ -576,7 +613,12 @@ export class StaffMembers {
     }
   }
 
-  protected undoneDescription(earlier: Role): string {
+  protected undoneTitle({ name, earlier, managesNothing }: UndoneNotice): string {
+    return `${name} is ${managesNothing ? 'a coach' : this.roleArticle(earlier)} again.`;
+  }
+
+  protected undoneDescription({ earlier, managesNothing }: UndoneNotice): string {
+    if (managesNothing) return 'They see the same camps and training programs as before.';
     return earlier === 'assigned'
       ? 'They run the same leagues, seasons, and programs as before.'
       : this.roleDescription(earlier, []);
@@ -587,7 +629,9 @@ export class StaffMembers {
   }
 
   protected runsText(names: string[]): string {
-    return `They run ${AND.format(names)}.`;
+    return names.length === 0
+      ? 'They manage nothing now, and still see what they coach.'
+      : `They run ${AND.format(names)}.`;
   }
 
   protected undoName(target: UndoTarget): string {
@@ -776,7 +820,10 @@ export class StaffMembers {
           seasonIds: target.seasonIds,
           programIds: target.programIds,
         });
-        this.show({ kind: 'undone', name: target.name, earlier: target.earlier });
+        const { name, earlier, leagueIds, seasonIds, programIds } = target;
+        const assignments = [...leagueIds, ...seasonIds, ...programIds];
+        const managesNothing = earlier === 'assigned' && assignments.length === 0;
+        this.show({ kind: 'undone', name, earlier, managesNothing });
       }
     } catch (failure) {
       this.show(

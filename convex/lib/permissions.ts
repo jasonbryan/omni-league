@@ -20,6 +20,9 @@ export const PROGRAM_ACTIONS = [
 ] as const;
 export type ProgramAction = (typeof PROGRAM_ACTIONS)[number];
 
+/** What `programRole` answers. A manager and a coach have the role in that program alone. */
+export type ProgramRole = 'owner' | 'admin' | 'manager' | 'coach';
+
 type Table<Action> = ReadonlyMap<string, readonly Action[]>;
 
 /** By the stored role. A role with no row here reaches only what is assigned to it. */
@@ -31,11 +34,11 @@ const ORGANIZATION_ROLES: Table<OrganizationAction> = new Map<
   ['admin', ['manageOrganization', 'manageStaff', 'viewPayments']],
 ]);
 
-/** By what `programRole` answers. */
-const PROGRAM_ROLES: Table<ProgramAction> = new Map([
+const PROGRAM_ROLES: Table<ProgramAction> = new Map<string, readonly ProgramAction[]>([
   ['owner', PROGRAM_ACTIONS],
   ['admin', PROGRAM_ACTIONS],
   ['manager', PROGRAM_ACTIONS],
+  ['coach', ['view']],
 ]);
 
 type MaybeRole = string | null | undefined;
@@ -50,12 +53,19 @@ export const mayInProgram = (role: MaybeRole, action: ProgramAction): boolean =>
   allows(PROGRAM_ROLES, role, action);
 
 /** Whether the role is over the whole organization, so it carries no leagues or programs. */
-export const isOrganizationWide = (role: MaybeRole): boolean => ORGANIZATION_ROLES.has(role ?? '');
+export const isOrganizationWide = (role: MaybeRole): role is 'owner' | 'admin' =>
+  ORGANIZATION_ROLES.has(role ?? '');
 
-/** The role in one program that a stored role comes to: an assigned person manages what is assigned to them, and has no role elsewhere. */
-export function programRole(role: string, isAssigned: boolean): string | null {
+/** The role in one program that a stored role comes to. Managing a program wins over coaching it, and an assigned person who does neither has no role there. */
+export function programRole(
+  role: string,
+  isAssigned: boolean,
+  isCoach = false,
+): ProgramRole | null {
   if (isOrganizationWide(role)) return role;
-  return role === 'assigned' && isAssigned ? 'manager' : null;
+  if (role !== 'assigned') return null;
+  if (isAssigned) return 'manager';
+  return isCoach ? 'coach' : null;
 }
 
 /** What someone needs to give, change, or take back these roles. */

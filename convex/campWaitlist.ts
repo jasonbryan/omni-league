@@ -1,11 +1,11 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { requireCampSessionOrganizer, requireUser } from './lib/access';
+import { requireCampSessionOrganizer, requireCampSessionReader, requireUser } from './lib/access';
 import { withFeeLimit } from './lib/billingRestrictions';
 import { CAMP_SESSIONS_LIMIT, findCampBySlugs, publishedCampOfSession } from './lib/campLookup';
 import { CAMP_NOT_FOUND_CODE, CAMP_REGISTRATION_MESSAGES } from './lib/campRegistration';
 import { checkedRegistrant, refuseRegistration } from './lib/campRegistrationRules';
-import { namedParticipants } from './lib/campRegistrants';
+import { guardianValidator, namedParticipants } from './lib/campRegistrants';
 import {
   CAMP_WAITLIST_MESSAGES,
   campSessionHasFreePlace,
@@ -92,21 +92,20 @@ export const promote = mutation({
   },
 });
 
-/** A guardian's email goes only to the camp's organizers, who contact them. */
 export const listForSession = query({
   args: { sessionId: v.id('campSessions') },
   returns: v.array(
     v.object({
       campWaitlistEntryId: v.id('campWaitlistEntries'),
       name: v.string(),
-      guardian: v.optional(v.object({ name: v.string(), email: v.string() })),
+      guardian: v.optional(guardianValidator),
       requestedAt: v.number(),
     }),
   ),
   handler: async (ctx, { sessionId }) => {
-    await requireCampSessionOrganizer(ctx, sessionId);
+    const { may } = await requireCampSessionReader(ctx, sessionId);
     const waiting = await waitingEntriesOf(ctx, sessionId);
-    const named = await namedParticipants(ctx, waiting);
+    const named = await namedParticipants(ctx, waiting, may);
     return waiting.map((entry, index) => ({
       campWaitlistEntryId: entry._id,
       requestedAt: entry.requestedAt,

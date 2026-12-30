@@ -28,6 +28,7 @@ import { campAgesLabel } from '../../../../convex/lib/campInput';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { CAMP_SESSION_PRICE_FIELDS } from '../../../../convex/lib/campSessionPricing';
 import { centsOf } from '../../../../convex/lib/priceFields';
+import { mayInProgram } from '../../../../convex/lib/permissions';
 import { priceLine } from '../../../../convex/lib/priceLine';
 import {
   MAX_CAMP_SESSION_PLACES,
@@ -47,7 +48,7 @@ import { OfflineLine } from '../../offline/offline-line';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
-import { AddCoachLanding } from './add-coach-landing';
+import { AddCoachLanding, CoachesLanding } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { CampAddSessionLanding } from './camp-add-session-landing';
@@ -136,17 +137,19 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
               class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
             >
               <h2 id="sessions-heading" class="font-semibold">Sessions</h2>
-              <button
-                #addButton
-                type="button"
-                data-slot="button"
-                aria-haspopup="dialog"
-                [class]="primaryButton"
-                (click)="startAdd(addButton)"
-              >
-                <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add a
-                session
-              </button>
+              @if (mayManage()) {
+                <button
+                  #addButton
+                  type="button"
+                  data-slot="button"
+                  aria-haspopup="dialog"
+                  [class]="primaryButton"
+                  (click)="startAdd(addButton)"
+                >
+                  <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add a
+                  session
+                </button>
+              }
             </div>
             <app-saved-notice #savedNotice [change]="notice()" spacing="px-4 pt-4 md:px-5" />
             <div role="status" data-slot="session-status">
@@ -217,7 +220,9 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                           </p>
                           <p class="mt-0.5 text-sm text-muted-foreground">
                             <span data-slot="session-places">{{ places(row.places) }}</span>
-                            &middot; <span data-slot="session-price">{{ price(row) }}</span>
+                            @if (mayManage()) {
+                              &middot; <span data-slot="session-price">{{ price(row) }}</span>
+                            }
                             &middot;
                             <span data-slot="session-deadline"
                               >Registration closes {{ closes(row) }}</span
@@ -255,49 +260,53 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                             }
                             <span class="sr-only"> in {{ row.name }}</span>
                           </button>
-                          <button
-                            #editButton
-                            type="button"
-                            data-slot="button"
-                            aria-haspopup="dialog"
-                            [class]="outlineButton"
-                            (click)="startEdit(row, editButton)"
-                          >
-                            <ng-icon
-                              name="lucidePencil"
-                              data-icon="inline-start"
-                              aria-hidden="true"
-                            />Edit<span class="sr-only"> {{ row.name }}</span>
-                          </button>
-                          @if (
-                            row.registeredCount === 0 &&
-                            row.waitlistCount === 0 &&
-                            keepsCampPublished(rows().length)
-                          ) {
-                            <span data-slot="session-required" class="text-sm text-muted-foreground"
-                              >Required while published</span
-                            >
-                          } @else if (row.registeredCount === 0 && row.waitlistCount === 0) {
+                          @if (mayManage()) {
                             <button
+                              #editButton
                               type="button"
                               data-slot="button"
+                              aria-haspopup="dialog"
                               [class]="outlineButton"
-                              [class.opacity-50]="!online() && deleting() !== row.campSessionId"
-                              [attr.aria-disabled]="
-                                deleting() === row.campSessionId || !online() ? 'true' : null
-                              "
-                              (click)="remove(row)"
+                              (click)="startEdit(row, editButton)"
                             >
-                              @if (deleting() === row.campSessionId) {
-                                Deleting {{ row.name }}…
-                              } @else {
-                                <ng-icon
-                                  name="lucideTrash2"
-                                  data-icon="inline-start"
-                                  aria-hidden="true"
-                                />Delete<span class="sr-only"> {{ row.name }}</span>
-                              }
+                              <ng-icon
+                                name="lucidePencil"
+                                data-icon="inline-start"
+                                aria-hidden="true"
+                              />Edit<span class="sr-only"> {{ row.name }}</span>
                             </button>
+                            @if (
+                              row.registeredCount === 0 &&
+                              row.waitlistCount === 0 &&
+                              keepsCampPublished(rows().length)
+                            ) {
+                              <span
+                                data-slot="session-required"
+                                class="text-sm text-muted-foreground"
+                                >Required while published</span
+                              >
+                            } @else if (row.registeredCount === 0 && row.waitlistCount === 0) {
+                              <button
+                                type="button"
+                                data-slot="button"
+                                [class]="outlineButton"
+                                [class.opacity-50]="!online() && deleting() !== row.campSessionId"
+                                [attr.aria-disabled]="
+                                  deleting() === row.campSessionId || !online() ? 'true' : null
+                                "
+                                (click)="remove(row)"
+                              >
+                                @if (deleting() === row.campSessionId) {
+                                  Deleting {{ row.name }}…
+                                } @else {
+                                  <ng-icon
+                                    name="lucideTrash2"
+                                    data-icon="inline-start"
+                                    aria-hidden="true"
+                                  />Delete<span class="sr-only"> {{ row.name }}</span>
+                                }
+                              </button>
+                            }
                           }
                         </div>
                         @if (isOpen(row)) {
@@ -317,6 +326,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                               [sessionName]="row.name"
                               [freePlaces]="row.places - row.registeredCount"
                               [waitlistCount]="row.waitlistCount"
+                              [mayPromote]="mayManage()"
                               [retryHref]="retryHref()"
                               [paymentsViewer]="paymentsViewer()"
                             />
@@ -332,22 +342,31 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                       ><ng-icon name="lucideCalendarDays" class="text-xl" aria-hidden="true"
                     /></span>
                     <p class="mt-4 font-medium">No sessions yet</p>
-                    <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
-                      Add a session with its dates, places, and registration deadline.
-                    </p>
-                    <div class="mt-5">
-                      <button
-                        #emptyAddButton
-                        type="button"
-                        data-slot="button"
-                        aria-haspopup="dialog"
-                        [class]="outlineButton"
-                        (click)="startAdd(emptyAddButton)"
-                      >
-                        <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add
-                        a session
-                      </button>
-                    </div>
+                    @if (mayManage()) {
+                      <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
+                        Add a session with its dates, places, and registration deadline.
+                      </p>
+                      <div class="mt-5">
+                        <button
+                          #emptyAddButton
+                          type="button"
+                          data-slot="button"
+                          aria-haspopup="dialog"
+                          [class]="outlineButton"
+                          (click)="startAdd(emptyAddButton)"
+                        >
+                          <ng-icon
+                            name="lucidePlus"
+                            data-icon="inline-start"
+                            aria-hidden="true"
+                          />Add a session
+                        </button>
+                      </div>
+                    } @else {
+                      <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
+                        An admin or manager can add them.
+                      </p>
+                    }
                   </div>
                 }
               }
@@ -373,7 +392,9 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                           <div hlmSkeleton class="rounded-md h-9 w-44 pointer-coarse:h-11"></div>
-                          <div hlmSkeleton class="rounded-md h-9 w-40 pointer-coarse:h-11"></div>
+                          @if (mayManage()) {
+                            <div hlmSkeleton class="rounded-md h-9 w-40 pointer-coarse:h-11"></div>
+                          }
                         </div>
                       </div>
                     }
@@ -396,7 +417,9 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                         <div hlmSkeleton class="rounded-md h-3.5 w-2/3"></div>
                       </div>
                     </div>
-                    <div hlmSkeleton class="rounded-md mt-5 h-9 w-36 pointer-coarse:h-11"></div>
+                    @if (mayManage()) {
+                      <div hlmSkeleton class="rounded-md mt-5 h-9 w-36 pointer-coarse:h-11"></div>
+                    }
                   </div>
                 }
               }
@@ -407,12 +430,13 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
             programType="camp"
             [programId]="camp.programId"
             [role]="camp.role"
+            [aboveSettled]="sessions().status !== 'loading'"
           />
         }
       </ng-template>
     </app-program-frame>
     <app-registrant-marks #marks program="camp" [organizationSlug]="context.orgSlug()" />
-    @if (camp(); as camp) {
+    @if (mayManage() && camp(); as camp) {
       <app-form-panel
         #addPanel
         panelId="add-session"
@@ -454,7 +478,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                   [target]="target"
                   [subject]="row.name"
                   [priceCents]="row.priceCents"
-                  [locked]="row.priceLocked"
+                  [locked]="row.priceLocked ?? false"
                   [floorCents]="floorCents()"
                   [save]="savePrice"
                   (saved)="rowSaved('price', $event)"
@@ -473,6 +497,7 @@ export class CampManagement {
   private readonly injector = inject(Injector);
   private readonly landing = inject(CampAddSessionLanding);
   private readonly addCoachLanding = inject(AddCoachLanding);
+  private readonly coachesLanding = inject(CoachesLanding);
   private readonly removeCall = injectMutation(api.campSessions.remove);
   private readonly addCall = injectMutation(api.campSessions.add);
   private readonly placesCall = injectMutation(api.campSessions.updatePlaces);
@@ -490,6 +515,7 @@ export class CampManagement {
 
   protected readonly state = this.context.state;
   protected readonly camp = this.context.camp;
+  protected readonly mayManage = computed(() => mayInProgram(this.camp()?.role, 'manage'));
   protected readonly sessions = this.context.sessions;
   protected readonly rows = computed(() => {
     const view = this.sessions();
@@ -665,10 +691,12 @@ export class CampManagement {
     return formatCalendarDate(row.registrationDeadline);
   }
 
-  /** The coaches section settles its own landing, and renders only once the program is ready. */
+  /** The coaches section settles its own landings, and renders only once the program is ready. */
   private settleWithoutCoaches(): void {
     const state = this.state();
-    if (state !== 'loading' && state !== 'ready') this.addCoachLanding.settle();
+    if (state === 'loading' || state === 'ready') return;
+    this.addCoachLanding.settle();
+    this.coachesLanding.settle();
   }
 
   private landOnceAnswered(): void {

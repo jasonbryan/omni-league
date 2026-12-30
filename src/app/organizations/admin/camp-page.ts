@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { mayInOrganization } from '../../../../convex/lib/permissions';
+import { mayInOrganization, mayInProgram } from '../../../../convex/lib/permissions';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { LeagueSidebar } from '../league/league-sidebar';
 import { Shell, ShellSidebar } from '../../shell';
-import { AddCoachLanding } from './add-coach-landing';
+import { AddCoachLanding, CoachesLanding } from './add-coach-landing';
 import { AdminSidebar } from './admin-sidebar';
 import { CampAddSessionLanding } from './camp-add-session-landing';
 import { CampContext } from './camp-context';
@@ -13,7 +13,7 @@ import { campPath } from './camp-path';
 @Component({
   selector: 'app-camp-page',
   imports: [AdminSidebar, LeagueSidebar, NotSavedView, Shell, ShellSidebar, CampManagement],
-  providers: [CampContext, CampAddSessionLanding, AddCoachLanding],
+  providers: [CampContext, CampAddSessionLanding, AddCoachLanding, CoachesLanding],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell [sidebarPending]="context.state() === 'loading'">
@@ -28,7 +28,12 @@ import { campPath } from './camp-path';
               }"
             />
           } @else {
-            <app-league-sidebar [organization]="camp.organization" [here]="camp" hereKind="camp" />
+            <app-league-sidebar
+              [organization]="camp.organization"
+              [here]="camp"
+              hereKind="camp"
+              [yourRole]="yourRole()"
+            />
           }
         </ng-template>
       }
@@ -46,6 +51,10 @@ export class CampPage {
     mayInOrganization(this.context.camp()?.role, 'manageOrganization'),
   );
 
+  protected readonly yourRole = computed(() =>
+    mayInProgram(this.context.camp()?.role, 'manage') ? 'Manager' : 'Coach',
+  );
+
   protected readonly path = computed(() =>
     campPath(this.context.orgSlug(), this.context.campSlug()),
   );
@@ -54,5 +63,6 @@ export class CampPage {
     // Providers are created on first use; the landings must listen from the arrival, not from when the management view renders.
     inject(CampAddSessionLanding);
     inject(AddCoachLanding);
+    inject(CoachesLanding);
   }
 }

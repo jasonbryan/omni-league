@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideArrowLeft, lucideLock } from '@ng-icons/lucide';
+import { takesCoaches } from '../../../../convex/lib/coachInput';
 import type { ProgramType } from '../../../../convex/lib/programs';
 import { PageTitle } from '../../core/page-title';
 import { HlmCard } from '../../ui/card';
@@ -38,8 +39,8 @@ const NOUNS: Record<NoAccessTo, string> = {
         You can’t manage this {{ noun() }}
       </h1>
       <p class="mt-3 text-balance text-muted-foreground">
-        Only owners, admins, and the managers assigned to it can open it. If you should have access,
-        ask an owner or admin to assign it to you.
+        Only owners, admins, and the {{ assigned() }} assigned to it can open it. If you should have
+        access, ask an owner or admin to assign it to you.
       </p>
       <a routerLink="/app" data-slot="button" [class]="primaryButton + ' mt-8'">
         <ng-icon name="lucideArrowLeft" data-icon="inline-start" aria-hidden="true" />
@@ -53,6 +54,10 @@ export class ProgramNoAccess {
 
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly noun = computed(() => NOUNS[this.programType()]);
+
+  protected readonly assigned = computed(() =>
+    takesCoaches(this.programType()) ? 'managers and coaches' : 'managers',
+  );
 
   constructor() {
     inject(PageTitle).set(['No access']);

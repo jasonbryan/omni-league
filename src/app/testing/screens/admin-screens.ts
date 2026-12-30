@@ -1,5 +1,5 @@
 import type { NamedScreen } from './screen';
-import { CAMP, CAMP_URL, SESSIONS } from '../../organizations/admin/testing/camp-harness';
+import { AS_COACH, CAMP, CAMP_URL, SESSIONS } from '../../organizations/admin/testing/camp-harness';
 import {
   ALL_PROGRAM_TYPES,
   COASTAL,
@@ -7,6 +7,7 @@ import {
 } from '../../organizations/admin/testing/admin-harness';
 import {
   CLASSES,
+  SCHEDULED_AS_COACH,
   SCHEDULED_TRAINING,
   TRAINING,
   TRAINING_URL,
@@ -73,7 +74,7 @@ const ADMIN = {
 
 const COACHES = {
   'programCoaches:listForManagement': [
-    { programCoachId: 'pc_dana', name: 'Dana Ruiz' },
+    { programCoachId: 'pc_dana', name: 'Dana Ruiz', access: { email: 'dana.ruiz@example.com' } },
     { programCoachId: 'pc_marcus', name: 'Marcus Webb' },
   ],
 };
@@ -237,6 +238,29 @@ const [MAYA_DUE, PAT_MARKED] = [
   { ...REGISTRANTS[0], payment: { state: 'due' } },
   { ...REGISTRANTS[1], payment: { state: 'paid', paidOffline: true } },
 ];
+/** A coach reads names alone: no address, no payment, and of the coaches no access. */
+const REGISTRANTS_FOR_A_COACH = REGISTRANTS.map((row) => ({
+  ...row,
+  guardian: { name: 'Rosa Reyes' },
+}));
+const LEE_WAITING = {
+  ...{ name: 'Lee Park', guardian: { name: 'Jin Park' } },
+  requestedAt: NOW - DAY,
+};
+const COACH = {
+  ...ADMIN,
+  'programCoaches:listForManagement': [
+    { programCoachId: 'pc_dana', name: 'Dana Ruiz' },
+    { programCoachId: 'pc_marcus', name: 'Marcus Webb' },
+  ],
+  'organizations:listMine': [
+    {
+      ...{ ...COASTAL, role: 'assigned', leagues: [] },
+      camps: [{ name: CAMP_ROW.name, slug: CAMP_ROW.slug, coached: true }],
+      trainings: [{ name: TRAINING_ROW.name, slug: TRAINING_ROW.slug, coached: true }],
+    },
+  ],
+};
 const offlineQuoteOf = (name: string, priceCents: number, feeCents: number) => ({
   'payments:offlineQuote': {
     ...{ name, priceCents, feeCents },
@@ -422,6 +446,7 @@ const STAFF = {
       email: 'priya.natarajan@example.com',
       role: 'assigned',
       leagueNames: ['Sunday Reverse Coed 4s'],
+      coaches: [{ type: 'camp', name: CAMP_ROW.name, slug: CAMP_ROW.slug }],
       isYou: false,
     },
   ],
@@ -514,11 +539,11 @@ export const ADMIN_SCREENS: NamedScreen[] = [
       'trainings:isSlugAvailable': true,
     },
   ),
-  admin('the admin staff tab', `${BASE}/staff`, { phone: 7, desktop: 7 }, STAFF),
+  admin('the admin staff tab', `${BASE}/staff`, { phone: 8, desktop: 8 }, STAFF),
   admin(
     'the admin staff tab as an admin sees it',
     `${BASE}/staff`,
-    { phone: 3, desktop: 3 },
+    { phone: 4, desktop: 4 },
     { ...STAFF, ...AS_ADMIN },
   ),
   admin('the league management page', LEAGUE_URL, { phone: 8, desktop: 8 }, LEAGUE_ANSWERS),
@@ -669,7 +694,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the camp management page',
     CAMP_URL,
-    { phone: 21, desktop: 21 },
+    { phone: 22, desktop: 22 },
     {
       ...ADMIN,
       ...COACHES,
@@ -685,7 +710,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the training management page',
     TRAINING_URL,
-    { phone: 18, desktop: 18 },
+    { phone: 19, desktop: 19 },
     {
       ...ADMIN,
       ...COACHES,
@@ -706,12 +731,52 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the management page of a training program with no classes',
     TRAINING_URL,
-    { phone: 12, desktop: 12 },
+    { phone: 13, desktop: 13 },
     {
       ...ADMIN,
       ...COACHES,
       'trainings:getForManagement': TRAINING,
       'trainingClasses:listForTraining': [],
+    },
+  ),
+  admin(
+    'the camp management page of a coach',
+    CAMP_URL,
+    { phone: 11, desktop: 11 },
+    {
+      ...COACH,
+      'camps:getForManagement': AS_COACH,
+      'campSessions:listForCamp': SESSIONS.map((row) => ({
+        ...Object.fromEntries(Object.entries(row).filter(([field]) => field !== 'priceLocked')),
+        registeredCount: 2,
+        waitlistCount: 1,
+      })),
+      'campRegistrations:listForSession': REGISTRANTS_FOR_A_COACH,
+      'campWaitlist:listForSession': [{ campWaitlistEntryId: 'cw_lee', ...LEE_WAITING }],
+    },
+  ),
+  admin(
+    'the training management page of a coach',
+    TRAINING_URL,
+    { phone: 7, desktop: 7 },
+    {
+      ...COACH,
+      'trainings:getForManagement': {
+        ...SCHEDULED_AS_COACH,
+        status: 'published',
+        waitlistCount: 1,
+      },
+      'trainingClasses:listForTraining': CLASSES,
+      'trainingRegistrations:listForClass': REGISTRANTS_FOR_A_COACH.map((row) => ({
+        ...row,
+        kind: 'series',
+      })),
+      'trainingWaitlist:listForTraining': [
+        {
+          ...{ trainingWaitlistEntryId: 'tw_lee', canPromote: true, hasPlace: true },
+          ...LEE_WAITING,
+        },
+      ],
     },
   ),
 ];

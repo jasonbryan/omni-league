@@ -25,6 +25,7 @@ export const SET_PRICE = 'campSessions:setPrice';
 export const PUBLISH_CAMP = 'camps:publish';
 export const LIST_COACHES = 'programCoaches:listForManagement';
 export const ADD_COACH = 'programCoaches:add';
+export const GIVE_ACCESS = 'programCoaches:giveAccess';
 export const RENAME_COACH = 'programCoaches:rename';
 export const REMOVE_COACH = 'programCoaches:remove';
 export const RESTORE_COACH = 'programCoaches:undoRemove';
@@ -57,7 +58,10 @@ export const CAMP = {
 
 export const PUBLISHED_CAMP = { ...CAMP, status: 'published' };
 
-export const AS_ORGANIZER = { ...CAMP, role: 'assigned' };
+export const AS_ORGANIZER = { ...CAMP, role: 'manager' };
+
+/** As the query answers a coach, without the price limits. */
+export const AS_COACH = { ...CAMP, role: 'coach', priceLimits: undefined };
 
 export function session(change: Record<string, unknown> = {}) {
   return {

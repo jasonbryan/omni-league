@@ -590,7 +590,7 @@ describe('camps.getForManagement', () => {
     const s = await setup();
     expect(await s.assignedA.query(api.camps.getForManagement, slugs)).toMatchObject({
       campId: s.junior.campId,
-      role: 'assigned',
+      role: 'manager',
     });
   });
 

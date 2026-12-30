@@ -1,7 +1,8 @@
 import { v, type Infer } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
-import { requireTrainingClassOrganizer, requireUser } from './lib/access';
+import { requireTrainingClassReader, requireUser } from './lib/access';
+import { guardianValidator } from './lib/campRegistrants';
 import { SELF_PARTICIPANT, participantValidator } from './lib/individualRegistration';
 import { dateAtUtcMinus12 } from './lib/registration';
 import { findOrganizationBySlug } from './lib/seasonLookup';
@@ -395,13 +396,13 @@ export const listForClass = query({
       registrationId: v.id('trainingRegistrations'),
       name: v.string(),
       kind: heldValidator,
-      guardian: v.optional(v.object({ name: v.string(), email: v.string() })),
+      guardian: v.optional(guardianValidator),
       registeredAt: v.number(),
       ...registrantPaymentField,
     }),
   ),
   handler: async (ctx, { trainingClassId }) => {
-    const { training, trainingClass } = await requireTrainingClassOrganizer(ctx, trainingClassId);
-    return trainingClassRegistrantsOf(ctx, training, trainingClass);
+    const { training, trainingClass, may } = await requireTrainingClassReader(ctx, trainingClassId);
+    return trainingClassRegistrantsOf(ctx, training, trainingClass, may);
   },
 });

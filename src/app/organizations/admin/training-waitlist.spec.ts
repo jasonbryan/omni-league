@@ -3,6 +3,7 @@ import { ConvexError } from 'convex/values';
 import { TRAINING_WAITLIST_MESSAGES } from '../../../../convex/lib/trainingWaitlist';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { SUPPORT_CONTACT } from '../../verify-email/support-contact';
+import { programRole } from '../../../../convex/lib/permissions';
 import { NO_ONE_WAITING_FOR_SERIES, PROMOTE_HINT } from './training-waitlist';
 import { openAdmin, text } from './testing/admin-harness';
 import { setBrowserOnline } from './testing/offline-view';
@@ -592,7 +593,7 @@ describe('TrainingManagement waitlist', () => {
       it.each(billReaders(PAYMENTS_URL))(
         'says what ends it to $reader, and keeps the row',
         async ({ role, paymentsPath, asksOwner }) => {
-          await open({ ...PUBLISHED_TRAINING, role, waitlistCount: 1 });
+          await open({ ...PUBLISHED_TRAINING, role: programRole(role, true), waitlistCount: 1 });
           await answer([MAYA]);
           promoteButton().click();
           await o.flush();
@@ -613,7 +614,7 @@ describe('TrainingManagement waitlist', () => {
     it.each(FEE_LIMIT_READERS)(
       'tells $reader what lifts it, and keeps the row',
       async ({ role, lift, says, linked }) => {
-        await open({ ...PUBLISHED_TRAINING, role, waitlistCount: 1 });
+        await open({ ...PUBLISHED_TRAINING, role: programRole(role, true), waitlistCount: 1 });
         await answer([MAYA]);
         promoteButton().click();
         await o.flush();

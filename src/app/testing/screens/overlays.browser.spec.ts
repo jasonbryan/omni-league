@@ -68,6 +68,8 @@ const EVERY_SIZE = [
   { screen: 'the camp management page', button: /^Edit / },
   { screen: 'the camp management page', button: /^Add a coach$/ },
   { screen: 'the camp management page', button: /^Rename / },
+  { screen: 'the camp management page', button: /^Give access to / },
+  { screen: 'the camp management page', button: /^Remove Dana Ruiz/ },
   { screen: 'the training management page', button: /^Publish/ },
   {
     screen: 'the training management page',

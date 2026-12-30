@@ -57,6 +57,12 @@ describe('the permission table', () => {
     expect(allowedInOrganization('manager')).toEqual([]);
   });
 
+  test('gives a coach the sight of the program and nothing else', () => {
+    expect(allowedInProgram('coach')).toEqual(['view']);
+    expect(allowedInOrganization('coach')).toEqual([]);
+    expect(isOrganizationWide('coach')).toBe(false);
+  });
+
   test('gives an assigned person nothing by their stored role alone', () => {
     expect(allowedInOrganization('assigned')).toEqual([]);
     expect(allowedInProgram('assigned')).toEqual([]);
@@ -81,6 +87,17 @@ describe('programRole', () => {
     ['leagueOrganizer', true, null],
   ])('a stored %s, assigned %s, comes to %s', (role, isAssigned, expected) => {
     expect(programRole(role, isAssigned)).toBe(expected);
+  });
+
+  test.each([
+    ['owner', false, 'owner'],
+    ['admin', false, 'admin'],
+    ['assigned', true, 'manager'],
+    ['assigned', false, 'coach'],
+    ['orgAdmin', false, null],
+    ['leagueOrganizer', false, null],
+  ])('a stored %s who coaches, assigned %s, comes to %s', (role, isAssigned, expected) => {
+    expect(programRole(role, isAssigned, true)).toBe(expected);
   });
 });
 

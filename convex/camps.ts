@@ -4,7 +4,7 @@ import { assertProgramTypeOpen } from './lib/programTypesOpen';
 import {
   requireCampOrganizer,
   requireOrgAdmin,
-  requireProgramOrganizerOrForbidden,
+  requireProgramReaderOrForbidden,
   requireStaffOrForbidden,
 } from './lib/access';
 import {
@@ -39,7 +39,7 @@ import {
   type PublicOpenCampSessions,
 } from './lib/publicPage';
 import { programStatusValidator } from './lib/programs';
-import { roleValidator } from './lib/roles';
+import { programRoleValidator } from './lib/roles';
 import { findOrganizationBySlug } from './lib/seasonLookup';
 import { isChoosableSlug } from './lib/slugs';
 import { sportValidator } from './lib/sports';
@@ -164,7 +164,8 @@ export const getForManagement = query({
       programId: v.id('programs'),
       organizationId: v.id('organizations'),
       organization: v.object({ name: v.string(), slug: v.string() }),
-      role: roleValidator,
+      /** The caller's in this camp. */
+      role: programRoleValidator,
       name: v.string(),
       slug: v.string(),
       status: programStatusValidator,
@@ -186,13 +187,13 @@ export const getForManagement = query({
       await requireStaffOrForbidden(ctx, organization._id);
       return null;
     }
-    const { membership } = await requireProgramOrganizerOrForbidden(ctx, found.program);
-    const floorCents = currentFloorCents(found.camp);
+    const { role, may } = await requireProgramReaderOrForbidden(ctx, found.program);
+    const floorCents = may('viewPaymentState') ? currentFloorCents(found.camp) : null;
     return {
       campId: found.camp._id,
       programId: found.program._id,
       organizationId: organization._id,
-      role: membership.role,
+      role,
       ...(await campDetails(ctx, organization, found)),
       sessionCount: found.camp.sessionCount,
       ...(floorCents !== null && { priceLimits: { floorCents } }),

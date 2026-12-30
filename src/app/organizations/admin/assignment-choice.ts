@@ -56,6 +56,8 @@ export class AssignmentChoice {
     availableCamps: () => readonly Id<'programs'>[],
     availableTrainings: () => readonly Id<'programs'>[],
     private readonly active: () => boolean,
+    /** For a coach, who stays on the staff with nothing to manage. */
+    private readonly mayBeEmpty: () => boolean = () => false,
   ) {
     this.offers = computed(() => ({
       tournaments: availableTournaments().length > 0,
@@ -77,7 +79,7 @@ export class AssignmentChoice {
       availableTrainings().filter((id) => this.selectedTrainings().has(id)),
     );
     this.clientError = computed(() =>
-      this.active()
+      this.active() && !this.mayBeEmpty()
         ? (checkInviteAssignments(
             this.chosen().length +
               this.chosenSeasons().length +

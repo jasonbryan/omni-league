@@ -1,5 +1,11 @@
 import { ConvexError } from 'convex/values';
-import { COACH_MESSAGES, LAST_COACH_MESSAGE } from '../../../../convex/lib/coachInput';
+import {
+  COACH_EMAIL_MESSAGES,
+  COACH_GONE,
+  COACH_HAS_ACCESS,
+  COACH_MESSAGES,
+  LAST_COACH_MESSAGE,
+} from '../../../../convex/lib/coachInput';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { expectSkeletonBoxes } from '../../ui/testing/skeleton-boxes';
 import { openAdmin, text } from './testing/admin-harness';
@@ -10,6 +16,7 @@ import {
   CAMP_ROUTES,
   CAMP_URL,
   GET_CAMP,
+  GIVE_ACCESS,
   LIST_COACHES,
   LIST_SESSIONS,
   REMOVE_COACH,
@@ -28,6 +35,11 @@ import {
 
 const DANA = { programCoachId: 'pc_dana', name: 'Dana Ruiz' };
 const MARCUS = { programCoachId: 'pc_marcus', name: 'Marcus Webb' };
+const SAM = {
+  programCoachId: 'pc_sam',
+  name: 'Sam Ortiz',
+  access: { email: 'sam@example.com' },
+};
 const PRIYA = { programCoachId: 'pc_priya', name: 'Priya Nair' };
 const TEN = Array.from({ length: 10 }, (_, at) => ({
   programCoachId: `pc_${at}`,
@@ -107,8 +119,10 @@ describe('ProgramCoaches', () => {
       expect(names()).toEqual(['Marcus Webb', 'Dana Ruiz']);
       expect(buttons()).toEqual([
         'Add a coach',
+        'Give access to Marcus Webb',
         'Rename Marcus Webb',
         'Remove Marcus Webb',
+        'Give access to Dana Ruiz',
         'Rename Dana Ruiz',
         'Remove Dana Ruiz',
       ]);
@@ -254,6 +268,206 @@ describe('ProgramCoaches', () => {
     });
   });
 
+  describe('the email address of a coach', () => {
+    const email = () => document.querySelector<HTMLInputElement>('#coach-email')!;
+    const emailError = () => text(document.querySelector('#coach-email-error'));
+
+    async function type(field: HTMLInputElement, value: string) {
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await o.flush();
+    }
+
+    async function submit() {
+      const event = new Event('submit', { cancelable: true, bubbles: true });
+      email().closest('form')!.dispatchEvent(event);
+      await o.flush();
+    }
+
+    async function openAccess(coaches: unknown[] = [DANA]) {
+      await openCamp(coaches);
+      await press('Give access to Dana Ruiz');
+    }
+
+    it('says what the address gives, and that it is optional when adding', async () => {
+      await openCamp([]);
+      await press('Add a coach');
+      expect(text(document.querySelector('#coach-email-description'))).toBe(
+        'Optional. Someone on your staff. They can sign in and see this camp’s schedule and who is registered.',
+      );
+    });
+
+    it('goes with a new coach, trimmed', async () => {
+      await openCamp([]);
+      await press('Add a coach');
+      await type(input(), 'Sam Ortiz');
+      await type(email(), ' sam@example.com ');
+      await submit();
+      expect(calls()).toEqual([
+        [ADD_COACH, { programId: 'pg_junior', name: 'Sam Ortiz', email: 'sam@example.com' }],
+      ]);
+    });
+
+    it('that belongs to nobody on the staff is refused under Email, and the input stays', async () => {
+      await openCamp([]);
+      await press('Add a coach');
+      await type(input(), 'Sam Ortiz');
+      await type(email(), 'nobody@example.com');
+      await submit();
+      const message = COACH_EMAIL_MESSAGES.notOnStaff;
+      await answerCall((call) =>
+        call.reject(refusal({ field: 'email', code: 'notOnStaff', message })),
+      );
+      expect(emailError()).toBe('Nobody on your staff has this address.');
+      expect(email().getAttribute('aria-invalid')).toBe('true');
+      expect(email().value).toBe('nobody@example.com');
+      expect(input().value).toBe('Sam Ortiz');
+      expect(document.activeElement).toBe(email());
+      await type(email(), 'sam@example.com');
+      expect(document.querySelector('#coach-email-error')).toBeNull();
+    });
+
+    it('that is no address is refused under Email, and nothing is sent', async () => {
+      await openCamp([]);
+      await press('Add a coach');
+      await type(input(), 'Sam Ortiz');
+      await type(email(), 'sam');
+      await submit();
+      expect(emailError()).toBe('Enter an email address like name@example.com.');
+      expect(document.activeElement).toBe(email());
+      expect(calls()).toEqual([]);
+    });
+
+    it('gives a coach on the list access, says so in the row, and shows the address there', async () => {
+      await openAccess();
+      expect(text(panel('coach-access')!.querySelector('h2'))).toBe('Give access to Dana Ruiz');
+      expect(input()).toBeNull();
+      await type(email(), 'dana@example.com');
+      await submit();
+      expect(calls()).toEqual([
+        [
+          GIVE_ACCESS,
+          { programId: 'pg_junior', programCoachId: 'pc_dana', email: 'dana@example.com' },
+        ],
+      ]);
+      await emitCoaches([{ ...DANA, access: { email: 'dana@example.com' } }]);
+      await answerCall((call) => call.resolve(null));
+      expect(panel('coach-access')).toBeNull();
+      const [row] = section().querySelectorAll<HTMLElement>('#coaches-list > li');
+      expect(text(row.querySelector('[data-slot="coach-access"]'))).toBe(
+        'Has access as dana@example.com',
+      );
+      const saved = row.querySelector<HTMLElement>('[role="status"]')!;
+      expect(text(saved)).toBe('Dana Ruiz can see this camp now.');
+      expect(saved.contains(document.activeElement)).toBe(true);
+      expect(buttons()).toEqual(['Add a coach', 'Rename Dana Ruiz', 'Remove Dana Ruiz']);
+    });
+
+    it('is needed to give access', async () => {
+      await openAccess();
+      await submit();
+      expect(emailError()).toBe('Enter their email address.');
+      expect(calls()).toEqual([]);
+    });
+
+    it.each([COACH_GONE, COACH_HAS_ACCESS])(
+      'says why access was not given when the answer is $code',
+      async (answer) => {
+        await openAccess();
+        await type(email(), 'dana@example.com');
+        await submit();
+        await answerCall((call) => call.reject(refusal(answer)));
+        const failure = panel('coach-access')!.querySelector('[role="alert"]')!;
+        expect(text(failure)).toBe(`The access could not be given. ${answer.message}`);
+        expect(document.activeElement).toBe(failure);
+        expect(email().value).toBe('dana@example.com');
+      },
+    );
+  });
+
+  describe('a coach that another admin has removed', () => {
+    it('Rename says so in place of the connection', async () => {
+      await openCamp([DANA, MARCUS]);
+      await press('Rename Marcus Webb');
+      await enter('Marcus Webb-Lee');
+      await emitCoaches([DANA]);
+      await answerCall((call) => call.reject(refusal(COACH_GONE)));
+      expect(text(panel('rename-coach')!.querySelector('[role="alert"]'))).toBe(
+        'The name could not be saved. This coach is no longer on the list.',
+      );
+    });
+
+    it('Remove says so in place of the connection', async () => {
+      await openCamp([DANA, MARCUS]);
+      await press('Remove Marcus Webb');
+      await answerCall((call) => call.reject(refusal(COACH_GONE)));
+      expect(text(alert())).toBe(
+        'Marcus Webb could not be removed. This coach is no longer on the list.',
+      );
+    });
+  });
+
+  describe('removing a coach with access', () => {
+    const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+
+    async function askToRemoveSam() {
+      await openCamp([DANA, SAM]);
+      await press('Remove Sam Ortiz');
+    }
+
+    async function confirm() {
+      buttonNamed(dialog()!, 'Remove coach')!.click();
+      await o.flush();
+    }
+
+    it('asks first, then ends the access and offers no Undo', async () => {
+      await askToRemoveSam();
+      expect(text(dialog()!.querySelector('h2'))).toBe('Remove Sam Ortiz?');
+      expect(text(dialog())).toContain('A coach’s access to this camp ends at once');
+      expect(calls()).toEqual([]);
+      await confirm();
+      expect(calls()).toEqual([
+        [REMOVE_COACH, { programId: 'pg_junior', programCoachId: 'pc_sam' }],
+      ]);
+      await emitCoaches([DANA]);
+      await answerCall((call) =>
+        call.resolve({ name: 'Sam Ortiz', position: 1, endedAccess: true }),
+      );
+      await o.flush();
+      expect(dialog()).toBeNull();
+      expect(names()).toEqual(['Dana Ruiz']);
+      expect(text(status())).toBe('Sam Ortiz removed.');
+      expect(status().contains(document.activeElement)).toBe(true);
+    });
+
+    it('Cancel keeps the coach and returns to Remove', async () => {
+      await askToRemoveSam();
+      buttonNamed(dialog()!, 'Cancel')!.click();
+      await o.flush();
+      expect(dialog()).toBeNull();
+      expect(calls()).toEqual([]);
+      expect(document.activeElement).toBe(button('Remove Sam Ortiz'));
+    });
+
+    it('a refusal shows in the dialog', async () => {
+      await askToRemoveSam();
+      await confirm();
+      await answerCall((call) => call.reject(refusal(COACH_GONE)));
+      expect(text(dialog()!.querySelector('[role="alert"]'))).toBe(
+        'Sam Ortiz could not be removed. This coach is no longer on the list.',
+      );
+    });
+
+    it('offers no Undo either when the access was given after the page read the list', async () => {
+      await openCamp([DANA, MARCUS]);
+      await press('Remove Marcus Webb');
+      await answerCall((call) =>
+        call.resolve({ name: 'Marcus Webb', position: 1, endedAccess: true }),
+      );
+      expect(text(status())).toBe('Marcus Webb removed.');
+    });
+  });
+
   describe('Rename', () => {
     it('starts from the name, saves the new one, and says so in its row', async () => {
       await openCamp([DANA, MARCUS]);
@@ -262,7 +476,10 @@ describe('ProgramCoaches', () => {
       expect(input().value).toBe('Marcus Webb');
       await enter('Marcus Webb-Lee');
       expect(calls()).toEqual([
-        [RENAME_COACH, { programCoachId: 'pc_marcus', name: 'Marcus Webb-Lee' }],
+        [
+          RENAME_COACH,
+          { programId: 'pg_junior', programCoachId: 'pc_marcus', name: 'Marcus Webb-Lee' },
+        ],
       ]);
       await emitCoaches([DANA, { ...MARCUS, name: 'Marcus Webb-Lee' }]);
       await answerCall((call) => call.resolve(null));
@@ -279,7 +496,10 @@ describe('ProgramCoaches', () => {
       expect(calls()).toEqual([]);
       await enter('MARCUS WEBB');
       expect(calls()).toEqual([
-        [RENAME_COACH, { programCoachId: 'pc_marcus', name: 'MARCUS WEBB' }],
+        [
+          RENAME_COACH,
+          { programId: 'pg_junior', programCoachId: 'pc_marcus', name: 'MARCUS WEBB' },
+        ],
       ]);
     });
   });
@@ -288,9 +508,13 @@ describe('ProgramCoaches', () => {
     async function removeMarcus() {
       await openCamp([DANA, MARCUS, PRIYA]);
       await press('Remove Marcus Webb');
-      expect(calls()).toEqual([[REMOVE_COACH, { programCoachId: 'pc_marcus' }]]);
+      expect(calls()).toEqual([
+        [REMOVE_COACH, { programId: 'pg_junior', programCoachId: 'pc_marcus' }],
+      ]);
       await emitCoaches([DANA, PRIYA]);
-      await answerCall((call) => call.resolve({ name: 'Marcus Webb', position: 1 }));
+      await answerCall((call) =>
+        call.resolve({ name: 'Marcus Webb', position: 1, endedAccess: false }),
+      );
     }
 
     it('acts at once, with no dialog, and offers Undo in a status that takes focus', async () => {
@@ -332,7 +556,9 @@ describe('ProgramCoaches', () => {
       await openCamp([DANA]);
       await press('Remove Dana Ruiz');
       await emitCoaches([]);
-      await answerCall((call) => call.resolve({ name: 'Dana Ruiz', position: 0 }));
+      await answerCall((call) =>
+        call.resolve({ name: 'Dana Ruiz', position: 0, endedAccess: false }),
+      );
       expect(text(section())).toContain('No coaches yet');
       expect(text(status())).toBe('Dana Ruiz removed.Undo');
     });
@@ -362,7 +588,9 @@ describe('ProgramCoaches', () => {
       await openCamp([DANA, MARCUS]);
       await press('Remove Dana Ruiz');
       await press('Remove Marcus Webb');
-      expect(calls()).toEqual([[REMOVE_COACH, { programCoachId: 'pc_dana' }]]);
+      expect(calls()).toEqual([
+        [REMOVE_COACH, { programId: 'pg_junior', programCoachId: 'pc_dana' }],
+      ]);
     });
   });
 });

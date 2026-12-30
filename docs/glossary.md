@@ -12,18 +12,18 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Admin:** a staff role that manages everything in one organization but its Stripe account, its platform bills, and who its owners and admins are. [ADR 0012](decisions/0012-stripe-connect.md) calls it an org admin.
 - **Adult confirmation:** the required "I am 18 or older" box on sign-up.
 - **Captain:** the player who registers a team, invites people to it, and reports its scores.
-- **Coach:** the name of a person who leads a camp or a training program, shown on its public page. A program can have several. Not an account, and it gives no access.
+- **Coach:** the name of a person who leads a camp or a training program, shown on its public page. A program can have several. The name alone gives no access. A coach whose name is linked to a staff account also sees that camp or training program in the signed-in app and changes nothing: its schedule, and who is registered and waiting.
 - **Free agent:** a person who registers for a season without a team, and pays its player price as they do. They are **waiting** until an organizer places them on a team, then **placed**; the organization refunds one it never places.
 - **Guardian:** an adult account holder who adds and manages a minor.
-- **Manager:** a staff role that runs only the leagues, single seasons, tournaments, camps, and training programs assigned to it. [ADR 0011](decisions/0011-transactional-email.md) and [ADR 0012](decisions/0012-stripe-connect.md) call it a league organizer.
-- **Membership:** a user's stored role in one organization: `owner`, `admin`, or `assigned` with the leagues, seasons, and programs a manager runs.
+- **Manager:** a staff role that runs only the leagues, single seasons, tournaments, camps, and training programs assigned to it. A manager may also coach one of them, and keeps a manager's rights in it. [ADR 0011](decisions/0011-transactional-email.md) and [ADR 0012](decisions/0012-stripe-connect.md) call it a league organizer.
+- **Membership:** a user's stored role in one organization: `owner`, `admin`, or `assigned` with the leagues, seasons, and programs a manager runs. The list is empty for someone who only coaches.
 - **Minor:** a person below adult age. They hold no account, and only a display name is stored.
 - **Organizer:** whoever may run a program or a season: an owner, an admin, or a manager of it. A manager of a league is an organizer of all its seasons.
 - **Owner:** the staff role that manages everything in one organization. Only an owner connects its Stripe account, pays its platform bills, and chooses its owners and admins.
 - **Permission table:** `convex/lib/permissions.ts`, the one place that says what each staff role may do.
 - **Player:** a person on a team's roster.
 - **Registrant:** a person registered for a camp session or training, either the account holder or a minor under a guardian.
-- **Staff:** the owners, admins, and managers of an organization.
+- **Staff:** the owners, admins, and managers of an organization, and the coaches with access.
 - **User:** a person with an account.
 - **Visitor:** anyone viewing a public page without signing in.
 

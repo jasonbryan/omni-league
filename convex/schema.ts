@@ -425,14 +425,18 @@ export default defineSchema({
     .index('by_sessionId_and_userId_and_participantKey', ['sessionId', 'userId', 'participantKey'])
     .index('by_userId', ['userId']),
 
-  // The people who lead a camp or training program, by name only. Written by `convex/programCoaches.ts` and `convex/lib/programCoaches.ts`.
+  // The people who lead a camp or training program. The name is public; `userId` gives that account a coach's access. Written by `convex/programCoaches.ts` and `convex/lib/programCoaches.ts`.
   programCoaches: defineTable({
     organizationId: v.id('organizations'),
     programId: v.id('programs'),
     name: v.string(),
     /** The place in the program's list, from 0. A removal leaves a gap. */
     position: v.number(),
-  }).index('by_programId_and_position', ['programId', 'position']),
+    /** Someone on the organization's staff, on one row of a program at most. Absent for a coach with a name only. */
+    userId: v.optional(v.id('users')),
+  })
+    .index('by_programId_and_position', ['programId', 'position'])
+    .index('by_userId_and_organizationId_and_programId', ['userId', 'organizationId', 'programId']),
 
   // The training part of a program of type `training`; `programs` holds its name, slug, sport, status, and locations. Written only by `convex/lib/tenantWrites.ts`.
   trainings: defineTable({

@@ -109,11 +109,11 @@ const FORMS: Record<string, Parts> = {
     errors: 1,
   },
   'src/app/organizations/admin/coach-form.ts': {
-    inputs: 1,
-    fields: 1,
-    labels: 1,
-    descriptions: 1,
-    errors: 1,
+    inputs: 2,
+    fields: 2,
+    labels: 2,
+    descriptions: 2,
+    errors: 2,
   },
   'src/app/organizations/admin/league-create-form.ts': {
     inputs: 2,

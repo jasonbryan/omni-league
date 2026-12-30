@@ -1,13 +1,17 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
-import { takesCoaches } from './coachInput';
+import { ConvexError } from 'convex/values';
+import { COACH_GONE, takesCoaches } from './coachInput';
 import { forbidden, forbiddenTournamentTeam } from './forbidden';
 import {
   mayInOrganization,
   mayInProgram,
   programRole,
   type OrganizationAction,
+  type ProgramAction,
+  type ProgramRole,
 } from './permissions';
+import { coachRowOf } from './programCoaches';
 import { isCampRegistration, type RegistrationDoc, type RegistrationRef } from './registrationRef';
 import { isMinorEntry, rosteredEntriesInSeason, rosteredEntriesInTournament } from './rosterWrites';
 import { getCurrentUser } from './users';
@@ -423,47 +427,98 @@ export async function requireProgramOrganizer(
   return { user, membership, program };
 }
 
+export interface ProgramReader extends Authorized {
+  program: Doc<'programs'>;
+  role: ProgramRole;
+  may: (action: ProgramAction) => boolean;
+}
+
+/** Someone who may at least view a camp or training program: its organizers and its coaches. */
+async function programReaderOf(
+  ctx: Ctx,
+  user: Doc<'users'>,
+  program: Doc<'programs'>,
+): Promise<ProgramReader | null> {
+  const membership = await membershipOf(ctx, user._id, program.organizationId);
+  if (!membership || !takesCoaches(program.type)) return null;
+  const isAssigned = (membership.programIds ?? []).includes(program._id);
+  const role =
+    programRole(membership.role, isAssigned) ??
+    programRole(membership.role, false, (await coachRowOf(ctx, user._id, program)) !== null);
+  if (role === null || !mayInProgram(role, 'view')) return null;
+  return { user, membership, program, role, may: (action) => mayInProgram(role, action) };
+}
+
+/** For the organizers and coaches of a camp or training program. `may` says which fields of it to answer with. */
+export async function requireProgramReader(
+  ctx: Ctx,
+  programId: Id<'programs'>,
+): Promise<ProgramReader> {
+  const user = await requireUser(ctx);
+  const program = await ctx.db.get('programs', programId);
+  const reader = program && (await programReaderOf(ctx, user, program));
+  if (!reader) throw new Error('Not allowed');
+  return reader;
+}
+
+export async function requireProgramReaderOrForbidden(
+  ctx: Ctx,
+  program: Doc<'programs'>,
+): Promise<ProgramReader> {
+  const user = await getCurrentUser(ctx);
+  const reader = user && (await programReaderOf(ctx, user, program));
+  if (!reader) throw forbidden();
+  return reader;
+}
+
+function requireManage<Reader extends ProgramReader>(reader: Reader): Reader {
+  if (!reader.may('manage')) throw new Error('Not allowed');
+  return reader;
+}
+
 /** Signed in first, so a camp that does not exist and another organization's look alike. */
-export async function requireCampOrganizer(
+export async function requireCampReader(
   ctx: Ctx,
   campId: Id<'camps'>,
-): Promise<Authorized & { program: Doc<'programs'>; camp: Doc<'camps'> }> {
+): Promise<ProgramReader & { camp: Doc<'camps'> }> {
   await requireUser(ctx);
   const camp = await ctx.db.get('camps', campId);
   if (!camp) throw new Error('Not allowed');
-  const access = await requireProgramOrganizer(ctx, camp.programId);
+  const access = await requireProgramReader(ctx, camp.programId);
   if (access.program.type !== 'camp' || access.program.organizationId !== camp.organizationId) {
     throw new Error('Not allowed');
   }
   return { ...access, camp };
 }
 
-export async function requireCampSessionOrganizer(
+export async function requireCampOrganizer(ctx: Ctx, campId: Id<'camps'>) {
+  return requireManage(await requireCampReader(ctx, campId));
+}
+
+export async function requireCampSessionReader(
   ctx: Ctx,
   campSessionId: Id<'campSessions'>,
-): Promise<
-  Authorized & {
-    program: Doc<'programs'>;
-    camp: Doc<'camps'>;
-    campSession: Doc<'campSessions'>;
-  }
-> {
+): Promise<ProgramReader & { camp: Doc<'camps'>; campSession: Doc<'campSessions'> }> {
   await requireUser(ctx);
   const campSession = await ctx.db.get('campSessions', campSessionId);
   if (!campSession) throw new Error('Not allowed');
-  const access = await requireCampOrganizer(ctx, campSession.campId);
+  const access = await requireCampReader(ctx, campSession.campId);
   return { ...access, campSession };
 }
 
+export async function requireCampSessionOrganizer(ctx: Ctx, campSessionId: Id<'campSessions'>) {
+  return requireManage(await requireCampSessionReader(ctx, campSessionId));
+}
+
 /** Signed in first, so a training program that does not exist and another organization's look alike. */
-export async function requireTrainingOrganizer(
+export async function requireTrainingReader(
   ctx: Ctx,
   trainingId: Id<'trainings'>,
-): Promise<Authorized & { program: Doc<'programs'>; training: Doc<'trainings'> }> {
+): Promise<ProgramReader & { training: Doc<'trainings'> }> {
   await requireUser(ctx);
   const training = await ctx.db.get('trainings', trainingId);
   if (!training) throw new Error('Not allowed');
-  const access = await requireProgramOrganizer(ctx, training.programId);
+  const access = await requireProgramReader(ctx, training.programId);
   if (
     access.program.type !== 'training' ||
     access.program.organizationId !== training.organizationId
@@ -473,14 +528,8 @@ export async function requireTrainingOrganizer(
   return { ...access, training };
 }
 
-/** For the organizers of a camp or training program. */
-export async function requireCoachedProgramOrganizer(
-  ctx: Ctx,
-  programId: Id<'programs'>,
-): Promise<Authorized & { program: Doc<'programs'> }> {
-  const access = await requireProgramOrganizer(ctx, programId);
-  if (!takesCoaches(access.program.type)) throw new Error('Not allowed');
-  return access;
+export async function requireTrainingOrganizer(ctx: Ctx, trainingId: Id<'trainings'>) {
+  return requireManage(await requireTrainingReader(ctx, trainingId));
 }
 
 /** For the owners and admins, who choose the coaches. Signed in first, so a program that does not exist and another organization's look alike. */
@@ -494,33 +543,36 @@ export async function requireCoachesEditor(
   return { ...(await requireOrgAdmin(ctx, program.organizationId, 'manageStaff')), program };
 }
 
+/** A coach of another program answers like one who was removed. */
 export async function requireCoachEditor(
   ctx: Ctx,
-  programCoachId: Id<'programCoaches'>,
+  {
+    programId,
+    programCoachId,
+  }: { programId: Id<'programs'>; programCoachId: Id<'programCoaches'> },
 ): Promise<Authorized & { program: Doc<'programs'>; coach: Doc<'programCoaches'> }> {
-  await requireUser(ctx);
+  const access = await requireCoachesEditor(ctx, programId);
   const coach = await ctx.db.get('programCoaches', programCoachId);
-  if (!coach) throw new Error('Not allowed');
-  const access = await requireCoachesEditor(ctx, coach.programId);
-  if (access.program.organizationId !== coach.organizationId) throw new Error('Not allowed');
+  if (coach?.programId !== programId) throw new ConvexError(COACH_GONE);
   return { ...access, coach };
+}
+
+export async function requireTrainingClassReader(
+  ctx: Ctx,
+  trainingClassId: Id<'trainingClasses'>,
+): Promise<ProgramReader & { training: Doc<'trainings'>; trainingClass: Doc<'trainingClasses'> }> {
+  await requireUser(ctx);
+  const trainingClass = await ctx.db.get('trainingClasses', trainingClassId);
+  if (!trainingClass) throw new Error('Not allowed');
+  const access = await requireTrainingReader(ctx, trainingClass.trainingId);
+  return { ...access, trainingClass };
 }
 
 export async function requireTrainingClassOrganizer(
   ctx: Ctx,
   trainingClassId: Id<'trainingClasses'>,
-): Promise<
-  Authorized & {
-    program: Doc<'programs'>;
-    training: Doc<'trainings'>;
-    trainingClass: Doc<'trainingClasses'>;
-  }
-> {
-  await requireUser(ctx);
-  const trainingClass = await ctx.db.get('trainingClasses', trainingClassId);
-  if (!trainingClass) throw new Error('Not allowed');
-  const access = await requireTrainingOrganizer(ctx, trainingClass.trainingId);
-  return { ...access, trainingClass };
+) {
+  return requireManage(await requireTrainingClassReader(ctx, trainingClassId));
 }
 
 /** Signed in first, so a tournament that does not exist and another organization's look alike. */

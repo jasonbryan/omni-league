@@ -1,6 +1,6 @@
 import { ConvexError, v } from 'convex/values';
 import { mutation, query } from './_generated/server';
-import { requireCampOrganizer, requireCampSessionOrganizer } from './lib/access';
+import { requireCampOrganizer, requireCampReader, requireCampSessionOrganizer } from './lib/access';
 import {
   CAMP_SESSION_MESSAGES,
   MAX_CAMP_SESSIONS,
@@ -66,11 +66,12 @@ export const listForCamp = query({
       registeredCount: v.number(),
       waitlistCount: v.number(),
       priceCents: v.optional(v.number()),
-      priceLocked: v.boolean(),
+      /** Set for a caller who may see payments, as the price is. */
+      priceLocked: v.optional(v.boolean()),
     }),
   ),
   handler: async (ctx, { campId }) => {
-    await requireCampOrganizer(ctx, campId);
+    const { may } = await requireCampReader(ctx, campId);
     const sessions = await ctx.db
       .query('campSessions')
       .withIndex('by_campId_and_startDate', (q) => q.eq('campId', campId))
@@ -86,8 +87,10 @@ export const listForCamp = query({
       registrationDeadline: session.registrationDeadline,
       registeredCount: session.registeredCount,
       waitlistCount: session.waitlistCount,
-      ...(session.priceCents !== undefined && { priceCents: session.priceCents }),
-      priceLocked: sessionPriceLocked(session),
+      ...(may('viewPaymentState') && {
+        ...(session.priceCents !== undefined && { priceCents: session.priceCents }),
+        priceLocked: sessionPriceLocked(session),
+      }),
     }));
   },
 });

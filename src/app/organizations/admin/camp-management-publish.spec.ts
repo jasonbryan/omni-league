@@ -2,6 +2,7 @@ import { By } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { ConvexError } from 'convex/values';
 import { CAMP_SESSION_MESSAGES } from '../../../../convex/lib/campSessionInput';
+import { programRole } from '../../../../convex/lib/permissions';
 import { ConvexOfflineError } from '../../core/data/convex';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { COASTAL, openAdmin, text } from './testing/admin-harness';
@@ -326,7 +327,7 @@ describe('CampManagement publishing', () => {
     it.each(billReaders(`/app/organizations/${COASTAL.slug}/payments`))(
       'a refusal because the Stripe account takes no payments tells $reader what to do',
       async ({ role, paymentsPath, asksOwner }) => {
-        o.subscription(GET_CAMP)!.emit({ ...CAMP, role });
+        o.subscription(GET_CAMP)!.emit({ ...CAMP, role: programRole(role, true) });
         await o.flush();
         await pressPublish();
         dialogButton('Publish camp').click();
