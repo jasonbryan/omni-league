@@ -571,6 +571,7 @@ describe('ConvexSavedCopies', () => {
             ...program,
             ...ages,
             organization,
+            coachNames: [],
             locations: [],
             sessions: [{ sessionId: 'cs1', name: 'Week 1', ...sessionDates, ...prices }],
           }),
@@ -599,7 +600,7 @@ describe('ConvexSavedCopies', () => {
           (prices) => ({
             ...program,
             organization,
-            coachName: 'Dana Ruiz',
+            coachNames: ['Dana Ruiz'],
             locations: [],
             pattern,
             classes: [],
@@ -616,6 +617,67 @@ describe('ConvexSavedCopies', () => {
           expect(read(query(name), args, copy(wrong))).toBeUndefined();
         },
       );
+    });
+
+    describe('a copy saved while a program had one coach name', () => {
+      const organization = { name: 'Org', slug: 'org' };
+      const camp = {
+        name: 'Camp',
+        slug: 'camp',
+        sportName: 'Beach volleyball',
+        minimumAge: 9,
+        maximumAge: 14,
+      };
+      const pattern = {
+        weekday: 2,
+        startTime: '18:00',
+        endTime: '19:00',
+        firstDate: '2027-02-02',
+        weeks: 3,
+        registrationDeadline: '2027-02-01',
+      };
+      const training = { name: 'Clinic', slug: 'clinic', sportName: 'Beach volleyball' };
+      const campPage = { ...camp, organization, locations: [], sessions: [] };
+      const trainingPage = { ...training, organization, locations: [], pattern, classes: [] };
+      const campRow = {
+        ...camp,
+        locationNames: [],
+        lastSessionEndDate: '2027-07-09',
+        sessions: [],
+      };
+      const trainingRow = {
+        ...training,
+        ...pattern,
+        locationNames: [],
+        lastClassDate: '2027-02-16',
+      };
+      const coach = { coachName: 'Dana Ruiz' };
+      const coaches = { coachNames: ['Dana Ruiz'] };
+
+      it.each<[string, string, Value, Value]>([
+        ['the camp page', 'camps:getPublicPage', campPage, { ...campPage, ...coaches }],
+        [
+          'the training page',
+          'trainings:getPublicPage',
+          { ...trainingPage, ...coach },
+          { ...trainingPage, ...coaches },
+        ],
+        ['the camps list', 'camps:listPublic', list([campRow]), list([{ ...campRow, ...coaches }])],
+        [
+          'the training list',
+          'trainings:listPublic',
+          list([{ ...trainingRow, ...coach }]),
+          list([{ ...trainingRow, ...coaches }]),
+        ],
+      ])('is not used for %s, and is removed; one with every name is', (_, name, old, current) => {
+        const query = makeFunctionReference<'query', Record<string, unknown>, unknown>(name);
+        const args = { orgSlug: 'org' };
+        plantSavedCopy(query, args, old, START);
+        expect(store.read(query, args)).toBeUndefined();
+        expect(savedKeys()).toEqual([]);
+        plantSavedCopy(query, args, current, START);
+        expect(store.read(query, args)?.value).toEqual(current);
+      });
     });
 
     it('uses a list with extra fields inside its rows', () => {

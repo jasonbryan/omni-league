@@ -3,6 +3,7 @@ import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { NotSavedView } from '../../offline/not-saved-view';
 import { LeagueSidebar } from '../league/league-sidebar';
 import { Shell, ShellSidebar } from '../../shell';
+import { AddCoachLanding } from './add-coach-landing';
 import { AdminSidebar } from './admin-sidebar';
 import { CampAddSessionLanding } from './camp-add-session-landing';
 import { CampContext } from './camp-context';
@@ -12,7 +13,7 @@ import { campPath } from './camp-path';
 @Component({
   selector: 'app-camp-page',
   imports: [AdminSidebar, LeagueSidebar, NotSavedView, Shell, ShellSidebar, CampManagement],
-  providers: [CampContext, CampAddSessionLanding],
+  providers: [CampContext, CampAddSessionLanding, AddCoachLanding],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell [sidebarPending]="context.state() === 'loading'">
@@ -50,7 +51,8 @@ export class CampPage {
   );
 
   constructor() {
-    // Providers are created on first use; the landing must listen from the arrival, not from when the management view renders.
+    // Providers are created on first use; the landings must listen from the arrival, not from when the management view renders.
     inject(CampAddSessionLanding);
+    inject(AddCoachLanding);
   }
 }

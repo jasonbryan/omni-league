@@ -33,7 +33,6 @@ export async function trainingDetails(
     slug: program.slug,
     status: program.status,
     sportName: sportName(program.sport),
-    coachName: training.coachName,
     ...(training.minimumAge !== undefined && { minimumAge: training.minimumAge }),
     ...(training.maximumAge !== undefined && { maximumAge: training.maximumAge }),
     ...(training.pattern !== undefined && { pattern: training.pattern }),

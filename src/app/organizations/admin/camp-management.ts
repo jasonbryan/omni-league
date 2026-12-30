@@ -47,6 +47,7 @@ import { OfflineLine } from '../../offline/offline-line';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { seasonDates } from '../league/season-dates';
+import { AddCoachLanding } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { CampAddSessionLanding } from './camp-add-session-landing';
@@ -62,6 +63,7 @@ import { FormPanel } from '../../core/forms/form-panel';
 import { heldRow } from './held-row';
 import { CAMP_SESSION_PRICE_TEXTS, priceRefusalOf } from '../prices/price-text';
 import { PlacesEditor, type PlacesSave } from './places-editor';
+import { ProgramCoaches } from './program-coaches';
 import { ProgramFrame } from './program-frame';
 import { RegistrantMarks } from './registrant-marks';
 import { SavedNotice, type SavedChange } from './saved-notice';
@@ -87,6 +89,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
     OfflineLine,
     NgIcon,
     PlacesEditor,
+    ProgramCoaches,
     ProgramFrame,
     RegistrantMarks,
     SavedNotice,
@@ -399,6 +402,12 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
               }
             }
           </section>
+          <app-program-coaches
+            class="mt-4 md:mt-6"
+            programType="camp"
+            [programId]="camp.programId"
+            [role]="camp.role"
+          />
         }
       </ng-template>
     </app-program-frame>
@@ -463,6 +472,7 @@ export class CampManagement {
   protected readonly context = inject(CampContext);
   private readonly injector = inject(Injector);
   private readonly landing = inject(CampAddSessionLanding);
+  private readonly addCoachLanding = inject(AddCoachLanding);
   private readonly removeCall = injectMutation(api.campSessions.remove);
   private readonly addCall = injectMutation(api.campSessions.add);
   private readonly placesCall = injectMutation(api.campSessions.updatePlaces);
@@ -559,6 +569,7 @@ export class CampManagement {
 
   constructor() {
     effect(() => this.landOnceAnswered());
+    effect(() => this.settleWithoutCoaches());
   }
 
   /** Waits for a running Undo, whose failure would otherwise be told to no one. */
@@ -652,6 +663,12 @@ export class CampManagement {
 
   protected closes(row: CampSessionRow): string {
     return formatCalendarDate(row.registrationDeadline);
+  }
+
+  /** The coaches section settles its own landing, and renders only once the program is ready. */
+  private settleWithoutCoaches(): void {
+    const state = this.state();
+    if (state !== 'loading' && state !== 'ready') this.addCoachLanding.settle();
   }
 
   private landOnceAnswered(): void {

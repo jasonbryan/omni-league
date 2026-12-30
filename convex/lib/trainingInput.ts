@@ -1,4 +1,5 @@
 // Imports only `convex/values` and other `convex/lib` files that do the same, so the app can import it.
+import { checkCoachText, COACH_MESSAGES } from './coachInput';
 import { ORGANIZATION_MESSAGES } from './organizationInput';
 import {
   HIDDEN_CHARACTER_MESSAGE,
@@ -9,7 +10,6 @@ import { isChoosableSlug, slugTakenMessage } from './slugs';
 import type { Sport } from './sports';
 
 export const MAX_TRAINING_NAME_LENGTH = 100;
-export const MAX_COACH_NAME_LENGTH = 100;
 
 export const MIN_TRAINING_AGE = 4;
 export const MAX_TRAINING_AGE = 99;
@@ -63,10 +63,9 @@ export const TRAINING_MESSAGES = {
   slugTaken: slugTakenMessage,
   sportEmpty: 'Choose a sport.',
   locationsEmpty: 'Choose at least one location.',
-  coachEmpty: 'Enter the coach’s name.',
-  coachTooLong: (length: number) =>
-    `Use ${MAX_COACH_NAME_LENGTH} characters or fewer. This name has ${length}.`,
-  coachInvisible: HIDDEN_CHARACTER_MESSAGE,
+  coachEmpty: COACH_MESSAGES.coachEmpty,
+  coachTooLong: COACH_MESSAGES.coachTooLong,
+  coachInvisible: COACH_MESSAGES.coachInvisible,
   ageInvalid: `Enter a whole number of years from ${MIN_TRAINING_AGE} to ${MAX_TRAINING_AGE}, or leave it blank.`,
   agesReversed: (minimumAge: number) =>
     `The oldest age must be no lower than the youngest age, ${minimumAge}.`,
@@ -86,24 +85,21 @@ export interface TrainingValues {
 
 type Errors = Partial<Record<TrainingField, TrainingInputError>>;
 
-type TextKind = 'name' | 'coach';
-
-function textError(kind: TextKind, text: string): TrainingInputError | null {
-  const field = kind === 'name' ? 'name' : 'coachName';
-  const maximum = kind === 'name' ? MAX_TRAINING_NAME_LENGTH : MAX_COACH_NAME_LENGTH;
-  const trimmed = text.trim();
+function nameError(name: string): TrainingInputError | null {
+  const trimmed = name.trim();
+  const field = 'name';
   if (!hasVisibleCharacter(trimmed)) {
-    return { field, code: `${kind}Empty`, message: TRAINING_MESSAGES[`${kind}Empty`] };
+    return { field, code: 'nameEmpty', message: TRAINING_MESSAGES.nameEmpty };
   }
-  if (trimmed.length > maximum) {
+  if (trimmed.length > MAX_TRAINING_NAME_LENGTH) {
     return {
       field,
-      code: `${kind}TooLong`,
-      message: TRAINING_MESSAGES[`${kind}TooLong`](trimmed.length),
+      code: 'nameTooLong',
+      message: TRAINING_MESSAGES.nameTooLong(trimmed.length),
     };
   }
   if (hasControlOrBidiCharacter(trimmed)) {
-    return { field, code: `${kind}Invisible`, message: TRAINING_MESSAGES[`${kind}Invisible`] };
+    return { field, code: 'nameInvisible', message: TRAINING_MESSAGES.nameInvisible };
   }
   return null;
 }
@@ -154,7 +150,7 @@ function ageErrors({ minimumAge, maximumAge }: TrainingValues): Errors {
 
 export function checkTrainingFields(values: TrainingValues): Errors {
   const errors: Errors = {};
-  const name = textError('name', values.name);
+  const name = nameError(values.name);
   if (name) errors.name = name;
   const slug = slugError(values.slug);
   if (slug) errors.slug = slug;
@@ -168,8 +164,8 @@ export function checkTrainingFields(values: TrainingValues): Errors {
       message: TRAINING_MESSAGES.locationsEmpty,
     };
   }
-  const coach = textError('coach', values.coachName);
-  if (coach) errors.coachName = coach;
+  const coach = checkCoachText(values.coachName);
+  if (coach) errors.coachName = { field: 'coachName', ...coach };
   Object.assign(errors, ageErrors(values));
   return errors;
 }

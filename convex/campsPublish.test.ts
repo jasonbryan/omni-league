@@ -334,6 +334,7 @@ describe('camps.getPublicPage', () => {
       name: 'Junior Beach Volleyball Camp',
       slug: 'junior-beach-volleyball-camp',
       sportName: 'Beach volleyball',
+      coachNames: [],
       minimumAge: 9,
       maximumAge: 14,
       locations: [

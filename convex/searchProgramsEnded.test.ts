@@ -94,7 +94,6 @@ async function insertEnded(
       } else {
         await ctx.db.insert('trainings', {
           ...typed,
-          coachName: 'Dana Ruiz',
           lastClassDate: endDate,
         });
       }

@@ -25,7 +25,7 @@ const SERVING: PublicTrainingRows[number] = {
   name: 'Tuesday Serving Clinic',
   slug: 'tuesday-serving-clinic',
   sportName: 'Beach volleyball',
-  coachName: 'Dana Ruiz',
+  coachNames: ['Dana Ruiz'],
   minimumAge: 16,
   locationNames: ['North Beach Sand Courts'],
   weekday: 2,
@@ -41,7 +41,7 @@ const PASSING: PublicTrainingRows[number] = {
   name: 'Thursday Passing Clinic',
   slug: 'thursday-passing-clinic',
   sportName: 'Soccer',
-  coachName: 'Sam Lee',
+  coachNames: ['Sam Lee', 'Dana Ruiz'],
   minimumAge: undefined,
   locationNames: [],
   weekday: 4,
@@ -209,7 +209,7 @@ describe('the Training section', () => {
     it('leaves out the ages when none are set, and shows a one-week series as "1 week"', () => {
       const row = rows(harness)[1];
       expect(text(row.querySelector('h3 + p'))).toBe('Thursdays, 9 to 10:30 am, 1 week');
-      expect(text(row.querySelector('h3 + p + p'))).toBe('Coach Sam Lee');
+      expect(text(row.querySelector('h3 + p + p'))).toBe('Coaches Sam Lee and Dana Ruiz');
       expect(text(row.querySelector('h3 + p + p + p'))).toBe('Soccer');
     });
 

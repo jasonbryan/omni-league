@@ -1,5 +1,6 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { takesCoaches } from './coachInput';
 import { forbidden, forbiddenTournamentTeam } from './forbidden';
 import {
   mayInOrganization,
@@ -470,6 +471,39 @@ export async function requireTrainingOrganizer(
     throw new Error('Not allowed');
   }
   return { ...access, training };
+}
+
+/** For the organizers of a camp or training program. */
+export async function requireCoachedProgramOrganizer(
+  ctx: Ctx,
+  programId: Id<'programs'>,
+): Promise<Authorized & { program: Doc<'programs'> }> {
+  const access = await requireProgramOrganizer(ctx, programId);
+  if (!takesCoaches(access.program.type)) throw new Error('Not allowed');
+  return access;
+}
+
+/** For the owners and admins, who choose the coaches. Signed in first, so a program that does not exist and another organization's look alike. */
+export async function requireCoachesEditor(
+  ctx: Ctx,
+  programId: Id<'programs'>,
+): Promise<Authorized & { program: Doc<'programs'> }> {
+  await requireUser(ctx);
+  const program = await ctx.db.get('programs', programId);
+  if (!program || !takesCoaches(program.type)) throw new Error('Not allowed');
+  return { ...(await requireOrgAdmin(ctx, program.organizationId, 'manageStaff')), program };
+}
+
+export async function requireCoachEditor(
+  ctx: Ctx,
+  programCoachId: Id<'programCoaches'>,
+): Promise<Authorized & { program: Doc<'programs'>; coach: Doc<'programCoaches'> }> {
+  await requireUser(ctx);
+  const coach = await ctx.db.get('programCoaches', programCoachId);
+  if (!coach) throw new Error('Not allowed');
+  const access = await requireCoachesEditor(ctx, coach.programId);
+  if (access.program.organizationId !== coach.organizationId) throw new Error('Not allowed');
+  return { ...access, coach };
 }
 
 export async function requireTrainingClassOrganizer(

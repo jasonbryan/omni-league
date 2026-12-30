@@ -453,7 +453,6 @@ describe('the schema', () => {
       return {
         programId,
         organizationId,
-        coachName: 'Dana Ruiz',
         status: 'draft' as const,
         sport: 'beachVolleyball' as const,
       };

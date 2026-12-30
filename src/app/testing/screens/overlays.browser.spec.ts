@@ -66,6 +66,8 @@ const EVERY_SIZE = [
   { screen: 'the camp management page', button: /^Mark paid offline/ },
   { screen: 'the camp management page', button: /^Add a session$/ },
   { screen: 'the camp management page', button: /^Edit / },
+  { screen: 'the camp management page', button: /^Add a coach$/ },
+  { screen: 'the camp management page', button: /^Rename / },
   { screen: 'the training management page', button: /^Publish/ },
   {
     screen: 'the training management page',

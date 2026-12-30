@@ -25,12 +25,15 @@ export const UPDATE_CLASS_PLACES = 'trainingClasses:updatePlaces';
 export const UPDATE_ALL_PLACES = 'trainingClasses:updateAllPlaces';
 export const RESTORE_PLACES = 'trainingClasses:restorePlaces';
 export const PUBLISH_TRAINING = 'trainings:publish';
+export const LIST_COACHES = 'programCoaches:listForManagement';
 export const LIST_MINE = 'organizations:listMine';
 export const TRAINING_ARGS = { orgSlug: COASTAL.slug, trainingSlug: 'tuesday-serving-clinic' };
 export const CLASSES_ARGS = { trainingId: 'tr_serving' };
+export const COACHES_ARGS = { programId: 'pg_serving' };
 
 export const TRAINING = {
   trainingId: 'tr_serving',
+  programId: 'pg_serving',
   organizationId: COASTAL.organizationId,
   organization: { name: COASTAL.name, slug: COASTAL.slug },
   role: 'owner',
@@ -38,7 +41,6 @@ export const TRAINING = {
   slug: 'tuesday-serving-clinic',
   status: 'draft',
   sportName: 'Beach volleyball',
-  coachName: 'Dana Ruiz',
   locations: [
     {
       name: 'Pelican Shoals Sand Courts',

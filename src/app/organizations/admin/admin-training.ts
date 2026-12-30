@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, Injectable, computed, inject } from '@angular/core';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { coachNamesText, coachesLabel } from '../../../../convex/lib/coachInput';
 import { checkTrainingFields, trainingAgesLabel } from '../../../../convex/lib/trainingInput';
 import { api, injectMutation, injectQuery, skipToken } from '../../core/data/convex';
 import { AdminContext } from './admin-context';
@@ -19,7 +20,7 @@ export class TrainingTab extends ProgramTab {
   readonly title = 'Training';
   readonly icon = 'lucideDumbbell';
   readonly text = {
-    intro: 'A training program runs weekly classes led by a coach.',
+    intro: 'A training program runs weekly classes led by one or more coaches.',
     listHeading: 'Training programs',
     emptyTitle: 'No training yet',
     emptyDescription: 'Create a training program, then schedule its classes.',
@@ -52,7 +53,7 @@ export class TrainingTab extends ProgramTab {
       detail: {
         icon: 'lucideUserRound',
         slot: 'coach',
-        text: `Coach: ${training.coachName}`,
+        text: `${coachesLabel(training.coachNames)}: ${coachNamesText(training.coachNames)}`,
       },
     })),
   );

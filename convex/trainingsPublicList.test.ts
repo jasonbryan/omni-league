@@ -112,7 +112,7 @@ describe('trainings.listPublic', () => {
           name: 'Tuesday Serving Clinic',
           slug: 'tuesday-serving-clinic',
           sportName: 'Beach volleyball',
-          coachName: 'Dana Ruiz',
+          coachNames: ['Dana Ruiz'],
           minimumAge: 16,
           locationNames: ['Alpha Field'],
           weekday: 2,

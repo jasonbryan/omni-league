@@ -42,7 +42,7 @@ const TRAINING = [
     programId: 'pg_passing',
     name: 'Adult Passing Clinic',
     slug: 'adult-passing-clinic',
-    coachName: 'Lee Park',
+    coachNames: ['Lee Park'],
     minimumAge: 16,
     status: 'published',
   },
@@ -51,7 +51,7 @@ const TRAINING = [
     programId: 'pg_serving',
     name: 'Tuesday Serving Clinic',
     slug: 'tuesday-serving-clinic',
-    coachName: 'Dana Ruiz',
+    coachNames: ['Dana Ruiz'],
     status: 'draft',
   },
   {
@@ -59,7 +59,7 @@ const TRAINING = [
     programId: 'pg_juniors',
     name: 'Juniors Drills',
     slug: 'juniors-drills',
-    coachName: 'Sam Ortiz',
+    coachNames: ['Sam Ortiz', 'Dana Ruiz'],
     minimumAge: 9,
     maximumAge: 14,
     status: 'draft',
@@ -69,7 +69,7 @@ const TRAINING = [
     programId: 'pg_under',
     name: 'Under 12 Passing',
     slug: 'under-12-passing',
-    coachName: 'Jo Kim',
+    coachNames: ['Jo Kim'],
     maximumAge: 12,
     status: 'draft',
   },
@@ -182,7 +182,7 @@ describe('AdminTraining', () => {
       expect(document.querySelectorAll('h1')).toHaveLength(1);
       expect(text(main.querySelector('h1'))).toBe('Training');
       expect(text(main.querySelector('h1 + p'))).toBe(
-        'A training program runs weekly classes led by a coach. Drafts are visible only to your staff.',
+        'A training program runs weekly classes led by one or more coaches. Drafts are visible only to your staff.',
       );
       expect(TestBed.inject(Title).getTitle()).toBe(
         'Training | Coastal Bend Rec Club | Omni League',
@@ -247,7 +247,7 @@ describe('AdminTraining', () => {
       expect(items().map((li) => text(li.querySelector('[data-slot="coach"]')))).toEqual([
         'Coach: Lee Park',
         'Coach: Dana Ruiz',
-        'Coach: Sam Ortiz',
+        'Coaches: Sam Ortiz and Dana Ruiz',
         'Coach: Jo Kim',
       ]);
     });
@@ -689,10 +689,11 @@ describe('AdminTraining', () => {
       expect(text(notice()!.querySelector('[data-slot="alert-title"]'))).toBe(
         'Tuesday Serving Clinic created.',
       );
-      const next = notice()!.querySelector<HTMLAnchorElement>('a')!;
-      expect([text(next), next.getAttribute('href')]).toEqual([
-        'Schedule classes',
-        `/app/organizations/${COASTAL.slug}/training/tuesday-serving-clinic#schedule`,
+      const next = [...notice()!.querySelectorAll<HTMLAnchorElement>('a')];
+      const path = `/app/organizations/${COASTAL.slug}/training/tuesday-serving-clinic`;
+      expect(next.map((a) => [text(a), a.getAttribute('href')])).toEqual([
+        ['Schedule classes', `${path}#schedule`],
+        ['Add a coach', `${path}#add-coach`],
       ]);
       expect(document.activeElement).toBe(createButton());
     });

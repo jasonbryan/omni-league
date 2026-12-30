@@ -10,7 +10,7 @@ export const TUESDAY_CLINIC: PublicTrainingData = {
   name: 'Tuesday Serving Clinic',
   slug: TRAINING_SLUG,
   sportName: 'Beach volleyball',
-  coachName: 'Dana Ruiz',
+  coachNames: ['Dana Ruiz'],
   minimumAge: 16,
   locations: [
     { name: 'North Beach Sand Courts', address: '3500 Sandcourt Ln, Corpus Christi, TX 78402' },

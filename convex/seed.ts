@@ -51,6 +51,7 @@ import {
   storeInvoiceId,
 } from './lib/platformBillWrites';
 import { pricedPlayers } from './lib/playerCharge';
+import { insertCoach } from './lib/programCoaches';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { addCalendarDays, dateAtUtcMinus12 } from './lib/registration';
 import type { RegistrationDoc } from './lib/registrationRef';
@@ -835,6 +836,7 @@ interface DemoCamp {
   locations: readonly string[];
   minimumAge: number;
   maximumAge: number;
+  coachNames?: readonly string[];
   sessions: readonly DemoCampSession[];
   published?: boolean;
 }
@@ -867,6 +869,7 @@ export const DEMO_CAMPS: readonly DemoCamp[] = [
     locations: ['North Beach Sand Courts'],
     minimumAge: 9,
     maximumAge: 14,
+    coachNames: ['Dana Ruiz', 'Priya Nair'],
     sessions: [
       { name: 'Week 1', startDaysFromRun: 14, ...WEEK_OF_MORNINGS },
       { name: 'Week 2', startDaysFromRun: 21, ...WEEK_OF_MORNINGS, priceCents: 12000 },
@@ -943,7 +946,7 @@ interface DemoTraining {
   slug: string;
   sport: Sport;
   locations: readonly string[];
-  coachName: string;
+  coachNames: readonly [string, ...string[]];
   seriesPriceCents?: number;
   classPriceCents?: number;
   published: boolean;
@@ -966,7 +969,7 @@ const DEMO_TRAININGS: readonly DemoTraining[] = [
     slug: 'tuesday-serving-clinic',
     sport: 'beachVolleyball',
     locations: ['North Beach Sand Courts'],
-    coachName: 'Dana Ruiz',
+    coachNames: ['Dana Ruiz'],
     seriesPriceCents: 12000,
     classPriceCents: 2000,
     published: true,
@@ -987,7 +990,7 @@ const DEMO_TRAININGS: readonly DemoTraining[] = [
     slug: 'thursday-drop-in-clinic',
     sport: 'beachVolleyball',
     locations: ['North Beach Sand Courts'],
-    coachName: 'Marcus Webb',
+    coachNames: ['Marcus Webb', 'Priya Nair'],
     published: true,
     classes: {
       weekday: WEEKDAY_NAMES.indexOf('Thursday'),
@@ -1002,20 +1005,32 @@ const DEMO_TRAININGS: readonly DemoTraining[] = [
   },
 ];
 
+async function insertCoaches(
+  ctx: MutationCtx,
+  programId: Id<'programs'>,
+  names: readonly string[],
+): Promise<void> {
+  const program = await ctx.db.get('programs', programId);
+  for (const name of names) await insertCoach(ctx, program!, name);
+}
+
 async function ensureTraining(ctx: MutationCtx, demo: DemoTraining): Promise<boolean> {
   const organization = await organizationBySlug(ctx, demo.organizationSlug);
   if (!organization || (await programSlugTaken(ctx, organization._id, demo.slug))) return false;
   const locationIds = await locationIdsNamed(ctx, organization._id, demo.locations);
   if (!locationIds) return false;
-  await insertDraftTraining(ctx, organization._id, {
+  const [coachName, ...otherCoaches] = demo.coachNames;
+  const trainingId = await insertDraftTraining(ctx, organization._id, {
     name: demo.name,
     slug: demo.slug,
     sport: demo.sport,
     locationIds,
-    coachName: demo.coachName,
+    coachName,
     ...(demo.seriesPriceCents !== undefined && { seriesPriceCents: demo.seriesPriceCents }),
     ...(demo.classPriceCents !== undefined && { classPriceCents: demo.classPriceCents }),
   });
+  const training = await ctx.db.get('trainings', trainingId);
+  await insertCoaches(ctx, training!.programId, otherCoaches);
   return true;
 }
 
@@ -1049,7 +1064,7 @@ async function ensureCamp(ctx: MutationCtx, demo: DemoCamp): Promise<boolean> {
   if (!organization || (await programSlugTaken(ctx, organization._id, demo.slug))) return false;
   const locationIds = await locationIdsNamed(ctx, organization._id, demo.locations);
   if (!locationIds) return false;
-  await insertDraftCamp(ctx, organization._id, {
+  const campId = await insertDraftCamp(ctx, organization._id, {
     name: demo.name,
     slug: demo.slug,
     sport: demo.sport,
@@ -1057,6 +1072,8 @@ async function ensureCamp(ctx: MutationCtx, demo: DemoCamp): Promise<boolean> {
     minimumAge: demo.minimumAge,
     maximumAge: demo.maximumAge,
   });
+  const camp = await ctx.db.get('camps', campId);
+  await insertCoaches(ctx, camp!.programId, demo.coachNames ?? []);
   return true;
 }
 

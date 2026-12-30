@@ -28,6 +28,8 @@ import {
   CANCEL_CLASS,
   CLASSES,
   CLASSES_ARGS,
+  COACHES_ARGS,
+  LIST_COACHES,
   GET_TRAINING,
   LIST_CLASSES,
   LIST_MINE,
@@ -107,6 +109,7 @@ describe('TrainingManagement', () => {
       expectPageAndShellSubscriptions(o.convex, [
         [GET_TRAINING, TRAINING_ARGS],
         [LIST_CLASSES, CLASSES_ARGS],
+        [LIST_COACHES, COACHES_ARGS],
         [PUBLISHABLE_TYPES, {}],
       ]);
       const nav = page.querySelector('nav[aria-label="Coastal Bend Rec Club admin"]')!;
@@ -281,10 +284,9 @@ describe('TrainingManagement', () => {
       );
     });
 
-    it('lists the coach, the ages, and the location with its address, and no schedule before the classes', () => {
+    it('lists the ages and the location with its address, and no schedule before the classes', () => {
       expect(text(page.querySelector('#details-heading'))).toBe('Details');
       expect(details()).toEqual([
-        ['Coach', ['Dana Ruiz']],
         ['Ages', ['All ages']],
         [
           'Location',
@@ -293,11 +295,12 @@ describe('TrainingManagement', () => {
       ]);
     });
 
-    it('draws the details, the prices, and the classes as bare helm cards, with no form on the page', () => {
+    it('draws the details, the prices, the classes, and the coaches as bare helm cards, with no form on the page', () => {
       expectBareCards(main(), [
         'mt-6 overflow-hidden',
         'overflow-clip',
         'mt-4 overflow-hidden md:mt-6',
+        'overflow-hidden',
       ]);
       expect(main().querySelector('form')).toBeNull();
     });
@@ -306,7 +309,7 @@ describe('TrainingManagement', () => {
   describe('once the classes are scheduled', () => {
     it('adds the weekly pattern, the series deadline, and the single-class choice to the details, and reads the ages as stored', async () => {
       await open(SCHEDULED_TRAINING, CLASSES);
-      expect(details().slice(1)).toEqual([
+      expect(details()).toEqual([
         ['Ages', ['16 or older']],
         [
           'Location',

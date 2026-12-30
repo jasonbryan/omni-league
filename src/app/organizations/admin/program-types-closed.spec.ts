@@ -120,7 +120,7 @@ const LIST_PAGES: ListPage[] = [
       programId: 'pg_serving',
       name: 'Tuesday Serving Clinic',
       slug: 'tuesday-serving-clinic',
-      coachName: 'Dana Ruiz',
+      coachNames: ['Dana Ruiz'],
       status: 'draft',
     },
   },

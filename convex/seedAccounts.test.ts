@@ -48,6 +48,17 @@ const OWED_FREE_AGENT = `owen.blake@${DOMAIN}`;
 const PLACED_FREE_AGENT = `nia.brooks@${DOMAIN}`;
 const REMOVED_PLAYER = `rio.santos@${DOMAIN}`;
 const PAID_TEAM_CAPTAIN = `rosa.delgado@${DOMAIN}`;
+async function trainingWithSlug(
+  ctx: Pick<QueryCtx, 'db'>,
+  slug: string,
+): Promise<Doc<'trainings'>> {
+  const program = (await ctx.db.query('programs').collect()).find((row) => row.slug === slug);
+  return (await ctx.db
+    .query('trainings')
+    .withIndex('by_programId', (q) => q.eq('programId', program!._id))
+    .unique())!;
+}
+
 /** The seven demo accounts, the three fictional captains, the captain of the paid team, the six fictional free agents, the removed player, the four partners of the Labor Day Sand Slam teams, the four more partners of the Fall Pool Play Open teams, the partner of Pair of Aces, and the second player of Sunburnt. */
 const USERS = 28;
 const INVITED = `invited@${DOMAIN}`;
@@ -531,8 +542,12 @@ describe('seed:demo accounts: a new deployment', () => {
       expect(
         await admin.query(api.trainings.listForOrganization, { organizationId: gulfCoast._id }),
       ).toMatchObject([
-        { name: 'Thursday Drop-in Clinic', coachName: 'Marcus Webb', status: 'published' },
-        { name: 'Tuesday Serving Clinic', coachName: 'Dana Ruiz', status: 'published' },
+        {
+          name: 'Thursday Drop-in Clinic',
+          coachNames: ['Marcus Webb', 'Priya Nair'],
+          status: 'published',
+        },
+        { name: 'Tuesday Serving Clinic', coachNames: ['Dana Ruiz'], status: 'published' },
       ]);
       const pending = await admin.query(api.invites.listPending, {
         organizationId: gulfCoast._id,
@@ -2268,9 +2283,7 @@ describe('seed:demo accounts: registration payments', () => {
           ({ campRegistrationId }) => campRegistrationId !== undefined,
         )!;
         const camp = await ctx.db.get('campRegistrations', registration.campRegistrationId!);
-        const clinic = (await ctx.db.query('trainings').collect()).find(
-          ({ coachName }) => coachName === 'Dana Ruiz',
-        )!;
+        const clinic = await trainingWithSlug(ctx, 'tuesday-serving-clinic');
         const classes = await ctx.db
           .query('trainingClasses')
           .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', clinic._id))
@@ -2434,9 +2447,7 @@ describe('seed:demo accounts: training registration', () => {
       const t = setup();
       expect((await run(t)).trainingRegistrations).toBe(3);
       const { rows, classes, users } = await t.run(async (ctx) => {
-        const training = (await ctx.db.query('trainings').collect()).find(
-          (row) => row.coachName === 'Dana Ruiz',
-        )!;
+        const training = await trainingWithSlug(ctx, 'tuesday-serving-clinic');
         return {
           rows: (await ctx.db.query('trainingRegistrations').collect()).filter(
             (row) => row.trainingId === training._id,
@@ -2500,9 +2511,7 @@ describe('seed:demo accounts: training waitlist', () => {
       const t = setup();
       expect((await run(t)).trainingWaitlistEntries).toBe(2);
       const { training, classes, entries, registrations, users } = await t.run(async (ctx) => {
-        const found = (await ctx.db.query('trainings').collect()).find(
-          (row) => row.coachName === 'Marcus Webb',
-        )!;
+        const found = await trainingWithSlug(ctx, 'thursday-drop-in-clinic');
         return {
           training: found,
           classes: (await ctx.db.query('trainingClasses').collect()).filter(

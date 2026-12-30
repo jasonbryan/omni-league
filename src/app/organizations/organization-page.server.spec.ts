@@ -583,7 +583,12 @@ describe('Registration open on the server', () => {
     const results = queryResults({
       ...GULF_COAST,
       camps: [
-        { ...camp, lastSessionEndDate: week.endDate, sessions: [{ ...week, name: 'Week 1' }] },
+        {
+          ...camp,
+          coachNames: [],
+          lastSessionEndDate: week.endDate,
+          sessions: [{ ...week, name: 'Week 1' }],
+        },
       ],
       openCamps: [{ ...camp, ...week, sessionName: 'Week 1' }],
     });

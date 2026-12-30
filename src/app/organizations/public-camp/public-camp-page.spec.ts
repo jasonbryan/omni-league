@@ -260,6 +260,35 @@ describe('PublicCampPage populated', () => {
     ]);
   });
 
+  it.each([
+    [['Dana Ruiz'], 'Coach', 'Dana Ruiz', 'Coach Dana Ruiz'],
+    [
+      ['Dana Ruiz', 'Marcus Webb'],
+      'Coaches',
+      'Dana Ruiz and Marcus Webb',
+      'Coaches Dana Ruiz and Marcus Webb',
+    ],
+  ])(
+    'names the coaches %j in the details and the description',
+    async (coachNames, label, names, sentence) => {
+      emit({ ...JUNIOR_CAMP, coachNames });
+      await settle(harness);
+      const fact = host(harness).querySelector('main [data-slot="coach"]')!.parentElement!;
+      expect([text(fact.querySelector('dt')), text(fact.querySelector('dd'))]).toEqual([
+        label,
+        names,
+      ]);
+      expect(metaContent('og:description')).toBe(
+        `Beach volleyball · Ages 9 to 14. ${sentence}. 3 sessions, Jul 5 – Jul 23, 2027.`,
+      );
+    },
+  );
+
+  it('has no coach line and no empty label without a coach', () => {
+    expect(host(harness).querySelector('main [data-slot="coach"]')).toBeNull();
+    expect(text(host(harness).querySelector('main'))).not.toContain('Coach');
+  });
+
   it('writes several locations as Locations, and nothing for none', async () => {
     emit({
       ...JUNIOR_CAMP,

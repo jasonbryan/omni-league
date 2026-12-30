@@ -1,8 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCircleCheck, lucideListOrdered, lucideMapPin, lucideUsers } from '@ng-icons/lucide';
+import {
+  lucideCircleCheck,
+  lucideListOrdered,
+  lucideMapPin,
+  lucideUserRound,
+  lucideUsers,
+} from '@ng-icons/lucide';
 import { campAgesLabel } from '../../../../convex/lib/campInput';
+import { coachNamesText, coachesLabel } from '../../../../convex/lib/coachInput';
 import { campSessionTimes } from '../../../../convex/lib/campSessionInput';
 import {
   MAX_MINORS_PER_SESSION,
@@ -31,7 +38,7 @@ import {
 import { campSessionStatus } from './camp-session-status';
 import type { PublicCampData } from './public-camp-view';
 
-const FACT = 'relative min-h-16 py-3 ps-14';
+const FACT = 'relative min-h-16 min-w-0 py-3 ps-14';
 const FACT_ICON =
   'absolute start-0 top-3 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground';
 
@@ -59,6 +66,7 @@ function waitingLine(participant: Participant, position: number): string {
       lucideCircleCheck,
       lucideListOrdered,
       lucideMapPin,
+      lucideUserRound,
       lucideUsers,
     }),
   ],
@@ -207,6 +215,16 @@ function waitingLine(participant: Participant, position: number): string {
         >
           <h2 id="details-heading" class="sr-only">Camp details</h2>
           <dl class="grid lg:-my-3">
+            @if (coachNames(); as names) {
+              <div [class]="fact">
+                <dt class="text-sm text-muted-foreground">
+                  <span [class]="factIcon"
+                    ><ng-icon name="lucideUserRound" class="text-lg" aria-hidden="true" /></span
+                  >{{ coachesLabel() }}
+                </dt>
+                <dd data-slot="coach" class="mt-0.5 font-medium wrap-anywhere">{{ names }}</dd>
+              </div>
+            }
             <div [class]="fact">
               <dt class="text-sm text-muted-foreground">
                 <span [class]="factIcon"
@@ -256,6 +274,8 @@ export class PublicCampContent {
   protected readonly ages = computed(() =>
     campAgesLabel(this.camp().minimumAge, this.camp().maximumAge),
   );
+  protected readonly coachesLabel = computed(() => coachesLabel(this.camp().coachNames));
+  protected readonly coachNames = computed(() => coachNamesText(this.camp().coachNames));
   protected readonly sessions = computed(() => {
     const camp = this.camp();
     const offered = participantsOffered(camp);

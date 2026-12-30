@@ -11,6 +11,7 @@ import {
   lucideUserRound,
   lucideUsers,
 } from '@ng-icons/lucide';
+import { coachNamesText, coachesLabel } from '../../../../convex/lib/coachInput';
 import {
   MAX_MINORS_PER_SESSION,
   participantsOffered,
@@ -245,10 +246,10 @@ function waitingLine({ participant, position }: WaitingSpot): string {
               <dt class="text-sm text-muted-foreground">
                 <span [class]="factIcon"
                   ><ng-icon name="lucideUserRound" class="text-lg" aria-hidden="true" /></span
-                >Coach
+                >{{ coachesLabel() }}
               </dt>
               <dd data-slot="coach" class="mt-0.5 font-medium wrap-anywhere">
-                {{ training().coachName }}
+                {{ coachNames() }}
               </dd>
             </div>
             @if (ages(); as ages) {
@@ -420,6 +421,8 @@ export class PublicTrainingContent {
   protected readonly fact = FACT;
   protected readonly factIcon = FACT_ICON;
 
+  protected readonly coachesLabel = computed(() => coachesLabel(this.training().coachNames));
+  protected readonly coachNames = computed(() => coachNamesText(this.training().coachNames));
   protected readonly pattern = computed(() => trainingPatternText(this.training().pattern));
   protected readonly firstClass = computed(() =>
     formatCalendarDate(this.training().pattern.firstDate),

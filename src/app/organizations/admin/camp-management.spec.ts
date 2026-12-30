@@ -30,6 +30,8 @@ import {
   CAMP_ARGS,
   CAMP_ROUTES,
   CAMP_URL,
+  COACHES_ARGS,
+  LIST_COACHES,
   GET_CAMP,
   LIST_MINE,
   LIST_SESSIONS,
@@ -103,6 +105,7 @@ describe('CampManagement', () => {
       expectPageAndShellSubscriptions(o.convex, [
         [GET_CAMP, CAMP_ARGS],
         [LIST_SESSIONS, SESSIONS_ARGS],
+        [LIST_COACHES, COACHES_ARGS],
         [PUBLISHABLE_TYPES, {}],
       ]);
       const nav = page.querySelector('nav[aria-label="Coastal Bend Rec Club admin"]')!;
@@ -277,8 +280,12 @@ describe('CampManagement', () => {
       ]);
     });
 
-    it('draws the details and the sessions as bare helm cards, with no form on the page', () => {
-      expectBareCards(main(), ['mt-6 overflow-hidden', 'mt-4 overflow-hidden md:mt-6']);
+    it('draws the details, the sessions, and the coaches as bare helm cards, with no form on the page', () => {
+      expectBareCards(main(), [
+        'mt-6 overflow-hidden',
+        'mt-4 overflow-hidden md:mt-6',
+        'overflow-hidden',
+      ]);
       expect(main().querySelector('form')).toBeNull();
     });
   });

@@ -10,6 +10,7 @@ export const JUNIOR_CAMP: PublicCampData = {
   name: 'Junior Beach Volleyball Camp',
   slug: CAMP_SLUG,
   sportName: 'Beach volleyball',
+  coachNames: [],
   minimumAge: 9,
   maximumAge: 14,
   locations: [

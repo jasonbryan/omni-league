@@ -125,7 +125,7 @@ describe('search.programs and training programs', () => {
         name: 'Tuesday Serving Clinic',
         slug: 'tuesday-serving-clinic',
         sportName: 'Beach volleyball',
-        coachName: 'Dana Ruiz',
+        coachNames: ['Dana Ruiz'],
         minimumAge: 16,
         locationNames: ['North Beach Sand Courts'],
         weekday: weekdayOf(inDays(7)),

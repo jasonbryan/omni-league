@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { campAgesLabel } from '../../../../convex/lib/campInput';
+import { coachesText } from '../../../../convex/lib/coachInput';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectOnline, injectQuery, skipToken } from '../../core/data/convex';
 import { injectNow } from '../../core/now';
@@ -22,12 +23,14 @@ import type { PublicCampData } from './public-camp-view';
 
 function description(camp: PublicCampData): string {
   const ages = campAgesLabel(camp.minimumAge, camp.maximumAge);
+  const coaches = coachesText(camp.coachNames);
+  const who = `${camp.sportName} · ${ages}.${coaches && ` ${coaches}.`}`;
   const count = camp.sessions.length;
   const sessions = `${count} ${count === 1 ? 'session' : 'sessions'}`;
   const first = camp.sessions[0];
-  if (!first) return `${camp.sportName} · ${ages}.`;
+  if (!first) return who;
   const lastEnd = camp.sessions.reduce((end, { endDate }) => (endDate > end ? endDate : end), '');
-  return `${camp.sportName} · ${ages}. ${sessions}, ${seasonDates(first.startDate, lastEnd)}.`;
+  return `${who} ${sessions}, ${seasonDates(first.startDate, lastEnd)}.`;
 }
 
 @Component({

@@ -145,7 +145,6 @@ describe('trainings.create', () => {
       organizationId: s.organizationA,
       status: 'draft',
       sport: 'beachVolleyball',
-      coachName: 'Dana Ruiz',
     });
     expect(program).toMatchObject({
       organizationId: s.organizationA,
@@ -222,13 +221,23 @@ describe('trainings.create', () => {
       coachName: '  Dana Ruiz ',
       locationIds: [s.bravo, s.bravo],
     });
-    const { training, program } = await s.t.run(async (ctx) => {
+    const { coaches, program } = await s.t.run(async (ctx) => {
       const training = (await ctx.db.get('trainings', trainingId))!;
-      return { training, program: await ctx.db.get('programs', training.programId) };
+      return {
+        coaches: await ctx.db.query('programCoaches').collect(),
+        program: await ctx.db.get('programs', training.programId),
+      };
     });
     expect(program?.name).toBe('Tuesday Serving Clinic');
     expect(program?.locationIds).toEqual([s.bravo]);
-    expect(training.coachName).toBe('Dana Ruiz');
+    expect(coaches).toMatchObject([
+      {
+        organizationId: s.organizationA,
+        programId: program?._id,
+        name: 'Dana Ruiz',
+        position: 0,
+      },
+    ]);
   });
 
   test('changes no league counter and writes no league, season, tournament, camp, or sportLocations row', async () => {
@@ -485,7 +494,7 @@ describe('trainings.listForOrganization', () => {
       programId: rows[0]?.programId,
       name: 'Under 12 Passing',
       slug: 'under-12-passing',
-      coachName: 'Lee Park',
+      coachNames: ['Lee Park'],
       maximumAge: 12,
       status: 'draft',
     });
@@ -494,7 +503,7 @@ describe('trainings.listForOrganization', () => {
       programId,
       name: 'Tuesday Serving Clinic',
       slug: 'tuesday-serving-clinic',
-      coachName: 'Dana Ruiz',
+      coachNames: ['Dana Ruiz'],
       status: 'draft',
     });
   });
@@ -536,7 +545,6 @@ describe('trainings.listForOrganization', () => {
           organizationId: s.organizationA,
           status: 'published',
           sport: 'soccer',
-          coachName: 'Dana Ruiz',
         });
       }
     });

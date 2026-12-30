@@ -3,6 +3,7 @@ import type { QueryCtx } from '../_generated/server';
 import { publicCampRow, sessionRow, sessionsOf, today } from './campPublicList';
 import { leagueDivisionLabel } from './leagueDivision';
 import { logoUrlField } from './organizationLogo';
+import { coachNamesOf } from './programCoaches';
 import { leagueLocationNames, leagueLocations, leagueRowSeasons } from './publicLeague';
 import type { SearchLeagues, SearchProgramRow } from './publicPage';
 import { sportName } from './sports';
@@ -121,6 +122,7 @@ async function campRow(
       ...(await logoUrlField(ctx, organization)),
     },
     ...(await publicCampRow(ctx, organization, camp, program)),
+    coachNames: await coachNamesOf(ctx, program._id),
     lastSessionEndDate: camp.lastSessionEndDate,
     sessions,
   };

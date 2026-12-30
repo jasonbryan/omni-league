@@ -27,6 +27,7 @@ import {
   upcomingCamps,
 } from './lib/campPublicList';
 import { currentFloorCents } from './lib/priceWrites';
+import { coachNamesOf } from './lib/programCoaches';
 import { feePayer, publicSessionPrice } from './lib/publicPrices';
 import { pageOf, pageRows, PUBLIC_LIST_MAX_ROWS, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
 import {
@@ -160,6 +161,7 @@ export const getForManagement = query({
     v.null(),
     v.object({
       campId: v.id('camps'),
+      programId: v.id('programs'),
       organizationId: v.id('organizations'),
       organization: v.object({ name: v.string(), slug: v.string() }),
       role: roleValidator,
@@ -188,6 +190,7 @@ export const getForManagement = query({
     const floorCents = currentFloorCents(found.camp);
     return {
       campId: found.camp._id,
+      programId: found.program._id,
       organizationId: organization._id,
       role: membership.role,
       ...(await campDetails(ctx, organization, found)),
@@ -232,6 +235,7 @@ export const getPublicPage = query({
       name: details.name,
       slug: details.slug,
       sportName: details.sportName,
+      coachNames: await coachNamesOf(ctx, found.program._id),
       minimumAge: details.minimumAge,
       maximumAge: details.maximumAge,
       locations: details.locations,
@@ -261,6 +265,7 @@ export const listPublic = query({
       if (program && sessions.length > 0 && camp.lastSessionEndDate !== undefined) {
         rows.push({
           ...(await publicCampRow(ctx, organization, camp, program)),
+          coachNames: await coachNamesOf(ctx, program._id),
           lastSessionEndDate: camp.lastSessionEndDate,
           sessions,
         });

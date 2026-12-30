@@ -570,6 +570,7 @@ describe('camps.getForManagement', () => {
     const s = await setup();
     expect(await s.adminA.query(api.camps.getForManagement, slugs)).toEqual({
       campId: s.junior.campId,
+      programId: s.junior.programId,
       organizationId: s.organizationA,
       organization: { name: 'Org A', slug: 'org-a' },
       role: 'admin',

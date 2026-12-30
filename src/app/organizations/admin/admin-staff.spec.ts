@@ -174,7 +174,7 @@ const TRAINING = [
     programId: 'pg_serving',
     name: 'Tuesday Serving Clinic',
     slug: 'tuesday-serving-clinic',
-    coachName: 'Dana Ruiz',
+    coachNames: ['Dana Ruiz'],
     status: 'draft',
   },
   {
@@ -182,7 +182,7 @@ const TRAINING = [
     programId: 'pg_passing',
     name: 'Adult Passing Clinic',
     slug: 'adult-passing-clinic',
-    coachName: 'Lee Park',
+    coachNames: ['Lee Park'],
     minimumAge: 16,
     status: 'draft',
   },
