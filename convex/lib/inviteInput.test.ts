@@ -56,7 +56,7 @@ describe('inviteInput', () => {
 
   test('refuses a manager with nothing chosen, naming what the organization offers', () => {
     const message = (tournaments: boolean, camps: boolean, trainings = false) =>
-      checkInviteAssignments(0, 0, { tournaments, camps, trainings })?.message;
+      checkInviteAssignments(0, { tournaments, camps, trainings })?.message;
     expect(message(false, false)).toBe('Choose at least one league.');
     expect(message(true, false)).toBe('Choose at least one league or tournament.');
     expect(message(false, true)).toBe('Choose at least one league or camp.');
@@ -68,21 +68,21 @@ describe('inviteInput', () => {
     expect(message(true, true, true)).toBe(
       'Choose at least one league, tournament, camp, or training program.',
     );
-    expect(checkInviteAssignments(0, 0, NOTHING_OFFERED)).toEqual({
+    expect(checkInviteAssignments(0, NOTHING_OFFERED)).toEqual({
       field: 'leagues',
       code: 'leaguesEmpty',
       message: 'Choose at least one league.',
     });
   });
 
-  test('accepts a manager with a league, a tournament, or both', () => {
-    expect(checkInviteAssignments(1, 0, NOTHING_OFFERED)).toBeNull();
+  test('accepts a manager with something chosen', () => {
+    expect(checkInviteAssignments(1, NOTHING_OFFERED)).toBeNull();
     const offers = { tournaments: false, camps: false, trainings: false };
-    expect(checkInviteAssignments(0, 1, { ...offers, tournaments: true })).toBeNull();
-    expect(checkInviteAssignments(0, 1, { ...offers, camps: true })).toBeNull();
-    expect(checkInviteAssignments(0, 1, { ...offers, trainings: true })).toBeNull();
+    expect(checkInviteAssignments(1, { ...offers, tournaments: true })).toBeNull();
+    expect(checkInviteAssignments(1, { ...offers, camps: true })).toBeNull();
+    expect(checkInviteAssignments(1, { ...offers, trainings: true })).toBeNull();
     expect(
-      checkInviteAssignments(2, 3, { tournaments: true, camps: true, trainings: true }),
+      checkInviteAssignments(5, { tournaments: true, camps: true, trainings: true }),
     ).toBeNull();
   });
 

@@ -80,6 +80,7 @@ const SAVE_ARGS = {
   fromRole: 'admin',
   role: 'assigned',
   leagueIds: ['lg_7v7'],
+  seasonIds: [],
   programIds: ['pg_junior'],
 };
 const UNDO_ARGS = {
@@ -87,6 +88,7 @@ const UNDO_ARGS = {
   fromRole: 'assigned',
   role: 'admin',
   leagueIds: [],
+  seasonIds: [],
   programIds: [],
 };
 

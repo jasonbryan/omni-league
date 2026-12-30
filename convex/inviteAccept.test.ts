@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { api, components } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { INVITE_LIFETIME_MS } from './lib/inviteInput';
-import { insertTenant, defaultDivision } from './lib/tenantWrites';
+import { insertSeason, insertTenant, defaultDivision } from './lib/tenantWrites';
 import { requireLeagueOrganizer, requireOrgAdmin, requireProgramOrganizer } from './lib/access';
 import schema from './schema';
 import { insertTournamentProgram, modules } from './test.setup';
@@ -668,18 +668,74 @@ describe('invites.accept: edge cases', () => {
     });
   });
 
-  test('a manager whose every invited league is gone holds no league: nothing is widened to the organization', async () => {
+  test('an invite whose every league is gone is invalid, and gives no membership with nothing to run', async () => {
     const s = await setup();
     const { token } = await invite(s, 'dana@example.test', 'assigned', [s.coed]);
     await s.t.run((ctx) => ctx.db.delete('leagues', s.coed));
-    await s.asDana.mutation(api.invites.accept, { token });
-    const rows = await membershipsOf(s, s.dana.userId);
-    expect(rows[0]).toMatchObject({ role: 'assigned', leagueIds: [] });
-    await s.asDana.run(async (ctx) => {
-      await expect(requireLeagueOrganizer(ctx, s.sand)).rejects.toThrow('Not allowed');
-      await expect(requireOrgAdmin(ctx, s.organizationA, 'manageOrganization')).rejects.toThrow(
-        'Not allowed',
-      );
+    expect(await s.t.query(api.invites.getByToken, { token })).toEqual({ status: 'invalid' });
+    expect(await refusalCode(s.asDana.mutation(api.invites.accept, { token }))).toBe('invalid');
+    expect(await membershipsOf(s, s.dana.userId)).toEqual([]);
+  });
+});
+
+describe('an invite for one season', () => {
+  const FALL = { name: 'Fall 2030', leagueName: 'Coed 7v7' };
+
+  async function invitedToFall() {
+    const s = await setup();
+    const seasonId = await s.t.run(async (ctx) =>
+      insertSeason(
+        ctx,
+        (await ctx.db.get('leagues', s.coed))!,
+        {
+          name: 'Fall 2030',
+          slug: 'fall-2030',
+          startDate: '2030-06-01',
+          endDate: '2030-08-30',
+          registrationDeadline: '2030-05-20',
+          playersPerSide: 7,
+          minimumRosterSize: 7,
+        },
+        'published',
+      ),
+    );
+    const { token } = await s.asOwnerA.action(api.invites.create, {
+      organizationId: s.organizationA,
+      email: 'dana@example.test',
+      role: 'assigned',
+      leagueIds: [],
+      seasonIds: [seasonId],
     });
+    return { s, seasonId, token };
+  }
+
+  test('names the season and its league, and accepting it gives that season alone', async () => {
+    const { s, seasonId, token } = await invitedToFall();
+    expect(await s.t.query(api.invites.getByToken, { token })).toMatchObject({
+      status: 'valid',
+      leagueNames: [],
+      seasons: [FALL],
+    });
+    expect(await s.asDana.mutation(api.invites.accept, { token })).toMatchObject({
+      leagues: [],
+      seasons: [{ ...FALL, slug: 'fall-2030', leagueSlug: 'coed-7v7' }],
+    });
+    expect(await membershipsOf(s, s.dana.userId)).toMatchObject([
+      { role: 'assigned', leagueIds: [], seasonIds: [seasonId] },
+    ]);
+    expect(await s.asDana.query(api.organizations.listMine, {})).toMatchObject([
+      { leagues: [], seasons: [{ ...FALL, slug: 'fall-2030', leagueSlug: 'coed-7v7' }] },
+    ]);
+    await s.asDana.run(async (ctx) => {
+      await expect(requireLeagueOrganizer(ctx, s.coed)).rejects.toThrow('Not allowed');
+    });
+  });
+
+  test('is invalid once the season is gone, and gives no membership', async () => {
+    const { s, seasonId, token } = await invitedToFall();
+    await s.t.run((ctx) => ctx.db.delete('seasons', seasonId));
+    expect(await s.t.query(api.invites.getByToken, { token })).toEqual({ status: 'invalid' });
+    expect(await refusalCode(s.asDana.mutation(api.invites.accept, { token }))).toBe('invalid');
+    expect(await membershipsOf(s, s.dana.userId)).toEqual([]);
   });
 });

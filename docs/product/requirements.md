@@ -25,14 +25,16 @@ Leagues belong to an organization.
 
 ## Organizations and staff
 
-Owner answers, 2026-10-09 (chat), with the roles as changed on 2026-12-29 (chat): "Id like to change the permission and roles a bit. there should be Owner, admin, coach for camps (allow more than one for camps and training), then something for individual or multiple camp and tournament, season, training specific management". [#1226](https://github.com/jasonbryan/omni-league/issues/1226) plans the coach and single-season roles.
+Owner answers, 2026-10-09 (chat), with the roles as changed on 2026-12-29 (chat): "Id like to change the permission and roles a bit. there should be Owner, admin, coach for camps (allow more than one for camps and training), then something for individual or multiple camp and tournament, season, training specific management". [#1226](https://github.com/jasonbryan/omni-league/issues/1226) plans the coach role.
 
 - An organization has three staff roles today:
   - **Owners** manage everything in the organization. Only they connect Stripe, pay the platform bill, and add or change owners and admins (owner decision, 2026-12-29, on [#1228](https://github.com/jasonbryan/omni-league/issues/1228): "Payments setup, bills, owners and admins").
   - **Admins** manage everything else, and invite and change managers. They see a platform bill's amount and due date, and are told to ask an owner to pay it.
-  - **Managers** run the specific leagues, tournaments, camps, and training programs they are assigned to.
+  - **Managers** run the specific leagues, single seasons, tournaments, camps, and training programs they are assigned to.
+    - A league's manager runs all its seasons, and those added later.
+    - A season's manager runs that season only: its details, prices, publishing, teams, free agents, waitlist, games, results, and stat lines. They see minors' full names and the emails of captains and free agents in that season only. They can't open or change the league, add a season to it, or publish the season while the league is a draft.
 - **An organization keeps an owner.** Nobody changes their own role. When the last owner's account is deleted, its oldest admin becomes the owner. With no admin either, the project owner appoints one ([hosting](../process/hosting.md#an-organization-without-an-owner)).
-- **Organizer** means whoever may run a program: an owner, an admin, or a manager of it.
+- **Organizer** means whoever may run a program or a season: an owner, an admin, or a manager of it.
 - One person can belong to several organizations, with a role in each.
 - **Any signed-in user may create an organization** and becomes its first owner (owner answer, 2026-10-09, chat: "Any signed-in user"), within the limits in [Payments, Platform bill limits](#platform-bill-limits).
 - **The organization is the access boundary for staff.** Staff see and change only their own organization's data. A manager is further limited to what is assigned to them.

@@ -44,6 +44,7 @@ import { ACCEPT_INVITE_PATH } from './capture-invite-token';
 import { InviteAlert } from './invite-alert';
 import { InviteOfflineAlert } from './invite-offline-alert';
 import type { AlertTexts } from '../organizations/admin/alert-text';
+import { seasonLabel } from '../organizations/season-label';
 import { ROLE_LABEL, ROLE_WITH_ARTICLE } from '../organizations/staff-roles';
 import { HlmCard } from '../ui/card';
 import { HlmSpinner } from '../ui/spinner';
@@ -55,6 +56,7 @@ interface InviteSummary {
   organizationName: string;
   role: Role;
   leagueNames: string[];
+  seasons?: { name: string; leagueName: string }[] | undefined;
   tournamentNames?: string[] | undefined;
   campNames?: string[] | undefined;
   trainingNames?: string[] | undefined;
@@ -65,6 +67,7 @@ interface InviteSummary {
 interface AcceptedInvite extends InviteSummary {
   organizationSlug?: string;
   leagues?: { name: string; slug: string }[];
+  seasons?: { name: string; leagueName: string; slug: string; leagueSlug: string }[] | undefined;
   tournaments?: { name: string; slug: string }[] | undefined;
   camps?: { name: string; slug: string }[] | undefined;
   trainings?: { name: string; slug: string }[] | undefined;
@@ -90,9 +93,18 @@ const REFUSALS = {
 
 const LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
 
-function runsWhat(leagues: number, tournaments: number, camps: number, trainings: number): string {
+interface RunCounts {
+  leagues: number;
+  seasons: number;
+  tournaments: number;
+  camps: number;
+  trainings: number;
+}
+
+function runsWhat({ leagues, seasons, tournaments, camps, trainings }: RunCounts): string {
   const kinds = [
     { count: leagues, one: 'a league', many: 'leagues' },
+    { count: seasons, one: 'a season', many: 'seasons' },
     { count: tournaments, one: 'a tournament', many: 'tournaments' },
     { count: camps, one: 'a camp', many: 'camps' },
     { count: trainings, one: 'a training program', many: 'training programs' },
@@ -275,6 +287,14 @@ function refusalCode(failure: unknown): AcceptRefusal | null {
                           {{ invite.leagueNames.length === 1 ? 'League' : 'Leagues' }}
                         </dt>
                         <dd class="font-medium sm:text-end">{{ leagueList() }}</dd>
+                      </div>
+                    }
+                    @if (seasonNames().length > 0) {
+                      <div class="flex flex-wrap justify-between gap-x-4 gap-y-0.5 px-3 py-2.5">
+                        <dt class="text-muted-foreground">
+                          {{ seasonNames().length === 1 ? 'Season' : 'Seasons' }}
+                        </dt>
+                        <dd class="font-medium sm:text-end">{{ seasonList() }}</dd>
                       </div>
                     }
                     @if (tournamentNames().length > 0) {
@@ -503,15 +523,18 @@ export class AcceptInvitePage {
     if (invite && isOrganizationWide(invite.role)) {
       return `You’re invited to help manage the organization as ${ROLE_WITH_ARTICLE[invite.role]}.`;
     }
-    const what = runsWhat(
-      invite?.leagueNames.length ?? 0,
-      this.tournamentNames().length,
-      this.campNames().length,
-      this.trainingNames().length,
-    );
+    const what = runsWhat({
+      leagues: invite?.leagueNames.length ?? 0,
+      seasons: this.seasonNames().length,
+      tournaments: this.tournamentNames().length,
+      camps: this.campNames().length,
+      trainings: this.trainingNames().length,
+    });
     return `You’re invited to run ${what} as a manager.`;
   });
   protected readonly leagueList = computed(() => LIST.format(this.summary()?.leagueNames ?? []));
+  protected readonly seasonNames = computed(() => (this.summary()?.seasons ?? []).map(seasonLabel));
+  protected readonly seasonList = computed(() => LIST.format(this.seasonNames()));
   protected readonly tournamentNames = computed(() => this.summary()?.tournamentNames ?? []);
   protected readonly tournamentList = computed(() => LIST.format(this.tournamentNames()));
   protected readonly campNames = computed(() => this.summary()?.campNames ?? []);
@@ -527,6 +550,7 @@ export class AcceptInvitePage {
     if (done && isOrganizationWide(done.role)) return `You’re ${ROLE_WITH_ARTICLE[done.role]}.`;
     const names = [
       ...(done?.leagueNames ?? []),
+      ...(done?.seasons ?? []).map(seasonLabel),
       ...(done?.tournaments ?? []).map((t) => t.name),
       ...(done?.camps ?? []).map((c) => c.name),
       ...(done?.trainings ?? []).map((t) => t.name),
@@ -546,30 +570,37 @@ export class AcceptInvitePage {
         };
       }
       const leagues = done.leagues ?? [];
+      const seasons = done.seasons ?? [];
       const tournaments = done.tournaments ?? [];
       const camps = done.camps ?? [];
       const trainings = done.trainings ?? [];
+      const isOnlyOne =
+        leagues.length + seasons.length + tournaments.length + camps.length + trainings.length ===
+        1;
       const [league] = leagues;
+      const [season] = seasons;
       const [tournament] = tournaments;
-      if (
-        league &&
-        leagues.length === 1 &&
-        tournaments.length === 0 &&
-        camps.length === 0 &&
-        trainings.length === 0
-      ) {
+      if (league && isOnlyOne) {
         return {
           label: `Open ${league.name}`,
           link: ['/app', 'organizations', organization, 'leagues', league.slug],
         };
       }
-      if (
-        tournament &&
-        tournaments.length === 1 &&
-        leagues.length === 0 &&
-        camps.length === 0 &&
-        trainings.length === 0
-      ) {
+      if (season && isOnlyOne) {
+        return {
+          label: `Open ${season.name}`,
+          link: [
+            '/app',
+            'organizations',
+            organization,
+            'leagues',
+            season.leagueSlug,
+            'seasons',
+            season.slug,
+          ],
+        };
+      }
+      if (tournament && isOnlyOne) {
         return {
           label: `Open ${tournament.name}`,
           link: ['/app', 'organizations', organization, 'tournaments', tournament.slug],

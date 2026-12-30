@@ -27,7 +27,7 @@ describe('SeasonPrices', () => {
   let o: Awaited<ReturnType<typeof openSeason>>;
   let card: HTMLElement;
 
-  async function open(view: unknown = PRICED) {
+  async function open(view: object = PRICED) {
     o = await openSeason(view);
     card = o.page.querySelector<HTMLElement>('section[aria-labelledby="prices-heading"]')!;
   }
@@ -58,7 +58,7 @@ describe('SeasonPrices', () => {
     await o.flush();
   }
 
-  async function show(view: unknown) {
+  async function show(view: object) {
     o.subscription(GET_VIEW)!.emit(view);
     await o.flush();
   }

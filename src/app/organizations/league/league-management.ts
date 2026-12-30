@@ -75,7 +75,7 @@ interface PublishedSeason {
 }
 
 /**
- * A draft league has no Publish buttons and no dialog: a note says why, and what to do depends on the role. An admin gets a link to the Leagues page;
+ * A draft league has no Publish buttons and no dialog: a note says why, and what to do depends on the role. An owner or admin gets a link to the Leagues page;
  * a manager is told to ask an owner or admin, with no link, because the admin area shows them the no-access view.
  */
 @Component({

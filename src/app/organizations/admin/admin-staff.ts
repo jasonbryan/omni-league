@@ -131,8 +131,8 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
           <h1 class="mt-1 text-2xl font-semibold tracking-tight text-balance md:text-3xl">Staff</h1>
           <p class="mt-2 max-w-2xl text-sm text-muted-foreground">
             Owners manage everything here. Admins manage all but Stripe, platform bills, owners, and
-            admins. Managers run the leagues, tournaments, camps, and training programs you assign
-            them.
+            admins. Managers run the leagues, seasons, tournaments, camps, and training programs you
+            assign them.
           </p>
           @if (!mayManageAdmins()) {
             <p class="mt-1 max-w-2xl text-sm text-muted-foreground">

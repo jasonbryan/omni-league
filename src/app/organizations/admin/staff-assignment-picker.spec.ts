@@ -1,7 +1,11 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { CONVEX_CLIENT } from '../../core/data/convex';
+import { FakeConvexClient } from '../../core/data/convex/testing/fake-convex-client';
 import { AssignmentChoice } from './assignment-choice';
+import { text } from './testing/admin-harness';
+import { setBrowserOnline } from './testing/offline-view';
 import {
   assignmentLoadFailure,
   assignmentPhrases,
@@ -59,6 +63,13 @@ const idsIn = (root: HTMLElement) =>
   Array.from(root.querySelectorAll('[id]'), (element) => element.id);
 
 describe('the staff assignment picker', () => {
+  let convex: FakeConvexClient;
+
+  beforeEach(() => {
+    convex = new FakeConvexClient();
+    TestBed.configureTestingModule({ providers: [{ provide: CONVEX_CLIENT, useValue: convex }] });
+  });
+
   describe('with no prefix', () => {
     it('draws the same ids the invite has always had', () => {
       const { choice, root, fixture } = render({
@@ -129,6 +140,129 @@ describe('the staff assignment picker', () => {
         'Choose at least one league or camp.',
       );
       expect(root.querySelector('#league-1')?.getAttribute('aria-invalid')).toBe('true');
+    });
+  });
+
+  describe('Only some seasons', () => {
+    const LIST = 'seasons:listForOrganizer';
+    const SEASONS = [
+      { seasonId: 'se_fall', name: 'Fall 2027' },
+      { seasonId: 'se_summer', name: 'Summer 2027' },
+    ];
+
+    afterEach(() => vi.restoreAllMocks());
+
+    function open() {
+      const { root, choice, fixture } = render({ leagues: LEAGUES });
+      const settle = async () => {
+        await fixture.whenStable();
+        fixture.detectChanges();
+      };
+      const disclosures = () =>
+        [...root.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].map((button) =>
+          Object.assign(button, { panel: button.parentElement! }),
+        );
+      return { root, choice, settle, disclosures, asked: () => convex.activeSubscriptions };
+    }
+
+    async function opened() {
+      const page = open();
+      page.disclosures()[0].click();
+      await page.settle();
+      const [disclosure] = page.disclosures();
+      return { ...page, disclosure, panel: disclosure.panel };
+    }
+
+    const boxesIn = (root: HTMLElement) =>
+      [...root.querySelectorAll<HTMLElement>('[role="checkbox"]')].map((box) => [
+        text(root.querySelector(`label[for="${box.id}"]`)),
+        box.getAttribute('aria-checked'),
+      ]);
+
+    it('is on each unchecked league, named for it, and asks nothing until it is opened', async () => {
+      const { disclosures, asked, settle } = open();
+      expect(disclosures().map((button) => text(button))).toEqual([
+        'Only some seasons of Coed 7v7 Rec',
+        'Only some seasons of Sunday Reverse Coed 4s',
+      ]);
+      expect(disclosures()[0].getAttribute('aria-expanded')).toBe('false');
+      expect(asked()).toEqual([]);
+      disclosures()[1].click();
+      await settle();
+      expect(asked().map(({ name, args }) => [name, args])).toEqual([[LIST, { leagueId: 'lg_2' }]]);
+    });
+
+    it('shows a skeleton, then the seasons in the order given, and checks one', async () => {
+      const { panel, choice, settle, disclosure } = await opened();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+      expect(text(panel.querySelector('[role="status"]'))).toBe(
+        'Loading the seasons of Coed 7v7 Rec.',
+      );
+      expect(panel.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+
+      convex.activeSubscriptions[0].emit(SEASONS);
+      await settle();
+      expect(panel.querySelector('[data-slot="skeleton"]')).toBeNull();
+      expect(boxesIn(panel)).toEqual([
+        ['Fall 2027', 'false'],
+        ['Summer 2027', 'false'],
+      ]);
+      panel.querySelector<HTMLElement>('[role="checkbox"]')!.click();
+      await settle();
+      expect(choice.ids()).toEqual({ leagueIds: [], seasonIds: ['se_fall'], programIds: [] });
+
+      disclosure.click();
+      await settle();
+      expect(text(panel.querySelector('[data-slot="chosen-seasons"]'))).toBe('Fall 2027');
+    });
+
+    it('says when the league has no seasons', async () => {
+      const { panel, settle } = await opened();
+      convex.activeSubscriptions[0].emit([]);
+      await settle();
+      expect(text(panel)).toContain('This league has no seasons yet.');
+    });
+
+    it('shows an error with Try again, which asks again and leaves focus on the disclosure', async () => {
+      const { panel, settle, disclosure } = await opened();
+      convex.activeSubscriptions[0].fail(new Error('network'));
+      await settle();
+      expect(text(panel.querySelector('[role="alert"]'))).toContain(
+        'The seasons could not be loaded.',
+      );
+      const again = [...panel.querySelectorAll('button')].find((b) => text(b) === 'Try again')!;
+      document.body.append(panel);
+      again.click();
+      await settle();
+      expect(document.activeElement).toBe(disclosure);
+      expect(panel.querySelector('[role="alert"]')).toBeNull();
+      convex.activeSubscriptions[0].emit(SEASONS);
+      await settle();
+      expect(boxesIn(panel)).toHaveLength(2);
+    });
+
+    it('says when the seasons show while offline with no answer', async () => {
+      const { panel, settle } = await opened();
+      setBrowserOnline(false);
+      await settle();
+      expect(text(panel.querySelector('[data-slot="offline-line"]'))).toBe(
+        "The seasons show when you're connected.",
+      );
+      expect(panel.querySelector('[data-slot="skeleton"]')).toBeNull();
+    });
+
+    it('goes, and its seasons are cleared, when the league is checked', async () => {
+      const { root, panel, choice, settle, disclosures } = await opened();
+      convex.activeSubscriptions[0].emit(SEASONS);
+      await settle();
+      panel.querySelector<HTMLElement>('[role="checkbox"]')!.click();
+      root.querySelector<HTMLElement>('#league-1')!.click();
+      await settle();
+      expect(choice.ids()).toEqual({ leagueIds: ['lg_1'], seasonIds: [], programIds: [] });
+      expect(disclosures().map((button) => text(button))).toEqual([
+        'Only some seasons of Sunday Reverse Coed 4s',
+      ]);
+      expect(convex.activeSubscriptions).toEqual([]);
     });
   });
 
@@ -233,6 +367,7 @@ describe('the staff assignment picker', () => {
 
       expect(choice.ids()).toEqual({
         leagueIds: [LEAGUES[1].leagueId],
+        seasonIds: [],
         programIds: [TOURNAMENTS[0].programId, CAMPS[0].programId, TRAINING[0].programId],
       });
       expect(root.querySelector('#league-2')?.getAttribute('aria-checked')).toBe('true');

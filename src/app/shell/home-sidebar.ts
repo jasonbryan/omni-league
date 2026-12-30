@@ -18,6 +18,7 @@ import { campPath } from '../organizations/admin/camp-path';
 import { tournamentPath } from '../organizations/admin/tournament-path';
 import { trainingPath } from '../organizations/admin/training-path';
 import { leaguePath } from '../organizations/league/league-path';
+import { seasonManagementPath } from '../organizations/season-management/season-management-path';
 import { teamPath } from '../teams/team-paths';
 import { SKELETON_CLASSES } from '../ui/skeleton';
 import { injectCurrentUrl } from './current-url';
@@ -40,6 +41,8 @@ function organizationPath(organization: MyOrganization): string {
   if (mayInOrganization(role, 'manageOrganization')) return adminPath(slug);
   const [league] = organization.leagues;
   if (league) return leaguePath(slug, league.slug);
+  const [season] = organization.seasons ?? [];
+  if (season) return seasonManagementPath(slug, season.leagueSlug, season.slug);
   const [tournament] = organization.tournaments ?? [];
   if (tournament) return tournamentPath(slug, tournament.slug);
   const [camp] = organization.camps ?? [];

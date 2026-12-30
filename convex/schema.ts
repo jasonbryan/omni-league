@@ -101,6 +101,8 @@ export default defineSchema({
     organizationId: v.id('organizations'),
     role: roleValidator,
     leagueIds: v.array(v.id('leagues')),
+    /** Seasons the manager runs without their league, never one of a league in `leagueIds`; absent means none. */
+    seasonIds: v.optional(v.array(v.id('seasons'))),
     /** Programs of a type other than league that the organizer runs; absent means none. */
     programIds: v.optional(v.array(v.id('programs'))),
   })
@@ -116,6 +118,8 @@ export default defineSchema({
     email: v.string(),
     role: roleValidator,
     leagueIds: v.array(v.id('leagues')),
+    /** Seasons the invite assigns without their league; absent means none. */
+    seasonIds: v.optional(v.array(v.id('seasons'))),
     /** Programs of a type other than league the invite assigns; absent means none. */
     programIds: v.optional(v.array(v.id('programs'))),
     // Only the hash is stored, so a database read cannot reveal a usable invite link.

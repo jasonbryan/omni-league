@@ -7,6 +7,14 @@ import { BACKFILL_SCAN_LIMIT } from './tenantWrites';
 
 const USER_MEMBERSHIPS_BATCH = 100;
 
+export interface Assignments {
+  leagueIds: Id<'leagues'>[];
+  seasonIds: Id<'seasons'>[];
+  programIds: Id<'programs'>[];
+}
+
+const NOTHING_ASSIGNED: Assignments = { leagueIds: [], seasonIds: [], programIds: [] };
+
 export async function recountMemberships(
   ctx: Pick<QueryCtx, 'db'>,
   organizationId: Id<'organizations'>,
@@ -36,14 +44,14 @@ export async function insertMembership(
   userId: Id<'users'>,
   organizationId: Id<'organizations'>,
   role: Role,
-  leagueIds: Id<'leagues'>[] = [],
-  programIds: Id<'programs'>[] = [],
+  { leagueIds = [], seasonIds = [], programIds = [] }: Partial<Assignments> = {},
 ): Promise<Id<'memberships'>> {
   const membershipId = await ctx.db.insert('memberships', {
     userId,
     organizationId,
     role,
     leagueIds,
+    ...(seasonIds.length > 0 && { seasonIds }),
     ...(programIds.length > 0 && { programIds }),
   });
   await changeStaffCount(ctx, organizationId, 1);
@@ -59,18 +67,18 @@ export async function insertOwnerMembership(
   return insertMembership(ctx, userId, organizationId, 'owner');
 }
 
-// An empty `programIds` is left out, as `insertMembership` leaves it, so a changed membership matches an invited one.
+// An empty `seasonIds` or `programIds` is left out, as `insertMembership` leaves it, so a changed membership matches an invited one.
 export async function updateMembershipRole(
   ctx: Pick<MutationCtx, 'db'>,
   membership: Doc<'memberships'>,
   role: Role,
-  leagueIds: Id<'leagues'>[],
-  programIds: Id<'programs'>[],
+  { leagueIds, seasonIds, programIds }: Assignments = NOTHING_ASSIGNED,
 ): Promise<void> {
   const assigned = role === 'assigned';
   await ctx.db.patch('memberships', membership._id, {
     role,
     leagueIds: assigned ? leagueIds : [],
+    seasonIds: assigned && seasonIds.length > 0 ? seasonIds : undefined,
     programIds: assigned && programIds.length > 0 ? programIds : undefined,
   });
 }
@@ -103,7 +111,7 @@ async function replaceLastOwner(
 ): Promise<void> {
   if (await firstMembershipWithRole(ctx, organizationId, 'owner')) return;
   const oldestAdmin = await firstMembershipWithRole(ctx, organizationId, 'admin');
-  if (oldestAdmin) await updateMembershipRole(ctx, oldestAdmin, 'owner', [], []);
+  if (oldestAdmin) await updateMembershipRole(ctx, oldestAdmin, 'owner');
   else console.error(`organization_without_owner organization=${organizationId}`);
 }
 

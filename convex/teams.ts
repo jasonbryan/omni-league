@@ -2,7 +2,7 @@ import { ConvexError, v, type Infer } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import {
-  canManageTeam,
+  canManageTeamOf,
   canManageTournamentTeam,
   requireProgramOrganizerOrForbidden,
   requireSeasonMemberOrOrganizer,
@@ -473,12 +473,12 @@ export const getForMember = query({
     const found = await teamAndLeague(ctx, args.teamId);
     if (!found) return null;
     const { team: seasonTeam, league } = found;
-    const reader = await requireSeasonMemberOrOrganizer(ctx, seasonTeam, league);
+    const reader = await requireSeasonMemberOrOrganizer(ctx, seasonTeam);
     const { user } = reader;
     const season = seasonTeam.seasonId && (await ctx.db.get('seasons', seasonTeam.seasonId));
     const organization = await ctx.db.get('organizations', seasonTeam.organizationId);
     if (!season || !organization) return null;
-    const viewerCanManage = await canManageTeam(ctx, user._id, seasonTeam, league);
+    const viewerCanManage = await canManageTeamOf(ctx, user._id, seasonTeam);
     const viewerIsCaptain = seasonTeam.captainUserId === user._id;
     const viewerOnTeam = reader.rosteredTeamIds.has(seasonTeam._id);
     return {
@@ -546,8 +546,8 @@ export const listForSeasonMember = query({
     if (named?.tournamentId !== undefined) return tournamentTeamsForMember(ctx, named);
     const found = await teamAndLeague(ctx, args.teamId);
     if (!found) return null;
-    const { team, league } = found;
-    const { rosteredTeamIds } = await requireSeasonMemberOrOrganizer(ctx, team, league);
+    const { team } = found;
+    const { rosteredTeamIds } = await requireSeasonMemberOrOrganizer(ctx, team);
     const season = team.seasonId && (await ctx.db.get('seasons', team.seasonId));
     if (!season) return null;
     const teams = await ctx.db

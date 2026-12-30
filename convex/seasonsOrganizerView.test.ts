@@ -277,6 +277,17 @@ describe('seasons.getOrganizerView', () => {
       setsPerGame: 1,
       setsPerGameLocked: false,
       pricesAvailable: false,
+      league: {
+        name: 'Coed 4s',
+        slug: 'coed-4s',
+        sport: 'beachVolleyball',
+        status: 'published',
+        locations: [{ locationId: expect.any(String) as string, name: 'Alpha Beach' }],
+        organization: { name: 'Org A', slug: 'org-a' },
+        organizationId: expect.any(String) as string,
+        role: 'admin',
+        viewerCanManage: true,
+      },
     });
   });
 

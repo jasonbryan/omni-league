@@ -6,11 +6,12 @@ import { map } from 'rxjs';
 import { isForbidden } from '../../../../convex/lib/forbidden';
 import { AuthService } from '../../core/auth/auth.service';
 import { api, injectQuery, skipToken } from '../../core/data/convex';
-import type { OrganizerLeague } from '../league/league-context';
 import { PageTitle } from '../../core/page-title';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 
 export type OrganizerSeason = NonNullable<FunctionReturnType<typeof api.seasons.getOrganizerView>>;
+
+export type SeasonLeague = OrganizerSeason['league'];
 
 export type SeasonFreeAgents = NonNullable<
   FunctionReturnType<typeof api.freeAgents.listForOrganizer>
@@ -21,8 +22,8 @@ export type SeasonWaitlist = NonNullable<FunctionReturnType<typeof api.waitlist.
 export type SeasonState = 'loading' | 'ready' | 'not-found' | 'forbidden' | 'error';
 
 /**
- * The league and the season are asked once Convex has accepted the token, so their first answers are the caller's own.
- * The free agents and the waitlist are asked only once both say the caller organizes the season, so a refused caller or an unknown slug
+ * The season, which carries what the page shows of its league, is asked once Convex has accepted the token, so its first answer is the caller's own.
+ * The free agents and the waitlist are asked only once it says the caller organizes the season, so a refused caller or an unknown slug
  * requests neither.
  */
 @Injectable()
@@ -44,23 +45,16 @@ export class SeasonContext {
   readonly leagueSlug = computed(() => this.params().leagueSlug);
   readonly seasonSlug = computed(() => this.params().seasonSlug);
 
-  private readonly leagueQuery = injectQuery(api.leagues.getOrganizerContext, () =>
-    this.auth.convexAuthenticated()
-      ? { orgSlug: this.orgSlug(), leagueSlug: this.leagueSlug() }
-      : skipToken,
-  );
-
   private readonly seasonQuery = injectQuery(api.seasons.getOrganizerView, () =>
     this.auth.convexAuthenticated() ? this.params() : skipToken,
   );
 
   private readonly frameState = computed<SeasonState>(() => {
-    const errors = [this.leagueQuery.error(), this.seasonQuery.error()];
-    if (errors.some(isForbidden)) return 'forbidden';
-    if (errors.some((error) => error !== undefined)) return 'error';
-    const values = [this.leagueQuery.value(), this.seasonQuery.value()];
-    if (values.includes(null)) return 'not-found';
-    return values.includes(undefined) ? 'loading' : 'ready';
+    const error = this.seasonQuery.error();
+    if (error) return isForbidden(error) ? 'forbidden' : 'error';
+    const season = this.seasonQuery.value();
+    if (season === undefined) return 'loading';
+    return season === null ? 'not-found' : 'ready';
   });
 
   private readonly freeAgentsQuery = injectQuery(api.freeAgents.listForOrganizer, () =>
@@ -80,20 +74,16 @@ export class SeasonContext {
     return waiting ? 'loading' : 'ready';
   });
 
-  /** Listed only while the page loads: the free agents and the waitlist are skipped, not unanswered, once the league or the season is refused or unknown. */
+  /** Listed only while the page loads: the free agents and the waitlist are skipped, not unanswered, once the season is refused or unknown. */
   readonly offlineWithoutAnswer = injectOfflineWithoutAnswer(() =>
-    this.state() === 'loading'
-      ? [this.leagueQuery, this.seasonQuery, this.freeAgentsQuery, this.waitlistQuery]
-      : [],
-  );
-
-  readonly league = computed<OrganizerLeague | null>(() =>
-    this.state() === 'ready' ? (this.leagueQuery.value() ?? null) : null,
+    this.state() === 'loading' ? [this.seasonQuery, this.freeAgentsQuery, this.waitlistQuery] : [],
   );
 
   readonly season = computed<OrganizerSeason | null>(() =>
     this.state() === 'ready' ? (this.seasonQuery.value() ?? null) : null,
   );
+
+  readonly league = computed<SeasonLeague | null>(() => this.season()?.league ?? null);
 
   /** `null` when the list failed: the rest of the page still shows. */
   readonly freeAgents = computed<SeasonFreeAgents | null>(() =>
@@ -109,9 +99,8 @@ export class SeasonContext {
     // The no-access and not-found views set their own title.
     const pageTitle = inject(PageTitle);
     effect(() => {
-      const league = this.league();
       const season = this.season();
-      if (league && season) pageTitle.set([season.name, league.name]);
+      if (season) pageTitle.set([season.name, season.league.name]);
     });
   }
 }

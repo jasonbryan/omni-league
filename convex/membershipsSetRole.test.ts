@@ -7,7 +7,7 @@ import type { Id } from './_generated/dataModel';
 import { requireLeagueOrganizer, requireProgramOrganizer } from './lib/access';
 import { insertMembership } from './lib/memberships';
 import type { Role } from './lib/roles';
-import { defaultDivision, insertTenant } from './lib/tenantWrites';
+import { defaultDivision, insertSeason, insertTenant } from './lib/tenantWrites';
 import schema from './schema';
 import { insertCampProgram, insertTournamentProgram, modules } from './test.setup';
 
@@ -58,20 +58,34 @@ async function setup() {
         name: authUserId,
         adultConfirmedAt: 1,
       });
-      const membershipId = await insertMembership(
-        ctx,
-        userId,
-        organizationId,
-        role,
+      const membershipId = await insertMembership(ctx, userId, organizationId, role, {
         leagueIds,
         programIds,
-      );
+      });
       return { authUserId, userId, membershipId };
     };
     const coed = await leagueNamed('Coed 7v7');
     const sunday = await leagueNamed('Sunday 4s');
     const leagueB = await leagueNamed('B League');
+    const seasonOf = async (leagueId: Id<'leagues'>, name: string, slug: string) =>
+      insertSeason(
+        ctx,
+        (await ctx.db.get('leagues', leagueId))!,
+        {
+          name,
+          slug,
+          startDate: '2030-06-01',
+          endDate: '2030-08-30',
+          registrationDeadline: '2030-05-20',
+          playersPerSide: 7,
+          minimumRosterSize: 7,
+        },
+        'published',
+      );
     return {
+      coedFall: await seasonOf(coed.leagueId, 'Fall 2030', 'fall-2030'),
+      coedWinter: await seasonOf(coed.leagueId, 'Winter 2030', 'winter-2030'),
+      seasonB: await seasonOf(leagueB.leagueId, 'B Season', 'b-season'),
       organizationA,
       organizationB,
       coed: coed.leagueId,
@@ -321,16 +335,20 @@ describe('memberships.setRole', () => {
       }
     });
 
-    test('throws for an admin given a league or a program, and writes nothing', async () => {
+    test('throws for an admin given a league, a season, or a program, and writes nothing', async () => {
       const s = await setup();
       const before = await stored(s);
-      for (const extra of [{ leagueIds: [s.coed] }, { programIds: [s.gulf] }]) {
+      for (const extra of [
+        { leagueIds: [s.coed] },
+        { seasonIds: [s.coedFall] },
+        { programIds: [s.gulf] },
+      ]) {
         await expect(
           s.asOwnerA.mutation(api.memberships.setRole, {
             ...promote(s.organizerA.membershipId),
             ...extra,
           }),
-        ).rejects.toThrow(/An owner or admin carries no leagues or programs/);
+        ).rejects.toThrow(/An owner or admin carries no leagues, seasons, or programs/);
       }
       expect(await stored(s)).toEqual(before);
     });
@@ -403,7 +421,9 @@ describe('memberships.setRole: tenancy and stale pages', () => {
   test('an admin of one organization who is a manager of another cannot change a role there', async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
-      await insertMembership(ctx, s.ownerA.userId, s.organizationB, 'assigned', [s.leagueB]);
+      await insertMembership(ctx, s.ownerA.userId, s.organizationB, 'assigned', {
+        leagueIds: [s.leagueB],
+      });
     });
     const before = await stored(s);
     await expect(
@@ -654,7 +674,7 @@ describe('memberships.setRole: stale assignments', () => {
         name: 'organizer-a2',
         adultConfirmedAt: 1,
       });
-      return insertMembership(ctx, userId, s.organizationA, 'assigned', [s.sunday]);
+      return insertMembership(ctx, userId, s.organizationA, 'assigned', { leagueIds: [s.sunday] });
     });
     const before = await stored(s);
     const own = change(s.organizerA.membershipId, [s.coed, s.sunday], [s.gulf], {
@@ -677,7 +697,9 @@ describe('memberships.setRole: stale assignments', () => {
   test('an admin of another organization cannot change a manager, even one who is also staff there', async () => {
     const s = await setup();
     const organizerB = await s.t.run((ctx) =>
-      insertMembership(ctx, s.organizerA.userId, s.organizationB, 'assigned', [s.leagueB]),
+      insertMembership(ctx, s.organizerA.userId, s.organizationB, 'assigned', {
+        leagueIds: [s.leagueB],
+      }),
     );
     const before = await stored(s);
     await expect(
@@ -780,5 +802,93 @@ describe('memberships.setRole: two admins change the same manager', () => {
       }),
     ).rejects.toMatchObject({ data: { code: 'ownRole' } });
     expect(await stored(s)).toEqual(before);
+  });
+});
+
+describe('memberships.setRole: single seasons', () => {
+  const seasonManager = (
+    s: Setup,
+    seasonIds: Id<'seasons'>[],
+    leagueIds: Id<'leagues'>[] = [],
+  ) => ({ ...demote(s.adminA2.membershipId, leagueIds), seasonIds });
+
+  test('makes an admin a manager of one season alone, which the staff list names with its league', async () => {
+    const s = await setup();
+    await s.asOwnerA.mutation(api.memberships.setRole, seasonManager(s, [s.coedFall, s.coedFall]));
+    expect(await membership(s, s.adminA2.membershipId)).toMatchObject({
+      role: 'assigned',
+      leagueIds: [],
+      seasonIds: [s.coedFall],
+    });
+    const rows = await s.asOwnerA.query(api.memberships.listForOrganization, {
+      organizationId: s.organizationA,
+    });
+    expect(rows.find(({ name }) => name === 'admin-a2')).toMatchObject({
+      leagueNames: [],
+      seasons: [
+        { seasonId: s.coedFall, name: 'Fall 2030', leagueId: s.coed, leagueName: 'Coed 7v7' },
+      ],
+    });
+    await s.asAdminA2.run(async (ctx) => {
+      await expect(requireLeagueOrganizer(ctx, s.coed)).rejects.toThrow(/Not allowed/);
+    });
+  });
+
+  test('stores only the league when a season of it is given beside it, and keeps a season of another league', async () => {
+    const s = await setup();
+    await s.asOwnerA.mutation(api.memberships.setRole, seasonManager(s, [s.coedFall], [s.coed]));
+    const covered = await membership(s, s.adminA2.membershipId);
+    expect(covered).toMatchObject({ leagueIds: [s.coed] });
+    expect(covered).not.toHaveProperty('seasonIds');
+
+    await s.asOwnerA.mutation(api.memberships.setRole, {
+      ...seasonManager(s, [s.coedFall], [s.sunday]),
+      fromRole: 'assigned',
+    });
+    expect(await membership(s, s.adminA2.membershipId)).toMatchObject({
+      leagueIds: [s.sunday],
+      seasonIds: [s.coedFall],
+    });
+  });
+
+  test('refuses another organization’s season and a deleted one with assignmentGone, and writes nothing', async () => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.delete('seasons', s.coedWinter));
+    const before = await stored(s);
+    for (const seasonIds of [[s.seasonB], [s.coedFall, s.seasonB], [s.coedWinter]]) {
+      await expect(
+        s.asOwnerA.mutation(api.memberships.setRole, seasonManager(s, seasonIds)),
+      ).rejects.toMatchObject({ data: { code: 'assignmentGone' } });
+    }
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('refuses a save from a page that shows other seasons than the stored ones, and Undo puts them back', async () => {
+    const s = await setup();
+    await s.asOwnerA.mutation(api.memberships.setRole, seasonManager(s, [s.coedFall]));
+    const before = await stored(s);
+    const save = (seasonIds: Id<'seasons'>[], shown: { seasonIds?: Id<'seasons'>[] }) =>
+      s.asOwnerA.mutation(api.memberships.setRole, {
+        ...seasonManager(s, seasonIds),
+        fromRole: 'assigned',
+        fromAssignments: { leagueIds: [], programIds: [], ...shown },
+      });
+    for (const shown of [{ seasonIds: [s.coedWinter] }, { seasonIds: [] }, {}]) {
+      await expect(save([s.coedWinter], shown)).rejects.toMatchObject({
+        data: { code: 'assignmentsChanged' },
+      });
+    }
+    expect(await stored(s)).toEqual(before);
+
+    await save([s.coedWinter], { seasonIds: [s.coedFall] });
+    await save([s.coedFall], { seasonIds: [s.coedWinter] });
+    expect(await stored(s)).toEqual(before);
+  });
+
+  test('a manager made an admin keeps no season', async () => {
+    const s = await setup();
+    await s.asOwnerA.mutation(api.memberships.setRole, seasonManager(s, [s.coedFall]));
+    await s.asOwnerA.mutation(api.memberships.setRole, promote(s.adminA2.membershipId));
+    expect(await membership(s, s.adminA2.membershipId)).not.toHaveProperty('seasonIds');
   });
 });

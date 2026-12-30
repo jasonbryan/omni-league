@@ -2,7 +2,7 @@ import type { Routes } from '@angular/router';
 import { seasonPriceLimits } from '../../../../../convex/lib/seasonPricing';
 import { appRouteTitle } from '../../../shell/testing/app-route-title';
 import { Elsewhere, openAdmin } from '../../admin/testing/admin-harness';
-import { COED, GET_ORGANIZER_CONTEXT, GULF } from '../../league/testing/league-harness';
+import { COED, GULF } from '../../league/testing/league-harness';
 import { SeasonPage } from '../season-page';
 
 export const GET_VIEW = 'seasons:getOrganizerView';
@@ -20,6 +20,9 @@ const SEASON_ROUTES: Routes = [
   { path: '**', component: Elsewhere },
 ];
 
+/** What the season's view says of its league. */
+export const seasonLeague = (league: object = COED) => ({ viewerCanManage: true, ...league });
+
 export const EMPTY_SEASON = {
   seasonId: 'se_summer27',
   name: 'Summer 2027',
@@ -35,6 +38,7 @@ export const EMPTY_SEASON = {
   pricesLocked: false,
   pricesAvailable: true,
   priceLimits: seasonPriceLimits(200, 4),
+  league: seasonLeague(),
 };
 
 export async function openLoadingSeason(fragment?: string) {
@@ -48,16 +52,11 @@ export const LIST_GAMES = 'leagueGames:listForOrganizer';
 
 /** `'unanswered'` leaves the schedule loading. */
 export async function openSeason(
-  view: unknown = EMPTY_SEASON,
-  {
-    games = [],
-    fragment,
-    league = COED,
-  }: { games?: unknown; fragment?: string; league?: object } = {},
+  view: object = EMPTY_SEASON,
+  { games = [], fragment, league }: { games?: unknown; fragment?: string; league?: object } = {},
 ) {
   const o = await openLoadingSeason(fragment);
-  o.subscription(GET_ORGANIZER_CONTEXT)!.emit(league);
-  o.subscription(GET_VIEW)!.emit(view);
+  o.subscription(GET_VIEW)!.emit(league ? { ...view, league: seasonLeague(league) } : view);
   await o.flush();
   o.subscription('waitlist:listForOrganizer')!.emit({ rows: [], waitlistCount: 0 });
   o.subscription('freeAgents:listForOrganizer')!.emit({ rows: [], hasMore: false });

@@ -6,6 +6,7 @@ import {
   afterNextRender,
   computed,
   inject,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -17,6 +18,7 @@ import {
   lucideCalendarDays,
   lucideCircleCheck,
   lucideCircleDashed,
+  lucideGlobe,
   lucideInfo,
   lucideListOrdered,
   lucideMail,
@@ -26,6 +28,7 @@ import {
   lucideUsersRound,
 } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { formatUsd } from '../../../../convex/lib/price';
 import { registrationIsOpen } from '../../../../convex/lib/registration';
 import { formatCalendarDate } from '../../../../convex/lib/seasonInput';
@@ -41,7 +44,8 @@ import { teamPath } from '../../teams/team-paths';
 import { HlmBreadcrumbImports } from '../../ui/breadcrumb';
 import { AdminAlert } from '../admin/admin-alert';
 import type { AlertText } from '../admin/alert-text';
-import { OUTLINE_BUTTON } from '../admin/button-classes';
+import { adminPath } from '../admin/admin-path';
+import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
 import { HlmBadge } from '../../ui/badge';
 import { formatDay } from '../admin/format-day';
 import { ROW_TITLE_LINK } from '../admin/link-classes';
@@ -49,10 +53,12 @@ import { CAP_NOTE } from '../admin/note-classes';
 import { WaitlistPanel } from '../admin/waitlist-panel';
 import { CRUMB_LINK, LEAGUE_CRUMB_LINK, NAME_CRUMB } from '../admin/program-breadcrumb';
 import { leaguePath } from '../league/league-path';
+import { PublishSeasonDialog, type PublishSeasonOutcome } from '../league/publish-season-dialog';
 import { seasonDates } from '../league/season-dates';
 import { SEASON_PRICE_TEXTS } from '../prices/price-text';
 import { PricesCard } from '../prices/prices-card';
 import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
+import { publicSeasonPath } from '../public-league/public-league-path';
 import { FreeAgentRefundNotice } from './free-agent-refund-notice';
 import { PlaceFreeAgentDialog, type PlaceFreeAgentOutcome } from './place-free-agent-dialog';
 import {
@@ -61,7 +67,7 @@ import {
   placedText,
   RETURN_BY_HAND,
 } from './place-free-agent-text';
-import { SeasonContext, type SeasonFreeAgents } from './season-context';
+import { SeasonContext, type OrganizerSeason, type SeasonFreeAgents } from './season-context';
 import { SeasonLimits } from './season-limits';
 import { SeasonSchedule } from './season-schedule';
 import { seasonManagementPath } from './season-management-path';
@@ -123,6 +129,7 @@ function localDay(ms: number): string {
     MarkOfflineDialog,
     NgIcon,
     PlaceFreeAgentDialog,
+    PublishSeasonDialog,
     RouterLink,
     SeasonLimits,
     SeasonSchedule,
@@ -136,6 +143,7 @@ function localDay(ms: number): string {
       lucideCalendarDays,
       lucideCircleCheck,
       lucideCircleDashed,
+      lucideGlobe,
       lucideInfo,
       lucideListOrdered,
       lucideMail,
@@ -148,7 +156,8 @@ function localDay(ms: number): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'block mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8',
-    '[attr.inert]': 'placeOpen() || markOfflineOpen() || scheduleDialogOpen() ? "" : null',
+    '[attr.inert]':
+      'publishOpen() || placeOpen() || markOfflineOpen() || scheduleDialogOpen() ? "" : null',
   },
   template: `
     @if (league(); as league) {
@@ -156,9 +165,13 @@ function localDay(ms: number): string {
         <nav hlmBreadcrumb aria-label="Breadcrumb">
           <ol hlmBreadcrumbList class="flex-nowrap gap-x-1.5 whitespace-nowrap">
             <li hlmBreadcrumbItem [class]="nameCrumb">
-              <a hlmBreadcrumbLink [link]="leagueHref()" [class]="leagueCrumbLink"
-                ><span class="truncate">{{ league.name }}</span></a
-              >
+              @if (league.viewerCanManage) {
+                <a hlmBreadcrumbLink [link]="leagueHref()" [class]="leagueCrumbLink"
+                  ><span class="truncate">{{ league.name }}</span></a
+                >
+              } @else {
+                <span class="truncate">{{ league.name }}</span>
+              }
             </li>
             <li hlmBreadcrumbSeparator class="shrink-0"></li>
             <li hlmBreadcrumbItem class="flex min-w-16 shrink-100">
@@ -209,6 +222,42 @@ function localDay(ms: number): string {
             >
           </p>
         </div>
+        @if (season.status !== 'published') {
+          @if (league.status === 'published') {
+            <button
+              id="publish-season"
+              type="button"
+              data-slot="button"
+              aria-haspopup="dialog"
+              [class]="primaryButton + ' mt-4'"
+              (click)="publish(season, league.name)"
+            >
+              <ng-icon name="lucideGlobe" data-icon="inline-start" aria-hidden="true" />Publish
+              season
+            </button>
+          } @else {
+            <p data-slot="league-draft" class="mt-4 text-sm">
+              The league must be published first.
+              @if (managesOrganization()) {
+                <a [routerLink]="leaguesPath()" class="underline underline-offset-4"
+                  >Publish {{ league.name }} in Leagues</a
+                >.
+              } @else {
+                Ask an owner or admin.
+              }
+            </p>
+          }
+        }
+        @if (published(); as name) {
+          <app-admin-alert
+            #publishedNotice
+            class="mt-4"
+            kind="success"
+            [title]="name + ' is published.'"
+            description="It’s on the league’s public page now."
+            ><a [routerLink]="publicPath()">View season page</a></app-admin-alert
+          >
+        }
         <app-season-limits
           [seasonId]="season.seasonId"
           [maxTeams]="season.maxTeams"
@@ -374,14 +423,7 @@ function localDay(ms: number): string {
                 @if (season.status === 'published') {
                   <p [class]="emptyText">Teams appear here when captains register them.</p>
                 } @else {
-                  <p [class]="emptyText">
-                    Teams can register once the season is published.
-                    <a
-                      [routerLink]="leagueHref()"
-                      class="underline underline-offset-4 hover:text-foreground"
-                      >Publish it from {{ league.name }}</a
-                    >.
-                  </p>
+                  <p [class]="emptyText">Teams can register once the season is published.</p>
                 }
               </div>
             }
@@ -590,6 +632,12 @@ function localDay(ms: number): string {
           [sport]="league.sport"
           [seasonPath]="seasonHref()"
         />
+        @if (league.status === 'published') {
+          <app-publish-season-dialog
+            [paymentsViewer]="paymentsViewer()"
+            (dismissed)="publishDismissed($event)"
+          />
+        }
         <app-place-free-agent-dialog
           [teams]="teams()"
           [minimumRosterSize]="season.minimumRosterSize"
@@ -641,6 +689,7 @@ export class SeasonManagement {
   protected readonly emailLink = EMAIL_LINK;
   protected readonly panelNote = PANEL_NOTE;
   protected readonly outlineButton = OUTLINE_BUTTON;
+  protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly dates = seasonDates;
   protected readonly day = formatCalendarDate;
   protected readonly returnByHand = RETURN_BY_HAND;
@@ -658,6 +707,13 @@ export class SeasonManagement {
       this.context.leagueSlug(),
       this.context.seasonSlug(),
     ),
+  );
+  protected readonly publicPath = computed(() =>
+    publicSeasonPath(this.context.orgSlug(), this.context.leagueSlug(), this.context.seasonSlug()),
+  );
+  protected readonly leaguesPath = computed(() => adminPath(this.orgSlug(), 'leagues'));
+  protected readonly managesOrganization = computed(() =>
+    mayInOrganization(this.league()?.role, 'manageOrganization'),
   );
   protected readonly sport = computed(() => {
     const league = this.league();
@@ -738,6 +794,32 @@ export class SeasonManagement {
       paid: formatDay(payment.paidAt),
     })),
   );
+
+  private readonly publishDialog = viewChild(PublishSeasonDialog);
+  private readonly publishedNotice = viewChild<AdminAlert>('publishedNotice');
+  protected readonly publishOpen = computed(() => this.publishDialog()?.isOpen() ?? false);
+  /** The name of the season published here; another season's page starts without it. */
+  protected readonly published = linkedSignal<string | undefined, string | null>({
+    source: () => this.season()?.seasonId,
+    computation: () => null,
+  });
+
+  protected publish(
+    { seasonId, name, registrationDeadline }: OrganizerSeason,
+    leagueName: string,
+  ): void {
+    this.publishDialog()?.open({ seasonId, name, registrationDeadline, leagueName });
+  }
+
+  /** A published season moves focus to the status, because the button is gone. */
+  protected publishDismissed({ name, published }: PublishSeasonOutcome): void {
+    if (published) {
+      this.published.set(name);
+      afterNextRender(() => this.publishedNotice()?.focus(), { injector: this.injector });
+      return;
+    }
+    this.focusFirstOf('#publish-season', '#teams-heading');
+  }
 
   private readonly placeDialog = viewChild(PlaceFreeAgentDialog);
   protected readonly placeOpen = computed(() => this.placeDialog()?.isOpen() ?? false);

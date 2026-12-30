@@ -90,16 +90,18 @@ const SAVE_ARGS = {
   fromRole: 'assigned',
   role: 'assigned',
   leagueIds: ['lg_7v7', 'lg_4s'],
+  seasonIds: [],
   programIds: [],
-  fromAssignments: { leagueIds: ['lg_4s'], programIds: ['pg_gulf'] },
+  fromAssignments: { leagueIds: ['lg_4s'], seasonIds: [], programIds: ['pg_gulf'] },
 };
 const UNDO_ARGS = {
   membershipId: 'mem_priya',
   fromRole: 'assigned',
   role: 'assigned',
   leagueIds: ['lg_4s'],
+  seasonIds: [],
   programIds: ['pg_gulf'],
-  fromAssignments: { leagueIds: ['lg_7v7', 'lg_4s'], programIds: [] },
+  fromAssignments: { leagueIds: ['lg_7v7', 'lg_4s'], seasonIds: [], programIds: [] },
 };
 
 const SAVED_TITLE = "Priya Natarajan's leagues and programs are saved.";
@@ -506,7 +508,11 @@ describe('AdminStaff: Change leagues and programs', () => {
           {
             ...SAVE_ARGS,
             leagueIds: ['lg_4s', 'lg_far'],
-            fromAssignments: { leagueIds: ['lg_4s', 'lg_far'], programIds: ['pg_gulf'] },
+            fromAssignments: {
+              leagueIds: ['lg_4s', 'lg_far'],
+              seasonIds: [],
+              programIds: ['pg_gulf'],
+            },
           },
         ],
       ]);
@@ -660,7 +666,11 @@ describe('AdminStaff: Change leagues and programs', () => {
         SET_ROLE,
         {
           ...SAVE_ARGS,
-          fromAssignments: { leagueIds: ['lg_4s'], programIds: ['pg_gulf', 'pg_junior'] },
+          fromAssignments: {
+            leagueIds: ['lg_4s'],
+            seasonIds: [],
+            programIds: ['pg_gulf', 'pg_junior'],
+          },
         },
       ]);
     });
@@ -673,7 +683,10 @@ describe('AdminStaff: Change leagues and programs', () => {
       await save();
       expect(calls()[1]).toEqual([
         SET_ROLE,
-        { ...SAVE_ARGS, fromAssignments: { leagueIds: [], programIds: ['pg_gulf'] } },
+        {
+          ...SAVE_ARGS,
+          fromAssignments: { leagueIds: [], seasonIds: [], programIds: ['pg_gulf'] },
+        },
       ]);
     });
 
@@ -788,6 +801,82 @@ describe('AdminStaff: Change leagues and programs', () => {
         'The tournaments could not be loaded. Check your connection and try again.',
       );
       expectCancelOnly();
+    });
+  });
+
+  describe('single seasons of a league', () => {
+    const season = (seasonId: string, name: string, leagueId: string, leagueName: string) => ({
+      seasonId,
+      name,
+      leagueId,
+      leagueName,
+    });
+    const FALL = season('se_fall', 'Fall 2027', 'lg_7v7', 'Coed 7v7 Rec');
+    const FAR = season('se_far', 'Spring 2027', 'lg_far', 'Far League');
+    const RUNS_SEASONS = {
+      ...PRIYA,
+      leagueNames: [],
+      leagueIds: undefined,
+      tournamentNames: undefined,
+      programIds: undefined,
+      seasons: [FALL, FAR],
+    };
+    const ARGS = {
+      membershipId: 'mem_priya',
+      fromRole: 'assigned',
+      role: 'assigned',
+      leagueIds: [],
+      programIds: [],
+    };
+
+    async function openFall() {
+      await open({ members: withPriya(RUNS_SEASONS) });
+      await pressChange('Priya');
+      form()!.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click();
+      await o.flush();
+      o.subscription('seasons:listForOrganizer')!.emit([
+        { seasonId: 'se_fall', name: 'Fall 2027' },
+        { seasonId: 'se_summer', name: 'Summer 2027' },
+      ]);
+      await o.flush();
+    }
+
+    it('are named with their league in the member’s row and checked in the form', async () => {
+      await openFall();
+      expect(assignmentsOf('Priya')).toBe('for Fall 2027 · Coed 7v7 Rec, Spring 2027 · Far League');
+      expect(checked('Fall 2027')).toBe(true);
+      expect(checked('Summer 2027')).toBe(false);
+    });
+
+    it('are sent with the ones the page read, keep one of an unlisted league, and Undo puts them back', async () => {
+      await openFall();
+      await check('Fall 2027');
+      await check('Summer 2027');
+      await save();
+      const before = ['se_fall', 'se_far'];
+      const after = ['se_summer', 'se_far'];
+      const from = (seasonIds: string[]) => ({ leagueIds: [], seasonIds, programIds: [] });
+      expect(calls()).toEqual([
+        [SET_ROLE, { ...ARGS, seasonIds: after, fromAssignments: from(before) }],
+      ]);
+      o.convex.calls[0].resolve(null);
+      await o.flush();
+      expect(statusMessage()).toContain('They run Summer 2027 · Coed 7v7 Rec.');
+      await pressUndo();
+      expect(calls()[1]).toEqual([
+        SET_ROLE,
+        { ...ARGS, seasonIds: before, fromAssignments: from(after) },
+      ]);
+    });
+
+    it('give way to the whole league when it is checked', async () => {
+      await openFall();
+      await check('Coed 7v7 Rec');
+      await save();
+      expect(o.convex.calls[0].args).toMatchObject({
+        leagueIds: ['lg_7v7'],
+        seasonIds: ['se_far'],
+      });
     });
   });
 });

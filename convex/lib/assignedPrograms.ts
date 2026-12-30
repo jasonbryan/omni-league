@@ -18,6 +18,37 @@ export async function assignablePrograms(
   return programs;
 }
 
+export interface AssignedSeason {
+  season: Doc<'seasons'>;
+  league: Doc<'leagues'>;
+}
+
+export async function assignableSeasons(
+  ctx: Pick<QueryCtx, 'db'>,
+  organizationId: Id<'organizations'>,
+  seasonIds: readonly Id<'seasons'>[] | undefined,
+): Promise<AssignedSeason[]> {
+  const seasons: AssignedSeason[] = [];
+  for (const id of new Set(seasonIds)) {
+    const season = await ctx.db.get('seasons', id);
+    const league = season && (await ctx.db.get('leagues', season.leagueId));
+    if (season?.organizationId === organizationId && league?.organizationId === organizationId) {
+      seasons.push({ season, league });
+    }
+  }
+  return seasons;
+}
+
+/** The seasons to store beside `leagueIds`: a league covers all of its own. */
+export function seasonIdsBeside(
+  leagueIds: readonly Id<'leagues'>[],
+  seasons: readonly AssignedSeason[],
+): Id<'seasons'>[] {
+  return seasons
+    .filter(({ league }) => !leagueIds.includes(league._id))
+    .map(({ season }) => season._id);
+}
+
 export function programsOfType(
   programs: readonly Doc<'programs'>[],
   type: Doc<'programs'>['type'],

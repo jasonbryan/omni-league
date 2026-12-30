@@ -85,14 +85,14 @@ describe('SeasonGenerateGames', () => {
 
   async function open(
     games: unknown = [],
-    view: unknown = SEASON,
+    view: object = SEASON,
     options: { fragment?: string; league?: object } = {},
   ) {
     o = await openSeason(view, { games, ...options });
   }
   async function openForm(
     games: unknown = [],
-    view: unknown = SEASON,
+    view: object = SEASON,
     options: { league?: object } = {},
   ) {
     await open(games, view, options);

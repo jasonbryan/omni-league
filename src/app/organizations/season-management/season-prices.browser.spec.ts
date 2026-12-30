@@ -22,7 +22,7 @@ describe('SeasonPrices in a browser', () => {
   let o: Awaited<ReturnType<typeof openSeason>>;
   let card: HTMLElement;
 
-  async function open(view: unknown = PRICED) {
+  async function open(view: object = PRICED) {
     o = await openSeason(view);
     card = o.page.querySelector<HTMLElement>('section[aria-labelledby="prices-heading"]')!;
   }

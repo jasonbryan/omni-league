@@ -24,6 +24,7 @@ export interface InviteValues {
   email: string;
   role: Role;
   leagueIds: Id<'leagues'>[];
+  seasonIds?: Id<'seasons'>[];
   /** Sent only with tournaments, camps, or training programs to choose from, so the server words its refusal to match. */
   programIds?: Id<'programs'>[];
 }
@@ -156,12 +157,13 @@ export class InviteForm {
     if (!checked.ok) return { sent: false, focus: 'email' };
     const role = this.role();
     const assigns = role === 'assigned';
-    const { leagueIds, programIds } = this.assignments.ids();
+    const { leagueIds, seasonIds, programIds } = this.assignments.ids();
     const { offers } = this.assignments;
     const values: InviteValues = {
       email: checked.email,
       role,
       leagueIds: assigns ? leagueIds : [],
+      ...(assigns && seasonIds.length > 0 && { seasonIds }),
       ...(assigns &&
         (offers().tournaments || offers().camps || offers().trainings) && { programIds }),
     };
