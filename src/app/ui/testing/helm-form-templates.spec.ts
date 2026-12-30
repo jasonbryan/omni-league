@@ -223,7 +223,6 @@ const FORMS: Record<string, Parts> = {
   'src/app/organizations/admin/staff-assignment-picker.ts': {
     fields: 1,
     labels: 1,
-    descriptions: 1,
     errors: 1,
     contents: 1,
     fieldSets: 1,
