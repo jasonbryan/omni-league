@@ -657,6 +657,21 @@ describe('TournamentDetailsForm', () => {
       }
     });
 
+    it('still says why it was refused when the change that withdraws it comes after', async () => {
+      await saved();
+      undoButton()!.click();
+      await o.flush();
+      const message = TOURNAMENT_MESSAGES.changedSince;
+      o.convex.calls[1].reject(
+        new ConvexError({ field: 'maximumTeams', code: 'changedSince', message }),
+      );
+      await o.flush();
+      o.subscription(GET)!.emit({ ...TOURNAMENT, ...WRITTEN, maximumTeams: 9 });
+      await o.flush();
+      expect(text(status())).toBe(`Details saved.${message}`);
+      expect(undoButton()).toBeUndefined();
+    });
+
     it('stays while the tournament shows what the save wrote', async () => {
       await saved();
       o.subscription(GET)!.emit({ ...TOURNAMENT, ...WRITTEN });

@@ -35,6 +35,18 @@ function expectTightRoles(panel: HTMLElement, count: number) {
   }
 }
 
+/** On touch each row is a whole target, so the rows need no gap between them. */
+function expectAssignmentRows(panel: HTMLElement, isTouch: boolean) {
+  const groups = [...panel.querySelectorAll('app-staff-assignment-picker fieldset')].map((group) =>
+    [...group.querySelectorAll('[data-slot="field"]')].map((row) => row.getBoundingClientRect()),
+  );
+  const gaps = groups.flatMap((rows) =>
+    rows.slice(1).map(({ top }, index) => Math.round(top) - Math.round(rows[index].bottom)),
+  );
+  expect(gaps.length).toBeGreaterThan(0);
+  expect(new Set(gaps)).toEqual(new Set([isTouch ? 0 : 12]));
+}
+
 describe('AdminStaff on a screen', () => {
   let root: HTMLElement;
 
@@ -85,6 +97,7 @@ describe('AdminStaff on a screen', () => {
       const panel = await press('Priya Natarajan', root, DIALOG);
       await expectFits(panel, isTouch);
       expectTightRoles(panel, 4);
+      expectAssignmentRows(panel, isTouch);
       const dialog = await press('Remove from staff', panel, CONFIRM);
       await expectFits(dialog, isTouch);
     });

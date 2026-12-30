@@ -99,7 +99,7 @@ export function assignmentLoadFailure(failed: {
         <legend hlmFieldLegend variant="label" [class.text-destructive]="choice().error()">
           {{ group.legend }}
         </legend>
-        <div data-slot="checkbox-group" class="grid gap-3">
+        <div data-slot="checkbox-group" class="grid gap-3 pointer-coarse:gap-0">
           @for (item of group.items; track item.controlId) {
             <div
               hlmField

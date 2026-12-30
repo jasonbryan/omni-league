@@ -35,6 +35,11 @@ export interface SavedChange {
   };
 }
 
+interface Note {
+  text: string;
+  isOffline: boolean;
+}
+
 /** What a page says about a save whose form has closed. */
 @Component({
   selector: 'app-saved-notice',
@@ -69,7 +74,7 @@ export interface SavedChange {
               </button>
             }
             @if (note(); as note) {
-              <span class="basis-full">{{ note }}</span>
+              <span class="basis-full">{{ note.text }}</span>
             }
           </div>
         </div>
@@ -93,7 +98,7 @@ export class SavedNotice {
   readonly undoing = signal(false);
   protected readonly restored = linkedSignal({ source: () => this.change(), computation: no });
   protected readonly closed = linkedSignal({ source: () => this.change(), computation: no });
-  protected readonly note = linkedSignal<SavedChange | null, string | null>({
+  protected readonly note = linkedSignal<SavedChange | null, Note | null>({
     source: () => this.change(),
     computation: () => null,
   });
@@ -103,14 +108,10 @@ export class SavedNotice {
   private readonly button = viewChild<ElementRef<HTMLElement>>('button');
 
   constructor() {
-    let wasUndoing = false;
-    // Undo can be withdrawn while it has focus, and what an earlier try said to do is then past.
     effect(() => {
-      // The reply to a press can arrive together with the change that withdraws Undo, and stays.
-      const hasReply = wasUndoing;
-      wasUndoing = this.undoing();
       if (this.offered() || this.undoing()) return;
-      if (!hasReply) this.note.set(null);
+      // The offline note asks for another press. A refusal can arrive before the change behind it, so it stays.
+      if (untracked(this.note)?.isOffline) this.note.set(null);
       if (untracked(this.button)?.nativeElement.matches(':focus'))
         untracked(() => this.focusButtonGone());
     });
@@ -126,8 +127,8 @@ export class SavedNotice {
     this.box()?.nativeElement.scrollIntoView({ block: 'nearest' });
   }
 
-  private showNote(note: string): void {
-    this.note.set(note);
+  private showNote(text: string, isOffline = false): void {
+    this.note.set({ text, isOffline });
     if (!this.keepsInView) return;
     afterNextRender(() => this.scrollIntoView(), { injector: this.injector });
   }
@@ -137,7 +138,7 @@ export class SavedNotice {
     if (!undo || this.undoing()) return;
     this.note.set(null);
     if (!this.online()) {
-      this.showNote(this.offlineNote());
+      this.showOfflineNote();
       return;
     }
     this.undoing.set(true);
@@ -150,7 +151,7 @@ export class SavedNotice {
     } catch (failure) {
       if (this.change() !== change) return;
       if (failure instanceof ConvexOfflineError) {
-        this.showNote(this.offlineNote());
+        this.showOfflineNote();
         return;
       }
       const { message, final } = undo.failureOf(failure);
@@ -169,8 +170,9 @@ export class SavedNotice {
     afterNextRender(() => this.focus(), { injector: this.injector });
   }
 
-  private offlineNote(): string {
-    return `${offlineTitle(this.cause(), 'undone')} Try again when you're connected.`;
+  private showOfflineNote(): void {
+    const title = offlineTitle(this.cause(), 'undone');
+    this.showNote(`${title} Try again when you're connected.`, true);
   }
 }
 
