@@ -1,37 +1,35 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { FunctionReturnType } from 'convex/server';
-import type { api } from '../../core/data/convex';
-import { HlmBadge } from '../../ui/badge';
 import { COACHES_FRAGMENT } from './add-coach-landing';
 import { campPath } from './camp-path';
+import type { CoachedProgram } from './staff-access';
 import { trainingPath } from './training-path';
 
-type CoachedProgram = NonNullable<
-  FunctionReturnType<typeof api.memberships.listForOrganization>[number]['coaches']
->[number];
+export const COACHES_ARE_ADDED = 'Coaches are added on the page of the camp or training program.';
 
 /** The camps and training programs that someone on the staff, or invited to it, coaches. Each opens on its coaches, where that changes. */
 @Component({
   selector: 'app-staff-coaching',
-  imports: [HlmBadge, RouterLink],
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block' },
+  host: { class: 'block text-sm' },
   template: `
-    <p
-      data-slot="member-coaches"
-      class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm"
-    >
-      <span hlmBadge variant="outline">Coach</span>
-      <span class="text-muted-foreground">&ngsp;·&ngsp;</span>
-      @for (program of programs(); track program.type + program.slug) {
-        <a
-          [routerLink]="pathOf(program)"
-          [fragment]="fragment"
-          class="inline-flex items-center rounded-md font-medium underline underline-offset-4 wrap-anywhere pointer-coarse:min-h-11"
-          >{{ program.name }}</a>{{ $last ? '' : ',' }}
-      }
-    </p>
+    @if (programs().length > 0) {
+      <h3 class="font-medium">Coaches</h3>
+      <ul role="list" class="mt-1 mb-2 flex flex-col items-start gap-1">
+        @for (program of programs(); track program.type + program.slug) {
+          <li>
+            <a
+              [routerLink]="pathOf(program)"
+              [fragment]="fragment"
+              class="inline-flex items-center rounded-md underline underline-offset-4 wrap-anywhere pointer-coarse:min-h-11"
+              >{{ program.name }}</a
+            >
+          </li>
+        }
+      </ul>
+    }
+    <p class="text-muted-foreground">{{ whereAdded }}</p>
   `,
 })
 export class StaffCoaching {
@@ -39,6 +37,7 @@ export class StaffCoaching {
   readonly organizationSlug = input.required<string>();
 
   protected readonly fragment = COACHES_FRAGMENT;
+  protected readonly whereAdded = COACHES_ARE_ADDED;
 
   protected pathOf({ type, slug }: CoachedProgram): string {
     const path = type === 'camp' ? campPath : trainingPath;

@@ -5,11 +5,13 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  effect,
   inject,
   input,
   linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -21,6 +23,7 @@ import {
   offlineTitle,
 } from '../../core/data/convex';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
+import { MainFocusRecord } from '../../core/replaced-focus';
 
 export interface SavedChange {
   saved: string;
@@ -50,8 +53,9 @@ export interface SavedChange {
           >
             <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
             <span class="font-medium">{{ restored() ? change.undo?.restored : change.saved }}</span>
-            @if (change.undo && !restored() && !closed() && offered()) {
+            @if (change.undo && !restored() && !closed() && (offered() || undoing())) {
               <button
+                #button
                 type="button"
                 appMousePressKeepsFocus
                 class="inline-flex items-center gap-1 rounded-md font-medium underline underline-offset-4 pointer-coarse:min-h-11"
@@ -77,6 +81,7 @@ export class SavedNotice {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly cause = injectOfflineCause();
+  private readonly focusRecord = inject(MainFocusRecord);
 
   readonly change = input.required<SavedChange | null>();
   /** `false` once the page holds neither what was saved nor what it replaced. */
@@ -95,6 +100,17 @@ export class SavedNotice {
 
   private keepsInView = false;
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
+  private readonly button = viewChild<ElementRef<HTMLElement>>('button');
+
+  constructor() {
+    // Undo can be withdrawn while it has focus, and what its last try said to do is then past.
+    effect(() => {
+      if (this.offered() || this.undoing()) return;
+      this.note.set(null);
+      if (untracked(this.button)?.nativeElement.matches(':focus'))
+        untracked(() => this.focusButtonGone());
+    });
+  }
 
   focus(): void {
     this.box()?.nativeElement.focus();
@@ -143,7 +159,9 @@ export class SavedNotice {
     }
   }
 
+  /** Someone who has pressed or focused another control since keeps their place. */
   private focusButtonGone(): void {
+    if (!this.focusRecord.lastIs(this.button()?.nativeElement ?? null)) return;
     afterNextRender(() => this.focus(), { injector: this.injector });
   }
 

@@ -33,6 +33,16 @@ export interface AssignmentLists {
   training: readonly InviteTrainingChoice[];
 }
 
+/** What the organization has for a manager to run. */
+export interface StaffPrograms {
+  /** `undefined` until every list has answered. */
+  lists: AssignmentLists | undefined;
+  /** Why they cannot be shown, when a list failed. */
+  failure: string | null;
+}
+
+export const NO_LISTS: AssignmentLists = { leagues: [], tournaments: [], camps: [], training: [] };
+
 const AND = new Intl.ListFormat('en-US', { type: 'conjunction' });
 const OR = new Intl.ListFormat('en-US', { type: 'disjunction' });
 
@@ -56,7 +66,7 @@ function phrasesOf(lists: AssignmentLists): string[] {
   ].filter((phrase) => phrase !== null);
 }
 
-export function assignmentPhrases(lists: AssignmentLists): {
+export function assignmentPhrases(lists = NO_LISTS): {
   chosenFrom: string;
   chosenFromEither: string;
 } {
@@ -69,12 +79,11 @@ export function assignmentLoadFailure(failed: {
   tournaments: boolean;
   camps: boolean;
   training: boolean;
-}): string {
+}): string | null {
   if (failed.leagues) return 'The leagues could not be loaded.';
   if (failed.tournaments) return 'The tournaments could not be loaded.';
-  return failed.camps
-    ? 'The camps could not be loaded.'
-    : 'The training programs could not be loaded.';
+  if (failed.camps) return 'The camps could not be loaded.';
+  return failed.training ? 'The training programs could not be loaded.' : null;
 }
 
 @Component({

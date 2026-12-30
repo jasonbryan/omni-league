@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values';
-import { internalMutation, mutation, query } from './_generated/server';
+import type { Doc, Id } from './_generated/dataModel';
+import { internalMutation, mutation, query, type MutationCtx } from './_generated/server';
 import { membershipOf, requireOrgAdmin, requireUser } from './lib/access';
 import {
   assignableLeagues,
@@ -10,16 +11,17 @@ import {
 } from './lib/assignedPrograms';
 import { authEmailsOf } from './lib/authUsers';
 import { checkInviteAssignments } from './lib/inviteInput';
-import { updateMembershipRole } from './lib/memberships';
+import { deleteMembership, updateMembershipRole } from './lib/memberships';
 import {
   campsAndTrainings,
   COACHED_PROGRAMS_LIMIT,
   coachedProgramsOf,
   coachedProgramValidator,
+  unlinkStaffCoaches,
 } from './lib/programCoaches';
 import { isOrganizationWide, staffActionFor } from './lib/permissions';
 import type { RoleChangeError, RoleChangeRefusal } from './lib/roleChange';
-import { roleValidator } from './lib/roles';
+import { roleValidator, type Role } from './lib/roles';
 
 export const MEMBERS_LIMIT = 200;
 
@@ -107,6 +109,28 @@ function refuseRoleChange(code: RoleChangeRefusal): never {
   throw new ConvexError({ code } satisfies RoleChangeError);
 }
 
+/** The membership of someone else, still in the role the page read, once the caller may take that role away and give `toRoles`. */
+async function requireChangeableMembership(
+  ctx: MutationCtx,
+  membershipId: Id<'memberships'>,
+  fromRole: Role,
+  ...toRoles: Role[]
+): Promise<Doc<'memberships'>> {
+  // Signed-in first, so an unknown id and another organization's membership look alike.
+  await requireUser(ctx);
+  const membership = await ctx.db.get('memberships', membershipId);
+  if (!membership) throw new Error('Not allowed');
+  const { membership: callerMembership } = await requireOrgAdmin(
+    ctx,
+    membership.organizationId,
+    staffActionFor(membership.role, ...toRoles),
+  );
+  // An owner who changes or removes another stays one, so neither leaves an organization without an owner.
+  if (membership._id === callerMembership._id) refuseRoleChange('ownRole');
+  if (membership.role !== fromRole) refuseRoleChange('roleChanged');
+  return membership;
+}
+
 export const setRole = mutation({
   args: {
     membershipId: v.id('memberships'),
@@ -123,19 +147,13 @@ export const setRole = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // Signed-in first, so an unknown id and another organization's membership look alike.
-    await requireUser(ctx);
-    const membership = await ctx.db.get('memberships', args.membershipId);
-    if (!membership) throw new Error('Not allowed');
-    const { organizationId } = membership;
-    const { membership: callerMembership } = await requireOrgAdmin(
+    const membership = await requireChangeableMembership(
       ctx,
-      organizationId,
-      staffActionFor(membership.role, args.role),
+      args.membershipId,
+      args.fromRole,
+      args.role,
     );
-    // An owner who changes another's role stays one, so no role change leaves an organization without an owner.
-    if (membership._id === callerMembership._id) refuseRoleChange('ownRole');
-    if (membership.role !== args.fromRole) refuseRoleChange('roleChanged');
+    const { organizationId } = membership;
     // With the role unchanged, only the assignments show that someone else saved since the page read them.
     if (args.fromAssignments) {
       const stored = await liveAssignmentIds(ctx, organizationId, membership);
@@ -169,6 +187,18 @@ export const setRole = mutation({
     }
 
     await updateMembershipRole(ctx, membership, args.role, { leagueIds, programIds });
+    return null;
+  },
+});
+
+/** Ends someone's access to the organization. Their name stays on what they coach, and nothing else of theirs changes. */
+export const remove = mutation({
+  args: { membershipId: v.id('memberships'), fromRole: roleValidator },
+  returns: v.null(),
+  handler: async (ctx, { membershipId, fromRole }) => {
+    const membership = await requireChangeableMembership(ctx, membershipId, fromRole);
+    await deleteMembership(ctx, membership);
+    await unlinkStaffCoaches(ctx, membership);
     return null;
   },
 });

@@ -61,11 +61,20 @@ export interface PanelClose {
           class="flex min-h-0 flex-1 flex-col focus:outline-none"
         >
           <div
-            class="flex min-h-16 shrink-0 items-center border-b border-border py-3 ps-4 pe-16 md:ps-5"
+            class="flex min-h-16 shrink-0 flex-col justify-center border-b border-border py-3 ps-4 pe-16 md:ps-5"
           >
             <h2 [id]="headingId()" class="text-lg font-semibold tracking-tight wrap-anywhere">
               {{ heading() }}
             </h2>
+            @if (description(); as description) {
+              <p
+                data-autofocus
+                tabindex="-1"
+                class="text-sm text-muted-foreground wrap-anywhere focus:outline-none"
+              >
+                {{ description }}
+              </p>
+            }
           </div>
           <div
             data-slot="form-panel-body"
@@ -95,6 +104,8 @@ export class FormPanel {
 
   readonly panelId = input.required<string>();
   readonly heading = input.required<string>();
+  /** One line under the heading, which takes focus as the panel opens. */
+  readonly description = input<string>();
   /** A save is running, so the panel stays open until it can show how the save ended. */
   readonly busy = input(false, { transform: booleanAttribute });
 
