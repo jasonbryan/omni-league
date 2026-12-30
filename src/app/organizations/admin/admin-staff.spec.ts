@@ -750,7 +750,7 @@ describe('AdminStaff', () => {
       await openFullForm();
       const group = document.querySelector('fieldset#leagues')!;
       expect(text(group.querySelector('legend'))).toBe('Leagues');
-      expect(text(group.querySelector('#leagues-description'))).toBe('Choose one or more.');
+      expect(group.querySelector('[data-slot="field-description"]')).toBeNull();
       const labels = [...group.querySelectorAll('label')].map((l) => text(l));
       expect(labels).toEqual(LEAGUES.map((l) => l.name));
       expect(league(1).getAttribute('role')).toBe('checkbox');
@@ -825,7 +825,7 @@ describe('AdminStaff', () => {
     });
 
     const radio = (id: string, labelClasses = ''): FormShape[] => [
-      horizontal(),
+      { ...horizontal(), classes: [...horizontal().classes, 'py-0!'].sort() },
       shapeOf('field-content'),
       shapeOf('field-label', { for: id }, labelClasses),
       shapeOf('field-description', { id: `${id}-description` }),
@@ -854,17 +854,13 @@ describe('AdminStaff', () => {
       shapeOf('field-description'),
       shapeOf('field-set', {
         id: 'leagues',
-        'aria-describedby': errors.leagues
-          ? 'leagues-description leagues-error'
-          : 'leagues-description',
-        ...(errors.leagues ? { 'data-invalid': 'true' } : {}),
+        ...(errors.leagues ? { 'aria-describedby': 'leagues-error', 'data-invalid': 'true' } : {}),
       }),
       shapeOf(
         'field-legend',
         { 'data-variant': 'label' },
         errors.leagues ? 'text-destructive' : '',
       ),
-      shapeOf('field-description', { id: 'leagues-description' }, '-mt-1.5'),
       ...Array.from({ length: leagueCount }, (_, i) => [
         horizontal(!!errors.leagues),
         shapeOf('field-content'),
@@ -1096,10 +1092,6 @@ describe('AdminStaff', () => {
       expect(
         leagues.compareDocumentPosition(tournaments) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(text(leagues.querySelector('#leagues-description'))).toBe(
-        'Choose one or more leagues or tournaments.',
-      );
-      expect(tournaments.querySelector('#leagues-description')).toBeNull();
       expect(tournament(1).getAttribute('role')).toBe('checkbox');
       expect(tournament(1).getAttribute('aria-checked')).toBe('false');
     });
@@ -1110,7 +1102,6 @@ describe('AdminStaff', () => {
       expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the leagues you choose.',
       );
-      expect(text(document.querySelector('#leagues-description'))).toBe('Choose one or more.');
     });
 
     it('draws the Tournaments group alone, with the Manager role available, when there is no league', async () => {
@@ -1123,7 +1114,6 @@ describe('AdminStaff', () => {
       expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the tournaments you choose.',
       );
-      expect(text(document.querySelector('#leagues-description'))).toBe('Choose one or more.');
     });
 
     it('lists the tournaments in name order, whatever order the server sends', async () => {
@@ -1297,10 +1287,6 @@ describe('AdminStaff', () => {
       expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the leagues, tournaments, and camps you choose.',
       );
-      expect(text(document.querySelector('#leagues-description'))).toBe(
-        'Choose one or more leagues, tournaments, or camps.',
-      );
-      expect(camps.querySelector('#leagues-description')).toBeNull();
       expect(camp(1).getAttribute('role')).toBe('checkbox');
       expect(camp(1).getAttribute('aria-checked')).toBe('false');
     });
@@ -1456,9 +1442,6 @@ describe('AdminStaff', () => {
       ).toBeTruthy();
       expect(text(document.querySelector('#role-assigned-description'))).toBe(
         'Runs only the leagues, tournaments, camps, and training programs you choose.',
-      );
-      expect(text(document.querySelector('#leagues-description'))).toBe(
-        'Choose one or more leagues, tournaments, camps, or training programs.',
       );
       expect(training(1).getAttribute('role')).toBe('checkbox');
       expect(training(1).getAttribute('aria-checked')).toBe('false');

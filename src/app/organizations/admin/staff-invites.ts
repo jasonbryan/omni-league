@@ -101,9 +101,9 @@ function revokeAlert(failure: unknown, email: string): ConfirmAlertView {
         [offered]="undoOffered()"
         spacing="px-4 py-3 md:px-5"
       />
-      @if (pageAlert(); as alert) {
+      @if (panel.failure(); as failure) {
         <div class="px-4 py-3 md:px-5">
-          <app-failure-alert [alert]="alert" />
+          <app-failure-alert #pageAlert [alert]="failure" />
         </div>
       }
       @if (failed()) {
@@ -231,6 +231,7 @@ export class StaffInvites {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly listNotice = viewChild.required(SavedNotice);
   private readonly formPanel = viewChild.required(FormPanel);
+  private readonly pageAlert = viewChild<FailureAlert>('pageAlert');
   private readonly panelAlert = viewChild<FailureAlert>('panelAlert');
 
   protected readonly panel = new RowPanel<PendingInvite>({
@@ -239,11 +240,10 @@ export class StaffInvites {
     idOf: ({ inviteId }) => inviteId,
     panel: this.formPanel,
     focusWithoutRow: () => this.heading().nativeElement.focus(),
+    focusFailure: () => this.pageAlert()?.focus(),
   });
 
   protected readonly alert = signal<ConfirmAlertView | null>(null);
-  /** For a revoke that failed after Back closed its panel. */
-  protected readonly pageAlert = signal<ConfirmAlertView | null>(null);
   protected readonly notice = signal<SavedChange | null>(null);
   /** The server enforces the same window. */
   private readonly undoUntil = signal(0);
@@ -273,13 +273,13 @@ export class StaffInvites {
   protected async revoke(invite: PendingInvite): Promise<void> {
     if (this.panel.isWorking()) return;
     this.alert.set(null);
-    this.pageAlert.set(null);
     this.panel.started(invite);
     try {
       // The adapter refuses the call itself while there is no connection.
       await this.revokeCall.run({ inviteId: invite.inviteId });
     } catch (failure) {
-      this.revokeFailed(invite, revokeAlert(failure, invite.email));
+      const alert = revokeAlert(failure, invite.email);
+      this.panel.failed(invite, () => this.sayInPanel(alert), alert);
       return;
     }
     this.undoUntil.set(Date.now() + INVITE_RESTORE_WINDOW_MS);
@@ -290,13 +290,10 @@ export class StaffInvites {
     );
   }
 
-  private revokeFailed(invite: PendingInvite, alert: ConfirmAlertView): void {
-    if (!this.panel.failed(invite)) {
-      this.pageAlert.set(alert);
-      return;
-    }
+  private sayInPanel(alert: ConfirmAlertView): boolean {
     this.alert.set(alert);
     afterNextRender(() => this.panelAlert()?.focus(), { injector: this.injector });
+    return true;
   }
 
   private revoked({ inviteId, email }: PendingInvite): SavedChange {

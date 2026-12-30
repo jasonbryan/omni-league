@@ -14,6 +14,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { FormPanel } from '../../core/forms/form-panel';
+import type { ConfirmAlertView } from './confirm-dialog';
 import { heldRow } from './held-row';
 
 interface RowPanelOptions<Row> {
@@ -25,6 +26,8 @@ interface RowPanelOptions<Row> {
   panel: () => FormPanel | undefined;
   /** Moves focus once the panel has closed and its row has gone. */
   focusWithoutRow: () => void;
+  /** Moves focus to where the page shows `failure`. */
+  focusFailure: () => void;
 }
 
 /** Kept in the history entry, so closing goes back over it after a reload too. */
@@ -55,6 +58,8 @@ export class RowPanel<Row> {
   /** The row as the list has it now, or had it last. */
   readonly row: Signal<Row | null>;
   readonly isWorking = computed(() => this.workingId() !== null);
+  /** Why a change failed, for the page to show when no panel can. */
+  readonly failure = signal<ConfirmAlertView | null>(null);
   /** Someone else took the row away. The viewer's own change can take it from the list before its reply. */
   readonly isGone = computed(() => {
     const id = this.shownId();
@@ -101,34 +106,41 @@ export class RowPanel<Row> {
 
   /** The viewer's own change to the row is on its way. */
   started(row: Row): void {
+    this.failure.set(null);
     this.workingId.set(this.options.idOf(row));
   }
 
-  /** Answers whether the panel still shows the row, and so can say why. */
-  failed(row: Row): boolean {
+  /** The change failed. `sayInPanel` answers whether the panel could say why. If not, the page says `onPage`. */
+  failed(row: Row, sayInPanel: () => boolean, onPage: ConfirmAlertView): void {
     this.workingId.set(null);
-    return this.shows(row);
+    if (this.destroyRef.destroyed || (this.shows(row) && sayInPanel())) return;
+    const takesFocus = this.isFocusFree(row);
+    this.failure.set(onPage);
+    if (takesFocus) this.afterRender(() => this.options.focusFailure());
   }
 
   /** The change worked: the panel closes, if Back has not closed it, and then the page says so. `focusSaid` is for a row that the change takes away. */
   finished(row: Row, say: () => void, focusSaid?: () => void): void {
-    const done = () => {
+    const done = (takesFocus: boolean) => {
       this.workingId.set(null);
       say();
-      if (focusSaid) this.afterRender(focusSaid);
+      if (focusSaid && takesFocus) this.afterRender(focusSaid);
     };
-    if (this.shows(row)) {
-      this.options.panel()!.close({
-        onClosed: done,
-        returnFocus: focusSaid === undefined,
-        whenOpenerGone: this.options.focusWithoutRow,
-      });
+    if (!this.shows(row)) {
+      done(this.isFocusFree(row));
       return;
     }
+    this.options.panel()!.close({
+      onClosed: () => done(true),
+      returnFocus: focusSaid === undefined,
+      whenOpenerGone: this.options.focusWithoutRow,
+    });
+  }
+
+  /** Focus is where the closed panel left it, so nobody has moved to another control. */
+  private isFocusFree(row: Row): boolean {
     const holder = this.document.activeElement;
-    const isFree = holder === this.document.body || holder === this.controlOf(row);
-    if (!isFree) focusSaid = undefined;
-    done();
+    return holder === this.document.body || holder === this.controlOf(row);
   }
 
   private shows(row: Row): boolean {

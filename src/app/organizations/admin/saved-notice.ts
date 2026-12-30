@@ -103,10 +103,14 @@ export class SavedNotice {
   private readonly button = viewChild<ElementRef<HTMLElement>>('button');
 
   constructor() {
-    // Undo can be withdrawn while it has focus, and what its last try said to do is then past.
+    let wasUndoing = false;
+    // Undo can be withdrawn while it has focus, and what an earlier try said to do is then past.
     effect(() => {
+      // The reply to a press can arrive together with the change that withdraws Undo, and stays.
+      const hasReply = wasUndoing;
+      wasUndoing = this.undoing();
       if (this.offered() || this.undoing()) return;
-      this.note.set(null);
+      if (!hasReply) this.note.set(null);
       if (untracked(this.button)?.nativeElement.matches(':focus'))
         untracked(() => this.focusButtonGone());
     });

@@ -50,7 +50,7 @@ import { lucideChevronRight, lucideMail } from '@ng-icons/lucide';
         &ngsp;
         <span
           data-slot="row-summary"
-          class="block text-balance wrap-anywhere md:max-w-1/2 md:text-end"
+          class="block wrap-anywhere md:max-w-1/2 md:text-end md:text-balance"
           >{{ summary() }}</span
         >
       </span>

@@ -4,6 +4,7 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -41,10 +42,11 @@ import {
   type StoredAccess,
 } from './staff-access';
 import {
-  assignmentPhrases,
+  assignmentPhrase,
   StaffAssignmentPicker,
   type StaffPrograms,
 } from './staff-assignment-picker';
+import { StaffAccessText } from './staff-access-text';
 import { StaffCoaching } from './staff-coaching';
 import { StaffRoleChoice } from './staff-role-choice';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
@@ -65,6 +67,7 @@ const ASK_AN_OWNER = 'Ask an owner to make them an owner or admin.';
     MousePressKeepsFocus,
     NgIcon,
     RouterLink,
+    StaffAccessText,
     StaffAssignmentPicker,
     StaffCoaching,
     StaffRoleChoice,
@@ -75,135 +78,152 @@ const ASK_AN_OWNER = 'Ask an owner to make them an owner or admin.';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    <form
-      appStickyFooterFocus
-      novalidate
-      aria-labelledby="member-access-heading"
-      class="px-4 py-4 md:px-5 md:py-5"
-      (submit)="save($event)"
+    <div
+      role="status"
+      data-slot="changed-elsewhere"
+      class="px-4 not-empty:pt-4 md:px-5 md:not-empty:pt-5"
     >
-      @if (alert(); as alert) {
-        <app-failure-alert [alert]="alert" class="mb-5" />
-      }
-      <div role="status" data-slot="changed-elsewhere">
-        @if (changedElsewhere() && !alert()) {
-          <app-admin-alert
-            kind="info"
-            title="Someone else just changed this."
-            [description]="changedText()"
-            class="mb-5"
-          />
-        }
-      </div>
-      <div hlmFieldGroup [class]="clearanceClass">
-        <app-staff-role-choice
-          idPrefix="member-"
-          [roles]="roles()"
-          [(role)]="role"
-          [managed]="phrases().chosenFrom"
-          [notes]="notes()"
+      @if (changedElsewhere() && (isReadOnly() || !alert())) {
+        <app-admin-alert
+          #news
+          kind="info"
+          title="Someone else just changed this."
+          [description]="changedText()"
         />
-        @if (role() === 'assigned') {
-          @if (programs().lists; as lists) {
-            @if (hasPrograms()) {
-              <app-staff-assignment-picker
-                idPrefix="member-"
-                [choice]="choice"
-                [leagues]="lists.leagues"
-                [tournaments]="lists.tournaments"
-                [camps]="lists.camps"
-                [training]="lists.training"
-              />
-            } @else {
-              <div class="text-sm">
-                <p class="text-muted-foreground">
-                  Create a league first to make someone a manager.
-                </p>
-                <a
-                  [routerLink]="leaguesPath()"
-                  fragment="create-league"
-                  class="mt-2 inline-flex items-center gap-1 rounded-md font-medium text-primary underline underline-offset-4 pointer-coarse:min-h-11"
-                  >Create a league<ng-icon
-                    name="lucideArrowRight"
-                    class="text-base"
-                    aria-hidden="true"
-                /></a>
-              </div>
-            }
-          } @else if (programs().failure) {
-            <app-admin-alert
-              #listAlert
-              kind="error"
-              [title]="programs().failure!"
-              description="Check your connection and try again."
-            />
-          } @else {
-            <div>
-              <p role="status" class="sr-only">Loading the leagues.</p>
-              <div aria-hidden="true">
-                <div class="flex h-5 items-center">
-                  <div hlmSkeleton class="h-3.5 w-20 rounded-md"></div>
-                </div>
-                @for (placeholder of placeholders; track placeholder) {
-                  <div class="mt-3 flex h-5 items-center gap-3 pointer-coarse:h-11">
-                    <div hlmSkeleton class="size-4 shrink-0 rounded-sm"></div>
-                    <div hlmSkeleton class="h-3.5 w-48 max-w-full rounded-md"></div>
-                  </div>
-                }
-              </div>
-            </div>
-          }
+      }
+    </div>
+    @if (isReadOnly()) {
+      <div class="flex flex-col gap-5 px-4 py-4 text-sm md:px-5 md:py-5">
+        <app-staff-access-text [access]="member()" />
+        @if (!changedElsewhere()) {
+          <p>{{ whyReadOnly() }}</p>
         }
         <app-staff-coaching
           [programs]="member().coaches ?? []"
           [organizationSlug]="organizationSlug()"
         />
       </div>
-      <div appStickyFooter>
-        <div class="flex flex-wrap gap-2">
-          <button
-            type="submit"
-            appMousePressKeepsFocus
-            data-slot="button"
-            [class]="primaryButton"
-            [class.opacity-50]="saveDimmed() && !saving()"
-            [attr.aria-disabled]="saveDimmed() ? 'true' : null"
-          >
-            @if (saving()) {
-              <hlm-spinner data-icon="inline-start" />Saving…
-            } @else {
-              Save
-            }
-          </button>
-          <button
-            type="button"
-            appMousePressKeepsFocus
-            data-slot="button"
-            [class]="outlineButton"
-            [class.opacity-50]="busy()"
-            [attr.aria-disabled]="busy() ? 'true' : null"
-            (click)="cancel()"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-      <p role="status" class="sr-only">{{ saving() ? 'Saving.' : '' }}</p>
-    </form>
-    <div class="border-t border-border px-4 py-3 md:px-5">
-      <button
-        #removeButton
-        type="button"
-        data-slot="button"
-        aria-haspopup="dialog"
-        class="-ms-1.5 inline-flex h-9 items-center rounded-lg px-1.5 text-sm font-medium text-destructive transition-colors hover:bg-muted"
-        [class.opacity-50]="busy()"
-        [attr.aria-disabled]="busy() ? 'true' : null"
-        (click)="askToRemove()"
+    } @else {
+      <form
+        appStickyFooterFocus
+        novalidate
+        aria-labelledby="member-access-heading"
+        class="px-4 py-4 md:px-5 md:py-5"
+        (submit)="save($event)"
       >
-        Remove from staff
-      </button>
-    </div>
+        @if (alert(); as alert) {
+          <app-failure-alert [alert]="alert" class="mb-5" />
+        }
+        <div hlmFieldGroup [class]="clearanceClass">
+          <app-staff-role-choice
+            idPrefix="member-"
+            [roles]="roles()"
+            [(role)]="role"
+            [managed]="managed()"
+            [notes]="notes()"
+          />
+          @if (role() === 'assigned') {
+            @if (programs().lists; as lists) {
+              @if (hasPrograms()) {
+                <app-staff-assignment-picker
+                  idPrefix="member-"
+                  [choice]="choice"
+                  [leagues]="lists.leagues"
+                  [tournaments]="lists.tournaments"
+                  [camps]="lists.camps"
+                  [training]="lists.training"
+                />
+              } @else {
+                <div class="text-sm">
+                  <p class="text-muted-foreground">
+                    Create a league first to make someone a manager.
+                  </p>
+                  <a
+                    [routerLink]="leaguesPath()"
+                    fragment="create-league"
+                    class="mt-2 inline-flex items-center gap-1 rounded-md font-medium text-primary underline underline-offset-4 pointer-coarse:min-h-11"
+                    >Create a league<ng-icon
+                      name="lucideArrowRight"
+                      class="text-base"
+                      aria-hidden="true"
+                  /></a>
+                </div>
+              }
+            } @else if (programs().failure) {
+              <app-admin-alert
+                #listAlert
+                kind="error"
+                [title]="programs().failure!"
+                description="Check your connection and try again."
+              />
+            } @else {
+              <div>
+                <p role="status" class="sr-only">Loading the leagues.</p>
+                <div aria-hidden="true">
+                  <div class="flex h-5 items-center">
+                    <div hlmSkeleton class="h-3.5 w-20 rounded-md"></div>
+                  </div>
+                  @for (placeholder of placeholders; track placeholder) {
+                    <div class="mt-3 flex h-5 items-center gap-3 pointer-coarse:h-11">
+                      <div hlmSkeleton class="size-4 shrink-0 rounded-sm"></div>
+                      <div hlmSkeleton class="h-3.5 w-48 max-w-full rounded-md"></div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          }
+          <app-staff-coaching
+            [programs]="member().coaches ?? []"
+            [organizationSlug]="organizationSlug()"
+          />
+        </div>
+        <div appStickyFooter>
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              appMousePressKeepsFocus
+              data-slot="button"
+              [class]="primaryButton"
+              [class.opacity-50]="saveDimmed() && !saving()"
+              [attr.aria-disabled]="saveDimmed() ? 'true' : null"
+            >
+              @if (saving()) {
+                <hlm-spinner data-icon="inline-start" />Saving…
+              } @else {
+                Save
+              }
+            </button>
+            <button
+              type="button"
+              appMousePressKeepsFocus
+              data-slot="button"
+              [class]="outlineButton"
+              [class.opacity-50]="busy()"
+              [attr.aria-disabled]="busy() ? 'true' : null"
+              (click)="cancel()"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+        <p role="status" class="sr-only">{{ saving() ? 'Saving.' : '' }}</p>
+      </form>
+      <div class="border-t border-border px-4 py-3 md:px-5">
+        <button
+          #removeButton
+          type="button"
+          data-slot="button"
+          aria-haspopup="dialog"
+          class="-ms-1.5 inline-flex h-9 items-center rounded-lg px-1.5 text-sm font-medium text-destructive transition-colors hover:bg-muted"
+          [class.opacity-50]="busy()"
+          [attr.aria-disabled]="busy() ? 'true' : null"
+          (click)="askToRemove()"
+        >
+          Remove from staff
+        </button>
+      </div>
+    }
   `,
 })
 export class StaffMemberForm {
@@ -213,6 +233,8 @@ export class StaffMemberForm {
 
   /** As the list has it now, which is what a save starts from. */
   readonly member = input.required<MemberRow>();
+  /** Why the viewer can only read this, or `null` when they may change it. */
+  readonly whyReadOnly = input.required<string | null>();
   readonly mayManageAdmins = input.required<boolean>();
   readonly programs = input.required<StaffPrograms>();
   readonly organizationSlug = input.required<string>();
@@ -244,7 +266,7 @@ export class StaffMemberForm {
     () => (this.lists()?.training ?? []).map(({ programId }) => programId),
     () => this.role() === 'assigned',
   );
-  protected readonly phrases = computed(() => assignmentPhrases(this.lists()));
+  protected readonly managed = computed(() => assignmentPhrase(this.lists()));
   protected readonly leaguesPath = computed(() => adminPath(this.organizationSlug(), 'leagues'));
   private readonly offered = computed(() => {
     const { leagues = [], tournaments = [], camps = [], training = [] } = this.lists() ?? {};
@@ -265,15 +287,21 @@ export class StaffMemberForm {
   ]);
   protected readonly notes = computed(() => (this.mayManageAdmins() ? [] : [ASK_AN_OWNER]));
 
+  protected readonly isReadOnly = computed(() => this.whyReadOnly() !== null);
   private readonly stored = computed(() => storedAccess(this.member()), { equal: sameAccess });
-  protected readonly changedElsewhere = linkedSignal<StoredAccess, boolean>({
-    source: this.stored,
-    computation: (_, previous) =>
-      previous !== undefined && (previous.value || !untracked(this.busy)),
+  protected readonly changedElsewhere = linkedSignal<
+    { stored: StoredAccess; isReadOnly: boolean },
+    boolean
+  >({
+    source: () => ({ stored: this.stored(), isReadOnly: this.isReadOnly() }),
+    computation: ({ isReadOnly }, previous) =>
+      previous !== undefined &&
+      (previous.value || isReadOnly !== previous.source.isReadOnly || !untracked(this.busy)),
   });
-  protected readonly changedText = computed(
-    () => `Now: ${staffSummary(this.member())}. What you chose is still here, and Save applies it.`,
-  );
+  protected readonly changedText = computed(() => {
+    const next = this.whyReadOnly() ?? 'What you chose is still here, and Save applies it.';
+    return `Now: ${staffSummary(this.member())}. ${next}`;
+  });
 
   private readonly needsPrograms = computed(
     () => this.role() === 'assigned' && !this.hasPrograms() && !this.isUnchanged(),
@@ -285,7 +313,8 @@ export class StaffMemberForm {
   private readonly picker = viewChild(StaffAssignmentPicker);
   private readonly alertBox = viewChild(FailureAlert);
   private readonly listAlert = viewChild<AdminAlert>('listAlert');
-  private readonly removeButton = viewChild.required<ElementRef<HTMLButtonElement>>('removeButton');
+  private readonly news = viewChild<AdminAlert>('news');
+  private readonly removeButton = viewChild<ElementRef<HTMLButtonElement>>('removeButton');
 
   constructor() {
     let isFilled = false;
@@ -294,6 +323,10 @@ export class StaffMemberForm {
       if (!this.lists() || isFilled) return;
       isFilled = true;
       untracked(() => this.checkStoredPrograms());
+    });
+    afterRenderEffect(() => {
+      this.isReadOnly();
+      if (this.focusRecord.focusFellWithRemovedElement()) untracked(this.news)?.focus();
     });
   }
 
@@ -304,8 +337,11 @@ export class StaffMemberForm {
     this.showAlert(alert, this.focusRecord.lastIsInside(this.host));
   }
 
+  /** For the end of a removal that did not happen. */
   focusRemove(): void {
-    this.removeButton().nativeElement.focus();
+    const button = this.removeButton()?.nativeElement;
+    if (button) button.focus();
+    else this.news()?.focus();
   }
 
   protected cancel(): void {

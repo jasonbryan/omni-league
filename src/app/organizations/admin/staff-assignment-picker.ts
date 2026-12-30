@@ -44,7 +44,6 @@ export interface StaffPrograms {
 export const NO_LISTS: AssignmentLists = { leagues: [], tournaments: [], camps: [], training: [] };
 
 const AND = new Intl.ListFormat('en-US', { type: 'conjunction' });
-const OR = new Intl.ListFormat('en-US', { type: 'disjunction' });
 
 interface PickerGroup {
   id: 'leagues' | 'tournaments' | 'camps' | 'training';
@@ -66,12 +65,9 @@ function phrasesOf(lists: AssignmentLists): string[] {
   ].filter((phrase) => phrase !== null);
 }
 
-export function assignmentPhrases(lists = NO_LISTS): {
-  chosenFrom: string;
-  chosenFromEither: string;
-} {
-  const phrases = phrasesOf(lists);
-  return { chosenFrom: AND.format(phrases) || 'leagues', chosenFromEither: OR.format(phrases) };
+/** The kinds there are to choose from, such as "leagues and camps". */
+export function assignmentPhrase(lists = NO_LISTS): string {
+  return AND.format(phrasesOf(lists)) || 'leagues';
 }
 
 export function assignmentLoadFailure(failed: {
@@ -93,25 +89,16 @@ export function assignmentLoadFailure(failed: {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents', '(focusout)': 'choice().leftGroup($event)' },
   template: `
-    @for (group of groups(); track group.id; let first = $first; let last = $last) {
+    @for (group of groups(); track group.id; let last = $last) {
       <fieldset
         hlmFieldSet
         [id]="id(group.id)"
-        [attr.aria-describedby]="describedBy(first)"
+        [attr.aria-describedby]="choice().error() ? id('leagues-error') : null"
         [attr.data-invalid]="choice().error() ? 'true' : null"
       >
         <legend hlmFieldLegend variant="label" [class.text-destructive]="choice().error()">
           {{ group.legend }}
         </legend>
-        @if (first) {
-          <p hlmFieldDescription [id]="id('leagues-description')" class="-mt-1.5">
-            {{
-              groups().length > 1
-                ? 'Choose one or more ' + phrases().chosenFromEither + '.'
-                : 'Choose one or more.'
-            }}
-          </p>
-        }
         <div data-slot="checkbox-group" class="grid gap-3">
           @for (item of group.items; track item.controlId) {
             <div
@@ -154,15 +141,6 @@ export class StaffAssignmentPicker {
   readonly idPrefix = input('');
 
   private readonly boxes = viewChildren(Checkbox);
-
-  protected readonly phrases = computed(() =>
-    assignmentPhrases({
-      leagues: this.leagues(),
-      tournaments: this.tournaments(),
-      camps: this.camps(),
-      training: this.training(),
-    }),
-  );
 
   protected readonly groups = computed<PickerGroup[]>(() => {
     const choice = this.choice();
@@ -229,13 +207,5 @@ export class StaffAssignmentPicker {
 
   protected id(name: string): string {
     return `${this.idPrefix()}${name}`;
-  }
-
-  protected describedBy(first: boolean): string | null {
-    const ids = [
-      first ? this.id('leagues-description') : null,
-      this.choice().error() ? this.id('leagues-error') : null,
-    ];
-    return ids.filter((id) => id !== null).join(' ') || null;
   }
 }

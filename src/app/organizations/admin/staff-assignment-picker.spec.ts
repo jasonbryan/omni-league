@@ -4,7 +4,7 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { AssignmentChoice } from './assignment-choice';
 import {
   assignmentLoadFailure,
-  assignmentPhrases,
+  assignmentPhrase,
   StaffAssignmentPicker,
   type InviteCampChoice,
   type InviteLeagueChoice,
@@ -77,7 +77,6 @@ describe('the staff assignment picker', () => {
           'league-1',
           'league-2',
           'leagues',
-          'leagues-description',
           'leagues-error',
           'tournament-1',
           'tournaments',
@@ -96,33 +95,16 @@ describe('the staff assignment picker', () => {
       expect(labels).toEqual(['Coed 7v7 Rec', 'Sunday Reverse Coed 4s', 'Summer Camp']);
     });
 
-    it('describes the choice once, naming the kinds on offer', () => {
-      const { root } = render({ leagues: LEAGUES, camps: CAMPS });
-      expect(root.querySelector('#leagues-description')?.textContent?.trim()).toBe(
-        'Choose one or more leagues or camps.',
-      );
-    });
-
-    it('says only "Choose one or more." when one kind is on offer', () => {
-      const { root } = render({ leagues: LEAGUES });
-      expect(root.querySelector('#leagues-description')?.textContent?.trim()).toBe(
-        'Choose one or more.',
-      );
-    });
-
-    it('points each fieldset at the description and, once shown, the error', () => {
+    it('points each fieldset at the error once it shows', () => {
       const { choice, fixture, root } = render({ leagues: LEAGUES, camps: CAMPS });
       const fieldsets = Array.from(root.querySelectorAll('fieldset'));
-      expect(fieldsets.map((f) => f.getAttribute('aria-describedby'))).toEqual([
-        'leagues-description',
-        null,
-      ]);
+      expect(fieldsets.map((f) => f.getAttribute('aria-describedby'))).toEqual([null, null]);
 
       choice.submitted();
       fixture.detectChanges();
 
       expect(fieldsets.map((f) => f.getAttribute('aria-describedby'))).toEqual([
-        'leagues-description leagues-error',
+        'leagues-error',
         'leagues-error',
       ]);
       expect(root.querySelector('#leagues-error')?.textContent).toContain(
@@ -282,27 +264,20 @@ describe('the staff assignment picker', () => {
   });
 });
 
-describe('assignmentPhrases', () => {
-  it('names every kind on offer, with "and" for the role and "or" for the choice', () => {
-    expect(
-      assignmentPhrases({ leagues: LEAGUES, tournaments: TOURNAMENTS, camps: CAMPS, training: [] }),
-    ).toEqual({
-      chosenFrom: 'leagues, tournaments, and camps',
-      chosenFromEither: 'leagues, tournaments, or camps',
-    });
+describe('assignmentPhrase', () => {
+  const none = { leagues: [], tournaments: [], camps: [], training: [] };
+
+  it('names every kind on offer', () => {
+    const offered = { leagues: LEAGUES, tournaments: TOURNAMENTS, camps: CAMPS };
+    expect(assignmentPhrase({ ...none, ...offered })).toBe('leagues, tournaments, and camps');
   });
 
   it('calls training programs by that name', () => {
-    expect(
-      assignmentPhrases({ leagues: [], tournaments: [], camps: [], training: TRAINING }),
-    ).toEqual({ chosenFrom: 'training programs', chosenFromEither: 'training programs' });
+    expect(assignmentPhrase({ ...none, training: TRAINING })).toBe('training programs');
   });
 
-  it('falls back to leagues for the role text when nothing is on offer', () => {
-    expect(assignmentPhrases({ leagues: [], tournaments: [], camps: [], training: [] })).toEqual({
-      chosenFrom: 'leagues',
-      chosenFromEither: '',
-    });
+  it('falls back to leagues when nothing is on offer', () => {
+    expect(assignmentPhrase(none)).toBe('leagues');
   });
 });
 

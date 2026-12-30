@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { ConvexError, type Value } from 'convex/values';
 import { BRACKET_MESSAGES } from '../../../../convex/lib/bracket';
 import { TOURNAMENT_MESSAGES } from '../../../../convex/lib/tournamentInput';
@@ -637,6 +638,23 @@ describe('TournamentDetailsForm', () => {
       await o.flush();
       expect(text(status())).toContain('Details saved.');
       expect(undoButton()).toBeUndefined();
+    });
+
+    it('says why it was refused when the change that withdraws it came first', async () => {
+      for (const isTogether of [false, true]) {
+        await saved();
+        undoButton()!.click();
+        await o.flush();
+        o.subscription(GET)!.emit({ ...TOURNAMENT, ...WRITTEN, maximumTeams: 9 });
+        if (!isTogether) await o.flush();
+        const message = TOURNAMENT_MESSAGES.changedSince;
+        o.convex.calls[1].reject(
+          new ConvexError({ field: 'maximumTeams', code: 'changedSince', message }),
+        );
+        await o.flush();
+        expect(text(status())).toBe(`Details saved.${message}`);
+        TestBed.resetTestingModule();
+      }
     });
 
     it('stays while the tournament shows what the save wrote', async () => {

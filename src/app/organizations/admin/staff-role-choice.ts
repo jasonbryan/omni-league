@@ -36,7 +36,7 @@ const ROLES: Record<StaffRole, { label: string; does: (managed: string) => strin
           (valueChange)="role.set($event)"
         >
           @for (option of options(); track option.role) {
-            <div hlmField orientation="horizontal">
+            <div hlmField orientation="horizontal" class="py-0!">
               <hlm-radio
                 [inputId]="option.id"
                 [value]="option.role"

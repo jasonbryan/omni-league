@@ -26,7 +26,7 @@ import { adminPath } from './admin-path';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { INVITE_FORM_ALERTS, InviteForm, type InviteField } from './invite-form';
 import {
-  assignmentPhrases,
+  assignmentPhrase,
   NO_LISTS,
   StaffAssignmentPicker,
   type StaffPrograms,
@@ -185,7 +185,7 @@ interface CreatedInvite {
                 [roles]="roles()"
                 [role]="form.role()"
                 (roleChange)="chooseRole($event)"
-                [managed]="phrases().chosenFrom"
+                [managed]="managed()"
                 [whyNoManager]="
                   form.canChooseOrganizer()
                     ? null
@@ -275,7 +275,7 @@ export class StaffInvitePanel {
   );
   protected readonly leaguesPath = computed(() => adminPath(this.organizationSlug(), 'leagues'));
 
-  protected readonly phrases = computed(() => assignmentPhrases(this.lists()));
+  protected readonly managed = computed(() => assignmentPhrase(this.lists()));
   protected readonly roles = computed<StaffRole[]>(() =>
     this.mayManageAdmins() ? ['owner', 'admin', 'assigned'] : ['assigned'],
   );

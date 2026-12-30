@@ -132,7 +132,7 @@ describe('AdminStaff: the member panel', () => {
       expect(document.activeElement).toBe(o.row('mem_3'));
     });
 
-    it('an address that names nobody shows the list and leaves the address', async () => {
+    it('an address that names nobody shows the list and goes from the address bar', async () => {
       await open({ at: '?member=mem_nobody' });
       expect(panel()).toBeNull();
       expect(o.row('mem_3')).not.toBeNull();
@@ -184,9 +184,19 @@ describe('AdminStaff: the member panel', () => {
           `/app/organizations/${COASTAL.slug}/training/tuesday-serving-clinic#coaches`,
         ],
       ]);
-      expect(text(panel())).toContain(
-        'Coaches are added on the page of the camp or training program.',
-      );
+      const coaching = text(panel()!.querySelector('app-staff-coaching'));
+      expect(coaching).toMatch(/^Coach of/);
+      expect(coaching).toContain('Coaches are added on the page of the camp or training program.');
+    });
+
+    it('says nothing about coaching for someone who coaches nothing', async () => {
+      await open();
+      for (const id of ['mem_1', 'mem_2', 'mem_3', 'mem_noa']) {
+        await o.openRow(id);
+        expect(text(panel()!.querySelector('app-staff-coaching'))).toBe('');
+        expect(text(panel())).not.toContain('Coaches are added');
+        await o.escape();
+      }
     });
 
     it('reads as text, with no Save or Remove, on a row the viewer cannot change', async () => {
@@ -367,6 +377,39 @@ describe('AdminStaff: the member panel', () => {
       expect(o.button('Undo')).toBeUndefined();
     });
 
+    it('opened during its Undo, waits for it and starts from what it restored', async () => {
+      for (const isListFirst of [true, false]) {
+        await openPanel('mem_3');
+        await choose('admin');
+        await save();
+        await o.emit(LIST_MEMBERS, withPriya({ role: 'admin', leagueNames: [], leagueIds: [] }));
+        await o.resolve(0);
+        await o.press(o.button('Undo'));
+        await o.openRow('mem_3');
+        expect(text(panel()!.querySelector('[role="status"]'))).toBe('Undoing the last change…');
+        expect(panel()!.querySelector('form')).toBeNull();
+        if (isListFirst) await o.emit(LIST_MEMBERS, STAFF);
+        else o.subscription(LIST_MEMBERS)!.emit(STAFF);
+        await o.resolve(1);
+        expect(chosenRole()).toBe('member-role-assigned');
+        expect(checked()).toEqual(['Sunday Reverse Coed 4s', 'Thursday Night Coed 2s']);
+        expect(text(panel())).not.toContain('Someone else');
+        expect(panel()!.contains(document.activeElement)).toBe(true);
+        TestBed.resetTestingModule();
+        clearOverlays();
+      }
+    });
+
+    it('opens another person at once during an Undo', async () => {
+      await openPanel('mem_3');
+      await choose('admin');
+      await save();
+      await o.resolve(0);
+      await o.press(o.button('Undo'));
+      await o.openRow('mem_dana');
+      expect(chosenRole()).toBe('member-role-assigned');
+    });
+
     it('offers no Undo to someone who had no access, which nobody can be given', async () => {
       await openPanel('mem_noa');
       await toggle('Coed 7v7 Rec');
@@ -503,6 +546,64 @@ describe('AdminStaff: the member panel', () => {
       expect(text(o.find('[data-slot="changed-elsewhere"]'))).toBe('');
     });
 
+    describe('that leaves an admin nothing to change', () => {
+      const NOW_ADMIN = { role: 'admin', leagueNames: [], leagueIds: [] };
+      const SAYS = 'Someone else just changed this. Now: Admin. Only an owner can change this.';
+      const news = () => o.find('[data-slot="changed-elsewhere"]')!;
+      async function expectReadOnlyWithFocus() {
+        expect(text(news())).toBe(SAYS);
+        expect(panel()!.querySelector('form')).toBeNull();
+        expect(removeButton()).toBeUndefined();
+        expect(news().contains(document.activeElement)).toBe(true);
+        await o.escape();
+        expect(panel()).toBeNull();
+        expect(document.activeElement).toBe(o.row('mem_3'));
+      }
+
+      it('says so, takes the focus that was in the form, and still closes with Escape', async () => {
+        await openPanel('mem_3', { as: 'admin' });
+        o.button('Save', panel()!)!.focus();
+        await o.emit(LIST_MEMBERS, withPriya(NOW_ADMIN));
+        await expectReadOnlyWithFocus();
+      });
+
+      it('leaves focus on Close, which is still there', async () => {
+        await openPanel('mem_3', { as: 'admin' });
+        const close = o.find('button[aria-label="Close"]')!;
+        close.focus();
+        await o.emit(LIST_MEMBERS, withPriya(NOW_ADMIN));
+        expect(text(news())).toBe(SAYS);
+        expect(document.activeElement).toBe(close);
+      });
+
+      it('closes the question about a removal, and says so in the panel', async () => {
+        await openPanel('mem_3', { as: 'admin' });
+        await o.press(removeButton());
+        await o.emit(LIST_MEMBERS, withPriya(NOW_ADMIN));
+        expect(dialog()).toBeNull();
+        await expectReadOnlyWithFocus();
+      });
+
+      it('says so while the viewer’s own save is on its way, and when that is refused', async () => {
+        await openPanel('mem_3', { as: 'admin' });
+        await toggle('Coed 7v7 Rec');
+        await save();
+        await o.emit(LIST_MEMBERS, withPriya(NOW_ADMIN));
+        expect(text(news())).toBe(SAYS);
+        await o.reject(0, new ConvexError({ code: 'roleChanged' }));
+        await expectReadOnlyWithFocus();
+      });
+
+      it('gives the choices back when the change is undone', async () => {
+        await openPanel('mem_3', { as: 'admin' });
+        await toggle('Coed 7v7 Rec');
+        await o.emit(LIST_MEMBERS, withPriya(NOW_ADMIN));
+        await o.emit(LIST_MEMBERS, STAFF);
+        expect(checked()).toHaveLength(3);
+        expect(news().contains(document.activeElement)).toBe(true);
+      });
+    });
+
     it('says the person is gone, with only Close', async () => {
       await openPanel('mem_3');
       await o.emit(
@@ -529,15 +630,64 @@ describe('AdminStaff: the member panel', () => {
       expect(text(notice())).toBe('Priya Natarajan is now an admin.Undo');
     });
 
-    it('shows a failure on the page', async () => {
+    const REFUSED = new ConvexError({ code: 'roleChanged' });
+    const pageAlert = () => o.find('main [role="alert"]');
+
+    it('shows a failure on the page with focus, and says to open the person again', async () => {
       await openPanel('mem_3');
       await choose('admin');
       await save();
       await o.back();
-      await o.reject(0, new ConvexError({ code: 'roleChanged' }));
-      expect(text(o.find('main [role="alert"]'))).toContain(
-        "Priya Natarajan's access could not be changed.",
+      await o.reject(0, REFUSED);
+      expect(text(pageAlert())).toBe(
+        "Priya Natarajan's access could not be changed. Priya Natarajan's role was changed by someone else. Open Priya Natarajan again to see what they have now.",
       );
+      expect(document.activeElement).toBe(pageAlert());
+    });
+
+    it('shows a failed removal the same way', async () => {
+      await openPanel('mem_3');
+      await o.press(removeButton());
+      await o.press(o.button('Remove from staff', dialog()!));
+      await o.back();
+      expect([panel(), dialog()]).toEqual([null, null]);
+      await o.reject(0, REFUSED);
+      expect(text(pageAlert())).toBe(
+        "Priya Natarajan could not be removed. Priya Natarajan's role was changed by someone else. Open Priya Natarajan again to see what they have now.",
+      );
+      expect(document.activeElement).toBe(pageAlert());
+    });
+
+    it('a failure leaves focus on another control, and in the panel of another person', async () => {
+      await openPanel('mem_3');
+      await choose('admin');
+      await save();
+      await o.back();
+      o.row('mem_1').focus();
+      await o.reject(0, REFUSED);
+      expect(pageAlert()).not.toBeNull();
+      expect(document.activeElement).toBe(o.row('mem_1'));
+      await o.openRow('mem_3');
+      await choose('admin');
+      await save();
+      expect(pageAlert()).toBeNull();
+      await o.back();
+      await o.openRow('mem_dana');
+      await o.reject(1, REFUSED);
+      expect(pageAlert()).not.toBeNull();
+      expect(alert()).toBeNull();
+      expect(panel()!.contains(document.activeElement)).toBe(true);
+    });
+
+    it('a removal that fails after the person was opened again says so in that panel', async () => {
+      await openPanel('mem_3');
+      await o.press(removeButton());
+      await o.press(o.button('Remove from staff', dialog()!));
+      await o.back();
+      await o.openRow('mem_3');
+      await o.reject(0, REFUSED);
+      expect(text(alert())).toContain('Priya Natarajan could not be removed.');
+      expect(pageAlert()).toBeNull();
     });
   });
 

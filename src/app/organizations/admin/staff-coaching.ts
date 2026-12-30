@@ -12,10 +12,10 @@ export const COACHES_ARE_ADDED = 'Coaches are added on the page of the camp or t
   selector: 'app-staff-coaching',
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block text-sm' },
+  host: { class: 'block text-sm empty:hidden' },
   template: `
     @if (programs().length > 0) {
-      <h3 class="font-medium">Coaches</h3>
+      <h3 class="font-medium">Coach of</h3>
       <ul role="list" class="mt-1 mb-2 flex flex-col items-start gap-1">
         @for (program of programs(); track program.type + program.slug) {
           <li>
@@ -28,8 +28,8 @@ export const COACHES_ARE_ADDED = 'Coaches are added on the page of the camp or t
           </li>
         }
       </ul>
+      <p class="text-muted-foreground">{{ whereAdded }}</p>
     }
-    <p class="text-muted-foreground">{{ whereAdded }}</p>
   `,
 })
 export class StaffCoaching {

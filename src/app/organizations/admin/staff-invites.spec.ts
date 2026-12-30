@@ -84,13 +84,20 @@ describe('AdminStaff: the invite panel of a pending invite', () => {
     );
   });
 
+  it('heads what an invited coach will coach "Coach of", with where coaches are added', async () => {
+    await openPanel('inv_coach');
+    expect(text(panel()!.querySelector('app-staff-coaching'))).toBe(
+      'Coach ofJunior Beach Volleyball CampCoaches are added on the page of the camp or training program.',
+    );
+  });
+
   it('says what to do about an expired invite', async () => {
     await openPanel('inv_castillo');
     expect(text(panel()!.querySelector('h2 + p'))).toBe('Expired Oct 2, 2026');
     expect(text(panel())).toContain('Revoke it to invite this address again.');
   });
 
-  it('an address that names no invite shows the list and leaves the address', async () => {
+  it('an address that names no invite shows the list and goes from the address bar', async () => {
     await open({ at: '?invite=inv_none' });
     expect(panel()).toBeNull();
     expect(o.path()).toBe('');
@@ -160,12 +167,14 @@ describe('AdminStaff: the invite panel of a pending invite', () => {
       });
     }
 
-    it('shows its result on the page after Back closed the panel', async () => {
+    it('shows why it failed on the page, with focus, after Back closed the panel', async () => {
       await revoke();
       await o.back();
       expect(panel()).toBeNull();
       await o.reject(0, new Error('secret'));
-      expect(text(section().querySelector('[role="alert"]'))).toContain('could not be revoked.');
+      const failure = section().querySelector('[role="alert"]');
+      expect(text(failure)).toContain('could not be revoked.');
+      expect(document.activeElement).toBe(failure);
     });
 
     it('says an invite that someone else took away is no longer pending', async () => {
@@ -266,6 +275,17 @@ describe('AdminStaff: the invite panel of a pending invite', () => {
         expect(o.button('Undoing…', section())).toBeDefined();
         await o.resolve(1);
         expect(text(notice())).toContain('restored.');
+      });
+
+      it('says why when a press on it is refused after they passed', async () => {
+        await revoked();
+        await o.press(undo());
+        await wait(INVITE_RESTORE_WINDOW_MS);
+        await o.reject(1, new ConvexError({ code: 'windowPassed' }));
+        expect(text(notice())).toContain(INVITE_MESSAGES.restoreWindowPassed);
+        expect(undo()).toBeUndefined();
+        expect(o.button('Undoing…', section())).toBeUndefined();
+        expect(notice()!.contains(document.activeElement)).toBe(true);
       });
     });
   });

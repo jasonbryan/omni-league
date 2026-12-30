@@ -37,9 +37,7 @@ import {
   type StaffChange,
   type StoredAccess,
 } from './staff-access';
-import { StaffAccessText } from './staff-access-text';
 import type { StaffPrograms } from './staff-assignment-picker';
-import { StaffCoaching } from './staff-coaching';
 import { StaffGone } from './staff-gone';
 import { StaffMemberForm } from './staff-member-form';
 import { StaffRow } from './staff-row';
@@ -63,8 +61,6 @@ interface Notice {
     FormPanel,
     HlmCard,
     SavedNotice,
-    StaffAccessText,
-    StaffCoaching,
     StaffGone,
     StaffMemberForm,
     StaffRow,
@@ -91,9 +87,9 @@ interface Notice {
         [change]="noticeIn(null)"
         spacing="px-4 py-3 md:px-5"
       />
-      @if (failure(); as failure) {
+      @if (panel.failure(); as failure) {
         <div class="px-4 py-3 md:px-5">
-          <app-failure-alert [alert]="failure" />
+          <app-failure-alert #pageAlert [alert]="failure" />
         </div>
       }
       @if (failed()) {
@@ -149,18 +145,12 @@ interface Notice {
               description="Someone else removed them, or they left."
               (dismissed)="formPanel.close()"
             />
-          } @else if (whyReadOnly(); as why) {
-            <div class="flex flex-col gap-5 px-4 py-4 text-sm md:px-5 md:py-5">
-              <app-staff-access-text [access]="member" />
-              <p>{{ why }}</p>
-              <app-staff-coaching
-                [programs]="member.coaches ?? []"
-                [organizationSlug]="organizationSlug()"
-              />
-            </div>
+          } @else if (isUndoingFor(member)) {
+            <p role="status" class="px-4 py-4 text-sm md:px-5 md:py-5">Undoing the last change…</p>
           } @else {
             <app-staff-member-form
               [member]="member"
+              [whyReadOnly]="whyReadOnly()"
               [mayManageAdmins]="mayManageAdmins()"
               [programs]="programs()"
               [organizationSlug]="organizationSlug()"
@@ -216,6 +206,7 @@ export class StaffMembers {
 
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly listNotice = viewChild.required<SavedNotice>('listNotice');
+  private readonly pageAlert = viewChild<FailureAlert>('pageAlert');
   private readonly notices = viewChildren(SavedNotice);
   private readonly formPanel = viewChild.required(FormPanel);
   private readonly form = viewChild(StaffMemberForm);
@@ -228,14 +219,12 @@ export class StaffMembers {
     idOf: ({ membershipId }) => membershipId,
     panel: this.formPanel,
     focusWithoutRow: () => this.heading().nativeElement.focus(),
+    focusFailure: () => this.pageAlert()?.focus(),
   });
-  protected readonly busy = computed(
-    () => this.panel.isWorking() || this.notices().some((notice) => notice.undoing()),
-  );
+  private readonly isUndoing = computed(() => this.notices().some((notice) => notice.undoing()));
+  protected readonly busy = computed(() => this.panel.isWorking() || this.isUndoing());
 
   private readonly notice = signal<Notice | null>(null);
-  /** For a change that failed after Back closed its panel. */
-  protected readonly failure = signal<ConfirmAlertView | null>(null);
 
   /** The person as they were when the dialog opened, or when it last said that they had changed. */
   protected readonly removing = signal<MemberRow | null>(null);
@@ -264,7 +253,7 @@ export class StaffMembers {
   constructor() {
     effect(() => {
       // Nothing is left to confirm once Back, or someone else, took the panel's buttons away.
-      if (this.form()) return;
+      if (this.form() && this.whyReadOnly() === null) return;
       untracked(() => {
         if (this.dialog().isOpen()) this.dialog().close();
       });
@@ -276,20 +265,21 @@ export class StaffMembers {
     return notice?.membershipId === membershipId ? notice.change : null;
   }
 
+  /** The form would open on what the Undo is about to replace. */
+  protected isUndoingFor({ membershipId }: MemberRow): boolean {
+    return this.isUndoing() && this.notice()?.membershipId === membershipId;
+  }
+
   protected async save(change: StaffChange): Promise<void> {
     const { member } = change;
-    this.started(member);
+    this.panel.started(member);
     try {
       await this.sendRole(member, storedAccess(member), storedAs(change));
     } catch (failure) {
-      const alert = failureAlert(failure, {
-        name: member.name,
+      return this.changeFailed(member, failure, {
         title: `${member.name}'s access could not be changed.`,
         next: 'Check what is chosen here and save again.',
       });
-      if (this.panel.failed(member)) this.form()?.failed(alert);
-      else this.failure.set(alert);
-      return;
     }
     const { membershipId } = member;
     this.panel.finished(member, () =>
@@ -308,18 +298,15 @@ export class StaffMembers {
     if (!member || this.panel.isWorking()) return;
     const { membershipId, role: fromRole, name } = member;
     this.removeAlert.set(null);
-    if (!this.online()) return this.removeFailed(offlineAlert(name));
-    this.started(member);
+    if (!this.online()) return this.sayInDialog(offlineAlert(name));
+    this.panel.started(member);
     try {
       await this.removeCall.run({ membershipId, fromRole });
     } catch (failure) {
-      const alert = failureAlert(failure, {
-        ...{ name, title: `${name} could not be removed.` },
+      return this.changeFailed(member, failure, {
+        title: `${name} could not be removed.`,
         next: 'Check it, then remove them again.',
       });
-      if (!this.panel.failed(member)) return this.failure.set(alert);
-      this.removing.set(this.panel.row());
-      return this.removeFailed(alert);
     }
     const finish = () =>
       this.panel.finished(
@@ -344,14 +331,32 @@ export class StaffMembers {
     else this.form()?.focusRemove();
   }
 
-  private removeFailed(alert: ConfirmAlertView): void {
-    this.removeAlert.set(alert);
-    this.dialog().focusAlert();
+  private changeFailed(
+    member: MemberRow,
+    failure: unknown,
+    { title, next }: { title: string; next: string },
+  ): void {
+    const { name } = member;
+    this.panel.failed(
+      member,
+      () => this.sayInPanel(failureAlert(failure, { name, title, next })),
+      failureAlert(failure, { name, title, next: `Open ${name} again to see what they have now.` }),
+    );
   }
 
-  private started(member: MemberRow): void {
-    this.failure.set(null);
-    this.panel.started(member);
+  private sayInPanel(alert: ConfirmAlertView): boolean {
+    if (this.dialog().isOpen()) {
+      this.removing.set(this.panel.row());
+      this.sayInDialog(alert);
+      return true;
+    }
+    this.form()?.failed(alert);
+    return this.form() !== undefined;
+  }
+
+  private sayInDialog(alert: ConfirmAlertView): void {
+    this.removeAlert.set(alert);
+    this.dialog().focusAlert();
   }
 
   private sendRole({ membershipId }: MemberRow, from: StoredAccess, to: StoredAccess) {
