@@ -619,10 +619,11 @@ describe('AdminCamps', () => {
       expect(text(notice()!.querySelector('[data-slot="alert-title"]'))).toBe(
         'Junior Beach Volleyball Camp created.',
       );
-      const next = notice()!.querySelector<HTMLAnchorElement>('a')!;
-      expect([text(next), next.getAttribute('href')]).toEqual([
-        'Add sessions',
-        `/app/organizations/${COASTAL.slug}/camps/junior-beach-volleyball-camp#add-session`,
+      const next = [...notice()!.querySelectorAll<HTMLAnchorElement>('a')];
+      const path = `/app/organizations/${COASTAL.slug}/camps/junior-beach-volleyball-camp`;
+      expect(next.map((a) => [text(a), a.getAttribute('href')])).toEqual([
+        ['Add sessions', `${path}#add-session`],
+        ['Add a coach', `${path}#add-coach`],
       ]);
       expect(document.activeElement).toBe(createButton());
     });

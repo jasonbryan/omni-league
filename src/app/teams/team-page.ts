@@ -820,7 +820,8 @@ export class TeamPage {
     'Invite your players next. Each invite link is shown once.';
   protected readonly captainLine = 'You’re the captain. You invite players and manage the roster.';
   protected readonly organizerLine = computed(() => {
-    const organized = this.team()?.tournament?.name ?? this.leagueName();
+    const organized =
+      this.team()?.tournament?.name ?? `${this.seasonName()} · ${this.leagueName()}`;
     return `You’re an organizer of ${organized}, so you can manage this team’s roster.`;
   });
   protected readonly seasonName = computed(() => this.team()?.season?.name ?? '');

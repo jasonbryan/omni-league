@@ -399,7 +399,7 @@ describe('trainings.getPublicPage', () => {
       name: 'Tuesday Serving Clinic',
       slug: 'tuesday-serving-clinic',
       sportName: 'Beach volleyball',
-      coachName: 'Dana Ruiz',
+      coachNames: ['Dana Ruiz'],
       minimumAge: 16,
       locations: [
         { name: 'bravo Beach', address: '2 Bravo St' },

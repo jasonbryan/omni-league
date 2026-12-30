@@ -23,12 +23,19 @@ export const REMOVE_SESSION = 'campSessions:remove';
 export const UPDATE_PLACES = 'campSessions:updatePlaces';
 export const SET_PRICE = 'campSessions:setPrice';
 export const PUBLISH_CAMP = 'camps:publish';
+export const LIST_COACHES = 'programCoaches:listForManagement';
+export const ADD_COACH = 'programCoaches:add';
+export const RENAME_COACH = 'programCoaches:rename';
+export const REMOVE_COACH = 'programCoaches:remove';
+export const RESTORE_COACH = 'programCoaches:undoRemove';
 export const LIST_MINE = 'organizations:listMine';
 export const CAMP_ARGS = { orgSlug: COASTAL.slug, campSlug: 'junior-beach-volleyball-camp' };
 export const SESSIONS_ARGS = { campId: 'cp_junior' };
+export const COACHES_ARGS = { programId: 'pg_junior' };
 
 export const CAMP = {
   campId: 'cp_junior',
+  programId: 'pg_junior',
   organizationId: COASTAL.organizationId,
   organization: { name: COASTAL.name, slug: COASTAL.slug },
   role: 'owner',

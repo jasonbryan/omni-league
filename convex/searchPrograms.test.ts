@@ -571,6 +571,7 @@ describe('search.programs and camps', () => {
         name: 'Junior Beach Volleyball Camp',
         slug: 'junior-beach-volleyball-camp',
         sportName: 'Beach volleyball',
+        coachNames: [],
         minimumAge: 9,
         maximumAge: 14,
         locationNames: ['North Beach Sand Courts'],

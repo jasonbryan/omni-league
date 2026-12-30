@@ -104,7 +104,9 @@ describe('TeamPage: rosters in a season', () => {
   it('an organizer on no roster gets the organizer line and no viewer note', async () => {
     await open({ ...PARTY, viewerCanManage: true, viewerTeamName: null });
     expect(main().querySelector('[data-testid="viewer-note"]')).toBeNull();
-    expect(main().textContent).toContain('You’re an organizer of Sunday Reverse Coed 4s');
+    expect(main().textContent).toContain(
+      'You’re an organizer of Summer 2027 · Sunday Reverse Coed 4s',
+    );
   });
 
   it('draws the season’s teams placeholder through the skeleton, rounded-md', async () => {

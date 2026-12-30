@@ -15,6 +15,7 @@ import {
 } from './divisions';
 import { createdNowBy } from './createdBy';
 import type { CopiedFees } from './priceWrites';
+import { insertCoach } from './programCoaches';
 import { CAMP_SESSIONS_LIMIT } from './campLookup';
 import { LEAGUE_MESSAGES, type LeagueInputError } from './leagueInput';
 import { classDates, MAX_TRAINING_WEEKS, type TrainingPattern } from './trainingPattern';
@@ -626,6 +627,7 @@ export interface NewTraining {
   slug: string;
   sport: Sport;
   locationIds: Id<'locations'>[];
+  /** The first coach. */
   coachName: string;
   minimumAge?: number;
   maximumAge?: number;
@@ -657,12 +659,12 @@ export async function insertDraftTraining(
     searchText,
     current: false,
   });
+  await insertCoach(ctx, { _id: programId, organizationId }, training.coachName);
   return ctx.db.insert('trainings', {
     programId,
     organizationId,
     status: 'draft',
     sport: training.sport,
-    coachName: training.coachName,
     ...(training.minimumAge !== undefined && { minimumAge: training.minimumAge }),
     ...(training.maximumAge !== undefined && { maximumAge: training.maximumAge }),
     ...(training.seriesPriceCents && { seriesPriceCents: training.seriesPriceCents }),

@@ -297,7 +297,7 @@ const rosterRowValidator = v.object({
   minor: v.union(v.null(), v.object({ guardianName: v.string() })),
   viewerCanRename: v.boolean(),
   viewerCanRemove: v.boolean(),
-  /** Set for the league's organizers, on an entry whose player price is due; a captain may not mark it. */
+  /** Set for the season's organizers, on an entry whose player price is due; a captain may not mark it. */
   viewerCanMarkOffline: v.optional(v.literal(true)),
   /** Set for those who manage the team, on a placed free agent, who waits again once removed. `takesPayment` says that what they paid leaves with them. */
   placement: v.optional(v.object({ takesPayment: v.boolean() })),

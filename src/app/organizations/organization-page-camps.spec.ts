@@ -32,6 +32,7 @@ const JUNIOR: PublicCampRows[number] = {
   name: 'Junior Beach Volleyball Camp',
   slug: 'junior-beach-volleyball-camp',
   sportName: 'Beach volleyball',
+  coachNames: [],
   minimumAge: 9,
   maximumAge: 14,
   locationNames: ['North Beach Sand Courts'],
@@ -236,6 +237,22 @@ describe('the Camps section', () => {
       );
       expect(text(row.querySelector('[data-row-status]'))).toContain('Jul 5 – Jul 9, 2027');
       expect(text(rows(harness)[0].querySelector('h3 + p'))).toBe('Age 8');
+    });
+
+    it('names the coaches of a camp that has some, and has no coach line for one with none', async () => {
+      const coachLines = () =>
+        rows(harness).map((row) => text(row.querySelector('[data-slot="coach"]')) || null);
+      expect(coachLines()).toEqual([null, null]);
+      await emit(
+        harness,
+        pagedResults({
+          ...withCamps([
+            { ...SOCCER_CAMP, coachNames: ['Lee Park'] },
+            { ...JUNIOR, coachNames: ['Dana Ruiz', 'Marcus Webb'] },
+          ]),
+        }),
+      );
+      expect(coachLines()).toEqual(['Coach Lee Park', 'Coaches Dana Ruiz and Marcus Webb']);
     });
 
     it('shows Registration open with its deadline and a Register link to the sessions', () => {

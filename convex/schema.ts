@@ -425,11 +425,19 @@ export default defineSchema({
     .index('by_sessionId_and_userId_and_participantKey', ['sessionId', 'userId', 'participantKey'])
     .index('by_userId', ['userId']),
 
+  // The people who lead a camp or training program, by name only. Written by `convex/programCoaches.ts` and `convex/lib/programCoaches.ts`.
+  programCoaches: defineTable({
+    organizationId: v.id('organizations'),
+    programId: v.id('programs'),
+    name: v.string(),
+    /** The place in the program's list, from 0. A removal leaves a gap. */
+    position: v.number(),
+  }).index('by_programId_and_position', ['programId', 'position']),
+
   // The training part of a program of type `training`; `programs` holds its name, slug, sport, status, and locations. Written only by `convex/lib/tenantWrites.ts`.
   trainings: defineTable({
     programId: v.id('programs'),
     organizationId: v.id('organizations'),
-    coachName: v.string(),
     /** Whole years, `MIN_TRAINING_AGE` to `MAX_TRAINING_AGE`; either bound may be absent, and `minimumAge` is no higher than `maximumAge` when both are set. */
     minimumAge: v.optional(v.number()),
     maximumAge: v.optional(v.number()),

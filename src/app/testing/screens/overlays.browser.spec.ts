@@ -28,7 +28,7 @@ const EVERY_SIZE = [
   { screen: 'the admin staff tab', button: /^Invite staff$/ },
   { screen: 'the admin staff tab as an admin sees it', button: /^Invite staff$/ },
   { screen: 'the admin staff tab', button: /^Make manager/ },
-  { screen: 'the admin staff tab', button: /^Change leagues and programs/ },
+  { screen: 'the admin staff tab', button: /^Change leagues, seasons, and programs/ },
   { screen: 'the league management page', button: /^Publish/ },
   { screen: 'the league management page', button: /^Create a season$/ },
   { screen: 'the league management page', button: /^Edit details$/ },
@@ -66,6 +66,8 @@ const EVERY_SIZE = [
   { screen: 'the camp management page', button: /^Mark paid offline/ },
   { screen: 'the camp management page', button: /^Add a session$/ },
   { screen: 'the camp management page', button: /^Edit / },
+  { screen: 'the camp management page', button: /^Add a coach$/ },
+  { screen: 'the camp management page', button: /^Rename / },
   { screen: 'the training management page', button: /^Publish/ },
   {
     screen: 'the training management page',

@@ -110,7 +110,7 @@ describe('the staff assignment picker', () => {
     it('describes the choice once, naming the kinds on offer', () => {
       const { root } = render({ leagues: LEAGUES, camps: CAMPS });
       expect(root.querySelector('#leagues-description')?.textContent?.trim()).toBe(
-        'Choose one or more leagues or camps.',
+        'Choose one or more leagues, seasons, or camps.',
       );
     });
 
@@ -137,7 +137,7 @@ describe('the staff assignment picker', () => {
         'leagues-error',
       ]);
       expect(root.querySelector('#leagues-error')?.textContent).toContain(
-        'Choose at least one league or camp.',
+        'Choose at least one league, season, or camp.',
       );
       expect(root.querySelector('#league-1')?.getAttribute('aria-invalid')).toBe('true');
     });
@@ -387,7 +387,7 @@ describe('the staff assignment picker', () => {
       box.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
       fixture.detectChanges();
 
-      expect(choice.error()).toBe('Choose at least one league.');
+      expect(choice.error()).toBe('Choose at least one league or season.');
       expect(root.querySelector('#leagues-error')).not.toBeNull();
     });
 
@@ -422,8 +422,8 @@ describe('assignmentPhrases', () => {
     expect(
       assignmentPhrases({ leagues: LEAGUES, tournaments: TOURNAMENTS, camps: CAMPS, training: [] }),
     ).toEqual({
-      chosenFrom: 'leagues, tournaments, and camps',
-      chosenFromEither: 'leagues, tournaments, or camps',
+      chosenFrom: 'leagues, seasons, tournaments, and camps',
+      chosenFromEither: 'leagues, seasons, tournaments, or camps',
     });
   });
 

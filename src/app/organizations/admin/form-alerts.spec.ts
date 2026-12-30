@@ -2,6 +2,7 @@ import { DETAILS_ALERTS } from '../league/league-details-state';
 import { SEASON_FORM_ALERTS } from '../league/season-form';
 import { LOGO_ALERTS } from './admin-logo';
 import { AlertTexts } from './alert-text';
+import { COACH_FORM_ALERTS } from './coach-form-state';
 import { INVITE_FORM_ALERTS } from './invite-form';
 import { LEAGUE_FORM_ALERTS } from './league-form';
 import { FORM_ALERTS } from './location-form';
@@ -12,6 +13,7 @@ type AlertMap = Record<string, { title?: string; description: string }>;
 
 const ALERT_MAPS: Record<string, AlertMap> = {
   'location form': FORM_ALERTS,
+  'coach form': COACH_FORM_ALERTS,
   'league form': LEAGUE_FORM_ALERTS,
   'invite form': INVITE_FORM_ALERTS,
   'season form': SEASON_FORM_ALERTS,

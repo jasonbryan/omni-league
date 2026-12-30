@@ -23,6 +23,7 @@ import {
   upcomingTrainings,
 } from './lib/trainingPublicList';
 import { currentFloorCents } from './lib/priceWrites';
+import { coachNamesOf } from './lib/programCoaches';
 import { publicTrainingPrices } from './lib/publicPrices';
 import { dateAtUtcMinus12 } from './lib/registration';
 import { roleValidator } from './lib/roles';
@@ -134,7 +135,7 @@ export const listForOrganization = query({
       programId: v.id('programs'),
       name: v.string(),
       slug: v.string(),
-      coachName: v.string(),
+      coachNames: v.array(v.string()),
       minimumAge: v.optional(v.number()),
       maximumAge: v.optional(v.number()),
       status: programStatusValidator,
@@ -156,7 +157,7 @@ export const listForOrganization = query({
         programId: program._id,
         name: program.name,
         slug: program.slug,
-        coachName: training.coachName,
+        coachNames: await coachNamesOf(ctx, program._id),
         ...(training.minimumAge !== undefined && { minimumAge: training.minimumAge }),
         ...(training.maximumAge !== undefined && { maximumAge: training.maximumAge }),
         status: program.status,
@@ -172,6 +173,7 @@ export const getForManagement = query({
     v.null(),
     v.object({
       trainingId: v.id('trainings'),
+      programId: v.id('programs'),
       organizationId: v.id('organizations'),
       organization: v.object({ name: v.string(), slug: v.string() }),
       role: roleValidator,
@@ -179,7 +181,6 @@ export const getForManagement = query({
       slug: v.string(),
       status: programStatusValidator,
       sportName: v.string(),
-      coachName: v.string(),
       minimumAge: v.optional(v.number()),
       maximumAge: v.optional(v.number()),
       pattern: v.optional(trainingPatternValidator),
@@ -209,6 +210,7 @@ export const getForManagement = query({
     const floorCents = currentFloorCents(found.training);
     return {
       trainingId: found.training._id,
+      programId: found.program._id,
       organizationId: organization._id,
       role: membership.role,
       ...(await trainingDetails(ctx, organization, found)),
@@ -278,7 +280,7 @@ export const getPublicPage = query({
       name: details.name,
       slug: details.slug,
       sportName: details.sportName,
-      coachName: details.coachName,
+      coachNames: await coachNamesOf(ctx, found.program._id),
       ...(details.minimumAge !== undefined && { minimumAge: details.minimumAge }),
       ...(details.maximumAge !== undefined && { maximumAge: details.maximumAge }),
       locations: details.locations,

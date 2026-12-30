@@ -174,7 +174,7 @@ const TRAINING = [
     programId: 'pg_serving',
     name: 'Tuesday Serving Clinic',
     slug: 'tuesday-serving-clinic',
-    coachName: 'Dana Ruiz',
+    coachNames: ['Dana Ruiz'],
     status: 'draft',
   },
   {
@@ -182,7 +182,7 @@ const TRAINING = [
     programId: 'pg_passing',
     name: 'Adult Passing Clinic',
     slug: 'adult-passing-clinic',
-    coachName: 'Lee Park',
+    coachNames: ['Lee Park'],
     minimumAge: 16,
     status: 'draft',
   },
@@ -860,7 +860,7 @@ describe('AdminStaff', () => {
       expect(input('role-organizer').getAttribute('name')).toBe('role');
       expect(text(document.querySelector('label[for="role-organizer"]'))).toBe('Manager');
       expect(text(document.querySelector('#role-organizer-description'))).toBe(
-        'Runs only the leagues you choose.',
+        'Runs only the leagues and seasons you choose.',
       );
       expect(text(document.querySelector('label[for="role-admin"]'))).toBe('Admin');
       expect(text(document.querySelector('#role-admin-description'))).toBe(
@@ -1115,11 +1115,11 @@ describe('AdminStaff', () => {
       expect(calls()).toEqual([]);
     });
 
-    it('a manager with no league shows "Choose at least one league." and focuses the first league when Email is valid', async () => {
+    it('a manager with no league shows "Choose at least one league or season." and focuses the first league when Email is valid', async () => {
       await openFullForm();
       await type('email', 'dana@example.com');
       await submit();
-      expect(error('leagues')).toBe('Choose at least one league.');
+      expect(error('leagues')).toBe('Choose at least one league or season.');
       expect(document.activeElement).toBe(league(1));
       expect(error('email')).toBeNull();
       expect(calls()).toEqual([]);
@@ -1129,7 +1129,7 @@ describe('AdminStaff', () => {
       await openFullForm();
       await submit();
       expect(error('email')).toBe('Enter their email address.');
-      expect(error('leagues')).toBe('Choose at least one league.');
+      expect(error('leagues')).toBe('Choose at least one league or season.');
       expect(document.activeElement).toBe(input('email'));
     });
 
@@ -1189,7 +1189,7 @@ describe('AdminStaff', () => {
       expect(error('leagues')).toBeNull();
       await submit();
       expect(error('email')).toBe('Enter their email address.');
-      expect(error('leagues')).toBe('Choose at least one league.');
+      expect(error('leagues')).toBe('Choose at least one league or season.');
     });
 
     it('clears the error on the keystroke that makes the value valid', async () => {
@@ -1208,7 +1208,7 @@ describe('AdminStaff', () => {
       await leaveLeagues(1, league(2));
       expect(error('leagues')).toBeNull();
       await leaveLeagues(2, null);
-      expect(error('leagues')).toBe('Choose at least one league.');
+      expect(error('leagues')).toBe('Choose at least one league or season.');
       await toggleLeague(3);
       expect(error('leagues')).toBeNull();
     });
@@ -1238,7 +1238,7 @@ describe('AdminStaff', () => {
     it('names tournaments in the role description and the picker, the leagues first', async () => {
       await openWithTournaments();
       expect(text(document.querySelector('#role-organizer-description'))).toBe(
-        'Runs only the leagues and tournaments you choose.',
+        'Runs only the leagues, seasons, and tournaments you choose.',
       );
       const leagues = document.querySelector('fieldset#leagues')!;
       const tournaments = document.querySelector('fieldset#tournaments')!;
@@ -1249,7 +1249,7 @@ describe('AdminStaff', () => {
         leagues.compareDocumentPosition(tournaments) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       expect(text(leagues.querySelector('#leagues-description'))).toBe(
-        'Choose one or more leagues or tournaments.',
+        'Choose one or more leagues, seasons, or tournaments.',
       );
       expect(tournaments.querySelector('#leagues-description')).toBeNull();
       expect(tournament(1).getAttribute('role')).toBe('checkbox');
@@ -1260,7 +1260,7 @@ describe('AdminStaff', () => {
       await openWithTournaments([]);
       expect(document.querySelector('fieldset#tournaments')).toBeNull();
       expect(text(document.querySelector('#role-organizer-description'))).toBe(
-        'Runs only the leagues you choose.',
+        'Runs only the leagues and seasons you choose.',
       );
       expect(text(document.querySelector('#leagues-description'))).toBe('Choose one or more.');
     });
@@ -1398,7 +1398,7 @@ describe('AdminStaff', () => {
       await openWithTournaments();
       await type('email', 'dana@example.com');
       await submit();
-      expect(error('leagues')).toBe('Choose at least one league or tournament.');
+      expect(error('leagues')).toBe('Choose at least one league, season, or tournament.');
       expect(document.querySelector('fieldset#tournaments #leagues-error')).not.toBeNull();
       for (const group of ['leagues', 'tournaments']) {
         const fieldset = document.querySelector(`fieldset#${group}`)!;
@@ -1413,7 +1413,7 @@ describe('AdminStaff', () => {
       await openForm({ members: MEMBERS, pending: PENDING, leagues: [], tournaments: TOURNAMENTS });
       await type('email', 'dana@example.com');
       await submit();
-      expect(error('leagues')).toBe('Choose at least one league or tournament.');
+      expect(error('leagues')).toBe('Choose at least one league, season, or tournament.');
       expect(document.activeElement).toBe(tournament(1));
     });
 
@@ -1429,7 +1429,7 @@ describe('AdminStaff', () => {
       expect(error('leagues')).toBeNull();
       league(1).dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
       await o.harness.fixture.whenStable();
-      expect(error('leagues')).toBe('Choose at least one league or tournament.');
+      expect(error('leagues')).toBe('Choose at least one league, season, or tournament.');
       tournament(2).click();
       await o.harness.fixture.whenStable();
       expect(error('leagues')).toBeNull();
@@ -1505,10 +1505,10 @@ describe('AdminStaff', () => {
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       expect(text(document.querySelector('#role-organizer-description'))).toBe(
-        'Runs only the leagues, tournaments, and camps you choose.',
+        'Runs only the leagues, seasons, tournaments, and camps you choose.',
       );
       expect(text(document.querySelector('#leagues-description'))).toBe(
-        'Choose one or more leagues, tournaments, or camps.',
+        'Choose one or more leagues, seasons, tournaments, or camps.',
       );
       expect(camps.querySelector('#leagues-description')).toBeNull();
       expect(camp(1).getAttribute('role')).toBe('checkbox');
@@ -1519,7 +1519,7 @@ describe('AdminStaff', () => {
       await openWithCamps([], TOURNAMENTS);
       expect(document.querySelector('fieldset#camps')).toBeNull();
       expect(text(document.querySelector('#role-organizer-description'))).toBe(
-        'Runs only the leagues and tournaments you choose.',
+        'Runs only the leagues, seasons, and tournaments you choose.',
       );
     });
 
@@ -1610,7 +1610,7 @@ describe('AdminStaff', () => {
       await openWithCamps();
       await type('email', 'dana@example.com');
       await submit();
-      expect(error('leagues')).toBe('Choose at least one league or camp.');
+      expect(error('leagues')).toBe('Choose at least one league, season, or camp.');
       expect(document.querySelector('fieldset#camps #leagues-error')).not.toBeNull();
       expect(document.activeElement).toBe(league(1));
       expect(calls()).toEqual([]);
@@ -1620,7 +1620,7 @@ describe('AdminStaff', () => {
       await openWithCamps(CAMPS, TOURNAMENTS);
       await type('email', 'dana@example.com');
       await submit();
-      expect(error('leagues')).toBe('Choose at least one league, tournament, or camp.');
+      expect(error('leagues')).toBe('Choose at least one league, season, tournament, or camp.');
     });
 
     it('"Invite someone else" returns the form with no camp chosen', async () => {
@@ -1699,10 +1699,10 @@ describe('AdminStaff', () => {
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       expect(text(document.querySelector('#role-organizer-description'))).toBe(
-        'Runs only the leagues, tournaments, camps, and training programs you choose.',
+        'Runs only the leagues, seasons, tournaments, camps, and training programs you choose.',
       );
       expect(text(document.querySelector('#leagues-description'))).toBe(
-        'Choose one or more leagues, tournaments, camps, or training programs.',
+        'Choose one or more leagues, seasons, tournaments, camps, or training programs.',
       );
       expect(training(1).getAttribute('role')).toBe('checkbox');
       expect(training(1).getAttribute('aria-checked')).toBe('false');
@@ -1712,7 +1712,7 @@ describe('AdminStaff', () => {
       await openWithTraining([], { tournaments: TOURNAMENTS });
       expect(document.querySelector('fieldset#training')).toBeNull();
       expect(text(document.querySelector('#role-organizer-description'))).toBe(
-        'Runs only the leagues and tournaments you choose.',
+        'Runs only the leagues, seasons, and tournaments you choose.',
       );
     });
 
@@ -1780,7 +1780,7 @@ describe('AdminStaff', () => {
       await openWithTraining();
       await type('email', 'dana@example.com');
       await submit();
-      expect(error('leagues')).toBe('Choose at least one league or training program.');
+      expect(error('leagues')).toBe('Choose at least one league, season, or training program.');
       expect(document.querySelector('fieldset#training #leagues-error')).not.toBeNull();
       expect(calls()).toEqual([]);
     });
@@ -2542,7 +2542,7 @@ describe('AdminStaff', () => {
         [
           'a league is gone',
           { code: 'leaguesGone', message: INVITE_MESSAGES.restoreLeaguesGone },
-          'A league on this invite no longer exists. Invite this address again with the leagues you want.',
+          'A league, season, or program on this invite no longer exists. Invite this address again with the leagues, seasons, and programs you want.',
         ],
       ];
       for (const [name, data, description] of refusals) {

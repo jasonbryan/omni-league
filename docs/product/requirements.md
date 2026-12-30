@@ -247,12 +247,12 @@ An organization offers **programs** of four **program types**: league, tournamen
 - Comparable products split this up in different ways. TeamSnap nests program, season, division, and team, with registration per season ([TeamSnap](https://info.teamsnap.com/youth-sports-registration-software.html)). LeagueApps lists camps, clubs, leagues, and tournaments as program types ([LeagueApps](https://leagueapps.com/)). Playpass sells leagues, tournaments, and clubs, plus bookings with a capacity per slot ([Playpass](https://playpass.com/)).
 - **Rejected alternative:** adding a `type` field to the `leagues` table. A camp has no format, minimum roster size, or standings, so the league fields would sit empty. A camp would also be called a "league" in code, the glossary, and URLs.
 
-| Type       | People register for                                  | Who registers                                       | Structure                                                           | Results                            |
-| ---------- | ---------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------- |
-| League     | A season, one run of the league                      | Teams (captain), people joining a team, free agents | Repeating seasons; teams; a schedule of games                       | Standings                          |
-| Tournament | The tournament, a one-time event of one or more days | Teams (captain) and people joining a team           | A bracket, optionally after pools; maximum teams                    | Pool standings and bracket results |
-| Camp       | A session with dates, for example June 8 to 12       | Adults where the ages allow; guardians for minors   | Sessions, each with places and a deadline; an age range on the camp | None                               |
-| Training   | The weekly series, or one class where allowed        | Adults where the ages allow; guardians for minors   | Classes from a weekly pattern, each with places; a coach            | None at first                      |
+| Type       | People register for                                  | Who registers                                       | Structure                                                                                      | Results                            |
+| ---------- | ---------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------- |
+| League     | A season, one run of the league                      | Teams (captain), people joining a team, free agents | Repeating seasons; teams; a schedule of games                                                  | Standings                          |
+| Tournament | The tournament, a one-time event of one or more days | Teams (captain) and people joining a team           | A bracket, optionally after pools; maximum teams                                               | Pool standings and bracket results |
+| Camp       | A session with dates, for example June 8 to 12       | Adults where the ages allow; guardians for minors   | Sessions, each with places and a deadline; an age range on the camp; up to 10 coaches, or none | None                               |
+| Training   | The weekly series, or one class where allowed        | Adults where the ages allow; guardians for minors   | Classes from a weekly pattern, each with places; one to 10 coaches                             | None at first                      |
 
 Every type shares:
 

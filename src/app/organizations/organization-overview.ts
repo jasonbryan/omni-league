@@ -49,6 +49,7 @@ import {
 import { UNSEEN_OPEN_SEASON_COUNT } from './open-seasons-seen';
 import { leadingKind, openIntro, registerForText, type OpenCardKind } from './open-registration';
 import { campAgesLabel } from '../../../convex/lib/campInput';
+import { coachesText } from '../../../convex/lib/coachInput';
 import { campStatus, shownCampSession, upcomingCamps } from './camp-status';
 import { campOfferDates, campOfferPrice, openCampOffers } from './open-camp-offers';
 import { pagingWithoutDropped, type ListPaging } from './list-paging';
@@ -598,6 +599,14 @@ function rowId(
                               >
                             </h3>
                             <p class="mt-0.5 text-sm">{{ camp.ages }}</p>
+                            @if (camp.coaches; as coaches) {
+                              <p
+                                data-slot="coach"
+                                class="mt-0.5 text-sm text-muted-foreground wrap-anywhere"
+                              >
+                                {{ coaches }}
+                              </p>
+                            }
                             <p class="mt-0.5 text-sm text-muted-foreground">{{ camp.where }}</p>
                           </div>
                           <p data-row-status [class]="statusClass">
@@ -1110,6 +1119,7 @@ export class OrganizationOverview {
       href: publicProgramPath('camp', this.page().slug, camp.slug),
       names: publicProgramNames('camp', this.page(), camp),
       ages: campAgesLabel(camp.minimumAge, camp.maximumAge),
+      coaches: coachesText(camp.coachNames),
       where: [camp.sportName, camp.locationNames.join(', ')].filter(Boolean).join(' · '),
       status: campStatus(
         shownCampSession(camp.sessions, this.now()) ?? camp.sessions[0],
@@ -1147,7 +1157,7 @@ export class OrganizationOverview {
         href: publicProgramPath('training', this.page().slug, program.slug),
         names: publicProgramNames('training', this.page(), program),
         pattern: trainingPatternText(program),
-        who: [`Coach ${program.coachName}`, ...ages].join(' · '),
+        who: [coachesText(program.coachNames), ...ages].join(' · '),
         where: [program.sportName, program.locationNames.join(', ')].filter(Boolean).join(' · '),
         status,
       };

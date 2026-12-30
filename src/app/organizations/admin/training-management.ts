@@ -25,7 +25,6 @@ import {
   lucidePencil,
   lucideRepeat,
   lucideUndo2,
-  lucideUserRound,
   lucideUsers,
 } from '@ng-icons/lucide';
 import { ConvexError } from 'convex/values';
@@ -57,10 +56,12 @@ import { HlmSkeleton } from '../../ui/skeleton';
 import { TRAINING_PRICE_TEXTS } from '../prices/price-text';
 import { PricesCard } from '../prices/prices-card';
 import type { ProgramPricing, SavePrices } from '../prices/program-pricing';
+import { AddCoachLanding } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { FormPanel } from '../../core/forms/form-panel';
 import { heldRow } from './held-row';
+import { ProgramCoaches } from './program-coaches';
 import { ProgramFrame } from './program-frame';
 import { TRAINING_PUBLISH_MESSAGES } from '../../../../convex/lib/trainingInput';
 import { openRows } from './open-rows';
@@ -96,6 +97,7 @@ type Outcome =
     NgIcon,
     PlacesEditor,
     PricesCard,
+    ProgramCoaches,
     ProgramFrame,
     RegistrantMarks,
     SavedNotice,
@@ -116,7 +118,6 @@ type Outcome =
       lucidePencil,
       lucideRepeat,
       lucideUndo2,
-      lucideUserRound,
       lucideUsers,
     }),
   ],
@@ -136,16 +137,6 @@ type Outcome =
       [paymentsViewer]="paymentsViewer()"
       [publishProgram]="publishProgram()"
     >
-      <ng-template #detailsBeforeAges>
-        @if (training(); as training) {
-          <div class="px-4 py-2.5 md:px-5">
-            <dt class="flex items-center gap-2 text-sm text-muted-foreground">
-              <ng-icon name="lucideUserRound" class="shrink-0 text-base" aria-hidden="true" />Coach
-            </dt>
-            <dd class="mt-1 font-medium wrap-anywhere">{{ training.coachName }}</dd>
-          </div>
-        }
-      </ng-template>
       <ng-template #detailsAfterLocations>
         @if (pattern(); as pattern) {
           <div class="px-4 py-2.5 md:px-5">
@@ -485,6 +476,12 @@ type Outcome =
               [waitlistCount]="training.waitlistCount ?? 0"
             />
           }
+          <app-program-coaches
+            class="mt-4 md:mt-6"
+            programType="training"
+            [programId]="training.programId"
+            [role]="training.role"
+          />
         }
       </ng-template>
     </app-program-frame>
@@ -566,6 +563,7 @@ export class TrainingManagement {
   protected readonly context = inject(TrainingContext);
   private readonly injector = inject(Injector);
   private readonly landing = inject(TrainingScheduleLanding);
+  private readonly addCoachLanding = inject(AddCoachLanding);
   private readonly cancelCall = injectMutation(api.trainingClasses.cancel);
   private readonly restoreCall = injectMutation(api.trainingClasses.restore);
   private readonly placesCall = injectMutation(api.trainingClasses.updatePlaces);
@@ -707,6 +705,7 @@ export class TrainingManagement {
 
   constructor() {
     effect(() => this.landOnceAnswered());
+    effect(() => this.settleWithoutCoaches());
   }
 
   /** Waits for a running Undo, whose failure would otherwise be told to no one. */
@@ -810,6 +809,12 @@ export class TrainingManagement {
       // The Schedule classes button goes once there are classes.
       whenOpenerGone: () => this.statusBox()?.nativeElement.focus(),
     });
+  }
+
+  /** The coaches section settles its own landing, and renders only once the program is ready. */
+  private settleWithoutCoaches(): void {
+    const state = this.state();
+    if (state !== 'loading' && state !== 'ready') this.addCoachLanding.settle();
   }
 
   private landOnceAnswered(): void {

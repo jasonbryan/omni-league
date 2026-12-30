@@ -983,11 +983,12 @@ describe('trainings.getForManagement', () => {
     orgSlug = 'org-a',
   ) => caller.query(api.trainings.getForManagement, { orgSlug, trainingSlug });
 
-  test('answers an admin and an assigned manager with the program, its coach, role, and no pattern before scheduling', async () => {
+  test('answers an admin and an assigned manager with the program, its role, and no pattern before scheduling', async () => {
     const s = await setup();
     const asAdmin = await get(s.adminA);
     expect(asAdmin).toMatchObject({
       trainingId: s.serving.trainingId,
+      programId: s.serving.programId,
       organizationId: s.organizationA,
       organization: { name: 'Org A', slug: 'org-a' },
       role: 'admin',
@@ -995,7 +996,6 @@ describe('trainings.getForManagement', () => {
       slug: 'tuesday-serving-clinic',
       status: 'draft',
       sportName: 'Beach volleyball',
-      coachName: 'Dana Ruiz',
       locations: [{ name: 'Alpha Field', address: '1 Alpha St' }],
     });
     expect(asAdmin).not.toHaveProperty('pattern');

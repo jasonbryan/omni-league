@@ -222,7 +222,7 @@ describe('TeamPage: invites', () => {
       roster: [{ ...SHARKS.roster[0], isViewer: false }],
     });
     expect(main().textContent).toContain(
-      'You’re an organizer of Sunday Reverse Coed 4s, so you can manage this team’s roster.',
+      'You’re an organizer of Summer 2027 · Sunday Reverse Coed 4s, so you can manage this team’s roster.',
     );
     expect(main().textContent).not.toContain('You’re the captain.');
     expect(inviteButton()).toBeDefined();

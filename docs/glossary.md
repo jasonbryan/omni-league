@@ -12,7 +12,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Admin:** a staff role that manages everything in one organization but its Stripe account, its platform bills, and who its owners and admins are. [ADR 0012](decisions/0012-stripe-connect.md) calls it an org admin.
 - **Adult confirmation:** the required "I am 18 or older" box on sign-up.
 - **Captain:** the player who registers a team, invites people to it, and reports its scores.
-- **Coach:** the name of the person who leads a training program. Not an account.
+- **Coach:** the name of a person who leads a camp or a training program, shown on its public page. A program can have several. Not an account, and it gives no access.
 - **Free agent:** a person who registers for a season without a team, and pays its player price as they do. They are **waiting** until an organizer places them on a team, then **placed**; the organization refunds one it never places.
 - **Guardian:** an adult account holder who adds and manages a minor.
 - **Manager:** a staff role that runs only the leagues, single seasons, tournaments, camps, and training programs assigned to it. [ADR 0011](decisions/0011-transactional-email.md) and [ADR 0012](decisions/0012-stripe-connect.md) call it a league organizer.
@@ -106,7 +106,7 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 - **Class:** one dated training meeting, with its own places.
 - **Series:** all the classes of a training program, registered for in one step.
 - **Single-class registration:** a place in one class only, where the program allows it.
-- **Training program:** a program of weekly classes for individuals, led by a coach.
+- **Training program:** a program of weekly classes for individuals, led by one or more coaches.
 - **Training registration:** one participant's place in a series or in a single class.
 
 ## Tournaments, games, and scores

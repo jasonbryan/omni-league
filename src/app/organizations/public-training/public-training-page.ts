@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
+import { coachesText } from '../../../../convex/lib/coachInput';
 import { trainingAgesLabel } from '../../../../convex/lib/trainingInput';
 import { trainingPatternText } from '../../../../convex/lib/trainingPattern';
 import { AuthService } from '../../core/auth/auth.service';
@@ -25,7 +26,7 @@ function description(training: PublicTrainingData): string {
     training.minimumAge === undefined && training.maximumAge === undefined
       ? ''
       : ` · ${trainingAgesLabel(training.minimumAge, training.maximumAge)}`;
-  return `${training.sportName}${ages}. Coach ${training.coachName}. ${trainingPatternText(training.pattern)}.`;
+  return `${training.sportName}${ages}. ${coachesText(training.coachNames)}. ${trainingPatternText(training.pattern)}.`;
 }
 
 @Component({

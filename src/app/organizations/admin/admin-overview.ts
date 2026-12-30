@@ -156,7 +156,7 @@ const COUNT_LINK =
                 <div class="min-w-0 flex-1">
                   <h3 class="font-medium">Invite staff (optional)</h3>
                   <p class="mt-0.5 text-sm text-muted-foreground">
-                    Add another admin, or a manager for the leagues you choose.
+                    Add another admin, or a manager for the leagues and seasons you choose.
                   </p>
                   <a
                     [routerLink]="staffPath()"

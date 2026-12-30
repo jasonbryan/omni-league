@@ -228,6 +228,15 @@ describe('PublicTrainingPage populated', () => {
     ]);
   });
 
+  it('names every coach in the details and the description', async () => {
+    emit({ ...TUESDAY_CLINIC, coachNames: ['Dana Ruiz', 'Marcus Webb'] });
+    await settle(harness);
+    expect(spaced(host(harness).querySelector('main dl > div'))).toBe(
+      'Coaches Dana Ruiz and Marcus Webb',
+    );
+    expect(metaContent('og:description')).toContain('. Coaches Dana Ruiz and Marcus Webb. ');
+  });
+
   it('leaves out the ages when neither bound is set', async () => {
     TestBed.resetTestingModule();
     const noAges = await open();

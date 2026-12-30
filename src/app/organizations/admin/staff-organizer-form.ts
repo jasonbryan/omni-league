@@ -337,11 +337,11 @@ export class StaffOrganizerForm {
   );
   protected readonly alertTitle = computed(() =>
     this.mode() === 'change'
-      ? 'The leagues and programs could not be saved.'
+      ? 'The leagues, seasons, and programs could not be saved.'
       : 'The role could not be changed.',
   );
   protected readonly savingText = computed(() =>
-    this.mode() === 'change' ? 'Saving the leagues and programs.' : 'Saving the role.',
+    this.mode() === 'change' ? 'Saving the leagues, seasons, and programs.' : 'Saving the role.',
   );
 
   private readonly picker = viewChild(StaffAssignmentPicker);

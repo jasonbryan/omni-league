@@ -52,7 +52,7 @@ const TRAINING_ROW = {
   programId: 'pg_serving',
   name: 'Tuesday Serving Clinic',
   slug: 'tuesday-serving-clinic',
-  coachName: 'Dana Ruiz',
+  coachNames: ['Dana Ruiz'],
   status: 'draft',
 };
 
@@ -69,6 +69,13 @@ const ADMIN = {
   'leagues:draftCount': 1,
   'locations:listForAdmin': COASTAL_LOCATIONS,
   'memberships:staffCount': 2,
+};
+
+const COACHES = {
+  'programCoaches:listForManagement': [
+    { programCoachId: 'pc_dana', name: 'Dana Ruiz' },
+    { programCoachId: 'pc_marcus', name: 'Marcus Webb' },
+  ],
 };
 
 const OVERVIEW = {
@@ -662,9 +669,10 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the camp management page',
     CAMP_URL,
-    { phone: 16, desktop: 16 },
+    { phone: 21, desktop: 21 },
     {
       ...ADMIN,
+      ...COACHES,
       'camps:getForManagement': CAMP,
       'campSessions:listForCamp': SESSIONS.map((row) => ({ ...row, priceCents: 15000 })),
       'campRegistrations:listForSession': [MAYA_DUE, PAT_MARKED],
@@ -677,9 +685,10 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the training management page',
     TRAINING_URL,
-    { phone: 13, desktop: 13 },
+    { phone: 18, desktop: 18 },
     {
       ...ADMIN,
+      ...COACHES,
       'trainings:getForManagement': {
         ...SCHEDULED_TRAINING,
         seriesPriceCents: 12000,
@@ -697,9 +706,10 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the management page of a training program with no classes',
     TRAINING_URL,
-    { phone: 7, desktop: 7 },
+    { phone: 12, desktop: 12 },
     {
       ...ADMIN,
+      ...COACHES,
       'trainings:getForManagement': TRAINING,
       'trainingClasses:listForTraining': [],
     },

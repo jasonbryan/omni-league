@@ -182,7 +182,6 @@ const DRAFT_DESCRIPTION = 'Only your staff can see it. Publish it to put its pag
                 <h2 id="details-heading" class="font-semibold">Details</h2>
               </div>
               <dl class="grid py-1.5 sm:grid-cols-2">
-                <ng-container [ngTemplateOutlet]="detailsBeforeAges() ?? null" />
                 <div class="px-4 py-2.5 md:px-5">
                   <dt class="flex items-center gap-2 text-sm text-muted-foreground">
                     <ng-icon name="lucideUsers" class="shrink-0 text-base" aria-hidden="true" />{{
@@ -273,7 +272,6 @@ export class ProgramFrame {
   readonly paymentsViewer = input.required<PaymentsViewer>();
   readonly publishProgram = input.required<(() => Promise<unknown>) | null>();
 
-  protected readonly detailsBeforeAges = contentChild('detailsBeforeAges', { read: TemplateRef });
   protected readonly detailsAfterLocations = contentChild('detailsAfterLocations', {
     read: TemplateRef,
   });

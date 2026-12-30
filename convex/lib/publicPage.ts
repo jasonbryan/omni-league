@@ -132,6 +132,7 @@ const publicCampSessionFields = {
 // `sessions` are those that had not ended when the query ran, in start order, because a query does not rerun as time passes: the page picks the next one by its own clock, and `lastSessionEndDate` lets it drop a camp that has ended since.
 const publicCampListRowFields = {
   ...publicCampRowFields,
+  coachNames: v.array(v.string()),
   lastSessionEndDate: v.string(),
   sessions: v.array(v.object({ name: v.string(), ...publicCampSessionFields })),
 };
@@ -149,7 +150,7 @@ const publicTrainingListRowFields = {
   name: v.string(),
   slug: v.string(),
   sportName: v.string(),
-  coachName: v.string(),
+  coachNames: v.array(v.string()),
   minimumAge: v.optional(v.number()),
   maximumAge: v.optional(v.number()),
   locationNames: v.array(v.string()),
@@ -496,6 +497,7 @@ export const publicCampPageValidator = v.object({
   name: v.string(),
   slug: v.string(),
   sportName: v.string(),
+  coachNames: v.array(v.string()),
   minimumAge: v.number(),
   maximumAge: v.number(),
   locations: v.array(v.object({ name: v.string(), address: v.string() })),
@@ -514,7 +516,7 @@ export const publicTrainingPageValidator = v.object({
   name: v.string(),
   slug: v.string(),
   sportName: v.string(),
-  coachName: v.string(),
+  coachNames: v.array(v.string()),
   minimumAge: v.optional(v.number()),
   maximumAge: v.optional(v.number()),
   locations: v.array(v.object({ name: v.string(), address: v.string() })),

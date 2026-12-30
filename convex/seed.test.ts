@@ -17,6 +17,7 @@ import { checkCampSessionFields } from './lib/campSessionInput';
 import { checkSeasonFields } from './lib/seasonInput';
 import { checkSeasonPrices, seasonPriceLimits } from './lib/seasonPricing';
 import { WEEKDAY_NAMES, checkTrainingPattern, weekdayOf } from './lib/trainingPattern';
+import { coachNamesOf } from './lib/programCoaches';
 import { DEMO_ORGANIZATION_SLUGS, isReservedSlug, isSlug } from './lib/slugs';
 import { sportName } from './lib/sports';
 import { insertLeague, insertLocation, insertTenant, defaultDivision } from './lib/tenantWrites';
@@ -1451,16 +1452,18 @@ describe('seed:demo training', () => {
     });
   }
 
-  test('adds the published Tuesday Serving Clinic, coached by Dana Ruiz with no ages, and the Thursday Drop-in Clinic, coached by Marcus Webb, to Gulf Coast Sport & Social, and a second run adds none', async () => {
+  test('adds the published Tuesday Serving Clinic, coached by Dana Ruiz with no ages, and the Thursday Drop-in Clinic, coached by Marcus Webb and Priya Nair, to Gulf Coast Sport & Social, and a second run adds none', async () => {
     const t = setup();
     expect((await t.mutation(internal.seed.insertDemoData, {})).trainings).toBe(2);
     expect((await t.mutation(internal.seed.insertDemoData, {})).trainings).toBe(0);
     const { organizationId, location, trainings, programs } = await trainingRows(t);
     expect(trainings).toHaveLength(2);
-    for (const [index, [name, slug, coachName]] of [
-      ['Tuesday Serving Clinic', 'tuesday-serving-clinic', 'Dana Ruiz'],
-      ['Thursday Drop-in Clinic', 'thursday-drop-in-clinic', 'Marcus Webb'],
-    ].entries()) {
+    for (const [index, [name, slug, coachNames]] of (
+      [
+        ['Tuesday Serving Clinic', 'tuesday-serving-clinic', ['Dana Ruiz']],
+        ['Thursday Drop-in Clinic', 'thursday-drop-in-clinic', ['Marcus Webb', 'Priya Nair']],
+      ] as const
+    ).entries()) {
       expect(programs[index]).toMatchObject({
         organizationId,
         type: 'training',
@@ -1475,8 +1478,8 @@ describe('seed:demo training', () => {
         programId: programs[index]?._id,
         status: 'published',
         sport: 'beachVolleyball',
-        coachName,
       });
+      expect(await t.run((ctx) => coachNamesOf(ctx, programs[index]._id))).toEqual(coachNames);
       expect(trainings[index]?.lastClassDate).toBeDefined();
       expect(trainings[index]).not.toHaveProperty('minimumAge');
       expect(trainings[index]).not.toHaveProperty('maximumAge');
@@ -1650,12 +1653,26 @@ describe('seed:demo training classes', () => {
       await ctx.db.replace('trainings', training._id, {
         programId: training.programId,
         organizationId: training.organizationId,
-        coachName: training.coachName,
         status: training.status,
         sport: training.sport,
       });
     });
     expect((await t.mutation(internal.seed.insertDemoData, {})).trainingClasses).toBe(8);
+  });
+});
+
+describe('seed:demo camp coaches', () => {
+  test('gives the Junior Beach Volleyball Camp two coaches and the Fall Break Camp none, and a second run adds none', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    await t.mutation(internal.seed.insertDemoData, {});
+    const namesOf = (slug: string) =>
+      t.run(async (ctx) => {
+        const program = (await ctx.db.query('programs').collect()).find((row) => row.slug === slug);
+        return coachNamesOf(ctx, program!._id);
+      });
+    expect(await namesOf('junior-beach-volleyball-camp')).toEqual(['Dana Ruiz', 'Priya Nair']);
+    expect(await namesOf('fall-break-camp')).toEqual([]);
   });
 });
 

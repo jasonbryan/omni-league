@@ -27,6 +27,7 @@ import { api, injectQuery, skipToken } from '../../core/data/convex';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
+import { ADD_COACH_FRAGMENT } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { injectPublishableType } from './publishable-type';
 import { AdminContext, bindAdminTitle } from './admin-context';
@@ -117,6 +118,12 @@ import { NOTICE_LINK, ROW_TITLE_LINK } from './link-classes';
                 [fragment]="tab.text.nextStep.fragment"
                 [class]="noticeLink"
                 >{{ tab.text.nextStep.label }}</a
+              >
+              <a
+                [routerLink]="tab.programPath(created.slug)"
+                [fragment]="addCoachFragment"
+                [class]="noticeLink + ' ms-3'"
+                >Add a coach</a
               ></app-admin-alert
             >
           </div>
@@ -239,6 +246,7 @@ export class AdminProgramTab {
   protected readonly organization = this.context.organization;
   protected readonly primaryButton = PRIMARY_BUTTON;
   protected readonly noticeLink = NOTICE_LINK;
+  protected readonly addCoachFragment = ADD_COACH_FRAGMENT;
   protected readonly placeholders = [1, 2, 3];
   protected readonly rowLink = ROW_TITLE_LINK;
 

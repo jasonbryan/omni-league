@@ -373,7 +373,7 @@ describe('invites.create', () => {
         data: {
           field: 'leagues',
           code: 'leaguesEmpty',
-          message: 'Choose at least one league or tournament.',
+          message: 'Choose at least one league, season, or tournament.',
         },
       });
     });

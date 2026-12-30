@@ -55,11 +55,14 @@ describe('testing:seedTraining', () => {
     ]);
     const [training] = await t.run((ctx) => ctx.db.query('trainings').collect());
     expect(training).toMatchObject({
-      coachName: 'Dana Ruiz',
       minimumAge: 16,
       programId: programs[0]?._id,
     });
     expect(training).not.toHaveProperty('maximumAge');
+    const coaches = await t.run((ctx) => ctx.db.query('programCoaches').collect());
+    expect(coaches).toEqual([
+      expect.objectContaining({ name: 'Dana Ruiz', programId: programs[0]?._id }),
+    ]);
   });
 
   test('refuses an unknown organization, a location it does not have, and a taken web address', async () => {

@@ -1,6 +1,7 @@
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { today } from './campPublicList';
+import { coachNamesOf } from './programCoaches';
 import { leagueLocations } from './publicLeague';
 import { sportName, type Sport } from './sports';
 import { MAX_TRAINING_WEEKS } from './trainingPattern';
@@ -96,7 +97,7 @@ export async function publicTrainingRow(
     name: program.name,
     slug: program.slug,
     sportName: sportName(program.sport),
-    coachName: training.coachName,
+    coachNames: await coachNamesOf(ctx, program._id),
     ...(training.minimumAge !== undefined && { minimumAge: training.minimumAge }),
     ...(training.maximumAge !== undefined && { maximumAge: training.maximumAge }),
     locationNames: (await leagueLocations(ctx, organization, program)).map(({ name }) => name),

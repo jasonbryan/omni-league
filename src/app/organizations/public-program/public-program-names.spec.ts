@@ -21,7 +21,7 @@ describe.each(PROGRAMS)('the %s names', (type, name) => {
   describe('publicProgramNames', () => {
     it('keeps the slug and the name of the organization and the program under its type, and nothing else', () => {
       const organization = { ...ORGANIZATION, logoUrl: 'https://cdn.example/a.png' };
-      const program = { ...PROGRAM, maximumTeams: 16, coachName: 'Dana' };
+      const program = { ...PROGRAM, maximumTeams: 16, coachNames: ['Dana'] };
       const state = publicProgramNames(type, organization, program);
 
       expect(state).toEqual(NAMES);
