@@ -17,6 +17,9 @@ export interface CoachedProgram {
   icon: 'lucideTent' | 'lucideDumbbell';
 }
 
+const detailOf = (kind: string, organization: string, { archived }: { archived?: true }) =>
+  [kind, organization, ...(archived ? ['Archived'] : [])].join(' · ');
+
 /** The camps and training programs the reader coaches, in the order `organizations.listMine` gives. */
 export function coachedPrograms(organizations: readonly StaffedOrganization[]): CoachedProgram[] {
   return organizations.flatMap(({ name: organization, slug, camps = [], trainings = [] }) => [
@@ -25,7 +28,7 @@ export function coachedPrograms(organizations: readonly StaffedOrganization[]): 
       .map((camp) => ({
         path: campPath(slug, camp.slug),
         name: camp.name,
-        detail: `Camp · ${organization}`,
+        detail: detailOf('Camp', organization, camp),
         icon: 'lucideTent' as const,
       })),
     ...trainings
@@ -33,7 +36,7 @@ export function coachedPrograms(organizations: readonly StaffedOrganization[]): 
       .map((training) => ({
         path: trainingPath(slug, training.slug),
         name: training.name,
-        detail: `Training · ${organization}`,
+        detail: detailOf('Training', organization, training),
         icon: 'lucideDumbbell' as const,
       })),
   ]);

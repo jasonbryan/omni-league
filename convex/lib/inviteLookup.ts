@@ -54,7 +54,10 @@ export async function publishedTeamParent(
       : null;
   }
   const season = team.seasonId ? await ctx.db.get('seasons', team.seasonId) : null;
-  return season?.status === 'published' ? { kind: 'season', season } : null;
+  const league = season && (await ctx.db.get('leagues', season.leagueId));
+  return league?.status === 'published' && season?.status === 'published'
+    ? { kind: 'season', season }
+    : null;
 }
 
 export interface UsableTeamInvite {

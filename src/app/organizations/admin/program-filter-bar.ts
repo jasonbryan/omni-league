@@ -86,7 +86,7 @@ export class ProgramFilterBarSkeleton {
   protected readonly chipRow = CHIP_ROW;
   protected readonly selectRow = SELECT_ROW;
   // The chips' widths, so the placeholders wrap onto the same number of lines.
-  protected readonly chipWidths = ['w-16', 'w-20', 'w-28', 'w-32', 'w-20'];
+  protected readonly chipWidths = ['w-16', 'w-20', 'w-28', 'w-32', 'w-20', 'w-28'];
 }
 
 @Component({

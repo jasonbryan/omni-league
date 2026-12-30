@@ -33,7 +33,7 @@ import {
   ProgramFilterBarSkeleton,
   injectProgramFilters,
 } from './program-filter-bar';
-import { runsOf } from './program-filters';
+import { runsOf } from '../../../../convex/lib/programStatus';
 import { ProgramStatusBadge } from './program-status-badge';
 import { PRIMARY_BUTTON } from './button-classes';
 import { CreatePanel, type CreatedProgram } from './create-panel';
@@ -231,7 +231,9 @@ export class AdminTournaments {
 
   private readonly list = injectQuery(api.tournaments.listForOrganization, () => {
     const organization = this.context.organization();
-    return organization ? { organizationId: organization.organizationId } : skipToken;
+    return organization
+      ? { organizationId: organization.organizationId, withArchived: true }
+      : skipToken;
   });
 
   private readonly locationList = injectQuery(api.locations.listForAdmin, () => {
@@ -249,7 +251,6 @@ export class AdminTournaments {
       ? undefined
       : this.list.value()?.map((tournament) => ({
           ...tournament,
-          publication: tournament.status,
           runs: runsOf(tournament),
         })),
   );

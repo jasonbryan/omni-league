@@ -6,31 +6,25 @@ import { Checkbox } from '../../ui/checkbox';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import type { AssignmentChoice } from './assignment-choice';
 
-export interface InviteLeagueChoice {
+interface NamedChoice {
+  name: string;
+  /** Offered only where it is assigned already, so it can be taken away. */
+  archived?: boolean;
+}
+
+export interface InviteLeagueChoice extends NamedChoice {
   leagueId: Id<'leagues'>;
-  name: string;
 }
 
-export interface InviteTournamentChoice {
+export interface InviteProgramChoice extends NamedChoice {
   programId: Id<'programs'>;
-  name: string;
-}
-
-export interface InviteCampChoice {
-  programId: Id<'programs'>;
-  name: string;
-}
-
-export interface InviteTrainingChoice {
-  programId: Id<'programs'>;
-  name: string;
 }
 
 export interface AssignmentLists {
   leagues: readonly InviteLeagueChoice[];
-  tournaments: readonly InviteTournamentChoice[];
-  camps: readonly InviteCampChoice[];
-  training: readonly InviteTrainingChoice[];
+  tournaments: readonly InviteProgramChoice[];
+  camps: readonly InviteProgramChoice[];
+  training: readonly InviteProgramChoice[];
 }
 
 const AND = new Intl.ListFormat('en-US', { type: 'conjunction' });
@@ -42,6 +36,7 @@ interface PickerGroup {
   items: {
     controlId: string;
     name: string;
+    archived: boolean;
     checked: boolean;
     toggle: (checked: boolean) => void;
   }[];
@@ -117,7 +112,12 @@ export function assignmentLoadFailure(failed: {
                 [showInvalid]="!!choice().error()"
               />
               <div hlmFieldContent>
-                <label hlmFieldLabel [attr.for]="item.controlId">{{ item.name }}</label>
+                <label hlmFieldLabel [attr.for]="item.controlId"
+                  >{{ item.name }}
+                  @if (item.archived) {
+                    <span class="font-normal text-muted-foreground">(archived)</span>
+                  }
+                </label>
               </div>
             </div>
           }
@@ -139,9 +139,9 @@ export function assignmentLoadFailure(failed: {
 export class StaffAssignmentPicker {
   readonly choice = input.required<AssignmentChoice>();
   readonly leagues = input<readonly InviteLeagueChoice[]>([]);
-  readonly tournaments = input<readonly InviteTournamentChoice[]>([]);
-  readonly camps = input<readonly InviteCampChoice[]>([]);
-  readonly training = input<readonly InviteTrainingChoice[]>([]);
+  readonly tournaments = input<readonly InviteProgramChoice[]>([]);
+  readonly camps = input<readonly InviteProgramChoice[]>([]);
+  readonly training = input<readonly InviteProgramChoice[]>([]);
   readonly idPrefix = input('');
 
   private readonly boxes = viewChildren(Checkbox);
@@ -167,9 +167,10 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'leagues',
         legend: 'Leagues',
-        items: this.leagues().map(({ leagueId, name }, index) => ({
+        items: this.leagues().map(({ leagueId, name, archived = false }, index) => ({
           controlId: `${prefix}league-${index + 1}`,
           name,
+          archived,
           checked: selected.has(leagueId),
           toggle: (checked) => choice.toggleLeague(leagueId, checked),
         })),
@@ -179,9 +180,10 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'tournaments',
         legend: 'Tournaments',
-        items: this.tournaments().map(({ programId, name }, index) => ({
+        items: this.tournaments().map(({ programId, name, archived = false }, index) => ({
           controlId: `${prefix}tournament-${index + 1}`,
           name,
+          archived,
           checked: selectedTournaments.has(programId),
           toggle: (checked) => choice.toggleTournament(programId, checked),
         })),
@@ -191,9 +193,10 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'camps',
         legend: 'Camps',
-        items: this.camps().map(({ programId, name }, index) => ({
+        items: this.camps().map(({ programId, name, archived = false }, index) => ({
           controlId: `${prefix}camp-${index + 1}`,
           name,
+          archived,
           checked: selectedCamps.has(programId),
           toggle: (checked) => choice.toggleCamp(programId, checked),
         })),
@@ -203,9 +206,10 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'training',
         legend: 'Training programs',
-        items: this.training().map(({ programId, name }, index) => ({
+        items: this.training().map(({ programId, name, archived = false }, index) => ({
           controlId: `${prefix}training-${index + 1}`,
           name,
+          archived,
           checked: selectedTrainings.has(programId),
           toggle: (checked) => choice.toggleTraining(programId, checked),
         })),

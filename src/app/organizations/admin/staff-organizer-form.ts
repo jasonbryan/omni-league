@@ -40,10 +40,8 @@ import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import {
   assignmentLoadFailure,
   StaffAssignmentPicker,
-  type InviteCampChoice,
+  type InviteProgramChoice,
   type InviteLeagueChoice,
-  type InviteTournamentChoice,
-  type InviteTrainingChoice,
 } from './staff-assignment-picker';
 import { STICKY_FOOTER_CLEARANCE, StickyFooter } from './sticky-footer';
 import { StickyFooterFocus } from './sticky-footer-focus';
@@ -265,9 +263,9 @@ export class StaffOrganizerForm {
   readonly mode = input<OrganizerFormMode>('make');
   readonly organizationSlug = input.required<string>();
   readonly leagues = input<readonly InviteLeagueChoice[] | undefined>();
-  readonly tournaments = input<readonly InviteTournamentChoice[] | undefined>();
-  readonly camps = input<readonly InviteCampChoice[] | undefined>();
-  readonly training = input<readonly InviteTrainingChoice[] | undefined>();
+  readonly tournaments = input<readonly InviteProgramChoice[] | undefined>();
+  readonly camps = input<readonly InviteProgramChoice[] | undefined>();
+  readonly training = input<readonly InviteProgramChoice[] | undefined>();
   readonly leaguesFailed = input(false);
   readonly tournamentsFailed = input(false);
   readonly campsFailed = input(false);

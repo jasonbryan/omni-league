@@ -24,6 +24,7 @@ import {
 } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { INVITE_MESSAGES, INVITE_RESTORE_WINDOW_MS } from '../../../../convex/lib/inviteInput';
+import type { LeagueStatus } from '../../../../convex/lib/leagueStatus';
 import { mayInOrganization, staffActionFor } from '../../../../convex/lib/permissions';
 import type { Role } from '../../../../convex/lib/roles';
 import {
@@ -47,6 +48,7 @@ import { NotSavedView } from '../../offline/not-saved-view';
 import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { formatDay } from './format-day';
 import { CAP_NOTE } from './note-classes';
+import type { InviteProgramChoice } from './staff-assignment-picker';
 import { StaffCoaching } from './staff-coaching';
 import { StaffInvitePanel } from './staff-invite-panel';
 import { assignedNames, managesNothing, StaffMembers } from './staff-members';
@@ -94,6 +96,17 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
  * A failure that is not offline came from the server, so retrying the same press would fail the same way, and Undo goes.
  * Every query here is for owners and admins only; the area's parent has already shown the no-access view to anyone else, so none is asked for them.
  */
+function programChoices(
+  rows: readonly { programId: Id<'programs'>; name: string; status: LeagueStatus }[] | undefined,
+): InviteProgramChoice[] | undefined {
+  return rows
+    ?.map(({ programId, name, status }) => ({ programId, name, archived: status === 'archived' }))
+    .sort((x, y) => compareNames(x.name, y.name));
+}
+
+const current = <T extends { archived?: boolean }>(choices: readonly T[] | undefined) =>
+  choices?.filter(({ archived }) => !archived);
+
 @Component({
   selector: 'app-admin-staff',
   imports: [
@@ -380,13 +393,13 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
             [organizationName]="organization.name"
             [organizationSlug]="organization.slug"
             [mayManageAdmins]="mayManageAdmins()"
-            [leagues]="leagueChoices()"
+            [leagues]="currentLeagues()"
             [leaguesFailed]="leaguesFailed()"
-            [tournaments]="tournamentChoices()"
+            [tournaments]="currentTournaments()"
             [tournamentsFailed]="tournamentsFailed()"
-            [camps]="campChoices()"
+            [camps]="currentCamps()"
             [campsFailed]="campsFailed()"
-            [training]="trainingChoices()"
+            [training]="currentTrainings()"
             [trainingFailed]="trainingFailed()"
             (done)="invitePanel.close()"
           />
@@ -470,22 +483,30 @@ export class AdminStaff {
 
   private readonly leagueList = injectQuery(api.leagues.listForAdmin, () => {
     const organization = this.context.organization();
-    return organization ? { organizationId: organization.organizationId } : skipToken;
+    return organization
+      ? { organizationId: organization.organizationId, withArchived: true }
+      : skipToken;
   });
 
   private readonly tournamentList = injectQuery(api.tournaments.listForOrganization, () => {
     const organization = this.context.organization();
-    return organization ? { organizationId: organization.organizationId } : skipToken;
+    return organization
+      ? { organizationId: organization.organizationId, withArchived: true }
+      : skipToken;
   });
 
   private readonly campList = injectQuery(api.camps.listForOrganization, () => {
     const organization = this.context.organization();
-    return organization ? { organizationId: organization.organizationId } : skipToken;
+    return organization
+      ? { organizationId: organization.organizationId, withArchived: true }
+      : skipToken;
   });
 
   private readonly trainingList = injectQuery(api.trainings.listForOrganization, () => {
     const organization = this.context.organization();
-    return organization ? { organizationId: organization.organizationId } : skipToken;
+    return organization
+      ? { organizationId: organization.organizationId, withArchived: true }
+      : skipToken;
   });
 
   protected readonly memberRows = computed(() => this.memberList.value());
@@ -525,29 +546,20 @@ export class AdminStaff {
   });
 
   protected readonly leagueChoices = computed(() =>
-    this.leagueList.value()?.map(({ leagueId, name }) => ({ leagueId, name })),
+    this.leagueList
+      .value()
+      ?.map(({ leagueId, name, status }) => ({ leagueId, name, archived: status === 'archived' })),
   );
-
   protected readonly tournamentChoices = computed(() =>
-    this.tournamentList
-      .value()
-      ?.map(({ programId, name }) => ({ programId, name }))
-      .sort((x, y) => compareNames(x.name, y.name)),
+    programChoices(this.tournamentList.value()),
   );
+  protected readonly campChoices = computed(() => programChoices(this.campList.value()));
+  protected readonly trainingChoices = computed(() => programChoices(this.trainingList.value()));
 
-  protected readonly campChoices = computed(() =>
-    this.campList
-      .value()
-      ?.map(({ programId, name }) => ({ programId, name }))
-      .sort((x, y) => compareNames(x.name, y.name)),
-  );
-
-  protected readonly trainingChoices = computed(() =>
-    this.trainingList
-      .value()
-      ?.map(({ programId, name }) => ({ programId, name }))
-      .sort((x, y) => compareNames(x.name, y.name)),
-  );
+  protected readonly currentLeagues = computed(() => current(this.leagueChoices()));
+  protected readonly currentTournaments = computed(() => current(this.tournamentChoices()));
+  protected readonly currentCamps = computed(() => current(this.campChoices()));
+  protected readonly currentTrainings = computed(() => current(this.trainingChoices()));
 
   protected readonly notice = signal<Notice | null>(null);
 

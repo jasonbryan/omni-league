@@ -16,7 +16,7 @@ import { freeAgentStatusValidator } from './lib/freeAgent';
 import { participantValidator } from './lib/individualRegistration';
 import { inviteStatusValidator } from './lib/inviteStatus';
 import { leagueGameStatusValidator } from './lib/leagueGameInput';
-import { leagueStatusValidator } from './lib/leagueStatus';
+import { leagueStatusValidator, publicationValidator } from './lib/leagueStatus';
 import { poolValidator } from './lib/pools';
 import { programStatusValidator, programTypeValidator } from './lib/programs';
 import { roleValidator } from './lib/roles';
@@ -163,7 +163,6 @@ export default defineSchema({
   })
     .index('by_organizationId_and_name', ['organizationId', 'name'])
     .index('by_organizationId_and_slug', ['organizationId', 'slug'])
-    .index('by_organizationId_and_sortName', ['organizationId', 'sortName'])
     .index('by_organizationId_and_status_and_sortName', ['organizationId', 'status', 'sortName'])
     .index('by_organizationId_and_sport_and_status_and_sortName', [
       'organizationId',
@@ -187,6 +186,8 @@ export default defineSchema({
     slug: v.string(),
     sport: sportValidator,
     status: programStatusValidator,
+    /** What the program was before it was archived, which a restore gives back. Set only while `status` is `archived`. */
+    archivedFrom: v.optional(publicationValidator),
     locationIds: v.array(v.id('locations')),
     gender: genderValidator,
     playersPerSide: v.number(),
@@ -262,7 +263,6 @@ export default defineSchema({
     ...copiedFeeFields,
   })
     .index('by_programId', ['programId'])
-    .index('by_organizationId_and_startDate', ['organizationId', 'startDate'])
     .index('by_organizationId_and_status_and_endDate', ['organizationId', 'status', 'endDate'])
     .index('by_organizationId_and_sport_and_status_and_endDate', [
       'organizationId',
@@ -350,7 +350,7 @@ export default defineSchema({
     .index('by_programId', ['programId'])
     // The admin list reads newest first, which the status index below cannot give.
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
-    .index('by_organizationId', ['organizationId'])
+    .index('by_organizationId_and_status', ['organizationId', 'status'])
     .index('by_organizationId_and_status_and_lastSessionEndDate', [
       'organizationId',
       'status',
@@ -459,7 +459,7 @@ export default defineSchema({
     .index('by_programId', ['programId'])
     // The admin list reads newest first, which the status index below cannot give.
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
-    .index('by_organizationId', ['organizationId'])
+    .index('by_organizationId_and_status', ['organizationId', 'status'])
     .index('by_organizationId_and_status_and_lastClassDate', [
       'organizationId',
       'status',

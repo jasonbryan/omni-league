@@ -130,6 +130,7 @@ describe('leagues.getOrganizerContext', () => {
     const context = await s.as('admin-a').query(api.leagues.getOrganizerContext, L);
     expect(context).toEqual({
       leagueId: expect.any(String) as string,
+      programId: expect.any(String) as string,
       name: 'Coed 7v7',
       slug: 'coed-7v7',
       sport: 'soccer',

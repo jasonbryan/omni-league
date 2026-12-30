@@ -2,6 +2,7 @@ import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
 import { requireTrainingOrganizer, requireTrainingReader, requireUser } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import { withFeeLimit } from './lib/billingRestrictions';
 import { guardianValidator, namedParticipants } from './lib/campRegistrants';
 import { participantValidator } from './lib/individualRegistration';
@@ -141,7 +142,9 @@ export const promote = mutation({
     await requireUser(ctx);
     const entry = await ctx.db.get('trainingWaitlistEntries', trainingWaitlistEntryId);
     if (!entry) throw new Error('Not allowed');
-    const { training, membership, may } = await requireTrainingOrganizer(ctx, entry.trainingId);
+    const { training, membership, may } = requireNotArchived(
+      await requireTrainingOrganizer(ctx, entry.trainingId),
+    );
     if (entry.status !== 'waiting') {
       refuseTrainingRegistration({
         code: 'notWaiting',

@@ -41,6 +41,8 @@ import { api, injectMutation, injectQuery, skipToken } from '../../core/data/con
 import { isPlainClick } from '../../shell/follow-link';
 import { AdminAlert } from '../admin/admin-alert';
 import { adminPath } from '../admin/admin-path';
+import { ArchiveProgram } from '../admin/archive-program';
+import { ArchivedNotice } from '../admin/archived-notice';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
 import { CREATED_STATUS, CREATED_TITLE } from '../admin/footer-status';
 import { FormPanel } from '../../core/forms/form-panel';
@@ -59,6 +61,8 @@ import { PublishSeasonDialog, type PublishSeasonOutcome } from './publish-season
 import { minimumRosterText, SeasonCreateForm, type CreatedSeason } from './season-create-form';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
+import { injectProgramArchived } from '../admin/program-archived';
+import { ProgramStatusBadge } from '../admin/program-status-badge';
 import { ProgramBreadcrumb } from '../admin/program-breadcrumb';
 import { paymentsViewer } from '../admin/payments-viewer';
 
@@ -82,7 +86,10 @@ interface PublishedSeason {
   selector: 'app-league-management',
   imports: [
     ProgramBreadcrumb,
+    ProgramStatusBadge,
     AdminAlert,
+    ArchiveProgram,
+    ArchivedNotice,
     FormPanel,
     HlmBadge,
     HlmCard,
@@ -111,7 +118,7 @@ interface PublishedSeason {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'block mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8',
-    '[attr.inert]': 'publishOpen() ? "" : null',
+    '[attr.inert]': 'publishOpen() || archiveOpen() ? "" : null',
   },
   template: `
     @if (league(); as league) {
@@ -129,23 +136,7 @@ interface PublishedSeason {
             {{ league.name }}
           </h1>
           <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            @if (league.status === 'published') {
-              <span hlmBadge variant="secondary"
-                ><ng-icon
-                  name="lucideCircleCheck"
-                  data-icon="inline-start"
-                  aria-hidden="true"
-                />Published</span
-              >
-            } @else {
-              <span hlmBadge variant="outline"
-                ><ng-icon
-                  name="lucideCircleDashed"
-                  data-icon="inline-start"
-                  aria-hidden="true"
-                />Draft</span
-              >
-            }
+            <app-program-status-badge [status]="league.status" />
             <span hlmBadge variant="muted">{{ sport() }}</span>
           </div>
           @if (league.locationNames.length > 0) {
@@ -167,28 +158,39 @@ interface PublishedSeason {
           }
         </div>
         <div class="flex flex-wrap gap-2">
-          <button
-            #createButton
-            type="button"
-            data-slot="button"
-            aria-haspopup="dialog"
-            [class]="primaryButton"
-            (click)="startCreate(createButton)"
-          >
-            <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create a season
-          </button>
-          <button
-            #detailsButton
-            type="button"
-            data-slot="button"
-            aria-haspopup="dialog"
-            [class]="outlineButton"
-            (click)="startEdit(detailsButton)"
-          >
-            <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit details
-          </button>
+          @if (!archived()) {
+            <button
+              #createButton
+              type="button"
+              data-slot="button"
+              aria-haspopup="dialog"
+              [class]="primaryButton"
+              (click)="startCreate(createButton)"
+            >
+              <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create a
+              season
+            </button>
+            <button
+              #detailsButton
+              type="button"
+              data-slot="button"
+              aria-haspopup="dialog"
+              [class]="outlineButton"
+              (click)="startEdit(detailsButton)"
+            >
+              <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit
+              details
+            </button>
+          }
+          <app-archive-program
+            programType="league"
+            [program]="league"
+            [notice]="archivedNotice"
+            (opened)="clearNotices()"
+          />
         </div>
       </div>
+      <app-archived-notice #archivedNotice programType="league" [program]="league" />
       <app-saved-notice
         #detailsNotice
         [change]="createPanelTells() ? null : detailsSave()"
@@ -202,7 +204,7 @@ interface PublishedSeason {
           >
             <h2 id="seasons-heading" tabindex="-1" class="font-semibold">Seasons</h2>
           </div>
-          @if (league.status !== 'published') {
+          @if (league.status === 'draft') {
             <div class="border-b border-border px-4 py-3 md:px-5">
               @if (managesOrganization()) {
                 <app-admin-alert
@@ -222,7 +224,7 @@ interface PublishedSeason {
             </div>
           }
           <div role="status" data-slot="created-status">
-            @if (created(); as season) {
+            @if (archived() ? null : created(); as season) {
               <div class="px-4 pt-3 md:px-5">
                 <div #createdNotice tabindex="-1" [class]="createdClass">
                   <ng-icon
@@ -266,7 +268,7 @@ interface PublishedSeason {
               </div>
             }
           </div>
-          @if (published(); as published) {
+          @if (archived() ? null : published(); as published) {
             <div class="border-b border-border px-4 py-3 md:px-5">
               <app-admin-alert
                 #publishedNotice
@@ -300,7 +302,7 @@ interface PublishedSeason {
                             row.name
                           }}</a>
                         </h3>
-                        @if (row.status === 'published') {
+                        @if (row.status === 'published' && !archived()) {
                           <span hlmBadge variant="secondary"
                             ><ng-icon
                               name="lucideCircleCheck"
@@ -308,7 +310,7 @@ interface PublishedSeason {
                               aria-hidden="true"
                             />Published</span
                           >
-                        } @else {
+                        } @else if (row.status === 'draft') {
                           <span hlmBadge variant="outline"
                             ><ng-icon
                               name="lucideCircleDashed"
@@ -376,20 +378,24 @@ interface PublishedSeason {
                 <p class="mt-4 font-medium">No seasons yet</p>
                 <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
                   Each run of {{ league.name }} is a season, with its own dates, registration,
-                  teams, and schedule. Seasons you create appear here as drafts until you publish
-                  them.
+                  teams, and schedule.
+                  @if (!archived()) {
+                    Seasons you create appear here as drafts until you publish them.
+                  }
                 </p>
-                <button
-                  #emptyCreateButton
-                  type="button"
-                  data-slot="button"
-                  aria-haspopup="dialog"
-                  [class]="outlineButton + ' mt-4'"
-                  (click)="startCreate(emptyCreateButton)"
-                >
-                  <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create a
-                  season
-                </button>
+                @if (!archived()) {
+                  <button
+                    #emptyCreateButton
+                    type="button"
+                    data-slot="button"
+                    aria-haspopup="dialog"
+                    [class]="outlineButton + ' mt-4'"
+                    (click)="startCreate(emptyCreateButton)"
+                  >
+                    <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Create
+                    a season
+                  </button>
+                }
               </div>
             }
           } @else {
@@ -494,6 +500,7 @@ export class LeagueManagement {
   private readonly undoDetails = injectMutation(api.leagues.undoUpdate);
 
   protected readonly league = this.context.league;
+  protected readonly archived = injectProgramArchived();
   protected readonly managesOrganization = computed(() =>
     mayInOrganization(this.league()?.role, 'manageOrganization'),
   );
@@ -607,6 +614,8 @@ export class LeagueManagement {
     return leagueHolds(league, written) || leagueHolds(league, earlier);
   });
   private publishing: PublishedSeason | null = null;
+  private readonly archiveProgram = viewChild(ArchiveProgram);
+  protected readonly archiveOpen = computed(() => this.archiveProgram()?.isOpen() ?? false);
   protected readonly publishOpen = computed(() => this.publishDialog()?.isOpen() ?? false);
 
   constructor() {
@@ -652,7 +661,7 @@ export class LeagueManagement {
     this.detailsPanel()?.open(event.currentTarget as HTMLElement);
   }
 
-  private clearNotices(): boolean {
+  protected clearNotices(): boolean {
     if (this.undoingDetails()) return false;
     this.created.set(null);
     this.published.set(null);

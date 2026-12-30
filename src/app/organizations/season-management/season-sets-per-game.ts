@@ -22,6 +22,7 @@ import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { ChipRadioGroup } from '../admin/chip-radio-group';
 import { FOOTER_STATUS } from '../admin/footer-status';
+import { injectProgramArchived } from '../admin/program-archived';
 import { KeepFocusInSection } from '../admin/section-focus';
 import { SETS_OPTIONS, storedSetsText } from '../admin/sets-per-game-options';
 import { refusalOf } from '../league/league-game-refusal';
@@ -55,11 +56,13 @@ const FAILED_TEXT = 'Sets per game could not be changed. Try again.';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block border-b border-border px-4 py-3 md:px-5' },
   template: `
-    @if (locked()) {
+    @if (locked() || archived()) {
       <div data-slot="sets-per-game">
         <span class="text-sm font-medium">Sets per game</span>
         <p class="mt-1.5 text-sm">{{ storedText() }}</p>
-        <p hlmFieldDescription class="mt-1.5">{{ lockedText }}</p>
+        @if (!archived()) {
+          <p hlmFieldDescription class="mt-1.5">{{ lockedText }}</p>
+        }
       </div>
     } @else {
       <app-chip-radio-group
@@ -76,7 +79,7 @@ const FAILED_TEXT = 'Sets per game could not be changed. Try again.';
     <div role="status" data-slot="sets-status">
       @if (saving()) {
         <div [class]="statusClass"><hlm-spinner />Saving…</div>
-      } @else if (status(); as status) {
+      } @else if (archived() ? null : status(); as status) {
         <div #statusBox tabindex="-1" [class]="statusClass">
           <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
           @if (status.kind === 'saved') {
@@ -118,6 +121,7 @@ export class SeasonSetsPerGame {
   private readonly document = inject(DOCUMENT);
   private readonly saveCall = injectMutation(api.seasons.setSetsPerGame);
 
+  protected readonly archived = injectProgramArchived();
   protected readonly online = injectOnline();
   protected readonly options = SETS_OPTIONS;
   protected readonly offlineText = OFFLINE_TEXT;

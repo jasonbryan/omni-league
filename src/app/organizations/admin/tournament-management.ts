@@ -16,8 +16,6 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideCalendarClock,
   lucideCalendarDays,
-  lucideCircleCheck,
-  lucideCircleDashed,
   lucideCopy,
   lucideGlobe,
   lucideMapPin,
@@ -43,6 +41,8 @@ import { programTypeClosedNote } from '../../../../convex/lib/programTypesOpen';
 import { mayInOrganization } from '../../../../convex/lib/permissions';
 import { AdminAlert } from './admin-alert';
 import { adminPath } from './admin-path';
+import { ArchiveProgram } from './archive-program';
+import { ArchivedNotice } from './archived-notice';
 import { BracketPanel } from './bracket-panel';
 import { FormPanel } from '../../core/forms/form-panel';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
@@ -61,7 +61,9 @@ import { inputErrorOf } from './tournament-form';
 import { SavedNotice, type SavedChange } from './saved-notice';
 import { WaitlistPanel } from './waitlist-panel';
 import { PageTitle } from '../../core/page-title';
+import { injectProgramArchived } from './program-archived';
 import { ProgramBreadcrumb } from './program-breadcrumb';
+import { ProgramStatusBadge } from './program-status-badge';
 import { ProgramNoAccess } from './program-no-access';
 import { paymentsViewer } from './payments-viewer';
 
@@ -77,7 +79,10 @@ interface DetailsSave extends SavedChange {
   imports: [
     ProgramBreadcrumb,
     ProgramNoAccess,
+    ProgramStatusBadge,
     AdminAlert,
+    ArchiveProgram,
+    ArchivedNotice,
     BracketPanel,
     FormPanel,
     HlmBadge,
@@ -100,8 +105,6 @@ interface DetailsSave extends SavedChange {
     provideIcons({
       lucideCalendarClock,
       lucideCalendarDays,
-      lucideCircleCheck,
-      lucideCircleDashed,
       lucideCopy,
       lucideGlobe,
       lucideMapPin,
@@ -110,7 +113,10 @@ interface DetailsSave extends SavedChange {
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block', '[attr.inert]': 'publishOpen() || panelDialogOpen() ? "" : null' },
+  host: {
+    class: 'block',
+    '[attr.inert]': 'publishOpen() || archiveOpen() || panelDialogOpen() ? "" : null',
+  },
   template: `
     @switch (state()) {
       @case ('ready') {
@@ -130,23 +136,7 @@ interface DetailsSave extends SavedChange {
                   {{ tournament.name }}
                 </h1>
                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                  @if (tournament.status === 'published') {
-                    <span hlmBadge variant="secondary"
-                      ><ng-icon
-                        name="lucideCircleCheck"
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                      />Published</span
-                    >
-                  } @else {
-                    <span hlmBadge variant="outline"
-                      ><ng-icon
-                        name="lucideCircleDashed"
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                      />Draft</span
-                    >
-                  }
+                  <app-program-status-badge [status]="tournament.status" />
                   <span hlmBadge variant="muted">{{ tournament.sportName }}</span>
                 </div>
                 <p class="mt-2 font-medium" data-slot="tournament-division">
@@ -165,6 +155,12 @@ interface DetailsSave extends SavedChange {
                     to a new tournament</a
                   >
                 }
+                <app-archive-program
+                  programType="tournament"
+                  [program]="tournament"
+                  [notice]="archivedNotice"
+                  (opened)="published.set(false)"
+                />
                 @if (tournament.status === 'published') {
                   <a
                     [routerLink]="publicPath()"
@@ -174,7 +170,7 @@ interface DetailsSave extends SavedChange {
                     ><ng-icon name="lucideGlobe" data-icon="inline-start" aria-hidden="true" />View
                     public page</a
                   >
-                } @else if (!publishClosed()) {
+                } @else if (!archived() && !publishClosed()) {
                   <button
                     #publishButton
                     type="button"
@@ -192,7 +188,8 @@ interface DetailsSave extends SavedChange {
                 }
               </div>
             </div>
-            @if (published()) {
+            <app-archived-notice #archivedNotice programType="tournament" [program]="tournament" />
+            @if (published() && !archived()) {
               <app-admin-alert
                 #publishedNotice
                 class="mt-6"
@@ -221,17 +218,19 @@ interface DetailsSave extends SavedChange {
                 class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
               >
                 <h2 id="details-heading" class="font-semibold">Details</h2>
-                <button
-                  #editButton
-                  type="button"
-                  data-slot="button"
-                  aria-haspopup="dialog"
-                  [class]="outlineButton"
-                  (click)="startEdit(editButton)"
-                >
-                  <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit
-                  details
-                </button>
+                @if (!archived()) {
+                  <button
+                    #editButton
+                    type="button"
+                    data-slot="button"
+                    aria-haspopup="dialog"
+                    [class]="outlineButton"
+                    (click)="startEdit(editButton)"
+                  >
+                    <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit
+                    details
+                  </button>
+                }
               </div>
               <app-saved-notice
                 #savedNotice
@@ -405,6 +404,7 @@ export class TournamentManagement {
 
   protected readonly state = this.context.state;
   protected readonly tournament = this.context.tournament;
+  protected readonly archived = injectProgramArchived();
   protected readonly managesOrganization = computed(() =>
     mayInOrganization(this.tournament()?.role, 'manageOrganization'),
   );
@@ -492,6 +492,8 @@ export class TournamentManagement {
     return sameEditable(held, written) || sameEditable(held, earlier);
   });
   protected readonly publishOpen = computed(() => this.publishDialog()?.isOpen() ?? false);
+  private readonly archiveProgram = viewChild(ArchiveProgram);
+  protected readonly archiveOpen = computed(() => this.archiveProgram()?.isOpen() ?? false);
   protected readonly panelDialogOpen = computed(
     () =>
       (this.teamsPanel()?.dialogOpen() ?? false) ||

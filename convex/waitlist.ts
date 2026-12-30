@@ -9,6 +9,7 @@ import {
   requireStaffOrForbidden,
   requireUser,
 } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import { authEmailsOf } from './lib/authUsers';
 import { withFeeLimit } from './lib/billingRestrictions';
 import { promoteTournamentWaitlistEntry, promoteWaitlistEntry } from './lib/rosterWrites';
@@ -108,7 +109,9 @@ export const promote = mutation({
     await requireUser(ctx);
     const entry = await ctx.db.get('waitlistEntries', waitlistEntryId);
     if (!entry?.seasonId) throw new Error('Not allowed');
-    const { user, membership } = await requireSeasonOrganizer(ctx, entry.seasonId);
+    const { user, membership } = requireNotArchived(
+      await requireSeasonOrganizer(ctx, entry.seasonId),
+    );
     const { teamId, teamCount, maxTeams } = await withFeeLimit(ctx, membership, () =>
       promoteWaitlistEntry(ctx, entry._id, user._id),
     );
@@ -126,7 +129,9 @@ export const promoteForTournament = mutation({
     const entry = await ctx.db.get('waitlistEntries', waitlistEntryId);
     const tournament = entry?.tournamentId && (await ctx.db.get('tournaments', entry.tournamentId));
     if (!entry || !tournament) throw new Error('Not allowed');
-    const { user, membership } = await requireProgramOrganizer(ctx, tournament.programId);
+    const { user, membership } = requireNotArchived(
+      await requireProgramOrganizer(ctx, tournament.programId),
+    );
     const { teamId, teamCount, maximumTeams } = await withFeeLimit(ctx, membership, () =>
       promoteTournamentWaitlistEntry(ctx, entry._id, user._id),
     );

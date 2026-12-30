@@ -7,6 +7,7 @@ import {
   requireStaffOrForbidden,
   requireTournamentOrganizer,
 } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import { BRACKET_MESSAGES, MIN_BRACKET_TEAMS, seedOrderOfBracket } from './lib/bracket';
 import { playoffRoundName } from './lib/doubleBracket';
 import {
@@ -227,7 +228,7 @@ export const moveSeed = mutation({
   },
   returns: v.object({ seed: v.number(), seedCount: v.number() }),
   handler: async (ctx, { tournamentId, teamId, direction }) => {
-    const { tournament } = await requireTournamentOrganizer(ctx, tournamentId);
+    const { tournament } = requireNotArchived(await requireTournamentOrganizer(ctx, tournamentId));
     const team = await ctx.db.get('teams', teamId);
     if (team?.tournamentId !== tournament._id) throw new Error('Not allowed');
     if (
@@ -260,7 +261,7 @@ export const createBracket = mutation({
   args: { tournamentId: v.id('tournaments'), replace: v.optional(v.boolean()) },
   returns: v.object({ gameCount: v.number(), replaced: v.boolean() }),
   handler: async (ctx, { tournamentId, replace }) => {
-    const { tournament } = await requireTournamentOrganizer(ctx, tournamentId);
+    const { tournament } = requireNotArchived(await requireTournamentOrganizer(ctx, tournamentId));
     if (tournament.structure === 'pools') {
       refusePool({ code: 'poolsFirst', message: POOL_MESSAGES.poolsFirst });
     }
@@ -296,7 +297,7 @@ export const enterResult = mutation({
   args: resultArgs,
   returns: savedValidator,
   handler: async (ctx, { gameId, score, forfeitTeamId }) => {
-    const access = await requireGameOrganizer(ctx, gameId);
+    const access = requireNotArchived(await requireGameOrganizer(ctx, gameId));
     return saveFor(ctx, access, { score, forfeitTeamId }, false);
   },
 });
@@ -305,7 +306,7 @@ export const correctResult = mutation({
   args: resultArgs,
   returns: savedValidator,
   handler: async (ctx, { gameId, score, forfeitTeamId }) => {
-    const access = await requireGameOrganizer(ctx, gameId);
+    const access = requireNotArchived(await requireGameOrganizer(ctx, gameId));
     return saveFor(ctx, access, { score, forfeitTeamId }, true);
   },
 });
@@ -319,7 +320,9 @@ export const undoResult = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { gameId, restore, expected }) => {
-    const { game, tournament, program, user } = await requireGameOrganizer(ctx, gameId);
+    const { game, tournament, program, user } = requireNotArchived(
+      await requireGameOrganizer(ctx, gameId),
+    );
     await refuseUnlessReady(ctx, game, true);
     if (expected !== undefined && game.resultEnteredAt !== expected) {
       refuseBracket({ code: 'resultChanged', message: BRACKET_MESSAGES.resultChanged });
@@ -490,7 +493,7 @@ export const splitPools = mutation({
     undo: splitUndoValidator,
   }),
   handler: async (ctx, { tournamentId, poolCount }) => {
-    const { tournament } = await requireTournamentOrganizer(ctx, tournamentId);
+    const { tournament } = requireNotArchived(await requireTournamentOrganizer(ctx, tournamentId));
     await refuseUnlessPoolsOpenToChange(ctx, tournament);
     refuseWhileRegistrationIsOpen(tournament);
     const setup = await poolSetup(ctx, tournament);
@@ -511,7 +514,7 @@ export const undoSplitPools = mutation({
   args: { tournamentId: v.id('tournaments'), ...splitUndoValidator.fields },
   returns: v.null(),
   handler: async (ctx, { tournamentId, earlier, written, gameIds }) => {
-    const { tournament } = await requireTournamentOrganizer(ctx, tournamentId);
+    const { tournament } = requireNotArchived(await requireTournamentOrganizer(ctx, tournamentId));
     await refuseUnlessPoolsOpenToChange(ctx, tournament);
     const teamIds = new Set(written.map((change) => change.teamId));
     const sameTeamIds =
@@ -561,7 +564,7 @@ export const movePoolTeam = mutation({
   args: { tournamentId: v.id('tournaments'), teamId: v.id('teams'), pool: poolValidator },
   returns: v.object({ pool: poolValidator, poolTeamCount: v.number() }),
   handler: async (ctx, { tournamentId, teamId, pool }) => {
-    const { tournament } = await requireTournamentOrganizer(ctx, tournamentId);
+    const { tournament } = requireNotArchived(await requireTournamentOrganizer(ctx, tournamentId));
     const team = await ctx.db.get('teams', teamId);
     if (team?.tournamentId !== tournament._id) throw new Error('Not allowed');
     await refuseUnlessPoolsOpenToChange(ctx, tournament);
@@ -600,7 +603,7 @@ export const createPoolGames = mutation({
   args: { tournamentId: v.id('tournaments'), replace: v.optional(v.boolean()) },
   returns: v.object({ gameCount: v.number(), replaced: v.boolean() }),
   handler: async (ctx, { tournamentId, replace }) => {
-    const { tournament } = await requireTournamentOrganizer(ctx, tournamentId);
+    const { tournament } = requireNotArchived(await requireTournamentOrganizer(ctx, tournamentId));
     await refuseUnlessPoolsOpenToChange(ctx, tournament);
     refuseWhileRegistrationIsOpen(tournament);
     const setup = await poolSetup(ctx, tournament);
@@ -703,7 +706,9 @@ export const createBracketFromPools = mutation({
   },
   returns: v.object({ gameCount: v.number(), replaced: v.boolean(), teamCount: v.number() }),
   handler: async (ctx, { tournamentId, advancePerPool, expectedRanking, seedOrder, replace }) => {
-    const { tournament, program } = await requireTournamentOrganizer(ctx, tournamentId);
+    const { tournament, program } = requireNotArchived(
+      await requireTournamentOrganizer(ctx, tournamentId),
+    );
     if (tournament.structure !== 'pools') {
       refusePool({ code: 'notPools', message: POOL_MESSAGES.notPools });
     }

@@ -155,7 +155,7 @@ describe('AdminCamps', () => {
       await open();
       expectPageAndShellSubscriptions(o.convex, [
         [GET_ADMIN_CONTEXT, { slug: COASTAL.slug }],
-        [LIST_CAMPS, { organizationId: COASTAL.organizationId }],
+        [LIST_CAMPS, { organizationId: COASTAL.organizationId, withArchived: true }],
         [LIST_FOR_ADMIN, { organizationId: COASTAL.organizationId }],
         [PUBLISHABLE_TYPES, {}],
       ]);
@@ -195,7 +195,7 @@ describe('AdminCamps', () => {
       expect(text(panel.querySelector('[role="status"]'))).toBe('Loading the camps.');
       expect(panel.querySelector('ul')).toBeNull();
       expect(panel.querySelectorAll('[aria-hidden="true"].divide-y > div')).toHaveLength(3);
-      expectSkeletonBoxes(panel, { 'rounded-full': 5, 'rounded-lg': 2, 'rounded-md': 6 });
+      expectSkeletonBoxes(panel, { 'rounded-full': 6, 'rounded-lg': 2, 'rounded-md': 6 });
     });
 
     it('empty: says what will appear and what to do next', async () => {

@@ -35,7 +35,7 @@ import {
 import { feesOf, type CopiedFees } from './lib/priceWrites';
 import { seasonStatusValidator, type SeasonStatus } from './lib/seasonStatus';
 import { formatLabel, isPlayersPerSideOfSport } from './lib/divisions';
-import { programStatusValidator } from './lib/programs';
+import { publicationValidator } from './lib/leagueStatus';
 import {
   DEFAULT_SETS_PER_GAME,
   POOL_PLAY_TIES,
@@ -614,7 +614,7 @@ export const seedTournament = internalMutation({
     endDate: v.string(),
     registrationDeadline: v.string(),
     maximumTeams: v.number(),
-    status: v.optional(programStatusValidator),
+    status: v.optional(publicationValidator),
     bracketType: v.optional(bracketTypeValidator),
     grandFinal: v.optional(grandFinalValidator),
     teamPriceCents: v.optional(v.number()),

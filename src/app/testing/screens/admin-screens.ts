@@ -144,6 +144,7 @@ const OVERVIEW = {
 
 const TOURNAMENT = {
   tournamentId: 'tn_winter',
+  programId: 'pg_winter',
   organizationId: COASTAL.organizationId,
   role: 'owner',
   status: 'draft',
@@ -543,7 +544,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin leagues tab',
     `${BASE}/leagues`,
-    { phone: 11, desktop: 11 },
+    { phone: 12, desktop: 12 },
     {
       ...ADMIN,
       'leagues:listForAdmin': LEAGUES,
@@ -552,9 +553,21 @@ export const ADMIN_SCREENS: NamedScreen[] = [
     },
   ),
   admin(
+    'the admin leagues tab with an archived league',
+    `${BASE}/leagues?status=archived`,
+    { phone: 10, desktop: 10 },
+    {
+      ...ADMIN,
+      'leagues:listForAdmin': LEAGUES.map((league, i) => ({
+        ...league,
+        status: i === 0 ? 'archived' : league.status,
+      })),
+    },
+  ),
+  admin(
     'the admin tournaments tab',
     `${BASE}/tournaments`,
-    { phone: 7, desktop: 7 },
+    { phone: 8, desktop: 8 },
     {
       ...ADMIN,
       'tournaments:listForOrganization': [TOURNAMENT_ROW],
@@ -565,7 +578,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin camps tab',
     `${BASE}/camps`,
-    { phone: 7, desktop: 7 },
+    { phone: 8, desktop: 8 },
     {
       ...ADMIN,
       'camps:listForOrganization': [CAMP_ROW],
@@ -575,7 +588,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the admin training tab',
     `${BASE}/training`,
-    { phone: 7, desktop: 7 },
+    { phone: 8, desktop: 8 },
     {
       ...ADMIN,
       'trainings:listForOrganization': [TRAINING_ROW],
@@ -589,7 +602,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
     { phone: 7, desktop: 7 },
     { ...STAFF, ...AS_ADMIN },
   ),
-  admin('the league management page', LEAGUE_URL, { phone: 8, desktop: 8 }, LEAGUE_ANSWERS),
+  admin('the league management page', LEAGUE_URL, { phone: 9, desktop: 9 }, LEAGUE_ANSWERS),
   admin(
     'the season management page',
     `${LEAGUE_URL}/seasons/summer-2027`,
@@ -685,19 +698,19 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the tournament management page',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 18, desktop: 18 },
+    { phone: 19, desktop: 19 },
     TOURNAMENT_ANSWERS,
   ),
   admin(
     'the management page of a tournament with a bracket',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 19, desktop: 19 },
+    { phone: 20, desktop: 20 },
     { ...TOURNAMENT_ANSWERS, 'tournaments:getForManagement': PLAYED_TOURNAMENT },
   ),
   admin(
     'the management page of a tournament with no confirmed team',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 13, desktop: 13 },
+    { phone: 14, desktop: 14 },
     {
       ...TOURNAMENT_ANSWERS,
       'tournaments:getForManagement': { ...PLAYED_TOURNAMENT, bracketCreated: false },
@@ -707,7 +720,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the management page of a tournament with pools',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 46, desktop: 46 },
+    { phone: 47, desktop: 47 },
     {
       ...POOLS_ANSWERS,
       'tournamentGames:getPools': {
@@ -731,13 +744,13 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the management page of a tournament with pools and a bracket',
     `${BASE}/tournaments/winter-doubles-classic`,
-    { phone: 49, desktop: 49 },
+    { phone: 50, desktop: 50 },
     POOLS_ANSWERS,
   ),
   admin(
     'the camp management page',
     CAMP_URL,
-    { phone: 27, desktop: 27 },
+    { phone: 28, desktop: 28 },
     {
       ...ADMIN,
       ...COACHES,
@@ -751,9 +764,22 @@ export const ADMIN_SCREENS: NamedScreen[] = [
     },
   ),
   admin(
+    'the management page of an archived camp',
+    CAMP_URL,
+    { phone: 9, desktop: 9 },
+    {
+      ...ADMIN,
+      ...COACHES,
+      'camps:getForManagement': { ...CAMP, status: 'archived' },
+      'campSessions:listForCamp': SESSIONS,
+      'campRegistrations:listForSession': [],
+      'campWaitlist:listForSession': [],
+    },
+  ),
+  admin(
     'the training management page',
     TRAINING_URL,
-    { phone: 24, desktop: 24 },
+    { phone: 25, desktop: 25 },
     {
       ...ADMIN,
       ...COACHES,
@@ -774,7 +800,7 @@ export const ADMIN_SCREENS: NamedScreen[] = [
   admin(
     'the management page of a training program with no classes',
     TRAINING_URL,
-    { phone: 18, desktop: 18 },
+    { phone: 19, desktop: 19 },
     {
       ...ADMIN,
       ...COACHES,

@@ -6,6 +6,7 @@ import {
   requireTrainingOrganizer,
   requireTrainingReader,
 } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import { dateAtUtcMinus12 } from './lib/registration';
 import { heldPlacesIn } from './lib/trainingRegistrationReads';
 import { waitingClassEntriesOf } from './lib/trainingWaitlistReads';
@@ -59,7 +60,7 @@ export const schedule = mutation({
   },
   returns: v.object({ classCount: v.number() }),
   handler: async (ctx, { trainingId, allowSingleRegistration, ...values }) => {
-    const { training } = await requireTrainingOrganizer(ctx, trainingId);
+    const { training } = requireNotArchived(await requireTrainingOrganizer(ctx, trainingId));
     const refusal = firstTrainingPatternError(
       checkTrainingPattern(values, dateAtUtcMinus12(Date.now())),
     );
@@ -124,7 +125,9 @@ export const cancel = mutation({
   args: { trainingClassId: v.id('trainingClasses') },
   returns: v.null(),
   handler: async (ctx, { trainingClassId }) => {
-    const { trainingClass } = await requireTrainingClassOrganizer(ctx, trainingClassId);
+    const { trainingClass } = requireNotArchived(
+      await requireTrainingClassOrganizer(ctx, trainingClassId),
+    );
     if (trainingClass.status === 'cancelled') return null;
     if (trainingClass.registeredCount > 0) {
       throw new ConvexError({
@@ -148,7 +151,9 @@ export const restore = mutation({
   args: { trainingClassId: v.id('trainingClasses') },
   returns: v.null(),
   handler: async (ctx, { trainingClassId }) => {
-    const { trainingClass } = await requireTrainingClassOrganizer(ctx, trainingClassId);
+    const { trainingClass } = requireNotArchived(
+      await requireTrainingClassOrganizer(ctx, trainingClassId),
+    );
     if (trainingClass.status === 'scheduled') return null;
     await setTrainingClassStatus(ctx, trainingClass, 'scheduled');
     // A class cancelled before the series registrations took no place for them, so the restore counts them.
@@ -163,7 +168,9 @@ export const updatePlaces = mutation({
   args: { trainingClassId: v.id('trainingClasses'), places: v.number() },
   returns: v.object({ previousPlaces: v.number() }),
   handler: async (ctx, { trainingClassId, places }) => {
-    const { trainingClass } = await requireTrainingClassOrganizer(ctx, trainingClassId);
+    const { trainingClass } = requireNotArchived(
+      await requireTrainingClassOrganizer(ctx, trainingClassId),
+    );
     const refusal = checkTrainingClassPlaces(places, trainingClass.registeredCount);
     if (refusal) refuse(refusal);
     await ctx.db.patch('trainingClasses', trainingClassId, { places });
@@ -176,7 +183,7 @@ export const updateAllPlaces = mutation({
   args: { trainingId: v.id('trainings'), places: v.number() },
   returns: v.object({ classCount: v.number(), previous: v.array(classPlacesValidator) }),
   handler: async (ctx, { trainingId, places }) => {
-    await requireTrainingOrganizer(ctx, trainingId);
+    requireNotArchived(await requireTrainingOrganizer(ctx, trainingId));
     const today = dateAtUtcMinus12(Date.now());
     const upcoming = await ctx.db
       .query('trainingClasses')
@@ -203,7 +210,7 @@ export const restorePlaces = mutation({
   args: { trainingId: v.id('trainings'), classes: v.array(classPlacesValidator) },
   returns: v.object({ classCount: v.number() }),
   handler: async (ctx, { trainingId, classes }) => {
-    await requireTrainingOrganizer(ctx, trainingId);
+    requireNotArchived(await requireTrainingOrganizer(ctx, trainingId));
     if (classes.length > MAX_TRAINING_WEEKS) throw new Error('Not allowed');
     const rows: { row: Doc<'trainingClasses'>; places: number }[] = [];
     for (const { trainingClassId, places } of classes) {

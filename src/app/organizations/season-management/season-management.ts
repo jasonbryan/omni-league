@@ -42,6 +42,8 @@ import { markedOfflineText } from '../../payments/mark-offline-text';
 import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { teamPath } from '../../teams/team-paths';
 import { HlmBreadcrumbImports } from '../../ui/breadcrumb';
+import { injectProgramArchived } from '../admin/program-archived';
+import { ProgramStatusBadge } from '../admin/program-status-badge';
 import { AdminAlert } from '../admin/admin-alert';
 import type { AlertText } from '../admin/alert-text';
 import { adminPath } from '../admin/admin-path';
@@ -129,6 +131,7 @@ function localDay(ms: number): string {
     MarkOfflineDialog,
     NgIcon,
     PlaceFreeAgentDialog,
+    ProgramStatusBadge,
     PublishSeasonDialog,
     RouterLink,
     SeasonLimits,
@@ -181,7 +184,9 @@ function localDay(ms: number): string {
           {{ season.name }}
         </h1>
         <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          @if (season.status === 'published') {
+          @if (archived()) {
+            <app-program-status-badge status="archived" />
+          } @else if (season.status === 'published') {
             <span hlmBadge variant="default"
               ><ng-icon
                 name="lucideCircleCheck"
@@ -218,7 +223,16 @@ function localDay(ms: number): string {
             >
           </p>
         </div>
-        @if (season.status !== 'published') {
+        @if (archived()) {
+          <app-admin-alert
+            data-slot="league-archived"
+            class="mt-4"
+            kind="info"
+            [title]="league.name + ' is archived'"
+            description="Its seasons are off the public page, and nobody can change them."
+            ><a [routerLink]="leagueHref()">Open {{ league.name }}</a></app-admin-alert
+          >
+        } @else if (season.status !== 'published') {
           @if (league.status === 'published') {
             <button
               id="publish-season"
@@ -244,7 +258,7 @@ function localDay(ms: number): string {
             </p>
           }
         }
-        @if (published(); as name) {
+        @if (archived() ? null : published(); as name) {
           <app-admin-alert
             #publishedNotice
             class="mt-4"
@@ -416,9 +430,9 @@ function localDay(ms: number): string {
                   ><ng-icon name="lucideUsersRound" class="text-xl" aria-hidden="true"
                 /></span>
                 <p class="mt-4 font-medium">No teams yet</p>
-                @if (season.status === 'published') {
+                @if (season.status === 'published' && !archived()) {
                   <p [class]="emptyText">Teams appear here when captains register them.</p>
-                } @else {
+                } @else if (!archived()) {
                   <p [class]="emptyText">Teams can register once the season is published.</p>
                 }
               </div>
@@ -462,7 +476,7 @@ function localDay(ms: number): string {
                     [hasMore]="freeAgents.hasMore"
                   />
                 }
-                @if (freeAgents.rows.length > 0 && teams().length === 0) {
+                @if (freeAgents.rows.length > 0 && teams().length === 0 && !archived()) {
                   <div [class]="panelNote">
                     <app-admin-alert
                       kind="info"
@@ -541,13 +555,13 @@ function localDay(ms: number): string {
                             />Mark paid offline<span class="sr-only"> for {{ row.name }}</span>
                           </button>
                         </div>
-                      } @else if (row.noPlaceYet) {
+                      } @else if (archived() ? null : row.noPlaceYet) {
                         <p
                           class="mt-3 flex min-h-9 items-center text-sm text-muted-foreground pointer-coarse:min-h-11"
                         >
                           {{ row.noPlaceYet }}
                         </p>
-                      } @else if (teams().length > 0) {
+                      } @else if (teams().length > 0 && !archived()) {
                         <div class="mt-3">
                           <button
                             type="button"
@@ -595,8 +609,10 @@ function localDay(ms: number): string {
                 </ul>
                 @if (freeAgents.hasMore) {
                   <p [class]="capNote">
-                    Showing the {{ freeAgents.rows.length }} who registered first. Place some to see
-                    the rest.
+                    Showing the {{ freeAgents.rows.length }} who registered first.
+                    @if (!archived()) {
+                      Place some to see the rest.
+                    }
                   </p>
                 }
               } @else {
@@ -658,6 +674,7 @@ export class SeasonManagement {
 
   protected readonly league = this.context.league;
   protected readonly season = this.context.season;
+  protected readonly archived = injectProgramArchived();
   protected readonly freeAgents = this.context.freeAgents;
   protected readonly waitlist = this.context.waitlist;
   protected readonly waitlistCount = computed(() => this.waitlist()?.waitlistCount ?? 0);

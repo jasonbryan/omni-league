@@ -21,6 +21,7 @@ import { FormPanel } from '../../core/forms/form-panel';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { OUTLINE_BUTTON } from '../admin/button-classes';
+import { injectProgramArchived } from '../admin/program-archived';
 import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSpinner } from '../../ui/spinner';
@@ -208,6 +209,7 @@ export class PricesCard {
   protected readonly panel = computed(() => `${this.margin()} ${PANEL}`.trim());
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly online = injectOnline();
+  private readonly archived = injectProgramArchived();
   protected readonly undoing = signal(false);
   protected readonly notice = signal<Notice | null>(null);
 
@@ -221,16 +223,17 @@ export class PricesCard {
     }));
   });
   protected readonly note = computed(() => {
+    if (this.archived()) return null;
     const { locked, available, texts } = this.pricing();
     if (locked) return texts.lockedNote;
     return available ? null : PRICES_UNAVAILABLE;
   });
-  protected readonly editable = computed(() => this.note() === null);
+  protected readonly editable = computed(() => this.note() === null && !this.archived());
 
   /** Someone else's save leaves the program holding neither set of prices, and Undo would revert it. */
   protected readonly undoable = computed<PriceChange | null>(() => {
     const notice = this.notice();
-    if (!notice || !('previous' in notice)) return null;
+    if (!notice || !('previous' in notice) || this.archived()) return null;
     const { prices: held, rules } = this.pricing();
     const holdsEither =
       samePrices(held, notice.written, rules) || samePrices(held, notice.previous, rules);

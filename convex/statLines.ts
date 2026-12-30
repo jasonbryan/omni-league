@@ -6,6 +6,7 @@ import {
   requireStatLineEditor,
   type TeamReader,
 } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import { forbidden } from './lib/forbidden';
 import { resultViewOf } from './lib/leagueGameResults';
 import { minorNameKey } from './lib/minorName';
@@ -152,7 +153,8 @@ export const forGame = query({
     const stored = await statLinesOfGame(ctx, gameId);
     const teams = [];
     for (const team of [teamA, teamB]) {
-      const mayEdit = organizes || team.captainUserId === user._id;
+      const mayEdit =
+        league.status !== 'archived' && (organizes || team.captainUserId === user._id);
       const lockAt = mayEdit
         ? statLinesLockAt({ resultEnteredAt, seasonEndDate: season.endDate, organizes })
         : null;
@@ -217,7 +219,7 @@ export const save = mutation({
     earlier: v.array(lineValidator),
   }),
   handler: async (ctx, { gameId, teamId, expected, lines }) => {
-    const access = await requireStatLineEditor(ctx, { gameId, teamId });
+    const access = requireNotArchived(await requireStatLineEditor(ctx, { gameId, teamId }));
     const { game, season, league, team, user, organizes } = access;
     const entries = await entriesOfLines(ctx, teamId, lines);
 

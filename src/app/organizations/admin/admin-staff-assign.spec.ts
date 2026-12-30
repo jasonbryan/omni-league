@@ -240,6 +240,41 @@ describe('AdminStaff: Change leagues and programs', () => {
     await save();
   }
 
+  describe('archived programs', () => {
+    const OLD = { leagueId: 'lg_old', name: 'Old League', slug: 'old', status: 'archived' };
+    const GONE = { leagueId: 'lg_gone', name: 'Gone League', slug: 'gone', status: 'archived' };
+    const OLD_CAMP = { ...CAMPS[0], programId: 'pg_old', name: 'Old Camp', status: 'archived' };
+    const LISTS = {
+      members: [{ ...DANA, leagueIds: ['lg_7v7', 'lg_old'], programIds: ['pg_old'] }, MAYA, LUIS],
+      leagues: [...LEAGUES, OLD, GONE],
+      camps: [...CAMPS, OLD_CAMP],
+    };
+
+    it('are offered only to the manager who has them, marked, and can be taken away', async () => {
+      await open(LISTS);
+      await pressChange('Dana');
+      expect(checked('Old League (archived)')).toBe(true);
+      expect(checked('Old Camp (archived)')).toBe(true);
+      expect(text(form())).not.toContain('Gone League');
+      await check('Old League (archived)');
+      await save();
+      expect(calls()).toEqual([
+        [
+          SET_ROLE,
+          expect.objectContaining({ leagueIds: ['lg_7v7'], programIds: ['pg_old'] }) as unknown,
+        ],
+      ]);
+    });
+
+    it('are not offered to someone new to managing', async () => {
+      await open(LISTS);
+      organizerButton('Luis')!.click();
+      await o.flush();
+      expect(text(form())).toContain('Coed 7v7 Rec');
+      expect(text(form())).not.toContain('archived');
+    });
+  });
+
   async function changePriya() {
     await changeAndSave();
     o.subscription(LIST_MEMBERS)!.emit(withPriya(PRIYA_CHANGED));

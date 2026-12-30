@@ -12,7 +12,7 @@ interface Mine {
   name: string;
   slug: string;
   role: 'admin' | 'assigned';
-  leagues: { name: string; slug: string }[];
+  leagues: { name: string; slug: string; archived?: true }[];
   tournaments?: { name: string; slug: string }[];
   camps?: { name: string; slug: string }[];
   trainings?: { name: string; slug: string }[];
@@ -159,6 +159,24 @@ describe('HomeSidebar', () => {
     ]);
     expect(links(page).slice(3)).toEqual([
       ['Gulf Coast', '/app/organizations/gulf-coast/tournaments/gulf-coast-beach-open'],
+      ['Sunday Sports', '/app/organizations/sunday/leagues/reverse-coed-4s'],
+    ]);
+  });
+
+  it('links a manager to an archived program only when they have no other', async () => {
+    const archived = { name: 'Reverse Coed 4s', slug: 'reverse-coed-4s', archived: true as const };
+    const page = await open('/app', [
+      {
+        name: 'Gulf Coast',
+        slug: 'gulf-coast',
+        role: 'assigned',
+        leagues: [archived],
+        tournaments: [{ name: 'Winter Classic', slug: 'winter-classic' }],
+      },
+      { name: 'Sunday Sports', slug: 'sunday', role: 'assigned', leagues: [archived] },
+    ]);
+    expect(links(page).slice(3)).toEqual([
+      ['Gulf Coast', '/app/organizations/gulf-coast/tournaments/winter-classic'],
       ['Sunday Sports', '/app/organizations/sunday/leagues/reverse-coed-4s'],
     ]);
   });

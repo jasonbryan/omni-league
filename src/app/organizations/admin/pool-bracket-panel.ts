@@ -35,6 +35,7 @@ import { HlmCard } from '../../ui/card';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
+import { injectProgramArchived } from './program-archived';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
@@ -186,7 +187,7 @@ function sameIds(first: readonly string[], second: readonly string[]): boolean {
           @if (waitingReason(); as waiting) {
             <p [class]="hint + ' px-4 py-4 md:px-5'" data-slot="create-reason">{{ waiting }}</p>
           } @else {
-            @if (!hasResult()) {
+            @if (!hasResult() && !archived()) {
               <div class="px-4 py-4 md:px-5">
                 <app-chip-radio-group
                   name="advance-per-pool"
@@ -328,35 +329,37 @@ function sameIds(first: readonly string[], second: readonly string[]): boolean {
                 </p>
               }
             }
-            <div [class]="section">
-              @if (hasResult()) {
-                <p [class]="hint" data-slot="create-reason">{{ resultEntered }}</p>
-              } @else {
-                <button
-                  type="button"
-                  id="create-pool-bracket"
-                  appMousePressKeepsFocus
-                  data-slot="button"
-                  [class]="primaryButton"
-                  [class.opacity-50]="!online() && !creating()"
-                  [attr.aria-disabled]="creating() || !online() ? 'true' : null"
-                  (click)="create()"
-                >
-                  @if (creating()) {
-                    <hlm-spinner data-icon="inline-start" />{{
-                      hasBracket() ? 'Recreating…' : 'Creating…'
-                    }}
-                  } @else {
-                    <ng-icon
-                      [name]="hasBracket() ? 'lucideRefreshCw' : 'lucideTrophy'"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />{{ hasBracket() ? 'Recreate bracket' : 'Create bracket' }}
-                  }
-                </button>
-              }
-              <p role="status" class="sr-only">{{ creating() ? 'Creating the bracket.' : '' }}</p>
-            </div>
+            @if (!archived()) {
+              <div [class]="section">
+                @if (hasResult()) {
+                  <p [class]="hint" data-slot="create-reason">{{ resultEntered }}</p>
+                } @else {
+                  <button
+                    type="button"
+                    id="create-pool-bracket"
+                    appMousePressKeepsFocus
+                    data-slot="button"
+                    [class]="primaryButton"
+                    [class.opacity-50]="!online() && !creating()"
+                    [attr.aria-disabled]="creating() || !online() ? 'true' : null"
+                    (click)="create()"
+                  >
+                    @if (creating()) {
+                      <hlm-spinner data-icon="inline-start" />{{
+                        hasBracket() ? 'Recreating…' : 'Creating…'
+                      }}
+                    } @else {
+                      <ng-icon
+                        [name]="hasBracket() ? 'lucideRefreshCw' : 'lucideTrophy'"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />{{ hasBracket() ? 'Recreate bracket' : 'Create bracket' }}
+                    }
+                  </button>
+                }
+                <p role="status" class="sr-only">{{ creating() ? 'Creating the bracket.' : '' }}</p>
+              </div>
+            }
             @if (bracket(); as bracket) {
               <div id="pool-bracket-rounds" [class]="section">
                 <h3 class="font-semibold">Games</h3>
@@ -402,6 +405,7 @@ export class PoolBracketPanel {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly now = injectNow();
   private readonly createCall = injectMutation(api.tournamentGames.createBracketFromPools);
+  protected readonly archived = injectProgramArchived();
   protected readonly online = injectOnline();
 
   protected readonly panel = PANEL;
@@ -445,6 +449,7 @@ export class PoolBracketPanel {
   protected readonly waitingReason = computed(() => {
     const setup = this.setup();
     if (!setup) return null;
+    if (this.archived()) return setup.bracket ? null : 'No bracket was created.';
     if (!setup.gamesCreated) return POOL_MESSAGES.noPoolGames;
     if (setup.gamesWithoutResult > 0) {
       return POOL_MESSAGES.poolGamesPending(setup.gamesWithoutResult);

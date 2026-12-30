@@ -62,6 +62,7 @@ import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { FormPanel } from '../../core/forms/form-panel';
 import { heldRow } from './held-row';
+import { injectProgramArchived } from './program-archived';
 import { ProgramCoaches } from './program-coaches';
 import { ProgramFrame } from './program-frame';
 import { TRAINING_PUBLISH_MESSAGES } from '../../../../convex/lib/trainingInput';
@@ -123,7 +124,7 @@ type Outcome =
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block', '[attr.inert]': 'publishOpen() || markOfflineOpen() ? "" : null' },
+  host: { class: 'block', '[attr.inert]': 'dialogOpen() || markOfflineOpen() ? "" : null' },
   template: `
     <app-program-frame
       programType="training"
@@ -180,7 +181,7 @@ type Outcome =
               class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
             >
               <h2 id="classes-heading" class="font-semibold">Classes</h2>
-              @if (mayManage() && scheduling() === 'form') {
+              @if (mayChange() && scheduling() === 'form') {
                 <button
                   #scheduleButton
                   type="button"
@@ -195,7 +196,7 @@ type Outcome =
                     aria-hidden="true"
                   />Schedule classes
                 </button>
-              } @else if (mayManage() && firstUpcomingPlaces() !== null) {
+              } @else if (mayChange() && firstUpcomingPlaces() !== null) {
                 <button
                   #allButton
                   type="button"
@@ -211,7 +212,7 @@ type Outcome =
             </div>
             <app-saved-notice #savedNotice [change]="notice()" spacing="px-4 pt-4 md:px-5" />
             <div role="status" data-slot="class-status">
-              @if (outcome(); as outcome) {
+              @if (archived() ? null : outcome(); as outcome) {
                 <div #statusBox tabindex="-1" [class]="statusClass">
                   <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
                   @switch (outcome.kind) {
@@ -343,7 +344,7 @@ type Outcome =
                               ><span class="sr-only"> in {{ dateOf(row) }}</span>
                             </button>
                           }
-                          @if (mayManage()) {
+                          @if (mayChange()) {
                             @if (row.status === 'scheduled') {
                               <button
                                 #editButton
@@ -439,7 +440,7 @@ type Outcome =
                       ><ng-icon name="lucideCalendarDays" class="text-xl" aria-hidden="true"
                     /></span>
                     <p class="mt-4 font-medium">No classes yet</p>
-                    @if (mayManage()) {
+                    @if (mayChange()) {
                       <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
                         Enter a weekly pattern, and every class is created for you.
                       </p>
@@ -459,7 +460,7 @@ type Outcome =
                           />Schedule classes
                         </button>
                       </div>
-                    } @else {
+                    } @else if (!archived()) {
                       <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
                         An admin or manager can schedule them.
                       </p>
@@ -487,7 +488,7 @@ type Outcome =
               [retryHref]="retryHref()"
               [paymentsViewer]="paymentsViewer()"
               [waitlistCount]="training.waitlistCount ?? 0"
-              [mayPromote]="mayManage()"
+              [mayPromote]="mayChange()"
             />
           }
           <app-program-coaches
@@ -604,6 +605,8 @@ export class TrainingManagement {
   protected readonly state = this.context.state;
   protected readonly training = this.context.training;
   protected readonly mayManage = computed(() => mayInProgram(this.training()?.role, 'manage'));
+  protected readonly archived = injectProgramArchived();
+  protected readonly mayChange = computed(() => this.mayManage() && !this.archived());
   protected readonly classes = this.context.classes;
   protected readonly rows = computed(() => {
     const view = this.classes();
@@ -688,7 +691,7 @@ export class TrainingManagement {
       row.registeredCount > 0,
   });
 
-  protected readonly publishOpen = computed(() => this.frame()?.publishOpen() ?? false);
+  protected readonly dialogOpen = computed(() => this.frame()?.dialogOpen() ?? false);
   protected readonly markOfflineOpen = computed(() => this.registrantMarks()?.isOpen() ?? false);
   protected readonly working = signal<string | null>(null);
   protected readonly undoNote = signal<string | null>(null);

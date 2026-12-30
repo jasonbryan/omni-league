@@ -6,7 +6,13 @@ import {
   requireLeagueOrganizerOrForbidden,
   requireOrgAdmin,
 } from './lib/access';
-import { programLocationReader, programLocationsValidator } from './lib/adminProgramList';
+import { requireNotArchived } from './lib/archived';
+import {
+  adminListRows,
+  programLocationReader,
+  programLocationsValidator,
+  withArchivedArg,
+} from './lib/adminProgramList';
 import {
   ageGroupValidator,
   genderValidator,
@@ -30,6 +36,7 @@ import {
 import { leagueStatusValidator } from './lib/leagueStatus';
 import { logoUrlField } from './lib/organizationLogo';
 import { organizerLocations } from './lib/organizerLeague';
+import { publishedSeasonsOf } from './lib/programArchive';
 import { leaguePageSeasons, leagueLocations } from './lib/publicLeague';
 import { getLeaguePublicPageReturns, type PublicLeaguePage } from './lib/publicPage';
 import { roleValidator } from './lib/roles';
@@ -62,10 +69,11 @@ function refuse(error: LeagueInputError): never {
 }
 
 export const listForAdmin = query({
-  args: { organizationId: v.id('organizations') },
+  args: { organizationId: v.id('organizations'), ...withArchivedArg },
   returns: v.array(
     v.object({
       leagueId: v.id('leagues'),
+      programId: v.id('programs'),
       name: v.string(),
       slug: v.string(),
       sportName: v.string(),
@@ -78,26 +86,33 @@ export const listForAdmin = query({
       divisionLabel: v.optional(v.string()),
     }),
   ),
-  handler: async (ctx, { organizationId }) => {
+  handler: async (ctx, { organizationId, withArchived }) => {
     await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
-    const leagues = await ctx.db
-      .query('leagues')
-      .withIndex('by_organizationId_and_sortName', (q) => q.eq('organizationId', organizationId))
-      .take(ADMIN_LEAGUES_LIMIT);
+    const leagues = await adminListRows(
+      { withArchived, limit: ADMIN_LEAGUES_LIMIT },
+      (status, limit) =>
+        ctx.db
+          .query('leagues')
+          .withIndex('by_organizationId_and_status_and_sortName', (q) =>
+            q.eq('organizationId', organizationId).eq('status', status),
+          )
+          .take(limit),
+      (a, b) =>
+        a.sortName < b.sortName
+          ? -1
+          : a.sortName > b.sortName
+            ? 1
+            : a._creationTime - b._creationTime,
+    );
     const locationsOf = programLocationReader(ctx, organizationId);
     const rows = [];
     for (const league of leagues) {
       const locations = await locationsOf(league.locationIds);
-      const seasons = await ctx.db
-        .query('seasons')
-        .withIndex('by_leagueId_and_status_and_startDate', (q) =>
-          q.eq('leagueId', league._id).eq('status', 'published'),
-        )
-        .order('desc')
-        .take(ADMIN_LEAGUE_SEASONS_LIMIT);
+      const seasons = await publishedSeasonsOf(ctx, league._id, ADMIN_LEAGUE_SEASONS_LIMIT);
       const label = await leagueDivisionLabel(ctx, league);
       rows.push({
         leagueId: league._id,
+        programId: league.programId,
         name: league.name,
         slug: league.slug,
         sportName: sportName(league.sport),
@@ -244,7 +259,7 @@ export const update = mutation({
   },
   returns: leagueUpdateEarlierValidator,
   handler: async (ctx, { leagueId, name: typedName, expected, ...input }) => {
-    const { league } = await requireLeagueOrganizer(ctx, leagueId);
+    const { league } = requireNotArchived(await requireLeagueOrganizer(ctx, leagueId));
     if (expected) {
       const division = await organizerDivision(ctx, league);
       if (!organizerShows(expected, league.name, division)) {
@@ -272,7 +287,7 @@ export const undoUpdate = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { leagueId, league: values, draftSeasons, written }) => {
-    const { league } = await requireLeagueOrganizer(ctx, leagueId);
+    const { league } = requireNotArchived(await requireLeagueOrganizer(ctx, leagueId));
     if (!leagueHolds(league, written)) {
       refuse({ field: 'name', code: 'changedSince', message: LEAGUE_MESSAGES.changedSince });
     }
@@ -311,7 +326,7 @@ export const publish = mutation({
   args: { leagueId: v.id('leagues') },
   returns: v.null(),
   handler: async (ctx, { leagueId }) => {
-    await requireLeagueOrganizer(ctx, leagueId);
+    requireNotArchived(await requireLeagueOrganizer(ctx, leagueId));
     const league = await ctx.db.get('leagues', leagueId);
     if (!league) throw new Error('Not allowed');
     await publishLeague(ctx, league);
@@ -396,6 +411,7 @@ export const getOrganizerContext = query({
     v.null(),
     v.object({
       leagueId: v.id('leagues'),
+      programId: v.id('programs'),
       name: v.string(),
       slug: v.string(),
       sport: sportValidator,
@@ -418,6 +434,7 @@ export const getOrganizerContext = query({
     const division = await organizerDivision(ctx, league);
     return {
       leagueId: league._id,
+      programId: league.programId,
       name: league.name,
       slug: league.slug,
       sport: league.sport,

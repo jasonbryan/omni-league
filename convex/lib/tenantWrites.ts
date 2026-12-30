@@ -20,7 +20,7 @@ import { CAMP_SESSIONS_LIMIT } from './campLookup';
 import { LEAGUE_MESSAGES, type LeagueInputError } from './leagueInput';
 import { classDates, MAX_TRAINING_WEEKS, type TrainingPattern } from './trainingPattern';
 import { leagueDivisionSearchWords, type LeagueDivisionFields } from './leagueDivision';
-import { leagueStatusValidator, type LeagueStatus } from './leagueStatus';
+import { publicationValidator, type LeagueStatus, type Publication } from './leagueStatus';
 import { dateAtUtcMinus12 } from './registration';
 import { joinSearchText } from './searchQuery';
 import {
@@ -35,7 +35,13 @@ import {
 import { startAfterMove } from './placeReuse';
 import type { SeasonStatus } from './seasonStatus';
 import { isChoosableSlug, isSlug, MAX_SLUG_LENGTH, MIN_SLUG_LENGTH, slugify } from './slugs';
-import { ROSTER_SIZE_INPUT_MAX, sportName, sportValidator, type Sport } from './sports';
+import {
+  ROSTER_SIZE_INPUT_MAX,
+  sportName,
+  sportValidator,
+  type Sport,
+  type SportCounts,
+} from './sports';
 
 export const divisionSeedValidator = v.object({
   gender: genderValidator,
@@ -61,7 +67,7 @@ export const leagueSeedValidator = v.object({
   name: v.string(),
   sport: sportValidator,
   locations: v.array(v.string()),
-  status: v.optional(leagueStatusValidator),
+  status: v.optional(publicationValidator),
   // Optional only because the `testing:` seeds fill in a default.
   division: v.optional(divisionSeedValidator),
 });
@@ -101,7 +107,7 @@ async function syncProgramEnd(
   return true;
 }
 
-// An organization's `sortName` and `hasPublishedLeague` feed the organizations list: a writer that renames an organization, or unpublishes or deletes its last published league, must keep both current.
+// An organization's `sortName` and `hasPublishedLeague` feed the organizations list: a writer that renames an organization, or deletes its last published league, must keep both current.
 async function markHasPublishedLeague(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
@@ -1104,10 +1110,85 @@ export async function publishLeague(ctx: MutationCtx, league: Doc<'leagues'>): P
     ),
   });
   await syncProgramOfLeague(ctx, league._id);
-  await markHasPublishedLeague(ctx, league.organizationId);
   await changeDraftLeagueCount(ctx, league.organizationId, -1);
-  await increment(ctx, league.organizationId, 'leagueCount');
-  await countLeagueInSport(ctx, league.organizationId, league.sport, league.locationIds);
+  await countLeague(ctx, league.organizationId, { ...league, status: 'published' });
+}
+
+type CountedLeague = Pick<Doc<'leagues'>, 'sport' | 'locationIds' | 'status'>;
+
+/** An archived league is in no count. */
+async function countLeague(
+  ctx: MutationCtx,
+  organizationId: Id<'organizations'>,
+  { status, sport, locationIds }: CountedLeague,
+): Promise<void> {
+  if (status === 'draft') await changeDraftLeagueCount(ctx, organizationId, 1);
+  if (status !== 'published') return;
+  await markHasPublishedLeague(ctx, organizationId);
+  await increment(ctx, organizationId, 'leagueCount');
+  await countLeagueInSport(ctx, organizationId, sport, locationIds);
+}
+
+async function uncountLeague(
+  ctx: MutationCtx,
+  organizationId: Id<'organizations'>,
+  { status, sport, locationIds }: CountedLeague,
+): Promise<void> {
+  if (status === 'draft') await changeDraftLeagueCount(ctx, organizationId, -1);
+  if (status !== 'published') return;
+  const organization = await organizationOf(ctx, organizationId);
+  const leagueCount = Math.max(0, organization.leagueCount - 1);
+  await ctx.db.patch('organizations', organizationId, {
+    leagueCount,
+    hasPublishedLeague: leagueCount > 0,
+  });
+  await uncountLeagueInSport(ctx, organizationId, sport, locationIds);
+}
+
+/** Every type keeps its program's status on its own row, for its indexes. */
+async function setProgramStatus(
+  ctx: MutationCtx,
+  program: Doc<'programs'>,
+  status: LeagueStatus,
+  archivedFrom?: Publication,
+): Promise<void> {
+  await ctx.db.patch('programs', program._id, { status, archivedFrom });
+  if (program.type === 'league') {
+    if (!program.leagueId) throw new Error(`Program ${program._id} has no league`);
+    await ctx.db.patch('leagues', program.leagueId, { status });
+    return;
+  }
+  const table = ({ tournament: 'tournaments', camp: 'camps', training: 'trainings' } as const)[
+    program.type
+  ];
+  const row = await ctx.db
+    .query(table)
+    .withIndex('by_programId', (q) => q.eq('programId', program._id))
+    .unique();
+  if (!row) throw new Error(`Program ${program._id} has no row of its type`);
+  await ctx.db.patch(table, row._id, { status });
+}
+
+// The caller has checked access and that nothing in the program is still to come. A repeat changes nothing.
+export async function archiveProgram(ctx: MutationCtx, program: Doc<'programs'>): Promise<void> {
+  if (program.status === 'archived') return;
+  await setProgramStatus(ctx, program, 'archived', program.status);
+  if (program.type === 'league') await uncountLeague(ctx, program.organizationId, program);
+}
+
+// Not a publish: the fees a published program copied stay as they were. A repeat changes nothing.
+export async function restoreProgram(
+  ctx: MutationCtx,
+  program: Doc<'programs'>,
+): Promise<LeagueStatus> {
+  if (program.status !== 'archived') return program.status;
+  const status = program.archivedFrom;
+  if (!status) throw new Error(`Archived program ${program._id} has no state to go back to`);
+  await setProgramStatus(ctx, program, status);
+  if (program.type === 'league') {
+    await countLeague(ctx, program.organizationId, { ...program, status });
+  }
+  return status;
 }
 
 export interface NewSeason {
@@ -1192,7 +1273,7 @@ async function insertLeagueRow(
   ctx: MutationCtx,
   organizationId: Id<'organizations'>,
   league: NewLeague,
-  status: LeagueStatus,
+  status: Publication,
 ): Promise<Id<'leagues'>> {
   assertDivision(league.sport, league.division);
   const searchText = await programSearchText(ctx, await organizationOf(ctx, organizationId), {
@@ -1226,12 +1307,7 @@ async function insertLeagueRow(
     programId,
   });
   await ctx.db.patch('programs', programId, { leagueId });
-  if (status === 'draft') await changeDraftLeagueCount(ctx, organizationId, 1);
-  if (status === 'published') {
-    await markHasPublishedLeague(ctx, organizationId);
-    await increment(ctx, organizationId, 'leagueCount');
-    await countLeagueInSport(ctx, organizationId, league.sport, league.locationIds);
-  }
+  await countLeague(ctx, organizationId, { ...league, status });
   return leagueId;
 }
 
@@ -1373,6 +1449,41 @@ async function countLeagueInSport(
       newLocations === 0
         ? sportLocationCounts
         : { ...sportLocationCounts, [sport]: (sportLocationCounts[sport] ?? 0) + newLocations },
+  });
+}
+
+function withLess(counts: SportCounts, sport: Sport, less: number): SportCounts {
+  const { [sport]: count = 0, ...others } = counts;
+  return count > less ? { ...others, [sport]: count - less } : others;
+}
+
+async function uncountLeagueInSport(
+  ctx: MutationCtx,
+  organizationId: Id<'organizations'>,
+  sport: Sport,
+  locationIds: Id<'locations'>[],
+): Promise<void> {
+  let goneLocations = 0;
+  for (const locationId of new Set(locationIds)) {
+    const row = await ctx.db
+      .query('sportLocations')
+      .withIndex('by_organizationId_and_sport_and_locationId', (q) =>
+        q.eq('organizationId', organizationId).eq('sport', sport).eq('locationId', locationId),
+      )
+      .unique();
+    if (!row) continue;
+    if (row.leagueCount > 1) {
+      await ctx.db.patch('sportLocations', row._id, { leagueCount: row.leagueCount - 1 });
+    } else {
+      // `countLeagueInSport` counts a location only when it has no row.
+      await ctx.db.delete('sportLocations', row._id);
+      goneLocations++;
+    }
+  }
+  const { sportLeagueCounts, sportLocationCounts } = await organizationOf(ctx, organizationId);
+  await ctx.db.patch('organizations', organizationId, {
+    sportLeagueCounts: withLess(sportLeagueCounts, sport, 1),
+    sportLocationCounts: withLess(sportLocationCounts, sport, goneLocations),
   });
 }
 

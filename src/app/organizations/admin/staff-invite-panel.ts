@@ -28,10 +28,8 @@ import {
   assignmentLoadFailure,
   assignmentPhrases,
   StaffAssignmentPicker,
-  type InviteCampChoice,
+  type InviteProgramChoice,
   type InviteLeagueChoice,
-  type InviteTournamentChoice,
-  type InviteTrainingChoice,
 } from './staff-assignment-picker';
 import { InviteLink } from './invite-link';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
@@ -321,12 +319,12 @@ export class StaffInvitePanel {
   /** Whether the viewer may invite an owner or an admin. */
   readonly mayManageAdmins = input.required<boolean>();
   readonly leagues = input<readonly InviteLeagueChoice[] | undefined>();
-  readonly tournaments = input<readonly InviteTournamentChoice[] | undefined>();
+  readonly tournaments = input<readonly InviteProgramChoice[] | undefined>();
   readonly leaguesFailed = input(false);
   readonly tournamentsFailed = input(false);
-  readonly camps = input<readonly InviteCampChoice[] | undefined>();
+  readonly camps = input<readonly InviteProgramChoice[] | undefined>();
   readonly campsFailed = input(false);
-  readonly training = input<readonly InviteTrainingChoice[] | undefined>();
+  readonly training = input<readonly InviteProgramChoice[] | undefined>();
   readonly trainingFailed = input(false);
   readonly done = output();
 

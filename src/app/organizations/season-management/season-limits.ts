@@ -19,6 +19,7 @@ import {
 } from '../../../../convex/lib/seasonInput';
 import { api, injectMutation } from '../../core/data/convex';
 import { FormPanel } from '../../core/forms/form-panel';
+import { injectProgramArchived } from '../admin/program-archived';
 import { AdminAlert } from '../admin/admin-alert';
 import type { AlertText } from '../admin/alert-text';
 import { OUTLINE_BUTTON } from '../admin/button-classes';
@@ -79,19 +80,21 @@ interface LimitRow {
                 {{ row.summary }}
               </p>
             </div>
-            <button
-              type="button"
-              data-slot="button"
-              aria-haspopup="dialog"
-              [class]="outlineButton"
-              (click)="openEdit(row.field, $event)"
-            >
-              <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit<span
-                class="sr-only"
+            @if (!archived()) {
+              <button
+                type="button"
+                data-slot="button"
+                aria-haspopup="dialog"
+                [class]="outlineButton"
+                (click)="openEdit(row.field, $event)"
               >
-                {{ row.label.toLowerCase() }}</span
-              >
-            </button>
+                <ng-icon name="lucidePencil" data-icon="inline-start" aria-hidden="true" />Edit<span
+                  class="sr-only"
+                >
+                  {{ row.label.toLowerCase() }}</span
+                >
+              </button>
+            }
           </li>
         }
       </ul>
@@ -128,6 +131,7 @@ export class SeasonLimits {
   readonly largestRoster = input<LargestRoster | undefined>(undefined);
   readonly waitlistCount = input(0);
 
+  protected readonly archived = injectProgramArchived();
   protected readonly panel = PANEL;
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly editing = signal<Limit | null>(null);

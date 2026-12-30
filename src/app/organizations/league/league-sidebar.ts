@@ -32,11 +32,15 @@ interface Named {
   slug: string;
 }
 
+interface NamedProgram extends Named {
+  archived?: true | undefined;
+}
+
 export type SidebarKind = 'league' | 'tournament' | 'camp' | 'training';
 
 const TOPICS = new Intl.ListFormat('en-US', { type: 'conjunction' });
 
-function withPage(assigned: readonly Named[], page: Named | null): Named[] {
+function withPage(assigned: readonly NamedProgram[], page: Named | null): NamedProgram[] {
   return page === null || assigned.some((item) => item.slug === page.slug)
     ? [...assigned]
     : [...assigned, page].sort((x, y) => compareNames(x.name, y.name));
@@ -83,7 +87,12 @@ function withPage(assigned: readonly Named[], page: Named | null): Named[] {
                     name="lucideTrophy"
                     [class]="item.isCurrent ? currentIcon : icon"
                     aria-hidden="true"
-                  /><span class="min-w-0 flex-1">{{ item.name }}</span></a
+                  /><span class="min-w-0 flex-1"
+                    >{{ item.name }}
+                    @if (item.archived) {
+                      <span class="block text-xs font-normal">Archived</span>
+                    }
+                  </span></a
                 >
               </li>
             }
@@ -104,7 +113,12 @@ function withPage(assigned: readonly Named[], page: Named | null): Named[] {
                     name="lucideSwords"
                     [class]="item.isCurrent ? currentIcon : icon"
                     aria-hidden="true"
-                  /><span class="min-w-0 flex-1">{{ item.name }}</span></a
+                  /><span class="min-w-0 flex-1"
+                    >{{ item.name }}
+                    @if (item.archived) {
+                      <span class="block text-xs font-normal">Archived</span>
+                    }
+                  </span></a
                 >
               </li>
             }
@@ -125,7 +139,12 @@ function withPage(assigned: readonly Named[], page: Named | null): Named[] {
                     name="lucideTent"
                     [class]="item.isCurrent ? currentIcon : icon"
                     aria-hidden="true"
-                  /><span class="min-w-0 flex-1">{{ item.name }}</span></a
+                  /><span class="min-w-0 flex-1"
+                    >{{ item.name }}
+                    @if (item.archived) {
+                      <span class="block text-xs font-normal">Archived</span>
+                    }
+                  </span></a
                 >
               </li>
             }
@@ -146,7 +165,12 @@ function withPage(assigned: readonly Named[], page: Named | null): Named[] {
                     name="lucideDumbbell"
                     [class]="item.isCurrent ? currentIcon : icon"
                     aria-hidden="true"
-                  /><span class="min-w-0 flex-1">{{ item.name }}</span></a
+                  /><span class="min-w-0 flex-1"
+                    >{{ item.name }}
+                    @if (item.archived) {
+                      <span class="block text-xs font-normal">Archived</span>
+                    }
+                  </span></a
                 >
               </li>
             }
@@ -203,6 +227,7 @@ export class LeagueSidebar {
     return withPage(this.mineHere()?.leagues ?? [], kind === 'league' ? here : null).map(
       (item) => ({
         name: item.name,
+        archived: item.archived === true,
         slug: item.slug,
         path: leaguePath(org, item.slug),
         isCurrent: kind === 'league' && item.slug === here.slug,
@@ -216,6 +241,7 @@ export class LeagueSidebar {
     return withPage(this.mineHere()?.tournaments ?? [], kind === 'tournament' ? here : null).map(
       (item) => ({
         name: item.name,
+        archived: item.archived === true,
         slug: item.slug,
         path: tournamentPath(org, item.slug),
         isCurrent: kind === 'tournament' && item.slug === here.slug,
@@ -228,6 +254,7 @@ export class LeagueSidebar {
     const org = this.organization().slug;
     return withPage(this.mineHere()?.camps ?? [], kind === 'camp' ? here : null).map((item) => ({
       name: item.name,
+      archived: item.archived === true,
       slug: item.slug,
       path: campPath(org, item.slug),
       isCurrent: kind === 'camp' && item.slug === here.slug,
@@ -240,6 +267,7 @@ export class LeagueSidebar {
     return withPage(this.mineHere()?.trainings ?? [], kind === 'training' ? here : null).map(
       (item) => ({
         name: item.name,
+        archived: item.archived === true,
         slug: item.slug,
         path: trainingPath(org, item.slug),
         isCurrent: kind === 'training' && item.slug === here.slug,

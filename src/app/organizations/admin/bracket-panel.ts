@@ -28,6 +28,7 @@ import { OfflineLine } from '../../offline/offline-line';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
+import { injectProgramArchived } from './program-archived';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { BracketRounds } from './bracket-rounds';
@@ -246,34 +247,36 @@ interface SeedRow {
                 The bracket keeps the seeds it was created with. Recreate it to use this order.
               </p>
             }
-            <div [class]="section">
-              @if (reason(); as reason) {
-                <p [class]="hint" data-slot="create-reason">{{ reason }}</p>
-              } @else {
-                <button
-                  type="button"
-                  id="create-bracket"
-                  data-slot="button"
-                  [class]="primaryButton"
-                  [class.opacity-50]="!online() && !creating()"
-                  [attr.aria-disabled]="busy() || !online() ? 'true' : null"
-                  (click)="create()"
-                >
-                  @if (creating()) {
-                    <hlm-spinner data-icon="inline-start" />{{
-                      hasBracket() ? 'Recreating…' : 'Creating…'
-                    }}
-                  } @else {
-                    <ng-icon
-                      [name]="hasBracket() ? 'lucideRefreshCw' : 'lucideTrophy'"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />{{ hasBracket() ? 'Recreate bracket' : 'Create bracket' }}
-                  }
-                </button>
-              }
-              <p role="status" class="sr-only">{{ creating() ? 'Creating the bracket.' : '' }}</p>
-            </div>
+            @if (!archived()) {
+              <div [class]="section">
+                @if (reason(); as reason) {
+                  <p [class]="hint" data-slot="create-reason">{{ reason }}</p>
+                } @else {
+                  <button
+                    type="button"
+                    id="create-bracket"
+                    data-slot="button"
+                    [class]="primaryButton"
+                    [class.opacity-50]="!online() && !creating()"
+                    [attr.aria-disabled]="busy() || !online() ? 'true' : null"
+                    (click)="create()"
+                  >
+                    @if (creating()) {
+                      <hlm-spinner data-icon="inline-start" />{{
+                        hasBracket() ? 'Recreating…' : 'Creating…'
+                      }}
+                    } @else {
+                      <ng-icon
+                        [name]="hasBracket() ? 'lucideRefreshCw' : 'lucideTrophy'"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />{{ hasBracket() ? 'Recreate bracket' : 'Create bracket' }}
+                    }
+                  </button>
+                }
+                <p role="status" class="sr-only">{{ creating() ? 'Creating the bracket.' : '' }}</p>
+              </div>
+            }
             @if (bracket(); as bracket) {
               <div id="bracket-rounds" [class]="section">
                 <h3 class="font-semibold">Bracket</h3>
@@ -323,6 +326,7 @@ export class BracketPanel {
   private readonly moveSeed = injectMutation(api.tournamentGames.moveSeed);
   private readonly createBracket = injectMutation(api.tournamentGames.createBracket);
   private readonly now = injectNow();
+  protected readonly archived = injectProgramArchived();
   protected readonly online = injectOnline();
 
   protected readonly panel = PANEL;
@@ -360,7 +364,9 @@ export class BracketPanel {
   protected readonly hasBracket = computed(() => this.bracket() !== null);
   protected readonly empty = computed(() => this.seeds().length === 0 && !this.hasBracket());
   private readonly hasResult = computed(() => this.bracket()?.hasResult ?? false);
-  protected readonly canMove = computed(() => this.seeds().length > 1 && !this.hasResult());
+  protected readonly canMove = computed(
+    () => this.seeds().length > 1 && !this.hasResult() && !this.archived(),
+  );
   protected readonly busy = computed(() => this.moving() !== null || this.creating());
 
   protected readonly rows = computed<SeedRow[]>(() => {

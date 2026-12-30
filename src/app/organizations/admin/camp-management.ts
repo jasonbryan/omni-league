@@ -64,6 +64,7 @@ import { FormPanel } from '../../core/forms/form-panel';
 import { heldRow } from './held-row';
 import { CAMP_SESSION_PRICE_TEXTS, priceRefusalOf } from '../prices/price-text';
 import { PlacesEditor, type PlacesSave } from './places-editor';
+import { injectProgramArchived } from './program-archived';
 import { ProgramCoaches } from './program-coaches';
 import { ProgramFrame } from './program-frame';
 import { RegistrantMarks } from './registrant-marks';
@@ -109,7 +110,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block', '[attr.inert]': 'publishOpen() || markOfflineOpen() ? "" : null' },
+  host: { class: 'block', '[attr.inert]': 'dialogOpen() || markOfflineOpen() ? "" : null' },
   template: `
     <app-program-frame
       programType="camp"
@@ -137,7 +138,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
               class="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-5"
             >
               <h2 id="sessions-heading" class="font-semibold">Sessions</h2>
-              @if (mayManage()) {
+              @if (mayChange()) {
                 <button
                   #addButton
                   type="button"
@@ -153,7 +154,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
             </div>
             <app-saved-notice #savedNotice [change]="notice()" spacing="px-4 pt-4 md:px-5" />
             <div role="status" data-slot="session-status">
-              @if (outcome(); as outcome) {
+              @if (archived() ? null : outcome(); as outcome) {
                 <div #statusBox tabindex="-1" [class]="statusClass">
                   <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
                   @if (outcome.kind === 'deleted') {
@@ -260,7 +261,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                             }
                             <span class="sr-only"> in {{ row.name }}</span>
                           </button>
-                          @if (mayManage()) {
+                          @if (mayChange()) {
                             <button
                               #editButton
                               type="button"
@@ -326,7 +327,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                               [sessionName]="row.name"
                               [freePlaces]="row.places - row.registeredCount"
                               [waitlistCount]="row.waitlistCount"
-                              [mayPromote]="mayManage()"
+                              [mayPromote]="mayChange()"
                               [retryHref]="retryHref()"
                               [paymentsViewer]="paymentsViewer()"
                             />
@@ -342,7 +343,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                       ><ng-icon name="lucideCalendarDays" class="text-xl" aria-hidden="true"
                     /></span>
                     <p class="mt-4 font-medium">No sessions yet</p>
-                    @if (mayManage()) {
+                    @if (mayChange()) {
                       <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
                         Add a session with its dates, places, and registration deadline.
                       </p>
@@ -362,7 +363,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                           />Add a session
                         </button>
                       </div>
-                    } @else {
+                    } @else if (!archived()) {
                       <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
                         An admin or manager can add them.
                       </p>
@@ -392,7 +393,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                           <div hlmSkeleton class="rounded-md h-9 w-44 pointer-coarse:h-11"></div>
-                          @if (mayManage()) {
+                          @if (mayChange()) {
                             <div hlmSkeleton class="rounded-md h-9 w-40 pointer-coarse:h-11"></div>
                           }
                         </div>
@@ -417,7 +418,7 @@ type Outcome = { kind: 'deleted'; session: CampSessionRow } | { kind: 'restored'
                         <div hlmSkeleton class="rounded-md h-3.5 w-2/3"></div>
                       </div>
                     </div>
-                    @if (mayManage()) {
+                    @if (mayChange()) {
                       <div hlmSkeleton class="rounded-md mt-5 h-9 w-36 pointer-coarse:h-11"></div>
                     }
                   </div>
@@ -516,6 +517,8 @@ export class CampManagement {
   protected readonly state = this.context.state;
   protected readonly camp = this.context.camp;
   protected readonly mayManage = computed(() => mayInProgram(this.camp()?.role, 'manage'));
+  protected readonly archived = injectProgramArchived();
+  protected readonly mayChange = computed(() => this.mayManage() && !this.archived());
   protected readonly sessions = this.context.sessions;
   protected readonly rows = computed(() => {
     const view = this.sessions();
@@ -590,7 +593,7 @@ export class CampManagement {
     () => this.editUndoing() || this.editors().some((editor) => editor?.saving()),
   );
 
-  protected readonly publishOpen = computed(() => this.frame()?.publishOpen() ?? false);
+  protected readonly dialogOpen = computed(() => this.frame()?.dialogOpen() ?? false);
   protected readonly markOfflineOpen = computed(() => this.registrantMarks()?.isOpen() ?? false);
 
   constructor() {

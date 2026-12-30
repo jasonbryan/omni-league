@@ -12,6 +12,7 @@ import { SeasonManagement } from './season-management';
 import { SeasonScheduleLanding } from './season-schedule-landing';
 import { seasonManagementPath } from './season-management-path';
 import { ProgramNoAccess } from '../admin/program-no-access';
+import { isArchived, provideProgramArchived } from '../admin/program-archived';
 
 @Component({
   selector: 'app-season-page',
@@ -27,7 +28,14 @@ import { ProgramNoAccess } from '../admin/program-no-access';
     Shell,
     ShellSidebar,
   ],
-  providers: [SeasonContext, SeasonScheduleLanding],
+  providers: [
+    provideProgramArchived(() => {
+      const context = inject(SeasonContext);
+      return computed(() => isArchived(context.league()));
+    }),
+    SeasonContext,
+    SeasonScheduleLanding,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell [sidebarPending]="context.state() === 'loading'">

@@ -15,6 +15,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
+  lucideArchive,
   lucideArrowLeft,
   lucideBanknote,
   lucideCircleCheck,
@@ -133,6 +134,7 @@ export interface TeamPageNavigationState {
     TeamGamesLanding,
     TeamInviteLanding,
     provideIcons({
+      lucideArchive,
       lucideArrowLeft,
       lucideBanknote,
       lucideCircleCheck,
@@ -236,7 +238,9 @@ export interface TeamPageNavigationState {
                       {{ team.name }}
                     </h1>
                     <p class="mt-2 text-sm text-muted-foreground">
-                      @if (team.tournament; as tournament) {
+                      @if (team.archived) {
+                        {{ archivedContext() }}
+                      } @else if (team.tournament; as tournament) {
                         <a [routerLink]="tournamentHref()" [class]="contextLink">{{
                           tournament.name
                         }}</a>
@@ -250,7 +254,18 @@ export interface TeamPageNavigationState {
                         team.organization.name
                       }}</a>
                     </p>
-                    @if (team.viewerIsCaptain) {
+                    @if (team.archived) {
+                      <p
+                        data-testid="archived-note"
+                        class="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground"
+                      >
+                        <ng-icon
+                          name="lucideArchive"
+                          class="mt-0.5 shrink-0 text-base"
+                          aria-hidden="true"
+                        /><span>{{ archivedLine() }}</span>
+                      </p>
+                    } @else if (team.viewerIsCaptain) {
                       <p class="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground">
                         <ng-icon
                           name="lucideCrown"
@@ -287,7 +302,9 @@ export interface TeamPageNavigationState {
                       />
                     }
                   </div>
-                  @if (!fullPanel() && (team.viewerCanManage || team.viewerOnTeam)) {
+                  @if (
+                    !team.archived && !fullPanel() && (team.viewerCanManage || team.viewerOnTeam)
+                  ) {
                     <div class="flex flex-wrap gap-2">
                       @if (team.viewerCanManage) {
                         <button
@@ -540,7 +557,7 @@ export interface TeamPageNavigationState {
                         }
                       </ul>
                     </section>
-                    @if (team.viewerCanManage) {
+                    @if (mayInvite()) {
                       <app-team-pending-invites
                         [rows]="pending.value()?.rows"
                         [total]="pending.value()?.total"
@@ -595,7 +612,7 @@ export interface TeamPageNavigationState {
                   </div>
                 </div>
               </div>
-              @if (team.viewerCanManage && teamIdOf(); as id) {
+              @if (mayInvite() && teamIdOf(); as id) {
                 <app-form-panel
                   #invitePanel
                   panelId="invite-form"
@@ -608,7 +625,7 @@ export interface TeamPageNavigationState {
                   </ng-template>
                 </app-form-panel>
               }
-              @if (team.viewerOnTeam && teamIdOf(); as id) {
+              @if (team.viewerOnTeam && !team.archived && teamIdOf(); as id) {
                 <app-form-panel
                   #minorPanel
                   panelId="add-minor-form"
@@ -711,6 +728,11 @@ export class TeamPage {
     this.state() === 'ready' ? (this.query.value() ?? null) : null,
   );
 
+  protected readonly mayInvite = computed(() => {
+    const team = this.team();
+    return team !== null && team.viewerCanManage && !team.archived;
+  });
+
   /** The id Convex accepted, so the invite calls never send one it would refuse. */
   protected readonly teamIdOf = computed(() =>
     this.team() ? (this.teamId() as Id<'teams'>) : null,
@@ -719,8 +741,7 @@ export class TeamPage {
   // Only for the captain and organizers: other members never see the addresses.
   protected readonly pending = injectQuery(api.teamInvites.listPending, () => {
     const id = this.teamIdOf();
-    const team = this.team();
-    return id && team?.viewerCanManage ? { teamId: id } : skipToken;
+    return id && this.mayInvite() ? { teamId: id } : skipToken;
   });
 
   protected readonly seasonTeams = injectQuery(api.teams.listForSeasonMember, () => {
@@ -736,7 +757,7 @@ export class TeamPage {
 
   // Listed only while each query is asked, so a skipped one never turns its section into a line.
   protected readonly pendingOffline = injectOfflineWithoutAnswer(() =>
-    this.teamIdOf() && this.team()?.viewerCanManage ? [this.pending] : [],
+    this.teamIdOf() && this.mayInvite() ? [this.pending] : [],
   );
   protected readonly playerPaymentsOffline = injectOfflineWithoutAnswer(() =>
     this.teamIdOf() && this.team()?.hasPlayerPrice ? [this.playerPayments] : [],
@@ -824,6 +845,13 @@ export class TeamPage {
       this.team()?.tournament?.name ?? `${this.seasonName()} · ${this.leagueName()}`;
     return `You’re an organizer of ${organized}, so you can manage this team’s roster.`;
   });
+  protected readonly archivedContext = computed(
+    () => this.team()?.tournament?.name ?? `${this.seasonName()} · ${this.leagueName()}`,
+  );
+  protected readonly archivedLine = computed(
+    () =>
+      `The ${this.team()?.tournament ? 'tournament' : 'league'} is archived, so its page isn’t public and nobody can join the team.`,
+  );
   protected readonly seasonName = computed(() => this.team()?.season?.name ?? '');
   protected readonly leagueName = computed(() => this.team()?.league?.name ?? '');
 
@@ -840,7 +868,13 @@ export class TeamPage {
   protected readonly fullPanel = computed(() => {
     const team = this.team();
     if (this.addMinorForm()?.submitting()) return null;
-    if (!team || !this.count().full || !(team.viewerCanManage || team.viewerOnTeam)) return null;
+    if (
+      !team ||
+      team.archived ||
+      !this.count().full ||
+      !(team.viewerCanManage || team.viewerOnTeam)
+    )
+      return null;
     const players = `${team.name} has ${team.rosterCount} players, this season’s maximum.`;
     return team.viewerCanManage
       ? {
@@ -912,7 +946,7 @@ export class TeamPage {
   );
   private readonly inviteLandingStep = computed<LandingStep>(() => {
     if (this.state() === 'loading') return 'wait';
-    if (!this.team()?.viewerCanManage) return 'nothing';
+    if (!this.mayInvite()) return 'nothing';
     if (this.fullPanel()?.id !== 'invite') return 'land';
     const answered = this.pending.value() !== undefined || this.pending.error() !== undefined;
     return answered && this.paymentsSettled() && this.gamesSettled() ? 'land' : 'wait';

@@ -44,16 +44,17 @@ The words Omni League uses, in code, issues, PRs, and UI text. An entry says wha
 
 ## Organizations and programs
 
+- **Archive:** an owner's or admin's action that takes a program off public pages and out of the current program lists, and stops every change to it. **Restore** puts it back as it was.
 - **City, state:** an organization's optional place, such as "Corpus Christi, TX".
 - **Current program:** a program that still has a day left. Find a program lists only these.
-- **Draft:** a league, season, tournament, camp, or training program that is not published. Only staff see it.
+- **Draft:** a league, season, tournament, camp, or training program that is not published yet. Only staff see it.
 - **League:** a sports league of one organization that repeats as seasons. Its name stays the same every season.
 - **Location:** a place where an organization's programs are held.
 - **Organization:** the body that programs belong to, and the access boundary for its staff.
 - **Organization limit:** the most organizations, and the most connected accounts, one user may create in 30 days. Each is 3.
 - **Organization mark:** an organization's logo, or its initials when it has none.
 - **Program:** something an organization offers for registration. The word is shown only in the admin area and Find a program.
-- **Program status:** what an admin program list shows on each row and filters by. **Draft** is not published. **In progress** is published with today within its dates; a league is while any published season is. **Ended** is published with dates that have all passed. **Published** is every other published program. Dates follow `seasonPhase` (UTC-12).
+- **Program status:** what an admin program list shows on each row and filters by. **Archived** is archived, whatever its dates, and the lists leave it out unless asked for it. **Draft** is not published yet. **In progress** is published with today within its dates; a league is while any published season is. **Ended** is published with dates that have all passed. **Published** is every other published program. Dates follow `seasonPhase` (UTC-12).
 - **Program type:** league, tournament, camp, or training.
 - **Publish:** an organizer's action that takes a draft onto public pages. Production publishes only the types in `PROGRAM_TYPES_WITH_PAYMENTS`.
 - **Reserved slug:** a slug nobody can choose, because a route or the demo data uses it.

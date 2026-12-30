@@ -1,8 +1,8 @@
+import { programStatus, runsOf } from '../../../../convex/lib/programStatus';
 import {
   filterPrograms,
   filterQueryString,
-  programStatus,
-  runsOf,
+  PROGRAM_STATUSES,
   type ProgramFacts,
 } from './program-filters';
 
@@ -19,6 +19,12 @@ describe('programStatus', () => {
   it('is Draft while not published, whatever its dates', () => {
     for (const runs of [[], [RUNNING], [OVER], [NOT_STARTED]]) {
       expect(programStatus('draft', runs, NOW)).toBe('draft');
+    }
+  });
+
+  it('is Archived while archived, whatever its dates', () => {
+    for (const runs of [[], [RUNNING], [OVER], [NOT_STARTED]]) {
+      expect(programStatus('archived', runs, NOW)).toBe('archived');
     }
   });
 
@@ -71,7 +77,7 @@ const program = (
   facts: Partial<ProgramFacts> = {},
 ): ProgramFacts & { name: string } => ({
   name,
-  publication: 'published',
+  status: 'published',
   runs: [],
   sport: 'soccer',
   locations: [ALPHA],
@@ -79,7 +85,7 @@ const program = (
 });
 
 const ROWS = [
-  program('draft soccer', { publication: 'draft' }),
+  program('draft soccer', { status: 'draft' }),
   program('published softball', { sport: 'softball', locations: [BRAVO] }),
   program('running soccer', { runs: [RUNNING], locations: [BRAVO, ALPHA] }),
   program('ended softball', { sport: 'softball', runs: [OVER] }),
@@ -100,7 +106,14 @@ describe('filterPrograms', () => {
       'inProgress',
       'ended',
     ]);
-    expect(result.counts).toEqual({ all: 4, draft: 1, published: 1, inProgress: 1, ended: 1 });
+    expect(result.counts).toEqual({
+      all: 4,
+      draft: 1,
+      published: 1,
+      inProgress: 1,
+      ended: 1,
+      archived: 0,
+    });
     expect(result.isSet).toBe(false);
   });
 
@@ -111,6 +124,7 @@ describe('filterPrograms', () => {
       published: 0,
       inProgress: 0,
       ended: 0,
+      archived: 0,
     });
   });
 
@@ -118,6 +132,28 @@ describe('filterPrograms', () => {
     expect(names(filtered({ status: 'in-progress' }))).toEqual(['running soccer']);
     expect(names(filtered({ status: 'ended' }))).toEqual(['ended softball']);
     expect(filtered({ status: 'draft' }).isSet).toBe(true);
+  });
+
+  it('offers Archived last', () => {
+    expect(PROGRAM_STATUSES.map(({ label }) => label)).toEqual([
+      'Draft',
+      'Published',
+      'In progress',
+      'Ended',
+      'Archived',
+    ]);
+  });
+
+  it('leaves archived programs out of All and its count, and shows them under Archived', () => {
+    const rows = [...ROWS, program('old soccer', { status: 'archived', runs: [OVER] })];
+    const all = filtered({}, rows);
+    expect(names(all)).not.toContain('old soccer');
+    expect(all.counts).toMatchObject({ all: 4, archived: 1, ended: 1 });
+    expect(all.total).toBe(5);
+    const archived = filtered({ status: 'archived' }, rows);
+    expect(names(archived)).toEqual(['old soccer']);
+    expect(archived.matching[0]?.shownStatus).toBe('archived');
+    expect(archived.isSet).toBe(true);
   });
 
   it('offers the sports and locations the programs have, in a fixed order', () => {
@@ -149,12 +185,19 @@ describe('filterPrograms', () => {
   it('needs every filter to match, and counts statuses within the chosen sport and location', () => {
     const result = filtered({ sport: 'softball', location: 'loc_a', status: 'draft' });
     expect(names(result)).toEqual([]);
-    expect(result.counts).toEqual({ all: 1, draft: 0, published: 0, inProgress: 0, ended: 1 });
+    expect(result.counts).toEqual({
+      all: 1,
+      draft: 0,
+      published: 0,
+      inProgress: 0,
+      ended: 1,
+      archived: 0,
+    });
     expect(names(filtered({ sport: 'softball', location: 'loc_a' }))).toEqual(['ended softball']);
   });
 
   it('treats an unknown value as not set', () => {
-    const result = filtered({ status: 'archived', sport: 'curling', location: 'loc_gone' });
+    const result = filtered({ status: 'paused', sport: 'curling', location: 'loc_gone' });
     expect(result.isSet).toBe(false);
     expect(result.status).toBeUndefined();
     expect(result.sport).toBeUndefined();

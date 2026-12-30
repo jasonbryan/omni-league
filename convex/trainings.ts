@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import type { Doc, Id } from './_generated/dataModel';
+import type { Doc } from './_generated/dataModel';
 import { env, mutation, query, type QueryCtx } from './_generated/server';
 import { assertProgramTypeOpen } from './lib/programTypesOpen';
 import {
@@ -8,7 +8,14 @@ import {
   requireStaffOrForbidden,
   requireTrainingOrganizer,
 } from './lib/access';
-import { programLocationReader, programLocationsValidator } from './lib/adminProgramList';
+import { requireNotArchived } from './lib/archived';
+import {
+  adminListRows,
+  newestFirst,
+  programLocationReader,
+  programLocationsValidator,
+  withArchivedArg,
+} from './lib/adminProgramList';
 import { pageOf, pageRows, PUBLIC_LIST_MAX_ROWS, PUBLIC_LIST_PAGE_SIZE } from './lib/publicList';
 import {
   getTrainingPublicPageReturns,
@@ -40,6 +47,7 @@ import {
 import { classesToAttend } from './lib/trainingRegistrationReads';
 import { waitingQueueOf } from './lib/trainingWaitlistQueue';
 import { seriesEntryWaits } from './lib/trainingWaitlistReads';
+import { trainingDates } from './lib/programArchive';
 import { programStatusValidator } from './lib/programs';
 import { isChoosableSlug } from './lib/slugs';
 import { sportValidator } from './lib/sports';
@@ -129,21 +137,8 @@ export const create = mutation({
   },
 });
 
-async function firstScheduledClassDate(
-  ctx: Pick<QueryCtx, 'db'>,
-  trainingId: Id<'trainings'>,
-): Promise<string | undefined> {
-  const classes = ctx.db
-    .query('trainingClasses')
-    .withIndex('by_trainingId_and_date', (q) => q.eq('trainingId', trainingId));
-  for await (const trainingClass of classes) {
-    if (trainingClass.status === 'scheduled') return trainingClass.date;
-  }
-  return undefined;
-}
-
 export const listForOrganization = query({
-  args: { organizationId: v.id('organizations') },
+  args: { organizationId: v.id('organizations'), ...withArchivedArg },
   returns: v.array(
     v.object({
       trainingId: v.id('trainings'),
@@ -161,20 +156,25 @@ export const listForOrganization = query({
       endDate: v.optional(v.string()),
     }),
   ),
-  handler: async (ctx, { organizationId }) => {
+  handler: async (ctx, { organizationId, withArchived }) => {
     await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
-    const trainings = await ctx.db
-      .query('trainings')
-      .withIndex('by_organizationId', (q) => q.eq('organizationId', organizationId))
-      .order('desc')
-      .take(ADMIN_TRAININGS_LIMIT);
+    const trainings = await adminListRows(
+      { withArchived, limit: ADMIN_TRAININGS_LIMIT },
+      (status, limit) =>
+        ctx.db
+          .query('trainings')
+          .withIndex('by_organizationId_and_status', (q) =>
+            q.eq('organizationId', organizationId).eq('status', status),
+          )
+          .order('desc')
+          .take(limit),
+      newestFirst,
+    );
     const locationsOf = programLocationReader(ctx, organizationId);
     const rows = [];
     for (const training of trainings) {
       const program = await ctx.db.get('programs', training.programId);
       if (program?.organizationId !== organizationId) continue;
-      const startDate = await firstScheduledClassDate(ctx, training._id);
-      const endDate = training.lastClassDate;
       rows.push({
         trainingId: training._id,
         programId: program._id,
@@ -186,8 +186,7 @@ export const listForOrganization = query({
         status: program.status,
         sport: program.sport,
         locations: await locationsOf(program.locationIds),
-        ...(startDate !== undefined && { startDate }),
-        ...(endDate !== undefined && { endDate }),
+        ...(await trainingDates(ctx, training)),
       });
     }
     return rows;
@@ -270,7 +269,7 @@ export const setPrices = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { trainingId, expected, ...prices }) => {
-    const { training } = await requireTrainingOrganizer(ctx, trainingId);
+    const { training } = requireNotArchived(await requireTrainingOrganizer(ctx, trainingId));
     await setTrainingPrices(ctx, training, prices, expected);
     return null;
   },
@@ -280,7 +279,9 @@ export const publish = mutation({
   args: { trainingId: v.id('trainings') },
   returns: v.null(),
   handler: async (ctx, { trainingId }) => {
-    const { training, program } = await requireTrainingOrganizer(ctx, trainingId);
+    const { training, program } = requireNotArchived(
+      await requireTrainingOrganizer(ctx, trainingId),
+    );
     if (program.status === 'published') return null;
     assertProgramTypeOpen(env, 'training');
     if (!(await hasScheduledClass(ctx, training._id))) {

@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { requireCampSessionOrganizer, requireCampSessionReader, requireUser } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import { withFeeLimit } from './lib/billingRestrictions';
 import { CAMP_SESSIONS_LIMIT, findCampBySlugs, publishedCampOfSession } from './lib/campLookup';
 import { CAMP_NOT_FOUND_CODE, CAMP_REGISTRATION_MESSAGES } from './lib/campRegistration';
@@ -74,7 +75,7 @@ export const promote = mutation({
       camp,
       campSession: session,
       membership,
-    } = await requireCampSessionOrganizer(ctx, entry.sessionId);
+    } = requireNotArchived(await requireCampSessionOrganizer(ctx, entry.sessionId));
     if (entry.status !== 'waiting') {
       refuseRegistration({ code: 'notWaiting', message: CAMP_WAITLIST_MESSAGES.notWaiting });
     }

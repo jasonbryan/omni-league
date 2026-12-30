@@ -725,6 +725,7 @@ describe('leagues.listForAdmin', () => {
       {
         name: 'Alpha Slow-Pitch',
         slug: 'alpha-slow-pitch',
+        programId: expect.any(String) as string,
         sportName: 'Softball',
         sport: 'softball',
         status: 'draft',
@@ -736,6 +737,7 @@ describe('leagues.listForAdmin', () => {
       {
         name: 'beta 4s',
         slug: 'beta-4s',
+        programId: expect.any(String) as string,
         sportName: 'Beach volleyball',
         sport: 'beachVolleyball',
         status: 'draft',
@@ -750,6 +752,7 @@ describe('leagues.listForAdmin', () => {
       {
         name: 'Coed 7v7',
         slug: 'coed-7v7',
+        programId: expect.any(String) as string,
         sportName: 'Soccer',
         sport: 'soccer',
         status: 'published',

@@ -22,6 +22,8 @@ import {
 } from '../../core/data/convex';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 
+import { injectProgramArchived } from './program-archived';
+
 export interface SavedChange {
   saved: string;
   undo?: {
@@ -50,7 +52,7 @@ export interface SavedChange {
           >
             <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
             <span class="font-medium">{{ restored() ? change.undo?.restored : change.saved }}</span>
-            @if (change.undo && !restored() && !closed() && offered()) {
+            @if (change.undo && !restored() && !closed() && offered() && !archived()) {
               <button
                 type="button"
                 appMousePressKeepsFocus
@@ -84,6 +86,7 @@ export class SavedNotice {
   readonly spacing = input('');
   readonly undone = output();
 
+  protected readonly archived = injectProgramArchived();
   protected readonly online = injectOnline();
   readonly undoing = signal(false);
   protected readonly restored = linkedSignal({ source: () => this.change(), computation: no });

@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import type { Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import type { LeagueStatus } from './leagueStatus';
 
 export const programLocationsValidator = v.array(
   v.object({ locationId: v.id('locations'), name: v.string() }),
@@ -28,3 +29,21 @@ export function programLocationReader(
     return locations;
   };
 }
+
+/** Absent on a page from before archiving, which would show an archived program as a draft with a Publish button. */
+export const withArchivedArg = { withArchived: v.optional(v.boolean()) };
+
+/** At most `limit` current rows, and as many archived ones when they are asked for. They are read apart, so archived rows never push current ones out. */
+export async function adminListRows<Row>(
+  { withArchived, limit }: { withArchived: boolean | undefined; limit: number },
+  read: (status: LeagueStatus, limit: number) => Promise<Row[]>,
+  order: (a: Row, b: Row) => number,
+): Promise<Row[]> {
+  const current = [...(await read('draft', limit)), ...(await read('published', limit))]
+    .sort(order)
+    .slice(0, limit);
+  return withArchived ? [...current, ...(await read('archived', limit))].sort(order) : current;
+}
+
+export const newestFirst = (a: { _creationTime: number }, b: { _creationTime: number }): number =>
+  b._creationTime - a._creationTime;

@@ -44,12 +44,7 @@ import { AdminOfflineAlert } from './admin-offline-alert';
 import { OUTLINE_BUTTON } from './button-classes';
 import { CAP_NOTE } from './note-classes';
 import { StaffCoaching } from './staff-coaching';
-import type {
-  InviteCampChoice,
-  InviteLeagueChoice,
-  InviteTournamentChoice,
-  InviteTrainingChoice,
-} from './staff-assignment-picker';
+import type { InviteProgramChoice, InviteLeagueChoice } from './staff-assignment-picker';
 import {
   assignedNameList,
   StaffOrganizerForm,
@@ -411,10 +406,10 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
             [member]="open.row"
             [mode]="open.mode"
             [organizationSlug]="organizationSlug()"
-            [leagues]="leagues()"
-            [tournaments]="tournaments()"
-            [camps]="camps()"
-            [training]="training()"
+            [leagues]="open.leagues"
+            [tournaments]="open.tournaments"
+            [camps]="open.camps"
+            [training]="open.training"
             [leaguesFailed]="leaguesFailed()"
             [tournamentsFailed]="tournamentsFailed()"
             [campsFailed]="campsFailed()"
@@ -462,9 +457,9 @@ export class StaffMembers {
   /** Whether the viewer may choose who is an owner or an admin. */
   readonly mayManageAdmins = input.required<boolean>();
   readonly leagues = input<readonly InviteLeagueChoice[] | undefined>();
-  readonly tournaments = input<readonly InviteTournamentChoice[] | undefined>();
-  readonly camps = input<readonly InviteCampChoice[] | undefined>();
-  readonly training = input<readonly InviteTrainingChoice[] | undefined>();
+  readonly tournaments = input<readonly InviteProgramChoice[] | undefined>();
+  readonly camps = input<readonly InviteProgramChoice[] | undefined>();
+  readonly training = input<readonly InviteProgramChoice[] | undefined>();
   readonly leaguesFailed = input(false);
   readonly tournamentsFailed = input(false);
   readonly campsFailed = input(false);
@@ -505,7 +500,21 @@ export class StaffMembers {
   });
   protected readonly openEntries = computed(() => {
     const entry = this.shownEntry();
-    return entry ? [entry] : [];
+    if (!entry) return [];
+    const { leagueIds = [], programIds = [] } = entry.row;
+    const ofPrograms = (choices: readonly InviteProgramChoice[] | undefined) =>
+      choices?.filter(({ programId, archived }) => !archived || programIds.includes(programId));
+    return [
+      {
+        ...entry,
+        leagues: this.leagues()?.filter(
+          ({ leagueId, archived }) => !archived || leagueIds.includes(leagueId),
+        ),
+        tournaments: ofPrograms(this.tournaments()),
+        camps: ofPrograms(this.camps()),
+        training: ofPrograms(this.training()),
+      },
+    ];
   });
   protected readonly panelHeading = signal('');
   protected readonly assignmentsAlertTitle = 'The leagues and programs could not be saved.';

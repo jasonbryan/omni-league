@@ -10,6 +10,7 @@ import {
   type QueryCtx,
 } from './_generated/server';
 import { requireCoachEditor, requireCoachesEditor, requireProgramReader } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import { authEmailsOf } from './lib/authUsers';
 import {
   coachGrantValidator,
@@ -157,7 +158,7 @@ export const insertOne = internalMutation({
     grant: v.optional(coachGrantValidator),
   }),
   handler: async (ctx, { programId, name, email, tokenHash }) => {
-    const { program } = await requireCoachesEditor(ctx, programId);
+    const { program } = requireNotArchived(await requireCoachesEditor(ctx, programId));
     const refusal = checkNewCoach(name, await coachNamesOf(ctx, program._id));
     if (refusal) refuse(refusal);
     if (email === undefined) {
@@ -190,7 +191,9 @@ export const linkOne = internalMutation({
   args: { ...coachWithEmail, tokenHash: v.string() },
   returns: coachGrantValidator,
   handler: async (ctx, { programId, programCoachId, email, tokenHash }) => {
-    const { program, coach } = await requireCoachEditor(ctx, { programId, programCoachId });
+    const { program, coach } = requireNotArchived(
+      await requireCoachEditor(ctx, { programId, programCoachId }),
+    );
     if (coach.userId !== undefined) throw new ConvexError(COACH_HAS_ACCESS);
     const standing = await coachStanding(ctx, coach);
     if (standing?.kind === 'invite' && standing.held.expiresAt > Date.now()) {
@@ -204,7 +207,7 @@ export const linkOne = internalMutation({
   },
 });
 
-/** Ends a coach's access and keeps the name, for the last coach of a training program, which `remove` refuses. */
+/** Ends a coach's access and keeps the name, where `remove` refuses: for the last coach of a training program, and in an archived program. */
 export const endAccess = mutation({
   args: oneCoach,
   returns: v.null(),
@@ -220,7 +223,9 @@ export const rename = mutation({
   args: { ...oneCoach, name: v.string() },
   returns: v.null(),
   handler: async (ctx, { programId, programCoachId, name }) => {
-    const { program } = await requireCoachEditor(ctx, { programId, programCoachId });
+    const { program } = requireNotArchived(
+      await requireCoachEditor(ctx, { programId, programCoachId }),
+    );
     const others = (await coachesOf(ctx, program._id)).filter(({ _id }) => _id !== programCoachId);
     const refusal = checkCoachName(
       name,
@@ -239,7 +244,9 @@ export const remove = mutation({
   args: oneCoach,
   returns: v.object({ ...removedCoach, endedAccess: v.boolean() }),
   handler: async (ctx, { programId, programCoachId }) => {
-    const { program, coach } = await requireCoachEditor(ctx, { programId, programCoachId });
+    const { program, coach } = requireNotArchived(
+      await requireCoachEditor(ctx, { programId, programCoachId }),
+    );
     const { length } = await coachesOf(ctx, program._id);
     if (length <= minimumCoaches(program.type)) {
       throw new ConvexError({ code: 'lastCoach', message: LAST_COACH_MESSAGE });
@@ -255,7 +262,7 @@ export const undoRemove = mutation({
   args: { programId: v.id('programs'), ...removedCoach },
   returns: v.null(),
   handler: async (ctx, { programId, name, position }) => {
-    const { program } = await requireCoachesEditor(ctx, programId);
+    const { program } = requireNotArchived(await requireCoachesEditor(ctx, programId));
     if (!Number.isInteger(position) || position < 0) throw new Error('Not allowed');
     const refusal = checkNewCoach(name, await coachNamesOf(ctx, program._id));
     if (refusal) refuse(refusal);

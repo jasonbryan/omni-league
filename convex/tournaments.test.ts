@@ -865,6 +865,7 @@ describe('tournaments.getForManagement', () => {
     const tournamentId = await draftIn(s, { locationIds: [s.bravo, s.alpha] });
     expect(await s.adminA.query(api.tournaments.getForManagement, slugs)).toEqual({
       tournamentId,
+      programId: expect.any(String) as string,
       organizationId: s.organizationA,
       role: 'admin',
       name: 'Winter Doubles Classic',

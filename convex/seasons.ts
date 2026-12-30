@@ -6,6 +6,7 @@ import {
   requireSeasonOrganizer,
   requireSeasonOrganizerOrForbidden,
 } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import { assertBillingNotPaused } from './lib/billingRestrictions';
 import {
   checkMaxTeams,
@@ -113,7 +114,7 @@ export const create = mutation({
   },
   returns: v.object({ seasonId: v.id('seasons') }),
   handler: async (ctx, args) => {
-    const { league } = await requireLeagueOrganizer(ctx, args.leagueId);
+    const { league } = requireNotArchived(await requireLeagueOrganizer(ctx, args.leagueId));
     const minimumRosterSize = league.minimumRosterSize ?? league.playersPerSide;
     const refusal = firstSeasonError(checkSeasonFields({ ...args, minimumRosterSize }));
     if (refusal) refuse(refusal);
@@ -192,7 +193,7 @@ export const setPrices = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { seasonId, expected, ...prices }) => {
-    const { season } = await requireSeasonOrganizer(ctx, seasonId);
+    const { season } = requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     await setSeasonPrices(ctx, season, prices, expected);
     return null;
   },
@@ -202,7 +203,7 @@ export const setMaxTeams = mutation({
   args: { seasonId: v.id('seasons'), maxTeams: v.union(v.number(), v.null()) },
   returns: v.null(),
   handler: async (ctx, { seasonId, maxTeams }) => {
-    await requireSeasonOrganizer(ctx, seasonId);
+    requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     const refusal = checkMaxTeams(maxTeams ?? undefined);
     if (refusal) refuse(refusal);
     await setSeasonMaxTeams(ctx, seasonId, maxTeams);
@@ -214,7 +215,7 @@ export const setMaxRosterSize = mutation({
   args: { seasonId: v.id('seasons'), maxRosterSize: v.union(v.number(), v.null()) },
   returns: v.null(),
   handler: async (ctx, { seasonId, maxRosterSize }) => {
-    const { season } = await requireSeasonOrganizer(ctx, seasonId);
+    const { season } = requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     await setSeasonMaxRosterSize(ctx, season, maxRosterSize);
     return null;
   },
@@ -233,7 +234,7 @@ export const setSetsPerGame = mutation({
   },
   returns: v.object({ previous: setsPerGameValidator }),
   handler: async (ctx, { seasonId, setsPerGame, expected }) => {
-    const { season, league } = await requireSeasonOrganizer(ctx, seasonId);
+    const { season, league } = requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     if (!setsPerGameIsChosen(league.sport)) refuseSetsPerGame('setsPerGameNotChosen');
     if (await setsPerGameLockedFor(ctx, season)) refuseSetsPerGame('setsPerGameLocked');
     const previous = setsPerGameOfSeason(season);
@@ -247,7 +248,7 @@ export const publish = mutation({
   args: { seasonId: v.id('seasons') },
   returns: v.null(),
   handler: async (ctx, { seasonId }) => {
-    const { league, season } = await requireSeasonOrganizer(ctx, seasonId);
+    const { league, season } = requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     if (season.status === 'published') return null;
     if (league.status !== 'published') throw new Error('Publish the league first');
     await assertBillingNotPaused(ctx, season.organizationId);

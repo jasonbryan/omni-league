@@ -1,6 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { requireCampOrganizer, requireCampReader, requireCampSessionOrganizer } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import {
   CAMP_SESSION_MESSAGES,
   MAX_CAMP_SESSIONS,
@@ -32,7 +33,7 @@ export const add = mutation({
   },
   returns: v.object({ campSessionId: v.id('campSessions') }),
   handler: async (ctx, { campId, ...values }) => {
-    const { camp } = await requireCampOrganizer(ctx, campId);
+    const { camp } = requireNotArchived(await requireCampOrganizer(ctx, campId));
     const refusal = firstCampSessionError(checkCampSessionFields(values));
     if (refusal) refuse(refusal);
     if (camp.sessionCount >= MAX_CAMP_SESSIONS) {
@@ -99,7 +100,9 @@ export const updatePlaces = mutation({
   args: { campSessionId: v.id('campSessions'), places: v.number() },
   returns: v.object({ previousPlaces: v.number() }),
   handler: async (ctx, { campSessionId, places }) => {
-    const { campSession: session } = await requireCampSessionOrganizer(ctx, campSessionId);
+    const { campSession: session } = requireNotArchived(
+      await requireCampSessionOrganizer(ctx, campSessionId),
+    );
     const refusal = checkCampSessionPlaces(places, session.registeredCount);
     if (refusal) refuse(refusal);
     await ctx.db.patch('campSessions', campSessionId, { places });
@@ -116,7 +119,9 @@ export const setPrice = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { campSessionId, expected, ...prices }) => {
-    const { camp, campSession } = await requireCampSessionOrganizer(ctx, campSessionId);
+    const { camp, campSession } = requireNotArchived(
+      await requireCampSessionOrganizer(ctx, campSessionId),
+    );
     await setSessionPrice(ctx, camp, campSession, prices, expected);
     return null;
   },
@@ -130,7 +135,7 @@ export const remove = mutation({
       campSession: session,
       camp,
       program,
-    } = await requireCampSessionOrganizer(ctx, campSessionId);
+    } = requireNotArchived(await requireCampSessionOrganizer(ctx, campSessionId));
     if (session.registeredCount > 0) {
       throw new ConvexError({
         code: 'hasRegistrations',

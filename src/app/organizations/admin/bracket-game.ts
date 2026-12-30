@@ -21,6 +21,7 @@ import { POOL_PLAY_TIES } from '../../../../convex/lib/sports';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { HlmBadge } from '../../ui/badge';
 import { HlmSpinner } from '../../ui/spinner';
+import { injectProgramArchived } from './program-archived';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
@@ -199,7 +200,7 @@ const TEXT_BUTTON =
         >
           Enter result<span class="sr-only"> {{ label() }}</span>
         </button>
-      } @else if (played()) {
+      } @else if (played() && !archived()) {
         @if (locked()) {
           <p data-slot="locked" class="mt-2 text-muted-foreground">{{ lockedText() }}</p>
         } @else {
@@ -261,6 +262,7 @@ export class BracketGame {
   private readonly undoCall = injectMutation(api.tournamentGames.undoResult);
   private readonly confirmCall = injectMutation(api.scoreReports.confirm);
 
+  protected readonly archived = injectProgramArchived();
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly primaryButton = PRIMARY_BUTTON;
@@ -313,7 +315,7 @@ export class BracketGame {
   });
 
   protected readonly canEnter = computed(
-    () => this.bothTeams() !== null && this.game().result === null,
+    () => this.bothTeams() !== null && this.game().result === null && !this.archived(),
   );
 
   protected readonly reportedLines = computed(() => {
@@ -337,7 +339,7 @@ export class BracketGame {
 
   protected readonly undoable = computed(() => {
     const status = this.status();
-    if (status === null || status.kind === 'ended') return null;
+    if (status === null || status.kind === 'ended' || this.archived()) return null;
     const stored = this.game().result?.resultEnteredAt ?? null;
     if (status.resultEnteredAt !== stored || this.locked()) return null;
     // A correction of a feeding game can put another team here, and the cleared result is not theirs.

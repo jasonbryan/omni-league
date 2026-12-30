@@ -160,7 +160,7 @@ describe('AdminLeagues', () => {
       await open();
       expectPageAndShellSubscriptions(o.convex, [
         [GET_ADMIN_CONTEXT, { slug: COASTAL.slug }],
-        [LIST_LEAGUES, { organizationId: COASTAL.organizationId }],
+        [LIST_LEAGUES, { organizationId: COASTAL.organizationId, withArchived: true }],
         [LIST_FOR_ADMIN, { organizationId: COASTAL.organizationId }],
       ]);
     });
@@ -197,7 +197,7 @@ describe('AdminLeagues', () => {
     it('loading: every filter bar and league row placeholder is drawn through the skeleton', async () => {
       await open(undefined, null);
       expectSkeletonBoxes(document.querySelector('section[aria-labelledby="leagues-heading"]')!, {
-        'rounded-full': 5,
+        'rounded-full': 6,
         'rounded-lg': 2,
         'rounded-md': 6,
       });

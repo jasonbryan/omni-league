@@ -9,11 +9,21 @@ import { TrainingScheduleLanding } from './training-schedule-landing';
 import { TrainingContext } from './training-context';
 import { TrainingManagement } from './training-management';
 import { trainingPath } from './training-path';
+import { isArchived, provideProgramArchived } from './program-archived';
 
 @Component({
   selector: 'app-training-page',
   imports: [AdminSidebar, LeagueSidebar, NotSavedView, Shell, ShellSidebar, TrainingManagement],
-  providers: [TrainingContext, TrainingScheduleLanding, AddCoachLanding, CoachesLanding],
+  providers: [
+    provideProgramArchived(() => {
+      const context = inject(TrainingContext);
+      return computed(() => isArchived(context.training()));
+    }),
+    TrainingContext,
+    TrainingScheduleLanding,
+    AddCoachLanding,
+    CoachesLanding,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell [sidebarPending]="context.state() === 'loading'">
