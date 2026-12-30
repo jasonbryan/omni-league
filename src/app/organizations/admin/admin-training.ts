@@ -5,6 +5,7 @@ import { checkTrainingFields, trainingAgesLabel } from '../../../../convex/lib/t
 import { api, injectMutation, injectQuery, skipToken } from '../../core/data/convex';
 import { AdminContext } from './admin-context';
 import { AdminProgramTab } from './admin-program-tab';
+import { runsOf } from './program-filters';
 import type { ProgramCreateValues } from './program-form';
 import { ProgramTab, type ProgramRow } from './program-tab';
 import { trainingPath } from './training-path';
@@ -48,7 +49,10 @@ export class TrainingTab extends ProgramTab {
       id: training.trainingId,
       name: training.name,
       slug: training.slug,
-      status: training.status,
+      publication: training.status,
+      runs: runsOf(training),
+      sport: training.sport,
+      locations: training.locations,
       ages: trainingAgesLabel(training.minimumAge, training.maximumAge),
       detail: {
         icon: 'lucideUserRound',

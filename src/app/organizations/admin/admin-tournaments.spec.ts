@@ -49,6 +49,8 @@ const TOURNAMENTS = [
     startDate: '2027-04-10',
     endDate: '2027-04-10',
     status: 'published',
+    sport: 'beachVolleyball',
+    locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
   },
   {
     tournamentId: 'tn_winter',
@@ -57,6 +59,8 @@ const TOURNAMENTS = [
     startDate: '2027-01-16',
     endDate: '2027-01-17',
     status: 'draft',
+    sport: 'beachVolleyball',
+    locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
   },
 ];
 
@@ -205,7 +209,7 @@ describe('AdminTournaments', () => {
       expect(text(panel.querySelector('[role="status"]'))).toBe('Loading the tournaments.');
       expect(panel.querySelector('ul')).toBeNull();
       expect(panel.querySelectorAll('[aria-hidden="true"].divide-y > div')).toHaveLength(3);
-      expectSkeletonBoxes(panel, { 'rounded-md': 6 });
+      expectSkeletonBoxes(panel, { 'rounded-full': 5, 'rounded-lg': 2, 'rounded-md': 6 });
     });
 
     it('empty: says what will appear', async () => {
@@ -217,6 +221,7 @@ describe('AdminTournaments', () => {
     });
 
     it('populated: a row per tournament with its name, dates, and Draft or Published', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-02T18:00:00Z'));
       await open(TOURNAMENTS);
       expect(items().map((li) => text(li.querySelector('h3')))).toEqual([
         'Spring Open',

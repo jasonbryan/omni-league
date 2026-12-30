@@ -84,6 +84,8 @@ const LIST_PAGES: ListPage[] = [
       startDate: '2027-01-16',
       endDate: '2027-01-17',
       status: 'draft',
+      sport: 'beachVolleyball',
+      locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
     },
   },
   {
@@ -103,6 +105,8 @@ const LIST_PAGES: ListPage[] = [
       minimumAge: 9,
       maximumAge: 14,
       status: 'draft',
+      sport: 'beachVolleyball',
+      locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
       sessionCount: 1,
     },
   },
@@ -122,6 +126,8 @@ const LIST_PAGES: ListPage[] = [
       slug: 'tuesday-serving-clinic',
       coachNames: ['Dana Ruiz'],
       status: 'draft',
+      sport: 'beachVolleyball',
+      locations: [{ locationId: 'loc_pelican', name: 'Pelican Shoals Sand Courts' }],
     },
   },
 ];

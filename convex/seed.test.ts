@@ -21,6 +21,7 @@ import { coachNamesOf } from './lib/programCoaches';
 import { DEMO_ORGANIZATION_SLUGS, isReservedSlug, isSlug } from './lib/slugs';
 import { sportName } from './lib/sports';
 import { insertLeague, insertLocation, insertTenant, defaultDivision } from './lib/tenantWrites';
+import { programStatus } from '../src/app/organizations/admin/program-filters';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import schema from './schema';
 import * as seed from './seed';
@@ -41,13 +42,13 @@ const ROWS = {
   organizations: 7,
   locations: 25,
   customLevels: 1,
-  leagues: 46,
+  leagues: 47,
   seasons: 10,
-  tournaments: 7,
-  camps: 4,
-  campSessions: 6,
-  trainings: 2,
-  trainingClasses: 12,
+  tournaments: 8,
+  camps: 5,
+  campSessions: 7,
+  trainings: 4,
+  trainingClasses: 20,
   connectedAccounts: 3,
   platformBills: 2,
 };
@@ -101,7 +102,9 @@ async function sportRecount(t: T) {
       { leagues: Record<string, number>; locations: Record<string, number>; rows: string[] }
     > = {};
     for (const organization of await ctx.db.query('organizations').collect()) {
-      const own = leagues.filter((league) => league.organizationId === organization._id);
+      const own = leagues.filter(
+        (league) => league.organizationId === organization._id && league.status === 'published',
+      );
       const leagueCounts: Record<string, number> = {};
       const locationCounts: Record<string, number> = {};
       const rows: string[] = [];
@@ -843,6 +846,7 @@ describe('seed:demo', () => {
     expect(gulf).toEqual({
       ...before.organizations[0],
       leagueCount: 5,
+      draftLeagueCount: 1,
       locationCount: 3,
       sportLeagueCounts: { beachVolleyball: 2, soccer: 2, softball: 1 },
       sportLocationCounts: { beachVolleyball: 1, soccer: 1, softball: 2 },
@@ -900,9 +904,16 @@ describe('seed:demo', () => {
 
     const { organizations, locations, leagues } = await snapshot(t);
     for (const organization of organizations) {
-      expect([organization.slug, organization.leagueCount, organization.locationCount]).toEqual([
+      const held = leagues.filter((league) => league.organizationId === organization._id);
+      expect([
         organization.slug,
-        leagues.filter((league) => league.organizationId === organization._id).length,
+        organization.leagueCount,
+        organization.draftLeagueCount,
+        organization.locationCount,
+      ]).toEqual([
+        organization.slug,
+        held.filter((league) => league.status === 'published').length,
+        held.filter((league) => league.status === 'draft').length,
         locations.filter((location) => location.organizationId === organization._id).length,
       ]);
     }
@@ -1198,7 +1209,7 @@ describe('seed:demo tournaments', () => {
     expect(second.tournaments).toBe(0);
     const { organizationId, location, program, tournaments, tournament } =
       await winterDoublesClassic(t);
-    expect(tournaments).toHaveLength(7);
+    expect(tournaments).toHaveLength(8);
     expect(program).toMatchObject({
       organizationId,
       type: 'tournament',
@@ -1306,10 +1317,67 @@ describe('seed:demo tournaments', () => {
       });
     });
     const result = await t.mutation(internal.seed.insertDemoData, {});
-    expect(result.tournaments).toBe(6);
+    expect(result.tournaments).toBe(7);
     const held = await winterDoublesClassic(t);
-    expect(held.tournaments).toHaveLength(6);
+    expect(held.tournaments).toHaveLength(7);
     expect(held.program?.type).toBe('league');
+  });
+});
+
+describe('seed:demo program statuses', () => {
+  test('gives the Gulf Coast league list a draft, a published league between seasons, and one in progress', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    const statuses = await t.run(async (ctx) => {
+      const organization = await ctx.db
+        .query('organizations')
+        .withIndex('by_slug', (q) => q.eq('slug', 'gulf-coast-sport-social'))
+        .unique();
+      const leagues = await ctx.db.query('leagues').collect();
+      const seasons = await ctx.db.query('seasons').collect();
+      return leagues
+        .filter((league) => league.organizationId === organization!._id)
+        .map((league) =>
+          programStatus(
+            league.status,
+            seasons.filter(
+              (season) => season.leagueId === league._id && season.status === 'published',
+            ),
+            Date.now(),
+          ),
+        );
+    });
+    expect(new Set(statuses)).toEqual(new Set(['draft', 'published', 'inProgress']));
+  });
+
+  test('gives each Gulf Coast tournament, camp, and training list a draft, a published program still to come, and an ended one', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    const today = dateAtUtcMinus12(Date.now());
+    const programs = await t.run(async (ctx) => {
+      const organization = await ctx.db
+        .query('organizations')
+        .withIndex('by_slug', (q) => q.eq('slug', 'gulf-coast-sport-social'))
+        .unique();
+      const all = await ctx.db.query('programs').collect();
+      return all.filter((program) => program.organizationId === organization!._id);
+    });
+    for (const type of ['tournament', 'camp', 'training'] as const) {
+      const held = programs.filter((program) => program.type === type);
+      const published = held.filter((program) => program.status === 'published');
+      expect(
+        held.some((program) => program.status === 'draft'),
+        type,
+      ).toBe(true);
+      expect(
+        published.some((program) => program.endDate! >= today),
+        type,
+      ).toBe(true);
+      expect(
+        published.some((program) => program.endDate! < today),
+        type,
+      ).toBe(true);
+    }
   });
 });
 
@@ -1335,10 +1403,10 @@ describe('seed:demo camps', () => {
 
   test('adds the published Junior Beach Volleyball Camp, ages 9 to 14, the published Adult Beach Skills Camp and Beach Defense Camp, ages 18 to 99, and the draft Fall Break Camp to Gulf Coast Sport & Social, and a second run adds none', async () => {
     const t = setup();
-    expect((await t.mutation(internal.seed.insertDemoData, {})).camps).toBe(4);
+    expect((await t.mutation(internal.seed.insertDemoData, {})).camps).toBe(5);
     expect((await t.mutation(internal.seed.insertDemoData, {})).camps).toBe(0);
     const { organizationId, location, camps, programs } = await campRows(t);
-    expect(camps).toHaveLength(4);
+    expect(camps).toHaveLength(5);
     const byName = (name: string) => {
       const program = programs.find((row) => row.name === name)!;
       return { program, camp: camps.find((row) => row.programId === program._id)! };
@@ -1427,9 +1495,9 @@ describe('seed:demo camps', () => {
         ],
       });
     });
-    expect((await t.mutation(internal.seed.insertDemoData, {})).camps).toBe(3);
+    expect((await t.mutation(internal.seed.insertDemoData, {})).camps).toBe(4);
     const { camps } = await campRows(t);
-    expect(camps).toHaveLength(3);
+    expect(camps).toHaveLength(4);
   });
 });
 
@@ -1455,10 +1523,10 @@ describe('seed:demo training', () => {
 
   test('adds the published Tuesday Serving Clinic, coached by Dana Ruiz with no ages, and the Thursday Drop-in Clinic, coached by Marcus Webb and Priya Nair, to Gulf Coast Sport & Social, and a second run adds none', async () => {
     const t = setup();
-    expect((await t.mutation(internal.seed.insertDemoData, {})).trainings).toBe(2);
+    expect((await t.mutation(internal.seed.insertDemoData, {})).trainings).toBe(4);
     expect((await t.mutation(internal.seed.insertDemoData, {})).trainings).toBe(0);
     const { organizationId, location, trainings, programs } = await trainingRows(t);
-    expect(trainings).toHaveLength(2);
+    expect(trainings).toHaveLength(4);
     for (const [index, [name, slug, coachNames]] of (
       [
         ['Tuesday Serving Clinic', 'tuesday-serving-clinic', ['Dana Ruiz']],
@@ -1541,7 +1609,7 @@ describe('seed:demo training', () => {
         ],
       });
     });
-    expect((await t.mutation(internal.seed.insertDemoData, {})).trainings).toBe(1);
+    expect((await t.mutation(internal.seed.insertDemoData, {})).trainings).toBe(3);
   });
 });
 
@@ -1564,7 +1632,7 @@ describe('seed:demo training classes', () => {
 
   test('gives the Tuesday Serving Clinic 8 weekly classes on Tuesdays, 6 to 7 PM, 12 places each, the first on or after 14 days after the run, and a second run adds none', async () => {
     const t = setup();
-    expect((await t.mutation(internal.seed.insertDemoData, {})).trainingClasses).toBe(12);
+    expect((await t.mutation(internal.seed.insertDemoData, {})).trainingClasses).toBe(20);
     expect((await t.mutation(internal.seed.insertDemoData, {})).trainingClasses).toBe(0);
     const { training, rows } = await classesOfServing(t);
     const today = dateAtUtcMinus12(Date.now());
@@ -1696,7 +1764,7 @@ describe('seed:demo camp sessions', () => {
 
   test('gives the Junior Beach Volleyball Camp 4 sessions, Week 1 to Week 4, 9 AM to 12 PM, 20 places each but Week 4 with 1, dated from the run', async () => {
     const t = setup();
-    expect((await t.mutation(internal.seed.insertDemoData, {})).campSessions).toBe(6);
+    expect((await t.mutation(internal.seed.insertDemoData, {})).campSessions).toBe(7);
     const { camp, rows } = await sessionsOfJunior(t);
     expect(rows.map((row) => row.name)).toEqual(['Week 1', 'Week 2', 'Week 3', 'Week 4']);
     expect(camp.sessionCount).toBe(4);
@@ -1861,7 +1929,7 @@ describe('seed:demo camp sessions', () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     expect((await t.mutation(internal.seed.insertDemoData, {})).campSessions).toBe(0);
-    expect(await t.run((ctx) => ctx.db.query('campSessions').collect())).toHaveLength(6);
+    expect(await t.run((ctx) => ctx.db.query('campSessions').collect())).toHaveLength(7);
   });
 
   test('adds only the camp sessions a camp lacks, by name', async () => {
@@ -2046,6 +2114,8 @@ describe('seed:demo seasons dated from the run', () => {
       trainings.map(({ seriesPriceCents, classPriceCents }) => [seriesPriceCents, classPriceCents]),
     ).toEqual([
       [12000, 2000],
+      [undefined, undefined],
+      [undefined, undefined],
       [undefined, undefined],
     ]);
     const tournament = await t.query(api.tournaments.getPublicPage, {

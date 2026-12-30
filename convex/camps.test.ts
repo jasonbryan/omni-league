@@ -448,6 +448,8 @@ describe('camps.listForOrganization', () => {
       maximumAge: 16,
       status: 'draft',
       sessionCount: 0,
+      sport: 'beachVolleyball',
+      locations: [{ locationId: s.bravo, name: 'bravo Beach' }],
     });
     expect(rows[1]).toMatchObject({ campId: first.campId, programId, status: 'draft' });
   });
