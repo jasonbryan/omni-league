@@ -13,7 +13,8 @@ type AlertMap = Record<string, { title?: string; description: string }>;
 
 const ALERT_MAPS: Record<string, AlertMap> = {
   'location form': FORM_ALERTS,
-  'coach form': COACH_FORM_ALERTS.rename,
+  'coach form': COACH_FORM_ALERTS.add,
+  'coach name form': COACH_FORM_ALERTS.rename,
   'coach access form': COACH_FORM_ALERTS.access,
   'league form': LEAGUE_FORM_ALERTS,
   'invite form': INVITE_FORM_ALERTS,

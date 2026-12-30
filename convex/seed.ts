@@ -20,6 +20,7 @@ import { insertCampRegistration } from './lib/campRegistrationWrites';
 import { insertCampWaitlistEntry } from './lib/campWaitlistWrites';
 import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
 import { INVITE_LIFETIME_MS } from './lib/inviteInput';
+import { pendingInviteTo } from './lib/inviteLookup';
 import { insertPendingInvite } from './lib/inviteWrites';
 import {
   insertDraftGame,
@@ -51,7 +52,7 @@ import {
   storeInvoiceId,
 } from './lib/platformBillWrites';
 import { pricedPlayers } from './lib/playerCharge';
-import { coachRowOf, insertCoach } from './lib/programCoaches';
+import { coachesOf, coachRowOf, insertCoach, linkCoach } from './lib/programCoaches';
 import { PREVIEW_ORIGIN_PATTERN, STAGING_ORIGIN } from './lib/previewOrigin';
 import { addCalendarDays, dateAtUtcMinus12 } from './lib/registration';
 import type { RegistrationDoc } from './lib/registrationRef';
@@ -1427,7 +1428,6 @@ interface DemoMembership {
   leagueSlugs: readonly string[];
   seasons?: readonly { leagueSlug: string; seasonSlug: string }[];
   tournamentSlugs?: readonly string[];
-  campSlugs?: readonly string[];
   /** Camps and training programs the account coaches, whether or not it manages them. */
   coaches?: readonly { type: 'camp' | 'training'; slug: string }[];
 }
@@ -1482,7 +1482,6 @@ export const DEMO_ACCOUNTS: Readonly<
         organizationSlug: 'gulf-coast-sport-social',
         role: 'assigned',
         leagueSlugs: [],
-        campSlugs: ['fall-break-camp'],
         coaches: [
           { type: 'camp', slug: 'junior-beach-volleyball-camp' },
           { type: 'camp', slug: 'fall-break-camp' },
@@ -2252,6 +2251,14 @@ const DEMO_INVITE = {
   leagueSlugs: ['coed-7v7-rec'],
 } as const;
 
+/** Priya Nair is invited to coach the camp, and Dana Ruiz stays a name only. The token is discarded, as for `DEMO_INVITE`. */
+const DEMO_COACH_INVITE = {
+  organizationSlug: 'gulf-coast-sport-social',
+  email: `invited-coach@${DEMO_ACCOUNT_DOMAIN}`,
+  campSlug: 'junior-beach-volleyball-camp',
+  coachName: 'Priya Nair',
+} as const;
+
 /**
  * What `seed:demo` reports for one demo account. Codes only: never the password, a hash, or an
  * error message.
@@ -2432,6 +2439,33 @@ export const insertDemoInvite = internalMutation({
   },
 });
 
+/** Inserted once: a coach who has been given access or an invite since is left alone. */
+export const insertDemoCoachInvite = internalMutation({
+  args: { tokenHash: v.string() },
+  returns: v.number(),
+  handler: async (ctx, { tokenHash }) => {
+    assertPreviewDeployment();
+    const { organizationSlug, email, campSlug, coachName } = DEMO_COACH_INVITE;
+    const organization = await organizationBySlug(ctx, organizationSlug);
+    if (!organization) return 0;
+    const [camp] =
+      (await programsBySlugs(ctx, organization._id, [{ type: 'camp', slug: campSlug }])) ?? [];
+    const coach = camp && (await coachesOf(ctx, camp._id)).find(({ name }) => name === coachName);
+    if (!coach || coach.userId !== undefined || coach.inviteId !== undefined) return 0;
+    if (await pendingInviteTo(ctx, organization._id, email)) return 0;
+    const inviteId = await insertPendingInvite(ctx, {
+      organizationId: organization._id,
+      email,
+      role: 'assigned',
+      leagueIds: [],
+      tokenHash,
+      expiresAt: Date.now() + INVITE_LIFETIME_MS,
+    });
+    await linkCoach(ctx, coach._id, { inviteId });
+    return 1;
+  },
+});
+
 /**
  * Gives the demo account `account` (the auth user `authUserId`) the memberships it is listed with,
  * each only when the user has none in that organization, so a run never changes an existing role
@@ -2465,12 +2499,11 @@ export const grantDemoMemberships = internalMutation({
         membership.organizationSlug,
         membership.seasons ?? [],
       );
-      const managed = await programsBySlugs(ctx, organization._id, [
-        ...(membership.tournamentSlugs ?? []).map(
-          (slug) => ({ type: 'tournament', slug }) as const,
-        ),
-        ...(membership.campSlugs ?? []).map((slug) => ({ type: 'camp', slug }) as const),
-      ]);
+      const managed = await programsBySlugs(
+        ctx,
+        organization._id,
+        (membership.tournamentSlugs ?? []).map((slug) => ({ type: 'tournament', slug }) as const),
+      );
       const coached = await programsBySlugs(ctx, organization._id, membership.coaches ?? []);
       if (!leagueIds || !seasonIds || !managed || !coached) continue;
       await insertMembership(ctx, user._id, organization._id, membership.role, {
@@ -2480,7 +2513,7 @@ export const grantDemoMemberships = internalMutation({
       });
       for (const program of coached) {
         if (await coachRowOf(ctx, user._id, program)) continue;
-        await insertCoach(ctx, program, DEMO_ACCOUNTS[account].name, user._id);
+        await insertCoach(ctx, program, DEMO_ACCOUNTS[account].name, { userId: user._id });
       }
       inserted++;
     }
@@ -3999,9 +4032,13 @@ export const demo = internalAction({
     assertPreviewDeployment();
     const data = await ctx.runMutation(internal.seed.insertDemoData, {});
     const logos = await ensureDemoLogos(ctx);
-    const invites = await ctx.runMutation(internal.seed.insertDemoInvite, {
-      tokenHash: await hashInviteToken(generateInviteToken()),
-    });
+    const invites =
+      (await ctx.runMutation(internal.seed.insertDemoInvite, {
+        tokenHash: await hashInviteToken(generateInviteToken()),
+      })) +
+      (await ctx.runMutation(internal.seed.insertDemoCoachInvite, {
+        tokenHash: await hashInviteToken(generateInviteToken()),
+      }));
 
     const password = env.DEMO_ACCOUNT_PASSWORD;
     const accounts: Record<AccountKey, AccountCode> = {

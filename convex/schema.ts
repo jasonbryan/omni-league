@@ -434,8 +434,11 @@ export default defineSchema({
     position: v.number(),
     /** Someone on the organization's staff, on one row of a program at most. Absent for a coach with a name only. */
     userId: v.optional(v.id('users')),
+    /** The staff invite that gives the coach access once it is accepted, which moves the link to `userId`. A revoked or expired one gives nothing. */
+    inviteId: v.optional(v.id('invites')),
   })
     .index('by_programId_and_position', ['programId', 'position'])
+    .index('by_inviteId_and_programId', ['inviteId', 'programId'])
     .index('by_userId_and_organizationId_and_programId', ['userId', 'organizationId', 'programId']),
 
   // The training part of a program of type `training`; `programs` holds its name, slug, sport, status, and locations. Written only by `convex/lib/tenantWrites.ts`.

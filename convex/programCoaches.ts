@@ -1,137 +1,217 @@
-import { ConvexError, v } from 'convex/values';
+import { ConvexError, v, type Infer } from 'convex/values';
+import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
-import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import {
-  membershipOf,
-  requireCoachEditor,
-  requireCoachesEditor,
-  requireProgramReader,
-} from './lib/access';
-import { authEmailsOf, authUserIdByEmail } from './lib/authUsers';
+  action,
+  internalMutation,
+  mutation,
+  query,
+  type ActionCtx,
+  type QueryCtx,
+} from './_generated/server';
+import { requireCoachEditor, requireCoachesEditor, requireProgramReader } from './lib/access';
+import { authEmailsOf } from './lib/authUsers';
+import {
+  coachGrantValidator,
+  coachKeepsValidator,
+  coachStanding,
+  endCoachAccess,
+  grantCoachAccess,
+  type CoachGrant,
+} from './lib/coachAccess';
 import {
   checkCoachName,
   checkNewCoach,
-  COACH_EMAIL_MESSAGES,
   COACH_HAS_ACCESS,
+  COACH_INVITED,
   LAST_COACH_MESSAGE,
   minimumCoaches,
-  type CoachEmailError,
   type CoachInputError,
 } from './lib/coachInput';
-import { checkInviteEmail } from './lib/inviteInput';
+import { generateInviteToken, hashInviteToken } from './lib/inviteToken';
 import { mayInOrganization } from './lib/permissions';
 import {
   coachesOf,
   coachNamesOf,
-  coachRowOf,
   insertCoach,
+  linkCoach,
   restoreCoach,
 } from './lib/programCoaches';
 
-function refuse(error: CoachInputError | CoachEmailError): never {
+function refuse(error: CoachInputError): never {
   // Spread: `ConvexError` data must be a plain object value, which an interface is not.
   throw new ConvexError({ ...error });
 }
 
-/** The account that the address gives a coach's access to the program. */
-async function staffUserToLink(
-  ctx: Pick<MutationCtx, 'db' | 'runQuery'>,
-  program: Doc<'programs'>,
-  address: string,
-): Promise<Id<'users'>> {
-  const checked = checkInviteEmail(address);
-  if (!checked.ok) {
-    refuse({ field: 'email', code: 'emailInvalid', message: checked.error.message });
-  }
-  const { email } = checked;
-  const authUserId = await authUserIdByEmail(ctx, email);
-  const user =
-    authUserId === null
-      ? null
-      : await ctx.db
-          .query('users')
-          .withIndex('by_authUserId', (q) => q.eq('authUserId', authUserId))
-          .unique();
-  if (!user || !(await membershipOf(ctx, user._id, program.organizationId))) {
-    refuse({ field: 'email', code: 'notOnStaff', message: COACH_EMAIL_MESSAGES.notOnStaff });
-  }
-  if (await coachRowOf(ctx, user._id, program)) {
-    refuse({
-      field: 'email',
-      code: 'alreadyCoaches',
-      message: COACH_EMAIL_MESSAGES.alreadyCoaches(email),
-    });
-  }
-  return user._id;
-}
+type CoachRow = Infer<typeof coachRowValidator>;
 
-async function coachEmails(
+const coachRowValidator = v.object({
+  programCoachId: v.id('programCoaches'),
+  name: v.string(),
+  /** Set for a coach who can sign in and see the program, and only for a caller who chooses the coaches. `keeps` is what is left when they stop coaching it. */
+  access: v.optional(v.object({ email: v.string(), keeps: coachKeepsValidator })),
+  /** Set, for the same callers, for a coach whose invite is pending, an expired one included. */
+  invite: v.optional(
+    v.object({ email: v.string(), expiresAt: v.number(), keeps: coachKeepsValidator }),
+  ),
+});
+
+/** The coaches with what gives each access, for the owners and admins. */
+async function withStandings(
   ctx: Pick<QueryCtx, 'db' | 'runQuery'>,
   coaches: readonly Doc<'programCoaches'>[],
-): Promise<Map<Id<'programCoaches'>, string>> {
-  const linked = [];
-  for (const { _id, userId } of coaches) {
-    const user = userId && (await ctx.db.get('users', userId));
-    if (user) linked.push({ _id, authUserId: user.authUserId });
-  }
+): Promise<CoachRow[]> {
+  const standings = await Promise.all(coaches.map((coach) => coachStanding(ctx, coach)));
+  const users = await Promise.all(
+    coaches.map(async ({ userId }) => (userId ? ctx.db.get('users', userId) : null)),
+  );
   const emails = await authEmailsOf(
     ctx,
-    linked.map(({ authUserId }) => authUserId),
+    users.flatMap((user) => (user ? [user.authUserId] : [])),
   );
-  return new Map(linked.map(({ _id, authUserId }) => [_id, emails.get(authUserId) ?? '']));
+  return coaches.map(({ _id: programCoachId, name }, index) => {
+    const standing = standings[index];
+    if (!standing) return { programCoachId, name };
+    const { keeps } = standing;
+    if (standing.kind === 'invite') {
+      const { email, expiresAt } = standing.held;
+      return { programCoachId, name, invite: { email, expiresAt, keeps } };
+    }
+    const email = emails.get(users[index]?.authUserId ?? '') ?? '';
+    return { programCoachId, name, access: { email, keeps } };
+  });
 }
 
 export const listForManagement = query({
   args: { programId: v.id('programs') },
-  returns: v.array(
-    v.object({
-      programCoachId: v.id('programCoaches'),
-      name: v.string(),
-      /** Set for a coach who can sign in and see the program, and only for a caller who chooses the coaches. */
-      access: v.optional(v.object({ email: v.string() })),
-    }),
-  ),
-  handler: async (ctx, { programId }) => {
+  returns: v.array(coachRowValidator),
+  handler: async (ctx, { programId }): Promise<CoachRow[]> => {
     const { membership, program } = await requireProgramReader(ctx, programId);
     const coaches = await coachesOf(ctx, program._id);
-    const emails = mayInOrganization(membership.role, 'manageStaff')
-      ? await coachEmails(ctx, coaches)
-      : new Map<Id<'programCoaches'>, string>();
-    return coaches.map(({ _id, name }) => {
-      const email = emails.get(_id);
-      return { programCoachId: _id, name, ...(email !== undefined && { access: { email } }) };
-    });
+    return mayInOrganization(membership.role, 'manageStaff')
+      ? withStandings(ctx, coaches)
+      : coaches.map(({ _id, name }) => ({ programCoachId: _id, name }));
   },
 });
 
-export const add = mutation({
-  args: {
-    programId: v.id('programs'),
-    name: v.string(),
-    /** Of someone on the staff, who gets a coach's access at once. */
-    email: v.optional(v.string()),
+const grantWithTokenValidator = v.union(
+  v.object({ kind: v.literal('linked') }),
+  v.object({ kind: v.literal('addedToInvite'), email: v.string(), expiresAt: v.number() }),
+  v.object({
+    kind: v.literal('invited'),
+    email: v.string(),
+    expiresAt: v.number(),
+    /** Answered once, and never stored. */
+    token: v.string(),
+  }),
+);
+type GrantWithToken = Infer<typeof grantWithTokenValidator>;
+
+/** In an action, because Convex seeds the randomness of queries and mutations, which does not suit a bearer secret. */
+async function newInviteToken(ctx: ActionCtx): Promise<{ token: string; tokenHash: string }> {
+  // Before any token is made; the mutation does the real check, as an owner or admin.
+  if (!(await ctx.auth.getUserIdentity())) throw new Error('Sign in required');
+  const token = generateInviteToken();
+  return { token, tokenHash: await hashInviteToken(token) };
+}
+
+/** Only a new invite carries the token. */
+function withToken(grant: CoachGrant, token: string): GrantWithToken {
+  if (grant.kind === 'linked') return grant;
+  const { kind, email, expiresAt } = grant;
+  return kind === 'invited' ? { kind, email, expiresAt, token } : { kind, email, expiresAt };
+}
+
+const newCoach = {
+  programId: v.id('programs'),
+  name: v.string(),
+  /** Of someone on the staff, who gets a coach's access at once, or of anyone else, who is invited. */
+  email: v.optional(v.string()),
+};
+
+// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: it turns away a caller with no identity, then insertOne authorizes the caller as an owner or admin inside the transaction that writes.
+export const add = action({
+  args: newCoach,
+  returns: v.object({
+    programCoachId: v.id('programCoaches'),
+    /** Only for a coach added with an address. */
+    grant: v.optional(grantWithTokenValidator),
+  }),
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ programCoachId: Id<'programCoaches'>; grant?: GrantWithToken }> => {
+    const { token, tokenHash } = await newInviteToken(ctx);
+    const { programCoachId, grant } = await ctx.runMutation(internal.programCoaches.insertOne, {
+      ...args,
+      tokenHash,
+    });
+    return { programCoachId, ...(grant && { grant: withToken(grant, token) }) };
   },
-  returns: v.object({ programCoachId: v.id('programCoaches') }),
-  handler: async (ctx, { programId, name, email }) => {
+});
+
+export const insertOne = internalMutation({
+  args: { ...newCoach, tokenHash: v.string() },
+  returns: v.object({
+    programCoachId: v.id('programCoaches'),
+    grant: v.optional(coachGrantValidator),
+  }),
+  handler: async (ctx, { programId, name, email, tokenHash }) => {
     const { program } = await requireCoachesEditor(ctx, programId);
     const refusal = checkNewCoach(name, await coachNamesOf(ctx, program._id));
     if (refusal) refuse(refusal);
-    const userId = email === undefined ? undefined : await staffUserToLink(ctx, program, email);
-    return { programCoachId: await insertCoach(ctx, program, name.trim(), userId) };
+    if (email === undefined) {
+      return { programCoachId: await insertCoach(ctx, program, name.trim()) };
+    }
+    const { link, grant } = await grantCoachAccess(ctx, program, email, tokenHash);
+    return { programCoachId: await insertCoach(ctx, program, name.trim(), link), grant };
   },
 });
 
 // Every change of one coach also takes the program, so access is checked before the caller learns whether the coach is still there.
 const oneCoach = { programId: v.id('programs'), programCoachId: v.id('programCoaches') };
 
-export const giveAccess = mutation({
-  args: { ...oneCoach, email: v.string() },
-  returns: v.null(),
-  handler: async (ctx, { programId, programCoachId, email }) => {
+const coachWithEmail = { ...oneCoach, email: v.string() };
+
+// eslint-disable-next-line @convex-dev/require-access-control -- an action has no database: it turns away a caller with no identity, then linkOne authorizes the caller as an owner or admin inside the transaction that writes.
+export const giveAccess = action({
+  args: coachWithEmail,
+  returns: grantWithTokenValidator,
+  handler: async (ctx, args): Promise<GrantWithToken> => {
+    const { token, tokenHash } = await newInviteToken(ctx);
+    return withToken(
+      await ctx.runMutation(internal.programCoaches.linkOne, { ...args, tokenHash }),
+      token,
+    );
+  },
+});
+
+export const linkOne = internalMutation({
+  args: { ...coachWithEmail, tokenHash: v.string() },
+  returns: coachGrantValidator,
+  handler: async (ctx, { programId, programCoachId, email, tokenHash }) => {
     const { program, coach } = await requireCoachEditor(ctx, { programId, programCoachId });
     if (coach.userId !== undefined) throw new ConvexError(COACH_HAS_ACCESS);
-    const userId = await staffUserToLink(ctx, program, email);
-    await ctx.db.patch('programCoaches', programCoachId, { userId });
+    const standing = await coachStanding(ctx, coach);
+    if (standing?.kind === 'invite' && standing.held.expiresAt > Date.now()) {
+      throw new ConvexError(COACH_INVITED);
+    }
+    const { link, grant } = await grantCoachAccess(ctx, program, email, tokenHash);
+    // An expired invite that this coach's place leaves with nothing.
+    await endCoachAccess(ctx, coach);
+    await linkCoach(ctx, programCoachId, link);
+    return grant;
+  },
+});
+
+/** Ends a coach's access and keeps the name, for the last coach of a training program, which `remove` refuses. */
+export const endAccess = mutation({
+  args: oneCoach,
+  returns: v.null(),
+  handler: async (ctx, { programId, programCoachId }) => {
+    const { coach } = await requireCoachEditor(ctx, { programId, programCoachId });
+    await endCoachAccess(ctx, coach);
+    await linkCoach(ctx, programCoachId);
     return null;
   },
 });
@@ -154,7 +234,7 @@ export const rename = mutation({
 
 const removedCoach = { name: v.string(), position: v.number() };
 
-/** Ends the coach's access with the row. A removal that ended access is not offered for undo, because `undoRemove` brings back a name alone. */
+/** Ends the coach's access, or the invite, with the row. Such a removal is not offered for undo, because `undoRemove` brings back a name alone. */
 export const remove = mutation({
   args: oneCoach,
   returns: v.object({ ...removedCoach, endedAccess: v.boolean() }),
@@ -164,12 +244,9 @@ export const remove = mutation({
     if (length <= minimumCoaches(program.type)) {
       throw new ConvexError({ code: 'lastCoach', message: LAST_COACH_MESSAGE });
     }
+    const endedAccess = await endCoachAccess(ctx, coach);
     await ctx.db.delete('programCoaches', programCoachId);
-    return {
-      name: coach.name,
-      position: coach.position,
-      endedAccess: coach.userId !== undefined,
-    };
+    return { name: coach.name, position: coach.position, endedAccess };
   },
 });
 

@@ -24,7 +24,13 @@ import { HlmSpinner } from '../../ui/spinner';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
-import { CoachFormState, type CoachFormMode, type CoachValues } from './coach-form-state';
+import {
+  CoachFormState,
+  type CoachFormMode,
+  type CoachGrant,
+  type CoachSaved,
+  type CoachValues,
+} from './coach-form-state';
 
 const TEXTS = {
   add: { action: 'Add coach', pending: 'Adding coach…', status: 'Adding the coach.' },
@@ -192,9 +198,9 @@ export class CoachForm implements OnInit {
   readonly others = input<readonly string[]>([]);
   /** The name being changed. */
   readonly current = input('');
-  readonly save = input.required<(values: CoachValues) => Promise<unknown>>();
+  readonly save = input.required<(values: CoachValues) => Promise<CoachGrant | undefined>>();
 
-  readonly saved = output<CoachValues>();
+  readonly saved = output<CoachSaved>();
   readonly cancelled = output();
 
   protected readonly online = injectOnline();
@@ -203,7 +209,7 @@ export class CoachForm implements OnInit {
   protected readonly maximumLength = MAX_COACH_NAME_LENGTH;
   protected readonly texts = computed(() => TEXTS[this.mode()]);
   protected readonly emailHint = computed(() => {
-    const access = `Someone on your staff. They can sign in and see this ${this.noun()}’s schedule and who is registered.`;
+    const access = `They can sign in and see this ${this.noun()}’s schedule and who is registered. If they’re not on your staff yet, you get an invite link to send them.`;
     return this.mode() === 'add' ? `Optional. ${access}` : access;
   });
   protected readonly form = new CoachFormState(this.mode, this.others);
@@ -228,7 +234,7 @@ export class CoachForm implements OnInit {
     const outcome = await this.form.submit(this.online(), this.save());
     if (this.destroyRef.destroyed) return;
     if (outcome.sent) {
-      this.saved.emit(outcome.values);
+      this.saved.emit(outcome.saved);
       return;
     }
     const { focus } = outcome;

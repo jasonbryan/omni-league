@@ -1,12 +1,13 @@
-import { expectAccessible } from './support/a11y';
+import { expectAccessible, expectPanelAccessible } from './support/a11y';
+import { tokensSettled } from './support/auth-tokens';
 import { seedPublishedCamp } from './support/camp';
 import { seedCampRegistration } from './support/camp-registrations';
 import { convexRun } from './support/convex';
-import { remoteBaseUrl } from './support/env';
+import { baseURL, remoteBaseUrl } from './support/env';
 import { expect, test } from './support/fixtures';
 import { homeHeading } from './support/home';
 import { screenshot } from './support/screenshot';
-import { otherUser, signUp } from './support/session';
+import { finishSignUp, signUp } from './support/session';
 import { dateFromToday, seedTenant } from './support/tenant';
 import { newUser, seedUser } from './support/users';
 
@@ -16,7 +17,7 @@ const PLACE = 'North Beach Sand Courts';
 const CAMP = 'Junior Beach Volleyball Camp';
 const SLUG = 'junior-beach-volleyball-camp';
 
-test('an admin gives a coach access by email, and the coach opens the camp from Home and sees who is registered', async ({
+test('an admin invites a coach by email, and the coach signs up, accepts, lands on the camp, and sees who is registered and no payment', async ({
   page,
   browser,
 }, testInfo) => {
@@ -48,27 +49,45 @@ test('an admin gives a coach access by email, and the coach opens the camp from 
     minorName: 'Maya R.',
   });
 
-  const coachPage = await otherUser(browser, coach);
-  for (const [email, role] of [
-    [admin.email, 'admin'],
-    [coach.email, 'assigned'],
-  ]) {
-    await convexRun('testing:addMembership', { organizationSlug: tenant.slug, email, role });
-  }
+  await convexRun('testing:addMembership', {
+    organizationSlug: tenant.slug,
+    email: admin.email,
+    role: 'admin',
+  });
 
   await page.goto(`/app/organizations/${tenant.slug}/camps/${SLUG}#add-coach`);
   await page.locator('#coach-name').fill('Dana Ruiz');
   await page.locator('#coach-email').fill(coach.email);
-  await page.locator('#add-coach').getByRole('button', { name: 'Add coach' }).click();
-  await expect(page.locator('#coaches-list')).toContainText('Dana Ruiz');
+  const panel = page.locator('#add-coach');
+  await panel.getByRole('button', { name: 'Add coach' }).click();
+  await expect(panel.getByRole('heading', { name: 'Invite link ready' })).toBeFocused();
+  const link = await page.locator('#invite-link').inputValue();
+  await screenshot(page, testInfo, 'coach-invite-link');
+  await expectPanelAccessible(page);
+  await panel.getByRole('button', { name: 'Done' }).click();
+  const coaches = page.getByRole('region', { name: 'Coaches' });
+  await expect(coaches).toContainText('Dana Ruiz is invited.');
+  await expect(page.locator('#coaches-list')).toContainText('Invited, until');
 
-  await coachPage.goto('/app');
-  await expect(homeHeading(coachPage)).toBeVisible();
-  await coachPage
-    .getByRole('region', { name: 'You coach' })
-    .getByRole('link', { name: CAMP })
-    .click();
+  const coachContext = await browser.newContext({ baseURL });
+  const coachPage = await coachContext.newPage();
+  await coachPage.goto(link);
   const main = coachPage.getByRole('main');
+  await expect(main).toContainText(`You’re invited to coach ${CAMP}.`);
+  await main.getByRole('link', { name: 'Create an account' }).click();
+  const tokens = tokensSettled(coachPage);
+  await coachPage.locator('#name').fill(coach.name);
+  await coachPage.locator('#email').fill(coach.email);
+  await coachPage.locator('#password').fill(coach.password);
+  await coachPage.getByRole('checkbox', { name: 'I am 18 or older' }).click();
+  await coachPage.getByRole('button', { name: /Create account/ }).click();
+  await finishSignUp(coachPage, coach);
+  await expect(coachPage).toHaveURL(`${baseURL}/invites/accept`, { timeout: 20_000 });
+  await tokens;
+  await main.getByRole('button', { name: 'Accept invite' }).click();
+  await main.getByRole('link', { name: `Open ${CAMP}` }).click();
+
+  await expect(coachPage).toHaveURL(`${baseURL}/app/organizations/${tenant.slug}/camps/${SLUG}`);
   await expect(main.getByRole('heading', { level: 1, name: CAMP })).toBeVisible();
   await expect(main.getByRole('button', { name: '1 of 20 registered in Week 1' })).toHaveAttribute(
     'aria-expanded',
@@ -83,5 +102,12 @@ test('an admin gives a coach access by email, and the coach opens the camp from 
   await expect(main.getByRole('button', { name: /Add|Edit|Publish|Rename|Remove/ })).toHaveCount(0);
   await screenshot(coachPage, testInfo, 'camp-as-coach');
   await expectAccessible(coachPage);
-  await coachPage.context().close();
+  await expect(page.locator('#coaches-list')).toContainText(`Has access as ${coach.email}`);
+
+  await coachPage.goto('/app');
+  await expect(homeHeading(coachPage)).toBeVisible();
+  await expect(
+    coachPage.getByRole('region', { name: 'You coach' }).getByRole('link', { name: CAMP }),
+  ).toBeVisible();
+  await coachContext.close();
 });

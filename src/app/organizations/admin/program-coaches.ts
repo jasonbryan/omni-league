@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,10 +24,12 @@ import {
 } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import { minimumCoaches } from '../../../../convex/lib/coachInput';
 import { mayInOrganization } from '../../../../convex/lib/permissions';
 import {
   ConvexOfflineError,
   api,
+  injectAction,
   injectMutation,
   injectOfflineCause,
   injectOnline,
@@ -34,6 +37,7 @@ import {
   offlineTitle,
 } from '../../core/data/convex';
 import { FormPanel } from '../../core/forms/form-panel';
+import { injectNowAtDeadlines } from '../../core/now-at-deadlines';
 import { OfflineLine } from '../../offline/offline-line';
 import { injectOfflineWithoutAnswer } from '../../offline/offline-without-answer';
 import { HlmCard } from '../../ui/card';
@@ -42,23 +46,50 @@ import { AddCoachLanding, CoachesLanding } from './add-coach-landing';
 import { AdminAlert } from './admin-alert';
 import { OUTLINE_BUTTON } from './button-classes';
 import { CoachForm } from './coach-form';
-import { coachRefusalOf, type CoachValues } from './coach-form-state';
+import {
+  coachRefusalOf,
+  type CoachGrant,
+  type CoachInvitation,
+  type CoachSaved,
+  type CoachValues,
+} from './coach-form-state';
+import { CoachInvited } from './coach-invited';
+import type { CoachRow } from './coach-row';
+import { formatDay } from './format-day';
 import { heldRow } from './held-row';
 import { PROGRAM_NOUNS, type PlacesProgramType } from './program-nouns';
 import { RemoveCoachDialog, type RemoveCoachOutcome } from './remove-coach-dialog';
 import { SavedNotice, type SavedChange } from './saved-notice';
 
 type Removed = FunctionReturnType<typeof api.programCoaches.remove>;
-type CoachRow = FunctionReturnType<typeof api.programCoaches.listForManagement>[number];
+
+interface ShownInvitation {
+  name: string;
+  /** `null` for a coach who was just added. */
+  programCoachId: string | null;
+  invitation: CoachInvitation;
+}
 
 const TRY_AGAIN = 'Check your connection and try again.';
 
-/** The coaches of a camp or training program, by name. Only an owner or admin sees who has access, and gets the buttons. */
+type ListedCoach = CoachRow &
+  ({ isInvited: true; invite: NonNullable<CoachRow['invite']> } | { isInvited: false });
+
+/** The invite of a listed coach can have expired, which leaves them with no access until it is revoked. */
+function withInviteState(row: CoachRow, now: number): ListedCoach {
+  const { invite } = row;
+  return invite && invite.expiresAt > now
+    ? { ...row, invite, isInvited: true }
+    : { ...row, isInvited: false };
+}
+
+/** The coaches of a camp or training program, by name. Only an owner or admin sees who has access or an invite, and gets the buttons. */
 @Component({
   selector: 'app-program-coaches',
   imports: [
     AdminAlert,
     CoachForm,
+    CoachInvited,
     FormPanel,
     HlmCard,
     HlmSkeleton,
@@ -150,16 +181,31 @@ const TRY_AGAIN = 'Check your connection and try again.';
             >
               <div class="min-w-0">
                 <p data-slot="coach-name" class="font-medium wrap-anywhere">{{ row.name }}</p>
-                @if (row.access; as access) {
+                @if (mayEdit()) {
                   <p data-slot="coach-access" class="text-sm text-muted-foreground wrap-anywhere">
-                    Has access as {{ access.email }}
+                    @if (row.access; as access) {
+                      Has access as {{ access.email }}
+                    } @else if (row.isInvited) {
+                      Invited, until {{ day(row.invite.expiresAt) }} · {{ row.invite.email }}
+                    } @else {
+                      No access
+                    }
                   </p>
+                  @if (row.invite && !row.isInvited) {
+                    <p
+                      data-slot="coach-invite-expired"
+                      class="text-sm text-muted-foreground wrap-anywhere"
+                    >
+                      The invite to {{ row.invite.email }} expired {{ day(row.invite.expiresAt) }}.
+                      Revoke it on the Staff page to invite them again.
+                    </p>
+                  }
                 }
                 <app-saved-notice [change]="rowNotice(row)" spacing="mt-2" />
               </div>
               @if (mayEdit()) {
                 <div class="flex flex-wrap items-center gap-2">
-                  @if (!row.access) {
+                  @if (!hasOrAwaitsAccess(row)) {
                     <button
                       #accessButton
                       type="button"
@@ -193,7 +239,7 @@ const TRY_AGAIN = 'Check your connection and try again.';
                     #removeButton
                     type="button"
                     data-slot="button"
-                    [attr.aria-haspopup]="row.access ? 'dialog' : null"
+                    [attr.aria-haspopup]="hasOrAwaitsAccess(row) ? 'dialog' : null"
                     [class]="outlineButton"
                     [class.opacity-50]="!online() && removingId() !== row.programCoachId"
                     [attr.aria-disabled]="removingId() !== null || !online() ? 'true' : null"
@@ -251,17 +297,26 @@ const TRY_AGAIN = 'Check your connection and try again.';
         panelId="add-coach"
         heading="Add a coach"
         [busy]="coachForm()?.saving() ?? false"
+        (closed)="invitationClosed()"
       >
         <ng-template>
-          <app-coach-form
-            mode="add"
-            [noun]="noun()"
-            headingId="add-coach-heading"
-            [others]="names()"
-            [save]="addCoach"
-            (saved)="added($event)"
-            (cancelled)="addPanel.close()"
-          />
+          @if (shownInvitation(); as shown) {
+            <app-coach-invited
+              [invitation]="shown.invitation"
+              [noun]="noun()"
+              (done)="addPanel.close()"
+            />
+          } @else {
+            <app-coach-form
+              mode="add"
+              [noun]="noun()"
+              headingId="add-coach-heading"
+              [others]="names()"
+              [save]="addCoach"
+              (saved)="added($event)"
+              (cancelled)="addPanel.close()"
+            />
+          }
         </ng-template>
       </app-form-panel>
       <app-form-panel
@@ -290,15 +345,22 @@ const TRY_AGAIN = 'Check your connection and try again.';
         panelId="coach-access"
         [heading]="'Give access to ' + (givingAccess()?.name ?? '')"
         [busy]="coachForm()?.saving() ?? false"
+        (closed)="invitationClosed()"
       >
         <ng-template>
-          @if (givingAccess(); as row) {
+          @if (shownInvitation(); as shown) {
+            <app-coach-invited
+              [invitation]="shown.invitation"
+              [noun]="noun()"
+              (done)="accessPanel.close()"
+            />
+          } @else if (givingAccess(); as row) {
             <app-coach-form
               mode="access"
               [noun]="noun()"
               headingId="coach-access-heading"
               [save]="giveAccess"
-              (saved)="accessGiven(row)"
+              (saved)="accessGiven(row, $event)"
               (cancelled)="accessPanel.close()"
             />
           }
@@ -315,11 +377,12 @@ const TRY_AGAIN = 'Check your connection and try again.';
 })
 export class ProgramCoaches {
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
   private readonly addLanding = inject(AddCoachLanding);
   private readonly sectionLanding = inject(CoachesLanding);
   private readonly cause = injectOfflineCause();
-  private readonly addCall = injectMutation(api.programCoaches.add);
-  private readonly accessCall = injectMutation(api.programCoaches.giveAccess);
+  private readonly addCall = injectAction(api.programCoaches.add);
+  private readonly accessCall = injectAction(api.programCoaches.giveAccess);
   private readonly renameCall = injectMutation(api.programCoaches.rename);
   private readonly removeCall = injectMutation(api.programCoaches.remove);
   private readonly undoCall = injectMutation(api.programCoaches.undoRemove);
@@ -334,6 +397,7 @@ export class ProgramCoaches {
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly placeholders = [1, 2];
   protected readonly tryAgain = TRY_AGAIN;
+  protected readonly day = formatDay;
   protected readonly noun = computed(() => PROGRAM_NOUNS[this.programType()].one);
   protected readonly mayEdit = computed(() => mayInOrganization(this.role(), 'manageStaff'));
 
@@ -341,7 +405,13 @@ export class ProgramCoaches {
     programId: this.programId(),
   }));
   protected readonly offline = injectOfflineWithoutAnswer(() => [this.coaches]);
-  protected readonly rows = computed<readonly CoachRow[]>(() => this.coaches.value() ?? []);
+  private readonly now = injectNowAtDeadlines(() =>
+    (this.coaches.value() ?? []).flatMap(({ invite }) => (invite ? [invite.expiresAt] : [])),
+  );
+  protected readonly rows = computed(() => {
+    const now = this.now();
+    return (this.coaches.value() ?? []).map((row) => withInviteState(row, now));
+  });
   protected readonly names = computed(() => this.rows().map(({ name }) => name));
 
   protected readonly notice = linkedSignal<string, SavedChange | null>({
@@ -366,6 +436,12 @@ export class ProgramCoaches {
   private readonly accessId = signal<string | null>(null);
   protected readonly givingAccess = heldRow(this.rows, (row) => row.programCoachId, this.accessId);
 
+  /** Holds the only copy of a new invite's token, until the panel that shows it closes. */
+  protected readonly shownInvitation = linkedSignal<string, ShownInvitation | null>({
+    source: this.programId,
+    computation: () => null,
+  });
+
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('addButton');
   private readonly addPanel = viewChild<FormPanel>('addPanel');
@@ -382,13 +458,20 @@ export class ProgramCoaches {
     effect(() => this.landOnceAnswered());
   }
 
-  protected readonly addCoach = ({ name, email }: CoachValues) =>
-    this.addCall.run({ programId: this.programId(), name, ...(email !== '' && { email }) });
+  protected readonly addCoach = async ({
+    name,
+    email,
+  }: CoachValues): Promise<CoachGrant | undefined> => {
+    const programId = this.programId();
+    const added = await this.addCall.run({ programId, name, ...(email !== '' && { email }) });
+    return added.grant;
+  };
 
-  protected readonly renameCoach = ({ name }: CoachValues) =>
-    this.renameCall.run({ ...this.refOf(this.renaming()!), name });
+  protected readonly renameCoach = async ({ name }: CoachValues): Promise<undefined> => {
+    await this.renameCall.run({ ...this.refOf(this.renaming()!), name });
+  };
 
-  protected readonly giveAccess = ({ email }: CoachValues) =>
+  protected readonly giveAccess = ({ email }: CoachValues): Promise<CoachGrant> =>
     this.accessCall.run({ ...this.refOf(this.givingAccess()!), email });
 
   private refOf({ programCoachId }: CoachRow) {
@@ -425,7 +508,11 @@ export class ProgramCoaches {
     this.accessPanel()?.open(opener);
   }
 
-  protected added({ name }: CoachValues): void {
+  protected added({ values: { name }, grant }: CoachSaved): void {
+    if (grant && grant.kind !== 'linked') {
+      this.shownInvitation.set({ name, programCoachId: null, invitation: grant });
+      return;
+    }
     this.addPanel()?.close({
       onClosed: () => this.notice.set({ saved: `${name} added.` }),
       whenOpenerGone: () => this.listNotice().focus(),
@@ -438,33 +525,58 @@ export class ProgramCoaches {
     });
   }
 
-  protected accessGiven({ programCoachId: id, name }: CoachRow): void {
+  protected accessGiven({ programCoachId: id, name }: CoachRow, { grant }: CoachSaved): void {
+    if (grant && grant.kind !== 'linked') {
+      this.shownInvitation.set({ name, programCoachId: id, invitation: grant });
+      return;
+    }
     const change = { saved: `${name} can see this ${this.noun()} now.` };
     this.accessPanel()?.close({
       onClosed: () => this.changedRow.set({ id, change }),
       // The Give access button goes once the coach has it.
-      whenOpenerGone: () =>
-        this.notices()
-          .find((notice) => notice.change() === change)
-          ?.focus(),
+      whenOpenerGone: () => this.focusNoticeOf(change),
     });
   }
 
-  /** Removing a coach with access asks first, because Undo brings back a name alone. */
-  protected startRemove(row: CoachRow, opener: HTMLElement): void {
-    if (!row.access) {
+  /** After Done, Close, or Escape. The opener takes focus if it is still there: a Give access button goes with the invite. */
+  protected invitationClosed(): void {
+    const shown = this.shownInvitation();
+    if (!shown) return;
+    this.shownInvitation.set(null);
+    const change = { saved: `${shown.name} is invited.` };
+    if (shown.programCoachId === null) this.notice.set(change);
+    else this.changedRow.set({ id: shown.programCoachId, change });
+    this.focusAfterRender(() => {
+      if (this.document.activeElement === this.document.body) this.focusNoticeOf(change);
+    });
+  }
+
+  private focusNoticeOf(change: SavedChange): void {
+    this.notices()
+      .find((notice) => notice.change() === change)
+      ?.focus();
+  }
+
+  protected hasOrAwaitsAccess({ access, isInvited }: ListedCoach): boolean {
+    return access !== undefined || isInvited;
+  }
+
+  /** Removing a coach with access or an invite asks first, because Undo brings back a name alone. */
+  protected startRemove(row: ListedCoach, opener: HTMLElement): void {
+    if (!this.hasOrAwaitsAccess(row)) {
       void this.remove(row);
       return;
     }
     if (this.removingId() !== null || !this.clearMessages()) return;
     this.removeOpener = opener;
-    this.removeDialog()?.open(row);
+    const isNeeded = this.rows().length <= minimumCoaches(this.programType());
+    this.removeDialog()?.open(row, isNeeded ? 'endAccess' : 'remove');
   }
 
-  protected removalEnded({ removed }: RemoveCoachOutcome): void {
-    if (removed) this.notice.set({ saved: `${removed} removed.` });
+  protected removalEnded({ saved }: RemoveCoachOutcome): void {
+    if (saved) this.notice.set({ saved });
     this.focusAfterRender(() => {
-      if (removed) this.listNotice().focus();
+      if (saved) this.listNotice().focus();
       else if (this.removeOpener?.isConnected) this.removeOpener.focus();
       else this.addButton()?.nativeElement.focus();
     });

@@ -1,6 +1,20 @@
-import type { Doc } from '../_generated/dataModel';
+import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import { hashInviteToken, MAX_INVITE_TOKEN_LENGTH, timingSafeEqual } from './inviteToken';
+
+/** An address has one pending invite at most, an expired one included. */
+export async function pendingInviteTo(
+  ctx: Pick<QueryCtx, 'db'>,
+  organizationId: Id<'organizations'>,
+  email: string,
+): Promise<Doc<'invites'> | null> {
+  return ctx.db
+    .query('invites')
+    .withIndex('by_organizationId_and_email_and_status', (q) =>
+      q.eq('organizationId', organizationId).eq('email', email).eq('status', 'pending'),
+    )
+    .first();
+}
 
 export async function findUsableInvite(
   ctx: Pick<QueryCtx, 'db'>,

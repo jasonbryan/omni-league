@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { isDeepStrictEqual } from 'node:util';
 import { anyApi } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -104,7 +105,7 @@ async function coachWorld() {
   }));
   const coach = world.stranger;
   const addCoach = (programId: Id<'programs'>, who: Person, name = 'Sam Ortiz') =>
-    as(admin).mutation(api.programCoaches.add, { programId, name, email: emailOf(who.name) });
+    as(admin).action(api.programCoaches.add, { programId, name, email: emailOf(who.name) });
   const { programCoachId: campCoach } = await addCoach(ids.coached.campProgram, coach);
   await addCoach(ids.coached.trainingProgram, coach);
   return {
@@ -411,30 +412,33 @@ describe('a person with more than one role', () => {
 });
 
 describe('giving a coach access', () => {
-  const NOT_ON_STAFF = {
-    ...{ field: 'email', code: 'notOnStaff' },
-    message: 'Nobody on your staff has this address.',
-  };
-
   test('takes the address of anyone on the staff, the caller’s own too, in any case', async () => {
     const world = await coachWorld();
     const { as, admin, asAdmin, other } = world;
-    const { programCoachId } = await asAdmin.mutation(api.programCoaches.add, {
+    const { programCoachId } = await asAdmin.action(api.programCoaches.add, {
       ...{ programId: other.campProgram, name: 'Ada Lane' },
       email: ` ${emailOf(admin.name).toUpperCase()} `,
     });
-    const nameOnly = await asAdmin.mutation(api.programCoaches.add, {
+    const nameOnly = await asAdmin.action(api.programCoaches.add, {
       ...{ programId: other.campProgram, name: 'Sam Ortiz' },
     });
-    await asAdmin.mutation(api.programCoaches.giveAccess, {
+    await asAdmin.action(api.programCoaches.giveAccess, {
       ...{ programId: other.campProgram, ...nameOnly, email: emailOf(world.coach.name) },
     });
     expect((await campPage(world.asCoach, other.campSlug))?.role).toBe('coach');
     const listed = (caller: Caller) =>
       caller.query(api.programCoaches.listForManagement, { programId: other.campProgram });
     expect(await listed(asAdmin)).toEqual([
-      { programCoachId, name: 'Ada Lane', access: { email: emailOf(admin.name) } },
-      { ...nameOnly, name: 'Sam Ortiz', access: { email: emailOf(world.coach.name) } },
+      {
+        programCoachId,
+        name: 'Ada Lane',
+        access: { email: emailOf(admin.name), keeps: 'program' },
+      },
+      {
+        ...nameOnly,
+        name: 'Sam Ortiz',
+        access: { email: emailOf(world.coach.name), keeps: 'other' },
+      },
     ]);
     const names = [
       { programCoachId, name: 'Ada Lane' },
@@ -447,33 +451,28 @@ describe('giving a coach access', () => {
     expect(await listed(as(world.assignedOrganizer))).toEqual(names);
   });
 
-  test('refuses an address of nobody on the staff, one that is no address, and one that coaches the program already', async () => {
+  test('refuses an address that is none, and one that coaches the program already', async () => {
     const world = await coachWorld();
     const { asAdmin, coached, other } = world;
-    const { programCoachId } = await asAdmin.mutation(api.programCoaches.add, {
+    const { programCoachId } = await asAdmin.action(api.programCoaches.add, {
       ...{ programId: coached.campProgram, name: 'Priya Nair' },
     });
     const before = await world.coachRows();
     const attempts = (email: string) => [
-      asAdmin.mutation(api.programCoaches.add, {
-        ...{ programId: coached.campProgram, name: 'Lee Cole', email },
-      }),
-      asAdmin.mutation(api.programCoaches.giveAccess, {
-        ...{ programId: coached.campProgram, programCoachId, email },
-      }),
+      () =>
+        asAdmin.action(api.programCoaches.add, {
+          ...{ programId: coached.campProgram, name: 'Lee Cole', email },
+        }),
+      () =>
+        asAdmin.action(api.programCoaches.giveAccess, {
+          ...{ programId: coached.campProgram, programCoachId, email },
+        }),
     ];
-    for (const email of [
-      emailOf('nobody'),
-      emailOf(world.player.name),
-      emailOf(world.foreignAdmin.name),
-    ]) {
-      for (const attempt of attempts(email)) expect(await refusal(attempt)).toEqual(NOT_ON_STAFF);
-    }
     for (const attempt of attempts('sam')) {
-      expect(await refusal(attempt)).toMatchObject({ field: 'email', code: 'emailInvalid' });
+      expect(await refusal(attempt())).toMatchObject({ field: 'email', code: 'emailInvalid' });
     }
     for (const attempt of attempts(emailOf(world.coach.name))) {
-      expect(await refusal(attempt)).toMatchObject({ field: 'email', code: 'alreadyCoaches' });
+      expect(await refusal(attempt())).toMatchObject({ field: 'email', code: 'alreadyCoaches' });
     }
     expect(await world.coachRows()).toEqual(before);
     await world.addCoach(other.campProgram, world.coach);
@@ -484,7 +483,7 @@ describe('giving a coach access', () => {
     const before = await world.coachRows();
     expect(
       await refusal(
-        world.asAdmin.mutation(api.programCoaches.giveAccess, {
+        world.asAdmin.action(api.programCoaches.giveAccess, {
           ...{ programId: world.coached.campProgram, programCoachId: world.campCoach },
           email: emailOf(world.admin.name),
         }),
@@ -496,7 +495,7 @@ describe('giving a coach access', () => {
   test('is refused, as removing one is, to a coach, a manager of the program, and an admin of another organization', async () => {
     const world = await coachWorld();
     const { as, assignedOrganizer, coached, campCoach } = world;
-    const { programCoachId } = await world.asAdmin.mutation(api.programCoaches.add, {
+    const { programCoachId } = await world.asAdmin.action(api.programCoaches.add, {
       ...{ programId: coached.campProgram, name: 'Priya Nair' },
     });
     await world.assign(await membershipIdOf(world, assignedOrganizer), {
@@ -507,11 +506,13 @@ describe('giving a coach access', () => {
     const programId = coached.campProgram;
     for (const caller of [world.asCoach, as(assignedOrganizer), as(world.foreignAdmin)]) {
       for (const attempt of [
-        caller.mutation(api.programCoaches.add, { programId, name: 'Lee Cole', email }),
-        caller.mutation(api.programCoaches.giveAccess, { programId, programCoachId, email }),
-        caller.mutation(api.programCoaches.remove, { programId, programCoachId: campCoach }),
+        () => caller.action(api.programCoaches.add, { programId, name: 'Lee Cole', email }),
+        () => caller.action(api.programCoaches.giveAccess, { programId, programCoachId, email }),
+        () => caller.mutation(api.programCoaches.remove, { programId, programCoachId: campCoach }),
+        () =>
+          caller.mutation(api.programCoaches.endAccess, { programId, programCoachId: campCoach }),
       ]) {
-        expect(await outcomeOf(attempt)).toEqual({ refused: true });
+        expect(await outcomeOf(attempt())).toEqual({ refused: true });
       }
     }
     expect(await world.coachRows()).toEqual(before);
@@ -747,7 +748,7 @@ const REFUSED = new Set([
   ...['trainingClasses.updatePlaces', 'trainingClasses.updateAllPlaces'],
   ...['trainingClasses.restorePlaces', 'trainingWaitlist.promote'],
   ...['programCoaches.add', 'programCoaches.giveAccess', 'programCoaches.rename'],
-  ...['programCoaches.remove', 'programCoaches.undoRemove'],
+  ...['programCoaches.remove', 'programCoaches.endAccess', 'programCoaches.undoRemove'],
   ...['payments.offlineQuote', 'payments.markOffline'],
 ]);
 
@@ -786,21 +787,30 @@ const OPEN_ELSEWHERE = new Set([
 /** The signed-in account's own settings, and search over public pages. */
 const ACCOUNT_AND_SEARCH_FILES = ['auth', 'authEmail', 'push', 'search', 'users'];
 
-/** Whether the coach and a person with no role are refused each function. */
-async function refusals(functions: [string, PublicFunction][]) {
+/** What the coach and a person with no role get from each function. */
+async function outcomesOfBoth(functions: [string, PublicFunction][]) {
   const world = await coachWorld();
   const ids = await sampleIds(world);
-  const isRefused = async (caller: Caller, name: string, fn: PublicFunction) =>
-    'refused' in (await outcomeOf(callFunction(caller, name, fn, argumentsOf(name, fn, ids))));
-  const refused: Record<string, { coach: boolean; stranger: boolean }> = {};
+  const outcomes: Record<string, { coach: Outcome; stranger: Outcome }> = {};
   for (const [name, fn] of functions) {
-    refused[name] = {
-      coach: await isRefused(world.asCoach, name, fn),
-      stranger: await isRefused(world.as(world.traveller), name, fn),
+    const call = (caller: Caller) =>
+      outcomeOf(callFunction(caller, name, fn, argumentsOf(name, fn, ids)));
+    outcomes[name] = {
+      coach: await call(world.asCoach),
+      stranger: await call(world.as(world.traveller)),
     };
   }
-  return refused;
+  return outcomes;
 }
+
+/** Whether the coach and a person with no role are refused each function. */
+const refusals = async (functions: [string, PublicFunction][]) =>
+  Object.fromEntries(
+    Object.entries(await outcomesOfBoth(functions)).map(([name, { coach, stranger }]) => [
+      name,
+      { coach: 'refused' in coach, stranger: 'refused' in stranger },
+    ]),
+  );
 
 test('every camp and training function, and the offline payments, answer a coach as listed', async () => {
   const functions = publicFunctions([...LISTED_FILES, 'payments']).filter(
@@ -834,6 +844,23 @@ test('every other function of the organization answers a coach as it does a stra
       }),
     ),
   );
+});
+
+test('a query that answers both a coach and a stranger gives them the same answer, but for what is their own', async () => {
+  const files = Object.keys(functionFiles).map((path) => path.slice('./'.length, -'.ts'.length));
+  const outcomes = await outcomesOfBoth(publicFunctions(files).filter(([, fn]) => fn.isQuery));
+  const answersBoth = Object.entries(outcomes).filter(
+    ([, { coach, stranger }]) => 'answer' in coach && 'answer' in stranger,
+  );
+  expect(answersBoth.length).toBeGreaterThan(30);
+  const unequal = answersBoth.filter(
+    ([, { coach, stranger }]) => !isDeepStrictEqual(coach, stranger),
+  );
+  expect(unequal.map(([name]) => name).sort()).toEqual([
+    'organizations.listMine',
+    'push.getMyUserId',
+    'users.me',
+  ]);
 });
 
 test('a draft of their organization, and an address nobody uses, tell a coach nothing', async () => {

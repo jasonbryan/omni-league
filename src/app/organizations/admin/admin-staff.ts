@@ -47,8 +47,9 @@ import { NotSavedView } from '../../offline/not-saved-view';
 import { DESTRUCTIVE_BUTTON, OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { formatDay } from './format-day';
 import { CAP_NOTE } from './note-classes';
+import { StaffCoaching } from './staff-coaching';
 import { StaffInvitePanel } from './staff-invite-panel';
-import { assignedNames, StaffMembers } from './staff-members';
+import { assignedNames, managesNothing, StaffMembers } from './staff-members';
 import { ROLE_LABEL } from '../staff-roles';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
@@ -105,6 +106,7 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
     HlmSpinner,
     NgIcon,
     NgTemplateOutlet,
+    StaffCoaching,
     StaffInvitePanel,
     StaffMembers,
   ],
@@ -132,7 +134,8 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
           <p class="mt-2 max-w-2xl text-sm text-muted-foreground">
             Owners manage everything here. Admins manage all but Stripe, platform bills, owners, and
             admins. Managers run the leagues, seasons, tournaments, camps, and training programs you
-            assign them.
+            assign them. Coaches see the camps and training programs they coach, and are added on
+            each program’s page.
           </p>
           @if (!mayManageAdmins()) {
             <p class="mt-1 max-w-2xl text-sm text-muted-foreground">
@@ -263,12 +266,22 @@ function refusalOf(failure: unknown): RestoreRefusal | null {
                     /></span>
                     <div class="min-w-0 flex-1">
                       <h3 class="font-medium break-words">{{ row.email }}</h3>
-                      <p class="mt-0.5 text-sm text-muted-foreground">
-                        {{ roleLabel(row.role) }}
-                        @if (assigned(row); as names) {
-                          for {{ names }}
-                        }
-                      </p>
+                      @if (!managesNothing(row)) {
+                        <p class="mt-0.5 text-sm text-muted-foreground">
+                          {{ roleLabel(row.role) }}
+                          @if (assigned(row); as names) {
+                            for {{ names }}
+                          }
+                        </p>
+                      } @else if (!row.coaches) {
+                        <p class="mt-0.5 text-sm text-muted-foreground">Nothing assigned</p>
+                      }
+                      @if (row.coaches; as coached) {
+                        <app-staff-coaching
+                          [programs]="coached"
+                          [organizationSlug]="organization.slug"
+                        />
+                      }
                       @if (row.expired) {
                         <p
                           class="mt-1 flex items-center gap-1.5 text-sm font-medium text-destructive"
@@ -433,6 +446,7 @@ export class AdminStaff {
   protected readonly placeholders = [1, 2, 3];
   protected readonly day = formatDay;
   protected readonly assigned = assignedNames;
+  protected readonly managesNothing = managesNothing;
 
   private readonly memberList = injectQuery(api.memberships.listForOrganization, () => {
     const organization = this.context.organization();

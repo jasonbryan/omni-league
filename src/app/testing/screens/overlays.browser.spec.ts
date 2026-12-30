@@ -70,6 +70,7 @@ const EVERY_SIZE = [
   { screen: 'the camp management page', button: /^Rename / },
   { screen: 'the camp management page', button: /^Give access to / },
   { screen: 'the camp management page', button: /^Remove Dana Ruiz/ },
+  { screen: 'the camp management page', button: /^Remove Priya Nair/ },
   { screen: 'the training management page', button: /^Publish/ },
   {
     screen: 'the training management page',

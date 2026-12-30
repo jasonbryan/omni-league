@@ -26,6 +26,7 @@ export const PUBLISH_CAMP = 'camps:publish';
 export const LIST_COACHES = 'programCoaches:listForManagement';
 export const ADD_COACH = 'programCoaches:add';
 export const GIVE_ACCESS = 'programCoaches:giveAccess';
+export const END_COACH_ACCESS = 'programCoaches:endAccess';
 export const RENAME_COACH = 'programCoaches:rename';
 export const REMOVE_COACH = 'programCoaches:remove';
 export const RESTORE_COACH = 'programCoaches:undoRemove';
