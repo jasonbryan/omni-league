@@ -67,7 +67,9 @@ const OFFLINE = {
       (confirmed)="confirm()"
       (closed)="onClosed()"
     >
-      <p class="wrap-anywhere">{{ effect() }}</p>
+      @if (effect(); as effect) {
+        <p class="wrap-anywhere">{{ effect }}</p>
+      }
       <p class="mt-2">{{ texts().name }}</p>
     </app-confirm-dialog>
   `,
@@ -76,6 +78,8 @@ export class RemoveCoachDialog {
   private readonly removeCall = injectMutation(api.programCoaches.remove);
   private readonly endAccessCall = injectMutation(api.programCoaches.endAccess);
 
+  /** The row as the list has it now. */
+  readonly coach = input.required<CoachRow | null>();
   readonly programId = input.required<Id<'programs'>>();
   readonly noun = input.required<string>();
 
@@ -84,20 +88,22 @@ export class RemoveCoachDialog {
   protected readonly online = injectOnline();
   protected readonly removing = signal(false);
   protected readonly alert = signal<ConfirmAlertView | null>(null);
-  private readonly coach = signal<CoachRow | null>(null);
+  // The call changes the row before it answers, so the text stays as it was confirmed.
+  private readonly confirmed = signal<CoachRow | null>(null);
+  private readonly shown = computed(() => this.confirmed() ?? this.coach());
   private readonly mode = signal<RemoveCoachMode>('remove');
   protected readonly texts = computed(() => TEXTS[this.mode()]);
-  protected readonly name = computed(() => this.coach()?.name ?? '');
+  protected readonly name = computed(() => this.shown()?.name ?? '');
   protected readonly effect = computed(() => {
-    const coach = this.coach();
+    const coach = this.shown();
     return coach ? withoutCoachingText(coach, this.noun()) : '';
   });
 
   private readonly dialog = viewChild.required(ConfirmDialog);
   private saved: string | null = null;
 
-  open(coach: CoachRow, mode: RemoveCoachMode): void {
-    this.coach.set(coach);
+  open(mode: RemoveCoachMode): void {
+    this.confirmed.set(null);
     this.mode.set(mode);
     this.alert.set(null);
     this.saved = null;
@@ -111,11 +117,13 @@ export class RemoveCoachDialog {
     if (!this.online()) return this.fail(OFFLINE);
     const call = this.mode() === 'remove' ? this.removeCall : this.endAccessCall;
     this.removing.set(true);
+    this.confirmed.set(coach);
     try {
       const { programCoachId } = coach;
       await call.run({ programId: this.programId(), programCoachId });
     } catch (failure) {
       this.removing.set(false);
+      this.confirmed.set(null);
       return this.fail(this.alertFor(coach.name, failure));
     }
     this.removing.set(false);

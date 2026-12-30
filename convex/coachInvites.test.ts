@@ -35,6 +35,12 @@ async function world() {
     training: (await ctx.db.get('trainings', trainingId))!.programId,
     league: (await ctx.db.query('leagues').first())!._id,
   }));
+  await t.run(async (ctx) => {
+    const staff = (await ctx.db.query('memberships').collect()).filter(
+      (membership) => membership.organizationId === organizationId,
+    );
+    await ctx.db.patch('organizations', organizationId, { staffCount: staff.length });
+  });
   const asAdmin = as(admin);
   const invite = (
     email: string,

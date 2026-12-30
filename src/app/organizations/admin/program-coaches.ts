@@ -24,7 +24,7 @@ import {
 } from '@ng-icons/lucide';
 import type { FunctionReturnType } from 'convex/server';
 import type { Id } from '../../../../convex/_generated/dataModel';
-import { minimumCoaches } from '../../../../convex/lib/coachInput';
+import { minimumCoaches, ONLY_AN_OWNER_REVOKES } from '../../../../convex/lib/coachInput';
 import { mayInOrganization } from '../../../../convex/lib/permissions';
 import {
   ConvexOfflineError,
@@ -197,7 +197,8 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
                       class="text-sm text-muted-foreground wrap-anywhere"
                     >
                       The invite to {{ row.invite.email }} expired {{ day(row.invite.expiresAt) }}.
-                      Revoke it on the Staff page to invite them again.
+                      It has to be revoked on the Staff page before you can invite them again.
+                      {{ onlyAnOwnerRevokes }}
                     </p>
                   }
                 }
@@ -368,6 +369,7 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
       </app-form-panel>
       <app-remove-coach-dialog
         #removeDialog
+        [coach]="askedToRemove()"
         [programId]="programId()"
         [noun]="noun()"
         (dismissed)="removalEnded($event)"
@@ -397,6 +399,7 @@ export class ProgramCoaches {
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly placeholders = [1, 2];
   protected readonly tryAgain = TRY_AGAIN;
+  protected readonly onlyAnOwnerRevokes = ONLY_AN_OWNER_REVOKES;
   protected readonly day = formatDay;
   protected readonly noun = computed(() => PROGRAM_NOUNS[this.programType()].one);
   protected readonly mayEdit = computed(() => mayInOrganization(this.role(), 'manageStaff'));
@@ -435,6 +438,9 @@ export class ProgramCoaches {
 
   private readonly accessId = signal<string | null>(null);
   protected readonly givingAccess = heldRow(this.rows, (row) => row.programCoachId, this.accessId);
+
+  private readonly removeId = signal<string | null>(null);
+  protected readonly askedToRemove = heldRow(this.rows, (row) => row.programCoachId, this.removeId);
 
   /** Holds the only copy of a new invite's token, until the panel that shows it closes. */
   protected readonly shownInvitation = linkedSignal<string, ShownInvitation | null>({
@@ -570,7 +576,8 @@ export class ProgramCoaches {
     if (this.removingId() !== null || !this.clearMessages()) return;
     this.removeOpener = opener;
     const isNeeded = this.rows().length <= minimumCoaches(this.programType());
-    this.removeDialog()?.open(row, isNeeded ? 'endAccess' : 'remove');
+    this.removeId.set(row.programCoachId);
+    this.removeDialog()?.open(isNeeded ? 'endAccess' : 'remove');
   }
 
   protected removalEnded({ saved }: RemoveCoachOutcome): void {

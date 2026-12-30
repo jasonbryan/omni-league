@@ -221,7 +221,7 @@ describe('ProgramCoaches', () => {
       const row = section().querySelectorAll('#coaches-list > li')[1];
       expect(standings()[1]).toBe('No access');
       expect(text(row.querySelector('[data-slot="coach-invite-expired"]'))).toBe(
-        'The invite to sam@example.com expired Oct 11, 2026. Revoke it on the Staff page to invite them again.',
+        'The invite to sam@example.com expired Oct 11, 2026. It has to be revoked on the Staff page before you can invite them again. Only an owner can revoke an owner’s or admin’s invite.',
       );
       expect(buttons()).toContain('Give access to Sam Ortiz');
       await press('Remove Sam Ortiz');
@@ -673,6 +673,26 @@ describe('ProgramCoaches', () => {
       await askToRemoveSam(coach);
       expect([...dialog()!.querySelectorAll('p')].map(text)).toEqual([effect, bringBack]);
       expect(calls()).toEqual([]);
+    });
+
+    it('says what is true now when another admin changes the person while it is open', async () => {
+      await askToRemoveSam(withInvite('nothing'));
+      await emitCoaches([DANA, { ...withAccess('program'), name: 'Sam Ortiz-Lee' }]);
+      expect(text(dialog()!.querySelector('h2'))).toBe('Remove Sam Ortiz-Lee?');
+      expect([...dialog()!.querySelectorAll('p')].map(text)).toEqual([
+        'They also manage this camp, so they keep their access to it.',
+        bringBack,
+      ]);
+    });
+
+    it('keeps what was confirmed while the change arrives ahead of the answer', async () => {
+      await openTraining([SAM]);
+      await press('Remove Sam Ortiz');
+      const paragraphs = () => [...dialog()!.querySelectorAll('p')].map(text);
+      const asked = paragraphs();
+      await confirm('End coach access');
+      await emitCoaches([{ programCoachId: 'pc_sam', name: 'Sam Ortiz' }]);
+      expect(paragraphs()).toEqual(asked);
     });
 
     it('Cancel keeps the coach and returns to Remove', async () => {
