@@ -35,7 +35,7 @@ export interface InviteRevokeError {
 export const INVITE_MESSAGES = {
   emailEmpty: 'Enter their email address.',
   emailInvalid: 'Enter an email address like name@example.com.',
-  leaguesEmpty: 'Choose at least one league.',
+  leaguesEmpty: 'Choose at least one league or season.',
   alreadyMember: (email: string) => `${email} is already on your staff.`,
   alreadyInvited: (email: string) =>
     `${email} already has a pending invite. To send a new link, revoke that invite first.`,
@@ -49,7 +49,7 @@ export const INVITE_MESSAGES = {
   restoreAlreadyInvited: (email: string) =>
     `${email} already has a newer pending invite, so the old link stays revoked.`,
   restoreLeaguesGone:
-    'A league on this invite no longer exists. Invite this address again with the leagues you want.',
+    'A league, season, or program on this invite no longer exists. Invite this address again with the leagues, seasons, and programs you want.',
 } as const;
 
 // Better Auth stores addresses trimmed and in lower case.
@@ -99,7 +99,7 @@ function emptyMessage({ tournaments, camps, trainings }: ProgramOffers): string 
     trainings ? 'training program' : null,
   ].filter((kind) => kind !== null);
   if (offered.length === 0) return INVITE_MESSAGES.leaguesEmpty;
-  return `Choose at least one ${OR.format(['league', ...offered])}.`;
+  return `Choose at least one ${OR.format(['league', 'season', ...offered])}.`;
 }
 
 export function checkInviteAssignments(

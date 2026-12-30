@@ -221,7 +221,7 @@ describe('invites.create with trainings', () => {
       data: {
         field: 'leagues',
         code: 'leaguesEmpty',
-        message: 'Choose at least one league, tournament, or training program.',
+        message: 'Choose at least one league, season, tournament, or training program.',
       },
     });
   });

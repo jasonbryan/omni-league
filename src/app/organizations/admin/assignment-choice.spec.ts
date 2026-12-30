@@ -34,7 +34,7 @@ describe('AssignmentChoice', () => {
       choice.toggleLeague(league(1), false);
       expect(choice.error()).toBeNull();
       leave(choice);
-      expect(choice.error()).toBe('Choose at least one league.');
+      expect(choice.error()).toBe('Choose at least one league or season.');
     });
 
     it('shows nothing when focus passes through the groups with no change', () => {
@@ -59,7 +59,7 @@ describe('AssignmentChoice', () => {
       choice.toggleLeague(league(1), true);
       choice.toggleLeague(league(1), false);
       leave(choice);
-      expect(choice.error()).toBe('Choose at least one league, tournament, or camp.');
+      expect(choice.error()).toBe('Choose at least one league, season, tournament, or camp.');
     });
 
     it('clears as soon as one box is checked', () => {
@@ -78,13 +78,13 @@ describe('AssignmentChoice', () => {
       choice.toggleLeague(league(1), false);
       expect(choice.error()).toBeNull();
       leave(choice);
-      expect(choice.error()).toBe('Choose at least one league.');
+      expect(choice.error()).toBe('Choose at least one league or season.');
     });
 
     it('is shown by submitted(), which returns whether the choice is invalid', () => {
       const { choice } = setup();
       expect(choice.submitted()).toBe(true);
-      expect(choice.error()).toBe('Choose at least one league.');
+      expect(choice.error()).toBe('Choose at least one league or season.');
       choice.toggleLeague(league(2), true);
       expect(choice.submitted()).toBe(false);
       expect(choice.error()).toBeNull();
@@ -229,7 +229,7 @@ describe('AssignmentChoice', () => {
       choice.toggleSeason(season(1), true);
       choice.toggleSeason(season(1), false);
       leave(choice);
-      expect(choice.error()).toBe('Choose at least one league.');
+      expect(choice.error()).toBe('Choose at least one league or season.');
     });
 
     it('go with clear()', () => {

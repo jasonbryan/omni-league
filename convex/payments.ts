@@ -183,14 +183,14 @@ const playerPriceStateValidator = v.union(
 const playerPaymentsValidator = v.object({
   /** The caller's own entry, then their minors'. */
   own: v.array(ownPlayerPaymentValidator),
-  /** Every rostered entry, for the captain and the league's organizers only. It holds no price. */
+  /** Every rostered entry, for the captain and the season's organizers only. It holds no price. */
   rows: v.optional(
     v.array(
       v.object({
         rosterEntryId: v.id('rosterEntries'),
         state: playerPriceStateValidator,
         ...paidOfflineField,
-        /** For the league's organizers: a player's refund or dispute is not the captain's to see. */
+        /** For the season's organizers: a player's refund or dispute is not the captain's to see. */
         ...adjustmentsField,
       }),
     ),

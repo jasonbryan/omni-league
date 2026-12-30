@@ -63,7 +63,7 @@ const TOURNAMENTS = [
 const CAMPS = [
   { campId: 'cp_junior', programId: 'pg_junior', name: 'Junior Camp', slug: 'junior-camp' },
 ];
-const EMPTY_MESSAGE = 'Choose at least one league, tournament, or camp.';
+const EMPTY_MESSAGE = 'Choose at least one league, season, tournament, or camp.';
 
 const LUIS_ORGANIZER = {
   ...LUIS,
@@ -463,7 +463,7 @@ describe('AdminStaff: Make manager', () => {
   });
 
   describe('success', () => {
-    it('closes the form; the status names the leagues and programs with Undo and takes focus; the row shows the new role', async () => {
+    it('closes the form; the status names the leagues, seasons, and programs with Undo and takes focus; the row shows the new role', async () => {
       await makeLuisOrganizer();
       expect(form()).toBeNull();
       const status = statusBox()!;
@@ -652,7 +652,7 @@ describe('AdminStaff: Make manager', () => {
         chosenAssignmentGone('Luis Herrera', 'an admin'),
       );
       expect(text(alert.querySelector('[data-slot="alert-description"]'))).toBe(
-        'Luis Herrera is still an admin. A league or program you chose no longer exists. Choose again and save.',
+        'Luis Herrera is still an admin. A league, season, or program you chose no longer exists. Choose again and save.',
       );
       expect(document.activeElement).toBe(alert);
       expect(box('Coed 7v7 Rec').getAttribute('aria-checked')).toBe('true');

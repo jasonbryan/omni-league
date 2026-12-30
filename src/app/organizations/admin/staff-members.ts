@@ -212,7 +212,7 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
               <app-admin-alert
                 #noticeAlert
                 kind="success"
-                [title]="notice.name + ' runs the same leagues and programs as before.'"
+                [title]="notice.name + ' runs the same leagues, seasons, and programs as before.'"
                 [description]="runsText(notice.names)"
               />
             }
@@ -339,7 +339,9 @@ function refusalOf(failure: unknown, undoing: boolean): RoleChangeRefusal | null
                         name="lucideListChecks"
                         data-icon="inline-start"
                         aria-hidden="true"
-                      />Change leagues and programs<span class="sr-only"> for {{ row.name }}</span>
+                      />Change leagues, seasons, and programs<span class="sr-only">
+                        for {{ row.name }}</span
+                      >
                     </button>
                   } @else {
                     <button
@@ -489,7 +491,8 @@ export class StaffMembers {
     return entry ? [entry] : [];
   });
   protected readonly panelHeading = signal('');
-  protected readonly assignmentsAlertTitle = 'The leagues and programs could not be saved.';
+  protected readonly assignmentsAlertTitle =
+    'The leagues, seasons, and programs could not be saved.';
   protected readonly undoing = computed(() => this.undoCall.pending());
   protected readonly organizerForm = viewChild(StaffOrganizerForm);
   private readonly panel = viewChild<FormPanel>('organizerPanel');
@@ -575,12 +578,12 @@ export class StaffMembers {
 
   protected undoneDescription(earlier: Role): string {
     return earlier === 'assigned'
-      ? 'They run the same leagues and programs as before.'
+      ? 'They run the same leagues, seasons, and programs as before.'
       : this.roleDescription(earlier, []);
   }
 
   protected savedTitle(name: string): string {
-    return `${name}'s leagues and programs are saved.`;
+    return `${name}'s leagues, seasons, and programs are saved.`;
   }
 
   protected runsText(names: string[]): string {
@@ -589,7 +592,7 @@ export class StaffMembers {
 
   protected undoName(target: UndoTarget): string {
     return target.kind === 'assignments'
-      ? `changing ${target.name}'s leagues and programs`
+      ? `changing ${target.name}'s leagues, seasons, and programs`
       : `making ${target.name} ${this.roleArticle(target.made)}`;
   }
 
@@ -613,7 +616,7 @@ export class StaffMembers {
     this.opener = opener;
     this.panelHeading.set(
       mode === 'change'
-        ? `Change ${row.name}'s leagues and programs`
+        ? `Change ${row.name}'s leagues, seasons, and programs`
         : `Make ${row.name} a manager`,
     );
     this.openForm.set({ membershipId: row.membershipId, mode, role: row.role });

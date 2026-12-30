@@ -66,7 +66,7 @@ const TOURNAMENTS = [
 const CAMPS = [
   { campId: 'cp_junior', programId: 'pg_junior', name: 'Junior Camp', slug: 'junior-camp' },
 ];
-const EMPTY_MESSAGE = 'Choose at least one league, tournament, or camp.';
+const EMPTY_MESSAGE = 'Choose at least one league, season, tournament, or camp.';
 
 const PRIYA_CHANGED = {
   ...PRIYA,
@@ -104,11 +104,11 @@ const UNDO_ARGS = {
   fromAssignments: { leagueIds: ['lg_7v7', 'lg_4s'], seasonIds: [], programIds: [] },
 };
 
-const SAVED_TITLE = "Priya Natarajan's leagues and programs are saved.";
-const FORM_ALERT_TITLE = 'The leagues and programs could not be saved.';
+const SAVED_TITLE = "Priya Natarajan's leagues, seasons, and programs are saved.";
+const FORM_ALERT_TITLE = 'The leagues, seasons, and programs could not be saved.';
 const CHANGED_MESSAGE = ROLE_CHANGE_MESSAGES.assignmentsChanged('Priya Natarajan');
 const FAILED_MESSAGE =
-  "Priya Natarajan's leagues and programs are unchanged. Reload the page and try again.";
+  "Priya Natarajan's leagues, seasons, and programs are unchanged. Reload the page and try again.";
 
 interface Lists {
   members?: unknown[];
@@ -118,7 +118,7 @@ interface Lists {
   training?: unknown[] | 'pending';
 }
 
-describe('AdminStaff: Change leagues and programs', () => {
+describe('AdminStaff: Change leagues, seasons, and programs', () => {
   type Opened = Awaited<ReturnType<typeof openAdmin>>;
   let o: Opened;
   let page: HTMLElement;
@@ -160,7 +160,7 @@ describe('AdminStaff: Change leagues and programs', () => {
     [...rowOf(name).querySelectorAll<HTMLButtonElement>('button')].find((b) =>
       text(b)?.startsWith(label),
     );
-  const changeButton = (name: string) => buttonIn(name, 'Change leagues and programs');
+  const changeButton = (name: string) => buttonIn(name, 'Change leagues, seasons, and programs');
   const adminButton = (name: string) => buttonIn(name, 'Make admin');
   const organizerButton = (name: string) => buttonIn(name, 'Make manager');
   const form = () => document.querySelector<HTMLFormElement>('#member-access form');
@@ -270,7 +270,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       expect(buttons.map((button) => text(button))).toEqual([
         'Make admin for Priya Natarajan',
         'Make owner for Priya Natarajan',
-        'Change leagues and programs for Priya Natarajan',
+        'Change leagues, seasons, and programs for Priya Natarajan',
       ]);
     });
 
@@ -287,7 +287,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       expect(tokens(button.className)).toEqual(
         tokens(`${OUTLINE_BUTTON} h-auto! min-h-9 max-w-full whitespace-normal! py-1.5 text-start`),
       );
-      expect(text(button)).toBe('Change leagues and programs for Priya Natarajan');
+      expect(text(button)).toBe('Change leagues, seasons, and programs for Priya Natarajan');
       expect(button.querySelector('.sr-only')?.textContent).toBe(' for Priya Natarajan');
       expect(button.getAttribute('aria-haspopup')).toBe('dialog');
       expect(tokens(button.parentElement!.className)).toEqual(
@@ -297,7 +297,7 @@ describe('AdminStaff: Change leagues and programs', () => {
   });
 
   describe('the form', () => {
-    it('opens in the panel with every group and the current leagues and programs checked', async () => {
+    it('opens in the panel with every group and the current leagues, seasons, and programs checked', async () => {
       await open();
       expect(sheet()).toBeNull();
       expect(form()).toBeNull();
@@ -305,7 +305,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       const opened = form()!;
       expect(sheet()!.contains(opened)).toBe(true);
       expect(membersSection().querySelector('form')).toBeNull();
-      expect(panelHeading()).toBe("Change Priya Natarajan's leagues and programs");
+      expect(panelHeading()).toBe("Change Priya Natarajan's leagues, seasons, and programs");
       expect(opened.getAttribute('aria-labelledby')).toBe('member-access-heading');
       expect([...opened.querySelectorAll('legend')].map(text)).toEqual([
         'Leagues',
@@ -349,7 +349,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       expect(panelHeading()).toBe('Make Luis Herrera a manager');
       await pressCancel();
       await pressChange('Dana');
-      expect(panelHeading()).toBe("Change Dana Whitlock's leagues and programs");
+      expect(panelHeading()).toBe("Change Dana Whitlock's leagues, seasons, and programs");
       expect(document.querySelectorAll('#member-access form')).toHaveLength(1);
     });
 
@@ -442,7 +442,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       expectPendingSpinner(pending);
       expect(
         [...form()!.querySelectorAll('[role="status"]')].map((s) => s.textContent?.trim()),
-      ).toContain('Saving the leagues and programs.');
+      ).toContain('Saving the leagues, seasons, and programs.');
       await save();
       expect(o.convex.calls).toHaveLength(1);
     });
@@ -471,7 +471,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       adminButton('Priya')!.click();
       await pressUndo();
       expect(o.convex.calls).toHaveLength(2);
-      expect(panelHeading()).toBe("Change Priya Natarajan's leagues and programs");
+      expect(panelHeading()).toBe("Change Priya Natarajan's leagues, seasons, and programs");
       o.convex.calls[1].reject(new Error('Server Error: secret'));
       await o.flush();
       expectActive(changeButton('Priya'));
@@ -520,14 +520,14 @@ describe('AdminStaff: Change leagues and programs', () => {
   });
 
   describe('success', () => {
-    it('closes the panel; the status names the leagues and programs with Undo; the row lists them, and its button takes focus', async () => {
+    it('closes the panel; the status names the leagues, seasons, and programs with Undo; the row lists them, and its button takes focus', async () => {
       await changePriya();
       expect(form()).toBeNull();
       const status = statusBox()!;
       expect(status.getAttribute('role')).toBe('status');
       expect(statusTitle()).toBe(SAVED_TITLE);
       expect(statusMessage()).toBe(
-        "They run Coed 7v7 Rec and Sunday Reverse Coed 4s. Undo changing Priya Natarajan's leagues and programs",
+        "They run Coed 7v7 Rec and Sunday Reverse Coed 4s. Undo changing Priya Natarajan's leagues, seasons, and programs",
       );
       expect(assignmentsOf('Priya')).toBe('for Coed 7v7 Rec, Sunday Reverse Coed 4s');
       expect(sheet()).toBeNull();
@@ -539,7 +539,7 @@ describe('AdminStaff: Change leagues and programs', () => {
     it('sends the previous ids with fromAssignments set to the saved ones, named for the change, and shows "Undoing…"', async () => {
       await changePriya();
       expect(undoButton()!.querySelector('.sr-only')?.textContent).toBe(
-        " changing Priya Natarajan's leagues and programs",
+        " changing Priya Natarajan's leagues, seasons, and programs",
       );
       await pressUndo();
       expect(calls()[1]).toEqual([SET_ROLE, UNDO_ARGS]);
@@ -560,7 +560,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       const status = statusBox()!;
       expect(status.getAttribute('role')).toBe('status');
       expect(text(status)).toBe(
-        'Priya Natarajan runs the same leagues and programs as before. They run Sunday Reverse Coed 4s and Gulf Coast Beach Open.',
+        'Priya Natarajan runs the same leagues, seasons, and programs as before. They run Sunday Reverse Coed 4s and Gulf Coast Beach Open.',
       );
       expect(document.activeElement).toBe(status);
       expect(undoButton()).toBeUndefined();
@@ -574,7 +574,9 @@ describe('AdminStaff: Change leagues and programs', () => {
       other.focus();
       o.convex.calls[1].resolve(null);
       await o.flush();
-      expect(statusTitle()).toBe('Priya Natarajan runs the same leagues and programs as before.');
+      expect(statusTitle()).toBe(
+        'Priya Natarajan runs the same leagues, seasons, and programs as before.',
+      );
       expect(document.activeElement).toBe(other);
     });
 
@@ -583,7 +585,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       [
         'assignmentGone',
         new ConvexError({ code: 'assignmentGone' }),
-        'Priya Natarajan still runs Coed 7v7 Rec and Sunday Reverse Coed 4s. A league or program they ran before no longer exists.',
+        'Priya Natarajan still runs Coed 7v7 Rec and Sunday Reverse Coed 4s. A league, season, or program they ran before no longer exists.',
       ],
       [
         'roleChanged',
@@ -697,7 +699,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       await emitMembers(
         withPriya({ ...PRIYA, campNames: ['Junior Camp'], programIds: ['pg_gulf', 'pg_junior'] }),
       );
-      expect(panelHeading()).toBe("Change Priya Natarajan's leagues and programs");
+      expect(panelHeading()).toBe("Change Priya Natarajan's leagues, seasons, and programs");
       expect(checked('Coed 7v7 Rec')).toBe(true);
       expect(checked('Junior Camp')).toBe(false);
       expect(statusBox()).toBeUndefined();
@@ -707,7 +709,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       [
         'assignmentGone',
         new ConvexError({ code: 'assignmentGone' }),
-        "Priya Natarajan's leagues and programs are unchanged. A league or program you chose no longer exists. Choose again and save.",
+        "Priya Natarajan's leagues, seasons, and programs are unchanged. A league, season, or program you chose no longer exists. Choose again and save.",
       ],
       [
         'roleChanged',
@@ -744,7 +746,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       const alert = formAlert()!;
       expect(alert.getAttribute('role')).toBe('alert');
       expect(text(alert)).toBe(
-        "You're offline. Nothing was sent. Priya Natarajan's leagues and programs are unchanged. Try again when you're connected.",
+        "You're offline. Nothing was sent. Priya Natarajan's leagues, seasons, and programs are unchanged. Try again when you're connected.",
       );
       expect(document.activeElement).toBe(alert);
       expect(checked('Coed 7v7 Rec')).toBe(true);
@@ -755,7 +757,7 @@ describe('AdminStaff: Change leagues and programs', () => {
       o.convex.calls[0].reject(new ConvexOfflineError());
       await o.flush();
       expect(text(formAlert())).toBe(
-        "You're offline. Nothing was sent. Priya Natarajan's leagues and programs are unchanged. Try again when you're connected.",
+        "You're offline. Nothing was sent. Priya Natarajan's leagues, seasons, and programs are unchanged. Try again when you're connected.",
       );
       expect(document.activeElement).toBe(formAlert());
     });

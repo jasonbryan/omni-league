@@ -53,6 +53,7 @@ interface PickerGroup {
 function phrasesOf(lists: AssignmentLists): string[] {
   return [
     lists.leagues.length > 0 ? 'leagues' : null,
+    lists.leagues.length > 0 ? 'seasons' : null,
     lists.tournaments.length > 0 ? 'tournaments' : null,
     lists.camps.length > 0 ? 'camps' : null,
     lists.training.length > 0 ? 'training programs' : null,

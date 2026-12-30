@@ -276,7 +276,7 @@ describe('memberships.setRole', () => {
         data: {
           field: 'leagues',
           code: 'leaguesEmpty',
-          message: 'Choose at least one league, tournament, or camp.',
+          message: 'Choose at least one league, season, tournament, or camp.',
         },
       });
       expect(await stored(s)).toEqual(before);
@@ -291,7 +291,7 @@ describe('memberships.setRole', () => {
       await expect(
         s.asOwnerA.mutation(api.memberships.setRole, demote(s.adminA2.membershipId, [])),
       ).rejects.toMatchObject({
-        data: { code: 'leaguesEmpty', message: 'Choose at least one league.' },
+        data: { code: 'leaguesEmpty', message: 'Choose at least one league or season.' },
       });
     });
 
@@ -432,7 +432,7 @@ describe('memberships.setRole: tenancy and stale pages', () => {
     expect(await stored(s)).toEqual(before);
   });
 
-  test('an Undo with the listed ids puts back the manager’s leagues and programs exactly', async () => {
+  test('an Undo with the listed ids puts back the manager’s leagues, seasons, and programs exactly', async () => {
     const s = await setup();
     await s.t.run(async (ctx) => {
       await ctx.db.patch('memberships', s.organizerA.membershipId, {

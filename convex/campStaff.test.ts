@@ -217,7 +217,7 @@ describe('invites.create with camps', () => {
       data: {
         field: 'leagues',
         code: 'leaguesEmpty',
-        message: 'Choose at least one league, tournament, or camp.',
+        message: 'Choose at least one league, season, tournament, or camp.',
       },
     });
   });
