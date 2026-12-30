@@ -22,6 +22,7 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { HlmCard } from '../../ui/card';
 import { HlmSpinner } from '../../ui/spinner';
+import { injectProgramArchived } from './program-archived';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import type { AlertText } from './alert-text';
@@ -123,7 +124,7 @@ export interface WaitlistView {
       }
       @if (waitlist(); as waitlist) {
         @if (rows().length > 0) {
-          @if (note(); as note) {
+          @if (archived() ? null : note(); as note) {
             <div [class]="panelNote">
               <app-admin-alert kind="info" [title]="note.title" [description]="note.description" />
             </div>
@@ -159,7 +160,7 @@ export interface WaitlistView {
                       >
                     </p>
                   </div>
-                  @if (!promotionClosed()) {
+                  @if (!promotionClosed() && !archived()) {
                     <div class="mt-3">
                       <button
                         type="button"
@@ -190,7 +191,10 @@ export interface WaitlistView {
           </ol>
           @if (waitlist.waitlistCount > rows().length) {
             <p class="border-t border-border px-4 py-3 text-sm text-muted-foreground md:px-5">
-              Showing the {{ rows().length }} who joined first. Promote some to see the rest.
+              Showing the {{ rows().length }} who joined first.
+              @if (!archived()) {
+                Promote some to see the rest.
+              }
             </p>
           }
         } @else {
@@ -231,6 +235,7 @@ export class WaitlistPanel {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly promoteSeasonEntry = injectMutation(api.waitlist.promote);
   private readonly promoteTournamentEntry = injectMutation(api.waitlist.promoteForTournament);
+  protected readonly archived = injectProgramArchived();
   protected readonly online = injectOnline();
 
   protected readonly panel = PANEL;

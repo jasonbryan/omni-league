@@ -27,7 +27,7 @@ import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import { INVITE_FORM_ALERTS, InviteForm, type InviteField } from './invite-form';
 import {
   assignmentPhrase,
-  NO_LISTS,
+  listsFor,
   StaffAssignmentPicker,
   type StaffPrograms,
 } from './staff-assignment-picker';
@@ -253,7 +253,7 @@ export class StaffInvitePanel {
   readonly done = output();
 
   protected readonly online = injectOnline();
-  protected readonly lists = computed(() => this.programs().lists ?? NO_LISTS);
+  protected readonly lists = computed(() => listsFor(this.programs().lists));
   protected readonly form = new InviteForm(
     () => this.lists().leagues.map(({ leagueId }) => leagueId),
     () => this.lists().tournaments.map(({ programId }) => programId),

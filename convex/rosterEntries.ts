@@ -2,6 +2,7 @@ import { ConvexError, v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import { mutation, type MutationCtx } from './_generated/server';
 import { canManageTeamOf, organizesTeam, requireUser } from './lib/access';
+import { requireTeamNotArchived } from './lib/archived';
 import { checkMinorName } from './lib/minorName';
 import {
   addMinorEntry,
@@ -48,6 +49,7 @@ export const remove = mutation({
     if (!isGuardian && !(await canManageTeamOf(ctx, user._id, team))) {
       throw new Error('Not allowed');
     }
+    if (!isGuardian) await requireTeamNotArchived(ctx, team);
     if (entry.status !== 'rostered') refuseNotRostered();
     if (!isMinorEntry(entry) && entry.userId === team.captainUserId) {
       throw new ConvexError({
@@ -70,6 +72,7 @@ export const addMinor = mutation({
     if (!team) throw new Error('Not allowed');
     const entries = await rosteredEntriesInTeamParent(ctx, team, user._id);
     if (!entries.some((entry) => entry.teamId === team._id)) throw new Error('Not allowed');
+    await requireTeamNotArchived(ctx, team);
     const name = checkedMinorName(minorName);
     await assertEntriesPayable(ctx, team, 1);
     const rosterEntryId = await addMinorEntry(ctx, team, {
@@ -90,9 +93,9 @@ export const renameMinor = mutation({
     const user = await requireUser(ctx);
     const { entry, team } = await entryWithTeam(ctx, rosterEntryId);
     if (!isMinorEntry(entry)) throw new Error('Not allowed');
-    if (entry.userId !== user._id && !(await organizesTeam(ctx, user._id, team))) {
-      throw new Error('Not allowed');
-    }
+    const isGuardian = entry.userId === user._id;
+    if (!isGuardian && !(await organizesTeam(ctx, user._id, team))) throw new Error('Not allowed');
+    if (!isGuardian) await requireTeamNotArchived(ctx, team);
     if (entry.status !== 'rostered') refuseNotRostered();
     const name = checkedMinorName(minorName);
     await renameMinorEntry(ctx, entry, name);

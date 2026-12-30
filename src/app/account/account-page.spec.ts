@@ -191,6 +191,14 @@ describe('AccountPage', () => {
     };
     const section = () => main().querySelector('section[aria-labelledby="coaching-heading"]');
 
+    it('says a program they coach is archived', async () => {
+      const [camp] = STAFFED.camps.slice(1);
+      await show([], [{ ...STAFFED, camps: [{ ...camp, archived: true }], trainings: [] }]);
+      expect(text(section()!.querySelector('a'))).toBe(
+        'Junior Beach Volleyball CampCamp · Gulf Coast Sport & Social · Archived',
+      );
+    });
+
     it.each([
       ['with no team', []],
       ['beside their teams', [PAIR_OF_ACES]],

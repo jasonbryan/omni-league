@@ -5,7 +5,7 @@ import { checkTrainingFields, trainingAgesLabel } from '../../../../convex/lib/t
 import { api, injectMutation, injectQuery, skipToken } from '../../core/data/convex';
 import { AdminContext } from './admin-context';
 import { AdminProgramTab } from './admin-program-tab';
-import { runsOf } from './program-filters';
+import { runsOf } from '../../../../convex/lib/programStatus';
 import type { ProgramCreateValues } from './program-form';
 import { ProgramTab, type ProgramRow } from './program-tab';
 import { trainingPath } from './training-path';
@@ -42,14 +42,16 @@ export class TrainingTab extends ProgramTab {
 
   readonly list = injectQuery(api.trainings.listForOrganization, () => {
     const organization = this.context.organization();
-    return organization ? { organizationId: organization.organizationId } : skipToken;
+    return organization
+      ? { organizationId: organization.organizationId, withArchived: true }
+      : skipToken;
   });
   readonly rows = computed(() =>
     this.list.value()?.map((training): ProgramRow => ({
       id: training.trainingId,
       name: training.name,
       slug: training.slug,
-      publication: training.status,
+      status: training.status,
       runs: runsOf(training),
       sport: training.sport,
       locations: training.locations,

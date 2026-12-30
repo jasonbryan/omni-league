@@ -277,6 +277,13 @@ describe('AdminOverview', () => {
       expect(section(page)).toBeNull();
     });
 
+    it('stays hidden when every league it published is archived', async () => {
+      const { page, subscription, flush } = await openWith(0);
+      subscription(GET_ADMIN_CONTEXT)!.emit({ ...COASTAL, publishedLeaguesArchived: true });
+      await flush();
+      expect(section(page)).toBeNull();
+    });
+
     it('is not drawn while the counter loads, so an established organization never flashes it', async () => {
       const { page } = await openWith(undefined);
       expect(section(page)).toBeNull();

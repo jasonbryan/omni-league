@@ -72,6 +72,19 @@ describe('LeagueSidebar', () => {
     ]);
   });
 
+  it('marks an archived league, which stays in the list', async () => {
+    await open(COED_AS_ORGANIZER);
+    const [gulf] = MINE_AS_ORGANIZER;
+    await answer([
+      { ...gulf, leagues: gulf.leagues.map((l, i) => (i === 1 ? { ...l, archived: true } : l)) },
+    ]);
+    expect(links().map(text)).toEqual([
+      'Coed 7v7 Rec',
+      'Friday Night Coed 6s Archived',
+      'Thursday Night Coed 2s',
+    ]);
+  });
+
   it('marks the current league in the sidebar-item style and the others plain, as the mockup draws them', async () => {
     await open({
       ...COED_AS_ORGANIZER,

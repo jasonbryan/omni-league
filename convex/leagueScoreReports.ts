@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { mutation } from './_generated/server';
 import { requireUser } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import { BRACKET_MESSAGES } from './lib/bracket';
 import {
   refuseInvalidLeagueScore,
@@ -25,6 +26,7 @@ export const report = mutation({
     const teams = await teamsOfGame(ctx, game);
     const own = teams.find((team) => team.captainUserId === user._id);
     if (!own) throw new Error('Not allowed');
+    requireNotArchived({ league });
     refuseWhileNoScore(game);
     if (game.score !== undefined) {
       refuseLeagueGame({ code: 'reportsClosed', message: BRACKET_MESSAGES.reportsClosed });

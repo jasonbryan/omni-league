@@ -32,6 +32,7 @@ const EVERY_SIZE = [
   { screen: 'the admin staff tab', button: /dana\.whitlock/ },
   { screen: 'the admin staff tab as an admin sees it', button: /Priya Natarajan/ },
   { screen: 'the league management page', button: /^Publish/ },
+  { screen: 'the league management page', button: /^Archive$/ },
   { screen: 'the league management page', button: /^Create a season$/ },
   { screen: 'the league management page', button: /^Edit details$/ },
   { screen: 'the season management page', button: /^Place on team/ },
@@ -50,6 +51,7 @@ const EVERY_SIZE = [
   },
   { screen: 'the team page of an organizer', button: /^Mark paid offline/ },
   { screen: 'the tournament management page', button: /^Publish/ },
+  { screen: 'the tournament management page', button: /^Archive$/ },
   {
     screen: 'the tournament management page',
     button: /^Edit prices$/,
@@ -65,6 +67,7 @@ const EVERY_SIZE = [
   },
   { screen: 'the admin details tab', button: /^Remove logo$/ },
   { screen: 'the camp management page', button: /^Publish/ },
+  { screen: 'the camp management page', button: /^Archive$/ },
   { screen: 'the camp management page', button: /^Mark paid offline/ },
   { screen: 'the camp management page', button: /^Add a session$/ },
   { screen: 'the camp management page', button: /^Edit / },
@@ -74,6 +77,7 @@ const EVERY_SIZE = [
   { screen: 'the camp management page', button: /^Remove Dana Ruiz/ },
   { screen: 'the camp management page', button: /^Remove Priya Nair/ },
   { screen: 'the training management page', button: /^Publish/ },
+  { screen: 'the training management page', button: /^Archive$/ },
   {
     screen: 'the training management page',
     button: /^Edit prices$/,

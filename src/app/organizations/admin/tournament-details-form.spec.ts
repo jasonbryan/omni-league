@@ -640,6 +640,15 @@ describe('TournamentDetailsForm', () => {
       expect(undoButton()).toBeUndefined();
     });
 
+    it('goes when someone archives the tournament, and its focus stays on the notice', async () => {
+      await saved();
+      undoButton()!.focus();
+      o.subscription(GET)!.emit({ ...TOURNAMENT, ...WRITTEN, status: 'archived' });
+      await o.flush();
+      expect(undoButton()).toBeUndefined();
+      expect(document.activeElement).toBe(statusBox());
+    });
+
     it('says why it was refused when the change that withdraws it came first', async () => {
       for (const isTogether of [false, true]) {
         await saved();

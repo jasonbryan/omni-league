@@ -142,6 +142,33 @@ describe('SeasonPage', () => {
   const freeAgentRows = () => [...page.querySelectorAll<HTMLElement>('#free-agents-list > li')];
   const asked = (name: string) => o.convex.subscriptions.filter((s) => s.name === name);
 
+  describe('a season of an archived league', () => {
+    const ARCHIVED_LEAGUE = { ...COED, status: 'archived' };
+
+    it('stays readable, with the badge, a way to the league, and no control that changes it', async () => {
+      await open(ARCHIVED_LEAGUE, { ...VIEW, pricesLocked: false }, FREE_AGENTS, WAITLIST);
+      o.subscription('leagueGames:listForOrganizer')?.emit([]);
+      await o.flush();
+      const main = page.querySelector('main')!;
+      expect(text(main.querySelector('app-program-status-badge'))).toBe('Archived');
+      const note = main.querySelector('[data-slot="league-archived"]')!;
+      expect(text(note)).toContain(`${COED.name} is archived`);
+      expect(note.querySelector('a')!.getAttribute('href')).toBe(
+        `/app/organizations/${GULF.slug}/leagues/${COED.slug}`,
+      );
+      expect(teamRows()).toHaveLength(3);
+      expect(freeAgentRows()).toHaveLength(2);
+      const labels = [...main.querySelectorAll('button')].map((button) => text(button)!);
+      expect(
+        labels.filter((label) => /^(Add|Edit|Generate|Place|Give|Publish|Delete)/.test(label)),
+      ).toEqual([]);
+      expect(text(main)).not.toContain('public page is');
+      expect([...main.querySelectorAll('a')].map((a) => a.getAttribute('href'))).not.toContain(
+        `/organizations/${GULF.slug}/leagues/${COED.slug}/seasons/${SEASON_SLUG}`,
+      );
+    });
+  });
+
   describe('loading', () => {
     it('asks nothing until Convex has accepted the token, and shows the polite status', async () => {
       o = await openAdmin(ROUTES, URL);

@@ -8,11 +8,19 @@ import { TournamentContext } from './tournament-context';
 import { TournamentEditLanding } from './tournament-edit-landing';
 import { TournamentManagement } from './tournament-management';
 import { tournamentPath } from './tournament-path';
+import { isArchived, provideProgramArchived } from './program-archived';
 
 @Component({
   selector: 'app-tournament-page',
   imports: [AdminSidebar, LeagueSidebar, NotSavedView, Shell, ShellSidebar, TournamentManagement],
-  providers: [TournamentContext, TournamentEditLanding],
+  providers: [
+    provideProgramArchived(() => {
+      const context = inject(TournamentContext);
+      return computed(() => isArchived(context.tournament()));
+    }),
+    TournamentContext,
+    TournamentEditLanding,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell [sidebarPending]="context.state() === 'loading'">

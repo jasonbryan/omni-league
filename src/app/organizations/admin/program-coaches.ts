@@ -57,8 +57,13 @@ import { CoachInvited } from './coach-invited';
 import type { CoachRow } from './coach-row';
 import { formatDay } from './format-day';
 import { heldRow } from './held-row';
+import { injectProgramArchived } from './program-archived';
 import { PROGRAM_NOUNS, type PlacesProgramType } from './program-nouns';
-import { RemoveCoachDialog, type RemoveCoachOutcome } from './remove-coach-dialog';
+import {
+  RemoveCoachDialog,
+  type RemoveCoachMode,
+  type RemoveCoachOutcome,
+} from './remove-coach-dialog';
 import { SavedNotice, type SavedChange } from './saved-notice';
 
 type Removed = FunctionReturnType<typeof api.programCoaches.remove>;
@@ -122,7 +127,7 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
         >
           Coaches
         </h2>
-        @if (mayEdit()) {
+        @if (mayChange()) {
           <button
             #addButton
             type="button"
@@ -204,7 +209,7 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
                 }
                 <app-saved-notice [change]="rowNotice(row)" spacing="mt-2" />
               </div>
-              @if (mayEdit()) {
+              @if (mayChange()) {
                 <div class="flex flex-wrap items-center gap-2">
                   @if (!hasOrAwaitsAccess(row)) {
                     <button
@@ -257,6 +262,17 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
                     }
                   </button>
                 </div>
+              } @else if (mayEdit() && hasOrAwaitsAccess(row)) {
+                <button
+                  #endAccessButton
+                  type="button"
+                  data-slot="button"
+                  aria-haspopup="dialog"
+                  [class]="outlineButton"
+                  (click)="startEndAccess(row, endAccessButton)"
+                >
+                  End access<span class="sr-only"> for {{ row.name }}</span>
+                </button>
               }
             </li>
           }
@@ -268,7 +284,7 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
             ><ng-icon name="lucideUserRound" class="text-xl" aria-hidden="true"
           /></span>
           <p class="mt-4 font-medium">No coaches yet</p>
-          @if (mayEdit()) {
+          @if (mayChange()) {
             <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
               The names you add show on the {{ noun() }}’s public page.
             </p>
@@ -284,7 +300,7 @@ function withInviteState(row: CoachRow, now: number): ListedCoach {
                 <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />Add a coach
               </button>
             </div>
-          } @else {
+          } @else if (!archived()) {
             <p class="mt-1 max-w-xs text-sm text-balance text-muted-foreground">
               An admin can add them.
             </p>
@@ -395,6 +411,7 @@ export class ProgramCoaches {
   /** `false` while a section above still has to take its room, so the landing would scroll past. */
   readonly aboveSettled = input.required<boolean>();
 
+  protected readonly archived = injectProgramArchived();
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly placeholders = [1, 2];
@@ -403,6 +420,7 @@ export class ProgramCoaches {
   protected readonly day = formatDay;
   protected readonly noun = computed(() => PROGRAM_NOUNS[this.programType()].one);
   protected readonly mayEdit = computed(() => mayInOrganization(this.role(), 'manageStaff'));
+  protected readonly mayChange = computed(() => this.mayEdit() && !this.archived());
 
   protected readonly coaches = injectQuery(api.programCoaches.listForManagement, () => ({
     programId: this.programId(),
@@ -573,11 +591,19 @@ export class ProgramCoaches {
       void this.remove(row);
       return;
     }
+    const isNeeded = this.rows().length <= minimumCoaches(this.programType());
+    this.askToRemove(row, opener, isNeeded ? 'endAccess' : 'remove');
+  }
+
+  protected startEndAccess(row: ListedCoach, opener: HTMLElement): void {
+    this.askToRemove(row, opener, 'endArchivedAccess');
+  }
+
+  private askToRemove(row: ListedCoach, opener: HTMLElement, mode: RemoveCoachMode): void {
     if (this.removingId() !== null || !this.clearMessages()) return;
     this.removeOpener = opener;
-    const isNeeded = this.rows().length <= minimumCoaches(this.programType());
     this.removeId.set(row.programCoachId);
-    this.removeDialog()?.open(isNeeded ? 'endAccess' : 'remove');
+    this.removeDialog()?.open(mode);
   }
 
   protected removalEnded({ saved }: RemoveCoachOutcome): void {

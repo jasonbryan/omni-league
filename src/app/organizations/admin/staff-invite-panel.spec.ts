@@ -1,4 +1,5 @@
 import { text } from './testing/admin-harness';
+import { CAMPS, LEAGUES } from './testing/staff-fixtures';
 import { clearOverlays, openStaff, type StaffPage } from './testing/staff-page';
 
 const NO_PROGRAMS = {
@@ -46,6 +47,35 @@ describe('AdminStaff: whom the viewer can invite', () => {
     expect(panel().querySelector('form')).toBeNull();
     expect(text(panel())).toContain('Create a league or program first to invite a manager.');
     expect(panel().querySelector('a')!.getAttribute('href')).toContain('/leagues#create-league');
+  });
+
+  describe('archived programs', () => {
+    const OLD_LEAGUES = LEAGUES.map((league) => ({ ...league, status: 'archived' }));
+    const OLD_CAMP = { ...CAMPS[0], name: 'Old Camp', status: 'archived' };
+
+    it('are not offered', async () => {
+      await open({
+        lists: {
+          'leagues:listForAdmin': [LEAGUES[0], ...OLD_LEAGUES.slice(1)],
+          'camps:listForOrganization': [OLD_CAMP, CAMPS[1]],
+        },
+      });
+      const names = ['#leagues', '#camps'].map((group) =>
+        [...panel().querySelectorAll(`${group} label`)].map((label) => text(label)),
+      );
+      expect(names).toEqual([['Coed 7v7 Rec'], ['Fall Break Camp']]);
+      expect(text(panel())).not.toContain('archived');
+    });
+
+    it('alone are nothing to run', async () => {
+      const lists = {
+        ...NO_PROGRAMS,
+        'leagues:listForAdmin': OLD_LEAGUES,
+        'camps:listForOrganization': [OLD_CAMP],
+      };
+      await open({ as: 'admin', lists });
+      expect(text(panel())).toContain('Create a league or program first to invite a manager.');
+    });
   });
 
   it('with nothing to run, an owner still invites an owner or an admin', async () => {

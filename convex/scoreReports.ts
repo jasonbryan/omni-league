@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import { requireGameOrganizer, requireUser } from './lib/access';
+import { requireTeamNotArchived, requireNotArchived } from './lib/archived';
 import { BRACKET_MESSAGES } from './lib/bracket';
 import {
   refuseInvalidScore,
@@ -41,7 +42,10 @@ export const forTeam = query({
     if (team?.tournamentId === undefined || team.captainUserId !== user._id) return null;
     const tournament = await ctx.db.get('tournaments', team.tournamentId);
     if (!tournament) return null;
-    const games = await reportableGameViewsOfTeam(ctx, tournament._id, team._id);
+    const games =
+      tournament.status === 'archived'
+        ? []
+        : await reportableGameViewsOfTeam(ctx, tournament._id, team._id);
     const game = games.find((row) => row.stage === 'bracket') ?? null;
     return { sport: tournament.sport, setsPerGame: setsPerGameOf(tournament), games, game };
   },
@@ -57,6 +61,7 @@ export const report = mutation({
     if (!game || team?.captainUserId !== user._id || !game.teamIds.includes(team._id)) {
       throw new Error('Not allowed');
     }
+    await requireTeamNotArchived(ctx, team);
     if (gameIsDecided(game)) {
       refuseBracket({ code: 'reportsClosed', message: BRACKET_MESSAGES.reportsClosed });
     }
@@ -91,7 +96,7 @@ export const confirm = mutation({
     await requireUser(ctx);
     const reported = await ctx.db.get('scoreReports', reportId);
     if (!reported) throw new Error('Not allowed');
-    const access = await requireGameOrganizer(ctx, reported.gameId);
+    const access = requireNotArchived(await requireGameOrganizer(ctx, reported.gameId));
     if (reported.reportedAt !== expected || !access.game.teamIds.includes(reported.teamId)) {
       refuseBracket({ code: 'reportChanged', message: BRACKET_MESSAGES.reportChanged });
     }

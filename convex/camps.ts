@@ -7,7 +7,14 @@ import {
   requireProgramReaderOrForbidden,
   requireStaffOrForbidden,
 } from './lib/access';
-import { programLocationReader, programLocationsValidator } from './lib/adminProgramList';
+import { requireNotArchived } from './lib/archived';
+import {
+  adminListRows,
+  newestFirst,
+  programLocationReader,
+  programLocationsValidator,
+  withArchivedArg,
+} from './lib/adminProgramList';
 import {
   CAMP_MESSAGES,
   CAMP_PUBLISH_MESSAGES,
@@ -39,6 +46,7 @@ import {
   type PublicCampPage,
   type PublicOpenCampSessions,
 } from './lib/publicPage';
+import { campDates } from './lib/programArchive';
 import { programStatusValidator } from './lib/programs';
 import { programRoleValidator } from './lib/roles';
 import { findOrganizationBySlug } from './lib/seasonLookup';
@@ -117,7 +125,7 @@ export const create = mutation({
 });
 
 export const listForOrganization = query({
-  args: { organizationId: v.id('organizations') },
+  args: { organizationId: v.id('organizations'), ...withArchivedArg },
   returns: v.array(
     v.object({
       campId: v.id('camps'),
@@ -135,23 +143,25 @@ export const listForOrganization = query({
       endDate: v.optional(v.string()),
     }),
   ),
-  handler: async (ctx, { organizationId }) => {
+  handler: async (ctx, { organizationId, withArchived }) => {
     await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
-    const camps = await ctx.db
-      .query('camps')
-      .withIndex('by_organizationId', (q) => q.eq('organizationId', organizationId))
-      .order('desc')
-      .take(ADMIN_CAMPS_LIMIT);
+    const camps = await adminListRows(
+      { withArchived, limit: ADMIN_CAMPS_LIMIT },
+      (status, limit) =>
+        ctx.db
+          .query('camps')
+          .withIndex('by_organizationId_and_status', (q) =>
+            q.eq('organizationId', organizationId).eq('status', status),
+          )
+          .order('desc')
+          .take(limit),
+      newestFirst,
+    );
     const locationsOf = programLocationReader(ctx, organizationId);
     const rows = [];
     for (const camp of camps) {
       const program = await ctx.db.get('programs', camp.programId);
       if (program?.organizationId !== organizationId) continue;
-      const firstSession = await ctx.db
-        .query('campSessions')
-        .withIndex('by_campId_and_startDate', (q) => q.eq('campId', camp._id))
-        .first();
-      const endDate = camp.lastSessionEndDate;
       rows.push({
         campId: camp._id,
         programId: program._id,
@@ -163,8 +173,7 @@ export const listForOrganization = query({
         sessionCount: camp.sessionCount,
         sport: program.sport,
         locations: await locationsOf(program.locationIds),
-        ...(firstSession && { startDate: firstSession.startDate }),
-        ...(endDate !== undefined && { endDate }),
+        ...(await campDates(ctx, camp)),
       });
     }
     return rows;
@@ -221,7 +230,7 @@ export const publish = mutation({
   args: { campId: v.id('camps') },
   returns: v.null(),
   handler: async (ctx, { campId }) => {
-    const { camp, program } = await requireCampOrganizer(ctx, campId);
+    const { camp, program } = requireNotArchived(await requireCampOrganizer(ctx, campId));
     if (program.status === 'published') return null;
     assertProgramTypeOpen(env, 'camp');
     if (camp.sessionCount === 0) {

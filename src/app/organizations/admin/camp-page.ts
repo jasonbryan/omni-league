@@ -9,11 +9,21 @@ import { CampAddSessionLanding } from './camp-add-session-landing';
 import { CampContext } from './camp-context';
 import { CampManagement } from './camp-management';
 import { campPath } from './camp-path';
+import { isArchived, provideProgramArchived } from './program-archived';
 
 @Component({
   selector: 'app-camp-page',
   imports: [AdminSidebar, LeagueSidebar, NotSavedView, Shell, ShellSidebar, CampManagement],
-  providers: [CampContext, CampAddSessionLanding, AddCoachLanding, CoachesLanding],
+  providers: [
+    provideProgramArchived(() => {
+      const context = inject(CampContext);
+      return computed(() => isArchived(context.camp()));
+    }),
+    CampContext,
+    CampAddSessionLanding,
+    AddCoachLanding,
+    CoachesLanding,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell [sidebarPending]="context.state() === 'loading'">

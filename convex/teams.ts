@@ -358,6 +358,8 @@ const teamForMemberValidator = v.object({
   /** Set only for a viewer who may read `payments.playerPayments`, on a team whose season or tournament has a player price. */
   hasPlayerPrice: v.optional(v.literal(true)),
   viewerCanManage: v.boolean(),
+  /** Set while the league or tournament is archived: it has no public page, and nothing but payments and a guardian's own minors can change. */
+  archived: v.optional(v.literal(true)),
   /** The caller has their own entry or a minor's entry on this team. */
   viewerOnTeam: v.boolean(),
   viewerTeamName: v.union(v.null(), v.string()),
@@ -421,9 +423,11 @@ async function tournamentTeamForMember(
   const viewerCanManage = await canManageTournamentTeam(ctx, reader.user._id, team);
   const viewerIsCaptain = team.captainUserId === reader.user._id;
   const viewerOnTeam = reader.rosteredTeamIds.has(team._id);
-  const reportableGames = viewerIsCaptain
-    ? await reportableGameViewsOfTeam(ctx, tournament._id, team._id)
-    : [];
+  const archived = program.status === 'archived';
+  const reportableGames =
+    viewerIsCaptain && !archived
+      ? await reportableGameViewsOfTeam(ctx, tournament._id, team._id)
+      : [];
   return {
     name: team.name,
     organization: { name: organization.name, slug: organization.slug },
@@ -449,7 +453,7 @@ async function tournamentTeamForMember(
     league: { name: organization.name, slug: organization.slug },
     minimumRosterSize: tournament.minimumRosterSize,
     rosterCount: team.rosterCount,
-    roster: await rosterOf(ctx, team, reader, viewerCanManage, tournament),
+    roster: await rosterOf(ctx, team, reader, { viewerCanManage, archived }, tournament),
     ...(await teamFeesFor(ctx, team, tournament, {
       userId: reader.user._id,
       isCaptain: viewerIsCaptain,
@@ -458,6 +462,7 @@ async function tournamentTeamForMember(
     })),
     viewerIsCaptain,
     viewerCanManage,
+    ...(archived && { archived }),
     viewerOnTeam,
     viewerTeamName: await ownTeamName(ctx, reader),
   };
@@ -481,6 +486,7 @@ export const getForMember = query({
     const viewerCanManage = await canManageTeamOf(ctx, user._id, seasonTeam);
     const viewerIsCaptain = seasonTeam.captainUserId === user._id;
     const viewerOnTeam = reader.rosteredTeamIds.has(seasonTeam._id);
+    const archived = league.status === 'archived';
     return {
       name: seasonTeam.name,
       organization: { name: organization.name, slug: organization.slug },
@@ -497,7 +503,7 @@ export const getForMember = query({
       minimumRosterSize: season.minimumRosterSize,
       ...(season.maxRosterSize !== undefined && { maxRosterSize: season.maxRosterSize }),
       rosterCount: seasonTeam.rosterCount,
-      roster: await rosterOf(ctx, seasonTeam, reader, viewerCanManage, season),
+      roster: await rosterOf(ctx, seasonTeam, reader, { viewerCanManage, archived }, season),
       ...(await teamFeesFor(ctx, seasonTeam, season, {
         userId: user._id,
         isCaptain: viewerIsCaptain,
@@ -506,6 +512,7 @@ export const getForMember = query({
       })),
       viewerIsCaptain,
       viewerCanManage,
+      ...(archived && { archived }),
       viewerOnTeam,
       viewerTeamName: await ownTeamName(ctx, reader),
     };
@@ -651,7 +658,7 @@ async function rosterOf(
   ctx: Pick<QueryCtx, 'db'>,
   team: Doc<'teams'>,
   reader: TeamReader,
-  viewerCanManage: boolean,
+  { viewerCanManage, archived }: { viewerCanManage: boolean; archived: boolean },
   { playerPriceCents }: Pick<ParentDoc, 'playerPriceCents'>,
 ) {
   const viewerId = reader.user._id;
@@ -676,8 +683,8 @@ async function rosterOf(
         isCaptain: false,
         isViewer: false,
         minor: seesMinors ? { guardianName: guardian?.name ?? '' } : null,
-        viewerCanRename: isGuardian || reader.organizes,
-        viewerCanRemove: isGuardian || viewerCanManage,
+        viewerCanRename: isGuardian || (reader.organizes && !archived),
+        viewerCanRemove: isGuardian || (viewerCanManage && !archived),
         ...markOfflineOf(entry),
       });
       continue;
@@ -691,7 +698,7 @@ async function rosterOf(
       isViewer: entry.userId === viewerId,
       minor: null,
       viewerCanRename: false,
-      viewerCanRemove: viewerCanManage && !isCaptain,
+      viewerCanRemove: viewerCanManage && !isCaptain && !archived,
       ...markOfflineOf(entry),
       ...(placement && { placement: { takesPayment: placement.paid !== null } }),
     });

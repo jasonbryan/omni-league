@@ -2,35 +2,30 @@ import { ChangeDetectionStrategy, Component, computed, input, viewChildren } fro
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCircleAlert } from '@ng-icons/lucide';
 import type { Id } from '../../../../convex/_generated/dataModel';
+import type { LeagueStatus } from '../../../../convex/lib/leagueStatus';
 import { Checkbox } from '../../ui/checkbox';
 import { HlmFieldImports, HlmFieldSetImports } from '../../ui/field';
-import type { AssignmentChoice } from './assignment-choice';
+import type { AssignmentChoice, ChosenIds } from './assignment-choice';
+import { isArchived } from './program-archived';
 
-export interface InviteLeagueChoice {
+interface NamedChoice {
+  name: string;
+  status: LeagueStatus;
+}
+
+export interface InviteLeagueChoice extends NamedChoice {
   leagueId: Id<'leagues'>;
-  name: string;
 }
 
-export interface InviteTournamentChoice {
+export interface InviteProgramChoice extends NamedChoice {
   programId: Id<'programs'>;
-  name: string;
-}
-
-export interface InviteCampChoice {
-  programId: Id<'programs'>;
-  name: string;
-}
-
-export interface InviteTrainingChoice {
-  programId: Id<'programs'>;
-  name: string;
 }
 
 export interface AssignmentLists {
   leagues: readonly InviteLeagueChoice[];
-  tournaments: readonly InviteTournamentChoice[];
-  camps: readonly InviteCampChoice[];
-  training: readonly InviteTrainingChoice[];
+  tournaments: readonly InviteProgramChoice[];
+  camps: readonly InviteProgramChoice[];
+  training: readonly InviteProgramChoice[];
 }
 
 /** What the organization has for a manager to run. */
@@ -41,7 +36,22 @@ export interface StaffPrograms {
   failure: string | null;
 }
 
-export const NO_LISTS: AssignmentLists = { leagues: [], tournaments: [], camps: [], training: [] };
+const NO_LISTS: AssignmentLists = { leagues: [], tournaments: [], camps: [], training: [] };
+
+/** An archived program is offered only to someone who runs it already, so it can be kept or taken away. */
+export function listsFor(
+  { leagues, tournaments, camps, training } = NO_LISTS,
+  { leagueIds, programIds }: ChosenIds = { leagueIds: [], programIds: [] },
+): AssignmentLists {
+  const programs = (list: readonly InviteProgramChoice[]) =>
+    list.filter((program) => !isArchived(program) || programIds.includes(program.programId));
+  return {
+    leagues: leagues.filter((league) => !isArchived(league) || leagueIds.includes(league.leagueId)),
+    tournaments: programs(tournaments),
+    camps: programs(camps),
+    training: programs(training),
+  };
+}
 
 const AND = new Intl.ListFormat('en-US', { type: 'conjunction' });
 
@@ -51,6 +61,7 @@ interface PickerGroup {
   items: {
     controlId: string;
     name: string;
+    archived: boolean;
     checked: boolean;
     toggle: (checked: boolean) => void;
   }[];
@@ -113,7 +124,12 @@ export function assignmentLoadFailure(failed: {
                 [showInvalid]="!!choice().error()"
               />
               <div hlmFieldContent>
-                <label hlmFieldLabel [attr.for]="item.controlId">{{ item.name }}</label>
+                <label hlmFieldLabel [attr.for]="item.controlId"
+                  >{{ item.name }}
+                  @if (item.archived) {
+                    <span class="font-normal text-muted-foreground">(archived)</span>
+                  }
+                </label>
               </div>
             </div>
           }
@@ -135,9 +151,9 @@ export function assignmentLoadFailure(failed: {
 export class StaffAssignmentPicker {
   readonly choice = input.required<AssignmentChoice>();
   readonly leagues = input<readonly InviteLeagueChoice[]>([]);
-  readonly tournaments = input<readonly InviteTournamentChoice[]>([]);
-  readonly camps = input<readonly InviteCampChoice[]>([]);
-  readonly training = input<readonly InviteTrainingChoice[]>([]);
+  readonly tournaments = input<readonly InviteProgramChoice[]>([]);
+  readonly camps = input<readonly InviteProgramChoice[]>([]);
+  readonly training = input<readonly InviteProgramChoice[]>([]);
   readonly idPrefix = input('');
 
   private readonly boxes = viewChildren(Checkbox);
@@ -154,11 +170,12 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'leagues',
         legend: 'Leagues',
-        items: this.leagues().map(({ leagueId, name }, index) => ({
+        items: this.leagues().map((item, index) => ({
           controlId: `${prefix}league-${index + 1}`,
-          name,
-          checked: selected.has(leagueId),
-          toggle: (checked) => choice.toggleLeague(leagueId, checked),
+          name: item.name,
+          archived: isArchived(item),
+          checked: selected.has(item.leagueId),
+          toggle: (checked) => choice.toggleLeague(item.leagueId, checked),
         })),
       });
     }
@@ -166,11 +183,12 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'tournaments',
         legend: 'Tournaments',
-        items: this.tournaments().map(({ programId, name }, index) => ({
+        items: this.tournaments().map((item, index) => ({
           controlId: `${prefix}tournament-${index + 1}`,
-          name,
-          checked: selectedTournaments.has(programId),
-          toggle: (checked) => choice.toggleTournament(programId, checked),
+          name: item.name,
+          archived: isArchived(item),
+          checked: selectedTournaments.has(item.programId),
+          toggle: (checked) => choice.toggleTournament(item.programId, checked),
         })),
       });
     }
@@ -178,11 +196,12 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'camps',
         legend: 'Camps',
-        items: this.camps().map(({ programId, name }, index) => ({
+        items: this.camps().map((item, index) => ({
           controlId: `${prefix}camp-${index + 1}`,
-          name,
-          checked: selectedCamps.has(programId),
-          toggle: (checked) => choice.toggleCamp(programId, checked),
+          name: item.name,
+          archived: isArchived(item),
+          checked: selectedCamps.has(item.programId),
+          toggle: (checked) => choice.toggleCamp(item.programId, checked),
         })),
       });
     }
@@ -190,11 +209,12 @@ export class StaffAssignmentPicker {
       groups.push({
         id: 'training',
         legend: 'Training programs',
-        items: this.training().map(({ programId, name }, index) => ({
+        items: this.training().map((item, index) => ({
           controlId: `${prefix}training-${index + 1}`,
-          name,
-          checked: selectedTrainings.has(programId),
-          toggle: (checked) => choice.toggleTraining(programId, checked),
+          name: item.name,
+          archived: isArchived(item),
+          checked: selectedTrainings.has(item.programId),
+          toggle: (checked) => choice.toggleTraining(item.programId, checked),
         })),
       });
     }

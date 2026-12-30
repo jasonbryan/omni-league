@@ -121,6 +121,7 @@ import { statFieldsOf } from './lib/statLineInput';
 import { saveStatLines } from './lib/statLineWrites';
 import { activeRosterEntryIds, rosteredEntriesOf } from './lib/teamConfirmation';
 import {
+  archiveProgram,
   findCustomLevel,
   insertCustomLevel,
   insertLeague,
@@ -1198,6 +1199,35 @@ async function ensureTrainingPublished(ctx: MutationCtx, demo: DemoTraining): Pr
   await publishTraining(ctx, found.training, feesOf(TEST_FEE_SETTINGS));
 }
 
+/** Archived through the same writer as an owner's press. Restored on a kept deployment, it stays restored. */
+export const DEMO_ARCHIVED_TOURNAMENT: DemoTournament = {
+  organizationSlug: 'gulf-coast-sport-social',
+  name: 'Spring Break Doubles',
+  slug: 'spring-break-doubles',
+  sport: 'beachVolleyball',
+  locations: ['North Beach Sand Courts'],
+  division: division('coed', 2, 'open'),
+  startDaysFromRun: -200,
+  endDaysFromRun: -199,
+  deadlineDaysFromRun: -207,
+  maximumTeams: 16,
+  status: 'published',
+};
+
+async function ensureArchivedTournament(ctx: MutationCtx, today: string): Promise<boolean> {
+  const { organizationSlug, slug } = DEMO_ARCHIVED_TOURNAMENT;
+  if (!(await ensureTournament(ctx, DEMO_ARCHIVED_TOURNAMENT, today))) return false;
+  const organization = (await organizationBySlug(ctx, organizationSlug))!;
+  const program = await ctx.db
+    .query('programs')
+    .withIndex('by_organizationId_and_slug', (q) =>
+      q.eq('organizationId', organization._id).eq('slug', slug),
+    )
+    .unique();
+  await archiveProgram(ctx, program!);
+  return true;
+}
+
 async function ensureTournament(
   ctx: MutationCtx,
   demo: DemoTournament,
@@ -1446,6 +1476,7 @@ export const insertDemoData = internalMutation({
     for (const demo of DEMO_TOURNAMENTS) {
       if (await ensureTournament(ctx, demo, today)) inserted.tournaments++;
     }
+    if (await ensureArchivedTournament(ctx, today)) inserted.tournaments++;
     for (const demo of DEMO_CAMPS) {
       if (await ensureCamp(ctx, demo)) inserted.camps++;
       inserted.campSessions += await ensureCampSessions(ctx, demo, today);

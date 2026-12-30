@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
+import { lookupOnce } from './myRegistrations';
 import { countOpenDisputes } from './openDisputes';
 
 export const ATTENTION_READ_LIMIT = 100;
@@ -9,6 +10,9 @@ export const ATTENTION_INVITE_LINES = 3;
 
 // One row past the limit tells a capped kind from one that holds exactly the limit.
 const READ_ONE_PAST_LIMIT = ATTENTION_READ_LIMIT + 1;
+
+// Drafts of archived leagues are read and passed over, so more are read than are counted.
+const DRAFT_SEASONS_READ_LIMIT = 500;
 
 const totalFields = { total: v.number(), capped: v.boolean() };
 
@@ -45,24 +49,22 @@ function totalOf(rows: readonly unknown[]) {
 }
 
 async function draftSeasons(ctx: Ctx, organizationId: Id<'organizations'>) {
-  const rows = await ctx.db
+  const drafts = await ctx.db
     .query('seasons')
     .withIndex('by_organizationId_and_status_and_registrationDeadline', (q) =>
       q.eq('organizationId', organizationId).eq('status', 'draft'),
     )
-    .take(READ_ONE_PAST_LIMIT);
-  const items = [];
-  for (const season of rows.slice(0, ATTENTION_ITEM_LIMIT)) {
-    const league = await ctx.db.get('leagues', season.leagueId);
-    if (league?.organizationId !== organizationId) continue;
-    items.push({
-      seasonId: season._id,
-      name: season.name,
-      leagueName: league.name,
-      leagueSlug: league.slug,
-    });
+    .take(DRAFT_SEASONS_READ_LIMIT);
+  const leagueOf = lookupOnce((id: Id<'leagues'>) => ctx.db.get('leagues', id));
+  const rows = [];
+  for (const { _id: seasonId, name, leagueId } of drafts) {
+    const league = await leagueOf(leagueId);
+    // Its seasons can't be published until the league is restored.
+    if (league?.organizationId !== organizationId || league.status === 'archived') continue;
+    rows.push({ seasonId, name, leagueName: league.name, leagueSlug: league.slug });
+    if (rows.length === READ_ONE_PAST_LIMIT) break;
   }
-  return { items, ...totalOf(rows) };
+  return { items: rows.slice(0, ATTENTION_ITEM_LIMIT), ...totalOf(rows) };
 }
 
 async function leaguesWithoutSeason(ctx: Ctx, organizationId: Id<'organizations'>) {

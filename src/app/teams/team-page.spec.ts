@@ -147,6 +147,52 @@ describe('TeamPage', () => {
     expect(main().querySelector('app-admin-alert[kind="success"]')).toBeNull();
   });
 
+  describe('of an archived league or tournament', () => {
+    const contextLinks = () => [...main().querySelectorAll('h1 + p a')].map((a) => text(a));
+
+    it('keeps the roster and the games, with the league as plain text and nothing to invite or add', async () => {
+      await open();
+      await answer({ ...SHARKS, viewerOnTeam: true, archived: true });
+      expect(text(main().querySelector('h1 + p'))).toBe(
+        'Summer 2027 · Sunday Reverse Coed 4s · Gulf Coast Sport & Social',
+      );
+      expect(contextLinks()).toEqual(['Gulf Coast Sport & Social']);
+      expect(text(main().querySelector('[data-testid="archived-note"]'))).toBe(
+        'The league is archived, so its page isn’t public and nobody can join the team.',
+      );
+      expect(main().textContent).not.toContain('You’re the captain.');
+      expect(rosterRows()).toEqual([['TG', 'Tasha Greene (you)', 'Captain']]);
+      expect(main().querySelector('app-team-games-panel')).not.toBeNull();
+      expect(main().querySelectorAll('button')).toHaveLength(0);
+      expect(o.subscription('teamInvites:listPending')).toBeUndefined();
+      expect(main().querySelector('app-team-pending-invites')).toBeNull();
+    });
+
+    it('opens no invite form from the invite link', async () => {
+      await open(`${URL}#invite`);
+      await answer({ ...SHARKS, archived: true });
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it('names the tournament as plain text', async () => {
+      await open();
+      await answer({
+        ...SHARKS,
+        league: undefined,
+        season: undefined,
+        tournament: { name: 'Gulf Coast Beach Open', slug: 'gulf-coast-beach-open' },
+        archived: true,
+      });
+      expect(text(main().querySelector('h1 + p'))).toBe(
+        'Gulf Coast Beach Open · Gulf Coast Sport & Social',
+      );
+      expect(contextLinks()).toEqual(['Gulf Coast Sport & Social']);
+      expect(text(main().querySelector('[data-testid="archived-note"]'))).toContain(
+        'The tournament is archived',
+      );
+    });
+  });
+
   it('a player who is not the captain gets no captain line and no "(you)" on the captain', async () => {
     await open();
     await answer({

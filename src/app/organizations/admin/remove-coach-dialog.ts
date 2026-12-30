@@ -20,8 +20,16 @@ export interface RemoveCoachOutcome {
   saved: string | null;
 }
 
-/** A training program needs a coach, so the last one can lose the access and not the name. */
-type RemoveCoachMode = 'remove' | 'endAccess';
+/** A training program needs a coach, so the last one can lose the access and not the name. An archived program keeps every name. */
+export type RemoveCoachMode = 'remove' | 'endAccess' | 'endArchivedAccess';
+
+const END_ACCESS = {
+  heading: (name: string) => `End ${name}’s coach access?`,
+  action: 'End coach access',
+  pending: 'Ending access…',
+  saved: (name: string) => `${name}’s coach access ended.`,
+  failed: (name: string) => `${name}’s coach access could not be ended.`,
+};
 
 const TEXTS = {
   remove: {
@@ -33,12 +41,12 @@ const TEXTS = {
     failed: (name: string) => `${name} could not be removed.`,
   },
   endAccess: {
-    heading: (name: string) => `End ${name}’s coach access?`,
-    action: 'End coach access',
-    pending: 'Ending access…',
+    ...END_ACCESS,
     name: 'The name stays on the public page, because a training program needs at least one coach. To remove it too, add another coach first.',
-    saved: (name: string) => `${name}’s coach access ended.`,
-    failed: (name: string) => `${name}’s coach access could not be ended.`,
+  },
+  endArchivedAccess: {
+    ...END_ACCESS,
+    name: 'The name stays on the program.',
   },
 } as const satisfies Record<RemoveCoachMode, object>;
 

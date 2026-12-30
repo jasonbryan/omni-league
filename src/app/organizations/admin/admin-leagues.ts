@@ -170,7 +170,7 @@ import { HlmSkeleton } from '../../ui/skeleton';
                         >
                       </p>
                     </div>
-                    @if (row.status !== 'published') {
+                    @if (row.status === 'draft') {
                       <button
                         type="button"
                         data-slot="button"
@@ -257,7 +257,9 @@ export class AdminLeagues {
 
   private readonly list = injectQuery(api.leagues.listForAdmin, () => {
     const organization = this.context.organization();
-    return organization ? { organizationId: organization.organizationId } : skipToken;
+    return organization
+      ? { organizationId: organization.organizationId, withArchived: true }
+      : skipToken;
   });
 
   private readonly locationList = injectQuery(api.locations.listForAdmin, () => {
@@ -269,7 +271,6 @@ export class AdminLeagues {
   private readonly programs = injectProgramFilters(() =>
     this.list.value()?.map((league) => ({
       ...league,
-      publication: league.status,
       runs: league.seasonDates,
     })),
   );

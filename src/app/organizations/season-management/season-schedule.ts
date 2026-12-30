@@ -53,6 +53,7 @@ import { HlmBadge } from '../../ui/badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmTableImports } from '../../ui/table';
+import { injectProgramArchived } from '../admin/program-archived';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '../admin/button-classes';
@@ -227,7 +228,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
           [locked]="season().setsPerGameLocked === true"
         />
       }
-      @if (drafts().length > 0) {
+      @if (drafts().length > 0 && !archived()) {
         <div
           class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-3 md:px-5"
         >
@@ -267,7 +268,7 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
         </div>
       }
       <div role="status" data-slot="schedule-status">
-        @if (outcome(); as outcome) {
+        @if (archived() ? null : outcome(); as outcome) {
           <div class="px-4 pt-4 md:px-5">
             <div #statusBox tabindex="-1" [class]="statusClass">
               <!-- One item, so a long text wraps beside its icon. -->
@@ -423,43 +424,45 @@ const HEAD_CELL = 'px-3 text-start whitespace-nowrap';
                       </span>
                     </td>
                     <td hlmTd role="cell" [class]="actionsCell">
-                      <span class="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          data-slot="button"
-                          aria-haspopup="dialog"
-                          [attr.data-edit-game-id]="row.gameId"
-                          [class]="outlineButton"
-                          [class.opacity-50]="busy()"
-                          [attr.aria-disabled]="busy() ? 'true' : null"
-                          (click)="edit(row, $event)"
-                        >
-                          <ng-icon
-                            name="lucidePencil"
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />Edit<span class="sr-only"> {{ name(row) }}</span>
-                        </button>
-                        <button
-                          type="button"
-                          data-slot="button"
-                          [attr.aria-haspopup]="
-                            row.status === 'published' && row.result === null ? 'dialog' : null
-                          "
-                          [attr.data-delete-game-id]="row.gameId"
-                          [class]="outlineButton"
-                          [class.opacity-50]="!online()"
-                          [attr.aria-disabled]="!online() || deleting() !== null ? 'true' : null"
-                          (click)="remove(row)"
-                        >
-                          <ng-icon
-                            name="lucideTrash2"
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />{{ deleting() === row.gameId ? 'Deleting…' : 'Delete'
-                          }}<span class="sr-only"> {{ name(row) }}</span>
-                        </button>
-                      </span>
+                      @if (!archived()) {
+                        <span class="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            data-slot="button"
+                            aria-haspopup="dialog"
+                            [attr.data-edit-game-id]="row.gameId"
+                            [class]="outlineButton"
+                            [class.opacity-50]="busy()"
+                            [attr.aria-disabled]="busy() ? 'true' : null"
+                            (click)="edit(row, $event)"
+                          >
+                            <ng-icon
+                              name="lucidePencil"
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />Edit<span class="sr-only"> {{ name(row) }}</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-slot="button"
+                            [attr.aria-haspopup]="
+                              row.status === 'published' && row.result === null ? 'dialog' : null
+                            "
+                            [attr.data-delete-game-id]="row.gameId"
+                            [class]="outlineButton"
+                            [class.opacity-50]="!online()"
+                            [attr.aria-disabled]="!online() || deleting() !== null ? 'true' : null"
+                            (click)="remove(row)"
+                          >
+                            <ng-icon
+                              name="lucideTrash2"
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />{{ deleting() === row.gameId ? 'Deleting…' : 'Delete'
+                            }}<span class="sr-only"> {{ name(row) }}</span>
+                          </button>
+                        </span>
+                      }
                       @if (refusedDelete()?.gameId === row.gameId) {
                         <app-admin-alert
                           #failureAlert
@@ -626,7 +629,8 @@ export class SeasonSchedule {
   private readonly now = injectNow();
   protected readonly today = computed(() => dateAtUtcMinus12(this.now()));
   protected readonly setsPerGame = computed(() => setsPerGameOfSeason(this.season()));
-  protected readonly canAdd = computed(() => this.season().teams.length >= 2);
+  protected readonly archived = injectProgramArchived();
+  protected readonly canAdd = computed(() => this.season().teams.length >= 2 && !this.archived());
   /** Without the schedule the form would ignore the games already on it. */
   protected readonly canGenerate = computed(
     () =>
@@ -651,6 +655,7 @@ export class SeasonSchedule {
     };
   });
   protected readonly emptyText = computed(() => {
+    if (this.archived()) return 'No games.';
     if (!this.canAdd()) return 'No games yet. You can add games once two teams have registered.';
     return this.canGenerate()
       ? 'No games yet. Generate a round robin, or add games one at a time. Nobody sees them until you publish the schedule.'

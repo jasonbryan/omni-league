@@ -19,6 +19,7 @@ import type { Score, SetsPerGame, Sport } from '../../../../convex/lib/sports';
 import { api, ConvexOfflineError, injectMutation, injectOnline } from '../../core/data/convex';
 import { HlmBadge } from '../../ui/badge';
 import { HlmSpinner } from '../../ui/spinner';
+import { injectProgramArchived } from '../admin/program-archived';
 import { AdminAlert } from '../admin/admin-alert';
 import { AdminOfflineAlert } from '../admin/admin-offline-alert';
 import type { AlertText } from '../admin/alert-text';
@@ -156,7 +157,7 @@ const TEXT_BUTTON =
             @for (line of reports(); track line.report.teamId) {
               <li data-slot="report" class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span class="text-muted-foreground wrap-anywhere">{{ line.text }}</span>
-                @if (blocked() === null) {
+                @if (takesScore()) {
                   <button
                     type="button"
                     data-slot="button"
@@ -179,13 +180,13 @@ const TEXT_BUTTON =
           </ul>
         </div>
       }
-      @if (blocked(); as blocked) {
+      @if (archived() ? null : blocked(); as blocked) {
         <p data-slot="score-blocked" class="mt-2 text-muted-foreground wrap-anywhere">
           {{ blocked }}
         </p>
       }
       <div class="mt-2 flex flex-wrap gap-2 empty:hidden">
-        @if (blocked() === null) {
+        @if (takesScore()) {
           <button
             #openButton
             type="button"
@@ -202,7 +203,7 @@ const TEXT_BUTTON =
             <span class="sr-only">{{ name() }}</span>
           </button>
         }
-        @if (game().result; as result) {
+        @if (archived() ? null : game().result; as result) {
           <button
             type="button"
             data-slot="button"
@@ -240,6 +241,7 @@ export class SeasonGameScore {
   private readonly forfeitCall = injectMutation(api.leagueGames.enterForfeit);
   private readonly clearCall = injectMutation(api.leagueGames.clearResult);
 
+  protected readonly archived = injectProgramArchived();
   protected readonly online = injectOnline();
   protected readonly outlineButton = OUTLINE_BUTTON;
   protected readonly primaryButton = PRIMARY_BUTTON;
@@ -295,6 +297,8 @@ export class SeasonGameScore {
     return waiting.length > 0 ? waitingOnText(waiting.map(({ name }) => name)) : null;
   });
 
+  protected readonly takesScore = computed(() => this.blocked() === null && !this.archived());
+
   protected readonly played = computed(() => {
     const { result } = this.game();
     if (!result) return null;
@@ -308,7 +312,7 @@ export class SeasonGameScore {
 
   protected readonly undoable = computed(() => {
     const undo = this.status()?.undo;
-    if (!undo) return null;
+    if (!undo || this.archived()) return null;
     const stored = this.game().result?.resultEnteredAt ?? null;
     return undo.resultEnteredAt === stored && undo.teamIds === this.teamIds().join() ? undo : null;
   });

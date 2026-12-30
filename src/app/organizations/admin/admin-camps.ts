@@ -6,7 +6,7 @@ import { AdminContext } from './admin-context';
 import { AdminProgramTab } from './admin-program-tab';
 import { ADD_SESSION_FRAGMENT } from './camp-add-session-landing';
 import { campPath } from './camp-path';
-import { runsOf } from './program-filters';
+import { runsOf } from '../../../../convex/lib/programStatus';
 import type { ProgramCreateValues } from './program-form';
 import { ProgramTab, type ProgramRow } from './program-tab';
 
@@ -45,14 +45,16 @@ export class CampTab extends ProgramTab {
 
   readonly list = injectQuery(api.camps.listForOrganization, () => {
     const organization = this.context.organization();
-    return organization ? { organizationId: organization.organizationId } : skipToken;
+    return organization
+      ? { organizationId: organization.organizationId, withArchived: true }
+      : skipToken;
   });
   readonly rows = computed(() =>
     this.list.value()?.map((camp): ProgramRow => ({
       id: camp.campId,
       name: camp.name,
       slug: camp.slug,
-      publication: camp.status,
+      status: camp.status,
       runs: runsOf(camp),
       sport: camp.sport,
       locations: camp.locations,

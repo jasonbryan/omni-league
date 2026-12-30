@@ -43,6 +43,7 @@ import {
 } from './staff-access';
 import {
   assignmentPhrase,
+  listsFor,
   StaffAssignmentPicker,
   type StaffPrograms,
 } from './staff-assignment-picker';
@@ -123,7 +124,7 @@ const ASK_AN_OWNER = 'Ask an owner to make them an owner or admin.';
             [notes]="notes()"
           />
           @if (role() === 'assigned') {
-            @if (programs().lists; as lists) {
+            @if (lists(); as lists) {
               @if (hasPrograms()) {
                 <app-staff-assignment-picker
                   idPrefix="member-"
@@ -258,7 +259,11 @@ export class StaffMemberForm {
   protected readonly saving = signal(false);
   protected readonly alert = signal<ConfirmAlertView | null>(null);
 
-  private readonly lists = computed(() => this.programs().lists);
+  private readonly stored = computed(() => storedAccess(this.member()), { equal: sameAccess });
+  protected readonly lists = computed(() => {
+    const { lists } = this.programs();
+    return lists && listsFor(lists, this.stored());
+  });
   protected readonly choice = new AssignmentChoice(
     () => (this.lists()?.leagues ?? []).map(({ leagueId }) => leagueId),
     () => (this.lists()?.tournaments ?? []).map(({ programId }) => programId),
@@ -288,7 +293,6 @@ export class StaffMemberForm {
   protected readonly notes = computed(() => (this.mayManageAdmins() ? [] : [ASK_AN_OWNER]));
 
   protected readonly isReadOnly = computed(() => this.whyReadOnly() !== null);
-  private readonly stored = computed(() => storedAccess(this.member()), { equal: sameAccess });
   protected readonly changedElsewhere = linkedSignal<
     { stored: StoredAccess; isReadOnly: boolean },
     boolean

@@ -284,6 +284,22 @@ export const listPublicLeagueFacets = query({
   },
 });
 
+const ARCHIVED_LEAGUES_READ_LIMIT = 200;
+
+async function publishedLeaguesArchived(
+  ctx: QueryCtx,
+  organization: Doc<'organizations'>,
+): Promise<boolean> {
+  if (organization.hasPublishedLeague) return false;
+  const archived = await ctx.db
+    .query('programs')
+    .withIndex('by_organizationId_and_type_and_status_and_sortName', (q) =>
+      q.eq('organizationId', organization._id).eq('type', 'league').eq('status', 'archived'),
+    )
+    .take(ARCHIVED_LEAGUES_READ_LIMIT);
+  return archived.some(({ archivedFrom }) => archivedFrom === 'published');
+}
+
 export const getAdminContext = query({
   args: { slug: v.string() },
   returns: v.union(
@@ -297,6 +313,8 @@ export const getAdminContext = query({
       cityState: v.optional(v.string()),
       logoUrl: v.optional(v.string()),
       overdueBills: v.optional(overdueBillsValidator),
+      /** Set when every league it has published is archived, so it is past being set up. */
+      publishedLeaguesArchived: v.optional(v.literal(true)),
     }),
   ),
   handler: async (ctx, { slug }) => {
@@ -317,6 +335,9 @@ export const getAdminContext = query({
       ...(organization.cityState !== undefined && { cityState: organization.cityState }),
       ...(await logoUrlField(ctx, organization)),
       ...(await overdueBillsField(ctx, organization._id, mayPay)),
+      ...((await publishedLeaguesArchived(ctx, organization)) && {
+        publishedLeaguesArchived: true as const,
+      }),
     };
   },
 });
@@ -348,7 +369,7 @@ async function assignedLeagues(
   ctx: QueryCtx,
   membership: Doc<'memberships'>,
   budget: number,
-): Promise<{ leagues: { name: string; slug: string }[]; reads: number }> {
+): Promise<{ leagues: NamedProgram[]; reads: number }> {
   if (isOrganizationWide(membership.role)) return { leagues: [], reads: 0 };
   const ids = [...new Set(membership.leagueIds)].slice(0, budget);
   const leagues = [];
@@ -358,25 +379,44 @@ async function assignedLeagues(
     leagues.push({
       name: league.name,
       slug: league.slug,
+      ...archivedMark(league),
       sortKey: league.sortName,
     });
   }
   leagues.sort((x, y) => (x.sortKey < y.sortKey ? -1 : x.sortKey > y.sortKey ? 1 : 0));
-  return { leagues: leagues.map(({ name, slug }) => ({ name, slug })), reads: ids.length };
+  return {
+    leagues: leagues.map(({ name, slug, archived }) => ({
+      name,
+      slug,
+      ...(archived && { archived }),
+    })),
+    reads: ids.length,
+  };
 }
 
 interface NamedProgram {
   name: string;
   slug: string;
+  archived?: true;
 }
+
+const archivedMark = ({
+  status,
+}: Pick<Doc<'programs'>, 'status'>): Pick<NamedProgram, 'archived'> =>
+  status === 'archived' ? { archived: true } : {};
 
 interface CoachableProgram extends NamedProgram {
   coached?: true;
 }
 
-const coachableProgramValidator = v.object({
+const namedProgramValidator = v.object({
   name: v.string(),
   slug: v.string(),
+  archived: v.optional(v.literal(true)),
+});
+
+const coachableProgramValidator = v.object({
+  ...namedProgramValidator.fields,
   /** The caller is one of its coaches, whether or not they manage it too. */
   coached: v.optional(v.literal(true)),
 });
@@ -410,11 +450,16 @@ async function staffedPrograms(
   const programs = [...assigned.filter(({ _id }) => !coachedIds.has(_id)), ...coached];
   programs.sort((x, y) => (x.sortName < y.sortName ? -1 : x.sortName > y.sortName ? 1 : 0));
   const named = (type: Doc<'programs'>['type']): NamedProgram[] =>
-    programsOfType(programs, type).map(({ name, slug }) => ({ name, slug }));
-  const coachable = (type: Doc<'programs'>['type']): CoachableProgram[] =>
-    programsOfType(programs, type).map(({ _id, name, slug }) => ({
+    programsOfType(programs, type).map(({ name, slug, status }) => ({
       name,
       slug,
+      ...archivedMark({ status }),
+    }));
+  const coachable = (type: Doc<'programs'>['type']): CoachableProgram[] =>
+    programsOfType(programs, type).map(({ _id, name, slug, status }) => ({
+      name,
+      slug,
+      ...archivedMark({ status }),
       ...(coachedIds.has(_id) && { coached: true }),
     }));
   return {
@@ -433,8 +478,8 @@ export const listMine = query({
       name: v.string(),
       slug: v.string(),
       role: roleValidator,
-      leagues: v.array(v.object({ name: v.string(), slug: v.string() })),
-      tournaments: v.optional(v.array(v.object({ name: v.string(), slug: v.string() }))),
+      leagues: v.array(namedProgramValidator),
+      tournaments: v.optional(v.array(namedProgramValidator)),
       camps: v.optional(v.array(coachableProgramValidator)),
       trainings: v.optional(v.array(coachableProgramValidator)),
     }),

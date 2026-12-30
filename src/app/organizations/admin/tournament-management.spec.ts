@@ -97,6 +97,7 @@ const WAITLIST = {
 
 const DRAFT = {
   tournamentId: 'tn_winter',
+  programId: 'pg_winter',
   organizationId: COASTAL.organizationId,
   role: 'admin',
   status: 'draft',

@@ -10,7 +10,14 @@ import {
   requireTournamentOrganizer,
   requireStaffOrForbidden,
 } from './lib/access';
-import { programLocationReader, programLocationsValidator } from './lib/adminProgramList';
+import { requireNotArchived } from './lib/archived';
+import {
+  adminListRows,
+  newestFirst,
+  programLocationReader,
+  programLocationsValidator,
+  withArchivedArg,
+} from './lib/adminProgramList';
 import { assertBillingNotPaused } from './lib/billingRestrictions';
 import { getCurrentUser } from './lib/users';
 import {
@@ -260,7 +267,7 @@ export const setPrices = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { tournamentId, expected, ...prices }) => {
-    const { tournament } = await requireTournamentOrganizer(ctx, tournamentId);
+    const { tournament } = requireNotArchived(await requireTournamentOrganizer(ctx, tournamentId));
     await setTournamentPrices(ctx, tournament, prices, expected);
     return null;
   },
@@ -288,7 +295,7 @@ async function ownCustomLevel(
 }
 
 export const listForOrganization = query({
-  args: { organizationId: v.id('organizations') },
+  args: { organizationId: v.id('organizations'), ...withArchivedArg },
   returns: v.array(
     v.object({
       tournamentId: v.id('tournaments'),
@@ -302,13 +309,20 @@ export const listForOrganization = query({
       locations: programLocationsValidator,
     }),
   ),
-  handler: async (ctx, { organizationId }) => {
+  handler: async (ctx, { organizationId, withArchived }) => {
     await requireOrgAdmin(ctx, organizationId, 'manageOrganization');
-    const tournaments = await ctx.db
-      .query('tournaments')
-      .withIndex('by_organizationId_and_startDate', (q) => q.eq('organizationId', organizationId))
-      .order('desc')
-      .take(ADMIN_TOURNAMENTS_LIMIT);
+    const tournaments = await adminListRows(
+      { withArchived, limit: ADMIN_TOURNAMENTS_LIMIT },
+      (status, limit) =>
+        ctx.db
+          .query('tournaments')
+          .withIndex('by_organizationId_and_status_and_endDate', (q) =>
+            q.eq('organizationId', organizationId).eq('status', status),
+          )
+          .order('desc')
+          .take(limit),
+      (a, b) => b.startDate.localeCompare(a.startDate) || newestFirst(a, b),
+    );
     const locationsOf = programLocationReader(ctx, organizationId);
     const rows = [];
     for (const tournament of tournaments) {
@@ -338,7 +352,9 @@ export const publish = mutation({
     await requireUser(ctx);
     const tournament = await ctx.db.get('tournaments', tournamentId);
     if (!tournament) throw new Error('Not allowed');
-    const { program } = await requireProgramOrganizer(ctx, tournament.programId);
+    const { program } = requireNotArchived(
+      await requireProgramOrganizer(ctx, tournament.programId),
+    );
     if (program.status === 'published') return null;
     assertProgramTypeOpen(env, 'tournament');
     await assertBillingNotPaused(ctx, tournament.organizationId);
@@ -373,7 +389,9 @@ export const updateDetails = mutation({
   },
   returns: updateReturns,
   handler: async (ctx, { tournamentId, expected, ...input }) => {
-    const { tournament, program } = await requireTournamentOrganizer(ctx, tournamentId);
+    const { tournament, program } = requireNotArchived(
+      await requireTournamentOrganizer(ctx, tournamentId),
+    );
     const held = editableOf(tournament);
     if (!sameEditable(held, expected)) {
       refuse(
@@ -421,7 +439,9 @@ export const undoUpdateDetails = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { tournamentId, earlier, written }) => {
-    const { tournament, program } = await requireTournamentOrganizer(ctx, tournamentId);
+    const { tournament, program } = requireNotArchived(
+      await requireTournamentOrganizer(ctx, tournamentId),
+    );
     if (!sameEditable(editableOf(tournament), written)) {
       refuse({
         field: 'startDate',
@@ -562,6 +582,7 @@ export const getForManagement = query({
     v.null(),
     v.object({
       tournamentId: v.id('tournaments'),
+      programId: v.id('programs'),
       organizationId: v.id('organizations'),
       role: roleValidator,
       status: programStatusValidator,
@@ -599,6 +620,7 @@ export const getForManagement = query({
     const floorCents = currentFloorCents(found.tournament);
     return {
       tournamentId: found.tournament._id,
+      programId: found.program._id,
       organizationId: organization._id,
       role: membership.role,
       status: found.program.status,

@@ -34,18 +34,21 @@ const HOME_PATH = '/app';
 
 type MyOrganization = FunctionReturnType<typeof api.organizations.listMine>[number];
 
-/** The admin area, or the first program assigned, because the admin area refuses anyone else. */
+/** The admin area, or the first program assigned that is not archived, because the admin area refuses anyone else. */
 function organizationPath(organization: MyOrganization): string {
   const { slug, role } = organization;
   if (mayInOrganization(role, 'manageOrganization')) return adminPath(slug);
-  const [league] = organization.leagues;
-  if (league) return leaguePath(slug, league.slug);
-  const [tournament] = organization.tournaments ?? [];
-  if (tournament) return tournamentPath(slug, tournament.slug);
-  const [camp] = organization.camps ?? [];
-  if (camp) return campPath(slug, camp.slug);
-  const [training] = organization.trainings ?? [];
-  if (training) return trainingPath(slug, training.slug);
+  const programs = [
+    ...organization.leagues.map((league) => ({ ...league, path: leaguePath })),
+    ...(organization.tournaments ?? []).map((tournament) => ({
+      ...tournament,
+      path: tournamentPath,
+    })),
+    ...(organization.camps ?? []).map((camp) => ({ ...camp, path: campPath })),
+    ...(organization.trainings ?? []).map((training) => ({ ...training, path: trainingPath })),
+  ];
+  const first = programs.find(({ archived }) => !archived) ?? programs[0];
+  if (first) return first.path(slug, first.slug);
   return `/organizations/${encodeURIComponent(slug)}`;
 }
 

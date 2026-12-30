@@ -12,6 +12,7 @@ import { LeagueManagement } from './league-management';
 import { leaguePath } from './league-path';
 import { LeagueSidebar } from './league-sidebar';
 import { ProgramNoAccess } from '../admin/program-no-access';
+import { isArchived, provideProgramArchived } from '../admin/program-archived';
 
 @Component({
   selector: 'app-league-page',
@@ -27,7 +28,14 @@ import { ProgramNoAccess } from '../admin/program-no-access';
     Shell,
     ShellSidebar,
   ],
-  providers: [LeagueContext, LeagueLanding],
+  providers: [
+    provideProgramArchived(() => {
+      const context = inject(LeagueContext);
+      return computed(() => isArchived(context.league()));
+    }),
+    LeagueContext,
+    LeagueLanding,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-shell [sidebarPending]="context.state() === 'loading'">

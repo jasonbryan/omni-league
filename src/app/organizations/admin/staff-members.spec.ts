@@ -723,6 +723,54 @@ describe('AdminStaff: the member panel', () => {
     });
   });
 
+  describe('archived programs', () => {
+    const OLD = { ...LEAGUES[0], leagueId: 'lg_old', name: 'Old League', status: 'archived' };
+    const GONE = { ...OLD, leagueId: 'lg_gone', name: 'Gone League' };
+    const OLD_CAMP = { ...CAMPS[0], programId: 'pg_old', name: 'Old Camp', status: 'archived' };
+    const lists = {
+      [LIST_LEAGUES]: [...LEAGUES, OLD, GONE],
+      'camps:listForOrganization': [...CAMPS, OLD_CAMP],
+    };
+    const members = withPriya({ leagueIds: ['lg_7v7', 'lg_old'], programIds: ['pg_old'] });
+
+    it('are offered only to the manager who has them, marked, and are kept by a save', async () => {
+      await openPanel('mem_3', { members, lists });
+      expect(checked()).toEqual(['Coed 7v7 Rec', 'Old League (archived)', 'Old Camp (archived)']);
+      expect(text(panel())).not.toContain('Gone League');
+      await toggle('Coed 7v7 Rec');
+      await save();
+      expect(o.calls()[0][1]).toMatchObject({ leagueIds: ['lg_old'], programIds: ['pg_old'] });
+    });
+
+    it('can be taken away, and stay in reach until that is saved', async () => {
+      await openPanel('mem_3', { members, lists });
+      await toggle('Old League (archived)');
+      expect(boxes().map(labelOf)).toContain('Old League (archived)');
+      await save();
+      expect(o.calls()[0][1]).toMatchObject({ leagueIds: ['lg_7v7'], programIds: ['pg_old'] });
+    });
+
+    it('are not offered to someone made a manager', async () => {
+      await openPanel('mem_1', { members, lists });
+      await choose('assigned');
+      expect(boxes().map(labelOf)).toContain('Coed 7v7 Rec');
+      expect(text(panel())).not.toContain('archived');
+    });
+
+    it('are not the one program checked for someone made a manager, nor something to run', async () => {
+      const onlyArchived = {
+        [LIST_LEAGUES]: [OLD],
+        'tournaments:listForOrganization': [],
+        'camps:listForOrganization': [OLD_CAMP],
+        'trainings:listForOrganization': [],
+      };
+      await openPanel('mem_1', { members, lists: onlyArchived });
+      await choose('assigned');
+      expect(boxes()).toEqual([]);
+      expect(text(panel())).toContain('Create a league first to make someone a manager.');
+    });
+  });
+
   describe('removing someone', () => {
     async function askToRemove(id = 'mem_3') {
       await openPanel(id);

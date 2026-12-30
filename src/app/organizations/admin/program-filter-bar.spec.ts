@@ -32,7 +32,7 @@ const OVER = { startDate: '2027-01-16', endDate: '2027-01-17' };
 interface Program {
   id: string;
   name: string;
-  status: 'draft' | 'published';
+  status: 'draft' | 'published' | 'archived';
   sport: 'soccer' | 'softball';
   locations: (typeof PELICAN)[];
   dates?: { startDate: string; endDate: string };
@@ -219,9 +219,11 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
       `Published 1 ${tab.one}`,
       `In progress 1 ${tab.one}`,
       `Ended 1 ${tab.one}`,
+      `Archived 0 ${tab.many}`,
     ]);
     expect(o.chips().map((a) => a.getAttribute('aria-current'))).toEqual([
       'page',
+      null,
       null,
       null,
       null,
@@ -237,7 +239,7 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
 
   it('keeps a status with no program in the bar, with 0', async () => {
     const o = await open(tab, '', [PROGRAMS[0]]);
-    expect(o.chips()).toHaveLength(5);
+    expect(o.chips()).toHaveLength(6);
     expect(text(o.chip('Ended'))).toBe(`Ended 0 ${tab.many}`);
   });
 
@@ -254,6 +256,26 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
     expect(document.activeElement).toBe(ended);
   });
 
+  it('leaves archived programs out of All, and shows them under Archived with their badge', async () => {
+    const o = await open(tab, '', [
+      ...PROGRAMS,
+      { ...PROGRAMS[3], id: 'p5', name: 'Echo', status: 'archived' },
+    ]);
+    expect(o.subscription(tab.list)!.args).toEqual({
+      organizationId: COASTAL.organizationId,
+      withArchived: true,
+    });
+    expect(text(o.chip('All'))).toBe(`All 4 ${tab.many}`);
+    expect(o.names()).not.toContain('Echo');
+    await o.press(o.chip('Archived'));
+    expect(o.url()).toBe(urlOf(tab, 'status=archived'));
+    expect(o.names()).toEqual(['Echo']);
+    expect([...o.main().querySelectorAll('app-program-status-badge')].map(text)).toEqual([
+      'Archived',
+    ]);
+    expect(text(o.main().querySelector(`#${tab.listId}`))).not.toContain('Publish');
+  });
+
   it('filters by sport and location, matching any of a program’s locations, and counts within them', async () => {
     const o = await open(tab);
     await o.choose('sport', 'soccer');
@@ -268,6 +290,7 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
       'Published 0',
       'In progress 1',
       'Ended 0',
+      'Archived 0',
     ]);
     expect(o.announced()).toBe(`Showing 1 ${tab.one}: All, Soccer, Redfish Flats Fields.`);
     expect(text(o.trigger('sport'))).toBe('Soccer');
@@ -293,7 +316,7 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
   });
 
   it('reads an unknown value as not set, and leaves other parameters in the address', async () => {
-    const o = await open(tab, 'status=archived&sport=curling&location=nowhere&utm=x');
+    const o = await open(tab, 'status=paused&sport=curling&location=nowhere&utm=x');
     expect(o.names()).toHaveLength(4);
     expect(o.chip('All').getAttribute('aria-current')).toBe('page');
     expect(text(o.trigger('sport'))).toBe('All sports');
@@ -313,6 +336,20 @@ describe.each(TABS)('the filter bar on the $path tab', (tab) => {
     expect(o.names()).toHaveLength(4);
     expect(document.activeElement).toBe(o.chip('All'));
     expect(o.announced()).toBe(`Showing 4 ${tab.many}: All.`);
+  });
+
+  it('says there is no current program when all are archived, and links to them with focus on Archived', async () => {
+    const o = await open(tab, '', [{ ...PROGRAMS[3], status: 'archived' }]);
+    expect(o.names()).toEqual([]);
+    expect(o.main().textContent).toContain(`No current ${tab.many}.`);
+    expect(o.main().textContent).not.toContain('match these filters');
+    const links = [...o.main().querySelectorAll('a')];
+    expect(links.map((a) => text(a))).not.toContain('Clear filters');
+    await o.press(links.find((a) => text(a) === `Show archived ${tab.many}`)!);
+    expect(o.url()).toBe(urlOf(tab, 'status=archived'));
+    expect(o.names()).toEqual(['Delta']);
+    expect(document.activeElement).toBe(o.chip('Archived'));
+    expect(o.announced()).toBe(`Showing 1 ${tab.one}: Archived.`);
   });
 
   it('keeps today’s empty state, with no filter bar, for an organization with no program', async () => {

@@ -16,13 +16,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import {
-  lucideCircleCheck,
-  lucideCircleDashed,
-  lucideGlobe,
-  lucideMapPin,
-  lucideUsers,
-} from '@ng-icons/lucide';
+import { lucideGlobe, lucideMapPin, lucideUsers } from '@ng-icons/lucide';
 import { mayInProgram } from '../../../../convex/lib/permissions';
 import { programTypeClosedNote } from '../../../../convex/lib/programTypesOpen';
 import { PageTitle } from '../../core/page-title';
@@ -34,11 +28,15 @@ import { HlmSkeleton } from '../../ui/skeleton';
 import { publicProgramNames } from '../public-program/public-program-names';
 import { publicProgramPath } from '../public-program/public-program-path';
 import { AdminAlert } from './admin-alert';
+import { ArchiveProgram } from './archive-program';
+import { ArchivedNotice } from './archived-notice';
 import { OUTLINE_BUTTON, PRIMARY_BUTTON } from './button-classes';
 import type { ManagedCamp } from './camp-context';
+import { injectProgramArchived } from './program-archived';
 import { ProgramBreadcrumb } from './program-breadcrumb';
 import { ProgramNoAccess } from './program-no-access';
 import { PROGRAM_NOUNS, type PlacesProgramType } from './program-nouns';
+import { ProgramStatusBadge } from './program-status-badge';
 import { PublishProgramDialog } from './publish-program-dialog';
 import type { ManagedTraining } from './training-context';
 import type { PaymentsViewer } from './payments-viewer';
@@ -54,6 +52,8 @@ const DRAFT_DESCRIPTION = `${STAFF_ONLY} Publish it to put its page online.`;
   selector: 'app-program-frame',
   imports: [
     AdminAlert,
+    ArchiveProgram,
+    ArchivedNotice,
     HlmBadge,
     HlmCard,
     HlmSkeleton,
@@ -62,14 +62,13 @@ const DRAFT_DESCRIPTION = `${STAFF_ONLY} Publish it to put its page online.`;
     NotFoundView,
     ProgramBreadcrumb,
     ProgramNoAccess,
+    ProgramStatusBadge,
     PublishProgramDialog,
     RouterLink,
     ServerErrorView,
   ],
   providers: [
     provideIcons({
-      lucideCircleCheck,
-      lucideCircleDashed,
       lucideGlobe,
       lucideMapPin,
       lucideUsers,
@@ -98,63 +97,63 @@ const DRAFT_DESCRIPTION = `${STAFF_ONLY} Publish it to put its page online.`;
                   {{ program.name }}
                 </h1>
                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                  @if (program.status === 'published') {
-                    <span hlmBadge variant="secondary"
-                      ><ng-icon
-                        name="lucideCircleCheck"
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                      />Published</span
-                    >
-                  } @else {
-                    <span hlmBadge variant="outline"
-                      ><ng-icon
-                        name="lucideCircleDashed"
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                      />Draft</span
-                    >
-                  }
+                  <app-program-status-badge [status]="program.status" />
                   <span hlmBadge variant="muted">{{ program.sportName }}</span>
                 </div>
               </div>
               <div class="flex flex-col items-start gap-1.5 md:items-end">
-                @if (program.status === 'published') {
-                  <a
-                    [routerLink]="publicPath()"
-                    [state]="names()"
-                    data-slot="button"
-                    [class]="outlineButton"
-                    ><ng-icon name="lucideGlobe" data-icon="inline-start" aria-hidden="true" />View
-                    public page</a
-                  >
-                } @else if (mayManage() && !publishClosed()) {
-                  <button
-                    #publishButton
-                    type="button"
-                    data-slot="button"
-                    aria-haspopup="dialog"
-                    [class]="primaryButton"
-                    [class.opacity-50]="unready()"
-                    [attr.aria-disabled]="unready() ? 'true' : null"
-                    [attr.aria-describedby]="unready() ? 'publish-hint' : null"
-                    (click)="publish()"
-                  >
-                    <ng-icon
-                      name="lucideGlobe"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />Publish
-                  </button>
-                  @if (unready()) {
-                    <p id="publish-hint" class="text-sm text-muted-foreground">
-                      {{ unreadyHint() }}
-                    </p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <app-archive-program
+                    [programType]="programType()"
+                    [program]="program"
+                    [notice]="archivedNotice"
+                    (opened)="published.set(false)"
+                  />
+                  @if (program.status === 'published') {
+                    <a
+                      [routerLink]="publicPath()"
+                      [state]="names()"
+                      data-slot="button"
+                      [class]="outlineButton"
+                      ><ng-icon
+                        name="lucideGlobe"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />View public page</a
+                    >
+                  } @else if (mayChange() && !publishClosed()) {
+                    <button
+                      #publishButton
+                      type="button"
+                      data-slot="button"
+                      aria-haspopup="dialog"
+                      [class]="primaryButton"
+                      [class.opacity-50]="unready()"
+                      [attr.aria-disabled]="unready() ? 'true' : null"
+                      [attr.aria-describedby]="unready() ? 'publish-hint' : null"
+                      (click)="publish()"
+                    >
+                      <ng-icon
+                        name="lucideGlobe"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />Publish
+                    </button>
                   }
+                </div>
+                @if (mayChange() && program.status === 'draft' && !publishClosed() && unready()) {
+                  <p id="publish-hint" class="text-sm text-muted-foreground">
+                    {{ unreadyHint() }}
+                  </p>
                 }
               </div>
             </div>
-            @if (published()) {
+            <app-archived-notice
+              #archivedNotice
+              [programType]="programType()"
+              [program]="program"
+            />
+            @if (published() && program.status !== 'archived') {
               <app-admin-alert
                 #publishedNotice
                 class="mt-6"
@@ -287,6 +286,8 @@ export class ProgramFrame {
   protected readonly detailRows = [1, 2];
   protected readonly noun = computed(() => PROGRAM_NOUNS[this.programType()].one);
   protected readonly mayManage = computed(() => mayInProgram(this.program()?.role, 'manage'));
+  private readonly archived = injectProgramArchived();
+  protected readonly mayChange = computed(() => this.mayManage() && !this.archived());
   protected readonly draftDescription = computed(() => {
     if (!this.mayManage()) return STAFF_ONLY;
     return this.publishClosed() ? programTypeClosedNote(this.programType()) : DRAFT_DESCRIPTION;
@@ -309,7 +310,10 @@ export class ProgramFrame {
   private readonly publishedNotice = viewChild<AdminAlert>('publishedNotice');
 
   protected readonly published = signal(false);
-  readonly publishOpen = computed(() => this.publishDialog()?.isOpen() ?? false);
+  private readonly archiveProgram = viewChild(ArchiveProgram);
+  readonly dialogOpen = computed(
+    () => (this.publishDialog()?.isOpen() ?? false) || (this.archiveProgram()?.isOpen() ?? false),
+  );
 
   constructor() {
     // The no-access and not-found views set their own title.

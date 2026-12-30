@@ -10,6 +10,7 @@ import {
   type QueryCtx,
 } from './_generated/server';
 import { requireTeamManager, requireUser } from './lib/access';
+import { requireTeamNotArchived } from './lib/archived';
 import { authEmailOf, authUserIdByEmail } from './lib/authUsers';
 import { INVITE_LIFETIME_MS } from './lib/inviteInput';
 import { findUsableTeamInvite, publishedTeamParent, teamParentName } from './lib/inviteLookup';
@@ -92,6 +93,7 @@ export const insertPending = internalMutation({
     await requireUser(ctx);
     const team = await teamOf(ctx, args.teamId);
     const user = await requireTeamManager(ctx, team);
+    await requireTeamNotArchived(ctx, team);
     if (!(await publishedTeamParent(ctx, team))) throw new Error('Not allowed');
 
     const checked = checkTeamInviteEmail(args.email);
@@ -124,7 +126,9 @@ export const revoke = mutation({
     await requireUser(ctx);
     const invite = await ctx.db.get('teamInvites', inviteId);
     if (!invite) throw new Error('Not allowed');
-    await requireTeamManager(ctx, await teamOf(ctx, invite.teamId));
+    const team = await teamOf(ctx, invite.teamId);
+    await requireTeamManager(ctx, team);
+    await requireTeamNotArchived(ctx, team);
     await revokeTeamInvite(ctx, inviteId);
     return null;
   },

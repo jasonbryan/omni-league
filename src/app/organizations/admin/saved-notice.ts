@@ -5,6 +5,7 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  computed,
   effect,
   inject,
   input,
@@ -24,6 +25,7 @@ import {
 } from '../../core/data/convex';
 import { MousePressKeepsFocus } from '../../core/forms/mouse-press-keeps-focus';
 import { MainFocusRecord } from '../../core/replaced-focus';
+import { injectProgramArchived } from './program-archived';
 
 export interface SavedChange {
   saved: string;
@@ -58,7 +60,7 @@ interface Note {
           >
             <ng-icon name="lucideCheck" class="shrink-0 text-base" aria-hidden="true" />
             <span class="font-medium">{{ restored() ? change.undo?.restored : change.saved }}</span>
-            @if (change.undo && !restored() && !closed() && (offered() || undoing())) {
+            @if (change.undo && !restored() && !closed() && (undoOffered() || undoing())) {
               <button
                 #button
                 type="button"
@@ -94,6 +96,8 @@ export class SavedNotice {
   readonly spacing = input('');
   readonly undone = output();
 
+  private readonly archived = injectProgramArchived();
+  protected readonly undoOffered = computed(() => this.offered() && !this.archived());
   protected readonly online = injectOnline();
   readonly undoing = signal(false);
   protected readonly restored = linkedSignal({ source: () => this.change(), computation: no });
@@ -109,7 +113,7 @@ export class SavedNotice {
 
   constructor() {
     effect(() => {
-      if (this.offered() || this.undoing()) return;
+      if (this.undoOffered() || this.undoing()) return;
       // The offline note asks for another press. A refusal can arrive before the change behind it, so it stays.
       if (untracked(this.note)?.isOffline) this.note.set(null);
       if (untracked(this.button)?.nativeElement.matches(':focus'))

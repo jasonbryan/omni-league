@@ -6,6 +6,7 @@ import {
   requireSeasonOrganizer,
   requireSeasonMemberOrOrganizer,
 } from './lib/access';
+import { requireNotArchived } from './lib/archived';
 import { BRACKET_MESSAGES } from './lib/bracket';
 import { forbidden } from './lib/forbidden';
 import {
@@ -181,7 +182,7 @@ export const create = mutation({
   args: { seasonId: v.id('seasons'), ...leagueGameValuesFields },
   returns: v.object({ gameId: v.id('leagueGames') }),
   handler: async (ctx, { seasonId, ...values }) => {
-    const access = await requireSeasonOrganizer(ctx, seasonId);
+    const access = requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     await requireValidGame(ctx, access, values);
     await requireRoomForGames(ctx, seasonId);
     return { gameId: await insertDraftGame(ctx, access.season, values) };
@@ -192,7 +193,7 @@ export const update = mutation({
   args: { gameId: v.id('leagueGames'), ...leagueGameValuesFields },
   returns: v.object({ earlier: leagueGameValuesValidator, written: storedGameValidator }),
   handler: async (ctx, { gameId, ...values }) => {
-    const access = await requireLeagueGameOrganizer(ctx, gameId);
+    const access = requireNotArchived(await requireLeagueGameOrganizer(ctx, gameId));
     const { game } = access;
     await refuseTeamChangeOfScoredGame(ctx, game, values);
     await requireValidGame(ctx, access, values, { stored: game });
@@ -209,7 +210,7 @@ export const undoUpdate = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { gameId, earlier, written }) => {
-    const access = await requireLeagueGameOrganizer(ctx, gameId);
+    const access = requireNotArchived(await requireLeagueGameOrganizer(ctx, gameId));
     const { game, season } = access;
     if (game.status !== written.status || !holds(game, written)) refuse('changedSince');
     // Every date a published game has held is on or after this one, so an earlier date is a caller's own value.
@@ -228,7 +229,7 @@ export const remove = mutation({
   args: { gameId: v.id('leagueGames'), shownStatus: leagueGameStatusValidator },
   returns: v.object({ removed: storedGameValidator }),
   handler: async (ctx, { gameId, shownStatus }) => {
-    const { game } = await requireLeagueGameOrganizer(ctx, gameId);
+    const { game } = requireNotArchived(await requireLeagueGameOrganizer(ctx, gameId));
     if (game.status !== shownStatus) refuse('changedBeforeDelete');
     if (game.score !== undefined) {
       refuseLeagueGame({ code: 'gameHasResult', message: LEAGUE_RESULT_MESSAGES.gameHasResult });
@@ -242,7 +243,7 @@ export const undoRemove = mutation({
   args: { seasonId: v.id('seasons'), game: leagueGameValuesValidator },
   returns: v.object({ gameId: v.id('leagueGames') }),
   handler: async (ctx, { seasonId, game }) => {
-    const access = await requireSeasonOrganizer(ctx, seasonId);
+    const access = requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     await requireValidGame(ctx, access, game, { restoring: true });
     await requireRoomForGames(ctx, seasonId);
     return { gameId: await insertDraftGame(ctx, access.season, game) };
@@ -257,7 +258,7 @@ export const removeDrafts = mutation({
   },
   returns: v.object({ removed: v.array(leagueGameValuesValidator) }),
   handler: async (ctx, { seasonId, expected }) => {
-    await requireSeasonOrganizer(ctx, seasonId);
+    requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     const drafts = await draftsOfSeason(ctx, seasonId);
     if (drafts.length !== expected) refuse('draftsChanged');
     for (const game of drafts) await deleteGame(ctx, game);
@@ -269,7 +270,7 @@ export const undoRemoveDrafts = mutation({
   args: { seasonId: v.id('seasons'), games: v.array(leagueGameValuesValidator) },
   returns: v.null(),
   handler: async (ctx, { seasonId, games }) => {
-    const access = await requireSeasonOrganizer(ctx, seasonId);
+    const access = requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     if (games.length > SEASON_GAMES_LIMIT) throw new Error('Not allowed');
     // Counted once: a count before each insert would read more documents than one transaction may.
     await requireRoomForGames(ctx, seasonId, games.length);
@@ -337,7 +338,7 @@ export const generate = mutation({
   },
   returns: v.object({ made: v.array(generatedGameValidator) }),
   handler: async (ctx, { seasonId, settings, expected }) => {
-    const access = await requireSeasonOrganizer(ctx, seasonId);
+    const access = requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     await requireRoundRobinSettings(ctx, access, settings);
     const games = await gamesOfSeason(ctx, seasonId);
     const plan = planRoundRobin(settings, {
@@ -359,7 +360,7 @@ export const undoGenerate = mutation({
   args: { seasonId: v.id('seasons'), made: v.array(generatedGameValidator) },
   returns: v.object({ removedIds: v.array(v.id('leagueGames')), keptCount: v.number() }),
   handler: async (ctx, { seasonId, made }) => {
-    await requireSeasonOrganizer(ctx, seasonId);
+    requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     if (made.length > SEASON_GAMES_LIMIT) throw new Error('Not allowed');
     const removedIds: Id<'leagueGames'>[] = [];
     let keptCount = 0;
@@ -389,7 +390,7 @@ export const confirmResult = mutation({
   },
   returns: changedResultValidator,
   handler: async (ctx, { gameId, teamId, expected }) => {
-    const access = await requireLeagueGameOrganizer(ctx, gameId);
+    const access = requireNotArchived(await requireLeagueGameOrganizer(ctx, gameId));
     const { game } = access;
     await refuseUnlessTakesResult(ctx, game, undefined);
     const report = (await reportsOfLeagueGame(ctx, gameId)).find((row) => row.teamId === teamId);
@@ -407,7 +408,7 @@ export const enterResult = mutation({
   args: { gameId: v.id('leagueGames'), score: scoreValidator, ...expectedField },
   returns: changedResultValidator,
   handler: async (ctx, { gameId, score, expected }) => {
-    const access = await requireLeagueGameOrganizer(ctx, gameId);
+    const access = requireNotArchived(await requireLeagueGameOrganizer(ctx, gameId));
     const { game, league, season } = access;
     await refuseUnlessTakesResult(ctx, game, expected);
     refuseInvalidLeagueScore(league.sport, setsPerGameOfSeason(season), score);
@@ -419,7 +420,7 @@ export const enterForfeit = mutation({
   args: { gameId: v.id('leagueGames'), forfeitTeamId: v.id('teams'), ...expectedField },
   returns: changedResultValidator,
   handler: async (ctx, { gameId, forfeitTeamId, expected }) => {
-    const access = await requireLeagueGameOrganizer(ctx, gameId);
+    const access = requireNotArchived(await requireLeagueGameOrganizer(ctx, gameId));
     const { game, league, season } = access;
     const outcome = outcomeOfForfeit(
       league.sport,
@@ -438,7 +439,7 @@ export const clearResult = mutation({
   args: { gameId: v.id('leagueGames'), expected: v.number() },
   returns: changedResultValidator,
   handler: async (ctx, { gameId, expected }) => {
-    const { game } = await requireLeagueGameOrganizer(ctx, gameId);
+    const { game } = requireNotArchived(await requireLeagueGameOrganizer(ctx, gameId));
     refuseStaleResult(game, expected);
     await clearGameResult(ctx, game);
     return { winnerName: null, resultEnteredAt: null, previous: storedResultOf(game) };
@@ -468,7 +469,7 @@ export const publishSchedule = mutation({
     heldPastCount: v.number(),
   }),
   handler: async (ctx, { seasonId, expected }) => {
-    const { season } = await requireSeasonOrganizer(ctx, seasonId);
+    const { season } = requireNotArchived(await requireSeasonOrganizer(ctx, seasonId));
     if (season.status !== 'published') refuse('seasonNotPublished');
     const drafts = await draftsOfSeason(ctx, seasonId);
     const team = lookup(ctx, 'teams');
@@ -626,7 +627,8 @@ export const forTeam = query({
     const season = own?.seasonId && (await ctx.db.get('seasons', own.seasonId));
     if (!own || !league || !season) throw forbidden();
     const { user } = await requireSeasonMemberOrOrganizer(ctx, own);
-    const isCaptain = own.captainUserId === user._id;
+    // The captain's part is only for reporting scores, which an archived league does not take.
+    const isCaptain = own.captainUserId === user._id && league.status !== 'archived';
     const team = lookup(ctx, 'teams');
     const location = lookup(ctx, 'locations');
     const captainView = async (game: Doc<'leagueGames'>) => {

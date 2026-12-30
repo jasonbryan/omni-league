@@ -6,29 +6,29 @@ import {
   assignmentLoadFailure,
   assignmentPhrase,
   StaffAssignmentPicker,
-  type InviteCampChoice,
+  type InviteProgramChoice,
   type InviteLeagueChoice,
-  type InviteTournamentChoice,
-  type InviteTrainingChoice,
 } from './staff-assignment-picker';
 
 const LEAGUES: InviteLeagueChoice[] = [
-  { leagueId: 'lg_1' as Id<'leagues'>, name: 'Coed 7v7 Rec' },
-  { leagueId: 'lg_2' as Id<'leagues'>, name: 'Sunday Reverse Coed 4s' },
+  { leagueId: 'lg_1' as Id<'leagues'>, name: 'Coed 7v7 Rec', status: 'published' },
+  { leagueId: 'lg_2' as Id<'leagues'>, name: 'Sunday Reverse Coed 4s', status: 'published' },
 ];
-const TOURNAMENTS: InviteTournamentChoice[] = [
-  { programId: 'pg_t1' as Id<'programs'>, name: 'Gulf Coast Beach Open' },
+const TOURNAMENTS: InviteProgramChoice[] = [
+  { programId: 'pg_t1' as Id<'programs'>, name: 'Gulf Coast Beach Open', status: 'published' },
 ];
-const CAMPS: InviteCampChoice[] = [{ programId: 'pg_c1' as Id<'programs'>, name: 'Summer Camp' }];
-const TRAINING: InviteTrainingChoice[] = [
-  { programId: 'pg_r1' as Id<'programs'>, name: 'Serve Clinic' },
+const CAMPS: InviteProgramChoice[] = [
+  { programId: 'pg_c1' as Id<'programs'>, name: 'Summer Camp', status: 'published' },
+];
+const TRAINING: InviteProgramChoice[] = [
+  { programId: 'pg_r1' as Id<'programs'>, name: 'Serve Clinic', status: 'published' },
 ];
 
 function choiceFor(lists: {
   leagues?: InviteLeagueChoice[];
-  tournaments?: InviteTournamentChoice[];
-  camps?: InviteCampChoice[];
-  training?: InviteTrainingChoice[];
+  tournaments?: InviteProgramChoice[];
+  camps?: InviteProgramChoice[];
+  training?: InviteProgramChoice[];
 }): AssignmentChoice {
   return new AssignmentChoice(
     () => (lists.leagues ?? []).map((l) => l.leagueId),

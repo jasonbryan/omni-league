@@ -7,6 +7,7 @@ export const GULF = { name: 'Gulf Coast Sport & Social', slug: 'gulf-coast-sport
 
 export const COED = {
   leagueId: 'lg_coed',
+  programId: 'pg_coed',
   name: 'Coed 7v7 Rec',
   slug: 'coed-7v7-rec',
   sport: 'soccer',

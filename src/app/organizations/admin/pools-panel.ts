@@ -38,6 +38,7 @@ import { ConfirmationBadge } from '../../teams/confirmation-badge';
 import { HlmCard } from '../../ui/card';
 import { HlmSkeleton } from '../../ui/skeleton';
 import { HlmSpinner } from '../../ui/spinner';
+import { injectProgramArchived } from './program-archived';
 import { AdminAlert } from './admin-alert';
 import { AdminOfflineAlert } from './admin-offline-alert';
 import { BracketGame } from './bracket-game';
@@ -158,7 +159,7 @@ interface MoveTarget {
               [title]="notice.text.title"
               [description]="notice.text.description"
             >
-              @if (undoOf(notice); as undo) {
+              @if (archived() ? null : undoOf(notice); as undo) {
                 <button
                   type="button"
                   appMousePressKeepsFocus
@@ -231,35 +232,37 @@ interface MoveTarget {
               </p>
             }
           } @else {
-            @if (splitReason(); as reason) {
-              <p [class]="hint + ' px-4 py-4 md:px-5'" data-slot="split-reason">{{ reason }}</p>
-            } @else {
-              <form class="px-4 py-4 md:px-5" (submit)="split($event)">
-                <app-chip-radio-group
-                  name="pool-count"
-                  legend="Number of pools"
-                  [options]="poolCountOptions()"
-                  [value]="'' + poolCount()"
-                  description="Each pool holds 3 to 8 teams. Teams are placed in snake order of the seeds."
-                  (chosen)="choosePoolCount($event)"
-                />
-                <button
-                  type="submit"
-                  id="split-pools"
-                  data-slot="button"
-                  [class]="primaryButton + ' mt-4'"
-                  [class.opacity-50]="!online() && !splitting()"
-                  [attr.aria-disabled]="busy() || !online() ? 'true' : null"
-                >
-                  @if (splitting()) {
-                    <hlm-spinner data-icon="inline-start" />Splitting…
-                  } @else {
-                    <ng-icon name="lucideShuffle" data-icon="inline-start" aria-hidden="true" />{{
-                      hasPools() ? 'Split again' : 'Split into pools'
-                    }}
-                  }
-                </button>
-              </form>
+            @if (!archived()) {
+              @if (splitReason(); as reason) {
+                <p [class]="hint + ' px-4 py-4 md:px-5'" data-slot="split-reason">{{ reason }}</p>
+              } @else {
+                <form class="px-4 py-4 md:px-5" (submit)="split($event)">
+                  <app-chip-radio-group
+                    name="pool-count"
+                    legend="Number of pools"
+                    [options]="poolCountOptions()"
+                    [value]="'' + poolCount()"
+                    description="Each pool holds 3 to 8 teams. Teams are placed in snake order of the seeds."
+                    (chosen)="choosePoolCount($event)"
+                  />
+                  <button
+                    type="submit"
+                    id="split-pools"
+                    data-slot="button"
+                    [class]="primaryButton + ' mt-4'"
+                    [class.opacity-50]="!online() && !splitting()"
+                    [attr.aria-disabled]="busy() || !online() ? 'true' : null"
+                  >
+                    @if (splitting()) {
+                      <hlm-spinner data-icon="inline-start" />Splitting…
+                    } @else {
+                      <ng-icon name="lucideShuffle" data-icon="inline-start" aria-hidden="true" />{{
+                        hasPools() ? 'Split again' : 'Split into pools'
+                      }}
+                    }
+                  </button>
+                </form>
+              }
             }
             @if (unconfirmed(); as note) {
               <p
@@ -430,7 +433,7 @@ interface MoveTarget {
                 {{ unassignedText() }}
               </p>
             }
-            @if (hasPools() && stale()) {
+            @if (hasPools() && stale() && !archived()) {
               <p
                 [class]="hint + ' border-t border-border px-4 py-3 md:px-5'"
                 data-slot="stale-note"
@@ -438,36 +441,38 @@ interface MoveTarget {
                 {{ staleNote }}
               </p>
             }
-            <div [class]="section">
-              @if (gamesReason(); as reason) {
-                <p [class]="hint" data-slot="games-reason">{{ reason }}</p>
-              } @else {
-                <button
-                  type="button"
-                  id="create-pool-games"
-                  data-slot="button"
-                  [class]="primaryButton"
-                  [class.opacity-50]="!online() && !creating()"
-                  [attr.aria-disabled]="busy() || !online() ? 'true' : null"
-                  (click)="create()"
-                >
-                  @if (creating()) {
-                    <hlm-spinner data-icon="inline-start" />{{
-                      hasGames() ? 'Recreating…' : 'Creating…'
-                    }}
-                  } @else {
-                    <ng-icon
-                      [name]="hasGames() ? 'lucideRefreshCw' : 'lucideUsersRound'"
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                    />{{ hasGames() ? 'Recreate pool games' : 'Create pool games' }}
-                  }
-                </button>
-              }
-              <p role="status" class="sr-only">
-                {{ creating() ? 'Creating the pool games.' : '' }}
-              </p>
-            </div>
+            @if (!archived()) {
+              <div [class]="section">
+                @if (gamesReason(); as reason) {
+                  <p [class]="hint" data-slot="games-reason">{{ reason }}</p>
+                } @else {
+                  <button
+                    type="button"
+                    id="create-pool-games"
+                    data-slot="button"
+                    [class]="primaryButton"
+                    [class.opacity-50]="!online() && !creating()"
+                    [attr.aria-disabled]="busy() || !online() ? 'true' : null"
+                    (click)="create()"
+                  >
+                    @if (creating()) {
+                      <hlm-spinner data-icon="inline-start" />{{
+                        hasGames() ? 'Recreating…' : 'Creating…'
+                      }}
+                    } @else {
+                      <ng-icon
+                        [name]="hasGames() ? 'lucideRefreshCw' : 'lucideUsersRound'"
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />{{ hasGames() ? 'Recreate pool games' : 'Create pool games' }}
+                    }
+                  </button>
+                }
+                <p role="status" class="sr-only">
+                  {{ creating() ? 'Creating the pool games.' : '' }}
+                </p>
+              </div>
+            }
           }
         }
       }
@@ -504,6 +509,7 @@ export class PoolsPanel {
   private readonly undoSplitCall = injectMutation(api.tournamentGames.undoSplitPools);
   private readonly moveSeedCall = injectMutation(api.tournamentGames.moveSeed);
   private readonly now = injectNow();
+  protected readonly archived = injectProgramArchived();
   protected readonly online = injectOnline();
 
   protected readonly panel = PANEL;
@@ -566,7 +572,7 @@ export class PoolsPanel {
     () => this.hasGames() && !(this.setup()?.gamesCurrent ?? true),
   );
   private readonly hasResult = computed(() => this.setup()?.hasResult ?? false);
-  protected readonly canMove = computed(() => !this.hasResult());
+  protected readonly canMove = computed(() => !this.hasResult() && !this.archived());
   protected readonly busy = computed(
     () =>
       this.moving() !== null ||

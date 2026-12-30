@@ -97,18 +97,24 @@ export class AdminStaff {
     api.memberships.listForOrganization,
     this.ofOrganization,
   );
+  private readonly ofAllPrograms = () => {
+    const organization = this.organization();
+    return organization
+      ? { organizationId: organization.organizationId, withArchived: true }
+      : skipToken;
+  };
   protected readonly pendingList = injectQuery(api.invites.listPending, this.ofOrganization);
   private readonly staffCount = injectQuery(api.memberships.staffCount, this.ofOrganization);
   private readonly pendingCount = injectQuery(api.invites.pendingCount, this.ofOrganization);
-  private readonly leagueList = injectQuery(api.leagues.listForAdmin, this.ofOrganization);
+  private readonly leagueList = injectQuery(api.leagues.listForAdmin, this.ofAllPrograms);
   private readonly tournamentList = injectQuery(
     api.tournaments.listForOrganization,
-    this.ofOrganization,
+    this.ofAllPrograms,
   );
-  private readonly campList = injectQuery(api.camps.listForOrganization, this.ofOrganization);
+  private readonly campList = injectQuery(api.camps.listForOrganization, this.ofAllPrograms);
   private readonly trainingList = injectQuery(
     api.trainings.listForOrganization,
-    this.ofOrganization,
+    this.ofAllPrograms,
   );
 
   protected readonly membersCapNote = computed(() => {

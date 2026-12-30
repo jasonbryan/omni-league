@@ -18,10 +18,16 @@ import { checkSeasonFields } from './lib/seasonInput';
 import { checkSeasonPrices, seasonPriceLimits } from './lib/seasonPricing';
 import { WEEKDAY_NAMES, checkTrainingPattern, weekdayOf } from './lib/trainingPattern';
 import { coachNamesOf } from './lib/programCoaches';
+import { programStatus } from './lib/programStatus';
 import { DEMO_ORGANIZATION_SLUGS, isReservedSlug, isSlug } from './lib/slugs';
 import { sportName } from './lib/sports';
-import { insertLeague, insertLocation, insertTenant, defaultDivision } from './lib/tenantWrites';
-import { programStatus } from '../src/app/organizations/admin/program-filters';
+import {
+  insertLeague,
+  insertLocation,
+  insertTenant,
+  defaultDivision,
+  restoreProgram,
+} from './lib/tenantWrites';
 import { TEST_FEE_SETTINGS } from './payments/feeSettings';
 import schema from './schema';
 import * as seed from './seed';
@@ -44,7 +50,7 @@ const ROWS = {
   customLevels: 1,
   leagues: 47,
   seasons: 10,
-  tournaments: 8,
+  tournaments: 9,
   camps: 5,
   campSessions: 7,
   trainings: 4,
@@ -459,7 +465,7 @@ describe('seed:demo', () => {
     }
   });
 
-  test('prices five seasons, leaves the others free, and gives each published one the test fee settings', async () => {
+  test('prices five seasons, leaves the others free, and gives each one published the test fee settings', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const rows = await t.run(async (ctx) => {
@@ -1007,6 +1013,7 @@ describe('seed:demo', () => {
       DEMO,
       DEMO_RUN_SEASONS,
       DEMO_TOURNAMENTS,
+      DEMO_ARCHIVED_TOURNAMENT,
       DEMO_CAMPS,
       DEMO_ACCOUNTS,
       DEMO_ACCOUNT_DOMAIN,
@@ -1036,6 +1043,7 @@ describe('seed:demo', () => {
     expect(Array.isArray(DEMO)).toBe(true);
     expect(Array.isArray(DEMO_RUN_SEASONS)).toBe(true);
     expect(Array.isArray(DEMO_TOURNAMENTS)).toBe(true);
+    expect(DEMO_ARCHIVED_TOURNAMENT).toBeTypeOf('object');
     expect(Array.isArray(DEMO_CAMPS)).toBe(true);
     expect(Object.keys(DEMO_ACCOUNTS)).toEqual([
       'owner',
@@ -1209,7 +1217,7 @@ describe('seed:demo tournaments', () => {
     expect(second.tournaments).toBe(0);
     const { organizationId, location, program, tournaments, tournament } =
       await winterDoublesClassic(t);
-    expect(tournaments).toHaveLength(8);
+    expect(tournaments).toHaveLength(9);
     expect(program).toMatchObject({
       organizationId,
       type: 'tournament',
@@ -1317,9 +1325,9 @@ describe('seed:demo tournaments', () => {
       });
     });
     const result = await t.mutation(internal.seed.insertDemoData, {});
-    expect(result.tournaments).toBe(7);
+    expect(result.tournaments).toBe(8);
     const held = await winterDoublesClassic(t);
-    expect(held.tournaments).toHaveLength(7);
+    expect(held.tournaments).toHaveLength(8);
     expect(held.program?.type).toBe('league');
   });
 });
@@ -1378,6 +1386,33 @@ describe('seed:demo program statuses', () => {
         type,
       ).toBe(true);
     }
+  });
+});
+
+describe('seed:demo archived program', () => {
+  const archivedPrograms = (t: T) =>
+    t.run(async (ctx) =>
+      (await ctx.db.query('programs').collect()).filter(({ status }) => status === 'archived'),
+    );
+
+  test('archives one ended tournament of an organization that owner@ owns, and a second run leaves a restored one alone', async () => {
+    const t = setup();
+    await t.mutation(internal.seed.insertDemoData, {});
+    const [program, ...others] = await archivedPrograms(t);
+    expect(others).toEqual([]);
+    expect(program).toMatchObject({
+      slug: seed.DEMO_ARCHIVED_TOURNAMENT.slug,
+      type: 'tournament',
+      archivedFrom: 'published',
+    });
+    expect(program.endDate! < dateAtUtcMinus12(Date.now())).toBe(true);
+    expect(
+      seed.DEMO_ACCOUNTS.owner.memberships.map(({ organizationSlug }) => organizationSlug),
+    ).toContain(seed.DEMO_ARCHIVED_TOURNAMENT.organizationSlug);
+
+    await t.run((ctx) => restoreProgram(ctx, program));
+    await t.mutation(internal.seed.insertDemoData, {});
+    expect(await archivedPrograms(t)).toEqual([]);
   });
 });
 
@@ -2086,7 +2121,7 @@ describe('seed:demo seasons dated from the run', () => {
     }
   });
 
-  test('prices one tournament and one training program, leaves the others free, and gives each published one the test fee settings', async () => {
+  test('prices one tournament and one training program, leaves the others free, and gives each one published the test fee settings', async () => {
     const t = setup();
     await t.mutation(internal.seed.insertDemoData, {});
     const { tournaments, trainings } = await t.run(async (ctx) => ({
@@ -2098,7 +2133,7 @@ describe('seed:demo seasons dated from the run', () => {
       ...trainings,
     ]) {
       expect([feePercentBps, feeFloorCents, feeShownToPayer]).toEqual(
-        status === 'published' ? [500, 200, false] : [undefined, undefined, undefined],
+        status === 'draft' ? [undefined, undefined, undefined] : [500, 200, false],
       );
     }
     expect(
@@ -2317,7 +2352,9 @@ describe('seed:demo names read as their divisions', () => {
         division: league.division,
       })),
     ),
-    ...seed.DEMO_TOURNAMENTS.map(({ name, sport, division }) => ({ name, sport, division })),
+    ...[...seed.DEMO_TOURNAMENTS, seed.DEMO_ARCHIVED_TOURNAMENT].map(
+      ({ name, sport, division }) => ({ name, sport, division }),
+    ),
   ];
 
   test('covers every demo league and tournament', () => {
